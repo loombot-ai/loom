@@ -79,8 +79,11 @@ export const SENSITIVE_SECTION = `<section id="settingssensitive" class="block">
 <label class="provlab" for="piivalue">value</label>
 <input id="piivalue" class="provfield" type="password" autocomplete="new-password" spellcheck="false" placeholder="the value itself">
 </div>
+<!-- **TWO CONTROLS, cancel THEN save** (the owner, 2026-11-27, from his own screenshot: this form had one add and
+     no way out but the browser's back button). -->
 <div class="actrow">
-<button id="piisave" class="btn" type="submit">add</button>
+<button id="piicancel" class="blockact" type="button">cancel</button>
+<button id="piisave" class="btn" type="submit">save</button>
 </div>
 </form>
 </section>`;
@@ -124,6 +127,8 @@ export const MODEL_SECTION = `<section id="settingsmodel" class="block">
      as under the script. THE ONE CASE THAT OPENS IT ON ARRIVAL IS A MACHINE WITH NOTHING CONFIGURED, where a
      closed form would make the page a dead end (the script's own reason, provApplyView). -->
 <div id="provform" class="fieldcol" hidden>
+<!-- verify is not a submit, so it is not in the submit row: a small text action of its own, above the fields. -->
+<div class="verifyme"><button id="provverify" class="blockact" type="button">verify</button></div>
 <div class="fieldrow">
 <label class="provlab" for="provname">name</label>
 <input id="provname" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the name this entry is saved under">
@@ -223,10 +228,12 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
      it was, and a form nobody saved cannot have changed it. Shown only when there is a list to go back to
      (provApplyView): with nothing configured the form IS the page, and a cancel that could only re-open it
      would be a control that appears to do nothing. -->
+<!-- **EVERY FORM ENDS cancel / save, AND A SUBMIT ROW HAS EXACTLY TWO CONTROLS** (the owner, 2026-11-27: a person
+     learns one pair). verify is a THIRD action and not a submit, so it is a text action of its own above the
+     fields - drawn like every row action on the page. -->
 <div class="actrow">
 <button id="provcancel" class="btn" type="button">cancel</button>
 <button id="provsave" class="btn" type="button">save</button>
-<button id="provverify" class="btn" type="button">verify</button>
 </div>
 </div>
 </section>`;

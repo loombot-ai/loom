@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T07:20:17.138Z",
+  "when": "2026-11-25T07:34:11.459Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -895,8 +895,17 @@
           "boxed": false
         },
         {
+          "id": "piicancel",
+          "text": "cancel",
+          "cls": "blockact",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
           "id": "piisave",
-          "text": "add",
+          "text": "save",
           "cls": "btn",
           "submit": true,
           "border": true,
@@ -1139,6 +1148,13 @@
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
         },
         {
+          "tag": "button",
+          "id": "provverify",
+          "cls": "blockact",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
           "tag": "input",
           "id": "provname",
           "cls": "provfield",
@@ -1231,13 +1247,6 @@
         },
         {
           "tag": "button",
-          "id": "provverify",
-          "cls": "btn",
-          "size": "16px",
-          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-        },
-        {
-          "tag": "button",
           "id": "piiaddgo",
           "cls": "blockact",
           "size": "12px",
@@ -1255,6 +1264,13 @@
           "id": "piivalue",
           "cls": "provfield",
           "size": "16px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": "piicancel",
+          "cls": "blockact",
+          "size": "12px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
         },
         {
@@ -1350,7 +1366,7 @@
       "claim": "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
       "saw": {
         "dir": {
-          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-efeccd342e0df9c0",
+          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-6a2d6e444d528751",
           "shown": true,
           "wrap": "anywhere",
           "w": 366
@@ -1380,7 +1396,7 @@
       "saw": {
         "page": true,
         "close": true,
-        "href": "http://127.0.0.1:51212/settings"
+        "href": "http://127.0.0.1:62109/settings"
       },
       "want": "the page, at /settings"
     },
@@ -1391,7 +1407,7 @@
         "page": false,
         "close": false,
         "view": null,
-        "href": "http://127.0.0.1:51212/"
+        "href": "http://127.0.0.1:62109/"
       },
       "want": "the session view at /"
     }
@@ -1400,11 +1416,11 @@
     "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
     "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (124165 bytes)",
     "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (159425 bytes)",
-    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (147513 bytes)",
-    "7-form-input-focused-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (147156 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (132345 bytes)",
+    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (149621 bytes)",
+    "7-form-input-focused-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (149274 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (132904 bytes)",
     "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (122862 bytes)",
-    "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (131535 bytes)"
+    "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (133650 bytes)"
   },
   "sensitiveAction": {
     "text": "add a value",
@@ -1642,8 +1658,17 @@
       "boxed": false
     },
     {
+      "id": "piicancel",
+      "text": "cancel",
+      "cls": "blockact",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
       "id": "piisave",
-      "text": "add",
+      "text": "save",
       "cls": "btn",
       "submit": true,
       "border": true,
@@ -1856,6 +1881,13 @@
         "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
       },
       {
+        "tag": "button",
+        "id": "provverify",
+        "cls": "blockact",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
         "tag": "input",
         "id": "provname",
         "cls": "provfield",
@@ -1948,13 +1980,6 @@
       },
       {
         "tag": "button",
-        "id": "provverify",
-        "cls": "btn",
-        "size": "16px",
-        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-      },
-      {
-        "tag": "button",
         "id": "piiaddgo",
         "cls": "blockact",
         "size": "12px",
@@ -1972,6 +1997,13 @@
         "id": "piivalue",
         "cls": "provfield",
         "size": "16px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": "piicancel",
+        "cls": "blockact",
+        "size": "12px",
         "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
       },
       {
@@ -2116,7 +2148,7 @@
   "pageOverflow": 0,
   "pageOverflowWithTraces": 0,
   "consentDir": {
-    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-efeccd342e0df9c0",
+    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-6a2d6e444d528751",
     "shown": true,
     "wrap": "anywhere",
     "w": 366

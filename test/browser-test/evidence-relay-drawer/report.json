@@ -1,7 +1,19 @@
 {
-  "when": "2026-11-25T07:23:04.061Z",
+  "when": "2026-11-25T07:32:08.405Z",
   "viewport": "390x844",
   "claims": [
+    {
+      "ok": true,
+      "claim": "1-drawer: with the address filled the account row's words ARE the address",
+      "saw": "owner@example.com",
+      "want": "owner@example.com"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: with the slot EMPTY the account row still says a word - it is not a lone dot",
+      "saw": "account",
+      "want": "a word"
+    },
     {
       "ok": true,
       "claim": "1-drawer: the phone's drawer says no \"loom online\"",
@@ -228,6 +240,10 @@
       "chevrons": 0
     }
   ],
+  "accountRow": {
+    "filled": "owner@example.com",
+    "unfilled": "account"
+  },
   "blocks": [
     "model",
     "sensitive info"

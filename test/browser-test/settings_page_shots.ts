@@ -1423,7 +1423,9 @@ try {
         };
       })()`,
     );
-    hits.push(read as never);
+    // A CONTROL THAT IS NOT ON THE SCREEN CANNOT ANSWER, and that is not a failure of the press - the form's own
+    // cancel and verify are inside a shut form until it opens (2026-11-27). Only the ones with a box are asked.
+    if (Number((read as { boxW?: number }).boxW ?? 0) > 0) hits.push(read as never);
   }
   extra.hitTargets = hits;
   console.log("  hit targets: " + JSON.stringify(hits));

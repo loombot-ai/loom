@@ -86,11 +86,14 @@ const built = await remoteClient();
 const document_ = built.documents.session;
 // **THE ADDRESS IS THE EDGE'S PER REQUEST** (`ACCOUNT_EMAIL_SLOT`): the build ships the row with an empty cell, and
 // this stands in for the fill loom-hq does - which is the one part of this feature this tree cannot reach.
-const filledDoc = document_.replace(
-  '<span id="acctmail" class="rowtext acctmail"></span>',
-  '<span id="acctmail" class="rowtext acctmail">' + EMAIL + "</span>",
-);
-if (filledDoc === document_) throw new Error("the phone's row has no address cell to fill");
+// **AND THE ROW IS NEVER A LONE DOT** (the owner, 2026-11-27, from his screenshot: a green dot in an otherwise empty
+// box). The cell ships with the word "account" in it and the slot beside it; an edge that substitutes writes the
+// address into the slot and the page puts it in the cell. Both cases are proved below.
+const filledDoc = document_.replace(/data-slot=""/, 'data-slot="' + EMAIL + '"');
+if (filledDoc === document_) throw new Error("the phone's row has no address slot to fill");
+if (!document_.includes('class="rowtext acctmail"') || !document_.includes(">account</span>")) {
+  throw new Error("the phone's row does not carry its fallback word");
+}
 const assets = new Map<string, string>();
 // THE URLS ARE PATHS ("/client/session.<hash>.js"), so they are keyed as they are - one map of path to bytes.
 for (const f of Object.values(built.files)) assets.set(f.url.split("?")[0], f.text);
@@ -99,6 +102,11 @@ const edge = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   const url = new URL(req.url);
   if (url.pathname === "/" || url.pathname === "/client/" || url.pathname === "/client") {
     return new Response(filledDoc, { headers: { "content-type": "text/html; charset=utf-8" } });
+  }
+  // THE SAME DOCUMENT WITH THE SLOT STILL EMPTY, which is what a phone gets when the edge has not filled it - the
+  // state the owner photographed (2026-11-27): a green dot in an otherwise empty box.
+  if (url.pathname === "/unfilled") {
+    return new Response(document_, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
   const asset = assets.get(url.pathname);
   if (asset !== undefined) {
@@ -224,6 +232,44 @@ try {
   });
   const root = await evaluate<Record<string, unknown>>(chrome, READ);
   extra.drawer = root.rows;
+  // **THE ACCOUNT ROW IS NEVER A LONE DOT** (the owner, 2026-11-27): with the address in the slot the row's words are
+  // the address; with the slot empty they are the fallback word, because a row whose only content is a dot is not a
+  // row. Both states, in a browser, one after the other.
+  const mailText =
+    `(() => { const m = document.getElementById("acctmail"); return m ? (m.textContent || "").trim() : ""; })()`;
+  const filledMail = await evaluate<string>(chrome, mailText);
+  await navigate(chrome, base + "/unfilled", { timeoutMs: 30_000 });
+  await until(chrome, `!!document.getElementById("acctmail")`, {
+    what: "the account row on the unfilled document",
+    timeoutMs: 20_000,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 600));
+  const bareMail = await evaluate<string>(chrome, mailText);
+  extra.accountRow = { filled: filledMail, unfilled: bareMail };
+  holds(
+    "1-drawer: with the address filled the account row's words ARE the address",
+    filledMail === EMAIL,
+    filledMail,
+    EMAIL,
+  );
+  holds(
+    "1-drawer: with the slot EMPTY the account row still says a word - it is not a lone dot",
+    bareMail.length > 0 && bareMail.indexOf("{{") !== 0,
+    bareMail,
+    "a word",
+  );
+  // BACK TO THE REAL DOCUMENT, and the drawer is shut again by the navigation - so it is opened the way a person
+  // opens it, from the page's own top row.
+  await navigate(chrome, base + "/", { timeoutMs: 30_000 });
+  await until(chrome, `!!document.getElementById("menu")`, {
+    what: "the top row again",
+    timeoutMs: 20_000,
+  });
+  await pressSelector(chrome, "#menu");
+  await until(chrome, `document.body.getAttribute("data-drawer") === "open"`, {
+    what: "the drawer back open",
+    timeoutMs: 15_000,
+  });
   // **NO MACHINE-ONLY LINE IN THIS DOCUMENT** (the owner, 2026-11-26): a phone cannot read a model name or a link
   // state off the machine before it has asked, and a summary it cannot fill is what `model: not read` was.
   const said = String(root.text).toLowerCase();

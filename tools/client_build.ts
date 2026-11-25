@@ -287,6 +287,9 @@ export async function remoteClient(
       // document serves every reader, so an email is the EDGE's per request - and a build that shipped the braces
       // would put `{{account-email}}` on a phone the day the edge was late. The row is a dot and a chevron until an
       // answer arrives, and the page empties the slot again if it ever reaches it filled with braces.
+      // AND THE SLOT IS EMPTIED WHERE IT IS KEPT - in the row's data attribute - so the fallback word "account"
+      // survives in the cell itself (the owner, 2026-11-27: the cell was empty because this line emptied the ONLY
+      // content the row had).
       accountBlock(edgeView, true, BUILT_ACCOUNT_ORIGIN).replace(ACCOUNT_EMAIL_SLOT, ""),
   );
   // ONE DOCUMENT, AND IT IS THE ONLY PAGE THIS BUILD MAKES (card t20261019-055724-c662).

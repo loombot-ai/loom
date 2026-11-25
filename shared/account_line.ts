@@ -273,8 +273,15 @@ export function accountBlock(
 function phoneRow(origin: string): string {
   const href = (origin === "" ? "/" : origin.replace(/\/+$/, "") + "/")
     .replace(/[^A-Za-z0-9:/._~-]/g, "");
+  // **A ROW WHOSE ONLY CONTENT IS A DOT IS NOT A ROW** (the owner, 2026-11-27, from his own screenshot of the relay
+  // drawer: a green dot in an otherwise empty box, with `Settings` under it showing its word). THE HOLE WAS CLOSED BY
+  // THE BUILD - `tools/client_build.ts` replaced this slot with "" before the document ever reached the edge, so the
+  // edge had nothing to fill and the cell stayed empty. The word is the fallback and it is ALWAYS in the markup: an
+  // unfilled cell reads "account", which is pressable and understood, and the address replaces it when one arrives.
+  // The slot itself is kept, in a data attribute, so an edge that substitutes still reaches this page.
   return '<a id="acctgo" class="open acctgo" href="' + href + '">' +
     '<span class="rowglyph" aria-hidden="true"><span id="acctdot" class="acctdot" role="img"' +
     ' aria-label="this machine can be opened right now"></span></span>' +
-    '<span id="acctmail" class="rowtext acctmail">' + ACCOUNT_EMAIL_SLOT + "</span></a>";
+    '<span id="acctmail" class="rowtext acctmail" data-slot="' + ACCOUNT_EMAIL_SLOT +
+    '">account</span></a>';
 }

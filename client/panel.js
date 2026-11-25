@@ -4617,8 +4617,16 @@ document.addEventListener("submit", function (e) {
   var dot = document.getElementById("acctdot");
   if (!mail && !dot) return;
   if (mail) {
-    var said = (mail.textContent || "").trim();
-    if (said === "" || said.indexOf("{{") === 0) mail.textContent = "";
+    // **THE ADDRESS WHEN THERE IS ONE, THE WORD WHEN THERE IS NOT** (the owner, 2026-11-27). The cell ships with
+    // "account" in it, because a row whose only content is a dot is not a row - and the address arrives in the slot
+    // beside it (data-slot): an edge that substitutes writes it there, and it replaces the word. A slot still holding
+    // braces is not an address, so the word stays.
+    var slot = (mail.getAttribute("data-slot") || "").trim();
+    if (slot !== "" && slot.indexOf("{{") !== 0) {
+      mail.textContent = slot;
+    } else if ((mail.textContent || "").trim() === "") {
+      mail.textContent = "account";
+    }
   }
   if (!dot) return;
   var paint = function (up) {
@@ -4899,6 +4907,20 @@ function piiAdd() {
 }
 // THE ACTION THAT REVEALS THAT FORM, and it is a toggle rather than an open-only press: a person who changes their
 // mind must be able to put it away without leaving the page (a phone has no Escape, which is this page's own rule).
+// **THE VALUE FORM'S WAY OUT** (the owner, 2026-11-27): its submit row is cancel / save like every other form's, and
+// cancel empties the draft rather than leaving it for the next opening.
+var piiCancelButton = document.getElementById("piicancel");
+keepFocus(piiCancelButton);
+if (piiCancelButton) {
+  piiCancelButton.onclick = function () {
+    piiFormShow(false);
+    var nameBox = document.getElementById("piiname");
+    var valueBox = document.getElementById("piivalue");
+    if (nameBox) nameBox.value = "";
+    if (valueBox) valueBox.value = "";
+    piiNote("");
+  };
+}
 const piiGo = document.getElementById("piiaddgo");
 if (piiGo) {
   piiGo.onclick = function () {

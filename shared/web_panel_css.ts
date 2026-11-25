@@ -567,6 +567,11 @@ export const PANEL_CSS = `${TYPE_CSS}
    rule: the .acts rules are scoped to that strip and never reached this button. */
 /* AND THE DAEMON'S OWN CONTROL IS TEXT TOO, because the page's box count is one (#settingspage .btn above): a
    destructive block action, at the list's LEFT edge, in the theme's danger ink and nothing else. */
+/* **verify IS A TEXT ACTION OF ITS OWN, ABOVE THE FIELDS** (the owner, 2026-11-27): the form's submit row ends
+   cancel / save and nothing else, so the third action that is not a submit is drawn like every row action on the
+   page - plain text, one size. Its row carries the block's rule and 44px; the press is only the word. */
+.verifyme { display:flex; justify-content:flex-start; align-items:center; min-height:44px;
+  margin:0 0 var(--sp-1); padding:0; border-top:1px solid var(--line) }
 .provdaemon { display:flex; justify-content:flex-start; margin-top:var(--sp-1) }
 .provdaemon .act { font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
   padding:0; cursor:pointer;
