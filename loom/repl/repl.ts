@@ -52,6 +52,15 @@ const REPL_SRC = rootPath(BUNDLED ? "loom/repl/js_repl.js" : "loom/repl/js_repl.
 
 let child: { entry: string; config?: string; ms?: number } | undefined;
 
+/** Is the snapshot still on disk? The OS may have deleted it (see `replChild`); anything but `true` means take it again. */
+function stillThere(entry: string): boolean {
+  try {
+    return Deno.statSync(entry).isFile;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * What every repl of this process is spawned from: a copy of `js_repl.ts` and its local imports taken ONCE,
  * at the first call (`./child_snapshot.ts`). The harness entry points call it at startup, so the copy is
@@ -65,7 +74,13 @@ let child: { entry: string; config?: string; ms?: number } | undefined;
  * cannot start a repl is an outage.
  */
 export function replChild(): { entry: string; config?: string; ms?: number } {
-  if (child) return child;
+  // THE COPY CAN BE TAKEN OUT FROM UNDER A LONG-LIVED PROCESS, and on macOS it is (measured 2026-11-26): the
+  // snapshot is made in the OS TEMP dir, and `dirhelper` deletes temp entries untouched for 3 days, so a
+  // loombot that had been up for 3.5 days lost `repl-child/js_repl.js` at 03:39 and every repl and sub-agent
+  // started afterwards died with `Module not found` while the harness itself looked healthy. Revalidate before
+  // answering: a missing entry is not a fault of the installation, it is a copy that has to be made again.
+  if (child && stillThere(child.entry)) return child;
+  if (child) child = undefined; // the snapshot is gone; take it again rather than spawn into a deleted dir
   try {
     // BUNDLED: there is no checkout, and the child is its OWN bundle beside the harness (`js_repl.js`,
     // `tools/package.ts`) - so the one file is copied onto real disk before any `deno run` reads it,

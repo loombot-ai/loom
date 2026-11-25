@@ -182,6 +182,25 @@ Deno.test("a repl spawned after its source changed on disk runs the code its har
   }
 });
 
+// **THE OS MAY DELETE THE SNAPSHOT UNDER A LONG-LIVED HARNESS** (measured 2026-11-26: macOS `dirhelper`
+// removes temp entries untouched for 3 days, at 03:39 and at boot; a loombot up for 3.5 days lost
+// `repl-child/js_repl.js` and every repl started afterwards died with `Module not found`, while the harness
+// looked healthy). `replChild` must therefore REVALIDATE: a cached path that no longer exists is a copy to
+// take again, not a fault of the installation.
+Deno.test("a snapshot the OS deleted is taken again, not spawned into", async () => {
+  const { replChild } = await import("../loom/repl/repl.ts");
+  const first = replChild();
+  assert(Deno.statSync(first.entry).isFile, "the first call makes a snapshot");
+  Deno.removeSync(dirname(first.entry), { recursive: true });
+  const second = replChild();
+  assert(
+    Deno.statSync(second.entry).isFile,
+    "the second call makes a new one, because the first is gone",
+  );
+  assertEquals(second.entry === first.entry, false, "the answer moved: it is not the deleted path");
+  Deno.removeSync(dirname(second.entry), { recursive: true });
+});
+
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();
