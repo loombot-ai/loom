@@ -423,12 +423,11 @@ export const PANEL_CSS = `${TYPE_CSS}
    ONLY the real thing's words are here: the element itself is in the markup, and only while unsigned. */
 #panel .acctwhy { margin:var(--sp-1) 0 0; padding-left:calc(var(--sp-2) + var(--rowglyph) + var(--sp-2));
   font-size:var(--type-meta); line-height:var(--lh-meta); color:var(--dim) }
-/* **THE PHONE'S ACCOUNT ROW** (shared/account_line.ts phoneRow; the owner, 2026-11-26): a DOT and an ADDRESS, in the
-   same .open as every other row - so the dot sits in the reserved cell and the address starts at the same x as
-   Settings. The dot is the reachability and it says nothing else: green while this machine can be opened now, grey
-   while it cannot, and NO word for it (the aria-label is the same fact for a reader who cannot see colour). */
-#panel .acctdot { display:block; width:.55em; height:.55em; border-radius:50%; background:var(--ok) }
-#panel .acctdot.off { background:var(--dim) }
+/* **THE PHONE'S ACCOUNT ROW CARRIES NO MARK** (shared/account_line.ts phoneRow; the owner, 2026-11-27). It had a dot
+   in the reserved cell - green when the link was up, grey when it was not - and the grey was a lie mid-conversation:
+   on a phone the page arriving IS the proof that the machine can be reached. So the row is the address (or the word
+   account) in the second column, exactly where Settings' own word sits, and the leading cell is the empty span every
+   other row leaves there. There is no rule for a dot here because there is no dot. */
 /* THE SETTINGS PAGE'S OWN COLUMN, and it is a plain <main>: SHELL_CSS gives main the room the panel occupies
    on a desktop and makes it full width under 720px, which is the whole reason this content is not inside
    #panel. It is a column on the SPACING SCALE (SHELL_CSS's --sp-4) rather than on 8px invented here - the

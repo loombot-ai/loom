@@ -3991,11 +3991,22 @@ document.addEventListener("click", function (e) {
     say("that session has no address, so there is no page to open");
     return;
   }
-  var path = new URL(href, location.href).pathname;
+  var target = new URL(href, location.href);
+  var path = target.pathname;
   // THE SETTINGS DOOR IS ALSO `a.open` AND IS NOT OURS: it opens the sheet inside panel.js, and this document
   // already IS the settings page (one document since 2026-10-23). Taking it here would push an address that
   // never loads and lose the sheet.
   if (a.id === "provbtn" || path.indexOf(SEAM.SETTINGS_PATH) === 0) return;
+  // **AND A DOOR TO ANOTHER ORIGIN IS A NAVIGATION, NOT A SWITCH** (the owner, 2026-11-27, from his own screenshot:
+  // pressing the phone's account row "opens a new session page, not the account page"). That row wears `.open` for
+  // its SHAPE - it is one of the drawer's three rows - so `closest(".ws, a.open")` took its press, read
+  // `<account origin>/account` as the path `/account`, and switched this document to a session that is not there:
+  // `/`, the new-session page. The account page lives on the ACCOUNT's origin and no switch inside this document
+  // can reach it, so the press is left to the browser, which is the only thing that can follow it. A same-origin
+  // door is still ours - that is every row this handler was written for.
+  // THE DOCUMENT'S OWN ORIGIN IS SPELLED FROM ITS ADDRESS: a browser reports `location.origin` as exactly this,
+  // and `href` is the field every fake page in this tree can answer (`tests/fixtures/loombot_page.ts`).
+  if (target.origin !== new URL(location.href).origin) return;
   var id = sessionAt(path);
   e.preventDefault();
   // ON A PHONE THE LIST IS THE DRAWER, and it is over the conversation: a switch that left it open would show

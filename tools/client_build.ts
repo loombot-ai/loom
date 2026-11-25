@@ -24,7 +24,7 @@ import {
   SETTINGS_PAGE,
   SETTINGS_PAGE_SLOT,
 } from "../shared/settings_view.ts";
-import { ACCOUNT_EMAIL_SLOT, ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
+import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 // THE DOCUMENT'S ACCOUNT SLOT AND THE DEPLOYMENT THAT FILLS IT (`relay/peer/account_origin.ts`).
 import { accountOriginLine } from "../relay/peer/account_origin.ts";
 import { SEAM } from "../relay/seam.generated.ts";
@@ -267,30 +267,35 @@ export async function remoteClient(
   // string - that is how a document keeps a hole for the server to fill - so replacing with `ACCOUNT_SLOT`
   // is an identity and leaves the hole in the RELAY CLIENT's document (measured: it did, the first attempt).
   //
-  // **AND SINCE 2026-11-26 A PHONE GETS A ROW OF ITS OWN** (`shared/account_line.ts` phoneRow): `● email ›`, where
-  // the dot is the reachability and the press goes back to the relay's main screen - the one address that is always
-  // the phone's own, and the reason a phone can no longer be trapped in one machine's panel. `onRelay: true` is what
-  // asks for it. THE ADDRESS IS A HOLE IN THIS DOCUMENT (`ACCOUNT_EMAIL_SLOT`): one document serves every machine and
-  // every reader, so the edge substitutes it per request, and the page empties an unfilled slot rather than printing
-  // braces (client/panel.js, the boot block beside the account row's).
+  // **AND SINCE 2026-11-26 A PHONE GETS A ROW OF ITS OWN** (`shared/account_line.ts` phoneRow): the account's address
+  // and the way BACK to it - `<origin>/account`, the server list the phone came from, which is why a phone can no
+  // longer be trapped in one machine's panel. `onRelay: true` is what asks for it. IT LEADS WITH NO MARK, and the
+  // address is NOT a hole in this document: neither this build nor the edge behind it knows an email, so the phone
+  // asks the account service itself, with the cookie it already holds (`client/panel.js`, the row's own block), and
+  // the cell says `account` until an answer arrives.
   //
   // THE MACHINE'S NAME IS THE ONE THING THIS BUILD CANNOT WRITE (2026-10-29): one document serves every
   // machine, so the row's host is an empty span here and `client/panel.js` fills it from `/apis/server`
   // through the tunnel - `shortHost` is the same function the server draws with, imported by that page, so
   // the two homes cannot spell a machine's name differently. THE DOOR IS BUILT IN, at the one origin this
   // deployment stands beside: `BUILT_ACCOUNT_ORIGIN`, the same value the document's own account line names.
+  // **THE ONE ORIGIN THIS DOCUMENT IS BUILT FOR, NAMED ONCE** (2026-11-27). `opts.accountOrigin` is the caller's -
+  // `loom-hq`'s relay build and a rig both pass their own - and the environment is the shell's fallback; whichever
+  // wins has to be the value ALL THREE READERS agree on, because they are three facts about ONE deployment: the
+  // phone's row (`accountBlock` below), the document's own `LOOM_ACCOUNT_ORIGIN` line, and the settings page's
+  // traces link. TWO OF THE THREE read the module constant until 2026-11-27 while the line read the caller's, so a
+  // build made for another account drew a row pointing at PRODUCTION beside a line naming its own service - measured
+  // by this tree's own drawer rig, whose document was built for a stub and still pointed at loombot.ai.
+  const accountAt = opts.accountOrigin ?? BUILT_ACCOUNT_ORIGIN;
   const edgeView = { signedIn: true, relayOn: true, account: "loom" } as const;
   const filled = PAGE.replace(
     ACCOUNT_SLOT,
     () =>
-      // THE ADDRESS IS EMPTIED HERE, NOT SHIPPED AS A TOKEN (`ACCOUNT_EMAIL_SLOT`, the owner 2026-11-26): one
-      // document serves every reader, so an email is the EDGE's per request - and a build that shipped the braces
-      // would put `{{account-email}}` on a phone the day the edge was late. The row is a dot and a chevron until an
-      // answer arrives, and the page empties the slot again if it ever reaches it filled with braces.
-      // AND THE SLOT IS EMPTIED WHERE IT IS KEPT - in the row's data attribute - so the fallback word "account"
-      // survives in the cell itself (the owner, 2026-11-27: the cell was empty because this line emptied the ONLY
-      // content the row had).
-      accountBlock(edgeView, true, BUILT_ACCOUNT_ORIGIN).replace(ACCOUNT_EMAIL_SLOT, ""),
+      // NOTHING IS EMPTIED HERE ANY MORE (2026-11-27): the address used to be a slot this build blanked so the edge
+      // could fill it, and the edge CANNOT - it holds no session - so the hole always shipped empty and the row was a
+      // dot in an empty box (the owner's own screenshot). The row now carries the word `account` and asks the account
+      // service at run time, so what this build writes is the row itself.
+      accountBlock(edgeView, true, accountAt),
   );
   // ONE DOCUMENT, AND IT IS THE ONLY PAGE THIS BUILD MAKES (card t20261019-055724-c662).
   //
@@ -325,7 +330,7 @@ export async function remoteClient(
       withoutComments(
         // THE TRACES CONSENT'S LINK IS UNREACHABLE HERE (the block is not in this copy) and the slot is filled anyway,
         // so the same template has one spelling on both homes rather than a second one that only this build knows.
-        SETTINGS_PAGE.replace(CONSENT_ACCOUNT_SLOT, () => BUILT_ACCOUNT_ORIGIN + "/account/traces"),
+        SETTINGS_PAGE.replace(CONSENT_ACCOUNT_SLOT, () => accountAt + "/account/traces"),
       ),
   );
   // THE DOCUMENT'S OWN TWO FILES, AND THE DOCUMENT NAMES THEM (2026-10-19, card t20261019-050119-d344).
@@ -363,7 +368,7 @@ export async function remoteClient(
   // carries the argument): the script is a hashed file a browser may keep for a year, so it cannot hold a
   // fact that belongs to the deployment. This line is what a deployment standing beside another account
   // rewrites, and it is the only place the origin appears - the test greps the hashed files for it.
-  const origin = accountOriginLine(opts.accountOrigin ?? BUILT_ACCOUNT_ORIGIN);
+  const origin = accountOriginLine(accountAt);
   const before = '<script src="' + libs.katex.url + '"></script>';
   // THE PAGE'S OWN TAG IS KEPT AND GIVEN A `src` (it is `parts.open`, `type="module"` and all),
   // because the type is what makes the page's code run AFTER the document is parsed - which the settings

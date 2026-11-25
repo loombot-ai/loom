@@ -160,6 +160,20 @@ export function account() {
 // and what it kept was the panel's request count at zero, which the panel now simply never raises.
 
 /**
+ * WHERE THIS PAGE'S ACCOUNT IS, AND WHY THE LOCAL CLIENT HAS NO ANSWER.
+ *
+ * The relay client's row asks the account service for the account's address (`client/panel.js`, the phone's account
+ * row), so it needs that origin - and its document carries one (`LOOM_ACCOUNT_ORIGIN`, written by
+ * `tools/client_build.ts`). THIS home cannot make that fetch even if it wanted to: this page is served by the machine
+ * at the machine's own address, so a request to the account is CROSS-SITE, and the account's session cookie is
+ * `SameSite=Lax` - the browser drops it and the answer is a 401 for a person who is signed in. `""` is that fact, and
+ * the caller says nothing rather than asking.
+ */
+export function accountOrigin() {
+  return "";
+}
+
+/**
  * THE CONVERSATION'S SOCKET, AND THIS HOME OPENS IT DIRECTLY.
  *
  * The page asks for ONE path (the panel's own base plus "/ws") and what differs between the two homes is

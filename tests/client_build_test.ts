@@ -255,20 +255,39 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     !doc.includes("acctrow") && !doc.includes('id="acctline"'),
     "and it carries no press either: a phone cannot make one",
   );
-  // **AND THE SLOT HOLDS THE PHONE'S OWN ROW** (the owner, 2026-11-26): `● email ›` - the dot is the reachability,
-  // the address is the edge's hole, and the press goes back to the RELAY'S MAIN SCREEN, which is the one address that
-  // is always the phone's own. It is the same `.open` as every other row of the drawer, so the dot sits in the
-  // reserved cell. WHAT MUST NOT BE IN IT is the local client's row (asserted above): that one is a press on the
-  // MACHINE, and a phone holds neither credential that could authorise one.
+  // **AND THE SLOT HOLDS THE PHONE'S OWN ROW** (the owner, 2026-11-26): the account's address and the way back to the
+  // ACCOUNT PAGE - `<origin>/account`, the server list the phone came from, which is why a phone can no longer be
+  // trapped in one machine's panel. It is the same `.open` as every other row of the drawer, with the same EMPTY
+  // leading cell, so its word sits at the same x as `Settings`'. WHAT MUST NOT BE IN IT is the local client's row
+  // (asserted above): that one is a press on the MACHINE, and a phone holds neither credential that could authorise
+  // one. AND NO MARK LEADS IT (the owner, 2026-11-27: the dot broke the column AND read grey mid-conversation, when
+  // the page arriving is itself the proof that the machine can be reached), so there is nothing here to paint.
   assert(
-    doc.includes('<a id="acctgo" class="open acctgo" href="' + DEFAULT_ACCOUNT_ORIGIN + '/"'),
-    "the phone's row does not go back to the relay's main screen: " + doc.slice(0, 400),
+    doc.includes(
+      '<a id="acctgo" class="open acctgo" href="' + DEFAULT_ACCOUNT_ORIGIN + '/account"',
+    ),
+    "the phone's row does not go back to the account page: " + doc.slice(0, 400),
   );
-  assert(doc.includes('id="acctmail"'), "the phone's row has no address slot");
-  assert(doc.includes('id="acctdot"'), "the phone's row has no reachability dot");
-  // AND NO SLOT SHIPS AS A TOKEN: the address is the edge's per request, and a built document that carried the
-  // braces would put them on a phone the day the edge was late.
+  assert(
+    doc.includes('<span class="rowglyph" aria-hidden="true"></span>'),
+    "the phone's row does not leave the drawer's leading cell empty",
+  );
+  assert(!doc.includes("acctdot"), "the phone's row still carries a reachability dot");
+  assert(
+    doc.includes('id="acctmail" class="rowtext acctmail">account</span>'),
+    "the phone's row has no word to say before an address arrives",
+  );
+  // AND NO SLOT SHIPS AS A TOKEN, which is the state this row was in for a day: the address used to be a hole the
+  // EDGE filled per request, and the edge cannot - it holds no session - so the hole always shipped empty.
   assert(!doc.includes("{{"), "a build-time slot shipped unfilled in the relay client's document");
+  // AND THE ADDRESS IS STILL ASKABLE FROM THE BYTES THIS BUILD SHIPS: the one place an email exists is the account
+  // service's `GET /apis/servers` (`account_email`), which is what `client/panel.js` asks for with the phone's own
+  // cookie. A minified bundle keeps a string literal, so this is a check on the shipped file and not on a source.
+  assertStringIncludes(
+    script.text,
+    "account_email",
+    "the relay client's bundle cannot read an address off the account service",
+  );
   // AND IT SHIPS CLOSED, by the `hidden` attribute, which the stylesheet restates for this id because
   // `.settingspage` sets a display (shared/web_panel_css.ts; the same trap `.modelscrim` names) - that restatement
   // is what tests/web_test.ts's [hidden] table pins.

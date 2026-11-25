@@ -58,6 +58,19 @@ import {
 const ACCOUNT_ORIGIN = documentAccountOrigin();
 
 /**
+ * WHERE THIS PAGE'S ACCOUNT IS, FOR THE ONE ROW THAT ASKS IT FOR THE ADDRESS (`client/panel.js`, the phone's account
+ * row). `GET /apis/servers` answers `account_email` and is CORS-open to this host WITH credentials - it is the route
+ * the relay's own front door draws its header from - and this page is on the same SITE as the account, so the
+ * `SameSite=Lax` session cookie rides (see `relay/peer/account_origin.ts` and `loom-hq/docs/relay-front-door.md` §1).
+ *
+ * THE MACHINE'S HOME ANSWERS `""` TO THE SAME QUESTION (`client/platform.js`): from the machine's own address that
+ * fetch is cross-site, so the cookie never arrives.
+ */
+export function accountOrigin() {
+  return ACCOUNT_ORIGIN;
+}
+
+/**
  * WHOSE MACHINE THIS IS, WHICH IS THE ONE THING THIS DOCUMENT CAN SAY THAT ITS BUILD CANNOT: the build
  * wrote the line with no account in it (there is none at build time - one document serves every machine)
  * and the reader has one in the lease it is holding. So the RELAY CLIENT fills its own line.
