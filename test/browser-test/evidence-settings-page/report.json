@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T06:36:55.268Z",
+  "when": "2026-11-25T06:43:47.654Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -1317,7 +1317,7 @@
       "claim": "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
       "saw": {
         "dir": {
-          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-ff3438fe5c8209a2",
+          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-15ab4741f0d399b6",
           "shown": true,
           "wrap": "anywhere",
           "w": 366
@@ -1347,7 +1347,7 @@
       "saw": {
         "page": true,
         "close": true,
-        "href": "http://127.0.0.1:53702/settings"
+        "href": "http://127.0.0.1:57419/settings"
       },
       "want": "the page, at /settings"
     },
@@ -1358,7 +1358,7 @@
         "page": false,
         "close": false,
         "view": null,
-        "href": "http://127.0.0.1:53702/"
+        "href": "http://127.0.0.1:57419/"
       },
       "want": "the session view at /"
     }
@@ -1366,10 +1366,10 @@
   "shots": {
     "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
     "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (148808 bytes)",
-    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (174588 bytes)",
+    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (173783 bytes)",
     "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (150992 bytes)",
     "7-form-input-focused-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (150884 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (159983 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (159162 bytes)",
     "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (139633 bytes)",
     "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (145365 bytes)"
   },
@@ -2078,7 +2078,7 @@
   "pageOverflow": 0,
   "pageOverflowWithTraces": 0,
   "consentDir": {
-    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-ff3438fe5c8209a2",
+    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-15ab4741f0d399b6",
     "shown": true,
     "wrap": "anywhere",
     "w": 366

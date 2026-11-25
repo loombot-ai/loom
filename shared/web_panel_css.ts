@@ -568,7 +568,8 @@ export const PANEL_CSS = `${TYPE_CSS}
 /* AND THE DAEMON'S OWN CONTROL IS TEXT TOO, because the page's box count is one (#settingspage .btn above): a
    destructive block action, at the list's LEFT edge, in the theme's danger ink and nothing else. */
 .provdaemon { display:flex; justify-content:flex-start; margin-top:var(--sp-1) }
-.provdaemon .act { font:inherit; font-size:var(--fs-meta); padding:0; cursor:pointer;
+.provdaemon .act { font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
+  padding:0; cursor:pointer;
   background:none; border:0; color:var(--danger-fg) }
 .provdaemon .act:hover { text-decoration:underline }
 /* THE FIELD THAT MATTERS (the openai protocol aimed at a server of your own, where the protocol owns no

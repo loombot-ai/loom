@@ -614,14 +614,23 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   assert(item(), "the settings page's own box carries the daemon's control");
   assertEquals(item()!.className, "act danger", "and keeps its danger styling");
   assertEquals(item()!.getAttribute("data-focus"), "loombot close", "and its focus key");
-  // AND IT IS HOLLOW, NOT FILLED (Xiaohu, 2026-10-03): no background at all, with the theme's danger
-  // colour on the LABEL and the BORDER - destructive without reading as this sheet's primary action,
-  // which is Save. The class has always been 'act danger'; what makes it hollow is this rule, so the rule
-  // is what is asserted here.
+  // **AND IT IS TEXT, NOT A BOX** (the owner, 2026-11-26: the page has exactly ONE boxed control and it is the
+  // form's submit). It was hollow before this - no background, a red label and a red border - and the border is the
+  // part that went, because a border is what made it look like the page's primary action beside Save. What this
+  // test pins is the FACT rather than the sentence: no background, no border, the danger ink.
+  assertStringIncludes(PANEL_CSS, ".provdaemon .act {", "and it is styled under its own box");
+  const at = PANEL_CSS.indexOf(".provdaemon .act {");
+  const daemonRule = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
+  assertStringIncludes(daemonRule, "background:none", "no fill");
   assertStringIncludes(
-    PANEL_CSS,
-    "background:none; color:var(--danger-fg); border:1px solid var(--danger-fg) }",
-    "the daemon control is a hollow button with a red label and a red border",
+    daemonRule,
+    "border:0",
+    "and no box at all: the page one box is the form submit",
+  );
+  assertStringIncludes(daemonRule, "color:var(--danger-fg)", "in the theme danger ink");
+  assert(
+    !daemonRule.includes("border:1px"),
+    "a border here would be a second box on a page that has one: " + daemonRule,
   );
   assertStringIncludes(PANEL_CSS, ".provdaemon .act {", "and it is styled under its own box");
 
