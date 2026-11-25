@@ -12,8 +12,16 @@
 import { assert, assertEquals } from "@std/assert";
 import { checkPageScripts, formatFindings, formatReport } from "../loombot/page_script_names.ts";
 
-Deno.test("the inline page scripts: every name they use is one their page has", async () => {
-  const report = await checkPageScripts();
+/**
+ * THE UNMUTATED REPORT, COMPUTED ONCE. `checkPageScripts()` hands every module of every page to the
+ * TypeScript compiler and takes ~15s (measured 2026-11-24); two tests here read the same unmuted report
+ * and used to compute it twice, 30s of this suite's CPU for one fact. The two MUTATED runs stay their
+ * own calls - each is a proof the gate can report a fault, so they cannot share a cache.
+ */
+const REPORT = await checkPageScripts();
+
+Deno.test("the inline page scripts: every name they use is one their page has", () => {
+  const report = REPORT;
   console.log(formatReport(report));
   assert(report.findings.length === 0, "\n" + formatFindings(report.findings));
 });
@@ -59,7 +67,7 @@ Deno.test("the inline page scripts: the gate names a name the page does not have
 // would fail the first test in this file, and a gate that never reported it would let the library be deleted
 // from the document without a word.
 Deno.test("the inline page scripts: a library the page loads first is a reference, and its absence is a fault", async () => {
-  const report = await checkPageScripts();
+  const report = REPORT;
   const cross = report.cross.filter((c) => c.name === "katex");
   // ONE ENTRY SINCE 2026-10-23, and the report says why: the gate walks the document, and `/`, `/session/<id>` and
   // the three settings addresses are the SAME document (`routes.ts` `page()`). It was two entries from

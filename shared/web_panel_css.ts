@@ -693,6 +693,10 @@ export const PANEL_CSS = `${TYPE_CSS}
    height = the row's. */
 .actionrow { display:flex; align-items:center; justify-content:flex-end; box-sizing:border-box;
   min-height:44px; margin:0; padding:var(--sp-3) 0; border-top:1px solid var(--line) }
+/* **AND IT CAN BE TAKEN OFF THE SCREEN** (item 22, 2026-11-26): the action IS REPLACED BY ITS FORM, so the row has to
+   go when the form comes - and an author display:flex outranks the user agent's [hidden], which is the trap this
+   sheet has paid for three times. Named, therefore, rather than hoped for. */
+.actionrow[hidden] { display:none }
 .blockact { flex:none; display:flex; align-items:center; min-height:44px;
   margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
   color:var(--dim); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);

@@ -283,15 +283,16 @@ Deno.test("routes: `/` IS the session document, so the picker can attach a pictu
   });
 });
 
-Deno.test("routes: the page names the directory a session works in, and /dirs is not a route", async () => {
+Deno.test("routes: the page names the directory a session works in", async () => {
   // **A SESSION DOES NOT CHOOSE A DIRECTORY.** The boundary is the loombot WORKDIR, fixed when the process
   // starts, so a browser has nothing to ask for and a route that answered would be an answer to a question
   // nobody can put.
   //
-  // WHAT IS PINNED: the three routes that are not there are 404s (a URL nobody serves owes a stale bookmark a 404, which
-  // is the rule `/open` was held to), the HOME loombot was given is where its list is kept (the one surviving
-  // half of the home tests — the directory itself is no longer reported by any route), and the page a
-  // person starts a session from names the WORKDIR in one sentence and asks nothing.
+  // WHAT IS PINNED HERE IS THE PAGE'S HALF: the page a person starts a session from names the WORKDIR, and
+  // asks nothing. The three 404s (`/dirs`, `/dirs?path=`, `POST /dirs/new`) were asserted HERE as well as in
+  // `loombot_scope_test.ts`, which drives them against a SPAWNED loombot and does not read the folder-maker's
+  // own directory check - that one is the surviving assertion (criterion D: a deleted route asserted in three
+  // places is asserted in one).
   const root = await scratchDir("loombot_routes_picker_");
   const home = join(root, "home");
   await Deno.mkdir(join(home, "work", "api"), { recursive: true });
@@ -312,13 +313,6 @@ Deno.test("routes: the page names the directory a session works in, and /dirs is
   HEAD = { cookie: await sessionCookie(home) };
   try {
     const base = "127.0.0.1:" + (server.addr as Deno.NetAddr).port;
-    for (const p of ["/dirs", "/dirs?path=" + encodeURIComponent(home)]) {
-      const r = await get(base, p);
-      assertEquals(r.status, 404, p + " must be gone: " + JSON.stringify(r.json));
-    }
-    const mk = await post(base, "/dirs/new", { parent: home, name: "made-by-nobody" });
-    assertEquals(mk.status, 404, "and so is the folder maker");
-    assert(!existsSync(join(home, "made-by-nobody")), "which made nothing");
 
     // THE SENTENCE, on the page a session starts from.
     const pageBody = await page(base, "/");

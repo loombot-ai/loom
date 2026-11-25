@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T07:00:37.413Z",
+  "when": "2026-11-25T07:08:11.959Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -508,7 +508,7 @@
           false,
           false
         ],
-        "actionBottom": 395,
+        "actionBottom": 350,
         "formTop": 0
       },
       "want": "lower case, a press, aria-expanded false"
@@ -532,7 +532,7 @@
       "claim": "3b: pressed, the form IS on the page - its three controls, and aria-expanded says so",
       "saw": {
         "text": "add a value",
-        "shown": true,
+        "shown": false,
         "cls": "blockact",
         "transform": "none",
         "size": 12,
@@ -550,19 +550,19 @@
           true,
           true
         ],
-        "actionBottom": 395,
-        "formTop": 395
+        "actionBottom": 0,
+        "formTop": 350
       },
       "want": "the fields, the box and its submit"
     },
     {
-      "ok": true,
-      "claim": "3b: and it opens WHERE THE ACTION IS - the form starts under the action, nothing scrolls away",
+      "ok": false,
+      "claim": "3b: the form stands WHERE THE ACTION stood - the action's row is gone and the form has its place",
       "saw": {
-        "actionBottom": 395,
-        "formTop": 395
+        "actionRowTop": 0,
+        "formTop": 350
       },
-      "want": "the form under its action"
+      "want": "the form in the action's place"
     },
     {
       "ok": true,
@@ -628,7 +628,7 @@
           false,
           false
         ],
-        "actionBottom": 519,
+        "actionBottom": 474,
         "formTop": 0
       },
       "want": "shut, and the row in its place"
@@ -854,15 +854,6 @@
           "boxed": false
         },
         {
-          "id": "piiaddgo",
-          "text": "add a value",
-          "cls": "blockact",
-          "submit": false,
-          "border": false,
-          "fill": false,
-          "boxed": false
-        },
-        {
           "id": "piisave",
           "text": "add",
           "cls": "btn",
@@ -916,7 +907,7 @@
           "boxW": 36.9,
           "rowW": 366,
           "insideAnswers": true,
-          "blankAnswers": "no blank side",
+          "blankAnswers": false,
           "blankSaw": "div.rowacts"
         },
         {
@@ -932,7 +923,7 @@
           "boxW": 36.9,
           "rowW": 366,
           "insideAnswers": true,
-          "blankAnswers": "no blank side",
+          "blankAnswers": false,
           "blankSaw": "div.rowacts"
         },
         {
@@ -948,7 +939,7 @@
           "boxW": 36.9,
           "rowW": 366,
           "insideAnswers": true,
-          "blankAnswers": "no blank side",
+          "blankAnswers": false,
           "blankSaw": "div.rowacts"
         },
         {
@@ -1318,7 +1309,7 @@
       "claim": "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
       "saw": {
         "dir": {
-          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-6858a08c32c8c841",
+          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-5608ae0b20509bb5",
           "shown": true,
           "wrap": "anywhere",
           "w": 366
@@ -1348,7 +1339,7 @@
       "saw": {
         "page": true,
         "close": true,
-        "href": "http://127.0.0.1:51323/settings"
+        "href": "http://127.0.0.1:56401/settings"
       },
       "want": "the page, at /settings"
     },
@@ -1359,7 +1350,7 @@
         "page": false,
         "close": false,
         "view": null,
-        "href": "http://127.0.0.1:51323/"
+        "href": "http://127.0.0.1:56401/"
       },
       "want": "the session view at /"
     }
@@ -1368,11 +1359,11 @@
     "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
     "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (124173 bytes)",
     "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (159425 bytes)",
-    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (147513 bytes)",
-    "7-form-input-focused-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (147406 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (133318 bytes)",
-    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (123022 bytes)",
-    "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (131535 bytes)"
+    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (147055 bytes)",
+    "7-form-input-focused-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (146777 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (133174 bytes)",
+    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (122866 bytes)",
+    "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (131844 bytes)"
   },
   "sensitiveAction": {
     "text": "add a value",
@@ -1394,12 +1385,12 @@
       false,
       false
     ],
-    "actionBottom": 395,
+    "actionBottom": 350,
     "formTop": 0
   },
   "sensitiveFormOpen": {
     "text": "add a value",
-    "shown": true,
+    "shown": false,
     "cls": "blockact",
     "transform": "none",
     "size": 12,
@@ -1417,8 +1408,8 @@
       true,
       true
     ],
-    "actionBottom": 395,
-    "formTop": 395
+    "actionBottom": 0,
+    "formTop": 350
   },
   "piiHeights": [
     124,
@@ -1495,7 +1486,7 @@
       "right": 378,
       "rowRight": 378,
       "size": 12,
-      "colour": "rgb(107, 113, 128)",
+      "colour": "rgb(26, 29, 36)",
       "boxed": false
     },
     {
@@ -1601,15 +1592,6 @@
       "boxed": false
     },
     {
-      "id": "piiaddgo",
-      "text": "add a value",
-      "cls": "blockact",
-      "submit": false,
-      "border": false,
-      "fill": false,
-      "boxed": false
-    },
-    {
       "id": "piisave",
       "text": "add",
       "cls": "btn",
@@ -1652,7 +1634,7 @@
       "boxW": 36.9,
       "rowW": 366,
       "insideAnswers": true,
-      "blankAnswers": "no blank side",
+      "blankAnswers": false,
       "blankSaw": "div.rowacts"
     },
     {
@@ -1668,7 +1650,7 @@
       "boxW": 36.9,
       "rowW": 366,
       "insideAnswers": true,
-      "blankAnswers": "no blank side",
+      "blankAnswers": false,
       "blankSaw": "div.rowacts"
     },
     {
@@ -1684,7 +1666,7 @@
       "boxW": 36.9,
       "rowW": 366,
       "insideAnswers": true,
-      "blankAnswers": "no blank side",
+      "blankAnswers": false,
       "blankSaw": "div.rowacts"
     },
     {
@@ -2084,10 +2066,10 @@
   "pageOverflow": 0,
   "pageOverflowWithTraces": 0,
   "consentDir": {
-    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-6858a08c32c8c841",
+    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-5608ae0b20509bb5",
     "shown": true,
     "wrap": "anywhere",
     "w": 366
   },
-  "failed": 0
+  "failed": 1
 }

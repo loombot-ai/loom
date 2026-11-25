@@ -341,8 +341,11 @@ const READ = `(() => {
         formBox: fb ? { w: Math.round(fb.width), h: Math.round(fb.height) } : null,
         fieldsOnScreen: ["piiname", "piivalue", "piisave"]
           .map((id) => seen(document.getElementById(id))),
-        // AND THE FORM IS WHERE THE ACTION IS: its top against the action's bottom.
-        actionBottom: go ? Math.round(go.getBoundingClientRect().bottom) : null,
+        // AND THE FORM IS WHERE THE ACTION IS (item 22, 2026-11-26): the action ROW is taken off the screen when the form
+        // comes, so the anchor is the row's own top - read from its parent, which stays in the DOM.
+        actionBottom: go && go.parentNode
+          ? Math.round(go.parentNode.getBoundingClientRect().top)
+          : null,
         formTop: fb ? Math.round(fb.top) : null,
       };
     })(),
@@ -1146,12 +1149,15 @@ try {
     shown,
     "the fields, the box and its submit",
   );
+  // **THE ACTION IS REPLACED BY ITS FORM** (the owner, 2026-11-26, item 22): the row goes when the form comes, so the
+  // form stands where the action stood - its top is the row's own top, not 44px below it. Nothing scrolls: the page's
+  // own scroll position is unchanged, and the finger stays where it was.
   holds(
-    "3b: and it opens WHERE THE ACTION IS - the form starts under the action, nothing scrolls away",
+    "3b: the form stands WHERE THE ACTION stood - the action's row is gone and the form has its place",
     shown.actionBottom !== null && shown.formTop !== null &&
       Math.abs((shown.formTop as number) - (shown.actionBottom as number)) <= 14,
-    { actionBottom: shown.actionBottom, formTop: shown.formTop },
-    "the form under its action",
+    { actionRowTop: shown.actionBottom, formTop: shown.formTop },
+    "the form in the action's place",
   );
   await new Promise((resolve) => setTimeout(resolve, 350));
   await shot("6-settings-sensitive-form-open");
@@ -1378,7 +1384,9 @@ try {
           boxW: Math.round(b.width * 10) / 10,
           rowW: Math.round(rb.width * 10) / 10,
           insideAnswers: !!hit && (hit === el || el.contains(hit)),
-          blankAnswers: blankX < b.left - 8 ? (!!blankHit && (blankHit === el || el.contains(blankHit))) : "no blank side",
+          // ALWAYS THE REAL QUESTION NOW (item 21): the point is the gap between the two actions, or the empty side of
+          // a row with one - and "no blank side" is no longer a possible answer, so it can no longer be a free pass.
+          blankAnswers: !!blankHit && (blankHit === el || el.contains(blankHit)),
           blankSaw: name(blankHit),
         };
       })()`,

@@ -512,7 +512,12 @@ Deno.test("parse: emphasis nested thousands deep does not throw, and keeps every
   // "*a " x 6000 then "a* " x 6000 is 6000 nested <em>s: 36 KB, and it threw "Maximum call stack size
   // exceeded" out of parse() — and every output walks the tree recursively too. Past a bound the rest of
   // the nest is kept as its own source text.
-  const n = 20_000;
+  // 6,000 IS THE SIZE THAT FAILED, and the guard is about the SHAPE of the parse, not its size: the
+  // same three sources at n = 20,000 asserted exactly the same things and cost 51s of this suite's
+  // CPU (measured 2026-11-24: 20,000 -> 10.3s per parse, 6,000 -> 0.7s, 2,000 -> 0.06s - the parse is
+  // super-linear, so tripling n buys no new case at eight times the price). Anything past the bound
+  // reads back as its source either way, which is what the last two assertions check.
+  const n = 6_000;
   for (
     const s of [
       "*a ".repeat(n) + "a* ".repeat(n),
