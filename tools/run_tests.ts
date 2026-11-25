@@ -114,8 +114,8 @@ export function timingTable(rows: FileTiming[], top = 20): string {
   const secs = (n: number) => (n / 1000).toFixed(1);
   const out = [
     "",
-    "THE SUITE, BY FILE - " + rows.length + " files, " + tests + " tests, " + secs(ms) +
-    "s of test time.",
+    "THE SUITE, BY FILE - " + rows.length + (rows.length === 1 ? " file, " : " files, ") + tests +
+    " tests, " + secs(ms) + "s of test time.",
     "  test time = the sum of each file's testcase durations. Module load is NOT in it, and the files run in",
     "  parallel, so this column adds up to more than the run took (the run total is the `ok | N passed` line).",
     "",
@@ -181,6 +181,11 @@ if (import.meta.main) {
     stderr: "inherit",
   }).spawn();
   const status = await child.status;
+  // THE NUMBERS, AFTER THE SUITE AND BEFORE THE VERDICT: a run that died has no report, and `reportTimings`
+  // says so instead of throwing over a red gate.
+  if (timingXml !== null) {
+    Deno.stdout.writeSync(new TextEncoder().encode((await reportTimings(timingXml)) + "\n"));
+  }
   const sentence = deathSentence(status.code, status.signal);
   if (sentence !== null) Deno.stderr.writeSync(new TextEncoder().encode(sentence + "\n"));
   Deno.exit(status.code);
