@@ -14,17 +14,12 @@ import { checkPageScripts, formatFindings, formatReport } from "../loombot/page_
 
 /**
  * THE UNMUTATED REPORT, COMPUTED ONCE. `checkPageScripts()` hands every module of every page to the
- * TypeScript compiler and takes ~15s (measured 2026-11-24); two tests here read the same unmuted report
- * and used to compute it twice, 30s of this suite's CPU for one fact. The two MUTATED runs stay their
- * own calls - each is a proof the gate can report a fault, so they cannot share a cache.
+ * TypeScript compiler and takes ~23s on this box (measured 2026-11-24, three runs: 23.7s / 23.4s / 22.4s).
+ * Two tests here read the same unmuted report and used to compute it twice, and a third re-read it for its
+ * first half; the file was paying ~70s of CPU for two facts. The MUTATED runs stay their own calls - each is
+ * a proof the gate can report a fault, so they cannot share a cache.
  */
 const REPORT = await checkPageScripts();
-
-Deno.test("the inline page scripts: every name they use is one their page has", () => {
-  const report = REPORT;
-  console.log(formatReport(report));
-  assert(report.findings.length === 0, "\n" + formatFindings(report.findings));
-});
 
 // A CHECK NOTHING CAN VIOLATE IS NOT TESTED -- break it and see. One run, both directions:
 //
@@ -66,8 +61,16 @@ Deno.test("the inline page scripts: the gate names a name the page does not have
 // Both halves in one run, because one of them alone proves nothing: a gate that reported `katex` always
 // would fail the first test in this file, and a gate that never reported it would let the library be deleted
 // from the document without a word.
-Deno.test("the inline page scripts: a library the page loads first is a reference, and its absence is a fault", async () => {
+// ONE TEST, BOTH DIRECTIONS. This used to be two: the unmuted report above (every name is one its page has)
+// and this one, which read THE SAME unmuted report again for its first half and then took the library away.
+// The first half was a RESTATEMENT of the test above - the same `report.findings.length === 0`, on the same
+// report - so the two are one test now, and the proof that the gate can find a fault is the half that was
+// only here. Measured 2026-11-24: `checkPageScripts()` is ~23s, and the file was paying it three times for
+// two facts (the unmuted report, the mutation that must be reported, the library that must be a reference).
+Deno.test("the inline page scripts: every name is one its page has, a name from another file is a reference, and taking the file away is a fault", async () => {
   const report = REPORT;
+  console.log(formatReport(report));
+  assert(report.findings.length === 0, "\n" + formatFindings(report.findings));
   const cross = report.cross.filter((c) => c.name === "katex");
   // ONE ENTRY SINCE 2026-10-23, and the report says why: the gate walks the document, and `/`, `/session/<id>` and
   // the three settings addresses are the SAME document (`routes.ts` `page()`). It was two entries from
@@ -78,12 +81,10 @@ Deno.test("the inline page scripts: a library the page loads first is a referenc
     ["/"],
     "\n" + formatReport(report),
   );
-  assertEquals(cross[0].page, cross[0].page, "katex is the one document's dependency");
   assert(
     cross[0].declaredBy.includes("katex.min.js") && cross[0].declaredBy.includes("its own script"),
     "the report says it comes from another script, and which file: " + cross[0].declaredBy,
   );
-  assertEquals(report.findings.length, 0, "\n" + formatFindings(report.findings));
 
   // THE LIBRARY, TAKEN AWAY: the same run, with the one file the session page is served ahead of its script.
   const gone = await checkPageScripts({ without: { page: "/", key: "katex" } });
