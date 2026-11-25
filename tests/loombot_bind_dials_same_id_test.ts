@@ -28,6 +28,10 @@ import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import type { RelayBox } from "../loombot/routes.ts";
 import { readAccount, serverId, writeAccount } from "../loombot/account.ts";
+// THE ROW'S OWN RENDERER, for the half of this file's question a DOCUMENT cannot answer (2026-11-24): a
+// machine that is bound and not reachable draws a different press from one whose link is up, so the unbind
+// press is asserted where it is decided (`shared/account_line.ts` `accountBlock`) and not in these bytes.
+import { accountBlock } from "../shared/account_line.ts";
 import { readRelaySection, relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
 import { startRelay } from "../loombot/relay.ts";
 import { b64urlEncode } from "../loombot/b64.ts";
@@ -266,11 +270,47 @@ Deno.test("bind: a credential for another server is re-bound, and the link then 
     const staleId = await serverId(KEY, otherPort);
     assert(staleId !== stale, "the two ports make two ids, which is the premise of this test");
     const page = await (await fetch(r.base + "/", { headers: { cookie: r.cookie } })).text();
+    // **THE PANEL SAYS THIS MACHINE IS BOUND, AND THE ROW IS WHERE IT SAYS IT.** The row is markup filled per
+    // request (`servedPage` -> `pageSlots` -> `accountBlock`), so the served document is still the right thing
+    // to read - but WHICH PRESS it carries is a fact about the machine's state, not about the binding.
+    //
+    // AND SINCE 2026-11-24 THIS MACHINE'S PRESS IS NOT THE UNBIND ONE. A bound machine whose link is not
+    // reachable draws `loom offline` with the press that turns the link back ON, because the press that lets go
+    // of the account cannot help a machine nobody can reach; the unbind press belongs to the bound-and-UP
+    // state. This test used to read `action="/apis/account/unbind"` as its proof of the binding, which worked
+    // only because the press was chosen by `signedIn` alone. The binding's own evidence is the TOOLTIP and the
+    // state word, and they are asserted here.
     assertStringIncludes(
       page,
-      'action="/apis/account/unbind"',
+      'title="bound to loom: ' + ACCOUNT + '"',
       "the panel says this machine is bound",
     );
+    assertStringIncludes(
+      page,
+      '<span class="acctstate">offline</span>',
+      "and that this machine cannot be reached: no link is up in this rig",
+    );
+    // THE BOUND, UNREACHABLE PRESS: the one that dials again (`loombot/routes.ts` `/apis/account/relay`).
+    assertStringIncludes(
+      page,
+      'action="/apis/account/relay"',
+      "with the press that turns remote access back on",
+    );
+    assert(
+      !page.includes('action="/apis/account/bind"'),
+      "and NOT the bind press: a bound machine does not offer to bind a second time",
+    );
+    // AND THE UNBIND PRESS IS STILL WHAT A REACHABLE BOUND MACHINE DRAWS, asserted where that decision now
+    // lives - the row's own renderer, handed the view the page is filled from. A document assertion cannot see
+    // it on THIS page, because this machine is in the other bound state.
+    assertStringIncludes(
+      accountBlock({ signedIn: true, account: ACCOUNT, relayOn: true }),
+      'action="/apis/account/unbind"',
+      "a bound machine whose link is up still offers the unbind press",
+    );
+    // AND THAT ROUTE IS ONE THE SERVER ANSWERS: `tests/loombot_account_panel_test.ts` presses it and gets a
+    // 303, and presses THIS page's press (`/apis/account/relay`) and gets one too - so neither action is a
+    // string that only looks like a route.
     const answered = await press(r);
     assertEquals(answered.status, 303, "the press still answers by navigating");
     assertStringIncludes(

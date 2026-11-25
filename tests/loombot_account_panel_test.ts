@@ -618,6 +618,45 @@ Deno.test("panel: Unbind of a machine the account no longer has names the local 
   });
 });
 
+Deno.test("panel: the offline row's press turns remote access back on, and the route it posts to is answered", async () => {
+  // **THE THIRD STATE'S PRESS, PRESSED** (2026-11-24). The row offers `Enable remote access` on a machine that
+  // is bound and cannot be reached (`shared/account_line.ts`), and this is the half a markup assertion cannot
+  // give: that the action it names is a ROUTE, that it answers by navigating, and that what it does is what a
+  // sign-in does at the END of a bind - dial again, without asking the account for a second device code.
+  await withPanel({}, async (p, svc, deviceId) => {
+    // BOUND WITH NO LINK: a credential on disk and nothing to dial with, which is the state the owner's phone
+    // found and could do nothing about.
+    await writeAccount(
+      { origin: svc.base, deviceId, session: "sealed-session" },
+      { scope: p.home, origin: svc.base },
+    );
+    const page = await p.get("/");
+    assertStringIncludes(page, 'action="/apis/account/relay"');
+    assertStringIncludes(page, ">Enable remote access<");
+    assertEquals(p.box.started, 0, "nothing has dialled yet");
+
+    const res = await p.post("/apis/account/relay");
+    assertEquals(res.status, 303, "a press is a NAVIGATION, answered by a See Other");
+    assertEquals(
+      res.location,
+      "/",
+      "and the person lands back on the panel, which now says online",
+    );
+    assertEquals(p.box.started, 1, "and the link was told to dial");
+    // NOTHING WAS ASKED OF THE ACCOUNT: this is a local act on a binding that already exists, which is exactly
+    // why it is not `/apis/account/bind` - that press would have redeemed a SECOND device row for one machine.
+    assertEquals(svc.calls, [], "and the account service was not asked anything");
+    // AND THE DOCUMENT THE PERSON LANDS ON AGREES WITH WHAT JUST HAPPENED.
+    const after = await p.get("/");
+    assertStringIncludes(after, '<span class="acctstate">online</span>');
+    assertStringIncludes(
+      after,
+      'action="/apis/account/unbind"',
+      "now there IS something to switch off",
+    );
+  });
+});
+
 Deno.test("panel: a credential from before the account was kept names it from the lease", async () => {
   await withPanel({}, async (p, svc, deviceId) => {
     // A CREDENTIAL WRITTEN BY AN OLDER LOOMBOT: no `account` field, because there was none to write. The name
