@@ -17,7 +17,6 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
-  ACCOUNT_EMAIL_SLOT,
   ACCOUNT_SLOT,
   accountBlock,
   accountLine,
@@ -217,21 +216,30 @@ Deno.test("account row: a phone is offered no press on the machine, and gets its
     for (const gone of ["acctline", "acctbtn", ENABLE_LABEL, DISABLE_LABEL]) {
       assertEquals(phone.includes(gone), false, "a phone was drawn " + JSON.stringify(gone));
     }
-    // AND THE ONE PRESS IT DOES GET IS ITS OWN: back to the relay's main screen, which is the only address that is
-    // always the phone's - so a phone that opened one machine's panel is not trapped in it (the owner, 2026-11-26).
+    // **AND THE ONE PRESS IT DOES GET IS THE ACCOUNT PAGE** (the owner, 2026-11-27: pressing it "opens a new session
+    // page, not the account page"). `/account` and NOT the origin's own root: measured the same day, `https://loombot.ai/`
+    // answers the marketing home page while `https://loombot.ai/account` is the server list a phone came from.
     assertStringIncludes(phone, 'id="acctgo"');
-    assertStringIncludes(phone, 'href="https://loombot.ai/"');
-    // THE DOT IS THE REACHABILITY AND IT WEARS NO WORDS: no `online`, no `offline`, no second line - the fact is the
-    // mark, and the mark carries an aria-label so it is not colour alone.
-    assertStringIncludes(phone, 'id="acctdot" class="acctdot"');
-    for (const word of ["online", "offline", "reachable from"]) {
-      assertEquals(phone.includes(word), false, "the phone's row says " + JSON.stringify(word));
+    assertStringIncludes(phone, 'href="https://loombot.ai/account"');
+    // **NO MARK LEADS IT** (the owner, 2026-11-27, twice: the dot broke the column, and it read GREY while he was
+    // using the machine). Nothing is left that could paint a state, so this row cannot state one at all.
+    for (const gone of ["acctdot", 'role="img"', "aria-label", "online", "offline"]) {
+      assertEquals(
+        phone.includes(gone),
+        false,
+        "the phone's row was drawn " + JSON.stringify(gone),
+      );
     }
-    // AND IT IS THE SAME ROW AS THE DRAWER'S OTHERS: the phone's `.open`, with the dot in the RESERVED CELL.
+    // AND IT IS THE SAME ROW AS THE DRAWER'S OTHERS: the same `.open`, and the same RESERVED LEADING CELL - empty
+    // here, exactly as `Settings` leaves it, which is what puts the drawer's three words at one x.
     assertStringIncludes(phone, 'class="open acctgo"');
-    assertStringIncludes(phone, '<span class="rowglyph" aria-hidden="true">');
-    // THE ADDRESS ITSELF IS THE EDGE'S: this module writes the hole, never an email.
-    assertStringIncludes(phone, ACCOUNT_EMAIL_SLOT);
+    assertStringIncludes(phone, '<span class="rowglyph" aria-hidden="true"></span>');
+    // THE WORD IS THE FALLBACK AND IT IS ALWAYS IN THE MARKUP: the address arrives at run time (`client/panel.js`
+    // asks the account service for `account_email`), so a row that never gets an answer still reads as a row.
+    assertStringIncludes(phone, 'id="acctmail" class="rowtext acctmail">account</span>');
+    // AND NO HOLE SHIPS AT ALL any more: the edge could never fill one - it holds no session - which is how the cell
+    // came to be a dot and nothing else.
+    assertEquals(phone.includes("{{"), false, "the phone's row still carries a slot");
   }
 });
 

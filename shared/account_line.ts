@@ -98,14 +98,6 @@ export const SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
  */
 export const ACCOUNT_SLOT = "\u0000account\u0000";
 
-/**
- * WHERE THE PHONE'S ACCOUNT ADDRESS GOES: the edge substitutes it per request. One relay document serves every
- * machine and every reader, so an email is nobody's build-time fact - and the alternative to a hole is a token in
- * the markup or an address baked into a document served to everybody. A phone whose edge does not fill it shows no
- * address at all rather than these braces (client/panel.js, acctMail, empties an unfilled slot).
- */
-export const ACCOUNT_EMAIL_SLOT = "{{account-email}}";
-
 /** THE TWO PRESSES, and the line a failed press leaves. One copy each, so a test and the script read the same. */
 export const ENABLE_LABEL = "Enable remote access";
 export const DISABLE_LABEL = "Disable remote access";
@@ -230,9 +222,9 @@ export function accountLine(view: AccountView): string {
  * signed-in request without asking who was reading. There is nothing else to draw either - the state words are
  * gone, and a phone reading "it is on" about the machine it is holding is a sentence nobody needs.
  *
- * **AND A PHONE GETS A ROW OF ITS OWN NOW** (the owner, 2026-11-26): `● email ›` - the dot is the reachability and
- * says nothing else, the words are the account's, and the press goes to the RELAY'S OWN MAIN SCREEN, which is where
- * the phone came from and the one address that is always its own. See `phoneRow` below.
+ * **AND A PHONE GETS A ROW OF ITS OWN NOW** (the owner, 2026-11-26): the account's address, or the word `account`
+ * until one is known, and the press goes to the ACCOUNT PAGE - `<origin>/account`, the server list the phone came
+ * from. It leads with no mark, and `phoneRow` below is where that is argued.
  *
  * THE THIRD ARGUMENT IS THE ACCOUNT SERVICE'S ORIGIN, which the phone's row is a link TO: it used to be
  * underscored and unread (the door went with the state words on the local row), and the phone's row is what it is
@@ -250,38 +242,51 @@ export function accountBlock(
 }
 
 /**
- * **THE PHONE'S ONE ROW: A DOT, AN ADDRESS, AND THE WAY OUT** (the owner, 2026-11-26).
+ * **THE PHONE'S ONE ROW: THE ACCOUNT IT CAME FROM** (the owner, 2026-11-26).
  *
  * WHY IT IS NOT THE LOCAL ROW. A phone holds neither credential that could authorise a press on the machine (see
- * `accountBlock` above), so the press it can make is the one thing that is entirely its own: GO BACK to the relay's
- * main screen. Without it a phone that opened one machine's panel was trapped in it - the only other door was the
- * back button, which on a phone is not a door.
+ * `accountBlock` above), so the press it can make is the one thing that is entirely its own: the way BACK to the
+ * account. Without it a phone that opened one machine's panel was trapped in it - the only other door was the back
+ * button, which on a phone is not a door.
  *
- * THE DOT IS THE REACHABILITY AND IT WEARS NO WORDS. Green while this machine can be opened now, grey while it
- * cannot - and no `online`/`offline`, because the row is an ADDRESS and a state at once and the state belongs in a
- * mark, not in a second line. What a screen reader hears is the dot's own `aria-label`, so the fact is not carried
- * by colour alone (the page's rule everywhere else), and the label is never drawn.
+ * **WHERE IT GOES IS `<origin>/account`, AND NOT `<origin>/`** (the owner, 2026-11-27, from his own screenshot: the
+ * press "opens a new session page, not the account page"). The ROOT of the account's origin is not the account:
+ * measured 2026-11-27, `https://loombot.ai/` answers 200 with the marketing home page (`<body class="home">`, the
+ * `#traits` nav, `loombot™ draft`), while `https://loombot.ai/account` is the account page - `GET /apis/servers`
+ * rendered, which is the server list a phone came from. The account SERVICE does 303 `/` -> `/account` (`loom-hq`
+ * `apps/loom-account/src/page.ts` `accountHomeRedirect`), but that route is not what a browser reaches: the zone
+ * sends `account*` to this service and `/` to the home page. The ORIGIN is the document's own - written by
+ * `tools/client_build.ts` (`LOOM_ACCOUNT_ORIGIN`) and rewritten by a deployment that stands beside another account -
+ * so the page never has to be told where the account is.
  *
- * THE ADDRESS IS THE EDGE'S TO FILL. One document serves every machine and every reader, so the account's email is
- * not a fact of the build: it is a hole (`ACCOUNT_EMAIL_SLOT`) that the edge substitutes per request, exactly as
- * the local client's account line is a hole its server fills. A phone that reaches this row without the hole filled
- * shows no address rather than a token - the script empties it (`client/panel.js` `acctMail`).
+ * **THE WORDS ARE THE ADDRESS, AND `account` UNTIL ONE ARRIVES.** The address is not a fact of the build (one
+ * document serves every machine and every reader) and it is NOT A FACT OF THE MACHINE either: the credential a
+ * machine binds with is an origin, a device id, a sealed session and an account ID (`loombot/account.ts`
+ * `AccountFile`), the device flow's answer carries that same ID and no address (`POST /apis/device/token`), and the
+ * lease is `account`/`deviceId`/`exp`. The one place an address exists is the account service's `GET /apis/servers`
+ * (`account_email`), which wants the BROWSER's session - and the phone has one, on the same site. So the page asks
+ * once, with the cookie it already holds (`client/panel.js`, the block beside the account row's), and the cell keeps
+ * its word until an answer lands.
+ *
+ * **NO MARK IN THE GUTTER** (the owner, 2026-11-27: *那个绿点可以去掉或者放后面免得影响其他按钮的对齐*). A dot stood here -
+ * green when the link to the machine was up, grey when it was not - and it was WRONG in the one state a phone is
+ * ever in: mid-conversation it read grey while the person was using the machine, because what painted it
+ * (`whenCarried`) is when the link FIRST answered, not whether it is up now. **On a phone, the page arriving IS the
+ * proof that the machine can be reached**: a mark that can disagree with the page it sits on is worse than no mark.
+ * The leading CELL stays - an empty span, exactly as `Settings` has - because that is what puts the drawer's three
+ * words at one x.
  *
  * THE HREF IS WHITELISTED rather than escaped: it is an origin from `loombot/account.ts` (a build constant), and a
  * character outside a URL's own alphabet is dropped rather than trusted - there is no path from this into markup.
  */
 function phoneRow(origin: string): string {
-  const href = (origin === "" ? "/" : origin.replace(/\/+$/, "") + "/")
+  // AN ORIGIN NOBODY SUPPLIED LEAVES THE ROW POINTING AT THE RELAY'S OWN HOME, which is the only address a document
+  // like this one can be sure of. Neither build does that - `tools/client_build.ts` passes the origin it was built
+  // for, and `loombot/page_assets.ts` never asks for this row at all - so this is a caller that has not said where
+  // the account is, and a row that still goes somewhere rather than a broken link.
+  const href = (origin === "" ? "/" : origin.replace(/\/+$/, "") + "/account")
     .replace(/[^A-Za-z0-9:/._~-]/g, "");
-  // **A ROW WHOSE ONLY CONTENT IS A DOT IS NOT A ROW** (the owner, 2026-11-27, from his own screenshot of the relay
-  // drawer: a green dot in an otherwise empty box, with `Settings` under it showing its word). THE HOLE WAS CLOSED BY
-  // THE BUILD - `tools/client_build.ts` replaced this slot with "" before the document ever reached the edge, so the
-  // edge had nothing to fill and the cell stayed empty. The word is the fallback and it is ALWAYS in the markup: an
-  // unfilled cell reads "account", which is pressable and understood, and the address replaces it when one arrives.
-  // The slot itself is kept, in a data attribute, so an edge that substitutes still reaches this page.
   return '<a id="acctgo" class="open acctgo" href="' + href + '">' +
-    '<span class="rowglyph" aria-hidden="true"><span id="acctdot" class="acctdot" role="img"' +
-    ' aria-label="this machine can be opened right now"></span></span>' +
-    '<span id="acctmail" class="rowtext acctmail" data-slot="' + ACCOUNT_EMAIL_SLOT +
-    '">account</span></a>';
+    '<span class="rowglyph" aria-hidden="true"></span>' +
+    '<span id="acctmail" class="rowtext acctmail">account</span></a>';
 }

@@ -4605,43 +4605,40 @@ document.addEventListener("submit", function (e) {
   acctPress(e, form, btn);
 });
 
-// **THE PHONE'S ACCOUNT ROW** (shared/account_line.ts phoneRow; the owner, 2026-11-26): a DOT and an ADDRESS, and
-// neither is a claim this file may invent. THE DOT IS THE REACHABILITY, painted from the one signal the page already
-// waits on - `whenCarried` fires when the link to the machine first answers, `onSaid` when it says why it did not -
-// so green means a machine a phone can open now and grey means one it cannot, with no word for either on the screen.
-// THE ADDRESS IS THE EDGE'S: the document carries a slot, and an edge that has not filled it would otherwise put
-// braces in front of a person - so an unfilled slot is emptied here rather than shown.
-// On the LOCAL client both ids are absent and this returns before doing anything.
+// **THE PHONE'S ACCOUNT ROW** (shared/account_line.ts phoneRow; the owner, 2026-11-26): the account's ADDRESS, and the
+// word `account` until one is known. Two things it is not, and both were DELETED rather than drawn:
+//
+//   * NO DOT. It was the reachability, painted from `whenCarried` - the moment the link to the machine FIRST
+//     answered - so mid-conversation it read GREY while the person was using the machine (the owner, 2026-11-27).
+//     On a phone the page arriving IS the proof that the machine can be reached, so no state is computed here at
+//     all: no mark, no aria-label, no `whenCarried`/`onSaid` subscription behind this row.
+//   * NO SLOT. The address used to arrive as a hole the edge filled per request, and the edge cannot - it holds no
+//     session - so the hole always shipped empty. The phone ASKS THE ACCOUNT instead: `GET /apis/servers` answers
+//     `account_email`, it is the route the relay's own front door reads its header from, and this page is on the
+//     same SITE as the account, so the `SameSite=Lax` session cookie rides a `credentials: "include"` fetch.
+//
+// AN ANSWER THAT DOES NOT COME LEAVES THE WORD: signed out, refused, offline or a CORS refusal all end the same way,
+// and `account` is a row that works. On the LOCAL client `#acctmail` is absent, so this returns before asking
+// anything - and the machine's own row keeps its phone icon and its colour, where the colour answers a question the
+// person cannot otherwise see.
 (function () {
   var mail = document.getElementById("acctmail");
-  var dot = document.getElementById("acctdot");
-  if (!mail && !dot) return;
-  if (mail) {
-    // **THE ADDRESS WHEN THERE IS ONE, THE WORD WHEN THERE IS NOT** (the owner, 2026-11-27). The cell ships with
-    // "account" in it, because a row whose only content is a dot is not a row - and the address arrives in the slot
-    // beside it (data-slot): an edge that substitutes writes it there, and it replaces the word. A slot still holding
-    // braces is not an address, so the word stays.
-    var slot = (mail.getAttribute("data-slot") || "").trim();
-    if (slot !== "" && slot.indexOf("{{") !== 0) {
-      mail.textContent = slot;
-    } else if ((mail.textContent || "").trim() === "") {
-      mail.textContent = "account";
-    }
-  }
-  if (!dot) return;
-  var paint = function (up) {
-    dot.className = up ? "acctdot" : "acctdot off";
-    dot.setAttribute(
-      "aria-label",
-      up ? "this machine can be opened right now" : "this machine is not reachable now",
-    );
-  };
-  platform.whenCarried(function () {
-    paint(true);
-  });
-  platform.onSaid(function () {
-    paint(false);
-  });
+  if (!mail) return;
+  if ((mail.textContent || "").trim() === "") mail.textContent = "account";
+  var at = platform.accountOrigin();
+  if (at === "") return;
+  fetch(at.replace(/\/+$/, "") + "/apis/servers", { credentials: "include" })
+    .then(function (answer) {
+      return answer.ok ? answer.json() : null;
+    })
+    .then(function (rows) {
+      var to = rows && typeof rows.account_email === "string" ? rows.account_email.trim() : "";
+      if (to !== "") mail.textContent = to;
+    })
+    .catch(function () {
+      // NOTHING IS SAID: the word in the cell is already the honest answer, and a row reporting a network failure
+      // would be telling a person about something they can do nothing with.
+    });
 })();
 
 // **AND NOTHING IS SAID HERE ABOUT A MACHINE THIS PAGE HAS NOT HEARD FROM** (card t20261020-020225-e8ee).

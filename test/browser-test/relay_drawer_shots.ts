@@ -6,10 +6,11 @@
  * machine and every reader - and until today a phone's drawer was a `Settings` row over a machine summary it could
  * not read (`model: not read`), with no way back to the account it came from. Now it is three things, in this order:
  *
- *   1. `● email ›`   the account: the dot is the reachability and wears NO word, the address is the edge's, and the
- *                    press goes back to the relay's main screen (`shared/account_line.ts` phoneRow);
- *   2. `Settings ›`  the same row the local client has, opening the same full-screen page over the tunnel;
- *   3. `SESSIONS`    and its rows.
+ *   1. `account`  the account's ADDRESS once the account service has answered, and the word `account` until then -
+ *                    no mark, no state, nothing in front of it - and the press goes to `<account origin>/account`,
+ *                    the server list a phone came from (`shared/account_line.ts` phoneRow);
+ *   2. `Settings`  the same row the local client has, opening the same full-screen page over the tunnel;
+ *   3. `SESSIONS`  and its rows.
  *
  * AND THE THING THAT HAD TO BE CHECKED RATHER THAN ASSUMED: the settings page is served by the MACHINE, so over the
  * tunnel every block is one HTTP call to it - including `/apis/pii`, which the page posts to. This rig proves, through
@@ -19,8 +20,10 @@
  * WHAT IS REAL: the RELAY DOCUMENT AND BUNDLE `tools/client_build.ts` builds (the same function loom-hq's edge
  * calls), a real `Registry` + `serveRegistry` as the MACHINE, and a proxy standing where the tunnel stands - the
  * document's own `/apis/*` calls are answered by the machine with its own session, which is what the tunnel does.
- * NOT REAL: the relay itself (no socket, so the session LIST is empty), and the edge's per-request fill of the
- * account address - this rig does it, because the fill lives in loom-hq and is not reachable from this tree.
+ * NOT REAL: the relay itself (no socket, so the session LIST is empty) - and the ACCOUNT SERVICE, which is a stub that
+ * answers `GET /apis/servers` with `account_email` (or with none), CORS-open to this rig's own edge origin, exactly
+ * as `loom-hq`'s does. NOTHING FILLS THE ADDRESS INTO THE DOCUMENT: the page asks for it, which is the thing under
+ * test (client/panel.js, the phone's account row).
  *
  * HOW IT IS RUN: `deno run -A test/browser-test/relay_drawer_shots.ts`, about 30 seconds, a REAL CHROME
  * (`CHROME=/path` overrides) and NO PORT.
@@ -46,7 +49,7 @@ const OUT = new URL("./evidence-relay-drawer/", import.meta.url).pathname;
 await Deno.mkdir(OUT, { recursive: true });
 
 const PHONE = { width: 390, height: 844 } as const;
-/** WHAT THE EDGE WOULD FILL IN, and the reason the row is a slot: one document serves every reader. */
+/** THE ADDRESS THE RIG'S ACCOUNT SERVICE ANSWERS WITH, which is the account page's own `GET /apis/servers` field. */
 const EMAIL = "owner@example.com";
 const SIN = "123456789";
 
@@ -81,19 +84,57 @@ const server = serveRegistry(reg, 0, { ...AUTH, scope: home, home });
 const machine = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
 const [cookieName, cookieValue] = (await sessionCookie(home)).split("=");
 
+// ── THE ACCOUNT SERVICE, AS FAR AS THIS PAGE IS CONCERNED: ONE ORIGIN, ONE ROUTE THAT HOLDS AN ADDRESS ────────
+//
+// **THE ADDRESS COMES FROM THE ACCOUNT, ASKED BY THE PHONE** (2026-11-27). The row used to wait for the EDGE to fill a
+// slot per request, and the edge cannot - it holds no session - so the slot always shipped empty and the row was a
+// dot in an empty box. What a phone does instead is what the relay's own front door does: `GET /apis/servers`
+// answers `account_email`, it is CORS-open to the relay's origin WITH credentials, and the page is on the same SITE as
+// the account, so the `SameSite=Lax` session cookie rides. This stub stands in for that service.
+let accountMail: string | null = EMAIL;
+/** WHAT THE STUB ALLOWS CROSS-ORIGIN: the edge's own origin, known once it is listening. */
+let edgeOrigin = "";
+const account = Deno.serve({ port: 0, hostname: "127.0.0.1" }, (req) => {
+  const url = new URL(req.url);
+  // THE RIG'S OWN CONTROL AND NEVER A PAGE'S: `?email=off` is an account with no address (`users.email` is nullable),
+  // which is the state the row must survive with its word.
+  if (url.pathname === "/__mode") {
+    accountMail = url.searchParams.get("email") === "off" ? null : EMAIL;
+    return new Response("ok");
+  }
+  if (url.pathname === "/apis/servers") {
+    return Response.json(
+      { account: "u_2effbade", account_email: accountMail, devices: [] },
+      {
+        headers: {
+          "access-control-allow-origin": edgeOrigin,
+          "access-control-allow-credentials": "true",
+          vary: "origin",
+        },
+      },
+    );
+  }
+  // THE PAGE THE PRESS LANDS ON, and all it has to be is a document at that address with one word on it a person
+  // recognises: the claim is about WHERE the press goes, not about what the account page draws.
+  if (url.pathname === "/account") {
+    return new Response(
+      '<!doctype html><title>account (rig)</title><h1 id="accountpage">your servers</h1>',
+      { headers: { "content-type": "text/html; charset=utf-8" } },
+    );
+  }
+  return new Response("not this host: " + url.pathname, { status: 404 });
+});
+const accountOrigin = "http://127.0.0.1:" + (account.addr as Deno.NetAddr).port;
+
 // ── THE EDGE, AS FAR AS A PHONE IS CONCERNED: the built document, its files, and a tunnel to the machine ──────
-const built = await remoteClient();
+// **THE DOCUMENT IS BUILT FOR THE STUB'S ACCOUNT** (`remoteClient`'s `accountOrigin`), which is what lets the press be
+// asserted as a real URL: the row's href is that origin's account page, and pressing it navigates there.
+const built = await remoteClient(undefined, { accountOrigin });
 const document_ = built.documents.session;
-// **THE ADDRESS IS THE EDGE'S PER REQUEST** (`ACCOUNT_EMAIL_SLOT`): the build ships the row with an empty cell, and
-// this stands in for the fill loom-hq does - which is the one part of this feature this tree cannot reach.
-// **AND THE ROW IS NEVER A LONE DOT** (the owner, 2026-11-27, from his screenshot: a green dot in an otherwise empty
-// box). The cell ships with the word "account" in it and the slot beside it; an edge that substitutes writes the
-// address into the slot and the page puts it in the cell. Both cases are proved below.
-const filledDoc = document_.replace(/data-slot=""/, 'data-slot="' + EMAIL + '"');
-if (filledDoc === document_) throw new Error("the phone's row has no address slot to fill");
-if (!document_.includes('class="rowtext acctmail"') || !document_.includes(">account</span>")) {
+if (!document_.includes('class="rowtext acctmail">account</span>')) {
   throw new Error("the phone's row does not carry its fallback word");
 }
+if (document_.includes("acctdot")) throw new Error("the phone's row still carries a dot");
 const assets = new Map<string, string>();
 // THE URLS ARE PATHS ("/client/session.<hash>.js"), so they are keyed as they are - one map of path to bytes.
 for (const f of Object.values(built.files)) assets.set(f.url.split("?")[0], f.text);
@@ -101,11 +142,6 @@ for (const f of Object.values(built.libs)) assets.set(f.url.split("?")[0], f.tex
 const edge = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   const url = new URL(req.url);
   if (url.pathname === "/" || url.pathname === "/client/" || url.pathname === "/client") {
-    return new Response(filledDoc, { headers: { "content-type": "text/html; charset=utf-8" } });
-  }
-  // THE SAME DOCUMENT WITH THE SLOT STILL EMPTY, which is what a phone gets when the edge has not filled it - the
-  // state the owner photographed (2026-11-27): a green dot in an otherwise empty box.
-  if (url.pathname === "/unfilled") {
     return new Response(document_, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
   const asset = assets.get(url.pathname);
@@ -144,6 +180,10 @@ const edge = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   return new Response("not this host: " + url.pathname, { status: 404 });
 });
 const base = "http://127.0.0.1:" + (edge.addr as Deno.NetAddr).port;
+// THE ACCOUNT'S ANSWER IS CORS-OPEN TO *THIS* ORIGIN AND NO OTHER (`loom-hq` `src/http.ts` `crossOrigin`), and the
+// origin is the edge's own - so the stub is handed it now that the edge is listening, and a request from anywhere else
+// would be refused by the browser.
+edgeOrigin = base;
 
 /** EVERY READING, taken in one evaluate so the page cannot move between them. */
 const READ = `(() => {
@@ -167,14 +207,21 @@ const READ = `(() => {
       chevrons: el ? el.querySelectorAll(".chev").length : null,
     };
   });
-  const dot = document.getElementById("acctdot");
+  const mail = document.getElementById("acctmail");
   return {
     href: location.href,
     drawer: document.body.getAttribute("data-drawer"),
     rows: rows,
     text: (document.body.innerText || "").replace(/\\s+/g, " "),
-    dot: dot ? { shown: seen(dot), ink: getComputedStyle(dot).backgroundColor, cls: dot.className,
-      label: dot.getAttribute("aria-label") } : null,
+    // THE WORD, OR THE ADDRESS WHEN THE ACCOUNT HAS ANSWERED.
+    mail: mail ? (mail.textContent || "").trim() : null,
+    // AND WHETHER ANYTHING LEADS THE ROW: the leading cell must be an EMPTY span (the one Settings leaves) and
+    // there must be no dot at all - the dot was deleted with the state it painted (the owner, 2026-11-27).
+    marks: (() => {
+      const a = document.getElementById("acctgo");
+      const g = a ? a.querySelector(".rowglyph") : null;
+      return { glyphChildren: g ? g.children.length : null, dot: !!document.getElementById("acctdot") };
+    })(),
     accountHref: (() => { const a = document.getElementById("acctgo"); return a ? a.getAttribute("href") : null; })(),
     // THE MACHINE-ONLY BLOCKS: a phone may not change a model's file or revoke a device from here, and the page it
     // opens is the machine-less one, so these sections must not be on it at all.
@@ -230,34 +277,17 @@ try {
     what: "the drawer open",
     timeoutMs: 15_000,
   });
-  const root = await evaluate<Record<string, unknown>>(chrome, READ);
-  extra.drawer = root.rows;
-  // **THE ACCOUNT ROW IS NEVER A LONE DOT** (the owner, 2026-11-27): with the address in the slot the row's words are
-  // the address; with the slot empty they are the fallback word, because a row whose only content is a dot is not a
-  // row. Both states, in a browser, one after the other.
+  // **AND THE ADDRESS ARRIVES, SO THE FIRST READING IS TAKEN ONCE IT HAS** (2026-11-27): the row asks the account
+  // service for `account_email` after the page boots, so a reading taken at the first paint would catch the word and
+  // measure the wrong text. Everything below about the drawer's rows is about the state with the address in it.
   const mailText =
     `(() => { const m = document.getElementById("acctmail"); return m ? (m.textContent || "").trim() : ""; })()`;
-  const filledMail = await evaluate<string>(chrome, mailText);
-  await navigate(chrome, base + "/unfilled", { timeoutMs: 30_000 });
-  await until(chrome, `!!document.getElementById("acctmail")`, {
-    what: "the account row on the unfilled document",
-    timeoutMs: 20_000,
-  });
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  const bareMail = await evaluate<string>(chrome, mailText);
-  extra.accountRow = { filled: filledMail, unfilled: bareMail };
-  holds(
-    "1-drawer: with the address filled the account row's words ARE the address",
-    filledMail === EMAIL,
-    filledMail,
-    EMAIL,
-  );
-  holds(
-    "1-drawer: with the slot EMPTY the account row still says a word - it is not a lone dot",
-    bareMail.length > 0 && bareMail.indexOf("{{") !== 0,
-    bareMail,
-    "a word",
-  );
+  for (let i = 0; i < 40; i++) {
+    if ((await evaluate<string>(chrome, mailText)) === EMAIL) break;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  const root = await evaluate<Record<string, unknown>>(chrome, READ);
+  extra.drawer = root.rows;
   // BACK TO THE REAL DOCUMENT, and the drawer is shut again by the navigation - so it is opened the way a person
   // opens it, from the page's own top row.
   await navigate(chrome, base + "/", { timeoutMs: 30_000 });
@@ -321,21 +351,96 @@ try {
     rows.map((r) => ({ row: r.name, box: r.box, chevrons: r.chevrons })),
     "one box, and nothing at the right",
   );
-  const dot = root.dot as { shown: boolean; ink: string; cls: string; label: string | null };
+  // **THE PRESS GOES TO THE ACCOUNT PAGE, AND THE RIG PRESSES IT RATHER THAN READING A STRING** (the owner,
+  // 2026-11-27: it "opens a new session page, not the account page"). This document is built for the stub's origin, so
+  // the press is a real navigation to a real address and what lands is asserted by the URL the browser is on.
   holds(
-    "1-drawer: the account row's dot is drawn, says nothing on screen, and carries the fact aloud",
-    dot.shown === true && dot.cls.startsWith("acctdot") && (dot.label ?? "").length > 0 &&
-      !String(root.text).includes("reachable"),
-    dot,
-    "a dot, and an aria-label rather than a word",
-  );
-  holds(
-    "1-drawer: the account row goes back to the RELAY'S MAIN SCREEN - a phone is never trapped in one machine",
-    String(root.accountHref).startsWith("https://") && String(root.accountHref).endsWith("/"),
+    "1-drawer: the account row's href is the ACCOUNT PAGE of the origin this document was built for",
+    String(root.accountHref) === accountOrigin + "/account",
     root.accountHref,
-    "an absolute address, this account's own",
+    accountOrigin + "/account",
   );
-  await shot("1-drawer");
+  await pressSelector(chrome, "#acctgo");
+  await until(chrome, `location.pathname === "/account"`, {
+    what: "the account page",
+    timeoutMs: 15_000,
+  });
+  await until(chrome, `location.pathname === "/account"`, {
+    timeoutMs: 15_000,
+  });
+  const landed = await evaluate<{ href: string; title: string; page: boolean; path: string }>(
+    chrome,
+    `({ href: location.href, title: document.title, path: location.pathname,
+        page: !!document.getElementById("accountpage") })`,
+  );
+  extra.landed = landed;
+  holds(
+    "1-drawer: pressing it LANDS on the account page - not on `/`, which is the new-session page",
+    landed.href === accountOrigin + "/account" && landed.path !== "/" && landed.page === true,
+    landed,
+    accountOrigin + "/account",
+  );
+  await shot("3-account-page");
+
+  // ── THE ADDRESS, PHOTOGRAPHED BOTH WAYS (the owner, 2026-11-27) ──────────────────────────────────────────────
+  //
+  // SERVED: the account answers `account_email` and the row's word becomes the address. ABSENT: it answers none
+  // (`users.email` is nullable, and a signed-out phone has nothing at all) and the row keeps its word - which is a row
+  // that still works. Nothing is filled by the edge in either case: the PHONE asks, with the cookie it already holds.
+  const openDrawer = async () => {
+    await navigate(chrome, base + "/", { timeoutMs: 30_000 });
+    await until(chrome, `!!document.getElementById("menu")`, {
+      what: "the top row",
+      timeoutMs: 20_000,
+    });
+    await pressSelector(chrome, "#menu");
+    await until(chrome, `document.body.getAttribute("data-drawer") === "open"`, {
+      what: "the drawer open",
+      timeoutMs: 15_000,
+    });
+  };
+  await fetch(accountOrigin + "/__mode?email=on");
+  await openDrawer();
+  let served = "";
+  for (let i = 0; i < 40; i++) {
+    served = await evaluate<string>(chrome, mailText);
+    if (served === EMAIL) break;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  const servedRow = await evaluate<Record<string, unknown>>(chrome, READ);
+  extra.accountRow = { served, absent: null, marks: servedRow.marks };
+  holds(
+    "1-drawer: with the account's own answer in hand the row's words ARE the address",
+    served === EMAIL,
+    served,
+    EMAIL,
+  );
+  await shot("1-drawer-address");
+
+  await fetch(accountOrigin + "/__mode?email=off");
+  await openDrawer();
+  // A WAIT ON THE ABSENCE, not a sleep: the answer is "no address", so the only thing to see is the word still there
+  // after the page has had its chance to replace it.
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const bareRow = await evaluate<Record<string, unknown>>(chrome, READ);
+  extra.accountRow = { served, absent: bareRow.mail };
+  holds(
+    "1-drawer: with NO address the row keeps the word `account` - a row that says a word and works",
+    bareRow.mail === "account",
+    bareRow.mail,
+    "account",
+  );
+  // AND NOTHING LEADS IT, in either state: the dot is deleted from this home (its state was a lie mid-conversation -
+  // the page arriving IS the proof the machine can be reached), and the reserved cell is the empty span `Settings`
+  // leaves, so the three words sit at one x.
+  const marks = bareRow.marks as { glyphChildren: number | null; dot: boolean };
+  holds(
+    "1-drawer: the account row leads with NO mark - the dot is gone and the leading cell is empty",
+    marks.dot === false && marks.glyphChildren === 0,
+    marks,
+    "an empty leading cell, and no dot anywhere",
+  );
+  await shot("2-account-word");
 
   // ── 2. THE SETTINGS PAGE, OVER THE TUNNEL, AND A VALUE ADDED THROUGH IT ─────────────────────────────────────
   await pressSelector(chrome, "#provbtn");
@@ -472,6 +577,7 @@ try {
   await chrome.stop();
   await chrome.removeProfile();
   await edge.shutdown();
+  await account.shutdown();
   await server.shutdown();
   await reg.closeAll();
   await Deno.remove(home, { recursive: true }).catch(() => {});
