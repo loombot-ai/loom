@@ -68,6 +68,10 @@ const MODELS = [
   // `profile · model` comes back ONLY when two configured entries use the same model id. One machine with both
   // cases on it is what proves both halves - and it is the case the rig could not show with two entries.
   { name: "gamma", model: "claude-sonnet-5-5", protocol: "anthropic" },
+  // **A FOURTH ENTRY, BECAUSE HIS MACHINE HAS FOUR** (the owner, 2026-11-27): with three, the list never filled its
+  // 40vh scroller, and the claim that every row's action line is visible could not see the bug he photographed - the
+  // LAST row's actions were below the scroller's edge. A fourth row is what reaches the bottom.
+  { name: "deepseek-4-1-flash", model: "deepseek-ai/DeepSeek-V4.1-Flash-1017", protocol: "openai" },
 ] as const;
 
 const claims: { ok: boolean; claim: string; saw?: unknown; want?: unknown }[] = [];
@@ -101,6 +105,11 @@ writeConfig(
         baseUrl: "https://box.lan/v1",
       },
       gamma: { protocol: "anthropic", model: MODELS[2].model },
+      [MODELS[3].name]: {
+        protocol: "openai",
+        model: MODELS[3].model,
+        baseUrl: "https://api.deepseek.com/v1",
+      },
     },
   },
   { home },
@@ -282,8 +291,16 @@ const READ = `(() => {
       };
     })(),
     // 2. THE MODEL ROW'S TEXT: is any of it clipped, and what does the stylesheet do about a long one?
+    modelListBox: (() => {
+      const l = document.getElementById("provlist");
+      if (!l) return null;
+      const b = l.getBoundingClientRect();
+      return { scrollH: l.scrollHeight, clientH: l.clientHeight, bottom: Math.round(b.bottom) };
+    })(),
     modelRows: [...document.querySelectorAll("#provlist .modelrow")].map((r) => {
       const e = r.querySelector(".modelact");
+      const a = r.querySelector(".rowacts");
+      const list = r.parentElement;
       const t = r.querySelector(".modeltext");
       const d = r.querySelector(".modeldel");
       return {
@@ -304,6 +321,12 @@ const READ = `(() => {
         textX: t ? Math.round(t.getBoundingClientRect().left) : null,
         editX: e ? Math.round(e.getBoundingClientRect().left) : null,
         current: r.className.split(" ").indexOf("current") >= 0,
+        // **IS THE ACTION LINE INSIDE THE LIST'S VISIBLE AREA** (the owner, 2026-11-27): the fourth row's was not - it
+        // was below the list's own scroller edge, so the row looked like it had no edit and no delete.
+        actsTop: a ? Math.round(a.getBoundingClientRect().top) : null,
+        actsBottom: a ? Math.round(a.getBoundingClientRect().bottom) : null,
+        inList: !!a && !!list && a.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 1 &&
+          a.getBoundingClientRect().top >= list.getBoundingClientRect().top - 1,
       };
     }),
     // 3. THE SENSITIVE ROW'S THREE BOXES: the column of words, and the delete that has to be BESIDE it.
@@ -802,8 +825,8 @@ try {
   });
   // THE MODEL'S ANSWER, WAITED FOR: the rows are drawn from GET /apis/provider, so a picture taken before it lands
   // is a picture of an empty block.
-  await until(chrome, `document.querySelectorAll("#provlist .modelrow").length === 3`, {
-    what: "the three configured models drawn as rows",
+  await until(chrome, `document.querySelectorAll("#provlist .modelrow").length === 4`, {
+    what: "the four configured models drawn as rows",
     timeoutMs: 20_000,
   });
   // AND THE DEVICES, which the page reads once on arrival: item 1's "one right edge" is a claim about a DEVICE row
@@ -908,10 +931,10 @@ try {
   );
   const rows = model.rows as { text: string; cls: string }[];
   holds(
-    "three model rows, the current one marked",
-    rows.length === 3 && rows.filter((r) => r.cls.includes("current")).length === 1,
+    "four model rows, the current one marked - the owner's own machine has four",
+    rows.length === 4 && rows.filter((r) => r.cls.includes("current")).length === 1,
     rows,
-    "3 rows, 1 current",
+    "4 rows, 1 current",
   );
   // **A ROW SAYS THE MODEL, AND THE PROFILE NAME ONLY WHEN IT DISAMBIGUATES** (the owner, 2026-11-26). `alpha ·
   // claude-sonnet-5-5` on every row was the noise he asked about - `alpha` is the entry's saved name, and the one
@@ -925,8 +948,9 @@ try {
   // line, an ellipsis when it does not fit, and the whole string on the element's title and aria-label.
   holds(
     "2: every row says `profile · model` - one line, never wrapped",
-    said.length === 3 && said.includes("alpha · claude-sonnet-5-5") &&
-      said.includes("gamma · claude-sonnet-5-5") && said.includes("beta · gpt-5.1"),
+    said.length === 4 && said.includes("alpha · claude-sonnet-5-5") &&
+      said.includes("gamma · claude-sonnet-5-5") && said.includes("beta · gpt-5.1") &&
+      said.some((t) => String(t).startsWith("deepseek-4-1-flash · ")),
     said,
     "name · model on all three",
   );
@@ -999,20 +1023,22 @@ try {
   // **AND AT THIS WIDTH IT IS ONE LINE**: the page is the screen now, so `alpha · claude-sonnet-5-5` fits without the
   // ellipsis the drawer's 300-px column forced AND without a wrap - both halves of what full width bought.
   holds(
-    "2-settings-model-block: each model row is ONE line at 390, saying the whole model",
+    "2-settings-model-block: each model row says the whole model, in one line or two - and nothing clipped",
     // **THE COST OF ITEM 21 IS HEIGHT, AND IT IS A NUMBER** (2026-11-26): the content line (44) plus the action line
     // (44) plus the hairline. A row you can read, with its delete a whole row-width away from its edit, costs that.
-    modelRows.length === 3 && modelRows.every((r) => r.rowH >= 88 && r.rowH <= 100) &&
+    // A row is 88 (two 44px lines) and one whose content wraps to a second line is 88 + a line - his fourth model's
+    // string is long enough to wrap at 390, which is allowed (his final word on truncation).
+    modelRows.length === 4 && modelRows.every((r) => r.rowH >= 88 && r.rowH <= 112) &&
       modelRows.every((r) => r.textH <= 44),
     modelRows.map((r) => ({ text: r.text, height: r.textH })),
-    "one line each",
+    "one line per row, two where the string is long",
   );
   // **IT WRAPS, AND NOTHING IS TRUNCATED** (the owner, 2026-11-26, his final word on this row). The reading is his
   // own decision rather than a claim about pixels: no ellipsis, no clipping, the string whole - and the title and the
   // aria-label still carry it, because they cost nothing and a phone's long-press gets them.
   holds(
     "2-settings-model-block: `profile · model` is WHOLE - nothing truncated, nothing clipped, and it wraps",
-    modelRows.length === 3 && modelRows.every((r) => r.whiteSpace === "normal") &&
+    modelRows.length === 4 && modelRows.every((r) => r.whiteSpace === "normal") &&
       modelRows.every((r) => r.clipped === false) &&
       modelRows.every((r) => String(r.text).includes(" · ")) &&
       modelRows.every((r) => r.title === r.text && r.aria === r.text) &&
@@ -1245,7 +1271,32 @@ try {
     textX: number | null;
     editX: number | null;
     current: boolean;
+    actsTop: number | null;
+    actsBottom: number | null;
+    inList: boolean;
   }[];
+  // **EVERY ROW'S ACTION LINE IS INSIDE THE LIST IT IS IN** (the owner, 2026-11-27, from his screenshot of four
+  // models where the fourth had no edit and no delete). Measured, not read: the list was its own 40vh scroller and
+  // the fourth row's actions sat below its edge.
+  const list = (saved.modelListBox ?? {}) as {
+    scrollH?: number;
+    clientH?: number;
+    bottom?: number;
+  };
+  holds(
+    "2: every row - all four - has an action line inside the list's visible area",
+    savedModelRows.length === 4 && savedModelRows.every((r) => r.inList === true) &&
+      list.scrollH === list.clientH,
+    {
+      rows: savedModelRows.map((r) => ({
+        actsTop: r.actsTop,
+        actsBottom: r.actsBottom,
+        inList: r.inList,
+      })),
+      list,
+    },
+    "four rows, every action line visible, and no inner scroll",
+  );
   // **ONE LEFT EDGE FOR THE CONTENT, ONE FOR THE ACTIONS** (the owner, 2026-11-27, from 2-settings-model-block.png):
   // the marked row's title sat one gutter right of an unmarked one's, and edit sat at a third x - three left edges a
   // person can see down the page. The check gutter is reserved on EVERY row now, so the titles share one x, and edit

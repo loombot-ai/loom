@@ -359,7 +359,12 @@ export const PANEL_CSS = `${TYPE_CSS}
    in a row of grey. No word moved: what the fixing cost is measured in the rig, not in the dialog's prose. */
 .modelrun { margin:0; color:var(--fg); font-size:var(--fs-ui) }
 .modelrun:empty { display:none }
-.modellist { display:flex; flex-direction:column; gap:var(--sp-1); max-height:40vh; overflow:auto }
+/* **THE LIST IS NOT ITS OWN SCROLLER** (the owner, 2026-11-27, from his own screenshot: four models, and the fourth
+   row's action line was not there - only its title, then the rule, then add a model). It was CLIPPED, not omitted:
+   the list carried max-height:40vh with overflow:auto, and at 844px that is 337px, which three rows fit inside and
+   four do not. The page is already a full-screen scroller (#settingspage), so an inner one bought nothing and hid a
+   row's actions behind its own edge. */
+.modellist { display:flex; flex-direction:column; gap:var(--sp-1) }
 /* ONE CANDIDATE: the name, and the three facts that tell two entries apart under it. */
 .modelopt { display:flex; flex-direction:column; gap:var(--sp-1); width:100%; box-sizing:border-box;
   text-align:left; font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:6px;

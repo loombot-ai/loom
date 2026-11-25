@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T07:34:11.459Z",
+  "when": "2026-11-25T07:40:57.146Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -291,7 +291,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 497,
+            "y": 609,
             "w": 366,
             "h": 1
           }
@@ -302,7 +302,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 851,
+            "y": 963,
             "w": 366,
             "h": 1
           }
@@ -313,7 +313,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 1178,
+            "y": 1290,
             "w": 366,
             "h": 1
           }
@@ -323,7 +323,7 @@
     },
     {
       "ok": true,
-      "claim": "three model rows, the current one marked",
+      "claim": "four model rows, the current one marked - the owner's own machine has four",
       "saw": [
         {
           "text": "✓alpha · claude-sonnet-5-5editdelete",
@@ -336,12 +336,17 @@
           "name": "beta"
         },
         {
+          "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017editdelete",
+          "cls": "modelrow",
+          "name": "deepseek-4-1-flash"
+        },
+        {
           "text": "gamma · claude-sonnet-5-5editdelete",
           "cls": "modelrow",
           "name": "gamma"
         }
       ],
-      "want": "3 rows, 1 current"
+      "want": "4 rows, 1 current"
     },
     {
       "ok": true,
@@ -349,6 +354,7 @@
       "saw": [
         "alpha · claude-sonnet-5-5",
         "beta · gpt-5.1",
+        "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
         "gamma · claude-sonnet-5-5"
       ],
       "want": "name · model on all three"
@@ -368,6 +374,11 @@
           "name": "beta"
         },
         {
+          "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017editdelete",
+          "cls": "modelrow",
+          "name": "deepseek-4-1-flash"
+        },
+        {
           "text": "gamma · claude-sonnet-5-5editdelete",
           "cls": "modelrow",
           "name": "gamma"
@@ -376,7 +387,8 @@
       "want": [
         "claude-sonnet-5-5",
         "gpt-5.1",
-        "claude-sonnet-5-5"
+        "claude-sonnet-5-5",
+        "deepseek-ai/DeepSeek-V4.1-Flash-1017"
       ]
     },
     {
@@ -424,7 +436,7 @@
     },
     {
       "ok": true,
-      "claim": "2-settings-model-block: each model row is ONE line at 390, saying the whole model",
+      "claim": "2-settings-model-block: each model row says the whole model, in one line or two - and nothing clipped",
       "saw": [
         {
           "text": "alpha · claude-sonnet-5-5",
@@ -435,11 +447,15 @@
           "height": 20
         },
         {
+          "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
+          "height": 39
+        },
+        {
           "text": "gamma · claude-sonnet-5-5",
           "height": 20
         }
       ],
-      "want": "one line each"
+      "want": "one line per row, two where the string is long"
     },
     {
       "ok": true,
@@ -453,6 +469,11 @@
         {
           "text": "beta · gpt-5.1",
           "title": "beta · gpt-5.1",
+          "clipped": false
+        },
+        {
+          "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
+          "title": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
           "clipped": false
         },
         {
@@ -645,6 +666,40 @@
     },
     {
       "ok": true,
+      "claim": "2: every row - all four - has an action line inside the list's visible area",
+      "saw": {
+        "rows": [
+          {
+            "actsTop": -357,
+            "actsBottom": -313,
+            "inList": true
+          },
+          {
+            "actsTop": -264,
+            "actsBottom": -220,
+            "inList": true
+          },
+          {
+            "actsTop": -152,
+            "actsBottom": -108,
+            "inList": true
+          },
+          {
+            "actsTop": -59,
+            "actsBottom": -15,
+            "inList": true
+          }
+        ],
+        "list": {
+          "scrollH": 386,
+          "clientH": 386,
+          "bottom": -15
+        }
+      },
+      "want": "four rows, every action line visible, and no inner scroll"
+    },
+    {
+      "ok": true,
       "claim": "2: one left edge for the content - the marked and unmarked titles start at the SAME x",
       "saw": {
         "titleXs": [
@@ -654,6 +709,7 @@
           30
         ],
         "unmarked": [
+          30,
           30,
           30
         ]
@@ -668,6 +724,7 @@
           12
         ],
         "rowLeft": [
+          12,
           12,
           12,
           12
@@ -710,6 +767,13 @@
       "ok": true,
       "claim": "4: every per-row action shares ONE right edge - model, value and device rows alike",
       "saw": [
+        {
+          "row": "model",
+          "action": "delete",
+          "right": 378,
+          "rowRight": 378,
+          "boxed": false
+        },
         {
           "row": "model",
           "action": "delete",
@@ -825,6 +889,33 @@
         {
           "id": null,
           "text": "beta · gpt-5.1",
+          "cls": "modelname",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": null,
+          "text": "edit",
+          "cls": "modelact",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": null,
+          "text": "delete",
+          "cls": "modelact modeldel",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": null,
+          "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
           "cls": "modelname",
           "submit": false,
           "border": false,
@@ -1001,6 +1092,22 @@
           "blankSaw": "div.rowacts"
         },
         {
+          "action": "edit",
+          "boxW": 36.9,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "div.rowacts"
+        },
+        {
+          "action": "delete",
+          "boxW": 51.4,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "div.rowacts"
+        },
+        {
           "action": "add a model",
           "boxW": 87.5,
           "rowW": 366,
@@ -1077,6 +1184,27 @@
       "ok": true,
       "claim": "every INPUT and SELECT takes the body's size and the page's own font - no element left to the user agent",
       "saw": [
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelname",
+          "size": "14px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelact",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
+          "tag": "button",
+          "id": null,
+          "cls": "modelact modeldel",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
         {
           "tag": "button",
           "id": null,
@@ -1366,7 +1494,7 @@
       "claim": "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
       "saw": {
         "dir": {
-          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-6a2d6e444d528751",
+          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-1becf92790a5fe7b",
           "shown": true,
           "wrap": "anywhere",
           "w": 366
@@ -1396,7 +1524,7 @@
       "saw": {
         "page": true,
         "close": true,
-        "href": "http://127.0.0.1:62109/settings"
+        "href": "http://127.0.0.1:50426/settings"
       },
       "want": "the page, at /settings"
     },
@@ -1407,20 +1535,20 @@
         "page": false,
         "close": false,
         "view": null,
-        "href": "http://127.0.0.1:62109/"
+        "href": "http://127.0.0.1:50426/"
       },
       "want": "the session view at /"
     }
   ],
   "shots": {
     "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
-    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (124165 bytes)",
-    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (159425 bytes)",
-    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (149621 bytes)",
+    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (125623 bytes)",
+    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (159427 bytes)",
+    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (149614 bytes)",
     "7-form-input-focused-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (149274 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (132904 bytes)",
-    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (122862 bytes)",
-    "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (133650 bytes)"
+    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (132727 bytes)",
+    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (122222 bytes)",
+    "8-form-input-focused-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (133633 bytes)"
   },
   "sensitiveAction": {
     "text": "add a value",
@@ -1474,6 +1602,15 @@
     85
   ],
   "rowActionRight": [
+    {
+      "kind": "model",
+      "what": "delete",
+      "right": 378,
+      "rowRight": 378,
+      "size": 12,
+      "colour": "rgb(170, 51, 51)",
+      "boxed": false
+    },
     {
       "kind": "model",
       "what": "delete",
@@ -1556,7 +1693,7 @@
       "boxed": false
     }
   ],
-  "rowActionRows": 8,
+  "rowActionRows": 9,
   "boxed": [
     {
       "id": null,
@@ -1588,6 +1725,33 @@
     {
       "id": null,
       "text": "beta · gpt-5.1",
+      "cls": "modelname",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": null,
+      "text": "edit",
+      "cls": "modelact",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": null,
+      "text": "delete",
+      "cls": "modelact modeldel",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": null,
+      "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
       "cls": "modelname",
       "submit": false,
       "border": false,
@@ -1753,6 +1917,22 @@
       "blankSaw": "div.rowacts"
     },
     {
+      "action": "edit",
+      "boxW": 36.9,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "div.rowacts"
+    },
+    {
+      "action": "delete",
+      "boxW": 51.4,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "div.rowacts"
+    },
+    {
       "action": "add a model",
       "boxW": 87.5,
       "rowW": 366,
@@ -1810,6 +1990,27 @@
       "ui-monospace, SFMono-Regular, Menlo, monospace"
     ],
     "controls": [
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelname",
+        "size": "14px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelact",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
+        "tag": "button",
+        "id": null,
+        "cls": "modelact modeldel",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
       {
         "tag": "button",
         "id": null,
@@ -2148,7 +2349,7 @@
   "pageOverflow": 0,
   "pageOverflowWithTraces": 0,
   "consentDir": {
-    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-6a2d6e444d528751",
+    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-1becf92790a5fe7b",
     "shown": true,
     "wrap": "anywhere",
     "w": 366
