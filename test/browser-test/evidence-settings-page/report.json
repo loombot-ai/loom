@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T04:08:01.323Z",
+  "when": "2026-11-25T04:35:15.287Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -260,7 +260,7 @@
   "shots": {
     "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (33667 bytes)",
     "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (86002 bytes)",
-    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (97721 bytes)",
+    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (97588 bytes)",
     "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (88123 bytes)"
   },
   "failed": 0
