@@ -290,16 +290,12 @@ Deno.test("tui: <Static> is never unmounted — the pager is a SIBLING, not a re
   );
 });
 
-Deno.test("tui: quitting while busy is not the keyboard's path any more", () => {
-  // `main.ts` still warns, because two exits CANNOT be declined — stdin closing on a pipe and a
-  // session switch both leave no UI to say it in, and `end()` still has to wait for the turn rather
-  // than discard its work. What must not come back is the keyboard reaching that line: the whole
-  // point is that Ctrl-D no longer commits to an exit it cannot show you the result of.
-  const main = Deno.readTextFileSync(new URL("../loom/main.ts", import.meta.url));
-  assertStringIncludes(main, "if (session.busy)", "the warning is still there for the pipe path");
-  // The UI's own guard, the one that handles a keypress, is drawn and checked in tui_render_test.ts
-  // ("Ctrl-D mid-turn is DECLINED").
-});
+// `tui: quitting while busy is not the keyboard's path any more` WAS HERE, AND IT IS DELETED (2026-11-24).
+// Its whole assertion was `assertStringIncludes(Deno.readTextFileSync(loom/main.ts), "if (session.busy)")`:
+// the source line, re-stated in a test. It cannot fail on a behaviour - the line is there or the file was
+// edited - and the behaviour it stood for (a keypress no longer reaching that exit) is pinned in
+// `tui_render_test.ts` ("Ctrl-D mid-turn is DECLINED"), which its own comment named. Criterion (b)
+// IMPLEMENTATION DETAIL: a test that reads a source file for a string is a second copy of the source.
 
 Deno.test("store: two sends in one held turn both draw as queued, and each draws once after the drain", async () => {
   // The bug the old single echo had: `session.send` pushes onto the root's input queue, drained at the
