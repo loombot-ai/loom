@@ -401,8 +401,8 @@ export function addPii(name: string, literal: string, path: string, extra: strin
       code: 2,
       out: [],
       err: "pii: " + JSON.stringify(name) +
-        " is not a name — letters, digits, - and _ only, because the name goes inside [[masked …]] and " +
-        "a space or a bracket there breaks the marker a log is grepped for. Nothing was written.",
+        " is not a name — use letters, digits, - and _ only, so the name can be shown as [[masked " +
+        name.trim() + "]] in place of your value. Nothing was written.",
     };
   }
   const skeleton = skeletonOf(literal);
