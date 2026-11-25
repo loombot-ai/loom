@@ -37,7 +37,7 @@ import {
   tooMuchMedia,
 } from "../providers/attachment_cap.ts";
 import { type Part, valueError } from "./js/value.ts";
-import { snapshotBundled, snapshotChild } from "./child_snapshot.ts";
+import { snapshotChild } from "./child_snapshot.ts";
 import { BUNDLED, rootPath } from "../root.ts";
 
 /**
@@ -82,19 +82,27 @@ export function replChild(): { entry: string; config?: string; ms?: number } {
   if (child && stillThere(child.entry)) return child;
   if (child) child = undefined; // the snapshot is gone; take it again rather than spawn into a deleted dir
   try {
-    // BUNDLED: there is no checkout, and the child is its OWN bundle beside the harness (`js_repl.js`,
-    // `tools/package.ts`) - so the one file is copied onto real disk before any `deno run` reads it,
-    // the same skew rule as the source case (`snapshotBundled`). From source: the child's local module
-    // graph, copied off disk.
-    const s = BUNDLED ? snapshotBundled(REPL_SRC) : snapshotChild(REPL_SRC);
+    // **AN INSTALLED LOOM SPAWNS THE CHILD THAT SHIPPED WITH IT, NOT A COPY.** The snapshot exists for ONE reason
+    // - a merge must not reach a running harness - and that reason is a DEVELOPER's: an installed loom's
+    // `libexec/loom/repl/js_repl.js` only changes when the formula is upgraded, and an upgrade of a running
+    // daemon is already a restart (its own binary was replaced). Copying bought nothing there and cost an
+    // outage: the copy lived in the OS temp dir, `dirhelper` deletes temp entries untouched for 3 days, and a
+    // loombot up for 3.5 days lost its child and every repl after that (measured 2026-11-26). From a CHECKOUT the
+    // copy stays, because there the tree really does change under a running process.
+    const s: { entry: string; config?: string; dir?: string; ms?: number } = BUNDLED
+      ? { entry: REPL_SRC }
+      : snapshotChild(REPL_SRC);
     child = { entry: s.entry, config: s.config, ms: s.ms };
     // Best-effort tidy at a clean exit; a killed process leaves a marked run dir the next sweep reclaims.
-    const dir = dirname(s.dir); // the run temp dir the copy was made in
-    globalThis.addEventListener("unload", () => {
-      try {
-        Deno.removeSync(dir, { recursive: true });
-      } catch { /* already gone, or the sweep will */ }
-    });
+    // An INSTALLED loom has no copy to tidy (see above), so there is no directory to remove and no listener.
+    if (s.dir) {
+      const dir = dirname(s.dir); // the run temp dir the copy was made in
+      globalThis.addEventListener("unload", () => {
+        try {
+          Deno.removeSync(dir, { recursive: true });
+        } catch { /* already gone, or the sweep will */ }
+      });
+    }
   } catch (e) {
     console.error(
       `[loom] could not snapshot the repl child (${
