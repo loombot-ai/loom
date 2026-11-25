@@ -692,6 +692,12 @@ Deno.test("pair: with no --public-host loombot still starts, says the phone will
   // WHAT A DECLARED NAME IS FOR NOW (2026-10-05). A code no longer needs one: it is typed into a page, so there
   // is no URL to build and nothing to refuse over. What a name IS still needed for is a phone's request being
   // answered at all - and this is the boot line that says so, on stderr, because it is not a credential.
+  //
+  // WHAT IT DOES NOT RE-ASSERT (2026-11-24): the page's shape, the absent `/pair` route and "no code in the log"
+  // are the same facts `pair: a loombot whose output is not a terminal mints NO code, and its log says why`
+  // already drives on the same kind of spawned process - that test was this one plus the page and the route.
+  // What is left here is the fact only this test has: a start with no declared name still comes up, and says
+  // what a phone will get.
   const dir = await scratchDir("loombot_pair_nohost_");
   const home = join(dir, "home");
   await Deno.mkdir(home, { recursive: true });
@@ -705,23 +711,7 @@ Deno.test("pair: with no --public-host loombot still starts, says the phone will
       `expected the name warning:\n${run.said()}`,
     );
     assert(await upWithin(port, 15_000), "loombot is up all the same");
-
-    // NO TTY, SO NO CODE - the rule is asserted in full by the banner test above; what is asserted here is that
-    // the warning did not cost the server its boot, and that no code line was printed to be read out of a log.
-    assertStringIncludes(run.said(), PAIR_CODE_NEEDS_TTY);
-    assert(!/code [0-9]{6}/.test(run.said()), "and no code line in the log");
-
-    const page = await fetch(`http://127.0.0.1:${port}/pairing`);
-    assertEquals(page.status, 200);
-    // NOTHING WAS MINTED - the no-tty line above is the premise - so the statement here is about the SHAPE:
-    // with no live code, any six-digit run in this page would be one that leaked out of somewhere.
-    assertEquals(noCodeShapeIn(await page.text()), true, "the page carries nothing either");
-    const gone = await fetch(`http://127.0.0.1:${port}/pair`, { method: "POST" });
-    assertEquals(
-      gone.status,
-      401,
-      "and the route that used to mint for a script is gone, so the guard answers",
-    );
+    assertStringIncludes(run.said(), PAIR_CODE_NEEDS_TTY, "and a pipe still mints no code");
   } finally {
     await stop(run);
     await Deno.remove(dir, { recursive: true }).catch(() => {});
