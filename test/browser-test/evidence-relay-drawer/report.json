@@ -1,0 +1,247 @@
+{
+  "when": "2026-11-25T06:16:53.311Z",
+  "viewport": "390x844",
+  "claims": [
+    {
+      "ok": true,
+      "claim": "1-drawer: the phone's drawer says no \"loom online\"",
+      "saw": "loom welcome to loom Click the logo at the top left for settings and all sessions. loading… not connected this page has no session to dial with: no lease in this tab and no ticket on its address your ",
+      "want": "no machine-only line"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: the phone's drawer says no \"loom offline\"",
+      "saw": "loom welcome to loom Click the logo at the top left for settings and all sessions. loading… not connected this page has no session to dial with: no lease in this tab and no ticket on its address your ",
+      "want": "no machine-only line"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: the phone's drawer says no \"model: not read\"",
+      "saw": "loom welcome to loom Click the logo at the top left for settings and all sessions. loading… not connected this page has no session to dial with: no lease in this tab and no ticket on its address your ",
+      "want": "no machine-only line"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: the phone's drawer says no \"not read\"",
+      "saw": "loom welcome to loom Click the logo at the top left for settings and all sessions. loading… not connected this page has no session to dial with: no lease in this tab and no ticket on its address your ",
+      "want": "no machine-only line"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: the phone's drawer says no \"online\"",
+      "saw": "loom welcome to loom Click the logo at the top left for settings and all sessions. loading… not connected this page has no session to dial with: no lease in this tab and no ticket on its address your ",
+      "want": "no machine-only line"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: the phone's drawer says no \"offline\"",
+      "saw": "loom welcome to loom Click the logo at the top left for settings and all sessions. loading… not connected this page has no session to dial with: no lease in this tab and no ticket on its address your ",
+      "want": "no machine-only line"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: THREE rows - the account, Settings, and the list - in that order",
+      "saw": [
+        {
+          "row": "account",
+          "text": "owner@example.com"
+        },
+        {
+          "row": "settings",
+          "text": "Settings"
+        },
+        {
+          "row": "session",
+          "text": "new session…"
+        }
+      ],
+      "want": "owner@example.com › , Settings › , new session…"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: the three rows' words start at ONE x - the same reserved cell the local client uses",
+      "saw": [
+        {
+          "row": "account",
+          "wordLeft": 46.5
+        },
+        {
+          "row": "settings",
+          "wordLeft": 46.5
+        },
+        {
+          "row": "session",
+          "wordLeft": 46.5
+        }
+      ],
+      "want": "one number"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: one box three times, all left-aligned, and NOTHING at the right of any of them",
+      "saw": [
+        {
+          "row": "account",
+          "box": {
+            "x": 12,
+            "y": 74,
+            "w": 275,
+            "h": 39
+          },
+          "chevrons": 0
+        },
+        {
+          "row": "settings",
+          "box": {
+            "x": 12,
+            "y": 145,
+            "w": 275,
+            "h": 39
+          },
+          "chevrons": 0
+        },
+        {
+          "row": "session",
+          "box": {
+            "x": 12,
+            "y": 468,
+            "w": 275,
+            "h": 39
+          },
+          "chevrons": 0
+        }
+      ],
+      "want": "one box, and nothing at the right"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: the account row's dot is drawn, says nothing on screen, and carries the fact aloud",
+      "saw": {
+        "shown": true,
+        "ink": "rgb(42, 122, 42)",
+        "cls": "acctdot",
+        "label": "this machine can be opened right now"
+      },
+      "want": "a dot, and an aria-label rather than a word"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: the account row goes back to the RELAY'S MAIN SCREEN - a phone is never trapped in one machine",
+      "saw": "https://loombot.ai/",
+      "want": "an absolute address, this account's own"
+    },
+    {
+      "ok": true,
+      "claim": "2-settings-over-tunnel: `/apis/provider` answers from the phone document with the MACHINE's own entries",
+      "saw": {
+        "status": 200,
+        "saved": [
+          "alpha · claude-sonnet-5-5"
+        ]
+      },
+      "want": "200, and the one configured entry"
+    },
+    {
+      "ok": true,
+      "claim": "2-settings-over-tunnel: the page carries the model and the sensitive values, and NO machine-only block",
+      "saw": [
+        "model",
+        "sensitive info"
+      ],
+      "want": "model + sensitive info, and nothing a phone may not act on"
+    },
+    {
+      "ok": true,
+      "claim": "2: a masked value added from the phone document reached ~/.loom/pii.json on the MACHINE",
+      "saw": {
+        "write": {
+          "status": 200,
+          "body": "{\"ok\":true,\"rows\":[{\"name\":\"sin\",\"placeholder\":\"[[masked sin]]\",\"shapes\":[\"###-###-###\",\"### ### ###\",\"###.###.###\",\"#########\",\"(###) ###-###\"]}]}"
+        },
+        "rows": [
+          "sin"
+        ]
+      },
+      "want": "200, and one row: sin"
+    },
+    {
+      "ok": true,
+      "claim": "2: and the file is 0600, written by the machine's own route"
+    },
+    {
+      "ok": true,
+      "claim": "2: and DELETING it from the phone document removes it from the machine's file",
+      "saw": {
+        "remove": {
+          "status": 200
+        },
+        "left": 0
+      },
+      "want": "200, and nothing left"
+    }
+  ],
+  "shots": {
+    "1-drawer": "/Users/xxie/Workspace/loom/test/browser-test/evidence-relay-drawer/1-drawer.png (49540 bytes)",
+    "2-settings-over-tunnel": "/Users/xxie/Workspace/loom/test/browser-test/evidence-relay-drawer/2-settings-over-tunnel.png (64796 bytes)"
+  },
+  "drawer": [
+    {
+      "name": "account",
+      "present": true,
+      "text": "owner@example.com",
+      "wordLeft": 46.5,
+      "box": {
+        "x": 12,
+        "y": 74,
+        "w": 275,
+        "h": 39
+      },
+      "align": "left",
+      "chevrons": 0
+    },
+    {
+      "name": "settings",
+      "present": true,
+      "text": "Settings",
+      "wordLeft": 46.5,
+      "box": {
+        "x": 12,
+        "y": 145,
+        "w": 275,
+        "h": 39
+      },
+      "align": "left",
+      "chevrons": 0
+    },
+    {
+      "name": "session",
+      "present": true,
+      "text": "new session…",
+      "wordLeft": 46.5,
+      "box": {
+        "x": 12,
+        "y": 468,
+        "w": 275,
+        "h": 39
+      },
+      "align": "left",
+      "chevrons": 0
+    }
+  ],
+  "blocks": [
+    "model",
+    "sensitive info"
+  ],
+  "tunnel": {
+    "status": 200,
+    "saved": [
+      "alpha · claude-sonnet-5-5"
+    ]
+  },
+  "piiWrite": {
+    "status": 200,
+    "body": "{\"ok\":true,\"rows\":[{\"name\":\"sin\",\"placeholder\":\"[[masked sin]]\",\"shapes\":[\"###-###-###\",\"### ### ###\",\"###.###.###\",\"#########\",\"(###) ###-###\"]}]}"
+  },
+  "piiOnDisk": 1,
+  "failed": 0
+}

@@ -174,7 +174,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // What the model IS moved one level in, to the settings page's own `model` block.
     assertStringIncludes(
       page.body,
-      '>Settings<span class="chev" aria-hidden="true">&#8250;</span></a>',
+      '><span class="rowglyph" aria-hidden="true"></span><span class="rowtext">Settings</span></a>',
       "and it reads where pressing it goes, with the chevron that says so",
     );
     // **AND THE PAGE ITSELF IS ONE PRESS IN, AND FULL SCREEN** (2026-11-24): it ships SHUT, by the owner's rule
@@ -1980,7 +1980,16 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   // on, and the row's own small edit and delete. The protocol, the endpoint and the window are gone from the row -
   // they were a meta line under every name, which is what "cards repeating the model's name in a second style"
   // meant - and they are still in the form, one press away on the row's own `edit`.
-  assertStringIncludes(rowText(rows[0]), "local");
+  // **AND THE ROW SAYS THE MODEL, NOT THE PROFILE NAME** (the owner, 2026-11-26): `local · deepseek-ai/DeepSeek-V3`
+  // was the noise he asked about - `local` is the entry's saved name, and it is information only when two entries
+  // share a model id, which these three do not. That case needs a machine with both on it, so it is a rig's
+  // (`test/browser-test/settings_page_shots.ts`).
+  assertStringIncludes(rowText(rows[0]), "deepseek-ai/DeepSeek-V3");
+  assertEquals(
+    rowText(rows[0]).includes("local"),
+    false,
+    "the row still says the profile name: " + rowText(rows[0]),
+  );
   assertEquals(
     rowText(rows[1]).includes("https://"),
     false,

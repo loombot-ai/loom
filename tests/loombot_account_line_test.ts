@@ -17,6 +17,7 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
+  ACCOUNT_EMAIL_SLOT,
   ACCOUNT_SLOT,
   accountBlock,
   accountLine,
@@ -26,6 +27,7 @@ import {
   ENABLING_LABEL,
   FAILED_LINE,
   SIGNED_OUT,
+  UNSIGNED_LINE,
 } from "../shared/account_line.ts";
 import { DEFAULT_ACCOUNT_ORIGIN } from "../loombot/account.ts";
 import { servedPage } from "../loombot/page_assets.ts";
@@ -67,11 +69,33 @@ Deno.test("account row: the two enables are the same row, and only the server kn
   const shape = (html: string) =>
     html
       .replace(/action="\/apis\/account\/[a-z]+"/, 'action="(the route)"')
-      .replace(/data-press="[a-z]+"/, 'data-press="(the script&apos;s)"');
+      .replace(/data-press="[a-z]+"/, 'data-press="(the script&apos;s)"')
+      // THE ONE SENTENCE IS HELD OUT (removed, not masked), and it is the ONLY thing held out: the PRESS is what
+      // this test is about, and it must still be one row for both states. Which state carries the sentence is
+      // asserted below.
+      .replace(/<p id="acctwhy" class="acctwhy">[^<]*<\/p>/, "");
   assertEquals(
     shape(accountBlock(ENABLE_SIGNED_OUT)),
     shape(accountBlock(ENABLE_SIGNED_IN)),
     "the two enable states are not the same row",
+  );
+  // **AND THE ONE SENTENCE IS THE UNSIGNED MACHINE'S ALONE** (the owner, 2026-11-26). `Enable remote access` is a
+  // press whose REASON is nowhere on the screen for somebody with no account, so that machine - and only that one -
+  // is told what a phone has to do with it. A signed-in machine is repairing a link it already understands, and a
+  // sentence explaining the row under it is the shape the owner struck from every other row of this page.
+  // IT IS ONE SENTENCE AND NOT A PARAGRAPH, which is what the width of this change is: one line, one state.
+  assertStringIncludes(
+    accountBlock(ENABLE_SIGNED_OUT),
+    '<p id="acctwhy" class="acctwhy">' + UNSIGNED_LINE + "</p>",
+  );
+  assertEquals(UNSIGNED_LINE, "Use loom from your phone.");
+  assert(
+    !accountBlock(ENABLE_SIGNED_IN).includes("acctwhy"),
+    "a signed-in machine was told why the row exists: " + accountBlock(ENABLE_SIGNED_IN),
+  );
+  assert(
+    !accountBlock({ signedIn: true, relayOn: true }).includes("acctwhy"),
+    "the working row carries a sentence",
   );
   // AND THE ROUTE IS THE ONE THAT CAN ANSWER THAT STATE, which is the whole reason there are two: a bound
   // machine answers `/apis/account/bind` with a 303 and nothing else (a second code would redeem a second device
@@ -154,11 +178,14 @@ Deno.test("account row: the state words, the dot, the door and the second press 
     ) {
       assert(!html.includes(gone), "the row still carries " + JSON.stringify(gone) + ": " + html);
     }
-    // AND NOTHING IN IT IS A SENTENCE: the only prose on the row is the label and, when a press failed, the one
-    // line under it. A second paragraph is how the old row comes back. (Which state this is comes off the markup,
-    // not out of this test: a test that re-derived `working` would agree with itself while the row disagreed.)
+    // AND NOTHING IN IT IS A PARAGRAPH OF EXPLANATION: the only prose on the row is the label, the one line a
+    // failed press leaves, and - on an UNSIGNED machine only - the one sentence about what a phone can do with it
+    // (the owner, 2026-11-26). A third paragraph is how the old row comes back. (Which state this is comes off the
+    // markup, not out of this test: a test that re-derived `working` would agree with itself while the row
+    // disagreed.)
     const state = html.includes('data-state="working"') ? "working" : "enable";
-    assertEquals(html.split("<p ").length - 1, state === "working" ? 0 : 1, html);
+    const unsigned = html.includes('id="acctwhy"');
+    assertEquals(html.split("<p ").length - 1, state === "working" ? 0 : unsigned ? 2 : 1, html);
   }
 });
 
@@ -175,10 +202,10 @@ Deno.test("account row: a failed press has ONE line, and it is already in the do
   assert(!accountBlock({ signedIn: true, relayOn: true }).includes("accterr"));
 });
 
-Deno.test("account row: a phone is told nothing and offered nothing", () => {
+Deno.test("account row: a phone is offered no press on the machine, and gets its own way out", () => {
   // **THE PHONE'S OWN ARGUMENT IS IN `accountBlock`** (2026-10-16): a phone holds neither credential that could
-  // authorise a press, so the machine does that. There is no state word left to tell it either, and a phone
-  // reading "it is on" about the machine it is holding is a sentence nobody needs.
+  // authorise a press on the machine, so no `#acctline` form, no `#acctbtn` and no Enable/Disable word is drawn for
+  // one - in any state, signed in or not.
   for (
     const view of [
       ENABLE_SIGNED_OUT,
@@ -186,11 +213,25 @@ Deno.test("account row: a phone is told nothing and offered nothing", () => {
       { signedIn: true, relayOn: true },
     ] as AccountView[]
   ) {
-    assertEquals(
-      accountBlock(view, true),
-      "",
-      "a phone was drawn a row: " + accountBlock(view, true),
-    );
+    const phone = accountBlock(view, true, "https://loombot.ai");
+    for (const gone of ["acctline", "acctbtn", ENABLE_LABEL, DISABLE_LABEL]) {
+      assertEquals(phone.includes(gone), false, "a phone was drawn " + JSON.stringify(gone));
+    }
+    // AND THE ONE PRESS IT DOES GET IS ITS OWN: back to the relay's main screen, which is the only address that is
+    // always the phone's - so a phone that opened one machine's panel is not trapped in it (the owner, 2026-11-26).
+    assertStringIncludes(phone, 'id="acctgo"');
+    assertStringIncludes(phone, 'href="https://loombot.ai/"');
+    // THE DOT IS THE REACHABILITY AND IT WEARS NO WORDS: no `online`, no `offline`, no second line - the fact is the
+    // mark, and the mark carries an aria-label so it is not colour alone.
+    assertStringIncludes(phone, 'id="acctdot" class="acctdot"');
+    for (const word of ["online", "offline", "reachable from"]) {
+      assertEquals(phone.includes(word), false, "the phone's row says " + JSON.stringify(word));
+    }
+    // AND IT IS THE SAME ROW AS THE DRAWER'S OTHERS: the phone's `.open`, with the dot in the RESERVED CELL.
+    assertStringIncludes(phone, 'class="open acctgo"');
+    assertStringIncludes(phone, '<span class="rowglyph" aria-hidden="true">');
+    // THE ADDRESS ITSELF IS THE EDGE'S: this module writes the hole, never an email.
+    assertStringIncludes(phone, ACCOUNT_EMAIL_SLOT);
   }
 });
 
@@ -234,9 +275,19 @@ Deno.test("account row: it wears the Settings row's own shape", () => {
   // wears `open`, and the panel's stylesheet is what gives `open` its width, height, border and type.
   const html = accountBlock(ENABLE_SIGNED_OUT);
   assertStringIncludes(html, 'class="open acctbtn"');
+  // **AND IT IS A GRID WITH A NAMED LEADING CELL** (the owner, 2026-11-26): `display:block` with CENTRED text is
+  // what made the drawer's three rows three insets - the phone pushed the press's words to ~155px while `Settings`
+  // started at ~110 - so the class draws a full-width control whose FIRST column is the reserved glyph slot, which
+  // is what puts the words of every row at one x.
   assert(
-    PANEL_CSS.includes("#panel .open { display:block; box-sizing:border-box; width:100%;"),
-    "the class the row shares with the Settings row no longer draws a full-width control",
+    PANEL_CSS.includes(
+      "#panel .open { display:grid; grid-template-columns:var(--rowglyph) minmax(0,1fr);",
+    ),
+    "the class the rows share no longer reserves the leading cell that lines their words up",
+  );
+  assert(
+    PANEL_CSS.includes("#panel { --rowglyph:"),
+    "the reserved cell has no width of its own, so every row would reserve a different one",
   );
   // AND THE BUTTON IS TOLD TO TAKE ITS LINE HEIGHT FROM THE PAGE: a <button> defaults to `normal` where an <a>
   // inherits, and the difference is a row that does not line up with the one under it. The measurement is the

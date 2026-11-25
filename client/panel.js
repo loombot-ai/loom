@@ -3318,7 +3318,7 @@ function provBit(cls, text) {
  * A KEY IS NOWHERE IN THIS ROW, because a key is nowhere in the answer (`provider_api.ts` names its fields one by
  * one). `data-name`, `data-use`, `data-edit` and `data-delete` are what the rigs press, and they are unchanged.
  */
-function provListRow(entry, runningName) {
+function provListRow(entry, runningName, sameModel) {
   var inUse = entry.name === runningName;
   var row = document.createElement("div");
   row.className = "modelrow" + (inUse ? " current" : "");
@@ -3334,12 +3334,13 @@ function provListRow(entry, runningName) {
   var mark = provBit("modelpick", inUse ? "✓" : "");
   if (!inUse) mark.setAttribute("aria-hidden", "true");
   pick.appendChild(mark);
-  // **THE ROW SHOWS THE MODEL** (the owner, 2026-11-24): the model it would run, and the name it is saved under only
-  // when that is a different string - so an entry called `local` on `qwen3` reads `local · qwen3`, and one whose name
-  // IS its model id reads once, which is the repetition the owner struck out of the old card.
-  var said = entry.model && entry.model !== entry.name
-    ? entry.name + " · " + entry.model
-    : entry.name;
+  // **THE ROW SAYS THE MODEL, AND THE PROFILE NAME ONLY WHEN IT DISAMBIGUATES** (the owner, 2026-11-26). It used to
+  // say `alpha · claude-sonnet-5-5` for an entry whose saved name was `alpha`, so the first thing on every row was a
+  // word that looked like noise - he read it and asked what `alpha` was. What the row is FOR is which model new
+  // sessions run, so that is what it says. The saved name comes back as `profile · model` ONLY when two configured
+  // entries use the SAME model id, which is the one case where the model alone cannot tell two rows apart and the
+  // name is therefore information rather than decoration.
+  var said = sameModel[entry.model] ? entry.name + " · " + entry.model : entry.model || entry.name;
   pick.appendChild(provBit("modeltext", said));
   pick.title = inUse
     ? entry.name + " is the model new sessions run on"
@@ -3368,13 +3369,30 @@ function provListRow(entry, runningName) {
   row.appendChild(del);
   return row;
 }
+/**
+ * WHICH MODEL IDS MORE THAN ONE ENTRY USES - the answer `provListRow` needs and cannot compute from its own row.
+ * One entry per model id is the ordinary case and the row says the id alone; two entries on one model id is the
+ * case where a row must say whose it is (see the row's own note above).
+ */
+function provSameModels(list) {
+  var seen = {};
+  var same = {};
+  for (var i = 0; i < list.length; i++) {
+    var m = list[i].model;
+    if (!m) continue;
+    if (seen[m]) same[m] = true;
+    seen[m] = true;
+  }
+  return same;
+}
 /** THE LIST, drawn from the answer: one row per saved entry, the running one marked. */
 function provDrawList(list, runningName) {
   var box = document.getElementById("provlist");
   if (!box) return;
   box.textContent = "";
+  var same = provSameModels(list);
   for (var i = 0; i < list.length; i++) {
-    box.appendChild(provListRow(list[i], runningName));
+    box.appendChild(provListRow(list[i], runningName, same));
   }
 }
 
@@ -4588,6 +4606,37 @@ document.addEventListener("submit", function (e) {
   acctPress(e, form, btn);
 });
 
+// **THE PHONE'S ACCOUNT ROW** (shared/account_line.ts phoneRow; the owner, 2026-11-26): a DOT and an ADDRESS, and
+// neither is a claim this file may invent. THE DOT IS THE REACHABILITY, painted from the one signal the page already
+// waits on - `whenCarried` fires when the link to the machine first answers, `onSaid` when it says why it did not -
+// so green means a machine a phone can open now and grey means one it cannot, with no word for either on the screen.
+// THE ADDRESS IS THE EDGE'S: the document carries a slot, and an edge that has not filled it would otherwise put
+// braces in front of a person - so an unfilled slot is emptied here rather than shown.
+// On the LOCAL client both ids are absent and this returns before doing anything.
+(function () {
+  var mail = document.getElementById("acctmail");
+  var dot = document.getElementById("acctdot");
+  if (!mail && !dot) return;
+  if (mail) {
+    var said = (mail.textContent || "").trim();
+    if (said === "" || said.indexOf("{{") === 0) mail.textContent = "";
+  }
+  if (!dot) return;
+  var paint = function (up) {
+    dot.className = up ? "acctdot" : "acctdot off";
+    dot.setAttribute(
+      "aria-label",
+      up ? "this machine can be opened right now" : "this machine is not reachable now",
+    );
+  };
+  platform.whenCarried(function () {
+    paint(true);
+  });
+  platform.onSaid(function () {
+    paint(false);
+  });
+})();
+
 // **AND NOTHING IS SAID HERE ABOUT A MACHINE THIS PAGE HAS NOT HEARD FROM** (card t20261020-020225-e8ee).
 //
 // Every sentence in the model section is a fact about the MACHINE - which models it has, which one is the
@@ -4718,17 +4767,17 @@ function piiRow(name, placeholder, shapes) {
   row.appendChild(del);
   return row;
 }
+/**
+ * ONE ANSWER, DRAWN: one row per registered value, and NOTHING when there is none.
+ *
+ * **THE EMPTY STATE IS DELETED** (the owner, 2026-11-26): `No values registered on this machine yet.` was a line of
+ * prose above a form that already says what it is for, by its own label and its two placeholders - a sentence saying
+ * the list is empty, when an empty list says it. A block that has nothing to show shows nothing.
+ */
 function piiDraw() {
   var box = document.getElementById("piilist");
   if (!box) return;
   box.textContent = "";
-  if (!piiSeen.length) {
-    var none = document.createElement("p");
-    none.className = "provnote";
-    none.textContent = "No values registered on this machine yet.";
-    box.appendChild(none);
-    return;
-  }
   for (var i = 0; i < piiSeen.length; i++) {
     box.appendChild(piiRow(piiSeen[i].name, piiSeen[i].placeholder, piiSeen[i].shapes || []));
   }
@@ -4767,6 +4816,26 @@ async function piiRead() {
     got = {};
   }
   piiAnswered(got);
+  return got;
+}
+/**
+ * **THE FORM IS SHUT UNTIL ITS ACTION IS PRESSED** (the owner, 2026-11-26): add a value is a PRESS, like add a model,
+ * and the fields it opens are not on the screen until it is. WHAT CLOSES IT AGAIN, and each of the three is a
+ * decision: a SUCCESSFUL add (the new row is the confirmation, so there is nothing left to type), the action itself
+ * pressed again (and it says so out loud, aria-expanded), and nothing else. A REFUSAL KEEPS IT OPEN, because the
+ * value would otherwise have to be typed again.
+ */
+function piiFormShow(open) {
+  var form = document.getElementById("piiadd");
+  var go = document.getElementById("piiaddgo");
+  if (!form) return;
+  form.hidden = !open;
+  if (go) go.setAttribute("aria-expanded", open ? "true" : "false");
+  if (!open) return;
+  // THE CARET GOES WHERE A PERSON IS ABOUT TO TYPE, and the focus call is what makes the block work with a phone's
+  // keyboard up: the reveal is under the finger, not somewhere the viewport has to be scrolled to.
+  var box = document.getElementById("piiname");
+  if (box && box.focus) box.focus();
 }
 async function piiWrite(body) {
   var res;
@@ -4788,6 +4857,9 @@ async function piiWrite(body) {
     got = {};
   }
   piiAnswered(got);
+  // THE ANSWER ITSELF, so the form's own press can decide whether to close it: a save that worked is a row in the
+  // list, and a refusal is a sentence that has to stay where the typing was.
+  return got;
 }
 /** The list as it is now: called on every open of the settings page, and on the first answer that arrives. */
 function piiRefresh() {
@@ -4807,8 +4879,21 @@ function piiAdd() {
     piiNote("a value is required", true);
     return;
   }
-  void piiWrite({ what: "add", name: name, value: value });
+  void piiWrite({ what: "add", name: name, value: value }).then(function (got) {
+    // THE ROW IS THE CONFIRMATION, so a save that worked closes the form it was typed into - and a refusal leaves it
+    // exactly as it was, with the server's sentence on the block's own line.
+    if (got && got.ok) piiFormShow(false);
+  });
   provSet("piiname", "");
+}
+// THE ACTION THAT REVEALS THAT FORM, and it is a toggle rather than an open-only press: a person who changes their
+// mind must be able to put it away without leaving the page (a phone has no Escape, which is this page's own rule).
+const piiGo = document.getElementById("piiaddgo");
+if (piiGo) {
+  piiGo.onclick = function () {
+    var form = document.getElementById("piiadd");
+    piiFormShow(!!form && form.hidden);
+  };
 }
 const piiForm = document.getElementById("piiadd");
 if (piiForm) {
@@ -4963,9 +5048,13 @@ if (LOOM_CAPS_DEVICES) {
     if (!d.live) return row;
     var acts = document.createElement("div");
     acts.className = "devrowacts";
+    // **PLAIN TEXT, LIKE EVERY OTHER ROW'S VERB ON THIS PAGE** (the owner, 2026-11-26): it was a hollow box, which
+    // made a device row's one control a different drawing from a model row's `edit` / `delete`. The word says what it
+    // takes away - a trash icon would say "destroy" to this press, to `delete a model` and to `delete a value`, which
+    // have three different consequences - and the danger ink is the only other mark it needs.
     var b = document.createElement("button");
     b.type = "button";
-    b.className = "btn devrowdel";
+    b.className = "devrowdel";
     b.textContent = "revoke";
     // **NO TOOLTIP, AND THAT IS THE CHANGE** (2026-11-06, card t20261106-151811-c2ab). The hover said 'Revoke
     // this device' - a second name for a row renamed since - and then explained the press it belongs to,

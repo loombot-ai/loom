@@ -419,7 +419,12 @@ Deno.test("page assets: the daemon's markup has every element the authored page 
     // line a failed press leaves): read from the module rather than listed here, so this list cannot drift from
     // the markup the daemon fills the slot with.
     const rowIds = new Set(ids(accountBlock(SIGNED_OUT)));
-    assert(rowIds.has("acctline") && rowIds.has("acctbtn") && rowIds.has("accterr"));
+    // `#acctwhy` is the one sentence an UNSIGNED machine gets under that row (2026-11-26), and it is a request's own
+    // fact like the rest of the row: the build's sketch holds the slot, never the words.
+    assert(
+      rowIds.has("acctline") && rowIds.has("acctbtn") && rowIds.has("accterr") &&
+        rowIds.has("acctwhy"),
+    );
     const rest = (html: string) => ids(html).filter((id) => !rowIds.has(id) && !pageIds.has(id));
     assertEquals(rest(served), rest(authored.head + authored.between + authored.tail));
     assert(served.includes('id="acctline"'), "the account line is in what the daemon serves");

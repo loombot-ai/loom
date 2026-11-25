@@ -98,6 +98,14 @@ export const SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
  */
 export const ACCOUNT_SLOT = "\u0000account\u0000";
 
+/**
+ * WHERE THE PHONE'S ACCOUNT ADDRESS GOES: the edge substitutes it per request. One relay document serves every
+ * machine and every reader, so an email is nobody's build-time fact - and the alternative to a hole is a token in
+ * the markup or an address baked into a document served to everybody. A phone whose edge does not fill it shows no
+ * address at all rather than these braces (client/panel.js, acctMail, empties an unfilled slot).
+ */
+export const ACCOUNT_EMAIL_SLOT = "{{account-email}}";
+
 /** THE TWO PRESSES, and the line a failed press leaves. One copy each, so a test and the script read the same. */
 export const ENABLE_LABEL = "Enable remote access";
 export const DISABLE_LABEL = "Disable remote access";
@@ -105,6 +113,14 @@ export const DISABLE_LABEL = "Disable remote access";
 export const ENABLING_LABEL = "Enabling…";
 /** What a press says when it did not end in a working machine. Said once, and cleared by the next press. */
 export const FAILED_LINE = "Couldn't turn it on. Try again in a moment.";
+/**
+ * THE ONE SENTENCE AN UNSIGNED MACHINE IS OWED (the owner, 2026-11-26). `Enable remote access` is the drawer's
+ * first row, and on a machine with no account it is a control whose REASON is nowhere on the screen: the account
+ * page is the only other place that says what a phone has to do with this machine, and a person with no account
+ * has no reason to go looking there. So the row says it, UNDER ITSELF, in a row's meta type - only there, and
+ * only while the machine is unsigned.
+ */
+export const UNSIGNED_LINE = "Use loom from your phone.";
 
 /**
  * **WHETHER REMOTE ACCESS IS WORKING: this machine is connected, so your phone can open it now.**
@@ -129,8 +145,12 @@ const INK_OFF = "var(--dim)";
  * in the file the copy is compared byte for byte).
  */
 function phoneIcon(ink: string): string {
-  return '<span class="accticon" aria-hidden="true" style="display:inline-block;width:1em;height:1em;' +
-    "vertical-align:-.125em;margin-right:var(--sp-1);color:" + ink + '">' +
+  // **THE SLOT IS THE DRAWER'S, NOT THE PHONE'S** (the owner, 2026-11-26): every row of the drawer reserves the same
+  // leading cell, and a row with no glyph leaves it EMPTY - which is what makes the words of all three rows start
+  // at ONE x. So the phone is only what FILLS the cell here: it takes the cell's height and its ink, and the space
+  // between it and the label is the cell's own, named once in the stylesheet (--rowglyph, web_panel_css.ts).
+  return '<span class="accticon rowglyph" aria-hidden="true" style="display:block;width:1em;height:1em;' +
+    "color:" + ink + '">' +
     PHONE_SVG.replace("<svg ", '<svg style="display:block;width:1em;height:1em" ') +
     "</span>";
 }
@@ -167,6 +187,22 @@ function press(
  * COLLAPSING THE TWO INTO ONE URL IS A CHANGE IN `loombot/routes.ts` - the file another lane holds - and it is
  * what this row would rather have; until then the two enables are byte-identical apart from that attribute.
  */
+/**
+ * THE SENTENCE UNDER AN UNSIGNED ROW, AND WHY IT IS A SEPARATE ELEMENT RATHER THAN MORE WORDS ON THE PRESS.
+ *
+ * A sentence inside the button becomes part of its LABEL, to a person and to a screen reader alike - so what is
+ * under the row is a paragraph of its own, drawn here and not by the script (no script writes prose into a page,
+ * which is the same rule the failure line follows one line down). It is drawn for the UNSIGNED machine only:
+ * signed in, the press is a repair and the person already has the account.
+ *
+ * ITS TYPE IS A ROW'S META LINE (--fs-meta, --dim) and its LEFT EDGE is the row's TEXT, not the row's box: the
+ * drawer's rows reserve a leading cell (--rowglyph), so the words of all three start at one x and a sentence that
+ * started at the box's own edge would read as a fourth inset. The stylesheet holds both halves (.acctwhy).
+ */
+function unsignedWhy(view: AccountView): string {
+  return view.signedIn === true ? "" : '<p id="acctwhy" class="acctwhy">' + UNSIGNED_LINE + "</p>";
+}
+
 export function accountLine(view: AccountView): string {
   if (working(view)) return press("/apis/account/unbind", "working", null, INK_ON, DISABLE_LABEL);
   return press(
@@ -176,6 +212,7 @@ export function accountLine(view: AccountView): string {
     INK_OFF,
     ENABLE_LABEL,
   ) +
+    unsignedWhy(view) +
     // THE ONE LINE A FAILED PRESS LEAVES, drawn here and hidden: the script unhides it, so the sentence a person
     // reads is in the document before the press that needs it, and no script writes prose.
     '<p id="accterr" class="accterr" hidden style="margin:var(--sp-1) 0 0;font-size:var(--fs-meta);' +
@@ -193,16 +230,51 @@ export function accountLine(view: AccountView): string {
  * signed-in request without asking who was reading. There is nothing else to draw either - the state words are
  * gone, and a phone reading "it is on" about the machine it is holding is a sentence nobody needs.
  *
- * THE THIRD ARGUMENT IS NO LONGER DRAWN - the door to the account page went with the state words, and a row that
- * is one press has no second way out. It stays in the signature, underscored, because the callers pass it
- * (`loombot/page_assets.ts`, `tools/client_build.ts`) and dropping it is a change in their files, not this one.
+ * **AND A PHONE GETS A ROW OF ITS OWN NOW** (the owner, 2026-11-26): `● email ›` - the dot is the reachability and
+ * says nothing else, the words are the account's, and the press goes to the RELAY'S OWN MAIN SCREEN, which is where
+ * the phone came from and the one address that is always its own. See `phoneRow` below.
+ *
+ * THE THIRD ARGUMENT IS THE ACCOUNT SERVICE'S ORIGIN, which the phone's row is a link TO: it used to be
+ * underscored and unread (the door went with the state words on the local row), and the phone's row is what it is
+ * for. `loombot/page_assets.ts` passes nothing (a machine's request is not a phone) and `tools/client_build.ts`
+ * passes the origin it built the document for.
  */
 export function accountBlock(
   view: AccountView | string,
   onRelay = false,
-  _accountOrigin = "",
+  accountOrigin = "",
 ): string {
   if (typeof view === "string") return view;
-  if (onRelay) return "";
+  if (onRelay) return phoneRow(accountOrigin);
   return accountLine(view);
+}
+
+/**
+ * **THE PHONE'S ONE ROW: A DOT, AN ADDRESS, AND THE WAY OUT** (the owner, 2026-11-26).
+ *
+ * WHY IT IS NOT THE LOCAL ROW. A phone holds neither credential that could authorise a press on the machine (see
+ * `accountBlock` above), so the press it can make is the one thing that is entirely its own: GO BACK to the relay's
+ * main screen. Without it a phone that opened one machine's panel was trapped in it - the only other door was the
+ * back button, which on a phone is not a door.
+ *
+ * THE DOT IS THE REACHABILITY AND IT WEARS NO WORDS. Green while this machine can be opened now, grey while it
+ * cannot - and no `online`/`offline`, because the row is an ADDRESS and a state at once and the state belongs in a
+ * mark, not in a second line. What a screen reader hears is the dot's own `aria-label`, so the fact is not carried
+ * by colour alone (the page's rule everywhere else), and the label is never drawn.
+ *
+ * THE ADDRESS IS THE EDGE'S TO FILL. One document serves every machine and every reader, so the account's email is
+ * not a fact of the build: it is a hole (`ACCOUNT_EMAIL_SLOT`) that the edge substitutes per request, exactly as
+ * the local client's account line is a hole its server fills. A phone that reaches this row without the hole filled
+ * shows no address rather than a token - the script empties it (`client/panel.js` `acctMail`).
+ *
+ * THE HREF IS WHITELISTED rather than escaped: it is an origin from `loombot/account.ts` (a build constant), and a
+ * character outside a URL's own alphabet is dropped rather than trusted - there is no path from this into markup.
+ */
+function phoneRow(origin: string): string {
+  const href = (origin === "" ? "/" : origin.replace(/\/+$/, "") + "/")
+    .replace(/[^A-Za-z0-9:/._~-]/g, "");
+  return '<a id="acctgo" class="open acctgo" href="' + href + '">' +
+    '<span class="rowglyph" aria-hidden="true"><span id="acctdot" class="acctdot" role="img"' +
+    ' aria-label="this machine can be opened right now"></span></span>' +
+    '<span id="acctmail" class="rowtext acctmail">' + ACCOUNT_EMAIL_SLOT + "</span></a>";
 }

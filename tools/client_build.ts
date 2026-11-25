@@ -24,7 +24,7 @@ import {
   SETTINGS_PAGE,
   SETTINGS_PAGE_SLOT,
 } from "../shared/settings_view.ts";
-import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
+import { ACCOUNT_EMAIL_SLOT, ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 // THE DOCUMENT'S ACCOUNT SLOT AND THE DEPLOYMENT THAT FILLS IT (`relay/peer/account_origin.ts`).
 import { accountOriginLine } from "../relay/peer/account_origin.ts";
 import { SEAM } from "../relay/seam.generated.ts";
@@ -267,11 +267,12 @@ export async function remoteClient(
   // string - that is how a document keeps a hole for the server to fill - so replacing with `ACCOUNT_SLOT`
   // is an identity and leaves the hole in the RELAY CLIENT's document (measured: it did, the first attempt).
   //
-  // WHAT IT SAYS IS XIAOHU'S CALL, MADE 2026-10-17: "the remote reader is already bound - show the bind
-  // information." And it is TRUE rather than a choice of words: this document is only ever served to a
-  // RELAY CLIENT, and nothing reaches the tunnel unless the machine is bound. So the row states a live
-  // link (`signedIn: true`, `relayOn: true` - the filled dot) and `onRelay` keeps the Unbind form out of
-  // it, because the machine unbinds and a client closes the page.
+  // **AND SINCE 2026-11-26 A PHONE GETS A ROW OF ITS OWN** (`shared/account_line.ts` phoneRow): `● email ›`, where
+  // the dot is the reachability and the press goes back to the relay's main screen - the one address that is always
+  // the phone's own, and the reason a phone can no longer be trapped in one machine's panel. `onRelay: true` is what
+  // asks for it. THE ADDRESS IS A HOLE IN THIS DOCUMENT (`ACCOUNT_EMAIL_SLOT`): one document serves every machine and
+  // every reader, so the edge substitutes it per request, and the page empties an unfilled slot rather than printing
+  // braces (client/panel.js, the boot block beside the account row's).
   //
   // THE MACHINE'S NAME IS THE ONE THING THIS BUILD CANNOT WRITE (2026-10-29): one document serves every
   // machine, so the row's host is an empty span here and `client/panel.js` fills it from `/apis/server`
@@ -281,7 +282,12 @@ export async function remoteClient(
   const edgeView = { signedIn: true, relayOn: true, account: "loom" } as const;
   const filled = PAGE.replace(
     ACCOUNT_SLOT,
-    () => accountBlock(edgeView, true, BUILT_ACCOUNT_ORIGIN),
+    () =>
+      // THE ADDRESS IS EMPTIED HERE, NOT SHIPPED AS A TOKEN (`ACCOUNT_EMAIL_SLOT`, the owner 2026-11-26): one
+      // document serves every reader, so an email is the EDGE's per request - and a build that shipped the braces
+      // would put `{{account-email}}` on a phone the day the edge was late. The row is a dot and a chevron until an
+      // answer arrives, and the page empties the slot again if it ever reaches it filled with braces.
+      accountBlock(edgeView, true, BUILT_ACCOUNT_ORIGIN).replace(ACCOUNT_EMAIL_SLOT, ""),
   );
   // ONE DOCUMENT, AND IT IS THE ONLY PAGE THIS BUILD MAKES (card t20261019-055724-c662).
   //

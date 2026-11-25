@@ -64,6 +64,10 @@ const SIN = "123456789";
 const MODELS = [
   { name: "alpha", model: "claude-sonnet-5-5", protocol: "anthropic" },
   { name: "beta", model: "gpt-5.1", protocol: "openai" },
+  // **A THIRD ENTRY ON THE FIRST ENTRY'S MODEL** (the owner, 2026-11-26): item 8 says a row shows the MODEL, and
+  // `profile · model` comes back ONLY when two configured entries use the same model id. One machine with both
+  // cases on it is what proves both halves - and it is the case the rig could not show with two entries.
+  { name: "gamma", model: "claude-sonnet-5-5", protocol: "anthropic" },
 ] as const;
 
 const claims: { ok: boolean; claim: string; saw?: unknown; want?: unknown }[] = [];
@@ -96,10 +100,23 @@ writeConfig(
         model: MODELS[1].model,
         baseUrl: "https://box.lan/v1",
       },
+      gamma: { protocol: "anthropic", model: MODELS[2].model },
     },
   },
   { home },
 );
+// **AND TWO MORE PAIRED DEVICES** (the owner, 2026-11-26): the device block had NO rows of its own in this rig, so
+// the page's one row drawing could not be checked against a device row at all - and "every per-row action shares
+// one right edge" is a claim about a device row too. They go into the SAME table the session belongs to (`AUTH`'s
+// repo, which is what `serveRegistry` reads): a repo of this rig's own would not know the device the cookie is
+// bound to, and the guard would send every request back to the pairing page. One live row and one REVOKED row,
+// which is also the pair the block is designed around - a revoked row stays, muted, with nothing to press.
+const pocket = await AUTH.devices.add({
+  pub: "A".repeat(122),
+  label: "the phone in my pocket",
+  at: 1780000000000,
+});
+if (pocket.ok) await AUTH.devices.revoke(pocket.device.id, 1785000000000);
 
 const server = serveRegistry(reg, 0, { ...AUTH, scope: home, home });
 const base = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
@@ -293,24 +310,35 @@ const READ = `(() => {
         delTop: db ? Math.round(db.top) : null, delBottom: db ? Math.round(db.bottom) : null,
       };
     }),
-    // 6. THE FORM'S OWN LABEL, and the loose line the form used to leave behind.
-    formLab: (() => {
-      const p = document.querySelector("#settingssensitive .formlab");
+    // **17 AND 18: THE BLOCK'S ACTION, AND THE FORM IT REVEALS** (the owner, 2026-11-26). Case is a MEANING on this
+    // page - UPPERCASE is where you are (the block labels), lower case is what you can do - so the action must not
+    // wear the block label's treatment; and the form is SHUT until that action is pressed, exactly as add a model is.
+    piiAction: (() => {
+      const go = document.getElementById("piiaddgo");
       const form = document.getElementById("piiadd");
-      const lab = document.querySelector("#settingssensitive .blocklab");
-      const pb = p ? p.getBoundingClientRect() : null;
-      const fb = form ? form.getBoundingClientRect() : null;
-      const s = p ? getComputedStyle(p) : null;
+      const sec = document.getElementById("settingssensitive");
+      const lab = sec ? sec.querySelector(".blocklab") : null;
+      const gs = go ? getComputedStyle(go) : null;
       const ls = lab ? getComputedStyle(lab) : null;
+      const fb = form ? form.getBoundingClientRect() : null;
       return {
-        text: p ? (p.textContent || "").trim() : null,
-        shown: seen(p),
-        aboveForm: !!(pb && fb) && pb.bottom <= fb.top + 1,
-        transform: s ? s.textTransform : null,
-        size: s ? Math.round(parseFloat(s.fontSize)) : null,
-        colour: s ? s.color : null,
-        blockLabColour: ls ? ls.color : null,
+        text: go ? (go.textContent || "").trim() : null,
+        shown: seen(go),
+        cls: go ? go.className : null,
+        transform: gs ? gs.textTransform : null,
+        size: gs ? Math.round(parseFloat(gs.fontSize)) : null,
+        blockLabTransform: ls ? ls.textTransform : null,
         blockLabSize: ls ? Math.round(parseFloat(ls.fontSize)) : null,
+        expanded: go ? go.getAttribute("aria-expanded") : null,
+        // THE FORM ITSELF: shut in the served bytes, and nothing of it on the screen.
+        formHidden: form ? form.hidden : null,
+        formOnScreen: seen(form),
+        formBox: fb ? { w: Math.round(fb.width), h: Math.round(fb.height) } : null,
+        fieldsOnScreen: ["piiname", "piivalue", "piisave"]
+          .map((id) => seen(document.getElementById(id))),
+        // AND THE FORM IS WHERE THE ACTION IS: its top against the action's bottom.
+        actionBottom: go ? Math.round(go.getBoundingClientRect().bottom) : null,
+        formTop: fb ? Math.round(fb.top) : null,
       };
     })(),
     // AND WHAT THE SENSITIVE BLOCK'S OWN LINE SAYS once a save has landed: nothing, or a bare sentence.
@@ -344,8 +372,14 @@ const READ = `(() => {
         return cur.getBoundingClientRect().top + pad(cur).top;
       };
       const inkBottom = (el) => {
+        // A ROW'S BOTTOM PADDING IS GIVEN BACK because the list's last row is followed by a BLOCK ACTION (another
+        // row, with its own hairline) or by the next block's label - so the number a person sees is the ink's, not a
+        // box's. .blockact is the second kind of row now (the owner, 2026-11-26), so it is measured the same way.
         const b = el.getBoundingClientRect().bottom;
-        return el.classList.contains("modelrow") ? b - pad(el).bottom : b;
+        const isRow = el.classList.contains("modelrow") || el.classList.contains("blockact") ||
+          el.classList.contains("actionrow") || el.classList.contains("piientry") ||
+          el.classList.contains("devrow");
+        return isRow ? b - pad(el).bottom : b;
       };
       const row1 = (n) => Math.round(n * 10) / 10;
       const blocks = [...document.querySelectorAll("#settingspage .block")];
@@ -369,6 +403,159 @@ const READ = `(() => {
         });
       }
       return out;
+    })(),
+    // THE THEME'S OWN INKS, resolved by the browser rather than written here.
+    theme: (() => {
+      const ink = (v) => {
+        const p = document.createElement("span");
+        p.style.color = v;
+        document.body.appendChild(p);
+        const c = getComputedStyle(p).color;
+        p.remove();
+        return c;
+      };
+      return { danger: ink("var(--danger-fg)"), ok: ink("var(--ok)"), dim: ink("var(--dim)") };
+    })(),
+    // 1. A PER-ROW ACTION: plain text, ONE right-hand column, the same x on every row of every list.
+    rowActs: (() => {
+      const out = [];
+      const push = (kind, rowEl) => {
+        const acts = [...rowEl.querySelectorAll(".modelact, .piirowdel, .devrowdel, .blockact")];
+        const last = acts[acts.length - 1] || null;
+        const lb = last ? last.getBoundingClientRect() : null;
+        const s = last ? getComputedStyle(last) : null;
+        const side = (v) => (parseFloat(v) || 0) > 0;
+        const lined = s
+          ? (side(s.borderLeftWidth) || side(s.borderRightWidth) || side(s.borderBottomWidth))
+          : false;
+        out.push({
+          kind,
+          what: last ? (last.textContent || "").trim() : null,
+          right: lb ? Math.round(lb.right * 10) / 10 : null,
+          rowRight: Math.round(rowEl.getBoundingClientRect().right * 10) / 10,
+          size: s ? Math.round(parseFloat(s.fontSize)) : null,
+          colour: s ? s.color : null,
+          boxed: s
+            ? lined ||
+              (s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent")
+            : null,
+        });
+      };
+      for (const r of document.querySelectorAll("#provlist .modelrow")) push("model", r);
+      for (const r of document.querySelectorAll("#piilist .piientry")) push("value", r);
+      for (const r of document.querySelectorAll("#devlist .devrow")) push("device", r);
+      for (const r of document.querySelectorAll("#settingspage .actionrow")) push("block", r);
+      return out;
+    })(),
+    // 2. WHAT WEARS A BOX ON THIS PAGE: every control a person can press, and whether it is drawn as one.
+    boxed: [...document.querySelectorAll("#settingspage button, #settingspage a[href]")]
+      .filter((e) => e.getClientRects().length > 0)
+      .map((e) => {
+        const s = getComputedStyle(e);
+        const side = (v) => (parseFloat(v) || 0) > 0;
+        const hasBorder = (side(s.borderLeftWidth) || side(s.borderRightWidth) ||
+          side(s.borderBottomWidth)) &&
+          (s.borderLeftStyle !== "none" || s.borderRightStyle !== "none" ||
+            s.borderBottomStyle !== "none");
+        const fill = s.backgroundColor !== "rgba(0, 0, 0, 0)" && s.backgroundColor !== "transparent";
+        return {
+          id: e.id || null,
+          text: (e.textContent || "").trim(),
+          cls: e.className,
+          submit: e.getAttribute("type") === "submit",
+          border: hasBorder,
+          fill: fill,
+          boxed: hasBorder || fill,
+        };
+      }),
+    // 3. THE PAGE'S OWN HORIZONTAL OVERFLOW, and the workdir line that used to cause it.
+    pageScroll: page
+      ? { scrollWidth: page.scrollWidth, clientWidth: page.clientWidth }
+      : null,
+    consentDir: (() => {
+      const d = document.getElementById("consentdir");
+      return d
+        ? {
+          text: (d.textContent || "").trim(),
+          shown: seen(d),
+          wrap: getComputedStyle(d).overflowWrap,
+          w: Math.round(d.getBoundingClientRect().width),
+        }
+        : null;
+    })(),
+    // 4. A BLOCK ACTION IS AN ACTION: add a model and revoke all, and where their words sit.
+    blockActs: (() => {
+      const at = (id, listSel) => {
+        const b = document.getElementById(id);
+        if (!b) return null;
+        const row = document.querySelector(listSel);
+        const b_ = b.getBoundingClientRect();
+        return {
+          text: (b.textContent || "").trim(),
+          cls: b.className,
+          shown: seen(b),
+          disabled: b.disabled === true,
+          left: Math.round(b_.left),
+          right: Math.round(b_.right),
+          wordLeft: (() => {
+            const r = document.createRange();
+            r.selectNodeContents(b);
+            return Math.round(r.getBoundingClientRect().left);
+          })(),
+          wordRight: (() => {
+            const r = document.createRange();
+            r.selectNodeContents(b);
+            return Math.round(r.getBoundingClientRect().right);
+          })(),
+          rowWordLeft: row ? Math.round(row.getBoundingClientRect().left) : null,
+          border: parseFloat(getComputedStyle(b).borderTopWidth) || 0,
+          h: Math.round(b_.height),
+        };
+      };
+      return {
+        add: at("provadd", "#provlist .modelname"),
+        revokeAll: at("devrevokeall", "#devlist .devrowname"),
+      };
+    })(),
+    // 5. THE DRAWER'S THREE ROWS: the words' own left edge is the number that has to be ONE number.
+    drawerSpec: [
+      ["remote", document.getElementById("acctbtn")],
+      ["settings", document.getElementById("provbtn")],
+      ["session", document.getElementById("newsession")],
+    ].map(([name, el]) => {
+      if (!el) return { name, present: false };
+      const b = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      const cell = el.querySelector(".rowtext") || el.querySelector(".acctlabel");
+      return {
+        name,
+        present: seen(el),
+        text: (el.textContent || "").trim().replace(/\s+/g, " "),
+        wordLeft: cell ? Math.round(cell.getBoundingClientRect().left * 10) / 10 : null,
+        box: {
+          x: Math.round(b.left * 10) / 10,
+          y: Math.round(b.top * 10) / 10,
+          w: Math.round(b.width * 10) / 10,
+          h: Math.round(b.height * 10) / 10,
+        },
+        align: s.textAlign,
+        chevrons: el.querySelectorAll(".chev").length,
+        radius: s.borderTopLeftRadius,
+        border: s.borderTopWidth + " " + s.borderTopStyle,
+      };
+    }),
+    // 6. THE ONE SENTENCE AN UNSIGNED MACHINE GETS, under the remote row.
+    why: (() => {
+      const w = document.getElementById("acctwhy");
+      return {
+        text: w ? (w.textContent || "").trim() : null,
+        shown: seen(w),
+        size: w ? Math.round(parseFloat(getComputedStyle(w).fontSize)) : null,
+        colour: w ? getComputedStyle(w).color : null,
+        left: w
+          ? Math.round(w.getBoundingClientRect().left + parseFloat(getComputedStyle(w).paddingLeft))
+          : null,
+      };
     })(),
     // EVERY PIECE OF TEXT ON THE PAGE, for the one assertion a shape cannot make: the value is in none of them.
     allText: (document.body && document.body.innerText) || "",
@@ -461,25 +648,69 @@ try {
     settingsBox: { x: number; y: number; w: number; h: number } | null;
     rootText: string;
   };
+  // **THE DRAWER'S THREE ROWS ARE ONE SPEC** (the owner, 2026-11-26): `Enable remote access`, `Settings` and
+  // `new session…` were three boxes with three insets and two alignments - the phone pushed its words to ~155px
+  // while `Settings`' started at ~110, and `new session…` was CENTRED. The reading is the words' OWN left edge,
+  // which has to be ONE number rather than three that look close, and it is one number because every row RESERVES
+  // the same leading cell rather than being nudged into line.
+  const spec = root.drawerSpec as {
+    name: string;
+    present: boolean;
+    text: string;
+    wordLeft: number | null;
+    box: { x: number; y: number; w: number; h: number };
+    align: string;
+    chevrons: number;
+    radius: string;
+    border: string;
+  }[];
+  const wordLefts = spec.map((r) => r.wordLeft);
   holds(
-    "1-drawer-root: both rows are LEFT-aligned, and the phone leads the press",
-    drawer.acctAlign === "left" && drawer.settingsAlign === "left" &&
-      drawer.iconLeft !== null && drawer.settingsWordLeft !== null &&
-      Math.abs(drawer.iconLeft - drawer.settingsWordLeft) <= 1,
-    {
-      press: drawer.acctAlign,
-      settings: drawer.settingsAlign,
-      iconLeft: drawer.iconLeft,
-      wordLeft: drawer.settingsWordLeft,
-    },
-    "left, left, and the phone on the same left edge as the word Settings",
+    "1-drawer-root: the three rows' words start at ONE x - a reserved cell, not three nudges",
+    spec.length === 3 && spec.every((r) => r.present) &&
+      wordLefts.every((x) => x !== null && x === wordLefts[0]),
+    { rows: spec.map((r) => ({ row: r.name, wordLeft: r.wordLeft })), one: wordLefts[0] },
+    "one number, all three",
   );
   holds(
-    "1-drawer-root: the chevron is on the row that NAVIGATES, and the press carries none",
-    drawer.settingsChevrons === 1 && drawer.settingsChevronShown === true &&
-      drawer.acctChevrons === 0,
-    { settings: drawer.settingsChevrons, press: drawer.acctChevrons },
-    { settings: 1, press: 0 },
+    "1-drawer-root: one box, three times - same left, same width, same height, same radius, same border",
+    spec.every((r) =>
+      r.box.x === spec[0].box.x && Math.abs(r.box.w - spec[0].box.w) <= 1 &&
+      Math.abs(r.box.h - spec[0].box.h) <= 1 && r.radius === spec[0].radius &&
+      r.border === spec[0].border
+    ),
+    spec.map((r) => ({ row: r.name, box: r.box, radius: r.radius, border: r.border })),
+    "one drawing",
+  );
+  holds(
+    "1-drawer-root: every word at the LEFT, and NO chevron on any row",
+    spec.every((r) => r.align === "left") && spec.every((r) => r.chevrons === 0),
+    spec.map((r) => ({ row: r.name, align: r.align, chevrons: r.chevrons })),
+    "left-aligned, and nothing at the right (the owner, 2026-11-26: the chevron on Settings came off)",
+  );
+  const why = root.why as {
+    text: string;
+    shown: boolean;
+    size: number | null;
+    left: number | null;
+  };
+  holds(
+    "1-drawer-root: an unsigned machine is told, in one sentence, WHY that row exists",
+    why.text === "Use loom from your phone." && why.shown === true && why.size === 12 &&
+      why.left !== null && Math.abs(why.left - (wordLefts[0] as number)) <= 1,
+    why,
+    "one sentence, 12px, under the row's own words",
+  );
+  holds(
+    "1-drawer-root: no row of the drawer carries a chevron, the navigating one included",
+    drawer.settingsChevrons === 0 && drawer.acctChevrons === 0 &&
+      drawer.settingsChevronShown === false,
+    {
+      settings: drawer.settingsChevrons,
+      press: drawer.acctChevrons,
+      shown: drawer.settingsChevronShown,
+    },
+    { settings: 0, press: 0 },
   );
   holds(
     "1-drawer-root: no loose sentence between the Settings row and SESSIONS",
@@ -506,8 +737,14 @@ try {
   });
   // THE MODEL'S ANSWER, WAITED FOR: the rows are drawn from GET /apis/provider, so a picture taken before it lands
   // is a picture of an empty block.
-  await until(chrome, `document.querySelectorAll("#provlist .modelrow").length === 2`, {
-    what: "both configured models drawn as rows",
+  await until(chrome, `document.querySelectorAll("#provlist .modelrow").length === 3`, {
+    what: "the three configured models drawn as rows",
+    timeoutMs: 20_000,
+  });
+  // AND THE DEVICES, which the page reads once on arrival: item 1's "one right edge" is a claim about a DEVICE row
+  // too, and a rig whose machine had never paired one could not make it.
+  await until(chrome, `document.querySelectorAll("#devlist .devrow").length === 2`, {
+    what: "both paired devices drawn as rows",
     timeoutMs: 20_000,
   });
   const model = await evaluate<Record<string, unknown>>(chrome, READ);
@@ -606,10 +843,27 @@ try {
   );
   const rows = model.rows as { text: string; cls: string }[];
   holds(
-    "two model rows, the current one marked",
-    rows.length === 2 && rows.filter((r) => r.cls.includes("current")).length === 1,
+    "three model rows, the current one marked",
+    rows.length === 3 && rows.filter((r) => r.cls.includes("current")).length === 1,
     rows,
-    "2 rows, 1 current",
+    "3 rows, 1 current",
+  );
+  // **A ROW SAYS THE MODEL, AND THE PROFILE NAME ONLY WHEN IT DISAMBIGUATES** (the owner, 2026-11-26). `alpha ·
+  // claude-sonnet-5-5` on every row was the noise he asked about - `alpha` is the entry's saved name, and the one
+  // fact the row is for is which model new sessions run. Two entries on ONE model id is the only case where the
+  // model alone cannot tell two rows apart, so it is the only case that says `profile · model` - and this machine
+  // has both cases on it.
+  // The reading is .modeltext - the row's own words - and not the row's whole text, which carries the mark and the
+  // two verbs beside it.
+  const said = (model.modelRows as { text: string }[]).map((r) => r.text);
+  holds(
+    "2: a row says the MODEL, and `profile · model` only where two entries share a model id",
+    said.length === 3 && said.filter((t) => t === "gpt-5.1").length === 1 &&
+      said.filter((t) => t === "alpha · claude-sonnet-5-5").length === 1 &&
+      said.filter((t) => t === "gamma · claude-sonnet-5-5").length === 1 &&
+      said.filter((t) => t === "claude-sonnet-5-5").length === 0,
+    said,
+    "the model id alone where it is unique, and name · model on BOTH of the two that share one",
   );
   holds(
     "a row says the model",
@@ -618,12 +872,48 @@ try {
     rows,
     MODELS.map((m) => m.model),
   );
+  // **AND IT IS A BLOCK ACTION: A ROW AT THE END OF THE LIST** (the owner, 2026-11-26) - the list's own hairline,
+  // its 44px, and its LEFT edge, with muted words. It was `.modelrow modeladd` while the model block had the idea
+  // to itself; `revoke all` is the same drawing now, which is what the claim after this one reads.
   holds(
-    "the add row is a row of its own",
-    String((model.addRow as { cls?: string })?.cls ?? "").includes("modelrow") &&
+    "the add row is a block-action row of its own",
+    String((model.addRow as { cls?: string })?.cls ?? "").includes("blockact") &&
       String((model.addRow as { text?: string })?.text ?? "") === "add a model",
     model.addRow,
-    "add a model",
+    "add a model, as the list's last row",
+  );
+  const blockActs = model.blockActs as {
+    add: {
+      left: number;
+      wordLeft: number;
+      wordRight: number;
+      rowWordLeft: number | null;
+      border: number;
+      h: number;
+    };
+    revokeAll: {
+      text: string;
+      cls: string;
+      shown: boolean;
+      disabled: boolean;
+      left: number;
+      wordLeft: number;
+      wordRight: number;
+      rowWordLeft: number | null;
+      border: number;
+      h: number;
+    };
+  };
+  holds(
+    "2-settings-model-block: `revoke all` is a block action in the RIGHT-HAND column, 44px tall",
+    blockActs.revokeAll.cls.includes("blockact") && blockActs.revokeAll.shown === true &&
+      blockActs.revokeAll.disabled === false &&
+      blockActs.revokeAll.h >= 44 && blockActs.add.h >= 44 &&
+      blockActs.add.wordRight === blockActs.revokeAll.wordRight &&
+      blockActs.add.rowWordLeft !== null &&
+      blockActs.add.wordLeft > blockActs.add.rowWordLeft,
+    blockActs,
+    "same drawing as add a model, one right-hand column, a thumb's 44px",
   );
   // ── 2. THE MODEL'S NAME, WHOLE (the owner, 2026-11-25) ──────────────────────────────────────────────────────
   // The row's one job is to say which model is in use, and alpha · claude-s… cut the version off. The reading is
@@ -642,13 +932,13 @@ try {
   // ellipsis the drawer's 300-px column forced AND without a wrap - both halves of what full width bought.
   holds(
     "2-settings-model-block: each model row is ONE line at 390, saying the whole model",
-    modelRows.length === 2 && modelRows.every((r) => r.textH <= 24 && r.rowH <= 48),
+    modelRows.length === 3 && modelRows.every((r) => r.textH <= 24 && r.rowH <= 48),
     modelRows.map((r) => ({ text: r.text, height: r.textH })),
     "one line each",
   );
   holds(
     "2-settings-model-block: the model's name is not truncated - nothing clipped, no ellipsis",
-    modelRows.length === 2 && modelRows.every((r) => r.clipped === false) &&
+    modelRows.length === 3 && modelRows.every((r) => r.clipped === false) &&
       modelRows.every((r) => r.textOverflow !== "ellipsis" && r.whiteSpace === "normal") &&
       modelRows.every((r) => !String(r.text).includes("…")) &&
       modelRows.some((r) => String(r.text).includes("claude-sonnet-5-5")),
@@ -681,28 +971,32 @@ try {
       return true;
     })()`,
   );
-  await until(
-    chrome,
-    `(() => { const p = document.getElementById("piilist");
-    return !!p && (p.textContent || "").trim().length > 0; })()`,
-    {
-      what: "the sensitive list's first answer",
-      timeoutMs: 20_000,
-    },
-  );
+  // **AN EMPTY LIST HAS NOTHING TO WAIT FOR** (the owner, 2026-11-26): it used to say `No values registered on this
+  // machine yet.`, and that line was what this wait looked for. With the line deleted there is no marker in an empty
+  // list at all, so the wait is for the ANSWER behind it - `#piisaid` is the block's own sentence and `#piiadd` is
+  // its form, and a form a person can type in is what this picture is of.
+  await until(chrome, `(() => !!document.getElementById("piiadd"))()`, {
+    what: "the sensitive block's form, drawn",
+    timeoutMs: 20_000,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 400));
   const empty = await evaluate<Record<string, unknown>>(chrome, READ);
   console.log("  geo sensitive: " + JSON.stringify(empty.geo));
   holds(
     "the block says what it is for, in one sentence",
-    empty.said === "These leave your machine as [[masked sin]] instead of themselves.",
+    empty.said ===
+      "Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it.",
     empty.said,
-    "These leave your machine as [[masked sin]] instead of themselves.",
+    "Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it.",
   );
+  // **AND AN EMPTY LIST SAYS NOTHING AT ALL** (the owner, 2026-11-26): `No values registered on this machine yet.`
+  // was a line of prose above a form that already says what it is for - by its own label and its two placeholders -
+  // and a label explained underneath is the shape he struck from this page. The list's own text is the reading.
   holds(
-    "with nothing registered it says so",
-    String(empty.emptySaid).includes("No values registered on this machine yet."),
+    "3-settings-sensitive-block-empty: an empty list says nothing at all",
+    String(empty.emptySaid) === "",
     empty.emptySaid,
-    "No values registered on this machine yet.",
+    "no line: the form under it is the statement",
   );
   holds(
     "the value box is masked",
@@ -717,26 +1011,82 @@ try {
   // ── 6. THE THREE THINGS ARE THREE (the owner, 2026-11-25) ───────────────────────────────────────────────────
   // A sentence, then No values registered on this machine yet., then a box labelled name, with nothing saying
   // where the explanation stopped and the form began. The form now wears the block label's own small treatment.
-  const formLab = empty.formLab as {
+  // **17: AN ACTION IS LOWER CASE, AND IT DOES NOT WEAR THE BLOCK LABEL'S TREATMENT.** `add a value` is a press,
+  // not a heading: the page has two heading levels and this is neither of them.
+  const act = empty.piiAction as {
     text: string;
     shown: boolean;
-    aboveForm: boolean;
+    cls: string;
     transform: string;
     size: number;
-    colour: string;
-    blockLabColour: string;
+    blockLabTransform: string;
     blockLabSize: number;
+    expanded: string | null;
+    formHidden: boolean | null;
+    formOnScreen: boolean;
+    fieldsOnScreen: boolean[];
+    actionBottom: number | null;
+    formTop: number | null;
   };
+  extra.sensitiveAction = act;
   holds(
-    "3-settings-sensitive-block-empty: the form wears its own small label, above it",
-    formLab.text === "add a value" && formLab.shown === true && formLab.aboveForm === true &&
-      formLab.transform === "uppercase" && formLab.size === formLab.blockLabSize &&
-      formLab.colour === formLab.blockLabColour,
-    formLab,
-    "add a value, in the block label's own treatment, above the fields",
+    "3: `add a value` is an ACTION - lower case, in the action column, not a third heading",
+    act.text === "add a value" && act.shown === true && act.cls.includes("blockact") &&
+      act.transform !== act.blockLabTransform && act.expanded === "false",
+    act,
+    "lower case, a press, aria-expanded false",
+  );
+  // **18: AND ITS FORM IS NOT ON THE SCREEN UNTIL IT IS PRESSED** - none of its three controls, and the block reads as
+  // the sentence, the list, and the action.
+  holds(
+    "3: with nothing pressed the value form is NOT in the page - its fields, its box and its submit are all gone",
+    act.formHidden === true && act.formOnScreen === false &&
+      act.fieldsOnScreen.every((on) => on === false),
+    { hidden: act.formHidden, onScreen: act.formOnScreen, fields: act.fieldsOnScreen },
+    "shut",
   );
 
   await shot("3-settings-sensitive-block-empty");
+
+  // ── 18. THE PRESS THAT REVEALS IT ──────────────────────────────────────────────────────────────────────────
+  // The form is not on the page until the action is pressed, and it appears WHERE THE ACTION IS - under it, so nothing
+  // jumps and a phone's keyboard opens onto a field already in view.
+  await pressSelector(chrome, "#piiaddgo");
+  await until(
+    chrome,
+    `(() => { const f = document.getElementById("piiadd");
+    return !!f && f.hidden === false; })()`,
+    {
+      what: "the value form revealed by its action",
+      timeoutMs: 10_000,
+    },
+  );
+  const revealed = await evaluate<Record<string, unknown>>(chrome, READ);
+  const shown = revealed.piiAction as {
+    expanded: string | null;
+    formHidden: boolean | null;
+    formOnScreen: boolean;
+    fieldsOnScreen: boolean[];
+    actionBottom: number | null;
+    formTop: number | null;
+  };
+  extra.sensitiveFormOpen = shown;
+  holds(
+    "3b: pressed, the form IS on the page - its three controls, and aria-expanded says so",
+    shown.formHidden === false && shown.formOnScreen === true &&
+      shown.fieldsOnScreen.every((on) => on === true) && shown.expanded === "true",
+    shown,
+    "the fields, the box and its submit",
+  );
+  holds(
+    "3b: and it opens WHERE THE ACTION IS - the form starts under the action, nothing scrolls away",
+    shown.actionBottom !== null && shown.formTop !== null &&
+      Math.abs((shown.formTop as number) - (shown.actionBottom as number)) <= 14,
+    { actionBottom: shown.actionBottom, formTop: shown.formTop },
+    "the form under its action",
+  );
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  await shot("6-settings-sensitive-form-open");
 
   // ── 4. A VALUE, SAVED THROUGH THE FORM ─────────────────────────────────────────────────────────────────────
   await fill(chrome, "#piiname", "sin");
@@ -772,6 +1122,16 @@ try {
     "###-###-### etc",
   );
   holds("the row carries its own delete", entries[0]?.delete === true);
+  // **AND A SAVE THAT WORKED CLOSES THE FORM IT WAS TYPED INTO** (the owner, 2026-11-26): the new row IS the
+  // confirmation, so there is nothing left in the form to read - and the block is back to a sentence, the values and
+  // one action.
+  const after = saved.piiAction as { formHidden: boolean | null; fieldsOnScreen: boolean[] };
+  holds(
+    "4: after a successful add the form is shut again and the value stands in the list",
+    after.formHidden === true && after.fieldsOnScreen.every((on) => on === false),
+    after,
+    "shut, and the row in its place",
+  );
   holds(
     "THE VALUE IS IN NO TEXT ON THE PAGE",
     !String(saved.allText).includes(SIN) && !String(saved.allText).includes("123 456 789"),
@@ -820,6 +1180,133 @@ try {
     note,
     "no loose line: the new row is the confirmation",
   );
+  // ── THE PAGE'S ONE VOCABULARY, MEASURED (the owner, 2026-11-26) ───────────────────────────────────────────
+  // Every per-row action on the page - `delete` on a model, `delete` on a value, `revoke` on a device - is plain
+  // text in ONE column, and that column's right edge is the row's own right edge on every row of every list.
+  // WHY TEXT AND NOT AN ICON, which is the reason this is geometry rather than a class name: `delete a model`,
+  // `delete a value` and `revoke a device` have three DIFFERENT consequences, and a trash icon says "destroy" to all
+  // three, so a person cannot tell what they are about to lose.
+  const theme = saved.theme as { danger: string; ok: string; dim: string };
+  const acts = saved.rowActs as {
+    kind: string;
+    what: string;
+    right: number;
+    rowRight: number;
+    size: number;
+    colour: string;
+    boxed: boolean;
+  }[];
+  extra.rowActionRight = acts;
+  // A REVOKED DEVICE ROW CARRIES NO ACTION AT ALL, by design (there is nothing left to revoke), so the claim is
+  // about the rows that HAVE one - and the reading keeps the row that has none, with a null, so the report says so.
+  const withActs = acts.filter((a) => a.right !== null);
+  extra.rowActionRows = withActs.length;
+  holds(
+    "4: every per-row action shares ONE right edge - model, value and device rows alike",
+    withActs.length >= 5 && withActs.every((a) => a.right === withActs[0].right) &&
+      withActs.every((a) => Math.abs(a.right - a.rowRight) <= 0.6) &&
+      withActs.every((a) => a.boxed === false),
+    acts.map((a) => ({
+      row: a.kind,
+      action: a.what,
+      right: a.right,
+      rowRight: a.rowRight,
+      boxed: a.boxed,
+    })),
+    "one x, the row's own right edge, and no box on any of them",
+  );
+  const danger = acts.filter((a) => a.what === "delete" || a.what === "revoke");
+  holds(
+    "4: one size, one weight, and the DESTRUCTIVE ones in the theme's danger ink",
+    withActs.every((a) => a.size === 12) && danger.length >= 2 &&
+      danger.every((d) => d.colour === theme.danger),
+    {
+      sizes: [...new Set(acts.map((a) => a.size))],
+      danger: [...new Set(danger.map((d) => d.colour))],
+      theme: theme.danger,
+    },
+    "12px, and one red",
+  );
+  // THE BOX IS MEASURED WITH THE FORM OPEN, because that is the only time the page has one (item 18 shut it, and the
+  // page's one boxed control lives inside it).
+  const openBoxed = revealed.boxed as {
+    id: string | null;
+    text: string;
+    cls: string;
+    submit: boolean;
+    boxed: boolean;
+  }[];
+  extra.boxed = openBoxed;
+  holds(
+    "3b: the page wears ONE box, and it is the form's submit - nothing else on it is drawn as a button",
+    openBoxed.filter((b) => b.boxed).length === 1 &&
+      openBoxed.filter((b) => b.boxed)[0]?.id === "piisave" &&
+      openBoxed.filter((b) => b.submit).length === 1,
+    openBoxed,
+    "the one boxed control: the form's submit",
+  );
+  // AND WITH THE FORM SHUT THE PAGE WEARS NO BOX AT ALL, because the one it has went away with it.
+  const shutBoxed = saved.boxed as { boxed: boolean }[];
+  holds(
+    "4: with the value form shut the page has NO boxed control at all",
+    shutBoxed.every((b) => b.boxed === false),
+    shutBoxed.filter((b) => b.boxed),
+    "no box",
+  );
+  // ── A ROW'S ACTION ANSWERS ONLY WHERE IT IS DRAWN (the owner, 2026-11-26) ──────────────────────────────────
+  // He reported that pressing the far empty side of add a model triggered it: the button WAS the whole row, so a
+  // finger aiming at nothing activated something. Every action is its own box in the right-hand column now, and this
+  // is the reading - ONE ACTION AT A TIME, each scrolled into the middle of the screen first, because a point is a
+  // question about a screen and an element below the fold has no point that answers it.
+  const SEL = "#settingspage .modelact, #settingspage .piirowdel, #settingspage .devrowdel, " +
+    "#settingspage .blockact";
+  const many = await evaluate<number>(chrome, `document.querySelectorAll("` + SEL + `").length`);
+  const hits: {
+    action: string;
+    boxW: number;
+    rowW: number;
+    insideAnswers: boolean;
+    blankAnswers: boolean | string;
+    blankSaw: string | null;
+  }[] = [];
+  for (let i = 0; i < many; i++) {
+    const read = await evaluate<Record<string, unknown>>(
+      chrome,
+      `(() => {
+        const el = document.querySelectorAll("` + SEL + `")[` + i + `];
+        el.scrollIntoView({ block: "center", behavior: "instant" });
+        const b = el.getBoundingClientRect();
+        const row = el.closest(".modelrow, .piientry, .devrow, .actionrow");
+        const rb = row ? row.getBoundingClientRect() : b;
+        const midY = Math.round(b.top + b.height / 2);
+        const hit = document.elementFromPoint(Math.round(b.left + b.width / 2), midY);
+        const blankX = Math.round(rb.left + 24);
+        const blankHit = blankX < b.left - 8 ? document.elementFromPoint(blankX, Math.round(rb.top + rb.height / 2)) : null;
+        const name = (e) => e ? (e.id ? "#" + e.id : e.tagName.toLowerCase() + "." + (e.className || "")) : null;
+        return {
+          action: (el.textContent || "").trim(),
+          boxW: Math.round(b.width * 10) / 10,
+          rowW: Math.round(rb.width * 10) / 10,
+          insideAnswers: !!hit && (hit === el || el.contains(hit)),
+          blankAnswers: blankX < b.left - 8 ? (!!blankHit && (blankHit === el || el.contains(blankHit))) : "no blank side",
+          blankSaw: name(blankHit),
+        };
+      })()`,
+    );
+    hits.push(read as never);
+  }
+  extra.hitTargets = hits;
+  console.log("  hit targets: " + JSON.stringify(hits));
+  holds(
+    "4: every action answers INSIDE its own box, and the row's empty side does NOT - the press is the action, not the row",
+    hits.length >= 7 && hits.every((h) => h.insideAnswers === true) &&
+      hits.filter((h) => h.blankAnswers !== "no blank side")
+        .every((h) => h.blankAnswers === false) &&
+      hits.filter((h) => h.blankAnswers === false).length >= 2,
+    hits,
+    "inside: the action; the row's empty left: not the action",
+  );
+
   // ── 5. ONE GAP, IN PX (the owner, 2026-11-25) ───────────────────────────────────────────────────────────────
   // Measured, because the claim is about pixels: the label to its rule, the rule to the first row's ink, and the
   // last thing in a block to the next block's label. Every one of them has to be the scale's own 12px.
@@ -857,6 +1344,29 @@ try {
   holds(
     "and the file is 0600",
     (((await Deno.stat(home + "/.loom/pii.json")).mode ?? 0) & 0o777) === 0o600,
+  );
+
+  // ── 9. THE TRACES BLOCK'S WORKDIR PATH BREAKS (the owner, 2026-11-26) ──────────────────────────────────────
+  // The path is ONE unbreakable token and the page scrolled sideways by its length - `pageOverflow: 34` in this
+  // rig's own report, at 390px. The reading is the page's own boxes with that block on screen: equal scroll and
+  // client widths, and the rule that makes it so.
+  await evaluate(
+    chrome,
+    `(() => { const s = document.getElementById("settingsconsent");
+      if (s) s.scrollIntoView({ block: "start", behavior: "instant" }); return true; })()`,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const traces = await evaluate<Record<string, unknown>>(chrome, READ);
+  const dir = traces.consentDir as { text: string; shown: boolean; wrap: string; w: number };
+  const scroll = traces.pageScroll as { scrollWidth: number; clientWidth: number };
+  extra.pageOverflowWithTraces = scroll.scrollWidth - scroll.clientWidth;
+  extra.consentDir = dir;
+  holds(
+    "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
+    dir.shown === true && dir.text.startsWith("this workdir: ") && dir.wrap === "anywhere" &&
+      scroll.scrollWidth === scroll.clientWidth,
+    { dir, scroll },
+    "scrollWidth == clientWidth, and the path wraps",
   );
 
   // ── 5. THE SAME PAGE IN DARK (the owner views it in dark) ───────────────────────────────────────────────────

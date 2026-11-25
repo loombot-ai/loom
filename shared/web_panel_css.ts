@@ -161,11 +161,32 @@ export const PANEL_CSS = `
    and the gap is on BOTH SIDES of each. It used to be above only, and the model door then sat flush
    against the first session row (reported 2026-10-05: the model row and the first session row touch).
    A door is a thing of its own, so it is spaced like one, whichever side of the list it is on. */
-#panel .open { display:block; box-sizing:border-box; width:100%; margin:var(--sp-3) 0; padding:var(--sp-2); cursor:pointer;
-  text-align:center; text-decoration:none;
+/* **THE DRAWER'S ROWS ARE ONE ROW, DRAWN THREE TIMES** (the owner, 2026-11-26). Enable remote access, Settings
+   and new session… were three boxes drawn three ways: the phone pushed its words to ~155px while Settings' text
+   started at ~110px, and new session… was CENTRED while the other two were left. THREE ROWS, THREE INSETS, TWO
+   ALIGNMENTS - from one screenshot.
+
+   THE SPEC, WHICH IS NOW WHAT A ROW IS HERE:
+     - ONE BOX: the same width, the same height, the same border, the same radius - all of them this rule;
+     - A RESERVED LEADING CELL on EVERY row (--rowglyph): the phone sits in it on the remote row, and a row with no
+       glyph leaves it EMPTY - a span in the markup, not a nudge on the row. That is what puts the words of all
+       three at one x, and it is why the slot is RESERVED rather than each row being pulled into line;
+     - THE WORDS ALWAYS AT THE LEFT, never centred;
+     - NOTHING AT THE RIGHT, on any of them (the owner corrected this on 2026-11-26: a chevron on one row and not
+       its neighbours says the rows are different KINDS of thing, and inside a drawer they are not - one opens the
+       settings page, one toggles remote access, one goes to the account, and EVERY press there leaves the drawer). */
+#panel { --rowglyph:calc(1.25 * var(--fs-ui)) }
+#panel .open { display:grid; grid-template-columns:var(--rowglyph) minmax(0,1fr);
+  column-gap:var(--sp-2); align-items:center; box-sizing:border-box; width:100%; margin:var(--sp-3) 0;
+  padding:var(--sp-2); cursor:pointer; text-align:left; text-decoration:none;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover); border-radius:6px;
   font:inherit; font-size:var(--fs-ui) }
 #panel .open:hover { border-color:var(--fg) }
+/* THE WORD IS ITS OWN CELL, so a long address ellipsises rather than running under the row's edge, and so the
+   sentence under an unsigned row has a column to line up with (.acctwhy below). */
+#panel .open .rowtext { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* NOTHING AT THE RIGHT OF A DRAWER ROW (the owner, 2026-11-26): the chevron came off. Inside the drawer every row's
+   press leaves it, so the mark distinguished nothing and made one row look like a different kind of thing. */
 /* THE THIRD STATE OF THE DOOR (Xiaohu, 2026-10-11). On the new-session page the same row is drawn DISABLED
    instead of being removed: it keeps the sidebar answering "where am I", and it keeps the shape, the width
    and the margin of the live door, so nothing around it moves between the two pages. It takes no focus
@@ -292,16 +313,20 @@ export const PANEL_CSS = `
    heading: the row is the heading a list needs, and a block that announced itself twice was the mess this page
    replaced. gap is the column primitive's own rhythm; the rule is a hairline and takes no room. */
 .block { display:flex; flex-direction:column; gap:var(--sp-3) }
-/* THE SAME SMALL LABEL OVER A FORM RATHER THAN OVER A BLOCK (the owner, 2026-11-25), and it is one rule because it
-   is one treatment: the sensitive block put a sentence, an empty-state line and then a form whose first word was
-   name, with nothing saying where the explanation stopped and the form began. The form says add a value in
-   the page's own label, so the sentence, the list and the form are three things instead of one run of text. */
-.blocklab, .formlab { margin:0; font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase;
+/* **THE PAGE HAS TWO HEADING LEVELS AND NO THIRD** (the owner, 2026-11-26). The page's title, then the block
+   labels over their rules - and that is all. add a value was a THIRD: the block label's own 12px UPPERCASE drawn
+   over a form, so the sensitive block announced itself twice and the form read as a section of the page rather than
+   as the block's own last thing. It is a FIELD LABEL now (.provlab), the same small label as name and value
+   under it - which is exactly what it is a label FOR. */
+.blocklab { margin:0; font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase;
   color:var(--head); font-weight:600 }
 .blockrule { margin:0; border:0; border-top:1px solid var(--line) }
 /* THE SENSITIVE BLOCK'S ONE SENTENCE, in the notes' own voice and at its own size: it says what the list is for
    without explaining how any of it works. */
-.blocksaid { margin:0; font-size:var(--fs-meta); color:var(--dim) }
+/* **THE BLOCK'S ONE PARAGRAPH, AT THE BODY'S SIZE** (the owner, 2026-11-26): it is the only paragraph on this page,
+   and it is prose a person reads rather than a note beside a control - so it is --fs-body and the same --dim as every
+   other piece of explanatory text. No heading over it, no bullets, no bold inside it: what it says is the rule. */
+.blocksaid { margin:0; font-size:var(--fs-body); line-height:1.45; color:var(--dim) }
 
 
 .modelcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
@@ -362,9 +387,10 @@ export const PANEL_CSS = `
    IT WEARS .open, the same class the new-session link does: one button shape, one width, one gap, which is
    what makes the sidebar's two controls line up. The only thing it adds is the ellipsis - a model spec is
    longer than this column, and a door that wraps to two lines moves everything under it. */
-#panel #provbtn { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-2);
-  overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-#panel #provbtn .chev { flex:none; color:var(--dim2) }
+/* THE SETTINGS ROW CARRIES NO SHAPE OF ITS OWN ANY MORE (2026-11-26): it was display:flex with
+   justify-content:space-between, which is a SECOND drawing of a row that .open already draws, and it centred
+   nothing and aligned nothing that the grid does not. The ellipsis this rule used to put on the BOX lives on the
+   word's own cell now (#panel .open .rowtext), so a long word cannot move the chevron. */
 /* **THE TWO ROWS ARE ONE ROW TWICE** (the owner, 2026-11-25). They share a box, a width and a border (both wear
    .open), and they were still two typographic rules: Enable/Disable remote access was CENTRED because .open is
    - it is the new-session link's shape - while Settings was left with its chevron at the right. A person reads
@@ -373,7 +399,19 @@ export const PANEL_CSS = `
 /* BOTH ROWS SAY IT, INCLUDING THE FLEX ONE: #provbtn positions its word with justify-content, so its computed
    text-align changes nothing on screen - and having the two rows compute the SAME value is what stops the next
    .open rule from centring one of them again. */
-#panel #acctbtn, #panel #provbtn { text-align:left }
+#panel #acctbtn, #panel #provbtn, #panel #newsession { text-align:left }
+/* THE ONE SENTENCE AN UNSIGNED MACHINE IS OWED (shared/account_line.ts unsignedWhy, the owner 2026-11-26): a
+   row's meta type, and its LEFT EDGE IS THE ROW'S TEXT rather than the box's edge - sp-2 of padding, the reserved
+   cell, and the grid's gap - so it reads as belonging to the row above it instead of as a fourth inset.
+   ONLY the real thing's words are here: the element itself is in the markup, and only while unsigned. */
+#panel .acctwhy { margin:var(--sp-1) 0 0; padding-left:calc(var(--sp-2) + var(--rowglyph) + var(--sp-2));
+  font-size:var(--fs-meta); color:var(--dim) }
+/* **THE PHONE'S ACCOUNT ROW** (shared/account_line.ts phoneRow; the owner, 2026-11-26): a DOT and an ADDRESS, in the
+   same .open as every other row - so the dot sits in the reserved cell and the address starts at the same x as
+   Settings. The dot is the reachability and it says nothing else: green while this machine can be opened now, grey
+   while it cannot, and NO word for it (the aria-label is the same fact for a reader who cannot see colour). */
+#panel .acctdot { display:block; width:.55em; height:.55em; border-radius:50%; background:var(--ok) }
+#panel .acctdot.off { background:var(--dim) }
 /* THE SETTINGS PAGE'S OWN COLUMN, and it is a plain <main>: SHELL_CSS gives main the room the panel occupies
    on a desktop and makes it full width under 720px, which is the whole reason this content is not inside
    #panel. It is a column on the SPACING SCALE (SHELL_CSS's --sp-4) rather than on 8px invented here - the
@@ -413,7 +451,9 @@ export const PANEL_CSS = `
    sign-in block that replaced it, which is precisely the dead switch #provkeys was - and #provcodexgo is a
    .btn, named for the reason #provsave is: no display on .btn today, and a rule arriving on it one day must
    not silence these three in particular. */
-#provform[hidden], #provkeys[hidden], #provsave[hidden], #provcancel[hidden],
+/* AND THE VALUE FORM IS THE SAME TRAP (2026-11-26): it is shut by the attribute until its action is pressed, and
+   .fieldcol sets a display, so an author rule would outrank the user agent's own [hidden] one. */
+#piiadd[hidden], #provform[hidden], #provkeys[hidden], #provsave[hidden], #provcancel[hidden],
 #provurlrow[hidden], #provcodex[hidden], #provcodexgo[hidden] { display:none }
 /* **THE OLD SHEET'S SECTION SPACING IS GONE, AND THAT IS THE POINT** (the owner, 2026-11-25). Two rules lived here:
    #settings section + section (24px of margin and of padding, plus a rule) and #settingsdaemon's own 24px step,
@@ -480,23 +520,43 @@ export const PANEL_CSS = `
    take the theme's danger colour rather than a shade invented here. */
 .provnote { margin:0; font-size:var(--fs-meta); color:var(--dim); white-space:pre-wrap }
 .provnote.bad { color:var(--danger-fg) }
+/* **A WORKDIR IS ONE UNBREAKABLE TOKEN, AND THE PAGE PAID FOR IT SIDEWAYS** (the owner, 2026-11-26). The path this
+   line prints has no spaces in it, so it could not wrap: the page scrolled sideways by its length - pageOverflow:
+   34 in this rig's own report, at 390px. overflow-wrap:anywhere breaks it, and it also takes the token out of
+   the element's MIN-CONTENT width, which is the half that decides whether the page may be wider than the screen at
+   all. word-break would break it too and would break ordinary words as well, so this is the rule that is used. */
+#consentdir { overflow-wrap:anywhere }
 /* THE FORM'S OWN VERBS - save writes this entry, verify asks whether what runs answers - ARE THE SHARED
    PRIMITIVES AND NOTHING LOCAL (SHELL_CSS, 2026-10-05): .actrow puts the space ABOVE the strip, which is the
    line maxTokens used to sit against, and .btn is the one button shape. There were three rules here that
-   said the same thing as those two, which is how the strip came to have no space above it at all. */
-/* A ROW'S 'delete', and it is DESTRUCTIVE, so it takes the theme's danger colour like the daemon control
-   below rather than a shade invented here. Hollow and on its label and border only, so it can never read as
-   the row's primary verb - which is 'use this'. */
-.provrowdel { color:var(--danger-fg); border-color:var(--danger-fg) }
-.provrowdel:hover { background:var(--danger-bg); color:var(--danger-fg); border-color:var(--danger-fg) }
+   said the same thing as those two, which is how the strip came to have no space above it at all.
+
+   **THE PAGE WEARS ONE BOX, AND IT IS THE FORM'S SUBMIT** (the owner, 2026-11-26). THREE SHAPES, ONE DRAWING
+   EACH: a ROW ACTION is plain text at the row's right (.modelact), a BLOCK ACTION is a row at the end of the list
+   (.blockact), and a FORM SUBMIT is the one boxed control on the page. A box is how this page says "this submits
+   the form you are looking at", so a second one makes that sentence untrue - and the page had six: save, cancel,
+   verify, the Codex sign-in, revoke, revoke all.
+   THEY ARE STILL .btn: the primitive keeps the height, the cursor, focus and disabled, and this page takes only the
+   BOX off. THE SUBMIT IS SCOPED THROUGH ITS FORM, so nothing here can make one of the others a button again. */
+#settingspage .btn { padding:0 var(--sp-1); background:none; border:0; border-radius:0; color:var(--dim2) }
+#settingspage .btn:hover { color:var(--fg) }
+#settingspage form .btn[type="submit"] { padding:var(--sp-1) var(--sp-3); background:var(--bg);
+  border:1px solid var(--line); border-radius:6px }
+#settingspage form .btn[type="submit"]:hover { border-color:var(--line-hover) }
+/* A ROW'S DESTRUCTIVE VERB IS ONE RULE FOR THE WHOLE PAGE NOW (.modelact.modeldel, .piirowdel and .devrowdel,
+   below): a hollow BOX is not something this page draws any more, and .provrowdel had been styling markup no
+   element carried since the model card was struck out on 2026-11-24. Deleted rather than kept in case - in case of
+   WHAT is the question a rule with no consumer cannot answer. */
 /* THE DAEMON'S OWN CONTROL (dev-only), and the other destructive thing on this page: a HOLLOW button - no
    fill at all, so it can never read as the page's primary action, which Save is - with the theme's danger
    colour on its LABEL and its BORDER. It sits in .provdaemon rather than in .acts, so it carries its own
    rule: the .acts rules are scoped to that strip and never reached this button. */
-.provdaemon { display:flex; justify-content:flex-end; margin-top:var(--sp-1) }
-.provdaemon .act { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-3); border-radius:6px; cursor:pointer;
-  background:none; color:var(--danger-fg); border:1px solid var(--danger-fg) }
-.provdaemon .act:hover { background:var(--danger-bg); border-color:var(--danger-fg) }
+/* AND THE DAEMON'S OWN CONTROL IS TEXT TOO, because the page's box count is one (#settingspage .btn above): a
+   destructive block action, at the list's LEFT edge, in the theme's danger ink and nothing else. */
+.provdaemon { display:flex; justify-content:flex-start; margin-top:var(--sp-1) }
+.provdaemon .act { font:inherit; font-size:var(--fs-meta); padding:0; cursor:pointer;
+  background:none; border:0; color:var(--danger-fg) }
+.provdaemon .act:hover { text-decoration:underline }
 /* THE FIELD THAT MATTERS (the openai protocol aimed at a server of your own, where the protocol owns no
    endpoint): a brighter border, and nothing else - the placeholder inside it says what it wants. */
 .provfield.point { border-color:var(--fg) }
@@ -516,31 +576,51 @@ export const PANEL_CSS = `
    one new sessions run on (the 'use this' verb), which is why it is a button; the two verbs beside it are small and
    quiet because they act on one entry rather than on the section. */
 .modellist { display:flex; flex-direction:column }
-/* A ROW'S OWN PADDING IS THE PAGE'S ONE GAP, so a one-line row is 12 + 20 + 12 = 44 - the thumb target it was always
+/* **ONE ROW, WHICHEVER LIST IT IS IN** (the owner, 2026-11-26: "像你这样有文字,有按钮还有不同大小不行。必须统一").
+   A model, a sensitive value and a paired device are three KINDS of row and ONE drawing: a hairline above, the
+   page's one gap as the row's own padding, the words at the LEFT with no inset of their own, and the row's actions
+   in one column at the RIGHT. The device row used to be a CARD - its own border all round, its own radius, its own
+   background, 8px of padding where a model row has 12 - so one page had two kinds of row and a person had to read
+   each list as a different thing.
+   AND THE TEXT HAS NO INSET, which is what lets a block action (add a model, revoke all) sit on the same left
+   edge as the entries above it (see .blockact): a row that indented its own words would need a second rule for the
+   row that adds rows.
+
+   A ROW'S OWN PADDING IS THE PAGE'S ONE GAP, so a one-line row is 12 + 20 + 12 = 44 - the thumb target it was always
    meant to be - and a row that wraps grows by whole lines instead of being clipped. */
-.modelrow { display:flex; align-items:center; gap:var(--sp-1); width:100%; box-sizing:border-box; min-height:44px;
-  margin:0; padding:var(--sp-3) 0; background:none; border:0; border-top:1px solid var(--line);
-  color:var(--fg); font:inherit; font-size:var(--fs-ui); text-align:left }
-.modelrow:first-child { border-top:0 }
+.modelrow, .piientry, .devrow { display:flex; align-items:center; gap:var(--sp-2); width:100%;
+  box-sizing:border-box; min-height:44px; margin:0; padding:var(--sp-3) 0; background:none; border:0;
+  border-top:1px solid var(--line); color:var(--fg); font:inherit; font-size:var(--fs-ui); text-align:left }
+.modelrow:first-child, .piientry:first-child, .devrow:first-child { border-top:0 }
 /* **THE TWO ENDS OF A LIST GIVE THAT PADDING BACK**, which is what makes the space from the block's rule to the
    first row - and from the last row to the next block's label - the page's one gap rather than one gap plus a row's
    leading. A MARGIN and not a smaller padding: the 44px target keeps its shape all the way down the list. It is
    exact for a row of any height because the padding is the constant, and it is why the model's and the sensitive
    list's rows are laid out the same way. */
 .modellist > .modelrow:first-child,
-.piilist > .piientry:first-child { margin-top:calc(-1 * var(--sp-3)) }
+.piilist > .piientry:first-child,
+.devlist > .devrow:first-child { margin-top:calc(-1 * var(--sp-3)) }
 .modellist > .modelrow:last-child,
-.piilist > .piientry:last-child { margin-bottom:calc(-1 * var(--sp-3)) }
+.piilist > .piientry:last-child,
+.devlist > .devrow:last-child { margin-bottom:calc(-1 * var(--sp-3)) }
 /* AND THE ADD ROW IS THE MODEL BLOCK'S LAST ROW WHILE THE EDITOR IS SHUT, so it gives its padding back too; with the
    editor open it is followed by a form, which is why the cancel is asked for only then. */
-#provadd:has(~ #provform[hidden]) { margin-bottom:calc(-1 * var(--sp-3)) }
+/* THE ADD ROW IS THE MODEL BLOCK'S LAST ROW WHILE THE EDITOR IS SHUT, and it gives its padding back so the space to
+   the next block's label is the page's one gap. It is a BLOCK ACTION inside .actionrow now (2026-11-26), so the rule
+   names the row's container: the button is the press, the container is the row. */
+#settingsmodel .actionrow:has(~ #provform[hidden]) { margin-bottom:calc(-1 * var(--sp-3)) }
+/* AND THE SENSITIVE BLOCK'S ACTION IS ITS LAST CONTENT, so it gives its padding back too: without this the space
+   under the block's action to the next label was 24px where the page says 12 (measured in the rig). */
+#settingssensitive .actionrow { margin-bottom:calc(-1 * var(--sp-3)) }
 /* **AN EMPTY CONTAINER IS NOT A PARAGRAPH**: #provnotices is in the flow whether or not the server sent a notice,
    and an empty flex item still costs the block a gap on each side - 24px of nothing between the rule and the first
    row, which was a third of what "rule to first row is a big gap" was made of. It holds only paragraphs of the
    server's words, so empty means nothing to say. */
 #provnotices:empty { display:none }
+/* NO HORIZONTAL PADDING, with the row itself carrying none: the name starts on the row's own left edge, which is
+   the edge a block action under the list starts on. */
 .modelname { display:flex; align-items:center; gap:var(--sp-2); flex:1; min-width:0; margin:0;
-  padding:0 var(--sp-1); background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer }
+  padding:0; background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer }
 .modelname:hover { color:var(--accent-fg, var(--fg)) }
 .modelname .modelpick { flex:none; width:1em; color:var(--fg) }
 /* **THE ROW WRAPS RATHER THAN ENDING IN …** (the owner, 2026-11-25): the row's one job is to say which model is in
@@ -549,15 +629,40 @@ export const PANEL_CSS = `
    row takes a second line when it needs one. No ellipsis, no clipping, and nothing on the row is lost. */
 .modelname .modeltext { flex:1; min-width:0; overflow-wrap:anywhere; white-space:normal }
 .modelrow.current .modeltext { font-weight:600 }
-/* A VERB FILLS ITS ROW: the row's padding is given back to it as negative margin, so what a thumb presses is the
-   whole 44px row while the word draws exactly where the model's own line does. */
-.modelact { flex:none; align-self:stretch; display:flex; align-items:center; min-height:0;
-  margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
+/* **A ROW'S ACTIONS ARE ONE COLUMN AT THE RIGHT, AND ONE DRAWING** (the owner, 2026-11-26). Plain TEXT: no box, no
+   border, no icon, one size (--fs-meta), one weight, and the destructive one in the theme's danger ink.
+   WHY TEXT AND NOT A TRASH ICON, which is the answer the owner accepted and the reason it is kept in the code:
+   delete a model, delete a value and revoke a device have three DIFFERENT consequences, and a trash icon says
+   "destroy" to all three - so a person cannot tell what they are about to lose. The WORD says which.
+   AND IT IS ONE COLUMN: every row's horizontal padding is 0 and the last action carries none of its own, so the
+   column's right edge IS the row's right edge - the same x on a model row, a sensitive row and a device row.
+   A VERB FILLS ITS ROW: the row's padding is given back to it as negative margin, so what a thumb presses is the
+   whole 44px row while the word draws on the row's own line. */
+.modelact, .piirowdel, .devrowdel { flex:none; align-self:stretch; display:flex; align-items:center;
+  min-height:0; margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
   color:var(--dim2); font:inherit; font-size:var(--fs-meta); cursor:pointer }
-.modelact:hover { color:var(--fg) }
-.modelact.modeldel { color:var(--danger-fg) }
-.modeladd { color:var(--dim); cursor:pointer; padding:var(--sp-3) var(--sp-1) }
-.modeladd:hover { color:var(--fg) }
+.modelact:hover, .piirowdel:hover, .devrowdel:hover { color:var(--fg) }
+/* THE DESTRUCTIVE ONE, IN RED - and only where the press really takes something away. */
+.modelact.modeldel, .piirowdel, .devrowdel { color:var(--danger-fg) }
+.modeldel:hover, .piirowdel:hover, .devrowdel:hover { color:var(--danger-fg); text-decoration:underline }
+/* **A BLOCK ACTION IS A ROW AT THE END OF THE LIST** (the owner, 2026-11-26): add a model and revoke all ADD
+   or CLEAR rows, so they wear the list's own row - the same hairline, the same 44px, the same padding, and the same
+   LEFT edge as the entries above them - with the words muted, because each is a verb about the list rather than an
+   entry in it. Neither of them is a form: add a value is, and its submit is the page's ONE boxed control. */
+/* **THE LEFT OF A ROW IS CONTENT AND THE RIGHT IS ACTIONS** (the owner, 2026-11-26, superseding the left-aligned
+   block action of the day before): an action that adds or clears rows is an ACTION, so it sits in the same
+   right-hand column as edit, delete and revoke - one edge down the page is what makes it scannable.
+   AND THE PRESS IS THE ACTION'S OWN BOX, NOT THE ROW'S (his report the same day: pressing the far empty side of
+   add a model triggered it, because the button WAS the whole row). So the row is a container that draws the hairline
+   and the 44px, and what a thumb can hit is the words plus their padding, on the right. Width = the action's;
+   height = the row's. */
+.actionrow { display:flex; align-items:center; justify-content:flex-end; box-sizing:border-box;
+  min-height:44px; margin:0; padding:var(--sp-3) 0; border-top:1px solid var(--line) }
+.blockact { flex:none; display:flex; align-items:center; min-height:44px;
+  margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
+  color:var(--dim); font:inherit; font-size:var(--fs-meta); cursor:pointer }
+.blockact:hover { color:var(--fg) }
+.blockact:disabled { opacity:.5; cursor:not-allowed }
 
 
 /* THE CODE IS PRINTED BY LOOMBOT'S OWN TERMINAL, so there is no pairing box to style: a rule for #pairbox or
@@ -585,10 +690,13 @@ export const PANEL_CSS = `
    rule is the only one in play. The one element here that DOES set a display - #devwrap/.fieldcol - is
    never hidden.
    ================================================================================================== */
-/* the same one gap between cards, so the devices block is spaced by the page's number and not by a second one */
-#settingsdevices .devlist { display:flex; flex-direction:column; gap:var(--sp-3) }
-.devrow { display:flex; align-items:flex-start; gap:var(--sp-3); box-sizing:border-box;
-  padding:var(--sp-2) var(--sp-2); border:1px solid var(--line); border-radius:6px; background:var(--bg) }
+/* **NO GAP AND NO BOX: THE DEVICE LIST IS A LIST OF ROWS** (the owner, 2026-11-26). A device row was a CARD - its
+   own border all round, its own radius, its own background - so the page drew a model as a line with a rule above
+   it and a device as a floating box, and a person read two kinds of thing where there is one. The shape is
+   .modelrow's, up beside the sensitive rows; what is left HERE is the column and the row's own two blocks of words. */
+#settingsdevices .devlist { display:flex; flex-direction:column }
+/* THE TWO LINES OF A DEVICE ROW: the name it paired with, and the sentence that dates it. */
+.devrowmain { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:var(--sp-1) }
 /* THIS BROWSER -- the row the request came from, which is also the row whose revocation is a LOGOUT. Marked
    by its BORDER and by its NAME, and both are the same fact: the script writes 'this browser' where every
    other row carries the name it paired with (2026-11-06, card t20261106-151811-c2ab - there used to be a
@@ -599,18 +707,15 @@ export const PANEL_CSS = `
    and the row's own words say 'no longer accepted'. THE META LINE KEEPS ITS COLOUR - that is where the pairing
    date and the last use are, which is what somebody comes to this page for after losing a phone, and it is the
    one part of a dead row still worth reading closely. */
-.devrow.gone { border-style:dashed }
+/* A REVOKED ROW'S HAIRLINE IS DASHED - the one line it has - so the mark is still there without colour. */
+.devrow.gone { border-top-style:dashed }
 .devrow.gone .devrowname { color:var(--dim) }
-.devrowmain { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:var(--sp-1) }
 .devrowhead { display:flex; align-items:baseline; gap:var(--sp-2); flex-wrap:wrap }
 .devrowname { color:var(--fg); font-weight:600; overflow-wrap:anywhere }
 .devrowmeta { font-size:var(--fs-meta); color:var(--dim); overflow-wrap:anywhere }
-.devrowacts { flex:0 0 auto }
-/* 'revoke' IS DESTRUCTIVE, so it takes the theme's danger colour the way the model row's 'delete' and the
-   daemon's own control do - hollow, on its LABEL and its BORDER only, so it can never read as this page's
-   primary action, which is Save one section up. */
-.devrowdel { color:var(--danger-fg); border-color:var(--danger-fg) }
-.devrowdel:hover { background:var(--danger-bg); color:var(--danger-fg); border-color:var(--danger-fg) }
+/* THE ONE VERB'S COLUMN, flat: the wrapper is only where the press sits, and the press itself is a plain text
+   action (.modelact's rule, beside the model's) in the theme's danger ink. */
+.devrowacts { flex:none; display:flex; align-items:center }
 
 /* **THE SENSITIVE VALUES** (shared/settings_view.ts, SENSITIVE_SECTION; the owner, 2026-11-24). One row per value:
    the name, the marker that replaces it, its shapes - every character but a separator as # - and a delete. The
@@ -624,9 +729,8 @@ export const PANEL_CSS = `
    row's OWN COLUMN (.piirowmain: the name and marker on one line, the shapes under it) with the delete outside it,
    at the right, in the model row's own place. The row's padding is the page's one gap, as the model's is, so the two
    lists are laid out by one rule. */
-.piientry { display:flex; align-items:center; gap:var(--sp-2); box-sizing:border-box;
-  padding:var(--sp-3) 0; border-top:1px solid var(--line) }
-.piientry:first-child { border-top:0 }
+/* THE SHAPE IS THE PAGE'S ONE ROW (.modelrow's rule, above): a hairline, the page's gap as the padding, and the
+   delete in the column at the right. What is left here is the two things THIS row says. */
 .piirowmain { flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--sp-1) }
 .piihead { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--sp-2); min-width:0; margin:0 }
 .piiname { color:var(--fg) }
@@ -634,9 +738,6 @@ export const PANEL_CSS = `
 .piishapes { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin:0; color:var(--dim);
   font-size:var(--fs-meta) }
 .piishape { white-space:pre }
-.piirowdel { flex:none; align-self:stretch; display:flex; align-items:center; min-height:0;
-  margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
-  color:var(--danger-fg); font:inherit; font-size:var(--fs-meta); cursor:pointer }
-.piirowdel:hover { text-decoration:underline }
+/* and its delete is the page's one row action: plain text, danger ink, the same right edge as the model's */
 
 `;

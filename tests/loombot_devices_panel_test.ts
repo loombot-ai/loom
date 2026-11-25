@@ -461,7 +461,6 @@ Deno.test("devices: the panel is a page under /settings, and the words about wha
     for (
       const id of [
         'id="settingsdevices"',
-        'id="devwhat"',
         'id="devlist"',
         'id="devempty"',
         'id="devmsg"',
@@ -472,22 +471,28 @@ Deno.test("devices: the panel is a page under /settings, and the words about wha
     // **THE ONE CONTROL THAT MUST NOT LOOK READY BEFORE THE ANSWER IS IN**: revoke all is disabled in the
     // bytes and enabled by the count the server sends. Nobody may press the irreversible one against a list
     // the page has not read yet.
+    // AND IT IS A ROW RATHER THAN A BOXED BUTTON (the owner, 2026-11-26): it clears ROWS, so it wears the list's
+    // own last row - `.blockact` - and the page's only box is the form's submit. The disabled attribute and the
+    // words are unchanged; what moved is the drawing.
     assertStringIncludes(
       page.body,
-      'id="devrevokeall" class="btn devrevokeall" type="button" disabled',
-      "revoke all starts disabled",
+      'id="devrevokeall" class="blockact devrevokeall" type="button" disabled',
+      "revoke all starts disabled, and wears the list's own last row",
     );
-    // **AND WHAT IT DOES NOT DO IS ON THE PAGE, IN WORDS, WITHOUT SCRIPT** - the failure this whole section
-    // exists to prevent is somebody believing they revoked access to a MACHINE:
-    // AND IT IS ONE SENTENCE NOW, IN THE OPEN, WITH NO FOLD AROUND IT (2026-11-06, card
-    // t20261106-071225-ebf0, finding F2). The fold held "the relay half of remote access is not built yet",
-    // which was FALSE while the relay was deployed and sold - and being folded away is what kept every screen
-    // from ever contradicting it. WOULD BREAK: the fold coming back, or the sentence losing either half (that
-    // the browser is signed out, and that a new code brings it back).
-    assertStringIncludes(
-      page.body,
-      "Revoking signs that browser out. It can pair again with a new code.",
-      "the section says what a revocation is and is not, in one sentence",
+    // **AND WHAT A REVOCATION IS NOT IS NO LONGER A SENTENCE UNDER THE LIST** (the owner, 2026-11-26: a label
+    // explained underneath it is forbidden on this page). The paragraph "Revoking signs that browser out. It can
+    // pair again with a new code." was one gap under a device row - the shape he struck from every other row - so
+    // it is DELETED, not hidden and not reworded. WHERE IT WENT INSTEAD: into the confirmation at the press
+    // (`devWarningOne` / `devWarningAll`, asserted further down this file), which is the moment the fact is needed
+    // and the only place it cannot go stale. WOULD BREAK: the sentence coming back under the list, in any words.
+    assert(
+      !page.body.includes("It can pair again with a new code"),
+      "the sentence under the device list is back in the served bytes",
+    );
+    assertEquals(
+      page.body.includes('id="devwhat"'),
+      false,
+      "the row the sentence hung on is back: a label explained underneath is what this change deletes",
     );
     assert(
       !page.body.includes("relay half of remote access"),

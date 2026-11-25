@@ -5,8 +5,8 @@
       "claim": "1-enable: the press says \"Enable remote access\", grey, and posts to the bind",
       "saw": {
         "hasRow": true,
-        "rowHTML": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"/apis/account/bind\" data-press=\"bind\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn\" type=\"submit\" data-state=\"enable\" style=\"line-height:inherit\"><span class=\"accticon\" aria-hidden=\"true\" style=\"display:inline-block;width:1em;height:1em;vertical-align:-.125em;margin-right:var(--sp-1);color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Enable remote access</span></button></form><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>",
-        "rowText": "Enable remote accessCouldn't turn it on. Try again in a moment.",
+        "rowHTML": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"/apis/account/bind\" data-press=\"bind\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn\" type=\"submit\" data-state=\"enable\" style=\"line-height:inherit\"><span class=\"accticon rowglyph\" aria-hidden=\"true\" style=\"display:block;width:1em;height:1em;color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Enable remote access</span></button></form><p id=\"acctwhy\" class=\"acctwhy\">Use loom from your phone.</p><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>",
+        "rowText": "Enable remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
         "label": "Enable remote access",
         "words": 3,
         "state": "enable",
@@ -18,7 +18,7 @@
         "green": "rgb(42, 122, 42)",
         "iconBox": {
           "x": 21,
-          "y": 86,
+          "y": 87,
           "w": 14,
           "h": 14,
           "right": 35
@@ -27,7 +27,7 @@
         "forms": 1,
         "dots": 0,
         "doors": 0,
-        "paragraphs": 1,
+        "paragraphs": 2,
         "animations": 0,
         "said": "Couldn't turn it on. Try again in a moment.",
         "saidShown": false,
@@ -40,7 +40,7 @@
         },
         "settingsBox": {
           "x": 12,
-          "y": 145,
+          "y": 171,
           "w": 275,
           "h": 39,
           "right": 287
@@ -63,15 +63,15 @@
         },
         "align": "left",
         "iconLeft": 21,
-        "labelLeft": 39,
+        "labelLeft": 47,
         "contentLeft": 20,
         "chevrons": 0,
-        "settingsChevrons": 1,
+        "settingsChevrons": 0,
         "rowBox": {
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 79,
+          "h": 105,
           "right": 287
         },
         "drawer": "open",
@@ -106,7 +106,7 @@
         "forms": 1,
         "icon": {
           "x": 21,
-          "y": 86,
+          "y": 87,
           "w": 14,
           "h": 14,
           "right": 35
@@ -133,25 +133,25 @@
     {
       "ok": true,
       "claim": "1-enable: the words \"online\" are not on the row",
-      "saw": "Enable remote accessCouldn't turn it on. Try again in a moment.",
+      "saw": "Enable remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
       "want": "no online"
     },
     {
       "ok": true,
       "claim": "1-enable: the words \"offline\" are not on the row",
-      "saw": "Enable remote accessCouldn't turn it on. Try again in a moment.",
+      "saw": "Enable remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
       "want": "no offline"
     },
     {
       "ok": true,
       "claim": "1-enable: the words \"on your phone\" are not on the row",
-      "saw": "Enable remote accessCouldn't turn it on. Try again in a moment.",
+      "saw": "Enable remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
       "want": "no on your phone"
     },
     {
       "ok": true,
       "claim": "1-enable: the words \"Reach this machine\" are not on the row",
-      "saw": "Enable remote accessCouldn't turn it on. Try again in a moment.",
+      "saw": "Enable remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
       "want": "no Reach this machine"
     },
     {
@@ -167,7 +167,7 @@
         },
         "settings": {
           "x": 12,
-          "y": 145,
+          "y": 171,
           "w": 275,
           "h": 39,
           "right": 287
@@ -177,14 +177,14 @@
     },
     {
       "ok": true,
-      "claim": "1-enable: the row is LEFT-aligned, the phone leads it, and the chevron stays on the row that navigates",
+      "claim": "1-enable: the row is LEFT-aligned, the phone leads it, and nothing sits at its right",
       "saw": {
         "align": "left",
         "icon": 21,
         "content": 20,
-        "label": 39,
+        "label": 47,
         "chevrons": 0,
-        "settingsChevrons": 1
+        "settingsChevrons": 0
       },
       "want": "left, the phone first, no chevron on the press"
     },
@@ -219,7 +219,7 @@
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 79,
+          "h": 105,
           "right": 287
         },
         "viewport": {
@@ -266,7 +266,7 @@
         "forms": 1,
         "icon": {
           "x": 21,
-          "y": 86,
+          "y": 87,
           "w": 14,
           "h": 14,
           "right": 35
@@ -337,14 +337,14 @@
     },
     {
       "ok": true,
-      "claim": "2-disable-green: the row is LEFT-aligned, the phone leads it, and the chevron stays on the row that navigates",
+      "claim": "2-disable-green: the row is LEFT-aligned, the phone leads it, and nothing sits at its right",
       "saw": {
         "align": "left",
         "icon": 21,
         "content": 20,
-        "label": 39,
+        "label": 47,
         "chevrons": 0,
-        "settingsChevrons": 1
+        "settingsChevrons": 0
       },
       "want": "left, the phone first, no chevron on the press"
     },
@@ -391,18 +391,27 @@
     },
     {
       "ok": true,
-      "claim": "the two enables are the same row: byte-identical but for the route and the script's token",
+      "claim": "the two enables are the same row: byte-identical but for the route, the script's token and the unsigned sentence",
       "saw": {
-        "bound": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"(the route)\" data-press=\"(the script s)\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn\" type=\"submit\" data-state=\"enable\" style=\"line-height:inherit\"><span class=\"accticon\" aria-hidden=\"true\" style=\"display:inline-block;width:1em;height:1em;vertical-align:-.125em;margin-right:var(--sp-1);color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Enable remote access</span></button></form><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>",
-        "unbound": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"(the route)\" data-press=\"(the script s)\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn\" type=\"submit\" data-state=\"enable\" style=\"line-height:inherit\"><span class=\"accticon\" aria-hidden=\"true\" style=\"display:inline-block;width:1em;height:1em;vertical-align:-.125em;margin-right:var(--sp-1);color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Enable remote access</span></button></form><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>"
+        "bound": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"(the route)\" data-press=\"(the script s)\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn\" type=\"submit\" data-state=\"enable\" style=\"line-height:inherit\"><span class=\"accticon rowglyph\" aria-hidden=\"true\" style=\"display:block;width:1em;height:1em;color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Enable remote access</span></button></form><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>",
+        "unbound": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"(the route)\" data-press=\"(the script s)\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn\" type=\"submit\" data-state=\"enable\" style=\"line-height:inherit\"><span class=\"accticon rowglyph\" aria-hidden=\"true\" style=\"display:block;width:1em;height:1em;color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Enable remote access</span></button></form><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>"
       },
       "want": "identical"
     },
     {
       "ok": true,
-      "claim": "a bound machine with no link draws the SAME PICTURE as a machine with no account",
-      "saw": "identical bytes",
-      "want": "identical bytes"
+      "claim": "1-enable: and the unsigned machine is the one that is TOLD, in one sentence, why the press exists",
+      "saw": {
+        "unsigned": 2,
+        "signedIn": 1
+      },
+      "want": "one sentence, on the unsigned machine only"
+    },
+    {
+      "ok": true,
+      "claim": "the two enables are the same picture but for the unsigned sentence - one line, and only there",
+      "saw": "one line apart",
+      "want": "one line apart, and it is the unsigned one that carries it"
     },
     {
       "ok": true,
@@ -438,7 +447,7 @@
         "forms": 1,
         "icon": {
           "x": 21,
-          "y": 86,
+          "y": 87,
           "w": 14,
           "h": 14,
           "right": 35
@@ -509,14 +518,14 @@
     },
     {
       "ok": true,
-      "claim": "3-enabling: the row is LEFT-aligned, the phone leads it, and the chevron stays on the row that navigates",
+      "claim": "3-enabling: the row is LEFT-aligned, the phone leads it, and nothing sits at its right",
       "saw": {
         "align": "left",
         "icon": 21,
         "content": 20,
-        "label": 39,
+        "label": 47,
         "chevrons": 0,
-        "settingsChevrons": 1
+        "settingsChevrons": 0
       },
       "want": "left, the phone first, no chevron on the press"
     },
@@ -606,7 +615,7 @@
         "forms": 1,
         "icon": {
           "x": 21,
-          "y": 86,
+          "y": 87,
           "w": 14,
           "h": 14,
           "right": 35
@@ -677,14 +686,14 @@
     },
     {
       "ok": true,
-      "claim": "4-failed: the row is LEFT-aligned, the phone leads it, and the chevron stays on the row that navigates",
+      "claim": "4-failed: the row is LEFT-aligned, the phone leads it, and nothing sits at its right",
       "saw": {
         "align": "left",
         "icon": 21,
         "content": 20,
-        "label": 39,
+        "label": 47,
         "chevrons": 0,
-        "settingsChevrons": 1
+        "settingsChevrons": 0
       },
       "want": "left, the phone first, no chevron on the press"
     },
@@ -742,5 +751,5 @@
     "3-enabling": "/Users/xxie/Workspace/loom/test/browser-test/evidence-remote-row/3-enabling.png",
     "4-failed": "/Users/xxie/Workspace/loom/test/browser-test/evidence-remote-row/4-failed.png"
   },
-  "signed-in-off-is-the-same-picture": true
+  "signed-in-off-is-the-same-picture": false
 }

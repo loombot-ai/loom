@@ -21,11 +21,12 @@
  *   4-failed         pressed, dialled, and the link never came up: `Enable remote access` again with the one line
  *                    under it, `Couldn't turn it on. Try again in a moment.`
  *
- * **THE FIFTH STATE IS THE FIRST ONE, AND THAT IS THE POINT OF THE CHANGE.** A machine with no account and a
- * machine whose link died draw THE SAME ROW - and this rig measures that twice: the row's markup with the form's
- * route and the script's token held out is byte-identical, and the two SCREENSHOTS are byte-identical PNGs. A
- * person who could tell the two apart would learn which act they are about to perform, which the decision says
- * they must not.
+ * **THE FIFTH STATE IS THE FIRST ONE, AND THEY DIFFER BY ONE SENTENCE** (the owner, 2026-11-26 corrected the
+ * 2026-11-24 decision here). A machine with no account and a machine whose link died draw the SAME ROW, and this
+ * rig measures that: the markup with the form's route, the script's token and the unsigned machine's one sentence
+ * held out is byte-identical. The sentence - "Use loom from your phone." - is drawn UNDER the row while `signedIn`
+ * is false, because that is the one screen where a person with no account learns why the press exists, so the two
+ * PICTURES are one line apart and the rig says which line.
  *
  * AND THE ROW IS THE `Settings` ROW'S TWIN: same width, same height, same border, same type - measured, box
  * against box, in the same drawer.
@@ -360,11 +361,12 @@ function oneRow(name: string, read: Reading): void {
   // **AND ITS WORDS SIT WHERE THE SETTINGS ROW'S DO** (the owner, 2026-11-25): left, with the phone leading them.
   holds(
     name +
-      ": the row is LEFT-aligned, the phone leads it, and the chevron stays on the row that navigates",
+      ": the row is LEFT-aligned, the phone leads it, and nothing sits at its right",
     read.align === "left" && read.iconLeft !== null && read.contentLeft !== null &&
       Math.abs(read.iconLeft - read.contentLeft) <= 1 &&
       read.labelLeft !== null && read.iconLeft !== null && read.labelLeft > read.iconLeft &&
-      read.chevrons === 0 && read.settingsChevrons === 1,
+      // NO CHEVRON ON EITHER (the owner, 2026-11-26): the drawer's rows are one kind of thing.
+      read.chevrons === 0 && read.settingsChevrons === 0,
     {
       align: read.align,
       icon: read.iconLeft,
@@ -485,12 +487,23 @@ try {
   const settle = (html: string | null) =>
     (html || "")
       .replace(/action="\/apis\/account\/[a-z]+"/, 'action="(the route)"')
-      .replace(/data-press="[a-z]+"/, 'data-press="(the script s)"');
+      .replace(/data-press="[a-z]+"/, 'data-press="(the script s)"')
+      // **AND THE ONE SENTENCE AN UNSIGNED MACHINE GETS IS HELD OUT** (the owner, 2026-11-26): it is the state's
+      // own, it is drawn only while `signedIn` is false, and it is the ONE difference the two enables are allowed to
+      // have - the PRESS is still one row, which is what this claim is about. It is asserted on its own below.
+      .replace(/<p id="acctwhy" class="acctwhy">[^<]*<\/p>/, "");
   holds(
-    "the two enables are the same row: byte-identical but for the route and the script's token",
+    "the two enables are the same row: byte-identical but for the route, the script's token and the unsigned sentence",
     settle(signedInOff.rowHTML) === settle(signedOut.rowHTML),
     { bound: settle(signedInOff.rowHTML), unbound: settle(signedOut.rowHTML) },
     "identical",
+  );
+  holds(
+    "1-enable: and the unsigned machine is the one that is TOLD, in one sentence, why the press exists",
+    (signedOut.rowHTML || "").includes("Use loom from your phone.") &&
+      !(signedInOff.rowHTML || "").includes("acctwhy"),
+    { unsigned: signedOut.paragraphs, signedIn: signedInOff.paragraphs },
+    "one sentence, on the unsigned machine only",
   );
   const twin = await Deno.makeTempDir({ prefix: "remote-row-twin-" });
   const twinPng = twin + "/signed-in-off.png";
@@ -502,11 +515,17 @@ try {
   };
   const same = (await digest(twinPng)) === (await digest(shots["1-enable"]));
   extra["signed-in-off-is-the-same-picture"] = same;
+  // **THE TWO PICTURES DIFFER BY ONE SENTENCE, AND THAT IS HIS CALL** (the owner, 2026-11-26). Until today this
+  // claim was "identical bytes", because a person who could tell the two states apart would learn which act they
+  // were about to perform. He decided the unsigned machine IS told, under the row, what a phone has to do with it -
+  // so the pictures cannot be identical and the claim is the difference: one line, on the unsigned one, and both
+  // presses otherwise the same row. The DOM half above is where that is proved exactly; this is the pixel half.
   holds(
-    "a bound machine with no link draws the SAME PICTURE as a machine with no account",
-    same,
-    same ? "identical bytes" : "the two pictures differ",
-    "identical bytes",
+    "the two enables are the same picture but for the unsigned sentence - one line, and only there",
+    !same && (signedOut.rowHTML || "").includes("Use loom from your phone.") &&
+      !(signedInOff.rowHTML || "").includes("acctwhy"),
+    same ? "identical bytes: the sentence is not on the picture" : "one line apart",
+    "one line apart, and it is the unsigned one that carries it",
   );
   await Deno.remove(twin, { recursive: true }).catch(() => {});
 

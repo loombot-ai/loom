@@ -97,8 +97,15 @@ export const panelHtml = (openLink: string) => {
   // z-index (this page sets z-index nowhere - document order decides). Opening it CLOSES the drawer, and
   // the app bar's `close` returns to the session view; the page's markup is `shared/settings_view.ts`, inserted by each
   // build - the machine's carries the devices and the traces switch, the edge's neither.
+  // **THE ROW RESERVES ITS LEADING CELL LIKE EVERY OTHER ROW OF THE DRAWER** (the owner, 2026-11-26): this row has
+  // no glyph, and it says so with an empty span in the cell rather than by starting its word 40px further left. The
+  // word is its own span too, so `rowtext` is where a person's eye lands on ALL THREE rows (see `#panel .open`).
+  // **AND NO CHEVRON, ON THIS ROW OR ANY OTHER** (the owner, 2026-11-26: "setting 还是有个代表抽屉的箭头。不需要了吧?"
+  // - and he is right): inside the drawer EVERY row's press leaves the drawer, so a `›` on one of them cannot
+  // distinguish it from its neighbours - it only makes `Settings` look like a different KIND of row. Three rows, one
+  // shape, and nothing at the right of any of them.
   const settings = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH +
-    '">Settings<span class="chev" aria-hidden="true">&#8250;</span></a>';
+    '"><span class="rowglyph" aria-hidden="true"></span><span class="rowtext">Settings</span></a>';
   return `<div id="panel">
 <div id="panelroot">
 <!-- THE DRAWER'S OWN PAGE. The settings page is a SIBLING, not a sheet over it: pressing Settings
@@ -384,7 +391,12 @@ export const PAGE = documentShell({
      THE MARKUP IS panelHtml's, the same one the home page interpolates; the link it opens with (which is
      how you get back to the picker) is the one part the home page does not get, because there it would
      point at the page you are standing on. -->
-${panelHtml('<a id="newsession" class="open" href="/">new session…</a>')}
+${
+    panelHtml(
+      '<a id="newsession" class="open" href="/"><span class="rowglyph" aria-hidden="true"></span>' +
+        '<span class="rowtext">new session…</span></a>',
+    )
+  }
 <!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a
      module under client/ (client/pages/session.js); the build bundles it into /assets/<name>.<hash>.js,
      and loombot/page_assets.ts replaces this element with a script src that keeps these attributes.

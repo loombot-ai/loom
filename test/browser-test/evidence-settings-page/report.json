@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T05:33:23.663Z",
+  "when": "2026-11-25T06:19:55.592Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -18,9 +18,9 @@
       "ok": true,
       "claim": "the root carries the account entry, `Settings ›` and the sessions heading",
       "saw": {
-        "root": "Enable remote accessCouldn't turn it on. Try again in a moment. Settings› sessions no sessions yet — start one new session…",
+        "root": "Enable remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment. Settings sessions no sessions yet — start one new session…",
         "row": {
-          "text": "Settings›",
+          "text": "Settings",
           "href": "#settings",
           "shown": true
         }
@@ -29,24 +29,110 @@
     },
     {
       "ok": true,
-      "claim": "1-drawer-root: both rows are LEFT-aligned, and the phone leads the press",
+      "claim": "1-drawer-root: the three rows' words start at ONE x - a reserved cell, not three nudges",
       "saw": {
-        "press": "left",
-        "settings": "left",
-        "iconLeft": 21,
-        "wordLeft": 21
+        "rows": [
+          {
+            "row": "remote",
+            "wordLeft": 46.5
+          },
+          {
+            "row": "settings",
+            "wordLeft": 46.5
+          },
+          {
+            "row": "session",
+            "wordLeft": 46.5
+          }
+        ],
+        "one": 46.5
       },
-      "want": "left, left, and the phone on the same left edge as the word Settings"
+      "want": "one number, all three"
     },
     {
       "ok": true,
-      "claim": "1-drawer-root: the chevron is on the row that NAVIGATES, and the press carries none",
+      "claim": "1-drawer-root: one box, three times - same left, same width, same height, same radius, same border",
+      "saw": [
+        {
+          "row": "remote",
+          "box": {
+            "x": 12,
+            "y": 74,
+            "w": 275,
+            "h": 39
+          },
+          "radius": "6px",
+          "border": "1px solid"
+        },
+        {
+          "row": "settings",
+          "box": {
+            "x": 12,
+            "y": 171,
+            "w": 275,
+            "h": 39
+          },
+          "radius": "6px",
+          "border": "1px solid"
+        },
+        {
+          "row": "session",
+          "box": {
+            "x": 12,
+            "y": 306,
+            "w": 275,
+            "h": 39
+          },
+          "radius": "6px",
+          "border": "1px solid"
+        }
+      ],
+      "want": "one drawing"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer-root: every word at the LEFT, and NO chevron on any row",
+      "saw": [
+        {
+          "row": "remote",
+          "align": "left",
+          "chevrons": 0
+        },
+        {
+          "row": "settings",
+          "align": "left",
+          "chevrons": 0
+        },
+        {
+          "row": "session",
+          "align": "left",
+          "chevrons": 0
+        }
+      ],
+      "want": "left-aligned, and nothing at the right (the owner, 2026-11-26: the chevron on Settings came off)"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer-root: an unsigned machine is told, in one sentence, WHY that row exists",
       "saw": {
-        "settings": 1,
-        "press": 0
+        "text": "Use loom from your phone.",
+        "shown": true,
+        "size": 12,
+        "colour": "rgb(107, 113, 128)",
+        "left": 46
+      },
+      "want": "one sentence, 12px, under the row's own words"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer-root: no row of the drawer carries a chevron, the navigating one included",
+      "saw": {
+        "settings": 0,
+        "press": 0,
+        "shown": false
       },
       "want": {
-        "settings": 1,
+        "settings": 0,
         "press": 0
       }
     },
@@ -55,7 +141,7 @@
       "claim": "1-drawer-root: no loose sentence between the Settings row and SESSIONS",
       "saw": {
         "hint": false,
-        "root": "Enable remote acce Couldn't turn it on. Try again in a moment.\n\nSetting ›\n e ion \nno  e ion  yet —  tart one\n\nnew  e ion…"
+        "root": "Enable remote acce U e loom from your phone.Couldn't turn it on. Try again in a moment.\n\nSetting \n e ion \nno  e ion  yet —  tart one\n\nnew  e ion…"
       },
       "want": "no bare line: the page says it, under the block's label"
     },
@@ -71,7 +157,7 @@
         },
         "settings": {
           "x": 12,
-          "y": 145,
+          "y": 171,
           "w": 275,
           "h": 39
         }
@@ -205,7 +291,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 287,
+            "y": 336,
             "w": 366,
             "h": 1
           }
@@ -216,7 +302,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 611,
+            "y": 680,
             "w": 366,
             "h": 1
           }
@@ -227,7 +313,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 877,
+            "y": 969,
             "w": 366,
             "h": 1
           }
@@ -237,7 +323,7 @@
     },
     {
       "ok": true,
-      "claim": "two model rows, the current one marked",
+      "claim": "three model rows, the current one marked",
       "saw": [
         {
           "text": "✓alpha · claude-sonnet-5-5editdelete",
@@ -245,12 +331,27 @@
           "name": "alpha"
         },
         {
-          "text": "beta · gpt-5.1editdelete",
+          "text": "gpt-5.1editdelete",
           "cls": "modelrow",
           "name": "beta"
+        },
+        {
+          "text": "gamma · claude-sonnet-5-5editdelete",
+          "cls": "modelrow",
+          "name": "gamma"
         }
       ],
-      "want": "2 rows, 1 current"
+      "want": "3 rows, 1 current"
+    },
+    {
+      "ok": true,
+      "claim": "2: a row says the MODEL, and `profile · model` only where two entries share a model id",
+      "saw": [
+        "alpha · claude-sonnet-5-5",
+        "gpt-5.1",
+        "gamma · claude-sonnet-5-5"
+      ],
+      "want": "the model id alone where it is unique, and name · model on BOTH of the two that share one"
     },
     {
       "ok": true,
@@ -262,25 +363,64 @@
           "name": "alpha"
         },
         {
-          "text": "beta · gpt-5.1editdelete",
+          "text": "gpt-5.1editdelete",
           "cls": "modelrow",
           "name": "beta"
+        },
+        {
+          "text": "gamma · claude-sonnet-5-5editdelete",
+          "cls": "modelrow",
+          "name": "gamma"
         }
       ],
       "want": [
         "claude-sonnet-5-5",
-        "gpt-5.1"
+        "gpt-5.1",
+        "claude-sonnet-5-5"
       ]
     },
     {
       "ok": true,
-      "claim": "the add row is a row of its own",
+      "claim": "the add row is a block-action row of its own",
       "saw": {
         "text": "add a model",
-        "cls": "modelrow modeladd",
+        "cls": "blockact",
         "shown": true
       },
-      "want": "add a model"
+      "want": "add a model, as the list's last row"
+    },
+    {
+      "ok": true,
+      "claim": "2-settings-model-block: `revoke all` is a block action in the RIGHT-HAND column, 44px tall",
+      "saw": {
+        "add": {
+          "text": "add a model",
+          "cls": "blockact",
+          "shown": true,
+          "disabled": false,
+          "left": 291,
+          "right": 378,
+          "wordLeft": 295,
+          "wordRight": 374,
+          "rowWordLeft": 12,
+          "border": 0,
+          "h": 44
+        },
+        "revokeAll": {
+          "text": "revoke all",
+          "cls": "blockact devrevokeall",
+          "shown": true,
+          "disabled": false,
+          "left": 298,
+          "right": 378,
+          "wordLeft": 302,
+          "wordRight": 374,
+          "rowWordLeft": 12,
+          "border": 0,
+          "h": 44
+        }
+      },
+      "want": "same drawing as add a model, one right-hand column, a thumb's 44px"
     },
     {
       "ok": true,
@@ -291,7 +431,11 @@
           "height": 21
         },
         {
-          "text": "beta · gpt-5.1",
+          "text": "gpt-5.1",
+          "height": 21
+        },
+        {
+          "text": "gamma · claude-sonnet-5-5",
           "height": 21
         }
       ],
@@ -311,7 +455,16 @@
           "deleteRight": 378
         },
         {
-          "text": "beta · gpt-5.1",
+          "text": "gpt-5.1",
+          "clipped": false,
+          "textOverflow": "clip",
+          "whiteSpace": "normal",
+          "textH": 21,
+          "rowH": 46,
+          "deleteRight": 378
+        },
+        {
+          "text": "gamma · claude-sonnet-5-5",
           "clipped": false,
           "textOverflow": "clip",
           "whiteSpace": "normal",
@@ -325,14 +478,14 @@
     {
       "ok": true,
       "claim": "the block says what it is for, in one sentence",
-      "saw": "These leave your machine as [[masked sin]] instead of themselves.",
-      "want": "These leave your machine as [[masked sin]] instead of themselves."
+      "saw": "Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it.",
+      "want": "Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it."
     },
     {
       "ok": true,
-      "claim": "with nothing registered it says so",
-      "saw": "No values registered on this machine yet.",
-      "want": "No values registered on this machine yet."
+      "claim": "3-settings-sensitive-block-empty: an empty list says nothing at all",
+      "saw": "",
+      "want": "no line: the form under it is the statement"
     },
     {
       "ok": true,
@@ -346,18 +499,82 @@
     },
     {
       "ok": true,
-      "claim": "3-settings-sensitive-block-empty: the form wears its own small label, above it",
+      "claim": "3: `add a value` is an ACTION - lower case, in the action column, not a third heading",
       "saw": {
         "text": "add a value",
         "shown": true,
-        "aboveForm": true,
-        "transform": "uppercase",
+        "cls": "blockact",
+        "transform": "none",
         "size": 12,
-        "colour": "rgb(85, 92, 107)",
-        "blockLabColour": "rgb(85, 92, 107)",
-        "blockLabSize": 12
+        "blockLabTransform": "uppercase",
+        "blockLabSize": 12,
+        "expanded": "false",
+        "formHidden": true,
+        "formOnScreen": false,
+        "formBox": {
+          "w": 0,
+          "h": 0
+        },
+        "fieldsOnScreen": [
+          false,
+          false,
+          false
+        ],
+        "actionBottom": 386,
+        "formTop": 0
       },
-      "want": "add a value, in the block label's own treatment, above the fields"
+      "want": "lower case, a press, aria-expanded false"
+    },
+    {
+      "ok": true,
+      "claim": "3: with nothing pressed the value form is NOT in the page - its fields, its box and its submit are all gone",
+      "saw": {
+        "hidden": true,
+        "onScreen": false,
+        "fields": [
+          false,
+          false,
+          false
+        ]
+      },
+      "want": "shut"
+    },
+    {
+      "ok": true,
+      "claim": "3b: pressed, the form IS on the page - its three controls, and aria-expanded says so",
+      "saw": {
+        "text": "add a value",
+        "shown": true,
+        "cls": "blockact",
+        "transform": "none",
+        "size": 12,
+        "blockLabTransform": "uppercase",
+        "blockLabSize": 12,
+        "expanded": "true",
+        "formHidden": false,
+        "formOnScreen": true,
+        "formBox": {
+          "w": 366,
+          "h": 161
+        },
+        "fieldsOnScreen": [
+          true,
+          true,
+          true
+        ],
+        "actionBottom": 386,
+        "formTop": 386
+      },
+      "want": "the fields, the box and its submit"
+    },
+    {
+      "ok": true,
+      "claim": "3b: and it opens WHERE THE ACTION IS - the form starts under the action, nothing scrolls away",
+      "saw": {
+        "actionBottom": 386,
+        "formTop": 386
+      },
+      "want": "the form under its action"
     },
     {
       "ok": true,
@@ -402,6 +619,34 @@
     },
     {
       "ok": true,
+      "claim": "4: after a successful add the form is shut again and the value stands in the list",
+      "saw": {
+        "text": "add a value",
+        "shown": true,
+        "cls": "blockact",
+        "transform": "none",
+        "size": 12,
+        "blockLabTransform": "uppercase",
+        "blockLabSize": 12,
+        "expanded": "false",
+        "formHidden": true,
+        "formOnScreen": false,
+        "formBox": {
+          "w": 0,
+          "h": 0
+        },
+        "fieldsOnScreen": [
+          false,
+          false,
+          false
+        ],
+        "actionBottom": 455,
+        "formTop": 0
+      },
+      "want": "shut, and the row in its place"
+    },
+    {
+      "ok": true,
       "claim": "THE VALUE IS IN NO TEXT ON THE PAGE",
       "saw": false,
       "want": "no value"
@@ -415,17 +660,17 @@
       "claim": "4-settings-sensitive-saved: delete is at the RIGHT of the row, in the model block's own column",
       "saw": {
         "row": {
-          "rowTop": 121,
-          "rowBottom": 217,
+          "rowTop": 317,
+          "rowBottom": 410,
           "rowRight": 378,
           "mainLeft": 12,
           "mainRight": 319,
-          "mainTop": 133,
-          "mainBottom": 205,
+          "mainTop": 329,
+          "mainBottom": 398,
           "delLeft": 327,
           "delRight": 378,
-          "delTop": 121,
-          "delBottom": 217
+          "delTop": 317,
+          "delBottom": 410
         },
         "modelDeleteRight": 378
       },
@@ -439,6 +684,334 @@
         "shown": false
       },
       "want": "no loose line: the new row is the confirmation"
+    },
+    {
+      "ok": true,
+      "claim": "4: every per-row action shares ONE right edge - model, value and device rows alike",
+      "saw": [
+        {
+          "row": "model",
+          "action": "delete",
+          "right": 378,
+          "rowRight": 378,
+          "boxed": false
+        },
+        {
+          "row": "model",
+          "action": "delete",
+          "right": 378,
+          "rowRight": 378,
+          "boxed": false
+        },
+        {
+          "row": "model",
+          "action": "delete",
+          "right": 378,
+          "rowRight": 378,
+          "boxed": false
+        },
+        {
+          "row": "value",
+          "action": "delete",
+          "right": 378,
+          "rowRight": 378,
+          "boxed": false
+        },
+        {
+          "row": "device",
+          "action": "revoke",
+          "right": 378,
+          "rowRight": 378,
+          "boxed": false
+        },
+        {
+          "row": "device",
+          "action": null,
+          "right": null,
+          "rowRight": 378,
+          "boxed": null
+        },
+        {
+          "row": "block",
+          "action": "add a model",
+          "right": 378,
+          "rowRight": 378,
+          "boxed": false
+        },
+        {
+          "row": "block",
+          "action": "add a value",
+          "right": 378,
+          "rowRight": 378,
+          "boxed": false
+        },
+        {
+          "row": "block",
+          "action": "revoke all",
+          "right": 378,
+          "rowRight": 378,
+          "boxed": false
+        }
+      ],
+      "want": "one x, the row's own right edge, and no box on any of them"
+    },
+    {
+      "ok": true,
+      "claim": "4: one size, one weight, and the DESTRUCTIVE ones in the theme's danger ink",
+      "saw": {
+        "sizes": [
+          12,
+          null
+        ],
+        "danger": [
+          "rgb(170, 51, 51)"
+        ],
+        "theme": "rgb(170, 51, 51)"
+      },
+      "want": "12px, and one red"
+    },
+    {
+      "ok": true,
+      "claim": "3b: the page wears ONE box, and it is the form's submit - nothing else on it is drawn as a button",
+      "saw": [
+        {
+          "id": null,
+          "text": "✓alpha · claude-sonnet-5-5",
+          "cls": "modelname",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": null,
+          "text": "edit",
+          "cls": "modelact",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": null,
+          "text": "delete",
+          "cls": "modelact modeldel",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": null,
+          "text": "gpt-5.1",
+          "cls": "modelname",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": null,
+          "text": "edit",
+          "cls": "modelact",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": null,
+          "text": "delete",
+          "cls": "modelact modeldel",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": null,
+          "text": "gamma · claude-sonnet-5-5",
+          "cls": "modelname",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": null,
+          "text": "edit",
+          "cls": "modelact",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": null,
+          "text": "delete",
+          "cls": "modelact modeldel",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": "provadd",
+          "text": "add a model",
+          "cls": "blockact",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": "piiaddgo",
+          "text": "add a value",
+          "cls": "blockact",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": "piisave",
+          "text": "add",
+          "cls": "btn",
+          "submit": true,
+          "border": true,
+          "fill": true,
+          "boxed": true
+        },
+        {
+          "id": null,
+          "text": "revoke",
+          "cls": "devrowdel",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": "devrevokeall",
+          "text": "revoke all",
+          "cls": "blockact devrevokeall",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        },
+        {
+          "id": "consentaccount",
+          "text": "account → traces",
+          "cls": "",
+          "submit": false,
+          "border": false,
+          "fill": false,
+          "boxed": false
+        }
+      ],
+      "want": "the one boxed control: the form's submit"
+    },
+    {
+      "ok": true,
+      "claim": "4: with the value form shut the page has NO boxed control at all",
+      "saw": [],
+      "want": "no box"
+    },
+    {
+      "ok": true,
+      "claim": "4: every action answers INSIDE its own box, and the row's empty side does NOT - the press is the action, not the row",
+      "saw": [
+        {
+          "action": "edit",
+          "boxW": 36.9,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "span.modeltext"
+        },
+        {
+          "action": "delete",
+          "boxW": 51.4,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "span.modeltext"
+        },
+        {
+          "action": "edit",
+          "boxW": 36.9,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "span.modeltext"
+        },
+        {
+          "action": "delete",
+          "boxW": 51.4,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "span.modeltext"
+        },
+        {
+          "action": "edit",
+          "boxW": 36.9,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "span.modeltext"
+        },
+        {
+          "action": "delete",
+          "boxW": 51.4,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "span.modeltext"
+        },
+        {
+          "action": "add a model",
+          "boxW": 87.5,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "div.actionrow"
+        },
+        {
+          "action": "delete",
+          "boxW": 51.4,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "span.piishape"
+        },
+        {
+          "action": "add a value",
+          "boxW": 87.5,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "div.actionrow"
+        },
+        {
+          "action": "revoke",
+          "boxW": 51.4,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "div.devrowmeta"
+        },
+        {
+          "action": "revoke all",
+          "boxW": 80.3,
+          "rowW": 366,
+          "insideAnswers": true,
+          "blankAnswers": false,
+          "blankSaw": "div.actionrow"
+        }
+      ],
+      "want": "inside: the action; the row's empty left: not the action"
     },
     {
       "ok": true,
@@ -483,6 +1056,23 @@
     },
     {
       "ok": true,
+      "claim": "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
+      "saw": {
+        "dir": {
+          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-7a4bf1a9bf388a0f",
+          "shown": true,
+          "wrap": "anywhere",
+          "w": 366
+        },
+        "scroll": {
+          "scrollWidth": 390,
+          "clientWidth": 390
+        }
+      },
+      "want": "scrollWidth == clientWidth, and the path wraps"
+    },
+    {
+      "ok": true,
       "claim": "5-settings-dark: the same page in the scheme he reads it in - bar, close, title, blocks",
       "saw": {
         "page": true,
@@ -499,7 +1089,7 @@
       "saw": {
         "page": true,
         "close": true,
-        "href": "http://127.0.0.1:53722/settings"
+        "href": "http://127.0.0.1:64935/settings"
       },
       "want": "the page, at /settings"
     },
@@ -510,18 +1100,376 @@
         "page": false,
         "close": false,
         "view": null,
-        "href": "http://127.0.0.1:53722/"
+        "href": "http://127.0.0.1:64935/"
       },
       "want": "the session view at /"
     }
   ],
   "shots": {
-    "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (33856 bytes)",
-    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (110053 bytes)",
-    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (147238 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (131210 bytes)",
-    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (98908 bytes)"
+    "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (38236 bytes)",
+    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (151117 bytes)",
+    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (172968 bytes)",
+    "6-settings-sensitive-form-open": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (148028 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (158357 bytes)",
+    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (138403 bytes)"
   },
+  "sensitiveAction": {
+    "text": "add a value",
+    "shown": true,
+    "cls": "blockact",
+    "transform": "none",
+    "size": 12,
+    "blockLabTransform": "uppercase",
+    "blockLabSize": 12,
+    "expanded": "false",
+    "formHidden": true,
+    "formOnScreen": false,
+    "formBox": {
+      "w": 0,
+      "h": 0
+    },
+    "fieldsOnScreen": [
+      false,
+      false,
+      false
+    ],
+    "actionBottom": 386,
+    "formTop": 0
+  },
+  "sensitiveFormOpen": {
+    "text": "add a value",
+    "shown": true,
+    "cls": "blockact",
+    "transform": "none",
+    "size": 12,
+    "blockLabTransform": "uppercase",
+    "blockLabSize": 12,
+    "expanded": "true",
+    "formHidden": false,
+    "formOnScreen": true,
+    "formBox": {
+      "w": 366,
+      "h": 161
+    },
+    "fieldsOnScreen": [
+      true,
+      true,
+      true
+    ],
+    "actionBottom": 386,
+    "formTop": 386
+  },
+  "rowActionRight": [
+    {
+      "kind": "model",
+      "what": "delete",
+      "right": 378,
+      "rowRight": 378,
+      "size": 12,
+      "colour": "rgb(170, 51, 51)",
+      "boxed": false
+    },
+    {
+      "kind": "model",
+      "what": "delete",
+      "right": 378,
+      "rowRight": 378,
+      "size": 12,
+      "colour": "rgb(170, 51, 51)",
+      "boxed": false
+    },
+    {
+      "kind": "model",
+      "what": "delete",
+      "right": 378,
+      "rowRight": 378,
+      "size": 12,
+      "colour": "rgb(170, 51, 51)",
+      "boxed": false
+    },
+    {
+      "kind": "value",
+      "what": "delete",
+      "right": 378,
+      "rowRight": 378,
+      "size": 12,
+      "colour": "rgb(170, 51, 51)",
+      "boxed": false
+    },
+    {
+      "kind": "device",
+      "what": "revoke",
+      "right": 378,
+      "rowRight": 378,
+      "size": 12,
+      "colour": "rgb(170, 51, 51)",
+      "boxed": false
+    },
+    {
+      "kind": "device",
+      "what": null,
+      "right": null,
+      "rowRight": 378,
+      "size": null,
+      "colour": null,
+      "boxed": null
+    },
+    {
+      "kind": "block",
+      "what": "add a model",
+      "right": 378,
+      "rowRight": 378,
+      "size": 12,
+      "colour": "rgb(107, 113, 128)",
+      "boxed": false
+    },
+    {
+      "kind": "block",
+      "what": "add a value",
+      "right": 378,
+      "rowRight": 378,
+      "size": 12,
+      "colour": "rgb(107, 113, 128)",
+      "boxed": false
+    },
+    {
+      "kind": "block",
+      "what": "revoke all",
+      "right": 378,
+      "rowRight": 378,
+      "size": 12,
+      "colour": "rgb(107, 113, 128)",
+      "boxed": false
+    }
+  ],
+  "rowActionRows": 8,
+  "boxed": [
+    {
+      "id": null,
+      "text": "✓alpha · claude-sonnet-5-5",
+      "cls": "modelname",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": null,
+      "text": "edit",
+      "cls": "modelact",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": null,
+      "text": "delete",
+      "cls": "modelact modeldel",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": null,
+      "text": "gpt-5.1",
+      "cls": "modelname",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": null,
+      "text": "edit",
+      "cls": "modelact",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": null,
+      "text": "delete",
+      "cls": "modelact modeldel",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": null,
+      "text": "gamma · claude-sonnet-5-5",
+      "cls": "modelname",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": null,
+      "text": "edit",
+      "cls": "modelact",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": null,
+      "text": "delete",
+      "cls": "modelact modeldel",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": "provadd",
+      "text": "add a model",
+      "cls": "blockact",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": "piiaddgo",
+      "text": "add a value",
+      "cls": "blockact",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": "piisave",
+      "text": "add",
+      "cls": "btn",
+      "submit": true,
+      "border": true,
+      "fill": true,
+      "boxed": true
+    },
+    {
+      "id": null,
+      "text": "revoke",
+      "cls": "devrowdel",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": "devrevokeall",
+      "text": "revoke all",
+      "cls": "blockact devrevokeall",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    },
+    {
+      "id": "consentaccount",
+      "text": "account → traces",
+      "cls": "",
+      "submit": false,
+      "border": false,
+      "fill": false,
+      "boxed": false
+    }
+  ],
+  "hitTargets": [
+    {
+      "action": "edit",
+      "boxW": 36.9,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "span.modeltext"
+    },
+    {
+      "action": "delete",
+      "boxW": 51.4,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "span.modeltext"
+    },
+    {
+      "action": "edit",
+      "boxW": 36.9,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "span.modeltext"
+    },
+    {
+      "action": "delete",
+      "boxW": 51.4,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "span.modeltext"
+    },
+    {
+      "action": "edit",
+      "boxW": 36.9,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "span.modeltext"
+    },
+    {
+      "action": "delete",
+      "boxW": 51.4,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "span.modeltext"
+    },
+    {
+      "action": "add a model",
+      "boxW": 87.5,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "div.actionrow"
+    },
+    {
+      "action": "delete",
+      "boxW": 51.4,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "span.piishape"
+    },
+    {
+      "action": "add a value",
+      "boxW": 87.5,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "div.actionrow"
+    },
+    {
+      "action": "revoke",
+      "boxW": 51.4,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "div.devrowmeta"
+    },
+    {
+      "action": "revoke all",
+      "boxW": 80.3,
+      "rowW": 366,
+      "insideAnswers": true,
+      "blankAnswers": false,
+      "blankSaw": "div.actionrow"
+    }
+  ],
   "gapPx": 12,
   "rhythm": [
     {
@@ -549,6 +1497,13 @@
       "lastToNext": null
     }
   ],
-  "pageOverflow": 34,
+  "pageOverflow": 0,
+  "pageOverflowWithTraces": 0,
+  "consentDir": {
+    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T032842/tmp/settings-page-home-7a4bf1a9bf388a0f",
+    "shown": true,
+    "wrap": "anywhere",
+    "w": 366
+  },
   "failed": 0
 }

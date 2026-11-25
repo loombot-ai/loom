@@ -35,10 +35,12 @@
  * says what the list is for, in a person's words and never in the product's (`[[masked sin]]` is the marker itself,
  * so the sentence shows the thing it describes). Each row is the name, the marker that replaces it, and its shapes
  * with every character but a separator as `#` - which is the whole of what a saved value may show, because a value
- * is never drawn again once it is saved. THE FORM IS LABELLED `add a value` because unlabelled it was the fourth
- * thing in one run of text: a sentence, an empty-state line, then a box called `name`, with nothing to say where
- * reading stopped and typing began. AND A SAVE SAYS NOTHING: the new row appearing is the answer, and a bare
- * `saved sin` floating above the form was a sentence with no label over it (client/panel.js, piiWrite).
+ * is never drawn again once it is saved. THE FORM IS LABELLED `add a value` because unlabelled it was the second of
+ * two things in one run of text, with nothing to say where the reading stopped and the typing began.
+ * THREE LINES OF PROSE ABOUT THE ELEMENTS ARE GONE, by the owner's own rule that a label explained underneath it is
+ * forbidden here (2026-11-26): `No values registered on this machine yet.` (an empty list says it, and the form below
+ * says what it is for), and a save's own `saved sin` - the new row appearing is the answer (client/panel.js, piiDraw
+ * and piiWrite). A block with nothing to say says nothing.
  *
  * WHERE THE RULES ARE. Nowhere in this file: `loom/pii.ts` validates a value (at least eight characters, the
  * groups, the length table, the name's alphabet, the duplicate) and computes the shapes. The page CALLS it, over
@@ -52,17 +54,23 @@
 export const SENSITIVE_SECTION = `<section id="settingssensitive" class="block">
 <p class="blocklab">sensitive info</p>
 <hr class="blockrule">
-<p id="piisaid" class="blocksaid">These leave your machine as [[masked sin]] instead of themselves.</p>
+<p id="piisaid" class="blocksaid">Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it.</p>
 <div id="piilist" class="piilist"></div>
 <p id="piimsg" class="provnote" role="status" hidden></p>
-<!-- **THE FORM WEARS ITS OWN LABEL** (the owner, 2026-11-25): without one this block was a sentence, then "No
-     values registered on this machine yet.", then a box labelled "name" - three different things in one run of
-     text, with nothing saying where the explanation stopped and the form began, so the empty-state line read as
-     part of the form. "add a value" is a SMALL LABEL and not a heading: it names the thing under it, the way
-     "add a model" names the row that opens the model editor, in the same 12px uppercase the block's own label
-     wears (one rule, web_panel_css.ts: .blocklab, .formlab). With it, the three things are three. -->
-<p class="formlab">add a value</p>
-<form id="piiadd" class="fieldcol">
+<!-- **AN ACTION IS LOWER CASE AND IT REVEALS ITS OWN FORM** (the owner, 2026-11-26, twice in one evening). CASE IS A
+     MEANING on this page: UPPERCASE is WHERE YOU ARE (the block labels over their rules) and lower case is WHAT YOU
+     CAN DO. "ADD A VALUE" wore the block label's own treatment, so a thing to press read as a fourth heading - and
+     it was drawn BEFORE the form it opens, always on screen, whether or not anybody wanted to type a value.
+     It is an ACTION now: lower case, in the right-hand action column, and the form is SHUT until it is pressed -
+     exactly what add a model already does, because these two are the same kind of thing.
+     THE FORM IS SHUT BY THE ATTRIBUTE and not left out of the document, which is this page's rule everywhere: the
+     served-bytes census (tests/loombot_page_assets_test.ts, tests/settings_page_test.ts) counts the ids a request
+     fills, so a form that existed only under a script would be a form no census could find. A shut form is not on
+     the screen, which is what the owner is asking for. -->
+<div class="actionrow">
+<button id="piiaddgo" class="blockact" type="button" aria-expanded="false" aria-controls="piiadd">add a value</button>
+</div>
+<form id="piiadd" class="fieldcol" hidden>
 <div class="fieldrow">
 <label class="provlab" for="piiname">name</label>
 <input id="piiname" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="what to call this value">
@@ -91,7 +99,9 @@ export const MODEL_SECTION = `<section id="settingsmodel" class="block">
      do (use it, edit it, remove it). A row says nothing else: the answer carries no key at all, so there is
      none here to leak. -->
 <div id="provlist" class="modellist"></div>
-<button id="provadd" class="modelrow modeladd" type="button">add a model</button>
+<div class="actionrow">
+<button id="provadd" class="blockact" type="button">add a model</button>
+</div>
 <!-- **THE LIST'S OWN LINE, AND IT IS OUTSIDE THE FORM ON PURPOSE.** What it says is about the ENTRIES - saved,
      renamed, removed, and which one new sessions run on - so it has to outlive the editor CLOSING, which is
      exactly where a successful save ends up. It used to sit inside the form, on the reasoning that a refusal
@@ -251,11 +261,12 @@ export const DAEMON_SECTION = `<section id="settingsdaemon">
  * bundle folds this code out entirely (`LOOM_CAPS_DEVICES`), so its document carries none of this markup.
  * A phone cannot revoke the phone it is being read on, and "impossible by construction" beats "hidden".
  *
- * **THE ONE SENTENCE IS NOT A HINT AND IS NOT SCRIPTED**: it is in the served bytes, in the open, above the
- * list it is about (2026-11-06, card t20261106-071225-ebf0 - the fold that used to hold it had gone false).
- * What a person must not get wrong here is what pressing revoke does and does not take away: it signs that
- * browser out, and it does not switch a machine off. So the sentence says it once, in the open, and every
- * confirmation (`devWarningOne`, `devWarningAll`) says it again at the press.
+ * **WHAT A REVOCATION TAKES AWAY IS SAID AT THE PRESS, NOT UNDER THE LIST** (the owner, 2026-11-26). The sentence
+ * that used to stand under the list - about a browser being signed out and a new code bringing it back - was a
+ * label explained underneath it, which is the shape he struck from every other row of this page; it is deleted.
+ * What a person must not get wrong is that revoking signs a BROWSER out and does not switch a machine off, so each
+ * confirmation (`devWarningOne`, `devWarningAll`) carries both halves at the moment of the press - the one place the
+ * fact is needed, and the one place it cannot go stale behind a fold.
  * THE LIST DRAWS ITSELF ONCE, from GET /apis/devices: unlike the panel's session list this is not re-read
  * on a clock, and unlike the model's state it is not embedded - it changes when somebody acts on this
  * sheet, and the answer to every write here carries the new list so the client cannot draw a list the
@@ -276,20 +287,22 @@ export const DEVICE_SECTION = `<section id="settingsdevices" class="block">
 <div id="devwrap" class="fieldcol">
 <p class="provlab">paired with this machine</p>
 <div id="devlist" class="devlist"></div>
-<div class="actrow">
-<button id="devrevokeall" class="btn devrevokeall" type="button" disabled>revoke all</button>
+<!-- **REVOKE ALL IS THE LIST'S OWN LAST ROW** (the owner, 2026-11-26): it CLEARS rows, so it wears a row - the same
+     hairline, the same 44px, the same LEFT edge as the entries above it - with muted words, because it is a verb
+     about the list rather than an entry in it. It was a boxed button floating at the right of a strip, which is the
+     third drawing of the same idea on one page (the others: a row action, and a form's submit).
+     DISABLED IN THE BYTES and enabled by the answer that counts the live devices: a control whose answer is not in
+     yet must not look pressable, and with no script at all this page cannot revoke anything anyway. -->
+<div class="actionrow">
+<button id="devrevokeall" class="blockact devrevokeall" type="button" disabled>revoke all</button>
 </div>
 </div>
-<!-- **ONE SENTENCE, IN THE OPEN, AND THE FOLD IS GONE** (2026-11-06, card t20261106-071225-ebf0, finding F2).
-     The fold held a FALSE sentence - "the relay half of remote access is not built yet" - while the relay was
-     built, deployed and sold (apps/loom-relay, and the account page's own Open on this browser), so this sheet
-     told a paying customer that the thing they bought does not exist. Demoting it is what let it go stale: it
-     went behind a <details> on the owner's 2026-10-31 "字太多" complaint, and after that nothing on a screen
-     read it again. What survives is the one fact a person pressing revoke must not get wrong, in the open, in
-     one sentence - signing out is not switching a machine off, and the way back is a new code.
-     THE id="devwhat" STAYS: the served-bytes census (tests/loombot_devices_panel_test.ts, tests/loombot_routes_test.ts)
-     counts the ids the request fills, and a token would make this sentence invisible to that census. -->
-<p id="devwhat" class="provnote">Revoking signs that browser out. It can pair again with a new code.</p>
+<!-- **THE SENTENCE UNDER THE LIST IS DELETED, AND THAT IS THE RULE RATHER THAN A TIDY-UP** (the owner,
+     2026-11-26: a label explained underneath it is forbidden on this page). "Revoking signs that browser out. It
+     can pair again with a new code." stood here and explained the rows above it - exactly the shape he struck from
+     every other row. WHAT A PERSON STILL MUST NOT GET WRONG IS SAID AT THE PRESS: the confirmation names the row
+     and carries both halves (signed out here, and a new code brings it back) - devWarningOne / devWarningAll in
+     client/panel.js - which is the moment the fact is needed. -->
 <p id="devmsg" class="provnote" role="status" hidden></p>
 </section>`;
 

@@ -110,8 +110,10 @@ ${THEME_CSS}
    stacking both would put 32px above the buttons where the column already promises --sp-4. */
 .fieldcol > .actrow { margin-top:0 }
 /* A BUTTON: one class, its own vertical padding, and focus and disabled decided ONCE. A page keeps its own
-   colours on top of it (.provrowdel is destructive, .provadd is hollow) - what a page must not reinvent is
-   the height, the radius, the cursor, and what a keyboard user or a disabled button sees. */
+   colours on top of it - what a page must not reinvent is the height, the radius, the cursor, and what a keyboard
+   user or a disabled button sees. **AND THE SETTINGS PAGE TAKES THE BOX OFF EVERY ONE OF THEM BUT ITS FORM'S
+   SUBMIT** (web_panel_css.ts, #settingspage .btn): on that page a box means "this submits the form you are looking
+   at", and it has one. */
 .btn { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-3); border-radius:6px;
   cursor:pointer; background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
 .btn:hover { color:var(--fg); border-color:var(--line-hover) }
@@ -826,15 +828,13 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
      a press focuses - the same shape as the rename dialog above, and so the same rule. An ID each, so no
      class in PANEL_CSS can take the size back and re-arm the zoom on a field somebody just asked for. */
   #in, #renamebox, #provname, #provmodel, #provurl, #provenv, #provmaxctx, #provmaxtok { font-size:16px }
-  /* **AND THE DEVICE PANEL'S TWO VERBS GET A THUMB'S TARGET** (2026-10-06). This is the ONE section of the
-     settings page whose controls are pressed with a thumb and never with a caret: they are the ordinary .btn
-     (.provrowdel, one section up, is the same shape) at var(--sp-1) vertical padding, which measures 31px
-     tall - measured at 390x844 in a real browser, and 31px is a target a person misses. So on a phone the two
-     destructive controls of that section take the next step down the scale, giving them ~39px, and the FONT
-     IS NOT TOUCHED: the 16px invariant above is about a field a press focuses (iOS re-arms its zoom on those),
-     these take no caret and stay at the sheet's control size. It is a TAP TARGET, which is a phone's business,
-     and it is why the rule is here rather than in PANEL_CSS, which carries no media query at all. */
-  #devrevokeall, .devrowdel { padding:var(--sp-2) var(--sp-3) }
+  /* **THE DEVICE PANEL'S TWO VERBS NEEDED A THUMB'S TARGET, AND NO LONGER GET ONE FROM HERE** (2026-10-06;
+     superseded 2026-11-26). They were ordinary .btn at var(--sp-1) vertical padding, which measured 31px tall at
+     390x844 in a real browser - a target a person misses - so a phone was given sp-2 and this rule's extra room.
+     Both are the PAGE'S ROW now: revoke is a row action that spans its whole 44px row (.modelact's rule) and
+     revoke all is a block action row (.blockact, min-height 44). The target is the row's, and a padding here
+     would only move the word off the column every other row's actions share - which is the alignment this page
+     was just made to have. DELETED rather than kept as a no-op. */
   main { padding-left:var(--sp-4) }
   #panel { display:none; position:fixed; top:var(--tabsh, 0px); left:0; bottom:0; width:min(300px, 85vw);
     border-right:1px solid var(--line); border-bottom:0; padding:var(--sp-3) var(--sp-3) }

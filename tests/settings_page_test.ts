@@ -477,11 +477,12 @@ Deno.test("the model block: the rows are the list, the add row is a row, and the
     );
     // THE ADD ROW wears the row's own class: `add a model` is the last row of the list rather than a button under it,
     // which is what makes "a row says one fact" true of the whole block.
+    // **THE ADD ROW WEARS `.blockact`, THE PAGE'S ONE BLOCK-ACTION DRAWING** (the owner, 2026-11-26): `add a model`
+    // and the devices block's `revoke all` are the SAME row - the list's hairline, its 44px, and the list's own left
+    // edge - because both ADD or CLEAR rows. It was `.modeladd` while the model block had the idea to itself.
     assert(
-      open.includes(
-        '<button id="provadd" class="modelrow modeladd" type="button">add a model</button>',
-      ),
-      home + " page's `add a model` is not a row",
+      open.includes('<button id="provadd" class="blockact" type="button">add a model</button>'),
+      home + " page's `add a model` is not a block-action row",
     );
     for (const gone of ["provlistwrap", "configured models"]) {
       assertEquals(
@@ -508,7 +509,7 @@ Deno.test("the sensitive block: one sentence, a masked box, and nothing that cou
     const open = html.replace(/<!--[\s\S]*?-->/g, " ");
     assert(
       open.includes(
-        '<p id="piisaid" class="blocksaid">These leave your machine as [[masked sin]] instead of themselves.</p>',
+        '<p id="piisaid" class="blocksaid">Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it.</p>',
       ),
       home + " page does not carry the block's one sentence",
     );

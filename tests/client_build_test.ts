@@ -255,12 +255,20 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     !doc.includes("acctrow") && !doc.includes('id="acctline"'),
     "and it carries no press either: a phone cannot make one",
   );
-  // AND THE SLOT ITSELF IS STILL THERE AND IS EMPTY: the drawer's first block is drawn by the machine per
-  // request, and on this document there is nothing to draw into it.
+  // **AND THE SLOT HOLDS THE PHONE'S OWN ROW** (the owner, 2026-11-26): `● email ›` - the dot is the reachability,
+  // the address is the edge's hole, and the press goes back to the RELAY'S MAIN SCREEN, which is the one address that
+  // is always the phone's own. It is the same `.open` as every other row of the drawer, so the dot sits in the
+  // reserved cell. WHAT MUST NOT BE IN IT is the local client's row (asserted above): that one is a press on the
+  // MACHINE, and a phone holds neither credential that could authorise one.
   assert(
-    /id="account">\s*<\/div>/.test(doc),
-    "the drawer's account slot is not an empty block: " + doc.slice(0, 400),
+    doc.includes('<a id="acctgo" class="open acctgo" href="' + DEFAULT_ACCOUNT_ORIGIN + '/"'),
+    "the phone's row does not go back to the relay's main screen: " + doc.slice(0, 400),
   );
+  assert(doc.includes('id="acctmail"'), "the phone's row has no address slot");
+  assert(doc.includes('id="acctdot"'), "the phone's row has no reachability dot");
+  // AND NO SLOT SHIPS AS A TOKEN: the address is the edge's per request, and a built document that carried the
+  // braces would put them on a phone the day the edge was late.
+  assert(!doc.includes("{{"), "a build-time slot shipped unfilled in the relay client's document");
   // AND IT SHIPS CLOSED, by the `hidden` attribute, which the stylesheet restates for this id because
   // `.settingspage` sets a display (shared/web_panel_css.ts; the same trap `.modelscrim` names) - that restatement
   // is what tests/web_test.ts's [hidden] table pins.
