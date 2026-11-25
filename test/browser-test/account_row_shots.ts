@@ -61,9 +61,7 @@ await Deno.mkdir(OUT, { recursive: true });
 const ACCOUNT = "u_2effbade1a2b3c4d";
 const DEVICE_ID = "9f".repeat(16);
 /** WHAT THE PRESS SAYS, and what the account page's empty sentence names. Kept here as ONE string. */
-const PRESS = "Enable remote access";
-const REACHABLE = "online";
-const NOT_REACHABLE = "offline";
+const PRESS = "Use from another device";
 
 const claims: { ok: boolean; claim: string; saw?: unknown; want?: unknown }[] = [];
 function holds(claim: string, ok: boolean, saw?: unknown, want?: unknown): void {
@@ -140,7 +138,7 @@ async function setBound(bound: boolean): Promise<void> {
 }
 
 const STATES = [
-  { name: "unbound", bound: false, on: false, link: null, words: NOT_REACHABLE },
+  { name: "unbound", bound: false, on: false, link: null },
   {
     name: "after-press",
     bound: true,
@@ -148,17 +146,59 @@ const STATES = [
     // `failures` IS PART OF THE LINK'S ANSWER SINCE 2026-11-10 (`loombot/routes.ts` `RelayBox.link`): it is
     // what `/apis/server` reports beside the state, and the row this rig photographs does not draw it.
     link: { state: "connected", failures: 0, since: Date.now() - 60_000 },
-    words: REACHABLE,
   },
   {
     name: "reconnecting",
     bound: true,
     on: true,
     link: { state: "reconnecting", failures: 2, since: Date.now() - 90_000 },
-    words: "reconnecting since",
   },
-  { name: "link-down", bound: true, on: false, link: null, words: NOT_REACHABLE },
+  { name: "link-down", bound: true, on: false, link: null },
 ] as const;
+
+/**
+ * WHAT EACH STATE MUST SAY AND WHAT IT MUST OFFER (the owner's three, plus the instant case), as ONE table:
+ * the rig used to carry the answers inline and they went stale the day the row's words changed, which is what
+ * a table read from one place does not.
+ *
+ * THE THREE STATES ARE THE OWNER'S OF 2026-11-24: an INVITATION on a machine with no account (`on your phone`,
+ * no dot, the account page's own `Use from another device`), `online` with `Disable remote access`, and
+ * `offline` with the press that TURNS IT BACK ON - which is what a reconnecting and a switched-off link both
+ * get, because both read `offline` and the instant lives in the tooltip.
+ */
+const EXPECT: Record<
+  string,
+  { words: string; dot: string | null; press: string; action: string; rowWords: number }
+> = {
+  unbound: {
+    words: "on your phone",
+    dot: null,
+    press: "Use from another device",
+    action: "/apis/account/bind",
+    rowWords: 4,
+  },
+  "after-press": {
+    words: "online",
+    dot: "dot idle",
+    press: "Disable remote access",
+    action: "/apis/account/unbind",
+    rowWords: 2,
+  },
+  reconnecting: {
+    words: "offline",
+    dot: "dot opening",
+    press: "Enable remote access",
+    action: "/apis/account/relay",
+    rowWords: 2,
+  },
+  "link-down": {
+    words: "offline",
+    dot: "dot closed",
+    press: "Enable remote access",
+    action: "/apis/account/relay",
+    rowWords: 2,
+  },
+};
 
 // ── THE READINGS, in the page, as strings (the repo's own convention: `document` exists there, not here) ────
 const READ = `(() => {
@@ -185,7 +225,13 @@ const READ = `(() => {
     doorBox: box(door),
     doorHref: door ? door.getAttribute("href") : null,
     pressText: press ? (press.textContent || "").trim() : null,
+    // AND THE ONE SENTENCE ABOVE THE PRESS ON A MACHINE WITH NO ACCOUNT (2026-11-24).
+    getText: (() => { const g = document.querySelector("#account .acctget"); return g ? g.textContent : null; })(),
+    // AND THE ONE SENTENCE ABOVE THE PRESS ON A MACHINE WITH NO ACCOUNT (2026-11-24).
+    getText: (() => { const g = document.querySelector("#account .acctget"); return g ? g.textContent : null; })(),
     pressHTML: press ? press.outerHTML : null,
+    // WHICH ACT THE PRESS IS, read off the form it belongs to: the three states offer three different ones.
+    pressAction: press ? press.form.getAttribute("action") : null,
     pressWords: press ? words(press.textContent) : null,
     phoneBox: box(phone),
     title: row ? row.getAttribute("title") : null,
@@ -255,22 +301,46 @@ try {
       await screenshot(chrome, png);
       shots[name] = png;
 
-      // THE STATE WORD IS THE FACT, in the words the ruling gave it.
-      if (state.name === "reconnecting") {
+      // WHAT THE ROW SAYS, what its dot is, and the ONE press it offers - from the table, so a state and its
+      // words cannot come apart again.
+      const want = EXPECT[state.name];
+      holds(
+        name + ": the row says " + JSON.stringify(want.words),
+        read.stateText === want.words,
+        read.stateText,
+        want.words,
+      );
+      if (want.dot === null) {
+        // **AN INVITATION HAS NO DOT** (2026-11-24): a dot is this page's idiom for a LINK, and a machine that
+        // has never been bound has none - a hollow one beside an invitation reads as a fault.
         holds(
-          name + ": the row says the link is trying, with the instant",
-          String(read.stateText || "").startsWith("reconnecting since "),
-          read.stateText,
-          "reconnecting since <hh:mm>",
+          name + ": no dot, because there is no link to colour",
+          read.dotClass === null,
+          read.dotClass,
+          null,
         );
       } else {
         holds(
-          name + ": the row says " + JSON.stringify(state.words),
-          read.stateText === state.words,
-          read.stateText,
-          state.words,
+          name + ": the dot is " + want.dot + ", and it is decoration",
+          read.dotClass === want.dot && read.dotHidden === "true",
+          { dot: read.dotClass, hidden: read.dotHidden },
+          { dot: want.dot, hidden: "true" },
         );
       }
+      // AND THE PRESS IS THE ONE THIS STATE CAN USE: on a machine that cannot be reached that is the press
+      // that turns remote access back ON, which is the whole of the 2026-11-24 fix.
+      holds(
+        name + ": the press says " + JSON.stringify(want.press) + " and posts to " + want.action,
+        read.pressText === want.press && read.pressAction === want.action,
+        { text: read.pressText, action: read.pressAction },
+        { text: want.press, action: want.action },
+      );
+      holds(
+        name + ": the row is " + want.rowWords + " words",
+        read.rowWords === want.rowWords,
+        read.rowWords,
+        want.rowWords,
+      );
       // THE MACHINE'S NAME AND ANY ID IT WOULD PRINT ARE NOWHERE ON THE ROW.
       holds(
         name + ": no machine name and no hex id on the row",
@@ -280,8 +350,12 @@ try {
         read.rowText,
         "the state, a dot and the door",
       );
-      // THE DOT IS DECORATION NOW: the word beside it is the statement.
-      holds(name + ": the dot is aria-hidden", read.dotHidden === "true", read.dotHidden, "true");
+      // THE DOT IS DECORATION NOW, WHERE THERE IS ONE: the word beside it is the statement (an invitation
+      // has none, and that state's own claim above says so).
+      // (an invitation has none: that state's own claim above says so)
+      if (want.dot !== null) {
+        holds(name + ": the dot is aria-hidden", read.dotHidden === "true", read.dotHidden, "true");
+      }
       // THE DOOR IS STILL INSIDE THE COLUMN AT 390 - the row is one line and the link never shrinks.
       holds(
         name + ": the state is not clipped and the door is inside the column",
@@ -291,6 +365,14 @@ try {
         "no ellipsis, right <= viewport width",
       );
       if (state.name === "unbound") {
+        // **THE INVITATION'S SENTENCE** (2026-11-24): what a person GETS, above the press - the app's only entry
+        // point into an account, and the one place a sentence about the benefit belongs.
+        holds(
+          name + ": the invitation says what a person gets",
+          String(read.getText || "").trim() === "Reach this machine from your phone.",
+          read.getText,
+          "Reach this machine from your phone.",
+        );
         // THE PRESS: the phrase, the phone, and the phone drawn at the text's own size.
         holds(
           name + ": the press says " + JSON.stringify(PRESS) + " with a phone",
@@ -304,12 +386,6 @@ try {
             (read.phoneBox as { w: number }).w <= 16,
           read.phoneBox,
           "10..16 px wide",
-        );
-        holds(
-          name + ": the press is 4 words, the row 6",
-          read.pressWords === 4 && read.rowWords === 6,
-          { press: read.pressWords, row: read.rowWords },
-          { press: 4, row: 6 },
         );
       }
       console.log(

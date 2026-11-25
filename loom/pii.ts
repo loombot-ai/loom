@@ -134,6 +134,30 @@ export function formsOf(entry: PiiEntry): string[] {
   return forms;
 }
 
+/**
+ * ONE ENTRY AS A PERSON MAY SEE IT: the name, the marker that replaces it, and the SHAPE of every form.
+ *
+ * It is the private-info page's whole vocabulary (`loombot/routes.ts` `/pii`), and it lives here rather than
+ * there because the page may not own a rule: the shapes come from `formsOf` (the joins and the length table)
+ * through `shapeOf` (which characters are separators), so a page that drew its own would be the second copy
+ * that drifts the first time a shape is added. `literal` IS NOT IN THIS SHAPE AT ALL — not masked, not
+ * shortened, absent — so a caller cannot print a value it was never handed.
+ */
+export interface PiiRow {
+  readonly name: string;
+  readonly placeholder: string;
+  readonly shapes: readonly string[];
+}
+
+/** The rows a page may draw: every entry, its marker, and the shape of each of its forms. */
+export function piiRows(entries: readonly PiiEntry[]): PiiRow[] {
+  return entries.map((entry) => ({
+    name: entry.name,
+    placeholder: OPEN + entry.name + CLOSE,
+    shapes: formsOf(entry).map(shapeOf),
+  }));
+}
+
 /** The whole list as one alternation: a form registered by two entries belongs to the first. */
 export function piiForms(entries: readonly PiiEntry[]): PiiForm[] {
   const named = new Map<string, string>();
@@ -403,7 +427,7 @@ export function addPii(name: string, literal: string, path: string, extra: strin
       code: 2,
       out: [],
       err: "pii: " + name + " is already registered in " + path +
-        ". One name, one value — edit the file to change it (there is no list and no remove).",
+        ". One name, one value — remove it first if you mean to replace it.",
     };
   }
   const entry: PiiEntry = { name, literal, extra: extra.map((f) => f.trim()).filter((f) => f) };
@@ -421,9 +445,52 @@ export function addPii(name: string, literal: string, path: string, extra: strin
   };
 }
 
-/** One form with every character but a separator replaced: the shape, and not the value. */
-function shapeOf(form: string): string {
+/**
+ * One form with every character but a separator replaced: the shape, and not the value.
+ *
+ * EXPORTED SINCE 2026-11-24, because the private-info page shows the shapes and it may not compute them: a
+ * second copy of "which characters are separators" is a second answer to what a value is, and the two would
+ * drift the first time a shape is added here. The page renders what this returns and owns no rule at all.
+ */
+export function shapeOf(form: string): string {
   return form.replace(/[^- .()]/g, "#");
+}
+
+/**
+ * `removePii` — forget one registered value, by name. The private-info page's delete, and the ONLY second
+ * writer there is.
+ *
+ * WHY A REMOVE EXISTS HERE WHEN `addPii` SAID IT NEVER WOULD: the value is in a file that is read on every
+ * turn, and a person who registered the wrong number had no press anywhere in the product that took it back
+ * — the file had to be edited by hand, at 0600, on a machine an agent can `cat`. The page is the press, and
+ * this is what it calls so the list has one writer rather than two.
+ *
+ * IT FORGETS FORWARD AND SAYS SO. A removal cannot un-send what was already sent, so this returns the entry
+ * it removed and never a promise; the CLI's own words ("a remove would leave the value in whatever was
+ * already sent") are still true, and the page does not repeat them: what a person CAN do is what a page says.
+ *
+ * AN UNKNOWN NAME IS A REFUSAL AND NOT AN EMPTY SUCCESS: a second press on a delete (a reload, a double
+ * click) must not read as "deleted something".
+ */
+export function removePii(name: string, path: string): PiiAdd {
+  let entries: PiiEntry[];
+  try {
+    entries = piiRead(path);
+  } catch (e) {
+    return { code: 2, out: [], err: e instanceof Error ? e.message : String(e) };
+  }
+  const at = entries.findIndex((entry) => entry.name === name);
+  if (at < 0) {
+    return {
+      code: 2,
+      out: [],
+      err: "pii: there is no value registered as " + JSON.stringify(name) + " in " + path +
+        ". Nothing was removed.",
+    };
+  }
+  const [gone] = entries.slice(at, at + 1);
+  writeEntries(path, [...entries.slice(0, at), ...entries.slice(at + 1)]);
+  return { code: 0, out: ["pii: " + gone.name + " is no longer registered in " + path] };
 }
 
 const PII_USAGE = [

@@ -16,6 +16,9 @@ import {
 } from "../loombot/page_assets.ts";
 import { PAGE } from "../shared/web_page_html.ts";
 import { MACHINE_SETTINGS_VIEW, VIEW_STATE_SLOT } from "../shared/settings_view.ts";
+// THE PRIVATE-INFO PAGE IS THE THIRD THING THE BUILD INSERTS (2026-11-24), and it is the machine's alone:
+// `tools/page_build.ts` puts it in `between` beside the sheet, and the edge's document has neither.
+import { PII_SLOT, PII_STATE_SLOT, PII_VIEW } from "../shared/pii_view.ts";
 import { KATEX_JS, KATEX_PATH } from "../loombot/web_katex_js.ts";
 import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
@@ -400,7 +403,13 @@ Deno.test("page assets: the daemon's markup has every element the authored page 
     // (`tools/page_build.ts`, `MACHINE_SETTINGS_VIEW`), so it is in the artifact's `between` and not in
     // `PAGE`. The equality therefore holds once the sheet's own ids are held out as well - and those are
     // asserted to be there, so "held out" cannot become "lost" quietly.
-    const sheetIds = new Set(ids(withoutComments(MACHINE_SETTINGS_VIEW)));
+    // AND THE PRIVATE-INFO PAGE IS THE THIRD (2026-11-24), inserted the same way and held out the same way -
+    // its ids are asserted to be PRESENT below, so "held out" cannot become "lost".
+    const sheetIds = new Set([
+      ...ids(withoutComments(MACHINE_SETTINGS_VIEW)),
+      ...ids(withoutComments(PII_VIEW)),
+    ]);
+    assert(sheetIds.has("piiview") && sheetIds.has("piiname") && sheetIds.has("piivalue"));
     assert(sheetIds.has("settingsview") && sheetIds.has("devlist") && sheetIds.has("provempty"));
     const rest = (html: string) => ids(html).filter((id) => id !== "acctline" && !sheetIds.has(id));
     assertEquals(rest(served), rest(authored.head + authored.between + authored.tail));
@@ -410,6 +419,21 @@ Deno.test("page assets: the daemon's markup has every element the authored page 
     // configured, open without one. A document that shipped the raw slot would be a card with a class of
     // "viewscrim{{settings-view-state}}", which is neither.
     assert(!served.includes(VIEW_STATE_SLOT), "the sheet's state slot is filled");
+    // AND THE PRIVATE-INFO PAGE'S TWO, in both directions: every address but `/pii` serves it SHUT, and `/pii`
+    // serves it open with the list in it. A document that shipped the raw slots would be a page with a class of
+    // "viewscrim{{pii-view-state}}" and a body reading "\u0000pii\u0000".
+    assert(!served.includes(PII_STATE_SLOT), "the private-info page's state slot is filled");
+    assert(!served.includes(PII_SLOT), "the private-info page's list slot is filled");
+    assertStringIncludes(
+      served,
+      '<div id="piiview" class="viewscrim shut">',
+      "every address but /pii draws the page shut",
+    );
+    assertStringIncludes(
+      servedPage({ rows: [], provider: null, closeable: false, piiOpen: true, pii: "<p>list</p>" }),
+      '<div id="piiview" class="viewscrim">',
+      "/pii serves the same document with the page OPEN",
+    );
     assertStringIncludes(
       servedPage({ rows: [], provider: { empty: "no model" }, closeable: false }),
       '<div id="settingsview" class="viewscrim">',

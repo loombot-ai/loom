@@ -81,27 +81,36 @@ export const panelHtml = (openLink: string) => {
   // (`client/panel.js`), and a page whose script never runs still has a working link to the sheet's address.
   // It carries the same class the `new session…` link does, which is what makes the sidebar's two buttons one
   // shape at one width with one gap.
-  const model = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH + '"' +
-    ' title="The model every new session runs on: press to change it"' +
-    ' aria-label="The model every new session runs on">add model</a>';
+  // **THE ROW IS `Settings` NOW, AND ITS LABEL IS NOT THE STATE** (the owner, 2026-11-24). It was the model
+  // chip: a label reading `model: claude-sonnet-5-5`, or `add model` until one resolved, which made the
+  // sidebar's first control say what it happened to hold rather than where it goes. It goes to the settings
+  // sheet, and the sheet is what names the model (its own `model` row does, one level in).
+  //
+  // NO TITLE AND NO ARIA-LABEL: the visible word IS the label, and a tooltip that repeats it - or explains it
+  // - is the sentence the owner struck from every other row of this panel ("no sentence that explains a
+  // label underneath it"). What the sheet holds is what pressing it shows.
+  const settings = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH + '">Settings</a>';
   return `<div id="panel">
-<h2>sessions</h2>
-<!-- THE MODEL, FIRST UNDER THE TITLE, because a first-run user has no session row to press: the empty
-     state has to be reachable without hunting, and this is the one control that reaches it. THE LABEL IS
-     THE STATE - 'model: <name>', or 'add model' until something resolves - and the script writes it from
-     the same answer it draws the list from, so the two cannot disagree. -->
-${model}
-<!-- THE ONE LINE THAT KEEPS THE EMPTY STATE LEGIBLE: 'there is no model yet, and a new session needs
-     one' is readable WITHOUT pressing anything, and the control above it is where it is fixed. -->
-<p id="provhint" class="provnote" hidden>No model is configured yet, and a new session needs one.</p>
-<!-- THE ACCOUNT: whether THIS MACHINE is signed in, and the one control that changes it. It
-     lives here rather than under the grant sentence because the sidebar is on every page, so the state
-     travels with the person instead of with the one page that happens to have a session. The words are
-     still the SERVER’S (page_assets.ts fills this slot as the page is served), and both controls are
-     forms: a press navigates and the answer is a 303. -->
+<!-- **REMOTE ACCESS IS THE FIRST ROW, ABOVE THE LIST** (the owner, 2026-11-24). His reason, in his words:
+     it is the most important way to get a person to create an account, so it must not be buried between a
+     model chip and the list. It is an ENTRY and not a setting, so it stays outside the settings sheet.
+     THE WORDS ARE THE SERVER'S (page_assets.ts fills this slot as the page is served), and its three states
+     are 'shared/account_line.ts''s: an invitation, 'loom online' with 'Disable remote access', or
+     'loom offline' with the press that turns it back on. The row is a form where it has a press, because a
+     press there is a NAVIGATION answered by a 303 and no page needs a script of its own to bind or unbind. -->
 <div id="account">
 ${accountBlock(ACCOUNT_SLOT)}
 </div>
+<!-- THE SETTINGS ROW, second, and it is the model chip renamed: what it says is where it GOES. The picker
+     moved one level in - the sheet's own first row is 'model' - so the sidebar no longer names the model,
+     and a person who wants to know which one it is presses the row that changes it. -->
+${settings}
+<!-- THE ONE LINE THAT KEEPS THE EMPTY STATE LEGIBLE: 'there is no model yet, and a new session needs
+     one' is readable WITHOUT pressing anything, and the row above it is where it is fixed. -->
+<p id="provhint" class="provnote" hidden>No model is configured yet, and a new session needs one.</p>
+<!-- THE HEADING, THEN THE ROWS. It was ABOVE the account row and the model chip, which put two controls a
+     person reads on every page under a title that names neither. -->
+<h2>sessions</h2>
 <div id="wsbody"><div id="wslist"></div>
 <div id="panelmsg"></div>
 ${openLink}</div></div>`;

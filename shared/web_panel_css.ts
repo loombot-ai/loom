@@ -564,4 +564,43 @@ export const PANEL_CSS = `
 .devrevokeall { color:var(--danger-fg); border-color:var(--danger-fg) }
 .devrevokeall:hover:enabled { background:var(--danger-bg); color:var(--danger-fg); border-color:var(--danger-fg) }
 
+
+/* **THE SETTINGS SHEET'S TWO ROWS** (shared/settings_view.ts settingsNav; the owner, 2026-11-24). The sheet had
+   one thing in it and no place for a second, so its first element was the model SECTION: a heading and a form.
+   These two rows are its top level - model, and the private-info page - and the sections follow them.
+
+   THE ROW IS 44px TALL because it is a touch target and not a line of text: every other control in this sheet
+   is a field or a button, and a row a thumb has to hit is the one thing here that is neither. The rows are one
+   box with a divider between them rather than two boxes with a gap, which is what makes them read as a list of
+   places rather than as two disconnected buttons.
+
+   THE VALUE IS THE SHEET'S ONLY ELLIPSIS, and it is on the model row alone: a model id is long, and the row
+   must not wrap or grow the sheet for it. */
+.settingsnav { display:flex; flex-direction:column; flex:none; box-sizing:border-box;
+  border:1px solid var(--line-hover); border-radius:8px; overflow:hidden }
+.settingsrow { display:flex; align-items:center; gap:var(--sp-2); box-sizing:border-box; min-height:44px;
+  padding:0 var(--sp-3); color:var(--fg); text-decoration:none; font-size:var(--fs-ui) }
+.settingsrow + .settingsrow { border-top:1px solid var(--line) }
+.settingsrow:hover { background:var(--you-bg) }
+.settingsrowname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.settingsrowvalue { flex:none; max-width:55%; min-width:0; overflow:hidden; text-overflow:ellipsis;
+  white-space:nowrap; color:var(--dim); font-size:var(--fs-meta) }
+
+/* **THE PRIVATE-INFO PAGE** (shared/pii_view.ts; the owner, 2026-11-24). It takes the screen exactly as the
+   settings sheet does - one rule per id, for the reason #settingsview's own rule gives: this is a PLACE and not
+   a dialog over the conversation, so there is nothing behind it to be distracted by. */
+#piiview { background:var(--bg) }
+#piiview .viewcard { width:100%; max-width:none; max-height:none; height:100%; border:0;
+  border-radius:0; box-shadow:none }
+/* ONE ENTRY: the name and its marker on a line, then the SHAPES - every character but a separator as # - and
+   the delete. The shapes keep their separators (white-space:pre), which is the whole point of drawing them: a
+   person recognises their own number by where its dashes fall, and nothing else of it is on the screen. */
+.piientry { display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) 0;
+  border-top:1px solid var(--line) }
+.piientry:first-child { border-top:0 }
+.piihead { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--sp-2); margin:0 }
+.piishapes { display:flex; flex-wrap:wrap; gap:var(--sp-3); margin:0; color:var(--dim);
+  font-size:var(--fs-meta) }
+.piishape { white-space:pre }
+
 `;

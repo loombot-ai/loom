@@ -3825,13 +3825,16 @@ function drawProvider(state) {
   var provTitle = state.running
     ? "Every new session runs on " + state.running.spec + " (the config file)."
     : "No model is configured yet, and a new session needs one.";
-  var btn = document.getElementById("provbtn");
-  if (btn) {
-    // **'add model' WHEN THERE IS NOTHING, 'model: <name>' WHEN THERE IS**. The label is still the state;
-    // the empty one is a NOUN PHRASE FOR A PLACE, because pressing it goes to /settings rather than
-    // opening anything here.
-    btn.textContent = provLabel;
-    btn.title = provTitle + (state.running ? " Press to change it." : " Press to add one.");
+  // **THE SIDEBAR ROW SAYS A PLACE, NOT A STATE** (the owner, 2026-11-24). It read `model: <name>` - or
+  // `add model` - because the model chip WAS the model's door. It is `Settings` now, a word in the markup that
+  // this script never touches: a label the script owns is a label that says something untrue until the script
+  // runs, and this one has nothing to say. What the model IS moved one level in, to the settings sheet's own
+  // `model` row (`#settingsmodelname`, shared/settings_view.ts), which is filled from the same answer that
+  // draws the list below - so the two cannot disagree, exactly as before.
+  var named = document.getElementById("settingsmodelname");
+  if (named) {
+    named.textContent = state.label || "";
+    named.title = provTitle + (state.running ? " Press to change it." : " Press to add one.");
   }
   var here = document.getElementById("provhere");
   if (here) {
@@ -4382,7 +4385,14 @@ const settingsViewEl = document.getElementById("settingsview");
 // one of those addresses must land on the settings SHEET rather than on the app with the settings shut,
 // because a place that opens nothing is the whole reason this sheet exists.
 function settingsWanted() {
-  if (location.hash === "#settings") return true;
+  // **ANY FRAGMENT THAT BEGINS WITH `#settings`** (2026-11-24). It was the exact word, and the sheet's own
+  // `model` row is an anchor to the model section's id (`#settingsmodels`): pressing it must scroll the card,
+  // not shut it. A fragment beginning with the settings place IS the settings place - nothing else in this
+  // document has an id that starts with those nine characters - so one rule covers the sheet and every jump
+  // inside it, and a summary that begins with it is the one way this can be wrong.
+  // (AN UNDEFINED hash IS A LOCATION THAT HAS NONE - the rigs build their own - and it is not the settings place.)
+  var hash = location.hash || "";
+  if (hash.indexOf("#settings") === 0) return true;
   // ONE RULE FOR THE ADDRESS, NOT TWO: `provOnSettings` is this page's own reading of "this address is the
   // settings place" (`pagePath` takes the edge's `/server/<id>` prefix off first), and it is the same three
   // characters the fragment is spelled from - so a build that answered `/settings` with a different document

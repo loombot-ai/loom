@@ -194,9 +194,36 @@ export function accountLine(o: {
   //
   // THE THREE DOT CLASSES STAY (`idle`/`opening`/`closed`): a link that is trying is not the same as one that is
   // off, and only the colour can say it without a second sentence. The words are the owner's two.
+  // **THE THREE STATES, AND THEY ARE THE OWNER'S (2026-11-24).** What used to be here was one row and one
+  // button in two states, and the two things it could not say are the two this change is about:
+  //
+  //   1. NOT SIGNED IN          an INVITATION. This is the app's only entry point into growth, so it does not
+  //                             read as "off": a machine with no account has not lost anything, it has
+  //                             something to gain, and the words are about what a person GETS.
+  //   2. SIGNED IN, REACHABLE   `loom online` with the live dot, and `Disable remote access`.
+  //   3. SIGNED IN, NOT         `loom offline`, and a press that turns it back on. It used to draw `Disable
+  //      REACHABLE              remote access` here - the ONE press that cannot help a machine nobody can
+  //                             reach - because the button was chosen by `signedIn` alone.
+  if (!o.signedIn) {
+    // THE INVITATION, AND NO DOT. A dot is the page's idiom for a LINK, and there is no link on a machine
+    // that has never been bound: a hollow one beside an invitation reads as a fault.
+    //
+    // THE WORDS ARE THE ACCOUNT PAGE'S, WHICH IS THE OTHER HALF OF THIS FLOW: it tells a person
+    // "Pairing starts on the server itself: open its panel there and press Use from another device"
+    // (`apps/shared/ui/servers_card.ts`), so the press here is spelled THE SAME WAY - what the account page
+    // tells them to look for is what they find. What the sentence above it adds is what they GET, which is
+    // the half the account page cannot say: `Reach this machine from your phone.` is the account page's own
+    // phrase ("reaching this server from another device") in the panel's two nouns.
+    return '\u003cp class="acctrow" id="acctline">' +
+      '<a class="acctlink" href="' + accountPageHref(o.accountOrigin) +
+      '" title="your account page">loom</a> ' +
+      '<span class="acctstate">on your phone</span>' +
+      "\u003c/p>\n" +
+      '\u003cp class="acctget">Reach this machine from your phone.</p>';
+  }
   return '\u003cp class="acctrow" id="acctline" title="' + title + '">' +
     '<a class="acctlink" href="' + accountPageHref(o.accountOrigin) +
-    '" title="your account page: devices, notifications, sign out">loombot</a> ' +
+    '" title="your account page: devices, notifications, sign out">loom</a> ' +
     '<span class="acctstate">' + (reachable ? "online" : "offline") + "</span>" +
     '<span class="dot ' + dot + '" aria-hidden="true"></span>' +
     "\u003c/p>";
@@ -265,9 +292,22 @@ export function accountBlock(
     '<form method="post" action="' + action + '"><button class="btn" type="submit">' +
     PHONE_SVG + label + "</button></form>";
   if (onRelay) return row;
-  const form = view.signedIn
+  // **ONE PRESS PER STATE, AND THE THIRD ONE IS NEW** (2026-11-24). The press used to be chosen by
+  // `signedIn` alone, so a machine that WAS bound and had lost its link offered `Disable remote access` -
+  // the one press that cannot help a machine nobody can reach. `Enable remote access` on this state calls
+  // `/apis/account/relay`, which re-reads the lease and dials again (`loombot/serve.ts` `relayBox.start`):
+  // the same thing a sign-in does at the end of a bind, without asking for a second device code.
+  //
+  // AND THE SIGNED-OUT PRESS IS `Use from another device`, the account page's own words for it
+  // (`apps/shared/ui/servers_card.ts`): the account page sends a person here to press exactly this, and two
+  // names for one press is how a person concludes they are looking at the wrong button.
+  const reachable = view.signedIn === true &&
+    (view.relayLink ? view.relayLink.state === "connected" : view.relayOn === true);
+  const form = view.signedIn !== true
+    ? press("/apis/account/bind", "Use from another device")
+    : reachable
     ? press("/apis/account/unbind", "Disable remote access")
-    : press("/apis/account/bind", "Enable remote access");
+    : press("/apis/account/relay", "Enable remote access");
   return row + "\n" + form;
 }
 

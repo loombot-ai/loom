@@ -320,11 +320,18 @@ Deno.test("panel: unbound, the row is the machine and a dead link, and it offers
     // is exactly true of an unbound machine - and the door to the account page, which is where a machine is
     // bound. The words "bind to enable remote access" are gone: the form under the row names the act, and the
     // owner struck the sentence as verbosity.
-    assertStringIncludes(page, 'class="acctrow" id="acctline" title="not bound to loom"');
-    assertStringIncludes(page, 'class="dot closed" aria-hidden="true"');
+    // **STATE 1 OF THREE, RE-SPELLED 2026-11-24**: a machine with no account is an INVITATION - where it can
+    // be reached from, and what a person gets - not an off switch drawn as a fault. No dot (there is no link to
+    // colour) and no `not bound to loom` tooltip (there is no account to name).
+    assertStringIncludes(page, 'class="acctrow" id="acctline"');
+    assertStringIncludes(page, '<span class="acctstate">on your phone</span>');
+    assertStringIncludes(page, '<p class="acctget">Reach this machine from your phone.</p>');
+    assert(!page.includes('class="dot closed" aria-hidden="true"'), "an invitation has no dot");
     assertStringIncludes(page, '<a class="acctlink" href="' + svc.base + '/account"');
     assertStringIncludes(page, 'action="/apis/account/bind"');
-    assertStringIncludes(page, "Enable remote access<");
+    // THE PRESS IS THE ACCOUNT PAGE'S OWN WORDS FOR IT (`Use from another device`), so the button a person was
+    // sent here to find is the button they find.
+    assertStringIncludes(page, "Use from another device<");
     assert(
       !page.includes("/apis/account/unbind"),
       "a machine with no account offers no Disable press: there is no binding to let go of",
@@ -504,7 +511,14 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     assertEquals(p.box.stopped, 1);
     assertEquals(p.box.on, false);
     const page = await p.get("/");
-    assertStringIncludes(page, 'class="dot closed" aria-hidden="true"');
+    // AND THE ROW GOES BACK TO THE INVITATION (2026-11-24): no dot, no `offline`, and the press that starts a
+    // binding again - a machine that just let go of its account is not a machine with a broken link.
+    assertStringIncludes(page, '<span class="acctstate">on your phone</span>');
+    assert(
+      !page.includes('class="dot closed" aria-hidden="true"'),
+      "an unbound machine is an invitation, not a dead link",
+    );
+    assertStringIncludes(page, 'action="/apis/account/bind"');
     assert(
       !page.includes('title="bound to loom'),
       "the panel does not claim the binding it just dropped",
@@ -621,7 +635,14 @@ Deno.test("panel: a credential from before the account was kept names it from th
     const page = await p.get("/");
     assertStringIncludes(page, 'title="bound to loom: ');
     assertStringIncludes(page, ACCOUNT);
-    assertStringIncludes(page, 'action="/apis/account/unbind"');
+    // BOUND AND NOT REACHABLE, so the press is the one that TURNS IT BACK ON (2026-11-24): the credential is on
+    // file and there is no lease beside it, which is exactly the state a phone found and could do nothing with.
+    assertStringIncludes(page, 'action="/apis/account/relay"');
+    assertStringIncludes(page, ">Enable remote access<");
+    assert(
+      !page.includes('action="/apis/account/unbind"'),
+      "nothing to switch off: " + page.length,
+    );
   });
 });
 
@@ -645,7 +666,10 @@ Deno.test("panel: bound with nothing to name the account, the line names none ra
       at > 0 && !line.includes(ACCOUNT),
       "no name is rendered, because none is known: " + line,
     );
-    assertStringIncludes(page, 'action="/apis/account/unbind"');
+    // AND THE PRESS IS THE ONE THAT HELPS (2026-11-24): bound with no link is the third state, so what it offers
+    // is the press that dials again rather than the one that lets go of an account nobody can reach.
+    assertStringIncludes(page, 'action="/apis/account/relay"');
+    assert(!page.includes('action="/apis/account/unbind"'));
   });
 });
 
@@ -735,7 +759,10 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
     );
     await writeLease("loom-lease.v1.prod.x", { scope: p.home, origin: PROD });
     const page = await p.get("/");
-    assertStringIncludes(page, 'class="dot closed" aria-hidden="true"');
+    // A PROD CREDENTIAL IS NO BINDING, so this document is the INVITATION (2026-11-24): no dot, no `offline`, and
+    // the press that starts one - which is what `Bind` says, in the account page's own words for it.
+    assertStringIncludes(page, '<span class="acctstate">on your phone</span>');
+    assert(!page.includes('class="dot closed" aria-hidden="true"'));
     assertStringIncludes(page, 'action="/apis/account/bind"');
     assert(
       !page.includes('title="bound to loom'),

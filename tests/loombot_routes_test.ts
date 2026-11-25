@@ -759,13 +759,26 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     // no address bar and no back gesture - "I pressed Connect and now I cannot get back to my account page".
     // It is absolute for the traces link's reason (the door is the ACCOUNT's, not this machine's) and it is
     // drawn BEFORE the content because the row is in the sidebar.
+    // **AND THE ORDER IS THE SIDEBAR'S ORDER, WHICH IS THE OWNER'S (2026-11-24)**: remote access FIRST, then
+    // `Settings`, then the private-info page it opens onto, then the new-session door, and the traces link the
+    // sheet's consent section carries. The account row moved above the list - it is the app's only entry point
+    // into an account, so it must not be buried between a model chip and the rows - and the two doors after it
+    // are the sheet's, which is why they read in the order the sheet draws them.
     assertEquals(
       homeLinks,
-      ["/settings", "https://loombot.ai/account", "/", "https://loombot.ai/account/traces"],
-      "the model door, the account row's own door, the disabled new-session door, and the account's traces " +
-        "link - which the settings sheet's consent section carries, and both are absolute URLs because " +
-        "those doors are the ACCOUNT's, not this machine's - and nothing else: " +
-        JSON.stringify(homeLinks),
+      [
+        "https://loombot.ai/account",
+        "/settings",
+        "/",
+        // AND THE SHEET'S OWN, WHICH COME AFTER THE PANEL IN THE DOCUMENT: the sheet is appended to the
+        // body by the build, so its two doors are the last two this list can hold.
+        "/pii",
+        "https://loombot.ai/account/traces",
+      ],
+      "the account row's own door, the settings door, the private-info page, the new-session door, and " +
+        "the account's traces link - which the settings sheet's consent section carries, and the two " +
+        "absolute URLs are absolute because those doors are the ACCOUNT's, not this machine's - and " +
+        "nothing else: " + JSON.stringify(homeLinks),
     );
     // AND THE NEW-SESSION DOOR IS THE LIVE ONE HERE, not a greyed copy: `/` is the same document every page
     // is, so a press on it is a refresh of what you are already looking at, and one markup serves both.

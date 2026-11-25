@@ -48,6 +48,10 @@ import {
   VIEW_STATE_SLOT,
   viewState,
 } from "../shared/settings_view.ts";
+// AND THE PRIVATE-INFO PAGE (2026-11-24), on the same terms and with one difference worth naming: this module
+// imports the two SLOTS and never the page's rows, because the rows are rendered by the caller out of
+// `loom/pii.ts` (`ServeOptions.pii`). Nothing here can read a value, so nothing here can print one.
+import { PII_SLOT, PII_STATE_SLOT } from "../shared/pii_view.ts";
 
 /** THE ONE DOCUMENT loombot SERVES, and the name stays because the artifact's maps are keyed by it.
  *
@@ -310,6 +314,24 @@ export interface ServeOptions {
    * deserves.
    */
   accountOrigin?: string;
+  /**
+   * **THE PRIVATE-INFO LIST, RENDERED FROM `loom/pii.ts` BY THE CALLER** (2026-11-24). A string of markup and
+   * never the entries themselves, because the ONE thing this document must not be able to do is carry a
+   * value: `piiRows` returns a name, a marker and the SHAPES of the forms, and the caller renders those. A
+   * slot that took the entries would put `literal` one template mistake away from the page.
+   *
+   * Omitted is an empty list, which is also what the build writes into the artifact: a document with no `/pii`
+   * behind it (the relay client, and every test that serves the machine's page without a home) shows an empty
+   * page rather than a page that claims entries it does not have.
+   */
+  pii?: string;
+  /**
+   * TRUE ON `/pii` ITSELF, and it is the ONE thing that opens the private-info page: every other address
+   * serves it shut, exactly as `VIEW_STATE_SLOT` serves the settings sheet (`viewState`). The address is the
+   * state (`routes.ts` answers `/pii` with this same document), so a reload, a bookmark and Back all land on
+   * the page rather than on the app with the page shut.
+   */
+  piiOpen?: boolean;
 }
 
 /** `<origin>/account/traces`, with the trailing slashes of an origin counted once rather than twice. */
@@ -391,7 +413,12 @@ export function servedPage(o: ServeOptions): string {
     .replace(VIEW_STATE_SLOT, () => viewState(sheetOpen(o.provider)))
     .replace(CONSENT_DEFAULT, () => consentState(o.consent ?? { state: "unread" }))
     .replace(CONSENT_ACCOUNT_SLOT, () => accountTracesHref(o.accountOrigin))
-    .replace(ACCOUNT_SLOT, () => slots.account);
+    .replace(ACCOUNT_SLOT, () => slots.account)
+    // AND THE PRIVATE-INFO PAGE'S TWO HOLES (2026-11-24), on the same rule: the list is this moment's, and the
+    // open state is the ADDRESS this document was served at. A missing slot replaces nothing, which is why
+    // `tests/loombot_page_assets_test.ts` refuses a stale artifact (the build writes both).
+    .replace(PII_STATE_SLOT, () => o.piiOpen === true ? "" : " shut")
+    .replace(PII_SLOT, () => o.pii ?? "");
   const link = '<link rel="stylesheet" href="' + assetPath("shell", ASSETS.css, "css") + '">';
   const src = ' src="' + assetPath(DOCUMENT, script, "js") + '" onerror="loomScriptFailed(this)">';
   // THE LIBRARIES, AHEAD OF THE PAGE'S SCRIPT (`BEFORE` above says which and why the order is load-bearing)

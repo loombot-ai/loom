@@ -169,7 +169,15 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       '<a id="provbtn" class="open" href="/settings"',
       "the control is a link to the page the form lives on",
     );
-    assertStringIncludes(page.body, ">add model</a>", "and it reads what pressing it does");
+    // **AND IT READS `Settings`, NOT THE MODEL'S NAME** (the owner, 2026-11-24): the chip's label was the
+    // state, which made the sidebar's first control say what it happened to hold rather than where it goes.
+    // What the model IS moved one level in, to the sheet's own `model` row (`#settingsmodelname`).
+    assertStringIncludes(page.body, ">Settings</a>", "and it reads where pressing it goes");
+    assert(
+      !page.body.includes(">add model</a>") ||
+        page.body.indexOf(">add model</a>") > page.body.indexOf('id="provlistwrap"'),
+      "the sidebar row is not the model chip: 'add model' lives inside the sheet, under its list",
+    );
     assertStringIncludes(
       page.body,
       '<div id="settingsview" class="viewscrim">',
@@ -219,12 +227,12 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // owner's decision of 2026-10-31 took the key and the whole section with it (`NOTIFICATIONS_SECTION`
     // is deleted: the sheet says nothing about notifications). The provider half's reason is unchanged: the key is a
     // NAME, and the value lives in the environment of this process. ZERO IS THE ASSERTION, so a write-only
-    // box cannot come back without this line and the sentence that says what it writes.
+    // NAME, and the value lives in the environment of this process. ZERO IS THE ASSERTION, so a write-only
     assertEquals(
-      settings.body.split('type="password"').length - 1,
+      sheetOf(settings.body).split('type="password"').length - 1,
       0,
       "the sheet has a password field again: " +
-        (settings.body.split('type="password"').length - 1),
+        (sheetOf(settings.body).split('type="password"').length - 1),
     );
     // **AND THE FORM IS A COLUMN OF FIELD ROWS, WHICH IS THE SCREENSHOT'S BUG** (Xiaohu, 2026-10-05: maxTokens
     // sat flush against the save/verify strip). #provform was a plain block inside a flex column, so the
@@ -259,7 +267,9 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // keyEnv do and is hidden for every other protocol (provProtocolBits). It counts as a row because it is
     // one: a field row is how this form spaces a thing, and the block is a thing with a line and a press in it.
     assertEquals(
-      settings.body.split('class="fieldrow"').length - 1,
+      // AND THE COUNT IS THE SHEET'S OWN (2026-11-24): the private-info page's two field rows are in the same
+      // document, and they are not this form's.
+      sheetOf(settings.body).split('class="fieldrow"').length - 1,
       8,
       "every field pair is a row: name, protocol, model, baseUrl, keyEnv, chatgpt's sign-in, maxContext, maxTokens",
     );
@@ -477,9 +487,10 @@ Deno.test("provider api: the key is a NAME — in no response, in no page, in no
       // carries the two cards): not the provider's key VALUE, and not the notifications key's either - that
       // box died with t20261026-050929-85ce, the machine mints the pair itself.
       assertEquals(
-        page.body.split('type="password"').length - 1,
+        sheetOf(page.body).split('type="password"').length - 1,
         0,
-        "the sheet has a password field again: " + (page.body.split('type="password"').length - 1),
+        "the sheet has a password field again: " +
+          (sheetOf(page.body).split('type="password"').length - 1),
       );
 
       // AND THE FILE KEEPS A NAME AND NOTHING ELSE, at 0600: the mode is a rule about this FILE rather than
@@ -881,6 +892,18 @@ function runPanel(
 
 /** The ids the sheet is built from, and the state `provider_api.ts` answers with, in its two shapes. */
 /** The ids the settings page is built from, and the state provider_api.ts answers with, in its two shapes. */
+/**
+ * **THE SETTINGS SHEET'S OWN BYTES, OUT OF THE DOCUMENT** (2026-11-24). The private-info page is inserted after
+ * it in the same document, and ITS value field is a `type="password"` on purpose - the owner asked for it masked
+ * - so a count of password fields over the whole page would be counting that page. What the two assertions
+ * below are about is the SHEET: the provider's key is a NAME and there is no box on it that could hold a value.
+ */
+function sheetOf(html: string): string {
+  const at = html.indexOf('id="settingsview"');
+  if (at < 0) return "";
+  const end = html.indexOf('id="piiview"');
+  return end < 0 ? html.slice(at) : html.slice(at, end);
+}
 function providerDom() {
   const rig = fakeDom();
   // **THE SHEET, WHICH IS IN THE SERVED DOCUMENT ON BOTH HOMES SINCE 2026-10-23**: `settingsOpenNow` reads it
@@ -925,6 +948,9 @@ function providerDom() {
   ) {
     rig.byId.set(id, rig.make("div"));
   }
+  // AND THE SHEET'S `model` ROW (2026-11-24): the sidebar no longer names the model, that row does. A rig
+  // without it would make every assertion about the model's name pass for the wrong reason.
+  rig.byId.set("settingsmodelname", rig.make("div"));
   return rig;
 }
 
@@ -1045,7 +1071,9 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
     [],
     "and it asks the server nothing about the model: that answer was embedded",
   );
-  assertEquals(nothing.byId.get("provbtn")!.textContent, "add model");
+  // THE MODEL'S NAME IS THE SHEET'S ROW NOW (2026-11-24), and with nothing configured it is empty: the row's
+  // label is the static word `model`, so there is nothing here for a name to overwrite.
+  assertEquals(nothing.byId.get("settingsmodelname")!.textContent, "");
   assertEquals(nothing.byId.get("provhint")!.hidden, false, "the one line says what is missing");
   assertEquals(nothing.byId.get("provlistwrap")!.hidden, true, "there is nothing to list yet");
   assertEquals(nothing.byId.get("provform")!.hidden, false, "so the form is what is up");
@@ -1133,9 +1161,9 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
     false,
     "the empty state is legible without leaving the page",
   );
-  assertEquals(rig.byId.get("provbtn")!.textContent, "add model");
+  assertEquals(rig.byId.get("settingsmodelname")!.textContent, "");
   assertStringIncludes(
-    rig.byId.get("provbtn")!.title,
+    rig.byId.get("settingsmodelname")!.title,
     "needs one",
     "and the title says why it matters",
   );
@@ -1155,13 +1183,13 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
 
   // CONFIGURED: labelled with the model, the empty line gone, and the list is what the page is holding.
   panel.drawProvider(CONFIGURED_STATE);
-  assertEquals(rig.byId.get("provbtn")!.textContent, "model: deepseek-ai/DeepSeek-V3");
+  assertEquals(rig.byId.get("settingsmodelname")!.textContent, "deepseek-ai/DeepSeek-V3");
   assertStringIncludes(
-    rig.byId.get("provbtn")!.title,
+    rig.byId.get("settingsmodelname")!.title,
     "local:tiny",
     "the title says what is running",
   );
-  assertStringIncludes(rig.byId.get("provbtn")!.title, "Press to change it");
+  assertStringIncludes(rig.byId.get("settingsmodelname")!.title, "Press to change it");
   assertEquals(rig.byId.get("provhint")!.hidden, true, "and the empty line goes away");
   assertEquals(rig.byId.get("provempty")!.hidden, true);
   assertEquals(atHere.hops, [], "a redraw still does not navigate");
@@ -1967,7 +1995,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
     "provrow",
     "provrow default",
   ]);
-  assertEquals(rig.byId.get("provbtn")!.textContent, "model: qwen3");
+  assertEquals(rig.byId.get("settingsmodelname")!.textContent, "qwen3");
 
   // 'EDIT' IS THE OTHER VERB: it opens the form on that entry, addressed to ITS name - so a save corrects that
   // entry rather than making a new one. This is what the dropdown did when it filled the form.
@@ -2525,7 +2553,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     );
     assertEquals(rows[0].className, "provrow");
     // AND THE CONTROL READS IT WITHOUT A RELOAD: the save's own answer drew the label.
-    assertEquals(rig.byId.get("provbtn")!.textContent, "model: model-two");
+    assertEquals(rig.byId.get("settingsmodelname")!.textContent, "model-two");
 
     // AND THE OTHER ONE IS ONE PRESS AWAY: 'use this' writes the default, and a new session runs on it.
     findButton(rows[0], "default")!.onclick!();
@@ -2545,7 +2573,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
       "the mark left model-two",
     );
     assertEquals(rig.byId.get("provlist")!.children[0].className, "provrow default");
-    assertEquals(rig.byId.get("provbtn")!.textContent, "model: model-one");
+    assertEquals(rig.byId.get("settingsmodelname")!.textContent, "model-one");
   });
 });
 
@@ -2755,7 +2783,7 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
       "provrow default",
       "still the running one",
     );
-    assertEquals(rig.byId.get("provbtn")!.textContent, "model: " + a);
+    assertEquals(rig.byId.get("settingsmodelname")!.textContent, a);
 
     // **AND THE RUNNING ONE**: the dialog says what that costs before it happens, and the default goes with the
     // entry, so the machine is honestly back to having no model.
@@ -2789,9 +2817,9 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
     assertEquals(afterTwo.default, undefined, "and no default names an entry that is gone");
     assertEquals(rig.byId.get("provlist")!.children.length, 0);
     assertEquals(
-      rig.byId.get("provbtn")!.textContent,
-      "add model",
-      "the control says what pressing it does",
+      rig.byId.get("settingsmodelname")!.textContent,
+      "",
+      "the sheet's model row goes back to naming nothing",
     );
     assertEquals(rig.byId.get("provhint")!.hidden, false, "and the empty state is legible again");
     assertEquals(

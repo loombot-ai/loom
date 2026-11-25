@@ -32,6 +32,9 @@ import * as esbuild from "esbuild";
 import { dirname, resolve } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
 import { MACHINE_SETTINGS_VIEW } from "../shared/settings_view.ts";
+// THE PRIVATE-INFO PAGE, IN THE MACHINE'S DOCUMENT ONLY (2026-11-24): the file it lists is this machine's and
+// the route behind it is loombot's own, so the edge's client carries neither (tools/client_build.ts).
+import { PII_VIEW } from "../shared/pii_view.ts";
 import {
   type Asset,
   ENTRIES,
@@ -526,7 +529,8 @@ export async function renderAssets(): Promise<PageAssets> {
     // card is about - so what is built here is the markup with the state still a hole.
     pages[kind] = {
       ...skel,
-      between: skel.between + withoutComments(MACHINE_SETTINGS_VIEW) + "\n",
+      between: skel.between + withoutComments(MACHINE_SETTINGS_VIEW) + "\n" +
+        withoutComments(PII_VIEW) + "\n",
     };
     // WHAT IS SERVED IS A SCRIPT AND NOT A MODULE OF ITS OWN, and this is where that is enforced rather than
     // assumed: the document's `<script type="module">` runs the bytes as a module and `withoutExports`

@@ -737,6 +737,12 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
    button stack instead of fighting for one line. Same block, the width decides the shape. */
 #panel #account { display:grid; justify-items:start; gap:var(--sp-1); padding:var(--sp-2) 0 }
 #panel #account .provnote { margin:0 }
+/* **WHAT THE INVITATION ADDS** (shared/account_line.ts; the owner, 2026-11-24): the one sentence a machine with
+   no account reads, above the press. It is a PARAGRAPH of its own and not a longer state word: the state
+   (<a>loom</a> on your phone) is the row, and this is what a person GETS by pressing - the app's only growth
+   entry point is the one place a sentence about the benefit belongs. It wraps: it is two short lines at 390,
+   which is why it is not nowrap like the row. */
+#panel #account .acctget { margin:0; font-size:var(--fs-meta); color:var(--dim) }
 /* **THE ACCOUNT ROW: THE STATE, THE DOT, AND THE DOOR** (owner's ruling, 2026-11-09, card
    t20261109-232902-a23b; it was 'Xiaohus-MacBook-Air, a dot, account' on 2026-10-29). THE WORD IS THE FACT
    NOW - 'reachable from another device', 'reconnecting since 12:04', or 'not reachable from another device' -

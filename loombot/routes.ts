@@ -26,6 +26,12 @@ import { CAPABILITIES, PROTOCOL } from "./version.ts";
 import { compressResponse, gzipText } from "./compress.ts";
 
 import { readSnapshot } from "../loom/shown.ts";
+// THE PRIVATE-INFO PAGE CALLS THE ONE PLACE THE RULES ARE (2026-11-24): `loom/pii.ts` is what `loom pii add`
+// validates with, so `/pii` asks the same functions rather than re-deriving the skeleton, the length table and
+// the duplicate check. `piiList` is markup only, and it takes a PiiRow - a type with no field a value could
+// arrive in.
+import { addPii, piiPath, piiRead, piiRows, removePii } from "../loom/pii.ts";
+import { piiList } from "../shared/pii_view.ts";
 import {
   challengeRoute,
   check,
@@ -2522,6 +2528,19 @@ export function serveRegistry(
       return seeOther("/");
     }
 
+    // **TURN REMOTE ACCESS BACK ON** (the owner, 2026-11-24: signed in and offline is a state with a press).
+    //
+    // WHY THIS IS NOT BIND: a machine that is already bound answered `POST /apis/account/bind` with a 303 and
+    // nothing else — a second device code would redeem a SECOND row for one machine — so the one press the
+    // panel could offer a machine whose link had died was the one press guaranteed to change nothing. What
+    // that machine needs is the thing a sign-in does at the END of a bind: re-read the lease and dial
+    // (`serve.ts` `relayBox.start`, which is idempotent for a link that is up and re-reads everything for one
+    // that never dialled). Nothing about the account changes here, which is why it needs no call to it.
+    if (path === "/apis/account/relay" && req.method === "POST") {
+      await relay.start();
+      return seeOther("/");
+    }
+
     // NO /markdown/parse.js ANY MORE, and its absence is part of the fix. It served the shared parser to
     // the page as a MODULE, which put one request on the page's boot path: one failed request there killed
     // the whole page before a line of it ran, leaving markup that looked perfect and said nothing
@@ -3370,8 +3389,38 @@ export function serveRegistry(
      * there is ONE document (`page_assets.ts` `PageKind`), and a caller that had to name it could name one this
      * server does not serve.
      */
-    const page = async () =>
+    /**
+     * **THE PRIVATE-INFO LIST, RENDERED.** `loom/pii.ts` decides everything about what a value is (`piiRead`
+     * validates the file, `piiRows` gives the name, the marker and the SHAPES of the forms); this function
+     * decides only where they go on the screen, and `piiList` (`shared/pii_view.ts`) does the markup. THERE IS
+     * NO RULE HERE AND NO VALUE HERE: the repository of the rules is `pii.ts`, the one the owner named, because
+     * a second copy of "eight characters", "the groups" and "the length table" is the copy that would drift.
+     *
+     * A LIST THAT CANNOT BE READ IS A SENTENCE AND NOT A CRASH: `piiRead` throws on a malformed file naming the
+     * entry, which is a person's fix, and the page shows it verbatim (that message never carries a value).
+     */
+    const piiMarkup = (note = ""): string => {
+      const at = piiPath(found);
+      if (at === undefined) {
+        return piiList(
+          [],
+          "There is no home on this machine, so there is nowhere to keep a value.",
+        );
+      }
+      try {
+        return piiList(piiRows(piiRead(at)), note);
+      } catch (e) {
+        return piiList([], e instanceof Error ? e.message : String(e));
+      }
+    };
+    const page = async (pii?: { open?: boolean; note?: string }) =>
       html(servedPage({
+        // THE PRIVATE-INFO PAGE IS OPENED BY ITS ADDRESS AND BY NOTHING ELSE (2026-11-24): `/pii` serves this
+        // same document with the page already showing, so a reload, a bookmark and Back all land on the page
+        // itself rather than on the app with the page shut. Every other address serves it shut, and the LIST
+        // is only rendered where it can be read.
+        piiOpen: pii?.open === true,
+        pii: pii?.open === true ? piiMarkup(pii.note ?? "") : undefined,
         rows: registry.list(),
         // WHETHER THIS MACHINE IS SIGNED IN, as of this request: the one place the panel states it
         // (`account_line.ts` `accountBlock`). Read here rather than remembered at boot, so a sign-in or a
@@ -3464,6 +3513,39 @@ export function serveRegistry(
       path === SEAM.SETTINGS_PATH + "/devices"
     ) {
       return page();
+    }
+    // **THE PRIVATE-INFO PAGE, AT `/pii`** (the owner, 2026-11-24): reached only from the settings sheet's
+    // `私人信息` row, which is why nothing else links here. SAME DOCUMENT as `/` and `/settings` - the page is a
+    // screen in it, opened by the address - so walking to it never drops a conversation's socket.
+    //
+    // TWO METHODS ON ONE ADDRESS, and the second is why: a form post is a NAVIGATION, so the answer is a 303
+    // back to `/pii` (a reload is never a re-post) and a refusal re-renders the page with its sentence. The
+    // address bar never says `/apis/pii/add`, and nothing here needs a line of script - the same shape Bind
+    // and Unbind already have (`shared/account_line.ts`).
+    if (path === "/pii" && req.method === "GET") return page({ open: true });
+    if (path === "/pii" && req.method === "POST") {
+      const form = await req.formData();
+      const what = String(form.get("what") ?? "");
+      const name = String(form.get("name") ?? "");
+      const at = piiPath(found);
+      if (at === undefined) {
+        return page({
+          open: true,
+          note: "There is no home on this machine, so nothing was saved.",
+        });
+      }
+      // THE CALL IS THE WHOLE OF THE VALIDATION - the name's alphabet, the duplicate, the eight characters,
+      // the groups and the length table are `addPii`'s (`loom/pii.ts`), and this route repeats none of them.
+      // A refusal's sentence goes on the page as the server wrote it: it never carries the value.
+      if (what === "add") {
+        const got = addPii(name, String(form.get("value") ?? ""), at);
+        return got.code === 0 ? seeOther("/pii") : page({ open: true, note: got.err ?? "" });
+      }
+      if (what === "delete") {
+        const got = removePii(name, at);
+        return got.code === 0 ? seeOther("/pii") : page({ open: true, note: got.err ?? "" });
+      }
+      return page({ open: true, note: "That did not work." });
     }
     return new Response("not found", { status: 404 });
   });

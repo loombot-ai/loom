@@ -48,23 +48,43 @@ const HOST = "Xiaohus-MacBook-Air.local";
 const HEX_ID = "c0c7db018bed";
 const REACHABLE = "online";
 const NOT_REACHABLE = "offline";
-const PRESS = "Enable remote access";
+/**
+ * **THE PRESS ON A MACHINE WITH NO ACCOUNT IS `Use from another device`** (2026-11-24), and it is not a rename
+ * for its own sake: the account page sends a person to this panel with exactly those words ("Pairing starts on
+ * the server itself: open its panel there and press Use from another device", `apps/shared/ui/servers_card.ts`),
+ * so a panel that called the same press `Enable remote access` was a person looking for a button that is not
+ * there. It is ALSO the one press of the three that gains rather than loses, which is what the invitation above
+ * it is about.
+ */
+const PRESS = "Use from another device";
+/** The press on a machine that IS bound and cannot be reached: the one act that helps it. */
+const REON = "Enable remote access";
+/** What the invitation says a person gets. The app's only growth entry point is the one place it is said. */
+const INVITE = "Reach this machine from your phone.";
 
-Deno.test("account row: nothing on it names the machine, and the state word says where it can be reached", () => {
+Deno.test("account row: signed out it is an INVITATION, not an off switch", () => {
+  // **STATE 1 OF THREE, AND IT CHANGED ON 2026-11-24** (the owner: this is the most important way to get a
+  // person to create an account). It used to read `loom offline` with a hollow dot and a press called `Enable
+  // remote access` - a machine drawn as broken, offering a switch - and a machine with no account has not lost
+  // anything: it has something to gain.
   const html = accountBlock(SIGNED_OUT);
-  // THE STATE FIRST, IN WORDS: a signed-out machine is not reachable from another device, which is the fact the
-  // press under the row changes - so the row says it rather than leaving a hollow dot to say it to nobody.
-  assertStringIncludes(html, '<span class="acctstate">' + NOT_REACHABLE + "</span>");
-  // THE DOT IS THE GLANCE AND NOT THE STATEMENT: same three classes as before, and now decoration, because the
-  // word beside it is the fact.
-  assertStringIncludes(html, '<span class="dot closed" aria-hidden="true"></span>');
+  // THE ROW SAYS WHERE IT GOES, NOT WHAT IS OFF.
+  assertStringIncludes(html, '<span class="acctstate">on your phone</span>');
+  // AND THERE IS NO DOT: a dot is this page's idiom for a LINK, and there is no link on a machine that has never
+  // been bound - a hollow one beside an invitation reads as a fault.
+  assert(!html.includes('class="dot'), "an invitation has no link to colour: " + html);
   assertStringIncludes(html, '<a class="acctlink" href="/account"');
-  // THE WORDS THAT USED TO STAND HERE ARE GONE. The owner struck the sentence from the bound state and this
-  // state's own sentence was the same verbosity: the form under the row names the act.
+  // THE SENTENCE IS ABOUT WHAT THE PERSON GETS, and it is the account page's own phrase ("reaching this server
+  // from another device") in the panel's two approved nouns.
+  assertStringIncludes(html, INVITE);
+  assertStringIncludes(html, 'class="acctget"');
+  // THE WORDS THAT USED TO STAND HERE ARE GONE: the old sentence, and the state word that read as a fault.
   assert(!html.includes("bind to enable remote access"), "the old sentence is back: " + html);
+  assert(!html.includes("offline"), "a machine with no account is not drawn as offline: " + html);
   assertStringIncludes(html, 'action="/apis/account/bind"');
   assertStringIncludes(html, ">" + PHONE_SVG + PRESS + "<");
   assert(!html.includes("/apis/account/unbind"), "no binding, so nothing to unbind");
+  assert(!html.includes("/apis/account/relay"), "and nothing to turn back on");
   // AND SIGN OUT IS NOT HERE: the lease is per user, so ending a session is the account page's act and not
   // this workspace's. This is the assertion that keeps it from creeping back onto the row.
   assert(!html.includes("/account/signout"), "signing out is not this row's business");
@@ -153,7 +173,7 @@ Deno.test("account row: a link that is RECONNECTING says so, with the instant it
   );
 });
 
-Deno.test("account row: the three tunnel states, and a signed-out machine is off whatever the box says", () => {
+Deno.test("account row: the three tunnel states, and a signed-out machine is an INVITATION whatever the box says", () => {
   const at = Date.now() - 5000;
   const of = (relayLink: AccountView["relayLink"], signedIn = true): string =>
     accountLine({ signedIn, relayOn: true, relayLink, accountOrigin: "" });
@@ -177,8 +197,51 @@ Deno.test("account row: the three tunnel states, and a signed-out machine is off
     relayOn: true,
     relayLink: { state: "connected", since: at },
   });
-  assertStringIncludes(out, '<span class="acctstate">' + NOT_REACHABLE + "</span>");
-  assertStringIncludes(out, 'class="dot closed"');
+  // AND A SIGNED-OUT MACHINE IS AN INVITATION WHATEVER THE BOX SAYS (2026-11-24): the link outlives a sign-out
+  // for a moment, so a box that still thinks it is connected must not put `online` - or a dot at all - on a
+  // machine with nothing behind it.
+  assertStringIncludes(out, '<span class="acctstate">on your phone</span>');
+  assert(!out.includes('class="dot'), "a signed-out machine has no link to colour: " + out);
+  assert(!out.includes(NOT_REACHABLE), "and is not drawn as offline: " + out);
+});
+
+Deno.test("account row: signed in and NOT reachable offers the press that turns it back on", () => {
+  // **STATE 3, AND THE ONE PRESS THAT WAS WRONG UNTIL 2026-11-24.** The press was chosen by `signedIn` alone, so
+  // a machine that WAS bound and could not be reached drew `loom offline` above `Disable remote access` - the one
+  // control that cannot help it, on the one row a person reads to find out why their phone says nothing.
+  //
+  // AND IT IS NOT `bind`: an already-bound machine answers `POST /apis/account/bind` with a 303 and nothing else
+  // (a second code would redeem a second device row), so the obvious press was the one guaranteed to change
+  // nothing. `/apis/account/relay` re-reads the lease and dials - what the END of a bind does.
+  for (
+    const view of [
+      { signedIn: true, account: ACCOUNT, relayOn: false } as AccountView,
+      {
+        signedIn: true,
+        account: ACCOUNT,
+        relayOn: true,
+        relayLink: { state: "off" as const, since: 0 },
+      } as AccountView,
+      {
+        signedIn: true,
+        account: ACCOUNT,
+        relayOn: true,
+        relayLink: { state: "reconnecting" as const, since: 0 },
+      } as AccountView,
+    ]
+  ) {
+    const html = accountBlock(view);
+    assertStringIncludes(html, 'action="/apis/account/relay"');
+    assertStringIncludes(html, ">" + PHONE_SVG + REON + "<");
+    assert(!html.includes('action="/apis/account/unbind"'), "nothing to disable: " + html);
+    assert(!html.includes('action="/apis/account/bind"'), "already bound, so not a bind: " + html);
+  }
+  // AND THE REACHABLE STATE STILL OFFERS THE OTHER ONE, in the same shape, so the two are one row changed by one
+  // fact rather than two controls that appear and disappear.
+  const up = accountBlock({ signedIn: true, account: ACCOUNT, relayOn: true });
+  assertStringIncludes(up, 'action="/apis/account/unbind"');
+  assertStringIncludes(up, ">Disable remote access<");
+  assert(!up.includes('action="/apis/account/relay"'));
 });
 
 Deno.test("account row: a value that is not an account cannot put markup on the page", () => {

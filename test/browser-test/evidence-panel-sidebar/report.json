@@ -1,0 +1,644 @@
+{
+  "claims": [
+    {
+      "ok": true,
+      "claim": "state 1: a machine with no account is an INVITATION at the top",
+      "saw": {
+        "state": "on your phone",
+        "dot": null,
+        "press": "Use from another device"
+      },
+      "want": "on your phone, no dot, Use from another device"
+    },
+    {
+      "ok": true,
+      "claim": "state 2: signed in and reachable reads `loom online` with Disable remote access",
+      "saw": {
+        "state": "online",
+        "dot": "dot idle",
+        "press": "Disable remote access"
+      },
+      "want": "online, dot idle, Disable remote access"
+    },
+    {
+      "ok": true,
+      "claim": "state 3: signed in and NOT reachable offers the press that turns it back on",
+      "saw": {
+        "state": "offline",
+        "press": "Enable remote access",
+        "action": "/apis/account/relay"
+      },
+      "want": "offline, Enable remote access -> /apis/account/relay"
+    },
+    {
+      "ok": true,
+      "claim": "the order is: remote access, Settings, the sessions heading, the rows",
+      "saw": [
+        "account",
+        "provbtn",
+        "provhint",
+        "H2",
+        "wsbody"
+      ],
+      "want": [
+        "account",
+        "provbtn",
+        "provhint",
+        "H2",
+        "wsbody"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "the chip reads Settings, and its door is the settings place",
+      "saw": {
+        "text": "Settings",
+        "href": "#settings"
+      },
+      "want": "Settings -> #settings (or /settings before the script runs)"
+    },
+    {
+      "ok": true,
+      "claim": "the private-info page is SHUT on every address but its own",
+      "saw": "viewscrim shut",
+      "want": "viewscrim shut"
+    },
+    {
+      "ok": true,
+      "claim": "the sheet's top level is two rows: model and 私人信息",
+      "saw": [
+        {
+          "text": "model/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+          "href": "#settingsmodels",
+          "h": 44
+        },
+        {
+          "text": "私人信息",
+          "href": "/pii",
+          "h": 44
+        }
+      ],
+      "want": "model, 私人信息 -> /pii"
+    },
+    {
+      "ok": true,
+      "claim": "the sheet is OPEN on screen when the row is pressed",
+      "saw": "viewscrim",
+      "want": "viewscrim"
+    },
+    {
+      "ok": true,
+      "claim": "/pii serves the SAME document with the page OPEN",
+      "saw": "viewscrim",
+      "want": "viewscrim"
+    },
+    {
+      "ok": true,
+      "claim": "the value field is MASKED as it is typed",
+      "saw": "same",
+      "want": "123456789"
+    },
+    {
+      "ok": true,
+      "claim": "...and its type is password",
+      "saw": "password",
+      "want": "password"
+    },
+    {
+      "ok": true,
+      "claim": "the entry is listed as the name and its placeholder",
+      "saw": {
+        "names": [
+          "sin"
+        ],
+        "places": [
+          "[[masked sin]]"
+        ]
+      },
+      "want": {
+        "names": [
+          "sin"
+        ],
+        "places": [
+          "[[masked sin]]"
+        ]
+      }
+    },
+    {
+      "ok": true,
+      "claim": "every form is shown with every character but a separator as #",
+      "saw": [
+        "###-###-###",
+        "### ### ###",
+        "###.###.###",
+        "#########",
+        "(###) ###-###"
+      ],
+      "want": [
+        "###-###-###",
+        "### ### ###",
+        "###.###.###",
+        "#########",
+        "(###) ###-###"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "the value is not on the page in any state",
+      "saw": "loom\nwelcome to loom\n\nClick the logo at the top left for settings and all sessions.\n\nType what you want done, or continue a session below.\n\nRECENT SESSIONS\nsession 12 - a name for the\nidle\nsession 12 ",
+      "want": "no digit of the value"
+    },
+    {
+      "ok": true,
+      "claim": "the value went to the scratch home's own pii.json, 0600",
+      "saw": [
+        "sin"
+      ],
+      "want": [
+        "sin"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "6 pictures, every one of a different state",
+      "saw": 6,
+      "want": 6
+    }
+  ],
+  "shots": {
+    "1-invitation": "/Users/xxie/Workspace/loom/test/browser-test/evidence-panel-sidebar/1-invitation.png",
+    "2-online": "/Users/xxie/Workspace/loom/test/browser-test/evidence-panel-sidebar/2-online.png",
+    "3-offline": "/Users/xxie/Workspace/loom/test/browser-test/evidence-panel-sidebar/3-offline.png",
+    "4-settings-sheet": "/Users/xxie/Workspace/loom/test/browser-test/evidence-panel-sidebar/4-settings-sheet.png",
+    "5-pii-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-panel-sidebar/5-pii-empty.png",
+    "6-pii-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-panel-sidebar/6-pii-saved.png"
+  },
+  "readings": {
+    "1-invitation": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "drawer": "open",
+      "panelBox": {
+        "y": 42,
+        "h": 802,
+        "bottom": 844
+      },
+      "panelScrollHeight": 1395,
+      "panelClientHeight": 802,
+      "rowsInView": 6,
+      "rowsTotal": 12,
+      "sessionRowBox": {
+        "y": 238,
+        "h": 89,
+        "bottom": 327
+      },
+      "h2Box": {
+        "y": 208,
+        "h": 18,
+        "bottom": 226
+      },
+      "listBox": {
+        "y": 238,
+        "h": 1112,
+        "bottom": 1350
+      },
+      "wsbodyBox": {
+        "y": 238,
+        "h": 1175,
+        "bottom": 1413
+      },
+      "firstRowBox": {
+        "y": 62,
+        "h": 18,
+        "bottom": 80
+      },
+      "firstRowText": "loom on your phone",
+      "firstRowHTML": "<p class=\"acctrow\" id=\"acctline\"><a class=\"acctlink\" href=\"https://loombot.ai/account\" title=\"your account page\">loom</a> <span class=\"acctstate\">on your phone</span></p>",
+      "stateText": "on your phone",
+      "dot": null,
+      "pressText": "Use from another device",
+      "pressAction": "/apis/account/bind",
+      "settingsText": "Settings",
+      "settingsHref": "#settings",
+      "order": [
+        "account",
+        "provbtn",
+        "provhint",
+        "H2",
+        "wsbody"
+      ],
+      "sheetClass": "viewscrim shut",
+      "navRows": [
+        {
+          "text": "model/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+          "href": "#settingsmodels",
+          "h": 0
+        },
+        {
+          "text": "私人信息",
+          "href": "/pii",
+          "h": 0
+        }
+      ],
+      "modelName": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+      "piiClass": "viewscrim shut",
+      "piiShapes": [],
+      "piiNames": [],
+      "piiPlaces": [],
+      "piiBody": "",
+      "pageText": "loom\nwelcome to loom\n\nClick the logo at the top left for settings and all sessions.\n\nType what you want done, or continue a session below.\n\nRECENT SESSIONS\nsession 12 - a name for the\nidle\nsession 12 - a name for the sidebar height · less than a minute ago\nsession 11 - a name for the\nidle\nsession 11 - a name for the sidebar height · less than a minute ago\nsession 10 - a name for the\nidle\nsession 10 - a name for the sidebar height · less than a minute ago\nsession 9 - a name for the\nidle\nsession 9 - a name for the sidebar height · less than a minute ago\nsession 8 - a name for the\nidle\nsession 8 - a name for the sidebar height · less than a minute ago\n\nloom\non your phone\n\nReach this machine from your phone.\n\nUse from another device\nSettings\nSESSIONS\nsession 12 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 11 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 10 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 9 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 8 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 7 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 6 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 5 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 4 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 3 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 2 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 1 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nnew session…"
+    },
+    "2-online": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "drawer": "open",
+      "panelBox": {
+        "y": 42,
+        "h": 802,
+        "bottom": 844
+      },
+      "panelScrollHeight": 1373,
+      "panelClientHeight": 802,
+      "rowsInView": 6,
+      "rowsTotal": 12,
+      "sessionRowBox": {
+        "y": 216,
+        "h": 89,
+        "bottom": 305
+      },
+      "h2Box": {
+        "y": 186,
+        "h": 18,
+        "bottom": 204
+      },
+      "listBox": {
+        "y": 216,
+        "h": 1112,
+        "bottom": 1328
+      },
+      "wsbodyBox": {
+        "y": 216,
+        "h": 1175,
+        "bottom": 1391
+      },
+      "firstRowBox": {
+        "y": 62,
+        "h": 18,
+        "bottom": 80
+      },
+      "firstRowText": "loom online",
+      "firstRowHTML": "<p class=\"acctrow\" id=\"acctline\" title=\"bound to loom: u_2effbade1a2b3c4d\"><a class=\"acctlink\" href=\"https://loombot.ai/account\" title=\"your account page: devices, notifications, sign out\">loom</a> <span class=\"acctstate\">online</span><span class=\"dot idle\" aria-hidden=\"true\"></span></p>",
+      "stateText": "online",
+      "dot": "dot idle",
+      "pressText": "Disable remote access",
+      "pressAction": "/apis/account/unbind",
+      "settingsText": "Settings",
+      "settingsHref": "#settings",
+      "order": [
+        "account",
+        "provbtn",
+        "provhint",
+        "H2",
+        "wsbody"
+      ],
+      "sheetClass": "viewscrim shut",
+      "navRows": [
+        {
+          "text": "model/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+          "href": "#settingsmodels",
+          "h": 0
+        },
+        {
+          "text": "私人信息",
+          "href": "/pii",
+          "h": 0
+        }
+      ],
+      "modelName": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+      "piiClass": "viewscrim shut",
+      "piiShapes": [],
+      "piiNames": [],
+      "piiPlaces": [],
+      "piiBody": "",
+      "pageText": "loom\nwelcome to loom\n\nClick the logo at the top left for settings and all sessions.\n\nType what you want done, or continue a session below.\n\nRECENT SESSIONS\nsession 12 - a name for the\nidle\nsession 12 - a name for the sidebar height · less than a minute ago\nsession 11 - a name for the\nidle\nsession 11 - a name for the sidebar height · less than a minute ago\nsession 10 - a name for the\nidle\nsession 10 - a name for the sidebar height · less than a minute ago\nsession 9 - a name for the\nidle\nsession 9 - a name for the sidebar height · less than a minute ago\nsession 8 - a name for the\nidle\nsession 8 - a name for the sidebar height · less than a minute ago\n\nloom\nonline\n\nDisable remote access\nSettings\nSESSIONS\nsession 12 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 11 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 10 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 9 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 8 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 7 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 6 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 5 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 4 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 3 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 2 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 1 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nnew session…"
+    },
+    "3-offline": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "drawer": "open",
+      "panelBox": {
+        "y": 42,
+        "h": 802,
+        "bottom": 844
+      },
+      "panelScrollHeight": 1373,
+      "panelClientHeight": 802,
+      "rowsInView": 6,
+      "rowsTotal": 12,
+      "sessionRowBox": {
+        "y": 216,
+        "h": 89,
+        "bottom": 305
+      },
+      "h2Box": {
+        "y": 186,
+        "h": 18,
+        "bottom": 204
+      },
+      "listBox": {
+        "y": 216,
+        "h": 1112,
+        "bottom": 1328
+      },
+      "wsbodyBox": {
+        "y": 216,
+        "h": 1175,
+        "bottom": 1391
+      },
+      "firstRowBox": {
+        "y": 62,
+        "h": 18,
+        "bottom": 80
+      },
+      "firstRowText": "loom offline",
+      "firstRowHTML": "<p class=\"acctrow\" id=\"acctline\" title=\"bound to loom: u_2effbade1a2b3c4d\"><a class=\"acctlink\" href=\"https://loombot.ai/account\" title=\"your account page: devices, notifications, sign out\">loom</a> <span class=\"acctstate\">offline</span><span class=\"dot closed\" aria-hidden=\"true\"></span></p>",
+      "stateText": "offline",
+      "dot": "dot closed",
+      "pressText": "Enable remote access",
+      "pressAction": "/apis/account/relay",
+      "settingsText": "Settings",
+      "settingsHref": "#settings",
+      "order": [
+        "account",
+        "provbtn",
+        "provhint",
+        "H2",
+        "wsbody"
+      ],
+      "sheetClass": "viewscrim shut",
+      "navRows": [
+        {
+          "text": "model/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+          "href": "#settingsmodels",
+          "h": 0
+        },
+        {
+          "text": "私人信息",
+          "href": "/pii",
+          "h": 0
+        }
+      ],
+      "modelName": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+      "piiClass": "viewscrim shut",
+      "piiShapes": [],
+      "piiNames": [],
+      "piiPlaces": [],
+      "piiBody": "",
+      "pageText": "loom\nwelcome to loom\n\nClick the logo at the top left for settings and all sessions.\n\nType what you want done, or continue a session below.\n\nRECENT SESSIONS\nsession 12 - a name for the\nidle\nsession 12 - a name for the sidebar height · less than a minute ago\nsession 11 - a name for the\nidle\nsession 11 - a name for the sidebar height · less than a minute ago\nsession 10 - a name for the\nidle\nsession 10 - a name for the sidebar height · less than a minute ago\nsession 9 - a name for the\nidle\nsession 9 - a name for the sidebar height · less than a minute ago\nsession 8 - a name for the\nidle\nsession 8 - a name for the sidebar height · less than a minute ago\n\nloom\noffline\n\nEnable remote access\nSettings\nSESSIONS\nsession 12 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 11 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 10 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 9 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 8 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 7 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 6 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 5 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 4 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 3 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 2 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nsession 1 - a name for the\nidle\n1 turn · less than a minute ago · began 18:31\n⋯\nnew session…"
+    },
+    "4-settings-sheet": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "drawer": "closed",
+      "panelBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "panelScrollHeight": 0,
+      "panelClientHeight": 0,
+      "rowsInView": 0,
+      "rowsTotal": 12,
+      "sessionRowBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "h2Box": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "listBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "wsbodyBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "firstRowBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "firstRowText": "loom offline",
+      "firstRowHTML": "<p class=\"acctrow\" id=\"acctline\" title=\"bound to loom: u_2effbade1a2b3c4d\"><a class=\"acctlink\" href=\"https://loombot.ai/account\" title=\"your account page: devices, notifications, sign out\">loom</a> <span class=\"acctstate\">offline</span><span class=\"dot closed\" aria-hidden=\"true\"></span></p>",
+      "stateText": "offline",
+      "dot": "dot closed",
+      "pressText": "Enable remote access",
+      "pressAction": "/apis/account/relay",
+      "settingsText": "Settings",
+      "settingsHref": "#settings",
+      "order": [
+        "account",
+        "provbtn",
+        "provhint",
+        "H2",
+        "wsbody"
+      ],
+      "sheetClass": "viewscrim",
+      "navRows": [
+        {
+          "text": "model/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+          "href": "#settingsmodels",
+          "h": 44
+        },
+        {
+          "text": "私人信息",
+          "href": "/pii",
+          "h": 44
+        }
+      ],
+      "modelName": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+      "piiClass": "viewscrim shut",
+      "piiShapes": [],
+      "piiNames": [],
+      "piiPlaces": [],
+      "piiBody": "",
+      "pageText": "loom\nwelcome to loom\n\nClick the logo at the top left for settings and all sessions.\n\nType what you want done, or continue a session below.\n\nRECENT SESSIONS\nsession 12 - a name for the\nidle\nsession 12 - a name for the sidebar height · less than a minute ago\nsession 11 - a name for the\nidle\nsession 11 - a name for the sidebar height · less than a minute ago\nsession 10 - a name for the\nidle\nsession 10 - a name for the sidebar height · less than a minute ago\nsession 9 - a name for the\nidle\nsession 9 - a name for the sidebar height · less than a minute ago\nsession 8 - a name for the\nidle\nsession 8 - a name for the sidebar height · less than a minute ago\nSETTINGS\nclose\nmodel\n/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json\n私人信息\nmodel\n\nconfigured models\n\nrig\nDEFAULT\nscripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json · window 200000 (the default)\ndefault\nedit\ndelete\nadd model\n\ntraces\n upload traces from this workdir\n\nthis workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-home-ba05d03ee897587c\n\nuploading is OFF for this workdir, and it has never been on - there is no consent record here, and a workdir with no record sends nothing.\n\nper workdir, and what turning it off does not do\ndevices\n\npaired with this machine\n\nthis browser\npaired unknown · last used less than a minute ago\nrevoke\nrevoke all\n\nRevoking signs that browser out. It can pair again with a new code."
+    },
+    "5-pii-empty": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "drawer": "closed",
+      "panelBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "panelScrollHeight": 0,
+      "panelClientHeight": 0,
+      "rowsInView": 0,
+      "rowsTotal": 12,
+      "sessionRowBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "h2Box": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "listBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "wsbodyBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "firstRowBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "firstRowText": "loom offline",
+      "firstRowHTML": "<p class=\"acctrow\" id=\"acctline\" title=\"bound to loom: u_2effbade1a2b3c4d\"><a class=\"acctlink\" href=\"https://loombot.ai/account\" title=\"your account page: devices, notifications, sign out\">loom</a> <span class=\"acctstate\">offline</span><span class=\"dot closed\" aria-hidden=\"true\"></span></p>",
+      "stateText": "offline",
+      "dot": "dot closed",
+      "pressText": "Enable remote access",
+      "pressAction": "/apis/account/relay",
+      "settingsText": "Settings",
+      "settingsHref": "#settings",
+      "order": [
+        "account",
+        "provbtn",
+        "provhint",
+        "H2",
+        "wsbody"
+      ],
+      "sheetClass": "viewscrim shut",
+      "navRows": [
+        {
+          "text": "model/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+          "href": "#settingsmodels",
+          "h": 0
+        },
+        {
+          "text": "私人信息",
+          "href": "/pii",
+          "h": 0
+        }
+      ],
+      "modelName": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+      "piiClass": "viewscrim",
+      "piiShapes": [],
+      "piiNames": [],
+      "piiPlaces": [],
+      "piiBody": "No values registered on this machine yet.",
+      "pageText": "loom\nwelcome to loom\n\nClick the logo at the top left for settings and all sessions.\n\nType what you want done, or continue a session below.\n\nRECENT SESSIONS\nsession 12 - a name for the\nidle\nsession 12 - a name for the sidebar height · less than a minute ago\nsession 11 - a name for the\nidle\nsession 11 - a name for the sidebar height · less than a minute ago\nsession 10 - a name for the\nidle\nsession 10 - a name for the sidebar height · less than a minute ago\nsession 9 - a name for the\nidle\nsession 9 - a name for the sidebar height · less than a minute ago\nsession 8 - a name for the\nidle\nsession 8 - a name for the sidebar height · less than a minute ago\nnot connected\n私人信息\nCLOSE\n\nNo values registered on this machine yet.\n\nname\nvalue\nadd"
+    },
+    "6-pii-saved": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "drawer": "closed",
+      "panelBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "panelScrollHeight": 0,
+      "panelClientHeight": 0,
+      "rowsInView": 0,
+      "rowsTotal": 12,
+      "sessionRowBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "h2Box": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "listBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "wsbodyBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "firstRowBox": {
+        "y": 0,
+        "h": 0,
+        "bottom": 0
+      },
+      "firstRowText": "loom offline",
+      "firstRowHTML": "<p class=\"acctrow\" id=\"acctline\" title=\"bound to loom: u_2effbade1a2b3c4d\"><a class=\"acctlink\" href=\"https://loombot.ai/account\" title=\"your account page: devices, notifications, sign out\">loom</a> <span class=\"acctstate\">offline</span><span class=\"dot closed\" aria-hidden=\"true\"></span></p>",
+      "stateText": "offline",
+      "dot": "dot closed",
+      "pressText": "Enable remote access",
+      "pressAction": "/apis/account/relay",
+      "settingsText": "Settings",
+      "settingsHref": "#settings",
+      "order": [
+        "account",
+        "provbtn",
+        "provhint",
+        "H2",
+        "wsbody"
+      ],
+      "sheetClass": "viewscrim shut",
+      "navRows": [
+        {
+          "text": "model/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+          "href": "#settingsmodels",
+          "h": 0
+        },
+        {
+          "text": "私人信息",
+          "href": "/pii",
+          "h": 0
+        }
+      ],
+      "modelName": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261124T163517/tmp/panel-sidebar-work-3060d98a821d4687/scripted.json",
+      "piiClass": "viewscrim",
+      "piiShapes": [
+        "###-###-###",
+        "### ### ###",
+        "###.###.###",
+        "#########",
+        "(###) ###-###"
+      ],
+      "piiNames": [
+        "sin"
+      ],
+      "piiPlaces": [
+        "[[masked sin]]"
+      ],
+      "piiBody": "\nsin [[masked sin]]\n###-###-### ### ### ### ###.###.### ######### (###) ###-###\ndelete\n",
+      "pageText": "loom\nwelcome to loom\n\nClick the logo at the top left for settings and all sessions.\n\nType what you want done, or continue a session below.\n\nRECENT SESSIONS\nsession 12 - a name for the\nidle\nsession 12 - a name for the sidebar height · less than a minute ago\nsession 11 - a name for the\nidle\nsession 11 - a name for the sidebar height · less than a minute ago\nsession 10 - a name for the\nidle\nsession 10 - a name for the sidebar height · less than a minute ago\nsession 9 - a name for the\nidle\nsession 9 - a name for the sidebar height · less than a minute ago\nsession 8 - a name for the\nidle\nsession 8 - a name for the sidebar height · less than a minute ago\nnot connected\n私人信息\nCLOSE\n\nsin\n[[masked sin]]\n\n###-###-###\n### ### ###\n###.###.###\n#########\n(###) ###-###\n\ndelete\nname\nvalue\nadd"
+    }
+  }
+}

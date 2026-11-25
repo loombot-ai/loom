@@ -448,7 +448,9 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
       "devices 1,100, the daemon pair 139, and the card's own 287; RAISED 6,000 -> 7,500 on " +
       "2026-10-25 for the notifications row - the toggle, the one honest sentence about iOS, and " +
       "the phase's hand-over block, which is the machine's section and so on the machine's " +
-      "document alone)",
+      "document alone. Measured 6,188 on 2026-11-24, when the sheet gained its two rows " +
+      "(`settingsNav`, +346 B here: model and 私人信息) - the ceiling was NOT raised for them, " +
+      "because they fit inside the 7,500 already bought)",
   );
   // THE CONSENT SECTION IS ON BOTH HOMES (card t20261022-t20261023-042640-be0c): it is a workdir's own
   // switch and a phone has to be able to reach it, so the edge's document carries it too - 1,240 bytes of
@@ -462,11 +464,16 @@ Deno.test("the settings sheet: the markup is the half that cannot be lazy, and b
   // state, the sentence that says what pressing the button does or, on a machine with no codex, the command
   // that installs it: +49 B of markup on BOTH documents, because the sign-in block is the edge's sheet too.
   // Measured 5,139 after it, which is 61 B of headroom for the next line this block has to say.
+  // RAISED 5,200 -> 5,600 ON 2026-11-24, and the purchase is named: **THE SHEET'S TWO ROWS** (the owner's
+  // `Settings > model`, `shared/settings_view.ts` `settingsNav`) - 245 B on the edge's document and 346 B on
+  // the machine's, where the `私人信息` row is a third. It is markup nobody can take out of the document, which
+  // is what this ceiling is for, and it is the sheet's whole top level: without it the first thing inside
+  // `Settings` is a form, which is what the sheet was before this change. Measured 5,381 after it.
   assert(
-    edge < 5_200,
+    edge < 5_600,
     "the edge's sheet is " + edge +
-      " bytes (measured 5,139 with the sign-in block's line of how, 4,764 with the header, " +
-      "4,385 before it)",
+      " bytes (measured 5,381 with the settings rows, 5,139 with the sign-in block's line of how, " +
+      "4,764 with the header, 4,385 before it)",
   );
   // AND THE CODE IS THE SMALLER HALF: the block that opens and closes the sheet, with the door's fragment, the
   // Escape and close paths and the sentences about a machine this page has not read. 1,217 B MINIFIED, measured

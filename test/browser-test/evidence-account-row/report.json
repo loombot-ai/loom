@@ -2,21 +2,39 @@
   "claims": [
     {
       "ok": true,
-      "claim": "unbound-390-light: the row says \"not reachable from another device\"",
-      "saw": "not reachable from another device",
-      "want": "not reachable from another device"
+      "claim": "unbound-390-light: the row says \"on your phone\"",
+      "saw": "on your phone",
+      "want": "on your phone"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-light: no dot, because there is no link to colour",
+      "saw": null,
+      "want": null
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-light: the press says \"Use from another device\" and posts to /apis/account/bind",
+      "saw": {
+        "text": "Use from another device",
+        "action": "/apis/account/bind"
+      },
+      "want": {
+        "text": "Use from another device",
+        "action": "/apis/account/bind"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-light: the row is 4 words",
+      "saw": 4,
+      "want": 4
     },
     {
       "ok": true,
       "claim": "unbound-390-light: no machine name and no hex id on the row",
-      "saw": "not reachable from another deviceaccount",
+      "saw": "loom on your phone",
       "want": "the state, a dot and the door"
-    },
-    {
-      "ok": true,
-      "claim": "unbound-390-light: the dot is aria-hidden",
-      "saw": "true",
-      "want": "true"
     },
     {
       "ok": true,
@@ -25,10 +43,10 @@
         "clipped": false,
         "door": {
           "x": 12,
-          "y": 217,
-          "w": 51,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 63
+          "right": 41
         },
         "viewport": {
           "w": 390,
@@ -36,6 +54,12 @@
         }
       },
       "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-light: the invitation says what a person gets",
+      "saw": "Reach this machine from your phone.",
+      "want": "Reach this machine from your phone."
     },
     {
       "ok": true,
@@ -48,7 +72,7 @@
       "claim": "unbound-390-light: the phone is drawn, and at the text's size",
       "saw": {
         "x": 25,
-        "y": 247,
+        "y": 114,
         "w": 14,
         "h": 14,
         "right": 39
@@ -57,33 +81,39 @@
     },
     {
       "ok": true,
-      "claim": "unbound-390-light: the press is 4 words, the row 6",
+      "claim": "unbound-390-dark: the row says \"on your phone\"",
+      "saw": "on your phone",
+      "want": "on your phone"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-dark: no dot, because there is no link to colour",
+      "saw": null,
+      "want": null
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-dark: the press says \"Use from another device\" and posts to /apis/account/bind",
       "saw": {
-        "press": 4,
-        "row": 6
+        "text": "Use from another device",
+        "action": "/apis/account/bind"
       },
       "want": {
-        "press": 4,
-        "row": 6
+        "text": "Use from another device",
+        "action": "/apis/account/bind"
       }
     },
     {
       "ok": true,
-      "claim": "unbound-390-dark: the row says \"not reachable from another device\"",
-      "saw": "not reachable from another device",
-      "want": "not reachable from another device"
+      "claim": "unbound-390-dark: the row is 4 words",
+      "saw": 4,
+      "want": 4
     },
     {
       "ok": true,
       "claim": "unbound-390-dark: no machine name and no hex id on the row",
-      "saw": "not reachable from another deviceaccount",
+      "saw": "loom on your phone",
       "want": "the state, a dot and the door"
-    },
-    {
-      "ok": true,
-      "claim": "unbound-390-dark: the dot is aria-hidden",
-      "saw": "true",
-      "want": "true"
     },
     {
       "ok": true,
@@ -92,10 +122,10 @@
         "clipped": false,
         "door": {
           "x": 12,
-          "y": 217,
-          "w": 51,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 63
+          "right": 41
         },
         "viewport": {
           "w": 390,
@@ -103,6 +133,12 @@
         }
       },
       "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-390-dark: the invitation says what a person gets",
+      "saw": "Reach this machine from your phone.",
+      "want": "Reach this machine from your phone."
     },
     {
       "ok": true,
@@ -115,7 +151,7 @@
       "claim": "unbound-390-dark: the phone is drawn, and at the text's size",
       "saw": {
         "x": 25,
-        "y": 247,
+        "y": 114,
         "w": 14,
         "h": 14,
         "right": 39
@@ -124,33 +160,39 @@
     },
     {
       "ok": true,
-      "claim": "unbound-390-dark: the press is 4 words, the row 6",
+      "claim": "unbound-1280-light: the row says \"on your phone\"",
+      "saw": "on your phone",
+      "want": "on your phone"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-light: no dot, because there is no link to colour",
+      "saw": null,
+      "want": null
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-light: the press says \"Use from another device\" and posts to /apis/account/bind",
       "saw": {
-        "press": 4,
-        "row": 6
+        "text": "Use from another device",
+        "action": "/apis/account/bind"
       },
       "want": {
-        "press": 4,
-        "row": 6
+        "text": "Use from another device",
+        "action": "/apis/account/bind"
       }
     },
     {
       "ok": true,
-      "claim": "unbound-1280-light: the row says \"not reachable from another device\"",
-      "saw": "not reachable from another device",
-      "want": "not reachable from another device"
+      "claim": "unbound-1280-light: the row is 4 words",
+      "saw": 4,
+      "want": 4
     },
     {
       "ok": true,
       "claim": "unbound-1280-light: no machine name and no hex id on the row",
-      "saw": "not reachable from another deviceaccount",
+      "saw": "loom on your phone",
       "want": "the state, a dot and the door"
-    },
-    {
-      "ok": true,
-      "claim": "unbound-1280-light: the dot is aria-hidden",
-      "saw": "true",
-      "want": "true"
     },
     {
       "ok": true,
@@ -158,11 +200,11 @@
       "saw": {
         "clipped": false,
         "door": {
-          "x": 27,
-          "y": 235,
-          "w": 51,
+          "x": 12,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 78
+          "right": 41
         },
         "viewport": {
           "w": 1280,
@@ -170,6 +212,12 @@
         }
       },
       "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-light: the invitation says what a person gets",
+      "saw": "Reach this machine from your phone.",
+      "want": "Reach this machine from your phone."
     },
     {
       "ok": true,
@@ -182,7 +230,7 @@
       "claim": "unbound-1280-light: the phone is drawn, and at the text's size",
       "saw": {
         "x": 47,
-        "y": 265,
+        "y": 132,
         "w": 14,
         "h": 14,
         "right": 61
@@ -191,33 +239,39 @@
     },
     {
       "ok": true,
-      "claim": "unbound-1280-light: the press is 4 words, the row 6",
+      "claim": "unbound-1280-dark: the row says \"on your phone\"",
+      "saw": "on your phone",
+      "want": "on your phone"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-dark: no dot, because there is no link to colour",
+      "saw": null,
+      "want": null
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-dark: the press says \"Use from another device\" and posts to /apis/account/bind",
       "saw": {
-        "press": 4,
-        "row": 6
+        "text": "Use from another device",
+        "action": "/apis/account/bind"
       },
       "want": {
-        "press": 4,
-        "row": 6
+        "text": "Use from another device",
+        "action": "/apis/account/bind"
       }
     },
     {
       "ok": true,
-      "claim": "unbound-1280-dark: the row says \"not reachable from another device\"",
-      "saw": "not reachable from another device",
-      "want": "not reachable from another device"
+      "claim": "unbound-1280-dark: the row is 4 words",
+      "saw": 4,
+      "want": 4
     },
     {
       "ok": true,
       "claim": "unbound-1280-dark: no machine name and no hex id on the row",
-      "saw": "not reachable from another deviceaccount",
+      "saw": "loom on your phone",
       "want": "the state, a dot and the door"
-    },
-    {
-      "ok": true,
-      "claim": "unbound-1280-dark: the dot is aria-hidden",
-      "saw": "true",
-      "want": "true"
     },
     {
       "ok": true,
@@ -225,11 +279,11 @@
       "saw": {
         "clipped": false,
         "door": {
-          "x": 27,
-          "y": 235,
-          "w": 51,
+          "x": 12,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 78
+          "right": 41
         },
         "viewport": {
           "w": 1280,
@@ -237,6 +291,12 @@
         }
       },
       "want": "no ellipsis, right <= viewport width"
+    },
+    {
+      "ok": true,
+      "claim": "unbound-1280-dark: the invitation says what a person gets",
+      "saw": "Reach this machine from your phone.",
+      "want": "Reach this machine from your phone."
     },
     {
       "ok": true,
@@ -249,7 +309,7 @@
       "claim": "unbound-1280-dark: the phone is drawn, and at the text's size",
       "saw": {
         "x": 47,
-        "y": 265,
+        "y": 132,
         "w": 14,
         "h": 14,
         "right": 61
@@ -258,26 +318,44 @@
     },
     {
       "ok": true,
-      "claim": "unbound-1280-dark: the press is 4 words, the row 6",
+      "claim": "after-press-390-light: the row says \"online\"",
+      "saw": "online",
+      "want": "online"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-light: the dot is dot idle, and it is decoration",
       "saw": {
-        "press": 4,
-        "row": 6
+        "dot": "dot idle",
+        "hidden": "true"
       },
       "want": {
-        "press": 4,
-        "row": 6
+        "dot": "dot idle",
+        "hidden": "true"
       }
     },
     {
       "ok": true,
-      "claim": "after-press-390-light: the row says \"reachable from another device\"",
-      "saw": "reachable from another device",
-      "want": "reachable from another device"
+      "claim": "after-press-390-light: the press says \"Disable remote access\" and posts to /apis/account/unbind",
+      "saw": {
+        "text": "Disable remote access",
+        "action": "/apis/account/unbind"
+      },
+      "want": {
+        "text": "Disable remote access",
+        "action": "/apis/account/unbind"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-light: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "after-press-390-light: no machine name and no hex id on the row",
-      "saw": "reachable from another deviceaccount",
+      "saw": "loom online",
       "want": "the state, a dot and the door"
     },
     {
@@ -293,10 +371,10 @@
         "clipped": false,
         "door": {
           "x": 12,
-          "y": 217,
-          "w": 51,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 63
+          "right": 41
         },
         "viewport": {
           "w": 390,
@@ -307,14 +385,44 @@
     },
     {
       "ok": true,
-      "claim": "after-press-390-dark: the row says \"reachable from another device\"",
-      "saw": "reachable from another device",
-      "want": "reachable from another device"
+      "claim": "after-press-390-dark: the row says \"online\"",
+      "saw": "online",
+      "want": "online"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-dark: the dot is dot idle, and it is decoration",
+      "saw": {
+        "dot": "dot idle",
+        "hidden": "true"
+      },
+      "want": {
+        "dot": "dot idle",
+        "hidden": "true"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-dark: the press says \"Disable remote access\" and posts to /apis/account/unbind",
+      "saw": {
+        "text": "Disable remote access",
+        "action": "/apis/account/unbind"
+      },
+      "want": {
+        "text": "Disable remote access",
+        "action": "/apis/account/unbind"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "after-press-390-dark: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "after-press-390-dark: no machine name and no hex id on the row",
-      "saw": "reachable from another deviceaccount",
+      "saw": "loom online",
       "want": "the state, a dot and the door"
     },
     {
@@ -330,10 +438,10 @@
         "clipped": false,
         "door": {
           "x": 12,
-          "y": 217,
-          "w": 51,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 63
+          "right": 41
         },
         "viewport": {
           "w": 390,
@@ -344,14 +452,44 @@
     },
     {
       "ok": true,
-      "claim": "after-press-1280-light: the row says \"reachable from another device\"",
-      "saw": "reachable from another device",
-      "want": "reachable from another device"
+      "claim": "after-press-1280-light: the row says \"online\"",
+      "saw": "online",
+      "want": "online"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-light: the dot is dot idle, and it is decoration",
+      "saw": {
+        "dot": "dot idle",
+        "hidden": "true"
+      },
+      "want": {
+        "dot": "dot idle",
+        "hidden": "true"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-light: the press says \"Disable remote access\" and posts to /apis/account/unbind",
+      "saw": {
+        "text": "Disable remote access",
+        "action": "/apis/account/unbind"
+      },
+      "want": {
+        "text": "Disable remote access",
+        "action": "/apis/account/unbind"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-light: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "after-press-1280-light: no machine name and no hex id on the row",
-      "saw": "reachable from another deviceaccount",
+      "saw": "loom online",
       "want": "the state, a dot and the door"
     },
     {
@@ -366,11 +504,11 @@
       "saw": {
         "clipped": false,
         "door": {
-          "x": 27,
-          "y": 217,
-          "w": 51,
+          "x": 12,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 78
+          "right": 41
         },
         "viewport": {
           "w": 1280,
@@ -381,14 +519,44 @@
     },
     {
       "ok": true,
-      "claim": "after-press-1280-dark: the row says \"reachable from another device\"",
-      "saw": "reachable from another device",
-      "want": "reachable from another device"
+      "claim": "after-press-1280-dark: the row says \"online\"",
+      "saw": "online",
+      "want": "online"
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-dark: the dot is dot idle, and it is decoration",
+      "saw": {
+        "dot": "dot idle",
+        "hidden": "true"
+      },
+      "want": {
+        "dot": "dot idle",
+        "hidden": "true"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-dark: the press says \"Disable remote access\" and posts to /apis/account/unbind",
+      "saw": {
+        "text": "Disable remote access",
+        "action": "/apis/account/unbind"
+      },
+      "want": {
+        "text": "Disable remote access",
+        "action": "/apis/account/unbind"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "after-press-1280-dark: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "after-press-1280-dark: no machine name and no hex id on the row",
-      "saw": "reachable from another deviceaccount",
+      "saw": "loom online",
       "want": "the state, a dot and the door"
     },
     {
@@ -403,11 +571,11 @@
       "saw": {
         "clipped": false,
         "door": {
-          "x": 27,
-          "y": 217,
-          "w": 51,
+          "x": 12,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 78
+          "right": 41
         },
         "viewport": {
           "w": 1280,
@@ -418,14 +586,44 @@
     },
     {
       "ok": true,
-      "claim": "reconnecting-390-light: the row says the link is trying, with the instant",
-      "saw": "reconnecting since 16:13",
-      "want": "reconnecting since <hh:mm>"
+      "claim": "reconnecting-390-light: the row says \"offline\"",
+      "saw": "offline",
+      "want": "offline"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-light: the dot is dot opening, and it is decoration",
+      "saw": {
+        "dot": "dot opening",
+        "hidden": "true"
+      },
+      "want": {
+        "dot": "dot opening",
+        "hidden": "true"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-light: the press says \"Enable remote access\" and posts to /apis/account/relay",
+      "saw": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      },
+      "want": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-light: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "reconnecting-390-light: no machine name and no hex id on the row",
-      "saw": "reconnecting since 16:13account",
+      "saw": "loom offline",
       "want": "the state, a dot and the door"
     },
     {
@@ -440,11 +638,11 @@
       "saw": {
         "clipped": false,
         "door": {
-          "x": 236,
-          "y": 191,
-          "w": 51,
+          "x": 12,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 287
+          "right": 41
         },
         "viewport": {
           "w": 390,
@@ -455,14 +653,44 @@
     },
     {
       "ok": true,
-      "claim": "reconnecting-390-dark: the row says the link is trying, with the instant",
-      "saw": "reconnecting since 16:13",
-      "want": "reconnecting since <hh:mm>"
+      "claim": "reconnecting-390-dark: the row says \"offline\"",
+      "saw": "offline",
+      "want": "offline"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-dark: the dot is dot opening, and it is decoration",
+      "saw": {
+        "dot": "dot opening",
+        "hidden": "true"
+      },
+      "want": {
+        "dot": "dot opening",
+        "hidden": "true"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-dark: the press says \"Enable remote access\" and posts to /apis/account/relay",
+      "saw": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      },
+      "want": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-390-dark: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "reconnecting-390-dark: no machine name and no hex id on the row",
-      "saw": "reconnecting since 16:13account",
+      "saw": "loom offline",
       "want": "the state, a dot and the door"
     },
     {
@@ -477,11 +705,11 @@
       "saw": {
         "clipped": false,
         "door": {
-          "x": 236,
-          "y": 191,
-          "w": 51,
+          "x": 12,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 287
+          "right": 41
         },
         "viewport": {
           "w": 390,
@@ -492,14 +720,44 @@
     },
     {
       "ok": true,
-      "claim": "reconnecting-1280-light: the row says the link is trying, with the instant",
-      "saw": "reconnecting since 16:13",
-      "want": "reconnecting since <hh:mm>"
+      "claim": "reconnecting-1280-light: the row says \"offline\"",
+      "saw": "offline",
+      "want": "offline"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-light: the dot is dot opening, and it is decoration",
+      "saw": {
+        "dot": "dot opening",
+        "hidden": "true"
+      },
+      "want": {
+        "dot": "dot opening",
+        "hidden": "true"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-light: the press says \"Enable remote access\" and posts to /apis/account/relay",
+      "saw": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      },
+      "want": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-light: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "reconnecting-1280-light: no machine name and no hex id on the row",
-      "saw": "reconnecting since 16:13account",
+      "saw": "loom offline",
       "want": "the state, a dot and the door"
     },
     {
@@ -515,10 +773,10 @@
         "clipped": false,
         "door": {
           "x": 12,
-          "y": 217,
-          "w": 51,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 63
+          "right": 41
         },
         "viewport": {
           "w": 1280,
@@ -529,14 +787,44 @@
     },
     {
       "ok": true,
-      "claim": "reconnecting-1280-dark: the row says the link is trying, with the instant",
-      "saw": "reconnecting since 16:13",
-      "want": "reconnecting since <hh:mm>"
+      "claim": "reconnecting-1280-dark: the row says \"offline\"",
+      "saw": "offline",
+      "want": "offline"
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-dark: the dot is dot opening, and it is decoration",
+      "saw": {
+        "dot": "dot opening",
+        "hidden": "true"
+      },
+      "want": {
+        "dot": "dot opening",
+        "hidden": "true"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-dark: the press says \"Enable remote access\" and posts to /apis/account/relay",
+      "saw": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      },
+      "want": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "reconnecting-1280-dark: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "reconnecting-1280-dark: no machine name and no hex id on the row",
-      "saw": "reconnecting since 16:13account",
+      "saw": "loom offline",
       "want": "the state, a dot and the door"
     },
     {
@@ -552,10 +840,10 @@
         "clipped": false,
         "door": {
           "x": 12,
-          "y": 217,
-          "w": 51,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 63
+          "right": 41
         },
         "viewport": {
           "w": 1280,
@@ -566,14 +854,44 @@
     },
     {
       "ok": true,
-      "claim": "link-down-390-light: the row says \"not reachable from another device\"",
-      "saw": "not reachable from another device",
-      "want": "not reachable from another device"
+      "claim": "link-down-390-light: the row says \"offline\"",
+      "saw": "offline",
+      "want": "offline"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-light: the dot is dot closed, and it is decoration",
+      "saw": {
+        "dot": "dot closed",
+        "hidden": "true"
+      },
+      "want": {
+        "dot": "dot closed",
+        "hidden": "true"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-light: the press says \"Enable remote access\" and posts to /apis/account/relay",
+      "saw": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      },
+      "want": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-light: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "link-down-390-light: no machine name and no hex id on the row",
-      "saw": "not reachable from another deviceaccount",
+      "saw": "loom offline",
       "want": "the state, a dot and the door"
     },
     {
@@ -589,10 +907,10 @@
         "clipped": false,
         "door": {
           "x": 12,
-          "y": 217,
-          "w": 51,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 63
+          "right": 41
         },
         "viewport": {
           "w": 390,
@@ -603,14 +921,44 @@
     },
     {
       "ok": true,
-      "claim": "link-down-390-dark: the row says \"not reachable from another device\"",
-      "saw": "not reachable from another device",
-      "want": "not reachable from another device"
+      "claim": "link-down-390-dark: the row says \"offline\"",
+      "saw": "offline",
+      "want": "offline"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-dark: the dot is dot closed, and it is decoration",
+      "saw": {
+        "dot": "dot closed",
+        "hidden": "true"
+      },
+      "want": {
+        "dot": "dot closed",
+        "hidden": "true"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-dark: the press says \"Enable remote access\" and posts to /apis/account/relay",
+      "saw": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      },
+      "want": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "link-down-390-dark: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "link-down-390-dark: no machine name and no hex id on the row",
-      "saw": "not reachable from another deviceaccount",
+      "saw": "loom offline",
       "want": "the state, a dot and the door"
     },
     {
@@ -626,10 +974,10 @@
         "clipped": false,
         "door": {
           "x": 12,
-          "y": 217,
-          "w": 51,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 63
+          "right": 41
         },
         "viewport": {
           "w": 390,
@@ -640,14 +988,44 @@
     },
     {
       "ok": true,
-      "claim": "link-down-1280-light: the row says \"not reachable from another device\"",
-      "saw": "not reachable from another device",
-      "want": "not reachable from another device"
+      "claim": "link-down-1280-light: the row says \"offline\"",
+      "saw": "offline",
+      "want": "offline"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-light: the dot is dot closed, and it is decoration",
+      "saw": {
+        "dot": "dot closed",
+        "hidden": "true"
+      },
+      "want": {
+        "dot": "dot closed",
+        "hidden": "true"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-light: the press says \"Enable remote access\" and posts to /apis/account/relay",
+      "saw": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      },
+      "want": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-light: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "link-down-1280-light: no machine name and no hex id on the row",
-      "saw": "not reachable from another deviceaccount",
+      "saw": "loom offline",
       "want": "the state, a dot and the door"
     },
     {
@@ -662,11 +1040,11 @@
       "saw": {
         "clipped": false,
         "door": {
-          "x": 27,
-          "y": 235,
-          "w": 51,
+          "x": 12,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 78
+          "right": 41
         },
         "viewport": {
           "w": 1280,
@@ -677,14 +1055,44 @@
     },
     {
       "ok": true,
-      "claim": "link-down-1280-dark: the row says \"not reachable from another device\"",
-      "saw": "not reachable from another device",
-      "want": "not reachable from another device"
+      "claim": "link-down-1280-dark: the row says \"offline\"",
+      "saw": "offline",
+      "want": "offline"
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-dark: the dot is dot closed, and it is decoration",
+      "saw": {
+        "dot": "dot closed",
+        "hidden": "true"
+      },
+      "want": {
+        "dot": "dot closed",
+        "hidden": "true"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-dark: the press says \"Enable remote access\" and posts to /apis/account/relay",
+      "saw": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      },
+      "want": {
+        "text": "Enable remote access",
+        "action": "/apis/account/relay"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "link-down-1280-dark: the row is 2 words",
+      "saw": 2,
+      "want": 2
     },
     {
       "ok": true,
       "claim": "link-down-1280-dark: no machine name and no hex id on the row",
-      "saw": "not reachable from another deviceaccount",
+      "saw": "loom offline",
       "want": "the state, a dot and the door"
     },
     {
@@ -699,11 +1107,11 @@
       "saw": {
         "clipped": false,
         "door": {
-          "x": 27,
-          "y": 235,
-          "w": 51,
+          "x": 12,
+          "y": 62,
+          "w": 29,
           "h": 18,
-          "right": 78
+          "right": 41
         },
         "viewport": {
           "w": 1280,
@@ -720,21 +1128,21 @@
     }
   ],
   "shots": {
-    "unbound-390-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-unbound-390-light.png",
-    "unbound-390-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-unbound-390-dark.png",
-    "unbound-1280-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-unbound-1280-light.png",
-    "unbound-1280-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-unbound-1280-dark.png",
-    "after-press-390-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-after-press-390-light.png",
-    "after-press-390-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-after-press-390-dark.png",
-    "after-press-1280-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-after-press-1280-light.png",
-    "after-press-1280-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-after-press-1280-dark.png",
-    "reconnecting-390-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-reconnecting-390-light.png",
-    "reconnecting-390-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-reconnecting-390-dark.png",
-    "reconnecting-1280-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-reconnecting-1280-light.png",
-    "reconnecting-1280-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-reconnecting-1280-dark.png",
-    "link-down-390-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-link-down-390-light.png",
-    "link-down-390-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-link-down-390-dark.png",
-    "link-down-1280-light": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-link-down-1280-light.png",
-    "link-down-1280-dark": "/Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T232151/tmp/ra/loom/test/browser-test/evidence-account-row/row-link-down-1280-dark.png"
+    "unbound-390-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-unbound-390-light.png",
+    "unbound-390-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-unbound-390-dark.png",
+    "unbound-1280-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-unbound-1280-light.png",
+    "unbound-1280-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-unbound-1280-dark.png",
+    "after-press-390-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-after-press-390-light.png",
+    "after-press-390-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-after-press-390-dark.png",
+    "after-press-1280-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-after-press-1280-light.png",
+    "after-press-1280-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-after-press-1280-dark.png",
+    "reconnecting-390-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-reconnecting-390-light.png",
+    "reconnecting-390-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-reconnecting-390-dark.png",
+    "reconnecting-1280-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-reconnecting-1280-light.png",
+    "reconnecting-1280-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-reconnecting-1280-dark.png",
+    "link-down-390-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-link-down-390-light.png",
+    "link-down-390-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-link-down-390-dark.png",
+    "link-down-1280-light": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-link-down-1280-light.png",
+    "link-down-1280-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-account-row/row-link-down-1280-dark.png"
   }
 }

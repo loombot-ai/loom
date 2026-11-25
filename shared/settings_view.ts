@@ -25,6 +25,38 @@
 // is the colour of the element it sits in - which is what makes it legible in both schemes.
 import { navMark } from "./brand_icon.ts";
 
+/**
+ * THE SHEET'S TWO ROWS, AND THEY ARE WHAT `Settings` OPENS ONTO (the owner, 2026-11-24).
+ *
+ * WHAT THIS REPLACED: nothing was here. The sheet's first element after its header was the model SECTION - a
+ * heading and a form - so the sheet had one thing in it and no place to put a second. The owner asked for the
+ * sidebar's model chip to become `Settings` and for the model picker to move INSIDE it (`Settings > model`),
+ * with a second row beside it for the private-info page: that is a sheet with a top level, and this is it.
+ *
+ * THE `model` ROW JUMPS, IT DOES NOT SWAP. Its href is the model section's own id, so a press scrolls the card
+ * to the picker that is already in it: no state, no second rendering of the form, and a page whose script
+ * never ran still gets the jump. What the row ADDS is the answer a person came for - `#settingsmodelname` is
+ * the model new sessions run on, written by the same `drawProvider` that used to write it into the sidebar
+ * chip (`client/panel.js`), so the fact did not leave the product, it moved one level in.
+ *
+ * `私人信息` IS THE MACHINE'S ROW, and it is an argument rather than a copy: the file it opens
+ * (`~/.loom/pii.json`) is this machine's, the route that reads and writes it is loombot's own, and the edge's
+ * document carries neither (`tools/page_build.ts` inserts `PII_VIEW` into the machine's document only). A row
+ * on a phone would be a door to a 404.
+ */
+export function settingsNav(machine: boolean): string {
+  const priv = machine
+    ? '\n<a class="settingsrow" id="settingsrowpii" href="/pii">' +
+      '<span class="settingsrowname">私人信息</span></a>'
+    : "";
+  return '<nav id="settingsnav" class="settingsnav" aria-label="settings">' +
+    '<a class="settingsrow" id="settingsrowmodel" href="#settingsmodels">' +
+    '<span class="settingsrowname">model</span>' +
+    '<span class="settingsrowvalue" id="settingsmodelname"></span></a>' +
+    priv +
+    "</nav>";
+}
+
 export const MODEL_SECTION = `<section id="settingsmodels">
 <h2>model</h2>
 <!-- THE EMPTY STATE, FIRST AND PLAIN: the one thing a person with nothing configured needs to read. The
@@ -464,6 +496,7 @@ export function settingsView(o: { machine?: boolean } = {}): string {
   return `<div id="settingsview" class="viewscrim${VIEW_STATE_SLOT}">
 <div class="viewcard" role="dialog" aria-modal="true" aria-label="settings">
 ${VIEW_HEADER}
+${settingsNav(o.machine === true)}
 ${MODEL_SECTION}
 ${CONSENT_SECTION}
 ${o.machine ? DAEMON_SECTION + "\n" + DEVICE_SECTION : ""}</div>
