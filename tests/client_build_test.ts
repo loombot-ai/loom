@@ -210,50 +210,60 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     "the relay build is making a page nothing on this edge serves",
   );
 
-  // THE SETTINGS VIEW IS IN THIS DOCUMENT: the RELAY CLIENT's model control opens it, because this origin
-  // has no settings page to walk to (its `/settings` is the URL rule's 404 - see
-  // `apps/loom-relay/tests/relay_migration_test.ts`).
+  // **THE SETTINGS PAGE IS IN THIS DOCUMENT, INSIDE THE DRAWER** (2026-11-24): the RELAY CLIENT's `Settings ›` row
+  // opens it in place, because this origin has no settings page to walk to (its `/settings` is the URL rule's 404 -
+  // see `apps/loom-relay/tests/relay_migration_test.ts`). It used to be a sheet appended after the scrim
+  // (`#settingsview`, `viewscrim`); it is the drawer's second page now, so it is a SIBLING of the drawer's own content
+  // and there is no scrim, no card and no close control anywhere in this build either.
   assertStringIncludes(
     doc,
-    '<div id="settingsview" class="viewscrim shut">',
-    "the relay client's document carries no settings view",
-  );
-
-  // **AND THE DOOR TO THE ACCOUNT PAGE, IN THE DOCUMENT A HOME-SCREEN APP RUNS** (owner, 2026-10-29): this is
-  // the page the phone keeps, where there is no address bar and no back gesture, so the way out to the
-  // account has to be in the bytes this build writes. The href is absolute, because `relay.loombot.ai` has no
-  // `/account`: its root routes by device id.
-  //
-  // AND THE STATE WORD THE ROW CARRIES IS TRUE HERE BY CONSTRUCTION (owner's ruling, 2026-11-09, card
-  // `t20261109-232902-a23b`): one document serves every machine, so this build cannot know any machine's link
-  // - it never could, and the dot it used to draw said "remote access is on" for the same reason. But the
-  // only reader who ever SEES this document arrived through the tunnel, so "reachable from another device" is
-  // exactly what is so for them; the machine's own page renders the same row per request from its own link
-  // (`shared/account_line.ts` `accountLine`). WHAT LEFT THE ROW IS THE MACHINE'S NAME, and with it the empty
-  // `<span class="accthost">` the page used to fill from `/apis/server`: an id nobody can act on.
-  assertStringIncludes(
-    doc,
-    '<a class="acctlink" href="' + DEFAULT_ACCOUNT_ORIGIN + '/account"',
-    "the relay client's document carries no door to the account page",
+    '<div id="settingspage" class="settingspage" hidden>',
+    "the relay client's document carries no settings page",
   );
   assertStringIncludes(
     doc,
-    '<span class="acctstate">online</span>',
-    "the relay client's row does not say whether this machine is reachable: the owner's two words are online/offline",
+    '<div id="panelroot">',
+    "the drawer has no page of its own for the settings page to swap back to",
   );
   assert(
-    !doc.includes("accthost"),
-    "the row still carries the machine's name: " + doc.slice(0, 400),
+    !doc.includes("viewscrim") && !doc.includes("viewclose") && !doc.includes("settingsnav"),
+    "the relay client's document still carries the sheet's scrim, close button or nav rows",
   );
+  // AND THE SENSITIVE BLOCK IS HERE TOO, drawn from `/apis/pii` over the tunnel like the model's list: the file it
+  // edits is the machine's, and the phone is reading that machine.
   assertStringIncludes(
     doc,
-    'class="dot idle" aria-hidden="true"',
-    "the relay client's dot is not the decoration the word beside it made it",
+    'id="settingssensitive"',
+    "the sensitive block is not in the edge's page",
   );
-  // AND IT SHIPS CLOSED: `shut` is the class the client toggles, and a `hidden` attribute would lose to
-  // the CSS rule (`.viewscrim` is display:flex - the same argument `.modelscrim` makes), which is why the
-  // assertion above names the whole opening tag rather than the id alone.
-  const viewAt = doc.indexOf('<div id="settingsview"');
+  assert(
+    !doc.includes('type="text" id="piivalue"') &&
+      doc.includes('id="piivalue" class="provfield" type="password"'),
+    "the value box is not a password field: a typed value must not be readable on the screen",
+  );
+
+  // **AND THE ROW IS NOT IN THE DOCUMENT A HOME-SCREEN APP RUNS AT ALL** (owner's decision, 2026-11-24). It
+  // used to be the door to the account page, then the state word and the dot with it - and all three are gone,
+  // because the row IS one press and a phone holds neither credential that could authorise one
+  // (`shared/account_line.ts` `accountBlock`'s `onRelay`). This build draws the row for a PHONE, so what it
+  // writes into the slot is nothing - and the account origin it is handed is not drawn anywhere either.
+  assert(
+    !doc.includes("acctlink") && !doc.includes("acctstate") && !doc.includes("accthost"),
+    "the relay client's document still carries the deleted row: " + doc.slice(0, 400),
+  );
+  assert(
+    !doc.includes("acctrow") && !doc.includes('id="acctline"'),
+    "and it carries no press either: a phone cannot make one",
+  );
+  // AND THE SLOT ITSELF IS STILL THERE AND IS EMPTY: the drawer's first block is drawn by the machine per
+  // request, and on this document there is nothing to draw into it.
+  assert(
+    /id="account">\s*<\/div>/.test(doc),
+    "the drawer's account slot is not an empty block: " + doc.slice(0, 400),
+  );
+  // AND IT SHIPS CLOSED, by the `hidden` attribute, which the stylesheet restates for this id because
+  // `.settingspage` sets a display (shared/web_panel_css.ts; the same trap `.modelscrim` names) - that restatement
+  // is what tests/web_test.ts's [hidden] table pins.
   // THE MODEL SECTION IN IT IS THE ONE THE MACHINE'S OWN SETTINGS PAGE CARRIES, byte for byte: one
   // definition, in `shared/settings_view.ts`, interpolated by `tools/page_build.ts` on the local side
   // and by this build here. A second copy of that markup is how the two homes would come to disagree about
@@ -299,12 +309,6 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
       "the relay client can reach a device control: " + gone,
     );
   }
-
-  // IT SITS AFTER THE PANEL AND SCRIM AND BEFORE THE SCRIPT, and the order is load-bearing rather than
-  // tidy: this page sets no z-index anywhere, so a box that comes later paints over an earlier one
-  // (`tests/web_test.ts` pins the zero), and the client is what opens it.
-  assert(viewAt > doc.indexOf('<div id="scrim">'), "the settings view comes before the scrim");
-  assert(viewAt < pageScript, "the settings view is written after the page's own script");
 
   // AND THE DOCUMENT CARRIES NEITHER OF THEM, which is the whole of what this card changed: a document
   // with the bundle inside it is the 267,700-byte re-download a session switch used to pay (measured on

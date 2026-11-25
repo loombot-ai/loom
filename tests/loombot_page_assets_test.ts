@@ -15,10 +15,10 @@ import {
   servedPage,
 } from "../loombot/page_assets.ts";
 import { PAGE } from "../shared/web_page_html.ts";
-import { MACHINE_SETTINGS_VIEW, VIEW_STATE_SLOT } from "../shared/settings_view.ts";
+import { accountBlock, SIGNED_OUT } from "../shared/account_line.ts";
+import { CONSENT_ACCOUNT_SLOT, MACHINE_SETTINGS_PAGE } from "../shared/settings_view.ts";
 // THE PRIVATE-INFO PAGE IS THE THIRD THING THE BUILD INSERTS (2026-11-24), and it is the machine's alone:
 // `tools/page_build.ts` puts it in `between` beside the sheet, and the edge's document has neither.
-import { PII_SLOT, PII_STATE_SLOT, PII_VIEW } from "../shared/pii_view.ts";
 import { KATEX_JS, KATEX_PATH } from "../loombot/web_katex_js.ts";
 import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
@@ -156,8 +156,17 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // -- 941 bytes of client/panel.js with its comment, and it is what put `rename` and `delete` back on the screen
   // for a six-session list (they were at y 834 and 866 on an 844-tall phone). A CEILING and not a budget, as ever:
   // KaTeX is 273,608 bytes on its own, and this line exists to catch a LIBRARY arriving.
+  // 122,000 -> 126,000 (2026-11-24, the owner's settings page). What it bought: **THE DRAWER'S SECOND PAGE, AND
+  // THE SENSITIVE LIST'S CLIENT**. The sheet's own machinery went (the scrim class, the close's three branches, the
+  // address dance) and what replaced it is `settingsShow`/`settingsBack` (two flags and a pushState), plus the
+  // block that reads, adds and deletes a sensitive value over `/apis/pii` - `piiRead`, `piiWrite`, `piiDraw`,
+  // `piiRow` - which is a page that had NO client code at all while it was a server-rendered form at `/pii`. The
+  // model rows lost their meta line and gained a chevron-marked name. Measured on the rebuilt artifact: 124,000
+  // release bytes (up from 122,049, which is +1,951 for a whole page's client and the list's four functions).
+  // A CEILING and not a budget, as ever: KaTeX is 273,608 bytes on its own, and this line exists to catch a LIBRARY
+  // arriving.
   assert(
-    session.length < 122_000,
+    session.length < 126_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
@@ -399,50 +408,43 @@ Deno.test("page assets: the daemon's markup has every element the authored page 
     // authored page had. (Before 2026-10-14 the line lived on the home page and the equality held only
     // because both sides happened to render the signed-out shape.)
     //
-    // AND THE SHEET IS THE SECOND THING IT ADDS (2026-10-23): its markup is inserted by the BUILD
-    // (`tools/page_build.ts`, `MACHINE_SETTINGS_VIEW`), so it is in the artifact's `between` and not in
-    // `PAGE`. The equality therefore holds once the sheet's own ids are held out as well - and those are
-    // asserted to be there, so "held out" cannot become "lost" quietly.
-    // AND THE PRIVATE-INFO PAGE IS THE THIRD (2026-11-24), inserted the same way and held out the same way -
-    // its ids are asserted to be PRESENT below, so "held out" cannot become "lost".
-    const sheetIds = new Set([
-      ...ids(withoutComments(MACHINE_SETTINGS_VIEW)),
-      ...ids(withoutComments(PII_VIEW)),
-    ]);
-    assert(sheetIds.has("piiview") && sheetIds.has("piiname") && sheetIds.has("piivalue"));
-    assert(sheetIds.has("settingsview") && sheetIds.has("devlist") && sheetIds.has("provempty"));
-    const rest = (html: string) => ids(html).filter((id) => id !== "acctline" && !sheetIds.has(id));
+    // **THE SETTINGS PAGE IS THE SECOND THING IT ADDS** (2026-11-24; it was a sheet, 2026-10-23): its markup is
+    // inserted by the BUILD (`tools/page_build.ts`, `MACHINE_SETTINGS_PAGE`) into the drawer's own slot, so it is in
+    // the artifact's `between` and not in `PAGE`. The equality therefore holds once the page's own ids are held out
+    // as well - and those are asserted to be there, so "held out" cannot become "lost" quietly.
+    const pageIds = new Set(ids(withoutComments(MACHINE_SETTINGS_PAGE)));
+    assert(pageIds.has("piiname") && pageIds.has("piivalue") && pageIds.has("piilist"));
+    assert(pageIds.has("settingspage") && pageIds.has("devlist") && pageIds.has("provempty"));
+    // AND THE ACCOUNT ROW'S IDS ARE THE ROW'S OWN (`#acctline` the form, `#acctbtn` the press, `#accterr` the one
+    // line a failed press leaves): read from the module rather than listed here, so this list cannot drift from
+    // the markup the daemon fills the slot with.
+    const rowIds = new Set(ids(accountBlock(SIGNED_OUT)));
+    assert(rowIds.has("acctline") && rowIds.has("acctbtn") && rowIds.has("accterr"));
+    const rest = (html: string) => ids(html).filter((id) => !rowIds.has(id) && !pageIds.has(id));
     assertEquals(rest(served), rest(authored.head + authored.between + authored.tail));
     assert(served.includes('id="acctline"'), "the account line is in what the daemon serves");
     assert(!served.includes("\u0000"), "the slot is filled");
-    // **AND THE SLOT THE SHEET'S OPEN STATE GOES IN IS FILLED**, in both directions: shut with a model
-    // configured, open without one. A document that shipped the raw slot would be a card with a class of
-    // "viewscrim{{settings-view-state}}", which is neither.
-    assert(!served.includes(VIEW_STATE_SLOT), "the sheet's state slot is filled");
-    // AND THE PRIVATE-INFO PAGE'S TWO, in both directions: every address but `/pii` serves it SHUT, and `/pii`
-    // serves it open with the list in it. A document that shipped the raw slots would be a page with a class of
-    // "viewscrim{{pii-view-state}}" and a body reading "\u0000pii\u0000".
-    assert(!served.includes(PII_STATE_SLOT), "the private-info page's state slot is filled");
-    assert(!served.includes(PII_SLOT), "the private-info page's list slot is filled");
+    // **AND THE TWO SLOTS THE PAGE'S OWN STATE IS RENDERED INTO ARE FILLED**: this workdir's traces record (rendered,
+    // not a token, in both directions) and the account service's address for the one link it carries. A document that
+    // shipped the raw slot would say "whether uploading is on is a fact about the machine" in the middle of a
+    // sentence, or carry a link to `{{settings-consent-account}}/account/traces`.
     assertStringIncludes(
       served,
-      '<div id="piiview" class="viewscrim shut">',
-      "every address but /pii draws the page shut",
+      'id="consentstate" class="fieldcol" data-consent=',
+      "the traces record is rendered into the page",
     );
+    assert(!served.includes(CONSENT_ACCOUNT_SLOT), "the traces block's account link is filled");
+    // AND THE PAGE SHIPS SHUT, one press in: the drawer's own page is what a document arrives showing, and a model
+    // with nothing configured says so on the drawer's line (`#provhint`) rather than by opening anything.
     assertStringIncludes(
-      servedPage({ rows: [], provider: null, closeable: false, piiOpen: true, pii: "<p>list</p>" }),
-      '<div id="piiview" class="viewscrim">',
-      "/pii serves the same document with the page OPEN",
+      served,
+      '<div id="settingspage" class="settingspage" hidden>',
+      "every address draws the settings page shut",
     );
     assertStringIncludes(
       servedPage({ rows: [], provider: { empty: "no model" }, closeable: false }),
-      '<div id="settingsview" class="viewscrim">',
-      "no model configured: the sheet is OPEN in the bytes, which is the first picture",
-    );
-    assertStringIncludes(
-      served,
-      '<div id="settingsview" class="viewscrim shut">',
-      "a machine with a model draws the sheet shut",
+      '<div id="settingspage" class="settingspage" hidden>',
+      "no model configured: the page is still shut, and the drawer's line says why",
     );
   }
 });

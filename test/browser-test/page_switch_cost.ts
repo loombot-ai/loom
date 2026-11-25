@@ -201,11 +201,11 @@ const INSTRUMENT = [
   "    new MutationObserver(note).observe(el, { childList: true, characterData: true, subtree: true });",
   "  };",
   "  const watchSheet = () => {",
-  "    const el = document.getElementById('settingsview');",
+  "    const el = document.getElementById('settingspage');",
   "    if (!el) return;",
-  "    const note = () => { if (el.className.indexOf('shut') < 0) mark('sheet:open'); };",
+  "    const note = () => { if (!el.hidden) mark('sheet:open'); };",
   "    note();",
-  "    new MutationObserver(note).observe(el, { attributes: true, attributeFilter: ['class'] });",
+  "    new MutationObserver(note).observe(el, { attributes: true, attributeFilter: ['hidden'] });",
   "  };",
   "  const watchLog = () => {",
   "    const el = document.getElementById('log');",
@@ -800,7 +800,7 @@ try {
     );
     await evaluate(
       chrome,
-      "(() => { const b = document.getElementById('viewclose'); if (b) b.click(); else history.back(); return true; })()",
+      "(() => { const b = document.getElementById('settingsback'); if (b) b.click(); else history.back(); return true; })()",
     );
     await new Promise((r) => setTimeout(r, 800));
   }

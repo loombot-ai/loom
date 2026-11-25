@@ -1,0 +1,588 @@
+#!/usr/bin/env -S deno run -A
+/**
+ * **REMOTE ACCESS, AS A PERSON SEES IT: ONE ROW, ONE PRESS, FIVE STATES - AND THE FOUR THAT CAN BE PHOTOGRAPHED**
+ * (owner's decision, 2026-11-24).
+ *
+ * WHAT THIS CLOSES. The row used to be a state in words with a live dot and a door to the account page, over a
+ * press chosen by `signedIn` alone; the decision replaced all of that with one button whose WORDS are the signal
+ * and whose phone is inked grey or green. Every one of those is a claim about a page, and the house rule is that
+ * a page is only tested when it is LOOKED AT - so this rig is the looking, at 390x844, in a real Chrome.
+ *
+ * WHAT IS REAL: a real loombot's own wiring - `Registry` + `serveRegistry`, the two things `loombot/main.ts`
+ * mounts - a real page at `/` with the DOCUMENT AND BUNDLE loombot actually serves, a real account credential on
+ * disk (`loombot/account.ts` `writeAccount`), and a REAL RELAY BOX (`loombot/routes.ts` `RelayBox`) whose answers
+ * this rig sets, because `working` is exactly one of those answers.
+ *
+ * THE FOUR PICTURES, into `test/browser-test/evidence-remote-row/`:
+ *
+ *   1-enable         no account: `Enable remote access`, phone grey, no sentence, no dot, no door
+ *   2-disable-green  the link is live: `Disable remote access`, phone GREEN - the only state that says Disable
+ *   3-enabling       pressed, and the machine has not answered: `Enabling…`, DISABLED, still grey, no animation
+ *   4-failed         pressed, dialled, and the link never came up: `Enable remote access` again with the one line
+ *                    under it, `Couldn't turn it on. Try again in a moment.`
+ *
+ * **THE FIFTH STATE IS THE FIRST ONE, AND THAT IS THE POINT OF THE CHANGE.** A machine with no account and a
+ * machine whose link died draw THE SAME ROW - and this rig measures that twice: the row's markup with the form's
+ * route and the script's token held out is byte-identical, and the two SCREENSHOTS are byte-identical PNGs. A
+ * person who could tell the two apart would learn which act they are about to perform, which the decision says
+ * they must not.
+ *
+ * AND THE ROW IS THE `Settings` ROW'S TWIN: same width, same height, same border, same type - measured, box
+ * against box, in the same drawer.
+ *
+ * HOW IT IS RUN: `deno run -A test/browser-test/remote_row_shots.ts` from the tree root, about 40 seconds (much
+ * of it the 15 s deadline state 4 exists to prove). It needs a REAL CHROME (`CHROME=/path` overrides) and NO PORT
+ * - the server binds `port: 0` and `cdp.ts` asks the kernel for Chrome's - which is why it is not in
+ * `deno task check`: a gate that needed a browser would be red on a machine without one. `deno task orphans
+ * --kill` cleans up a headless Chrome an interrupted run left standing.
+ */
+import {
+  type Chrome,
+  evaluate,
+  launchChrome,
+  navigate,
+  pressSelector,
+  screenshot,
+  setCookie,
+  until,
+} from "./cdp.ts";
+import { AUTH, sessionCookie } from "../../tests/authed.ts";
+import { Registry } from "../../loombot/registry.ts";
+import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
+import type { RelayBox } from "../../loombot/routes.ts";
+import { DEFAULT_ACCOUNT_ORIGIN, writeAccount } from "../../loombot/account.ts";
+import {
+  DISABLE_LABEL,
+  ENABLE_LABEL,
+  ENABLING_LABEL,
+  FAILED_LINE,
+} from "../../shared/account_line.ts";
+
+const OUT = new URL("./evidence-remote-row/", import.meta.url).pathname;
+await Deno.mkdir(OUT, { recursive: true });
+
+const ACCOUNT = "u_2effbade1a2b3c4d";
+const DEVICE_ID = "9f".repeat(16);
+/** THE WIDTH THE DECISION WAS MADE AT. A phone, which is what this row is about. */
+const PHONE = { width: 390, height: 844 } as const;
+
+const claims: { ok: boolean; claim: string; saw?: unknown; want?: unknown }[] = [];
+function holds(claim: string, ok: boolean, saw?: unknown, want?: unknown): void {
+  claims.push({ ok, claim, saw, want });
+  console.log(
+    (ok ? "  ok    " : "  FAILED: ") + claim +
+      (ok ? "" : " -- saw " + JSON.stringify(saw) + ", want " + JSON.stringify(want)),
+  );
+}
+
+// ── THE MACHINE: a real Registry, a real server, and a relay box this rig owns ────────────────────────────────
+const home = await Deno.makeTempDir({ prefix: "remote-row-home-" });
+const parsed = parseLoombotArgv([]);
+if (parsed.kind !== "ok") throw new Error("argv: " + JSON.stringify(parsed));
+const reg = new Registry({
+  home,
+  workdir: home,
+  sessionOptions: sessionOptionsFor(parsed.args.agent, { home }),
+});
+
+/**
+ * THE THREE ANSWERS THE ROW DRAWS FROM, set here and nowhere else.
+ *
+ * `gate` is the one state a machine cannot show by itself: a press that has been ACCEPTED and not answered,
+ * which is what `Enabling…` stands for. `start()` returning a promise nobody resolves is exactly that, and its
+ * resolution is the rig's, so the picture is taken while the press is still in the air.
+ */
+const box = {
+  on: false,
+  link: null as
+    | { state: "connected" | "reconnecting" | "off"; failures: number; since: number }
+    | null,
+  started: 0,
+  /** TRUE WHILE THE NEXT `start()` MUST HANG: the press the rig photographs mid-air. */
+  hang: false,
+  /** The resolvers of the `start()`s that are hanging, so the rig can let them go after the picture. */
+  hung: [] as (() => void)[],
+  isOn() {
+    return box.on;
+  },
+  linkNow() {
+    return box.link;
+  },
+  start(): Promise<void> {
+    box.started++;
+    box.on = true;
+    if (!box.hang) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      box.hung.push(resolve);
+    });
+  },
+  stop(): Promise<void> {
+    box.on = false;
+    return Promise.resolve();
+  },
+};
+const relay: RelayBox = {
+  isOn: () => box.isOn(),
+  link: () => box.linkNow(),
+  start: () => box.start(),
+  stop: () => box.stop(),
+  // NOBODY CAME THROUGH A TUNNEL HERE: this rig opens the page directly, so the mark that admits a relayed
+  // request is empty - and an empty mark matches nothing, which is the rule routes.ts states for a server with
+  // no relay at all.
+  tunnelMark: "",
+};
+
+const server = serveRegistry(reg, 0, {
+  ...AUTH,
+  scope: home,
+  home,
+  accountAt: DEFAULT_ACCOUNT_ORIGIN,
+  relay,
+});
+const base = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
+
+const bound = (on: boolean) =>
+  on
+    ? writeAccount(
+      {
+        origin: DEFAULT_ACCOUNT_ORIGIN,
+        deviceId: DEVICE_ID,
+        session: "row-rig-session",
+        account: ACCOUNT,
+      },
+      { scope: home, origin: DEFAULT_ACCOUNT_ORIGIN },
+    )
+    : Deno.remove(home + "/.loom/account.json").catch(() => {});
+
+// ── THE READINGS, in the page, as a string (the repo's own convention: `document` exists there, not here) ─────
+const READ = `(() => {
+  const acct = document.getElementById("account");
+  const btn = document.getElementById("acctbtn");
+  const form = document.getElementById("acctline");
+  const err = document.getElementById("accterr");
+  const label = acct && acct.querySelector(".acctlabel");
+  const icon = acct && acct.querySelector(".accticon");
+  // THE THEME'S OWN INK, resolved by the browser rather than written here: a colour copied into a rig is a
+  // colour that stops being the theme's the day the palette moves.
+  const inkOf = (v) => {
+    const p = document.createElement("span");
+    p.style.color = v;
+    document.body.appendChild(p);
+    const c = getComputedStyle(p).color;
+    p.remove();
+    return c;
+  };
+  const box = (e) => {
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width),
+             h: Math.round(r.height), right: Math.round(r.right) };
+  };
+  const style = (e) => {
+    if (!e) return null;
+    const s = getComputedStyle(e);
+    return {
+      border: s.borderTopWidth + " " + s.borderTopStyle + " " + s.borderTopColor,
+      radius: s.borderTopLeftRadius,
+      font: s.fontSize + "/" + s.lineHeight,
+      family: s.fontFamily,
+      bg: s.backgroundColor,
+      colour: s.color,
+    };
+  };
+  return {
+    hasRow: !!(acct && btn && form),
+    rowHTML: acct ? acct.outerHTML : null,
+    rowText: acct ? (acct.textContent || "").trim() : null,
+    label: label ? (label.textContent || "").trim() : null,
+    words: btn ? (btn.textContent || "").trim().split(/\\s+/).filter((w) => w !== "").length : null,
+    state: btn ? btn.dataset.state : null,
+    press: btn ? (btn.dataset.press || null) : null,
+    postTo: form ? form.getAttribute("action") : null,
+    disabled: btn ? btn.disabled : null,
+    ink: icon ? getComputedStyle(icon).color : null,
+    grey: inkOf("var(--dim)"),
+    green: inkOf("var(--ok)"),
+    iconBox: box(icon),
+    // ONE PRESS AND NOTHING ELSE: no second button, no dot, no door, and no sentence but the failure's.
+    buttons: acct ? acct.querySelectorAll("button").length : 0,
+    forms: acct ? acct.querySelectorAll("form").length : 0,
+    dots: acct ? acct.querySelectorAll(".dot").length : 0,
+    doors: acct ? acct.querySelectorAll("a").length : 0,
+    paragraphs: acct ? acct.querySelectorAll("p").length : 0,
+    // NO ANIMATION, which the decision asks for by name on the press's own state.
+    animations: acct ? acct.getAnimations({ subtree: true }).length : 0,
+    said: err ? (err.textContent || "").trim() : null,
+    saidShown: !!(err && err.getClientRects().length > 0),
+    btnBox: box(btn),
+    settingsBox: box(document.getElementById("provbtn")),
+    btnStyle: style(btn),
+    settingsStyle: style(document.getElementById("provbtn")),
+    rowBox: box(acct),
+    drawer: document.body.getAttribute("data-drawer"),
+    viewport: { w: window.innerWidth, h: window.innerHeight },
+  };
+})()`;
+
+type Reading = {
+  hasRow: boolean;
+  rowHTML: string | null;
+  rowText: string | null;
+  label: string | null;
+  words: number | null;
+  state: string | null;
+  press: string | null;
+  postTo: string | null;
+  disabled: boolean | null;
+  ink: string | null;
+  grey: string;
+  green: string;
+  iconBox: { w: number; h: number } | null;
+  buttons: number;
+  forms: number;
+  dots: number;
+  doors: number;
+  paragraphs: number;
+  animations: number;
+  said: string | null;
+  saidShown: boolean;
+  btnBox: { x: number; y: number; w: number; h: number; right: number } | null;
+  settingsBox: { x: number; y: number; w: number; h: number; right: number } | null;
+  btnStyle: {
+    border: string;
+    radius: string;
+    font: string;
+    family: string;
+    bg: string;
+    colour: string;
+  };
+  settingsStyle: {
+    border: string;
+    radius: string;
+    font: string;
+    family: string;
+    bg: string;
+    colour: string;
+  };
+  rowBox: { x: number; y: number; w: number; h: number; right: number } | null;
+  drawer: string | null;
+  viewport: { w: number; h: number };
+};
+
+/** ONE LOAD, ONE DRAWER, ONE ROW: the shape every state below starts from. */
+async function openDrawer(chrome: Chrome): Promise<Reading> {
+  await navigate(chrome, base + "/", { timeoutMs: 30_000 });
+  // AT 390 THE PANEL IS A DRAWER, AND THE ROW IS INSIDE IT: a reading of a `display:none` subtree is a reading
+  // of nothing (every box 0x0, and every screenshot the same screenshot).
+  await pressSelector(chrome, "#menu");
+  await until(
+    chrome,
+    'document.body.getAttribute("data-drawer") === "open"',
+    { what: "the drawer to open", timeoutMs: 5_000 },
+  );
+  return await evaluate<Reading>(chrome, READ);
+}
+
+/** THE ONE CLAIM EVERY PICTURE CARRIES: one press, no second control, no old row. */
+function oneRow(name: string, read: Reading): void {
+  holds(
+    name + ": the row is ONE button in ONE form, and the phone is drawn",
+    read.buttons === 1 && read.forms === 1 && read.iconBox !== null,
+    { buttons: read.buttons, forms: read.forms, icon: read.iconBox },
+    { buttons: 1, forms: 1, icon: "1em square" },
+  );
+  holds(
+    name + ": no dot, no door, no second control",
+    read.dots === 0 && read.doors === 0,
+    { dots: read.dots, doors: read.doors },
+    { dots: 0, doors: 0 },
+  );
+  // THE STATE WORDS ARE GONE, not merely hidden: "loom online", "offline", "on your phone" and the invitation
+  // sentence are what the decision deleted, and a row that carried one of them would be the old row with a new
+  // button bolted on.
+  for (const gone of ["online", "offline", "on your phone", "Reach this machine"]) {
+    holds(
+      name + ": the words " + JSON.stringify(gone) + " are not on the row",
+      !(read.rowText || "").toLowerCase().includes(gone.toLowerCase()),
+      read.rowText,
+      "no " + gone,
+    );
+  }
+  // AND IT IS THE `Settings` ROW'S TWIN: same width, same height, same border, same type, in one column.
+  const a = read.btnBox;
+  const b = read.settingsBox;
+  holds(
+    name + ": the press is the Settings row's own size",
+    !!a && !!b && a.x === b.x && Math.abs(a.w - b.w) <= 1 && Math.abs(a.h - b.h) <= 1,
+    { press: a, settings: b },
+    "same left, same width, same height (1px)",
+  );
+  holds(
+    name + ": the press is the Settings row's own border, radius and type",
+    JSON.stringify(read.btnStyle) === JSON.stringify(read.settingsStyle),
+    { press: read.btnStyle, settings: read.settingsStyle },
+    "identical",
+  );
+  holds(
+    name + ": the row is on the screen, in a 390x844 viewport",
+    !!read.rowBox && read.rowBox.h > 0 && read.rowBox.w > 0 &&
+      read.rowBox.right <= read.viewport.w &&
+      read.viewport.w === PHONE.width && read.viewport.h === PHONE.height,
+    { row: read.rowBox, viewport: read.viewport },
+    "inside the column",
+  );
+}
+
+const shots: Record<string, string> = {};
+const extra: Record<string, unknown> = {};
+const chrome: Chrome = await launchChrome({ width: 1280, height: 900 });
+// THE SESSION, AS A BROWSER CARRIES IT AND NOTHING ELSE: a panel with no cookie answers 303 to `/pairing`, which
+// is a rig that photographs the pairing page and calls it the account row.
+const [cookieName, cookieValue] = (await sessionCookie(home)).split("=");
+await setCookie(chrome, {
+  name: cookieName,
+  value: cookieValue,
+  domain: "127.0.0.1",
+  path: "/",
+  secure: false,
+});
+try {
+  await chrome.cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: PHONE.width,
+    height: PHONE.height,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  // ONE SCHEME, LIGHT: the decision is about a label and an ink, and the light palette is the one the two tokens
+  // were picked against. The dark half is `shared/theme.ts`'s, and it is not what this row changed.
+  await chrome.cdp.send("Emulation.setEmulatedMedia", {
+    media: "",
+    features: [{ name: "prefers-color-scheme", value: "light" }],
+  });
+
+  // ── 1-enable: no account ────────────────────────────────────────────────────────────────────────────────────
+  console.log("\n=== 1-enable");
+  await bound(false);
+  box.on = false;
+  box.link = null;
+  box.hang = false;
+  const signedOut = await openDrawer(chrome);
+  shots["1-enable"] = OUT + "1-enable.png";
+  await screenshot(chrome, shots["1-enable"]);
+  holds(
+    "1-enable: the press says " + JSON.stringify(ENABLE_LABEL) + ", grey, and posts to the bind",
+    signedOut.label === ENABLE_LABEL && signedOut.state === "enable" &&
+      signedOut.press === "bind" && signedOut.postTo === "/apis/account/bind" &&
+      signedOut.ink === signedOut.grey && signedOut.disabled === false,
+    signedOut,
+    { label: ENABLE_LABEL, ink: "grey", postTo: "/apis/account/bind" },
+  );
+  holds(
+    "1-enable: no line under the press, and nothing animating",
+    !signedOut.saidShown && signedOut.animations === 0,
+    { said: signedOut.saidShown, animations: signedOut.animations },
+    { said: false, animations: 0 },
+  );
+  oneRow("1-enable", signedOut);
+
+  // ── 2-disable-green: the link is live ───────────────────────────────────────────────────────────────────────
+  console.log("\n=== 2-disable-green");
+  await bound(true);
+  box.on = true;
+  box.link = { state: "connected", failures: 0, since: Date.now() - 60_000 };
+  box.hang = false;
+  const working = await openDrawer(chrome);
+  shots["2-disable-green"] = OUT + "2-disable-green.png";
+  await screenshot(chrome, shots["2-disable-green"]);
+  holds(
+    "2-disable-green: the press says " + JSON.stringify(DISABLE_LABEL) +
+      ", GREEN, and posts to the unbind",
+    working.label === DISABLE_LABEL && working.state === "working" &&
+      working.postTo === "/apis/account/unbind" && working.ink === working.green &&
+      working.ink !== working.grey && working.disabled === false,
+    { label: working.label, ink: working.ink, grey: working.grey, green: working.green },
+    { label: DISABLE_LABEL, ink: "the theme's green" },
+  );
+  holds(
+    "2-disable-green: the WORDS are the difference, not the colour alone",
+    working.label !== signedOut.label && working.label !== null && signedOut.label !== null,
+    { working: working.label, enable: signedOut.label },
+    "two different labels",
+  );
+  holds(
+    "2-disable-green: disabling needs no script, so there is no data-press",
+    working.press === null,
+    working.press,
+    null,
+  );
+  oneRow("2-disable-green", working);
+
+  // ── THE FIFTH STATE, unphotographed because it is the FIRST one ─────────────────────────────────────────────
+  console.log("\n=== the two enables, side by side");
+  await bound(true);
+  box.on = false;
+  box.link = null;
+  box.hang = false;
+  const signedInOff = await openDrawer(chrome);
+  const settle = (html: string | null) =>
+    (html || "")
+      .replace(/action="\/apis\/account\/[a-z]+"/, 'action="(the route)"')
+      .replace(/data-press="[a-z]+"/, 'data-press="(the script s)"');
+  holds(
+    "the two enables are the same row: byte-identical but for the route and the script's token",
+    settle(signedInOff.rowHTML) === settle(signedOut.rowHTML),
+    { bound: settle(signedInOff.rowHTML), unbound: settle(signedOut.rowHTML) },
+    "identical",
+  );
+  const twin = await Deno.makeTempDir({ prefix: "remote-row-twin-" });
+  const twinPng = twin + "/signed-in-off.png";
+  await screenshot(chrome, twinPng);
+  const digest = async (path: string) => {
+    const bytes = await Deno.readFile(path);
+    return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
+      .slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+  };
+  const same = (await digest(twinPng)) === (await digest(shots["1-enable"]));
+  extra["signed-in-off-is-the-same-picture"] = same;
+  holds(
+    "a bound machine with no link draws the SAME PICTURE as a machine with no account",
+    same,
+    same ? "identical bytes" : "the two pictures differ",
+    "identical bytes",
+  );
+  await Deno.remove(twin, { recursive: true }).catch(() => {});
+
+  // ── 3-enabling: pressed, and the machine has not answered ───────────────────────────────────────────────────
+  console.log("\n=== 3-enabling");
+  box.hang = true;
+  box.hung.length = 0;
+  await openDrawer(chrome);
+  console.log("  3: drawer open");
+  const before = await evaluate<Record<string, unknown>>(
+    chrome,
+    '(() => { const door = document.getElementById("provbtn");' +
+      ' const out = { settingsHref: door && door.getAttribute("href"),' +
+      ' formId: (document.getElementById("acctline") || {}).id,' +
+      ' press: (document.getElementById("acctbtn") || { dataset: {} }).dataset.press };' +
+      ' const ev = new Event("submit", { bubbles: true, cancelable: true });' +
+      ' document.getElementById("acctline").dispatchEvent(ev);' +
+      " out.prevented = ev.defaultPrevented;" +
+      ' out.labelAfter = (document.querySelector(".acctlabel") || {}).textContent;' +
+      " return JSON.stringify(out); })()",
+  );
+  console.log("  3: before-press " + JSON.stringify(before));
+  await pressSelector(chrome, "#acctbtn");
+  console.log("  3: pressed");
+  const probe = await Promise.race([
+    evaluate(
+      chrome,
+      "JSON.stringify({ href: location.href, ready: document.readyState, " +
+        'dis: (document.getElementById("acctbtn") || {}).disabled, ' +
+        'label: (document.querySelector(".acctlabel") || {}).textContent })',
+    ).then((v) => "eval:" + v).catch((e) => "eval threw:" + e.message),
+    new Promise((r) => setTimeout(() => r("EVAL HUNG"), 4000)),
+  ]);
+  console.log("  3: probe " + probe);
+  // THE ANSWER ON THE SPOT (`client/panel.js` `acctBusy`): the words and the disabled button are there before the
+  // machine has said anything, and the press's own request is still in the air behind this rig's gate.
+  await until(
+    chrome,
+    `document.getElementById("acctbtn").disabled === true`,
+    { what: "the press to answer on the spot", timeoutMs: 5_000 },
+  );
+  console.log("  3: answered on the spot");
+  const enabling = await evaluate<Reading>(chrome, READ);
+  console.log(
+    "  3: read " +
+      JSON.stringify({ label: enabling.label, disabled: enabling.disabled, state: enabling.state }),
+  );
+  shots["3-enabling"] = OUT + "3-enabling.png";
+  await screenshot(chrome, shots["3-enabling"]);
+  console.log("  3: photographed");
+  holds(
+    "3-enabling: the press says " + JSON.stringify(ENABLING_LABEL) +
+      ", is DISABLED, and is still grey",
+    enabling.label === ENABLING_LABEL && enabling.disabled === true &&
+      enabling.state === "enable" && enabling.ink === enabling.grey,
+    { label: enabling.label, disabled: enabling.disabled, ink: enabling.ink },
+    { label: ENABLING_LABEL, disabled: true, ink: "grey" },
+  );
+  holds(
+    "3-enabling: nothing is animating, and the row still has no sentence",
+    enabling.animations === 0 && !enabling.saidShown,
+    { animations: enabling.animations, said: enabling.saidShown },
+    { animations: 0, said: false },
+  );
+  oneRow("3-enabling", enabling);
+  // THE PRESS IS ANSWERED NOW, so the rig leaves no request hanging behind the next navigation.
+  box.hang = false;
+  for (const go of box.hung.splice(0)) go();
+
+  // ── 4-failed: pressed, dialled, and the link never came up ──────────────────────────────────────────────────
+  console.log("\n=== 4-failed");
+  box.hang = false;
+  box.on = false;
+  box.link = null;
+  await openDrawer(chrome);
+  await pressSelector(chrome, "#acctbtn");
+  // THE DEADLINE IS THE CLAIM (`client/panel.js` `ACCT_WAIT_MS`): a press that does not end in a working machine
+  // must SAY SO rather than stand there saying `Enabling…` for ever. The wait here is longer than the page's own
+  // because this is the state that proves the page gives up.
+  await until(
+    chrome,
+    `document.getElementById("accterr") && !document.getElementById("accterr").hidden`,
+    { what: "the failed press to say so", timeoutMs: 40_000 },
+  );
+  const failed = await evaluate<Reading>(chrome, READ);
+  shots["4-failed"] = OUT + "4-failed.png";
+  await screenshot(chrome, shots["4-failed"]);
+  holds(
+    "4-failed: back to " + JSON.stringify(ENABLE_LABEL) + ", grey, and pressable again",
+    failed.label === ENABLE_LABEL && failed.disabled === false &&
+      failed.state === "enable" && failed.ink === failed.grey,
+    { label: failed.label, disabled: failed.disabled, ink: failed.ink },
+    { label: ENABLE_LABEL, disabled: false, ink: "grey" },
+  );
+  holds(
+    "4-failed: ONE line under it, and it is the sentence the decision names",
+    failed.saidShown && failed.said === FAILED_LINE && failed.paragraphs === 1,
+    { said: failed.said, shown: failed.saidShown, paragraphs: failed.paragraphs },
+    { said: FAILED_LINE, shown: true, paragraphs: 1 },
+  );
+  oneRow("4-failed", failed);
+
+  // AND NO TWO PICTURES ARE THE SAME: a rig that photographed one state four times would pass every claim above.
+  const hashes = new Map<string, string>();
+  for (const [name, path] of Object.entries(shots)) {
+    const d = await (async () => {
+      const bytes = await Deno.readFile(path);
+      return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
+        .slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+    })();
+    if (hashes.has(d)) {
+      holds("no two pictures are the same", false, name + " == " + hashes.get(d), "four states");
+    } else {
+      hashes.set(d, name);
+    }
+  }
+  holds("4 pictures, every one of a different state", hashes.size === 4, hashes.size, 4);
+} finally {
+  try {
+    await chrome.stop();
+  } catch { /* already gone */ }
+  await chrome.removeProfile().catch(() => {});
+  await server.shutdown();
+  await reg.closeAll();
+  await Deno.remove(home, { recursive: true }).catch(() => {});
+}
+
+const failed = claims.filter((c) => !c.ok);
+await Deno.writeTextFile(
+  OUT + "report.json",
+  JSON.stringify({ claims, shots, ...extra }, null, 2) + "\n",
+);
+console.log(
+  "\n" + (claims.length - failed.length) + " of " + claims.length + " claims held; " +
+    Object.keys(shots).length + " PNGs in " + OUT,
+);
+if (failed.length > 0) Deno.exit(1);

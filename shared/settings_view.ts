@@ -1,64 +1,67 @@
-// THE SETTINGS VIEW'S MARKUP, IN ONE PLACE, AND THE ONE THING THAT CARRIES IT.
+// THE SETTINGS PAGE: ONE PAGE INSIDE THE DRAWER, AND TWO LABELLED BLOCKS (the owner, 2026-11-24).
 //
-// ONE SOURCE, ONE HOME, SINCE 2026-10-23 (card t20261022-t20261023-024629-d583). This file used to argue
-// about TWO homes - a PAGE loombot served at /settings and a VIEW the relay client carried in its one
-// document - and the difference was one nobody chose: the same machine showed the model two ways depending
-// on whether you were sitting at it or reaching it from a phone, and the page cost a document navigation,
-// a second bundle and a socket replay to reach a form that the other half of the product already had.
+// WHAT THIS REPLACED, AND WHY. Until 2026-11-24 this markup was a SHEET: a `viewscrim` fixed over the whole
+// document, with its own header, a `close` button, and a top level of rows that each went somewhere - the model row
+// jumped down the card, and a second row walked off to a page of its own at `/pii`. The owner used it and called it a
+// mess: changing a model was `Settings`, then a row, then edit, and registering a sensitive value meant leaving the
+// app altogether for a screen with a close button of its own.
 //
-// XIAOHU'S CALL: unify DOWN, the sheet wins everywhere. So `/settings` is now the SAME DOCUMENT as `/`
-// (loombot/routes.ts answers all four addresses with one page), the model control is an anchor to the
-// `#settings` fragment on both homes, and this markup is what opens.
+// SO THERE IS ONE PAGE AND NO SECOND LEVEL. Pressing `Settings` in the drawer swaps the drawer's own content for
+// this page, and `‹ sessions` swaps it back; every block is a SMALL label (`model`, `sensitive info`) over a rule,
+// in the same 12px uppercase as the `sessions` heading, with its whole content visible by scrolling. Nothing expands
+// into a second screen, nothing hides behind `advanced`, and no block repeats its own name in a heading.
 //
-// WHAT THE SECTIONS COST, because the markup is in EVERY document whether the sheet is open or not
-// (`docs/client-split.md`): the model section, and - on the machine only - the daemon pair and the
-// DEVICES, which a phone cannot act on (LOOM_CAPS_DEVICES folds that code out of the relay client's
-// bundle, so the edge's document does not carry them). `tests/settings_sheet_test.ts` measures both.
+// THE MODEL'S BLOCK says one fact per row - which model - and carries edit and delete on the row itself; the
+// sensitive block says one fact per row - the name, its marker and its shapes - and never a value.
 //
-// THE COMMENTS BELOW ARE SERVED TO NOBODY: `withoutComments` strips HTML comments from markup as it is
-// built (`tools/page_build.ts`), on both paths - loombot's skeleton, and the relay view this build inserts.
-
-// THE MARK IS THE SHARED DRAWING AND NOT A COPY OF IT (2026-10-28): the sheet's header paints the one glyph
-// this repository owns, from `shared/brand_icon.ts` - the same module the head's `ICON_LINKS`, the top row's
-// control mark and the welcome heading come from. `navMark()` is the form the TOP ROW paints (`menuMark()` is
-// that same string inside the list control's `aria-hidden` wrapper), and it keeps `currentColor`, so the mark
-// is the colour of the element it sits in - which is what makes it legible in both schemes.
-import { navMark } from "./brand_icon.ts";
+// NOTHING HERE IS A RULE ABOUT A VALUE OR A MODEL. Whether a sensitive value is acceptable (eight characters, the
+// groups, the length table, the name's alphabet), and how many characters of each of its shapes are `#`, are
+// `loom/pii.ts`'s; what a model entry is, is `loom/providers`'. This module is markup and one sentence per block.
+//
+// THE COMMENTS BELOW ARE SERVED TO NOBODY: `withoutComments` strips HTML comments from markup as it is built
+// (`tools/page_build.ts`), on both paths.
 
 /**
- * THE SHEET'S TWO ROWS, AND THEY ARE WHAT `Settings` OPENS ONTO (the owner, 2026-11-24).
+ * THE SENSITIVE VALUES: WHAT LEAVES THIS MACHINE AS A MARKER INSTEAD OF ITSELF.
  *
- * WHAT THIS REPLACED: nothing was here. The sheet's first element after its header was the model SECTION - a
- * heading and a form - so the sheet had one thing in it and no place to put a second. The owner asked for the
- * sidebar's model chip to become `Settings` and for the model picker to move INSIDE it (`Settings > model`),
- * with a second row beside it for the private-info page: that is a sheet with a top level, and this is it.
+ * ONE BLOCK, ONE SENTENCE, ONE ROW PER VALUE. The sentence says what the list is for, in a person's words and
+ * never in the product's (`[[masked sin]]` is the marker itself, so the sentence shows the thing it describes).
+ * Each row is the name, the marker that replaces it, and its shapes with every character but a separator as `#`
+ * - which is the whole of what a saved value may show, because a value is never drawn again once it is saved.
  *
- * THE `model` ROW JUMPS, IT DOES NOT SWAP. Its href is the model section's own id, so a press scrolls the card
- * to the picker that is already in it: no state, no second rendering of the form, and a page whose script
- * never ran still gets the jump. What the row ADDS is the answer a person came for - `#settingsmodelname` is
- * the model new sessions run on, written by the same `drawProvider` that used to write it into the sidebar
- * chip (`client/panel.js`), so the fact did not leave the product, it moved one level in.
+ * WHERE THE RULES ARE. Nowhere in this file: `loom/pii.ts` validates a value (at least eight characters, the
+ * groups, the length table, the name's alphabet, the duplicate) and computes the shapes. The page CALLS it, over
+ * `POST /apis/pii` (`loombot/pii_api.ts`), and the client renders what the answer carries - so a person's typing
+ * is judged by the same functions `loom pii add` uses, and there is no second copy to drift.
  *
- * `私人信息` IS THE MACHINE'S ROW, and it is an argument rather than a copy: the file it opens
- * (`~/.loom/pii.json`) is this machine's, the route that reads and writes it is loombot's own, and the edge's
- * document carries neither (`tools/page_build.ts` inserts `PII_VIEW` into the machine's document only). A row
- * on a phone would be a door to a 404.
+ * THE FORM'S VALUE BOX IS `type="password"` (it was on the deleted page for the same reason): what is typed is not
+ * read over a shoulder and not in a screenshot. `autocomplete` is off at both ends because a browser's saved
+ * password has nothing to do with a registered literal.
  */
-export function settingsNav(machine: boolean): string {
-  const priv = machine
-    ? '\n<a class="settingsrow" id="settingsrowpii" href="/pii">' +
-      '<span class="settingsrowname">私人信息</span></a>'
-    : "";
-  return '<nav id="settingsnav" class="settingsnav" aria-label="settings">' +
-    '<a class="settingsrow" id="settingsrowmodel" href="#settingsmodels">' +
-    '<span class="settingsrowname">model</span>' +
-    '<span class="settingsrowvalue" id="settingsmodelname"></span></a>' +
-    priv +
-    "</nav>";
-}
+export const SENSITIVE_SECTION = `<section id="settingssensitive" class="block">
+<p class="blocklab">sensitive info</p>
+<hr class="blockrule">
+<p id="piisaid" class="blocksaid">These leave your machine as [[masked sin]] instead of themselves.</p>
+<div id="piilist" class="piilist"></div>
+<p id="piimsg" class="provnote" role="status"></p>
+<form id="piiadd" class="fieldcol">
+<div class="fieldrow">
+<label class="provlab" for="piiname">name</label>
+<input id="piiname" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="what to call this value">
+</div>
+<div class="fieldrow">
+<label class="provlab" for="piivalue">value</label>
+<input id="piivalue" class="provfield" type="password" autocomplete="new-password" spellcheck="false" placeholder="the value itself">
+</div>
+<div class="actrow">
+<button id="piisave" class="btn" type="submit">add</button>
+</div>
+</form>
+</section>`;
 
-export const MODEL_SECTION = `<section id="settingsmodels">
-<h2>model</h2>
+export const MODEL_SECTION = `<section id="settingsmodel" class="block">
+<p class="blocklab">model</p>
+<hr class="blockrule">
 <!-- THE EMPTY STATE, FIRST AND PLAIN: the one thing a person with nothing configured needs to read. The
      script hides it once something resolves. -->
 <p id="provempty" class="provnote">No model is configured yet - choose a protocol and a model below, then Save. New sessions use it straight away: there is no restart.</p>
@@ -69,11 +72,8 @@ export const MODEL_SECTION = `<section id="settingsmodels">
      MARKING the default one (the entry a new session would run on), and carrying the three things a row can
      do (use it, edit it, remove it). A row says nothing else: the answer carries no key at all, so there is
      none here to leak. -->
-<div id="provlistwrap" class="fieldcol">
-<p class="provlab">configured models</p>
-<div id="provlist" class="provlist"></div>
-<button id="provadd" class="provadd btn" type="button" title="Add another model: the form below, saved under its own name">add model</button>
-</div>
+<div id="provlist" class="modellist"></div>
+<button id="provadd" class="modelrow modeladd" type="button">add a model</button>
 <!-- **THE LIST'S OWN LINE, AND IT IS OUTSIDE THE FORM ON PURPOSE.** What it says is about the ENTRIES - saved,
      renamed, removed, and which one new sessions run on - so it has to outlive the editor CLOSING, which is
      exactly where a successful save ends up. It used to sit inside the form, on the reasoning that a refusal
@@ -240,8 +240,9 @@ export const DAEMON_SECTION = `<section id="settingsdaemon">
  * sheet, and the answer to every write here carries the new list so the client cannot draw a list the
  * server does not agree with.
  */
-export const DEVICE_SECTION = `<section id="settingsdevices">
-<h2>devices</h2>
+export const DEVICE_SECTION = `<section id="settingsdevices" class="block">
+<p class="blocklab">devices</p>
+<hr class="blockrule">
 <!-- HIDDEN IN THE SERVED BYTES, unlike the model's empty state: whether any device has ever paired is only
      known once the fetch answers, and a 'nothing has ever paired' that flashes wrong on a machine with three
      phones is worse than a beat of an empty list. -->
@@ -392,8 +393,9 @@ function esc(s: string): string {
  * by the page's scale rather than by a margin invented here - and it is a class the sheet already uses for
  * the model's form and the device list.
  */
-export const CONSENT_SECTION = `<section id="settingsconsent" class="fieldcol">
-<h2>traces</h2>
+export const CONSENT_SECTION = `<section id="settingsconsent" class="block">
+<p class="blocklab">traces</p>
+<hr class="blockrule">
 ${CONSENT_DEFAULT}
 <!-- **THREE PARAGRAPHS INTO ONE DISCLOSURE** (the owner, 2026-10-31: "也是字太多，不清晰。"): the switch and
      its state are what a person acts on, so they come first and stay in the open; everything that EXPLAINS
@@ -410,119 +412,48 @@ ${CONSENT_DEFAULT}
 <p class="provnote">Whether loom may USE what was stored is a separate decision with a switch of its own: <a id="consentaccount" href="${CONSENT_ACCOUNT_SLOT}">account &rarr; traces</a>. Turning uploading off here does not withdraw that one, and withdrawing that one does not turn this one off.</p>
 </details>
 </section>`;
-/**
- * WHERE THE SHEET'S OPEN STATE GOES, per request, and it is a HOLE rather than a second piece of markup.
- *
- * THE EMPTY STATE MUST BE VISIBLE BEFORE THE SCRIPT RUNS (card t20261022-t20261023-024629-d583, requirement
- * 3): a machine with no model sends a document whose card is already OPEN, from the same `provider.state()`
- * projection the boot line is written from - so a page with JavaScript off, or a phone whose script has not
- * arrived, still reads "No model is configured yet". With one configured it is shut, which is what the
- * script's own `#settings` fragment does on a press.
- *
- * A SLOT RATHER THAN TWO STRINGS because the artifact holds this markup ONCE: `loombot/page_assets.ts`
- * `servedPage` fills it per request (`viewState`), and the relay build fills it shut at build time
- * (`tools/client_build.ts`) - one template, two moments, no chance of the two spellings of the card
- * disagreeing about .shut.
- */
-export const VIEW_STATE_SLOT = "{{settings-view-state}}";
 
-/** The class suffix the slot becomes: " shut" behind a closed sheet, and nothing behind an open one. */
-export function viewState(open: boolean): string {
-  return open ? "" : " shut";
-}
+/** WHERE THE PAGE GOES IN THE PANEL, per home: `tools/page_build.ts` writes the machine's page in, and
+ * `tools/client_build.ts` the edge's - one template, two blocks, no chance of the two disagreeing. */
+export const SETTINGS_PAGE_SLOT = "{{settings-page}}";
 
 /**
- * THE SHEET'S OWN HEADER: the mark, the name, and the one way out (card t20261028-223848-8416).
+ * THE PAGE ITSELF: a header, the model block, the sensitive values, and - on the machine only - the devices, the
+ * traces switch and the daemon's own pair.
  *
- * WHY IT EXISTS. The sheet is a `viewscrim` - `position:fixed; inset:0` - so it covers `#top`, and on a phone
- * the page became ANONYMOUS while it was open: no mark, and the only exit a `close` in a row that named
- * nothing. Xiaohu, 2026-10-28: "when I press settings, should the navigation bar and the loom icon not be
- * covered? but if they are not, the apps are still there - should the settings window rebuild a navigation
- * bar with the icon?" THE TWO HALVES OF THAT ANSWER DIFFER, and this element is the first:
+ * `‹ sessions` IS THE ONLY WAY BACK AND IT IS ALWAYS THE SAME GLYPH. It is a BUTTON and not a link: what it does
+ * is swap the drawer's content back, which is not an address a person can bookmark, and the fragment the settings
+ * place does have is dropped by the script (`client/panel.js` settingsBack). There is no close control anywhere on
+ * this page - leaving the drawer is the scrim or a swipe, and that already exists.
  *
- *   IDENTITY STAYS. Which app this is, and how to leave it, is the whole of what a full-screen view owes a
- *   person. So the sheet carries its OWN header - the mark, the name, and the close - rather than borrowing
- *   the page's top row, which is behind the scrim and stays there. ONE WRITER PER ELEMENT, the rule the file
- *   viewer's header follows: this header owns the mark, the title and `#viewclose`, and nothing else in the
- *   document paints any of the three.
+ * `hidden` IS THE CLOSED STATE, and `shared/web_panel_css.ts` names `#settingspage[hidden]` beside it: an author
+ * display rule would otherwise outrank the user agent's own `[hidden] { display:none }`, which is the trap this
+ * file's stylesheet has hit three times.
  *
- *   THE APP STRIP DOES NOT COME BACK. Apps are the SESSION surface's: a strip floating over a modal could
- *   swap the frame underneath it, and it scrolls on the same axis the sheet does. So no strip here, ever;
- *   `#appmenu` and `#tabs` stay in `#top`, where the scrim correctly covers them.
- *
- * THE MARK IS `navMark()`, THE ONE DRAWING (`shared/brand_icon.ts`) - the same call the top row's list
- * control makes through `menuMark()`, and the welcome heading makes directly - so there is no second copy of
- * the glyph to keep in step. IT IS INLINE MARKUP AND NOT AN `<img>`: an SVG fetched as an IMAGE resolves
- * `currentColor` against nothing and draws the file's own fallback, which is the measured bug `brand_icon.ts`
- * records at its head (the mark drawn #141414 on a dark strip, zero light pixels). Inlined, the stroke
- * resolves against this header's `color`, so ONE drawing is the dark ink and the light ink it has to be -
- * `tests/settings_header_test.ts` holds it to being inline, to `currentColor`, and to both schemes.
- *
- * `aria-hidden`, because a label already says what it is: the title beside it reads "settings", and the SVG
- * would otherwise announce the draft's own name (the same reason `menuMark()` wraps it).
+ * THE DAEMON PAIR IS THE MACHINE'S AND IS INVISIBLY EMPTY IN A RELEASE (stripDevOnly), so it carries no rule of
+ * its own - see DAEMON_SECTION.
  */
-export const VIEW_HEADER = `<header id="viewhead" class="viewhead">
-<span class="viewmark" aria-hidden="true">${navMark()}</span>
-<span class="viewname">settings</span>
-<button id="viewclose" class="btn" type="button">close</button>
-</header>`;
-
-/**
- * THE CARD, with the sections a HOME can act on. `machine` is the machine's own document - the one loombot
- * serves - and it carries the daemon's pair and the device list as well as the model. The edge's document
- * asks for the model alone, because revoking a device is the machine's act and this client holds no
- * credential that could authorise one (`LOOM_CAPS_DEVICES`, `shared/account_line.ts`).
- *
- * THE SCREEN IS THE ADDRESS. `#settingsview` is opened by the client when the fragment is `#settings` OR
- * when the path is a settings address (`client/panel.js` `settingsWanted`) - and the model control is an
- * anchor to exactly that fragment, so a press is an in-page move: Back, reload, a bookmark and cmd-click all
- * mean what they say without one line of handler, and the conversation's socket is not dropped to change a
- * model.
- *
- * .shut IS THE CLOSED STATE and not the `hidden` attribute, for the reason .modelscrim states: these rules
- * are `display:flex`, which outranks the user agent's own `[hidden]` one.
- *
- * THE CLOSE CONTROL IS IN THE HEADER, AND THAT IS A MEASUREMENT RATHER THAN A STYLE (2026-10-23): it used to
- * be the last thing in the card, which was right while the card held one section - and on the machine, where it
- * holds the model, the daemon pair and the devices, it was a full screen of scrolling away from a phone with no
- * Escape key. The top of a screen is where a person looks for the way out, so `VIEW_HEADER` is the card's first
- * row and the button is at its end (`web_panel_css.ts`). It is HERE and not only in the script because a phone
- * has no Escape, which is the same argument the rename dialog and the provider form make in their own words.
- *
- * IT IS THE LAST THING BEFORE THE SCRIPT ON BOTH PATHS, so document order paints it over the panel and the
- * scrim - neither page sets a z-index anywhere and `tests/web_test.ts` pins that zero.
- */
-export function settingsView(o: { machine?: boolean } = {}): string {
-  return `<div id="settingsview" class="viewscrim${VIEW_STATE_SLOT}">
-<div class="viewcard" role="dialog" aria-modal="true" aria-label="settings">
-${VIEW_HEADER}
-${settingsNav(o.machine === true)}
+export function settingsPage(o: { machine?: boolean } = {}): string {
+  return `<div id="settingspage" class="settingspage" hidden>
+<header id="settingshead" class="settingshead">
+<button id="settingsback" class="settingsback" type="button" aria-label="Back to sessions">&#8249; sessions</button>
+<span class="settingsname">settings</span>
+</header>
 ${MODEL_SECTION}
-${CONSENT_SECTION}
-${o.machine ? DAEMON_SECTION + "\n" + DEVICE_SECTION : ""}</div>
+${SENSITIVE_SECTION}
+${o.machine === true ? DEVICE_SECTION + "\n" + CONSENT_SECTION + "\n" + DAEMON_SECTION : ""}
 </div>`;
 }
 
 /**
- * **THERE IS NO NOTIFICATIONS SECTION, IN ANY MODE** (the owner, 2026-10-31, restating the card's
- * acceptance so it cannot be read the other way).
+ * THE TWO HOMES' PAGES, built here rather than in the two builds, so the markup above is written once.
  *
- *   "loombot settings 里不再提供通知选项。loombot账户里才有通知选项。"
- *
- * Not a toggle, not a disabled toggle, and not a paragraph saying where the feature went: the sheet says
- * NOTHING about notifications. What used to be here was a switch, the machine's own VAPID key behind it
- * (`loombot/push.ts`) and the two routes that read and minted it - deleted because "没有账户、没有loombot的
- * 那种机器不需要推。推送通知只有loombot user才有。", and a sentence about it would be a second way of
- * saying what the panel already says on every page.
- *
- * THE SIGNPOST IS THE ACCOUNT ROW (`shared/account_line.ts` `accountBlock`): `Xiaohus-MacBook-Air ○
- * account`, a link to the account page, on every page. That row IS the answer to "where do I turn
- * notifications on", and the settings sheet does not repeat it. `tests/settings_sheet_test.ts` pins the
- * ABSENCE in both documents, so a section cannot come back by being quietly rendered.
+ * THERE IS NO NOTIFICATIONS BLOCK, IN EITHER (the owner, 2026-10-31: "loombot settings 里不再提供通知选项。loombot
+ * 账户里才有通知选项。"). Not a toggle, not a disabled toggle, and not a paragraph saying where the feature went: the
+ * panel's account row is the answer to "where do I turn notifications on", and `tests/settings_page_test.ts` pins
+ * the absence in both documents so a block cannot come back by being quietly rendered.
  */
+export const SETTINGS_PAGE = settingsPage();
 
-/** THE RELAY CLIENT'S DOCUMENT: the model section in a card, shut, filled in by `tools/client_build.ts`. */
-export const SETTINGS_VIEW = settingsView();
-
-/** THIS MACHINE'S DOCUMENT: the same card, with the daemon pair and the devices under the model. */
-export const MACHINE_SETTINGS_VIEW = settingsView({ machine: true });
+/** THIS MACHINE'S DOCUMENT: the same page, with the devices, the traces switch and the daemon's pair under it. */
+export const MACHINE_SETTINGS_PAGE = settingsPage({ machine: true });

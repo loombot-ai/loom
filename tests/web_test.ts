@@ -6,7 +6,7 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { PAGE, projectRich, welcomeItem } from "../loombot/web.ts";
 import { SHELL_CSS } from "../shared/web_shell_css.ts";
-import { MACHINE_SETTINGS_VIEW } from "../shared/settings_view.ts";
+import { MACHINE_SETTINGS_PAGE } from "../shared/settings_view.ts";
 import { PANEL_CSS } from "../shared/web_panel_css.ts";
 import { THEME_CSS, THEME_VARS } from "../shared/theme.ts";
 import { PAGE_SCRIPT, SESSION_JS, SESSION_SRC, withoutImports } from "./page_script.ts";
@@ -2144,7 +2144,7 @@ Deno.test("a tool result cannot carry control sequences into the page", () => {
 // THE SHEET'S MARKUP, WHICH USED TO BE THE SETTINGS PAGE'S (2026-10-23): the ids below are the same ids, and
 // they now live in the one document (`shared/settings_view.ts` `MACHINE_SETTINGS_VIEW`) rather than in a page
 // of their own. Kept as a separate constant so a test can name the sheet without the document around it.
-const SETTINGS_HTML = MACHINE_SETTINGS_VIEW;
+const SETTINGS_HTML = MACHINE_SETTINGS_PAGE;
 
 /** The opening tag that carries one id, as the markup writes it: tolerant of attribute ORDER, so a test can
  *  ask what an element IS without pinning the order somebody happened to write it in. */
@@ -2264,12 +2264,24 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       code: 'provShow("provform", form)',
     },
     {
-      id: "provlistwrap",
-      via: ".fieldcol",
-      by: [".fieldcol", "#provlistwrap[hidden]"],
-      about: ["#provlistwrap[hidden]"],
+      // **THE DRAWER'S TWO PAGES** (2026-11-24): the settings page is a sibling of the drawer's own content, so
+      // showing one is hiding the other. `.settingspage` sets display:flex, which outranks the user agent's own
+      // [hidden] rule - the trap every row in this table exists for - so the closed state is spelled by id.
+      // #panelroot sets no display at all, so it needs no line and this row says so.
+      id: "settingspage",
+      via: ".settingspage",
+      by: ["#settingspage[hidden]"],
+      about: ["#settingspage[hidden]"],
       js: SESSION_SRC,
-      code: 'provShow("provlistwrap", listable)',
+      code: "settingsPageEl.hidden = !on",
+    },
+    {
+      id: "panelroot",
+      via: null,
+      by: [],
+      about: [],
+      js: SESSION_SRC,
+      code: "panelRootEl.hidden = !!on",
     },
     {
       id: "provkeys",
@@ -2411,6 +2423,8 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       // attribute alone, because .provnote sets no display for a rule to outrank.
       "provcodexstate",
       "provcodexhint",
+      // THE SENSITIVE BLOCK'S OWN LINE: a refusal from /apis/pii, or what a press did.
+      "piimsg",
     ]
   ) {
     assert(

@@ -270,35 +270,32 @@ Deno.test("bind: a credential for another server is re-bound, and the link then 
     const staleId = await serverId(KEY, otherPort);
     assert(staleId !== stale, "the two ports make two ids, which is the premise of this test");
     const page = await (await fetch(r.base + "/", { headers: { cookie: r.cookie } })).text();
-    // **THE PANEL SAYS THIS MACHINE IS BOUND, AND THE ROW IS WHERE IT SAYS IT.** The row is markup filled per
-    // request (`servedPage` -> `pageSlots` -> `accountBlock`), so the served document is still the right thing
-    // to read - but WHICH PRESS it carries is a fact about the machine's state, not about the binding.
+    // **THE PANEL SAYS THIS MACHINE IS BOUND, AND SINCE 2026-11-24 THE PRESS IS HOW IT SAYS IT.** The row is
+    // markup filled per request (`servedPage` -> `pageSlots` -> `accountBlock`), so the served document is
+    // still the right thing to read - and the state words, the dot and the tooltip that used to carry this are
+    // deleted.
     //
-    // AND SINCE 2026-11-24 THIS MACHINE'S PRESS IS NOT THE UNBIND ONE. A bound machine whose link is not
-    // reachable draws `loom offline` with the press that turns the link back ON, because the press that lets go
-    // of the account cannot help a machine nobody can reach; the unbind press belongs to the bound-and-UP
-    // state. This test used to read `action="/apis/account/unbind"` as its proof of the binding, which worked
-    // only because the press was chosen by `signedIn` alone. The binding's own evidence is the TOOLTIP and the
-    // state word, and they are asserted here.
+    // THE PROOF IS THE ROUTE THE PRESS POSTS TO, which is a stronger one than the tooltip was: a machine with NO
+    // account posts to `/apis/account/bind` (the press that asks for a code), and this machine posts to
+    // `/apis/account/relay` (the press that re-reads its lease and dials). The two enable rows are otherwise the
+    // same bytes (`shared/account_line.ts`), so this attribute is the whole difference.
     assertStringIncludes(
       page,
-      'title="bound to loom: ' + ACCOUNT + '"',
-      "the panel says this machine is bound",
+      '<span class="acctlabel">Enable remote access</span>',
+      "the row is the enable press: nothing is dialling in this rig",
     );
-    assertStringIncludes(
-      page,
-      '<span class="acctstate">offline</span>',
-      "and that this machine cannot be reached: no link is up in this rig",
-    );
-    // THE BOUND, UNREACHABLE PRESS: the one that dials again (`loombot/routes.ts` `/apis/account/relay`).
     assertStringIncludes(
       page,
       'action="/apis/account/relay"',
-      "with the press that turns remote access back on",
+      "the press that turns remote access back on, which only a BOUND machine is offered",
     );
     assert(
       !page.includes('action="/apis/account/bind"'),
       "and NOT the bind press: a bound machine does not offer to bind a second time",
+    );
+    assert(
+      !page.includes(ACCOUNT),
+      "and the account is named nowhere on this page: the row is one press, and an opaque id is not a sentence",
     );
     // AND THE UNBIND PRESS IS STILL WHAT A REACHABLE BOUND MACHINE DRAWS, asserted where that decision now
     // lives - the row's own renderer, handed the view the page is filled from. A document assertion cannot see

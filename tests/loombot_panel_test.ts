@@ -2558,13 +2558,13 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
     // 70 IS THE AGENT MENU on a workspace row, which joins the table with the other two menus (card
     // t20261021-063446-f637): it hangs from a row INSIDE the drawer, so it paints over the drawer and Escape
     // spends itself on it before the drawer goes -- and under the app menu and the two dialogs above it.
-    // **AND 10 IS THE SETTINGS SHEET, ON THIS BUILD TOO** (card t20261022-t20261023-024629-d583): the sheet's
-    // layer used to be registered only where the client carried the view, and both homes carry it now - so it
-    // is in the table here, at the bottom, where every layer above it is a thing inside it or over it.
+    // **AND NOTHING FOR THE SETTINGS PAGE** (2026-11-24): it is not a layer. It is the drawer's SECOND PAGE, inside
+    // `#panel`, so the drawer's own layer (60) is the one that hears Escape there and a press closes the drawer the
+    // page lives in - there is no "settings" layer to spend the key on first, which is what the sheet needed.
     [["rename", 100], ["model", 90], ["sessionmenu", 70], ["drawer", 60], ["provmenu", 40], [
       "provform",
       20,
-    ], ["settingsview", 10]],
+    ]],
     "the layers Escape can reach, ranked the way they paint",
   );
 
@@ -2861,7 +2861,17 @@ Deno.test("panel: a 401 signs the device back in, and NEVER moves the page", asy
   );
   assertEquals(
     rig.calls,
-    ["/apis/sessions", "/pairing/challenge", "/pairing/session", "/apis/sessions"],
+    // **AND THE PAGE'S OWN TWO READS COME FIRST, ONCE**: this rig stands on `/settings`, so the settings page is
+    // showing at load and asks the machine for the model and for the sensitive list - the same two reads a press on
+    // `Settings` makes (2026-11-24).
+    [
+      "/apis/provider",
+      "/apis/pii",
+      "/apis/sessions",
+      "/pairing/challenge",
+      "/pairing/session",
+      "/apis/sessions",
+    ],
     "the 401 is answered by signing back in and repeating the request",
   );
   assertEquals(
@@ -2924,7 +2934,7 @@ Deno.test("panel: the page leaves for the door only when nothing here can sign b
   await refused.refreshPanel(null);
   assertEquals(
     refused.calls,
-    ["/apis/sessions", "/pairing/challenge"],
+    ["/apis/provider", "/apis/pii", "/apis/sessions", "/pairing/challenge"],
     "the device was tried, and the refusal is where it stopped",
   );
   assertEquals(
@@ -2946,7 +2956,7 @@ Deno.test("panel: the page leaves for the door only when nothing here can sign b
   await bare.refreshPanel(null);
   assertEquals(
     bare.calls,
-    ["/apis/sessions"],
+    ["/apis/provider", "/apis/pii", "/apis/sessions"],
     "nothing was attempted: there is nothing to sign with",
   );
   assertEquals(

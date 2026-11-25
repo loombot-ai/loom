@@ -1,0 +1,267 @@
+{
+  "when": "2026-11-25T04:08:01.323Z",
+  "viewport": "390x844",
+  "claims": [
+    {
+      "ok": true,
+      "claim": "the drawer's root is on screen",
+      "saw": true,
+      "want": true
+    },
+    {
+      "ok": true,
+      "claim": "the settings page is NOT on screen at the root",
+      "saw": false,
+      "want": false
+    },
+    {
+      "ok": true,
+      "claim": "the root carries the account entry, `Settings ›` and the sessions heading",
+      "saw": {
+        "root": "Enable remote accessCouldn't turn it on. Try again in a moment. Settings› No model is configured yet, and a new session needs one. sessions no sessions yet — start one new session…",
+        "row": {
+          "text": "Settings›",
+          "href": "#settings",
+          "shown": true
+        }
+      },
+      "want": "sessions + Settings ›"
+    },
+    {
+      "ok": true,
+      "claim": "the settings page is on screen, inside the drawer"
+    },
+    {
+      "ok": true,
+      "claim": "the drawer's own page is hidden behind it",
+      "saw": false,
+      "want": false
+    },
+    {
+      "ok": true,
+      "claim": "`‹ sessions` is visible",
+      "saw": "‹ sessions",
+      "want": "‹ sessions"
+    },
+    {
+      "ok": true,
+      "claim": "the header reads SETTINGS",
+      "saw": "‹ sessions settings",
+      "want": "settings"
+    },
+    {
+      "ok": true,
+      "claim": "no close control exists anywhere",
+      "saw": {
+        "ids": [],
+        "buttons": []
+      },
+      "want": "none"
+    },
+    {
+      "ok": true,
+      "claim": "the block labels are the same small uppercase label as SESSIONS",
+      "saw": {
+        "heading": "SESSIONS",
+        "headingSize": 12,
+        "lab": "MODEL",
+        "labSize": 12
+      },
+      "want": "MODEL/SESSIONS at one size"
+    },
+    {
+      "ok": true,
+      "claim": "the blocks are model then sensitive info, each label above its rule",
+      "saw": [
+        {
+          "id": "settingsmodel",
+          "label": "model",
+          "labelAboveRule": true,
+          "rule": {
+            "x": 12,
+            "y": 168,
+            "w": 275,
+            "h": 1
+          }
+        },
+        {
+          "id": "settingssensitive",
+          "label": "sensitive info",
+          "labelAboveRule": true,
+          "rule": {
+            "x": 12,
+            "y": 416,
+            "w": 275,
+            "h": 1
+          }
+        },
+        {
+          "id": "settingsdevices",
+          "label": "devices",
+          "labelAboveRule": true,
+          "rule": {
+            "x": 12,
+            "y": 752,
+            "w": 275,
+            "h": 1
+          }
+        },
+        {
+          "id": "settingsconsent",
+          "label": "traces",
+          "labelAboveRule": true,
+          "rule": {
+            "x": 12,
+            "y": 1057,
+            "w": 275,
+            "h": 1
+          }
+        }
+      ],
+      "want": "model, sensitive info"
+    },
+    {
+      "ok": true,
+      "claim": "two model rows, the current one marked",
+      "saw": [
+        {
+          "text": "✓alpha · claude-sonnet-5-5editdelete",
+          "cls": "modelrow current",
+          "name": "alpha"
+        },
+        {
+          "text": "beta · gpt-5.1editdelete",
+          "cls": "modelrow",
+          "name": "beta"
+        }
+      ],
+      "want": "2 rows, 1 current"
+    },
+    {
+      "ok": true,
+      "claim": "a row says the model",
+      "saw": [
+        {
+          "text": "✓alpha · claude-sonnet-5-5editdelete",
+          "cls": "modelrow current",
+          "name": "alpha"
+        },
+        {
+          "text": "beta · gpt-5.1editdelete",
+          "cls": "modelrow",
+          "name": "beta"
+        }
+      ],
+      "want": [
+        "claude-sonnet-5-5",
+        "gpt-5.1"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "the add row is a row of its own",
+      "saw": {
+        "text": "add a model",
+        "cls": "modelrow modeladd",
+        "shown": true
+      },
+      "want": "add a model"
+    },
+    {
+      "ok": true,
+      "claim": "the block says what it is for, in one sentence",
+      "saw": "These leave your machine as [[masked sin]] instead of themselves.",
+      "want": "These leave your machine as [[masked sin]] instead of themselves."
+    },
+    {
+      "ok": true,
+      "claim": "with nothing registered it says so",
+      "saw": "No values registered on this machine yet.",
+      "want": "No values registered on this machine yet."
+    },
+    {
+      "ok": true,
+      "claim": "the value box is masked",
+      "saw": "password",
+      "want": "password"
+    },
+    {
+      "ok": true,
+      "claim": "`‹ sessions` is still visible"
+    },
+    {
+      "ok": true,
+      "claim": "one row, and it is the value's own name",
+      "saw": [
+        {
+          "name": "sin",
+          "place": "[[masked sin]]",
+          "shapes": [
+            "###-###-###",
+            "### ### ###",
+            "###.###.###",
+            "#########",
+            "(###) ###-###"
+          ],
+          "delete": true
+        }
+      ],
+      "want": "sin"
+    },
+    {
+      "ok": true,
+      "claim": "the row shows the marker, not the value",
+      "saw": "[[masked sin]]",
+      "want": "[[masked sin]]"
+    },
+    {
+      "ok": true,
+      "claim": "every shape is # and separators only",
+      "saw": [
+        "###-###-###",
+        "### ### ###",
+        "###.###.###",
+        "#########",
+        "(###) ###-###"
+      ],
+      "want": "###-###-### etc"
+    },
+    {
+      "ok": true,
+      "claim": "the row carries its own delete"
+    },
+    {
+      "ok": true,
+      "claim": "THE VALUE IS IN NO TEXT ON THE PAGE",
+      "saw": false,
+      "want": "no value"
+    },
+    {
+      "ok": true,
+      "claim": "`‹ sessions` is still visible"
+    },
+    {
+      "ok": true,
+      "claim": "still no close control",
+      "saw": [],
+      "want": "none"
+    },
+    {
+      "ok": true,
+      "claim": "the value reached ~/.loom/pii.json",
+      "saw": 1,
+      "want": 1
+    },
+    {
+      "ok": true,
+      "claim": "and the file is 0600"
+    }
+  ],
+  "shots": {
+    "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (33667 bytes)",
+    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (86002 bytes)",
+    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (97721 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (88123 bytes)"
+  },
+  "failed": 0
+}

@@ -1,376 +1,267 @@
 /**
- * THE PANEL'S ACCOUNT ROW, RENDERED FROM A VIEW: what each state SAYS, what a value that is not an account is
- * allowed to do to the markup (nothing), and that the row is in the RELEASE half of the page as well.
+ * THE PANEL'S ACCOUNT ROW, RENDERED FROM A VIEW (owner's decision, 2026-11-24): ONE BUTTON, TWO RESTING
+ * STATES, AND NO SENTENCE BESIDE THEM.
+ *
+ * WHAT THIS FILE IS THE LEDGER OF. The row used to be a state in words - `loom online` / `loom offline`, a live
+ * dot, and a `loom` door to the account page - over a press chosen by `signedIn` alone. Every part of that is
+ * deleted, and the assertions below say so one part at a time, because a deletion that is only described comes
+ * back: no state words, no dot, no door, no second press, no tooltip carrying the account id.
+ *
+ * AND THE CLAIM THE WHOLE CHANGE RESTS ON IS ONE TEST HERE (`the two enables are the same row`): a machine with
+ * no account and a machine whose link died draw THE SAME BYTES apart from the route the form posts to. Pressing
+ * either does whatever that machine needs, and a person cannot tell which - which is the point.
  *
  * THIS IS THE UNIT HALF of `tests/loombot_account_panel_test.ts`, which drives the same row over HTTP against a
- * real server and a real credential on disk.
- *
- * **THE ROW IS `reachable from another device ● account` (owner's ruling, 2026-11-09, card
- * `t20261109-232902-a23b`)** - the state of the machine's link, in words, and the door to the account page. It
- * replaced `Xiaohus-MacBook-Air ● account` (owner, 2026-10-29), whose FIRST word was the machine's name: measured
- * on his machine that name is a container's twelve hex characters (`c0c7db018bed`), so the row printed an id
- * nobody can act on. THE ASSERTIONS BELOW ARE THE LEDGER of what happened to every part of the row that was
- * there before:
- *
- *   the machine's name       NOWHERE: not on the row, not in the tooltip, and not in the markup at all - the
- *                            test below scans the whole row for a hostname and for a hex id.
- *   the dot                  STILL THERE, and `aria-hidden` now: the words beside it say the same thing, and a
- *                            screen reader should read the row once rather than hear one state twice.
- *   "remote access is on"    became `reachable from another device` - the same three answers the dot's colours
- *                            have always carried, said as the fact a person acts on.
- *   the account id           off the row, in the `title`, as before: an opaque id is not a sentence.
- *   the press                `Use from another device` with the phone, not `Bind to loom`.
- *
- * THE THREE STATES, and no fourth: unbound, bound with a link, and bound without one. The third is not a corner:
- * a machine can hold a binding and have no usable lease, or a relay that refused the dial, and a row that said
- * "reachable" would be a promise about remote access that nothing keeps.
+ * real server and a real credential on disk. THE MEASUREMENTS - 390x844, a real Chrome, four pictures - are
+ * `test/browser-test/remote_row_shots.ts`, because a claim about a page is only tested when it is LOOKED at.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
   ACCOUNT_SLOT,
   accountBlock,
   accountLine,
-  accountPageHref,
   type AccountView,
-  hhmm,
+  DISABLE_LABEL,
+  ENABLE_LABEL,
+  ENABLING_LABEL,
+  FAILED_LINE,
   SIGNED_OUT,
 } from "../shared/account_line.ts";
-import { PHONE_SVG } from "../shared/phone_icon.ts";
 import { DEFAULT_ACCOUNT_ORIGIN } from "../loombot/account.ts";
 import { servedPage } from "../loombot/page_assets.ts";
-import { SHELL_CSS } from "../shared/web_shell_css.ts";
+import { PANEL_CSS } from "../shared/web_panel_css.ts";
 
 /** The account the service mints today: `u_` and 16 hex (`account` `db.ts` `newUserId`). */
 const ACCOUNT = "u_2effbade1a2b3c4d";
-/** A hostname as a machine reports it, INCLUDING the shape the owner's container answers with. */
-const HOST = "Xiaohus-MacBook-Air.local";
-/** THE ID THE RULING TOOK OFF THE ROW: what a container's hostname looks like, twelve hex characters. */
-const HEX_ID = "c0c7db018bed";
-const REACHABLE = "online";
-const NOT_REACHABLE = "offline";
-/**
- * **THE PRESS ON A MACHINE WITH NO ACCOUNT IS `Use from another device`** (2026-11-24), and it is not a rename
- * for its own sake: the account page sends a person to this panel with exactly those words ("Pairing starts on
- * the server itself: open its panel there and press Use from another device", `apps/shared/ui/servers_card.ts`),
- * so a panel that called the same press `Enable remote access` was a person looking for a button that is not
- * there. It is ALSO the one press of the three that gains rather than loses, which is what the invitation above
- * it is about.
- */
-const PRESS = "Use from another device";
-/** The press on a machine that IS bound and cannot be reached: the one act that helps it. */
-const REON = "Enable remote access";
-/** What the invitation says a person gets. The app's only growth entry point is the one place it is said. */
-const INVITE = "Reach this machine from your phone.";
+/** A link that is up, which is what `working` means. */
+const UP = { state: "connected" as const, since: 1 };
+/** A link that is trying: bound, and a phone cannot open it yet. */
+const TRYING = { state: "reconnecting" as const, since: 1 };
 
-Deno.test("account row: signed out it is an INVITATION, not an off switch", () => {
-  // **STATE 1 OF THREE, AND IT CHANGED ON 2026-11-24** (the owner: this is the most important way to get a
-  // person to create an account). It used to read `loom offline` with a hollow dot and a press called `Enable
-  // remote access` - a machine drawn as broken, offering a switch - and a machine with no account has not lost
-  // anything: it has something to gain.
-  const html = accountBlock(SIGNED_OUT);
-  // THE ROW SAYS WHERE IT GOES, NOT WHAT IS OFF.
-  assertStringIncludes(html, '<span class="acctstate">on your phone</span>');
-  // AND THERE IS NO DOT: a dot is this page's idiom for a LINK, and there is no link on a machine that has never
-  // been bound - a hollow one beside an invitation reads as a fault.
-  assert(!html.includes('class="dot'), "an invitation has no link to colour: " + html);
-  assertStringIncludes(html, '<a class="acctlink" href="/account"');
-  // THE SENTENCE IS ABOUT WHAT THE PERSON GETS, and it is the account page's own phrase ("reaching this server
-  // from another device") in the panel's two approved nouns.
-  assertStringIncludes(html, INVITE);
-  assertStringIncludes(html, 'class="acctget"');
-  // THE WORDS THAT USED TO STAND HERE ARE GONE: the old sentence, and the state word that read as a fault.
-  assert(!html.includes("bind to enable remote access"), "the old sentence is back: " + html);
-  assert(!html.includes("offline"), "a machine with no account is not drawn as offline: " + html);
-  assertStringIncludes(html, 'action="/apis/account/bind"');
-  assertStringIncludes(html, ">" + PHONE_SVG + PRESS + "<");
-  assert(!html.includes("/apis/account/unbind"), "no binding, so nothing to unbind");
-  assert(!html.includes("/apis/account/relay"), "and nothing to turn back on");
-  // AND SIGN OUT IS NOT HERE: the lease is per user, so ending a session is the account page's act and not
-  // this workspace's. This is the assertion that keeps it from creeping back onto the row.
-  assert(!html.includes("/account/signout"), "signing out is not this row's business");
+/** THE TWO ENABLE STATES, as the pair the whole change is about. */
+const ENABLE_SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
+const ENABLE_SIGNED_IN: AccountView = { signedIn: true, account: ACCOUNT, relayOn: false };
+
+Deno.test("account row: not working is ONE row, and its words name the action", () => {
+  const html = accountBlock(ENABLE_SIGNED_OUT);
+  assertStringIncludes(html, '<span class="acctlabel">' + ENABLE_LABEL + "</span>");
+  assertStringIncludes(html, 'data-state="enable"');
+  // THE PHONE IS GREY, and grey is the theme's own token rather than a colour written here: the ink reinforces
+  // the words and must move with the theme.
+  assertStringIncludes(html, "color:var(--dim)");
+  assert(
+    !html.includes("color:var(--ok)"),
+    "a machine that is not working drew the working ink: " + html,
+  );
+  // ONE PRESS, AND IT IS A POST: a form, one button, and no address that leaves anything behind.
+  assertEquals(html.split("<form").length - 1, 1, "one press: " + html);
+  assertEquals(html.split("<button").length - 1, 1, "one button: " + html);
+  assertEquals(html.split("<a ").length - 1, 0, "and no door beside it: " + html);
 });
 
-Deno.test("account row: the machine's name and any id it would print are nowhere on it", () => {
-  // THE RULING (`t20261109-232902-a23b`): "an id a person cannot act on". The row used to carry the machine's
-  // name in a `<span class="accthost">`, and the tooltip carried the whole hostname too - and both are gone,
-  // because a hostname is a container's id as often as it is a name (`HEX_ID` is what the owner's machine
-  // answered with).
-  for (
-    const view of [
-      SIGNED_OUT,
-      { signedIn: true, account: ACCOUNT, relayOn: true } as AccountView,
-      { signedIn: true, account: ACCOUNT, relayOn: false } as AccountView,
-      {
-        signedIn: true,
-        relayOn: true,
-        relayLink: { state: "reconnecting" as const, since: 0 },
-      } as AccountView,
-    ]
-  ) {
-    const html = accountBlock(view);
-    for (const gone of [HOST, "Xiaohus-MacBook-Air", HEX_ID, "accthost"]) {
-      assert(!html.includes(gone), "the row still names the machine (" + gone + "): " + html);
+Deno.test("account row: the two enables are the same row, and only the server knows which", () => {
+  // **THE CLAIM THIS CHANGE IS** (2026-11-24): a person pressing `Enable remote access` gets whatever their
+  // machine needs - an account, or a redial - and never learns which. If the two rows differed by a word, a
+  // colour or a sentence, they WOULD learn: so the only difference allowed is the address the form posts to,
+  // which is invisible, and the token the script reads.
+  const shape = (html: string) =>
+    html
+      .replace(/action="\/apis\/account\/[a-z]+"/, 'action="(the route)"')
+      .replace(/data-press="[a-z]+"/, 'data-press="(the script&apos;s)"');
+  assertEquals(
+    shape(accountBlock(ENABLE_SIGNED_OUT)),
+    shape(accountBlock(ENABLE_SIGNED_IN)),
+    "the two enable states are not the same row",
+  );
+  // AND THE ROUTE IS THE ONE THAT CAN ANSWER THAT STATE, which is the whole reason there are two: a bound
+  // machine answers `/apis/account/bind` with a 303 and nothing else (a second code would redeem a second device
+  // row for one machine), so the redial cannot go through it.
+  assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), 'action="/apis/account/bind"');
+  assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), 'data-press="bind"');
+  assertStringIncludes(accountBlock(ENABLE_SIGNED_IN), 'action="/apis/account/relay"');
+  assertStringIncludes(accountBlock(ENABLE_SIGNED_IN), 'data-press="dial"');
+  // A MACHINE THAT IS NOT SIGNED IN NEVER OFFERS TO TURN ANYTHING OFF, whatever its box says: the link can
+  // outlive a sign-out for a moment, and "Disable remote access" on a machine with no account is nonsense.
+  for (const relayOn of [false, true]) {
+    for (const relayLink of [undefined, UP, TRYING]) {
+      const html = accountBlock({ signedIn: false, relayOn, relayLink });
+      assertStringIncludes(html, 'action="/apis/account/bind"');
+      assert(!html.includes("unbind"), "nothing to disable: " + html);
     }
   }
-  // WHAT IDENTIFIES THE MACHINE TO A PERSON IS THE ACCOUNT BESIDE IT: the door, and - for a mouse - the tooltip,
-  // which keeps the binding and the account id it always kept and drops the machine.
-  const on = accountBlock({ signedIn: true, account: ACCOUNT, relayOn: true });
-  assertStringIncludes(on, 'title="bound to loom: ' + ACCOUNT + '"');
-  assertStringIncludes(on, "your account page: devices, notifications, sign out");
 });
 
-Deno.test("account row: bound and up, the state word comes first, then the dot, then the door", () => {
-  const on = accountBlock({ signedIn: true, account: ACCOUNT, relayOn: true });
-  // THE DOOR COMES FIRST NOW: `loombot` IS the link, and the state word reads after it (`loombot online`), with the
-  // dot as the glance at the end (the owner's shape, 2026-11-09).
-  const door = on.indexOf('<a class="acctlink"');
-  const state = on.indexOf('<span class="acctstate">' + REACHABLE + "</span>");
-  const dot = on.indexOf('class="dot idle"');
-  assert(door > 0 && state > door && dot > state, "the row is not door, state, dot: " + on);
-  // THE DOOR IS ABSOLUTE WHEN THE CALLER SAID WHERE THE ACCOUNT IS, and root-relative when it did not - the
-  // same answer `settings_view.ts` gives the traces link (`accountPageHref`).
+Deno.test("account row: working means the phone can open it NOW, not bound and not a socket", () => {
+  // **THE ONE JUDGEMENT IN THE ROW**, and it was derived as `signedIn` once (2026-11-24), which is how a machine
+  // with a binding and no link came to offer `Disable remote access`. The cases below are the things a caller can
+  // mean, and only the live link is working.
+  const of = (view: AccountView) => accountBlock(view);
+  // ① bound, and the box says no link: NOT working.
+  assertStringIncludes(of({ signedIn: true, relayOn: false }), 'data-state="enable"');
+  // ② bound, the box says on, and the link is trying: NOT working - a socket exists and a phone cannot open it.
   assertStringIncludes(
-    accountBlock(
-      { signedIn: true, account: ACCOUNT, relayOn: true },
-      false,
-      DEFAULT_ACCOUNT_ORIGIN,
-    ),
-    '<a class="acctlink" href="https://loombot.ai/account"',
+    of({ signedIn: true, relayOn: true, relayLink: TRYING }),
+    'data-state="enable"',
   );
-  assertStringIncludes(on, 'action="/apis/account/unbind"');
+  // ③ bound, the box says on, and the link is off: NOT working.
+  assertStringIncludes(
+    of({ signedIn: true, relayOn: true, relayLink: { state: "off", since: 1 } }),
+    'data-state="enable"',
+  );
+  // ④ signed OUT with a box that still thinks it is connected (the moment after an unbind): NOT working. This is
+  // the case that makes `signedIn` alone the wrong test in both directions.
+  assertStringIncludes(
+    of({ signedIn: false, relayOn: true, relayLink: UP }),
+    'data-state="enable"',
+  );
+  // ⑤ the link is LIVE, with no link object to ask (a caller that predates the field): WORKING, because the box's
+  // own answer is then the link.
+  assertStringIncludes(of({ signedIn: true, relayOn: true }), 'data-state="working"');
+  // ⑥ and the same answer when the link says so.
+  const up = of({ signedIn: true, relayOn: true, relayLink: UP });
+  assertStringIncludes(up, 'data-state="working"');
+  assertStringIncludes(up, '<span class="acctlabel">' + DISABLE_LABEL + "</span>");
+  assertStringIncludes(up, "color:var(--ok)");
+  assertStringIncludes(up, 'action="/apis/account/unbind"');
+  // AND IT CARRIES NO `data-press`: disabling is a plain navigation, because the page it lands on is the answer.
+  assert(!up.includes("data-press"), "a working machine's press needs no script: " + up);
+});
+
+Deno.test("account row: the state words, the dot, the door and the second press are GONE", () => {
+  // THE LEDGER, one gone thing at a time. Each of these was on this row the day before the decision.
+  const views: readonly AccountView[] = [
+    SIGNED_OUT,
+    ENABLE_SIGNED_IN,
+    { signedIn: true, account: ACCOUNT, relayOn: true, relayLink: TRYING },
+    { signedIn: true, account: ACCOUNT, relayOn: true, relayLink: UP },
+  ];
+  for (const view of views) {
+    const html = accountBlock(view);
+    for (
+      const gone of [
+        'class="dot', // the coloured dot
+        "acctstate", // `<span class="acctstate">online</span>`, and the "on your phone" invitation
+        "acctlink", // the `<a class="acctlink">loom</a>` door
+        "acctrow", // the `<p class="acctrow">` the words lived in
+        "acctget", // "Reach this machine from your phone."
+        ">online<",
+        ">offline<",
+        "on your phone",
+        "Use from another device",
+        "title=", // the tooltip that carried the binding and the account id
+        ACCOUNT, // an opaque id is not a sentence, and it is not on the row at all
+      ]
+    ) {
+      assert(!html.includes(gone), "the row still carries " + JSON.stringify(gone) + ": " + html);
+    }
+    // AND NOTHING IN IT IS A SENTENCE: the only prose on the row is the label and, when a press failed, the one
+    // line under it. A second paragraph is how the old row comes back. (Which state this is comes off the markup,
+    // not out of this test: a test that re-derived `working` would agree with itself while the row disagreed.)
+    const state = html.includes('data-state="working"') ? "working" : "enable";
+    assertEquals(html.split("<p ").length - 1, state === "working" ? 0 : 1, html);
+  }
+});
+
+Deno.test("account row: a failed press has ONE line, and it is already in the document", () => {
+  const html = accountBlock(ENABLE_SIGNED_IN);
+  assertEquals(html.split(FAILED_LINE).length - 1, 1, "said once: " + html);
+  // IT IS HIDDEN IN THE BYTES, not absent: the script unhides it, so the sentence a person reads is in the
+  // document before the press that needs it and no script writes prose into a page.
   assert(
-    !on.includes('action="/apis/account/bind"'),
-    "a bound machine does not offer the bind press again",
+    /<p id="accterr"[^>]*hidden/.test(html),
+    "the line a failed press leaves is not hidden until it is needed: " + html,
   );
-  // AND THE PRESS IT KEEPS IS NOT THE ONE THIS CARD RENAMED: `Unbind` is the other act, and it is still called
-  // what it does. (Said here so a later sweep does not rename it by family.)
-  assertStringIncludes(on, ">Disable remote access<");
+  // AND THE WORKING ROW HAS NO FAILURE LINE AT ALL: there is nothing to have failed at.
+  assert(!accountBlock({ signedIn: true, relayOn: true }).includes("accterr"));
 });
 
-Deno.test("account row: a link that is RECONNECTING says so, with the instant it began", () => {
-  // THE SENTENCE THAT WAS MISSING (2026-11-06), now the row's own text rather than the dot's accessible name:
-  // "remote access is off" was drawn for a link waiting out a backoff and for a machine with no lease alike, and
-  // the person looking at a hollow dot restarted loombot by hand. Three answers and an instant is the whole fix,
-  // and a hollow BUSY dot is the visible half (`.dot.opening`).
-  const at = new Date(2026, 10, 6, 12, 4, 0).getTime();
-  const html = accountBlock({
-    signedIn: true,
-    account: ACCOUNT,
-    relayOn: true,
-    relayLink: { state: "reconnecting", since: at },
-  });
-  // THE TWO WORDS ARE THE OWNER'S (`loombot online/offline`), AND THE INSTANT MOVED TO THE TOOLTIP, because the row
-  // has one word for the state and the detail belongs where a title can hold it.
-  assert(hhmm(at) === "12:04", "the instant is printed as a clock time, not a number: " + hhmm(at));
-  assertStringIncludes(html, '<span class="acctstate">offline</span>');
-  assertStringIncludes(html, 'class="dot opening"');
-  assertStringIncludes(html, 'title="bound to loom: ' + ACCOUNT + " - reconnecting since 12:04");
-  // AND IT DOES NOT CLAIM THE MACHINE IS REACHABLE, because it is not yet: the word "reachable" is the answer
-  // and this is the state before it.
-  assert(
-    !html.includes(">" + REACHABLE + "<"),
-    "a link that is still trying claimed it is reachable: " + html,
-  );
-});
-
-Deno.test("account row: the three tunnel states, and a signed-out machine is an INVITATION whatever the box says", () => {
-  const at = Date.now() - 5000;
-  const of = (relayLink: AccountView["relayLink"], signedIn = true): string =>
-    accountLine({ signedIn, relayOn: true, relayLink, accountOrigin: "" });
-  assertStringIncludes(
-    of({ state: "connected", since: at }),
-    '<span class="acctstate">' + REACHABLE + "</span>",
-  );
-  assertStringIncludes(of({ state: "connected", since: at }), 'class="dot idle"');
-  assertStringIncludes(of({ state: "reconnecting", since: at }), 'class="dot opening"');
-  assertStringIncludes(
-    of({ state: "off", since: at }),
-    '<span class="acctstate">' + NOT_REACHABLE + "</span>",
-  );
-  assertStringIncludes(of({ state: "off", since: at }), 'class="dot closed"');
-  // NO VIEW AT ALL IS EVERY CALLER THAT PREDATES THIS FIELD, and it must read exactly as it did.
-  assertStringIncludes(of(undefined), '<span class="acctstate">' + REACHABLE + "</span>");
-  // AND A SIGNED-OUT MACHINE HAS NO LINK AT ALL: the block is where "signed out" is applied, and it wins over a
-  // box that thinks it is connected (the link outlives a sign-out for a moment, which is the whole reason).
-  const out = accountBlock({
-    signedIn: false,
-    relayOn: true,
-    relayLink: { state: "connected", since: at },
-  });
-  // AND A SIGNED-OUT MACHINE IS AN INVITATION WHATEVER THE BOX SAYS (2026-11-24): the link outlives a sign-out
-  // for a moment, so a box that still thinks it is connected must not put `online` - or a dot at all - on a
-  // machine with nothing behind it.
-  assertStringIncludes(out, '<span class="acctstate">on your phone</span>');
-  assert(!out.includes('class="dot'), "a signed-out machine has no link to colour: " + out);
-  assert(!out.includes(NOT_REACHABLE), "and is not drawn as offline: " + out);
-});
-
-Deno.test("account row: signed in and NOT reachable offers the press that turns it back on", () => {
-  // **STATE 3, AND THE ONE PRESS THAT WAS WRONG UNTIL 2026-11-24.** The press was chosen by `signedIn` alone, so
-  // a machine that WAS bound and could not be reached drew `loom offline` above `Disable remote access` - the one
-  // control that cannot help it, on the one row a person reads to find out why their phone says nothing.
-  //
-  // AND IT IS NOT `bind`: an already-bound machine answers `POST /apis/account/bind` with a 303 and nothing else
-  // (a second code would redeem a second device row), so the obvious press was the one guaranteed to change
-  // nothing. `/apis/account/relay` re-reads the lease and dials - what the END of a bind does.
+Deno.test("account row: a phone is told nothing and offered nothing", () => {
+  // **THE PHONE'S OWN ARGUMENT IS IN `accountBlock`** (2026-10-16): a phone holds neither credential that could
+  // authorise a press, so the machine does that. There is no state word left to tell it either, and a phone
+  // reading "it is on" about the machine it is holding is a sentence nobody needs.
   for (
     const view of [
-      { signedIn: true, account: ACCOUNT, relayOn: false } as AccountView,
-      {
-        signedIn: true,
-        account: ACCOUNT,
-        relayOn: true,
-        relayLink: { state: "off" as const, since: 0 },
-      } as AccountView,
-      {
-        signedIn: true,
-        account: ACCOUNT,
-        relayOn: true,
-        relayLink: { state: "reconnecting" as const, since: 0 },
-      } as AccountView,
-    ]
+      ENABLE_SIGNED_OUT,
+      ENABLE_SIGNED_IN,
+      { signedIn: true, relayOn: true },
+    ] as AccountView[]
   ) {
-    const html = accountBlock(view);
-    assertStringIncludes(html, 'action="/apis/account/relay"');
-    assertStringIncludes(html, ">" + PHONE_SVG + REON + "<");
-    assert(!html.includes('action="/apis/account/unbind"'), "nothing to disable: " + html);
-    assert(!html.includes('action="/apis/account/bind"'), "already bound, so not a bind: " + html);
+    assertEquals(
+      accountBlock(view, true),
+      "",
+      "a phone was drawn a row: " + accountBlock(view, true),
+    );
   }
-  // AND THE REACHABLE STATE STILL OFFERS THE OTHER ONE, in the same shape, so the two are one row changed by one
-  // fact rather than two controls that appear and disappear.
-  const up = accountBlock({ signedIn: true, account: ACCOUNT, relayOn: true });
-  assertStringIncludes(up, 'action="/apis/account/unbind"');
-  assertStringIncludes(up, ">Disable remote access<");
-  assert(!up.includes('action="/apis/account/relay"'));
 });
 
-Deno.test("account row: a value that is not an account cannot put markup on the page", () => {
-  const block = accountLine({
-    signedIn: true,
-    account: 'u_1"><img src=x onerror=alert(1)><',
-    relayOn: true,
-    accountOrigin: "",
-  });
-  // THE FILTER IS THE ONLY PLACE A FILE'S BYTES MEET THE MARKUP, so what it lets through is asserted as
-  // BYTES: not one character of markup survives, and the number of `<` is the number this function wrote.
-  assertEquals(block.split("<").length - 1, 8, "the row is exactly its own tags: " + block);
-  assert(!block.includes("<img"), "no element arrives from the value: " + block);
-  assertStringIncludes(block, "u_1imgsrcxonerroralert1");
-  // A HOSTNAME IS NO LONGER ONE OF THE VALUES THE ROW RENDERS, so the alphabet it needed (`asMachine`) went with
-  // it - the account's filter drops `_`, and nothing else reaches this markup.
-
-  // AND A VALUE LONGER THAN AN ACCOUNT IS CAPPED rather than rendered whole, because a lease is a statement
-  // somebody else signs and nothing promises how long its fields are.
-  const long = accountLine({
-    signedIn: true,
-    account: "u_" + "a".repeat(200),
-    relayOn: true,
-    accountOrigin: "",
-  });
-  assertStringIncludes(long, "u_" + "a".repeat(62));
-  assert(!long.includes("u_" + "a".repeat(63)), "the cap moved: " + long);
-});
-
-Deno.test("account row: a row that wraps rather than clipping the fact, at the width a phone has", () => {
-  // THE RULE, asserted where it lives: the row is a flex line that WRAPS, the STATE is the part that takes the
-  // lines, and the dot and the door never shrink. It wrapped at 390 because the phrase this ruling put there is
-  // longer than the panel's 300px column - a clipped 'not reachable from another...' is the fact with its end
-  // cut off. The MEASUREMENT is the browser rig's (`test/browser-test/account_row_shots.ts`: no word clipped,
-  // the door inside the viewport, at 390 and 1280, in both schemes).
-  for (
-    const rule of [
-      "#panel #account .acctrow { display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2); margin:0;\n" +
-      "  font-size:var(--fs-meta); color:var(--dim); min-width:0; justify-self:stretch }",
-      "#panel #account .acctrow .acctstate { flex:1 1 100%; min-width:0 }",
-      "#panel #account .acctrow .dot { flex:none; margin:0 }",
-      "#panel #account .acctrow .acctlink { flex:none; text-decoration:underline }",
-      "#panel #account .btn svg { display:inline-block; width:1em; height:1em; vertical-align:-.125em;\n" +
-      "  margin-right:var(--sp-1) }",
-    ]
-  ) {
-    assert(SHELL_CSS.includes(rule), "the row's rule went missing: " + rule);
-  }
-  // AND IT WEARS NO `.provnote`: that family sets no display on purpose (a script hides its members with
-  // [hidden], which a display rule would outrank - `tests/web_test.ts` holds it), and this row IS a display.
-  const html = accountLine({ signedIn: true, relayOn: true, accountOrigin: "" });
-  assert(!html.includes('class="provnote'), "the row joined the notes family: " + html);
-});
-
-Deno.test("account row: the build's hole stays a hole, and no state is chosen by a script", () => {
+Deno.test("account row: the build's hole stays a hole", () => {
   assertEquals(
     accountBlock(ACCOUNT_SLOT),
     ACCOUNT_SLOT,
     "the build writes the slot through untouched",
   );
-  const views: readonly AccountView[] = [
-    SIGNED_OUT,
-    { signedIn: true, account: ACCOUNT, relayOn: true },
-    { signedIn: true, relayOn: false },
-  ];
-  for (const view of views) {
-    const html = accountBlock(view);
-    assert(!html.includes("<script"), "THE STATE IS RENDERED, NOT SCRIPTED: " + html);
-    assert(html.includes('id="acctline"'), "one id, so the row is findable in what is served");
-    assert(
-      html.includes("<form"),
-      "the control is a form, so a press is a navigation and no fetch",
-    );
-    // THE DOOR IS IN EVERY STATE, because a machine with no account is exactly the one whose person needs it.
-    assert(html.includes('class="acctlink"'), "the way out went missing: " + html);
-  }
+  // AND THE SLOT IS WHAT A BUILT DOCUMENT CARRIES: the daemon fills it per request, so a document built at build
+  // time says nothing about an account - which is why the state cannot be baked into the sketch.
+  assert(ACCOUNT_SLOT.includes("account"));
 });
 
-Deno.test("account row: a PHONE is told the fact and the door, and offered no control", () => {
-  // THE PHONE'S OWN ARGUMENT IS IN `accountBlock` (2026-10-16): a phone holds neither credential that could
-  // authorise a bind or an unbind, so the row it reads has no form under it - the machine does that.
-  const onRelay = accountBlock(
-    { signedIn: true, account: ACCOUNT, relayOn: true },
-    true,
-  );
-  assert(onRelay.includes('<span class="acctstate">' + REACHABLE + "</span>"));
-  assert(onRelay.includes('class="acctlink"'));
-  assert(!onRelay.includes("<form"), "a phone was offered a control it cannot use: " + onRelay);
-  assert(
-    !onRelay.includes(PRESS),
-    "and the press this card renamed is on the machine, not the phone",
-  );
-});
-
-Deno.test("account row: the door is in the RELEASE half of the page, not only in a dev build", () => {
-  // **THE HALF THE HOME-SCREEN APP READS.** `servedPage`'s `closeable` is what picks which of the two built
-  // scripts a document names (`loombot/page_assets.ts`): TRUE is a checkout's dev half and FALSE is the release
-  // an installed bundle serves. The ROW is markup and must be in BOTH - this is product, not a developer
-  // affordance - and the href must be ABSOLUTE, because the account page is another origin and a root-
-  // relative `/account` on loombot's own origin is a 404.
-  const view = {
-    signedIn: true,
-    account: ACCOUNT,
-    relayOn: true,
-  } as const;
+Deno.test("account row: the row is drawn in the RELEASE half of the page, not only in a dev build", () => {
+  // `servedPage`'s `closeable` picks which of the two built scripts a document names: TRUE is a checkout's dev
+  // half and FALSE is the release an installed bundle serves. The row is PRODUCT and must be in both.
   const halves = (closeable: boolean) =>
     servedPage({
       rows: [],
       provider: null,
       closeable,
-      account: view,
+      account: { signedIn: true, account: ACCOUNT, relayOn: true, relayLink: UP },
       accountOrigin: DEFAULT_ACCOUNT_ORIGIN,
     });
   for (const [half, html] of [["release", halves(false)], ["dev", halves(true)]] as const) {
     assertStringIncludes(
       html,
-      '<a class="acctlink" href="' + DEFAULT_ACCOUNT_ORIGIN + '/account"',
-      "the " + half + " document carries no door to the account page",
+      '<span class="acctlabel">' + DISABLE_LABEL + "</span>",
+      "the " + half + " document carries no row",
     );
-    assertStringIncludes(
-      html,
-      '<span class="acctstate">' + REACHABLE + "</span>",
-      "the " + half + " document does not state that the machine is reachable from another device",
-    );
+    assertStringIncludes(html, 'id="acctline"', "the " + half + " document's row has no id");
   }
+  // AND THE ROW IS INSIDE THE DRAWER'S OWN SLOT, which is where the first row of the sidebar is.
+  assertStringIncludes(halves(false), 'id="account"');
 });
-Deno.test("account row: the account page's address, from the origin and nothing else", () => {
-  assertEquals(accountPageHref(""), "/account");
-  assertEquals(accountPageHref("https://loombot.ai/"), "https://loombot.ai/account");
-  assertEquals(accountPageHref("https://loombot.ai//"), "https://loombot.ai/account");
-  assertEquals(accountPageHref(DEFAULT_ACCOUNT_ORIGIN), DEFAULT_ACCOUNT_ORIGIN + "/account");
+
+Deno.test("account row: it wears the Settings row's own shape", () => {
+  // **THE SAME CLASS AS THE SETTINGS ROW** (owner, 2026-11-24: one full-width button, styled exactly like the row
+  // under it). The class is what makes them one column, so it is asserted where both halves live: the markup
+  // wears `open`, and the panel's stylesheet is what gives `open` its width, height, border and type.
+  const html = accountBlock(ENABLE_SIGNED_OUT);
+  assertStringIncludes(html, 'class="open acctbtn"');
+  assert(
+    PANEL_CSS.includes("#panel .open { display:block; box-sizing:border-box; width:100%;"),
+    "the class the row shares with the Settings row no longer draws a full-width control",
+  );
+  // AND THE BUTTON IS TOLD TO TAKE ITS LINE HEIGHT FROM THE PAGE: a <button> defaults to `normal` where an <a>
+  // inherits, and the difference is a row that does not line up with the one under it. The measurement is the
+  // rig's (`test/browser-test/remote_row_shots.ts`), which compares the two boxes.
+  assertStringIncludes(html, "line-height:inherit");
+});
+
+Deno.test("account row: the label, the words a press says in flight, and the line it leaves", () => {
+  // ONE COPY EACH, exported, because the SCRIPT writes the third and a test that spelled it again would pass
+  // while the two disagreed.
+  assertEquals(ENABLE_LABEL, "Enable remote access");
+  assertEquals(DISABLE_LABEL, "Disable remote access");
+  assertEquals(ENABLING_LABEL, "Enabling…");
+  assertEquals(FAILED_LINE, "Couldn't turn it on. Try again in a moment.");
+  // THE LABEL IS ITS OWN SPAN, and that is the script's contract: it swaps the words and leaves the phone where
+  // it is (`client/panel.js` `acctLabel`), so the icon cannot be lost to a `textContent = ""`.
+  assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), '<span class="acctlabel">');
+  // AND A WORKING MACHINE SAYS THE OPPOSITE ACTION, which is the other half of colour carrying nothing.
+  assertStringIncludes(accountBlock({ signedIn: true, relayOn: true }), DISABLE_LABEL);
+});
+
+Deno.test("account row: the row is reachable by the id the page and the rig look for", () => {
+  // `#acctline` NAMED THE OLD `<p>`; it names the form now, so a reader (the rig,
+  // `tests/loombot_page_assets_test.ts`) that asks for the row still finds one thing.
+  const html = accountLine(ENABLE_SIGNED_OUT);
+  assertStringIncludes(html, 'id="acctline"');
+  assertStringIncludes(html, 'id="acctbtn"');
 });

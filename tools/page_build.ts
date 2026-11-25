@@ -31,10 +31,7 @@
 import * as esbuild from "esbuild";
 import { dirname, resolve } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
-import { MACHINE_SETTINGS_VIEW } from "../shared/settings_view.ts";
-// THE PRIVATE-INFO PAGE, IN THE MACHINE'S DOCUMENT ONLY (2026-11-24): the file it lists is this machine's and
-// the route behind it is loombot's own, so the edge's client carries neither (tools/client_build.ts).
-import { PII_VIEW } from "../shared/pii_view.ts";
+import { MACHINE_SETTINGS_PAGE, SETTINGS_PAGE_SLOT } from "../shared/settings_view.ts";
 import {
   type Asset,
   ENTRIES,
@@ -527,12 +524,25 @@ export async function renderAssets(): Promise<PageAssets> {
     // does not carry because a phone cannot act on them. `servedPage` fills the open state per request -
     // a machine with no model sends this card already open, which is the first picture requirement 3 of the
     // card is about - so what is built here is the markup with the state still a hole.
+    // **THE SETTINGS PAGE IS IN THE DRAWER, SO IT GOES WHERE ITS SLOT IS** (2026-11-24) and not at the end of
+    // `between`: it is not a sheet over the document any more, it is the second page of the drawer, and the drawer
+    // is in the document's own body markup (`shared/web_page_html.ts`). It carries the machine's own blocks - the
+    // devices, the traces switch and the daemon's pair - which the edge's copy does not.
+    //
+    // A SLOT THAT IS NOT THERE IS A BUILD THAT WOULD SERVE A DRAWER WITH NO SETTINGS PAGE, so it stops here rather
+    // than serving a page whose `Settings` row opens nothing.
+    if (skel.between.indexOf(SETTINGS_PAGE_SLOT) < 0) {
+      throw new Error(
+        kind + ": the drawer carries no settings page slot (" + SETTINGS_PAGE_SLOT + ")",
+      );
+    }
     pages[kind] = {
       ...skel,
-      between: skel.between + withoutComments(MACHINE_SETTINGS_VIEW) + "\n" +
-        withoutComments(PII_VIEW) + "\n",
-    };
-    // WHAT IS SERVED IS A SCRIPT AND NOT A MODULE OF ITS OWN, and this is where that is enforced rather than
+      between: skel.between.replace(
+        SETTINGS_PAGE_SLOT,
+        () => withoutComments(MACHINE_SETTINGS_PAGE),
+      ),
+    }; // WHAT IS SERVED IS A SCRIPT AND NOT A MODULE OF ITS OWN, and this is where that is enforced rather than
     // assumed: the document's `<script type="module">` runs the bytes as a module and `withoutExports`
     // (`/pairing`'s inline half, the rig) strips a trailing export from one, but a BUNDLE that still names an
     // import would be a request nobody made on the page's boot path. The entry point exports nothing and its

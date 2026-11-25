@@ -21,11 +21,13 @@
 import * as platform from "./platform.js";
 import { onSaid, startRemote, whenCarried } from "./platform.js";
 import { panelBoot, providerBoot } from "./boot.js";
-// AND NO ACCOUNT-LINE IMPORT ANY MORE (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`): the row's
-// machine name was the one thing this page filled from `shared/account_line.ts`, and the row no longer names
-// the machine - the id it held was one nobody can act on.
+// THE ACCOUNT ROW'S ONE WORD THIS PAGE WRITES ITSELF: a press in flight says `Enabling…`, and the row's own
+// module is where that sentence lives (`shared/account_line.ts` `ENABLING_LABEL`) - the same copy the server
+// draws the two resting states from, so the three cannot disagree. The row's SHAPE stays the server's: nothing
+// here builds markup (`acctPress` below reads the row back instead).
 // THE SEAM'S OWN COPY: relay/seam.ts is the source and tools/seam_paths.ts renders this. See its head.
 import { SEAM } from "../relay/seam.generated.ts";
+import { ENABLING_LABEL } from "../shared/account_line.ts";
 // THE ONE RULE FOR WHICH PATH NAMES A SESSION: `/session/<id>` here and `/server/<id>/session/<id>` through the
 // relay - ONE WORD on both sides since 2026-11-16 (the machine spelled it `/a/` and the relay `/s/` before):
 // written once, in the file both client homes share (`client/platform.shared.js`).
@@ -160,7 +162,7 @@ var PANEL_MSG_PARAM = "panelmsg";
  * served at this path". *** MEASURED on the deployed edge: `GET /?panelmsg=deleted%20x` is a 404 out of the
  * ASSET LAYER (`assets/404.html`; `/` is the front door's shell), while `/server/<id>/` is the
  * panel. So these were the ONE place in this file that spelled the machine's home instead of asking the
- * platform for it - every other move already asks (`settingsViewClose`, `platform.appAddress`), and the rule
+ * platform for it - every other move already asks (`settingsBack`, `platform.appAddress`), and the rule
  * is written where that function is: "WHERE THAT ADDRESS IS DIFFERS BY HOME AND NOWHERE ELSE DOES".
  *
  * A FUNCTION, and not the string built at each call site, because the composition (this page's own mount,
@@ -2971,7 +2973,6 @@ function provApplyView() {
   // is the thing that says what is configured - and the FORM is opened there by a verb: 'add model', or a
   // row's own 'edit'.
   var form = provFormOpen || !listable;
-  provShow("provlistwrap", listable);
   provShow("provform", form);
   provShow("provsave", form);
   // CANCEL IS THE FORM'S OWN WAY BACK TO THE LIST, so it exists exactly when there is a list to go back to:
@@ -3013,13 +3014,6 @@ var PROV_MODEL_HINT = {
 function provWindowDefault() {
   var d = provState && provState.defaults ? provState.defaults.maxContext : null;
   return d ? String(d) : "";
-}
-/** THE WINDOW THIS ROW WILL RUN WITH, in the words the row says it in: the entry's own number when it has
- * one, and otherwise the number that APPLIES plus the word - never a blank. */
-function provWindowOf(entry) {
-  if (entry && entry.maxContext) return "window " + entry.maxContext;
-  var d = provWindowDefault();
-  return d ? "window " + d + " (the default)" : "window: the default";
 }
 /** WHAT A PROTOCOL OWNS: the endpoint its adapter calls when the entry names none, and the variable it
  * reads a key from when the entry names none. Both come from the server, which takes them from the adapter -
@@ -3298,9 +3292,8 @@ function provWatchField(id) {
   }
 }
 /**
- * ONE BIT OF A ROW'S LINE, with a class of its own: the protocol, the model and the endpoint are three
- * facts, so
- * they are three elements rather than one string - which is also what lets a test read them apart.
+ * ONE BIT OF A ROW'S LINE, with a class of its own: the mark and the name are two facts, so they are two elements
+ * rather than one string - which is also what lets a test read them apart.
  */
 function provBit(cls, text) {
   var s = document.createElement("span");
@@ -3309,77 +3302,70 @@ function provBit(cls, text) {
   return s;
 }
 /**
- * ONE ROW OF THE LIST. It says what the answer carries and nothing more: the NAME, the PROTOCOL, the MODEL,
- * and the endpoint when that entry has one. A key is nowhere in it, because a key is nowhere in the answer.
+ * ONE ROW OF THE MODEL LIST: what the row IS, and the two things a person does to it.
  *
- * THE DEFAULT ONE IS MARKED TWICE - the words 'default' and a class on the row - because colour alone is not
- * something a screen reader can hear, and 'which model would a new session run on' is the whole question this
- * list exists to answer.
+ * **A ROW SAYS ONE FACT** (the owner, 2026-11-24). It is the entry's name - the model, as this page has always
+ * called it - with a `✓` in front when it is the one new sessions run on, and `edit` and `delete` beside it. What
+ * the row used to be was a card: a name line, then a meta line carrying the protocol, the model, the endpoint and
+ * the window, then a strip of three buttons - four statements of the same entry, which is the "cards repeating the
+ * model's name in a second style" the owner struck out.
  *
- * THREE VERBS, and every row needs all three: 'use this' makes it the model new sessions run on, 'edit' opens
- * it in the form, and 'delete' removes it - a list you can run from but never correct is a list that makes a
- * typo permanent.
+ * THE NAME IS THE 'USE THIS' PRESS. That verb has to stay reachable (a list you can run from but never correct, or
+ * correct but never run from, is a list with a hole), and the row's own subject is the only honest place for it:
+ * pressing the model makes new sessions run on it, which is exactly what the old `default` button did. The `✓` and
+ * the row's class both move with it, and so does the sentence on the list's line, so nothing here is silent.
+ *
+ * A KEY IS NOWHERE IN THIS ROW, because a key is nowhere in the answer (`provider_api.ts` names its fields one by
+ * one). `data-name`, `data-use`, `data-edit` and `data-delete` are what the rigs press, and they are unchanged.
  */
 function provListRow(entry, runningName) {
   var inUse = entry.name === runningName;
   var row = document.createElement("div");
-  row.className = "provrow" + (inUse ? " default" : "");
+  row.className = "modelrow" + (inUse ? " current" : "");
   row.setAttribute("data-name", entry.name);
-  // THE ROW THE LAST SAVE WROTE, for the one draw that follows it (provJustSaved). An ATTRIBUTE rather than another
-  // class, because the class says which entry RUNS and this says 'you have just saved this one' - two facts,
-  // and the row already carries attributes for what it is addressed by (data-name, data-use, data-edit).
+  // THE ROW THE LAST SAVE WROTE, for the one draw that follows it (provJustSaved): an ATTRIBUTE rather than another
+  // class, because the class says which entry RUNS and this says 'you have just saved this one'.
   if (entry.name === provJustSaved) row.setAttribute("data-saved", "1");
-  var head = document.createElement("div");
-  head.className = "provrowhead";
-  head.appendChild(provBit("provrowname", entry.name));
-  if (inUse) head.appendChild(provBit("provrowuse", "default"));
-  row.appendChild(head);
-  var meta = document.createElement("div");
-  meta.className = "provrowmeta";
-  meta.appendChild(provBit("provrowprotocol", entry.protocol));
-  meta.appendChild(document.createTextNode(" · "));
-  meta.appendChild(provBit("provrowmodel", entry.model || "no model saved"));
-  if (entry.baseUrl) {
-    meta.appendChild(document.createTextNode(" · "));
-    meta.appendChild(provBit("provrowurl", entry.baseUrl));
-  }
-  // AND THE WINDOW IT WILL RUN WITH. Always present, because it is always true of the row: an entry that pins
-  // none runs on the default, and the row SAYS so with the number rather than leaving a gap. The cap is not
-  // shown here: it changes nothing about the window, and the form is where it is edited.
-  meta.appendChild(document.createTextNode(" · "));
-  meta.appendChild(provBit("provrowwin", provWindowOf(entry)));
-  row.appendChild(meta);
-  var acts = document.createElement("div");
-  acts.className = "provrowacts";
-  var use = document.createElement("button");
-  use.type = "button";
-  use.className = "provrowpick";
-  use.textContent = "default";
-  use.setAttribute("data-use", entry.name);
-  use.title = "Make " + entry.name + " the model new sessions run on";
-  use.onclick = provUsePressed(entry.name);
-  acts.appendChild(use);
+  var pick = document.createElement("button");
+  pick.type = "button";
+  pick.className = "modelname";
+  pick.setAttribute("data-use", entry.name);
+  // THE MARK IS A GLYPH IN THE TEXT, so a screen reader hears which entry runs; the class is what a person sees.
+  var mark = provBit("modelpick", inUse ? "✓" : "");
+  if (!inUse) mark.setAttribute("aria-hidden", "true");
+  pick.appendChild(mark);
+  // **THE ROW SHOWS THE MODEL** (the owner, 2026-11-24): the model it would run, and the name it is saved under only
+  // when that is a different string - so an entry called `local` on `qwen3` reads `local · qwen3`, and one whose name
+  // IS its model id reads once, which is the repetition the owner struck out of the old card.
+  var said = entry.model && entry.model !== entry.name
+    ? entry.name + " · " + entry.model
+    : entry.name;
+  pick.appendChild(provBit("modeltext", said));
+  pick.title = inUse
+    ? entry.name + " is the model new sessions run on"
+    : "Make " + entry.name + " the model new sessions run on";
+  pick.onclick = provUsePressed(entry.name);
+  row.appendChild(pick);
   var edit = document.createElement("button");
   edit.type = "button";
-  edit.className = "provrowpick";
+  edit.className = "modelact";
   edit.textContent = "edit";
   edit.setAttribute("data-edit", entry.name);
   edit.title = "Change " + entry.name +
     " in the form (its name too: that makes a new entry and removes this one)";
   edit.onclick = provEditPressed(entry.name);
-  acts.appendChild(edit);
+  row.appendChild(edit);
   // THE ONE DESTRUCTIVE CONTROL HERE, and it carries the theme's danger colour for that reason (see
-  // .provrowdel in PANEL_CSS) AND asks before it acts (provDeleteWarning): nothing here can be undone, and
+  // .modelact.modeldel in PANEL_CSS) AND asks before it acts (provDeleteWarning): nothing here can be undone, and
   // the row it names is the only place that name is written down.
   var del = document.createElement("button");
   del.type = "button";
-  del.className = "provrowpick provrowdel";
+  del.className = "modelact modeldel";
   del.textContent = "delete";
   del.setAttribute("data-delete", entry.name);
   del.title = "Remove " + entry.name + " from the configuration";
   del.onclick = provDeletePressed(entry.name);
-  acts.appendChild(del);
-  row.appendChild(acts);
+  row.appendChild(del);
   return row;
 }
 /** THE LIST, drawn from the answer: one row per saved entry, the running one marked. */
@@ -3391,6 +3377,7 @@ function provDrawList(list, runningName) {
     box.appendChild(provListRow(list[i], runningName));
   }
 }
+
 /**
  * **'USE THIS': ONE ENTRY BECOMES THE MODEL NEW SESSIONS RUN ON** - and it answers AT ONCE, which is why it
  * is not the write a save does.
@@ -3817,42 +3804,24 @@ async function provCodexStart() {
 function drawProvider(state) {
   if (!state) return;
   provState = state;
-  // ONE SPELLING OF THE RULE, TWO ROWS. #provbtn is the sidebar control on every page that is not
-  // /settings; #provhere is the SAME row on /settings, drawn greyed and not pressable because it is the
-  // page you are on. Both state the same fact -- what the next session would run on -- so the label is
-  // computed once and written twice, and either id being absent changes nothing.
-  var provLabel = state.label ? "model: " + state.label : "add model";
-  var provTitle = state.running
-    ? "Every new session runs on " + state.running.spec + " (the config file)."
-    : "No model is configured yet, and a new session needs one.";
-  // **THE SIDEBAR ROW SAYS A PLACE, NOT A STATE** (the owner, 2026-11-24). It read `model: <name>` - or
-  // `add model` - because the model chip WAS the model's door. It is `Settings` now, a word in the markup that
-  // this script never touches: a label the script owns is a label that says something untrue until the script
-  // runs, and this one has nothing to say. What the model IS moved one level in, to the settings sheet's own
-  // `model` row (`#settingsmodelname`, shared/settings_view.ts), which is filled from the same answer that
-  // draws the list below - so the two cannot disagree, exactly as before.
-  var named = document.getElementById("settingsmodelname");
-  if (named) {
-    named.textContent = state.label || "";
-    named.title = provTitle + (state.running ? " Press to change it." : " Press to add one.");
-  }
-  var here = document.getElementById("provhere");
-  if (here) {
-    here.textContent = provLabel;
-    here.title = provTitle;
-  }
+  // **THE DRAWER'S ROW SAYS A PLACE, NOT A STATE** (the owner, 2026-11-24). It read `model: <name>` - or
+  // `add model` - because the model chip WAS the model's door. It is `Settings ›` now, words in the markup that
+  // this script never touches: a label the script owns is a label that says something untrue until the script runs,
+  // and this one has nothing to say. What the model IS is the settings page's FIRST BLOCK, one press away, drawn by
+  // the answer below - so the fact did not leave the product, it moved one level in.
+  // THE EMPTY STATE, THE WARNINGS AND THE SERVER'S OWN NOTICES, above the rows and under the block's label: a
+  // machine with nothing configured reads "no model is configured yet" here, and an entry that names a key
+  // variable beating the file's key reads the server's sentence verbatim rather than a sentence of this page's.
   provNote("provempty", state.empty || "", false);
   provNote("provwarn", state.warning || "", true);
-  // THE NOTICES, verbatim from the server: one of them says a variable the entry names is beating the key in
-  // the file. The page prints them rather than inventing a sentence of its own about the same fact.
   var notices = document.getElementById("provnotices");
   if (notices) {
     notices.textContent = "";
-    for (var i = 0; i < (state.notices || []).length; i++) {
-      var note = document.createElement("p");
-      note.className = "provnote";
-      note.textContent = state.notices[i];
-      notices.appendChild(note);
+    for (var n = 0; n < (state.notices || []).length; n++) {
+      var notice = document.createElement("p");
+      notice.className = "provnote";
+      notice.textContent = state.notices[n];
+      notices.appendChild(notice);
     }
   }
   var e = state.entry;
@@ -4343,170 +4312,259 @@ if (LOOM_DEV_ONLY) daemonBind();
 provLoad();
 
 // ---------------------------------------------------------------------------------------------------
-// THE SETTINGS VIEW, IN THIS DOCUMENT (card t20261022-t20261023-024629-d583).
+// THE SETTINGS PAGE, INSIDE THE DRAWER (the owner, 2026-11-24).
 //
-// WHAT WAS WRONG. The model control's settings view DIFFERED BY HOME, and nobody chose that: on the machine
-// `#provbtn` was an anchor to `/settings` - a document of its own, with a bundle of its own - so changing a
-// model replaced the whole page and dropped the conversation's socket; on the edge the same control opened
-// `#settingsview`, a sheet inside the one document, fed by the routes this file already calls. Two ways to
-// change one setting, and which one you got depended on where you were sitting.
+// **THE DRAWER HAS TWO PAGES AND THIS IS THE SWITCH BETWEEN THEM.** `#settingspage` is a SIBLING of the drawer's
+// own content (`#panelroot`, `shared/web_page_html.ts`) INSIDE `#panel`, so pressing `Settings` swaps what the
+// drawer shows and the page's own `‹ sessions` swaps it back. Nothing is over anything: there is no scrim, no card,
+// no `close`, and nothing to Escape out of but the drawer itself.
 //
-// XIAOHU'S CALL: unify DOWN, the sheet wins everywhere. loombot answers `/settings` with the bytes `/` gets,
-// the markup is inserted into the one document by `tools/page_build.ts` (`shared/settings_view.ts`
-// MACHINE_SETTINGS_VIEW), and this block is what opens it. ON BOTH HOMES, so there is no `define` left for
-// the bundler to cut and no second build of this file to keep in step: what still differs by home is
-// CAPABILITY (`LOOM_CAPS_DEVICES`, the relay has no device list) and the platform seam.
+// WHAT THIS REPLACED. Settings used to be a SHEET - `#settingsview`, a `viewscrim` fixed over the whole document,
+// with its own header and its own close button, and a top level of rows that each went somewhere: the model row
+// jumped down the card, and the row beside it walked the reader off to a page of its own at `/pii`. Two levels for
+// two settings, and the second level was a document load.
 //
-// WHAT IT COSTS IS MEASURED RATHER THAN ASSERTED (the card's report; `tests/settings_sheet_test.ts`): the
-// markup sits in every document whether the sheet is open or not, so the only thing a lazy import could ever
-// remove is this block's own code - and that number is smaller than the round trip it would cost on a phone.
-//
-// THE FRAGMENT IS THE STATE, AND THAT IS WHY THE DOOR CAN STAY AN ANCHOR. `href="#settings"` is set below, so
-// a press is a move the BROWSER makes inside this document: no click handler, and Back, reload, a bookmark,
-// cmd-click and middle-click all mean what they say. THE ADDRESS `/settings` IS THE SAME PLACE, which is why
-// `settingsWanted` reads both.
-//
-// NOTHING DECLARED HERE IS A TOP-LEVEL `var` any more, and it does not need to be: the block used to be
-// inside `if (LOOM_SETTINGS_VIEW)` and a `var` would have survived that fold as a hoisted binding (measured
-// 2026-10-19: 50 bytes of residue in every local bundle). The fold is gone, so what is left is ordinary
-// `const`s - one element, one door, one close button.
-const settingsViewEl = document.getElementById("settingsview");
-// WHETHER THIS PAGE IS ON THE SETTINGS PLACE, WHICH **BOTH** HOMES NOW SPELL TWICE (cards
-// t20261020-020225-e8ee and t20261022-t20261023-024629-d583).
-//
-// THE FRAGMENT IS A PRESS: the door is an anchor to `#settings`, so a press is an in-page move with no
-// handler of ours, and Back, a reload and the `close` control all mean what they say. That is now the
-// MACHINE's door as well as the relay's: the divergence this file used to carry - a page at `/settings` on
-// the machine, a sheet on the edge - is gone, so a press costs no navigation and no socket.
-//
-// THE PATH IS AN ARRIVAL, and it is the same rule on both homes because both serve THIS document at
-// `/settings`: loombot answers `/settings`, `/settings/models` and `/settings/devices` with the bytes `/`
-// gets (`loombot/routes.ts`), and the edge routes by device id. A person who pasted, bookmarked or was sent
-// one of those addresses must land on the settings SHEET rather than on the app with the settings shut,
-// because a place that opens nothing is the whole reason this sheet exists.
+// THE ADDRESS IS STILL THE STATE, so a press is a move the BROWSER makes and not a handler of ours: the door is an
+// anchor to `#settings`, this file rewrites its href from `/settings` to that fragment, and the same document is
+// served at `/settings` (`loombot/routes.ts` `page()`), which is why `settingsWanted` reads both. The page's back
+// control drops the fragment with a `pushState`, so the address and the screen cannot disagree in either direction
+// - and a settings ADDRESS, where there is no fragment to drop, is answered by pushing the app's own address (a
+// pushState, never a navigation: a document load puts the conversation back at the top).
+const settingsPageEl = document.getElementById("settingspage");
+const panelRootEl = document.getElementById("panelroot");
+// WHETHER THIS PAGE IS ON THE SETTINGS PLACE, WHICH **BOTH** HOMES SPELL TWICE (cards t20261020-020225-e8ee and
+// t20261022-t20261023-024629-d583). ANY fragment that begins with `#settings` is the place, so a summary that
+// begins with those nine characters is the one way this can be wrong (there is no such id in this document).
+// (AN UNDEFINED hash IS A LOCATION THAT HAS NONE - the rigs build their own - and it is not the settings place.)
 function settingsWanted() {
-  // **ANY FRAGMENT THAT BEGINS WITH `#settings`** (2026-11-24). It was the exact word, and the sheet's own
-  // `model` row is an anchor to the model section's id (`#settingsmodels`): pressing it must scroll the card,
-  // not shut it. A fragment beginning with the settings place IS the settings place - nothing else in this
-  // document has an id that starts with those nine characters - so one rule covers the sheet and every jump
-  // inside it, and a summary that begins with it is the one way this can be wrong.
-  // (AN UNDEFINED hash IS A LOCATION THAT HAS NONE - the rigs build their own - and it is not the settings place.)
   var hash = location.hash || "";
   if (hash.indexOf("#settings") === 0) return true;
-  // ONE RULE FOR THE ADDRESS, NOT TWO: `provOnSettings` is this page's own reading of "this address is the
-  // settings place" (`pagePath` takes the edge's `/server/<id>` prefix off first), and it is the same three
-  // characters the fragment is spelled from - so a build that answered `/settings` with a different document
-  // could not quietly disagree with this one about what the address means.
+  // ONE RULE FOR THE ADDRESS, NOT TWO: `provOnSettings` is this page's own reading of "this address is the settings
+  // place" (`pagePath` takes the edge's `/server/<id>` prefix off first), and it is the same word the fragment is
+  // spelled from - so a build that answered `/settings` with a different document could not quietly disagree with
+  // this one about what the address means.
   return provOnSettings();
 }
-function settingsShut() {
-  if (settingsViewEl) settingsViewEl.className = "viewscrim shut";
-  // AND THE DOOR'S MARK COMES OFF WITH THE PLACE. A press on any sidebar link marks it .current - the
-  // dim "the page you are on" style (closesDrawer, below) - and that was written for a link that LEAVES
-  // the page, where the arriving document is what takes the mark back. The settings door leaves nothing
-  // now: it opens this sheet in place, and an in-page close arrives nowhere, so nothing else ever removes
-  // the mark - measured in a real browser (card t20261024-110104-aa28): after one open and a close, the
-  // door still wore 'open current', dim at opacity .55 with pointer-events:none, and every later press on
-  // it hit the early-return instead of the door. The shut is the one moment the place ends, so it is the
-  // one place the mark is taken back.
-  if (settingsDoor) settingsDoor.classList.remove("current");
-}
-// OPENING IT CLOSES THE DRAWER, for the reason every dialog in this file shuts the row menu: the drawer
-// IS the panel and the view comes up OVER it, and on a phone the door is IN the drawer - so this is the
-// common path rather than the odd one. Two things open at once is one Escape key deciding for both.
-function settingsOpenNow() {
-  if (!settingsViewEl) return;
-  setDrawer(false);
-  settingsViewEl.className = "viewscrim";
-  // CONFIRMED AGAINST THE MACHINE ON EVERY OPEN, which is what a settings page did when it was served: the
-  // tab may have been open across a save in another one, and somebody who came here to change the model
-  // is entitled to see the model as it is now rather than as it was when this tab was opened - which for a
-  // sheet read at load is every time it is opened.
+/**
+ * WHICH OF THE DRAWER'S TWO PAGES IS SHOWING, and on the way in the drawer is OPENED: the settings page lives
+ * INSIDE the drawer, so showing it while the drawer is shut would be a page nobody can see. On a desktop that is
+ * the same thing, because the drawer is the sidebar there.
+ *
+ * WHAT AN OPEN ASKS FOR, and each of the three is a read this page would otherwise do at load for nobody: the model
+ * (the tab may be older than a save made in another one), the sensitive list (a value may have been added from the
+ * terminal since), the devices and the traces switch (both are the machine's facts, both are `null` on the edge's
+ * build, and neither is worth a fetch on every session page).
+ */
+function settingsShow(on) {
+  if (panelRootEl) panelRootEl.hidden = !!on;
+  if (settingsPageEl) settingsPageEl.hidden = !on;
+  if (!on) {
+    // AND THE DOOR'S MARK COMES OFF WITH THE PLACE. A press on any drawer link marks it .current - the dim "the page
+    // you are on" style (closesDrawer) - and that was written for a link that LEAVES the page, where the arriving
+    // document is what takes the mark back. This door leaves nothing: it opens a page in place, and coming back
+    // arrives nowhere, so nothing else ever removes the mark - measured in a real browser (card
+    // t20261024-110104-aa28): after one open and a back, the door still wore 'open current', dim at opacity .55 with
+    // pointer-events:none, and every later press on it hit the early return instead of the door.
+    if (settingsDoor) settingsDoor.classList.remove("current");
+    return;
+  }
+  setDrawer(true);
   provRefresh();
-  // AND THE DEVICES, ONCE, WHEN THE SHEET IS FIRST ASKED FOR: they are in this document now (the machine's
-  // build carries that section), so a fetch at load would be a read nobody asked for on every session page
-  // and on the picker. `devRefresh` is null on the relay build, where the whole device section is folded out.
-  // AND THE TRACES CONSENT, ON BOTH HOMES: the record is the machine's, so this is the one place a phone
-  // reaches it - down the tunnel, where `platform.send` already goes (card t20261022-t20261023-042640-be0c).
+  piiRefresh();
   if (consentWhenOpen) consentWhenOpen();
   if (devWhenOpen) devWhenOpen();
 }
-// THE ADDRESS IS THE STATE, so closing is a move back to no fragment - and that leaves the browser's own
-// Back to reopen the view, which is the symmetry a fragment buys and a class cannot.
-function settingsViewClose() {
-  // ON THE SETTINGS ADDRESS THE ADDRESS IS THE STATE, so there is no fragment to drop: the way out is the
-  // app's own address, which is this same document (one asset, read at two addresses) and a move the browser
-  // makes. A `close` that only shut the card would leave a settings address showing the app.
-  if (pagePath(location.pathname).indexOf(SEAM.SETTINGS_PATH) === 0) {
-    // *** LEAVING A SETTINGS ADDRESS CHANGES THE ADDRESS AND DOES NOT NAVIGATE (2026-10-24, and it was right
-    // the first time). *** `38dc045` made this a no-reload close; `31b4f78` replaced it with
-    // `location.href = ...` and justified a navigation by saying the browser's Back then restores the
-    // conversation's scroll position. That is TRUE OF BACK and says nothing about the CLOSE button, which is
-    // what a person actually presses: a document load puts the conversation back at the TOP and redraws the
-    // settings control from a document that on the edge carries no model state, so it returns GREY. Xiaohu
-    // reported both symptoms twice, and reported yesterday's fix as undone.
-    //
-    // AN IN-PAGE MOVE IS AVAILABLE NOW AND WAS NOT WHEN THE NAVIGATION WAS WRITTEN: `ac2b5f2` made a session
-    // switch a `pushState` that keeps the log exactly where it is, which is the same mechanism and proves it
-    // holds. What the old comment was right about stays true: the address must change, because a settings
-    // address showing the app is a lie.
-    //
-    // WHERE THAT ADDRESS IS DIFFERS BY HOME AND NOWHERE ELSE DOES (`client/platform.js` / `platform.relay.js`
-    // `appAddress`): the machine's app is at `/`, the edge's is the one document at `/client/` under the device
-    // this page was served for.
-    // AND THE PLACE CLOSES ONTO THE CONVERSATION THE PAGE CAN NAME (card t20261024-110104-aa28, the machine's
-    // picker question). `appAddress` on this home is `/` - which since `4a428cc` is the PICKER - so this
-    // close pushed a person who closed settings onto the picker, and the card names it as a defect of its
-    // own. What the page CAN name is the TOP ROW of the list: the session the person most recently had
-    // (`panelPlace` puts the newest first, and PANEL_BOOT wrote the rows in before this page ran), and
-    // `sessionGo` - the switch the conversation page lent at load - is the exact move pressing that row
-    // makes, address and socket and log, with no document load. A machine with no session has no
-    // conversation to return to, and a page whose conversation module never registered a switch falls back
-    // to the app's own address below; on the edge the same two answers hold, with the app's address under
-    // the device. The browser numbers are in the card's evidence: close on /settings landed on /session/<id> with
-    // the welcome hidden and the transcript on screen, where the old close landed on / with the welcome up.
-    settingsShut();
-    var recent = panelRowsSeen.length ? platform.sessionAddress(panelRowsSeen[0].id) : "";
-    if (recent && sessionGo) {
-      sessionGo(panelRowsSeen[0].id);
-      return;
-    }
+/** `‹ sessions`: back to the drawer's own page, and the address with it. */
+function settingsBack() {
+  if (provOnSettings()) {
+    // A SETTINGS ADDRESS: leaving it is an address change and NOT a navigation (2026-10-24, and it was right the
+    // first time). A document load puts the conversation back at the top and redraws this page from bytes that on
+    // the edge carry no model state, which is what Xiaohu reported twice; `ac2b5f2` made a session switch a
+    // pushState that keeps the log exactly where it is, and this is the same mechanism.
     history.pushState(null, "", platform.appAddress(deviceMount()));
-    settingsShut();
-    return;
-  }
-  if (settingsWanted()) {
-    // *** DROPPING THE FRAGMENT IS A MOVE THE BROWSER MAKES, AND THE BROWSER SCROLLS FOR IT (measured in
-    // a real browser, card t20261024-110104-aa28). *** `location.hash = ""` is a fragment navigation, and
-    // the indicated part of an EMPTY fragment is the TOP of the document: on a session page scrolled to
-    // y=285 of 713, one close press took the conversation to y=0 - with NO document load (Page
-    // .frameNavigated never fired, the page's own mark survived) and the SAME transcript nodes - which is
-    // exactly what Xiaohu reported three times, and exactly what a rig that counts document loads cannot
-    // see: this branch is the one 951df19 did not touch, because the DOOR opens a fragment and the fix
-    // went into the address branch only. A pushState moves the address and moves nothing else - the same
-    // mechanism the address branch above already uses, and the same `settingsShut` by hand, because a
-    // push fires no hashchange.
+  } else if (settingsWanted()) {
+    // THE FRAGMENT GOES BY A MOVE THAT MOVES NOTHING ELSE. `location.hash = ""` is a fragment navigation, and the
+    // indicated part of an EMPTY fragment is the TOP of the document: on a session page scrolled to y=285 of 713,
+    // one press took the conversation to y=0 with no document load (measured in Chrome, card
+    // t20261024-110104-aa28). A pushState moves the address and moves nothing else - and fires no hashchange,
+    // which is why the page is swapped here by hand.
     history.pushState(null, "", location.pathname + location.search);
   }
-  settingsShut();
+  settingsShow(false);
 }
 function settingsFromAddress() {
-  if (settingsWanted()) settingsOpenNow();
-  else settingsShut();
+  settingsShow(settingsWanted());
 }
 addEventListener("hashchange", settingsFromAddress);
-// AND THE BACK BUTTON TOO, now that leaving a settings address pushes an entry rather than navigating: without
-// this, Back would land on `/settings` and leave the sheet SHUT - an address that says one thing and a page that
-// shows another, which is the lie the close branch above exists to avoid. `popstate` is also how `switchTo`
-// hears a session move, so this joins a listener rather than starting one.
+// AND THE BACK BUTTON TOO, now that leaving a settings address pushes an entry rather than navigating: without this,
+// Back would land on `/settings` and leave the drawer's own page showing - an address that says one thing and a page
+// that shows another. `popstate` is also how `switchTo` hears a session move, so this joins a listener.
 addEventListener("popstate", settingsFromAddress);
-// THE DOOR'S ADDRESS, SET ONCE, AND ON BOTH HOMES: the markup draws `href="/settings"` (the address a person
-// can copy, and the one a script-less page still has), and here it becomes the FRAGMENT - a press stays on
-// this page and opens the sheet over it, with no navigation and no socket. THE LABEL AND THE TITLE STAY
-// `drawProvider`'s BUSINESS - it writes them on every answer, by id, and the element is still the one the
-// markup drew.
+// THE DOOR'S ADDRESS, SET ONCE, AND ON BOTH HOMES: the markup draws `href="/settings"` (the address a person can
+// copy, and the one a script-less page still has), and here it becomes the FRAGMENT - a press stays on this page,
+// with no navigation and no socket dropped.
 const settingsDoor = document.getElementById("provbtn");
 if (settingsDoor) settingsDoor.setAttribute("href", "#settings");
+const settingsBackBtn = document.getElementById("settingsback");
+if (settingsBackBtn) {
+  keepFocus(settingsBackBtn);
+  settingsBackBtn.onclick = function () {
+    settingsBack();
+  };
+}
+
+// **THE ACCOUNT ROW'S PRESS, AND THE ANSWER IT OWES ON THE SPOT** (owner's decision, 2026-11-24). The row is
+// ONE control (`shared/account_line.ts` `accountBlock`) and the server draws it in the state the machine is
+// in: `Enable remote access` or `Disable remote access`. THE TWO STATES A SERVER CANNOT KNOW are this
+// function's, because they are about a press that is in flight - `Enabling…` while it is being asked, and one
+// line under the row when the asking came to nothing. Nothing here decides what a machine is: the working row
+// is READ BACK from the server's own document (`acctComesUp`), so the label a person ends on is the one the
+// daemon would have served them, and no second copy of that judgement can drift from the first.
+//
+// WHY A PRESS IS INTERCEPTED AT ALL, when the row is a plain form: without it a person presses a control that
+// looks dead and presses it again, and a dial is not a fact they can see. The two presses are answered
+// differently because they ARE different:
+//
+//   data-press="bind"  A NAVIGATION, and not a fetch. A machine with no account is sent to the account page with
+//                      a device code prefilled in the address, which is another origin: a fetch cannot carry a
+//                      person there. So the default action stands, and what this does is disable the button
+//                      before the browser leaves - a second press while the first navigation is in flight would
+//                      ask the account service for a SECOND code, and two codes become two device rows for one
+//                      machine.
+//   data-press="dial"  fetched, because the answer is on this machine: the press starts the dial, and the row
+//                      must then tell the truth about a link that comes up a moment later (`acctComesUp`).
+//                      A press with no `data-press` is a working machine's `Disable remote access`, which is
+//                      a plain navigation: the page it lands on IS the answer.
+//
+// AND A FAILED PRESS SAYS SO ONCE, THEN CLEARS ON THE NEXT PRESS (`acctRest`/`acctErr`): a control that
+// swallowed a press and said nothing is how a button dies.
+/** HOW LONG `Enabling…` MAY STAND before the press is called failed, and how often the machine is asked. */
+const ACCT_WAIT_MS = 15000;
+const ACCT_STEP_MS = 700;
+
+/** The button's words, which is the half a person reads - the phone beside them is sized and inked by the row. */
+function acctLabel(btn, text) {
+  const label = btn.querySelector(".acctlabel");
+  if (label) label.textContent = text;
+}
+
+/** THE ONE LINE UNDER THE ROW: said once, and cleared by the next press. */
+function acctErr(said) {
+  const line = document.getElementById("accterr");
+  if (line) line.hidden = !said;
+}
+
+/** THE PRESS'S OWN ANSWER, BEFORE ANYTHING IS ASKED OF THE MACHINE: the words change and the button stops. */
+function acctBusy(btn) {
+  const label = btn.querySelector(".acctlabel");
+  if (label) btn.dataset.was = label.textContent;
+  acctLabel(btn, ENABLING_LABEL);
+  btn.disabled = true;
+}
+
+/** BACK TO THE PRESS THIS STATE OWES, with the one line that says it did not come off. */
+function acctRest(btn) {
+  btn.disabled = false;
+  if (btn.dataset.was) acctLabel(btn, btn.dataset.was);
+  acctErr(true);
+}
+
+function acctPause(ms) {
+  return new Promise(function (done) {
+    setTimeout(done, ms);
+  });
+}
+
+/**
+ * **TAKE THE SERVED ROW'S ANSWER INTO THIS ONE, FIELD BY FIELD.**
+ *
+ * NOT ITS MARKUP: nothing on this page assembles markup out of a string - the rule `tests/web_test.ts` holds
+ * over this file, because one `innerHTML` where model output is rendered is an injection - and nothing here
+ * needs to. The two resting states are the same elements with four facts different, and every one of them is
+ * READ OFF what the daemon just served (`acctComesUp`): the words, the ink, the state the script asks about, and
+ * the address the press posts to. So the row a person ends on is the daemon's answer, and this file still
+ * cannot write a word of its own into it.
+ */
+function acctTake(btn, served) {
+  const fresh = served.querySelector("#acctbtn");
+  const label = served.querySelector(".acctlabel");
+  const icon = served.querySelector(".accticon");
+  const mine = btn.querySelector(".accticon");
+  if (!fresh || !label || !icon || !mine || !btn.form || !fresh.form) return;
+  btn.disabled = false;
+  delete btn.dataset.press;
+  btn.dataset.state = fresh.dataset.state;
+  btn.form.setAttribute("action", fresh.form.getAttribute("action"));
+  acctLabel(btn, label.textContent);
+  mine.setAttribute("style", icon.getAttribute("style") || "");
+  acctErr(false);
+}
+
+/**
+ * ASK THE MACHINE FOR ITS OWN ROW UNTIL IT SAYS THE LINK IS WORKING, and answer whether it did.
+ *
+ * IT ASKS FOR THE DOCUMENT AND TAKES THE ROW OUT OF IT, rather than re-deriving "working" from
+ * `GET /apis/server`: `working` is one judgement (`shared/account_line.ts` says what it means) and a second
+ * derivation here is a second answer that can disagree with the one a reload would draw.
+ *
+ * THE WAIT IS BOUNDED, and that is the half that keeps the button alive: a link that will never come up must
+ * end in `Enable remote access` and a sentence, not in `Enabling…` for ever.
+ */
+async function acctComesUp(btn) {
+  const until = Date.now() + ACCT_WAIT_MS;
+  for (;;) {
+    await acctPause(ACCT_STEP_MS);
+    let served = null;
+    try {
+      const res = await fetch("/", { cache: "no-store", credentials: "same-origin" });
+      if (res.ok) {
+        served = new DOMParser().parseFromString(await res.text(), "text/html")
+          .getElementById("account");
+      }
+    } catch {
+      // THE MACHINE IS BUSY DIALING, or the request lost a race with the page: the next ask is the answer.
+    }
+    const fresh = served ? served.querySelector("#acctbtn") : null;
+    if (fresh && fresh.dataset.state === "working") {
+      acctTake(btn, served);
+      return true;
+    }
+    if (Date.now() > until) return false;
+  }
+}
+
+/** ONE PRESS OF THE ROW. */
+async function acctPress(event, form, btn) {
+  const act = btn.dataset.press;
+  // THE DEFAULT ACTION IS KEPT FOR A BIND and stopped for a dial, so this runs BEFORE the first await: a
+  // `preventDefault` a microtask late is a navigation nobody can stop.
+  if (act === "dial") event.preventDefault();
+  acctErr(false);
+  acctBusy(btn);
+  if (act === "bind") return;
+  let answered = false;
+  try {
+    const res = await fetch(form.getAttribute("action"), {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    answered = res.ok;
+  } catch {
+    answered = false;
+  }
+  if (!answered || !(await acctComesUp(btn))) acctRest(btn);
+}
+
+// DELEGATED, because the row is REPLACED with the server's own markup when a press comes off (`acctComesUp`):
+// a listener bound to the button would be thrown away with the button it was bound to.
+document.addEventListener("submit", function (e) {
+  const form = e.target;
+  if (!form || form.id !== "acctline") return;
+  const btn = document.getElementById("acctbtn");
+  if (!btn || !btn.dataset.press) return;
+  acctPress(e, form, btn);
+});
+
 // **AND NOTHING IS SAID HERE ABOUT A MACHINE THIS PAGE HAS NOT HEARD FROM** (card t20261020-020225-e8ee).
 //
 // Every sentence in the model section is a fact about the MACHINE - which models it has, which one is the
@@ -4533,7 +4591,6 @@ if (!provState) {
       "while the link is up",
     false,
   );
-  if (settingsDoor) settingsDoor.textContent = "model: not read";
 }
 /**
  * THE SENTENCE GOES WHERE A PERSON LOOKS WHEN HE IS NOT SENT ANYWHERE (cards t20261024-002409-03ed and
@@ -4581,18 +4638,155 @@ whenCarried(function (what) {
       false,
     );
   }
-  if (settingsDoor) settingsDoor.textContent = "model: not read";
 });
-const settingsCloseBtn = document.getElementById("viewclose");
-if (settingsCloseBtn) {
-  keepFocus(settingsCloseBtn);
-  settingsCloseBtn.onclick = function () {
-    settingsViewClose();
-  };
-}
+
 // AND A PAGE THAT ARRIVED ON THE FRAGMENT OPENS THE VIEW: a pasted link, a bookmark, a reload and the
 // cmd-click of the door all land here, before anything is pressed.
 settingsFromAddress();
+
+// ---------------------------------------------------------------------------------------------------
+// THE SENSITIVE VALUES: WHAT LEAVES THIS MACHINE AS A MARKER INSTEAD OF ITSELF (the owner, 2026-11-24).
+//
+// ONE READ, ONE ADD, ONE DELETE, AND EVERY ANSWER CARRIES THE WHOLE LIST - so the page never guesses what is left,
+// and a second tab that added a value is drawn by the next read rather than by this one's memory.
+//
+// **NOTHING HERE IS A RULE.** `loom/pii.ts` decides whether a value is acceptable - eight characters at least, the
+// name's alphabet, no duplicate, the groups and the length table - and computes the shapes; `loombot/pii_api.ts`
+// calls it and answers with the rows. This block draws them and says what it was told. A value is not in the answer,
+// so there is nothing here that could print one, and the form's box is `type="password"` so what is typed is not on
+// the screen either.
+//
+// THE ROWS ARE DRAWN BY `textContent` AND NOT BY MARKUP, for the reason the model rows are: a name that somehow held
+// a `<` is a name, not an element.
+var piiSeen = [];
+/** The sensitive list's one line: a refusal from the server, a confirmation, or nothing. */
+function piiNote(text, bad) {
+  provNote("piimsg", text, bad);
+}
+function piiRow(name, placeholder, shapes) {
+  var row = document.createElement("div");
+  row.className = "piientry";
+  var head = document.createElement("p");
+  head.className = "piihead";
+  head.appendChild(provBit("piiname", name));
+  // THE MARKER IS THE SERVER'S: it is the exact text a value is replaced with in a transcript, so the page must not
+  // spell one of its own and be subtly wrong about the brackets.
+  head.appendChild(provBit("piiplace", placeholder));
+  row.appendChild(head);
+  var form = document.createElement("p");
+  form.className = "piishapes";
+  for (var i = 0; i < shapes.length; i++) form.appendChild(provBit("piishape", shapes[i]));
+  row.appendChild(form);
+  var del = document.createElement("button");
+  del.type = "button";
+  del.className = "piirowdel";
+  del.textContent = "delete";
+  del.setAttribute("data-pii", name);
+  del.title = "Remove " + name + " from this machine";
+  del.onclick = function () {
+    void piiWrite({ what: "delete", name: name }, "removed " + name);
+  };
+  row.appendChild(del);
+  return row;
+}
+function piiDraw() {
+  var box = document.getElementById("piilist");
+  if (!box) return;
+  box.textContent = "";
+  if (!piiSeen.length) {
+    var none = document.createElement("p");
+    none.className = "provnote";
+    none.textContent = "No values registered on this machine yet.";
+    box.appendChild(none);
+    return;
+  }
+  for (var i = 0; i < piiSeen.length; i++) {
+    box.appendChild(piiRow(piiSeen[i].name, piiSeen[i].placeholder, piiSeen[i].shapes || []));
+  }
+}
+/** ONE ANSWER, DRAWN: the list, and the one line that says what happened. */
+function piiAnswered(got, said) {
+  if (!got) return;
+  if (got.rows) {
+    piiSeen = got.rows;
+    piiDraw();
+  }
+  if (got.said) piiNote(got.said, got.ok === false);
+  else if (got.ok === true && said) piiNote(said, false);
+}
+async function piiRead() {
+  var res;
+  try {
+    res = await authedFetch("/apis/pii");
+  } catch {
+    piiNote("loombot did not answer", true);
+    return;
+  }
+  if (!res) return;
+  var got = {};
+  try {
+    got = await res.json();
+  } catch {
+    got = {};
+  }
+  piiAnswered(got, "");
+}
+async function piiWrite(body, said) {
+  var res;
+  try {
+    res = await authedFetch("/apis/pii", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    piiNote("loombot did not answer", true);
+    return;
+  }
+  if (!res) return;
+  var got = {};
+  try {
+    got = await res.json();
+  } catch {
+    got = {};
+  }
+  piiAnswered(got, said);
+}
+/** The list as it is now: called on every open of the settings page, and on the first answer that arrives. */
+function piiRefresh() {
+  void piiRead();
+}
+/** THE FORM'S ONE PRESS. The value box is emptied whether the answer was a save or a refusal: what is typed here is
+ *  never shown again, and leaving it in the box would put it back on the screen of the next person who looks. */
+function piiAdd() {
+  var name = provValue("piiname");
+  var value = provValue("piivalue");
+  provSet("piivalue", "");
+  if (!name) {
+    piiNote("a name is required: it is what the list calls this value", true);
+    return;
+  }
+  if (!value) {
+    piiNote("a value is required", true);
+    return;
+  }
+  void piiWrite({ what: "add", name: name, value: value }, "saved " + name);
+  provSet("piiname", "");
+}
+const piiForm = document.getElementById("piiadd");
+if (piiForm) {
+  // A PAGE WITH NO SCRIPT GETS NOTHING FROM THIS FORM, and that is on purpose: the list it edits is drawn by the
+  // script, so the form is the script's own and a submit is cancelled rather than posted (a post would land on a
+  // route that answers JSON).
+  piiForm.onsubmit = function (e) {
+    if (e && e.preventDefault) e.preventDefault();
+    piiAdd();
+    return false;
+  };
+}
+// **NOTHING IS READ AT LOAD** (2026-11-24): the list is this machine's and the block is one press away, so the read
+// belongs to the press - `settingsShow` asks on every open, which is also what makes a value added from the terminal a
+// moment ago show up. A read here would be a request on every session page for a list nobody has looked at.
 
 // THE DEVICE LIST'S THREE NAMES, DECLARED OUT HERE AND ASSIGNED INSIDE THE BRANCH BELOW.
 //
@@ -5349,18 +5543,6 @@ escLayer("provmenu", 40, provMenuShown, provMenuClose);
 escLayer("provform", 20, function () {
   return !!provFormOpen;
 }, provCancel);
-// THE VIEW'S OWN LAYER, and it is registered HERE rather than beside the view because this is the one place
-// the ranks are: `escLayers` is assigned a few lines above, and a call before it would be `undefined.push`.
-// IT READS THE ELEMENT RATHER THAN A CLOSED-OVER NAME, which is what a block-scoped `const` would have cost.
-escLayer("settingsview", 10, function () {
-  var el = document.getElementById("settingsview");
-  return !!el && el.className.split(" ").indexOf("shut") < 0;
-}, function () {
-  // ESCAPE IS THE `close` CONTROL, and that is one rule now rather than two: `settingsViewClose` drops the
-  // fragment, and on a settings ADDRESS - where there is no fragment to drop - it leaves for the app's own
-  // address. Dropping the fragment alone was enough only while an address could not open the sheet.
-  settingsViewClose();
-});
 // A window resized across the line keeps a label that is true for the layout it is in now.
 addEventListener("resize", drawMenu);
 var sideSaved = null;

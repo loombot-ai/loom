@@ -154,34 +154,29 @@ Deno.test("slots: the ROUTE is gone, and the document route still tells a phone 
       "the relaying request is the panel, as the door's stamp always made it",
     );
     assertEquals(local.status, 200, "and so is the one at the machine");
-    assertStringIncludes(
-      phone.body,
-      // THE ROW IS THE MACHINE, A DOT AND THE DOOR (2026-10-29, `account_line.ts` `accountLine`): the old
-      // sentence survives as the row's `title`, so this half asserts the LINE IS THERE and the next assertion
-      // is which account it named.
-      'class="acctrow" id="acctline" title="bound to loom: ',
-      "a phone is told this machine is bound to an account",
-    );
-    assertStringIncludes(phone.body, BOUND_TO, "and which account it is bound to");
+    // **A PHONE GETS NO ROW AT ALL NOW** (owner's decision, 2026-11-24, `shared/account_line.ts`
+    // `accountBlock`): the row is one press, and a phone holds neither credential that could authorise one - so
+    // there is nothing to draw and nothing to read. What is asserted is the ABSENCE, on both counts: no row, and
+    // no account id anywhere in the bytes a phone is served.
     assert(
-      !phone.body.includes('action="/apis/account/unbind"'),
-      "A PHONE IS NOT OFFERED UNBIND, on its own document as it was not on the edge's copy: it holds neither",
+      !phone.body.includes('id="acctline"'),
+      "a phone was drawn the machine's press: it holds neither credential that could make one",
     );
     assert(
-      !phone.body.includes("account/bind"),
-      "nor the Bind form, for the same reason: binding is a person standing AT this machine.",
+      !phone.body.includes(BOUND_TO),
+      "and the phone was told which account this machine is bound to, which the row no longer says anywhere",
     );
-    // AND THE SAME REQUEST OFF THE DOOR KEEPS IT: without this half the fix could be "never emit the form",
-    // which is a different bug and would be invisible to the assertions above.
+    // AND THE SAME REQUEST OFF THE DOOR KEEPS IT: without this half the fix could be "never emit the row",
+    // which is a different bug and would be invisible to the assertion above.
     assertStringIncludes(
       local.body,
       'action="/apis/account/unbind"',
-      "a browser AT the machine keeps the one control that changes this machine's binding",
+      "a browser AT the machine keeps the one press that changes this machine's binding",
     );
     assertStringIncludes(
       local.body,
-      'class="acctrow" id="acctline" title="bound to loom: ',
-      "and it is the same bound row it always was",
+      '<span class="acctlabel">Disable remote access</span>',
+      "and the link this rig reports is up, so it is the working row",
     );
   } finally {
     await server.shutdown();

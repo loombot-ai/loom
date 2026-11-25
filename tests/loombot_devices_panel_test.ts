@@ -666,9 +666,10 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   assertEquals(deviceAsks, ["/apis/devices"], "loading /settings/devices asks for the list once");
   assertEquals(
     asked.length,
-    3,
-    "and the two other reads at load are the model's, from the sheet opening, and the consent " +
-      "record's, which the sheet's own section asks for: " + JSON.stringify(asked),
+    4,
+    "and the three other reads at load are the model's and the sensitive list's, from the settings page " +
+      "opening, and the consent record's, which its traces block asks for: " +
+      JSON.stringify(asked),
   );
   {
     const bare = fakeDom();
@@ -680,7 +681,13 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
       askedThere.push(url);
       return new Promise(() => {});
     }, () => true);
-    assertEquals(askedThere, [], "a page with no device section fetches nothing");
+    // THE PAGE'S OWN TWO READS ARE NOT THIS TEST'S SUBJECT (the model and the sensitive list are the settings page's,
+    // and this rig stands on it), so what is asserted is the DEVICE one: no section, no read, no button.
+    assertEquals(
+      askedThere.filter((u) => u.startsWith("/apis/devices")),
+      [],
+      "a page with no device section fetches nothing: " + JSON.stringify(askedThere),
+    );
   }
 
   const row = (
@@ -810,18 +817,18 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   });
   // LET THE LOAD SETTLE FIRST, then clear the ledger: what is under test below is what a PRESS sends.
   //
-  // THREE CALLS AT LOAD AND THEY ARE THE SHEET'S (2026-10-23): a settings address opens it, and an open sheet
-  // confirms the model, reads the device list and reads the consent record - one each. What is asserted here is
-  // the DEVICE one, because that is this section's, and the count is pinned so a fourth load-time read has to
-  // be argued for. The consent read is the traces section's, which cannot be embedded because it is per WORKDIR
-  // and changes without the document changing.
+  // FOUR CALLS AT LOAD AND THEY ARE THE SETTINGS PAGE'S (2026-10-23, and the list became four on 2026-11-24): a
+  // settings address opens the page, and an open page confirms the model, reads the sensitive list, reads the
+  // device list and reads the consent record - one each. What is asserted here is the DEVICE one, because that is
+  // this section's, and the count is pinned so a fifth load-time read has to be argued for. The consent read is the
+  // traces block's, which cannot be embedded because it is per WORKDIR and changes without the document changing.
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assertEquals(calls.length, 3, "the sheet's three reads at load: " + JSON.stringify(calls));
+  assertEquals(calls.length, 4, "the settings page's four reads at load: " + JSON.stringify(calls));
   assertEquals(
     calls.map((c) => c.url).sort(),
-    ["/apis/consent", "/apis/devices", "/apis/provider"],
-    "the model, the devices and the consent record, once each - the notifications state is gone with " +
-      "`/apis/push` and the row that read it",
+    ["/apis/consent", "/apis/devices", "/apis/pii", "/apis/provider"],
+    "the model, the sensitive list, the devices and the consent record, once each - the notifications state is " +
+      "gone with `/apis/push` and the row that read it",
   );
   assertEquals(d.byId.get("devlist")!.children.length, 1, "and drew what the server holds");
   calls.length = 0;

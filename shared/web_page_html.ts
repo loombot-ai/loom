@@ -11,6 +11,7 @@ import { SHELL_CSS } from "../shared/web_shell_css.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 import { menuMark, navMark } from "../shared/brand_icon.ts";
 import { documentShell } from "../shared/document_shell.ts";
+import { SETTINGS_PAGE_SLOT } from "../shared/settings_view.ts";
 // KATEX IS NOT IN THIS DOCUMENT, and that is the change of 2026-10-14. It used to be interpolated into the
 // script below, as a FILE read by `web_katex_js.ts`: the library and the page's own code rode in ONE URL
 // that a phone fetched again whenever a line of the page changed. It is a file of its own now, built into
@@ -74,23 +75,32 @@ import { documentShell } from "../shared/document_shell.ts";
  * conversation page, because `#wsbody` is what the panel's own code clears and redraws.
  */
 export const panelHtml = (openLink: string) => {
-  // THE MODEL'S DOOR, AND IT IS AN ANCHOR: /settings is a real address on both hosts, so the browser can
-  // follow it like any other link - no handler of its own, no target="_blank" (a second tab is not what a
-  // settings link means), and cmd-click, middle-click and 'copy link address' all work. The script then
-  // points it at the `#settings` FRAGMENT, which is the same place without the navigation
-  // (`client/panel.js`), and a page whose script never runs still has a working link to the sheet's address.
-  // It carries the same class the `new session…` link does, which is what makes the sidebar's two buttons one
+  // THE SETTINGS ROW, AND IT IS AN ANCHOR: /settings is a real address on both hosts, so the browser can
+  // follow it like any other link - no handler of its own, no target="_blank", and cmd-click, middle-click and
+  // 'copy link address' all work. The script points it at the `#settings` FRAGMENT, which is the same place
+  // without the navigation (`client/panel.js`), and a page whose script never runs still has a working link.
+  // It carries the same class the `new session…` link does, which is what makes the drawer's two controls one
   // shape at one width with one gap.
-  // **THE ROW IS `Settings` NOW, AND ITS LABEL IS NOT THE STATE** (the owner, 2026-11-24). It was the model
-  // chip: a label reading `model: claude-sonnet-5-5`, or `add model` until one resolved, which made the
-  // sidebar's first control say what it happened to hold rather than where it goes. It goes to the settings
-  // sheet, and the sheet is what names the model (its own `model` row does, one level in).
+  // **THE ROW IS `Settings ›` AND ITS LABEL IS NOT THE STATE** (the owner, 2026-11-24). It was the model chip:
+  // a label reading `model: claude-sonnet-5-5`, or `add model` until one resolved, which made the drawer's
+  // first control say what it happened to hold rather than where it goes. It goes to the settings page, whose
+  // first block is the model - one press away, at the same address.
   //
   // NO TITLE AND NO ARIA-LABEL: the visible word IS the label, and a tooltip that repeats it - or explains it
   // - is the sentence the owner struck from every other row of this panel ("no sentence that explains a
-  // label underneath it"). What the sheet holds is what pressing it shows.
-  const settings = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH + '">Settings</a>';
+  // label underneath it"). What the page holds is what pressing it shows.
+  //
+  // **AND THE DRAWER HAS TWO PAGES** (#panelroot and #settingspage, the latter inserted where
+  // SETTINGS_PAGE_SLOT is): pressing this row swaps one for the other INSIDE the drawer, which is what makes
+  // `‹ sessions` a back control rather than a close button. The page's markup is `shared/settings_view.ts`,
+  // inserted by each build - the machine's carries the devices and the traces switch, the edge's neither.
+  const settings = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH +
+    '">Settings<span class="chev" aria-hidden="true">&#8250;</span></a>';
   return `<div id="panel">
+<div id="panelroot">
+<!-- THE DRAWER'S OWN PAGE. The settings page is a SIBLING, not a sheet over it: pressing Settings
+     shows one and hides the other, and the page's own back control swaps them back (client/panel.js
+     settingsShow / settingsBack). -->
 <!-- **REMOTE ACCESS IS THE FIRST ROW, ABOVE THE LIST** (the owner, 2026-11-24). His reason, in his words:
      it is the most important way to get a person to create an account, so it must not be buried between a
      model chip and the list. It is an ENTRY and not a setting, so it stays outside the settings sheet.
@@ -113,7 +123,10 @@ ${settings}
 <h2>sessions</h2>
 <div id="wsbody"><div id="wslist"></div>
 <div id="panelmsg"></div>
-${openLink}</div></div>`;
+${openLink}</div>
+</div>
+${SETTINGS_PAGE_SLOT}
+</div>`;
 };
 
 export const PAGE = documentShell({

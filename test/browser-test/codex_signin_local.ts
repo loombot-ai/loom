@@ -257,7 +257,7 @@ async function pressButton(chrome: Chrome, id: string): Promise<Record<string, u
 }
 
 /**
- * **THE SHEET IS OPENED THE WAY A PHONE OPENS IT: the drawer, then the door** (as `settings_layout.ts` does
+ * **THE SHEET IS OPENED THE WAY A PHONE OPENS IT: the drawer, then the door** (as `settings_page_shots.ts` does
  * it, and for the same measured reason). Pairing lands on the session page, where the settings sheet is SHUT
  * and every element of the form exists with a 0x0 box - measured here, and it is the trap that made a working
  * press read as a broken one. THE DOOR IS AN IN-PAGE MOVE, not a navigation (`client/panel.js`
@@ -265,15 +265,15 @@ async function pressButton(chrome: Chrome, id: string): Promise<Record<string, u
  * three runs before the door press explained it.
  */
 async function openSheet(chrome: Chrome): Promise<void> {
-  // **A READ DURING A NAVIGATION IS A NULL** (measured: `#settingsview` was null right after pairing, because
+  // **A READ DURING A NAVIGATION IS A NULL** (measured: `#settingspage` was null right after pairing, because
   // the panel replaces the address with /settings on its own when nothing is configured). So the first wait is
   // for A DOCUMENT THAT HAS THE SHEET IN IT, whichever address it settles on.
-  await until(chrome, `!!document.getElementById("settingsview")`, {
+  await until(chrome, `!!document.getElementById("settingspage")`, {
     what: "a document with the settings sheet in it",
     timeoutMs: 30_000,
   });
-  const open = `(() => { const v = document.getElementById("settingsview");
-    return !!v && v.className === "viewscrim"; })()`;
+  const open = `(() => { const v = document.getElementById("settingspage");
+    return !!v && !v.hidden; })()`;
   if (await evaluate<boolean>(chrome, open)) return;
   await pressSelector(chrome, "#menu").catch(() => {});
   await evaluate(
@@ -534,7 +534,7 @@ async function pair(chrome: Chrome): Promise<void> {
   );
   await fillDigits(chrome, code);
   await pressSelector(chrome, "#go");
-  await until(chrome, `!!document.getElementById("settingsview")`, {
+  await until(chrome, `!!document.getElementById("settingspage")`, {
     what: "the document after pairing",
     timeoutMs: 30_000,
   });

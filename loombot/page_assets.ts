@@ -37,21 +37,16 @@ import {
   type AccountView,
   SIGNED_OUT,
 } from "../shared/account_line.ts";
-// THE SHEET IS IN EVERY DOCUMENT THIS DAEMON SERVES (card t20261022-t20261023-024629-d583), and its open
-// state is the one per-request fact a BUILD cannot write: the slot and the spellings of it come from the
-// module the build inserts the markup from, so the two cannot disagree about what "open" looks like.
+// THE SETTINGS PAGE IS IN EVERY DOCUMENT THIS DAEMON SERVES (2026-11-24): it lives inside the drawer, and the two
+// things a REQUEST fills in it rather than a build are here - the account's own line and this workdir's traces
+// record. The slots and their spellings come from the module the build inserts the markup from, so the two cannot
+// disagree about what "closed" or "unread" looks like.
 import {
   CONSENT_ACCOUNT_SLOT,
   CONSENT_DEFAULT,
   consentState,
   type ConsentView,
-  VIEW_STATE_SLOT,
-  viewState,
 } from "../shared/settings_view.ts";
-// AND THE PRIVATE-INFO PAGE (2026-11-24), on the same terms and with one difference worth naming: this module
-// imports the two SLOTS and never the page's rows, because the rows are rendered by the caller out of
-// `loom/pii.ts` (`ServeOptions.pii`). Nothing here can read a value, so nothing here can print one.
-import { PII_SLOT, PII_STATE_SLOT } from "../shared/pii_view.ts";
 
 /** THE ONE DOCUMENT loombot SERVES, and the name stays because the artifact's maps are keyed by it.
  *
@@ -270,9 +265,9 @@ export interface ServeOptions {
   /** `registry.list()`: the panel's first paint. */
   rows: unknown;
   /**
-   * `provider.state()`: the model control's first paint, and the sheet's own state (`FirstPaint` below).
-   * The one field this module reads is read HERE rather than in `routes.ts`, so the boot line and the sheet
-   * cannot be given different answers; the rest of the object travels to `providerBootLine` untouched.
+   * `provider.state()`: the model's first paint. The empty state's own sentence is what the drawer's line under
+   * the `Settings` row (`#provhint`) is drawn from before any script runs; the rest of the object travels to
+   * `providerBootLine` untouched.
    */
   provider: unknown;
   /**
@@ -295,9 +290,7 @@ export interface ServeOptions {
   onRelay?: boolean;
   /**
    * **THIS WORKDIR'S UPLOAD CONSENT, READ AT RENDER TIME** (card t20261022-t20261023-042640-be0c): the
-   * settings sheet's traces section states it in the bytes, so a page whose script never runs still reads
-   * whether uploads are on, since when, and which directory the switch is about - the same argument
-   * `VIEW_STATE_SLOT` below makes for the model's empty state.
+   * settings page's traces block states it in the bytes, so a page whose script never runs still reads
    *
    * The value comes from `consent_api.ts` `consentView`, the SAME projection `GET /apis/consent` answers,
    * so the document and the route cannot disagree about a record. Omitted is "unread": a caller that knows
@@ -314,41 +307,11 @@ export interface ServeOptions {
    * deserves.
    */
   accountOrigin?: string;
-  /**
-   * **THE PRIVATE-INFO LIST, RENDERED FROM `loom/pii.ts` BY THE CALLER** (2026-11-24). A string of markup and
-   * never the entries themselves, because the ONE thing this document must not be able to do is carry a
-   * value: `piiRows` returns a name, a marker and the SHAPES of the forms, and the caller renders those. A
-   * slot that took the entries would put `literal` one template mistake away from the page.
-   *
-   * Omitted is an empty list, which is also what the build writes into the artifact: a document with no `/pii`
-   * behind it (the relay client, and every test that serves the machine's page without a home) shows an empty
-   * page rather than a page that claims entries it does not have.
-   */
-  pii?: string;
-  /**
-   * TRUE ON `/pii` ITSELF, and it is the ONE thing that opens the private-info page: every other address
-   * serves it shut, exactly as `VIEW_STATE_SLOT` serves the settings sheet (`viewState`). The address is the
-   * state (`routes.ts` answers `/pii` with this same document), so a reload, a bookmark and Back all land on
-   * the page rather than on the app with the page shut.
-   */
-  piiOpen?: boolean;
 }
 
 /** `<origin>/account/traces`, with the trailing slashes of an origin counted once rather than twice. */
 function accountTracesHref(origin: string | undefined): string {
   return (origin ?? "").trim().replace(/\/+$/, "") + "/account/traces";
-}
-
-/** THE ONE FIELD OF `provider.state()` A DOCUMENT READS: the empty state's own sentence, present only when
- * this machine has no model configured (`provider_api.ts` `NO_MODEL_YET`). */
-export interface FirstPaint {
-  empty?: string;
-}
-
-/** Whether the sheet is OPEN in the bytes of this document: true exactly when that sentence is there. */
-function sheetOpen(provider: unknown): boolean {
-  return typeof provider === "object" && provider !== null &&
-    typeof (provider as FirstPaint).empty === "string";
 }
 
 /**
@@ -399,26 +362,17 @@ export function servedPage(o: ServeOptions): string {
   // THE SKETCH'S ONE HOLE: the account line (`ACCOUNT_SLOT`, `account_line.ts`), filled per request because
   // which account a machine holds is not a fact of the build. THE VALUE COMES FROM `pageSlots` ABOVE.
   const slots = pageSlots(o);
-  // **AND THE SHEET'S OWN STATE, WHICH IS THE FIRST PICTURE** (card t20261022-t20261023-024629-d583): a
-  // machine with NO MODEL sends the document with the settings card already OPEN, so the sentence "No model
-  // is configured yet" is on the screen before the script runs - with JavaScript off, on a phone while the
-  // bundle is still arriving, and in a reader that never runs it. It is the SAME projection the boot line
-  // below is written from, read once, so a document cannot say "no model" in its markup and draw a model
-  // in its sidebar.
+  // AND THE OTHER TWO HOLES ARE THE REQUEST'S, both of them inside the settings page's markup: the traces record
+  // for this workdir (rendered, never a token, so a page whose script never runs still says whether uploads are on
+  // and since when) and the account service's own address for the one link that block carries.
   //
-  // A MISSING SLOT IS A STALE ARTIFACT and replaces nothing: the sheet then stays shut and
-  // `tests/loombot_page_assets_test.ts` is the gate that says the artifact is behind (`viewState` is where
-  // the two spellings live).
+  // A MISSING SLOT IS A STALE ARTIFACT and replaces nothing: `tests/loombot_page_assets_test.ts` is the gate that
+  // says the artifact is behind.
+
   const between = skeleton.between
-    .replace(VIEW_STATE_SLOT, () => viewState(sheetOpen(o.provider)))
     .replace(CONSENT_DEFAULT, () => consentState(o.consent ?? { state: "unread" }))
     .replace(CONSENT_ACCOUNT_SLOT, () => accountTracesHref(o.accountOrigin))
-    .replace(ACCOUNT_SLOT, () => slots.account)
-    // AND THE PRIVATE-INFO PAGE'S TWO HOLES (2026-11-24), on the same rule: the list is this moment's, and the
-    // open state is the ADDRESS this document was served at. A missing slot replaces nothing, which is why
-    // `tests/loombot_page_assets_test.ts` refuses a stale artifact (the build writes both).
-    .replace(PII_STATE_SLOT, () => o.piiOpen === true ? "" : " shut")
-    .replace(PII_SLOT, () => o.pii ?? "");
+    .replace(ACCOUNT_SLOT, () => slots.account);
   const link = '<link rel="stylesheet" href="' + assetPath("shell", ASSETS.css, "css") + '">';
   const src = ' src="' + assetPath(DOCUMENT, script, "js") + '" onerror="loomScriptFailed(this)">';
   // THE LIBRARIES, AHEAD OF THE PAGE'S SCRIPT (`BEFORE` above says which and why the order is load-bearing)

@@ -178,7 +178,7 @@ async function waitLine(re: RegExp, why: string, ms = 120_000): Promise<string> 
 
 /**
  * THE PROBES ARE STRINGS, which is this repo's own convention for an in-tree rig
- * (`test/browser-test/settings_header.ts` `READ`): the code runs in the PAGE, where `document` exists - and a
+ * (`test/browser-test/settings_page_shots.ts` `READ`): the code runs in the PAGE, where `document` exists - and a
  * TS function would be type-checked here, where it does not (`deno task typecheck` reports every `document` in
  * a real function as an error). ONE EVALUATE PER READING, so the page cannot move between the parts of one.
  */
@@ -273,15 +273,15 @@ const LINE_JS = `(() => {
 
 /** THE SHEET, for the census the owner's first brief asked for: which sections exist, in what order. */
 const SHEET_JS = `(() => {
-  const view = document.getElementById("settingsview");
+  const view = document.getElementById("settingspage");
   const sections = [];
   if (view) {
     for (const s of view.querySelectorAll("section")) {
-      const h = s.querySelector("h2");
+      const h = s.querySelector(".blocklab");
       sections.push({ id: s.id, heading: h ? h.textContent.trim() : "" });
     }
   }
-  return { open: !!view && !view.classList.contains("shut"), sections: sections,
+  return { open: !!view && !view.hidden, sections: sections,
            accountInSheet: !!view && !!view.querySelector("#accountpage") };
 })()`;
 
@@ -622,7 +622,7 @@ try {
   await pressSelector(chrome, "#provbtn");
   await until(
     chrome,
-    `!!document.getElementById("settingsview") && !document.getElementById("settingsview").classList.contains("shut")`,
+    `!!document.getElementById("settingspage") && !document.getElementById("settingspage").hidden`,
     { what: "the sheet open", timeoutMs: 15_000 },
   );
   await new Promise((r) => setTimeout(r, 400));

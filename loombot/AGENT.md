@@ -227,8 +227,9 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 
 ## The model and the provider surface
 
-- **It is a SHEET in the one document (2026-10-23), and there are no presets.** The form is `#settingsview`,
-  opened by the model control, and reachable as a PLACE at `/settings`, `/settings/models` and
+- **It is a PAGE INSIDE THE DRAWER in the one document (the owner, 2026-11-24; a sheet before that), and there
+  are no presets.** The form is `#provform` in the `model` block of `#settingspage`, opened by a row's `edit` or
+  by `add a model`, and the page is reachable as a PLACE at `/settings`, `/settings/models` and
   `/settings/devices` - three addresses that answer with `/`'s bytes. The vocabulary is the CONFIG FILE's:
   `protocol` (never `kind`, and the endpoint is `baseUrl` and never `url`: a file still spelling either is
   REFUSED by name at the read - the reading and rewriting pass that understood them is deleted, 2026-11-04),

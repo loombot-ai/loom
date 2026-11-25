@@ -244,48 +244,40 @@ export const PANEL_CSS = `
 .modelscrim { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center;
   justify-content:center; background:rgba(0,0,0,.5) }
 .modelscrim.shut { display:none }
-/* THE SETTINGS VIEW, ON THE RELAY CLIENT (card t20261019-055724-c662): the model section in a card, opened
-   by the sidebar's control because THAT origin has no settings page to walk to (shared/settings_view.ts argues
-   it). Same scrim-and-card shape as the two dialogs above, and the same .shut class for the closed
-   state -- this rule is display:flex, which outranks the user agent's own [hidden] one. WHAT IS DIFFERENT
-   IS THE HEIGHT: the model form is nine fields and a list, so the card is bounded to the viewport and
-   scrolls INSIDE instead of growing off a phone screen; and it carries the section's own column
-   (#settingsmodels, below) rather than a width of its own. */
-.viewscrim { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center;
-  justify-content:center; background:rgba(0,0,0,.5) }
-.viewscrim.shut { display:none }
-/* *** SETTINGS IS A SCREEN, NOT A DIALOG OVER THE CONVERSATION (Xiaohu, 2026-10-21). *** The scrim and
-   the card above are the two small dialogs' shape - rename and the model form - and they are right for
-   those: each is a question about one row, answered and gone. Settings is not a question, it is a place:
-   Xiaohu asked why it was a modal when the client is one page, and the answer is that it should not be.
-   THIS VIEW ALONE takes the whole screen and paints over the transcript, so there is nothing behind it to
-   be distracted by, and closing it is leaving it. The other two keep the card, the scrim and the shadow. */
-#settingsview { background:var(--bg) }
-#settingsview .viewcard { width:100%; max-width:none; max-height:none; height:100%; border:0;
-  border-radius:0; box-shadow:none }
-.viewcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
-  width:min(92vw,34rem); max-height:min(88vh,44rem); overflow:auto; padding:var(--sp-3); border-radius:8px;
-  background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
-  box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:var(--fs-ui) }
-/* THE SHEET'S OWN HEADER (shared/settings_view.ts, VIEW_HEADER; card t20261028-223848-8416): the mark, the
-   name, and the one way out, in ONE element, because the sheet covers the page's top row and a phone would
-   otherwise be looking at an anonymous screen. It is the card's FIRST ROW and it is IN THE FLOW - not
-   pinned, not overlaying - so it cannot sit on top of the first control below it, and the card stays the one
-   thing that scrolls. Nothing here sets a z-index: neither page sets one anywhere (tests/web_test.ts pins
-   the zero), and an in-flow first row needs none.
-   THE MARK IS SIZED HERE, not in the drawing: the SVG carries width/height 128 as its authored size, and the
-   sizes this page spends are RULES' work - 16px in the top row (web_shell_css.ts #menu svg), 1.15em in the
-   welcome heading. 20px is the icon button's own glyph size, which is the family this header belongs to.
-   AND ITS COLOUR IS THE HEADER'S: the glyph keeps stroke=currentColor (brand_icon.ts), so var(--fg) here is
-   what makes one drawing legible in both schemes - the measured alternative, an SVG loaded as an image,
-   resolves currentColor to its own fallback and is invisible on a dark page.
-   NO BACKTICKS ABOVE OR BELOW: this comment is inside the sheet's own template literal, where one would end
-   the string and make everything after it unparseable. */
-.viewhead { display:flex; align-items:center; gap:var(--sp-2); flex:none; color:var(--fg);
-  font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase }
-.viewhead .viewmark { display:flex; flex:none; color:var(--fg) }
-.viewhead .viewmark svg { display:block; width:20px; height:20px }
-.viewhead .viewname { flex:1; min-width:0; color:var(--dim) }
+/* THE DRAWER'S TWO PAGES: ITS OWN (#panelroot) AND THE SETTINGS PAGE (#settingspage, shared/settings_view.ts).
+   ONE PAGE IS SHOWN AT A TIME and both scroll in the drawer's own box (#panel is overflow-y:auto), so a page added
+   here needs no scrolling rule of its own.
+   **[hidden] HAS TO BE NAMED FOR EACH OF THEM**, and that is the trap this stylesheet has paid for three times
+   (#provform, .provservicemenu, .renamescrim): an author display rule outranks the user agent's own
+   [hidden] { display:none } whatever the specificity, so a page carrying display:flex and hidden at once
+   would be on screen. .settingspage sets a display, so its closed state is spelled here. */
+#settingspage[hidden] { display:none }
+.settingspage { display:flex; flex-direction:column; gap:var(--sp-4) }
+/* THE HEADER: ‹ sessions at the left, the page's name at the right, and NOTHING ELSE - no close (leaving the
+   drawer is the scrim or a swipe, and that is the drawer's own business), no mark, no second control. It is the
+   same 12px uppercase the drawer's sessions heading uses, so the header reads as a band over the blocks rather
+   than as a title of its own. THE BACK CONTROL IS 44px TALL because it is a thumb's target, the same measure the
+   drawer's own rows take. */
+.settingshead { display:flex; align-items:center; gap:var(--sp-2); flex:none;
+  position:sticky; top:calc(-1 * var(--sp-3)); padding:var(--sp-3) 0 var(--sp-2); background:var(--panel) }
+.settingsback { flex:none; min-height:44px; margin:0; padding:0 var(--sp-1); background:none; border:0;
+  font:inherit; font-size:var(--fs-ui); color:var(--dim); cursor:pointer }
+.settingsback:hover { color:var(--fg) }
+.settingsname { flex:1; min-width:0; text-align:right; color:var(--head); font-size:var(--fs-meta);
+  letter-spacing:.08em; text-transform:uppercase; font-weight:600 }
+/* ONE BLOCK: a SMALL label, a rule, then the content - the same weight as SESSIONS (#panel h2 above), which is
+   what makes two blocks read as two parts of one page rather than as two pages. Nothing inside a block is a big
+   heading: the row is the heading a list needs, and a block that announced itself twice was the mess this page
+   replaced. gap is the column primitive's own rhythm; the rule is a hairline and takes no room. */
+.block { display:flex; flex-direction:column; gap:var(--sp-3); scroll-margin-top:56px }
+.blocklab { margin:0; font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase;
+  color:var(--head); font-weight:600 }
+.blockrule { margin:0; border:0; border-top:1px solid var(--line) }
+/* THE SENSITIVE BLOCK'S ONE SENTENCE, in the notes' own voice and at its own size: it says what the list is for
+   without explaining how any of it works. */
+.blocksaid { margin:0; font-size:var(--fs-meta); color:var(--dim) }
+
+
 .modelcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
   min-width:18rem; max-width:min(90vw,30rem); padding:var(--sp-3); border-radius:8px;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
@@ -344,7 +336,9 @@ export const PANEL_CSS = `
    IT WEARS .open, the same class the new-session link does: one button shape, one width, one gap, which is
    what makes the sidebar's two controls line up. The only thing it adds is the ellipsis - a model spec is
    longer than this column, and a door that wraps to two lines moves everything under it. */
-#panel #provbtn, #panel #provhere { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#panel #provbtn { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-2);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#panel #provbtn .chev { flex:none; color:var(--dim2) }
 /* The one line beside the control, shown by the script only while nothing resolves: it says on the panel
    what the settings page will also say, so a first-run user is not left pressing a door to find out. */
 #panel #provhint { margin:0 var(--sp-1) var(--sp-2) }
@@ -356,7 +350,7 @@ export const PANEL_CSS = `
    **AND THE DAEMON'S SECTION IS IN THE SELECTOR RATHER THAN BESIDE IT** (Xiaohu, 2026-10-05): its note and
    its button were direct children of <main>, which none of this reaches, and the note - white-space:pre-wrap,
    so its long line is kept whole - ran to the viewport's edge instead of wrapping in the column. */
-#settingsmodels, #settingsdaemon, #settingsdevices { display:flex; flex-direction:column; gap:var(--sp-4); max-width:34rem }
+#settingsmodel, #settingsdaemon { display:flex; flex-direction:column; gap:var(--sp-4); max-width:34rem }
 /* **THE CLOSED STATE HAS TO BE ABLE TO WIN**, and this line is the whole of it (Xiaohu, 2026-10-05: the model
    form was on screen on arrival, while the script's own tests agreed it was closed). An AUTHOR rule outranks
    the user agent's own [hidden] { display:none } whatever the specificity, so setting el.hidden left #provform
@@ -384,7 +378,7 @@ export const PANEL_CSS = `
    sign-in block that replaced it, which is precisely the dead switch #provkeys was - and #provcodexgo is a
    .btn, named for the reason #provsave is: no display on .btn today, and a rule arriving on it one day must
    not silence these three in particular. */
-#provform[hidden], #provlistwrap[hidden], #provkeys[hidden], #provsave[hidden], #provcancel[hidden],
+#provform[hidden], #provkeys[hidden], #provsave[hidden], #provcancel[hidden],
 #provurlrow[hidden], #provcodex[hidden], #provcodexgo[hidden] { display:none }
 /* ONE SECTION PER THING IT CONFIGURES, separated by space and a rule rather than by nesting. */
 #settings section + section:not(#settingsdaemon) {
@@ -474,39 +468,35 @@ export const PANEL_CSS = `
    rather than one state (the box it was written for, #provenv, is enabled now that there is only one key
    source - Xiaohu, 2026-10-05). */
 .provfield:disabled { opacity:.5; cursor:not-allowed }
-/* **THE LIST OF CONFIGURED MODELS**, and it is what the page leads with: one row per entry, a heading line
-   that says the name and marks the default entry - the one a new session would run on - a meta line that
-   says the protocol, the model and the endpoint,
-   and the row's own two verbs. THE DEFAULT ROW IS MARKED TWICE - the words 'default', which are in the markup,
-   so a screen reader hears them, and a brighter border here - because 'which model would a new session run
-   on' is the question this list exists to answer, and colour alone is not an answer anybody can read out. */
-.provlist { display:flex; flex-direction:column; gap:var(--sp-2) }
-.provrow { display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) var(--sp-2); border-radius:6px;
-  border:1px solid var(--line); background:var(--bg) }
-.provrow.default { border-color:var(--fg) }
-/* THE ROW THE LAST SAVE WROTE, for the one draw that follows it: the editor closing is what says the save
-   happened, and the row it wrote says WHICH one it happened to. The mark is a reply to the press, not a
-   status - drawProvider clears it - so it is a border colour here and nothing that has to be timed. */
-.provrow[data-saved] { border-color:var(--ok) }
-.provrowhead { display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap }
-.provrowname { color:var(--fg); font-weight:600; overflow-wrap:anywhere }
-.provrowuse { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--fg) }
-.provrowmeta { font-size:var(--fs-meta); color:var(--dim); overflow-wrap:anywhere }
-/* AND THE WINDOW THE ROW WILL RUN WITH, in the same muted voice as the protocol and the endpoint: it is a
-   fact about the entry, not a control. */
-.provrowprotocol, .provrowurl, .provrowwin { color:var(--dim2) }
-.provrowacts { display:flex; gap:var(--sp-2); justify-content:flex-end }
-.provrowpick { font:inherit; font-size:var(--fs-meta); padding:var(--sp-1) var(--sp-2); border-radius:999px; cursor:pointer;
-  background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
-.provrowpick:hover { color:var(--fg); border-color:var(--line-hover) }
-/* THE LIST HALF IS A COLUMN like the rest of the section, so the button under the rows is spaced by the same
-   rule as everything else rather than by a margin invented for it alone. The rule lives in SHELL_CSS now
-   (.fieldcol) because the form beside it wants exactly it. */
-/* THE OFFER UNDER THE ROWS - 'add model' - takes the shared button shape (.btn) and adds ONE thing: it is as
-   wide as its label rather than as wide as the column. The room ABOVE it is no longer a margin it carried
-   alone: it is a child of a column on the spacing scale, which is what stops it sitting flush against the
-   element above it. */
-.provadd { align-self:flex-start }
+
+/* **THE CONFIGURED MODELS, AS ROWS THAT SAY ONE FACT** (the owner, 2026-11-24). A row is the model's name, a mark
+   when it is the one new sessions run on, and its own small edit and delete; add a model is a row of the same
+   shape at the end. What the row used to be was a card - a name line, a meta line carrying the protocol, the model,
+   the endpoint and the window, and a strip of three buttons under it - which repeated the block's own subject four
+   times and made a nine-entry list a screen and a half.
+   THE MARK IS A GLYPH AND A CLASS, not just a colour: ✓ is in the text, so a screen reader hears which entry
+   runs, and the class brightens the row for a person looking at it. The name is the press that makes this entry the
+   one new sessions run on (the 'use this' verb), which is why it is a button; the two verbs beside it are small and
+   quiet because they act on one entry rather than on the section. */
+.modellist { display:flex; flex-direction:column }
+.modelrow { display:flex; align-items:center; gap:var(--sp-1); width:100%; box-sizing:border-box; min-height:44px;
+  margin:0; padding:0; background:none; border:0; border-top:1px solid var(--line); color:var(--fg);
+  font:inherit; font-size:var(--fs-ui); text-align:left }
+.modelrow:first-child { border-top:0 }
+.modelname { display:flex; align-items:center; gap:var(--sp-2); flex:1; min-width:0; min-height:44px; margin:0;
+  padding:0 var(--sp-1); background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer }
+.modelname:hover { color:var(--accent-fg, var(--fg)) }
+.modelname .modelpick { flex:none; width:1em; color:var(--fg) }
+.modelname .modeltext { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.modelrow.current .modeltext { font-weight:600 }
+.modelact { flex:none; min-height:44px; margin:0; padding:0 var(--sp-1); background:none; border:0;
+  color:var(--dim2); font:inherit; font-size:var(--fs-meta); cursor:pointer }
+.modelact:hover { color:var(--fg) }
+.modelact.modeldel { color:var(--danger-fg) }
+.modeladd { color:var(--dim); cursor:pointer; padding:0 var(--sp-1) }
+.modeladd:hover { color:var(--fg) }
+
+
 /* THE CODE IS PRINTED BY LOOMBOT'S OWN TERMINAL, so there is no pairing box to style: a rule for #pairbox or
    .paircode would style markup no page has, and could only be revived by a lie. */
 
@@ -557,50 +547,24 @@ export const PANEL_CSS = `
    primary action, which is Save one section up. */
 .devrowdel { color:var(--danger-fg); border-color:var(--danger-fg) }
 .devrowdel:hover { background:var(--danger-bg); color:var(--danger-fg); border-color:var(--danger-fg) }
-/* 'revoke all' IS THE WHOLE-LIST VERB and the most destructive control on this page after the daemon's own:
-   the same shape and the same colour, and :enabled on the hover because this one is DISABLED in the served
-   bytes and whenever the answer counts no live device - a hover that lights up a control that cannot fire is
-   the same lie as a disabled control that looks pressable. */
-.devrevokeall { color:var(--danger-fg); border-color:var(--danger-fg) }
-.devrevokeall:hover:enabled { background:var(--danger-bg); color:var(--danger-fg); border-color:var(--danger-fg) }
 
-
-/* **THE SETTINGS SHEET'S TWO ROWS** (shared/settings_view.ts settingsNav; the owner, 2026-11-24). The sheet had
-   one thing in it and no place for a second, so its first element was the model SECTION: a heading and a form.
-   These two rows are its top level - model, and the private-info page - and the sections follow them.
-
-   THE ROW IS 44px TALL because it is a touch target and not a line of text: every other control in this sheet
-   is a field or a button, and a row a thumb has to hit is the one thing here that is neither. The rows are one
-   box with a divider between them rather than two boxes with a gap, which is what makes them read as a list of
-   places rather than as two disconnected buttons.
-
-   THE VALUE IS THE SHEET'S ONLY ELLIPSIS, and it is on the model row alone: a model id is long, and the row
-   must not wrap or grow the sheet for it. */
-.settingsnav { display:flex; flex-direction:column; flex:none; box-sizing:border-box;
-  border:1px solid var(--line-hover); border-radius:8px; overflow:hidden }
-.settingsrow { display:flex; align-items:center; gap:var(--sp-2); box-sizing:border-box; min-height:44px;
-  padding:0 var(--sp-3); color:var(--fg); text-decoration:none; font-size:var(--fs-ui) }
-.settingsrow + .settingsrow { border-top:1px solid var(--line) }
-.settingsrow:hover { background:var(--you-bg) }
-.settingsrowname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.settingsrowvalue { flex:none; max-width:55%; min-width:0; overflow:hidden; text-overflow:ellipsis;
-  white-space:nowrap; color:var(--dim); font-size:var(--fs-meta) }
-
-/* **THE PRIVATE-INFO PAGE** (shared/pii_view.ts; the owner, 2026-11-24). It takes the screen exactly as the
-   settings sheet does - one rule per id, for the reason #settingsview's own rule gives: this is a PLACE and not
-   a dialog over the conversation, so there is nothing behind it to be distracted by. */
-#piiview { background:var(--bg) }
-#piiview .viewcard { width:100%; max-width:none; max-height:none; height:100%; border:0;
-  border-radius:0; box-shadow:none }
-/* ONE ENTRY: the name and its marker on a line, then the SHAPES - every character but a separator as # - and
-   the delete. The shapes keep their separators (white-space:pre), which is the whole point of drawing them: a
-   person recognises their own number by where its dashes fall, and nothing else of it is on the screen. */
-.piientry { display:flex; flex-direction:column; gap:var(--sp-1); padding:var(--sp-2) 0;
-  border-top:1px solid var(--line) }
+/* **THE SENSITIVE VALUES** (shared/settings_view.ts, SENSITIVE_SECTION; the owner, 2026-11-24). One row per value:
+   the name, the marker that replaces it, its shapes - every character but a separator as # - and a delete. The
+   row is a LINE rather than a card: it says one fact and a card per value would make a list of four a screen.
+   THE SHAPES KEEP THEIR SEPARATORS (white-space:pre), which is the whole point of drawing them: a person
+   recognises their own number by where its dashes fall, and nothing else of it is on the screen. A saved value is
+   never drawn again, and the form's own box is type="password", so what is typed is not drawn either. */
+.piientry { display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap; box-sizing:border-box;
+  min-height:44px; border-top:1px solid var(--line) }
 .piientry:first-child { border-top:0 }
-.piihead { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--sp-2); margin:0 }
-.piishapes { display:flex; flex-wrap:wrap; gap:var(--sp-3); margin:0; color:var(--dim);
+.piihead { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--sp-2); flex:1; min-width:0; margin:0 }
+.piiname { color:var(--fg) }
+.piiplace { color:var(--dim2); font-size:var(--fs-meta) }
+.piishapes { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin:0; color:var(--dim);
   font-size:var(--fs-meta) }
 .piishape { white-space:pre }
+.piirowdel { flex:none; min-height:44px; margin:0; padding:0 var(--sp-1); background:none; border:0;
+  color:var(--danger-fg); font:inherit; font-size:var(--fs-meta); cursor:pointer }
+.piirowdel:hover { text-decoration:underline }
 
 `;

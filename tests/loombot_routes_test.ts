@@ -754,31 +754,29 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     const homeLinks = [
       ...new Set([...home.body.matchAll(/<a\b[^>]*?\shref="([^"#]+)"/g)].map((m) => m[1])),
     ];
-    // THE ACCOUNT ROW'S DOOR IS THE FOURTH (2026-10-29, 4f12aff): the sidebar row is the machine, a dot and
-    // a pressable `account` (`shared/account_line.ts` `accountLine`), because a standalone home-screen app has
-    // no address bar and no back gesture - "I pressed Connect and now I cannot get back to my account page".
-    // It is absolute for the traces link's reason (the door is the ACCOUNT's, not this machine's) and it is
-    // drawn BEFORE the content because the row is in the sidebar.
+    // **THE ACCOUNT ROW'S DOOR IS GONE** (owner's decision, 2026-11-24): the sidebar's first row is ONE press
+    // now, and the `loom` link to the account page went with the state words it stood beside. So the addresses
+    // on this page are the panel's own two doors and the traces link the settings page carries - and the
+    // absence of `https://loombot.ai/account` is the change, not an omission.
     // **AND THE ORDER IS THE SIDEBAR'S ORDER, WHICH IS THE OWNER'S (2026-11-24)**: remote access FIRST, then
     // `Settings`, then the private-info page it opens onto, then the new-session door, and the traces link the
     // sheet's consent section carries. The account row moved above the list - it is the app's only entry point
-    // into an account, so it must not be buried between a model chip and the rows - and the two doors after it
-    // are the sheet's, which is why they read in the order the sheet draws them.
+    // into an account, so it must not be buried between a model chip and the rows - and the door after it is the
+    // sheet's.
     assertEquals(
       homeLinks,
       [
-        "https://loombot.ai/account",
         "/settings",
         "/",
-        // AND THE SHEET'S OWN, WHICH COME AFTER THE PANEL IN THE DOCUMENT: the sheet is appended to the
-        // body by the build, so its two doors are the last two this list can hold.
-        "/pii",
+        // **AND THE SETTINGS PAGE'S OWN, WHICH COME AFTER THE PANEL IN THE DOCUMENT**: the page is inside the drawer,
+        // so the one door it still carries is the account's traces link. `/pii` is NOT in this list any more, and its
+        // absence is the change: the private-info page is DELETED (2026-11-24) and the list is a block on the settings
+        // page now, so there is no address for it to be a door to.
         "https://loombot.ai/account/traces",
       ],
-      "the account row's own door, the settings door, the private-info page, the new-session door, and " +
-        "the account's traces link - which the settings sheet's consent section carries, and the two " +
-        "absolute URLs are absolute because those doors are the ACCOUNT's, not this machine's - and " +
-        "nothing else: " + JSON.stringify(homeLinks),
+      "the account row's own door, the settings door, the new-session door, and the account's traces link - " +
+        "which the settings page's traces block carries, and the absolute URL is absolute because the door is " +
+        "the ACCOUNT's, not this machine's - and nothing else: " + JSON.stringify(homeLinks),
     );
     // AND THE NEW-SESSION DOOR IS THE LIVE ONE HERE, not a greyed copy: `/` is the same document every page
     // is, so a press on it is a refresh of what you are already looking at, and one markup serves both.
@@ -796,6 +794,21 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     });
     await gone.body?.cancel();
     assertEquals(gone.status, 404, "/open is gone, and not as a redirect either");
+    // **AND `/pii` IS GONE THE SAME WAY** (2026-11-24): the private-info page was DELETED, not redirected - its
+    // list is a block on the settings page now - so this address falls through to the handler's own "not found".
+    // A 404 is the assertion rather than "not 200", because a redirect (a second address that still works) and a
+    // page kept for a bookmark both look like success from a browser.
+    const piiGone = await page(c.base, "/pii");
+    assertEquals(
+      piiGone.status,
+      404,
+      "/pii is NOT a page any more: the list lives in the settings page",
+    );
+    assertEquals(
+      piiGone.body,
+      "not found",
+      "and it is the handler's fallthrough, not a redirect and not a page of its own",
+    );
 
     // And sending the first request lands you on that session's page, which is what the page script does
     // with the id it is answered with.
@@ -931,16 +944,25 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
     assertEquals(conv.status, 200, JSON.stringify(conv.json));
     const one = await page(c.base, "/settings");
     assertEquals(one.status, 200, "the settings address is served");
-    // THE SHEET, IN THE BYTES, WITH THE MODEL SECTION INSIDE IT.
-    assertStringIncludes(one.body, 'id="settingsview"', "the sheet is in the document");
-    assertStringIncludes(one.body, 'id="settingsmodels"', "and the model half is inside it");
-    // **AND IT IS OPEN IN THE BYTES ON A MACHINE WITH NO MODEL** (requirement 3): this server has none
-    // configured, so `servedPage` fills the slot open rather than shut - which is what makes the empty state
-    // the first picture, with no script at all.
+
+    // **THE SETTINGS PAGE, IN THE BYTES, INSIDE THE DRAWER** (2026-11-24; it was a sheet until then): it is the
+    // second page of `#panel`, so this address carries it whether the page is showing or not, and the model block is
+    // inside it.
+    assertStringIncludes(one.body, 'id="settingspage"', "the settings page is in the document");
+    assertStringIncludes(one.body, 'id="settingsmodel"', "and the model block is inside it");
+    // **AND IT SHIPS SHUT, WITH THE EMPTY STATE SAID ON THE DRAWER'S OWN LINE** (requirement 3, restated by the
+    // owner on 2026-11-24): a page that opened ITSELF because nothing is configured would be a page nobody asked
+    // for. What the machine with no model says in its bytes is the drawer's own line - `#provhint` - which is
+    // readable without pressing anything, and the settings page's block says the same thing one press in.
     assertStringIncludes(
       one.body,
-      '<div id="settingsview" class="viewscrim">',
-      "no model configured: the sheet arrives OPEN, from the server's own projection",
+      '<div id="settingspage" class="settingspage" hidden>',
+      "every address serves the settings page shut",
+    );
+    assertStringIncludes(
+      one.body,
+      "No model is configured yet",
+      "and the sentence a person reads before any script runs is in it",
     );
     assertStringIncludes(
       one.body,

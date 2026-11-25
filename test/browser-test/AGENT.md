@@ -181,15 +181,13 @@ that exists only at the edge, and the page the machine serves in its place:
   no `#chips` and no paste handler, and this harness is where that was found — and the two addresses are one
   document now, so the two halves of its report are the same readings of one page (the second is kept because
   "the same paste on a session page" is what makes the first a reading rather than a gap).
-- **`settings_header.ts`** (standalone) — THE SETTINGS SHEET'S OWN HEADER at 390x844, in both schemes: the
-  mark's rendered box and its INK counted from the pixels (the box is captured and decoded back in the page,
-  so a glyph drawing the file's fallback #141414 fails), the header's gap to the sheet's first control, and
-  the top row COVERED AND UNREACHABLE — a hit test at a control's centre, a real press there, and the app
-  strip's own box captured with the sheet open and shut and compared pixel for pixel. Own port, own workdir,
-  own HOME, a pairing code off a pty, a provider in the rig's config so the sheet arrives shut; no agent turn
-  and nothing of production's. **IT FORCES `body[data-apps="some"]`**, the page's own switch, because a real
-  app needs an MCP server and a turn — that is the one thing in its report that is not the page's own state.
-  Evidence and `report.json`: `evidence-settings-header/`.
+- **`settings_page_shots.ts`** (standalone) — THE SETTINGS PAGE AND THE DRAWER'S ROOT at 390x844, the owner's
+  rewrite of 2026-11-24: `1-drawer-root`, `2-settings-model-block`, `3-settings-sensitive-block-empty`,
+  `4-settings-sensitive-saved`, into `evidence-settings-page/` with `report.json` beside them. It asserts in the
+  PAGE what each picture is a picture of: `‹ sessions` visible, each block label above its rule, two blocks in
+  the owner's order, the marked model row, no close control anywhere, and the shapes `#`-only with the value in
+  no text node. The two rigs this replaced (`settings_header.ts` and `settings_layout.ts`) photographed the
+  SHEET, which is deleted - so they went with it rather than being left to press ids nothing serves.
 - **`panel_patch_cost.ts`** (standalone) — the SIDEBAR's cost, at 390x844 with twenty sessions: one row
   patched against the whole list rebuilt, in ms and in nodes. It is here rather than in the suite because a
   gate cannot own Chrome, and it is a rig rather than a test because the number decides something (whether
@@ -248,7 +246,7 @@ and no account): **do not navigate to `/settings`.** Three things, in the order 
    navigations cancel each other.
 2. **The sheet is opened IN THE PAGE** (`client/panel.js` `settingsOpenNow`, which the door anchor calls). So
    a person on a phone presses `#menu` (the drawer) and then `#provbtn`, and the document never reloads.
-   `settings_layout.ts` already does exactly this; copy that, not a navigation.
+   `settings_page_shots.ts` already does exactly this; copy that, not a navigation.
 3. **ON A PAGE WHERE THE SHEET IS SHUT, EVERY ELEMENT OF THE FORM EXISTS WITH A 0x0 BOX.** Its state is drawn
    (you can read `#provcodexstate`.textContent and believe it), but a synthesized press at its centre hits
    nothing and the page looks broken. `elementFromPoint` at the element's own centre is the check that tells

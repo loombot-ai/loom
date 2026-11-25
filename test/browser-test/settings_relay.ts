@@ -50,7 +50,7 @@ const INSTRUMENT = `(() => {
 // EVERY READING THE CARD ASKS FOR, taken in one evaluate so the page cannot move between them.
 const READ = `(() => {
   const btn = document.getElementById("provbtn");
-  const view = document.getElementById("settingsview");
+  const view = document.getElementById("settingspage");
   const log = document.getElementById("log");
   const cs = btn ? getComputedStyle(btn) : null;
   return {
@@ -59,7 +59,7 @@ const READ = `(() => {
     scrollY: Math.round(scrollY),
     innerHeight: innerHeight,
     bodyScrollHeight: document.body ? document.body.scrollHeight : null,
-    sheetClass: view ? view.className : null,
+    sheetClass: view ? (view.hidden ? "shut" : "open") : null,
     logChildren: log ? log.children.length : null,
     logTopProbe: log && log.firstElementChild ? log.firstElementChild.getAttribute("data-probe") : null,
     btn: btn ? {
@@ -158,7 +158,7 @@ export async function settingsCloseOnRelay(deps: SettingsCloseDeps): Promise<Set
     await pressSelector(chrome, "#provbtn");
     await until(
       chrome,
-      `(document.getElementById("settingsview")||{className:""}).className.indexOf("shut") < 0`,
+      `!!document.getElementById("settingspage") && !document.getElementById("settingspage").hidden`,
       { what: "the sheet open", timeoutMs: 15_000 },
     );
     await new Promise((r) => setTimeout(r, 400));
@@ -166,7 +166,7 @@ export async function settingsCloseOnRelay(deps: SettingsCloseDeps): Promise<Set
     const shotOpen = evidence + "/relay-01-sheet-open.png";
     shots.push(shotOpen);
     await screenshot(chrome, shotOpen);
-    await pressSelector(chrome, "#viewclose");
+    await pressSelector(chrome, "#settingsback");
     await new Promise((r) => setTimeout(r, 500));
     readings.after = await evaluate<Record<string, unknown>>(chrome, READ);
     const shotAfter = evidence + "/relay-02-after-close.png";

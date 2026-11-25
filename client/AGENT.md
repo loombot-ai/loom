@@ -1,6 +1,6 @@
 ---
 name: client
-description: Read before changing anything under client/ - loom's browser code, ONE source built TWICE (the LOCAL CLIENT loombot serves, the RELAY CLIENT the relay serves), and the seam between them is where every client bug of 2026-10-14..19 was found. Carries the five facts that have each cost a bug - a switch is a DOCUMENT NAVIGATION, the empty sidebar after one is loombot's boot line, the settings view is ONE SHEET on both homes (it was a page locally until 2026-10-23), katex travels as a hashed file the edge serves, and a relay STATUS is a moment rather than a fact (only a press may navigate) - and what to run before calling a change here done.
+description: Read before changing anything under client/ - loom's browser code, ONE source built TWICE (the LOCAL CLIENT loombot serves, the RELAY CLIENT the relay serves), and the seam between them is where every client bug of 2026-10-14..19 was found. Carries the five facts that have each cost a bug - a switch is a DOCUMENT NAVIGATION, the empty sidebar after one is loombot's boot line, the settings page is the DRAWER'S SECOND PAGE on both homes (a sheet until 2026-11-24), katex travels as a hashed file the edge serves, and a relay STATUS is a moment rather than a fact (only a press may navigate) - and what to run before calling a change here done.
 as_of: 2026-10-28
 ---
 
@@ -256,27 +256,29 @@ throughout. Do not read that as "the read is slow": the first read is the first 
 
 ## The seam's live differences - each one is a bug waiting for its next reader
 
-1. **THE SETTINGS VIEW IS ONE SHEET, ON BOTH HOMES** (card t20261022-t20261023-024629-d583). It
-   used to DIFFER by home - a page loombot served at `/settings` locally and `#settingsview` on the relay, gated
-   by the build-time constant `LOOM_SETTINGS_VIEW` - and that difference was nobody's decision: the same
-   machine showed the model two ways depending on where you were sitting, and on the machine a press was a
-   DOCUMENT NAVIGATION (the conversation's socket died with the page). Xiaohu: unify DOWN, the sheet wins
-   everywhere. So:
-   - **THE MECHANISM is the same on both**: `#settingsview`, inserted into the one document by the build
-     (`shared/settings_view.ts`; `tools/page_build.ts` for loombot, `tools/client_build.ts` for the edge), opened
-     by `client/panel.js` when the fragment is `#settings` OR the path is a settings address
-     (`settingsWanted`). A press is an in-page move on both homes, and Back, reload, a bookmark and cmd-click
-     all keep working.
+1. **SETTINGS IS ONE PAGE, AND IT IS THE DRAWER'S SECOND PAGE, ON BOTH HOMES** (the owner, 2026-11-24; card
+   t20261022-t20261023-024629-d583 made it one SHEET, and the sheet is deleted). It used to DIFFER by home - a page
+   loombot served at `/settings` locally and a view on the relay - and that difference was nobody's decision. What
+   is there now is `#settingspage`, a SIBLING of the drawer's own content (`#panelroot`) inside `#panel`: pressing
+   `Settings ›` swaps one for the other, and the page's own `‹ sessions` swaps back. There is no scrim, no card and
+   no close control anywhere. So:
+   - **THE MECHANISM is the same on both**: `#settingspage`, inserted into the one document by the build through
+     `SETTINGS_PAGE_SLOT` (`shared/settings_view.ts`; `tools/page_build.ts` for loombot, `tools/client_build.ts` for
+     the edge), shown by `client/panel.js` (`settingsShow`) when the fragment is `#settings` OR the path is a
+     settings address (`settingsWanted`). A press is an in-page move on both homes, and Back, reload, a bookmark
+     and cmd-click all keep working.
    - **WHAT STILL DIFFERS IS CAPABILITY, and each is chosen**: `LOOM_CAPS_DEVICES` (the edge's bytes carry no
      device code at all, so a phone cannot kick the phone it is read on) and the platform seam
      (`platform.js` / `platform.relay.js`), which is now also where the app's own address comes from
      (`appAddress` - `/` on the machine, `/client/` under the device on the edge) for the one move that leaves
      a settings ADDRESS.
    - **THE MACHINE'S DOCUMENT SERVES ALL FOUR ADDRESSES** (`/`, `/a/<id>`, and the three settings ones) with
-     the same bytes, and the sheet arrives OPEN when nothing is configured - from the server's own
-     `provider.state()` - so the empty state is readable before the script runs.
+     the same bytes. The page ships HIDDEN on every one of them; what the empty state has instead is the drawer's
+     own line (`#provhint`, 'no model is configured yet'), which is readable before the script runs and does not
+     open a page nobody asked for.
    - **`/settings` ON THE EDGE IS STILL A 404**, deliberately: the URL rule routes by device id, and the
-     client needs no page there. `tests/settings_sheet_test.ts` is the rig.
+     client needs no page there. `tests/settings_page_test.ts` is the rig, and `test/browser-test/
+     settings_page_shots.ts` is the looking.
 2. **KATEX IS NAMED BESIDE THE RELAY'S DOCUMENT AND SERVED BY THE EDGE (ef88, fixed 2026-10-19).** It used
    to be in NEITHER the document nor the bundle: `client/katex.js` is
    `typeof katex === "undefined" ? null : katex`, the local document loads the vendored library as its own
@@ -289,7 +291,7 @@ throughout. Do not read that as "the read is slow": the first read is the first 
    and `/client/`, `/s/<id>` and `/s/<id>/` are the SAME BYTES from the same function - measured against
    production 2026-10-19, after c662's deploy: **267,700 bytes, sha256
    `abdb81c57ca9982383b7708ed46787d5b83723812acedc6397eda247c12ec9ab`**, byte-identical to the committed
-   `apps/loom-relay/assets/client/index.html`, and it now CARRIES the settings view as well as the panel.
+   `apps/loom-relay/assets/client/index.html`, and it now CARRIES the settings page as well as the panel.
    There is no picker page on the edge, which is why a session has to start from the composer there.
    **THE ADDRESSES IN THAT MEASUREMENT ARE HISTORY (2026-11-16):** the session segment is `/session/` now and the
    bare `/s/<id>` is DELETED rather than aliased (`relay/seam.ts` `SERVER_MOUNT`/`SERVER_SEGMENT`), so what a

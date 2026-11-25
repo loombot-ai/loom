@@ -26,12 +26,11 @@ import { CAPABILITIES, PROTOCOL } from "./version.ts";
 import { compressResponse, gzipText } from "./compress.ts";
 
 import { readSnapshot } from "../loom/shown.ts";
-// THE PRIVATE-INFO PAGE CALLS THE ONE PLACE THE RULES ARE (2026-11-24): `loom/pii.ts` is what `loom pii add`
-// validates with, so `/pii` asks the same functions rather than re-deriving the skeleton, the length table and
-// the duplicate check. `piiList` is markup only, and it takes a PiiRow - a type with no field a value could
-// arrive in.
-import { addPii, piiPath, piiRead, piiRows, removePii } from "../loom/pii.ts";
-import { piiList } from "../shared/pii_view.ts";
+// THE SENSITIVE VALUES' ONE PLACE OF RULES (2026-11-24): `loom/pii.ts` is what `loom pii add` validates with,
+// and `/apis/pii` asks the same functions rather than re-deriving the skeleton, the length table and the
+// duplicate check. `pii_api.ts` decides only what travels, and nothing it answers can carry a value.
+import { piiPath } from "../loom/pii.ts";
+import { piiApi } from "./pii_api.ts";
 import {
   challengeRoute,
   check,
@@ -3389,38 +3388,8 @@ export function serveRegistry(
      * there is ONE document (`page_assets.ts` `PageKind`), and a caller that had to name it could name one this
      * server does not serve.
      */
-    /**
-     * **THE PRIVATE-INFO LIST, RENDERED.** `loom/pii.ts` decides everything about what a value is (`piiRead`
-     * validates the file, `piiRows` gives the name, the marker and the SHAPES of the forms); this function
-     * decides only where they go on the screen, and `piiList` (`shared/pii_view.ts`) does the markup. THERE IS
-     * NO RULE HERE AND NO VALUE HERE: the repository of the rules is `pii.ts`, the one the owner named, because
-     * a second copy of "eight characters", "the groups" and "the length table" is the copy that would drift.
-     *
-     * A LIST THAT CANNOT BE READ IS A SENTENCE AND NOT A CRASH: `piiRead` throws on a malformed file naming the
-     * entry, which is a person's fix, and the page shows it verbatim (that message never carries a value).
-     */
-    const piiMarkup = (note = ""): string => {
-      const at = piiPath(found);
-      if (at === undefined) {
-        return piiList(
-          [],
-          "There is no home on this machine, so there is nowhere to keep a value.",
-        );
-      }
-      try {
-        return piiList(piiRows(piiRead(at)), note);
-      } catch (e) {
-        return piiList([], e instanceof Error ? e.message : String(e));
-      }
-    };
-    const page = async (pii?: { open?: boolean; note?: string }) =>
+    const page = async () =>
       html(servedPage({
-        // THE PRIVATE-INFO PAGE IS OPENED BY ITS ADDRESS AND BY NOTHING ELSE (2026-11-24): `/pii` serves this
-        // same document with the page already showing, so a reload, a bookmark and Back all land on the page
-        // itself rather than on the app with the page shut. Every other address serves it shut, and the LIST
-        // is only rendered where it can be read.
-        piiOpen: pii?.open === true,
-        pii: pii?.open === true ? piiMarkup(pii.note ?? "") : undefined,
         rows: registry.list(),
         // WHETHER THIS MACHINE IS SIGNED IN, as of this request: the one place the panel states it
         // (`account_line.ts` `accountBlock`). Read here rather than remembered at boot, so a sign-in or a
@@ -3430,17 +3399,16 @@ export function serveRegistry(
         // It reaches `accountBlock`, and it is the one thing that keeps Bind/Unbind off a phone's copy of
         // this panel: a phone holds no credential that could authorise either (`account_line.ts`).
         onRelay: viaRelay(req, relay.tunnelMark),
-        // THE MODEL'S FIRST PAINT, embedded beside the panel's: the settings sheet opens ITSELF when
-        // nothing is configured, because the empty state has to be visible without hunting - including on a
-        // page whose script has not run yet. ONE projection (`provider.state()`), the same one GET /apis/provider
-        // answers with, so the boot value and the read value cannot disagree.
+        // THE MODEL'S FIRST PAINT, embedded beside the panel's: ONE projection (`provider.state()`), the same one
+        // GET /apis/provider answers with, so the boot value and the read value cannot disagree. It is what the
+        // drawer's own line (`#provhint`, 'no model is configured yet') is drawn from before any script runs.
         provider: provider.state(),
-        // AND THIS WORKDIR'S UPLOAD CONSENT, in the same breath and from the same kind of projection: the
-        // settings sheet's traces section states it in the bytes, so the switch's own position, the time it
-        // was turned on and the directory it is about are on the screen before any script runs.
+        // AND THIS WORKDIR'S UPLOAD CONSENT, in the same breath and from the same kind of projection: the settings
+        // page's traces block states it in the bytes, so the switch's own position, the time it was turned on and
+        // the directory it is about are on the screen before any script runs.
         consent: consentView(opts.scope),
-        // WHERE THE ACCOUNT IS, for the one link that section carries - the machine's own answer, the value
-        // every other account route here uses, so a staging stack's link does not point at production.
+        // WHERE THE ACCOUNT IS, for the one link that block carries - the machine's own answer, the value every
+        // other account route here uses, so a staging stack's link does not point at production.
         accountOrigin: accountsAt,
         closeable,
       }));
@@ -3514,39 +3482,19 @@ export function serveRegistry(
     ) {
       return page();
     }
-    // **THE PRIVATE-INFO PAGE, AT `/pii`** (the owner, 2026-11-24): reached only from the settings sheet's
-    // `私人信息` row, which is why nothing else links here. SAME DOCUMENT as `/` and `/settings` - the page is a
-    // screen in it, opened by the address - so walking to it never drops a conversation's socket.
+
+    // **THE SENSITIVE VALUES: ONE ROUTE, TWO VERBS, AND NO PAGE** (the owner, 2026-11-24). The list lives inside
+    // the settings page now - a block in the drawer rather than a screen of its own - so the client reads it and
+    // writes it as JSON (`loombot/pii_api.ts`), the way it already reads the model and the devices.
     //
-    // TWO METHODS ON ONE ADDRESS, and the second is why: a form post is a NAVIGATION, so the answer is a 303
-    // back to `/pii` (a reload is never a re-post) and a refusal re-renders the page with its sentence. The
-    // address bar never says `/apis/pii/add`, and nothing here needs a line of script - the same shape Bind
-    // and Unbind already have (`shared/account_line.ts`).
-    if (path === "/pii" && req.method === "GET") return page({ open: true });
-    if (path === "/pii" && req.method === "POST") {
-      const form = await req.formData();
-      const what = String(form.get("what") ?? "");
-      const name = String(form.get("name") ?? "");
-      const at = piiPath(found);
-      if (at === undefined) {
-        return page({
-          open: true,
-          note: "There is no home on this machine, so nothing was saved.",
-        });
-      }
-      // THE CALL IS THE WHOLE OF THE VALIDATION - the name's alphabet, the duplicate, the eight characters,
-      // the groups and the length table are `addPii`'s (`loom/pii.ts`), and this route repeats none of them.
-      // A refusal's sentence goes on the page as the server wrote it: it never carries the value.
-      if (what === "add") {
-        const got = addPii(name, String(form.get("value") ?? ""), at);
-        return got.code === 0 ? seeOther("/pii") : page({ open: true, note: got.err ?? "" });
-      }
-      if (what === "delete") {
-        const got = removePii(name, at);
-        return got.code === 0 ? seeOther("/pii") : page({ open: true, note: got.err ?? "" });
-      }
-      return page({ open: true, note: "That did not work." });
-    }
+    // `/pii` IS DELETED, AND NOT REDIRECTED: it was a document of its own that nobody reaches from anywhere in the
+    // product any more, and an address that answers for a screen that no longer exists is a lie a bookmark can tell
+    // for years. What answered it - the form, its 303 back to itself, the refusal rendered into the page - went with
+    // it, and so did the page's own markup (`shared/pii_view.ts`).
+    //
+    // THE PATH IS SPELLED OUT HERE like the model's four and the devices' three, so a route added in that module is
+    // dead until it is named - the failure `provider_api.ts`'s comment records happening once already.
+    if (path === "/apis/pii") return await piiApi(req, piiPath(found));
     return new Response("not found", { status: 404 });
   });
 

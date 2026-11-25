@@ -21,9 +21,8 @@ import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
 import {
   CONSENT_ACCOUNT_SLOT,
-  SETTINGS_VIEW,
-  VIEW_STATE_SLOT,
-  viewState,
+  SETTINGS_PAGE,
+  SETTINGS_PAGE_SLOT,
 } from "../shared/settings_view.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 // THE DOCUMENT'S ACCOUNT SLOT AND THE DEPLOYMENT THAT FILLS IT (`relay/peer/account_origin.ts`).
@@ -302,25 +301,22 @@ export async function remoteClient(
   // same sources (`tools/page_build.ts` `documents`), and the model section they carried is the SAME markup
   // the view carries - one definition, in `shared/settings_view.ts`.
   const parts = splitDocument(filled);
-  // THE SETTINGS VIEW, CARRIED BY THE ONE DOCUMENT AND SHUT. It goes after the panel and the scrim so
-  // document order paints it over both (this page sets no z-index anywhere - `tests/web_test.ts` pins the
-  // zero), and before the script, which is where the client finds it. THE MARKUP IS COMMENT-STRIPPED, for
-  // the reason the local build's pages are (`withoutComments`): those comments are for a reader of the
-  // source, and this document is what a session switch fetches again.
-  // THE OPEN STATE, FILLED SHUT AT BUILD TIME: this document is served by a host that holds no model list,
-  // so it cannot be told per request what the machine has (`shared/settings_view.ts` `VIEW_STATE_SLOT`).
-  // The client opens it on the `#settings` fragment instead, and reads the state over the tunnel.
-  const view = withoutComments(
-    SETTINGS_VIEW
-      .replace(VIEW_STATE_SLOT, () => viewState(false))
-      // THE TRACES CONSENT'S LINK, FILLED HERE BECAUSE THIS DOCUMENT IS BUILT RATHER THAN RENDERED (card
-      // t20261022-t20261023-042640-be0c): the account service's address on this edge is the document's own
-      // LOOM_ACCOUNT_ORIGIN, so the one link the section carries points at the account this deployment
-      // actually stands beside and nothing here spells a host name out. THE STATE NEEDS NO FILLING: the
-      // section renders itself as "unread" (`shared/settings_view.ts` `CONSENT_DEFAULT`), because a workdir's
-      // record lives on the machine and a build cannot hold it - `client/panel.js` replaces it with the
-      // machine's answer down the tunnel, and the bytes say so in the meantime.
-      .replace(CONSENT_ACCOUNT_SLOT, () => BUILT_ACCOUNT_ORIGIN + "/account/traces"),
+  // **THE SETTINGS PAGE IS IN THE DRAWER, ON THIS HOME TOO** (2026-11-24). It used to be a sheet inserted at the end
+  // of the document's body - `SETTINGS_VIEW`, shut, opened by the `#settings` fragment. Now it is the drawer's second
+  // page (`shared/settings_view.ts`, reached through `SETTINGS_PAGE_SLOT` inside the panel's own markup), so nothing
+  // is appended here: this build fills the slot in `parts.between`, exactly as the machine's build does
+  // (`tools/page_build.ts`), and the two homes therefore cannot draw the drawer two ways.
+  //
+  // THE EDGE'S COPY CARRIES NO DEVICES, NO TRACES SWITCH AND NO DAEMON PAIR: revoking a device is the machine's act,
+  // and a workdir's consent record lives on the machine (`SETTINGS_PAGE` is built without `machine: true`).
+  const between = withoutComments(parts.between).replace(
+    SETTINGS_PAGE_SLOT,
+    () =>
+      withoutComments(
+        // THE TRACES CONSENT'S LINK IS UNREACHABLE HERE (the block is not in this copy) and the slot is filled anyway,
+        // so the same template has one spelling on both homes rather than a second one that only this build knows.
+        SETTINGS_PAGE.replace(CONSENT_ACCOUNT_SLOT, () => BUILT_ACCOUNT_ORIGIN + "/account/traces"),
+      ),
   );
   // THE DOCUMENT'S OWN TWO FILES, AND THE DOCUMENT NAMES THEM (2026-10-19, card t20261019-050119-d344).
   //
@@ -373,7 +369,7 @@ export async function remoteClient(
   // the relay's build beside `404.html` (`apps/loom-relay/build.ts`), and both names are the seam's.
   const session = withoutComments(parts.head) + MANIFEST_LINK +
     '<link rel="stylesheet" href="' + files.style.url + '">' + origin +
-    withoutComments(parts.between) + view + "\n" + before + open + "</script>" +
+    between + "<script>\n" + before + open + "</script>" +
     withoutComments(parts.tail);
   // WHAT THIS DOCUMENT MUST NOT DO, checked here rather than assumed: CARRY the code it names. A document
   // with the bundle inside it is the 267,700-byte re-download this change exists to end, and a document
