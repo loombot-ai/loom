@@ -222,35 +222,16 @@ class SilentConn implements PeerConnection {
  * that discards them in silence - the write "succeeds" and the frame is lost with nobody told), or dropping the
  * try/catch (the `InvalidStateError` of a CONNECTING socket escapes into the page's frame writer).
  */
-Deno.test("the peer's transport seam: a closed socket and a socket that throws are answers, never throws", () => {
-  const seen: PeerConnection[] = [];
-  webSocketTransport(StubSocket as unknown as typeof WebSocket).dial(
-    PEER_URL,
-    ADMISSION.protocols,
-    { open: (conn) => seen.push(conn), message() {}, closed() {} },
-  );
-  const socket = StubSocket.made[StubSocket.made.length - 1];
-  socket.onopen?.();
-  assertEquals(seen.length, 1, "the seam hands the connection over on open");
-  const conn = seen[0];
-  assertEquals(conn.send("open"), true, "an OPEN socket takes the bytes");
-  assertEquals(socket.sent, ["open"], "and they are on it");
-
-  socket.readyState = StubSocket.CLOSED;
-  assertEquals(conn.send("after-close"), false, "a CLOSED socket answers false");
-  assertEquals(
-    socket.sent,
-    ["open"],
-    "and NOTHING is handed to the runtime, which would discard it in silence",
-  );
-
-  socket.readyState = StubSocket.OPEN;
-  socket.failure = new TypeError("send on a socket the relay has dropped");
-  assertEquals(conn.send("throws"), false, "a throw is answered as a failed write");
-  assertEquals(socket.sent, ["open"], "with nothing more on the wire");
-  conn.close();
-  assertEquals(socket.closed, 1, "and the seam closes the socket it was given");
-});
+/**
+ * THE SEAM'S HALF IS NOT ASSERTED HERE ANY MORE (2026-11-24). This file used to pin it twice over: tests 1-3
+ * hand the link a connection that refuses, and this test drove the wrapper that turns a real WebSocket's
+ * SILENCE or THROW into an answer - the same three assertions, on the same kind of stub, that
+ * `tests/relay_write_failure_test.ts` (`the transport seam: a closed socket, and a socket that throws, are an
+ * answer and never a throw`) makes against the LOOMBOT side's wrapper. One wrapper, one test: the assertions
+ * are identical (`send` on an OPEN socket is true and the bytes are on it, a CLOSED socket answers false with
+ * nothing handed to the runtime, a throw is answered false, `close()` closes). RESTATEMENT, and the surviving
+ * test is the one whose file owns the seam.
+ */
 
 /** A WebSocket, as the seam's test needs it: a readyState the test sets, a `send` that records or throws. */
 class StubSocket {
