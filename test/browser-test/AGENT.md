@@ -181,13 +181,20 @@ that exists only at the edge, and the page the machine serves in its place:
   no `#chips` and no paste handler, and this harness is where that was found — and the two addresses are one
   document now, so the two halves of its report are the same readings of one page (the second is kept because
   "the same paste on a session page" is what makes the first a reading rather than a gap).
-- **`settings_page_shots.ts`** (standalone) — THE SETTINGS PAGE AND THE DRAWER'S ROOT at 390x844, the owner's
-  rewrite of 2026-11-24: `1-drawer-root`, `2-settings-model-block`, `3-settings-sensitive-block-empty`,
-  `4-settings-sensitive-saved`, into `evidence-settings-page/` with `report.json` beside them. It asserts in the
-  PAGE what each picture is a picture of: `‹ sessions` visible, each block label above its rule, two blocks in
-  the owner's order, the marked model row, no close control anywhere, and the shapes `#`-only with the value in
-  no text node. The two rigs this replaced (`settings_header.ts` and `settings_layout.ts`) photographed the
-  SHEET, which is deleted - so they went with it rather than being left to press ids nothing serves.
+- **`settings_page_shots.ts`** (standalone) — THE SETTINGS PAGE, FULL SCREEN, AND THE DRAWER'S ROOT at 390x844: the
+  owner's rewrite of 2026-11-24, and the correction he made the next day when the page was a page INSIDE the drawer
+  and he called it too cramped (2026-11-25: "Setting怎么全到侧边栏了?这太挤了"). `1-drawer-root` is the drawer (the two
+  rows, and no loose sentence between them); `2-settings-model-block`, `3-settings-sensitive-block-empty` and
+  `4-settings-sensitive-saved` are the page as THE SCREEN, with the drawer hidden and closed behind it. Into
+  `evidence-settings-page/` with `report.json` beside them. It asserts in the PAGE what each picture is a picture
+  of: the page fixed to the viewport at its full width and NOT inside `#panel`, the drawer hidden and closed,
+  the app's own bar above it with `close` in its action slot, the page's `settings` title, each block label above its
+  rule, the four blocks in the owner's order, the marked model row
+  saying its model WHOLE (no ellipsis, and the full id at 390), the form's own small label, a save that says nothing,
+  `delete` at the sensitive row's right where the model block puts it, ONE gap of 12px measured at every seam, and
+  the shapes `#`-only with the value in no text node. The two rigs this replaced (`settings_header.ts` and
+  `settings_layout.ts`) photographed the SHEET, which is deleted - so they went with it rather than being left to
+  press ids nothing serves.
 - **`panel_patch_cost.ts`** (standalone) — the SIDEBAR's cost, at 390x844 with twenty sessions: one row
   patched against the whole list rebuilt, in ms and in nodes. It is here rather than in the suite because a
   gate cannot own Chrome, and it is a rig rather than a test because the number decides something (whether

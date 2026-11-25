@@ -1,5 +1,6 @@
 /**
- * THE SETTINGS PAGE: ONE PAGE INSIDE THE DRAWER, AND TWO LABELLED BLOCKS (the owner, 2026-11-24).
+ * THE SETTINGS PAGE: ONE FULL-SCREEN PAGE WITH LABELLED BLOCKS (the owner, 2026-11-24; a view of the app, not a
+ * page in the drawer, since 2026-11-25).
  *
  * WHAT THIS FILE WAS. It was `settings_sheet_test.ts`, and its subject was a SHEET: `#settingsview`, a
  * `viewscrim` fixed over the whole document, with its own header, its own `close`, and a top level of rows that
@@ -9,12 +10,16 @@
  *
  * WHAT IT HOLDS, each one a claim rather than a property of the code:
  *
- *   one page        `#settingspage` is a SIBLING of the drawer's own page (`#panelroot`) inside `#panel`, so
- *                   showing it hides the other and nothing is drawn over anything. It ships hidden.
- *   one way back    `#settingsback` - `‹ sessions`, the same glyph every time - swaps the pages and moves the
- *                   address by a PUSH and never by a write to `hash` (a fragment navigation, which scrolls the
- *                   document to the top - measured, card t20261024-110104-aa28).
- *   no close        there is no close control anywhere in the page: leaving the drawer is the scrim or a swipe.
+ *   one page        `#settingspage` is a TOP-LEVEL view of the app (the owner, 2026-11-25): showing it HIDES the
+ *                   drawer (`#panel`) and closes the phone's drawer, so the page is the screen and nothing is drawn
+ *                   beside it. It ships hidden. It was a page inside the drawer for a day and that is the version
+ *                   he rejected - the whole page in a 300-px column.
+ *   one way out     the APP BAR's action slot carries it (the owner, 2026-11-25): `#settingsclose` lives in `#top`,
+ *                   is shown while `body[data-view="settings"]`, and puts the page away - bringing the drawer back
+ *                   and moving the address by a PUSH and never by a write to `hash` (a fragment navigation, which
+ *                   scrolls the document to the top - measured, card t20261024-110104-aa28).
+ *   one bar         the page draws NO bar of its own: no header, no back control, no word in a corner. Its heading
+ *                   is `settings` in the CONTENT, and the bar above it is the app's own markup.
  *   no second level two blocks with SMALL labels (`model`, `sensitive info`), a rule under each, and nothing
  *                   behind `advanced` or `more`. Nothing inside a block is a big heading.
  *   the value       a value is never shown again; the form's box is `type="password"`, and the rows are drawn from
@@ -183,8 +188,7 @@ function rig(startHash: string, startPath = "/client/") {
       "panelmsg",
       "provbtn",
       "settingspage",
-      "settingsback",
-      "panelroot",
+      "settingsclose",
       "piilist",
       "piimsg",
       "piiadd",
@@ -209,9 +213,9 @@ function rig(startHash: string, startPath = "/client/") {
   ) {
     byId.set(id, make("div"));
   }
-  // THE DRAWER'S TWO PAGES: the settings page ships hidden and the drawer's own page is what shows.
+  // THE PAGE SHIPS HIDDEN AND THE DRAWER IS WHAT SHOWS: opening the page is what hides the panel.
   byId.get("settingspage")!.hidden = true;
-  byId.get("panelroot")!.hidden = false;
+  byId.get("panel")!.hidden = false;
   // THE TWO ELEMENTS THE SERVED BYTES CARRY `hidden`, and the rig has to carry it too: a rig that leaves
   // them visible makes the ENDPOINT MENU's Escape layer (rank 40, `!!menu.hidden` the other way round)
   // report itself open over the view's, so Escape closes a menu nobody opened - measured here, 2026-10-19,
@@ -290,13 +294,14 @@ function rig(startHash: string, startPath = "/client/") {
 }
 
 const pageShown = (r: ReturnType<typeof rig>) => r.byId.get("settingspage")!.hidden !== true;
-const rootShown = (r: ReturnType<typeof rig>) => r.byId.get("panelroot")!.hidden !== true;
+/** THE DRAWER (and, on a desktop, the sidebar): hidden while the settings page is the screen. */
+const panelShown = (r: ReturnType<typeof rig>) => r.byId.get("panel")!.hidden !== true;
 
 Deno.test("the settings page: it ships closed, and the door is a fragment", () => {
   const r = rig("");
   r.run();
   assertEquals(pageShown(r), false, "the settings page must ship hidden");
-  assertEquals(rootShown(r), true, "the drawer's own page is what a page arrives showing");
+  assertEquals(panelShown(r), true, "the drawer is what a page arrives showing");
   assertEquals(
     r.byId.get("provbtn")!.getAttribute("href"),
     "#settings",
@@ -304,26 +309,31 @@ Deno.test("the settings page: it ships closed, and the door is a fragment", () =
   );
 });
 
-Deno.test("the settings page: the fragment opens it inside the drawer, and the back control swaps back", () => {
+Deno.test("the settings page: the fragment opens it AS THE SCREEN, and the bar's close returns to the session", () => {
   const r = rig("");
   r.run();
   // A PRESS: the anchor's own fragment move, which the browser makes - no handler of ours.
   r.where.hash = "#settings";
   assertEquals(pageShown(r), true, "the fragment did not show the settings page");
   assertEquals(
-    rootShown(r),
+    panelShown(r),
     false,
-    "the drawer's own page is still showing under the settings page",
+    "the drawer is still drawn beside a page that is the whole screen",
+  );
+  assertEquals(
+    r.document.body.dataset.drawer,
+    "closed",
+    "the phone's drawer stayed open behind the settings page",
   );
   // AND THE PRESS MARKS THE DOOR, which is `closesDrawer`'s own act - this rig has no click walk, so the mark is set
-  // the way that handler leaves it. What the back control owes is the mark's reverse: measured in a real browser
+  // the way that handler leaves it. What the close owes is the mark's reverse: measured in a real browser
   // (card t20261024-110104-aa28), the mark stayed on after a close - dim, opacity .55, pointer-events:none - and the
   // door read as a dead button from then on.
   r.byId.get("provbtn")!.className = "open current";
   const writes = r.hashWrites();
-  r.byId.get("settingsback")!.onclick!();
-  assertEquals(pageShown(r), false, "`‹ sessions` left the settings page showing");
-  assertEquals(rootShown(r), true, "`‹ sessions` did not bring the drawer's own page back");
+  r.byId.get("settingsclose")!.onclick!();
+  assertEquals(pageShown(r), false, "the bar's close left the settings page showing");
+  assertEquals(panelShown(r), true, "the bar's close did not bring the drawer back");
   assertEquals(
     r.hashWrites(),
     writes,
@@ -342,21 +352,21 @@ Deno.test("the settings page: a page that ARRIVES on the fragment shows it", () 
   const r = rig("#settings");
   r.run();
   assertEquals(pageShown(r), true, "a pasted #settings link did not show the settings page");
-  assertEquals(rootShown(r), false);
+  assertEquals(panelShown(r), false, "the drawer is drawn beside the page");
 });
 
-Deno.test("the settings page: the settings ADDRESS shows it, and the back control leaves the address", () => {
+Deno.test("the settings page: the settings ADDRESS shows it, and the close leaves the address", () => {
   const r = rig("", "/settings");
   r.run();
   // THE ADDRESS IS THE STATE, and both homes serve one. A person who pasted, bookmarked or was sent `/settings` must
   // land on the settings place: a settings address that opened the app with the settings shut would be the one way
   // serving it could be worse than a 404.
   assertEquals(pageShown(r), true, "the settings address did not show the page");
-  r.byId.get("settingsback")!.onclick!();
+  r.byId.get("settingsclose")!.onclick!();
   assertEquals(
     pageShown(r),
     false,
-    "the back control left the settings page showing on a settings address",
+    "the bar's close left the settings page showing on a settings address",
   );
   assertEquals(r.loads(), 0, "leaving a settings address loaded a document");
   assertEquals(r.where.pathname, "/", "the address did not leave the settings place");
@@ -365,7 +375,9 @@ Deno.test("the settings page: the settings ADDRESS shows it, and the back contro
 Deno.test("the settings page: Escape belongs to the drawer, and it moves no address", () => {
   const r = rig("#settings");
   r.run();
-  // THE DRAWER IS OPEN, which is what a page arrives with the settings page showing (`settingsShow` opens it).
+  // THE DRAWER IS FORCED OPEN HERE, because opening the page closes it (the owner, 2026-11-25) - what this holds
+  // is that Escape remains the DRAWER's key and not a second way out of the page, which is what a person pressing
+  // it twice would otherwise get.
   r.document.body.dataset.drawer = "open";
   assertEquals(pageShown(r), true);
   const keydown = r.onDoc["keydown"];
@@ -374,8 +386,8 @@ Deno.test("the settings page: Escape belongs to the drawer, and it moves no addr
   for (const fn of keydown) fn({ key: "Escape" });
   assertEquals(r.hashWrites(), writes, "Escape wrote the fragment");
   assertEquals(r.loads(), 0, "Escape loaded a document");
-  // THE DRAWER SHUTS AND THE PAGE KEEPS ITS PLACE: the settings page is INSIDE the drawer, so it is not a layer of
-  // its own on the Escape stack, and a second Escape is not needed to leave it.
+  // THE DRAWER SHUTS AND THE PAGE KEEPS ITS PLACE: the page is not a layer on the Escape stack, and a second
+  // Escape is not needed to leave it - the app bar's close control is the one that does.
   assertEquals(r.document.body.dataset.drawer, "closed", "Escape did not close the drawer");
   assertEquals(
     pageShown(r),
@@ -384,28 +396,46 @@ Deno.test("the settings page: Escape belongs to the drawer, and it moves no addr
   );
 });
 
-Deno.test("the settings page: ONE back control, and no close control anywhere", () => {
+Deno.test("the settings page: NO bar of its own - a title in the content, and the way out in the app bar", () => {
   for (
     const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]
   ) {
     const open = html.replace(/<!--[\s\S]*?-->/g, " ");
-    assertEquals(
-      (open.match(/id="settingsback"/g) || []).length,
-      1,
-      home + " page does not carry exactly one back control",
-    );
-    // THE GLYPH IS IN THE SERVED BYTES, drawn as the same character on every press: the owner asked for `‹ sessions`
-    // and one glyph, so a build that spelled it with an icon, another word or nothing is the failure this holds.
+    // **THE PAGE DRAWS NO BAR** (the owner, 2026-11-25: one bar, shared - "reuse the nav bar, do not paint a
+    // lookalike"). The first full-screen version had its own header, its own back control at the left and the word
+    // settings at the right; all three are gone, and the way out is the close control in the APP's bar
+    // (shared/web_page_html.ts #topaction), which is not this markup.
+    for (
+      const gone of [
+        "settingshead",
+        "settingsback",
+        "settingsname",
+        "&#8249; sessions",
+        "‹ sessions",
+      ]
+    ) {
+      assertEquals(
+        open.includes(gone),
+        false,
+        home + " page still draws its own bar: " + gone + " is in its markup",
+      );
+    }
+    // AND WHAT IT HAS INSTEAD IS ITS OWN TITLE, in the content, above the first block: a bar whose action says
+    // close must not also have to say where you are.
     assert(
-      open.includes("&#8249; sessions") || open.includes("‹ sessions"),
-      home + " page's back control does not read `‹ sessions`",
+      open.includes('<h1 id="settingstitle" class="settingstitle">settings</h1>'),
+      home + " page has no settings title of its own",
+    );
+    assert(
+      open.indexOf('id="settingstitle"') < open.indexOf('id="settingsmodel"'),
+      home + " page's title is not above the first block",
     );
     for (const gone of ["viewclose", "settingsnav", "settingsrow", ">close<"]) {
       assertEquals(
         open.includes(gone),
         false,
         home + " page still carries " + gone +
-          ": the close and the sheet's rows are DELETED, not kept",
+          ": the sheet's rows and its close are DELETED, not kept",
       );
     }
   }

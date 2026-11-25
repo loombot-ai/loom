@@ -213,7 +213,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   // **THE SETTINGS PAGE IS IN THIS DOCUMENT, INSIDE THE DRAWER** (2026-11-24): the RELAY CLIENT's `Settings ›` row
   // opens it in place, because this origin has no settings page to walk to (its `/settings` is the URL rule's 404 -
   // see `apps/loom-relay/tests/relay_migration_test.ts`). It used to be a sheet appended after the scrim
-  // (`#settingsview`, `viewscrim`); it is the drawer's second page now, so it is a SIBLING of the drawer's own content
+  // (`#settingsview`, `viewscrim`); it is a full-screen view now, top-level in the body, so it is a SIBLING of the panel
   // and there is no scrim, no card and no close control anywhere in this build either.
   assertStringIncludes(
     doc,

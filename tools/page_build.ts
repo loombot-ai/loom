@@ -524,16 +524,17 @@ export async function renderAssets(): Promise<PageAssets> {
     // does not carry because a phone cannot act on them. `servedPage` fills the open state per request -
     // a machine with no model sends this card already open, which is the first picture requirement 3 of the
     // card is about - so what is built here is the markup with the state still a hole.
-    // **THE SETTINGS PAGE IS IN THE DRAWER, SO IT GOES WHERE ITS SLOT IS** (2026-11-24) and not at the end of
-    // `between`: it is not a sheet over the document any more, it is the second page of the drawer, and the drawer
-    // is in the document's own body markup (`shared/web_page_html.ts`). It carries the machine's own blocks - the
-    // devices, the traces switch and the daemon's pair - which the edge's copy does not.
+    // **THE SETTINGS PAGE GOES WHERE ITS SLOT IS** (2026-11-24), and the slot is now the top level of the body:
+    // the page is a view of the app rather than a page in the drawer (the owner, 2026-11-25), and
+    // `shared/web_page_html.ts` puts `SETTINGS_PAGE_SLOT` after `#panel` and last in the body - outside the drawer
+    // and over everything with no z-index. This build does not care where the slot is; it fills it. The machine's
+    // copy carries its own blocks - the devices, the traces switch and the daemon's pair - which the edge's does not.
     //
     // A SLOT THAT IS NOT THERE IS A BUILD THAT WOULD SERVE A DRAWER WITH NO SETTINGS PAGE, so it stops here rather
     // than serving a page whose `Settings` row opens nothing.
     if (skel.between.indexOf(SETTINGS_PAGE_SLOT) < 0) {
       throw new Error(
-        kind + ": the drawer carries no settings page slot (" + SETTINGS_PAGE_SLOT + ")",
+        kind + ": the document carries no settings page slot (" + SETTINGS_PAGE_SLOT + ")",
       );
     }
     pages[kind] = {

@@ -1,4 +1,5 @@
-// THE SETTINGS PAGE: ONE PAGE INSIDE THE DRAWER, AND TWO LABELLED BLOCKS (the owner, 2026-11-24).
+// THE SETTINGS PAGE: ONE FULL-SCREEN PAGE WITH LABELLED BLOCKS (the owner, 2026-11-24; a page of the app rather
+// than a page in the drawer since 2026-11-25, when he used the first version and said it was too cramped).
 //
 // WHAT THIS REPLACED, AND WHY. Until 2026-11-24 this markup was a SHEET: a `viewscrim` fixed over the whole
 // document, with its own header, a `close` button, and a top level of rows that each went somewhere - the model row
@@ -6,10 +7,16 @@
 // mess: changing a model was `Settings`, then a row, then edit, and registering a sensitive value meant leaving the
 // app altogether for a screen with a close button of its own.
 //
-// SO THERE IS ONE PAGE AND NO SECOND LEVEL. Pressing `Settings` in the drawer swaps the drawer's own content for
-// this page, and `‹ sessions` swaps it back; every block is a SMALL label (`model`, `sensitive info`) over a rule,
+// SO THERE IS ONE PAGE AND NO SECOND LEVEL. Pressing `Settings` in the drawer opens this page - the screen, with the
+// drawer closed behind it - and the app bar's `close` returns to the session view; every block is a SMALL label over
+// a rule,
 // in the same 12px uppercase as the `sessions` heading, with its whole content visible by scrolling. Nothing expands
 // into a second screen, nothing hides behind `advanced`, and no block repeats its own name in a heading.
+//
+// ONE GAP, 12px, BETWEEN EVERYTHING (the owner, 2026-11-25): the label to its rule, the rule to the first row, and
+// the space before the next block's label are the same number, so four blocks read as one page instead of four
+// cards at four rhythms. `shared/web_panel_css.ts` owns the number (`--sp-3`, 12px) and the rows' arithmetic;
+// nothing here sets a space of its own.
 //
 // THE MODEL'S BLOCK says one fact per row - which model - and carries edit and delete on the row itself; the
 // sensitive block says one fact per row - the name, its marker and its shapes - and never a value.
@@ -24,10 +31,14 @@
 /**
  * THE SENSITIVE VALUES: WHAT LEAVES THIS MACHINE AS A MARKER INSTEAD OF ITSELF.
  *
- * ONE BLOCK, ONE SENTENCE, ONE ROW PER VALUE. The sentence says what the list is for, in a person's words and
- * never in the product's (`[[masked sin]]` is the marker itself, so the sentence shows the thing it describes).
- * Each row is the name, the marker that replaces it, and its shapes with every character but a separator as `#`
- * - which is the whole of what a saved value may show, because a value is never drawn again once it is saved.
+ * ONE BLOCK, ONE SENTENCE, ONE ROW PER VALUE, AND A LABELLED FORM UNDER THEM (the owner, 2026-11-25). The sentence
+ * says what the list is for, in a person's words and never in the product's (`[[masked sin]]` is the marker itself,
+ * so the sentence shows the thing it describes). Each row is the name, the marker that replaces it, and its shapes
+ * with every character but a separator as `#` - which is the whole of what a saved value may show, because a value
+ * is never drawn again once it is saved. THE FORM IS LABELLED `add a value` because unlabelled it was the fourth
+ * thing in one run of text: a sentence, an empty-state line, then a box called `name`, with nothing to say where
+ * reading stopped and typing began. AND A SAVE SAYS NOTHING: the new row appearing is the answer, and a bare
+ * `saved sin` floating above the form was a sentence with no label over it (client/panel.js, piiWrite).
  *
  * WHERE THE RULES ARE. Nowhere in this file: `loom/pii.ts` validates a value (at least eight characters, the
  * groups, the length table, the name's alphabet, the duplicate) and computes the shapes. The page CALLS it, over
@@ -43,7 +54,14 @@ export const SENSITIVE_SECTION = `<section id="settingssensitive" class="block">
 <hr class="blockrule">
 <p id="piisaid" class="blocksaid">These leave your machine as [[masked sin]] instead of themselves.</p>
 <div id="piilist" class="piilist"></div>
-<p id="piimsg" class="provnote" role="status"></p>
+<p id="piimsg" class="provnote" role="status" hidden></p>
+<!-- **THE FORM WEARS ITS OWN LABEL** (the owner, 2026-11-25): without one this block was a sentence, then "No
+     values registered on this machine yet.", then a box labelled "name" - three different things in one run of
+     text, with nothing saying where the explanation stopped and the form began, so the empty-state line read as
+     part of the form. "add a value" is a SMALL LABEL and not a heading: it names the thing under it, the way
+     "add a model" names the row that opens the model editor, in the same 12px uppercase the block's own label
+     wears (one rule, web_panel_css.ts: .blocklab, .formlab). With it, the three things are three. -->
+<p class="formlab">add a value</p>
 <form id="piiadd" class="fieldcol">
 <div class="fieldrow">
 <label class="provlab" for="piiname">name</label>
@@ -79,7 +97,10 @@ export const MODEL_SECTION = `<section id="settingsmodel" class="block">
      exactly where a successful save ends up. It used to sit inside the form, on the reasoning that a refusal
      and a 'use this' answer are one kind of fact; the cost was that a save wrote its own confirmation into
      the line that save had just hidden, so a save that worked said nothing at all. -->
-<p id="provmsg" class="provnote" role="status"></p>
+<!-- SHUT IN THE SERVED BYTES, like every other line the script fills: an EMPTY paragraph is still a flex item,
+     so it cost the block a gap on each side and the next block's label sat 12px further down than the rule above
+     the list did (the owner, 2026-11-25). provNote shows it when there is something to say. -->
+<p id="provmsg" class="provnote" role="status" hidden></p>
 <!-- **THE FORM, IN THE ORDER THE COUPLING GIVES IT.** The first four fields are what an entry IS - the
      name it is saved under, the protocol it speaks, the model id, and the endpoint that names the service
      - and the fifth is what that service's key is called, which is why it follows the endpoint. Then the
@@ -269,7 +290,7 @@ export const DEVICE_SECTION = `<section id="settingsdevices" class="block">
      THE id="devwhat" STAYS: the served-bytes census (tests/loombot_devices_panel_test.ts, tests/loombot_routes_test.ts)
      counts the ids the request fills, and a token would make this sentence invisible to that census. -->
 <p id="devwhat" class="provnote">Revoking signs that browser out. It can pair again with a new code.</p>
-<p id="devmsg" class="provnote" role="status"></p>
+<p id="devmsg" class="provnote" role="status" hidden></p>
 </section>`;
 
 /**
@@ -413,18 +434,33 @@ ${CONSENT_DEFAULT}
 </details>
 </section>`;
 
-/** WHERE THE PAGE GOES IN THE PANEL, per home: `tools/page_build.ts` writes the machine's page in, and
- * `tools/client_build.ts` the edge's - one template, two blocks, no chance of the two disagreeing. */
+/** WHERE THE PAGE GOES IN THE DOCUMENT, per home: `shared/web_page_html.ts` puts the slot at the TOP LEVEL of the
+ * body, after `#panel` and last before the script - so the page is a view of the app and paints over the drawer,
+ * the app panel and the top row with no z-index. `tools/page_build.ts` writes the machine's page in and
+ * `tools/client_build.ts` the edge's: one template, two documents, no chance of the two disagreeing. */
 export const SETTINGS_PAGE_SLOT = "{{settings-page}}";
 
 /**
  * THE PAGE ITSELF: a header, the model block, the sensitive values, and - on the machine only - the devices, the
  * traces switch and the daemon's own pair.
  *
- * `‹ sessions` IS THE ONLY WAY BACK AND IT IS ALWAYS THE SAME GLYPH. It is a BUTTON and not a link: what it does
- * is swap the drawer's content back, which is not an address a person can bookmark, and the fragment the settings
- * place does have is dropped by the script (`client/panel.js` settingsBack). There is no close control anywhere on
- * this page - leaving the drawer is the scrim or a swipe, and that already exists.
+ * **THE PAGE IS A VIEW OF THE APP, NOT A PAGE IN THE DRAWER** (the owner, 2026-11-25). It is a TOP-LEVEL element
+ * (`shared/web_page_html.ts` inserts it outside `#panel`, last in the body) and it takes the viewport's own width:
+ * the first version put all of this in the sidebar's 390-px column and the owner's verdict was "这太挤了" - too
+ * cramped. `.settingsinner` is the one column inside it, capped at the app's own lane (`--lane`) so a desktop gets
+ * a page and not a stretch of rows, and a phone gets the whole screen.
+ *
+ * **THE WAY OUT IS THE APP BAR'S ACTION SLOT, AND THIS PAGE HAS NO BAR OF ITS OWN** (the owner, 2026-11-25). The
+ * first full-screen version drew a header that only LOOKED like the app's top row - its own `‹ sessions` at the
+ * left, its own word in the corner - and he struck that out: one bar, shared, and what differs between the two
+ * views is the SLOT'S CONTENT, never a second implementation of the bar. So the bar above this page is
+ * `shared/web_page_html.ts`'s own `#top`, its right-hand slot holds `close` while this page is up
+ * (`body[data-view="settings"]`, `shared/web_shell_css.ts`), and pressing it returns to the session view.
+ *
+ * AND THE PAGE SAYS WHAT IT IS IN ITS OWN CONTENT: the `settings` title under the bar, then the blocks - a bar whose
+ * action says `close` must not also have to say where you are. The settings place's address (a `#settings`
+ * fragment, or `/settings` itself) is left by the script (`client/panel.js` settingsBack) - a reload on
+ * `/settings` opens this page again, and the same control leaves it again.
  *
  * `hidden` IS THE CLOSED STATE, and `shared/web_panel_css.ts` names `#settingspage[hidden]` beside it: an author
  * display rule would otherwise outrank the user agent's own `[hidden] { display:none }`, which is the trap this
@@ -435,13 +471,12 @@ export const SETTINGS_PAGE_SLOT = "{{settings-page}}";
  */
 export function settingsPage(o: { machine?: boolean } = {}): string {
   return `<div id="settingspage" class="settingspage" hidden>
-<header id="settingshead" class="settingshead">
-<button id="settingsback" class="settingsback" type="button" aria-label="Back to sessions">&#8249; sessions</button>
-<span class="settingsname">settings</span>
-</header>
+<div id="settingsinner" class="settingsinner">
+<h1 id="settingstitle" class="settingstitle">settings</h1>
 ${MODEL_SECTION}
 ${SENSITIVE_SECTION}
 ${o.machine === true ? DEVICE_SECTION + "\n" + CONSENT_SECTION + "\n" + DAEMON_SECTION : ""}
+</div>
 </div>`;
 }
 

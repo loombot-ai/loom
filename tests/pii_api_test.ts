@@ -2,7 +2,7 @@
 //
 // WHAT REPLACED WHAT. This file was `pii_page_test.ts`, and its subject was a PAGE at `/pii` - a document of its
 // own, with a close button and a form that posted to itself. The owner put that list inside the settings page
-// instead (the second block of one page inside the drawer) and DELETED `/pii`, so the subject is a route now:
+// instead (the second block of the settings page, a view of its own) and DELETED `/pii`, so the subject is a route now:
 // `GET /apis/pii` and `POST /apis/pii`, which the page reads and writes like it reads the model.
 //
 // WHAT IT PINS, and each one is a way this could be wrong while looking right:
@@ -102,7 +102,7 @@ Deno.test("sensitive info: `/pii` is gone, and the list is a JSON answer", async
     assertEquals(empty.status, 200);
     assertEquals(empty.ok, true);
     assertEquals(empty.rows, [], "a fresh home has no values");
-    // AND THE PAGE THAT OWNS THE LIST IS THE DOCUMENT `/` SERVES: the block is in the drawer, one press in.
+    // AND THE PAGE THAT OWNS THE LIST IS THE DOCUMENT `/` SERVES: the block is one press in, full screen.
     const home = await fetch("http://" + c.base + "/", { headers: HEAD });
     const html = await home.text();
     assertStringIncludes(html, 'id="settingssensitive"');

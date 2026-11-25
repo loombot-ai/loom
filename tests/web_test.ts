@@ -2264,10 +2264,10 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       code: 'provShow("provform", form)',
     },
     {
-      // **THE DRAWER'S TWO PAGES** (2026-11-24): the settings page is a sibling of the drawer's own content, so
-      // showing one is hiding the other. `.settingspage` sets display:flex, which outranks the user agent's own
-      // [hidden] rule - the trap every row in this table exists for - so the closed state is spelled by id.
-      // #panelroot sets no display at all, so it needs no line and this row says so.
+      // **THE SETTINGS PAGE IS THE SCREEN** (the owner, 2026-11-25; it was a page inside the drawer for a day).
+      // `.settingspage` sets display:flex AND position:fixed, and an author display rule outranks the user agent's
+      // own [hidden] one - the trap every row in this table exists for - so the closed state is spelled by id.
+      // #panelroot sets no display at all, so it needs no line: it is hidden with its parent now.
       id: "settingspage",
       via: ".settingspage",
       by: ["#settingspage[hidden]"],
@@ -2276,12 +2276,20 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       code: "settingsPageEl.hidden = !on",
     },
     {
-      id: "panelroot",
-      via: null,
-      by: [],
-      about: [],
+      // **AND THE DRAWER STEPS ASIDE FOR IT**: #panel's THREE display rules (the phone media query's none/block and
+      // the desktop sidebar's) all outrank the attribute, so its closed state is spelled in PANEL_CSS beside the
+      // rule that owns it. Every one of them is listed here on purpose: a fourth arriving must be a decision.
+      id: "panel",
+      via: "#panel",
+      by: ["#panel[hidden]"],
+      about: [
+        "#panel",
+        "#panel[hidden]",
+        'body[data-drawer="open"] #panel',
+        'body[data-side="hidden"] #panel',
+      ],
       js: SESSION_SRC,
-      code: "panelRootEl.hidden = !!on",
+      code: "panelEl.hidden = !!on",
     },
     {
       id: "provkeys",
@@ -2352,14 +2360,6 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       js: SESSION_SRC,
       code: 'provShow("provbedrock", bedrock)',
     },
-    {
-      id: "provhint",
-      via: null,
-      by: [],
-      about: [],
-      js: SESSION_SRC,
-      code: 'provShow("provhint", !!state.empty)',
-    },
     { id: "provmsg", via: null, by: [], about: [], js: SESSION_SRC, code: 'provNote("provmsg"' },
     {
       id: "provempty",
@@ -2413,7 +2413,6 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
   );
   for (
     const id of [
-      "provhint",
       "provmsg",
       "provempty",
       "provwarn",

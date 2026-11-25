@@ -17,11 +17,11 @@
         "grey": "rgb(107, 113, 128)",
         "green": "rgb(42, 122, 42)",
         "iconBox": {
-          "x": 56,
+          "x": 21,
           "y": 86,
           "w": 14,
           "h": 14,
-          "right": 70
+          "right": 35
         },
         "buttons": 1,
         "forms": 1,
@@ -61,6 +61,12 @@
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
         },
+        "align": "left",
+        "iconLeft": 21,
+        "labelLeft": 39,
+        "contentLeft": 20,
+        "chevrons": 0,
+        "settingsChevrons": 1,
         "rowBox": {
           "x": 12,
           "y": 54,
@@ -99,11 +105,11 @@
         "buttons": 1,
         "forms": 1,
         "icon": {
-          "x": 56,
+          "x": 21,
           "y": 86,
           "w": 14,
           "h": 14,
-          "right": 70
+          "right": 35
         }
       },
       "want": {
@@ -168,6 +174,19 @@
         }
       },
       "want": "same left, same width, same height (1px)"
+    },
+    {
+      "ok": true,
+      "claim": "1-enable: the row is LEFT-aligned, the phone leads it, and the chevron stays on the row that navigates",
+      "saw": {
+        "align": "left",
+        "icon": 21,
+        "content": 20,
+        "label": 39,
+        "chevrons": 0,
+        "settingsChevrons": 1
+      },
+      "want": "left, the phone first, no chevron on the press"
     },
     {
       "ok": true,
@@ -246,11 +265,11 @@
         "buttons": 1,
         "forms": 1,
         "icon": {
-          "x": 52,
+          "x": 21,
           "y": 86,
           "w": 14,
           "h": 14,
-          "right": 66
+          "right": 35
         }
       },
       "want": {
@@ -315,6 +334,19 @@
         }
       },
       "want": "same left, same width, same height (1px)"
+    },
+    {
+      "ok": true,
+      "claim": "2-disable-green: the row is LEFT-aligned, the phone leads it, and the chevron stays on the row that navigates",
+      "saw": {
+        "align": "left",
+        "icon": 21,
+        "content": 20,
+        "label": 39,
+        "chevrons": 0,
+        "settingsChevrons": 1
+      },
+      "want": "left, the phone first, no chevron on the press"
     },
     {
       "ok": true,
@@ -405,11 +437,11 @@
         "buttons": 1,
         "forms": 1,
         "icon": {
-          "x": 103,
+          "x": 21,
           "y": 86,
           "w": 14,
           "h": 14,
-          "right": 117
+          "right": 35
         }
       },
       "want": {
@@ -474,6 +506,19 @@
         }
       },
       "want": "same left, same width, same height (1px)"
+    },
+    {
+      "ok": true,
+      "claim": "3-enabling: the row is LEFT-aligned, the phone leads it, and the chevron stays on the row that navigates",
+      "saw": {
+        "align": "left",
+        "icon": 21,
+        "content": 20,
+        "label": 39,
+        "chevrons": 0,
+        "settingsChevrons": 1
+      },
+      "want": "left, the phone first, no chevron on the press"
     },
     {
       "ok": true,
@@ -560,11 +605,11 @@
         "buttons": 1,
         "forms": 1,
         "icon": {
-          "x": 56,
+          "x": 21,
           "y": 86,
           "w": 14,
           "h": 14,
-          "right": 70
+          "right": 35
         }
       },
       "want": {
@@ -629,6 +674,19 @@
         }
       },
       "want": "same left, same width, same height (1px)"
+    },
+    {
+      "ok": true,
+      "claim": "4-failed: the row is LEFT-aligned, the phone leads it, and the chevron stays on the row that navigates",
+      "saw": {
+        "align": "left",
+        "icon": 21,
+        "content": 20,
+        "label": 39,
+        "chevrons": 0,
+        "settingsChevrons": 1
+      },
+      "want": "left, the phone first, no chevron on the press"
     },
     {
       "ok": true,

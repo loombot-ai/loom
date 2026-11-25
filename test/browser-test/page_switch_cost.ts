@@ -800,7 +800,7 @@ try {
     );
     await evaluate(
       chrome,
-      "(() => { const b = document.getElementById('settingsback'); if (b) b.click(); else history.back(); return true; })()",
+      "(() => { const b = document.getElementById('settingsclose'); if (b) b.click(); else history.back(); return true; })()",
     );
     await new Promise((r) => setTimeout(r, 800));
   }

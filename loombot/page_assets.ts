@@ -37,7 +37,7 @@ import {
   type AccountView,
   SIGNED_OUT,
 } from "../shared/account_line.ts";
-// THE SETTINGS PAGE IS IN EVERY DOCUMENT THIS DAEMON SERVES (2026-11-24): it lives inside the drawer, and the two
+// THE SETTINGS PAGE IS IN EVERY DOCUMENT THIS DAEMON SERVES (2026-11-24): it is a view of the app, and the two
 // things a REQUEST fills in it rather than a build are here - the account's own line and this workdir's traces
 // record. The slots and their spellings come from the module the build inserts the markup from, so the two cannot
 // disagree about what "closed" or "unread" looks like.
@@ -265,9 +265,9 @@ export interface ServeOptions {
   /** `registry.list()`: the panel's first paint. */
   rows: unknown;
   /**
-   * `provider.state()`: the model's first paint. The empty state's own sentence is what the drawer's line under
-   * the `Settings` row (`#provhint`) is drawn from before any script runs; the rest of the object travels to
-   * `providerBootLine` untouched.
+   * `provider.state()`: the model's first paint. The settings page's model block draws its empty state, its
+   * rows and its editor from it before any script runs; the rest of the object travels to `providerBootLine`
+   * untouched.
    */
   provider: unknown;
   /**

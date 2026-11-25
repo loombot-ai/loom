@@ -435,7 +435,7 @@ Deno.test("page assets: the daemon's markup has every element the authored page 
     );
     assert(!served.includes(CONSENT_ACCOUNT_SLOT), "the traces block's account link is filled");
     // AND THE PAGE SHIPS SHUT, one press in: the drawer's own page is what a document arrives showing, and a model
-    // with nothing configured says so on the drawer's line (`#provhint`) rather than by opening anything.
+    // with nothing configured says so in the page's own model block rather than by opening anything.
     assertStringIncludes(
       served,
       '<div id="settingspage" class="settingspage" hidden>',
@@ -444,7 +444,7 @@ Deno.test("page assets: the daemon's markup has every element the authored page 
     assertStringIncludes(
       servedPage({ rows: [], provider: { empty: "no model" }, closeable: false }),
       '<div id="settingspage" class="settingspage" hidden>',
-      "no model configured: the page is still shut, and the drawer's line says why",
+      "no model configured: the page is still shut, and its own block says why",
     );
   }
 });

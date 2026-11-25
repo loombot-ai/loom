@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-25T04:35:15.287Z",
+  "when": "2026-11-25T05:33:23.663Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -18,7 +18,7 @@
       "ok": true,
       "claim": "the root carries the account entry, `Settings ›` and the sessions heading",
       "saw": {
-        "root": "Enable remote accessCouldn't turn it on. Try again in a moment. Settings› No model is configured yet, and a new session needs one. sessions no sessions yet — start one new session…",
+        "root": "Enable remote accessCouldn't turn it on. Try again in a moment. Settings› sessions no sessions yet — start one new session…",
         "row": {
           "text": "Settings›",
           "href": "#settings",
@@ -29,34 +29,149 @@
     },
     {
       "ok": true,
-      "claim": "the settings page is on screen, inside the drawer"
-    },
-    {
-      "ok": true,
-      "claim": "the drawer's own page is hidden behind it",
-      "saw": false,
-      "want": false
-    },
-    {
-      "ok": true,
-      "claim": "`‹ sessions` is visible",
-      "saw": "‹ sessions",
-      "want": "‹ sessions"
-    },
-    {
-      "ok": true,
-      "claim": "the header reads SETTINGS",
-      "saw": "‹ sessions settings",
-      "want": "settings"
-    },
-    {
-      "ok": true,
-      "claim": "no close control exists anywhere",
+      "claim": "1-drawer-root: both rows are LEFT-aligned, and the phone leads the press",
       "saw": {
-        "ids": [],
-        "buttons": []
+        "press": "left",
+        "settings": "left",
+        "iconLeft": 21,
+        "wordLeft": 21
       },
-      "want": "none"
+      "want": "left, left, and the phone on the same left edge as the word Settings"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer-root: the chevron is on the row that NAVIGATES, and the press carries none",
+      "saw": {
+        "settings": 1,
+        "press": 0
+      },
+      "want": {
+        "settings": 1,
+        "press": 0
+      }
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer-root: no loose sentence between the Settings row and SESSIONS",
+      "saw": {
+        "hint": false,
+        "root": "Enable remote acce Couldn't turn it on. Try again in a moment.\n\nSetting ›\n e ion \nno  e ion  yet —  tart one\n\nnew  e ion…"
+      },
+      "want": "no bare line: the page says it, under the block's label"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer-root: one box for the pair - same left edge, same width",
+      "saw": {
+        "press": {
+          "x": 12,
+          "y": 74,
+          "w": 275,
+          "h": 39
+        },
+        "settings": {
+          "x": 12,
+          "y": 145,
+          "w": 275,
+          "h": 39
+        }
+      },
+      "want": "same box"
+    },
+    {
+      "ok": true,
+      "claim": "the settings page is the SCREEN: outside the drawer, fixed to the viewport, its full width",
+      "saw": {
+        "shown": true,
+        "insidePanel": false,
+        "position": "fixed",
+        "page": {
+          "x": 0,
+          "y": 42,
+          "w": 390,
+          "h": 802
+        },
+        "viewport": 390
+      },
+      "want": "fixed, full width, not inside #panel"
+    },
+    {
+      "ok": true,
+      "claim": "and the drawer is GONE behind it - hidden, and the phone's drawer closed",
+      "saw": {
+        "hidden": true,
+        "shown": false,
+        "drawer": "closed"
+      },
+      "want": {
+        "hidden": true,
+        "shown": false,
+        "drawer": "closed"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "the page's own column takes the screen rather than a sidebar's width",
+      "saw": 366,
+      "want": ">= 360 of 390"
+    },
+    {
+      "ok": true,
+      "claim": "the page is UNDER THE APP'S OWN BAR - the same #top, visible, with the page starting at its bottom edge",
+      "saw": {
+        "bar": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 42
+        },
+        "page": {
+          "x": 0,
+          "y": 42,
+          "w": 390,
+          "h": 802
+        }
+      },
+      "want": "one bar, 42px, and the page below it"
+    },
+    {
+      "ok": true,
+      "claim": "the way out is IN THE BAR'S ACTION SLOT - close, and it is the only control in that slot",
+      "saw": {
+        "close": "close",
+        "shown": true,
+        "inSlot": true,
+        "onBar": true,
+        "apps": false,
+        "view": "settings"
+      },
+      "want": {
+        "close": "close",
+        "inSlot": true,
+        "apps": false,
+        "view": "settings"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "the page writes its own title, above the first block",
+      "saw": {
+        "title": "settings",
+        "above": true
+      },
+      "want": "settings, above MODEL"
+    },
+    {
+      "ok": true,
+      "claim": "the page draws no bar of its own and no close of its own",
+      "saw": {
+        "ownBar": false,
+        "ownClose": 0
+      },
+      "want": {
+        "ownBar": false,
+        "ownClose": 0
+      }
     },
     {
       "ok": true,
@@ -79,8 +194,8 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 168,
-            "w": 275,
+            "y": 115,
+            "w": 366,
             "h": 1
           }
         },
@@ -90,8 +205,8 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 416,
-            "w": 275,
+            "y": 287,
+            "w": 366,
             "h": 1
           }
         },
@@ -101,8 +216,8 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 752,
-            "w": 275,
+            "y": 611,
+            "w": 366,
             "h": 1
           }
         },
@@ -112,8 +227,8 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 1057,
-            "w": 275,
+            "y": 877,
+            "w": 366,
             "h": 1
           }
         }
@@ -169,6 +284,46 @@
     },
     {
       "ok": true,
+      "claim": "2-settings-model-block: each model row is ONE line at 390, saying the whole model",
+      "saw": [
+        {
+          "text": "alpha · claude-sonnet-5-5",
+          "height": 21
+        },
+        {
+          "text": "beta · gpt-5.1",
+          "height": 21
+        }
+      ],
+      "want": "one line each"
+    },
+    {
+      "ok": true,
+      "claim": "2-settings-model-block: the model's name is not truncated - nothing clipped, no ellipsis",
+      "saw": [
+        {
+          "text": "alpha · claude-sonnet-5-5",
+          "clipped": false,
+          "textOverflow": "clip",
+          "whiteSpace": "normal",
+          "textH": 21,
+          "rowH": 45,
+          "deleteRight": 378
+        },
+        {
+          "text": "beta · gpt-5.1",
+          "clipped": false,
+          "textOverflow": "clip",
+          "whiteSpace": "normal",
+          "textH": 21,
+          "rowH": 46,
+          "deleteRight": 378
+        }
+      ],
+      "want": "both rows whole: no clipping, no ellipsis in either"
+    },
+    {
+      "ok": true,
       "claim": "the block says what it is for, in one sentence",
       "saw": "These leave your machine as [[masked sin]] instead of themselves.",
       "want": "These leave your machine as [[masked sin]] instead of themselves."
@@ -187,7 +342,22 @@
     },
     {
       "ok": true,
-      "claim": "`‹ sessions` is still visible"
+      "claim": "the bar's close is still there while the page is scrolled"
+    },
+    {
+      "ok": true,
+      "claim": "3-settings-sensitive-block-empty: the form wears its own small label, above it",
+      "saw": {
+        "text": "add a value",
+        "shown": true,
+        "aboveForm": true,
+        "transform": "uppercase",
+        "size": 12,
+        "colour": "rgb(85, 92, 107)",
+        "blockLabColour": "rgb(85, 92, 107)",
+        "blockLabSize": 12
+      },
+      "want": "add a value, in the block label's own treatment, above the fields"
     },
     {
       "ok": true,
@@ -238,13 +408,68 @@
     },
     {
       "ok": true,
-      "claim": "`‹ sessions` is still visible"
+      "claim": "the bar's close is still there once a value is saved"
     },
     {
       "ok": true,
-      "claim": "still no close control",
-      "saw": [],
-      "want": "none"
+      "claim": "4-settings-sensitive-saved: delete is at the RIGHT of the row, in the model block's own column",
+      "saw": {
+        "row": {
+          "rowTop": 121,
+          "rowBottom": 217,
+          "rowRight": 378,
+          "mainLeft": 12,
+          "mainRight": 319,
+          "mainTop": 133,
+          "mainBottom": 205,
+          "delLeft": 327,
+          "delRight": 378,
+          "delTop": 121,
+          "delBottom": 217
+        },
+        "modelDeleteRight": 378
+      },
+      "want": "beside the words, spanning the row, on the model row's column"
+    },
+    {
+      "ok": true,
+      "claim": "4-settings-sensitive-saved: a save says nothing - no bare saved sin above the form",
+      "saw": {
+        "text": "",
+        "shown": false
+      },
+      "want": "no loose line: the new row is the confirmation"
+    },
+    {
+      "ok": true,
+      "claim": "5: ONE gap - label to rule, rule to first row, and last content to the next label are all 12px",
+      "saw": [
+        {
+          "id": "settingsmodel",
+          "labelToRule": 12,
+          "ruleToFirst": 12,
+          "lastToNext": 12
+        },
+        {
+          "id": "settingssensitive",
+          "labelToRule": 12,
+          "ruleToFirst": 12,
+          "lastToNext": 12
+        },
+        {
+          "id": "settingsdevices",
+          "labelToRule": 12,
+          "ruleToFirst": 12,
+          "lastToNext": 12
+        },
+        {
+          "id": "settingsconsent",
+          "labelToRule": 12,
+          "ruleToFirst": 12,
+          "lastToNext": null
+        }
+      ],
+      "want": "every seam 12px"
     },
     {
       "ok": true,
@@ -255,13 +480,75 @@
     {
       "ok": true,
       "claim": "and the file is 0600"
+    },
+    {
+      "ok": true,
+      "claim": "5-settings-dark: the same page in the scheme he reads it in - bar, close, title, blocks",
+      "saw": {
+        "page": true,
+        "bar": true,
+        "close": true,
+        "title": true,
+        "view": "settings"
+      },
+      "want": "the whole page, in dark"
+    },
+    {
+      "ok": true,
+      "claim": "a reload on /settings opens the page again, with close in the bar",
+      "saw": {
+        "page": true,
+        "close": true,
+        "href": "http://127.0.0.1:53722/settings"
+      },
+      "want": "the page, at /settings"
+    },
+    {
+      "ok": true,
+      "claim": "and the bar's close returns to the session view from a settings ADDRESS, without a load",
+      "saw": {
+        "page": false,
+        "close": false,
+        "view": null,
+        "href": "http://127.0.0.1:53722/"
+      },
+      "want": "the session view at /"
     }
   ],
   "shots": {
-    "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (33667 bytes)",
-    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (86002 bytes)",
-    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (97588 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (88123 bytes)"
+    "1-drawer-root": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/1-drawer-root.png (33856 bytes)",
+    "2-settings-model-block": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/2-settings-model-block.png (110053 bytes)",
+    "3-settings-sensitive-block-empty": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (147238 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (131210 bytes)",
+    "5-settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-settings-page/5-settings-dark.png (98908 bytes)"
   },
+  "gapPx": 12,
+  "rhythm": [
+    {
+      "id": "settingsmodel",
+      "labelToRule": 12,
+      "ruleToFirst": 12,
+      "lastToNext": 12
+    },
+    {
+      "id": "settingssensitive",
+      "labelToRule": 12,
+      "ruleToFirst": 12,
+      "lastToNext": 12
+    },
+    {
+      "id": "settingsdevices",
+      "labelToRule": 12,
+      "ruleToFirst": 12,
+      "lastToNext": 12
+    },
+    {
+      "id": "settingsconsent",
+      "labelToRule": 12,
+      "ruleToFirst": 12,
+      "lastToNext": null
+    }
+  ],
+  "pageOverflow": 34,
   "failed": 0
 }

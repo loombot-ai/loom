@@ -768,7 +768,7 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
       [
         "/settings",
         "/",
-        // **AND THE SETTINGS PAGE'S OWN, WHICH COME AFTER THE PANEL IN THE DOCUMENT**: the page is inside the drawer,
+        // **AND THE SETTINGS PAGE'S OWN, WHICH COME AFTER THE PANEL IN THE DOCUMENT**: the page is a view of the app,
         // so the one door it still carries is the account's traces link. `/pii` is NOT in this list any more, and its
         // absence is the change: the private-info page is DELETED (2026-11-24) and the list is a block on the settings
         // page now, so there is no address for it to be a door to.
@@ -945,15 +945,15 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
     const one = await page(c.base, "/settings");
     assertEquals(one.status, 200, "the settings address is served");
 
-    // **THE SETTINGS PAGE, IN THE BYTES, INSIDE THE DRAWER** (2026-11-24; it was a sheet until then): it is the
-    // second page of `#panel`, so this address carries it whether the page is showing or not, and the model block is
-    // inside it.
+    // **THE SETTINGS PAGE, IN THE BYTES, AT THE TOP LEVEL OF THE BODY** (2026-11-24; it was a sheet until then, and a
+    // page in the drawer for a day): every address carries it whether the page is showing or not, and the model block
+    // is inside it.
     assertStringIncludes(one.body, 'id="settingspage"', "the settings page is in the document");
     assertStringIncludes(one.body, 'id="settingsmodel"', "and the model block is inside it");
     // **AND IT SHIPS SHUT, WITH THE EMPTY STATE SAID ON THE DRAWER'S OWN LINE** (requirement 3, restated by the
     // owner on 2026-11-24): a page that opened ITSELF because nothing is configured would be a page nobody asked
-    // for. What the machine with no model says in its bytes is the drawer's own line - `#provhint` - which is
-    // readable without pressing anything, and the settings page's block says the same thing one press in.
+    // for. What the machine with no model says in its bytes is the settings page's own model block, whose empty
+    // state is a sentence under the block's label - one press in, beside the form that fixes it.
     assertStringIncludes(
       one.body,
       '<div id="settingspage" class="settingspage" hidden>',

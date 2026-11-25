@@ -219,6 +219,23 @@ const READ = `(() => {
     settingsBox: box(document.getElementById("provbtn")),
     btnStyle: style(btn),
     settingsStyle: style(document.getElementById("provbtn")),
+    // THE ROW'S TYPOGRAPHY (the owner, 2026-11-25): the press and the Settings row above it are one box and were
+    // still two rules - this one was CENTRED because it wears .open, which is the new-session link's shape. The
+    // reading is where the words sit: the press's own alignment, the phone at the content's left edge, the label
+    // after it, and the chevron that only the row which NAVIGATES carries.
+    align: btn ? getComputedStyle(btn).textAlign : null,
+    iconLeft: icon ? Math.round(icon.getBoundingClientRect().left) : null,
+    labelLeft: label ? Math.round(label.getBoundingClientRect().left) : null,
+    contentLeft: btn
+      ? Math.round(
+        btn.getBoundingClientRect().left + (parseFloat(getComputedStyle(btn).paddingLeft) || 0),
+      )
+      : null,
+    chevrons: acct ? acct.querySelectorAll(".chev").length : null,
+    settingsChevrons: (() => {
+      const s = document.getElementById("provbtn");
+      return s ? s.querySelectorAll(".chev").length : null;
+    })(),
     rowBox: box(acct),
     drawer: document.body.getAttribute("data-drawer"),
     viewport: { w: window.innerWidth, h: window.innerHeight },
@@ -265,6 +282,12 @@ type Reading = {
     bg: string;
     colour: string;
   };
+  align: string | null;
+  iconLeft: number | null;
+  labelLeft: number | null;
+  contentLeft: number | null;
+  chevrons: number | null;
+  settingsChevrons: number | null;
   rowBox: { x: number; y: number; w: number; h: number; right: number } | null;
   drawer: string | null;
   viewport: { w: number; h: number };
@@ -333,6 +356,24 @@ function oneRow(name: string, read: Reading): void {
     !!a && !!b && a.x === b.x && Math.abs(a.w - b.w) <= 1 && Math.abs(a.h - b.h) <= 1,
     { press: a, settings: b },
     "same left, same width, same height (1px)",
+  );
+  // **AND ITS WORDS SIT WHERE THE SETTINGS ROW'S DO** (the owner, 2026-11-25): left, with the phone leading them.
+  holds(
+    name +
+      ": the row is LEFT-aligned, the phone leads it, and the chevron stays on the row that navigates",
+    read.align === "left" && read.iconLeft !== null && read.contentLeft !== null &&
+      Math.abs(read.iconLeft - read.contentLeft) <= 1 &&
+      read.labelLeft !== null && read.iconLeft !== null && read.labelLeft > read.iconLeft &&
+      read.chevrons === 0 && read.settingsChevrons === 1,
+    {
+      align: read.align,
+      icon: read.iconLeft,
+      content: read.contentLeft,
+      label: read.labelLeft,
+      chevrons: read.chevrons,
+      settingsChevrons: read.settingsChevrons,
+    },
+    "left, the phone first, no chevron on the press",
   );
   holds(
     name + ": the press is the Settings row's own border, radius and type",

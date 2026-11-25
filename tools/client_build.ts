@@ -301,11 +301,12 @@ export async function remoteClient(
   // same sources (`tools/page_build.ts` `documents`), and the model section they carried is the SAME markup
   // the view carries - one definition, in `shared/settings_view.ts`.
   const parts = splitDocument(filled);
-  // **THE SETTINGS PAGE IS IN THE DRAWER, ON THIS HOME TOO** (2026-11-24). It used to be a sheet inserted at the end
-  // of the document's body - `SETTINGS_VIEW`, shut, opened by the `#settings` fragment. Now it is the drawer's second
-  // page (`shared/settings_view.ts`, reached through `SETTINGS_PAGE_SLOT` inside the panel's own markup), so nothing
-  // is appended here: this build fills the slot in `parts.between`, exactly as the machine's build does
-  // (`tools/page_build.ts`), and the two homes therefore cannot draw the drawer two ways.
+  // **THE SETTINGS PAGE IS IN THIS DOCUMENT, ON THIS HOME TOO** (2026-11-24; a full-screen view of its own since
+  // 2026-11-25). It used to be a sheet inserted at the end of the document's body - `SETTINGS_VIEW`, shut, opened by
+  // the `#settings` fragment - and it is one page with labelled blocks now (`shared/settings_view.ts`, reached
+  // through `SETTINGS_PAGE_SLOT`, which `shared/web_page_html.ts` places at the top level of the body). Nothing is
+  // appended here: this build fills the slot in `parts.between`, exactly as the machine's build does
+  // (`tools/page_build.ts`), so the two homes cannot draw the page two ways.
   //
   // THE EDGE'S COPY CARRIES NO DEVICES, NO TRACES SWITCH AND NO DAEMON PAIR: revoking a device is the machine's act,
   // and a workdir's consent record lives on the machine (`SETTINGS_PAGE` is built without `machine: true`).

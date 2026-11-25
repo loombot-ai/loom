@@ -22,6 +22,11 @@ export const PANEL_CSS = `
 #panel { position:fixed; left:0; top:0; bottom:0; width:248px; box-sizing:border-box; overflow-y:auto;
   font-size:var(--fs-ui);
   background:var(--panel); border-right:1px solid var(--line); padding:var(--sp-3) var(--sp-3) }
+/* **THE PANEL IS HIDDEN WHILE THE SETTINGS PAGE IS UP** (the owner, 2026-11-25: the page is the screen now, not a
+   page inside the drawer). The attribute alone would not do it - this rule sets no display but SHELL_CSS's phone
+   block does (display:none / display:block), and an author display rule outranks the user agent's [hidden] one.
+   NAMED HERE, in the sheet that owns #panel, so the drawer's three display rules and this one cannot drift. */
+#panel[hidden] { display:none }
 #panel h2 { margin:var(--sp-1) var(--sp-2) var(--sp-3); font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase;
   color:var(--head); font-weight:600 }
 #panel h2 a { float:right; text-transform:none; letter-spacing:0; color:var(--dim2); text-decoration:none }
@@ -244,33 +249,54 @@ export const PANEL_CSS = `
 .modelscrim { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center;
   justify-content:center; background:rgba(0,0,0,.5) }
 .modelscrim.shut { display:none }
-/* THE DRAWER'S TWO PAGES: ITS OWN (#panelroot) AND THE SETTINGS PAGE (#settingspage, shared/settings_view.ts).
-   ONE PAGE IS SHOWN AT A TIME and both scroll in the drawer's own box (#panel is overflow-y:auto), so a page added
-   here needs no scrolling rule of its own.
-   **[hidden] HAS TO BE NAMED FOR EACH OF THEM**, and that is the trap this stylesheet has paid for three times
-   (#provform, .provservicemenu, .renamescrim): an author display rule outranks the user agent's own
-   [hidden] { display:none } whatever the specificity, so a page carrying display:flex and hidden at once
-   would be on screen. .settingspage sets a display, so its closed state is spelled here. */
+/* **THE SETTINGS PAGE IS THE SCREEN** (the owner, 2026-11-25; it was a page INSIDE the drawer for a day, which
+   he used and rejected: "Setting怎么全到侧边栏了?这太挤了,不是我的意思"). #settingspage is a top-level element in the
+   document - shared/web_page_html.ts inserts it OUTSIDE #panel, last in the body - and this rule is what makes it
+   a view rather than a block in the flow: FIXED to the viewport, its own scroll box, an opaque fill of its own (so
+   the conversation behind it is not read through), and NO z-index: it is the last positioned element in the body,
+   which is what puts it over the drawer, the app panel and the top row (the same document-order rule #appmenu
+   states, and tests/web_test.ts holds the page's zero).
+   **[hidden] HAS TO BE NAMED**, and that is the trap this stylesheet has paid for three times (#provform,
+   .provservicemenu, .renamescrim): an author display rule outranks the user agent's own [hidden] { display:none }
+   whatever the specificity, so a page carrying display:flex and hidden at once would be on screen. */
 #settingspage[hidden] { display:none }
-.settingspage { display:flex; flex-direction:column; gap:var(--sp-4) }
-/* THE HEADER: ‹ sessions at the left, the page's name at the right, and NOTHING ELSE - no close (leaving the
-   drawer is the scrim or a swipe, and that is the drawer's own business), no mark, no second control. It is the
-   same 12px uppercase the drawer's sessions heading uses, so the header reads as a band over the blocks rather
-   than as a title of its own. THE BACK CONTROL IS 44px TALL because it is a thumb's target, the same measure the
-   drawer's own rows take. */
-.settingshead { display:flex; align-items:center; gap:var(--sp-2); flex:none;
-  position:sticky; top:calc(-1 * var(--sp-3)); padding:var(--sp-3) 0 var(--sp-2); background:var(--panel) }
-.settingsback { flex:none; min-height:44px; margin:0; padding:0 var(--sp-1); background:none; border:0;
-  font:inherit; font-size:var(--fs-ui); color:var(--dim); cursor:pointer }
-.settingsback:hover { color:var(--fg) }
-.settingsname { flex:1; min-width:0; text-align:right; color:var(--head); font-size:var(--fs-meta);
-  letter-spacing:.08em; text-transform:uppercase; font-weight:600 }
+/* **THE VIEW THAT FILLS THE SCREEN UNDER THE APP BAR** (the owner, 2026-11-25). It starts at --tabsh, because the
+   bar above it is the APP'S OWN (#top, shared/web_page_html.ts) and is not covered: the way out of this page lives
+   in that bar's action slot, so painting a second bar over it was the thing he struck out. Everything else is the
+   page's own inset: 12px at the sides and 24px under the last block, so it does not end on a rule. */
+.settingspage { position:fixed; top:var(--tabsh, 0px); left:0; right:0; bottom:0; overflow-y:auto;
+  overscroll-behavior:contain; box-sizing:border-box;
+  display:flex; flex-direction:column; background:var(--bg); color:var(--fg);
+  padding:var(--sp-3) var(--sp-3) var(--sp-5) }
+/* THE ONE COLUMN INSIDE THE PAGE. It is the APP'S OWN LANE (--lane, THEME_CSS's 900px), which is the measure the
+   conversation already uses - so on a phone the page is the whole 390px screen (the owner's point: it was the
+   drawer's 300px column and "这太挤了"), and on a desktop it is a page rather than a row stretched across 1400px.
+   **AND ONE GAP ON IT, 12px** (the owner, 2026-11-25). The page carried three rhythms at once - 12px from a label
+   to its rule, 16px between blocks, and whatever a 44px row's own leading added under that rule - so the spaces a
+   person compares down one page were three different numbers. There is ONE here - --sp-3, the scale's own 12px -
+   and every space below spends it: the blocks' gap, a row's vertical padding, and the space before the next
+   block's label. NO NEW NAME IS INVENTED FOR IT (the sheet's rule, tests/web_test.ts: every space is a step of the
+   scale), which is also why the number a person is told and the number the sheet spends cannot drift apart.
+   THE ROWS' ARITHMETIC IS WHY IT CAN BE EXACT: a row is padding + one line + padding = 12 + 20 + 12 = 44, which is
+   the thumb's target it was always meant to be, and a list gives that first and last padding back (see .modelrow),
+   so the rule -> first row and the last row -> the next label are the same 12px as the label -> rule. */
+.settingsinner { width:100%; max-width:var(--lane); margin:0 auto; box-sizing:border-box;
+  display:flex; flex-direction:column; gap:var(--sp-3) }
+/* **THE PAGE'S OWN TITLE, IN THE CONTENT** (the owner, 2026-11-25): the bar above carries the way out, so the name
+   of the screen belongs here - the word settings, in the app's voice and at the body's size, ABOVE the blocks rather than
+   as one of them. It is not a block label (those are 12px uppercase with a rule under them); it is the only thing
+   on this page bigger than a row, and it is what makes the screen a page instead of a list of sections. */
+.settingstitle { margin:0; font-size:var(--fs-body); line-height:1.2; font-weight:600; color:var(--fg) }
 /* ONE BLOCK: a SMALL label, a rule, then the content - the same weight as SESSIONS (#panel h2 above), which is
    what makes two blocks read as two parts of one page rather than as two pages. Nothing inside a block is a big
    heading: the row is the heading a list needs, and a block that announced itself twice was the mess this page
    replaced. gap is the column primitive's own rhythm; the rule is a hairline and takes no room. */
-.block { display:flex; flex-direction:column; gap:var(--sp-3); scroll-margin-top:56px }
-.blocklab { margin:0; font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase;
+.block { display:flex; flex-direction:column; gap:var(--sp-3) }
+/* THE SAME SMALL LABEL OVER A FORM RATHER THAN OVER A BLOCK (the owner, 2026-11-25), and it is one rule because it
+   is one treatment: the sensitive block put a sentence, an empty-state line and then a form whose first word was
+   name, with nothing saying where the explanation stopped and the form began. The form says add a value in
+   the page's own label, so the sentence, the list and the form are three things instead of one run of text. */
+.blocklab, .formlab { margin:0; font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase;
   color:var(--head); font-weight:600 }
 .blockrule { margin:0; border:0; border-top:1px solid var(--line) }
 /* THE SENSITIVE BLOCK'S ONE SENTENCE, in the notes' own voice and at its own size: it says what the list is for
@@ -339,9 +365,15 @@ export const PANEL_CSS = `
 #panel #provbtn { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-2);
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #panel #provbtn .chev { flex:none; color:var(--dim2) }
-/* The one line beside the control, shown by the script only while nothing resolves: it says on the panel
-   what the settings page will also say, so a first-run user is not left pressing a door to find out. */
-#panel #provhint { margin:0 var(--sp-1) var(--sp-2) }
+/* **THE TWO ROWS ARE ONE ROW TWICE** (the owner, 2026-11-25). They share a box, a width and a border (both wear
+   .open), and they were still two typographic rules: Enable/Disable remote access was CENTRED because .open is
+   - it is the new-session link's shape - while Settings was left with its chevron at the right. A person reads
+   the two together, so they read as a pair: the label at the left, an icon leading it, and the chevron only on the
+   row that NAVIGATES (#provbtn) - the remote access row is a press, not a way to another page. */
+/* BOTH ROWS SAY IT, INCLUDING THE FLEX ONE: #provbtn positions its word with justify-content, so its computed
+   text-align changes nothing on screen - and having the two rows compute the SAME value is what stops the next
+   .open rule from centring one of them again. */
+#panel #acctbtn, #panel #provbtn { text-align:left }
 /* THE SETTINGS PAGE'S OWN COLUMN, and it is a plain <main>: SHELL_CSS gives main the room the panel occupies
    on a desktop and makes it full width under 720px, which is the whole reason this content is not inside
    #panel. It is a column on the SPACING SCALE (SHELL_CSS's --sp-4) rather than on 8px invented here - the
@@ -350,7 +382,10 @@ export const PANEL_CSS = `
    **AND THE DAEMON'S SECTION IS IN THE SELECTOR RATHER THAN BESIDE IT** (Xiaohu, 2026-10-05): its note and
    its button were direct children of <main>, which none of this reaches, and the note - white-space:pre-wrap,
    so its long line is kept whole - ran to the viewport's edge instead of wrapping in the column. */
-#settingsmodel, #settingsdaemon { display:flex; flex-direction:column; gap:var(--sp-4); max-width:34rem }
+/* NO MEASURE OF ITS OWN ANY MORE: the block was capped at 34rem while the page was a 390-px drawer column, where
+   the cap never bound and the whole page was cramped. The measure is .settingsinner's now (the app's lane), one
+   number for the page rather than one per block. */
+#settingsmodel, #settingsdaemon { display:flex; flex-direction:column; gap:var(--sp-3) }
 /* **THE CLOSED STATE HAS TO BE ABLE TO WIN**, and this line is the whole of it (Xiaohu, 2026-10-05: the model
    form was on screen on arrival, while the script's own tests agreed it was closed). An AUTHOR rule outranks
    the user agent's own [hidden] { display:none } whatever the specificity, so setting el.hidden left #provform
@@ -380,16 +415,18 @@ export const PANEL_CSS = `
    not silence these three in particular. */
 #provform[hidden], #provkeys[hidden], #provsave[hidden], #provcancel[hidden],
 #provurlrow[hidden], #provcodex[hidden], #provcodexgo[hidden] { display:none }
-/* ONE SECTION PER THING IT CONFIGURES, separated by space and a rule rather than by nesting. */
-#settings section + section:not(#settingsdaemon) {
-  margin-top:var(--sp-5); padding-top:var(--sp-5); border-top:1px solid var(--line)
-}
-/* THE DAEMON'S PAIR KEEPS THE SPACE AND DROPS THE LINE: it is the machine's own control rather than a third
-   thing to configure, and in a RELEASE the pair is there but EMPTY (settings_view.ts says why), so the rule
-   above would draw a hairline over nothing. It is out of that selector and carries the SAME STEP as its
-   margin-top, so two sections are one rhythm apart either way - and 0 would put the note flush against the
-   form's own save/verify strip. */
-#settingsdaemon { margin-top:var(--sp-5) }
+/* **THE OLD SHEET'S SECTION SPACING IS GONE, AND THAT IS THE POINT** (the owner, 2026-11-25). Two rules lived here:
+   #settings section + section (24px of margin and of padding, plus a rule) and #settingsdaemon's own 24px step,
+   which is where "the gap before the next block's label is bigger again" came from. There is no #settings document
+   any more - the blocks are one page of their own now - and their space is --sp-3 between them and nothing else,
+   so the two rules are DELETED rather than tuned: two numbers for one space is how they came to disagree.
+*/
+
+/* THE PAGE'S ONE GAP REACHES INSIDE ITS COLUMNS: the model form, the sensitive form, the device list and the traces
+   switch are columns on the shared primitive (--sp-4, SHELL_CSS), which is the right step for a SHEET and one step
+   too big beside blocks spaced 12px apart. The primitive itself is untouched - apps and dialogs use it - so this is
+   the settings page's statement about its own columns. */
+#settingspage .fieldcol { gap:var(--sp-3) }
 /* **THE SHEET'S DISCLOSURES** (the owner, 2026-10-31: "也是字太多，不清晰。"): a section's paragraphs of
    EXPLANATION sit behind a <details> whose summary is the fact (shared/settings_view.ts says which ones and
    why). It is the platform's own disclosure - no script, no dependency, and the closed one is still bytes in
@@ -479,21 +516,47 @@ export const PANEL_CSS = `
    one new sessions run on (the 'use this' verb), which is why it is a button; the two verbs beside it are small and
    quiet because they act on one entry rather than on the section. */
 .modellist { display:flex; flex-direction:column }
+/* A ROW'S OWN PADDING IS THE PAGE'S ONE GAP, so a one-line row is 12 + 20 + 12 = 44 - the thumb target it was always
+   meant to be - and a row that wraps grows by whole lines instead of being clipped. */
 .modelrow { display:flex; align-items:center; gap:var(--sp-1); width:100%; box-sizing:border-box; min-height:44px;
-  margin:0; padding:0; background:none; border:0; border-top:1px solid var(--line); color:var(--fg);
-  font:inherit; font-size:var(--fs-ui); text-align:left }
+  margin:0; padding:var(--sp-3) 0; background:none; border:0; border-top:1px solid var(--line);
+  color:var(--fg); font:inherit; font-size:var(--fs-ui); text-align:left }
 .modelrow:first-child { border-top:0 }
-.modelname { display:flex; align-items:center; gap:var(--sp-2); flex:1; min-width:0; min-height:44px; margin:0;
+/* **THE TWO ENDS OF A LIST GIVE THAT PADDING BACK**, which is what makes the space from the block's rule to the
+   first row - and from the last row to the next block's label - the page's one gap rather than one gap plus a row's
+   leading. A MARGIN and not a smaller padding: the 44px target keeps its shape all the way down the list. It is
+   exact for a row of any height because the padding is the constant, and it is why the model's and the sensitive
+   list's rows are laid out the same way. */
+.modellist > .modelrow:first-child,
+.piilist > .piientry:first-child { margin-top:calc(-1 * var(--sp-3)) }
+.modellist > .modelrow:last-child,
+.piilist > .piientry:last-child { margin-bottom:calc(-1 * var(--sp-3)) }
+/* AND THE ADD ROW IS THE MODEL BLOCK'S LAST ROW WHILE THE EDITOR IS SHUT, so it gives its padding back too; with the
+   editor open it is followed by a form, which is why the cancel is asked for only then. */
+#provadd:has(~ #provform[hidden]) { margin-bottom:calc(-1 * var(--sp-3)) }
+/* **AN EMPTY CONTAINER IS NOT A PARAGRAPH**: #provnotices is in the flow whether or not the server sent a notice,
+   and an empty flex item still costs the block a gap on each side - 24px of nothing between the rule and the first
+   row, which was a third of what "rule to first row is a big gap" was made of. It holds only paragraphs of the
+   server's words, so empty means nothing to say. */
+#provnotices:empty { display:none }
+.modelname { display:flex; align-items:center; gap:var(--sp-2); flex:1; min-width:0; margin:0;
   padding:0 var(--sp-1); background:none; border:0; color:inherit; font:inherit; text-align:left; cursor:pointer }
 .modelname:hover { color:var(--accent-fg, var(--fg)) }
 .modelname .modelpick { flex:none; width:1em; color:var(--fg) }
-.modelname .modeltext { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* **THE ROW WRAPS RATHER THAN ENDING IN …** (the owner, 2026-11-25): the row's one job is to say which model is in
+   use, and alpha · claude-s… cut off the version - the half that tells two entries apart. The saved name and the
+   model id are one phrase, so they break where the line ends (anywhere, if a model id is one long token) and the
+   row takes a second line when it needs one. No ellipsis, no clipping, and nothing on the row is lost. */
+.modelname .modeltext { flex:1; min-width:0; overflow-wrap:anywhere; white-space:normal }
 .modelrow.current .modeltext { font-weight:600 }
-.modelact { flex:none; min-height:44px; margin:0; padding:0 var(--sp-1); background:none; border:0;
+/* A VERB FILLS ITS ROW: the row's padding is given back to it as negative margin, so what a thumb presses is the
+   whole 44px row while the word draws exactly where the model's own line does. */
+.modelact { flex:none; align-self:stretch; display:flex; align-items:center; min-height:0;
+  margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
   color:var(--dim2); font:inherit; font-size:var(--fs-meta); cursor:pointer }
 .modelact:hover { color:var(--fg) }
 .modelact.modeldel { color:var(--danger-fg) }
-.modeladd { color:var(--dim); cursor:pointer; padding:0 var(--sp-1) }
+.modeladd { color:var(--dim); cursor:pointer; padding:var(--sp-3) var(--sp-1) }
 .modeladd:hover { color:var(--fg) }
 
 
@@ -522,7 +585,8 @@ export const PANEL_CSS = `
    rule is the only one in play. The one element here that DOES set a display - #devwrap/.fieldcol - is
    never hidden.
    ================================================================================================== */
-#settingsdevices .devlist { display:flex; flex-direction:column; gap:var(--sp-2) }
+/* the same one gap between cards, so the devices block is spaced by the page's number and not by a second one */
+#settingsdevices .devlist { display:flex; flex-direction:column; gap:var(--sp-3) }
 .devrow { display:flex; align-items:flex-start; gap:var(--sp-3); box-sizing:border-box;
   padding:var(--sp-2) var(--sp-2); border:1px solid var(--line); border-radius:6px; background:var(--bg) }
 /* THIS BROWSER -- the row the request came from, which is also the row whose revocation is a LOGOUT. Marked
@@ -554,16 +618,24 @@ export const PANEL_CSS = `
    THE SHAPES KEEP THEIR SEPARATORS (white-space:pre), which is the whole point of drawing them: a person
    recognises their own number by where its dashes fall, and nothing else of it is on the screen. A saved value is
    never drawn again, and the form's own box is type="password", so what is typed is not drawn either. */
-.piientry { display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap; box-sizing:border-box;
-  min-height:44px; border-top:1px solid var(--line) }
+/* A ROW IS TWO THINGS AND NOT THREE (the owner, 2026-11-25). It used to be a WRAPPING flex line - the name and its
+   marker, then the shapes, then delete - so the delete fell under the row on a line of its own while the model
+   block put edit delete at the row's right, and the same page had two placements for a row action. It is now the
+   row's OWN COLUMN (.piirowmain: the name and marker on one line, the shapes under it) with the delete outside it,
+   at the right, in the model row's own place. The row's padding is the page's one gap, as the model's is, so the two
+   lists are laid out by one rule. */
+.piientry { display:flex; align-items:center; gap:var(--sp-2); box-sizing:border-box;
+  padding:var(--sp-3) 0; border-top:1px solid var(--line) }
 .piientry:first-child { border-top:0 }
-.piihead { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--sp-2); flex:1; min-width:0; margin:0 }
+.piirowmain { flex:1; min-width:0; display:flex; flex-direction:column; gap:var(--sp-1) }
+.piihead { display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--sp-2); min-width:0; margin:0 }
 .piiname { color:var(--fg) }
 .piiplace { color:var(--dim2); font-size:var(--fs-meta) }
 .piishapes { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin:0; color:var(--dim);
   font-size:var(--fs-meta) }
 .piishape { white-space:pre }
-.piirowdel { flex:none; min-height:44px; margin:0; padding:0 var(--sp-1); background:none; border:0;
+.piirowdel { flex:none; align-self:stretch; display:flex; align-items:center; min-height:0;
+  margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
   color:var(--danger-fg); font:inherit; font-size:var(--fs-meta); cursor:pointer }
 .piirowdel:hover { text-decoration:underline }
 

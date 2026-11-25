@@ -177,9 +177,10 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       '>Settings<span class="chev" aria-hidden="true">&#8250;</span></a>',
       "and it reads where pressing it goes, with the chevron that says so",
     );
-    // **AND THE PAGE ITSELF IS ONE PRESS IN, INSIDE THE DRAWER** (2026-11-24): it ships SHUT, because the empty state
-    // is already legible on the drawer's own line (`#provhint`) and a page that opened itself would be a page nobody
-    // asked for. What changed with the rewrite is the second half: there is no scrim, no card and no close.
+    // **AND THE PAGE ITSELF IS ONE PRESS IN, AND FULL SCREEN** (2026-11-24): it ships SHUT, by the owner's rule
+    // that a machine with nothing configured must not be handed a page nobody asked for - and what makes that
+    // legible is that the page's own model block says what is missing, one press in. There is no scrim, no card
+    // and no close.
     assertStringIncludes(
       page.body,
       '<div id="settingspage" class="settingspage" hidden>',
@@ -194,10 +195,12 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       'id="provform"',
       "and the form is inside it: the fix is in this document, not on a page of its own",
     );
-    assertStringIncludes(
-      page.body,
-      '<p id="provhint" class="provnote" hidden>No model is configured yet, and a new session needs one.</p>',
-      "with the one line that keeps the empty state legible until a model is added",
+    // **AND NO LOOSE SENTENCE BESIDE THE ROW** (the owner, 2026-11-25): `#provhint` used to sit between
+    // `Settings` and `SESSIONS` with no label over it. What says a model is missing is the page's own block,
+    // under its own label, beside the form that fixes it - so the line is gone from the served bytes too.
+    assert(
+      !page.body.includes("provhint") && !page.body.includes("a new session needs one"),
+      "a bare sentence under the Settings row is back: it has no label, and the page says it instead",
     );
     assertStringIncludes(page.body, "var PROVIDER_BOOT = ");
     assertStringIncludes(page.body, '"configured":false');
@@ -942,7 +945,6 @@ function providerDom() {
   for (
     const id of [
       "provbtn",
-      "provhint",
       "provempty",
       "provwarn",
       "provnotices",
@@ -1098,7 +1100,11 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
   // **NOTHING TO LIST, AND THE FORM IS WHAT IS UP** (2026-11-24): the list is a plain list of rows now - there is no
   // wrapper to hide - so with nothing configured there are no rows at all, and the block's own sentence says so.
   assertEquals(nothing.byId.get("provlist")!.children.length, 0, "there is nothing to list yet");
-  assertEquals(nothing.byId.get("provhint")!.hidden, false, "the one line says what is missing");
+  assertEquals(
+    nothing.byId.get("provempty")!.hidden,
+    false,
+    "the block's own sentence says what is missing, under its label",
+  );
   assertEquals(nothing.byId.get("provform")!.hidden, false, "so the form is what is up");
 
   assertEquals(
@@ -1185,9 +1191,9 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
   assertEquals(atHere.href, "", "and it writes nothing to the address either");
   assertEquals(calls, [], "and it asks the server nothing");
   assertEquals(
-    rig.byId.get("provhint")!.hidden,
+    rig.byId.get("provempty")!.hidden,
     false,
-    "the empty state is legible without leaving the page",
+    "the empty state is legible without leaving the page - in the block, under its label",
   );
 
   assertEquals(
@@ -1222,8 +1228,7 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
     "the entry a new session would run on wears the mark",
   );
 
-  assertEquals(rig.byId.get("provhint")!.hidden, true, "and the empty line goes away");
-  assertEquals(rig.byId.get("provempty")!.hidden, true);
+  assertEquals(rig.byId.get("provempty")!.hidden, true, "and the empty state's sentence goes away");
   assertEquals(atHere.hops, [], "a redraw still does not navigate");
   assertEquals(rig.byId.get("provlist")!.children.length, 1, "and the list holds the saved entry");
 
@@ -2856,7 +2861,7 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
       0,
       "the list goes back to holding nothing",
     );
-    assertEquals(rig.byId.get("provhint")!.hidden, false, "and the empty state is legible again");
+    assertEquals(rig.byId.get("provempty")!.hidden, false, "and the empty state is legible again");
     assertEquals(
       rig.byId.get("provform")!.hidden,
       false,

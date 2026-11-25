@@ -227,8 +227,9 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 
 ## The model and the provider surface
 
-- **It is a PAGE INSIDE THE DRAWER in the one document (the owner, 2026-11-24; a sheet before that), and there
-  are no presets.** The form is `#provform` in the `model` block of `#settingspage`, opened by a row's `edit` or
+- **It is a FULL-SCREEN PAGE of the one document (the owner, 2026-11-25; a page inside the drawer for a day
+  before that, and a sheet before that), and there are no presets.** The page takes the viewport's width and
+  hides the drawer while it is up; the app bar's action slot holds `close`, which returns to the session view. The form is `#provform` in the `model` block of `#settingspage`, opened by a row's `edit` or
   by `add a model`, and the page is reachable as a PLACE at `/settings`, `/settings/models` and
   `/settings/devices` - three addresses that answer with `/`'s bytes. The vocabulary is the CONFIG FILE's:
   `protocol` (never `kind`, and the endpoint is `baseUrl` and never `url`: a file still spelling either is

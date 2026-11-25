@@ -3401,7 +3401,7 @@ export function serveRegistry(
         onRelay: viaRelay(req, relay.tunnelMark),
         // THE MODEL'S FIRST PAINT, embedded beside the panel's: ONE projection (`provider.state()`), the same one
         // GET /apis/provider answers with, so the boot value and the read value cannot disagree. It is what the
-        // drawer's own line (`#provhint`, 'no model is configured yet') is drawn from before any script runs.
+        // settings page's model block draws its empty state, its rows and its editor from before any script runs.
         provider: provider.state(),
         // AND THIS WORKDIR'S UPLOAD CONSENT, in the same breath and from the same kind of projection: the settings
         // page's traces block states it in the bytes, so the switch's own position, the time it was turned on and
@@ -3484,7 +3484,7 @@ export function serveRegistry(
     }
 
     // **THE SENSITIVE VALUES: ONE ROUTE, TWO VERBS, AND NO PAGE** (the owner, 2026-11-24). The list lives inside
-    // the settings page now - a block in the drawer rather than a screen of its own - so the client reads it and
+    // the settings page now - a block of that page rather than a screen of its own - so the client reads it and
     // writes it as JSON (`loombot/pii_api.ts`), the way it already reads the model and the devices.
     //
     // `/pii` IS DELETED, AND NOT REDIRECTED: it was a document of its own that nobody reaches from anywhere in the

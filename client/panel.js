@@ -3880,9 +3880,9 @@ function drawProvider(state) {
   provProtocolBits();
   // THE MACHINE'S OWN BOX IS NOT DRAWN FROM HERE: it belongs to the daemon rather than to this form, and it
   // is filled once at load by the dev-only half of this script (daemonBind above). A release has neither.
-  // **A DRAW NEVER NAVIGATES** - only provLoad does, and only on the first run. The hint beside the control is
-  // drawn from this same answer, so the two cannot disagree about whether a model is configured.
-  provShow("provhint", !!state.empty);
+  // **A DRAW NEVER NAVIGATES** - only provLoad does, and only on the first run. There is no line beside the control
+  // to move any more (the owner, 2026-11-25: a bare sentence between `Settings` and `SESSIONS` read as debris), so
+  // what says whether a model is configured is the page's own model block, drawn from this same answer.
   provApplyView();
 }
 /**
@@ -4312,12 +4312,16 @@ if (LOOM_DEV_ONLY) daemonBind();
 provLoad();
 
 // ---------------------------------------------------------------------------------------------------
-// THE SETTINGS PAGE, INSIDE THE DRAWER (the owner, 2026-11-24).
+// THE SETTINGS PAGE, AND IT IS THE SCREEN WHILE IT IS UP (the owner, 2026-11-24; full screen since 2026-11-25).
 //
-// **THE DRAWER HAS TWO PAGES AND THIS IS THE SWITCH BETWEEN THEM.** `#settingspage` is a SIBLING of the drawer's
-// own content (`#panelroot`, `shared/web_page_html.ts`) INSIDE `#panel`, so pressing `Settings` swaps what the
-// drawer shows and the page's own `‹ sessions` swaps it back. Nothing is over anything: there is no scrim, no card,
-// no `close`, and nothing to Escape out of but the drawer itself.
+// **THE SETTINGS PAGE IS A VIEW OF THE APP, AND THIS IS WHAT SHOWS IT** (the owner, 2026-11-25). `#settingspage` is
+// a TOP-LEVEL element - `shared/web_page_html.ts` inserts it outside `#panel`, last in the body - and
+// `shared/web_panel_css.ts` fixes it to the viewport, so pressing `Settings` gives the page the whole screen and the
+// drawer CLOSES behind it. The bar's `close` puts it away and the conversation is what is left: the drawer stays closed,
+// because a person who has just left a full-screen page wants the session, not the list they pressed the row in.
+// THE FIRST VERSION WAS ONE PRESS CHEAPER AND WRONG: the page was a sibling of `#panelroot` INSIDE the drawer, so
+// every block, form and device sat in a 300-px column on a phone - "这太挤了,不是我的意思" - and that is the whole of
+// why this is a view with an address rather than a swap inside the sidebar.
 //
 // WHAT THIS REPLACED. Settings used to be a SHEET - `#settingsview`, a `viewscrim` fixed over the whole document,
 // with its own header and its own close button, and a top level of rows that each went somewhere: the model row
@@ -4331,7 +4335,7 @@ provLoad();
 // - and a settings ADDRESS, where there is no fragment to drop, is answered by pushing the app's own address (a
 // pushState, never a navigation: a document load puts the conversation back at the top).
 const settingsPageEl = document.getElementById("settingspage");
-const panelRootEl = document.getElementById("panelroot");
+const panelEl = document.getElementById("panel");
 // WHETHER THIS PAGE IS ON THE SETTINGS PLACE, WHICH **BOTH** HOMES SPELL TWICE (cards t20261020-020225-e8ee and
 // t20261022-t20261023-024629-d583). ANY fragment that begins with `#settings` is the place, so a summary that
 // begins with those nine characters is the one way this can be wrong (there is no such id in this document).
@@ -4346,9 +4350,14 @@ function settingsWanted() {
   return provOnSettings();
 }
 /**
- * WHICH OF THE DRAWER'S TWO PAGES IS SHOWING, and on the way in the drawer is OPENED: the settings page lives
- * INSIDE the drawer, so showing it while the drawer is shut would be a page nobody can see. On a desktop that is
- * the same thing, because the drawer is the sidebar there.
+ * WHETHER THE SETTINGS PAGE IS SHOWING - and it is the SCREEN while it is, so the drawer goes with it.
+ *
+ * THREE THINGS MOVE TOGETHER, and each is the page's own claim: `#settingspage` is shown, `#panel` is HIDDEN (not
+ * merely covered - the drawer's links would still take a tab, and on a desktop the sidebar would stand beside a
+ * page that is meant to be the whole screen), and the phone's drawer is CLOSED, so the state a person returns to
+ * is the session view and not a list they did not ask for. `#panel[hidden]` is named in
+ * `shared/web_panel_css.ts` for the reason every such element is: the drawer's own display rules outrank the user
+ * agent's `[hidden]` one.
  *
  * WHAT AN OPEN ASKS FOR, and each of the three is a read this page would otherwise do at load for nobody: the model
  * (the tab may be older than a save made in another one), the sensitive list (a value may have been added from the
@@ -4356,8 +4365,16 @@ function settingsWanted() {
  * build, and neither is worth a fetch on every session page).
  */
 function settingsShow(on) {
-  if (panelRootEl) panelRootEl.hidden = !!on;
   if (settingsPageEl) settingsPageEl.hidden = !on;
+  if (panelEl) panelEl.hidden = !!on;
+  // **AND THE APP BAR'S ACTION SLOT CHANGES WITH THE VIEW** (the owner, 2026-11-25): one bar, one slot, and this
+  // attribute is the whole switch - SHELL_CSS shows the close control in it while this page is up, and the apps
+  // control when it is not. DELETED rather than set to "session": there are two views and one attribute, so the
+  // session view is the ABSENCE of it and no third state can be spelled by accident.
+  if (document.body) {
+    if (on) document.body.dataset.view = "settings";
+    else delete document.body.dataset.view;
+  }
   if (!on) {
     // AND THE DOOR'S MARK COMES OFF WITH THE PLACE. A press on any drawer link marks it .current - the dim "the page
     // you are on" style (closesDrawer) - and that was written for a link that LEAVES the page, where the arriving
@@ -4368,13 +4385,13 @@ function settingsShow(on) {
     if (settingsDoor) settingsDoor.classList.remove("current");
     return;
   }
-  setDrawer(true);
+  setDrawer(false);
   provRefresh();
   piiRefresh();
   if (consentWhenOpen) consentWhenOpen();
   if (devWhenOpen) devWhenOpen();
 }
-/** `‹ sessions`: back to the drawer's own page, and the address with it. */
+/** The bar's close control: back to the session view, and the address with it. */
 function settingsBack() {
   if (provOnSettings()) {
     // A SETTINGS ADDRESS: leaving it is an address change and NOT a navigation (2026-10-24, and it was right the
@@ -4405,10 +4422,13 @@ addEventListener("popstate", settingsFromAddress);
 // with no navigation and no socket dropped.
 const settingsDoor = document.getElementById("provbtn");
 if (settingsDoor) settingsDoor.setAttribute("href", "#settings");
-const settingsBackBtn = document.getElementById("settingsback");
-if (settingsBackBtn) {
-  keepFocus(settingsBackBtn);
-  settingsBackBtn.onclick = function () {
+// **THE WAY OUT IS THE BAR'S ACTION, NOT A CONTROL THIS PAGE DRAWS** (the owner, 2026-11-25): the close control
+// lives in #top's slot (shared/web_page_html.ts), is shown by the one attribute above, and does exactly what the
+// page's own back control did - the same handler, the same pushState, the same absence of a document load.
+const settingsCloseBtn = document.getElementById("settingsclose");
+if (settingsCloseBtn) {
+  keepFocus(settingsCloseBtn);
+  settingsCloseBtn.onclick = function () {
     settingsBack();
   };
 }
@@ -4669,17 +4689,23 @@ function piiNote(text, bad) {
 function piiRow(name, placeholder, shapes) {
   var row = document.createElement("div");
   row.className = "piientry";
+  // THE ROW IS TWO THINGS: this column (the name and its marker on one line, the shapes under them) and the delete
+  // BESIDE it - which is what puts `delete` at the row's right, where the model block puts `edit` and `delete`,
+  // instead of wrapped onto a line of its own under the row (the owner, 2026-11-25).
+  var main = document.createElement("div");
+  main.className = "piirowmain";
   var head = document.createElement("p");
   head.className = "piihead";
   head.appendChild(provBit("piiname", name));
   // THE MARKER IS THE SERVER'S: it is the exact text a value is replaced with in a transcript, so the page must not
   // spell one of its own and be subtly wrong about the brackets.
   head.appendChild(provBit("piiplace", placeholder));
-  row.appendChild(head);
+  main.appendChild(head);
   var form = document.createElement("p");
   form.className = "piishapes";
   for (var i = 0; i < shapes.length; i++) form.appendChild(provBit("piishape", shapes[i]));
-  row.appendChild(form);
+  main.appendChild(form);
+  row.appendChild(main);
   var del = document.createElement("button");
   del.type = "button";
   del.className = "piirowdel";
@@ -4687,7 +4713,7 @@ function piiRow(name, placeholder, shapes) {
   del.setAttribute("data-pii", name);
   del.title = "Remove " + name + " from this machine";
   del.onclick = function () {
-    void piiWrite({ what: "delete", name: name }, "removed " + name);
+    void piiWrite({ what: "delete", name: name });
   };
   row.appendChild(del);
   return row;
@@ -4707,15 +4733,23 @@ function piiDraw() {
     box.appendChild(piiRow(piiSeen[i].name, piiSeen[i].placeholder, piiSeen[i].shapes || []));
   }
 }
-/** ONE ANSWER, DRAWN: the list, and the one line that says what happened. */
-function piiAnswered(got, said) {
+/**
+ * ONE ANSWER, DRAWN: the list, and - when there is one - the line the SERVER said about it.
+ *
+ * **A SUCCESSFUL WRITE SAYS NOTHING, AND THAT IS THE DESIGN** (the owner, 2026-11-25). This used to add its own
+ * confirmation - `saved sin`, `removed sin` - which landed above the form as a bare sentence with no label over it,
+ * and read as debris to anyone who did not write it. The row appearing IS the confirmation, and it is the better
+ * one: it is the value's name, its marker and its shapes, in the list, where the next read will show it anyway.
+ * A REFUSAL still speaks, because a refusal that said nothing would be a press that silently did nothing - and the
+ * refusals are `got.said`, the server's own words (loom/pii.ts'), not a sentence of this page's.
+ */
+function piiAnswered(got) {
   if (!got) return;
   if (got.rows) {
     piiSeen = got.rows;
     piiDraw();
   }
   if (got.said) piiNote(got.said, got.ok === false);
-  else if (got.ok === true && said) piiNote(said, false);
 }
 async function piiRead() {
   var res;
@@ -4732,9 +4766,9 @@ async function piiRead() {
   } catch {
     got = {};
   }
-  piiAnswered(got, "");
+  piiAnswered(got);
 }
-async function piiWrite(body, said) {
+async function piiWrite(body) {
   var res;
   try {
     res = await authedFetch("/apis/pii", {
@@ -4753,7 +4787,7 @@ async function piiWrite(body, said) {
   } catch {
     got = {};
   }
-  piiAnswered(got, said);
+  piiAnswered(got);
 }
 /** The list as it is now: called on every open of the settings page, and on the first answer that arrives. */
 function piiRefresh() {
@@ -4773,7 +4807,7 @@ function piiAdd() {
     piiNote("a value is required", true);
     return;
   }
-  void piiWrite({ what: "add", name: name, value: value }, "saved " + name);
+  void piiWrite({ what: "add", name: name, value: value });
   provSet("piiname", "");
 }
 const piiForm = document.getElementById("piiadd");

@@ -90,10 +90,13 @@ export const panelHtml = (openLink: string) => {
   // - is the sentence the owner struck from every other row of this panel ("no sentence that explains a
   // label underneath it"). What the page holds is what pressing it shows.
   //
-  // **AND THE DRAWER HAS TWO PAGES** (#panelroot and #settingspage, the latter inserted where
-  // SETTINGS_PAGE_SLOT is): pressing this row swaps one for the other INSIDE the drawer, which is what makes
-  // `‹ sessions` a back control rather than a close button. The page's markup is `shared/settings_view.ts`,
-  // inserted by each build - the machine's carries the devices and the traces switch, the edge's neither.
+  // **AND PRESSING IT OPENS A PAGE OF ITS OWN, NOT A PAGE IN THE DRAWER** (the owner, 2026-11-25: "Setting怎么全到
+  // 侧边栏了?这太挤了,不是我的意思" - the first version put the whole settings page in the sidebar's 390-px column
+  // and he could not read it). `#settingspage` is a TOP-LEVEL view: it is inserted where SETTINGS_PAGE_SLOT is,
+  // which is OUTSIDE `#panel` and last in the body, so it paints over the drawer, the app and the top row with no
+  // z-index (this page sets z-index nowhere - document order decides). Opening it CLOSES the drawer, and
+  // the app bar's `close` returns to the session view; the page's markup is `shared/settings_view.ts`, inserted by each
+  // build - the machine's carries the devices and the traces switch, the edge's neither.
   const settings = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH +
     '">Settings<span class="chev" aria-hidden="true">&#8250;</span></a>';
   return `<div id="panel">
@@ -112,12 +115,14 @@ export const panelHtml = (openLink: string) => {
 ${accountBlock(ACCOUNT_SLOT)}
 </div>
 <!-- THE SETTINGS ROW, second, and it is the model chip renamed: what it says is where it GOES. The picker
-     moved one level in - the sheet's own first row is 'model' - so the sidebar no longer names the model,
-     and a person who wants to know which one it is presses the row that changes it. -->
+     moved one level in - the page's own first block is 'model' - so the sidebar no longer names the model,
+     and a person who wants to know which one it is presses the row that changes it.
+     **AND THERE IS NO LOOSE SENTENCE UNDER IT** (the owner, 2026-11-25): '#provhint' was a bare line floating
+     between this row and SESSIONS - "No model is configured yet, and a new session needs one" - with no label
+     over it, which reads as junk to anybody who did not write it. The page this row opens says the same thing
+     INSIDE its model block, under the block's own label, next to the form that fixes it; here the row appears
+     and sells itself, and the two rows above SESSIONS are a pair with nothing loose between them. -->
 ${settings}
-<!-- THE ONE LINE THAT KEEPS THE EMPTY STATE LEGIBLE: 'there is no model yet, and a new session needs
-     one' is readable WITHOUT pressing anything, and the row above it is where it is fixed. -->
-<p id="provhint" class="provnote" hidden>No model is configured yet, and a new session needs one.</p>
 <!-- THE HEADING, THEN THE ROWS. It was ABOVE the account row and the model chip, which put two controls a
      person reads on every page under a title that names neither. -->
 <h2>sessions</h2>
@@ -125,8 +130,12 @@ ${settings}
 <div id="panelmsg"></div>
 ${openLink}</div>
 </div>
-${SETTINGS_PAGE_SLOT}
-</div>`;
+</div>
+<!-- **THE SETTINGS PAGE, AT THE TOP LEVEL OF THE DOCUMENT AND AFTER THE PANEL** (the owner, 2026-11-25). Outside
+     #panel because it is not a page in the drawer: it is the screen, at the viewport's own width, and the drawer
+     closes when it opens. LAST IN THE BODY, which is what puts it over the drawer, the app panel and the top row
+     without a z-index anywhere (the comment above #appmenu says why this page has none). -->
+${SETTINGS_PAGE_SLOT}`;
 };
 
 export const PAGE = documentShell({
@@ -146,17 +155,27 @@ export const PAGE = documentShell({
      place in this row that is the same on all three pages (Xiaohu, 2026-10-10). -->
 <span id="brand">loom</span>
 <span id="where"><span id="wheredot" class="dot"></span><span id="wherename"></span></span>
-<!-- ONE CONTROL FOR EVERY APP, and the reason is width: one tab per app costs n tabs, so on a phone the strip
-     scrolls and the controls sit at the edge of a row that has already run out of room. This costs one button
-     whatever the number (Xiaohu, 2026-09-30), and
-     the button NAMES the app on screen — so the row still answers "what am I looking at" without being
-     opened, which a row of equal-looking tabs only did by colour.
-
-     #tabs and #appclose keep their ids and their behaviour: a row of apps, and a button that hides the
-     panel. Only where they live changed. -->
+<!-- **THE ACTION SLOT: ONE POSITION, AND THE VIEW DECIDES WHAT IS IN IT** (the owner, 2026-11-25). This bar is the
+     APP'S bar - the mark at the left, one action at the right - and it is the SAME markup and the SAME CSS on every
+     screen. The settings page does not draw a bar that looks like this one; it puts its own action in this slot and
+     says what it is in the content below. body[data-view="settings"], written by client/panel.js settingsShow,
+     is the whole switch, and SHELL_CSS decides which of the two controls is in the slot.
+     THE SESSION VIEW'S ACTION IS THE APPS ONE, and the reason it is ONE button and not a tab per app is width: on
+     a phone the strip scrolls and the controls sit at the edge of a row that has already run out of room, and one
+     button whatever the number (Xiaohu, 2026-09-30) NAMES the app on screen - so the row still answers "what am I
+     looking at" without being opened. #tabs and #appclose keep their ids and their behaviour: a row of apps, and a
+     button that hides the panel. Only where they live changed. -->
+<span id="topaction">
 <button id="appmenubtn" class="topbtn" type="button" aria-haspopup="true" aria-expanded="false"
   aria-controls="appmenu" title="Apps" aria-label="Apps"><span id="appmenulabel">Apps</span><span
   id="appmenucaret" aria-hidden="true">▾</span></button>
+<!-- **AND THE SETTINGS PAGE'S ACTION, IN THE SAME SLOT AND THE SAME .topbtn BOX**: close returns to the session
+     view - the same act a back control would do, in the position the owner asked for (2026-11-25: the way out
+     lives in the bar's action slot). It is not a second bar and not a lookalike: the page below it is the content,
+     and its own heading says settings. Shown by the one rule that says which view is up. -->
+<button id="settingsclose" class="topbtn" type="button" title="Close settings"
+  aria-label="Close settings">close</button>
+</span>
 </div>
 <!-- **THE WELCOME, AND IT IS THE PICKER'S — ALWAYS, NOT AN EMPTY STATE** (Xiaohu, 2026-10-22: "Clicking
      new session should go to the home page, and it should show the welcome message whether or not there are

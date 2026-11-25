@@ -259,8 +259,10 @@ throughout. Do not read that as "the read is slow": the first read is the first 
 1. **SETTINGS IS ONE PAGE, AND IT IS THE DRAWER'S SECOND PAGE, ON BOTH HOMES** (the owner, 2026-11-24; card
    t20261022-t20261023-024629-d583 made it one SHEET, and the sheet is deleted). It used to DIFFER by home - a page
    loombot served at `/settings` locally and a view on the relay - and that difference was nobody's decision. What
-   is there now is `#settingspage`, a SIBLING of the drawer's own content (`#panelroot`) inside `#panel`: pressing
-   `Settings ›` swaps one for the other, and the page's own `‹ sessions` swaps back. There is no scrim, no card and
+   is there now is `#settingspage`, a TOP-LEVEL view of the app (`shared/web_page_html.ts` puts the slot outside
+   `#panel`, last in the body, and `shared/web_panel_css.ts` fixes it to the viewport): pressing
+   `Settings ›` opens the page full screen, and the app bar's `close` returns to the session view. There is no
+   header of the page's own, no scrim and no card, and
    no close control anywhere. So:
    - **THE MECHANISM is the same on both**: `#settingspage`, inserted into the one document by the build through
      `SETTINGS_PAGE_SLOT` (`shared/settings_view.ts`; `tools/page_build.ts` for loombot, `tools/client_build.ts` for
@@ -273,9 +275,10 @@ throughout. Do not read that as "the read is slow": the first read is the first 
      (`appAddress` - `/` on the machine, `/client/` under the device on the edge) for the one move that leaves
      a settings ADDRESS.
    - **THE MACHINE'S DOCUMENT SERVES ALL FOUR ADDRESSES** (`/`, `/a/<id>`, and the three settings ones) with
-     the same bytes. The page ships HIDDEN on every one of them; what the empty state has instead is the drawer's
-     own line (`#provhint`, 'no model is configured yet'), which is readable before the script runs and does not
-     open a page nobody asked for.
+     the same bytes. The page ships HIDDEN on every one of them; what the empty state has instead is the page's
+     own model block - a sentence under the block's label, beside the form that fixes it - which is readable
+     before the script runs and does not open a page nobody asked for. There is no loose sentence in the drawer
+     (the removed `#provhint`), because a line with no label over it reads as debris.
    - **`/settings` ON THE EDGE IS STILL A 404**, deliberately: the URL rule routes by device id, and the
      client needs no page there. `tests/settings_page_test.ts` is the rig, and `test/browser-test/
      settings_page_shots.ts` is the looking.

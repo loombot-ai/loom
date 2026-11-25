@@ -166,7 +166,7 @@ export async function settingsCloseOnRelay(deps: SettingsCloseDeps): Promise<Set
     const shotOpen = evidence + "/relay-01-sheet-open.png";
     shots.push(shotOpen);
     await screenshot(chrome, shotOpen);
-    await pressSelector(chrome, "#settingsback");
+    await pressSelector(chrome, "#settingsclose");
     await new Promise((r) => setTimeout(r, 500));
     readings.after = await evaluate<Record<string, unknown>>(chrome, READ);
     const shotAfter = evidence + "/relay-02-after-close.png";

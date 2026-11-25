@@ -470,11 +470,23 @@ body { --tabsh:42px }
    screen. With it, the strip shrinks to nothing, and overflow-x:auto turns the tab that does not fit into a
    horizontal scroll INSIDE the strip -- which is what a long name in a tab should cost: a scroll, not a
    control. */
-/* THE APP CONTROL sits at the row's end and takes only what it needs — margin-left:auto is what pushes it
-   there now that no flexible strip is between it and #menu. Both it and its menu appear only when there is
-   an app to name (data-apps, set by drawTabs). */
-#appmenubtn { margin-left:auto; display:none }
+/* **THE ACTION SLOT AT THE ROW'S END** (the owner, 2026-11-25): ONE position, and the view decides what is in it -
+   the app's control on the session view, close on the settings page. THE SLOT IS WHAT CARRIES margin-left:auto
+   (it took it from #appmenubtn, which no longer owns the row's right edge): the row's end is one place on every
+   screen, and a second flexible thing between #menu and it would make the two views disagree about where it is.
+   THE SWITCH IS ONE ATTRIBUTE ON THE BODY, written by client/panel.js settingsShow - not a second bar, not a
+   lookalike: the markup above and these rules are the only bar in the product.
+   THE ORDER OF THE FOUR RULES IS THE MECHANISM at equal specificity: shown pair first, then the two that say what
+   the settings view puts there, so data-view="settings" wins over data-apps="some" by document order. */
+#topaction { margin-left:auto; flex:none; display:flex; align-items:center; gap:var(--sp-1) }
+/* Both it and its menu appear only when there is an app to name (data-apps, set by drawTabs). */
+#appmenubtn { display:none }
 body[data-apps="some"] #appmenubtn { display:flex }
+/* AND THE SETTINGS PAGE'S ACTION EXISTS ONLY WHILE THAT PAGE IS UP. Close is the way out of the page, so it is the
+   page's action and not the app's; it is the same .topbtn box, wider because it is a word. */
+#settingsclose { width:auto; padding:0 var(--sp-2); display:none; font-size:var(--fs-ui) }
+body[data-view="settings"] #appmenubtn { display:none }
+body[data-view="settings"] #settingsclose { display:flex }
 /* THE BUTTON IS AS WIDE AS ITS LABEL, unlike the square .topbtn icons, and the label is capped so a long app
    title cannot push the row wider than the viewport — the failure the per-app strip had. */
 #appmenubtn { width:auto; gap:var(--sp-1); padding:0 var(--sp-2); max-width:46vw; font-size:var(--fs-ui); overflow:hidden }
