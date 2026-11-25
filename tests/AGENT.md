@@ -1,7 +1,7 @@
 ---
 name: tests
 description: Read before trusting, fixing or adding a test under tests/ - the suite runs every FILE in ONE process, which is the fact behind nearly every flake in this directory, and this carries the gate's real shape (fast is gone, DENO_JOBS is gone), the waiting rules, the six shapes a load-red actually takes, the rigs and the ones the client split broke, and what to run before calling a change here done.
-as_of: 2026-10-19
+as_of: 2026-11-24
 ---
 
 # `tests/` - what a change here has to know
@@ -72,6 +72,50 @@ reaches a `scratchDir` call without that last line, and prints the files and lin
 
 `deno task test:changed` selects STATICALLY, from the import graph - so it makes no promise, and the file that
 pins the contract you changed may not be in the diff. Pick the batch by the CONTRACT, then say which files ran.
+
+## A test pins a FACT - and the rule is one at a time, not a sweep
+
+**A test pins a FACT, never a sentence, a CSS value, a pixel, or a whitespace count.** `border:1px solid`,
+`letter-spacing:0.02em`, six spaces between two columns of output and "click Save to continue" are all
+IMPLEMENTATION DETAIL: they go red on a redesign that changed nothing a person can observe, and they stay green
+through a bug that did. Pin what the thing DOES - the 404, the exit code, the row that disappears, the bytes
+that are the same bytes - and if the drawing itself is the contract (a shared theme, one geometry defined in one
+place), pin it ONCE, in the file that owns it, not in every page that happens to use it.
+
+**A test waits on an EVENT, never on a sleep.** A fixed sleep pays the full delay when the thing arrived in 20ms,
+and when it did not arrive it hands the failure to an assertion that cannot say what it was waiting for.
+`tests/poll.ts` `until()` is the shape (ceiling, not delay: it returns the moment `pred` is true); the one case a
+sleep is right for is a claim that something does NOT happen inside a window - there the waiting IS the
+assertion, and the comment must name the window it rests on. The same rule for a `Promise.race` timeout: it is a
+HANG DETECTOR, and its number is a guess unless the test says it is the criterion.
+
+**WHEN ONE IS FOUND, IT IS DELETED AS PART OF WHATEVER CHANGE SURFACED IT - one at a time, never as a sweep.**
+Xiaohu, 2026-11-24: "发现一个删一个" (find one, delete one). A sweep costs a night, re-litigates hundreds of
+tests nobody has in their head, and the ones it gets wrong take a real edge with them. The one you are looking
+at while you change the code is the one you understand. Four things make it a deletion and not a taste:
+
+    RESTATEMENT       another test already asserts this fact        -> delete the weaker one, NEVER both
+    IMPLEMENTATION    a CSS value, a pixel, an exact sentence, a
+      DETAIL           class name where a behaviour would do        -> replace with the fact, or delete it
+                        if that fact is covered
+    WAITING           it sleeps or retries to reach a state         -> fix it to the event; if it cannot be,
+                        and the state is covered elsewhere, delete it
+    DEAD SUBJECT      the feature is gone (a route deleted, a
+                        sheet removed) and the test survives as
+                        three assertions of its absence            -> one assertion, in the file that owns
+                        the absence
+
+**"IT LOOKS REDUNDANT" IS NOT ONE OF THE FOUR.** Coverage of an edge that has bitten us stays at any speed.
+
+**AND THE NUMBERS SAY WHERE TO LOOK.** `deno task test:all` now ends with a per-file table ordered by cost
+(`tools/run_tests.ts` reads `deno test`'s JUnit report, which is the only place per-file times exist, and leaves
+`.loom/test-timings/latest.json`). Measured 2026-11-24 on this box: 264 files, 3083 tests, 1829s of test time
+against a 4m21s run - so parallelism is already ~6.9x and the suite's cost is 575 tests over 1s holding 90% of
+it. Almost all of those spawn a real repl, daemon, MCP server or pty: that cost is a DECISION, and the file whose
+time is COMPUTE INSTEAD - no subprocess, no socket - is the one to read first. Two files were 111s of that
+1829s and both were pure compute: `markdown_parse_test.ts` built 20,000-deep sources four times to assert a
+property that holds at 6,000 (the size that actually threw), and `page_script_names_test.ts` typechecked every
+page's modules three times for one report. Cutting them removed ~95s of test time and no coverage.
 
 ## Waiting is what goes red, and it is never the machine
 
