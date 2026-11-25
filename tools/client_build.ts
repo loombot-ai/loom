@@ -270,9 +270,13 @@ export async function remoteClient(
   // **AND SINCE 2026-11-26 A PHONE GETS A ROW OF ITS OWN** (`shared/account_line.ts` phoneRow): the account's address
   // and the way BACK to it - `<origin>/account`, the server list the phone came from, which is why a phone can no
   // longer be trapped in one machine's panel. `onRelay: true` is what asks for it. IT LEADS WITH NO MARK, and the
-  // address is NOT a hole in this document: neither this build nor the edge behind it knows an email, so the phone
-  // asks the account service itself, with the cookie it already holds (`client/panel.js`, the row's own block), and
-  // the cell says `account` until an answer arrives.
+  // address is NOT a hole in this document: neither this build nor the edge behind it knows an email - ONE
+  // DOCUMENT SERVES EVERY MACHINE - so the cell says `account` here and the phone asks the account service itself,
+  // with the cookie it already holds (`client/panel.js`, the row's own block). THE MACHINE'S OWN DOCUMENT IS THE
+  // OTHER CASE AND IT DOES KNOW ONE (2026-11-27): the credential carries the address, so `loombot/page_assets.ts`
+  // renders it into this same row at first paint, and the page then asks nobody. Nothing here changes for that -
+  // an empty address emits exactly the markup below, which is why this build's bytes do not move when the field
+  // arrives.
   //
   // THE MACHINE'S NAME IS THE ONE THING THIS BUILD CANNOT WRITE (2026-10-29): one document serves every
   // machine, so the row's host is an empty span here and `client/panel.js` fills it from `/apis/server`
