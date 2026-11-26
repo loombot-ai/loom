@@ -299,9 +299,11 @@ export const PANEL_CSS = `${TYPE_CSS}
 .blocksaid { margin:0; font-size:var(--type-body); line-height:var(--lh-body); color:var(--dim) }
 /* **A ONE-LINE FACT ABOUT THE ROWS UNDER IT** (the owner, 2026-11-27): the model block had no sentence saying that
    pressing a name does anything, so it says that and nothing else.
-   THE SIZE OF A META LINE AND MUTED, which is what makes it a note under a label rather than a second label:
-   .provnote is the same two numbers, and this is a paragraph that is always there (a note is toggled). */
-.blockhint { margin:0; font-size:var(--type-meta); line-height:var(--lh-meta); color:var(--dim) }
+   MUTED, AND AT THE BODY'S SIZE (corrected 2026-11-28): it was drawn at the meta line's 12 while the sensitive
+   block's note beside it was 16, and the two are the same role - THE NOTE UNDER A BLOCK LABEL, which this page has
+   ONE size for, the body's. It is prose a person reads, exactly as .blocksaid is; a note that is always there is
+   still prose. (.provnote keeps the meta size: it is a line the SERVER says about a state, and it is toggled.) */
+.blockhint { margin:0; font-size:var(--type-body); line-height:var(--lh-body); color:var(--dim) }
 
 
 .modelwho { color:var(--dim2) }
@@ -323,23 +325,41 @@ export const PANEL_CSS = `${TYPE_CSS}
    four do not. The page is already a full-screen scroller (#settingspage), so an inner one bought nothing and hid a
    row's actions behind its own edge. */
 .modellist { display:flex; flex-direction:column; gap:var(--sp-1) }
-/* ONE CANDIDATE: the name, and the three facts that tell two entries apart under it. */
-.modelopt { display:flex; flex-direction:column; gap:var(--sp-1); width:100%; box-sizing:border-box;
-  text-align:left; font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:6px;
-  cursor:pointer; background:var(--bg); color:var(--fg); border:1px solid var(--line) }
-.modelopt:hover { border-color:var(--line-hover) }
-/* THE PICK, marked twice: the tint and border draw it, and the WORD beside it says it (colour alone is not
-   something a screen reader can hear - the same rule the settings page's running row follows). --panel rather
-   than --bg, so the row reads as raised inside the card. */
-.modelopt.chosen { border-color:var(--line-hover); background:var(--panel) }
-/* WHAT IS RUNNING NOW, when it is NOT the pick (card t20261109-101443-b052): drawn with a DASHED border rather
-   than the tint, because the two marks are two different facts and the one thing a person must be able to tell
-   at a glance is which row is the choice and which is the fact. Never drawn together with .chosen on one row
-   - modelMarks draws one mark when the two facts are one (client/panel.js). */
-.modelopt.running { border-style:dashed }
-.modeloptuse { color:var(--dim2); font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase }
-.modeloptmeta { color:var(--dim); font-size:var(--fs-meta) }
-.modelwait { color:var(--dim); font-size:var(--fs-meta) }
+/* **ONE CANDIDATE IS ONE ROW OF THIS PAGE, AND NOT A CARD** (the owner, 2026-11-28: the choice cards inside the
+   dialog "are rows"). It was a box - a 6px radius, a border on all four sides and 8px of padding - so the one list
+   the product draws inside the card was drawn in a shape no list on the page has. It wears the model block's own
+   drawing now: a hairline above, no box, no radius, no padding of its own, the page's one gap as the row's
+   vertical padding, and the mark in a RESERVED 1em CELL at the left, which is the settings page's model row.
+   THE GRID IS ONE CELL, ONE NAME, AND THE THREE FACTS UNDER THE NAME: the cell and the name on the first line,
+   the meta on the second, so every name starts at ONE x whether its row is marked or not. */
+.modelopt { display:grid; grid-template-columns:1em minmax(0,1fr); column-gap:var(--sp-1);
+  row-gap:var(--sp-1); width:100%; box-sizing:border-box; margin:0; padding:var(--sp-3) 0;
+  text-align:left; font-family:inherit; font-size:var(--type-label); line-height:var(--lh-label);
+  cursor:pointer; background:none; color:var(--fg); border:0; border-top:1px solid var(--line);
+  border-radius:0 }
+.modelopt:hover { background:var(--panel) }
+/* **THE PICK IS THE GLYPH IN THE RESERVED CELL** (the owner, 2026-11-28: "its CHOSEN badge (a check in the
+   reserved cell)"). It was the WORD chosen, upper-cased and letter-spaced - a badge, in a row that has no other
+   words, saying a fact the row's own name can say by being the one that is marked. The glyph and the cell are
+   .modelpick's, exactly as the settings page's model row has them, and the name's weight is the second mark. */
+.modelopt.chosen .modeloptname { font-weight:600 }
+/* WHAT IS RUNNING NOW, when it is NOT the pick (card t20261109-101443-b052): a DASHED hairline where a row's rule
+   is solid, because the two marks are two different facts and what a person must tell at a glance is which row is
+   the choice and which is the fact. Never drawn together with .chosen on one row - modelMarks draws one mark when
+   the two facts are one (client/panel.js). THE WORD THAT USED TO SAY IT IS GONE with the badge, and nothing is
+   lost in words: the line under the list says "Running X - switches to Y at its next turn" in exactly the case
+   where running and the pick are two different models, and that is the only case in which running is a second
+   fact at all. */
+.modelopt.running { border-top-style:dashed }
+.modelopt .modelpick { grid-column:1; grid-row:1; display:block; width:1em; color:var(--fg) }
+/* **AND BOTH COLUMNS WRAP A LONG TOKEN** (measured in this rig's own picture, 2026-11-28): a model id IS a path,
+   and with no overflow-wrap the path ran past the card's edge and gave the card's body a HORIZONTAL scrollbar - a
+   dark bar across the top of the action row. The settings page's own row (modeltext) already pays this, for the
+   same reason: a row you can read beats two rows you cannot. */
+.modeloptname { grid-column:2; grid-row:1; overflow-wrap:anywhere }
+.modeloptmeta { grid-column:2; grid-row:2; color:var(--dim); font-size:var(--type-meta);
+  line-height:var(--lh-meta); overflow-wrap:anywhere }
+.modelwait { color:var(--dim); font-size:var(--type-meta) }
 /* THE REFUSAL, in the dialog and in the panel's own error colour (.err is SHELL_CSS's). An empty line takes
    no room and draws nothing, so a dialog that has nothing to say is a dialog with no gap in it. */
 .modelmsg { margin:0; font-size:var(--fs-meta) }
@@ -595,6 +615,12 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 /* the content line: what the row IS, with the page's one gap above and below it */
 .rowcontent { display:flex; align-items:center; gap:var(--sp-2); min-height:44px;
   padding:var(--sp-3) 0; box-sizing:border-box }
+/* **THE GUTTER IS PAID BY EVERY ROW, NOT ONLY BY THE ONE WITH A MARK** (the owner, 2026-11-28). A model row
+   reserves its 1em check cell and starts its name past it; a value's and a device's name started at the row's own
+   edge - measured at 390x844: 30.0px for a model's name, 12.0px for a value's and a device's, which is one page
+   with two left edges for the same kind of thing. The same sum the action line pays (the cell and the gap after
+   it), so a model's word, a value's word and a device's word start at ONE x. */
+.piientry .rowcontent, .devrow .rowcontent { padding-left:calc(1em + var(--sp-1)) }
 /* **THE ACTION LINE**: 44px of it whatever is on it, and the two ends are the row's two edges. A row with ONE action
    puts it at the right, which is where the eye looks for a verb it might not want to press. */
 .rowacts { display:flex; align-items:center; min-height:44px; box-sizing:border-box }
@@ -607,7 +633,7 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    right, where the eye looks for a verb it might not want to press. */
 .rowacts.two { justify-content:space-between }
 .rowacts.two > :first-child { padding-left:0 }
-.modelrow .rowacts { padding-left:calc(1em + var(--sp-1)) }
+.modelrow .rowacts, .piientry .rowacts { padding-left:calc(1em + var(--sp-1)) }
 /* A ROW WITH ONE ACTION PUTS IT AT THE RIGHT; TWO-ACTION ROWS ARE .rowacts.two, whatever list they are in (the
    value row gained edit beside its delete, and justify-content:flex-end would have put both at the right edge
    with the row's whole left side empty). */
@@ -855,7 +881,7 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   padding:var(--sp-1) var(--sp-2); text-overflow:clip; white-space:pre }
 /* THE MODEL PICKER'S OWN COLUMN (client/panel.js modelBody): the card's body is generic, so the spacing of what a
    picker puts in it is this class's. */
-.modelpick { display:flex; flex-direction:column; gap:var(--sp-2) }
+.modelpickbody { display:flex; flex-direction:column; gap:var(--sp-2) }
 /* AND THE PAGE'S OWN SCROLL BOX STOPS WHILE THE CARD IS UP, for the scrolls a wheel guard cannot see - a
    keyboard's PageDown, a scrollbar drag on a desktop. */
 body[data-dialog="on"] #settingspage { overflow:hidden }

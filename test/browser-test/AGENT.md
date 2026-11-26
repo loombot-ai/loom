@@ -1,6 +1,6 @@
 ---
 name: browser-test
-description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down. Also the two browser rigs that need NO relay (the file viewer's and the session MODEL dialog's), what each photographs, and the one thing the model dialog's found that the fake DOM could not."
+description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down. Also the three browser rigs that need NO relay (the file viewer's, the session MODEL dialog's, and the PER-ROLE gate, which asks whether each role on the page has exactly one value rather than how many values the page has), what each photographs, and the one thing the model dialog's found that the fake DOM could not."
 as_of: 2026-10-21
 ---
 
@@ -420,6 +420,52 @@ green after. `tests/app_viewer_edit_test.ts` carries the same rule in the fake D
 suite), and the fix itself is `loom/library/file-viewer/src/app.js` `draw()`: a draw that lands on the file
 already on show, in edit mode, keeps the editor. Re-run this rig whenever the viewer's draw path moves.
 
+## The per-role gate, and why a count could not do it: `deno task role-gate`
+
+`role_gate.ts` answers the question `settings_page_shots.ts`'s type census could not: **for each ROLE, is there
+exactly ONE value, on the page as it is painted?** The census counts values - at most four font sizes, at most
+four line heights - and a count cannot see an element that took the WRONG ONE of the four. It did not: the model
+block's note was drawn at 12 and the sensitive block's at 16, the two are the same role (the note under a block
+label), and "at most four sizes" was green with both on the page.
+
+    deno task role-gate                               # from the tree root; about a minute
+    deno run -A test/browser-test/role_gate.ts
+
+EIGHT ROLES, one line of output each, with the value it found and the ELEMENTS that carried it - so a failure
+names the element and not just the number: page title (one size, weight, colour); body text and controls (one
+size, and NO control on a size that is not one of the four tokens - the user agent's own font is the defect that
+half exists for); block label (one size, one letter-spacing, upper case); prose (one size, one colour, and every
+one starts with a capital); row second line (one size, one colour); row action (one size and one colour, one
+OTHER colour for the destructive verbs, and an ink that differs from the second line's); alignment (every row's
+text at ONE x, every leading verb at ONE x, every action's right edge at ONE x); and the dialog (ONE card, ONE
+title size, cancel-then-action always, the action boxed and its word ONE word, a row inside the card is the
+page's ROW, and a mark in a row is one GLYPH in a reserved cell).
+
+MEASURED ON NINE SURFACES at 390x844: the settings page, the drawer, and EVERY dialog the product has - rename,
+the session model pick, add a model, edit a model, add a value, a delete confirm, a device revoke. A role's size
+and colour are claims about the PRODUCT and are judged across every surface that carries them; ALIGNMENT is
+judged per surface, because two surfaces are two columns and an x cannot be shared between them (and because the
+drawer is still open BEHIND the picker, which is opened from its row menu).
+
+WHAT IT FOUND ON THE UNMODIFIED TREE, which is the reason it exists: `#modelhint` at 12 where `#piisaid` is 16,
+and lower case where the other is a sentence; a row's words at 30.0px on a model row and 12.0px on a value's and
+a device's; a value row's `edit` at 12.0px where a model's is at 30.0px; two dialog actions spelled `save name`
+and `save model` where every other one is `save`; the picker's candidates drawn as CARDS (a 6px radius, a border
+all four sides) inside a card; and the pick marked with the WORD `chosen`, upper-cased, instead of a glyph.
+
+HOW TO READ A FAILURE: the `ROLE` line is the finding - the values on the left of each `|`, the elements that
+carried each on the right - and the `FAILED:` line under it is the claim. It EXITS NON-ZERO, so it can be wired
+into a lane that refuses. It writes `test/browser-test/evidence-role-gate/report.json` (every reading, every
+claim, and every dialog's controls) and nine PNGs beside them.
+
+WHAT IT DOES NOT CLAIM, written down so the role list is not read as complete: a row's own CONTENT line (a
+model's name, a value's name, a session's name) has no role and is not judged; the drawer's strip of row actions
+belongs to the drawer's own grammar; and `revoke all` is judged as a LIST action and not as a destructive one,
+because the owner asked for its words muted. Everything else the page draws is measured.
+
+Its fixture leaves a `role-gate-home-` temp dir and a short `rlg-` one holding the scripted answers behind;
+`deno task orphans --kill` is not for those, they are the OS's temp and go with it.
+
 ## The session MODEL dialog's rig: `deno task model-dialog-rig`
 
 `model_dialog_rig.ts` is the third rig here and the one that answers a question the other two cannot: **what
@@ -437,9 +483,10 @@ machine default is the pick - each at 390x844 and 1280x900, in light and in dark
 `test/browser-test/evidence-model-dialog/`**, and `report.json` beside them holding every reading and claim.
 They are committed, because a picture of a dialog is the only form of that claim a person can check.
 
-WHAT IT ASSERTS IN THE RENDERED DOCUMENT, not in the fake DOM: exactly one `chosen` mark and it is the spec
-the machine holds; a `running` mark ONLY in case (b), whose NAME is what `SessionSummary.runningModel`
-reports; the difference line drawn exactly once, in case (b) only, and taking no room when there is none; the
+WHAT IT ASSERTS IN THE RENDERED DOCUMENT, not in the fake DOM: exactly one candidate is the pick, it carries
+the page's ONE GLYPH (a check in the reserved cell, `2026-11-28`), NO other candidate carries one, and it is
+the spec the machine holds; a `running` ROW only in case (b), via the class and the dashed hairline - it has no
+glyph and no word of its own now - whose NAME is what `SessionSummary.runningModel` reports; the difference line drawn exactly once, in case (b) only, and taking no room when there is none; the
 sentence under the title, and that it is one sentence; the dialog's own word count, counted by the test's own
 rule (`tests/loombot_panel_test.ts` `dialogWords`) against a number computed from the fixture - so a paragraph
 of mechanism returning moves one and not the other; `aria-checked` on the pick alone; the card inside the
@@ -450,9 +497,18 @@ PNGs are byte-identical.
 the one line that explains a difference was 12px `--dim2` - the same grey as the boilerplate sentence above
 the list - so a person found the two marks and read the line LAST, at the bottom of the card, in its quietest
 type; the line is the answer the marks leave open, so `shared/web_panel_css.ts` draws it at the body size and
-colour now (`--fs-ui`/`--fg`, a candidate name's own weight). Nothing else needed fixing: the dashed running
-border does read as a different thing from the chosen row (the chosen one is the FILLED one and the only one
-with `aria-checked`), and that was judged from the pictures rather than from the classes.
+colour now (`--fs-ui`/`--fg`, a candidate name's own weight). The dashed running border does read as a
+different thing from the chosen row, and the chosen one is the only one with `aria-checked` - judged from the
+pictures rather than from the classes.
+
+**AND THEN THE CARD ITSELF MOVED UNDER IT, WHICH IS THE TRAP THIS RIG PAID FOR** (`2026-11-28`): commit
+`68fc187` replaced the picker's own scrim/card with the page's ONE card (`client/panel.js` `dialogBuild`) and
+did not update this rig, which still queried `.modeltitle`, `.dialogcover.shut` and `.modelacts
+button:last-child` - classes the new card does not have. So `deno task model-dialog-rig` was RED ON MAIN from
+that commit until this one, and nothing said so because the rig is not in `deno task check`. Its selectors now
+follow the card that exists: `#dialog.hidden`, `.dialogcard`, `.dialogtitle`, `#dialogcancel`. **Re-run it
+whenever the card's own markup moves; a rig that reads a class the page no longer writes fails loudly here and
+silently nowhere else.**
 
 Traps, each of them a lost run: **`runningModel` exists only while a worker holds the session**, so case (b)
 needs a real agent and every wait here is on that fact, never a clock; `setModel` hands the choice down and

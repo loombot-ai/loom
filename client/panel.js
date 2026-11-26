@@ -518,7 +518,7 @@ async function panelRename(w, text) {
  * focus; lazily, because <body> is then guaranteed to exist -- this string is inlined into two pages, and a page
  * that never renames should not carry a dialog in its DOM at all.
  *
- * **AND THE TWO WAYS OUT ARE THE CARD'S, WHICH ARE EVERY DIALOG'S**: cancel, and save name. Escape and a press on
+ * **AND THE TWO WAYS OUT ARE THE CARD'S, WHICH ARE EVERY DIALOG'S**: cancel, and save. Escape and a press on
  * the backdrop are the cancel too, as they are in every other card -- the block at dialogOpen says why that is a
  * reversal of this dialog's own 2026-10-02 rule, and what changed to make it safe. ENTER FOLLOWS SAVE, with the
  * IME guard both composers use: an IME's own Enter chooses a word, it is not a save.
@@ -588,7 +588,7 @@ function openRenameModal() {
     kind: "rename",
     title: "session name",
     body: panelRenameEls.body,
-    label: "save name",
+    label: "save",
     run: function () {
       runPanelVerb("rename-save", null);
     },
@@ -786,22 +786,25 @@ function modelChoice(spec, name, meta) {
   b.title = spec
     ? "Run this session on " + name + " from its next turn"
     : "Go back to the model new sessions run on, from this session next turn";
+  // **THE MARK IS THE PAGE'S OWN GLYPH IN THE PAGE'S OWN CELL** (the owner, 2026-11-28: "its CHOSEN badge (a
+  // check in the reserved cell)"). It was the WORD `chosen`, upper-cased and letter-spaced, sitting under the row
+  // as a badge - a second drawing of a fact the settings page's model row already has one drawing for. So: the
+  // same class (.modelpick), the same 1em cell, the same glyph, and the row's own name takes the weight.
+  // THE CELL IS RESERVED ON EVERY ROW, marked or not: a name that starts one cell further right on the row that
+  // happens to be picked is the two-left-edges defect, one line of CSS down (see .modelopt's grid).
+  var cell = provBit("modelpick", marks.chosen ? "✓" : "");
+  // AND THE ✓ IS ANNOUNCED, like the settings row's: aria-checked already says which candidate the pick is, and
+  // a glyph with no word is a mark a screen reader would read as nothing (the settings page's rule).
+  if (!marks.chosen) cell.setAttribute("aria-hidden", "true");
   var n = document.createElement("span");
   n.className = "modeloptname";
   n.textContent = name;
   var m = document.createElement("span");
   m.className = "modeloptmeta";
   m.textContent = meta;
+  b.appendChild(cell);
   b.appendChild(n);
   b.appendChild(m);
-  // MARKED TWICE, like the settings page's running row: a class draws it, and a WORD says it -- colour
-  // alone is not something a screen reader can hear. ONE word, because the mark is one fact.
-  if (marks.chosen || marks.running) {
-    var use = document.createElement("span");
-    use.className = "modeloptuse";
-    use.textContent = marks.running ? "running" : "chosen";
-    b.appendChild(use);
-  }
   // THE PICK IS HELD OUT HERE, not read back off the DOM: the list is rebuilt to move the mark, and Save
   // reads the state rather than the node -- the rule the rename dialog field follows for the same reason.
   b.onclick = function () {
@@ -879,7 +882,7 @@ async function loadModelChoices() {
  *  itself is dialogOpen's, and what is here is what a model pick is made of. */
 function modelBody() {
   var body = document.createElement("div");
-  body.className = "modelpick";
+  body.className = "modelpickbody";
   var who = document.createElement("div");
   who.className = "modelwho";
   var note = document.createElement("p");
@@ -916,7 +919,7 @@ function openModelModal() {
     kind: "pick",
     title: "session model",
     body: panelModelEls.body,
-    label: "save model",
+    label: "save",
     run: function () {
       runPanelVerb("model-save", null);
     },

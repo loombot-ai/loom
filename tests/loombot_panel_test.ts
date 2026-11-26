@@ -2406,10 +2406,10 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     assertEquals(d.title!.textContent, "session name", "which is the one word for this card");
     assertEquals(
       d.buttons.map((b) => b.textContent),
-      ["cancel", "save name"],
+      ["cancel", "save"],
       "and the two controls are in every card's one order: cancel, then the action",
     );
-    // THE MENU IS THE SAME MENU while a rename is open — no 'save name'/'cancel' branch is drawn into it any
+    // THE MENU IS THE SAME MENU while a rename is open — no save/cancel branch is drawn into it any
     // more, because the dialog owns the verbs while it is up (and the sheet would be under the scrim).
     dots(open()).d.onclick!();
     assertEquals(
@@ -2525,7 +2525,7 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     const empty = dialog();
     empty.box!.value = "   ";
     empty.box!.oninput!();
-    empty.buttons.find((b) => b.textContent === "save name")!.onclick!();
+    empty.buttons.find((b) => b.textContent === "save")!.onclick!();
     await new Promise((r) => setTimeout(r, 120));
     assertEquals(name(), "remember me", "the row goes back to the name its first request gives it");
     assertEquals(dialog().shown, false, "and Save closes the dialog");
@@ -3050,15 +3050,17 @@ async function withModelPanel(
 }
 
 /**
- * THE WORD A CANDIDATE CARRIES - 'chosen', 'running', or none at all.
+ * THE MARK A CANDIDATE CARRIES: the page's check glyph, or nothing.
  *
- * ONE WORD PER MARK, and a candidate carries at most one: when the pick and what is running are the same
- * model the list says so once (the owner asked for fewer words, not more), so a test that counted words here
- * would fail a dialog that said the same thing twice.
+ * IT WAS A WORD (`chosen`), upper-cased and letter-spaced, drawn under the row as a badge; the owner struck it
+ * on 2026-11-28 - "its CHOSEN badge (a check in the reserved cell)" - so a candidate now wears the settings
+ * page's model row exactly: one glyph in a RESERVED 1em cell, and the picked row's name takes the weight.
+ * `running` is no longer a word either: it is the row's dashed hairline plus the one line under the list, which
+ * says "Running X - switches to Y at its next turn" in exactly the case where the two are different models.
  */
 function markOf(o: ActEl): string {
-  const use = under(o).find((n) => n.className.split(" ")[0] === "modeloptuse");
-  return use ? use.textContent : "";
+  const cell = under(o).find((n) => n.className.split(" ")[0] === "modelpick");
+  return cell ? cell.textContent : "";
 }
 /** Words in a string, with the list separator a meta line uses ('·') skipped rather than counted. */
 function countWords(s: string): number {
@@ -3153,9 +3155,13 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
       [""],
       "the session has no choice of its own yet, so the machine default is the one marked",
     );
-    // MARKED TWICE, the way the settings page marks its running row: the class draws it and a WORD says it,
-    // because colour alone is not something a screen reader can hear.
-    assertEquals(markOf(d.chosen[0]!), "chosen", "and it says WHICH fact it is, in one word");
+    // MARKED THE WAY THE SETTINGS PAGE MARKS ITS RUNNING ROW (2026-11-28): the ✓ in the reserved cell, and the
+    // class, and the row's name in the heavier weight - not a word, because the row has no other words.
+    assertEquals(
+      markOf(d.chosen[0]!),
+      "✓",
+      "the pick carries the page's one glyph, in the cell every row reserves",
+    );
     assertEquals(
       d.chosen[0]!.getAttribute("aria-checked"),
       "true",
@@ -3181,10 +3187,12 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
       "no paragraph of mechanism in the dialog",
     );
     // AND THE COUNT IS PART OF THE ACCEPTANCE (the owner asked for FEWER words): three candidates and the two
-    // buttons, counted -- see `dialogWords` for what is in and what is out. It was 44 before this card.
+    // buttons, counted -- see `dialogWords` for what is in and what is out. It was 44 before this card and 34
+    // before the badge became a glyph; 33 now, because the word `chosen` is GONE and a check mark is not a word
+    // (the count reads textContent, where the glyph merges into the name beside it).
     assertEquals(
       dialogWords(d.card!),
-      34,
+      33,
       "the dialog's own words, counted",
     );
 
@@ -3195,7 +3203,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
       ["small"],
       "the pick is drawn before it is sent",
     );
-    dialog().buttons.find((b) => b.textContent === "save model")!.onclick!();
+    dialog().buttons.find((b) => b.textContent === "save")!.onclick!();
     await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"));
     assertEquals(dialog().shown, false, "saving closes the dialog");
     assertEquals(await Deno.readTextFile(modelFile), "small\n", "one line beside the conversation");
@@ -3270,7 +3278,11 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
       "the entry the default names is not marked as a second fact",
     );
     assertEquals(dialog().line!.textContent, "", "nothing to explain");
-    assertEquals(markOf(dialog().chosen[0]!), "chosen", "the pick says which fact it is");
+    assertEquals(
+      markOf(dialog().chosen[0]!),
+      "✓",
+      "the pick is the glyph, and it is the only mark",
+    );
     assertEquals(
       dialog().note!.textContent,
       "Applies from this session's next turn.",
@@ -3282,8 +3294,12 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
     const d = dialog();
     assertEquals(specs(d.chosen), ["small"], "the pick moved");
     assertEquals(specs(d.running), ["big"], "and what is running did not");
-    assertEquals(markOf(d.options.find((o) => o.getAttribute("data-spec") === "small")!), "chosen");
-    assertEquals(markOf(d.options.find((o) => o.getAttribute("data-spec") === "big")!), "running");
+    assertEquals(markOf(d.options.find((o) => o.getAttribute("data-spec") === "small")!), "✓");
+    assertEquals(
+      markOf(d.options.find((o) => o.getAttribute("data-spec") === "big")!),
+      "",
+      "and what is running carries no word of its own: the hairline and the line under the list say it",
+    );
     assertEquals(
       d.options.find((o) => o.getAttribute("data-spec") === "small")!.getAttribute("aria-checked"),
       "true",
@@ -3301,7 +3317,7 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
     );
 
     // SAVED: the machine holds the choice, and nothing running moved.
-    d.buttons.find((b) => b.textContent === "save model")!.onclick!();
+    d.buttons.find((b) => b.textContent === "save")!.onclick!();
     await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"));
     assertEquals(await Deno.readTextFile(modelFileOf(c)), "small\n");
     assertEquals(
@@ -3353,7 +3369,7 @@ Deno.test("panel: a running session whose choice IS what it runs carries one mar
     const d = dialog();
     assertEquals(d.chosen.map((o) => o.getAttribute("data-spec")), ["big"]);
     assertEquals(d.running, [], "ONE mark: the pick and the running fact are one model");
-    assertEquals(markOf(d.chosen[0]!), "chosen");
+    assertEquals(markOf(d.chosen[0]!), "✓");
     assertEquals(d.line!.textContent, "", "and nothing to explain");
   });
 });
@@ -3414,7 +3430,7 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
       providers: { big: { protocol: "scripted", model: join(c.home, "s.json") } },
     }, { home: c.home });
     dialog().options.find((o) => o.getAttribute("data-spec") === "small")!.onclick!();
-    dialog().buttons.find((b) => b.textContent === "save model")!.onclick!();
+    dialog().buttons.find((b) => b.textContent === "save")!.onclick!();
     await until(() => (dialog().msg?.textContent ?? "") !== "");
     assertEquals(
       dialog().shown,
@@ -3428,7 +3444,7 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
     // AND THE SAME DIALOG CAN STILL BE USED: a candidate that does resolve goes through, so a refusal is
     // not a dead end.
     dialog().options.find((o) => o.getAttribute("data-spec") === "big")!.onclick!();
-    dialog().buttons.find((b) => b.textContent === "save model")!.onclick!();
+    dialog().buttons.find((b) => b.textContent === "save")!.onclick!();
     await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"));
     assertEquals(dialog().shown, false, "a good pick after a refusal still saves");
     assertEquals(
