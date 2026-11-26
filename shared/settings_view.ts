@@ -53,7 +53,6 @@
  */
 export const SENSITIVE_SECTION = `<section id="settingssensitive" class="block">
 <p class="blocklab">sensitive info</p>
-<hr class="blockrule">
 <p id="piisaid" class="blocksaid">Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it.</p>
 <div id="piilist" class="piilist"></div>
 <p id="piimsg" class="provnote" role="status" hidden></p>
@@ -75,13 +74,15 @@ export const SENSITIVE_SECTION = `<section id="settingssensitive" class="block">
 
 export const MODEL_SECTION = `<section id="settingsmodel" class="block">
 <p class="blocklab">model</p>
-<hr class="blockrule">
 <!-- **ONE SENTENCE, BECAUSE NOTHING SAID THAT PRESSING A MODEL DOES ANYTHING** (the owner, 2026-11-27). The
      name is the 'use this' press - pressing it makes new sessions run on that entry - and the page had never
-     said so: the mark moved, which is the answer to a press somebody has already made. MUTED AND THE SIZE OF A
-     META LINE: it is a fact about the rows under it and not a heading, so it takes --type-meta and --dim like
-     every other note on this page. THE WORDS ARE THE WHOLE OF IT: no explanation of what a model is, and no
-     mention of the mark - a sentence that explained the tick would be a page explaining its own answer. -->
+     said so: the mark moved, which is the answer to a press somebody has already made. MUTED, AND ITS SIZE IS THE
+     LABEL'S (corrected twice: the meta line's 12, then the body's 16, and since
+     2026-11-28 the label's 14, one step under the rows' own content) - it is a sentence a person reads under a
+     block label, and the page has ONE size for that role, the same size as the label over it
+     (test/browser-test/role_gate.ts, role 4).
+     THE WORDS ARE THE WHOLE OF IT: no explanation of what a model is, and no mention of the mark - a sentence
+     that explained the tick would be a page explaining its own answer. -->
 <p id="modelhint" class="blockhint">Press a model to make it the one new sessions run on.</p>
 
 <!-- THE EMPTY STATE, FIRST AND PLAIN: the one thing a person with nothing configured needs to read. The
@@ -165,7 +166,6 @@ export const DAEMON_SECTION = `<section id="settingsdaemon">
  */
 export const DEVICE_SECTION = `<section id="settingsdevices" class="block">
 <p class="blocklab">devices</p>
-<hr class="blockrule">
 <!-- HIDDEN IN THE SERVED BYTES, unlike the model's empty state: whether any device has ever paired is only
      known once the fetch answers, and a 'nothing has ever paired' that flashes wrong on a machine with three
      phones is worse than a beat of an empty list. -->
@@ -320,7 +320,6 @@ function esc(s: string): string {
  */
 export const CONSENT_SECTION = `<section id="settingsconsent" class="block">
 <p class="blocklab">traces</p>
-<hr class="blockrule">
 ${CONSENT_DEFAULT}
 <!-- **THREE PARAGRAPHS INTO ONE DISCLOSURE** (the owner, 2026-10-31: "也是字太多，不清晰。"): the switch and
      its state are what a person acts on, so they come first and stay in the open; everything that EXPLAINS

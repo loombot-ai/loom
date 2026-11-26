@@ -428,24 +428,47 @@ four line heights - and a count cannot see an element that took the WRONG ONE of
 block's note was drawn at 12 and the sensitive block's at 16, the two are the same role (the note under a block
 label), and "at most four sizes" was green with both on the page.
 
-    deno task role-gate                               # from the tree root; about a minute
+    deno task build && deno task role-gate             # from the tree root; about a minute
     deno run -A test/browser-test/role_gate.ts
 
-EIGHT ROLES, one line of output each, with the value it found and the ELEMENTS that carried it - so a failure
+**THE BUILD IS NOT OPTIONAL, AND FORGETTING IT COSTS A FULL RUN.** What the rig serves is the document loombot
+actually ships - `loombot/page_assets.json`, a BUILD ARTIFACT - so a sheet edited and not rebuilt is a rig that
+measures the PREVIOUS tree and prints the previous numbers, red or green, and looks entirely normal either way.
+Measured 2026-11-28: two runs of 75s each reported `prose 16px` and a rule under every block label after the
+sheet had already been changed. The same hazard has a second face: `evidence-role-gate/report.json` is COMMITTED,
+so a `git show HEAD:...report.json` can be greener than the tree it sits in - its `at` timestamp and the
+`git log` of the sheets beside it are what say whether it still describes anything.
+
+TEN ROLES, one line of output each, with the value it found and the ELEMENTS that carried it - so a failure
 names the element and not just the number: page title (one size, weight, colour); body text and controls (one
 size, and NO control on a size that is not one of the four tokens - the user agent's own font is the defect that
-half exists for); block label (one size, one letter-spacing, upper case); prose (one size, one colour, and every
-one starts with a capital); row second line (one size, one colour); row action (one size and one colour, one
-OTHER colour for the destructive verbs, and an ink that differs from the second line's); alignment (every row's
-text at ONE x, every leading verb at ONE x, every action's right edge at ONE x); and the dialog (ONE card, ONE
-title size, cancel-then-action always, the action boxed and its word ONE word, a row inside the card is the
-page's ROW, and a mark in a row is one GLYPH in a reserved cell).
+half exists for); block label (one size, one letter-spacing, upper case, and NO rule of its own, so nothing is
+drawn between a label and its body); drawer row (every boxed row of the drawer, one size, and it is the block
+label's - the drawer's rows are NAVIGATION and this role is where that decision is held); prose (one size, one
+colour, every one starts with a capital, AND its one size IS the label's - 14, one step under the rows' content);
+row second line (one size, one colour); row action (one size and one colour, one OTHER colour for the destructive
+verbs, and an ink that differs from the second line's); alignment (every row's text at ONE x, every leading verb
+at ONE x, every action's right edge at ONE x); the dialog (ONE card, ONE title size, cancel-then-action always,
+the action boxed and its word ONE word, a row inside the card is the page's ROW, and a mark in a row is one GLYPH
+in a reserved cell); and the two SPACING claims:
+
+- **blocks**: no rule under a label, the air between two adjacent blocks is ONE number, and that number is the
+  block token's - 2.5 x the step a row spends. Measured 2026-11-28 at 390x844: 30px between every pair of the
+  four blocks, against a row's own 12px step, so a boundary is 30 where a row's is 24 (two sides). The gap is
+  `--gap-block`, declared beside the scale (`--gap-block:calc(2.5 * var(--gap-row))`, `--gap-row:var(--sp-3)`).
+- **drawer gamma**: an ORDERING and not three numbers - two peers one step apart, a group boundary BIGGER than
+  that step. Measured: the account group to `Settings` 8px, `Settings` to `SESSIONS` 24px, `SESSIONS` to its
+  first session row 8px. The owner's own reading of the inverted drawer was 30 / 18 / 17 - the two things in one
+  group furthest apart and the group boundary tightest.
 
 MEASURED ON NINE SURFACES at 390x844: the settings page, the drawer, and EVERY dialog the product has - rename,
-the session model pick, add a model, edit a model, add a value, a delete confirm, a device revoke. A role's size
-and colour are claims about the PRODUCT and are judged across every surface that carries them; ALIGNMENT is
-judged per surface, because two surfaces are two columns and an x cannot be shared between them (and because the
-drawer is still open BEHIND the picker, which is opened from its row menu).
+the session model pick, add a model, edit a model, add a value, a delete confirm, a device revoke - and since
+2026-11-28 the settings page and the drawer AGAIN IN DARK, plus a scrolled frame of two adjacent blocks in each
+theme (thirteen PNGs). A dark pass files NO readings on purpose: a role's ink is claimed across surfaces at one
+theme, and a second theme's readings would be a second colour on the same role. A role's size and colour are
+claims about the PRODUCT and are judged across every surface that carries them; ALIGNMENT is judged per surface,
+because two surfaces are two columns and an x cannot be shared between them (and because the drawer is still open
+BEHIND the picker, which is opened from its row menu).
 
 WHAT IT FOUND ON THE UNMODIFIED TREE, which is the reason it exists: `#modelhint` at 12 where `#piisaid` is 16,
 and lower case where the other is a sentence; a row's words at 30.0px on a model row and 12.0px on a value's and
@@ -453,10 +476,19 @@ a device's; a value row's `edit` at 12.0px where a model's is at 30.0px; two dia
 and `save model` where every other one is `save`; the picker's candidates drawn as CARDS (a 6px radius, a border
 all four sides) inside a card; and the pick marked with the WORD `chosen`, upper-cased, instead of a glyph.
 
+WHAT IT FOUND ON 2026-11-28, on a tree that had been green when it was last run: the drawer's boxed rows at 16
+where they had just been made navigation (14) - a carrier list left behind by a commit, which is the shape of
+every stale gate; the machine's account row's words at x=21 against `Settings`' at x=46.5, because one row had
+given up the drawer's reserved cell and the other two had not (the cell is back, and the words are one column);
+prose one step too heavy at the body's 16; a rule under every block label; and 12px between blocks, which is a
+row's gap and so separated nothing. The account row's own sentence ("Use loom from your phone.") is why the two
+boxes are 34px apart while the group gap is 8: the sentence is inside the account's group and hugs its row at
+4px, so the gate measures the group and prints the box-to-box number beside it.
+
 HOW TO READ A FAILURE: the `ROLE` line is the finding - the values on the left of each `|`, the elements that
 carried each on the right - and the `FAILED:` line under it is the claim. It EXITS NON-ZERO, so it can be wired
 into a lane that refuses. It writes `test/browser-test/evidence-role-gate/report.json` (every reading, every
-claim, and every dialog's controls) and nine PNGs beside them.
+claim, every scene's GAPS, and every dialog's controls) and thirteen PNGs beside them.
 
 WHAT IT DOES NOT CLAIM, written down so the role list is not read as complete: a row's own CONTENT line (a
 model's name, a value's name, a session's name) has no role and is not judged; the drawer's strip of row actions

@@ -1976,6 +1976,11 @@ Deno.test("web css: every space in the page sheets is a step of the scale, or sa
   for (const v of ["--sp-1:4px", "--sp-2:8px", "--sp-3:12px", "--sp-4:16px", "--sp-5:24px"]) {
     assertStringIncludes(SHELL_CSS, v);
   }
+  // **AND THE TWO GAPS ARE MADE OF IT, IN ONE PLACE** (the owner, 2026-11-28: "blocks are separated by air, and the
+  // block gap is 2.5 x the row gap"). A ratio is not a sixth step: --gap-row IS --sp-3, and --gap-block is a calc of
+  // it, so the two numbers a person compares down the page cannot drift from the scale they are made of.
+  assertStringIncludes(SHELL_CSS, "--gap-row:var(--sp-3)");
+  assertStringIncludes(SHELL_CSS, "--gap-block:calc(2.5 * var(--gap-row))");
   // AND THE PRIMITIVES ARE ON IT, each in the shared sheet rather than in a page's own: a FIELD ROW, the
   // COLUMN that spaces rows, an ACTION ROW whose space above is part of the primitive, and ONE button.
   const prim = (sel: string) =>
@@ -2051,8 +2056,13 @@ Deno.test("web css: every space in the page sheets is a step of the scale, or sa
       for (const token of items(m[3])) {
         // --tabsh AND --appw ARE OFFSETS, not rhythm: where the fixed top row ends, and how wide the app panel
         // is. They are NAMED here rather than allowed by prefix, so a third one has to be a decision.
+        // **--gap-row AND --gap-block ARE THE SCALE'S OWN NAMES** (2026-11-28): the step a row spends, and the air
+        // between two blocks as 2.5 of it. They are NAMED here, like the two offsets, rather than allowed by prefix -
+        // a third gap name has to be a decision - and each is declared beside --sp-* in the shell sheet's :root, so a
+        // sheet that spends one can always resolve it.
         const ok = token === "0" || token === "auto" || /^var\(--sp-[1-5]\)$/.test(token) ||
-          /^var\(--(tabsh|appw)\b/.test(token) || token.includes("calc(") || token.endsWith("%") ||
+          /^var\(--(tabsh|appw)\b/.test(token) || /^var\(--gap-(row|block)\)$/.test(token) ||
+          token.includes("calc(") || token.endsWith("%") ||
           token.endsWith("em") || token === "inherit";
         if (ok) continue;
         const where = name + " line " + line + ": " + m[1] + (m[2] ?? "") + ":" + token;

@@ -29,7 +29,11 @@ export const PANEL_CSS = `${TYPE_CSS}
    block does (display:none / display:block), and an author display rule outranks the user agent's [hidden] one.
    NAMED HERE, in the sheet that owns #panel, so the drawer's three display rules and this one cannot drift. */
 #panel[hidden] { display:none }
-#panel h2 { margin:var(--sp-1) var(--sp-2) var(--sp-3); font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase;
+/* **THE LABEL IS A GROUP BOUNDARY, SO THE AIR IS ABOVE IT** (the owner, 2026-11-28: "Settings to SESSIONS ~18px,
+   SESSIONS to the first session row ~17px", i.e. the boundary was the TIGHTEST gap on the screen). One step below
+   it, to the rows it names (--sp-2, 8px); three steps above it, from the group that ended (--sp-5, 24px) - the
+   largest gap in the drawer, because it is the one place where two different things meet. */
+#panel h2 { margin:var(--sp-5) var(--sp-2) var(--sp-2); font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase;
   color:var(--head); font-weight:600 }
 #panel h2 a { float:right; text-transform:none; letter-spacing:0; color:var(--dim2); text-decoration:none }
 #panel h2 a:hover { color:var(--fg) }
@@ -181,18 +185,21 @@ export const PANEL_CSS = `${TYPE_CSS}
        settings page, one toggles remote access, one goes to the account, and EVERY press there leaves the drawer). */
 #panel { --rowglyph:calc(1.25 * var(--fs-ui)) }
 #panel .open { display:grid; grid-template-columns:var(--rowglyph) minmax(0,1fr);
-  column-gap:var(--sp-2); align-items:center; box-sizing:border-box; width:100%; margin:var(--sp-3) 0;
+  column-gap:var(--sp-2); align-items:center; box-sizing:border-box; width:100%; margin:0;
   padding:var(--sp-2); cursor:pointer; text-align:left; text-decoration:none;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover); border-radius:6px;
   font-family:inherit; font-size:var(--type-label); line-height:var(--lh-label) }
 /* A drawer row is NAVIGATION, not prose and not a form control, and it sat one layer above the session names it
    leads to (the owner, twice: the words in these two boxes read as headings beside the list). The label size is
    where navigation belongs; the TAP TARGET stays 44px through padding, so nothing about reaching it changed. */
-/* THE MACHINE'S ROW PUTS ITS ICON IN THE WORDS' OWN LINE (the owner, 2026-11-26: it needs no indent). Its icon is
-   a CHARACTER in front of the label, not a cell beside it, so the words start at the row's padding exactly where
-   Settings does below it. The reserved cell stays for the rows that USE it (the settings page's check mark),
-   because there the mark must line up whether or not it is drawn. */
-#panel .open.acctbtn { grid-template-columns:minmax(0,1fr) }
+/* **THE MACHINE'S ROW KEEPS THE DRAWER'S ONE COLUMN, AND THE PHONE FILLS THE CELL** (measured 2026-11-28 by the
+   per-role gate, and it is what this row's own rule already said: "every row of THIS drawer reserves the same
+   leading cell, and a row with no glyph leaves it EMPTY - which is what makes the words of all three rows start at
+   ONE x"). THIS RULE USED TO SET grid-template-columns:minmax(0,1fr) FOR THIS ROW, and the comment beside it
+   claimed the words then started "exactly where Settings does below it". They did not: the gate measured this
+   row's words at x=21 and Settings at x=46.5, because Settings still reserved the cell this row had given up -
+   and one drawer has one column of words. (The PHONE's own drawer is the exception, and it is a different drawer:
+   #panel:has(.acctgo) reserves no cell at all, because nothing there leads with a glyph.) */
 #panel .open.acctbtn svg { margin-right:var(--sp-1); vertical-align:-0.125em }
 #panel .open:hover { border-color:var(--fg) }
 /* THE WORD IS ITS OWN CELL, so a long address ellipsises rather than running under the row's edge, and so the
@@ -261,17 +268,17 @@ export const PANEL_CSS = `${TYPE_CSS}
 /* THE ONE COLUMN INSIDE THE PAGE. It is the APP'S OWN LANE (--lane, THEME_CSS's 900px), which is the measure the
    conversation already uses - so on a phone the page is the whole 390px screen (the owner's point: it was the
    drawer's 300px column and "这太挤了"), and on a desktop it is a page rather than a row stretched across 1400px.
-   **AND ONE GAP ON IT, 12px** (the owner, 2026-11-25). The page carried three rhythms at once - 12px from a label
-   to its rule, 16px between blocks, and whatever a 44px row's own leading added under that rule - so the spaces a
-   person compares down one page were three different numbers. There is ONE here - --sp-3, the scale's own 12px -
-   and every space below spends it: the blocks' gap, a row's vertical padding, and the space before the next
-   block's label. NO NEW NAME IS INVENTED FOR IT (the sheet's rule, tests/web_test.ts: every space is a step of the
-   scale), which is also why the number a person is told and the number the sheet spends cannot drift apart.
-   THE ROWS' ARITHMETIC IS WHY IT CAN BE EXACT: a row is padding + one line + padding = 12 + 20 + 12 = 44, which is
-   the thumb's target it was always meant to be, and a list gives that first and last padding back (see .modelrow),
-   so the rule -> first row and the last row -> the next label are the same 12px as the label -> rule. */
+   **AND FROM 2026-11-28 THERE ARE TWO GAPS ON IT, AND THEY ARE A RATIO** (the owner, after the blocks read as
+   "sitting against each other"): the ROW gap is --sp-3, the scale's own 12px, and it is still what a row spends on
+   each side of its content and what a block spends between its label and its own body; the BLOCK gap is
+   --gap-block, 2.5 x it - 30px - and it is the air between two blocks. One gap could not say both things: with four
+   blocks plus the rows' own hairlines the page read as eight lines of equal weight, which is why the label's rule is
+   gone (an upper-case letter-spaced label is already a marker) and the separation moved into the air.
+   THE ROWS' ARITHMETIC IS UNCHANGED: a row is padding + one line + padding = 12 + 20 + 12 = 44, the thumb's target,
+   and a list gives that first and last padding back (see .modelrow) - so a row's boundary reads 24px of air against
+   a block's 30, and the two are visibly not the same kind of thing. */
 .settingsinner { width:100%; max-width:var(--lane); margin:0 auto; box-sizing:border-box;
-  display:flex; flex-direction:column; gap:var(--sp-3) }
+  display:flex; flex-direction:column; gap:var(--gap-block) }
 /* **THE PAGE'S OWN TITLE, IN THE CONTENT** (the owner, 2026-11-25): the bar above carries the way out, so the name
    of the screen belongs here - the word settings, in the app's voice and at the body's size, ABOVE the blocks rather than
    as one of them. It is not a block label (those are 12px uppercase with a rule under them); it is the only thing
@@ -284,13 +291,15 @@ export const PANEL_CSS = `${TYPE_CSS}
    replaced. gap is the column primitive's own rhythm; the rule is a hairline and takes no room. */
 .block { display:flex; flex-direction:column; gap:var(--sp-3) }
 /* **THE PAGE HAS TWO HEADING LEVELS AND NO THIRD** (the owner, 2026-11-26). The page's title, then the block
-   labels over their rules - and that is all. add a value was a THIRD: the block label's own 12px UPPERCASE drawn
-   over a form, so the sensitive block announced itself twice and the form read as a section of the page rather than
-   as the block's own last thing. It is a FIELD LABEL now (.provlab), the same small label as name and value
-   under it - which is exactly what it is a label FOR. */
+   labels - and that is all. add a value was a THIRD: the block label's own 12px UPPERCASE drawn over a form, so
+   the sensitive block announced itself twice and the form read as a section of the page rather than as the block's
+   own last thing. It is a FIELD LABEL now (.provlab), the same small label as name and value under it - which is
+   exactly what it is a label FOR. **AND SINCE 2026-11-28 THE LABEL HAS NO RULE UNDER IT**: an upper-case,
+   letter-spaced label is already a marker, so a hairline under it was a SECOND marker for the same thing, and with
+   the rows' own hairlines the page read as eight lines of equal weight. The separation is the air between blocks
+   (--gap-block, .settingsinner above) and the BREAK is the label itself. */
 .blocklab { margin:0; font-size:var(--type-label); line-height:var(--lh-label); letter-spacing:.08em;
   text-transform:uppercase; color:var(--head); font-weight:600 }
-.blockrule { margin:0; border:0; border-top:1px solid var(--line) }
 /* **NO CONTROL IS LEFT TO THE USER AGENT'S FONT** (the owner, 2026-11-26): every input, select and textarea on
    this page takes the body's size and the page's own family, whether or not it wears .field. The one that was missed -
    a checkbox inside the traces switch - was the fifth font size on the page and the second family, which is exactly
@@ -305,14 +314,14 @@ export const PANEL_CSS = `${TYPE_CSS}
 /* **THE BLOCK'S ONE PARAGRAPH, AT THE BODY'S SIZE** (the owner, 2026-11-26): it is the only paragraph on this page,
    and it is prose a person reads rather than a note beside a control - so it is --fs-body and the same --dim as every
    other piece of explanatory text. No heading over it, no bullets, no bold inside it: what it says is the rule. */
-.blocksaid { margin:0; font-size:var(--type-body); line-height:var(--lh-body); color:var(--dim) }
+.blocksaid { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--dim) }
 /* **A ONE-LINE FACT ABOUT THE ROWS UNDER IT** (the owner, 2026-11-27): the model block had no sentence saying that
    pressing a name does anything, so it says that and nothing else.
    MUTED, AND AT THE BODY'S SIZE (corrected 2026-11-28): it was drawn at the meta line's 12 while the sensitive
    block's note beside it was 16, and the two are the same role - THE NOTE UNDER A BLOCK LABEL, which this page has
    ONE size for, the body's. It is prose a person reads, exactly as .blocksaid is; a note that is always there is
    still prose. (.provnote keeps the meta size: it is a line the SERVER says about a state, and it is toggled.) */
-.blockhint { margin:0; font-size:var(--type-body); line-height:var(--lh-body); color:var(--dim) }
+.blockhint { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--dim) }
 
 
 .modelwho { color:var(--dim2) }
