@@ -3326,7 +3326,8 @@ function provApplyView() {
   // row's own 'edit'.
   // **AND IT IS THE SHEET NOW** (2026-11-27): the form is a DIALOG over the page rather than a column inside the
   // model block, so 'the form is up' and 'the card is up in the model mode' are one fact - which is why this is
-  // the only place that opens it, and why the fields and the two controls are painted by `sheetPaint`.
+  // the only place that opens it, and why the fields are shown by `dialogFields` and the two controls painted by
+  // `dialogPaint`.
   // `provEmptyDismissed` is what stops a dismissed empty machine re-opening the card on the next draw: a person
   // who cancelled it has the `add a model` row to press, and a page that re-opened the dialog they just closed
   // is a dialog that will not stay shut.
@@ -4613,14 +4614,10 @@ var provButton = document.getElementById("provbtn");
 keepFocus(provButton);
 // NO CLICK HANDLER ON THE CONTROL: it is an ANCHOR to /settings, so the browser does the navigating and
 // cmd-click, middle-click and 'copy link address' all work. There is nothing to do first.
-var provSaveButton = document.getElementById("provsave");
-keepFocus(provSaveButton);
-if (provSaveButton) {
-  provSaveButton.title = "Saves this entry and makes it the model new sessions run on";
-  provSaveButton.onclick = function () {
-    void sheetPress();
-  };
-}
+// **AND THERE IS NO `#provsave` ANY MORE, SO THERE IS NO PRESS TO BIND** (2026-11-28, `68fc187`): the settings
+// page's sheet and its action buttons went with the one card, whose own action control is built by `dialogBuild`
+// and answered by `dialogPress`. What stood here was a handler behind `if (provSaveButton)` for an element no page
+// serves any more - dead, and one of the two references it left behind to the `sheetPress` deleted with the sheet.
 var provAddButton = document.getElementById("provadd");
 keepFocus(provAddButton);
 // (the in-place reveal was withdrawn on 2026-11-26 in favour of a modal, so there is nothing here to hide a row with:
@@ -4633,13 +4630,9 @@ if (provAddButton) {
 // THE OTHER END OF THE FORM: cancel is the way OUT of a draft, and it is a BUTTON rather than only a key
 // because a phone has no Escape. It cannot touch the file (provCancel sends nothing) and it is drawn only
 // when there is a list to go back to.
-var provCancelButton = document.getElementById("provcancel");
-keepFocus(provCancelButton);
-if (provCancelButton) {
-  provCancelButton.onclick = function () {
-    dialogCancel();
-  };
-}
+// (`#provcancel` went with the sheet in the same commit: the card's TWO controls are its own, built by
+// `dialogBuild`, and cancel there is `dialogCancel` with this form's own put-back as what it runs - so the page
+// wires no cancel of its own, and a lookup of an id nothing serves is not a binding.)
 // AND ESC IS THE DESKTOP'S HALF OF THE SAME THING - registered as a LAYER at the end of this script, not as a
 // listener here. Escape is decided in ONE place (escLayers), and this form ranks UNDER the drawer and under
 // the endpoint menu. A per-form check would be the bug the stack replaced: one key, two listeners, two files,
@@ -5411,13 +5404,8 @@ function piiAdd() {
 // mind must be able to put it away without leaving the page (a phone has no Escape, which is this page's own rule).
 // **THE VALUE FORM'S WAY OUT** (the owner, 2026-11-27): its submit row is cancel / save like every other form's, and
 // cancel empties the draft rather than leaving it for the next opening.
-var piiCancelButton = document.getElementById("piicancel");
-keepFocus(piiCancelButton);
-if (piiCancelButton) {
-  // THE PRESS IS BOUND BY `sheetBind` (one cancel behaviour for the card); this only keeps the element's focus
-  // behaviour and its title. Nothing else hangs off it, which is the point of the pair being markup.
-  piiCancelButton.title = "Close this form without saving";
-}
+// (`#piicancel` went with the sheet too, and the sentence that stood here named `sheetBind` as what bound it.
+// Neither exists: the card's cancel is the card's, and `dialogOpen` hands it `piiCancelValue`.)
 const piiGo = document.getElementById("piiaddgo");
 if (piiGo) {
   piiGo.onclick = function () {
@@ -5433,11 +5421,30 @@ if (piiForm) {
   // A PAGE WITH NO SCRIPT GETS NOTHING FROM THIS FORM, and that is on purpose: the list it edits is drawn by the
   // script, so the form is the script's own and a submit is cancelled rather than posted (a post would land on a
   // route that answers JSON).
+  // **A SUBMIT IS THE CARD'S PRESS** (2026-11-25): the card's action control is built by `dialogBuild` and calls
+  // `dialogPress`, so a submit of this form goes to the same place - the sheet's own `sheetPress` went with the
+  // sheet (68fc187) and left this handler calling a function that no longer existed. One way to submit a form, and
+  // it is the page's one action.
   piiForm.onsubmit = function (e) {
     if (e && e.preventDefault) e.preventDefault();
-    // THE KEYBOARD'S ENTER IS THE CARD'S ACTION, under the same lock: one press, one request.
-    void sheetPress();
+    void dialogPress();
     return false;
+  };
+  // **AND THE KEYBOARD'S ENTER, WHICH NEVER REACHED THAT SUBMIT AT ALL** (measured in Chrome, 2026-11-25, on the
+  // served page): the HTML implicit-submission rule says a form with more than one field that blocks implicit
+  // submission and no submit button of its own must not be submitted - so an Enter in this two-field form fired NO
+  // submit event, and the card went on saying 'save' while nothing happened. (The same key, in a one-field form
+  // built beside it, submitted at once: the key was delivered and the rule is the reason.) So the key asks the card
+  // for its action here, the way the rename dialog's own field does, and `onsubmit` stays the submit's ONE route.
+  // `dialogPress` locks the card for the length of the press, so a browser that does submit implicitly as well
+  // cannot send the same press twice.
+  piiForm.onkeydown = function (e) {
+    if (!e) return;
+    // An IME's own Enter is not a save: the 229 guard both composers and the rename field carry.
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key !== "Enter") return;
+    if (e.preventDefault) e.preventDefault();
+    void dialogPress();
   };
 }
 // **NOTHING IS READ AT LOAD** (2026-11-24): the list is this machine's and the block is one press away, so the read

@@ -718,8 +718,19 @@ interface El {
   onmousedown?: (e: { preventDefault: () => void }) => void;
   /** The panel watches this one: a field typed in is a field a protocol change must NOT move. */
   oninput?: () => void;
-  /** The endpoint box's own keyboard (the service menu): Down/Up, Enter and Escape. */
-  onkeydown?: (e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => void;
+  /** The endpoint box's own keyboard (the service menu): Down/Up, Enter and Escape - and the value form's Enter
+   *  (client/panel.js piiForm.onkeydown). `keyCode` and `isComposing` are what every Enter handler in this page
+   *  guards an IME's own press with, so a fake that cannot say 229 could not measure that guard. */
+  onkeydown?: (e: {
+    key: string;
+    keyCode?: number;
+    isComposing?: boolean;
+    preventDefault: () => void;
+    stopPropagation: () => void;
+  }) => void;
+  /** The value form's OTHER route, and it is not a key: `piiForm.onsubmit` is what a Go key on a one-field form,
+   *  an assistive technology or `requestSubmit()` sends. */
+  onsubmit?: (e?: { preventDefault?: () => void }) => boolean | void;
   /** ...and its own focus, which opens the same menu. */
   onfocus?: () => void;
   /** A control the panel disables while it works (a button during a save) or hides outright. */
@@ -3101,6 +3112,162 @@ Deno.test("panel: the sensitive ROW edits and deletes IN THE CARD, and the page 
     "the press in the card is the delete",
   );
 });
+
+/**
+ * **THE ROUTE THE KEYBOARD HAS INTO THE VALUE FORM, WHICH WAS LEFT CALLING A DELETED FUNCTION.**
+ *
+ * `68fc187` (the dialog unification) deleted the sheet's `sheetPress` and left the value form's `onsubmit` calling
+ * it; `tests/page_script_names_test.ts` named the fault (`undefined name 'sheetPress'`) and nothing ever RAN the
+ * path, which is why it shipped. Measured in Chrome against the served page (2026-11-25), the fault was not what a
+ * person saw: a form with two fields that block implicit submission and no submit button of its own is never
+ * submitted implicitly, so a real Enter fired NO submit event at all - silence, no save, no sentence, no console
+ * line. The submit that DID reach the handler threw `ReferenceError: sheetPress is not defined` and sent nothing.
+ *
+ * WHAT IS PINNED HERE: the Enter and the submit are the CARD's one press (`dialogPress`, which is what the card's
+ * own action control calls), that press sends what the server reads, a save closes the card, a refusal keeps it up
+ * with the server's own sentence, a second press inside one flight sends nothing, an IME's Enter saves nothing, and
+ * NEITHER route throws. On main the first of those assertions fails with `sheetPress is not defined`.
+ */
+Deno.test(
+  "panel: the value form's Enter and its submit are the card's ONE press — a save, a refusal, and no throw",
+  async () => {
+    const rig = providerDom();
+    const calls: { url: string; body?: string }[] = [];
+    const saved = [{ name: "sin", placeholder: "[[masked sin]]", shapes: ["###-###-###"] }];
+    let answer: Record<string, unknown> = { ok: true, rows: saved };
+    const panel = runPanel(rig, (url, init) => {
+      calls.push({ url, body: init?.body });
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(url === "/apis/pii" ? answer : CONFIGURED_STATE),
+      });
+    });
+    panel.drawProvider(CONFIGURED_STATE);
+    const form = () => rig.byId.get("piiadd")!;
+    /** The WRITES the page sent: a read is a GET with no body, and `calls` holds both. */
+    const sent = () =>
+      calls.filter((c) => c.url === "/apis/pii" && c.body !== undefined).map((c) =>
+        JSON.parse(c.body!)
+      );
+    /** A press, CAUGHT: an exception out of either handler is exactly the regression this test exists for, so it
+     *  has to be a failed assertion naming it rather than a stack trace with no subject. */
+    const attempt = (fn: () => void): string | null => {
+      try {
+        fn();
+        return null;
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
+      }
+    };
+    const enter = () =>
+      attempt(() =>
+        form().onkeydown!({
+          key: "Enter",
+          preventDefault: () => {},
+          stopPropagation: () => {},
+        })
+      );
+    const submit = () =>
+      attempt(() => {
+        form().onsubmit!({ preventDefault: () => {} });
+      });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 25));
+    const open = async () => {
+      await rig.byId.get("piiaddgo")!.onclick!();
+      await settle();
+    };
+
+    // (A) A SUBMIT FIRST, AND IT IS THE ROUTE THE GATE NAMED: the form's own submit handler is what called the
+    // deleted `sheetPress`, so this is the assertion that has to fail on main - and fail naming the exception
+    // rather than dying four lines down on a key handler that is part of the fix.
+    await open();
+    assertEquals(card(rig).shown, true, "the value card is up before the press");
+    typeInto(rig, "piiname", "sin");
+    typeInto(rig, "piivalue", "123456789");
+    const submitThrew = submit();
+    assertEquals(submitThrew, null, "the submit threw out of the form's handler: " + submitThrew);
+    await settle();
+    assertEquals(
+      sent(),
+      [{ what: "add", name: "sin", value: "123456789" }],
+      "the submit is ONE save, addressed the way the server reads it: " + JSON.stringify(calls),
+    );
+    assertEquals(card(rig).shown, false, "and the new row is the confirmation, so the card closes");
+
+    // (B) THE ENTER KEY: the same press, from the key a person actually presses. It saves once and closes.
+    calls.length = 0;
+    await open();
+    typeInto(rig, "piiname", "pin");
+    typeInto(rig, "piivalue", "987654321");
+    const keyThrew = enter();
+    assertEquals(keyThrew, null, "Enter threw out of the form's handler: " + keyThrew);
+    await settle();
+    assertEquals(
+      sent(),
+      [{ what: "add", name: "pin", value: "987654321" }],
+      "the Enter is one save too: " + JSON.stringify(calls),
+    );
+    assertEquals(
+      card(rig).shown,
+      false,
+      "and the card closes on a save, whichever route it came from",
+    );
+
+    // (C) A REFUSAL KEEPS THE CARD UP, with the server's own sentence above the fields: an answer that is not a
+    // save closes nothing, and the typed value does not have to be typed again.
+    calls.length = 0;
+    await open();
+    answer = { ok: false, said: "that name is already saved" };
+    typeInto(rig, "piiname", "sin");
+    typeInto(rig, "piivalue", "1");
+    assertEquals(enter(), null, "a refused press threw");
+    await settle();
+    assertEquals(card(rig).shown, true, "the card stays up: the name to correct is in it");
+    assertEquals(
+      rig.byId.get("piiformsaid")!.textContent,
+      "that name is already saved",
+      "and the sentence in it is the server's",
+    );
+
+    // (D) ONE PRESS, ONE REQUEST: a second press before the first has answered sends nothing, because the card's
+    // own lock is the lock - whichever route the press came from.
+    calls.length = 0;
+    answer = { ok: true, rows: saved };
+    typeInto(rig, "piivalue", "2");
+    assertEquals(submit(), null, "the first of two presses threw");
+    assertEquals(enter(), null, "the second of two presses threw");
+    await settle();
+    assertEquals(
+      sent().length,
+      1,
+      "two presses inside one flight send ONE request: " + JSON.stringify(calls),
+    );
+
+    // (E) AN IME'S OWN ENTER IS NOT A SAVE: the 229 guard both composers and the rename field carry, which a phone
+    // keyboard needs - the key arrives as Enter with keyCode 229 while a candidate is being chosen.
+    calls.length = 0;
+    await open();
+    typeInto(rig, "piiname", "sin");
+    typeInto(rig, "piivalue", "3");
+    assertEquals(
+      attempt(() =>
+        form().onkeydown!({
+          key: "Enter",
+          keyCode: 229,
+          isComposing: true,
+          preventDefault: () => {},
+          stopPropagation: () => {},
+        })
+      ),
+      null,
+      "an IME's Enter threw",
+    );
+    await settle();
+    assertEquals(sent(), [], "an IME's Enter saves nothing");
+    assertEquals(card(rig).shown, true, "and leaves the card exactly where it was");
+  },
+);
 
 Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALONE; a rename of the running one moves it", async () => {
   // (A) 'edit' opens the same form PREFILLED from that entry and saves back to the SAME name, so correcting a
