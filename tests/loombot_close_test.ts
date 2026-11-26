@@ -445,6 +445,8 @@ function fakeDom() {
     href: string;
     value: string;
     disabled?: boolean;
+    /** Panel.js sets it on the card's cover and on a field group: `hidden` IS the closed state. */
+    hidden?: boolean;
     children: El[];
     dataset: Record<string, string>;
     onclick?: (e?: unknown) => void;
@@ -538,7 +540,27 @@ function fakeDom() {
     body: make("body"),
     addEventListener: () => {},
   };
-  return { document, byId, make };
+  /**
+   * THE PAGE'S ONE CARD, found from <body>: its elements are created by the script (`client/panel.js`
+   * `dialogBuild`), so the id map above - which a test fills by hand - does not have them. ONE helper for every
+   * dialog, because there is one card; `tests/loombot_devices_panel_test.ts` walks the same one.
+   */
+  const card = () => {
+    const walk = (n: El): El[] => [n, ...n.children.flatMap(walk)];
+    const cover = walk(document.body as unknown as El).find((n) =>
+      n.className.split(" ")[0] === "dialogcover"
+    );
+    const inside = cover ? walk(cover) : [];
+    const byIdIn = (id: string) => inside.find((n) => n.getAttribute("id") === id);
+    return {
+      cover,
+      shown: !!cover && cover.hidden !== true,
+      title: byIdIn("dialogtitle"),
+      no: byIdIn("dialogcancel"),
+      go: byIdIn("dialogaction"),
+    };
+  };
+  return { document, byId, make, card };
 }
 
 Deno.test("close: the item is in the SETTINGS sheet on every page, and the session sheet lost it", async () => {
@@ -551,10 +573,16 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   // that kills the server which served it is otherwise a mystery), a REFUSED confirmation sends NOTHING, an
   // accepted one is ONE POST to /close, and the control keeps its label, its danger styling and its
   // data-focus key -- which is what keeps a keyboard user on it across the redraw.
-  const { document, byId, make } = fakeDom();
+  const { document, byId, make, card } = fakeDom();
   byId.set("wslist", make("div"));
   // THE SETTINGS SURFACE'S OWN BOX, which is where the item is appended now (drawProvider).
   byId.set("provdaemon", make("div"));
+  // **AND THE PAGE'S OWN FIELDS, WHICH THE CARD BORROWS** (2026-11-28): a confirm carries one sentence saying
+  // what is lost and it lives in `#dialogloss`. The card itself is built by client/panel.js, so these two are
+  // the page's own and the script reaches them by id (`tests/loombot_devices_panel_test.ts` lists them the same
+  // way, for the same reason).
+  byId.set("dialogfields", make("div"));
+  byId.set("dialogloss", make("p"));
   // EVERY REQUEST THE ITEM MAKES, with its method: the assertion is that a REFUSED confirmation sends
   // nothing at all, which is the difference between asking and telling.
   const calls: { url: string; method: string }[] = [];
@@ -564,11 +592,14 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
     // that reports a refusal (`panelMsg`, which is absent here and so a no-op).
     return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
   };
+  // **THE SYSTEM DIALOG IS WIRED AND MUST STAY SILENT** (2026-11-28): `confirmFake` records every call, so "no
+  // `window.confirm()` was drawn" is a recorded FACT rather than an absence nobody can see. It returns false -
+  // which is what a person pressing the OS dialog's cancel means - so a call that did happen would also be a
+  // refusal, and the assertion on `calls` would still hold while this one failed.
   const asked: string[] = [];
-  let answer = false;
   const confirmFake = (text: string) => {
     asked.push(text);
-    return answer;
+    return false;
   };
   const run = new Function(
     "document",
@@ -612,14 +643,22 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   panel.daemonBind();
   const item = () => byId.get("provdaemon")!.children.find((b) => b.textContent === "Stop loom");
   assert(item(), "the settings page's own box carries the daemon's control");
-  assertEquals(item()!.className, "act danger", "and keeps its danger styling");
+  // **AND IT IS THE PAGE'S OWN DESTRUCTIVE CLASS** (2026-11-28): `act danger` was the DRAWER's button primitive
+  // wearing a colour, which is a class no role in `test/browser-test/role_gate.ts` is found by - so the one
+  // destructive press on the page was the one the per-role gate did not measure. `.blockdel` is the same family
+  // as .modeldel / .piirowdel / .devrowdel.
+  assertEquals(
+    item()!.className,
+    "blockdel",
+    "and wears the page's destructive class, so a role can find it",
+  );
   assertEquals(item()!.getAttribute("data-focus"), "loombot close", "and its focus key");
   // **AND IT IS TEXT, NOT A BOX** (the owner, 2026-11-26: the page has exactly ONE boxed control and it is the
   // form's submit). It was hollow before this - no background, a red label and a red border - and the border is the
   // part that went, because a border is what made it look like the page's primary action beside Save. What this
   // test pins is the FACT rather than the sentence: no background, no border, the danger ink.
-  assertStringIncludes(PANEL_CSS, ".provdaemon .act {", "and it is styled under its own box");
-  const at = PANEL_CSS.indexOf(".provdaemon .act {");
+  assertStringIncludes(PANEL_CSS, ".blockdel {", "and it is styled under its own class");
+  const at = PANEL_CSS.indexOf(".blockdel {");
   const daemonRule = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
   assertStringIncludes(daemonRule, "background:none", "no fill");
   assertStringIncludes(
@@ -632,7 +671,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
     !daemonRule.includes("border:1px"),
     "a border here would be a second box on a page that has one: " + daemonRule,
   );
-  assertStringIncludes(PANEL_CSS, ".provdaemon .act {", "and it is styled under its own box");
+  assertStringIncludes(PANEL_CSS, ".blockdel {", "and it is styled under its own class");
 
   // AND THE SESSION'S ⋯ SHEET NO LONGER CARRIES IT: Interrupt is still its first item, and Stop loom is
   // nowhere in it. That absence is the change, so it is asserted rather than assumed.
@@ -665,18 +704,27 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
     "which still starts with the interrupt: " + JSON.stringify(labels),
   );
 
-  // PRESS IT: it ASKS FIRST, and the question names what dies and where you come back.
+  // PRESS IT: it ASKS FIRST - IN THE PAGE'S ONE CARD, not in a system dialog (2026-11-28).
   //
-  // AND IT NAMES THEM IN THE PRODUCT'S WORDS (2026-11-06, card t20261106-071225-ebf0): the press is `Stop loom`
-  // now and the confirmation said "every repl and the globals in it, every worker it started ... this same URL",
-  // which are the runtime's words and a route's word on a page a customer reads. What a person is about to lose
-  // is their sessions, the jobs those sessions started, and a turn that is mid-flight - and where they come
-  // back is an address. WOULD BREAK: the confirmation losing what dies, or keeping "repl"/"worker" out of a
-  // served string (the words are internal, and `tests/loombot_page_assets_test.ts` reads the same bytes).
+  // **`window.confirm()` WAS THE OTHER SHAPE ON THIS PAGE** (2026-11-28): an OS dialog, in the browser's own
+  // type, over a page whose every other destructive press - delete a session, delete a value, revoke a device,
+  // revoke every device - asks in the card `dialogConfirm` builds. The card is also the only one of the two that
+  // keeps the question up while the answer is written up, so a refusal can stay in it.
+  //
+  // AND IT NAMES WHAT DIES IN THE PRODUCT'S WORDS (2026-11-06, card t20261106-071225-ebf0): the press is
+  // `Stop loom` now and the confirmation said "every repl and the globals in it, every worker it started ...
+  // this same URL", which are the runtime's words and a route's word on a page a customer reads. What a person
+  // is about to lose is their sessions, the jobs those sessions started, and a turn that is mid-flight - and
+  // where they come back is an address. WOULD BREAK: the question losing what dies, or keeping "repl"/"worker"
+  // out of the served string (the words are internal, and `tests/loombot_page_assets_test.ts` reads the bytes).
   const close = item()!;
   assertEquals(asked, [], "nothing is asked before the press");
   close.onclick!();
-  assertEquals(asked.length, 1, "the press asks first, before anything is sent");
+  const ask = card();
+  assert(ask.shown, "the press opens the page's card");
+  assertEquals(ask.title!.textContent, "stop loom", "the card asks the question in its title");
+  assertEquals(ask.go!.textContent, "stop", "and its action is ONE word");
+  const loss = byId.get("dialogloss")!.textContent!;
   for (
     const word of [
       "every session it serves",
@@ -685,19 +733,31 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
       "same address",
     ]
   ) {
-    assertStringIncludes(asked[0], word, "the confirmation names " + word + ": " + asked[0]);
+    assertStringIncludes(loss, word, "the card names " + word + ": " + loss);
   }
   await new Promise((r) => setTimeout(r, 0));
-  assertEquals(calls, [], "a REFUSED confirmation sends nothing: " + JSON.stringify(calls));
+  assertEquals(calls, [], "an UNANSWERED card sends nothing: " + JSON.stringify(calls));
+  // AND CANCEL IS A WAY OUT THAT SENDS NOTHING: the card's own word for it, and the same promise a refusal makes.
+  ask.no!.onclick!();
+  await new Promise((r) => setTimeout(r, 0));
+  assertEquals(calls, [], "a CANCELLED card sends nothing: " + JSON.stringify(calls));
+  assertEquals(card().shown, false, "and the card is away again");
+  assertEquals(asked, [], "and no system dialog was ever drawn");
 
   // AND ACCEPTED, it is ONE POST to /apis/close -- not a per-session verb, and not a route of the panel's own.
-  answer = true;
+  // The answer here is a 500, so the card keeps itself up with the refusal in it: `dialogConfirm`'s contract.
   close.onclick!();
+  card().go!.onclick!();
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(
     calls,
     [{ url: "/apis/close", method: "POST" }],
     "one POST to /close: " + JSON.stringify(calls),
+  );
+  assertStringIncludes(
+    byId.get("dialogloss")!.textContent!,
+    "refused the close",
+    "and the refusal is said in the card rather than to nobody",
   );
 });
 

@@ -1741,7 +1741,7 @@ try {
   extra.consentDir = dir;
   holds(
     "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
-    dir.shown === true && dir.text.startsWith("this workdir: ") && dir.wrap === "anywhere" &&
+    dir.shown === true && dir.text.startsWith("This workdir: ") && dir.wrap === "anywhere" &&
       scroll.scrollWidth === scroll.clientWidth,
     { dir, scroll },
     "scrollWidth == clientWidth, and the path wraps",

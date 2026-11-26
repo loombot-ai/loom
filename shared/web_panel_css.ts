@@ -322,6 +322,13 @@ export const PANEL_CSS = `${TYPE_CSS}
    ONE size for, the body's. It is prose a person reads, exactly as .blocksaid is; a note that is always there is
    still prose. (.provnote keeps the meta size: it is a line the SERVER says about a state, and it is toggled.) */
 .blockhint { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--dim) }
+/* **A LINK INSIDE A SENTENCE IS THAT SENTENCE'S INK** (2026-11-28, found in this rig's own picture of the
+   traces block): "account -> traces" sits inside the block's prose and the USER AGENT drew it - blue, the
+   browser's default - on a page whose every other mark is the theme's. It is still visibly a link
+   (underlined) and it is still the line it belongs to: the same treatment the drawer's account link has
+   (web_shell_css.ts, .acctlink). The per-role gate's census claims this now, so a second ink inside one line
+   fails rather than being seen by eye. */
+.blocksaid > a, .blockhint > a, .blocksaid a, .blockhint a { color:inherit; text-decoration:underline }
 
 
 .modelwho { color:var(--dim2) }
@@ -490,22 +497,29 @@ export const PANEL_CSS = `${TYPE_CSS}
    too big beside blocks spaced 12px apart. The primitive itself is untouched - apps and dialogs use it - so this is
    the settings page's statement about its own columns. */
 #settingspage .fieldcol { gap:var(--sp-3) }
-/* **THE SHEET'S DISCLOSURES** (the owner, 2026-10-31: "也是字太多，不清晰。"): a section's paragraphs of
-   EXPLANATION sit behind a <details> whose summary is the fact (shared/settings_view.ts says which ones and
-   why). It is the platform's own disclosure - no script, no dependency, and the closed one is still bytes in
-   the answer - so all this file owes it is the shape: a quiet label in the notes' own voice, in the sheet's
-   spacing, and a tap target a thumb can find.
-   THE SUMMARY KEEPS ITS MARKER AND ITS CURSOR: a summary with list-style:none is a label that looks like
-   nothing and behaves like a control, which is the one way a disclosure can be LESS clear than the
-   paragraph it replaced.
-   NO DISPLAY IS SET ON .provnote OR ON ANY ID HERE, on purpose: the family rule is that a script hides those
-   with [hidden] and nothing else (tests/web_test.ts holds it), and a display rule would be the trap that
-   test exists for. A <details> opens and closes its own content with no display of ours at all. */
-.settingsabout { margin:0 }
-.settingsabout > summary { cursor:pointer; font-size:var(--fs-meta); color:var(--dim);
-  padding:var(--sp-2) 0; list-style-position:inside }
-.settingsabout > summary:hover, .settingsabout[open] > summary { color:var(--fg) }
-.settingsabout > p { margin:var(--sp-2) 0 0 }
+/* **THE TRACES SWITCH IS A ROW, AND THE PAGE DRAWS ITS MARK** (2026-11-28). It was a plain
+   a plain label and a checkbox, so the BROWSER drew the box: one blue square of user-agent ink
+   on a page whose every other mark is the theme's own - and the setting's state is exactly what that mark
+   is for. The page's mark is a GLYPH IN A RESERVED 1em CELL (.modelpick, .modelopt), so the switch wears it
+   and the checkbox paints nothing at all: laid over the cell, invisible, and still the whole of the control
+   - its checked attribute IS the served state, it is what the label presses, what a screen reader
+   announces, and what takes the focus. SO NOTHING IS GIVEN UP TO BE DRAWN: what changed is who paints it.
+   THE CELL IS RESERVED IN BOTH STATES, like every other row's: the words start at ONE x whether uploading
+   is on or off, and the empty cell when it is off is the same fact a marked model row leaves behind.
+   NO HAIRLINE: this row is the first thing under the block's label and not an entry in a list, so the air
+   is the row's own padding - the same 44px a list row spends, without drawing a line under the label.
+   AND THE DISCLOSURE IT REPLACES IS GONE (.settingsabout, 2026-10-31 - 2026-11-28): a ▶ that opened three
+   paragraphs was a FOURTH interaction shape on a page of labels, prose and rows, and it hid the one sentence
+   a person needs before the press. See shared/settings_view.ts for what replaced it, and why fewer words
+   beat a second shape. */
+.consentrow { display:grid; grid-template-columns:1em minmax(0,1fr); column-gap:var(--sp-1);
+  align-items:baseline; width:100%; box-sizing:border-box; margin:0; padding:var(--sp-3) 0;
+  font-size:var(--type-label); line-height:var(--lh-label); cursor:pointer }
+.consentbox { grid-column:1; grid-row:1; align-self:center; width:1em; height:1em; margin:0; padding:0;
+  appearance:none; -webkit-appearance:none; background:none; border:0; border-radius:0; opacity:0 }
+.consentpick { grid-column:1; grid-row:1; display:block; width:1em; color:var(--fg) }
+.consentrow > .blocksaid { grid-column:2; grid-row:1 }
+.consentbox:focus-visible + .consentpick { outline:2px solid var(--fg); outline-offset:2px }
 /* THE LABEL IS THE CONFIG KEY, so it is written the way the file writes it - lowercase, exactly - in the
    label voice: small and dim, because the field under it is what a person is reading. */
 .provlab { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--dim) }
@@ -578,7 +592,12 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    colour on its LABEL and its BORDER. It sits in .provdaemon rather than in .acts, so it carries its own
    rule: the .acts rules are scoped to that strip and never reached this button. */
 /* AND THE DAEMON'S OWN CONTROL IS TEXT TOO, because the page's box count is one (#settingspage .btn above): a
-   destructive block action, at the list's LEFT edge, in the theme's danger ink and nothing else. */
+   destructive block action, at the list's LEFT edge, in the theme's danger ink and nothing else.
+   **AND IT WEARS THE PAGE'S OWN DESTRUCTIVE CLASS** (2026-11-28): it was .act.danger - the DRAWER's button
+   primitive wearing a colour - so the per-role gate could not tell this press from a menu item and measured it
+   nowhere at all, and a class is what a role is FOUND by. .blockdel is a block action that deletes, the same
+   family as .modeldel / .piirowdel / .devrowdel, so it is judged WITH them: one size, the one danger ink, and
+   the page's one card asking first (client/panel.js closeDaemonAsk). */
 /* **verify IS THE FORM'S LAST LINE: A TEXT ACTION AT THE END OF THE FIELDS** (the owner, 2026-11-28, moving it).
    It sat ABOVE the fields until he reported it missing on the deployed page - and the diagnosis was the PLACEMENT,
    not the element: it was in the DOM, flexed, inside the card and in every measurement (y=98, 51x44, above the name
@@ -594,10 +613,10 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 .verifyme { display:flex; justify-content:flex-start; align-items:center; min-height:44px;
   margin:0; padding:0 }
 .provdaemon { display:flex; justify-content:flex-start; margin-top:var(--sp-1) }
-.provdaemon .act { font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
+.blockdel { font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
   padding:0; cursor:pointer;
   background:none; border:0; color:var(--danger-fg) }
-.provdaemon .act:hover { text-decoration:underline }
+.blockdel:hover { text-decoration:underline }
 /* THE FIELD THAT MATTERS (the openai protocol aimed at a server of your own, where the protocol owns no
    endpoint): a brighter border, and nothing else - the placeholder inside it says what it wants. */
 .provfield.point { border-color:var(--fg) }

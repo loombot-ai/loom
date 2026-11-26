@@ -723,6 +723,38 @@ Deno.test("the model form: verify is its LAST LINE, under the fields and never i
   }
 });
 
+Deno.test("the traces block is prose lines and ONE row - no fold, and the page draws its mark", () => {
+  // **THE SHAPE IS THE CLAIM, BECAUSE THE BROWSER RIG IS NOT IN THIS GATE** (2026-11-28). What stood there: three
+  // explanatory paragraphs behind a `<details>`, a checkbox the browser drew - one blue square of user-agent ink
+  // on a page whose every other mark is the theme's - and four lines that started lower case. A fold is a FOURTH
+  // interaction shape on a page of labels, prose and rows, and it hid the one sentence saying what turning the
+  // switch off does NOT do, which is a fact a person needs BEFORE the press.
+  // WHAT REPLACED IT: two prose lines, three state lines that are the block's PROSE, and one row whose mark the
+  // page draws. The SIZES are `test/browser-test/role_gate.ts`'s claim (its roles 4, 4b, 4c and 4d, and its
+  // census); this is the half a push gate can hold.
+  const open = withoutComments(MACHINE_SETTINGS_PAGE);
+  assertEquals(open.includes("<details"), false, "the traces block has a fold in it again");
+  assertEquals(open.includes("settingsabout"), false, "the block's disclosure is back");
+  // ONE ROW, whose mark is the page's own glyph in a reserved cell - the same drawing as a model row's.
+  assertStringIncludes(open, '<label id="consentrow" class="consentrow">');
+  assertStringIncludes(open, '<span id="consentpick" class="consentpick" aria-hidden="true">');
+  assertStringIncludes(PANEL_CSS, ".consentrow {");
+  const at = PANEL_CSS.indexOf(".consentbox {");
+  const box = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
+  assert(at > 0, "the switch's checkbox has no rule of its own");
+  assertStringIncludes(box, "appearance:none", "the browser still draws the checkbox");
+  assertStringIncludes(box, "opacity:0", "the checkbox paints something of its own");
+  // AND THE STATE LINES ARE THE BLOCK'S PROSE, not the toggled state line's type: prose is the label's size,
+  // `.provnote` is the meta line, and the two being DIFFERENT is what stops one block holding two prose sizes.
+  for (const id of ["consentdir", "consentsay", "consentat"]) {
+    assertStringIncludes(
+      open,
+      'id="' + id + '" class="blocksaid"',
+      "#" + id + " is not the traces block's prose",
+    );
+  }
+});
+
 Deno.test("the settings page says NOTHING about notifications, in either document", () => {
   for (
     const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]

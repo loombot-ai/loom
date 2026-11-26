@@ -110,7 +110,9 @@ Deno.test("consent from the edge: a phone reaches the route with the door's mark
     assertEquals(page.status, 200);
     assertStringIncludes(page.body, 'id="settingsconsent"');
     assertStringIncludes(page.body, 'data-consent="on"');
-    assertStringIncludes(page.body, "this workdir: " + home);
+    // THE BLOCK'S PROSE, and it starts with a capital because the page has ONE case rule for prose (2026-11-28;
+    // `test/browser-test/role_gate.ts`, role 4 - the per-role gate's census reads it on the rendered page too).
+    assertStringIncludes(page.body, "This workdir: " + home);
     assertStringIncludes(
       page.body,
       'href="' + ORIGIN + '/account/traces"',
