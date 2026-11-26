@@ -184,7 +184,10 @@ export const PANEL_CSS = `${TYPE_CSS}
   column-gap:var(--sp-2); align-items:center; box-sizing:border-box; width:100%; margin:var(--sp-3) 0;
   padding:var(--sp-2); cursor:pointer; text-align:left; text-decoration:none;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover); border-radius:6px;
-  font-family:inherit; font-size:var(--type-body); line-height:var(--lh-body) }
+  font-family:inherit; font-size:var(--type-label); line-height:var(--lh-label) }
+/* A drawer row is NAVIGATION, not prose and not a form control, and it sat one layer above the session names it
+   leads to (the owner, twice: the words in these two boxes read as headings beside the list). The label size is
+   where navigation belongs; the TAP TARGET stays 44px through padding, so nothing about reaching it changed. */
 #panel .open:hover { border-color:var(--fg) }
 /* THE WORD IS ITS OWN CELL, so a long address ellipsises rather than running under the row's edge, and so the
    sentence under an unsigned row has a column to line up with (.acctwhy below). */
