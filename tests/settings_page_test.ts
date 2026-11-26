@@ -22,8 +22,10 @@
  *                   is `settings` in the CONTENT, and the bar above it is the app's own markup.
  *   no second level two blocks with SMALL labels (`model`, `sensitive info`), a rule under each, and nothing
  *                   behind `advanced` or `more`. Nothing inside a block is a big heading.
- *   the value       a value is never shown again; the form's box is `type="password"`, and the rows are drawn from
- *                   a list of names, markers and `#` shapes that has no field a literal could arrive in.
+ *   the value       a value is never shown again; the form's box is a PLAIN field, so a draft can be read back
+ *                   (2026-11-29: a mask costs a typo in the one field where a typo is silent and permanent), and the
+ *                   rows are drawn from a list of names, markers and `#` shapes that has no field a literal could
+ *                   arrive in.
  *   what it costs   the markup is in every document whether the page is open or not, so the numbers are here
  *                   rather than in a comment somebody can drift from.
  *
@@ -660,7 +662,7 @@ Deno.test("one dialog: the card is built in exactly ONE place, and a page serves
   );
 });
 
-Deno.test("the sensitive block: one sentence, a masked box, and nothing that could print a value", () => {
+Deno.test("the sensitive block: one sentence, a readable box, and nothing that could print a value", () => {
   for (
     const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]
   ) {
@@ -671,9 +673,12 @@ Deno.test("the sensitive block: one sentence, a masked box, and nothing that cou
       ),
       home + " page does not carry the block's one sentence",
     );
+    // **A PLAIN FIELD, NOT A PASSWORD BOX** (the owner, 2026-11-29): a mask defends against a shoulder and it costs a
+    // typo in the one field where a typo is silent and permanent, so what is typed here has to be readable back.
     assert(
-      open.includes('id="piivalue" class="provfield" type="password"'),
-      home + " page's value box is not a password field",
+      open.includes('id="piivalue" class="provfield" type="text"') &&
+        !open.includes('type="password"'),
+      home + " page's value box is masked: it has to be a field a person can read back",
     );
     assert(open.includes('id="piilist"'), home + " page has no sensitive list");
     assert(open.includes('id="piiadd"'), home + " page has no add form");

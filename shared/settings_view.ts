@@ -47,9 +47,12 @@
  * `POST /apis/pii` (`loombot/pii_api.ts`), and the client renders what the answer carries - so a person's typing
  * is judged by the same functions `loom pii add` uses, and there is no second copy to drift.
  *
- * THE FORM'S VALUE BOX IS `type="password"` (it was on the deleted page for the same reason): what is typed is not
- * read over a shoulder and not in a screenshot. `autocomplete` is off at both ends because a browser's saved
- * password has nothing to do with a registered literal.
+ * **THE FORM'S VALUE BOX IS A PLAIN FIELD, AND THAT IS DELIBERATE** (the owner, 2026-11-29, reversing this file's
+ * 2026-11-24 rule): masking defends against someone reading over your shoulder, and it costs a TYPO in the one field
+ * where a typo is SILENT and PERMANENT -- a value entered with one wrong digit never masks anything, and nothing tells
+ * the person. He is typing his own number on his own machine. So: no mask, no reveal control, no second state. What a
+ * SAVED value shows is unchanged: the list draws its shapes (`#` for every character but a separator) and never the
+ * value, and `autocomplete` stays off because a browser's saved password has nothing to do with a registered literal.
  */
 export const SENSITIVE_SECTION = `<section id="settingssensitive" class="block">
 <p class="blocklab">sensitive info</p>
@@ -512,7 +515,10 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
 </div>
 <div class="fieldrow">
 <label class="provlab" for="piivalue">value</label>
-<input id="piivalue" class="provfield" type="password" autocomplete="new-password" spellcheck="false" placeholder="the value itself">
+<!-- THE VALUE BOX IS A PLAIN FIELD, DELIBERATELY: A MASK COSTS A TYPO IN THE ONE FIELD WHERE A TYPO IS SILENT AND
+     PERMANENT - a value entered with one wrong digit never masks anything, and nothing tells the person. He types his
+     own number on his own machine, so what is typed is shown, and there is no reveal control and no second state. -->
+<input id="piivalue" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the value itself">
 </div>
 </form>
 </div>`;

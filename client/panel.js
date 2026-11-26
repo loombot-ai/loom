@@ -524,10 +524,11 @@ async function panelRename(w, text) {
  * focus; lazily, because <body> is then guaranteed to exist -- this string is inlined into two pages, and a page
  * that never renames should not carry a dialog in its DOM at all.
  *
- * **AND THE TWO WAYS OUT ARE THE CARD'S, WHICH ARE EVERY DIALOG'S**: cancel, and save. Escape and a press on
- * the backdrop are the cancel too, as they are in every other card -- the block at dialogOpen says why that is a
- * reversal of this dialog's own 2026-10-02 rule, and what changed to make it safe. ENTER FOLLOWS SAVE, with the
- * IME guard both composers use: an IME's own Enter chooses a word, it is not a save.
+ * **AND THE WAYS OUT ARE THE CARD'S, WHICH ARE EVERY DIALOG'S**: cancel, and save. Escape is the cancel too, as it
+ * is in every other card -- the block at dialogOpen says why that is a reversal of this dialog's own 2026-10-02 rule.
+ * A PRESS ON THE BACKDROP IS NOT ONE (the owner, 2026-11-29): it does nothing at all, in every card, and dialogBuild
+ * says where that is decided. ENTER FOLLOWS SAVE, with the IME guard both composers use: an IME's own Enter chooses a
+ * word, it is not a save.
  */
 var panelRenameEls = null;
 /**
@@ -2815,17 +2816,20 @@ export function panelFirstPaint(currentId) {
 // something, and what it does. A caller that seems to need a THIRD control has a design question, not an escape
 // hatch -- and tests/loombot_panel_test.ts counts the builders, so a second one cannot arrive quietly.
 //
-// **FOUR THINGS, AND EVERY MODE HAS ALL OF THEM.** Escape and a press on the backdrop are the cancel; the page
-// behind is INERT while the card is up (no tab into a row, no press on a delete) and does not scroll under a
-// finger or a wheel; the card is placed in the VISUAL viewport, so a phone's keyboard cannot cover it, and its
-// body scrolls while its two controls stay put; and WHILE THE ACTION IS IN FLIGHT both controls are disabled and
-// Escape does nothing, because a second press would write the same entry twice.
+// **FOUR THINGS, AND EVERY MODE HAS ALL OF THEM.** ESCAPE -- and only Escape -- is the cancel; the page behind is
+// INERT while the card is up (no tab into a row, no press on a delete) and does not scroll under a finger or a
+// wheel; the card is placed in the VISUAL viewport, so a phone's keyboard cannot cover it, and its body scrolls
+// while its two controls stay put; and WHILE THE ACTION IS IN FLIGHT both controls are disabled and Escape does
+// nothing, because a second press would write the same entry twice.
 //
-// **THE BACKDROP AND ESCAPE CANCEL IN EVERY MODE, AND THAT INCLUDES A RENAME.** This REVERSES the 2026-10-02
-// refusal (that dialog swallowed a backdrop press, because the name it holds is stored nowhere). What changed is
-// the card: it is centred in the visible area with both controls a thumb away, which is the phone argument the
-// refusal was made of -- and a rule that holds in four dialogs and not in the fifth is exactly the second
-// behaviour this change exists to delete.
+// **A PRESS OUTSIDE THE CARD DOES NOTHING -- IN EVERY MODE, A CONFIRM INCLUDED** (the owner, 2026-11-29). It used to be
+// a second cancel, and on a phone that is a trap: the keyboard covers the lower half of the card, so the band of
+// dimmed page around it is exactly where a thumb lands by accident, and the press threw away what had been typed -- he
+// lost a value he was writing on `add a value` that way. NOTHING NEEDS IT: `cancel` is on the card, one press away and
+// under the thumb, and Escape is the keyboard's own. So there is no condition here and no mode test to keep in step:
+// the backdrop has NO pointer handler at all (dialogBuild), which is what tests/loombot_panel_test.ts and the browser
+// rig (test/browser-test/settings_page_shots.ts, claims 14..16) both assert. That also settles the 2026-10-02 argument
+// for good -- a card whose field is stored nowhere is no longer one accidental press from losing it.
 //
 // NO Z-INDEX ANYWHERE: the card is the LAST child of <body>, so document order paints it over #top, #app, #scrim,
 // #panel and the settings page, and tests/web_test.ts keeps pinning the zero.
@@ -2906,11 +2910,12 @@ function dialogBuild() {
   card.appendChild(acts);
   cover.appendChild(scrim);
   cover.appendChild(card);
-  // THE BACKDROP IS A WAY OUT (see the block's note above), and it is a CLICK rather than a mousedown: a press
-  // that starts on the card and ends on the backdrop is not one.
-  scrim.onclick = function () {
-    dialogCancel();
-  };
+  // **THE BACKDROP IS NOT A WAY OUT, AND THIS IS WHERE THAT IS DECIDED: THERE IS NO HANDLER HERE.** A press outside
+  // the card was a cancel in every mode, and on a phone the keyboard covers the lower half of the card, so a stray tap
+  // on the band of dimmed page around it discarded what had been typed (the owner lost a value he was writing,
+  // 2026-11-29). Nothing needs it -- `cancel` is on the card and Escape is the keyboard's -- so the scrim is the dim,
+  // the scroll guard and nothing else. A reader who finds a handler here has re-opened the bug: the absence is pinned
+  // by tests/loombot_panel_test.ts and by claims 14..16 of test/browser-test/settings_page_shots.ts.
   // **AND THE PAGE BEHIND DOES NOT SCROLL UNDER A FINGER OR A WHEEL.** Neither the cover nor the scrim is a
   // scroller, so a wheel over them CHAINS to whatever scrolls behind them; the card's own body is the one thing
   // allowed to move, and its overscroll-behavior stops the chain at its end. Nothing on the page is frozen and
@@ -3141,8 +3146,9 @@ function dialogIs(kind) {
   return kind === undefined || dlgKind === kind;
 }
 
-/** The ways out that are not a press on a control -- Escape, and the backdrop -- and that is what they are: a
- *  cancel. Nothing is sent, and they do nothing at all while the action is in flight. */
+/** The way out that is not a press on a control -- Escape -- and that is what it is: a cancel. Nothing is sent, and it
+ *  does nothing at all while the action is in flight. A press on the backdrop never arrives here: it arrives nowhere
+ *  (dialogBuild wires no handler), because on a phone it is the press a thumb makes by accident. */
 function dialogCancel() {
   if (!dlgShown || dlgBusy) return;
   var back = dlgBack;
@@ -5228,8 +5234,10 @@ provApplyView();
 // **NOTHING HERE IS A RULE.** `loom/pii.ts` decides whether a value is acceptable - eight characters at least, the
 // name's alphabet, no duplicate, the groups and the length table - and computes the shapes; `loombot/pii_api.ts`
 // calls it and answers with the rows. This block draws them and says what it was told. A value is not in the answer,
-// so there is nothing here that could print one, and the form's box is `type="password"` so what is typed is not on
-// the screen either.
+// so there is nothing here that could print one. **THE FORM'S BOX IS A PLAIN FIELD** (the owner, 2026-11-29): a mask
+// defends against a shoulder, and it costs a typo in the one field where a typo is silent and permanent -- a value
+// entered with one wrong digit never masks anything, and nothing tells the person (`shared/settings_view.ts` carries
+// the reasoning beside the element). What a SAVED value shows is still only its shapes, and that rule is untouched.
 //
 // THE ROWS ARE DRAWN BY `textContent` AND NOT BY MARKUP, for the reason the model rows are: a name that somehow held
 // a `<` is a name, not an element.
@@ -6285,7 +6293,9 @@ document.addEventListener("keydown", function (e) {
 //                          model or a value, a destructive confirm. Escape is ITS cancel -- the same act as
 //                          the cancel control, in every mode -- so the drawer under it never closes by a key
 //                          the person pressed at a card. It is the last child of <body>, and only one card is
-//                          ever up: opening it shuts the row menu (runPanelVerb).
+//                          ever up: opening it shuts the row menu (runPanelVerb). Escape is the card's ONLY
+//                          key-way out: a press on its backdrop does nothing (dialogBuild), so the two are not
+//                          two answers to the same accident.
 //    70 THE ROW MENU        the agent menu on a workspace row (#wslist, panelSheet). UNDER the app menu and
 //                          OVER the drawer, because on a phone it hangs from a row INSIDE the drawer: it is
 //                          the thing the person opened last, on top of what they were already looking at.

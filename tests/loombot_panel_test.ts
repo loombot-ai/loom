@@ -2366,7 +2366,7 @@ Deno.test("panel: the list is a pushed column on a desktop and a drawer with a s
   }
 });
 
-Deno.test("panel: renaming a session opens a DIALOG over the page — Save writes it, and Cancel, Escape and the backdrop all leave without writing", async () => {
+Deno.test("panel: renaming a session opens a DIALOG over the page — Save writes it, Cancel and Escape leave without writing, and a press on the backdrop does nothing at all", async () => {
   // THE FOURTH VERB (loom-hq/docs/session-naming.md rev 3), and the only one that changes a session's NAME rather
   // than its life. It is a DIALOG and not a native prompt() — an ASSUMPTION, recorded in the commit message:
   // the panel is used on a phone, where prompt() hides the very row you are renaming, fights the keyboard,
@@ -2530,36 +2530,49 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     assertEquals(dialog().shown, false, "cancel closes the dialog");
     assertEquals(name(), "a better name", "and cancel stores nothing");
 
-    // AND A PRESS ON THE BACKDROP IS THE THIRD WAY TO THE SAME ACT. **THE CARD WIRES NO MOUSEDOWN ON IT** (the
-    // bug of 2026-10-23: a mousedown cancelled on a subtree that CONTAINS the field left the field dead to the
-    // mouse while it still took keys), so a press in the FIELD reaches the browser untouched -- a mousedown's
-    // default action is what places the caret and what begins a selection drag.
+    // **A PRESS ON THE BACKDROP DOES NOTHING AT ALL** (the owner, 2026-11-29). It used to be a third way to the
+    // cancel, in every card: on a phone the keyboard covers the lower half of the card, so a stray tap on the band of
+    // dimmed page around it is the easiest thing in the world -- and it silently threw away what had been typed,
+    // which is what happened to him on `add a value`. There is nowhere it is needed: `cancel` is on the card, one
+    // press away, under the thumb. So the card READS nothing from the backdrop, and this is the claim: still up, the
+    // draft still in it, nothing written.
+    //
+    // AND **THE CARD WIRES NO MOUSEDOWN ON IT EITHER** (the bug of 2026-10-23: a mousedown cancelled on a subtree
+    // that CONTAINS the field left the field dead to the mouse while it still took keys), so a press in the FIELD
+    // reaches the browser untouched -- a mousedown's default action is what places the caret and what begins a
+    // selection drag.
     control(() => open(), "rename")!.onclick!();
-    const beforeScrim = dialog();
-    beforeScrim.box!.value = "typed before scrim";
-    beforeScrim.box!.oninput!();
-    const scrim = under(beforeScrim.cover!).find((n) =>
-      n.className.split(" ")[0] === "dialogscrim"
-    )!;
+    const scrimCard = dialog();
+    scrimCard.box!.value = "typed before scrim";
+    scrimCard.box!.oninput!();
+    const scrim = under(scrimCard.cover!).find((n) => n.className.split(" ")[0] === "dialogscrim")!;
     assert(scrim, "the card has a backdrop");
+    assertEquals(scrim.onclick, undefined, "and nothing reads a press on it");
     assertEquals(scrim.onmousedown, undefined, "and nothing cancels a mousedown inside the card");
     let swallowed = false;
-    beforeScrim.box!.onmousedown?.({
-      target: beforeScrim.box,
+    scrimCard.box!.onmousedown?.({
+      target: scrimCard.box,
       preventDefault: () => void (swallowed = true),
     });
     assert(
       swallowed === false,
       "a press in the FIELD is not cancelled: the caret lands where it was pressed, and a drag selects",
     );
-    scrim.onclick!();
+    // THE PRESS A THUMB MAKES BY ACCIDENT, with a draft in the field: it is spent on nothing.
+    scrim.onclick?.();
+    await new Promise((r) => setTimeout(r, 30));
+    assertEquals(dialog().shown, true, "a press on the backdrop does not close the card");
+    assertEquals(dialog().box!.value, "typed before scrim", "and the draft is still in it");
+    assertEquals(name(), "a better name", "and nothing is written by it");
+    // AND THE CARD'S OWN CANCEL IS STILL THE WAY OUT: that is the press that closes it and drops the draft.
+    dialog().cancel!.onclick!();
     await new Promise((r) => setTimeout(r, 30));
     assertEquals(
       dialog().shown,
       false,
-      "a press on the backdrop cancels, as the cancel control does",
+      "cancel is the way out of that card, and it is on the card",
     );
-    assertEquals(name(), "a better name", "and nothing is stored");
+    assertEquals(name(), "a better name", "and cancel stores nothing");
 
     // AN EMPTY NAME CLEARS THE OVERRIDE and goes back to the name the first request gives it — which is the
     // one the panel would derive anyway, so an empty save can never leave a row nameless. Saved with the

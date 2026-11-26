@@ -52,6 +52,7 @@ import {
   fill,
   launchChrome,
   navigate,
+  press,
   pressSelector,
   screenshot,
   setCookie,
@@ -233,7 +234,7 @@ const READ = `(() => {
     said: (() => { const s = document.getElementById("piisaid"); return s ? (s.textContent || "").trim() : null; })(),
     entries: entries,
     emptySaid: (() => { const l = document.getElementById("piilist"); return l ? (l.textContent || "").trim() : null; })(),
-    valueBoxMasked: (() => { const v = document.getElementById("piivalue"); return v ? v.getAttribute("type") : null; })(),
+    valueBoxType: (() => { const v = document.getElementById("piivalue"); return v ? v.getAttribute("type") : null; })(),
     // **NO CLOSE ANYWHERE**, and this is the check that the sheet is really gone: the two ids it had, and any
     // button in the drawer whose whole label is close.
     closeIds: ["viewclose", "piiclose"].filter((id) => !!document.getElementById(id)),
@@ -660,7 +661,7 @@ const READ = `(() => {
         pick("#provlist .modeltext", "a row's content"),
         pick("#provlist .modelact", "a row's action"),
         pick("#piiname", "an input"),
-        pick("#piivalue", "the masked input"),
+        pick("#piivalue", "the value input"),
         pick("#dialogaction", "the form's submit"),
         pick("#piiaddgo", "a block action"),
         pick("#provbtn .rowtext", "a drawer row's words"),
@@ -745,6 +746,21 @@ async function clickAt(c: Chrome, sel: string): Promise<void> {
   );
   if (!ok) throw new Error("no element for " + sel);
 }
+
+/**
+ * EVERY REQUEST THE PAGE MAKES, so "nothing was posted" is a COUNT and not a claim about a picture - the reading the
+ * unbind rig made for the same question. `postedSince` is the diagnostics a failed claim needs: what went out after a
+ * mark, in order.
+ */
+const posts: string[] = [];
+chrome.on("Network.requestWillBeSent", (p) => {
+  const req = (p.request ?? {}) as { method?: string; url?: string };
+  if (req.method !== "POST") return;
+  posts.push(String(req.url ?? ""));
+});
+const postedSince = (mark: number) => posts.slice(mark);
+const piiPosts = () => posts.filter((u) => u.includes("/apis/pii")).length;
+const providerPosts = () => posts.filter((u) => u.includes("/apis/provider")).length;
 
 try {
   // THE PHONE, AND IT IS THE ONLY VIEWPORT: the owner asked for 390x844 and the drawer is where the page lives.
@@ -1174,11 +1190,14 @@ try {
     empty.emptySaid,
     "no line: the form under it is the statement",
   );
+  // **AND IT IS A PLAIN FIELD** (the owner, 2026-11-29): see the claim in the card's own steps - a mask costs a typo
+  // in the one field where a typo is silent and permanent. What a saved value never does is come back on the screen;
+  // that is the list's rule and it is unchanged.
   holds(
-    "the value box is masked",
-    empty.valueBoxMasked === "password",
-    empty.valueBoxMasked,
-    "password",
+    "the value box is a plain field: what is typed in it is readable",
+    empty.valueBoxType === "text",
+    empty.valueBoxType,
+    "text",
   );
   holds(
     "the bar's close is still there while the page is scrolled",
@@ -1853,12 +1872,28 @@ try {
       return { name: n.value, value: v.value, type: v.getAttribute("type") }; })()`,
   );
   holds(
-    "11: `add a value` is the same card, empty, with its two boxes masked and its one pair of controls",
+    "11: `add a value` is the same card, empty, with its one pair of controls",
     addValue.cardTitle === "add a value" && valueBoxes.name === "" && valueBoxes.value === "" &&
-      valueBoxes.type === "password" &&
       pairIs(addValue.controlsShown, ["dialogcancel", "dialogaction"]),
     { title: addValue.cardTitle, boxes: valueBoxes, controls: addValue.controlsShown },
     { title: "add a value", controls: ["dialogcancel", "dialogaction"] },
+  );
+  // **THE VALUE BOX IS A PLAIN FIELD, AND WHAT IS TYPED IN IT IS READABLE** (the owner, 2026-11-29): masking defends
+  // against someone reading over your shoulder, and it costs a TYPO in the one field where a typo is silent and
+  // permanent -- a value entered with one wrong digit never masks anything, and nothing tells the person. He is typing
+  // his own number on his own machine. So: no mask, no reveal control and no second state. The claim is the PROPERTY
+  // and not the old markup: the element is `text`, and its value is the characters that were typed.
+  await fill(chrome, "#piivalue", "123456789");
+  const typedValue = await evaluate<{ type: string; value: string }>(
+    chrome,
+    `(() => { const v = document.getElementById("piivalue");
+      return { type: v.getAttribute("type"), value: v.value }; })()`,
+  );
+  holds(
+    "11: the value box is a plain field - type `text`, and the value in it is readable",
+    typedValue.type === "text" && typedValue.value === "123456789",
+    typedValue,
+    { type: "text", value: "123456789" },
   );
   await shot("11-sheet-add-value");
 
@@ -1904,6 +1939,256 @@ try {
     { text: "delete", colour: "rgb(170, 51, 51)", controls: ["dialogcancel", "dialogaction"] },
   );
   await shot("12-sheet-delete-value");
+
+  // ── 14..17. A PRESS OUTSIDE THE CARD DOES NOTHING, IN EVERY CARD (the owner, 2026-11-29) ─────────────────────
+  // **THE BACKDROP IS NOT A WAY OUT.** A press outside the card used to be the cancel, in all five modes. On a phone
+  // the keyboard covers the lower half of the card, so a stray tap on the band of dimmed page around it is the
+  // easiest thing in the world -- and it silently threw away what had been typed: the owner lost a value he was
+  // writing that way. There is nowhere the backdrop is needed: `cancel` is on the card, one press away, under the
+  // thumb. So it does NOTHING now -- no close, no discard -- in a form and in a confirm alike. What these claims
+  // assert is the card still up, the text still in it, and NOTHING POSTED: counts over CDP, not a picture.
+  const cardNow = () =>
+    evaluate<{ shown: boolean; title: string | null; kind: string | null }>(
+      chrome,
+      `(() => {
+        const cover = document.getElementById("dialog");
+        const card = document.querySelector(".dialogcard");
+        const t = document.getElementById("dialogtitle");
+        return {
+          shown: !!cover && cover.hidden === false,
+          title: t ? (t.textContent || "").trim() : null,
+          kind: card ? card.getAttribute("data-kind") : null,
+        };
+      })()`,
+    );
+  /**
+   * A POINT PROVEN TO BE THE BACKDROP BEFORE ANYTHING IS PRESSED. The card is centred and inset, so the dimmed page
+   * is the band beside it or above/below it; the point returned is one `elementFromPoint` answers with the scrim, so
+   * a press cannot be a press on the card that was merely guessed at.
+   */
+  const backdropPoint = () =>
+    evaluate<{ x: number; y: number; onScrim: boolean; landedOn: string }>(
+      chrome,
+      `(() => {
+        const card = document.querySelector(".dialogcard").getBoundingClientRect();
+        const tries = [
+          { x: Math.round(card.left / 2), y: Math.round(card.top + card.height / 2) },
+          { x: Math.round(window.innerWidth / 2), y: Math.round(card.top / 2) },
+          { x: Math.round(window.innerWidth / 2), y: Math.round((card.bottom + window.innerHeight) / 2) },
+          { x: Math.round((card.right + window.innerWidth) / 2), y: Math.round(card.top + card.height / 2) },
+        ];
+        for (const p of tries) {
+          if (p.x < 1 || p.y < 1 || p.x > window.innerWidth - 2 || p.y > window.innerHeight - 2) continue;
+          const el = document.elementFromPoint(p.x, p.y);
+          const cls = el ? String(el.className || el.tagName) : "";
+          if (cls.split(" ")[0] === "dialogscrim") return { x: p.x, y: p.y, onScrim: true, landedOn: cls };
+        }
+        return { x: -1, y: -1, onScrim: false, landedOn: "no point outside the card" };
+      })()`,
+    );
+  const piiFile = async () => {
+    try {
+      return await Deno.readTextFile(home + "/.loom/pii.json");
+    } catch {
+      return "";
+    }
+  };
+  const escapeKey = async () => {
+    for (const type of ["keyDown", "keyUp"]) {
+      await chrome.cdp.send("Input.dispatchKeyEvent", {
+        type,
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+        nativeVirtualKeyCode: 27,
+      });
+    }
+  };
+
+  // 14. ADD A VALUE, BOTH BOXES FILLED: the press that destroyed the owner's draft.
+  await clickAt(chrome, "#piiaddgo");
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the card up for add a value",
+    timeoutMs: 10_000,
+  });
+  await fill(chrome, "#piiname", "backdrop-probe");
+  await fill(chrome, "#piivalue", "987654321");
+  const valueBefore = await evaluate<{ name: string; value: string }>(
+    chrome,
+    `(() => { const n = document.getElementById("piiname"); const v = document.getElementById("piivalue");
+      return { name: n.value, value: v.value }; })()`,
+  );
+  const piiMark = posts.length;
+  const piiBefore = piiPosts();
+  const valuePoint = await backdropPoint();
+  holds(
+    "14: the point this presses IS the backdrop - the scrim, not the card",
+    valuePoint.onScrim === true,
+    valuePoint,
+    "a point on .dialogscrim",
+  );
+  await press(chrome, valuePoint.x, valuePoint.y);
+  await new Promise((r) => setTimeout(r, 300));
+  const valueCard = await cardNow();
+  const valueAfter = await evaluate<{ name: string; value: string }>(
+    chrome,
+    `(() => { const n = document.getElementById("piiname"); const v = document.getElementById("piivalue");
+      return { name: n.value, value: v.value }; })()`,
+  );
+  holds(
+    "14: a press outside `add a value` does NOTHING - the card is still up, in its own mode",
+    valueCard.shown === true && valueCard.title === "add a value" && valueCard.kind === "value",
+    valueCard,
+    { shown: true, title: "add a value", kind: "value" },
+  );
+  holds(
+    "14: and both boxes still hold what was typed - nothing was discarded",
+    valueBefore.value === "987654321" && valueAfter.name === "backdrop-probe" &&
+      valueAfter.value === "987654321",
+    { before: valueBefore, after: valueAfter },
+    { name: "backdrop-probe", value: "987654321" },
+  );
+  holds(
+    "14: and NOTHING was posted - the draft never left the page, and the file on disk is unchanged",
+    piiPosts() === piiBefore && !(await piiFile()).includes("backdrop-probe"),
+    { posted: postedSince(piiMark), pii: await piiFile() },
+    "no POST to /apis/pii",
+  );
+  await shot("14-backdrop-does-nothing");
+  // AND THE THUMB'S OWN WAY OUT IS STILL ON THE CARD: `cancel` closes this card, and nothing else is a way out.
+  await clickAt(chrome, "#dialogcancel");
+  await until(chrome, `document.getElementById("dialog").hidden === true`, {
+    what: "cancel closing the value card",
+    timeoutMs: 10_000,
+  });
+
+  // 15. ADD A MODEL, then EDIT A MODEL: the same card and the same rule, two modes apart.
+  await clickAt(chrome, "#provadd");
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the card up for add a model",
+    timeoutMs: 10_000,
+  });
+  await fill(chrome, "#provname", "backdrop-probe");
+  const provMark = posts.length;
+  const provBefore = providerPosts();
+  const addPoint = await backdropPoint();
+  await press(chrome, addPoint.x, addPoint.y);
+  await new Promise((r) => setTimeout(r, 300));
+  const addCard = await cardNow();
+  const addName = await evaluate<string>(chrome, `document.getElementById("provname").value`);
+  holds(
+    "15: a press outside `add a model` does NOTHING either - the card up, the name kept, nothing posted",
+    addCard.shown === true && addCard.title === "add a model" && addName === "backdrop-probe" &&
+      providerPosts() === provBefore,
+    { card: addCard, name: addName, posted: postedSince(provMark) },
+    { shown: true, title: "add a model", name: "backdrop-probe", posted: [] },
+  );
+  await clickAt(chrome, "#dialogcancel");
+  await until(chrome, `document.getElementById("dialog").hidden === true`, {
+    what: "the card down again",
+    timeoutMs: 10_000,
+  });
+  await evaluate(
+    chrome,
+    `(() => { const b = document.querySelector('#provlist .modelrow[data-name="alpha"] .modelact');
+      if (!b) return false; b.scrollIntoView({ block: "center", behavior: "instant" }); b.click(); return true; })()`,
+  );
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the card up for edit alpha",
+    timeoutMs: 10_000,
+  });
+  await fill(chrome, "#provname", "alpha-edited");
+  const editMark = posts.length;
+  const editBefore = providerPosts();
+  const editPoint = await backdropPoint();
+  await press(chrome, editPoint.x, editPoint.y);
+  await new Promise((r) => setTimeout(r, 300));
+  const editCard = await cardNow();
+  const editedName = await evaluate<string>(chrome, `document.getElementById("provname").value`);
+  holds(
+    "15: and a press outside `edit alpha` does NOTHING - the correction is still in the box, nothing posted",
+    editCard.shown === true && editCard.title === "edit alpha" && editedName === "alpha-edited" &&
+      providerPosts() === editBefore,
+    { card: editCard, name: editedName, posted: postedSince(editMark) },
+    { shown: true, title: "edit alpha", name: "alpha-edited", posted: [] },
+  );
+  await shot("15-backdrop-model-does-nothing");
+  await clickAt(chrome, "#dialogcancel");
+  await until(chrome, `document.getElementById("dialog").hidden === true`, {
+    what: "the card down again",
+    timeoutMs: 10_000,
+  });
+
+  // 16. THE CONFIRM CARD, which used to be the one a tap outside was allowed to cancel: nothing is typed in it, and
+  // the rule is ONE rule now, so the press does nothing here too. Nothing was lost by the old behaviour and nothing is
+  // lost by this one -- and one rule for every card is the point: a press that means something on one card and nothing
+  // on the next is the second behaviour this change exists to delete.
+  await evaluate(
+    chrome,
+    `(() => { const b = document.querySelector('#piilist .piientry .piirowdel');
+      if (!b) return false; b.scrollIntoView({ block: "center", behavior: "instant" }); b.click(); return true; })()`,
+  );
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the card up for delete sin",
+    timeoutMs: 10_000,
+  });
+  const confirmBefore = posts.length;
+  const confirmPoint = await backdropPoint();
+  await press(chrome, confirmPoint.x, confirmPoint.y);
+  await new Promise((r) => setTimeout(r, 300));
+  const confirmCard = await cardNow();
+  const sinStillListed = await evaluate<boolean>(
+    chrome,
+    `!!document.querySelector("#piilist .piientry")`,
+  );
+  holds(
+    "16: a press outside a CONFIRM card does nothing as well - it stays up, and nothing is posted",
+    confirmCard.shown === true && confirmCard.title === "delete sin" &&
+      confirmCard.kind === "confirm" && posts.length === confirmBefore && sinStillListed === true,
+    { card: confirmCard, posted: posts.slice(confirmBefore), listed: sinStillListed },
+    { shown: true, title: "delete sin", kind: "confirm", posted: [] },
+  );
+  await shot("16-backdrop-confirm-does-nothing");
+  await clickAt(chrome, "#dialogcancel");
+  await until(chrome, `document.getElementById("dialog").hidden === true`, {
+    what: "the confirm card down again",
+    timeoutMs: 10_000,
+  });
+
+  // 17. **ESCAPE IS STILL THE CANCEL, and it is the ONE way a draft is thrown away by a key.** It stays because it is
+  // a press a person makes on purpose -- the desktop convention, and not what a thumb does by accident on a page it is
+  // scrolling. What it costs is said rather than hidden: Escape closes the card and the typed text goes with it (the
+  // value card's own cancel EMPTIES both boxes), so the card is left holding nothing. This claim keeps that true, and
+  // the report says it in the owner's words.
+  await clickAt(chrome, "#piiaddgo");
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the card up for the Escape claim",
+    timeoutMs: 10_000,
+  });
+  await fill(chrome, "#piiname", "escape-probe");
+  await fill(chrome, "#piivalue", "123456789");
+  const escapeBefore = posts.length;
+  await escapeKey();
+  await new Promise((r) => setTimeout(r, 300));
+  const afterEscape = await cardNow();
+  const boxesAfterEscape = await evaluate<{ name: string; value: string }>(
+    chrome,
+    `(() => { const n = document.getElementById("piiname"); const v = document.getElementById("piivalue");
+      return { name: n.value, value: v.value }; })()`,
+  );
+  holds(
+    "17: ESCAPE closes the card - it is the cancel, and the only key that is one",
+    afterEscape.shown === false && posts.length === escapeBefore,
+    { card: afterEscape, posted: posts.slice(escapeBefore) },
+    { shown: false, posted: [] },
+  );
+  holds(
+    "17: and the typed text goes with it - Escape is the one way a draft is thrown away by a key, on purpose",
+    boxesAfterEscape.name === "" && boxesAfterEscape.value === "" &&
+      !(await piiFile()).includes("escape-probe"),
+    boxesAfterEscape,
+    { name: "", value: "" },
+  );
 
   // 13. WITH THE KEYBOARD UP: the phone shrinks to 390x430 (what a phone's keyboard leaves of the screen), the card
   // is opened on A FORM WITH NINE FIELDS - the one that cannot fit - and what has to hold is that it still ENDS

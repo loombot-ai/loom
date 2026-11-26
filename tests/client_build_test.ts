@@ -236,10 +236,14 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     'id="settingssensitive"',
     "the sensitive block is not in the edge's page",
   );
+  // **AND THE BOX THE VALUE IS TYPED INTO IS A PLAIN ONE** (the owner, 2026-11-29, reversing the 2026-11-24 rule
+  // above it): masking defends against a shoulder, and it costs a typo in the one field where a typo is SILENT and
+  // PERMANENT - a value entered with one wrong digit never masks anything, and nothing tells the person. He types his
+  // own number on his own machine. What still never appears is a SAVED value: the list draws shapes, and that rule is
+  // untouched.
   assert(
-    !doc.includes('type="text" id="piivalue"') &&
-      doc.includes('id="piivalue" class="provfield" type="password"'),
-    "the value box is not a password field: a typed value must not be readable on the screen",
+    doc.includes('id="piivalue" class="provfield" type="text"') && !doc.includes('type="password"'),
+    "the value box is masked on the edge's page: it has to be a field a person can read back",
   );
 
   // **AND THE ROW IS NOT IN THE DOCUMENT A HOME-SCREEN APP RUNS AT ALL** (owner's decision, 2026-11-24). It
