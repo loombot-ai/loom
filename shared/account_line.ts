@@ -235,6 +235,14 @@ function phoneIcon(ink: string): string {
  * **`rowthing` IS THE CASE GATE'S MARKER** (`test/browser-test/role_gate.ts`, role 11): a label in a thing's place,
  * so it starts with a capital and never opens with a press verb. The class draws nothing; the markup says which of
  * the three layers this label is, which is the only way a gate can enumerate labels by class rather than by id.
+ *
+ * **AND THE ROW CARRIES NO LINE HEIGHT OF ITS OWN** (measured 2026-11-29): every element of a drawer row takes the
+ * ONE line `#panel .open` declares (`--lh-label`, 1.4), which is what makes `Remote access`, `Settings` and
+ * `new session...` one height whatever element each of them is. This button carried an inline
+ * `line-height:inherit` - the answer to a `<button>` defaulting to `normal` where an `<a>` inherits - and `inherit`
+ * reads the FORM's, which is the body's 1.5: the machine's row measured 39px where the other two measured 37.6
+ * (`test/browser-test/settings_page_shots.ts`, one box three times; `remote_row_shots.ts` reads `14px/21px`
+ * against `14px/19.6px`). The fix is the DELETION: one line height for the row, set once, by the rule that draws it.
  */
 function press(
   action: string,
@@ -245,8 +253,7 @@ function press(
   return '<form id="acctline" class="acctpress" method="post" action="' + action + '"' +
     ' data-press="' + act + '"' +
     ' style="width:100%;margin:0"><button id="acctbtn" class="open acctbtn rowthing" type="submit"' +
-    ' data-state="' + state + '" aria-pressed="' + (state === "working") + '"' +
-    ' style="line-height:inherit">' + phoneIcon(ink) +
+    ' data-state="' + state + '" aria-pressed="' + (state === "working") + '">' + phoneIcon(ink) +
     '<span class="acctlabel">' + ROW_LABEL + "</span></button></form>";
 }
 

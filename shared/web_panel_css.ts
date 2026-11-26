@@ -184,6 +184,13 @@ export const PANEL_CSS = `${TYPE_CSS}
        its neighbours says the rows are different KINDS of thing, and inside a drawer they are not - one opens the
        settings page, one toggles remote access, one goes to the account, and EVERY press there leaves the drawer). */
 #panel { --rowglyph:calc(1.25 * var(--fs-ui)) }
+/* **THE ROW'S LINE HEIGHT IS SET HERE AND NOWHERE ELSE** (measured 2026-11-29): every element of a drawer row - the
+   <a>, the <button>, and the phone drawn in the button's cell - takes this one line, which is what makes the three
+   rows ONE HEIGHT whatever element each of them is. A <button> defaults to normal where an <a> inherits, so the
+   machine's press carried an inline line-height:inherit to answer that - and inherit took the FORM's, the body's
+   1.5, where this rule says the label's 1.4: measured 39px against the other two rows' 37.6 (the settings rig's
+   one box three times, and remote_row_shots.ts reading 14px/21px against 14px/19.6px). The inline style is gone:
+   the row's one line is the one below. */
 #panel .open { display:grid; grid-template-columns:var(--rowglyph) minmax(0,1fr);
   column-gap:var(--sp-2); align-items:center; box-sizing:border-box; width:100%; margin:0;
   padding:var(--sp-2); cursor:pointer; text-align:left; text-decoration:none;
@@ -506,8 +513,10 @@ export const PANEL_CSS = `${TYPE_CSS}
    announces, and what takes the focus. SO NOTHING IS GIVEN UP TO BE DRAWN: what changed is who paints it.
    THE CELL IS RESERVED IN BOTH STATES, like every other row's: the words start at ONE x whether uploading
    is on or off, and the empty cell when it is off is the same fact a marked model row leaves behind.
-   NO HAIRLINE: this row is the first thing under the block's label and not an entry in a list, so the air
-   is the row's own padding - the same 44px a list row spends, without drawing a line under the label.
+   NO HAIRLINE: this row is the first thing under the block's label and not an entry in a list, so its air is the
+   row's own padding - the same 44px a list row spends, without drawing a line under the label. THE TOP END OF THAT
+   PADDING IS GIVEN BACK, by the rule under this one: padding spent INSIDE a block, on top of the gap that already
+   separates it from the label, is a second gap.
    AND THE DISCLOSURE IT REPLACES IS GONE (.settingsabout, 2026-10-31 - 2026-11-28): a ▶ that opened three
    paragraphs was a FOURTH interaction shape on a page of labels, prose and rows, and it hid the one sentence
    a person needs before the press. See shared/settings_view.ts for what replaced it, and why fewer words
@@ -515,6 +524,13 @@ export const PANEL_CSS = `${TYPE_CSS}
 .consentrow { display:grid; grid-template-columns:1em minmax(0,1fr); column-gap:var(--sp-1);
   align-items:baseline; width:100%; box-sizing:border-box; margin:0; padding:var(--sp-3) 0;
   font-size:var(--type-label); line-height:var(--lh-label); cursor:pointer }
+/* **THE FIRST ROW OF A BLOCK GIVES ITS TOP PADDING BACK** (measured 2026-11-29): .consentrow is the first thing
+   under its block's label and spends --sp-3 above its words as the row's own air, so the step from the label to the
+   words was the block's gap PLUS that padding - 24px, where the model, sensitive info and devices blocks all step
+   12. A MARGIN and not a smaller padding, exactly as the model's and the sensitive block's action rows give back
+   their own (#settingsmodel .actionrow below): the 44px target keeps its shape, and the block's gap is the one
+   number again. settings_page_shots.ts claim 5 measures all four blocks. */
+#settingsconsent .consentrow { margin-top:calc(-1 * var(--sp-3)) }
 .consentbox { grid-column:1; grid-row:1; align-self:center; width:1em; height:1em; margin:0; padding:0;
   appearance:none; -webkit-appearance:none; background:none; border:0; border-radius:0; opacity:0 }
 .consentpick { grid-column:1; grid-row:1; display:block; width:1em; color:var(--fg) }

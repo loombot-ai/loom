@@ -60,7 +60,13 @@ import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import type { RelayBox } from "../../loombot/routes.ts";
 import { DEFAULT_ACCOUNT_ORIGIN, writeAccount } from "../../loombot/account.ts";
-import { ENABLING_LABEL, FAILED_LINE, ROW_LABEL } from "../../shared/account_line.ts";
+import {
+  ENABLING_LABEL,
+  FAILED_LINE,
+  PRESS_BIND,
+  PRESS_UNBIND,
+  ROW_LABEL,
+} from "../../shared/account_line.ts";
 
 const OUT = new URL("./evidence-remote-row/", import.meta.url).pathname;
 await Deno.mkdir(OUT, { recursive: true });
@@ -524,11 +530,19 @@ try {
     },
     "the ink and `aria-pressed` say which state, the label says which thing",
   );
+  // **THE PRESS THAT TAKES SOMETHING AWAY ASKS FIRST, AND THE TOKEN IS HOW THE SCRIPT KNOWS** (2026-11-29). This
+  // claim used to read "disabling needs no script, so there is no data-press" - TRUE UNTIL 2026-11-28, when
+  // `ca6f9c8` put the page's confirm card in front of the unbind and gave every press its token
+  // (`shared/account_line.ts` `press`: bind for the account page, dial for the redial, unbind for the one that
+  // asks). The token is on the FORM, beside the route it belongs to. A page with no script still posts the same
+  // form to the same route - that is the progressive half, and `oneRow` below is what holds the row to it - but the
+  // script's own answer to `unbind` is the card, so "there is no data-press" was asserting a design that was
+  // deliberately replaced.
   holds(
-    "2-disable-green: disabling needs no script, so there is no data-press",
-    working.press === null,
-    working.press,
-    null,
+    "2-disable-green: the press that takes access away is asked first, so its token says unbind",
+    working.press === PRESS_UNBIND && signedOut.press === PRESS_BIND,
+    { working: working.press, resting: signedOut.press },
+    { working: PRESS_UNBIND, resting: PRESS_BIND },
   );
   oneRow("2-disable-green", working);
 
