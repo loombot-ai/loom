@@ -222,56 +222,12 @@ export const PANEL_CSS = `${TYPE_CSS}
    the door now hides what is behind rather than showing it through, which is what a disabled button should do.
    color-mix is already used in SHELL_CSS, and the plain lines above it are the fallback for a browser without
    it: dimmer, never invisible. */
-/* THE RENAME MODAL, and why the field is out here rather than in the row (Xiaohu, 2026-10-02).
-   THE MEASUREMENT. The in-row box was in the DOM, focused, and holding the right value, and it was
-   UNREADABLE: Chrome and Safari both painted the row as a name-shaped field containing a bare "...". The
-   cause was INHERITANCE and not a missing rule -- .ws .name above carries text-overflow:ellipsis and
-   white-space:nowrap, and BOTH ARE INHERITED PROPERTIES, so the box nested inside that span inherited them:
-   hand a browser a value wider than the field, an ellipsis, and no room for any of the text, and it paints
-   the field as the ellipsis ALONE (measured on the real page over CDP: value "open the readme.md of the loom
-   project", rect 145x25, focused, computed text-overflow:ellipsis).
-   SO THE FIELD IS OUT OF THAT TREE ENTIRELY: a dialog appended to the END of <body>, whose only ancestor is
-   <body> itself. The carrier of the bug went with the box; what is pinned HERE is the other half of the fix,
-   that nothing above this field can set its font, its width or its overflow again.
-   A DEFINITE WIDTH on the card, on purpose: a field sized by whatever it happens to be nested in is the
-   class of bug this replaces. A min-width with a max-width, so it is never narrower than a usable field and
-   never wider than the screen it is on.
-   NO Z-INDEX, like everything else on this page: it is the LAST child of <body>, so document order paints it
-   over #top, #app, #scrim and #panel -- the same trick the app menu uses, and what lets tests/web_test.ts
-   keep pinning the zero. It also never sits inside the panel, so the phone query that sizes the panel's own
-   controls is not what sizes it: #renamebox is, in SHELL_CSS, beside #in.
-   THE .shut CLASS IS THE CLOSED STATE, and a class rather than the hidden attribute: this rule is display:flex,
-   which outranks the user agent's [hidden] rule, so the attribute would need a line of its own here (as
-   #menubadge did). */
-.renamescrim { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center;
-  justify-content:center; background:rgba(0,0,0,.5) }
-.renamescrim.shut { display:none }
-.renamecard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
-  min-width:18rem; max-width:min(90vw,30rem); padding:var(--sp-3); border-radius:8px;
-  background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
-  box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:var(--fs-ui) }
-.renamecard label { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--dim) }
-/* THE FIELD SETS ALL THREE PROPERTIES THE ROW'S SPAN USED TO SET FOR IT -- width, text-overflow and
-   white-space -- instead of inheriting any of them. text-overflow:clip is the one that was measured; here it
-   is the dialog's own rule and not a patch for an inherited one. */
-.renamecard input { width:100%; box-sizing:border-box; font:inherit; font-size:var(--fs-ui);
-  color:var(--fg); background:var(--bg); border:1px solid var(--line-hover); border-radius:4px;
-  padding:var(--sp-1) var(--sp-2); text-overflow:clip; white-space:pre }
-/* THE TWO WAYS OUT ARE BUTTONS, because a phone has no Escape key. */
-.renameacts { display:flex; gap:var(--sp-2); justify-content:flex-end }
-.renameacts button { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-3); border-radius:6px;
-  cursor:pointer; background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
-.renameacts button:hover { color:var(--fg); border-color:var(--line-hover) }
-/* THE MODEL DIALOG: which model THIS session resumes on (Xiaohu, 2026-10-11). The same scrim-and-card shape
-   as the rename dialog, for the same reasons -- it is a dialog over the page rather than a control inside the
-   row, it is the LAST child of <body> so document order paints it over everything, and NO Z-INDEX anywhere
-   (tests/web_test.ts pins the zero). What differs is what is inside it: a LIST of candidates rather than a
-   field, so the card keeps a definite width and the list scrolls inside it instead of growing the card off a
-   phone screen. THE .shut CLASS IS THE CLOSED STATE, as there: this rule is display:flex, which outranks the
-   user agent's [hidden] rule. */
-.modelscrim { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center;
-  justify-content:center; background:rgba(0,0,0,.5) }
-.modelscrim.shut { display:none }
+/* THE RENAME CARD'S OWN RULES ARE GONE WITH ITS MARKUP (2026-11-28): it is the page's one card now, and its
+   block is THE ONE CARD's, further down this sheet. The measurement that put the field out of the row -- a box
+   nested in a span that carries text-overflow:ellipsis and white-space:nowrap, inherited, painted as a bare
+   "..." -- is in client/panel.js at renameBody, where the field is built. */.renameacts button:hover { color:var(--fg); border-color:var(--line-hover) }
+/* THE SESSION MODEL PICKER'S SCRIM AND CARD ARE GONE WITH ITS MARKUP (2026-11-28): the card is the page's one
+   card (THE ONE CARD, below), and what a picker brings is its body -- .modelpick and the row rules under it. */.modelscrim.shut { display:none }
 /* **THE SETTINGS PAGE IS THE SCREEN** (the owner, 2026-11-25; it was a page INSIDE the drawer for a day, which
    he used and rejected: "Setting怎么全到侧边栏了?这太挤了,不是我的意思"). #settingspage is a top-level element in the
    document - shared/web_page_html.ts inserts it OUTSIDE #panel, last in the body - and this rule is what makes it
@@ -346,11 +302,6 @@ export const PANEL_CSS = `${TYPE_CSS}
 .blockhint { margin:0; font-size:var(--type-meta); line-height:var(--lh-meta); color:var(--dim) }
 
 
-.modelcard { display:flex; flex-direction:column; gap:var(--sp-2); box-sizing:border-box;
-  min-width:18rem; max-width:min(90vw,30rem); padding:var(--sp-3); border-radius:8px;
-  background:var(--bg); color:var(--fg); border:1px solid var(--line-hover);
-  box-shadow:0 10px 30px rgba(0,0,0,.35); font-size:var(--fs-ui) }
-.modeltitle { font-size:var(--fs-meta); letter-spacing:.08em; text-transform:uppercase; color:var(--dim) }
 .modelwho { color:var(--dim2) }
 .modelnote { margin:0; color:var(--dim2); font-size:var(--fs-meta) }
 /* THE ONE LINE THAT EXPLAINS A DIFFERENCE (modelRunLine, client/panel.js): 'Running X - switches to Y at its
@@ -391,9 +342,6 @@ export const PANEL_CSS = `${TYPE_CSS}
    no room and draws nothing, so a dialog that has nothing to say is a dialog with no gap in it. */
 .modelmsg { margin:0; font-size:var(--fs-meta) }
 .modelmsg:empty { display:none }
-.modelacts { display:flex; gap:var(--sp-2); justify-content:flex-end }
-.modelacts button { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-3); border-radius:6px;
-  cursor:pointer; background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
 .modelacts button:hover { color:var(--fg); border-color:var(--line-hover) }
 /* NO MEDIA QUERY IN THIS STRING, deliberately. The width-specific half of the panel -- a column on a
    desktop, a drawer on a phone -- is in SHELL_CSS (loombot/web.ts), beside #top, #scrim and the column
@@ -477,9 +425,10 @@ export const PANEL_CSS = `${TYPE_CSS}
 /* **AND THE SHEET'S OWN FIVE** (2026-11-27): #sheet is display:flex, and the four action buttons wear a class
    whose rule sets nothing today - named here for the reason #provsave is, because a mode's controls are hidden by
    this attribute and a display rule arriving on .btn or .blockact one day must not leave them on the screen. */
-#piiadd[hidden], #provform[hidden], #provkeys[hidden], #provsave[hidden], #provcancel[hidden],
-#provurlrow[hidden], #provcodex[hidden], #provcodexgo[hidden],
-#sheet[hidden], #piisave[hidden], #piicancel[hidden], #sheetact[hidden], #sheetcancel[hidden] { display:none }
+/* AND THE CARD'S OWN TWO CONTROLS ARE NEVER AMONG THEM: they are built by client/panel.js with no display rule of
+   their own beyond the row they sit in, and the card itself is named where THE ONE CARD's block is. */
+#piiadd[hidden], #provform[hidden], #provkeys[hidden],
+#provurlrow[hidden], #provcodex[hidden], #provcodexgo[hidden] { display:none }
 /* **THE OLD SHEET'S SECTION SPACING IS GONE, AND THAT IS THE POINT** (the owner, 2026-11-25). Two rules lived here:
    #settings section + section (24px of margin and of padding, plus a rule) and #settingsdaemon's own 24px step,
    which is where "the gap before the next block's label is bigger again" came from. There is no #settings document
@@ -714,13 +663,13 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    whole 44px row while the word draws on the row's own line. */
 .modelact, .piirowedit, .piirowdel, .devrowdel { flex:none; display:flex; align-items:center;
   min-height:44px; margin:0; padding:0 var(--sp-1); background:none; border:0;
-  color:var(--dim2); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
-  cursor:pointer }
+  color:var(--fg); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
+  text-decoration:none; cursor:pointer }
 .modelact:hover, .piirowedit:hover, .piirowdel:hover, .devrowdel:hover { color:var(--fg) }
 /* THE DESTRUCTIVE ONE, IN RED - and only where the press really takes something away. edit is not one of those:
    it is a row action like a model's, so it takes this column's muted ink and nothing else. */
 .modelact.modeldel, .piirowdel, .devrowdel { color:var(--danger-fg) }
-.modeldel:hover, .piirowdel:hover, .devrowdel:hover { color:var(--danger-fg); text-decoration:underline }
+.modeldel:hover, .piirowdel:hover, .devrowdel:hover { color:var(--danger-fg) }
 /* **A BLOCK ACTION IS A ROW AT THE END OF THE LIST** (the owner, 2026-11-26): add a model and revoke all ADD
    or CLEAR rows, so they wear the list's own row - the same hairline, the same 44px, the same padding, and the same
    LEFT edge as the entries above them - with the words muted, because each is a verb about the list rather than an
@@ -740,8 +689,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 .actionrow[hidden] { display:none }
 .blockact { flex:none; display:flex; align-items:center; min-height:44px;
   margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
-  color:var(--dim); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
-  cursor:pointer }
+  color:var(--fg); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
+  text-decoration:none; cursor:pointer }
 .blockact:hover { color:var(--fg) }
 .blockact:disabled { opacity:.5; cursor:not-allowed }
 
@@ -824,68 +773,80 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 
 
 /* ==================================================================================================
-   **THE SHEET** (shared/settings_view.ts, SHEET; the owner, 2026-11-27): one card over the page, and every form
-   on this page and every destructive press is it - add a model, edit a model, add a value, edit a value, delete
-   a model, delete a value, revoke, revoke all.
+   **THE ONE CARD** (client/panel.js dialogBuild; the owner, 2026-11-28): every dialog in this tree is THIS one
+   -- a session's rename, a session's model, a model, a value, and every destructive confirm -- and its markup is
+   built in exactly one function, so there is no second drawing of a card to drift from this one.
 
-   A BOTTOM SHEET AND NOT A CENTRED BOX: at 390x844 a phone's thumb is at the bottom of the screen, and the two
-   controls have to be under it whatever the fields above them do. The card is a COLUMN - a title, a sentence, a
-   SCROLLING body, and an action row that never scrolls - so a form with nine fields, on a phone with the
-   keyboard up, still has cancel and save on the screen. client/panel.js (sheetFit) sets the card's height and
-   top from visualViewport, because the keyboard shrinks THAT and not the layout viewport: without it the action
-   row sits behind the keyboard, which is the one thing "usable with the keyboard up" is about.
+   IT IS CENTRED IN WHAT THE PERSON CAN SEE, and that is the bug it replaces. The settings sheet before it was
+   pinned to the BOTTOM of the page's own scroll box with align-items:flex-end, so a phone's keyboard -- which
+   shrinks visualViewport and not the layout viewport -- pushed it, and the two controls on it, under the keys.
+   The cover below is position:fixed and client/panel.js dialogFit writes its top and bottom in pixels from
+   the VISUAL viewport, so the card is centred in the visible band and its max-height:100% is 100% of that band:
+   the BODY gives way and the two controls stay where a thumb is.
 
-   NO Z-INDEX, like every other overlay on this page: the sheet is the LAST child of #settingspage and
-   #settingspage is the last positioned element in the body, so document order paints it over everything, and
-   tests/web_test.ts keeps pinning the zero. It is position:fixed rather than a child of the page's column so
-   that the column can be made INERT under it - a dialog over a page that can still be tabbed into is not modal.
+   A COLUMN, and the two halves of it behave differently: the title, a body that SCROLLS, and an action row that
+   never scrolls -- so a form with nine fields on a phone with the keyboard up still has cancel and save on the
+   screen. min-height:0 is the one that makes max-height mean something: a flex item's automatic minimum
+   height is its content's, so the card would otherwise grow past the screen and hang its action row below the
+   fold.
 
-   [hidden] HAS TO BE NAMED - the trap this stylesheet has paid for four times: this rule is display:flex,
-   which outranks the user agent's own [hidden] { display:none }. */
-/* **AND IT IS .sheetcover AND NOT .sheet**: .sheet is the panel row menu's own class (SHELL_CSS,
-   position:absolute; top:100%; margin-top:var(--sp-1)), and an element wearing both kept the 4px margin - the
-   card's scrim started 4px below the top of the screen and its bottom hung 4px past it. Measured, then renamed. */
-.sheetcover { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:flex-end;
-  justify-content:center }
-.sheetscrim { position:absolute; left:0; right:0; top:0; bottom:0; background:rgba(0,0,0,.5) }
-.sheetcard { position:relative; display:flex; flex-direction:column; box-sizing:border-box;
-  /* min-height:0 IS THE ONE THAT MAKES max-height MEAN SOMETHING: a flex item's automatic minimum height is its
-     content's, so a card with nine fields would grow past the screen and hang its action row below the fold. */
-  min-height:0; width:100%; max-width:var(--lane); max-height:100%; padding:var(--sp-3) var(--sp-3) 0;
-  background:var(--bg); color:var(--fg); border-top:1px solid var(--line-hover); border-radius:12px 12px 0 0 }
-/* THE TITLE IS THE ACTION PLUS ITS SUBJECT (delete sin), so it takes the page's label size and nothing louder: a
-   heading here would be a second heading on a page that has one. */
-.sheettitle { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--fg) }
-/* THE ONE SENTENCE A CONFIRM CARRIES: what is lost, in a meta line, because it is read once and pressed past. */
-.sheetloss { margin:0 }
-/* THE BODY SCROLLS AND THE ACTION ROW DOES NOT: flex's own answer, and the reason the card is a column. */
-.sheetbody { display:flex; flex-direction:column; gap:var(--sp-3); min-height:0; overflow-y:auto;
-  padding:var(--sp-2) 0 var(--sp-3) }
+   NO Z-INDEX, like every other overlay in this tree: the cover is the LAST child of <body>, so document order
+   paints it over #top, #app, #scrim, #panel and the settings page, and tests/web_test.ts keeps pinning the zero.
+
+   [hidden] HAS TO BE NAMED -- the trap this stylesheet has paid for five times: this rule is display:flex, which
+   outranks the user agent's own [hidden] { display:none }, so #dialog[hidden] is spelled below. */
+.dialogcover { position:fixed; left:0; right:0; top:0; bottom:0; display:flex; align-items:center;
+  justify-content:center; padding:var(--sp-3); box-sizing:border-box }
+#dialog[hidden] { display:none }
+.dialogscrim { position:absolute; left:0; right:0; top:0; bottom:0; background:rgba(0,0,0,.5) }
+.dialogcard { position:relative; display:flex; flex-direction:column; box-sizing:border-box;
+  min-height:0; width:100%; max-width:32rem; max-height:100%; padding:var(--sp-3);
+  background:var(--bg); color:var(--fg); border:1px solid var(--line-hover); border-radius:12px;
+  box-shadow:0 10px 30px rgba(0,0,0,.35) }
+/* THE TITLE IS THE ACTION PLUS ITS SUBJECT (delete sin, edit GLM-5.3-Flash), so it takes the page's label size and
+   nothing louder: a heading here would be a second heading on a page that has one. */
+.dialogtitle { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--fg) }
+/* THE BODY SCROLLS AND THE ACTION ROW DOES NOT. overscroll-behavior is what stops a body scrolled to its end from
+   carrying the gesture into the page behind it - the other half of that guard is client/panel.js's wheel handler,
+   which is what stops a wheel over the SCRIM from doing the same. */
+.dialogbody { display:flex; flex-direction:column; gap:var(--sp-3); min-height:0; overflow-y:auto;
+  overscroll-behavior:contain; padding:var(--sp-3) 0 }
 /* TWO CONTROLS, cancel THEN the action, at the right: the same pair in every mode, and nothing else in the row. */
-.sheetacts { display:flex; align-items:center; justify-content:flex-end; gap:var(--sp-2);
-  padding:var(--sp-2) 0 var(--sp-3); border-top:1px solid var(--line) }
-/* cancel is TEXT (.blockact, one size, muted) and the action is THE PAGE'S ONE BOX - scoped through the card's own
-   id so it cannot lose to #settingspage .btn's text rule, which is an id and a class older than this. */
-#sheetcard .sheetno { margin:0 }
-#sheetcard .sheetgo { padding:var(--sp-1) var(--sp-3); background:var(--bg); color:var(--fg);
-  border:1px solid var(--line); border-radius:6px }
-#sheetcard .sheetgo:hover { border-color:var(--line-hover) }
+.dialogacts { display:flex; align-items:center; justify-content:flex-end; gap:var(--sp-2);
+  padding:var(--sp-2) 0 0; border-top:1px solid var(--line) }
+/* CANCEL IS A WORD AND THE ACTION IS THE PAGE'S ONE BOX -- the rule the owner gave for the whole page: a BOX means
+   "this decides something", and it is the action row of a dialog and nothing else; INK means "this does something
+   to the row it sits in". Scoped through the cover's id so the box cannot lose to a page's text rule. */
+.dialogno { flex:none; display:flex; align-items:center; min-height:44px; margin:0;
+  padding:0 var(--sp-2); background:none; border:0; color:var(--fg); text-decoration:none;
+  font-family:inherit; font-size:var(--type-body); line-height:var(--lh-body); cursor:pointer }
+.dialoggo { flex:none; padding:var(--sp-1) var(--sp-3); border-radius:6px; cursor:pointer;
+  background:var(--bg); color:var(--fg); border:1px solid var(--line); text-decoration:none;
+  font-family:inherit; font-size:var(--type-body); line-height:var(--lh-body) }
+.dialoggo:hover { border-color:var(--line-hover) }
 /* A BOXED CONTROL IS NEVER UNDERLINED, IN ANY STATE (the owner, 2026-11-26: the save control came out of the card
-   with a line under it). The page has ONE underline and it belongs to a TEXT action on hover (a:hover, and
-   .provdaemon .act:hover); on iOS that hover state STICKS after a tap, so an underline that arrives on hover can
-   leave a box looking like a link with no way to unlook. Stated here for every state rather than argued out of
-   whichever rule happens to win. */
-#sheetcard .sheetgo, #sheetcard .sheetgo:hover, #sheetcard .sheetgo:active, #sheetcard .sheetgo:focus {
+   with a line under it). On iOS a hover state STICKS after a tap, so an underline that arrives on hover can leave
+   a box looking like a link with no way to unlook. Stated for every state rather than argued out of whichever rule
+   happens to win. */
+.dialoggo, .dialoggo:hover, .dialoggo:active, .dialoggo:focus {
   text-decoration:none }
 /* AND RED ONLY WHERE THE PRESS TAKES SOMETHING AWAY: delete, revoke, and the whole list's revoke all. */
-#sheetcard .sheetgo.danger { color:var(--danger-fg); border-color:var(--danger-fg) }
-#sheetcard .sheetgo.danger:hover { color:var(--danger-fg); border-color:var(--danger-fg);
-  text-decoration:underline }
-/* THE CARD'S FIELDS ARE THE PAGE'S OWN COLUMN, on the shared primitive (.fieldcol, SHELL_CSS): what is left here
-   is the [hidden] line, because a script hides a field group by mode. */
-#sheetcard .fieldcol { display:flex; flex-direction:column; gap:var(--sp-3) }
-#sheetcard .fieldcol[hidden] { display:none }
-/* AND THE PAGE'S OWN SCROLL BOX STOPS WHILE THE CARD IS UP, so a wheel or a drag on the scrim cannot move what is
-   behind it: "nothing moves the page under the finger" is a CSS fact and not a listener. */
+.dialoggo.danger { color:var(--danger-fg); border-color:var(--danger-fg) }
+.dialoggo.danger:hover { color:var(--danger-fg); border-color:var(--danger-fg) }
+/* ONE SENTENCE, AND ONLY A CONFIRM HAS ONE: what is lost, in a meta line, because it is read once and pressed
+   past. It rests on the user agent's [hidden] rule as every .provnote does - the class sets no display. */
+.dialogloss { margin:0 }
+/* THE PAGE'S OWN FIELDS, WHILE THE CARD HAS THEM: .fieldcol is the shared column primitive (SHELL_CSS, which the
+   two field groups already wear) and the closed state is the family list above (#provform[hidden], #piiadd[hidden]),
+   so the only rule left here is the one bare text field a dialog of its own carries -- a session's name. */
+.rename { width:100%; box-sizing:border-box; font:inherit; font-size:var(--type-body);
+  color:var(--fg); background:var(--bg); border:1px solid var(--line-hover); border-radius:4px;
+  padding:var(--sp-1) var(--sp-2); text-overflow:clip; white-space:pre }
+/* THE MODEL PICKER'S OWN COLUMN (client/panel.js modelBody): the card's body is generic, so the spacing of what a
+   picker puts in it is this class's. */
+.modelpick { display:flex; flex-direction:column; gap:var(--sp-2) }
+/* AND THE PAGE'S OWN SCROLL BOX STOPS WHILE THE CARD IS UP, for the scrolls a wheel guard cannot see - a
+   keyboard's PageDown, a scrollbar drag on a desktop. */
+body[data-dialog="on"] #settingspage { overflow:hidden }
 #settingspage[data-sheet="on"] { overflow:hidden }
 `;

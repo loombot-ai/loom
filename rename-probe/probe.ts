@@ -445,7 +445,7 @@ if (!renameItem) {
 
 const dialogOpen = await evaluate(
   `(function () {
-     var s = document.querySelector(".renamescrim");
+     var s = document.querySelector(".dialogcover");
      return s ? { present: true, display: getComputedStyle(s).display, cls: s.className } : { present: false };
    })()`,
 );
@@ -456,7 +456,7 @@ report.dialog = {
 
 // ── 3. THE MEASUREMENTS ────────────────────────────────────────────────────────────────────────────────
 const field = await rectOf("#renamebox", 0);
-const card = await rectOf(".renamecard", 0);
+const card = await rectOf(".dialogcard", 0);
 report.fieldRect = field;
 report.cardRect = card;
 
@@ -489,7 +489,7 @@ for (const [name, pt] of Object.entries(points)) {
 // A grid over the whole card, so a PARTIAL overlay cannot hide between the named points.
 report.elementFromPoint.gridOverCard = await evaluate(
   DESC + `;(function () {
-  var c = document.querySelector(".renamecard");
+  var c = document.querySelector(".dialogcard");
   if (!c) return null;
   var r = c.getBoundingClientRect();
   var out = [];
@@ -580,7 +580,7 @@ if (field) {
 
   report.eventsFromThatPress = JSON.stringify(await evaluate("window.__ev"));
   report.dialogState = await evaluate(`(function () {
-    var s = document.querySelector(".renamescrim");
+    var s = document.querySelector(".dialogcover");
     return { display: s ? getComputedStyle(s).display : null, active: document.activeElement ? (document.activeElement.tagName + "#" + document.activeElement.id) : null };
   })()`);
 
@@ -645,8 +645,8 @@ const pressAndReadFocus = async (f: { x: number; y: number }) => {
 report.ab = {
   handlersOnTheScrimCardAndField: await evaluate(
     `(function () {
-     var s = document.querySelector(".renamescrim");
-     var c = document.querySelector(".renamecard");
+     var s = document.querySelector(".dialogcover");
+     var c = document.querySelector(".dialogcard");
      var b = document.getElementById("renamebox");
      window.__kf = s.onmousedown;
      return { scrim: typeof s.onmousedown, card: typeof c.onmousedown, box: typeof b.onmousedown, sameFnOnCard: c.onmousedown === s.onmousedown };
@@ -655,10 +655,10 @@ report.ab = {
 };
 report.ab.pressWithHandler = await pressAndReadFocus(field);
 report.ab.withHandler = await dragField();
-await evaluate('document.querySelector(".renamescrim").onmousedown = null;');
+await evaluate('document.querySelector(".dialogcover").onmousedown = null;');
 report.ab.pressWithHandlerRemoved = await pressAndReadFocus(field);
 report.ab.handlerRemoved = await dragField();
-await evaluate('document.querySelector(".renamescrim").onmousedown = window.__kf;');
+await evaluate('document.querySelector(".dialogcover").onmousedown = window.__kf;');
 report.ab.handlerRestored = await dragField();
 
 const shot = await call("Page.captureScreenshot", { format: "png" });
@@ -674,7 +674,7 @@ const pressAndReport = async (x: number, y: number) => {
   await pressAt(x, y);
   return await evaluate(
     DESC + "; (function () {" +
-      ' var s = document.querySelector(".renamescrim");' +
+      ' var s = document.querySelector(".dialogcover");' +
       " var a = document.activeElement;" +
       " return {" +
       "  hit: __d(document.elementFromPoint(" + x + ", " + y + "))," +

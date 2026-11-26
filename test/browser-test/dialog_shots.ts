@@ -1,0 +1,777 @@
+#!/usr/bin/env -S deno run -A
+/**
+ * THE ONE CARD, IN A REAL BROWSER, AT TWO PHONE HEIGHTS AND WITH THE KEYBOARD UP (the owner, 2026-11-28).
+ *
+ * WHAT THIS CLOSES. There were THREE dialogs, hand-built one at a time: the session's rename card, the session's
+ * model picker, and the settings page's SHEET - and the last was pinned to the bottom of the page's own scroll box,
+ * so a phone's keyboard pushed it, and the two controls on it, below what the person could see. He photographed the
+ * pair side by side. There is ONE card now (`client/panel.js` `dialogBuild`), and every dialog is it.
+ *
+ * THE PICTURES, at 390x844 and again at 390x430, in `test/browser-test/evidence-dialog/`:
+ *
+ *   1-rename / 6-rename-430                  a session's name, from the drawer's row menu
+ *   2-add-model / 7-add-model-430            the model form, EMPTY, from `add a model`
+ *   3-edit-model / 8-edit-model-430          the same form from a row's `edit`, filled from that entry
+ *   4-add-value / 9-add-value-430            the sensitive value form
+ *   5-delete-value / 10-delete-value-430     the CONFIRM: one sentence, and the action boxed and red
+ *   11-session-model                         the drawer's session model picker: the same card, a list for a body
+ *   12-keyboard-up                           390x844 LAYOUT with `visualViewport` overridden to 430 tall: the card
+ *                                            fully visible, its body scrolling, its two controls on the screen
+ *
+ * WHAT EVERY PICTURE IS CHECKED FOR, in the page rather than by eye:
+ *
+ *   ONE SHAPE     the title above the body, the body above the action row, and EXACTLY TWO controls in that row -
+ *                 `cancel` first, then the action - in every one of the twelve cards.
+ *   IN VIEW       the card's whole box inside the VISIBLE band (`visualViewport`), which is the layout viewport only
+ *                 when no keyboard is up.
+ *   CENTRED       when the card is shorter than the band, its centre is the band's: the survivor's shape, and what
+ *                 the bottom-anchored sheet could not do.
+ *   THE PAGE      the page behind does not scroll under a wheel, and closing gives it back at the offset it had.
+ *
+ * WHAT IS REAL: `Registry` + `serveRegistry` (the two `loombot/main.ts` mounts), the DOCUMENT AND BUNDLE loombot
+ * actually serves, a real config with two entries, a real session through `POST /apis/sessions`, a real
+ * `POST /apis/pii` for the value the confirm deletes, a SCRATCH HOME, and Chrome over CDP.
+ *
+ * HOW IT IS RUN: `deno run -A test/browser-test/dialog_shots.ts` from the tree root, about a minute. It needs a REAL
+ * CHROME (`CHROME=/path` overrides) and no port.
+ */
+import {
+  type Chrome,
+  evaluate,
+  launchChrome,
+  navigate,
+  screenshot,
+  setCookie,
+  until,
+} from "./cdp.ts";
+import { AUTH, sessionCookie } from "../../tests/authed.ts";
+import { join } from "@std/path";
+import { Registry } from "../../loombot/registry.ts";
+import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
+import { writeConfig } from "../../loom/providers/config.ts";
+
+const OUT = new URL("./evidence-dialog/", import.meta.url).pathname;
+await Deno.mkdir(OUT, { recursive: true });
+
+const claims: { ok: boolean; claim: string; saw?: unknown; want?: unknown }[] = [];
+function holds(claim: string, ok: boolean, saw?: unknown, want?: unknown): void {
+  claims.push({ ok, claim, saw, want });
+  console.log(
+    (ok ? "  ok    " : "  FAILED: ") + claim +
+      (ok ? "" : " -- saw " + JSON.stringify(saw) + ", want " + JSON.stringify(want)),
+  );
+}
+
+// ── THE MACHINE ─────────────────────────────────────────────────────────────────────────────────────────────
+const home = await Deno.makeTempDir({ prefix: "dialog-shots-home-" });
+// THE PROVIDER IS SCRIPTED (the model picker rig's own trick): a session's turn finishes at once, and nothing here
+// depends on a model being reachable. The answers live on a SHORT path, because a scripted model id IS a path and a
+// long temp path turns every candidate row into three wrapped lines.
+const answers = await Deno.makeTempDir({ prefix: "dlg-" });
+const answerOne = join(answers, "a.json");
+const answerTwo = join(answers, "b.json");
+await Deno.writeTextFile(answerOne, JSON.stringify([{ final: "One." }, { final: "One." }]));
+await Deno.writeTextFile(answerTwo, JSON.stringify([{ final: "Two." }, { final: "Two." }]));
+writeConfig(
+  {
+    default: "alpha",
+    providers: {
+      alpha: { protocol: "scripted", model: answerOne },
+      beta: { protocol: "scripted", model: answerTwo },
+    },
+  },
+  { home },
+);
+
+const parsed = parseLoombotArgv([]);
+if (parsed.kind !== "ok") throw new Error("argv: " + JSON.stringify(parsed));
+const reg = new Registry({
+  home,
+  workdir: home,
+  sessionOptions: sessionOptionsFor(parsed.args.agent, { home }),
+});
+const server = serveRegistry(reg, 0, { ...AUTH, scope: home, home });
+const base = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
+const cookie = await sessionCookie(home);
+const auth = { cookie, "content-type": "application/json" };
+
+async function post(path: string, body: unknown): Promise<Record<string, unknown>> {
+  const res = await fetch(base + path, {
+    method: "POST",
+    headers: auth,
+    body: JSON.stringify(body),
+  });
+  return await res.json().catch(() => ({})) as Record<string, unknown>;
+}
+
+// ONE SESSION, because a rename needs a row.
+const made = await post("/apis/sessions", { text: "rename me" });
+const sessionId = String(made.id ?? "");
+if (!sessionId) throw new Error("no session: " + JSON.stringify(made));
+// AND ONE REGISTERED VALUE, because the confirm that deletes one has to have one to delete. It goes through the
+// page's own route, so the shapes the row draws are the server's.
+const added = await post("/apis/pii", { what: "add", name: "sin", value: "123456789" });
+if (added.ok !== true) throw new Error("no value: " + JSON.stringify(added));
+
+// ── THE PAGE'S OWN READINGS, all in one evaluate so nothing moves between them ──────────────────────────────
+const READ = `(() => {
+  const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect();
+    return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
+      bottom: Math.round(r.bottom), right: Math.round(r.right) }; };
+  const seen = (e) => !!e && e.getClientRects().length > 0;
+  const cover = document.getElementById("dialog");
+  const card = cover ? cover.querySelector(".dialogcard") : null;
+  const title = document.getElementById("dialogtitle");
+  const body = document.getElementById("dialogbody");
+  const acts = document.getElementById("dialogacts");
+  const no = document.getElementById("dialogcancel");
+  const go = document.getElementById("dialogaction");
+  const page = document.getElementById("settingspage");
+  const vv = window.visualViewport;
+  const top = vv ? Math.round(vv.offsetTop) : 0;
+  const height = vv ? Math.round(vv.height) : window.innerHeight;
+  return {
+    shown: !!cover && cover.hidden === false && seen(cover),
+    kind: card ? card.getAttribute("data-kind") : null,
+    title: title ? (title.textContent || "").trim() : null,
+    titleBox: box(title), bodyBox: box(body), actsBox: box(acts), cardBox: box(card),
+    controls: [no, go].map((b) => b && { id: b.id, text: (b.textContent || "").trim(),
+      cls: b.className, seen: seen(b), box: box(b) }),
+    bodyScrolls: body ? body.scrollHeight > body.clientHeight + 1 : false,
+    bodyScrollHeight: body ? body.scrollHeight : 0,
+    bodyClientHeight: body ? body.clientHeight : 0,
+    viewport: { w: window.innerWidth, h: window.innerHeight },
+    visible: { top, bottom: top + height },
+    pageScrollTop: page ? Math.round(page.scrollTop) : null,
+    pageOverflowY: page ? getComputedStyle(page).overflowY : null,
+    cardText: card ? (card.innerText || "").replace(/\\s+/g, " ").trim() : "",
+  };
+})()`;
+
+interface CardRead {
+  shown: boolean;
+  kind: string | null;
+  title: string | null;
+  titleBox: { y: number; h: number; bottom: number } | null;
+  bodyBox: { y: number; h: number; bottom: number } | null;
+  actsBox: { y: number; h: number; bottom: number } | null;
+  cardBox: { x: number; y: number; w: number; h: number; bottom: number; right: number } | null;
+  controls: (
+    | {
+      id: string;
+      text: string;
+      cls: string;
+      seen: boolean;
+      box: { x: number; y: number } | null;
+    }
+    | null
+  )[];
+  bodyScrolls: boolean;
+  bodyScrollHeight: number;
+  bodyClientHeight: number;
+  viewport: { w: number; h: number };
+  visible: { top: number; bottom: number };
+  pageScrollTop: number | null;
+  pageOverflowY: string | null;
+  cardText: string;
+}
+
+const shots: Record<string, string> = {};
+const readings: Record<string, CardRead> = {};
+
+const chrome: Chrome = await launchChrome({ width: 1280, height: 900 });
+const [cookieName, cookieValue] = cookie.split("=");
+await setCookie(chrome, {
+  name: cookieName,
+  value: cookieValue,
+  domain: "127.0.0.1",
+  path: "/",
+  secure: false,
+});
+
+/**
+ * **THE KEYBOARD, AS A PHONE REPORTS IT.** A soft keyboard shrinks `visualViewport` and NOT the layout viewport, so
+ * no CDP viewport emulation can produce it: the only honest way to override it is to put a `visualViewport` of the
+ * rig's own in front of the page before its script runs. `__vv(h, top)` sets the band and fires the two events the
+ * page listens for, which is what a keyboard opening does.
+ */
+await chrome.cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+  source: `(() => {
+    const listeners = { resize: [], scroll: [] };
+    const fake = {
+      get width() { return window.innerWidth; },
+      get height() { return typeof window.__vvH === "number" ? window.__vvH : window.innerHeight; },
+      get offsetTop() { return typeof window.__vvTop === "number" ? window.__vvTop : 0; },
+      get offsetLeft() { return 0; },
+      get pageTop() { return 0; },
+      get pageLeft() { return 0; },
+      get scale() { return 1; },
+      addEventListener(t, fn) { (listeners[t] || (listeners[t] = [])).push(fn); },
+      removeEventListener(t, fn) {
+        const a = listeners[t] || [];
+        const i = a.indexOf(fn);
+        if (i >= 0) a.splice(i, 1);
+      },
+      dispatchEvent() { return true; },
+    };
+    Object.defineProperty(window, "visualViewport", { configurable: true, get: () => fake });
+    window.__vv = (h, top) => {
+      window.__vvH = h;
+      window.__vvTop = top;
+      for (const t of Object.keys(listeners)) {
+        for (const fn of listeners[t]) {
+          try { fn({ type: t }); } catch (_e) { /* a listener that throws is not this rig's */ }
+        }
+      }
+    };
+  })();`,
+});
+
+async function shot(name: string): Promise<void> {
+  const path = OUT + name + ".png";
+  const bytes = await screenshot(chrome, path);
+  shots[name] = path + " (" + bytes + " bytes)";
+  console.log("  shot  " + name + "  " + bytes + " bytes");
+}
+
+/** A PRESS ON THE ELEMENT, not on a point: this page scrolls, and a point is something else's to be under. */
+async function press(sel: string): Promise<void> {
+  const ok = await evaluate<boolean>(
+    chrome,
+    `(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false;
+      el.scrollIntoView({ block: "center", behavior: "instant" }); el.click(); return true; })()`,
+  );
+  if (!ok) throw new Error("no element for " + sel);
+}
+
+/** A PRESS ON A WORD, inside a container: the row menu's verbs are text. */
+async function pressWord(inside: string, word: string): Promise<void> {
+  const ok = await evaluate<boolean>(
+    chrome,
+    `(() => {
+      const root = document.querySelector(${JSON.stringify(inside)});
+      if (!root) return false;
+      const hit = [...root.querySelectorAll("button")].find((b) =>
+        (b.textContent || "").trim() === ${JSON.stringify(word)});
+      if (!hit) return false;
+      hit.click();
+      return true;
+    })()`,
+  );
+  if (!ok) throw new Error("no " + word + " inside " + inside);
+}
+
+const card = () => evaluate<CardRead>(chrome, READ);
+
+/**
+ * THE CLAIMS ONE CARD HAS TO SATISFY, whatever it is asking -- and they are the SAME claims at 844 and at 430,
+ * because the shape is the same card (the owner's whole point).
+ */
+async function shape(name: string, kind: string, where: string): Promise<CardRead> {
+  const c = await card();
+  readings[name] = c;
+  holds(name + ": the card is up, as " + kind, c.shown === true && c.kind === kind, {
+    shown: c.shown,
+    kind: c.kind,
+  }, { shown: true, kind });
+  // ONE COLUMN: the title, then the body, then the action row, and the row is the card's last thing.
+  const t = c.titleBox!;
+  const b = c.bodyBox!;
+  const a = c.actsBox!;
+  const cb = c.cardBox!;
+  holds(
+    name + ": title, then body, then the action row, inside the card",
+    t.y >= cb.y && b.y >= t.bottom - 1 && a.y >= b.bottom - 1 && a.bottom <= cb.bottom + 1,
+    { title: t, body: b, acts: a, card: cb },
+    "one column, in that order",
+  );
+  // EXACTLY TWO CONTROLS, cancel FIRST: the same pair in every mode, and nothing else in that row.
+  const ids = (c.controls || []).map((x) => x && x.id);
+  const texts = (c.controls || []).map((x) => x && x.text);
+  holds(
+    name + ": two controls - cancel, then the action - and nothing else in the row",
+    ids.length === 2 && ids[0] === "dialogcancel" && ids[1] === "dialogaction" &&
+      c.controls.every((x) => !!x && x.seen) && texts[0] === "cancel",
+    { ids, texts },
+    ["dialogcancel", "dialogaction"],
+  );
+  // AND THE ACTION IS A BOX, and the cancel is a word: one box means "this decides something".
+  const goCls = c.controls[1]!.cls;
+  const noCls = c.controls[0]!.cls;
+  holds(
+    name + ": the action wears the card's box, and cancel wears a word",
+    goCls.split(" ")[0] === "dialoggo" && noCls.split(" ")[0] === "dialogno",
+    { action: goCls, cancel: noCls },
+    "dialoggo / dialogno",
+  );
+  // IN VIEW: the whole card inside the VISIBLE band.
+  holds(
+    name + ": the whole card is inside what the person can see (" + where + ")",
+    cb.y >= c.visible.top - 1 && cb.bottom <= c.visible.bottom + 1,
+    { card: cb, visible: c.visible, viewport: c.viewport },
+    "inside the visible band",
+  );
+  // AND CENTRED when it is shorter than the band: the survivor's shape, and what a bottom sheet could not be.
+  const band = c.visible.bottom - c.visible.top;
+  if (cb.h < band - 4) {
+    const cardMid = (cb.y + cb.bottom) / 2;
+    const bandMid = (c.visible.top + c.visible.bottom) / 2;
+    holds(
+      name + ": the card is centred in the visible band",
+      Math.abs(cardMid - bandMid) <= 2,
+      { cardMid, bandMid },
+      "the same middle",
+    );
+  }
+  return c;
+}
+
+try {
+  await chrome.cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await chrome.cdp.send("Emulation.setEmulatedMedia", {
+    media: "",
+    features: [{ name: "prefers-color-scheme", value: "light" }],
+  });
+
+  // ── THE FIVE, AT 390x844 ──────────────────────────────────────────────────────────────────────────────────
+  await navigate(chrome, base + "/", { timeoutMs: 30_000 });
+  await until(chrome, `!!document.querySelector("#wslist .wsrow")`, {
+    what: "the session list",
+    timeoutMs: 20_000,
+  });
+  await press("#menu");
+  await until(chrome, `document.body.getAttribute("data-drawer") === "open"`, {
+    what: "the drawer open",
+    timeoutMs: 15_000,
+  });
+
+  // 1. RENAME A SESSION: the row's menu, then `rename`.
+  await evaluate(
+    chrome,
+    `(() => {
+    const row = document.querySelector("#wslist .wsrow");
+    const dots = [...row.querySelectorAll("button")].find((b) => b.className.includes("dots"));
+    dots.click();
+    return true;
+  })()`,
+  );
+  await until(chrome, `!!document.querySelector("#wslist .wsrow .sheet")`, {
+    what: "the row menu",
+    timeoutMs: 10_000,
+  });
+  await pressWord("#wslist .wsrow .sheet", "rename");
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the rename card",
+    timeoutMs: 10_000,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  const rename = await shape("1-rename", "rename", "390x844");
+  // THE FIELD, not the card's text: an input's value is on no text node, so this reads the box the card holds.
+  const renameField = await evaluate<string>(
+    chrome,
+    `(() => { const b = document.getElementById("renamebox"); return b ? b.value : ""; })()`,
+  );
+  holds(
+    "1-rename: it holds the session's name, in a field, under the card's own title",
+    renameField === "rename me" && rename.title === "session name",
+    { field: renameField, title: rename.title },
+    "session name + rename me",
+  );
+  await shot("1-rename");
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+
+  // 2. ADD A MODEL: the drawer's `Settings`, then `add a model`.
+  await press("#provbtn");
+  await until(chrome, `document.getElementById("settingspage").hidden === false`, {
+    what: "the settings page",
+    timeoutMs: 15_000,
+  });
+  await press("#provadd");
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the model form",
+    timeoutMs: 10_000,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  const addModel = await shape("2-add-model", "model", "390x844");
+  holds(
+    "2-add-model: the card titles itself, and the form is its body",
+    addModel.title === "add a model" && addModel.bodyScrollHeight > 0 &&
+      addModel.cardText.includes("protocol") && addModel.cardText.includes("model"),
+    { title: addModel.title, text: addModel.cardText.slice(0, 120) },
+    "add a model + the form's fields",
+  );
+  await shot("2-add-model");
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+
+  // 3. EDIT A MODEL: a row's own `edit`, and the form is filled from that entry.
+  await evaluate(
+    chrome,
+    `(() => {
+    const row = document.querySelector("#provlist .modelrow");
+    [...row.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "edit").click();
+    return true;
+  })()`,
+  );
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the editor",
+    timeoutMs: 10_000,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  const editModel = await shape("3-edit-model", "model", "390x844");
+  holds(
+    "3-edit-model: the title names the entry it edits",
+    editModel.title === "edit alpha",
+    editModel.title,
+    "edit alpha",
+  );
+  await shot("3-edit-model");
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+
+  // 4. ADD A VALUE: the sensitive block's `add a value`.
+  await evaluate(
+    chrome,
+    `(() => {
+    const go = document.getElementById("piiaddgo");
+    go.scrollIntoView({ block: "center", behavior: "instant" });
+    go.click();
+    return true;
+  })()`,
+  );
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the value form",
+    timeoutMs: 10_000,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  const addValue = await shape("4-add-value", "value", "390x844");
+  holds(
+    "4-add-value: two fields, one of them a password box",
+    addValue.title === "add a value" &&
+      (await evaluate<boolean>(
+          chrome,
+          `document.getElementById("piivalue").type === "password"`,
+        )) === true,
+    addValue.title,
+    "add a value + a password box",
+  );
+  await shot("4-add-value");
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+
+  // 5. THE DELETE CONFIRM: the value row's `delete`, one sentence, and the action in the danger ink.
+  await evaluate(
+    chrome,
+    `(() => {
+    const row = document.querySelector("#piilist .piientry");
+    [...row.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "delete").click();
+    return true;
+  })()`,
+  );
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the confirm",
+    timeoutMs: 10_000,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  const confirm = await shape("5-delete-value", "confirm", "390x844");
+  const dangerInk = await evaluate<string>(
+    chrome,
+    `(() => { const go = document.getElementById("dialogaction");
+      return go.className + "|" + getComputedStyle(go).color; })()`,
+  );
+  holds(
+    "5-delete-value: the action is the verb, boxed, and RED",
+    confirm.title === "delete sin" && confirm.controls[1]!.text === "delete" &&
+      dangerInk.startsWith("dialoggo danger|") &&
+      dangerInk !== "dialoggo danger|rgb(221, 221, 221)",
+    { title: confirm.title, action: confirm.controls[1]!.text, ink: dangerInk },
+    "delete sin / delete / the danger colour",
+  );
+  await shot("5-delete-value");
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+
+  // 6. THE SESSION MODEL PICKER, the drawer's own dialog: the same card, a list for a body.
+  await press("#settingsclose");
+  await until(chrome, `document.getElementById("settingspage").hidden === true`, {
+    what: "the settings page away",
+    timeoutMs: 10_000,
+  });
+  await press("#menu");
+  await evaluate(
+    chrome,
+    `(() => {
+    const row = document.querySelector("#wslist .wsrow");
+    const dots = [...row.querySelectorAll("button")].find((b) => b.className.includes("dots"));
+    dots.click();
+    return true;
+  })()`,
+  );
+  await until(chrome, `!!document.querySelector("#wslist .wsrow .sheet")`, {
+    what: "the row menu again",
+    timeoutMs: 10_000,
+  });
+  await pressWord("#wslist .wsrow .sheet", "model");
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the model picker",
+    timeoutMs: 15_000,
+  });
+  await new Promise((r) => setTimeout(r, 350));
+  const pick = await shape("11-session-model", "pick", "390x844");
+  holds(
+    "11-session-model: the same card, titled by the pick, with the candidates in its body",
+    pick.title === "session model" && pick.cardText.includes("alpha"),
+    { title: pick.title, text: pick.cardText.slice(0, 120) },
+    "session model + the candidates",
+  );
+  await shot("11-session-model");
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+
+  // ── THE FIVE AGAIN, AT 390x430: a short phone, no keyboard ────────────────────────────────────────────────
+  await chrome.cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 430,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await navigate(chrome, base + "/", { timeoutMs: 30_000 });
+  await until(chrome, `!!document.querySelector("#wslist .wsrow")`, {
+    what: "the list",
+    timeoutMs: 20_000,
+  });
+  await press("#menu");
+  await evaluate(
+    chrome,
+    `(() => {
+    const row = document.querySelector("#wslist .wsrow");
+    const dots = [...row.querySelectorAll("button")].find((b) => b.className.includes("dots"));
+    dots.click();
+    return true;
+  })()`,
+  );
+  await until(chrome, `!!document.querySelector("#wslist .wsrow .sheet")`, {
+    what: "the row menu",
+    timeoutMs: 10_000,
+  });
+  await pressWord("#wslist .wsrow .sheet", "rename");
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the rename card",
+    timeoutMs: 10_000,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  await shape("6-rename-430", "rename", "390x430");
+  await shot("6-rename-430");
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+
+  await press("#provbtn");
+  await until(chrome, `document.getElementById("settingspage").hidden === false`, {
+    what: "the page",
+    timeoutMs: 15_000,
+  });
+  await press("#provadd");
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the model form",
+    timeoutMs: 10_000,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  const add430 = await shape("7-add-model-430", "model", "390x430");
+  holds(
+    "7-add-model-430: a form taller than the screen, and its two controls are still on it",
+    add430.bodyScrolls === true && add430.controls.every((x) => !!x && x.seen) &&
+      add430.actsBox!.bottom <= add430.visible.bottom + 1,
+    { body: [add430.bodyScrollHeight, add430.bodyClientHeight], acts: add430.actsBox },
+    "a scrolling body, the controls in view",
+  );
+  await shot("7-add-model-430");
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+
+  await evaluate(
+    chrome,
+    `(() => {
+    const row = document.querySelector("#provlist .modelrow");
+    [...row.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "edit").click();
+    return true;
+  })()`,
+  );
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the editor",
+    timeoutMs: 10_000,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  await shape("8-edit-model-430", "model", "390x430");
+  await shot("8-edit-model-430");
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+
+  await evaluate(
+    chrome,
+    `(() => {
+    const go = document.getElementById("piiaddgo");
+    go.scrollIntoView({ block: "center", behavior: "instant" });
+    go.click();
+    return true;
+  })()`,
+  );
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the value form",
+    timeoutMs: 10_000,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  await shape("9-add-value-430", "value", "390x430");
+  await shot("9-add-value-430");
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+
+  await evaluate(
+    chrome,
+    `(() => {
+    const row = document.querySelector("#piilist .piientry");
+    [...row.querySelectorAll("button")].find((b) => (b.textContent || "").trim() === "delete").click();
+    return true;
+  })()`,
+  );
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the confirm",
+    timeoutMs: 10_000,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  await shape("10-delete-value-430", "confirm", "390x430");
+  await shot("10-delete-value-430");
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+
+  // ── THE KEYBOARD, AND IT IS THE BUG HE PHOTOGRAPHED ───────────────────────────────────────────────────────
+  // THE LAYOUT VIEWPORT IS 390x844 (the phone) and the VISIBLE BAND IS 430 TALL (the keyboard's share): the card has
+  // to be fully visible in THAT, its body has to scroll, and the page behind has to stay where it is.
+  await chrome.cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await navigate(chrome, base + "/settings", { timeoutMs: 30_000 });
+  await until(chrome, `document.getElementById("settingspage").hidden === false`, {
+    what: "the page",
+    timeoutMs: 20_000,
+  });
+  await press("#provadd");
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
+    what: "the card",
+    timeoutMs: 10_000,
+  });
+  // THE KEYBOARD OPENS: the same page, the same layout viewport, and 414px of it now behind the keys.
+  await evaluate(chrome, `(() => { window.__vv(430, 0); return true; })()`);
+  await new Promise((r) => setTimeout(r, 250));
+  // **THE PAGE'S OFFSET IS READ HERE, AND NOT BEFORE THE PRESS** (measured the hard way): opening a card from a
+  // block scrolls that block into view, so an offset taken before the press is an offset of a different page. This
+  // is the number the wheel must not move and the close must give back.
+  const before = await evaluate<number>(
+    chrome,
+    `Math.round(document.getElementById("settingspage").scrollTop)`,
+  );
+  const kb = await shape("12-keyboard-up", "model", "390x844 with a 430-tall keyboard");
+  holds(
+    "12-keyboard-up: and the page behind HAS an offset to be given back - it is a page a person scrolled",
+    before > 0,
+    { scrollTop: before },
+    "more than 0",
+  );
+  holds(
+    "12-keyboard-up: the visible band is the keyboard's leftover, not the window",
+    kb.viewport.h === 844 && kb.visible.top === 0 && kb.visible.bottom === 430,
+    { viewport: kb.viewport, visible: kb.visible },
+    { viewport: 844, visible: [0, 430] },
+  );
+  holds(
+    "12-keyboard-up: the body scrolls - the form is taller than the band - and the controls do not move",
+    kb.bodyScrolls === true && kb.actsBox!.bottom <= kb.visible.bottom + 1 &&
+      kb.actsBox!.y >= kb.bodyBox!.bottom - 1,
+    { body: [kb.bodyScrollHeight, kb.bodyClientHeight], acts: kb.actsBox },
+    "a scrolling body and a fixed action row",
+  );
+  // AND THE PAGE BEHIND DOES NOT SCROLL UNDER A WHEEL: a wheel over the scrim cannot move it, which is what
+  // "nothing moves the page under the finger" means for a card that is not the page's own element.
+  await chrome.cdp.send("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    x: 4,
+    y: 200,
+    deltaX: 0,
+    deltaY: 220,
+    pointerType: "mouse",
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  const afterWheel = await evaluate<number>(
+    chrome,
+    `Math.round(document.getElementById("settingspage").scrollTop)`,
+  );
+  holds(
+    "12-keyboard-up: a wheel on the card's backdrop does not move the page behind it",
+    afterWheel === before,
+    { before, after: afterWheel },
+    before,
+  );
+  await shot("12-keyboard-up");
+  // AND CLOSING GIVES THE PAGE BACK AT THE OFFSET IT HAD, keyboard and all.
+  await evaluate(chrome, `(() => { window.__vv(window.innerHeight, 0); return true; })()`);
+  await new Promise((r) => setTimeout(r, 150));
+  await evaluate(
+    chrome,
+    `(() => { document.getElementById("dialogcancel").click(); return true; })()`,
+  );
+  await new Promise((r) => setTimeout(r, 300));
+  const afterClose = await evaluate<{ top: number; card: boolean; overflow: string }>(
+    chrome,
+    `(() => { const p = document.getElementById("settingspage");
+      return { top: Math.round(p.scrollTop), card: document.getElementById("dialog").hidden === false,
+        overflow: getComputedStyle(p).overflowY }; })()`,
+  );
+  holds(
+    "12-keyboard-up: closing puts the card away and gives the page back where it was",
+    afterClose.card === false && afterClose.top === before && afterClose.overflow !== "hidden",
+    { after: afterClose, before },
+    { card: false, top: before, overflow: "not hidden" },
+  );
+} finally {
+  const failed = claims.filter((c) => !c.ok);
+  await Deno.writeTextFile(
+    OUT + "report.json",
+    JSON.stringify({ claims, readings, shots, failed: failed.length }, null, 2),
+  );
+  console.log(
+    "\n" + (claims.length - failed.length) + " claims held, " + failed.length + " failed",
+  );
+  await reg.closeAll();
+  await server.shutdown();
+  await chrome.stop();
+}

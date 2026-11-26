@@ -1,0 +1,2455 @@
+{
+  "claims": [
+    {
+      "ok": true,
+      "claim": "1-rename: the card is up, as rename",
+      "saw": {
+        "shown": true,
+        "kind": "rename"
+      },
+      "want": {
+        "shown": true,
+        "kind": "rename"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "1-rename: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 357,
+          "w": 340,
+          "h": 20,
+          "bottom": 376,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 376,
+          "w": 340,
+          "h": 58,
+          "bottom": 434,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 434,
+          "w": 340,
+          "h": 53,
+          "bottom": 487,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 344,
+          "w": 366,
+          "h": 157,
+          "bottom": 500,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "1-rename: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "save name"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "1-rename: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "1-rename: the whole card is inside what the person can see (390x844)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 344,
+          "w": 366,
+          "h": 157,
+          "bottom": 500,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 844
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "1-rename: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 422,
+        "bandMid": 422
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "1-rename: it holds the session's name, in a field, under the card's own title",
+      "saw": {
+        "field": "rename me",
+        "title": "session name"
+      },
+      "want": "session name + rename me"
+    },
+    {
+      "ok": true,
+      "claim": "2-add-model: the card is up, as model",
+      "saw": {
+        "shown": true,
+        "kind": "model"
+      },
+      "want": {
+        "shown": true,
+        "kind": "model"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "2-add-model: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 66,
+          "w": 340,
+          "h": 20,
+          "bottom": 85,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 85,
+          "w": 340,
+          "h": 640,
+          "bottom": 725,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 725,
+          "w": 340,
+          "h": 53,
+          "bottom": 778,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 53,
+          "w": 366,
+          "h": 739,
+          "bottom": 791,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "2-add-model: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "save"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "2-add-model: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "2-add-model: the whole card is inside what the person can see (390x844)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 53,
+          "w": 366,
+          "h": 739,
+          "bottom": 791,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 844
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "2-add-model: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 422,
+        "bandMid": 422
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "2-add-model: the card titles itself, and the form is its body",
+      "saw": {
+        "title": "add a model",
+        "text": "add a model verify name protocol anthropic openai bedrock chatgpt scripted model baseUrl keyEnv no key set yet maxContex"
+      },
+      "want": "add a model + the form's fields"
+    },
+    {
+      "ok": true,
+      "claim": "3-edit-model: the card is up, as model",
+      "saw": {
+        "shown": true,
+        "kind": "model"
+      },
+      "want": {
+        "shown": true,
+        "kind": "model"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "3-edit-model: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 66,
+          "w": 340,
+          "h": 20,
+          "bottom": 85,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 85,
+          "w": 340,
+          "h": 640,
+          "bottom": 725,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 725,
+          "w": 340,
+          "h": 53,
+          "bottom": 778,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 53,
+          "w": 366,
+          "h": 739,
+          "bottom": 791,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "3-edit-model: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "save"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "3-edit-model: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "3-edit-model: the whole card is inside what the person can see (390x844)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 53,
+          "w": 366,
+          "h": 739,
+          "bottom": 791,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 844
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "3-edit-model: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 422,
+        "bandMid": 422
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "3-edit-model: the title names the entry it edits",
+      "saw": "edit alpha",
+      "want": "edit alpha"
+    },
+    {
+      "ok": true,
+      "claim": "4-add-value: the card is up, as value",
+      "saw": {
+        "shown": true,
+        "kind": "value"
+      },
+      "want": {
+        "shown": true,
+        "kind": "value"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "4-add-value: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 308,
+          "w": 340,
+          "h": 20,
+          "bottom": 328,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 328,
+          "w": 340,
+          "h": 155,
+          "bottom": 483,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 483,
+          "w": 340,
+          "h": 53,
+          "bottom": 536,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 295,
+          "w": 366,
+          "h": 254,
+          "bottom": 549,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "4-add-value: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "save"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "4-add-value: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "4-add-value: the whole card is inside what the person can see (390x844)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 295,
+          "w": 366,
+          "h": 254,
+          "bottom": 549,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 844
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "4-add-value: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 422,
+        "bandMid": 422
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "4-add-value: two fields, one of them a password box",
+      "saw": "add a value",
+      "want": "add a value + a password box"
+    },
+    {
+      "ok": true,
+      "claim": "5-delete-value: the card is up, as confirm",
+      "saw": {
+        "shown": true,
+        "kind": "confirm"
+      },
+      "want": {
+        "shown": true,
+        "kind": "confirm"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "5-delete-value: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 356,
+          "w": 340,
+          "h": 20,
+          "bottom": 375,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 375,
+          "w": 340,
+          "h": 60,
+          "bottom": 435,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 435,
+          "w": 340,
+          "h": 53,
+          "bottom": 488,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 343,
+          "w": 366,
+          "h": 159,
+          "bottom": 501,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "5-delete-value: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "delete"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "5-delete-value: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo danger",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "5-delete-value: the whole card is inside what the person can see (390x844)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 343,
+          "w": 366,
+          "h": 159,
+          "bottom": 501,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 844
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "5-delete-value: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 422,
+        "bandMid": 422
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "5-delete-value: the action is the verb, boxed, and RED",
+      "saw": {
+        "title": "delete sin",
+        "action": "delete",
+        "ink": "dialoggo danger|rgb(170, 51, 51)"
+      },
+      "want": "delete sin / delete / the danger colour"
+    },
+    {
+      "ok": true,
+      "claim": "11-session-model: the card is up, as pick",
+      "saw": {
+        "shown": true,
+        "kind": "pick"
+      },
+      "want": {
+        "shown": true,
+        "kind": "pick"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "11-session-model: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 187,
+          "w": 340,
+          "h": 20,
+          "bottom": 207,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 207,
+          "w": 340,
+          "h": 397,
+          "bottom": 604,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 604,
+          "w": 340,
+          "h": 53,
+          "bottom": 657,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 174,
+          "w": 366,
+          "h": 496,
+          "bottom": 670,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "11-session-model: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "save model"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "11-session-model: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "11-session-model: the whole card is inside what the person can see (390x844)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 174,
+          "w": 366,
+          "h": 496,
+          "bottom": 670,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 844
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "11-session-model: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 422,
+        "bandMid": 422
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "11-session-model: the same card, titled by the pick, with the candidates in its body",
+      "saw": {
+        "title": "session model",
+        "text": "session model this session: rename me Applies from this session's next turn. the machine default what new sessions run o"
+      },
+      "want": "session model + the candidates"
+    },
+    {
+      "ok": true,
+      "claim": "6-rename-430: the card is up, as rename",
+      "saw": {
+        "shown": true,
+        "kind": "rename"
+      },
+      "want": {
+        "shown": true,
+        "kind": "rename"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "6-rename-430: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 150,
+          "w": 340,
+          "h": 20,
+          "bottom": 169,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 169,
+          "w": 340,
+          "h": 58,
+          "bottom": 227,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 227,
+          "w": 340,
+          "h": 53,
+          "bottom": 280,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 137,
+          "w": 366,
+          "h": 157,
+          "bottom": 293,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "6-rename-430: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "save name"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "6-rename-430: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "6-rename-430: the whole card is inside what the person can see (390x430)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 137,
+          "w": 366,
+          "h": 157,
+          "bottom": 293,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 430
+        },
+        "viewport": {
+          "w": 390,
+          "h": 430
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "6-rename-430: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 215,
+        "bandMid": 215
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "7-add-model-430: the card is up, as model",
+      "saw": {
+        "shown": true,
+        "kind": "model"
+      },
+      "want": {
+        "shown": true,
+        "kind": "model"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "7-add-model-430: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 25,
+          "w": 340,
+          "h": 20,
+          "bottom": 45,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 45,
+          "w": 340,
+          "h": 307,
+          "bottom": 352,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 352,
+          "w": 340,
+          "h": 53,
+          "bottom": 405,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 12,
+          "w": 366,
+          "h": 406,
+          "bottom": 418,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "7-add-model-430: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "save"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "7-add-model-430: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "7-add-model-430: the whole card is inside what the person can see (390x430)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 12,
+          "w": 366,
+          "h": 406,
+          "bottom": 418,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 430
+        },
+        "viewport": {
+          "w": 390,
+          "h": 430
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "7-add-model-430: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 215,
+        "bandMid": 215
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "7-add-model-430: a form taller than the screen, and its two controls are still on it",
+      "saw": {
+        "body": [
+          640,
+          307
+        ],
+        "acts": {
+          "x": 25,
+          "y": 352,
+          "w": 340,
+          "h": 53,
+          "bottom": 405,
+          "right": 365
+        }
+      },
+      "want": "a scrolling body, the controls in view"
+    },
+    {
+      "ok": true,
+      "claim": "8-edit-model-430: the card is up, as model",
+      "saw": {
+        "shown": true,
+        "kind": "model"
+      },
+      "want": {
+        "shown": true,
+        "kind": "model"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "8-edit-model-430: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 25,
+          "w": 340,
+          "h": 20,
+          "bottom": 45,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 45,
+          "w": 340,
+          "h": 307,
+          "bottom": 352,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 352,
+          "w": 340,
+          "h": 53,
+          "bottom": 405,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 12,
+          "w": 366,
+          "h": 406,
+          "bottom": 418,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "8-edit-model-430: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "save"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "8-edit-model-430: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "8-edit-model-430: the whole card is inside what the person can see (390x430)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 12,
+          "w": 366,
+          "h": 406,
+          "bottom": 418,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 430
+        },
+        "viewport": {
+          "w": 390,
+          "h": 430
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "8-edit-model-430: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 215,
+        "bandMid": 215
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "9-add-value-430: the card is up, as value",
+      "saw": {
+        "shown": true,
+        "kind": "value"
+      },
+      "want": {
+        "shown": true,
+        "kind": "value"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "9-add-value-430: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 101,
+          "w": 340,
+          "h": 20,
+          "bottom": 121,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 121,
+          "w": 340,
+          "h": 155,
+          "bottom": 276,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 276,
+          "w": 340,
+          "h": 53,
+          "bottom": 329,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 88,
+          "w": 366,
+          "h": 254,
+          "bottom": 342,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "9-add-value-430: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "save"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "9-add-value-430: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "9-add-value-430: the whole card is inside what the person can see (390x430)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 88,
+          "w": 366,
+          "h": 254,
+          "bottom": 342,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 430
+        },
+        "viewport": {
+          "w": 390,
+          "h": 430
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "9-add-value-430: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 215,
+        "bandMid": 215
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "10-delete-value-430: the card is up, as confirm",
+      "saw": {
+        "shown": true,
+        "kind": "confirm"
+      },
+      "want": {
+        "shown": true,
+        "kind": "confirm"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "10-delete-value-430: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 149,
+          "w": 340,
+          "h": 20,
+          "bottom": 168,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 168,
+          "w": 340,
+          "h": 60,
+          "bottom": 228,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 228,
+          "w": 340,
+          "h": 53,
+          "bottom": 281,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 136,
+          "w": 366,
+          "h": 159,
+          "bottom": 294,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "10-delete-value-430: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "delete"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "10-delete-value-430: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo danger",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "10-delete-value-430: the whole card is inside what the person can see (390x430)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 136,
+          "w": 366,
+          "h": 159,
+          "bottom": 294,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 430
+        },
+        "viewport": {
+          "w": 390,
+          "h": 430
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "10-delete-value-430: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 215,
+        "bandMid": 215
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "12-keyboard-up: the card is up, as model",
+      "saw": {
+        "shown": true,
+        "kind": "model"
+      },
+      "want": {
+        "shown": true,
+        "kind": "model"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "12-keyboard-up: title, then body, then the action row, inside the card",
+      "saw": {
+        "title": {
+          "x": 25,
+          "y": 25,
+          "w": 340,
+          "h": 20,
+          "bottom": 45,
+          "right": 365
+        },
+        "body": {
+          "x": 25,
+          "y": 45,
+          "w": 340,
+          "h": 307,
+          "bottom": 352,
+          "right": 365
+        },
+        "acts": {
+          "x": 25,
+          "y": 352,
+          "w": 340,
+          "h": 53,
+          "bottom": 405,
+          "right": 365
+        },
+        "card": {
+          "x": 12,
+          "y": 12,
+          "w": 366,
+          "h": 406,
+          "bottom": 418,
+          "right": 378
+        }
+      },
+      "want": "one column, in that order"
+    },
+    {
+      "ok": true,
+      "claim": "12-keyboard-up: two controls - cancel, then the action - and nothing else in the row",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "save"
+        ]
+      },
+      "want": [
+        "dialogcancel",
+        "dialogaction"
+      ]
+    },
+    {
+      "ok": true,
+      "claim": "12-keyboard-up: the action wears the card's box, and cancel wears a word",
+      "saw": {
+        "action": "dialoggo",
+        "cancel": "dialogno"
+      },
+      "want": "dialoggo / dialogno"
+    },
+    {
+      "ok": true,
+      "claim": "12-keyboard-up: the whole card is inside what the person can see (390x844 with a 430-tall keyboard)",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 12,
+          "w": 366,
+          "h": 406,
+          "bottom": 418,
+          "right": 378
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 430
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "inside the visible band"
+    },
+    {
+      "ok": true,
+      "claim": "12-keyboard-up: the card is centred in the visible band",
+      "saw": {
+        "cardMid": 215,
+        "bandMid": 215
+      },
+      "want": "the same middle"
+    },
+    {
+      "ok": true,
+      "claim": "12-keyboard-up: and the page behind HAS an offset to be given back - it is a page a person scrolled",
+      "saw": {
+        "scrollTop": 60
+      },
+      "want": "more than 0"
+    },
+    {
+      "ok": true,
+      "claim": "12-keyboard-up: the visible band is the keyboard's leftover, not the window",
+      "saw": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "visible": {
+          "top": 0,
+          "bottom": 430
+        }
+      },
+      "want": {
+        "viewport": 844,
+        "visible": [
+          0,
+          430
+        ]
+      }
+    },
+    {
+      "ok": true,
+      "claim": "12-keyboard-up: the body scrolls - the form is taller than the band - and the controls do not move",
+      "saw": {
+        "body": [
+          640,
+          307
+        ],
+        "acts": {
+          "x": 25,
+          "y": 352,
+          "w": 340,
+          "h": 53,
+          "bottom": 405,
+          "right": 365
+        }
+      },
+      "want": "a scrolling body and a fixed action row"
+    },
+    {
+      "ok": true,
+      "claim": "12-keyboard-up: a wheel on the card's backdrop does not move the page behind it",
+      "saw": {
+        "before": 60,
+        "after": 60
+      },
+      "want": 60
+    },
+    {
+      "ok": true,
+      "claim": "12-keyboard-up: closing puts the card away and gives the page back where it was",
+      "saw": {
+        "after": {
+          "top": 60,
+          "card": false,
+          "overflow": "auto"
+        },
+        "before": 60
+      },
+      "want": {
+        "card": false,
+        "top": 60,
+        "overflow": "not hidden"
+      }
+    }
+  ],
+  "readings": {
+    "1-rename": {
+      "shown": true,
+      "kind": "rename",
+      "title": "session name",
+      "titleBox": {
+        "x": 25,
+        "y": 357,
+        "w": 340,
+        "h": 20,
+        "bottom": 376,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 376,
+        "w": 340,
+        "h": 58,
+        "bottom": 434,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 434,
+        "w": 340,
+        "h": 53,
+        "bottom": 487,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 344,
+        "w": 366,
+        "h": 157,
+        "bottom": 500,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 171,
+            "y": 443,
+            "w": 74,
+            "h": 44,
+            "bottom": 487,
+            "right": 244
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "save name",
+          "cls": "dialoggo",
+          "seen": true,
+          "box": {
+            "x": 252,
+            "y": 448,
+            "w": 113,
+            "h": 34,
+            "bottom": 482,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": false,
+      "bodyScrollHeight": 58,
+      "bodyClientHeight": 58,
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 844
+      },
+      "pageScrollTop": 0,
+      "pageOverflowY": "hidden",
+      "cardText": "session name cancel save name"
+    },
+    "2-add-model": {
+      "shown": true,
+      "kind": "model",
+      "title": "add a model",
+      "titleBox": {
+        "x": 25,
+        "y": 66,
+        "w": 340,
+        "h": 20,
+        "bottom": 85,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 85,
+        "w": 340,
+        "h": 640,
+        "bottom": 725,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 725,
+        "w": 340,
+        "h": 53,
+        "bottom": 778,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 53,
+        "w": 366,
+        "h": 739,
+        "bottom": 791,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 219,
+            "y": 734,
+            "w": 74,
+            "h": 44,
+            "bottom": 778,
+            "right": 292
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "save",
+          "cls": "dialoggo",
+          "seen": true,
+          "box": {
+            "x": 300,
+            "y": 739,
+            "w": 65,
+            "h": 34,
+            "bottom": 773,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": false,
+      "bodyScrollHeight": 640,
+      "bodyClientHeight": 640,
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 844
+      },
+      "pageScrollTop": 60,
+      "pageOverflowY": "hidden",
+      "cardText": "add a model verify name protocol anthropic openai bedrock chatgpt scripted model baseUrl keyEnv no key set yet maxContext maxTokens cancel save"
+    },
+    "3-edit-model": {
+      "shown": true,
+      "kind": "model",
+      "title": "edit alpha",
+      "titleBox": {
+        "x": 25,
+        "y": 66,
+        "w": 340,
+        "h": 20,
+        "bottom": 85,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 85,
+        "w": 340,
+        "h": 640,
+        "bottom": 725,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 725,
+        "w": 340,
+        "h": 53,
+        "bottom": 778,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 53,
+        "w": 366,
+        "h": 739,
+        "bottom": 791,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 219,
+            "y": 734,
+            "w": 74,
+            "h": 44,
+            "bottom": 778,
+            "right": 292
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "save",
+          "cls": "dialoggo",
+          "seen": true,
+          "box": {
+            "x": 300,
+            "y": 739,
+            "w": 65,
+            "h": 34,
+            "bottom": 773,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": false,
+      "bodyScrollHeight": 640,
+      "bodyClientHeight": 640,
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 844
+      },
+      "pageScrollTop": 60,
+      "pageOverflowY": "hidden",
+      "cardText": "edit alpha verify name protocol anthropic openai bedrock chatgpt scripted model baseUrl keyEnv no key set yet maxContext maxTokens cancel save"
+    },
+    "4-add-value": {
+      "shown": true,
+      "kind": "value",
+      "title": "add a value",
+      "titleBox": {
+        "x": 25,
+        "y": 308,
+        "w": 340,
+        "h": 20,
+        "bottom": 328,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 328,
+        "w": 340,
+        "h": 155,
+        "bottom": 483,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 483,
+        "w": 340,
+        "h": 53,
+        "bottom": 536,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 295,
+        "w": 366,
+        "h": 254,
+        "bottom": 549,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 219,
+            "y": 492,
+            "w": 74,
+            "h": 44,
+            "bottom": 536,
+            "right": 292
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "save",
+          "cls": "dialoggo",
+          "seen": true,
+          "box": {
+            "x": 300,
+            "y": 497,
+            "w": 65,
+            "h": 34,
+            "bottom": 531,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": false,
+      "bodyScrollHeight": 155,
+      "bodyClientHeight": 155,
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 844
+      },
+      "pageScrollTop": 538,
+      "pageOverflowY": "hidden",
+      "cardText": "add a value name value cancel save"
+    },
+    "5-delete-value": {
+      "shown": true,
+      "kind": "confirm",
+      "title": "delete sin",
+      "titleBox": {
+        "x": 25,
+        "y": 356,
+        "w": 340,
+        "h": 20,
+        "bottom": 375,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 375,
+        "w": 340,
+        "h": 60,
+        "bottom": 435,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 435,
+        "w": 340,
+        "h": 53,
+        "bottom": 488,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 343,
+        "w": 366,
+        "h": 159,
+        "bottom": 501,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 199,
+            "y": 444,
+            "w": 74,
+            "h": 44,
+            "bottom": 488,
+            "right": 273
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "delete",
+          "cls": "dialoggo danger",
+          "seen": true,
+          "box": {
+            "x": 281,
+            "y": 449,
+            "w": 84,
+            "h": 34,
+            "bottom": 483,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": false,
+      "bodyScrollHeight": 60,
+      "bodyClientHeight": 60,
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 844
+      },
+      "pageScrollTop": 538,
+      "pageOverflowY": "hidden",
+      "cardText": "delete sin sin stops being masked, and the value is not kept anywhere to restore from. cancel delete"
+    },
+    "11-session-model": {
+      "shown": true,
+      "kind": "pick",
+      "title": "session model",
+      "titleBox": {
+        "x": 25,
+        "y": 187,
+        "w": 340,
+        "h": 20,
+        "bottom": 207,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 207,
+        "w": 340,
+        "h": 397,
+        "bottom": 604,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 604,
+        "w": 340,
+        "h": 53,
+        "bottom": 657,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 174,
+        "w": 366,
+        "h": 496,
+        "bottom": 670,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 161,
+            "y": 613,
+            "w": 74,
+            "h": 44,
+            "bottom": 657,
+            "right": 235
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "save model",
+          "cls": "dialoggo",
+          "seen": true,
+          "box": {
+            "x": 243,
+            "y": 618,
+            "w": 122,
+            "h": 34,
+            "bottom": 652,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": false,
+      "bodyScrollHeight": 397,
+      "bodyClientHeight": 397,
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 844
+      },
+      "pageScrollTop": 0,
+      "pageOverflowY": "hidden",
+      "cardText": "session model this session: rename me Applies from this session's next turn. the machine default what new sessions run on - clears this session own choice CHOSEN alpha scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/dlg-259f19e074c91514/a.json beta scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/dlg-259f19e074c91514/b.json cancel save model"
+    },
+    "6-rename-430": {
+      "shown": true,
+      "kind": "rename",
+      "title": "session name",
+      "titleBox": {
+        "x": 25,
+        "y": 150,
+        "w": 340,
+        "h": 20,
+        "bottom": 169,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 169,
+        "w": 340,
+        "h": 58,
+        "bottom": 227,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 227,
+        "w": 340,
+        "h": 53,
+        "bottom": 280,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 137,
+        "w": 366,
+        "h": 157,
+        "bottom": 293,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 171,
+            "y": 236,
+            "w": 74,
+            "h": 44,
+            "bottom": 280,
+            "right": 244
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "save name",
+          "cls": "dialoggo",
+          "seen": true,
+          "box": {
+            "x": 252,
+            "y": 241,
+            "w": 113,
+            "h": 34,
+            "bottom": 275,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": false,
+      "bodyScrollHeight": 58,
+      "bodyClientHeight": 58,
+      "viewport": {
+        "w": 390,
+        "h": 430
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 430
+      },
+      "pageScrollTop": 0,
+      "pageOverflowY": "hidden",
+      "cardText": "session name cancel save name"
+    },
+    "7-add-model-430": {
+      "shown": true,
+      "kind": "model",
+      "title": "add a model",
+      "titleBox": {
+        "x": 25,
+        "y": 25,
+        "w": 340,
+        "h": 20,
+        "bottom": 45,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 45,
+        "w": 340,
+        "h": 307,
+        "bottom": 352,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 352,
+        "w": 340,
+        "h": 53,
+        "bottom": 405,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 12,
+        "w": 366,
+        "h": 406,
+        "bottom": 418,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 219,
+            "y": 361,
+            "w": 74,
+            "h": 44,
+            "bottom": 405,
+            "right": 292
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "save",
+          "cls": "dialoggo",
+          "seen": true,
+          "box": {
+            "x": 300,
+            "y": 366,
+            "w": 65,
+            "h": 34,
+            "bottom": 400,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": true,
+      "bodyScrollHeight": 640,
+      "bodyClientHeight": 307,
+      "viewport": {
+        "w": 390,
+        "h": 430
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 430
+      },
+      "pageScrollTop": 267,
+      "pageOverflowY": "hidden",
+      "cardText": "add a model verify name protocol anthropic openai bedrock chatgpt scripted model baseUrl keyEnv no key set yet maxContext maxTokens cancel save"
+    },
+    "8-edit-model-430": {
+      "shown": true,
+      "kind": "model",
+      "title": "edit alpha",
+      "titleBox": {
+        "x": 25,
+        "y": 25,
+        "w": 340,
+        "h": 20,
+        "bottom": 45,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 45,
+        "w": 340,
+        "h": 307,
+        "bottom": 352,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 352,
+        "w": 340,
+        "h": 53,
+        "bottom": 405,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 12,
+        "w": 366,
+        "h": 406,
+        "bottom": 418,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 219,
+            "y": 361,
+            "w": 74,
+            "h": 44,
+            "bottom": 405,
+            "right": 292
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "save",
+          "cls": "dialoggo",
+          "seen": true,
+          "box": {
+            "x": 300,
+            "y": 366,
+            "w": 65,
+            "h": 34,
+            "bottom": 400,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": true,
+      "bodyScrollHeight": 640,
+      "bodyClientHeight": 307,
+      "viewport": {
+        "w": 390,
+        "h": 430
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 430
+      },
+      "pageScrollTop": 267,
+      "pageOverflowY": "hidden",
+      "cardText": "edit alpha verify name protocol anthropic openai bedrock chatgpt scripted model baseUrl keyEnv no key set yet maxContext maxTokens cancel save"
+    },
+    "9-add-value-430": {
+      "shown": true,
+      "kind": "value",
+      "title": "add a value",
+      "titleBox": {
+        "x": 25,
+        "y": 101,
+        "w": 340,
+        "h": 20,
+        "bottom": 121,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 121,
+        "w": 340,
+        "h": 155,
+        "bottom": 276,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 276,
+        "w": 340,
+        "h": 53,
+        "bottom": 329,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 88,
+        "w": 366,
+        "h": 254,
+        "bottom": 342,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 219,
+            "y": 285,
+            "w": 74,
+            "h": 44,
+            "bottom": 329,
+            "right": 292
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "save",
+          "cls": "dialoggo",
+          "seen": true,
+          "box": {
+            "x": 300,
+            "y": 290,
+            "w": 65,
+            "h": 34,
+            "bottom": 324,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": false,
+      "bodyScrollHeight": 155,
+      "bodyClientHeight": 155,
+      "viewport": {
+        "w": 390,
+        "h": 430
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 430
+      },
+      "pageScrollTop": 745,
+      "pageOverflowY": "hidden",
+      "cardText": "add a value name value cancel save"
+    },
+    "10-delete-value-430": {
+      "shown": true,
+      "kind": "confirm",
+      "title": "delete sin",
+      "titleBox": {
+        "x": 25,
+        "y": 149,
+        "w": 340,
+        "h": 20,
+        "bottom": 168,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 168,
+        "w": 340,
+        "h": 60,
+        "bottom": 228,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 228,
+        "w": 340,
+        "h": 53,
+        "bottom": 281,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 136,
+        "w": 366,
+        "h": 159,
+        "bottom": 294,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 199,
+            "y": 237,
+            "w": 74,
+            "h": 44,
+            "bottom": 281,
+            "right": 273
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "delete",
+          "cls": "dialoggo danger",
+          "seen": true,
+          "box": {
+            "x": 281,
+            "y": 242,
+            "w": 84,
+            "h": 34,
+            "bottom": 276,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": false,
+      "bodyScrollHeight": 60,
+      "bodyClientHeight": 60,
+      "viewport": {
+        "w": 390,
+        "h": 430
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 430
+      },
+      "pageScrollTop": 745,
+      "pageOverflowY": "hidden",
+      "cardText": "delete sin sin stops being masked, and the value is not kept anywhere to restore from. cancel delete"
+    },
+    "12-keyboard-up": {
+      "shown": true,
+      "kind": "model",
+      "title": "add a model",
+      "titleBox": {
+        "x": 25,
+        "y": 25,
+        "w": 340,
+        "h": 20,
+        "bottom": 45,
+        "right": 365
+      },
+      "bodyBox": {
+        "x": 25,
+        "y": 45,
+        "w": 340,
+        "h": 307,
+        "bottom": 352,
+        "right": 365
+      },
+      "actsBox": {
+        "x": 25,
+        "y": 352,
+        "w": 340,
+        "h": 53,
+        "bottom": 405,
+        "right": 365
+      },
+      "cardBox": {
+        "x": 12,
+        "y": 12,
+        "w": 366,
+        "h": 406,
+        "bottom": 418,
+        "right": 378
+      },
+      "controls": [
+        {
+          "id": "dialogcancel",
+          "text": "cancel",
+          "cls": "dialogno",
+          "seen": true,
+          "box": {
+            "x": 219,
+            "y": 361,
+            "w": 74,
+            "h": 44,
+            "bottom": 405,
+            "right": 292
+          }
+        },
+        {
+          "id": "dialogaction",
+          "text": "save",
+          "cls": "dialoggo",
+          "seen": true,
+          "box": {
+            "x": 300,
+            "y": 366,
+            "w": 65,
+            "h": 34,
+            "bottom": 400,
+            "right": 365
+          }
+        }
+      ],
+      "bodyScrolls": true,
+      "bodyScrollHeight": 640,
+      "bodyClientHeight": 307,
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "visible": {
+        "top": 0,
+        "bottom": 430
+      },
+      "pageScrollTop": 60,
+      "pageOverflowY": "hidden",
+      "cardText": "add a model verify name protocol anthropic openai bedrock chatgpt scripted model baseUrl keyEnv no key set yet maxContext maxTokens cancel save"
+    }
+  },
+  "shots": {
+    "1-rename": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/1-rename.png (56712 bytes)",
+    "2-add-model": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/2-add-model.png (112525 bytes)",
+    "3-edit-model": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/3-edit-model.png (110086 bytes)",
+    "4-add-value": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/4-add-value.png (150352 bytes)",
+    "5-delete-value": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/5-delete-value.png (161592 bytes)",
+    "11-session-model": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/11-session-model.png (126833 bytes)",
+    "6-rename-430": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/6-rename-430.png (43372 bytes)",
+    "7-add-model-430": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/7-add-model-430.png (51232 bytes)",
+    "8-edit-model-430": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/8-edit-model-430.png (48729 bytes)",
+    "9-add-value-430": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/9-add-value-430.png (57041 bytes)",
+    "10-delete-value-430": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/10-delete-value-430.png (68711 bytes)",
+    "12-keyboard-up": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-dialog/12-keyboard-up.png (146094 bytes)"
+  },
+  "failed": 0
+}

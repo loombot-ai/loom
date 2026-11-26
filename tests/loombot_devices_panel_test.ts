@@ -598,6 +598,27 @@ function fakeDom() {
   return { document, byId, make };
 }
 
+/**
+ * THE PAGE'S ONE CARD, found from <body>: its elements are created by the script, so the rig's own id map (which
+ * a test fills by hand) does not have them. ONE helper for every dialog, because there is one card
+ * (client/panel.js dialogBuild).
+ */
+function card(d: ReturnType<typeof fakeDom>) {
+  const walk = (n: El): El[] => [n, ...n.children.flatMap(walk)];
+  const cover = walk(d.document.body as unknown as El).find((n) =>
+    n.className.split(" ")[0] === "dialogcover"
+  );
+  const inside = cover ? walk(cover) : [];
+  const byId = (id: string) => inside.find((n) => n.getAttribute("id") === id);
+  return {
+    cover,
+    shown: !!cover && cover.hidden !== true,
+    title: byId("dialogtitle"),
+    no: byId("dialogcancel"),
+    go: byId("dialogaction"),
+  };
+}
+
 type Panel = {
   drawDevices(state: unknown): void;
   devRevoke(d: unknown): Promise<void>;
@@ -623,15 +644,10 @@ const PANEL_IDS = [
   "devempty",
   "devmsg",
   "devrevokeall",
-  // **THE CARD** (2026-11-27): every destructive press on this page is asked in it, so a rig without these would
-  // be a page whose `revoke` press has nothing to answer it.
-  "sheet",
-  "sheetscrim",
-  "sheetcard",
-  "sheettitle",
-  "sheetloss",
-  "sheetact",
-  "sheetcancel",
+  // **THE PAGE'S OWN FIELDS, WHICH THE CARD BORROWS** (2026-11-28): the card itself is built by client/panel.js,
+  // so there is nothing here to register -- these two are the page's, and the script reaches them by id.
+  "dialogfields",
+  "dialogloss",
 ];
 
 function runPanel(
@@ -857,25 +873,25 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertEquals(calls.length, 0, "asking sends NOTHING");
   // THE QUESTION NAMES THE ROW THE WAY THE ROW NAMES ITSELF (card t20261106-151811-c2ab): this device is the one
   // making the request, so it is 'this browser' here and in the list - not the label the door gave it.
-  assertEquals(d.byId.get("sheettitle")!.textContent, "revoke this browser");
+  assertEquals(card(d).title!.textContent, "revoke this browser");
   assertStringIncludes(
-    d.byId.get("sheetloss")!.textContent,
+    d.byId.get("dialogloss")!.textContent,
     "can no longer open this machine",
     "one sentence, saying what the press takes away",
   );
   assertStringIncludes(
-    d.byId.get("sheetloss")!.textContent,
+    d.byId.get("dialogloss")!.textContent,
     "logged out",
     "revoking the device you are using is said out loud at the press, not discovered afterwards",
   );
-  assertEquals(d.byId.get("sheetact")!.textContent, "revoke", "the action is the verb");
+  assertEquals(card(d).go!.textContent, "revoke", "the action is the verb");
   assertEquals(
-    d.byId.get("sheetact")!.className,
-    "btn sheetgo danger",
+    card(d).go!.className,
+    "dialoggo danger",
     "boxed, and in the danger ink: the press takes something away",
   );
   // AND THE PRESS IN THE CARD IS THE WRITE.
-  d.byId.get("sheetact")!.onclick!();
+  card(d).go!.onclick!();
   await new Promise((resolve) => setTimeout(resolve, 50));
   // ONE ROUTE, ONE METHOD, THE ID IN THE BODY - never in a URL, which is the rule every write here follows.
   assertEquals(calls.length, 1, "one request");
@@ -890,7 +906,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertEquals(list.children[0].className, "devrow gone here");
   assertStringIncludes(JSON.stringify(list.children[0].children), "no longer accepted");
   // THE CARD IS DOWN AGAIN, because the press that closed it is the one that answered it.
-  assertEquals(d.byId.get("sheet")!.hidden, true, "the card goes with the press");
+  assertEquals(card(d).shown, false, "the card goes with the press");
   // ONE LINE, PLUS THE WAY BACK, AS AN EQUALITY (Xiaohu, 2026-10-06: "the side panel is not the log"). What
   // changed, and - because the device just revoked was the one making this request - that the reader here is
   // signed out and a new code is the way back. WOULD BREAK: 'It is refused from now on' growing back
@@ -912,13 +928,13 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   // so 'every device' is a number nobody can check while the question is on the screen.
   d.byId.get("devrevokeall")!.onclick!();
   assertEquals(calls.length, 0, "asking sends NOTHING");
-  assertEquals(d.byId.get("sheettitle")!.textContent, "revoke every device");
+  assertEquals(card(d).title!.textContent, "revoke every device");
   assertStringIncludes(
-    d.byId.get("sheetloss")!.textContent,
+    d.byId.get("dialogloss")!.textContent,
     "1 device can no longer open this machine",
     "the number is in the sentence",
   );
-  d.byId.get("sheetact")!.onclick!();
+  card(d).go!.onclick!();
   await new Promise((resolve) => setTimeout(resolve, 50));
   assertEquals(calls[0].url, "/apis/devices/revoke-all");
   assertEquals(calls[0].method, "POST");

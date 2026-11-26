@@ -327,8 +327,8 @@ function expectedWords(c: Case): number {
  * test's own rule, and the LOOK of each row is the computed style the browser actually paints with.
  */
 const READ_DIALOG = `(() => {
-  const scrim = document.querySelector(".modelscrim");
-  const card = scrim && scrim.classList.contains("shut") ? null : document.querySelector(".modelcard");
+  const scrim = document.querySelector(".dialogcover");
+  const card = scrim && scrim.classList.contains("shut") ? null : document.querySelector(".dialogcard");
   if (!card) return null;
   const opts = Array.from(card.querySelectorAll(".modellist .modelopt"));
   const wordOf = (b) => { const u = b.querySelector(".modeloptuse"); return u ? u.textContent : ""; };
@@ -477,7 +477,7 @@ async function openDialog(c: Chrome, kase: Case): Promise<void> {
   await pressOn(c, `(${sheetItem(kase)})`);
   await until(
     c,
-    `(() => { const s = document.querySelector(".modelscrim");
+    `(() => { const s = document.querySelector(".dialogcover");
       if (!s || s.classList.contains("shut")) return false;
       return document.querySelectorAll(".modellist .modelopt").length === 3; })()`,
     { what: "case " + kase.key + "'s candidates drawn" },
@@ -489,7 +489,7 @@ async function closeDialog(c: Chrome): Promise<void> {
   await pressOn(c, `document.querySelector(".modelacts button:last-child")`);
   await until(
     c,
-    `(() => { const s = document.querySelector(".modelscrim"); return !!s && s.classList.contains("shut"); })()`,
+    `(() => { const s = document.querySelector(".dialogcover"); return !!s && s.classList.contains("shut"); })()`,
     { what: "the dialog to shut" },
   );
 }

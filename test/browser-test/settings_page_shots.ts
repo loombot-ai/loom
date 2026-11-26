@@ -376,14 +376,14 @@ const READ = `(() => {
         formHidden: form ? form.hidden : null,
         formOnScreen: seen(form),
         formBox: fb ? { w: Math.round(fb.width), h: Math.round(fb.height) } : null,
-        fieldsOnScreen: ["piiname", "piivalue", "piisave"]
+        fieldsOnScreen: ["piiname", "piivalue", "dialogaction"]
           .map((id) => seen(document.getElementById(id))),
         // AND THE FORM IS WHERE THE ACTION IS: its top against the action's bottom.
         actionBottom: go ? Math.round(go.getBoundingClientRect().bottom) : null,
         formTop: fb ? Math.round(fb.top) : null,
         // **THE CARD'S OWN GEOMETRY** (2026-11-27): its bottom edge against the viewport's, which pair of controls is
         // on screen, whether the page behind is INERT, and the two sentences the card is made of.
-        cardBottom: (() => { const c = document.getElementById("sheetcard");
+        cardBottom: (() => { const c = document.querySelector(".dialogcard");
           return c && seen(c) ? Math.round(c.getBoundingClientRect().bottom) : null; })(),
         viewportH: window.innerHeight,
         // **THE VISIBLE AREA, WHICH IS NOT ALWAYS THE LAYOUT ONE** (2026-11-27): a phone's keyboard shortens
@@ -392,24 +392,24 @@ const READ = `(() => {
         visibleBottom: Math.round(typeof visualViewport === "undefined"
           ? window.innerHeight
           : visualViewport.offsetTop + visualViewport.height),
-        pageInert: (() => { const i = document.getElementById("settingsinner"); return !!(i && i.inert); })(),
-        scrimShown: seen(document.getElementById("sheetscrim")),
-        scrimBox: (() => { const s = document.getElementById("sheetscrim");
+        pageInert: (() => { const i = document.getElementById("settingspage"); return !!(i && i.inert); })(),
+        scrimShown: seen(document.querySelector(".dialogscrim")),
+        scrimBox: (() => { const s = document.querySelector(".dialogscrim");
           return s ? { top: Math.round(s.getBoundingClientRect().top), bottom: Math.round(s.getBoundingClientRect().bottom) } : null; })(),
         probeBar: (() => { const e = document.elementFromPoint(200, 20);
           return e ? (e.id || e.tagName.toLowerCase() + "." + e.className) : null; })(),
         topBox: (() => { const t = document.getElementById("top");
           return t ? { top: Math.round(t.getBoundingClientRect().top), bottom: Math.round(t.getBoundingClientRect().bottom), pos: getComputedStyle(t).position } : null; })(),
-        sheetBox: (() => { const s = document.getElementById("sheet");
+        sheetBox: (() => { const s = document.getElementById("dialog");
           return s ? { top: Math.round(s.getBoundingClientRect().top), bottom: Math.round(s.getBoundingClientRect().bottom) } : null; })(),
         pageBox: (() => { const p = document.getElementById("settingspage");
           return p ? { top: Math.round(p.getBoundingClientRect().top), bottom: Math.round(p.getBoundingClientRect().bottom) } : null; })(),
-        sheetShown: (() => { const s = document.getElementById("sheet"); return !!s && s.hidden === false; })(),
-        sheetTitle: (() => { const t = document.getElementById("sheettitle");
+        cardShown: (() => { const s = document.getElementById("dialog"); return !!s && s.hidden === false; })(),
+        cardTitle: (() => { const t = document.getElementById("dialogtitle");
           return t ? (t.textContent || "").trim() : null; })(),
-        sheetLoss: (() => { const t = document.getElementById("sheetloss");
+        cardLoss: (() => { const t = document.getElementById("dialogloss");
           return t && seen(t) ? (t.textContent || "").trim() : null; })(),
-        controlsShown: ["provcancel", "provsave", "piicancel", "piisave", "sheetcancel", "sheetact"]
+        controlsShown: ["dialogcancel", "dialogaction"]
           .filter((id) => seen(document.getElementById(id))),
       };
     })(),
@@ -523,7 +523,7 @@ const READ = `(() => {
     // **AND THE CARD'S CONTROLS ARE THE PAGE'S** (2026-11-27): the sheet is a sibling of #settingspage in the body,
     // so a scan of the page alone would miss the one boxed control the page has.
     boxed: [...document.querySelectorAll(
-      "#settingspage button, #settingspage a[href], #sheet button, #sheet a[href]",
+      "#settingspage button, #settingspage a[href], #dialog button, #dialog a[href]",
     )]
       .filter((e) => e.getClientRects().length > 0)
       .map((e) => {
@@ -606,7 +606,7 @@ const READ = `(() => {
       // **AND THE CARD'S OWN ELEMENTS ARE THE PAGE'S TOO** (2026-11-27): the sheet is a sibling of #settingspage in
       // the body (so that its fixed box is the viewport's), and it is a form of this page - a walk that skipped it
       // would be a walk of everything except the one dialog the page opens.
-      const all = "#settingspage, #settingspage *, #sheet, #sheet *";
+      const all = "#settingspage, #settingspage *, #dialog, #dialog *";
       for (const e of document.querySelectorAll(all)) {
         const s = getComputedStyle(e);
         bump(sizes, s.fontSize);
@@ -622,7 +622,7 @@ const READ = `(() => {
           });
         }
       }
-      const boxed = [...document.querySelectorAll("#settingspage input, #settingspage button, #sheet input, #sheet button")]
+      const boxed = [...document.querySelectorAll("#settingspage input, #settingspage button, #dialog input, #dialog button")]
         .map((e) => {
           const s = getComputedStyle(e);
           return {
@@ -652,7 +652,7 @@ const READ = `(() => {
         pick("#provlist .modelact", "a row's action"),
         pick("#piiname", "an input"),
         pick("#piivalue", "the masked input"),
-        pick("#piisave", "the form's submit"),
+        pick("#dialogaction", "the form's submit"),
         pick("#piiaddgo", "a block action"),
         pick("#provbtn .rowtext", "a drawer row's words"),
       ].filter((x) => x !== null);
@@ -1197,6 +1197,7 @@ try {
     // THE CARD'S OWN READING, from the same evaluate as the action: where it ends, whether the page behind is
     // inert, and whether the scrim is drawn over it (2026-11-27, when the form became the page's one modal).
     cardBottom: number | null;
+    visibleTop: number;
     visibleBottom: number;
     pageInert: boolean;
     scrimShown: boolean;
@@ -1245,6 +1246,7 @@ try {
     // THE CARD'S OWN READING, taken in the same evaluate: where the card ends, and that the page behind it is inert
     // under a drawn scrim (2026-11-27 - the form is the page's one modal, not a column in the block).
     cardBottom: number | null;
+    visibleTop: number;
     visibleBottom: number;
     pageInert: boolean;
     scrimShown: boolean;
@@ -1257,17 +1259,20 @@ try {
     shown,
     "the fields, the box and its submit",
   );
-  // **AND THE FORM IS A CARD AT THE BOTTOM OF THE SCREEN** (the owner, 2026-11-27): it does NOT open under the action
-  // that asked for it any more - it comes up where a thumb is, its two controls on the bottom edge, the page behind
-  // it INERT. What the old claim protected (a press near the bottom of the block does not send the reader to the top
-  // of the page) still holds, and for a better reason: nothing on the page can be reached at all.
+  // **AND THE FORM IS THE CARD** (the owner, 2026-11-28: it was a bottom sheet until the three dialogs became one):
+  // it does not open under the action that asked for it any more - it comes up centred in what the person can see,
+  // both controls on it, the page behind it INERT. What the old claim protected (a press near the bottom of the
+  // block does not send the reader to the top of the page) still holds, and for a better reason: nothing on the page
+  // can be reached at all. THE CARD'S OWN GEOMETRY, at 844 and at 430 and with the keyboard up, is
+  // `test/browser-test/dialog_shots.ts`'s subject now; this file keeps the PAGE's pictures.
   holds(
-    "3b: pressed, the form IS THE CARD - anchored to the bottom of the screen, with the page inert under it",
-    shown.formTop !== null && (shown.formTop as number) > 300 &&
-      shown.cardBottom === shown.visibleBottom &&
+    "3b: pressed, the form IS THE CARD - inside the visible area, with the page inert under it",
+    shown.formTop !== null && (shown.formTop as number) > 0 &&
+      shown.cardBottom !== null && shown.cardBottom <= shown.visibleBottom &&
+      shown.formTop >= shown.visibleTop &&
       shown.pageInert === true && shown.scrimShown === true,
     shown,
-    "the card at the bottom edge, the page inert",
+    "the card inside what the person can see, the page inert",
   );
   await new Promise((resolve) => setTimeout(resolve, 350));
   await shot("6-settings-sensitive-form-open");
@@ -1280,7 +1285,7 @@ try {
   // ── 4. A VALUE, SAVED THROUGH THE FORM ─────────────────────────────────────────────────────────────────────
   await fill(chrome, "#piiname", "sin");
   await fill(chrome, "#piivalue", SIN);
-  await pressSelector(chrome, "#piisave");
+  await pressSelector(chrome, "#dialogaction");
   await until(chrome, `document.querySelectorAll("#piilist .piientry").length === 1`, {
     what: "the saved value drawn as a row",
     timeoutMs: 20_000,
@@ -1518,7 +1523,7 @@ try {
   holds(
     "3b: the page wears ONE box, and it is the card's action - nothing else is drawn as a button",
     openBoxed.filter((b) => b.boxed).length === 1 &&
-      openBoxed.filter((b) => b.boxed)[0]?.id === "piisave",
+      openBoxed.filter((b) => b.boxed)[0]?.id === "dialogaction",
     openBoxed.filter((b) => b.boxed),
     "the one boxed control: the card's action",
   );
@@ -1742,9 +1747,9 @@ try {
   // the screen.
   const card = async () => await evaluate<Record<string, unknown>>(chrome, READ);
   type CardRead = {
-    sheetShown: boolean;
-    sheetTitle: string | null;
-    sheetLoss: string | null;
+    cardShown: boolean;
+    cardTitle: string | null;
+    cardLoss: string | null;
     controlsShown: string[];
     pageInert: boolean;
     scrimShown: boolean;
@@ -1756,9 +1761,9 @@ try {
   };
   // THE CARD MAY BE UP FROM THE PICTURE BEFORE THIS ONE, and a press on a button behind the scrim would be a press
   // on the scrim - which cancels. So the section starts from the page as it ships.
-  if (((await card()).piiAction as CardRead).sheetShown === true) {
-    await clickAt(chrome, "#piicancel");
-    await until(chrome, `document.getElementById("sheet").hidden === true`, {
+  if (((await card()).piiAction as CardRead).cardShown === true) {
+    await clickAt(chrome, "#dialogcancel");
+    await until(chrome, `document.getElementById("dialog").hidden === true`, {
       what: "the card down before the card pictures",
       timeoutMs: 10_000,
     });
@@ -1767,7 +1772,7 @@ try {
 
   // 9. ADD A MODEL
   await clickAt(chrome, "#provadd");
-  await until(chrome, `document.getElementById("sheet").hidden === false`, {
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the card up for add a model",
     timeoutMs: 10_000,
   });
@@ -1775,15 +1780,15 @@ try {
   const addModel = (await card()).piiAction as CardRead;
   holds(
     "9: `add a model` opens the card, and its title is the action and its subject",
-    addModel.sheetShown === true && addModel.sheetTitle === "add a model",
-    { shown: addModel.sheetShown, title: addModel.sheetTitle },
+    addModel.cardShown === true && addModel.cardTitle === "add a model",
+    { shown: addModel.cardShown, title: addModel.cardTitle },
     "add a model",
   );
   holds(
     "9: ONE pair of controls in the action row - cancel, then save - and nothing else",
-    pairIs(addModel.controlsShown, ["provcancel", "provsave"]),
+    pairIs(addModel.controlsShown, ["dialogcancel", "dialogaction"]),
     addModel.controlsShown,
-    ["provcancel", "provsave"],
+    ["dialogcancel", "dialogaction"],
   );
   holds(
     "9: the page behind is INERT while the card is up, and the scrim is drawn over it",
@@ -1794,8 +1799,8 @@ try {
   await shot("9-sheet-add-model");
 
   // 10. EDIT A MODEL, from the row's own `edit` - the title names the entry the row names.
-  await clickAt(chrome, "#provcancel");
-  await until(chrome, `document.getElementById("sheet").hidden === true`, {
+  await clickAt(chrome, "#dialogcancel");
+  await until(chrome, `document.getElementById("dialog").hidden === true`, {
     what: "the card down again",
     timeoutMs: 10_000,
   });
@@ -1804,7 +1809,7 @@ try {
     `(() => { const b = document.querySelector('#provlist .modelrow[data-name="alpha"] .modelact');
       if (!b) return false; b.scrollIntoView({ block: "center", behavior: "instant" }); b.click(); return true; })()`,
   );
-  await until(chrome, `document.getElementById("sheet").hidden === false`, {
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the card up for edit alpha",
     timeoutMs: 10_000,
   });
@@ -1813,21 +1818,21 @@ try {
   const editName = await evaluate<string>(chrome, `document.getElementById("provname").value`);
   holds(
     "10: a row's `edit` opens the card titled `edit <name>`, addressed to that entry",
-    editModel.sheetTitle === "edit alpha" && editName === "alpha" &&
-      pairIs(editModel.controlsShown, ["provcancel", "provsave"]),
-    { title: editModel.sheetTitle, name: editName, controls: editModel.controlsShown },
+    editModel.cardTitle === "edit alpha" && editName === "alpha" &&
+      pairIs(editModel.controlsShown, ["dialogcancel", "dialogaction"]),
+    { title: editModel.cardTitle, name: editName, controls: editModel.controlsShown },
     { title: "edit alpha", name: "alpha" },
   );
   await shot("10-sheet-edit-model");
 
   // 11. ADD A VALUE: the same card, its value fields, and the name box empty.
-  await clickAt(chrome, "#provcancel");
-  await until(chrome, `document.getElementById("sheet").hidden === true`, {
+  await clickAt(chrome, "#dialogcancel");
+  await until(chrome, `document.getElementById("dialog").hidden === true`, {
     what: "the card down again",
     timeoutMs: 10_000,
   });
   await clickAt(chrome, "#piiaddgo");
-  await until(chrome, `document.getElementById("sheet").hidden === false`, {
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the card up for add a value",
     timeoutMs: 10_000,
   });
@@ -1840,16 +1845,17 @@ try {
   );
   holds(
     "11: `add a value` is the same card, empty, with its two boxes masked and its one pair of controls",
-    addValue.sheetTitle === "add a value" && valueBoxes.name === "" && valueBoxes.value === "" &&
-      valueBoxes.type === "password" && pairIs(addValue.controlsShown, ["piicancel", "piisave"]),
-    { title: addValue.sheetTitle, boxes: valueBoxes, controls: addValue.controlsShown },
-    { title: "add a value", controls: ["piicancel", "piisave"] },
+    addValue.cardTitle === "add a value" && valueBoxes.name === "" && valueBoxes.value === "" &&
+      valueBoxes.type === "password" &&
+      pairIs(addValue.controlsShown, ["dialogcancel", "dialogaction"]),
+    { title: addValue.cardTitle, boxes: valueBoxes, controls: addValue.controlsShown },
+    { title: "add a value", controls: ["dialogcancel", "dialogaction"] },
   );
   await shot("11-sheet-add-value");
 
   // 12. DELETE A VALUE: the CONFIRM mode - no fields, ONE sentence, and a red action.
-  await clickAt(chrome, "#piicancel");
-  await until(chrome, `document.getElementById("sheet").hidden === true`, {
+  await clickAt(chrome, "#dialogcancel");
+  await until(chrome, `document.getElementById("dialog").hidden === true`, {
     what: "the card down again",
     timeoutMs: 10_000,
   });
@@ -1858,7 +1864,7 @@ try {
     `(() => { const b = document.querySelector('#piilist .piientry .piirowdel');
       if (!b) return false; b.scrollIntoView({ block: "center", behavior: "instant" }); b.click(); return true; })()`,
   );
-  await until(chrome, `document.getElementById("sheet").hidden === false`, {
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the card up for delete sin",
     timeoutMs: 10_000,
   });
@@ -1868,38 +1874,38 @@ try {
     { text: string; colour: string; border: string; radius: string } | null
   >(
     chrome,
-    `(() => { const b = document.getElementById("sheetact"); if (!b) return null;
+    `(() => { const b = document.getElementById("dialogaction"); if (!b) return null;
       const s = getComputedStyle(b);
       return { text: (b.textContent || "").trim(), colour: s.color, border: s.borderTopColor, radius: s.borderRadius }; })()`,
   );
   holds(
     "12: a value's `delete` asks in the card, titled `delete <name>`, with ONE sentence saying what is lost",
-    confirm.sheetTitle === "delete sin" &&
-      String(confirm.sheetLoss).includes("stops being masked") &&
-      String(confirm.sheetLoss).includes("not kept anywhere to restore from"),
-    { title: confirm.sheetTitle, loss: confirm.sheetLoss },
+    confirm.cardTitle === "delete sin" &&
+      String(confirm.cardLoss).includes("stops being masked") &&
+      String(confirm.cardLoss).includes("not kept anywhere to restore from"),
+    { title: confirm.cardTitle, loss: confirm.cardLoss },
     "delete sin, and the one sentence",
   );
   holds(
     "12: the confirm's action is the verb, boxed, and RED - nothing else is in that row but cancel",
     !!actionBox && actionBox.text === "delete" && actionBox.border === actionBox.colour &&
       actionBox.colour === "rgb(170, 51, 51)" &&
-      pairIs(confirm.controlsShown, ["sheetcancel", "sheetact"]),
+      pairIs(confirm.controlsShown, ["dialogcancel", "dialogaction"]),
     { action: actionBox, controls: confirm.controlsShown },
-    { text: "delete", colour: "rgb(170, 51, 51)", controls: ["sheetcancel", "sheetact"] },
+    { text: "delete", colour: "rgb(170, 51, 51)", controls: ["dialogcancel", "dialogaction"] },
   );
   await shot("12-sheet-delete-value");
 
   // 13. WITH THE KEYBOARD UP: the phone shrinks to 390x430 (what a phone's keyboard leaves of the screen), the card
   // is opened on A FORM WITH NINE FIELDS - the one that cannot fit - and what has to hold is that it still ENDS
   // above the fold with both controls reachable: the BODY scrolls, the action row does not.
-  await clickAt(chrome, "#sheetcancel");
-  await until(chrome, `document.getElementById("sheet").hidden === true`, {
+  await clickAt(chrome, "#dialogcancel");
+  await until(chrome, `document.getElementById("dialog").hidden === true`, {
     what: "the card down again",
     timeoutMs: 10_000,
   });
   await clickAt(chrome, "#provadd");
-  await until(chrome, `document.getElementById("sheet").hidden === false`, {
+  await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the card up for the keyboard",
     timeoutMs: 10_000,
   });
@@ -1925,9 +1931,9 @@ try {
   }>(
     chrome,
     `(() => {
-      const c = document.getElementById("sheetcard");
-      const a = document.getElementById("sheetactions");
-      const b = document.getElementById("sheetbody");
+      const c = document.querySelector(".dialogcard");
+      const a = document.getElementById("dialogacts");
+      const b = document.getElementById("dialogbody");
       const rc = c.getBoundingClientRect();
       const ra = a.getBoundingClientRect();
       return {
@@ -1949,7 +1955,7 @@ try {
   holds(
     "13: with the keyboard up (390x430) the card ENDS on the screen, and its action row is reachable",
     keyboard.viewport === 430 && keyboard.cardBottom !== null &&
-      keyboard.cardBottom === keyboard.visibleBottom &&
+      keyboard.cardBottom <= keyboard.visibleBottom &&
       keyboard.cardTop !== null && keyboard.cardTop >= keyboard.visibleTop &&
       keyboard.actsShown === true &&
       keyboard.actsBottom !== null && keyboard.actsBottom <= keyboard.visibleBottom,
@@ -1970,16 +1976,16 @@ try {
     deviceScaleFactor: 2,
     mobile: true,
   });
-  await clickAt(chrome, "#piicancel");
-  await until(chrome, `document.getElementById("sheet").hidden === true`, {
+  await clickAt(chrome, "#dialogcancel");
+  await until(chrome, `document.getElementById("dialog").hidden === true`, {
     what: "the card down again, before the dark pictures",
     timeoutMs: 10_000,
   });
   const afterCard = (await card()).piiAction as CardRead;
   holds(
     "13: and ESCAPE cancels too - the card closes and the page behind gets its pointer back",
-    afterCard.sheetShown === false && afterCard.pageInert === false,
-    { shown: afterCard.sheetShown, inert: afterCard.pageInert },
+    afterCard.cardShown === false && afterCard.pageInert === false,
+    { shown: afterCard.cardShown, inert: afterCard.pageInert },
     { shown: false, inert: false },
   );
 

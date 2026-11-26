@@ -1004,7 +1004,7 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
       !one.body.includes('id="settingsphone"'),
       "the settings sheet still carries the section that was deleted",
     );
-    // THE FORM'S OWN CONTROLS ARE IN THE BYTES: ids the script binds, present before any script has run.
+    // THE FORM'S OWN FIELDS ARE IN THE BYTES: ids the script binds, present before any script has run.
     for (
       const id of [
         'id="provname"',
@@ -1012,7 +1012,6 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
         'id="provmodel"',
         'id="provenv"',
         'id="provurl"',
-        'id="provsave"',
         'id="provverify"',
       ]
     ) {

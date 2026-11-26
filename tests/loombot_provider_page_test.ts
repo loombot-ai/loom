@@ -313,9 +313,12 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     assertStringIncludes(settings.body, '<p id="provcodexhint" class="provnote" hidden></p>');
     assertStringIncludes(settings.body, ">Sign in with Codex</button>");
     assertStringIncludes(settings.body, '<div id="provurlrow" class="fieldrow">');
-    // **AND THE FORM'S TWO CONTROLS ARE THE CARD'S ACTION ROW** (2026-11-27), not a strip of its own: the form has
-    // a cancel and a save, so the row that holds them is the dialog's own and there is exactly one pair on screen.
-    assertStringIncludes(settings.body, '<div id="sheetactions" class="sheetacts">');
+    // **AND THE FORM DRAWS NO CONTROLS AT ALL** (2026-11-28): every dialog's two controls are the card's, built by
+    // client/panel.js, so a submit strip in a form would be the second way out this change deletes.
+    assertStringIncludes(settings.body, '<div id="dialogfields" hidden>');
+    for (const gone of ['class="actrow"', 'class="provacts"', 'id="provsave"', 'id="provcancel"']) {
+      assert(!settings.body.includes(gone), "the page ships a control of its own: " + gone);
+    }
     assert(
       !settings.body.includes('class="actrow"') && !settings.body.includes('class="provacts"'),
       "a form still draws a submit strip of its own: the card's row is the only place those two controls live",
@@ -725,7 +728,11 @@ interface El {
   onchange?: (e?: unknown) => void;
   focus?: () => void;
   select?: () => void;
-  /** Every real element has one, and the sheet's fit writes to it (client/panel.js, sheetFit): a fake missing a
+  /** WHAT KIND OF ELEMENT IT IS, in the DOM's own spelling (INPUT, DIV): the card looks for the first field a
+   *  person could type in by tag (client/panel.js, dlgFirstField), which is how the caret lands where the typing
+   *  happens without any caller naming its own field. */
+  tagName: string;
+  /** Every real element has one, and the card's placement writes to it (client/panel.js, dialogFit): a fake missing a
    *  property the DOM always has is a fake that fails for the wrong reason. */
   style: Record<string, string>;
   getBoundingClientRect: () => {
@@ -738,6 +745,18 @@ interface El {
   };
 }
 
+/** THE IDS A PERSON CAN TYPE IN, so the rig can make them inputs rather than divs. */
+const INPUT_IDS = new Set([
+  "provname",
+  "provmodel",
+  "provurl",
+  "provenv",
+  "provmaxctx",
+  "provmaxtok",
+  "piiname",
+  "piivalue",
+]);
+
 /** Enough DOM for the panel and this sheet: elements, their text, and the handful of properties they set. */
 function fakeDom() {
   const make = (tag: string): El => {
@@ -745,6 +764,7 @@ function fakeDom() {
     let own = "";
     const el: El = {
       tag,
+      tagName: tag.toUpperCase(),
       className: "",
       parentNode: null,
       get textContent() {
@@ -994,21 +1014,12 @@ function providerDom() {
       "provbedrock",
       "provmsg",
       "provcheck",
-      "provsave",
       "provverify",
-      "provcancel",
-      // **THE SHEET, AND THE VALUE FORM INSIDE IT** (2026-11-27): every form on this page is one card now, so a
-      // rig without it would be a page whose `save` press has no button to press - and every assertion about a
-      // save would pass for the wrong reason.
-      "sheet",
-      "sheetscrim",
-      "sheetcard",
-      "sheettitle",
-      "sheetloss",
-      "sheetact",
-      "sheetcancel",
-      "piisave",
-      "piicancel",
+      // **THE PAGE'S OWN FIELDS, IN ONE CONTAINER THE CARD BORROWS** (2026-11-28): the card itself is built by
+      // client/panel.js, so there is no dialog in the served page and nothing here to register -- but the two field
+      // groups and the one sentence a confirm carries ARE the page's, and the script reaches them by id.
+      "dialogfields",
+      "dialogloss",
       "piiadd",
       "piiformsaid",
       "piiname",
@@ -1019,9 +1030,42 @@ function providerDom() {
       "settingsinner",
     ]
   ) {
-    rig.byId.set(id, rig.make("div"));
+    // THE FIELD IDS ARE ELEMENTS A PERSON TYPES IN, and the rest are containers: the card looks for the first
+    // typeable one to put the caret in it (client/panel.js, dlgFirstField), and a rig that made every one of them
+    // a <div> would leave that behaviour unmeasured rather than working.
+    rig.byId.set(id, rig.make(INPUT_IDS.has(id) ? "input" : "div"));
   }
+  // AND THE PAGE'S FIELD GROUPS ARE NESTED INSIDE THE CONTAINER THE CARD BORROWS, as the served markup has them:
+  // the registry above is a flat convenience for a test, while the card walks the body it was handed.
+  rig.byId.get("dialogfields")!.children.push(rig.byId.get("provform")!, rig.byId.get("piiadd")!);
+  rig.byId.get("provform")!.children.push(rig.byId.get("provname")!);
+  rig.byId.get("piiadd")!.children.push(rig.byId.get("piiname")!);
   return rig;
+}
+
+/**
+ * THE PAGE'S ONE CARD, found from <body>: its elements are created by the script, so the rig's own id map (which
+ * a test fills by hand) does not have them. ONE helper for every dialog, because there is one card
+ * (client/panel.js dialogBuild).
+ */
+function card(rig: { document: { body: El } }) {
+  const walk = (n: El): El[] => [n, ...n.children.flatMap(walk)];
+  const cover = walk(rig.document.body as unknown as El).find((n) =>
+    n.className.split(" ")[0] === "dialogcover"
+  );
+  const inside = cover ? walk(cover) : [];
+  const byId = (id: string) => inside.find((n) => n.getAttribute("id") === id);
+  return {
+    cover,
+    card: inside.find((n) => n.className === "dialogcard"),
+    /** Shown or shut: hidden on the cover, which is what the script toggles (#dialog[hidden], PANEL_CSS). */
+    shown: !!cover && cover.hidden !== true,
+    /** THE TITLE IS THE ACTION PLUS ITS SUBJECT: add a model, edit sin, revoke this browser. */
+    title: byId("dialogtitle"),
+    /** The two controls, in their one order: cancel, then the action. */
+    no: byId("dialogcancel"),
+    go: byId("dialogaction"),
+  };
 }
 
 /**
@@ -1153,7 +1197,7 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
   // must not open it from here - that is a dialog over a page nobody asked for, and it is what the owner struck
   // out when the first sheet was deleted. It comes up with the settings page (asserted below), which is where a
   // person who wants to add a model already is.
-  assertEquals(nothing.byId.get("sheet")!.hidden, true, "a session page shows no card");
+  assertEquals(card(nothing).shown, false, "a session page shows no card");
   assertEquals(nothing.byId.get("provform")!.hidden, true, "so its form is down with it");
 
   // **AND A SETTINGS ADDRESS CONFIRMS THE STATE ONCE**: arriving at /settings means the sheet is open, and an
@@ -1194,11 +1238,12 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
   // **A MACHINE WITH NOTHING CONFIGURED LANDS ON ITS CARD**, and that is now literally true: the page is the
   // screen, and the card is the page's own form - no press needed, because with no list there is nothing to press
   // but 'add a model', and the card IS that.
-  assertEquals(here.byId.get("sheet")!.hidden, false, "the card is up with the page");
-  assertEquals(here.byId.get("sheetcard")!.getAttribute("data-kind"), "model");
-  assertEquals(here.byId.get("sheettitle")!.textContent, "add a model");
+  assertEquals(card(here).shown, true, "the card is up with the page");
+  assertEquals(card(here).card!.getAttribute("data-kind"), "model");
+  assertEquals(card(here).title!.textContent, "add a model");
   assertEquals(here.byId.get("provform")!.hidden, false, "and the form is the card's body");
-  assertEquals(here.byId.get("provsave")!.hidden, false, "with Save in the card's action row");
+  assertEquals(card(here).go!.textContent, "save", "with the action in the card's own row");
+  assertEquals(card(here).no!.textContent, "cancel", "and cancel beside it, in every mode");
   // A MACHINE THAT IS ALREADY SET UP IS NOT SENT ANYWHERE EITHER: no navigation, no confirm, and the list
   // is what the sidebar is holding.
   const atSet = rigAt();
@@ -1223,7 +1268,7 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
   assertEquals(set.byId.get("provlist")!.children.length, 1, "and the list is what it is holding");
 
   assertEquals(set.byId.get("provform")!.hidden, true, "with the form behind 'add model'");
-  assertEquals(set.byId.get("provsave")!.hidden, true, "Save belongs to the form");
+  assertEquals(card(set).shown, false, "and no card is up: Save belongs to the form it opens");
 });
 
 Deno.test("panel: a DRAW never navigates, and the empty state is legible without going anywhere", () => {
@@ -1285,7 +1330,7 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
 
   assertEquals(rig.byId.get("provlist")!.children.length, 1, "and the list is what is up");
   assertEquals(rig.byId.get("provform")!.hidden, true, "with the form behind 'add model'");
-  assertEquals(rig.byId.get("provsave")!.hidden, true);
+  assertEquals(card(rig).shown, false, "and no card is up");
   void panel;
 
   // AND WHAT THE SECTION SAYS ABOUT THE KEY: SET, WHERE FROM, AND WHICH VARIABLE. The value is never rendered,
@@ -1365,7 +1410,7 @@ Deno.test("panel: bedrock shows DIAGNOSTICS instead of the key box, and a save i
   rig.byId.get("provmodel")!.value = "deepseek-ai/DeepSeek-V3";
   typeInto(rig, "provenv", "MY_OWN_KEY_VAR");
   answers["/apis/provider"] = { ok: true, saved: true, status: "verified", said: "ACK" };
-  rig.byId.get("provsave")!.onclick!();
+  card(rig).go!.onclick!();
   await until("the one write to land", () => calls.length >= 1, () => JSON.stringify(calls), {
     timeoutMs: 5000,
   });
@@ -2869,9 +2914,9 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
     // where a person reads it - the title and the sentence in the sheet - and the press that answers it is
     // `#sheetact`. 'It asks first, and a refusal does nothing' is still half of what this test is for.
     const panel = runPanel(rig, wire, { at: rigAt("/settings") });
-    const loss = () => rig.byId.get("sheetloss")!.textContent;
+    const loss = () => rig.byId.get("dialogloss")!.textContent;
     const answer = () => {
-      rig.byId.get("sheetact")!.onclick!();
+      card(rig).go!.onclick!();
     };
     panel.drawProvider((await c.req("/apis/provider")).json);
     assertEquals(rig.byId.get("provlist")!.children.length, 2);
@@ -2885,12 +2930,12 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
     // there is no undo). No request leaves this page, the file is untouched, and nothing is said about deleting.
     findButton(rig.byId.get("provlist")!.children[1], "delete")!.onclick!();
     await new Promise((r) => setTimeout(r, 25));
-    assertEquals(rig.byId.get("sheettitle")!.textContent, "delete two", "one card, naming the row");
+    assertEquals(card(rig).title!.textContent, "delete two", "one card, naming the row");
     assertStringIncludes(loss(), "two disappears from the list", "and it says what goes");
     assertEquals(paths, [], "asking sends NOTHING");
     // AND THE WAY OUT OF THE QUESTION SENDS NOTHING EITHER: cancel puts the card away and the file is as it was.
-    rig.byId.get("sheetcancel")!.onclick!();
-    assertEquals(rig.byId.get("sheet")!.hidden, true, "cancel takes the question away");
+    card(rig).no!.onclick!();
+    assertEquals(card(rig).shown, false, "cancel takes the question away");
     assertEquals(paths, [], "and still nothing has been sent");
     assertEquals(
       Object.keys(readConfig({ home: c.home }).providers).length,
@@ -3001,7 +3046,7 @@ Deno.test("panel: the sensitive ROW edits and deletes IN THE CARD, and the page 
   // (A) ADD A VALUE THROUGH THE CARD.
   rig.byId.get("piiname")!.value = "sin";
   rig.byId.get("piivalue")!.value = "123456789";
-  await rig.byId.get("piisave")!.onclick!();
+  await card(rig).go!.onclick!();
   await new Promise((resolve) => setTimeout(resolve, 25));
   const add = calls.find((c) => c.url === "/apis/pii" && c.body?.includes('"add"'));
   assertEquals(
@@ -3023,10 +3068,10 @@ Deno.test("panel: the sensitive ROW edits and deletes IN THE CARD, and the page 
     "the editor is addressed to the row's own name",
   );
   assertEquals(rig.byId.get("piivalue")!.value, "", "the value box is empty: it has to be");
-  assertEquals(rig.byId.get("sheettitle")!.textContent, "edit sin");
+  assertEquals(card(rig).title!.textContent, "edit sin");
   calls.length = 0;
   rig.byId.get("piiname")!.value = "sin-bc";
-  await rig.byId.get("piisave")!.onclick!();
+  await card(rig).go!.onclick!();
   await new Promise((resolve) => setTimeout(resolve, 25));
   const edited = calls.find((c) => c.url === "/apis/pii" && c.body?.includes('"edit"'));
   assertEquals(
@@ -3041,13 +3086,13 @@ Deno.test("panel: the sensitive ROW edits and deletes IN THE CARD, and the page 
   calls.length = 0;
   again!.onclick!();
   assertEquals(calls.filter((c) => c.url === "/apis/pii").length, 0, "asking sends NOTHING");
-  assertEquals(rig.byId.get("sheettitle")!.textContent, "delete sin");
+  assertEquals(card(rig).title!.textContent, "delete sin");
   assertStringIncludes(
-    rig.byId.get("sheetloss")!.textContent,
+    rig.byId.get("dialogloss")!.textContent,
     "not kept anywhere to restore from",
     "and the one sentence says what cannot be got back",
   );
-  await rig.byId.get("sheetact")!.onclick!();
+  await card(rig).go!.onclick!();
   await new Promise((resolve) => setTimeout(resolve, 25));
   const removed = calls.find((c) => c.url === "/apis/pii" && c.body?.includes('"delete"'));
   assertEquals(
@@ -3218,11 +3263,10 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
       true,
       "the editor is not what the page opens on",
     );
-    assertEquals(rig.byId.get("provsave")!.hidden, true, "nor is Save");
     assertEquals(
-      rig.byId.get("provcancel")!.hidden,
-      true,
-      "nor cancel: there is no list to go back to yet",
+      card(rig).shown,
+      false,
+      "so there is no card, and no controls of its: no Save, no cancel",
     );
     assertEquals(
       rig.byId.get("provlist")!.children.length,
@@ -3237,13 +3281,13 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
     assertEquals(rig.byId.get("provform")!.hidden, false, "edit opens the editor");
     assertEquals(rig.byId.get("provname")!.value, "one", "addressed to the row's own name");
     assertEquals(rig.byId.get("provmodel")!.value, a, "and filled from the entry");
-    assertEquals(rig.byId.get("provcancel")!.hidden, false, "with the way out of it drawn");
+    assertEquals(card(rig).shown, true, "with the card, and its two controls, drawn");
     assertEquals(focused, ["provname"], "and the caret is in the form's first box");
 
     // (d) A DRAFT THAT IS ABANDONED: nothing is sent, and the stored entry is untouched BYTE FOR BYTE.
     typeInto(rig, "provmodel", "something-else.json");
     typeInto(rig, "provname", "renamed-by-hand");
-    rig.byId.get("provcancel")!.onclick!();
+    card(rig).no!.onclick!();
     assertEquals(rig.byId.get("provform")!.hidden, true, "cancel puts the list back");
     assertEquals(sent, [], "and it sent nothing at all: an abandoned draft is not a write");
     assertEquals(
@@ -3264,7 +3308,10 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
     // (SHELL_CSS, display:flex) and it is hidden by provShow(id, shown) rather than by a literal assignment,
     // so a scan for `el.hidden =` never saw it. Measured in Chrome on the served page: hidden -> display flex
     // at 1400px and at 390px, and none after this line was added. tests/web_test.ts holds the whole table.
-    for (const id of ["provform", "provkeys", "provsave", "provcancel", "settingspage"]) {
+    // THE PAGE'S OWN ELEMENTS WHOSE DISPLAY A RULE SETS. #dialogfields is NOT one of them: it sets no display, so the
+    // user agent's own [hidden] rule is the whole of its closed state. The card's is `#dialog[hidden]`, and it is
+    // held by tests/web_test.ts's table with every other element a script hides.
+    for (const id of ["provform", "provkeys", "piiadd", "settingspage"]) {
       assertStringIncludes(
         PANEL_CSS,
         "#" + id + "[hidden]",
@@ -4053,7 +4100,7 @@ Deno.test("panel + api: a CHECK DIES WITH THE EDITOR THAT ASKED FOR IT — verif
     );
 
     // (2) CANCEL: the editor goes, and the line it owned goes with it.
-    rig.byId.get("provcancel")!.onclick!();
+    card(rig).no!.onclick!();
     assertEquals(rig.byId.get("provform")!.hidden, true, "cancel closes the editor");
     assertEquals(check(), "", "and A's answer went with it");
 
@@ -4069,7 +4116,7 @@ Deno.test("panel + api: a CHECK DIES WITH THE EDITOR THAT ASKED FOR IT — verif
 
     // (5) AND GOING BACK TO ALPHA SHOWS NOTHING EITHER - a result is not remembered per row (see the note at
     // the top). This is the half that says what was CHOSEN rather than what happens to be empty.
-    rig.byId.get("provcancel")!.onclick!();
+    card(rig).no!.onclick!();
     findButton(rowFor("alpha"), "edit")!.onclick!();
     assertEquals(check(), "", "reopening an entry does not restore its earlier result");
   });
@@ -4122,7 +4169,7 @@ Deno.test("panel: an answer that lands after its editor has CLOSED is DROPPED, n
     findButton(rowFor("beta"), "edit")!.onclick!();
     const press = panel.provVerify();
     // THE EDITOR GOES WHILE ITS ANSWER IS STILL OUT, and only then does the answer come back.
-    rig.byId.get("provcancel")!.onclick!();
+    card(rig).no!.onclick!();
     release();
     await press;
     assertEquals(check(), "", "the late answer was dropped rather than drawn");
@@ -4184,7 +4231,7 @@ Deno.test("panel + api: a SAVE closes the editor, says WHAT it saved, and marks 
       timeoutMs: 5000,
     });
 
-    rig.byId.get("provsave")!.onclick!();
+    card(rig).go!.onclick!();
     await until("the save to land", () => line().indexOf("saved beta") === 0, line, {
       timeoutMs: 5000,
     });
@@ -4296,7 +4343,7 @@ Deno.test("provider api: a SAVE verifies the ENTRY IT WROTE — the file's defau
       rig.byId.get("provlist")!.children.find((r) => r.getAttribute("data-name") === name)!;
     findButton(rowFor("beta"), "edit")!.onclick!();
     assertEquals(rig.byId.get("provmodel")!.value, broken, "the editor holds the broken model");
-    rig.byId.get("provsave")!.onclick!();
+    card(rig).go!.onclick!();
     await until("the save to land", () => line().indexOf("saved beta") === 0, line, {
       timeoutMs: 5000,
     });

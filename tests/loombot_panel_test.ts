@@ -1432,7 +1432,7 @@ function panelAgainst(base: string, cookie: string, confirmAnswer = true) {
     asked,
     location,
     fire,
-    dialog: () => renameDialog(document.body as unknown as ActEl),
+    dialog: () => dialogOf(document.body as unknown as ActEl),
   };
 }
 
@@ -1453,6 +1453,8 @@ interface ActEl {
    */
   getAttribute: (k: string) => string | null;
   parentNode?: ActEl | null;
+  /** THE CARD'S CLOSED STATE: `hidden` on the cover, which is what the script toggles. */
+  hidden?: boolean;
   /**
    * FOCUS AND SELECTION, which the rename dialog asks its field for a tick after it opens, and `disabled`
    * set by the page on a control that is waiting on something.
@@ -1499,24 +1501,49 @@ function dots(row: ActEl) {
 }
 
 /**
- * THE RENAME DIALOG, as the script builds it: ONE node at the END of <body>, shown or shut.
+ * THE PAGE'S ONE DIALOG, as the script builds it: ONE node at the END of <body>, hidden or not.
  *
  * It is NOT found with `getElementById`, on purpose: the fake document answers only for the ids a test
- * registered, and this node is created by the script. Nor is it found under the ROW — that is the whole
- * change of 2026-10-02, so a test that looked there would be asserting the bug back.
+ * registered, and this node is created by the script. Nor is it found under the ROW — the field being outside
+ * the row is the whole change of 2026-10-02, so a test that looked there would be asserting the bug back.
+ *
+ * **AND IT IS ONE HELPER FOR EVERY CARD, because there is one card** (client/panel.js `dialogBuild`): a mode
+ * changes the title, the body it was handed and the action's word, and nothing else — so what a test reads is
+ * the same objects whatever was opened. The model picker's own readers are here too, because they are queries
+ * over the BODY the picker handed in rather than facts about a second dialog.
  */
-function renameDialog(body: ActEl) {
-  const scrim = under(body).find((n) => n.className.split(" ")[0] === "renamescrim");
-  const inside = scrim ? under(scrim) : [];
-  const card = inside.find((n) => n.className === "renamecard");
+function dialogOf(body: ActEl) {
+  const cover = under(body).find((n) => n.className.split(" ")[0] === "dialogcover");
+  const inside = cover ? under(cover) : [];
+  const card = inside.find((n) => n.className === "dialogcard");
+  const byId = (id: string) => inside.find((n) => n.getAttribute("id") === id);
   return {
-    scrim,
+    cover,
     card,
-    /** Shown or shut: the class the script toggles, and why it is a class is in PANEL_CSS. */
-    shown: !!scrim && scrim.className.split(" ").indexOf("shut") < 0,
-    box: inside.find((n) => n.className === "rename"),
-    label: inside.find((n) => n.getAttribute("id") === "renamelabel"),
+    /** Shown or shut: the attribute the script toggles on the cover (PANEL_CSS names #dialog[hidden]). */
+    shown: !!cover && cover.hidden !== true,
+    /** THE TITLE IS THE ACTION PLUS ITS SUBJECT, and it is the card's own words. */
+    title: byId("dialogtitle"),
+    /** What the card holds: the node the caller handed to `dialogOpen`. */
+    body: byId("dialogbody"),
+    /** THE TWO CONTROLS, in their one order: cancel, then the action. */
+    cancel: byId("dialogcancel"),
+    go: byId("dialogaction"),
     buttons: card ? under(card).filter((n) => n.tag === "button") : [],
+    /** The rename field, in the card's body. */
+    box: inside.find((n) => n.className === "rename"),
+    /** The picker's promise, in its own words, before anything is pressed. */
+    note: inside.find((n) => n.className.split(" ")[0] === "modelnote"),
+    /** One control per candidate: the machine default, then the configured models. */
+    options: inside.filter((n) => n.tag === "button" && n.getAttribute("data-spec") !== null),
+    /** THE PICK: the candidate whose spec this session's next start is built with. */
+    chosen: inside.filter((n) => n.className.split(" ").indexOf("chosen") >= 0),
+    /** WHAT IT IS ON NOW: absent unless the machine says a session is running (`row.runningModel`). */
+    running: inside.filter((n) => n.className.split(" ").indexOf("running") >= 0),
+    /** THE ONE LINE that explains a difference, and empty when there is nothing to explain. */
+    line: inside.find((n) => n.className.split(" ")[0] === "modelrun"),
+    /** What a refused save says, with the card still up. */
+    msg: inside.find((n) => n.className.split(" ")[0] === "modelmsg"),
   };
 }
 /**
@@ -2295,7 +2322,7 @@ Deno.test("panel: the list is a pushed column on a desktop and a drawer with a s
   }
 });
 
-Deno.test("panel: renaming a session opens a DIALOG over the page — Save and Cancel are the only ways out, and Escape is not one", async () => {
+Deno.test("panel: renaming a session opens a DIALOG over the page — Save writes it, and Cancel, Escape and the backdrop all leave without writing", async () => {
   // THE FOURTH VERB (loom-hq/docs/session-naming.md rev 3), and the only one that changes a session's NAME rather
   // than its life. It is a DIALOG and not a native prompt() — an ASSUMPTION, recorded in the commit message:
   // the panel is used on a phone, where prompt() hides the very row you are renaming, fights the keyboard,
@@ -2343,7 +2370,7 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save and C
     assertEquals(d.box!.value, name(), "the dialog opens holding the row's name");
     assertEquals(d.shown, true, "and it is shown");
     assert(
-      d.scrim!.parentNode === (p.document.body as unknown as ActEl),
+      d.cover!.parentNode === (p.document.body as unknown as ActEl),
       "it is a child of <body>, so nothing above it can size its field",
     );
     assertEquals(
@@ -2373,13 +2400,14 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save and C
     assertEquals(d.card!.getAttribute("aria-modal"), "true", "and a modal one");
     assertEquals(
       d.card!.getAttribute("aria-labelledby"),
-      d.label!.getAttribute("id"),
-      "named by the label it shows",
+      d.title!.getAttribute("id"),
+      "named by the title it shows",
     );
+    assertEquals(d.title!.textContent, "session name", "which is the one word for this card");
     assertEquals(
       d.buttons.map((b) => b.textContent),
-      ["save name", "cancel"],
-      "and the two ways out are controls, not keys",
+      ["cancel", "save name"],
+      "and the two controls are in every card's one order: cancel, then the action",
     );
     // THE MENU IS THE SAME MENU while a rename is open — no 'save name'/'cancel' branch is drawn into it any
     // more, because the dialog owns the verbs while it is up (and the sheet would be under the scrim).
@@ -2427,30 +2455,29 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save and C
       "stored as the user's name, which is what a summarizer must not overwrite",
     );
 
-    // ESCAPE IS NOT A WAY OUT EITHER. The user has to press Save or Cancel, and a dialog that quietly drops
-    // an edit on a keypress is the same complaint in another form. It stays open, holding what was typed, and
-    // nothing is stored.
+    // ESCAPE IS THE CANCEL (2026-11-28), in this dialog as in every other: the card has ONE behaviour, and this
+    // REVERSES this dialog's own 2026-10-02 rule. What changed is not the risk but the CARD -- it is centred in
+    // the visible area with both controls a thumb away from where the typing happens, and a rule that held in
+    // four dialogs and not in the fifth is exactly the second behaviour this change exists to delete. Nothing is
+    // stored, and the row keeps the name it had.
     p.drawPanel(c.reg.list(), c.ws.id);
     control(() => open(), "rename")!.onclick!();
     dialog().box!.value = "never saved";
     dialog().box!.oninput!();
+    // THE FIELD OWNS ENTER AND NOTHING ELSE: Escape is the CARD's layer (escLayers), one listener on the
+    // document, so the field's own handler spends no key at all.
     dialog().box!.onkeydown!(key("Escape"));
     await new Promise((r) => setTimeout(r, 20));
-    assertEquals(dialog().shown, true, "Escape in the field leaves the dialog open");
-    assertEquals(dialog().box!.value, "never saved", "with what you typed still in it");
-    assertEquals(name(), "a better name", "and stores nothing");
-
-    // AND FROM THE DOCUMENT TOO, because the field is not the only thing in the dialog that can hold focus: a
-    // keyboard user can Tab to Cancel, and Escape means the same nothing there. The dialog is the one the
-    // field press left open, so this also says that press left the state intact.
+    assertEquals(dialog().shown, true, "the field's own handler does not spend Escape");
+    // AND THE CARD'S LAYER DOES, from anywhere in it -- the field is not the only thing that can hold focus: a
+    // keyboard user can Tab to cancel, and Escape means the same there.
     p.fire("keydown", { key: "Escape", preventDefault: () => {} });
     await new Promise((r) => setTimeout(r, 20));
-    assertEquals(dialog().shown, true, "Escape anywhere in the dialog leaves it open");
-    assertEquals(dialog().box!.value, "never saved", "with the edit still in the field");
-    assertEquals(name(), "a better name", "and still stores nothing");
+    assertEquals(dialog().shown, false, "Escape closes the card");
+    assertEquals(name(), "a better name", "and stores nothing");
 
-    // CANCEL CLOSES IT AND SAVES NOTHING — one of the two controls, and the one that leaves the name alone.
-    // It is the dialog Escape left open, which is the second half of that pair of assertions.
+    // CANCEL IS THAT SAME ACT AS A CONTROL, and it saves nothing.
+    control(() => open(), "rename")!.onclick!();
     const held = dialog();
     held.box!.value = "typed before cancel";
     held.box!.oninput!();
@@ -2459,50 +2486,36 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save and C
     assertEquals(dialog().shown, false, "cancel closes the dialog");
     assertEquals(name(), "a better name", "and cancel stores nothing");
 
-    // A PRESS ON THE SCRIM IS NOT A WAY OUT. A thumb on a phone lands outside a dialog constantly, and this
-    // dialog holds an edit that is stored nowhere: it stays open with the edit in it, and the press does not
-    // take the caret out of the field either (the scrim cancels its own mousedown).
-    p.drawPanel(c.reg.list(), c.ws.id);
+    // AND A PRESS ON THE BACKDROP IS THE THIRD WAY TO THE SAME ACT. **THE CARD WIRES NO MOUSEDOWN ON IT** (the
+    // bug of 2026-10-23: a mousedown cancelled on a subtree that CONTAINS the field left the field dead to the
+    // mouse while it still took keys), so a press in the FIELD reaches the browser untouched -- a mousedown's
+    // default action is what places the caret and what begins a selection drag.
     control(() => open(), "rename")!.onclick!();
     const beforeScrim = dialog();
     beforeScrim.box!.value = "typed before scrim";
     beforeScrim.box!.oninput!();
-    // THE PRESS, IN BOTH THE PHASES A BROWSER SENDS. There is no press handler on the scrim at all any more,
-    // which is the whole of "it stopped being a control"; the mousedown is the one it still has, and it is
-    // there so the press cannot move the caret out of the field.
-    assert(
-      beforeScrim.scrim!.onclick === undefined,
-      "the scrim wires no press: it is not a way out",
-    );
-    // **AND ONLY THE PRESS THAT IS THE SCRIM'S OWN** (2026-10-23). A browser hands this handler `e.target`,
-    // and it is the scrim only when the press landed on the backdrop -- so the fake sends one, which it did
-    // not before this test was written, and an event with no target cannot tell the two halves apart.
-    let caretKept = false;
-    beforeScrim.scrim!.onmousedown!({
-      target: beforeScrim.scrim,
-      preventDefault: () => void (caretKept = true),
-    });
-    assert(caretKept, "a press on the SCRIM ITSELF still does not move the caret out of the field");
-    // THE OTHER HALF, and it is the bug Xiaohu reported: a press IN THE FIELD is not the scrim's. It must
-    // reach the browser uncancelled, because a mousedown's default action is what places the caret and what
-    // begins a selection drag -- which is what 'I cannot click with the mouse, or select text' was.
+    const scrim = under(beforeScrim.cover!).find((n) =>
+      n.className.split(" ")[0] === "dialogscrim"
+    )!;
+    assert(scrim, "the card has a backdrop");
+    assertEquals(scrim.onmousedown, undefined, "and nothing cancels a mousedown inside the card");
     let swallowed = false;
-    beforeScrim.scrim!.onmousedown!({
+    beforeScrim.box!.onmousedown?.({
       target: beforeScrim.box,
       preventDefault: () => void (swallowed = true),
     });
     assert(
       swallowed === false,
-      "and a press in the FIELD is NOT cancelled: the caret lands where it was pressed, and a drag selects",
+      "a press in the FIELD is not cancelled: the caret lands where it was pressed, and a drag selects",
     );
-    assertEquals(dialog().shown, true, "a press on the scrim leaves the dialog open");
-    assertEquals(dialog().box!.value, "typed before scrim", "with what you typed still in it");
-    assertEquals(name(), "a better name", "and nothing is stored");
-    assert(dialog().scrim === beforeScrim.scrim, "and it is the same dialog: nothing was rebuilt");
-    // THE OTHER CONTROL STILL GETS YOU OUT of the dialog the scrim press did not close.
-    dialog().buttons.find((b) => b.textContent === "cancel")!.onclick!();
+    scrim.onclick!();
     await new Promise((r) => setTimeout(r, 30));
-    assertEquals(dialog().shown, false, "and cancel still closes it");
+    assertEquals(
+      dialog().shown,
+      false,
+      "a press on the backdrop cancels, as the cancel control does",
+    );
+    assertEquals(name(), "a better name", "and nothing is stored");
 
     // AN EMPTY NAME CLEARS THE OVERRIDE and goes back to the name the first request gives it — which is the
     // one the panel would derive anyway, so an empty save can never leave a row nameless. Saved with the
@@ -2519,7 +2532,7 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save and C
   });
 });
 
-Deno.test("panel: Escape closes only the TOP layer — the drawer stays open under the rename dialog, and a name nobody saved is not dismissed by a key", () => {
+Deno.test("panel: Escape closes only the TOP layer — the drawer stays open under the card, and the card is the one layer every dialog registers", () => {
   // **ONE KEY, ONE LAYER** (2026-10-09). The bug this replaced, reproduced in Chrome at 390x844 first: with
   // the phone's drawer open and the rename dialog over it, ONE Escape closed the DRAWER — the thing BEHIND
   // the dialog the person was looking at — and left the dialog hanging over a page with no context, because
@@ -2549,7 +2562,7 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
   );
   const { drawPanel, escLayers } = run(document, 390, AT, storage); // a phone: the list is a DRAWER
   const body = document.body;
-  const dialog = () => renameDialog(body as unknown as ActEl);
+  const dialog = () => dialogOf(body as unknown as ActEl);
 
   // THE TABLE, in one place, top first: nothing in it is derived from anything else — it is the ORDER,
   // written down, which is exactly what four listeners in three files could not be.
@@ -2564,10 +2577,7 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
     // **AND ONE LAYER FOR EVERY FORM ON THE PAGE** (2026-11-27): `provform` was the model's own dialog; the card is
     // the page's ONE modal now - every model, value and confirm form is in it - so the layer is the card, and the
     // prompts inside it are the card's business.
-    [["rename", 100], ["model", 90], ["sessionmenu", 70], ["drawer", 60], ["provmenu", 40], [
-      "sheet",
-      20,
-    ]],
+    [["dialog", 100], ["sessionmenu", 70], ["drawer", 60], ["provmenu", 40]],
     "the layers Escape can reach, ranked the way they paint",
   );
 
@@ -2581,37 +2591,38 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
   control(row, "rename")!.onclick!();
   assertEquals(dialog().shown, true, "and the rename dialog opens over it");
 
-  // ONE PRESS, AND NOTHING CLOSES: the dialog is the top layer and it refuses the key.
+  // ONE PRESS, ONE LAYER, AND THE CARD IS THE TOP ONE: Escape is the card's cancel -- the same act as the cancel
+  // control -- so a press at a card closes the card and the drawer the person was standing in stays open under it,
+  // holding its place. The NEXT press has only the drawer left, and that is when it closes.
   fire("keydown", { key: "Escape" });
-  assertEquals(
-    dialog().shown,
-    true,
-    "a key does not dismiss a dialog whose edit is stored nowhere",
-  );
+  assertEquals(dialog().shown, false, "a card closes on Escape, as its cancel control does");
   assertEquals(
     body.dataset.drawer,
     "open",
     "and the drawer UNDER it stays open: below the top layer, nothing closes",
   );
-
-  // CANCEL IS ONE OF THE TWO WAYS OUT; then the same press has a layer to close, and that layer is the
-  // drawer — the dialog is out of the way and the person is back where they were.
-  dialog().buttons.find((b) => b.textContent === "cancel")!.onclick!();
-  assertEquals(dialog().shown, false, "cancel shuts the dialog");
-  assertEquals(body.dataset.drawer, "open", "with the drawer still where the person was standing");
-
-  // AND THE MODEL DIALOG IS A LAYER TOO, one rank under the rename dialog and for the same reason: it
-  // holds a choice that is stored NOWHERE until Save is pressed, so Escape is spent on it and the drawer
-  // UNDER it stays open. A dialog that forgot to register here would close the drawer from under the
-  // person looking at it, which is the exact bug this stack replaced.
-  const model = () => modelDialog(body as unknown as ActEl);
-  control(row, "model")!.onclick!();
-  assertEquals(model().shown, true, "the model dialog opens over the drawer");
   fire("keydown", { key: "Escape" });
-  assertEquals(model().shown, true, "and it refuses the key, like the rename dialog");
-  assertEquals(body.dataset.drawer, "open", "so the drawer under IT stays open too");
-  model().buttons.find((b) => b.textContent === "cancel")!.onclick!();
-  assertEquals(model().shown, false, "and cancel is one of the two ways out");
+  assertEquals(
+    body.dataset.drawer,
+    "closed",
+    "now the drawer is the top layer, and Escape closes it",
+  );
+
+  // AND THE MODEL CARD IS THE SAME CARD, so it is the same layer: one card, one rank, whatever it is asking. A
+  // card that registered a layer of its own would be the second dialog this change exists to delete.
+  byId.get("menu")!.onclick!();
+  const model = () => dialogOf(body as unknown as ActEl);
+  control(row, "model")!.onclick!();
+  assertEquals(model().shown, true, "the model card opens over the drawer");
+  assertEquals(
+    model().title!.textContent,
+    "session model",
+    "with its own title and the one card's shape",
+  );
+  fire("keydown", { key: "Escape" });
+  assertEquals(model().shown, false, "and Escape cancels it, as it cancels every card");
+  assertEquals(body.dataset.drawer, "open", "so the drawer under it stays open too");
+  fire("keydown", { key: "Escape" });
   fire("keydown", { key: "Escape" });
   assertEquals(
     body.dataset.drawer,
@@ -3039,38 +3050,6 @@ async function withModelPanel(
 }
 
 /**
- * THE MODEL DIALOG, found from <body> the way the rename dialog is: not in the row, and built by the script
- * rather than declared in the markup, so `getElementById` (which the fake answers only for registered ids)
- * is not the way to reach it.
- */
-function modelDialog(body: ActEl) {
-  const scrim = under(body).find((n) => n.className.split(" ")[0] === "modelscrim");
-  const inside = scrim ? under(scrim) : [];
-  const card = inside.find((n) => n.className === "modelcard");
-  return {
-    scrim,
-    card,
-    /** Shown or shut: the class the script toggles, as on the rename dialog. */
-    shown: !!scrim && scrim.className.split(" ").indexOf("shut") < 0,
-    /** The promise the dialog makes, in its own words, before anything is pressed. */
-    note: inside.find((n) => n.className.split(" ")[0] === "modelnote"),
-    /** One control per candidate: the machine default, then the configured models. */
-    options: inside.filter((n) => n.tag === "button" && n.getAttribute("data-spec") !== null),
-    /** THE PICK: the candidate whose spec this session's next start is built with. */
-    chosen: inside.filter((n) => n.className.split(" ").indexOf("chosen") >= 0),
-    /** WHAT IT IS ON NOW: absent unless the machine says a session is running (`row.runningModel`). */
-    running: inside.filter((n) => n.className.split(" ").indexOf("running") >= 0),
-    /** THE ONE LINE that explains a difference, and empty when there is nothing to explain. */
-    line: inside.find((n) => n.className.split(" ")[0] === "modelrun"),
-    /** What a refused save says, with the dialog still up. */
-    msg: inside.find((n) => n.className.split(" ")[0] === "modelmsg"),
-    buttons: card
-      ? under(card).filter((n) => n.tag === "button" && n.getAttribute("data-spec") === null)
-      : [],
-  };
-}
-
-/**
  * THE WORD A CANDIDATE CARRIES - 'chosen', 'running', or none at all.
  *
  * ONE WORD PER MARK, and a candidate carries at most one: when the pick and what is running are the same
@@ -3096,7 +3075,7 @@ function countWords(s: string): number {
  * SERVER's sentence when it is there and empty when it is not.
  */
 function dialogWords(card: ActEl): number {
-  const parts: ActEl[] = [under(card).find((n) => n.className.split(" ")[0] === "modeltitle")]
+  const parts: ActEl[] = [under(card).find((n) => n.getAttribute("id") === "dialogtitle")]
     .filter(
       (n) => !!n,
     );
@@ -3143,19 +3122,19 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     p.drawPanel(c.reg.list(), c.ws.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
     const open = () => rowOf(c.ws.id);
-    const dialog = () => modelDialog(p.document.body as unknown as ActEl);
+    const dialog = () => dialogOf(p.document.body as unknown as ActEl);
     const modelFile = modelFileOf(c);
 
     // IN THE MENU, beside the verbs a row already offers, and nothing opens until it is asked for.
     assert(control(() => open(), "model"), "a row can choose its model from its menu");
-    assertEquals(dialog().scrim, undefined, "and no dialog exists until you ask for one");
+    assertEquals(dialog().cover, undefined, "and no card exists until you ask for one");
 
     control(() => open(), "model")!.onclick!();
     await until(() => dialog().options.length === 3);
     const d = dialog();
     assertEquals(d.shown, true, "the dialog opens over the page");
     assert(
-      d.scrim!.parentNode === (p.document.body as unknown as ActEl),
+      d.cover!.parentNode === (p.document.body as unknown as ActEl),
       "it is a child of <body>, so the row cannot size or clip it",
     );
     assertStringIncludes(
@@ -3270,7 +3249,7 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
     p.drawPanel(c.reg.list(), c.ws.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
     const open = () => rowOf(c.ws.id);
-    const dialog = () => modelDialog(p.document.body as unknown as ActEl);
+    const dialog = () => dialogOf(p.document.body as unknown as ActEl);
     const specs = (l: ActEl[]) => l.map((o) => o.getAttribute("data-spec"));
 
     control(() => open(), "model")!.onclick!();
@@ -3368,7 +3347,7 @@ Deno.test("panel: a running session whose choice IS what it runs carries one mar
     assertEquals(await c.reg.setModel(c.ws.id, "big"), { ok: true });
     p.drawPanel(c.reg.list(), c.ws.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
-    const dialog = () => modelDialog(p.document.body as unknown as ActEl);
+    const dialog = () => dialogOf(p.document.body as unknown as ActEl);
     control(() => rowOf(c.ws.id), "model")!.onclick!();
     await until(() => dialog().options.length === 3);
     const d = dialog();
@@ -3387,7 +3366,7 @@ Deno.test("panel: a session with no worker has no running mark on any row, and t
     const p = panelAgainst(c.base, c.cookie);
     p.drawPanel(c.reg.list(), c.ws.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
-    const dialog = () => modelDialog(p.document.body as unknown as ActEl);
+    const dialog = () => dialogOf(p.document.body as unknown as ActEl);
     assertEquals(
       c.reg.list().find((r) => r.id === c.ws.id)!.runningModel,
       undefined,
@@ -3422,7 +3401,7 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
     p.drawPanel(c.reg.list(), c.ws.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
     const open = () => rowOf(c.ws.id);
-    const dialog = () => modelDialog(p.document.body as unknown as ActEl);
+    const dialog = () => dialogOf(p.document.body as unknown as ActEl);
     const modelFile = modelFileOf(c);
 
     control(() => open(), "model")!.onclick!();

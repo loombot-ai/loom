@@ -374,46 +374,36 @@ export const SETTINGS_PAGE_SLOT = "{{settings-page}}";
  * its own - see DAEMON_SECTION.
  */
 /**
- * **THE SHEET: ONE DIALOG, AND EVERY FORM AND EVERY DESTRUCTIVE PRESS ON THIS PAGE IS IT** (the owner,
- * 2026-11-27: "add,edit能在弹出modal上做吗?这样更清晰").
+ * **THE PAGE'S OWN FIELDS, AND THE ONE DIALOG THAT BORROWS THEM** (the owner, 2026-11-28).
  *
- * WHAT IT REPLACES, and each was a different drawing of the same idea: the model's form, which opened as a
- * column INSIDE the model block; the value's form, the same, inside the sensitive block; `confirm()` on a
- * model's delete; and `confirm()` on a device's revoke - a browser dialog whose two buttons say "OK" and
- * "Cancel", which are neither this page's words nor this page's shape, and which on a phone covers the row it
- * is asking about.
+ * WHAT THIS IS NOT: a dialog. There is no cover, no scrim, no card, no title and no action row here, because the
+ * card is built in exactly ONE place -- `client/panel.js` `dialogBuild` -- and every dialog in this tree is that
+ * one function: a session's rename, a session's model, a model, a value, and every destructive confirm.
  *
- * WHAT IS ONE. One scrim, one card, one title, one sentence, one action row, and one behaviour: Escape and the
- * backdrop cancel, the page behind is INERT while it is up, the card's body scrolls while its TWO CONTROLS stay
- * put. What changes with the mode is three things - the title, which fields the card holds, and which pair of
- * controls sits in the action row:
+ * WHAT IT IS: this page's markup -- the two field groups and the one sentence a destructive confirm carries -- in
+ * ONE container, shipped hidden, which the card takes into its body when a mode needs it and gives back when it
+ * closes. One element rather than a copy per mode, and the page keeps its own markup: a page whose script never
+ * runs has fields that are never drawn and never reached, which is what `hidden` says.
  *
- *   model     the model's fields      and cancel / save
- *   value     the value's fields      and cancel / save
- *   confirm   no fields, ONE sentence and cancel / delete (or revoke) - boxed, and RED
+ * WHICH OF THEM A MODE SHOWS is the page's half of "one card, several modes" (`client/panel.js` `dialogFields`):
  *
- * THE TITLE IS THE ACTION PLUS ITS SUBJECT and nothing else: add a model, edit GLM-5.3-Flash, delete sin,
- * revoke the phone in my pocket. The script writes it on every open, because the subject is a name that only
- * the answer has.
+ *   model     #provform       and the card's action is save
+ *   value     #piiadd         and the card's action is save
+ *   confirm   #dialogloss     one sentence, and the card's action is delete (or revoke) - boxed, and RED
  *
- * **THE TWO CONTROLS ARE MARKUP, ONE PAIR PER MODE, AND THE SHEET SHOWS ONE PAIR.** Not one button relabelled:
- * a press loses its handler the moment it loses its screen, the endpoint menu's own keys inside #provform keep
- * working untouched, and a rig can press save by the id it has always had. Nothing else is in that row - verify
- * is a small text action ABOVE the fields (it is not a submit and never was).
+ * THE TITLE IS THE CARD'S and the script writes it on every open, because the subject is a name that only the
+ * answer has: add a model, edit GLM-5.3-Flash, delete sin, revoke the phone in my pocket.
  *
  * **AND A FORM'S REFUSAL IS ABOVE ITS FIELDS** (#provcheck for a model, #piiformsaid for a value), because a
  * sentence under the box a person is typing in is a sentence they scroll past. Each is INSIDE its own field
  * group, so a refusal cannot outlive the form it is about.
  *
- * `hidden` IS THE CLOSED STATE, in the served bytes and under the script both - and the reason
- * shared/web_panel_css.ts names #sheet[hidden]: an author display rule would outrank the user agent's own.
+ * `hidden` IS THE CLOSED STATE, in the served bytes and under the script both: the container takes no room on the
+ * page, and the card's own `[hidden]` line (`.dialogcover[hidden]`, shared/web_panel_css.ts) is what keeps the
+ * card down -- an author display rule would outrank the user agent's own.
  */
-export const SHEET = `<div id="sheet" class="sheetcover" hidden>
-<div id="sheetscrim" class="sheetscrim"></div>
-<div id="sheetcard" class="sheetcard" role="dialog" aria-modal="true" aria-labelledby="sheettitle">
-<p id="sheettitle" class="sheettitle"></p>
-<p id="sheetloss" class="sheetloss provnote" hidden></p>
-<div id="sheetbody" class="sheetbody">
+export const DIALOG_FIELDS = `<div id="dialogfields" hidden>
+<p id="dialogloss" class="dialogloss provnote" hidden></p>
 <div id="provform" class="fieldcol" hidden>
 <!-- verify is not a submit, so it is not in the submit row: a small text action of its own, above the fields. -->
 <div class="verifyme"><button id="provverify" class="blockact" type="button">verify</button></div>
@@ -524,18 +514,6 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
 <input id="piivalue" class="provfield" type="password" autocomplete="new-password" spellcheck="false" placeholder="the value itself">
 </div>
 </form>
-</div>
-<!-- TWO CONTROLS, AND EXACTLY ONE PAIR IS ON SCREEN: cancel (text) then the action (boxed, and red when the
-     press takes something away). The action's own word is the verb the mode is: save, delete, revoke. -->
-<div id="sheetactions" class="sheetacts">
-<button id="piicancel" class="blockact sheetno" type="button" hidden>cancel</button>
-<button id="piisave" class="btn sheetgo" type="button" hidden>save</button>
-<button id="provcancel" class="blockact sheetno" type="button" hidden>cancel</button>
-<button id="provsave" class="btn sheetgo" type="button" hidden>save</button>
-<button id="sheetcancel" class="blockact sheetno" type="button" hidden>cancel</button>
-<button id="sheetact" class="btn sheetgo danger" type="button" hidden>delete</button>
-</div>
-</div>
 </div>`;
 
 export function settingsPage(o: { machine?: boolean } = {}): string {
@@ -546,7 +524,8 @@ ${MODEL_SECTION}
 ${SENSITIVE_SECTION}
 ${o.machine === true ? DEVICE_SECTION + "\n" + CONSENT_SECTION + "\n" + DAEMON_SECTION : ""}
 </div>
-</div>` + SHEET;
+${DIALOG_FIELDS}
+</div>`;
 }
 
 /**

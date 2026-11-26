@@ -339,7 +339,7 @@ async function runPanelVerb(verb, w) {
   // see and cannot press is worse than no menu.
   //
   // THE ROW IS NOT TOUCHED while it is open: panelRow keeps drawing the name, because what is being edited is
-  // a dialog over the page rather than a box inside the row (buildRenameModal says why).
+  // a dialog over the page rather than a box inside the row (renameBody says why).
   if (verb === "rename") {
     panelRenaming = w.id;
     panelRenameText = w.title;
@@ -505,30 +505,23 @@ async function panelRename(w, text) {
   refreshPanel(panelCurrentSeen);
 }
 /**
- * THE RENAME DIALOG: ONE node, built on the first rename and reused for every one after it.
+ * THE SESSION'S RENAME, ASKED IN THE PAGE'S ONE DIALOG (dialogOpen, in the block further down this file).
  *
  * **WHY A DIALOG AND NOT A BOX IN THE ROW.** The box was in the row, focused, holding the right value, and
- * UNREADABLE: Chrome and Safari both painted the row as a name-shaped field containing a bare "...". Nothing
- * was missing from the DOM -- the field had inherited text-overflow:ellipsis and white-space:nowrap from the
- * .ws .name span it was nested in (both are INHERITED properties), so a value wider than the field was
- * painted as the ellipsis alone. That is a bug no DOM test can see and a screenshot sees at once, and the
- * fix is to stop nesting the field: this dialog's parent is <body>.
+ * UNREADABLE: Chrome and Safari both painted the row as a name-shaped field containing a bare "...". Nothing was
+ * missing from the DOM -- the field had inherited text-overflow:ellipsis and white-space:nowrap from the .ws .name
+ * span it was nested in (both are INHERITED properties), so a value wider than the field was painted as the
+ * ellipsis alone. That is a bug no DOM test can see and a screenshot sees at once, and the fix is to stop nesting
+ * the field: the card's parent is <body>.
  *
- * **BUILT LAZILY, ONCE.** Once, because a rebuild per rename would throw away the node the browser is about
- * to focus; lazily, because <body> is then guaranteed to exist -- this string is inlined into two pages, and
- * a page that never renames should not carry a dialog in its DOM at all.
+ * **BUILT LAZILY, ONCE.** Once, because a rebuild per rename would throw away the node the browser is about to
+ * focus; lazily, because <body> is then guaranteed to exist -- this string is inlined into two pages, and a page
+ * that never renames should not carry a dialog in its DOM at all.
  *
- * **EVERY WAY OUT IS A CONTROL, AND THE SCRIM IS NOT ONE.** Save and Cancel are the only two: a press on the
- * scrim does not close this dialog and neither does Escape, because it holds an edit that is stored NOWHERE,
- * so a dismissal nobody asked for drops work. The phone argument that first put the scrim on the list runs
- * the other way -- a thumb lands outside a dialog constantly, which makes a scrim press the MOST likely
- * accidental dismiss rather than the safety net it was read as. Nor is the dialog a trap: both controls are
- * real buttons within a thumb's reach, and a press on the scrim cannot take the caret out of the field.
- * ENTER FOLLOWS SAVE, with the IME guard both composers use -- an IME's own Enter chooses a word, it is not
- * a save.
- *
- * **NO Z-INDEX.** It is appended LAST, so it paints over #app, #scrim and #panel by document order, which is
- * the same trick the app menu uses and what lets tests/web_test.ts keep pinning zero z-index occurrences.
+ * **AND THE TWO WAYS OUT ARE THE CARD'S, WHICH ARE EVERY DIALOG'S**: cancel, and save name. Escape and a press on
+ * the backdrop are the cancel too, as they are in every other card -- the block at dialogOpen says why that is a
+ * reversal of this dialog's own 2026-10-02 rule, and what changed to make it safe. ENTER FOLLOWS SAVE, with the
+ * IME guard both composers use: an IME's own Enter chooses a word, it is not a save.
  */
 var panelRenameEls = null;
 /**
@@ -546,65 +539,31 @@ function renameTarget() {
   return { id: panelRenaming, title: "" };
 }
 /**
- * THE RENAME DIALOG'S SCRIM PRESS -- a named function rather than a line inside buildRenameModal, because
- * which presses get their default cancelled is the one rule of this dialog a test can hold.
+ * THE DIALOG'S BODY: one field, built on the first rename and reused for every one after it.
  *
- * THE BUG THIS IS (measured over CDP, 2026-10-23; reported as "today's rename has a UI bug - I cannot click
- * with the mouse, or select text"): this used to be `keepFocus(scrim)`, whose whole body is
- * `e.preventDefault()`. `#renamebox` is a DESCENDANT of the scrim, so every press in the field bubbled to
- * that handler and had its default cancelled -- and cancelling mousedown is exactly what places a caret and
- * what begins a selection drag. The field was dead to the mouse while still taking keystrokes, because
- * openRenameModal focuses and selects it itself, which is why the dialog looked like it was working. Same
- * dialog, same viewport, both directions measured: a real drag across the value selected 0 of 23 characters
- * before this guard and 23 of 23 after it, and a real press in the field left focus on BODY before it and
- * on the field after it.
+ * THE FIELD IS OUT OF THE ROW AND OUT OF #panel ENTIRELY, and that half of this is measured (Xiaohu, 2026-10-02):
+ * .ws .name carries text-overflow:ellipsis and white-space:nowrap, BOTH INHERITED, so a box nested inside that span
+ * painted as the ellipsis ALONE -- in the DOM, focused, holding the right value, and unreadable. The card's parent
+ * is <body>, so nothing above this field can set its font, its width or its overflow again.
  *
- * WHAT IT STILL DOES is the half keepFocus was there for: a press on the SCRIM ITSELF is swallowed, so a
- * thumb landing outside the card cannot take the caret -- and with it the rest of the typing -- out of the
- * field. `e.target` is the scrim only for that press; every press on the card, the label, the field or a
- * button has a target inside it and is left to the browser.
- *
- * WHAT IT DOES NOT KEEP, measured rather than assumed (2026-10-23): the CARET ON A PRESS ON THE CARD'S OWN
- * BLANK AREA. Pressing the gap between the field and the buttons now moves focus to BODY, which the old
- * keepFocus(scrim) did not allow -- worth knowing, and not worth the field being dead to the mouse. If that
- * gap ever does matter, the guard to prefer is `e.target === box` (cancel everything EXCEPT the field): the
- * two assertions in tests/loombot_panel_test.ts send both targets and hold either way.
+ * THE ID IS LOAD-BEARING, not decoration: SHELL_CSS's phone query names #renamebox to give this field the 16px
+ * that stops iOS zooming the page when it is focused. A CLASS would lose to the card's own rule for it, which is
+ * why that invariant is spelled with ids everywhere on this page (#in, #renamebox).
  */
-export function renameScrimMousedown(e) {
-  var scrim = panelRenameEls && panelRenameEls.scrim;
-  if (!scrim || !e || e.target !== scrim) return;
-  e.preventDefault();
-}
-/** THE DIALOG, built on the first rename: the one place this file writes to the DOM outside the list. */
-function buildRenameModal() {
-  var scrim = document.createElement("div");
-  // .shut IS THE CLOSED STATE -- a class rather than the hidden attribute, see PANEL_CSS for why.
-  scrim.className = "renamescrim shut";
-  var card = document.createElement("div");
-  card.className = "renamecard";
-  // ANNOUNCED AS A DIALOG and named by its label: a reader that hears "dialog" and nothing else cannot say
-  // what it is asking for.
-  card.setAttribute("role", "dialog");
-  card.setAttribute("aria-modal", "true");
-  card.setAttribute("aria-labelledby", "renamelabel");
-  var label = document.createElement("label");
-  label.className = "renamelabel";
-  label.setAttribute("id", "renamelabel");
-  label.setAttribute("for", "renamebox");
-  label.textContent = "session name";
+function renameBody() {
+  var wrap = document.createElement("div");
+  wrap.className = "renamefield";
   var box = document.createElement("input");
-  // THE ID IS LOAD-BEARING, not decoration: SHELL_CSS's phone query names #renamebox to give this field the
-  // 16px that stops iOS zooming the page when it is focused. A CLASS would lose to the rule below it, which
-  // is why that invariant is spelled with ids everywhere on this page (#in, #renamebox).
   box.setAttribute("id", "renamebox");
   box.className = "rename";
   box.type = "text";
   box.autocomplete = "off";
   box.spellcheck = false;
-  box.setAttribute("aria-labelledby", "renamelabel");
-  // THE TYPED TEXT IS HELD OUT HERE, as it was when this was a box in the row: SAVE reads it without reading
-  // the DOM. The redraw is paused while the dialog is open (refreshPanel), so nothing rebuilds the field under
-  // the caret either.
+  // NAMED BY THE CARD'S TITLE, which is the words this dialog says out loud ("session name").
+  box.setAttribute("aria-labelledby", "dialogtitle");
+  // THE TYPED TEXT IS HELD OUT HERE, as it was when this was a box in the row: SAVE reads it without reading the
+  // DOM. The redraw is paused while the dialog is open (refreshPanel), so nothing rebuilds the field under the
+  // caret either.
   box.oninput = function () {
     panelRenameText = box.value;
   };
@@ -616,67 +575,46 @@ function buildRenameModal() {
       runPanelVerb("rename-save", null);
     }
   };
-  var acts = document.createElement("div");
-  acts.className = "renameacts";
-  var save = document.createElement("button");
-  save.type = "button";
-  save.className = "act";
-  save.textContent = "save name";
-  save.title =
-    "Saves what is in the box. An empty box CLEARS the name: the row goes back to the one its " +
-    "own first request gives it.";
-  save.onclick = function () {
-    runPanelVerb("rename-save", null);
-  };
-  var cancel = document.createElement("button");
-  cancel.type = "button";
-  cancel.className = "act";
-  cancel.textContent = "cancel";
-  cancel.title = "Leaves the name as it was and closes the dialog.";
-  cancel.onclick = function () {
-    runPanelVerb("rename-cancel", null);
-  };
-  acts.appendChild(save);
-  acts.appendChild(cancel);
-  card.appendChild(label);
-  card.appendChild(box);
-  card.appendChild(acts);
-  scrim.appendChild(card);
-  // A PRESS ON THE SCRIM DOES NOTHING AT ALL. It was a way out; it is not one now (the note above
-  // buildRenameModal says why), and the press must not take the caret -- and with it the rest of the typing --
-  // out of the field either, which is what cancelling the MOUSEDOWN buys. The same trick, for the same
-  // reason, as #scrim's own.
-  // **AND ONLY THE PRESS THAT IS THE SCRIM'S OWN** (2026-10-23): this was `keepFocus(scrim)`, which cancelled
-  // mousedown for every press INSIDE the scrim too -- and the field is inside it, so the field lost the caret
-  // AND the selection drag. The guard, and what it cost, are in renameScrimMousedown above.
-  scrim.onmousedown = renameScrimMousedown;
-  // THE END OF THE BODY, which is the whole of the paint-order argument (no z-index anywhere).
-  document.body.appendChild(scrim);
-  return { scrim: scrim, box: box };
+  wrap.appendChild(box);
+  return { body: wrap, box: box };
 }
+
 /** Opens it on the row the state names, holding that row's name, with the field focused and selected. */
 function openRenameModal() {
-  if (!panelRenameEls) panelRenameEls = buildRenameModal();
-  panelRenameEls.box.value = panelRenameText;
-  panelRenameEls.scrim.className = "renamescrim";
-  // FOCUS AND SELECTION, so a rename can start by typing -- DEFERRED by a tick, because the node has to be IN
-  // the document before a browser will focus it.
+  if (!panelRenameEls) panelRenameEls = renameBody();
+  var box = panelRenameEls.box;
+  box.value = panelRenameText;
+  dialogOpen({
+    kind: "rename",
+    title: "session name",
+    body: panelRenameEls.body,
+    label: "save name",
+    run: function () {
+      runPanelVerb("rename-save", null);
+    },
+    cancel: function () {
+      runPanelVerb("rename-cancel", null);
+    },
+  });
+  // FOCUS AND SELECTION, so a rename can start by typing -- DEFERRED by a tick, because the node has to be IN the
+  // document before a browser will focus it.
   setTimeout(function () {
-    panelRenameEls.box.focus();
-    panelRenameEls.box.select();
-    // AND THE HEAD OF THE NAME, NOT THE TAIL. select() leaves the END of the selection focused, so for a name
-    // wider than the field the browser scrolls the field to show the LAST of it -- measured in Chrome
-    // 2026-10-02 on this dialog: a 258px field holding "open the readme.md of the loom project" sat at
-    // scrollLeft 78 (14px, desktop) and 124 (16px, a phone), so the screenshot showed the name's tail. The
-    // head is what tells two similar names apart, and it is the half the ROW truncates with its ellipsis, so
-    // this is the half that was missing. One line, and a no-op for a value that already fits.
-    panelRenameEls.box.scrollLeft = 0;
+    box.focus();
+    box.select();
+    // AND THE HEAD OF THE NAME, NOT THE TAIL. select() leaves the END of the selection focused, so for a name wider
+    // than the field the browser scrolls the field to show the LAST of it -- measured in Chrome 2026-10-02 on this
+    // dialog: a 258px field holding "open the readme.md of the loom project" sat at scrollLeft 78 (14px, desktop)
+    // and 124 (16px, a phone), so the screenshot showed the name's tail. The head is what tells two similar names
+    // apart, and it is the half the ROW truncates with its ellipsis, so this is the half that was missing. One
+    // line, and a no-op for a value that already fits.
+    box.scrollLeft = 0;
   }, 0);
 }
-/** Shuts it WITHOUT clearing the state: every caller clears panelRenaming in the same breath, those being the
- *  two halves of one act -- a dialog left open over a name already saved is the worse half to forget. */
+
+/** Shuts it WITHOUT clearing the state: every caller clears panelRenaming in the same breath, those being the two
+ *  halves of one act -- a dialog left open over a name already saved is the worse half to forget. */
 function closeRenameModal() {
-  if (panelRenameEls) panelRenameEls.scrim.className = "renamescrim shut";
+  if (dialogIs("rename")) dialogClose();
 }
 /**
  * THE SESSION MODEL DIALOG: the row menu own item, and the only place a single session model is chosen
@@ -936,88 +874,61 @@ async function loadModelChoices() {
   panelModelDefault = specEntryName(state && state.running ? state.running.spec : "");
   drawModelChoices();
 }
-/** THE DIALOG ITSELF, built on the first press and reused for every one after it. */
-function buildModelModal() {
-  var scrim = document.createElement("div");
-  scrim.className = "modelscrim shut";
-  var card = document.createElement("div");
-  card.className = "modelcard";
-  card.setAttribute("role", "dialog");
-  card.setAttribute("aria-modal", "true");
-  // NAMED BY ITS OWN STRING rather than by aria-labelledby: a label pointing at an id would put a new id on
-  // the page for the sake of one string this file already owns.
-  card.setAttribute("aria-label", "session model");
-  var title = document.createElement("div");
-  title.className = "modeltitle";
-  title.textContent = "session model";
+/** THE BODY THE CARD HOLDS: who this session is, the promise it makes, the candidates, the one line that explains
+ *  a difference, and the refusal line. Built on the first press and reused for every one after it -- the card
+ *  itself is dialogOpen's, and what is here is what a model pick is made of. */
+function modelBody() {
+  var body = document.createElement("div");
+  body.className = "modelpick";
   var who = document.createElement("div");
   who.className = "modelwho";
   var note = document.createElement("p");
   note.className = "modelnote";
-  // THE ONE LINE THAT EXPLAINS A DIFFERENCE (`modelRunLine`), under the list and empty unless there is one:
-  // `.modelrun:empty` takes no room, so a dialog with nothing to explain has no gap in it.
+  // THE ONE LINE THAT EXPLAINS A DIFFERENCE (modelRunLine), under the list and empty unless there is one:
+  // .modelrun:empty takes no room, so a dialog with nothing to explain has no gap in it.
   var run = document.createElement("p");
   run.className = "modelrun";
   var list = document.createElement("div");
   list.className = "modellist";
   list.setAttribute("role", "radiogroup");
   list.setAttribute("aria-label", "models");
-  // WHAT A REFUSAL SAYS. IN THE DIALOG, and not in #panelmsg behind the scrim: the server's own sentence
-  // arrives here (panelModelSave), and the dialog stays up so another candidate can be picked.
+  // WHAT A REFUSAL SAYS. IN THE CARD, and not in #panelmsg behind it: the server's own sentence arrives here
+  // (panelModelSave), and the card stays up so another candidate can be picked.
   var msg = document.createElement("p");
   msg.className = "modelmsg";
-  var acts = document.createElement("div");
-  acts.className = "modelacts";
-  var save = document.createElement("button");
-  save.type = "button";
-  save.className = "act";
-  save.textContent = "save model";
-  save.title = "Stores the model this session will use from its next turn.";
-  save.onclick = function () {
-    runPanelVerb("model-save", null);
-  };
-  var cancel = document.createElement("button");
-  cancel.type = "button";
-  cancel.className = "act";
-  cancel.textContent = "cancel";
-  cancel.title = "Leaves this session on the model it has, and closes the dialog.";
-  cancel.onclick = function () {
-    runPanelVerb("model-cancel", null);
-  };
-  acts.appendChild(save);
-  acts.appendChild(cancel);
-  card.appendChild(title);
-  card.appendChild(who);
-  card.appendChild(note);
-  card.appendChild(list);
-  card.appendChild(run);
-  card.appendChild(msg);
-  card.appendChild(acts);
-  scrim.appendChild(card);
-  // NO keepFocus HERE, unlike the rename dialog: that one holds a FIELD whose caret must not be taken, while
-  // this one holds BUTTONS, and cancelling mousedown on the scrim would cancel it for them too.
-  document.body.appendChild(scrim);
-  return { scrim: scrim, card: card, list: list, note: note, run: run, who: who, msg: msg };
+  body.appendChild(who);
+  body.appendChild(note);
+  body.appendChild(list);
+  body.appendChild(run);
+  body.appendChild(msg);
+  return { body: body, list: list, note: note, run: run, who: who, msg: msg };
 }
 /** Opens it on the row the state names, with the choice it already has and the promise it makes. */
 function openModelModal() {
-  if (!panelModelEls) panelModelEls = buildModelModal();
+  if (!panelModelEls) panelModelEls = modelBody();
   var row = modelTarget();
   panelModelEls.who.textContent = row.title ? "this session: " + row.title : "";
   // THE SENTENCE AND THE LINE ARE NOT WRITTEN HERE, and it is not tidiness: they are functions of the same two
-  // facts as the marks, so they are drawn where the marks are drawn (drawModelChoices, called below) and
-  // cannot describe a candidate list as it was one press ago.
+  // facts as the marks, so they are drawn where the marks are drawn (drawModelChoices, called below) and cannot
+  // describe a candidate list as it was one press ago.
   showModelMsg();
-  panelModelEls.scrim.className = "modelscrim";
+  dialogOpen({
+    kind: "pick",
+    title: "session model",
+    body: panelModelEls.body,
+    label: "save model",
+    run: function () {
+      runPanelVerb("model-save", null);
+    },
+    cancel: function () {
+      runPanelVerb("model-cancel", null);
+    },
+  });
   drawModelChoices();
 }
 /** Shuts it WITHOUT clearing the state: every caller clears panelModelFor in the same breath. */
 function closeModelModal() {
-  if (panelModelEls) panelModelEls.scrim.className = "modelscrim shut";
-}
-/** Whether the model dialog is on screen: the scrim class is the state, as on the rename dialog. */
-function modelModalOpen() {
-  return !!panelModelEls && panelModelEls.scrim.className.split(" ").indexOf("shut") < 0;
+  if (dialogIs("pick")) dialogClose();
 }
 /** The refusal line, drawn or emptied. The words are the server's, never this file's. */
 function showModelMsg() {
@@ -1241,9 +1152,8 @@ function panelSheet(w) {
   //
   // A DIALOG, and NOT a native prompt(): the panel is used on a PHONE, where prompt() is a modal the keyboard
   // fights with, that hides the very row you are renaming, and that some mobile browsers suppress outright.
-  // The dialog is drawn by this file (buildRenameModal) and offers Save and Cancel as real BUTTONS, because a
-  // phone has no Escape key -- and those two are the only way out: neither Escape nor a press on the scrim
-  // dismisses it.
+  // The dialog is the page's ONE CARD (dialogOpen), whose two controls are real BUTTONS because a phone has no
+  // Escape key -- and it is the same card every other dialog on this page uses, in the same place on the screen.
   //
   // WHAT IT REPLACED was a box INSIDE this row, which was UNREADABLE in Chrome and Safari: the field was
   // nested in the row's name span and inherited its text-overflow:ellipsis, so the row painted as a bare "..."
@@ -1437,7 +1347,7 @@ function panelRow(w, here, pick) {
   // displayed at all). A directory or a request would be a string that changes under the reader, and this line
   // has to read as the same word while the work it names moves on.
   // THE NAME, ALWAYS -- including while it is being renamed: the edit is a DIALOG over the page now
-  // (buildRenameModal), so this row keeps saying which row it is -- and a row that turned into a box is
+  // (renameBody), so this row keeps saying which row it is -- and a row that turned into a box is
   // exactly the measured bug this replaced (a field nested in this very span inherited its
   // text-overflow:ellipsis and painted as a bare "...").
   name.appendChild(document.createTextNode(pick ? (w.title || w.last || "") : w.title));
@@ -2855,252 +2765,438 @@ export function panelFirstPaint(currentId) {
 // WRITTEN IN BY THE SERVER, like PANEL_BOOT above it: null when nothing replaced the line, and then the
 // first fetch fills it in.
 // ---------------------------------------------------------------------------------------------------
-// **THE SHEET: ONE DIALOG, AND EVERY FORM AND EVERY DESTRUCTIVE PRESS ON THIS PAGE IS IT** (the owner,
-// 2026-11-27). The markup, and why there is one card rather than five drawings, is `shared/settings_view.ts`
-// (SHEET); the styles are `shared/web_panel_css.ts`. What is here is the behaviour and the three modes:
+// **THE ONE DIALOG, AND THE ONLY PLACE IN THIS TREE THAT BUILDS A DIALOG** (the owner, 2026-11-28).
 //
-//   model    the model's fields      cancel / save    provcancel, provsave
-//   value    the value's fields      cancel / save    piicancel, piisave
-//   confirm  no fields, one sentence cancel / delete  sheetcancel, sheetact   (red)
+// THERE WERE THREE, HAND-BUILT ONE AT A TIME: the session's rename card (.renamescrim/.renamecard, 2026-10-02),
+// the session's model picker (.modelscrim/.modelcard, 2026-10-11), and the settings page's sheet
+// (.sheetcover/.sheetcard, 2026-11-27) -- and the last of them was pinned to the BOTTOM of the page's own scroll
+// box, so a phone's keyboard pushed the card, and the two controls on it, below the visible area. That is the bug
+// he photographed. The SURVIVOR IS THE RENAME CARD'S SHAPE, centred in what the person can actually see.
 //
-// **THE TWO CONTROLS OF A MODE ARE MARKUP, AND THE SHEET SHOWS ONE PAIR.** Not one button whose label and
-// handler are swapped: a press that is not on the screen cannot be pressed, each pair keeps the id it has
-// always had (so every rig that presses `save` still does), and the endpoint menu's own keys inside #provform
-// are untouched by any of this.
+// SO: ONE FUNCTION BUILDS THE ONE CARD (dialogBuild, below), and every dialog on every page is it -- rename a
+// session, pick a session's model, add and edit a model, add and edit a value, and every destructive confirm.
+// What varies is the arguments and nothing else: a title, a body, the action's word, whether the action destroys
+// something, and what it does. A caller that seems to need a THIRD control has a design question, not an escape
+// hatch -- and tests/loombot_panel_test.ts counts the builders, so a second one cannot arrive quietly.
 //
 // **FOUR THINGS, AND EVERY MODE HAS ALL OF THEM.** Escape and a press on the backdrop are the cancel; the page
-// behind is INERT while the card is up (no tab into a row, no press on a delete); the card's body scrolls while
-// its action row does not, and its height comes from the VISUAL viewport so a phone's keyboard cannot cover the
-// two controls; and WHILE THE ACTION IS IN FLIGHT both controls are disabled and Escape does nothing, because a
-// second press would write the same entry twice.
-// WHICH MODE IS UP, and whether the card is up at all. `null` and `false` are the page as it ships.
-var sheetKind = null;
-var sheetShown = false;
-// THE ACTION IS OUT. Set by the press, cleared by its answer - which is what makes Escape inert for exactly as
-// long as a request is in the air.
-var sheetBusy = false;
-// WHAT THE ACTION DOES, set by whoever opened the card: provSave, piiAdd, or a confirm's own function.
-var sheetDo = null;
-// THE CANCEL, when the mode has something to put back (the model form's draft, the value's two boxes).
-var sheetBack = null;
+// behind is INERT while the card is up (no tab into a row, no press on a delete) and does not scroll under a
+// finger or a wheel; the card is placed in the VISUAL viewport, so a phone's keyboard cannot cover it, and its
+// body scrolls while its two controls stay put; and WHILE THE ACTION IS IN FLIGHT both controls are disabled and
+// Escape does nothing, because a second press would write the same entry twice.
+//
+// **THE BACKDROP AND ESCAPE CANCEL IN EVERY MODE, AND THAT INCLUDES A RENAME.** This REVERSES the 2026-10-02
+// refusal (that dialog swallowed a backdrop press, because the name it holds is stored nowhere). What changed is
+// the card: it is centred in the visible area with both controls a thumb away, which is the phone argument the
+// refusal was made of -- and a rule that holds in four dialogs and not in the fifth is exactly the second
+// behaviour this change exists to delete.
+//
+// NO Z-INDEX ANYWHERE: the card is the LAST child of <body>, so document order paints it over #top, #app, #scrim,
+// #panel and the settings page, and tests/web_test.ts keeps pinning the zero.
+var dlgEls = null;
+// WHETHER THE CARD IS UP, IN WHICH MODE, AND WHETHER ITS ACTION IS OUT. A mode is a string the caller chose
+// (rename, pick, model, value, confirm); the card itself knows nothing about what the strings mean.
+var dlgShown = false;
+var dlgKind = null;
+var dlgBusy = false;
+var dlgRun = null;
+var dlgBack = null;
+// THE BODY NODE THE CARD HOLDS NOW, and where each borrowed body came from: the settings page serves its own
+// fields (#dialogfields, shared/settings_view.ts) and the card BORROWS them, so there is one element rather than
+// a copy per mode; a drawer dialog's body is built by this file and has no home to go back to.
+var dlgBody = null;
+var dlgHomes = null;
+var dlgPark = null;
 
-function sheetEl(id) {
-  return document.getElementById(id);
+/** Where a body with no home of its own waits while another caller has the card: off the document, so nothing of
+ *  it is on screen and nothing of it is inside the inert page either. */
+function dlgParkNode() {
+  if (!dlgPark) dlgPark = document.createElement("div");
+  return dlgPark;
 }
-/** THE CARD FITS WHAT THE PERSON CAN SEE. A phone's keyboard shrinks `visualViewport` and NOT the layout
- *  viewport, so a card placed by CSS alone keeps its bottom edge behind the keyboard - which is where its two
- *  controls are. Undefined on a browser (or a rig) without it, and then CSS's own 100% is the answer. */
-function sheetFit() {
-  var sheet = sheetEl("sheet");
-  if (!sheet) return;
+
+/**
+ * THE BUILDER: the cover, the scrim, the card, its title, its body and its TWO CONTROLS. Built once, on the
+ * first dialog of the page's life, and never anywhere else in this tree.
+ */
+function dialogBuild() {
+  if (dlgEls) return dlgEls;
+  var cover = document.createElement("div");
+  cover.className = "dialogcover";
+  cover.setAttribute("id", "dialog");
+  cover.hidden = true;
+  var scrim = document.createElement("div");
+  scrim.className = "dialogscrim";
+  var card = document.createElement("div");
+  card.className = "dialogcard";
+  // ANNOUNCED AS A DIALOG, AND NAMED BY ITS OWN TITLE: a reader that hears "dialog" and nothing else cannot say
+  // what it is asking for. The title is an element rather than an aria-label because it is READ too.
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-modal", "true");
+  card.setAttribute("aria-labelledby", "dialogtitle");
+  var title = document.createElement("p");
+  title.className = "dialogtitle";
+  title.setAttribute("id", "dialogtitle");
+  var body = document.createElement("div");
+  body.className = "dialogbody";
+  body.setAttribute("id", "dialogbody");
+  var acts = document.createElement("div");
+  acts.className = "dialogacts";
+  acts.setAttribute("id", "dialogacts");
+  // TWO CONTROLS, IN THIS ORDER, IN EVERY MODE: cancel is a WORD and the action is the page's one BOX (red when
+  // the press takes something away), because a box is how this page says "this press decides something" and ink
+  // is how it says "this press does something to the row it sits in". They are built here rather than served once
+  // per mode: a button whose word changes is one button, and three pairs of them was a way of keeping a handler
+  // off a screen that nobody could press.
+  var no = document.createElement("button");
+  no.type = "button";
+  no.className = "dialogno";
+  no.setAttribute("id", "dialogcancel");
+  no.textContent = "cancel";
+  no.onclick = function () {
+    dialogCancel();
+  };
+  var go = document.createElement("button");
+  go.type = "button";
+  go.className = "dialoggo";
+  go.setAttribute("id", "dialogaction");
+  go.onclick = function () {
+    void dialogPress();
+  };
+  acts.appendChild(no);
+  acts.appendChild(go);
+  card.appendChild(title);
+  card.appendChild(body);
+  card.appendChild(acts);
+  cover.appendChild(scrim);
+  cover.appendChild(card);
+  // THE BACKDROP IS A WAY OUT (see the block's note above), and it is a CLICK rather than a mousedown: a press
+  // that starts on the card and ends on the backdrop is not one.
+  scrim.onclick = function () {
+    dialogCancel();
+  };
+  // **AND THE PAGE BEHIND DOES NOT SCROLL UNDER A FINGER OR A WHEEL.** Neither the cover nor the scrim is a
+  // scroller, so a wheel over them CHAINS to whatever scrolls behind them; the card's own body is the one thing
+  // allowed to move, and its overscroll-behavior stops the chain at its end. Nothing on the page is frozen and
+  // nothing is repositioned, so nothing has to be restored when the card closes: the page is exactly where it was.
+  cover.onwheel = dialogScrollGuard;
+  cover.ontouchmove = dialogScrollGuard;
+  document.body.appendChild(cover);
+  dlgEls = {
+    cover: cover,
+    scrim: scrim,
+    card: card,
+    title: title,
+    body: body,
+    acts: acts,
+    no: no,
+    go: go,
+  };
+  dlgHomes = new Map();
+  return dlgEls;
+}
+
+/** Whether a node is inside the card's body -- walked rather than by closest, because the test rigs' fake nodes
+ *  have parentNode and no closest. */
+function dlgInBody(node) {
+  var stop = dlgEls && dlgEls.body;
+  while (node && stop) {
+    if (node === stop) return true;
+    node = node.parentNode;
+  }
+  return false;
+}
+
+/** One wheel or touch move on the cover: the card's body may scroll, and nothing else may. */
+function dialogScrollGuard(e) {
+  if (!e) return;
+  if (dlgInBody(e.target)) return;
+  e.preventDefault();
+}
+
+/**
+ * THE CARD IS PLACED IN WHAT THE PERSON CAN SEE, NOT IN THE LAYOUT VIEWPORT. A phone's keyboard shrinks
+ * visualViewport and NOT the layout viewport, so a card placed by CSS alone keeps its bottom edge -- and both of
+ * its controls -- behind the keyboard; that is the whole bug this replaces.
+ *
+ * THE COVER IS PLACED IN THE VISIBLE BAND, in pixels from the LAYOUT viewport's own edges. A top written once goes
+ * stale the moment the document scrolls (measured on the sheet this replaces: 4px of document scroll left the
+ * card hanging 4px below the screen for the rest of the session), while a BOTTOM is relative, so every event
+ * recomputes both and there is nothing to go stale. The card is centred in that band by the stylesheet's own
+ * align-items:center, and its max-height:100% is 100% of the band, so the body is what gives way.
+ *
+ * A browser without visualViewport gets the stylesheet's own top:0;bottom:0, which is the layout viewport -- the
+ * best a page can know, and the same card.
+ */
+function dialogFit() {
+  var els = dlgEls;
+  if (!els) return;
+  // NO LAYOUT AT ALL in the test rigs' fake nodes, which is the one thing this function cannot work around: the
+  // card is then placed by the stylesheet alone, exactly as it is on a browser without visualViewport.
+  if (!els.cover.style) return;
   var vv = typeof visualViewport === "undefined" ? null : visualViewport;
-  if (!vv) {
-    sheet.style.top = "";
-    sheet.style.bottom = "";
+  if (!vv || typeof vv.height !== "number") {
+    els.cover.style.top = "";
+    els.cover.style.bottom = "";
+    els.cover.style.height = "";
     return;
   }
-  // **THE CARD SITS AT THE BOTTOM OF WHAT THE PERSON CAN SEE**, and the number is the DISTANCE FROM THE LAYOUT
-  // VIEWPORT'S BOTTOM rather than a top offset: a top written once goes stale the moment the document scrolls back
-  // (measured: 4px of document scroll left the card hanging 4px below the screen for the rest of the session, with
-  // its controls just off the edge). A bottom is relative, so every event recomputes it and there is nothing to be
-  // stale. With a phone's keyboard up this is the space the keyboard takes; with the keys away it is 0.
-  // THE LAYOUT VIEWPORT'S HEIGHT, read the way this file reads every global: a rig builds the page out of the
-  // parameters it passes, and one it does not pass is 'undefined' rather than a crash.
   var layout = typeof innerHeight === "number" ? innerHeight : vv.offsetTop + vv.height;
-  sheet.style.top = "0";
-  sheet.style.bottom = Math.round(layout - (vv.offsetTop + vv.height)) + "px";
+  els.cover.style.top = Math.round(vv.offsetTop) + "px";
+  els.cover.style.bottom = Math.round(layout - (vv.offsetTop + vv.height)) + "px";
+  els.cover.style.height = "auto";
 }
-var sheetView = null;
-/** FOLLOW THE VISIBLE AREA while the card is up: a keyboard opening, closing, or the page being scrolled
- *  behind it all arrive as this viewport's own events. */
-function sheetWatch() {
+
+var dlgView = null;
+/** FOLLOW THE VISIBLE AREA while the card is up: a keyboard opening, closing, or the page being scrolled behind it
+ *  all arrive as this viewport's own events. */
+function dialogWatch() {
   var vv = typeof visualViewport === "undefined" ? null : visualViewport;
-  if (!vv || sheetView) return;
-  sheetView = vv;
-  vv.addEventListener("resize", sheetFit);
-  vv.addEventListener("scroll", sheetFit);
+  if (!vv || dlgView || typeof vv.addEventListener !== "function") return;
+  dlgView = vv;
+  vv.addEventListener("resize", dialogFit);
+  vv.addEventListener("scroll", dialogFit);
 }
-function sheetUnwatch() {
-  if (sheetView) {
-    sheetView.removeEventListener("resize", sheetFit);
-    sheetView.removeEventListener("scroll", sheetFit);
-    sheetView = null;
+function dialogUnwatch() {
+  if (!dlgView) return;
+  if (typeof dlgView.removeEventListener === "function") {
+    dlgView.removeEventListener("resize", dialogFit);
+    dlgView.removeEventListener("scroll", dialogFit);
   }
-  var sheet = sheetEl("sheet");
-  if (sheet) {
-    sheet.style.top = "";
-    sheet.style.bottom = "";
-  }
+  dlgView = null;
 }
+
+var dlgInert = null;
 /**
- * WHAT THE CARD SHOWS, from the three variables above - ONE PLACE, so no mode can leave another's controls on
- * the screen. Every element it touches is toggled by `hidden`, which is what `shared/web_panel_css.ts` names
- * for each of them.
+ * THE PAGE BEHIND IS INERT WHILE THE CARD IS UP. inert is the platform's own, so a tab cannot reach a row and a
+ * press cannot land on a delete: the card is modal because the page is not listening, not because a scrim is in
+ * front of it. WHICH ELEMENTS is found rather than listed -- every child of <body> but the card's own cover -- so
+ * a page that grows a new top-level view does not have to be remembered here.
+ *
+ * AND THE SETTINGS PAGE'S OWN SCROLL BOX STOPS, for the scrolls a wheel guard cannot see (a keyboard's PageDown, a
+ * scrollbar drag on a desktop). It is overflow and not a position or a padding, so the page's own scroll offset is
+ * untouched and closing it hands the page back exactly where it was.
  */
-function sheetPaint() {
-  // ONE LINE PER ELEMENT rather than a loop over the ids: this is the list tests/web_test.ts holds the [hidden]
-  // lines to, and it is read as "the script still hides #provsave" - a loop would leave every id in it without a
-  // line to point at.
-  var model = sheetShown && sheetKind === "model";
-  var value = sheetShown && sheetKind === "value";
-  var confirm = sheetShown && sheetKind === "confirm";
-  provShow("sheet", sheetShown);
-  provShow("provform", model);
-  provShow("provsave", model);
-  provShow("provcancel", model);
-  provShow("piiadd", value);
-  provShow("piisave", value);
-  provShow("piicancel", value);
-  provShow("sheetloss", confirm);
-  provShow("sheetact", confirm);
-  provShow("sheetcancel", confirm);
-  // A CONTROL THAT IS NOT PRESSABLE MUST NOT LOOK PRESSABLE, and while the action is out neither of the two is.
-  var buttons = ["provsave", "piisave", "sheetact", "provcancel", "piicancel", "sheetcancel"];
-  for (var i = 0; i < buttons.length; i++) {
-    var b = sheetEl(buttons[i]);
-    if (b) b.disabled = sheetBusy;
+function dialogLock(on) {
+  if (on) {
+    if (dlgInert) return;
+    var kids = document.body.children || [];
+    dlgInert = [];
+    for (var i = 0; i < kids.length; i++) {
+      var kid = kids[i];
+      if (!kid || kid === (dlgEls && dlgEls.cover)) continue;
+      dlgInert.push(kid);
+      kid.inert = true;
+    }
+    document.body.setAttribute("data-dialog", "on");
+    return;
   }
-  var card = sheetEl("sheetcard");
-  if (card) card.setAttribute("data-kind", sheetShown ? String(sheetKind) : "");
-  // THE PAGE BEHIND IS INERT: `inert` is the platform's own, so a tab cannot reach a row and a press cannot
-  // land on a delete - the dialog is modal because the page is not listening, not because a scrim is in front.
-  var inner = sheetEl("settingsinner");
-  if (inner) inner.inert = sheetShown;
-  // AND IT DOES NOT SCROLL UNDER THE FINGER: the page's own scroll box is what a wheel or a drag would move.
-  var page = sheetEl("settingspage");
-  if (page) page.setAttribute("data-sheet", sheetShown ? "on" : "off");
-  // THE ACTION THAT OPENED THE VALUE FORM SAYS SO (aria-expanded), and it goes back to false the moment the card
-  // does, whichever way it closed.
-  var go = sheetEl("piiaddgo");
-  if (go) go.setAttribute("aria-expanded", value ? "true" : "false");
-}
-/** PUT THE CARET WHERE THE PERSON IS ABOUT TO TYPE, or - for a confirm - on the way OUT rather than the way
- *  through: a key pressed on a card that just appeared must not be the destructive press it is warning about. */
-function sheetFocus(id) {
-  var el = sheetEl(id);
-  if (el && el.focus) el.focus();
-}
-/** One sentence for the confirm mode: what is lost, in the words of the thing it is lost from. */
-function sheetLoss(text) {
-  var el = sheetEl("sheetloss");
-  if (!el) return;
-  el.textContent = text || "";
-  el.hidden = !text;
-}
-/** The card's refusal line, for the modes that do not carry one of their own (`#piiformsaid`, `#provcheck`). */
-function sheetSaid(text, bad) {
-  var el = sheetEl("piiformsaid");
-  if (!el) return;
-  el.textContent = text || "";
-  el.hidden = !text;
-  el.className = bad === false ? "provnote" : "provnote bad";
-}
-/**
- * OPEN, in one mode and onto one title. `title` is the action plus its subject - `add a model`, `edit
- * GLM-5.3-Flash`, `delete sin` - and it is always written by the caller, because the subject is a name only the
- * answer has.
- */
-function sheetOpen(kind, title, doIt, back) {
-  sheetKind = kind;
-  sheetShown = true;
-  sheetBusy = false;
-  sheetDo = doIt || null;
-  sheetBack = back || null;
-  var t = sheetEl("sheettitle");
-  if (t) t.textContent = title || "";
-  sheetLoss("");
-  var said = sheetEl("piiformsaid");
-  if (said) {
-    said.textContent = "";
-    said.hidden = true;
+  if (dlgInert) {
+    for (var j = 0; j < dlgInert.length; j++) dlgInert[j].inert = false;
+    dlgInert = null;
   }
-  sheetWatch();
-  sheetFit();
-  sheetPaint();
+  // AN EMPTY VALUE AND NOT removeAttribute: the attribute is the page's switch, and the rigs' fake body answers
+  // setAttribute and has no removeAttribute at all.
+  document.body.setAttribute("data-dialog", "");
 }
-/** CLOSE, whichever way: the card, the page behind it, and the viewport listener all go back. */
-function sheetClose() {
-  if (!sheetShown) return;
-  sheetShown = false;
-  sheetKind = null;
-  sheetBusy = false;
-  sheetDo = null;
-  sheetBack = null;
-  sheetUnwatch();
-  sheetPaint();
-}
+
 /**
- * THE TWO WAYS OUT THAT ARE NOT A PRESS ON A CONTROL - Escape, and the backdrop - AND THAT IS WHAT THEY ARE:
- * a cancel. Nothing is sent, and they do nothing at all while the action is in flight.
+ * WHAT THE CARD HOLDS. The caller hands a NODE -- never a string, so nothing here parses markup, and a name with a
+ * "<" in it can never become an element -- and the node the last open was holding goes back where it came from.
  */
-function sheetCancel() {
-  if (!sheetShown || sheetBusy) return;
-  var back = sheetBack;
-  sheetClose();
+function dialogBody(node) {
+  var els = dialogBuild();
+  if (!node || dlgBody === node) return;
+  if (dlgBody) {
+    var home = dlgHomes.get(dlgBody);
+    if (home) {
+      home.parent.appendChild(dlgBody);
+      dlgBody.hidden = home.hidden;
+    } else {
+      dlgParkNode().appendChild(dlgBody);
+    }
+  }
+  if (!dlgHomes.has(node)) {
+    dlgHomes.set(node, { parent: node.parentNode || dlgParkNode(), hidden: node.hidden === true });
+  }
+  els.body.appendChild(node);
+  // THE PAGE SERVES ITS OWN FIELDS HIDDEN, so they take no room on the page; in the card they are the body, and
+  // the caller shows the one field group its mode wants.
+  node.hidden = false;
+  dlgBody = node;
+}
+
+/** The card's state, in one place: whether it is on screen, which mode it is in, and whether its controls take a
+ *  press. data-kind is what the rigs read to say WHICH card they are looking at. */
+function dialogPaint() {
+  var els = dialogBuild();
+  els.cover.hidden = !dlgShown;
+  els.card.setAttribute("data-kind", dlgShown ? String(dlgKind) : "");
+  els.no.disabled = dlgBusy;
+  els.go.disabled = dlgBusy;
+}
+
+/** The first field a person could type in, or none: a hidden group's inputs are not it. */
+function dlgFirstField(node) {
+  if (!node || node.hidden === true) return null;
+  var tag = node.tagName ? String(node.tagName).toUpperCase() : "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return node;
+  var kids = node.children || [];
+  for (var i = 0; i < kids.length; i++) {
+    var found = dlgFirstField(kids[i]);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * PUT THE CARET WHERE THE PERSON IS ABOUT TO TYPE, or -- for a confirm, which has no field -- on the way OUT
+ * rather than the way through: a key pressed on a card that has just appeared must not be the destructive press it
+ * is warning about. Found rather than passed, so no caller has to name its own first field.
+ */
+function dialogFocus() {
+  var els = dlgEls;
+  if (!els) return;
+  var target = dlgFirstField(els.body) || els.no;
+  if (target && target.focus) target.focus();
+}
+
+/**
+ * OPEN THE CARD. These six things are the whole of what varies between one dialog and another, and the body is a
+ * NODE the caller owns: a title, a body, the action's word, whether that action destroys something, what it does,
+ * and what cancel puts back.
+ */
+function dialogOpen(o) {
+  var els = dialogBuild();
+  dlgKind = o.kind || null;
+  dlgShown = true;
+  dlgBusy = false;
+  dlgRun = o.run || null;
+  dlgBack = o.cancel || null;
+  els.title.textContent = o.title || "";
+  els.go.textContent = o.label || "save";
+  els.go.className = o.danger === true ? "dialoggo danger" : "dialoggo";
+  if (o.body) dialogBody(o.body);
+  dialogLock(true);
+  dialogWatch();
+  dialogPaint();
+  dialogFit();
+  dialogFocus();
+}
+
+/** SHUT IT, whichever way, and give the page back: the controls, the page's inertness, the viewport listener, and
+ *  the settings page's own field groups (a no-op on a page that has none). */
+function dialogClose() {
+  if (!dlgShown) return;
+  dlgShown = false;
+  dlgKind = null;
+  dlgBusy = false;
+  dlgRun = null;
+  dlgBack = null;
+  dialogUnwatch();
+  dialogFields(null);
+  dialogPaint();
+  dialogLock(false);
+}
+
+/** Whether the card is up -- and, given a mode, whether it is up in that one. */
+function dialogIs(kind) {
+  if (!dlgShown) return false;
+  return kind === undefined || dlgKind === kind;
+}
+
+/** The ways out that are not a press on a control -- Escape, and the backdrop -- and that is what they are: a
+ *  cancel. Nothing is sent, and they do nothing at all while the action is in flight. */
+function dialogCancel() {
+  if (!dlgShown || dlgBusy) return;
+  var back = dlgBack;
+  dialogClose();
   if (back) back();
 }
-/** ONE DESTRUCTIVE PRESS, ASKED IN THE CARD. The title is the action and its subject, the sentence says what
- *  is lost, and the action is the page's one box in the danger ink. `act` returns a promise; nothing closes the
- *  card but that promise's own success, so a refusal keeps it open with the server's sentence in it. */
-function sheetConfirm(o) {
-  sheetOpen("confirm", o.title, o.act, o.back || null);
-  sheetLoss(o.loss);
-  var go = sheetEl("sheetact");
-  if (go) {
-    go.textContent = o.label || "delete";
-    go.className = "btn sheetgo danger";
-  }
-  sheetPaint();
-  sheetFocus("sheetcancel");
-}
-/** THE PRESS: the mode's action, once, with the card locked until it answers. */
-function sheetPress() {
-  if (!sheetShown || sheetBusy || !sheetDo) return null;
-  sheetBusy = true;
-  sheetPaint();
+
+/** THE PRESS: the mode's action, once, with the card locked until it answers. The caller closes the card when its
+ *  own write succeeded, so a refusal keeps it up with the server's sentence in it. */
+function dialogPress() {
+  if (!dlgShown || dlgBusy || !dlgRun) return null;
+  dlgBusy = true;
+  dialogPaint();
   var done = null;
   try {
-    done = sheetDo();
+    done = dlgRun();
   } catch (e) {
-    sheetBusy = false;
-    sheetPaint();
+    dlgBusy = false;
+    dialogPaint();
     throw e;
   }
   var settle = function () {
-    sheetBusy = false;
-    sheetPaint();
+    dlgBusy = false;
+    dialogPaint();
   };
   if (done && done.then) done.then(settle, settle);
   else settle();
   return done;
 }
-/** The three action buttons and the three cancels, bound once: what they DO is the mode's, and it is set when
- *  the card opens. The ids are the ones the markup always had (`save`, `cancel`), so a rig presses what it
- *  always pressed. */
-function sheetBind() {
-  var goes = ["provsave", "piisave", "sheetact"];
-  for (var i = 0; i < goes.length; i++) {
-    var go = sheetEl(goes[i]);
-    if (!go) continue;
-    go.onclick = function () {
-      void sheetPress();
-    };
-  }
-  var nos = ["provcancel", "piicancel", "sheetcancel"];
-  for (var j = 0; j < nos.length; j++) {
-    var no = sheetEl(nos[j]);
-    if (!no) continue;
-    no.onclick = function () {
-      sheetCancel();
-    };
-  }
-  var scrim = sheetEl("sheetscrim");
-  if (scrim) scrim.onclick = sheetCancel;
+
+/**
+ * WHICH OF THE SETTINGS PAGE'S OWN FIELDS A MODE SHOWS. The page serves them as one hidden container
+ * (#dialogfields, shared/settings_view.ts) and the card borrows it, so this is the page's half of "one card,
+ * several modes" -- and it is the only page-specific thing left in this file about the card, because it is about
+ * FIELDS and not about the card.
+ */
+function dialogFields(kind) {
+  var set = document.getElementById("dialogfields");
+  if (!set) return null;
+  provShow("provform", kind === "model");
+  provShow("piiadd", kind === "value");
+  provShow("dialogloss", kind === "confirm");
+  var go = document.getElementById("piiaddgo");
+  if (go) go.setAttribute("aria-expanded", kind === "value" ? "true" : "false");
+  return set;
 }
-sheetBind();
-// AND THE RESTING STATE IS DRAWN ONCE, so what the script believes and what the served bytes say cannot drift:
-// every mode's controls come out hidden, the two field groups with them, and the page un-inert.
-sheetPaint();
+
+/**
+ * ONE DESTRUCTIVE PRESS, ASKED IN THE CARD. The title is the action and its subject, one sentence says what is
+ * lost, and the action is the page's one box in the danger ink. act returns a promise; nothing closes the card but
+ * that promise's own success, so a refusal keeps it open with the server's sentence in it.
+ */
+function dialogConfirm(o) {
+  dialogFields("confirm");
+  dialogOpen({
+    kind: "confirm",
+    title: o.title,
+    body: document.getElementById("dialogfields"),
+    label: o.label || "delete",
+    danger: true,
+    run: o.act,
+    cancel: o.back || null,
+  });
+  dialogLoss(o.loss);
+  dialogPaint();
+  dialogFocus();
+}
+
+/** One sentence for the confirm mode: what is lost, in the words of the thing it is lost from. */
+function dialogLoss(text) {
+  var el = document.getElementById("dialogloss");
+  if (!el) return;
+  el.textContent = text || "";
+  el.hidden = !text;
+}
+
+// AND THE PAGE'S OWN FIELDS REST HIDDEN, drawn once at load so what the script believes and what the served bytes
+// say cannot drift: every mode's field group is hidden, and NO CARD IS BUILT -- a page that never opens one does
+// not carry a dialog in its DOM at all (dialogBuild is lazy, and stays lazy). A page with no #dialogfields (the
+// drawer's own) makes this a no-op.
+dialogFields(null);
+
+/** The card's refusal line, for the modes that do not carry one of their own (#provcheck). */
+function dialogSaid(text, bad) {
+  var el = document.getElementById("piiformsaid");
+  if (!el) return;
+  el.textContent = text || "";
+  el.hidden = !text;
+  el.className = bad === false ? "provnote" : "provnote bad";
+}
 
 // THE LAST ANSWER, so a press that needs a redraw has something to draw from.
 var provState = null;
@@ -3241,16 +3337,18 @@ function provApplyView() {
   // no 'nothing is configured' to know.
   var pageEl = document.getElementById("settingspage");
   if (form && (provFormOpen || (pageEl && pageEl.hidden === false))) {
-    if (!(sheetShown && sheetKind === "model")) {
-      sheetOpen(
-        "model",
-        provName === null ? "add a model" : "edit " + provName,
-        provSave,
-        provCancel,
-      );
+    if (!dialogIs("model")) {
+      dialogOpen({
+        kind: "model",
+        title: provName === null ? "add a model" : "edit " + provName,
+        body: dialogFields("model"),
+        label: "save",
+        run: provSave,
+        cancel: provCancel,
+      });
     }
-  } else if (sheetKind === "model") {
-    sheetClose();
+  } else if (dialogIs("model")) {
+    dialogClose();
   }
   // AND A CLOSED FORM CANNOT LEAVE ITS MENU UP: the menu is inside the form, so it is hidden with it - but
   // its own state is an attribute, and a menu left 'expanded' would be open over the box the moment the form
@@ -3773,7 +3871,7 @@ async function provDelete(name) {
 /** ONE ROW'S 'delete': the card asks, in the row's own name, and the press in it is the delete. */
 function provDeletePressed(name) {
   return function () {
-    sheetConfirm({
+    dialogConfirm({
       title: "delete " + name,
       loss: provLoss(name),
       label: "delete",
@@ -3818,9 +3916,8 @@ function provEditPressed(name) {
     provProtocolBits();
     provPlaceholders(provProtocol);
     provApplyView();
-    // THE SAME AS 'add model' (provFocusForm): 'edit' is a press that says 'here', so the caret lands in the
-    // form it opened rather than staying wherever the list left it.
-    provFocusForm();
+    // AND THE CARET IS THE CARD'S: 'edit' is a press that says 'here', and the card puts the caret in the first
+    // field of the body it was handed -- one rule for every dialog, on this page and the drawer's (dialogFocus).
   };
 }
 /**
@@ -3853,15 +3950,9 @@ function provStartAdd() {
   provCheckReset();
   provApplyView();
   // A PRESS THAT OPENS THE FORM PUTS THE CARET IN IT: 'add model' is somebody saying 'let me type', and a
-  // keyboard user who pressed it must not have to travel from the top of the page down to the box. The one
+  // keyboard user who pressed it must not have to travel from the top of the page down to the box -- and the card
   // state that opens the form WITHOUT a press is a machine with nothing configured (provApplyView), and that
   // path does not come through here - so arriving at /settings never steals the caret.
-  provFocusForm();
-}
-/** THE CARET'S PLACE: the form's FIRST box, because the form is what the press was about. */
-function provFocusForm() {
-  var box = document.getElementById("provname");
-  if (box && box.focus) box.focus();
 }
 /**
  * **CANCEL: THE DRAFT GOES AND THE STORED ENTRY IS UNTOUCHED** (Xiaohu, 2026-10-05: 'there must be a way to
@@ -3884,7 +3975,7 @@ function provCancel() {
   provName = null;
   provTouched = {};
   provCheckReset();
-  sheetClose();
+  dialogClose();
   if (provState) drawProvider(provState);
   else provApplyView();
 }
@@ -4543,7 +4634,7 @@ var provCancelButton = document.getElementById("provcancel");
 keepFocus(provCancelButton);
 if (provCancelButton) {
   provCancelButton.onclick = function () {
-    sheetCancel();
+    dialogCancel();
   };
 }
 // AND ESC IS THE DESKTOP'S HALF OF THE SAME THING - registered as a LAYER at the end of this script, not as a
@@ -4690,7 +4781,7 @@ function settingsShow(on) {
     // **AND THE CARD GOES WITH THE PAGE** (2026-11-27): the sheet is the page's own last element now - a sibling of
     // #settingspage in the body, so that its fixed box is the viewport's and nothing about the page can shift it - so
     // leaving the page has to put the card away with it.
-    sheetClose();
+    dialogClose();
     // AND THE DOOR'S MARK COMES OFF WITH THE PLACE. A press on any drawer link marks it .current - the dim "the page
     // you are on" style (closesDrawer) - and that was written for a link that LEAVES the page, where the arriving
     // document is what takes the mark back. This door leaves nothing: it opens a page in place, and coming back
@@ -5053,8 +5144,8 @@ function piiNote(text, bad) {
   // a sentence under the list, one press away from the box that has to be corrected, is a sentence about a form
   // nobody can see any more. #piimsg keeps the other job it has always had: a READ of the list that could not be
   // made has no card to be said in, and that line is on the block.
-  if (sheetShown && sheetKind === "value" && text) {
-    sheetSaid(text, bad);
+  if (dialogIs("value") && text) {
+    dialogSaid(text, bad);
     return;
   }
   provNote("piimsg", text, bad);
@@ -5104,14 +5195,14 @@ function piiRow(name, placeholder, shapes) {
   del.setAttribute("data-pii", name);
   del.title = "Remove " + name + " from this machine";
   del.onclick = function () {
-    sheetConfirm({
+    dialogConfirm({
       title: "delete " + name,
       // ONE SENTENCE, and it is the two halves a person cannot get back: the masking stops, and there is no copy.
       loss: name + " stops being masked, and the value is not kept anywhere to restore from.",
       label: "delete",
       act: function () {
         return piiWrite({ what: "delete", name: name }).then(function (got) {
-          if (got && got.ok) sheetClose();
+          if (got && got.ok) dialogClose();
           return got;
         });
       },
@@ -5215,17 +5306,19 @@ function piiCancelValue() {
  */
 function piiFormShow(open) {
   if (open) {
-    sheetOpen(
-      "value",
-      piiEditFrom === null ? "add a value" : "edit " + piiEditFrom,
-      piiAdd,
-      piiCancelValue,
-    );
-    // THE CARET GOES WHERE A PERSON IS ABOUT TO TYPE.
-    sheetFocus("piiname");
+    dialogOpen({
+      kind: "value",
+      title: piiEditFrom === null ? "add a value" : "edit " + piiEditFrom,
+      body: dialogFields("value"),
+      label: "save",
+      run: piiAdd,
+      cancel: piiCancelValue,
+    });
+    // THE CARET IS THE CARD'S OWN (dialogFocus): the first field the mode shows is #piiname, because #provform
+    // is hidden in this mode and a hidden group's inputs are not the place to type.
     return;
   }
-  if (sheetKind === "value") sheetClose();
+  if (dialogIs("value")) dialogClose();
 }
 async function piiWrite(body) {
   var res;
@@ -5286,7 +5379,7 @@ function piiAdd() {
     if (got && got.ok) {
       piiEditFrom = null;
       provSet("piiname", "");
-      sheetClose();
+      dialogClose();
     }
     return got;
   });
@@ -5308,7 +5401,7 @@ if (piiGo) {
     // **THE ACTION IS A TOGGLE** (the owner, 2026-11-26): the press that opened the card closes it again, because a
     // phone has no Escape and a page must never offer a form with no way out. It only toggles when it would close
     // the ADD form: with `edit` open, the same press means "start a new one" and it opens that.
-    if (sheetShown && sheetKind === "value" && piiEditFrom === null) sheetCancel();
+    if (dialogIs("value") && piiEditFrom === null) dialogCancel();
     else piiFormOpen();
   };
 }
@@ -5602,7 +5695,7 @@ if (LOOM_CAPS_DEVICES) {
   devRevoke = async function (d) {
     // THE CARD HAS ALREADY ASKED, so it comes down first: the row it is about is behind it, and what a person
     // wants to see next is the row saying 'revoked'.
-    sheetClose();
+    dialogClose();
     provNote("devmsg", "revoking " + devName(d) + "…", false);
     var got = await devPost("/apis/devices/revoke", { id: d.id });
     if (!got) return;
@@ -5626,7 +5719,7 @@ if (LOOM_CAPS_DEVICES) {
   };
   /** THE ROW'S OWN QUALM, IN THE CARD: what the device is called, and the one thing the press takes away. */
   function devAskRevoke(d) {
-    sheetConfirm({
+    dialogConfirm({
       title: "revoke " + devName(d),
       loss: devLossOne(d),
       label: "revoke",
@@ -5640,7 +5733,7 @@ if (LOOM_CAPS_DEVICES) {
    * covers the list, so "every device" is a number nobody can check while the question is on the screen).
    */
   devRevokeAll = async function () {
-    sheetClose();
+    dialogClose();
     provNote("devmsg", "revoking every device…", false);
     var got = await devPost("/apis/devices/revoke-all", null);
     if (!got) return;
@@ -5662,7 +5755,7 @@ if (LOOM_CAPS_DEVICES) {
   /** AND ITS OWN CARD, with the count in the sentence. */
   function devAskRevokeAll() {
     var n = devState && typeof devState.live === "number" ? devState.live : 0;
-    sheetConfirm({
+    dialogConfirm({
       title: "revoke every device",
       loss: devLossAll(n),
       label: "revoke",
@@ -6063,37 +6156,23 @@ document.addEventListener("keydown", function (e) {
   // no business joining (the composer's Enter rule is the one place that asks about isComposing).
   top.escape();
 });
-/** Whether the rename dialog is on screen: the scrim's class is the state (PANEL_CSS .shut, not [hidden]). */
-function renameModalOpen() {
-  return !!panelRenameEls && panelRenameEls.scrim.className.split(" ").indexOf("shut") < 0;
-}
 // THE TABLE, in one place, top first - and every layer this file owns is in it:
-//   100 THE RENAME DIALOG  appended to <body> last, over everything, and it REFUSES the key: the edit it
-//                          holds is stored NOWHERE, so Save and Cancel are the only ways out
-//                          (buildRenameModal, 2026-10-02). That refusal is what keeps the drawer open UNDER
-//                          it, and the drawer is where the person was standing.
-//    90 THE MODEL DIALOG   the same refusal as the rename dialog, one rank under it: it holds a choice that
-//                          is stored NOWHERE until Save is pressed, so Save and Cancel are the two ways out
-//                          and Escape is spent on it. Both dialogs are appended to <body>, and only one is
-//                          ever up -- opening either one shuts the row menu (runPanelVerb).
+//   100 THE CARD          the ONE dialog (dialogOpen), whatever it is asking: rename, a session's model, a
+//                          model or a value, a destructive confirm. Escape is ITS cancel -- the same act as
+//                          the cancel control, in every mode -- so the drawer under it never closes by a key
+//                          the person pressed at a card. It is the last child of <body>, and only one card is
+//                          ever up: opening it shuts the row menu (runPanelVerb).
 //    70 THE ROW MENU        the agent menu on a workspace row (#wslist, panelSheet). UNDER the app menu and
 //                          OVER the drawer, because on a phone it hangs from a row INSIDE the drawer: it is
 //                          the thing the person opened last, on top of what they were already looking at.
 //    60 THE DRAWER          #scrim and #panel, fixed over the page on a phone.
-//    40 THE ENDPOINT MENU   the service listbox inside the provider form.
-//    20 THE PROVIDER FORM   a draft: Escape is the desktop half of Cancel (the button is the phone's).
-//    10 THE SETTINGS VIEW   the sheet, on BOTH homes since 2026-10-23: every layer above it is a thing
-//                          INSIDE it or OVER it - the form, the endpoint menu, the drawer - so the view is
-//                          spent on Escape only when none of them is open, and then it means `close`.
+//    40 THE ENDPOINT MENU   the service listbox inside the provider form - a layer of its own because an
+//                          Escape that closes the menu must not also close the card the menu is in.
 // (80, THE APP MENU, is registered from PAGE_JS with this same function: it exists on one of the two pages
 // that inline this script, and PAGE_JS is the file that knows about it. Ranks are global, not per file.)
-escLayer(
-  "rename",
-  100,
-  renameModalOpen,
-  function () {/* the key is spent and nothing is closed */},
-);
-escLayer("model", 90, modelModalOpen, function () {/* the key is spent and nothing is closed */});
+escLayer("dialog", 100, function () {
+  return dlgShown;
+}, dialogCancel);
 escLayer("sessionmenu", 70, function () {
   return panelMenuFor !== null;
 }, function () {
@@ -6106,9 +6185,6 @@ escLayer("drawer", 60, function () {
   setDrawer(false);
 });
 escLayer("provmenu", 40, provMenuShown, provMenuClose);
-escLayer("sheet", 20, function () {
-  return sheetShown;
-}, sheetCancel);
 // A window resized across the line keeps a label that is true for the layout it is in now.
 addEventListener("resize", drawMenu);
 var sideSaved = null;

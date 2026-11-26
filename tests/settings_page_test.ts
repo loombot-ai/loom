@@ -536,73 +536,83 @@ Deno.test("the model block says the one thing nothing said: pressing a name make
   );
 });
 
-Deno.test("one sheet: every form on the page is the same card, with one pair of controls at a time", () => {
+Deno.test("one dialog: the card is built in exactly ONE place, and a page serves FIELDS, not a card", async () => {
   for (
     const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]
   ) {
     const open = html.replace(/<!--[\s\S]*?-->/g, " ");
-    // THE CARD, IN THE SERVED BYTES: the scrim, the card, its title, its one sentence, its action row.
+    // THE PAGE'S OWN FIELDS, in ONE container the card borrows: the two field groups and the one sentence a
+    // destructive confirm carries.
+    for (const id of ['id="dialogfields"', 'id="provform"', 'id="piiadd"', 'id="dialogloss"']) {
+      assert(open.includes(id), home + " page has no " + id);
+    }
+    // AND THEY SHIP SHUT: they are not a block of the page, they are what a card holds.
+    assert(open.includes('<div id="dialogfields" hidden>'), home + " page's fields are not shut");
+    assertEquals(open.split('id="provform"').length - 1, 1, home + " page has a second model form");
+    assertEquals(open.split('id="piiadd"').length - 1, 1, home + " page has a second value form");
+    // **AND THERE IS NO DIALOG IN THE SERVED BYTES AT ALL** (the owner, 2026-11-28): the card is built by ONE
+    // function in client/panel.js, and a page that shipped a second drawing of it - a scrim, a card, a title, an
+    // action row - is exactly the defect this change deletes. Every name below is one the builder creates.
     for (
-      const id of [
-        'id="sheet"',
+      const gone of [
+        'id="sheet" class="sheetcover"',
         'id="sheetscrim"',
         'id="sheetcard"',
         'id="sheettitle"',
         'id="sheetloss"',
         'id="sheetactions"',
+        'id="provsave"',
+        'id="provcancel"',
+        'id="piisave"',
+        'id="piicancel"',
+        'id="sheetcancel"',
+        'id="sheetact"',
+        "dialogcover",
+        "dialogscrim",
+        "dialogcard",
       ]
     ) {
-      assert(open.includes(id), home + " page has no " + id);
-    }
-    // AND IT SHIPS SHUT: a card over the page on arrival would be a page nobody asked for.
-    assert(open.includes('id="sheet" class="sheetcover" hidden'), home + " page's card ships open");
-    // **BOTH FORMS ARE IN IT** (2026-11-27), and neither is anywhere else: this is the whole of "one modal
-    // component, used by every form on the page".
-    // BOTH FORMS COME AFTER THE CARD'S OWN MARKUP, which is what "they are inside it" means in a flat string.
-    const cardAt = open.indexOf('id="sheet"');
-    const card = open.slice(cardAt);
-    assert(card.includes('id="provform"'), home + " page's model form is not in the card");
-    assert(card.includes('id="piiadd"'), home + " page's value form is not in the card");
-    assert(
-      open.indexOf('id="provform"') > cardAt && open.indexOf('id="piiadd"') > cardAt,
-      home + " page's forms are drawn before the card that holds them",
-    );
-    assertEquals(
-      open.split('id="provform"').length - 1,
-      1,
-      home + " page has a second model form",
-    );
-    assertEquals(open.split('id="piiadd"').length - 1, 1, home + " page has a second value form");
-    // THREE MODES, THREE PAIRS, AND NOTHING ELSE IN THE ROW: `cancel` is text and the action is boxed, and the
-    // confirm pair is the only one whose action is red.
-    for (
-      const id of ["provcancel", "provsave", "piicancel", "piisave", "sheetcancel", "sheetact"]
-    ) {
-      assert(open.includes('id="' + id + '"'), home + " page has no " + id);
-    }
-    const actsAt = open.indexOf('id="sheetactions"');
-    const acts = open.slice(actsAt, open.indexOf("</div>", actsAt));
-    assertEquals(
-      (acts.match(/<button /g) || []).length,
-      6,
-      home + " page's action row holds something that is not one of the three pairs",
-    );
-    // AND NOTHING ELSE IS IN THAT ROW: no `verify`, no `Sign in with Codex`, no `add a value`.
-    for (const other of ["provverify", "provcodexgo", "revoke", "piiaddgo"]) {
-      assert(!acts.includes(other), home + " page's action row carries " + other);
+      assert(!open.includes(gone), home + " page ships a dialog of its own: " + gone);
     }
   }
-  // **AND EVERY DESTRUCTIVE PRESS ON THIS PAGE ASKS IN THE CARD** (the owner, 2026-11-27): the model's delete,
-  // the value's delete, a device's revoke and 'revoke all' had a browser dialog each - "OK" and "Cancel" in the
-  // browser's words, over the row it was asking about. What is NOT in scope, and keeps its own `confirm()`: the
-  // drawer's 'delete a session' and the app menu's 'close', which are not forms of this page.
+
+  // **THE COUNT, AND IT IS MECHANICAL** (the owner, 2026-11-28: make that card a function, then reuse it rather
+  // than writing a second one). The builder exists ONCE in the tree, and no other file that builds a page or a
+  // page's script draws a card.
+  const files = [
+    "../client/panel.js",
+    "../shared/settings_view.ts",
+    "../shared/web_page_html.ts",
+    "../loombot/routes.ts",
+    "../loombot/page_assets.ts",
+    "../loombot/web.ts",
+  ];
+  const builders: string[] = [];
+  for (const rel of files) {
+    const src = await Deno.readTextFile(new URL(rel, import.meta.url));
+    if (src.includes("function dialogBuild(")) builders.push(rel);
+    if (rel === "../client/panel.js") continue;
+    // A QUOTED CLASS is what building or naming one means: a comment that POINTS at the card (the fields' own
+    // doc does, to say where their [hidden] line lives) is not a second card.
+    for (const word of ["dialogcover", "dialogcard", "dialogscrim", "dialogacts", "dialogtitle"]) {
+      assert(!src.includes('"' + word + '"'), rel + " draws a dialog of its own: " + word);
+    }
+  }
+  assertEquals(builders, ["../client/panel.js"], "the card is built in exactly one file");
+  // AND ONE SHELL, ONCE: the cover and the card are written in the builder and nowhere else in the script.
+  assertEquals(PANEL.split('className = "dialogcover"').length - 1, 1, "one cover, built once");
+  assertEquals(PANEL.split('className = "dialogcard"').length - 1, 1, "one card, built once");
+  // AND EVERY DESTRUCTIVE PRESS ON THIS PAGE ASKS IN IT (the owner, 2026-11-27): the model's delete, the value's
+  // delete, a device's revoke and 'revoke all' had a browser dialog each - "OK" and "Cancel" in the browser's
+  // words, over the row it was asking about. What is NOT in scope, and keeps its own `confirm()`: the drawer's
+  // 'delete a session' and the app menu's 'close', which are not forms of this page.
   for (
     const gone of ["confirm(provDeleteWarning", "confirm(devWarningOne", "confirm(devWarningAll"]
   ) {
     assert(!PANEL.includes(gone), "the page still opens a browser dialog: " + gone);
   }
   assert(
-    PANEL.includes("sheetConfirm({") && PANEL.includes('title: "delete " + name'),
+    PANEL.includes("dialogConfirm({") && PANEL.includes('title: "delete " + name'),
     "the card is not what asks",
   );
 });
