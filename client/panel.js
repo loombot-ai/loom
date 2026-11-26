@@ -1229,20 +1229,22 @@ function turnStopButton() {
  * program to a customer in a word none of them use, so it is `Stop loom` now. What it does is what it always
  * did -- it is a CLOSE and not a restart: nothing inside restarts anything, and what
  * brings it back is outside it -- a shell loop, launchd, systemd (loom-hq/docs/runner.md carries the one-liner).
- * The confirmation names what dies and where the conversation comes back, because pressing this loses
- * every repl, every worker, and the turn in flight.
+ * The card names what dies and where the conversation comes back, because pressing this loses every session
+ * it serves, every job it started and the turn in flight.
+ *
+ * **IT WEARS THE PAGE'S OWN DESTRUCTIVE CLASS** (2026-11-28): `act danger` was the DRAWER's button
+ * primitive wearing a colour, so the per-role gate -- which finds a role by CLASS -- measured every
+ * destructive verb on this page except this one. `.blockdel` is a block action that deletes, the same family
+ * as .modeldel / .piirowdel / .devrowdel, and `shared/web_panel_css.ts` draws all four with one rule: text,
+ * the meta size, the theme's danger ink, no box.
  *
  * NO RECORD AND NO NOTICE, both by decision: this is a developer feature, "did my change take effect" is
  * answered by the change, and nothing is written down about the close.
- *
- * IT CANNOT WAIT FOR AN ANSWER: the server answers 200 and then exits, so this page is about to die with
- * it. A refusal is the one thing still sayable -- a lost cookie, or a 404 from a server whose control this
- * page should never have carried -- and a dropped connection is the close itself.
  */
 function closeDaemonItem() {
   var b = document.createElement("button");
   b.type = "button";
-  b.className = "act danger";
+  b.className = "blockdel";
   b.textContent = "Stop loom";
   b.title =
     "Stops loom on this machine, and everything it is running: every session it serves, every job it " +
@@ -1254,34 +1256,59 @@ function closeDaemonItem() {
   };
   b.onclick = function (e) {
     if (sheetYields(e)) return;
-    if (!confirm(closeWarning())) return;
-    panelMenuFor = null;
-    fetch("/apis/close", { method: "POST" }).then(function (res) {
-      if (!res.ok && res.status !== 401) {
-        panelMsg("could not close loombot (" + res.status + ")", true);
-      }
-    }, function () {
-      // NO ANSWER AT ALL, which is what a close looks like from here: the process went down under the
-      // request. A browser may report the dropped connection instead of the 200 -- both are the close.
-    });
-    drawPanel(panelRowsSeen, panelCurrentSeen);
+    closeDaemonAsk();
   };
   return b;
 }
 /**
- * WHAT PRESSING IT DOES, said first -- confirm, like delete, because this page is used on a phone and a
- * dialog drawn here would be a third modal to maintain.
+ * THE QUESTION, ASKED IN THE PAGE'S ONE CARD (2026-11-28).
+ *
+ * IT WAS `window.confirm()`, WHICH IS A SHAPE THIS PRODUCT DOES NOT OWN: an OS dialog, in the browser's own
+ * type, over a page whose every other destructive press -- delete a session, delete a value, revoke a
+ * device, revoke every device -- asks in the one card (`dialogConfirm`). The card is also the only one of
+ * the two that keeps the question on screen while the answer is written up: `dialogConfirm`'s contract is
+ * that nothing closes it but its action's own success, so a refusal stays up with the server's sentence in
+ * it, where a system dialog's `alert` would need a second shape to say the same thing.
+ *
+ * AND IT STILL CANNOT WAIT FOR AN ANSWER: the server answers 200 and then exits, so this page is about to
+ * die with it. A 401 or any other refusal is the one thing still sayable; a DROPPED CONNECTION is the close
+ * itself, and is treated as one rather than as a failure.
+ */
+function closeDaemonAsk() {
+  dialogConfirm({
+    title: "stop loom",
+    loss: closeWarning(),
+    label: "stop",
+    act: function () {
+      panelMenuFor = null;
+      return fetch("/apis/close", { method: "POST" }).then(function (res) {
+        if (res.ok || res.status === 401) {
+          dialogClose();
+          return;
+        }
+        dialogLoss("loombot refused the close (" + res.status + ").");
+      }, function () {
+        // NO ANSWER AT ALL, which is what a close looks like from here: the process went down under the
+        // request. A browser may report the dropped connection instead of the 200 -- both are the close.
+        dialogClose();
+      });
+    },
+  });
+}
+/**
+ * WHAT PRESSING IT LOSES, in the one sentence a confirm carries -- and where you come back.
  *
  * IT NAMES THE THREE KINDS OF THING THAT DIE, and WHERE YOU COME BACK: a button that kills the server
- * which served it is otherwise a mystery, and the answer -- this same URL, once loombot is running again --
+ * which served it is otherwise a mystery, and the answer -- this same address, once loom is running again --
  * is not derivable from the control. STARTING IT AGAIN IS NOT THIS PAGE'S JOB (loom-hq/docs/runner.md).
+ * IT IS A CARD'S LINE NOW (2026-11-28), so the title asks the question and this answers it: the "Stop loom?"
+ * and the blank lines went with the system dialog that needed them, and the four facts stay (the sessions,
+ * the jobs, the turn in flight, and the address).
  */
 function closeWarning() {
-  return "Stop loom?\n\n" +
-    "EVERYTHING IT IS RUNNING STOPS WITH IT: every session it serves, every job it started, and the turn " +
-    "in flight. Conversations are kept on disk, so nothing said is lost.\n\n" +
-    "This page dies too. Open this same address again once loom is running again -- stopping it does " +
-    "not start it.";
+  return "Everything it is running stops with it: every session it serves, every job it started and the " +
+    "turn in flight. Conversations are kept on disk, so nothing said is lost. This page goes too - open " +
+    "this same address again once loom is running again, because stopping it does not start it.";
 }
 /**
  * **THE MACHINE'S OWN BOX, FILLED ONCE AT LOAD** (Xiaohu, 2026-10-05): the control belongs to the DAEMON,
@@ -5895,6 +5922,12 @@ if (LOOM_CAPS_DEVICES) {
  * `consentPaint` below writes what `consentState` writes, because a page that says one thing before the
  * press and another thing after it is two answers to one question. An edit to one is an edit to both.
  *
+ * **AND THE TWIN IS NOW WATCHED** (2026-11-28): the per-role gate reads the RENDERED page, so the first run
+ * after the state lines became prose found this half still saying "uploading is OFF ..." - lower case, in the
+ * sentence the SCRIPT writes - while the served markup said "Uploading". The one-letter drift this comment has
+ * always warned about is now a red claim ("prose: every note starts with a CAPITAL") rather than a thing
+ * nobody would notice until they compared two screenshots.
+ *
  * IT ASKS WHEN THE SHEET OPENS, not at load - the device list's rule, and the reason this panel stays
  * fetch-free on a conversation page. On the machine the truth is already in the bytes, so the read is the
  * confirmation a second tab owes the first; on the edge it is the ONLY way the section ever learns anything,
@@ -5906,6 +5939,11 @@ if (LOOM_CAPS_DEVICES) {
  */
 var consentWhenOpen = null;
 var consentBox = document.getElementById("consentbox");
+// **THE MARK IS THE PAGE'S, SO THE SCRIPT HAS TO MOVE IT** (2026-11-28): the checkbox paints nothing
+// (`shared/web_panel_css.ts`, .consentrow) and the ✓ in the reserved cell IS the state, so this is written in
+// the same breath as `checked` everywhere below - a checkbox that moved under a glyph that did not is the one
+// thing this drawing could get wrong.
+var consentPick = document.getElementById("consentpick");
 var consentStateEl = document.getElementById("consentstate");
 var consentDir = document.getElementById("consentdir");
 var consentSay = document.getElementById("consentsay");
@@ -5922,23 +5960,24 @@ function consentPaint(v) {
     consentBox.checked = on;
     consentBox.disabled = state === "unread";
   }
+  if (consentPick) consentPick.textContent = on ? "✓" : "";
   if (consentDir) {
     var dir = typeof v.workdir === "string" ? v.workdir : "";
     consentDir.hidden = !dir;
-    consentDir.textContent = dir ? "this workdir: " + dir : "";
+    consentDir.textContent = dir ? "This workdir: " + dir : "";
   }
   if (consentSay) {
     consentSay.textContent = on
-      ? "uploading is ON for this workdir: each compacted segment is carried to your account."
+      ? "Uploading is ON for this workdir: each compacted segment is carried to your account."
       : state === "unreadable"
-      ? "uploading is OFF for this workdir, because the record that would say otherwise cannot be read - " +
+      ? "Uploading is OFF for this workdir, because the record that would say otherwise cannot be read - " +
         "and a record this file cannot read exactly sends nothing."
       : state === "unread"
-      ? "whether uploading is on is a fact about the machine, not about this page: the sheet reads it " +
+      ? "Whether uploading is on is a fact about the machine, not about this page: the sheet reads it " +
         "over the link when it opens."
       : at
-      ? "uploading is OFF for this workdir."
-      : "uploading is OFF for this workdir, and it has never been on - there is no consent record here, " +
+      ? "Uploading is OFF for this workdir."
+      : "Uploading is OFF for this workdir, and it has never been on - there is no consent record here, " +
         "and a workdir with no record sends nothing.";
   }
   if (consentAt) {
@@ -5946,8 +5985,8 @@ function consentPaint(v) {
     consentAt.textContent = !at
       ? ""
       : on
-      ? "turned on at " + at + " - the time the consent was given."
-      : "turned on at " + at +
+      ? "Turned on at " + at + " - the time the consent was given."
+      : "Turned on at " + at +
         ' - kept after a revoke on purpose: the record answers "was this ever ' +
         'on, and since when", which deleting it would destroy.';
   }
@@ -6007,6 +6046,8 @@ function consentSet(on) {
       consentBox.checked = on !== true;
       consentBox.disabled = false;
     }
+    // AND THE MARK GOES BACK WITH IT: the switch is as it was, which is a fact the glyph has to say too.
+    if (consentPick) consentPick.textContent = on === true ? "" : "✓";
   });
 }
 if (consentBox) {

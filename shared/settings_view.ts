@@ -269,34 +269,36 @@ export function consentState(v: ConsentView): string {
   // the sending and DELETES NOTHING. `Sink.delete` is a separate verb in `../trace_upload.ts`, and a revoke
   // that were also a delete would be the silent one.
   const dir = v.workdir
-    ? `<p id="consentdir" class="provnote">this workdir: ${esc(v.workdir)}</p>`
-    : `<p id="consentdir" class="provnote" hidden></p>`;
+    ? `<p id="consentdir" class="blocksaid">This workdir: ${esc(v.workdir)}</p>`
+    : `<p id="consentdir" class="blocksaid" hidden></p>`;
   const say = v.state === "on"
-    ? "uploading is ON for this workdir: each compacted segment is carried to your account."
+    ? "Uploading is ON for this workdir: each compacted segment is carried to your account."
     : v.state === "unreadable"
-    ? "uploading is OFF for this workdir, because the record that would say otherwise cannot be read - " +
+    ? "Uploading is OFF for this workdir, because the record that would say otherwise cannot be read - " +
       "and a record this file cannot read exactly sends nothing."
     : v.state === "unread"
-    ? "whether uploading is on is a fact about the machine, not about this page: the sheet reads it over " +
+    ? "Whether uploading is on is a fact about the machine, not about this page: the sheet reads it over " +
       "the link when it opens."
     : at === null
-    ? "uploading is OFF for this workdir, and it has never been on - there is no consent record here, and " +
+    ? "Uploading is OFF for this workdir, and it has never been on - there is no consent record here, and " +
       "a workdir with no record sends nothing."
-    : "uploading is OFF for this workdir.";
+    : "Uploading is OFF for this workdir.";
   const turnedOn = v.state === "on"
-    ? `turned on at ${when} - the time the consent was given.`
+    ? `Turned on at ${when} - the time the consent was given.`
     : at === null
     ? ""
-    : `turned on at ${when} - kept after a revoke on purpose: the record answers "was this ever on, and ` +
+    : `Turned on at ${when} - kept after a revoke on purpose: the record answers "was this ever on, and ` +
       `since when", which deleting it would destroy.`;
   const warn = v.state === "unreadable" ? (v.error ?? "the record could not be read") : "";
   return `<div id="consentstate" class="fieldcol" data-consent="${v.state}">
-<label id="consentrow"><input type="checkbox" id="consentbox"${
+<label id="consentrow" class="consentrow"><input class="consentbox" type="checkbox" id="consentbox"${
     v.state === "on" ? " checked" : ""
-  } disabled> upload traces from this workdir</label>
+  } disabled><span id="consentpick" class="consentpick" aria-hidden="true">${
+    v.state === "on" ? "✓" : ""
+  }</span><span class="blocksaid">Upload traces from this workdir.</span></label>
 ${dir}
-<p id="consentsay" class="provnote">${say}</p>
-<p id="consentat" class="provnote"${turnedOn ? "" : " hidden"}>${turnedOn}</p>
+<p id="consentsay" class="blocksaid">${say}</p>
+<p id="consentat" class="blocksaid"${turnedOn ? "" : " hidden"}>${turnedOn}</p>
 <p id="consentwarn" class="provnote bad"${warn ? "" : " hidden"}>${esc(warn)}</p>
 </div>`;
 }
@@ -308,33 +310,28 @@ function esc(s: string): string {
 }
 
 /**
- * THE SECTION ITSELF: a heading, the state block (the switch, the workdir it governs, whether uploading is
- * on and since when), and - behind ONE summary, since 2026-10-31 - the three paragraphs that explain it: the
- * fact that the switch is PER WORKDIR (still in the served bytes, because getting it wrong is what "I turned
- * it on everywhere" is made of), what turning it off does not do, and the link to the OTHER decision. The
- * switch stays in the open because it is what a person acts on; the explanation is what a person reads once.
+ * THE SECTION ITSELF: a heading, then this workdir's state - the switch, the directory it governs, whether
+ * uploading is on and since when - and then the two facts a person must not get wrong, each ONE line.
  *
- * `class="fieldcol"` is the shared column primitive (SHELL_CSS), so the block's own paragraphs are spaced
- * by the page's scale rather than by a margin invented here - and it is a class the sheet already uses for
- * the model's form and the device list.
+ * **THE FOLD IS GONE, AND IT WAS THE PAGE'S FOURTH INTERACTION SHAPE** (2026-11-28). The three explanatory
+ * paragraphs stood behind a `<details>` because the owner's verdict on them was "也是字太多，不清晰。" - too
+ * many words, unclear - so they were demoted rather than deleted (apps/loom-account's rule, 75286e2). But a
+ * demotion is still a SHAPE, and this page has one: a block label, the lines of prose under it, and rows.
+ * A ▶ that opens three paragraphs is neither, and it hid the one sentence on the page that says what turning
+ * this off does NOT do - a fact a person needs BEFORE the press, not after finding a summary.
+ * SO THE FIX IS FEWER WORDS RATHER THAN ANOTHER SHAPE: the three paragraphs became two prose lines, and what
+ * `tests/consent_door_test.ts` holds is still in the served bytes ("Consent is per workdir", "deletes
+ * nothing already stored", the account link).
+ *
+ * `class="fieldcol"` is the shared column primitive (SHELL_CSS), so the block's own lines are spaced by the
+ * page's scale rather than by a margin invented here - and it is a class the sheet already uses for the
+ * model's form and the device list.
  */
 export const CONSENT_SECTION = `<section id="settingsconsent" class="block">
 <p class="blocklab">traces</p>
 ${CONSENT_DEFAULT}
-<!-- **THREE PARAGRAPHS INTO ONE DISCLOSURE** (the owner, 2026-10-31: "也是字太多，不清晰。"): the switch and
-     its state are what a person acts on, so they come first and stay in the open; everything that EXPLAINS
-     them is behind a summary that names the facts it holds - the account page's rule (apps/loom-account,
-     75286e2), which demotes and never deletes. All three paragraphs are still in the served bytes of BOTH
-     documents, which is what tests/consent_door_test.ts reads: it asks the page for "Consent is PER
-     WORKDIR", for "deletes nothing already stored" and for the account link, and a closed <details> is still
-     bytes in the answer. THE ORDER INSIDE IS THE ORDER THEY ARGUE IN: what the switch governs, what turning
-     it off does not do, and where the OTHER switch for the same traces is. -->
-<details class="settingsabout">
-<summary>per workdir, and what turning it off does not do</summary>
-<p id="consentper" class="provnote">Consent is PER WORKDIR: this switch governs one project on this machine, and a second project has a second switch - turning this on turns nothing else on.</p>
-<p class="provnote">What turning it off does NOT do: it stops the sending and deletes nothing already stored, so nothing in this switch reaches back into what was stored.</p>
-<p class="provnote">Whether loom may USE what was stored is a separate decision with a switch of its own: <a id="consentaccount" href="${CONSENT_ACCOUNT_SLOT}">account &rarr; traces</a>. Turning uploading off here does not withdraw that one, and withdrawing that one does not turn this one off.</p>
-</details>
+<p id="consentper" class="blocksaid">Consent is per workdir. Turning it off stops the sending and deletes nothing already stored.</p>
+<p class="blocksaid">Whether loom may USE what was stored is a separate decision with a switch of its own: <a id="consentaccount" href="${CONSENT_ACCOUNT_SLOT}">account &rarr; traces</a>.</p>
 </section>`;
 
 /** WHERE THE PAGE GOES IN THE DOCUMENT, per home: `shared/web_page_html.ts` puts the slot at the TOP LEVEL of the

@@ -185,7 +185,7 @@ Deno.test("consent: the sheet's FIRST PICTURE states the record, with no script 
     // NEVER ON: off, and it says so rather than showing a state it does not know.
     const fresh = page({ state: "off", at: null, workdir: dir });
     assertStringIncludes(fresh, 'data-consent="off"');
-    assertStringIncludes(fresh, "this workdir: " + dir);
+    assertStringIncludes(fresh, "This workdir: " + dir);
     assertStringIncludes(fresh, "it has never been on");
     assert(
       !fresh.includes('id="consentbox" checked'),
@@ -197,7 +197,21 @@ Deno.test("consent: the sheet's FIRST PICTURE states the record, with no script 
     assertStringIncludes(on, "2026-10-23T04:26:40.255Z");
     // THE FOUR THINGS THE SECTION MUST SAY, on every one of them.
     for (const html of [fresh, on]) {
-      assertStringIncludes(html, "Consent is PER WORKDIR");
+      // **THE SWITCH'S MARK IS THE PAGE'S** (2026-11-28): the checkbox paints nothing (`shared/web_panel_css.ts`,
+      // .consentbox) and a glyph in a reserved cell is the state - the page's own mark, as on a model row. A
+      // browser-drawn checkbox was one blue square of user-agent ink on a page whose every other mark is the
+      // theme's, and it is the one thing the per-role gate's census cannot see (the box is not words).
+      assertStringIncludes(html, '<span id="consentpick" class="consentpick" aria-hidden="true">');
+      // AND THE STATE BLOCK'S LINES ARE THE BLOCK'S PROSE, not the toggled state line's: `.provnote` keeps the
+      // meta size for what a server says about a state, and these three say what this workdir IS.
+      for (const id of ["consentdir", "consentsay", "consentat"]) {
+        assertStringIncludes(
+          html,
+          'id="' + id + '" class="blocksaid"',
+          "#" + id + " is not the traces block's prose",
+        );
+      }
+      assertStringIncludes(html, "Consent is per workdir");
       assertStringIncludes(html, "deletes nothing already stored");
       assertStringIncludes(html, 'href="https://account.test/account/traces"');
       assert(!html.includes(CONSENT_ACCOUNT_SLOT), "the account link shipped as a slot");
