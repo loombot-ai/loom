@@ -448,7 +448,8 @@ label's - the drawer's rows are NAVIGATION and this role is where that decision 
 colour, every one starts with a capital, AND its one size IS the label's - 14, one step under the rows' content);
 row second line (one size, one colour); row action (one size and one colour, one OTHER colour for the destructive
 verbs, and an ink that differs from the second line's); alignment (every row's text at ONE x, every leading verb
-at ONE x, every action's right edge at ONE x); the dialog (ONE card, ONE title size, cancel-then-action always,
+at ONE x, every action's right edge at ONE x - and, in the drawer, that x is the ROW'S OWN PADDING on the three
+rows, named by id, which is the half a reserved leading cell cannot pass); the dialog (ONE card, ONE title size, cancel-then-action always,
 the action boxed and its word ONE word, a row inside the card is the page's ROW, and a mark in a row is one GLYPH
 in a reserved cell); and the two SPACING claims:
 
@@ -479,11 +480,24 @@ all four sides) inside a card; and the pick marked with the WORD `chosen`, upper
 WHAT IT FOUND ON 2026-11-28, on a tree that had been green when it was last run: the drawer's boxed rows at 16
 where they had just been made navigation (14) - a carrier list left behind by a commit, which is the shape of
 every stale gate; the machine's account row's words at x=21 against `Settings`' at x=46.5, because one row had
-given up the drawer's reserved cell and the other two had not (the cell is back, and the words are one column);
+given up the drawer's reserved cell and the other two had not (the cell was put back on both rows, which made the
+ONE x true and the indent it hid invisible - see the two paragraphs after this one);
 prose one step too heavy at the body's 16; a rule under every block label; and 12px between blocks, which is a
 row's gap and so separated nothing. The account row's own sentence ("Use loom from your phone.") is why the two
 boxes are 34px apart while the group gap is 8: the sentence is inside the account's group and hugs its row at
 4px, so the gate measures the group and prints the box-to-box number beside it.
+
+WHAT IT FOUND ON THE WORD AFTER, because ONE x was the weaker half of its own claim: the owner asked twice that
+the drawer's boxed rows carry no reserved cell, and the first fix took it off the machine's row only, so the gate
+went green on ONE x with the drawer's words at 21px and 46.5px. The cell came back on both rows. THE CORRECTION IS
+THE OTHER WAY ROUND: neither drawer reserves a cell, and the machine's phone is a character IN FRONT of its words
+(`#panel .open.acctbtn .accticon`, inline in the row's one text run). Two things are asserted now, and the second
+is what the first could not see - the three rows are named by id (`acctbtn`, `provbtn`, `newsession`), a row that
+is not on the page fails, all three words are at ONE x, AND that x IS each row's own content edge. Measured at
+390x844: 21.0px, and 21 against 21 against 21. Mutant checked the same day, and it is the shape that shipped twice:
+`#panel .open .rowtext { margin-left:25.5px }` keeps the ONE x claim GREEN (46.5 / 46.5 / 46.5) and reddens the
+second one, because the row's own edge stays at 21. The settings page keeps ITS reserved cell - the check's gutter,
+paid by `.rowcontent` - because there the mark must line up whether or not it is drawn.
 
 HOW TO READ A FAILURE: the `ROLE` line is the finding - the values on the left of each `|`, the elements that
 carried each on the right - and the `FAILED:` line under it is the claim. It EXITS NON-ZERO, so it can be wired

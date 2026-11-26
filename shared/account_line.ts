@@ -183,14 +183,14 @@ const INK_OFF = "var(--dim)";
  * in the file the copy is compared byte for byte).
  */
 function phoneIcon(ink: string): string {
-  // **THE SLOT IS THE DRAWER'S, NOT THE PHONE'S** (the owner, 2026-11-26): every row of THIS drawer reserves the same
-  // leading cell, and a row with no glyph leaves it EMPTY - which is what makes the words of all three rows start
-  // at ONE x. So the phone is only what FILLS the cell here: it takes the cell's height and its ink, and the space
-  // between it and the label is the cell's own, named once in the stylesheet (--rowglyph, web_panel_css.ts).
-  // AND THIS ICON IS NOW THE ONLY REASON THE CELL EXISTS AT ALL (2026-11-27): the PHONE's own row leads with nothing
-  // and reserves no cell (`phoneRow` below), and the drawer it is drawn in reserves none either - so the reserved
-  // cell reaches exactly two rows, both on the machine's page, and both draw something in it.
-  return '<span class="accticon rowglyph" aria-hidden="true" style="display:block;width:1em;height:1em;' +
+  // **THE PHONE IS A CHARACTER IN FRONT OF THE LABEL, NOT A CELL BESIDE IT** (the owner, twice - the second time
+  // after a rule gave the cell up on this row alone, which left the drawer with two left edges). It is INLINE, in
+  // the words' own line and inside the row's one text run (`press` below wraps both in `rowtext`), so the drawer's
+  // three rows start at the row's own padding. The gap to the label is spent on this SPAN by the stylesheet
+  // ('#panel .open.acctbtn .accticon'), because a fixed 1em box cannot own a margin on the svg inside it.
+  // ITS INK IS THE STATE'S and its size is the text's, which is what the one drawing the two repositories share is
+  // for. Nothing reserves a cell for it any more, so its left edge IS the row's own padding.
+  return '<span class="accticon" aria-hidden="true" style="display:inline-block;width:1em;height:1em;' +
     "color:" + ink + '">' +
     PHONE_SVG.replace("<svg ", '<svg style="display:block;width:1em;height:1em" ') +
     "</span>";
@@ -218,8 +218,8 @@ function press(
   return '<form id="acctline" class="acctpress" method="post" action="' + action + '"' +
     ' data-press="' + act + '"' +
     ' style="width:100%;margin:0"><button id="acctbtn" class="open acctbtn" type="submit" data-state="' +
-    state + '" style="line-height:inherit">' + phoneIcon(ink) +
-    '<span class="acctlabel">' + label + "</span></button></form>";
+    state + '" style="line-height:inherit"><span class="rowtext">' + phoneIcon(ink) +
+    '<span class="acctlabel">' + label + "</span></span></button></form>";
 }
 
 /**
@@ -241,9 +241,9 @@ function press(
  * which is the same rule the failure line follows one line down). It is drawn for the UNSIGNED machine only:
  * signed in, the press is a repair and the person already has the account.
  *
- * ITS TYPE IS A ROW'S META LINE (--fs-meta, --dim) and its LEFT EDGE is the row's TEXT, not the row's box: the
- * drawer's rows reserve a leading cell (--rowglyph), so the words of all three start at one x and a sentence that
- * started at the box's own edge would read as a fourth inset. The stylesheet holds both halves (.acctwhy).
+ * ITS TYPE IS A ROW'S META LINE (--fs-meta, --dim) and its LEFT EDGE is the row's TEXT, not the row's box: every
+ * row of the drawer starts its words at the row's own padding, so the sentence pays that same one step and reads as
+ * belonging to the row above it rather than as a fourth inset. The stylesheet holds both halves (.acctwhy).
  */
 function unsignedWhy(view: AccountView): string {
   return view.signedIn === true ? "" : '<p id="acctwhy" class="acctwhy">' + UNSIGNED_LINE + "</p>";
@@ -348,7 +348,8 @@ export function accountBlock(
  * phone is served, NOTHING leads with anything, so the cell was an indent with nothing in it and every word sat 25px
  * right of the row's own padding for no reason. The cell is gone from the markup and the reservation is gone from the
  * drawer (`shared/web_panel_css.ts`, `#panel:has(.acctgo)`), so the three words line up at the row's padding - one x,
- * measured at 390x844. The machine's page keeps its cell: there the row leads with the phone (`phoneIcon` above).
+ * measured at 390x844. AND IT IS THE MACHINE'S DRAWER TOO NOW: neither drawer reserves a cell, and the machine's
+ * phone is a character in front of its words (`phoneIcon` above) instead of being the one thing a cell was kept for.
  *
  * AND NOTHING HERE IS ESCAPED OR WHITELISTED ANY MORE: the href is the constant `/`, so the one value that used to be
  * an origin from a deployment is now a character this file writes itself. The TEXT can still be an address a service

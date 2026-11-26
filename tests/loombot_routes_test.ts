@@ -776,10 +776,15 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     );
     // AND THE NEW-SESSION DOOR IS THE LIVE ONE HERE, not a greyed copy: `/` is the same document every page
     // is, so a press on it is a refresh of what you are already looking at, and one markup serves both.
+    // THE ROW RESERVES NO CELL (the owner, twice): nothing but the new-session link's own words is in it.
     assertStringIncludes(
       home.body,
-      '<a id="newsession" class="open" href="/"><span class="rowglyph" aria-hidden="true"></span>',
+      '<a id="newsession" class="open" href="/"><span class="rowtext">',
       "the live door",
+    );
+    assert(
+      !home.body.includes('class="rowglyph"'),
+      "a drawer row reserved a leading cell again: the words have to start at the row's own padding",
     );
 
     // `/open` is DELETED, not redirected. `redirect: "manual"` so a 303 is visible as itself rather than

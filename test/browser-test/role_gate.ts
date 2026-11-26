@@ -26,7 +26,8 @@
  *                          colour for the ones that take something away; and the action's ink differs from the
  *                          ink of the line it acts on (5)
  *   7  alignment           per surface: every row's text starts at ONE x, every row's leading action's left edge
- *                          is ONE x, and every action's right edge is ONE x
+ *                          is ONE x, and every action's right edge is ONE x - and, in the drawer, that x is the
+ *                          ROW'S OWN PADDING on all three rows (7b), which is the half a reserved cell cannot pass
  *   8  dialog              every dialog is ONE card (radius, border, padding), ONE title size, the same two
  *                          controls in one order (cancel, then the action), the action boxed, and the action's
  *                          word ONE word; AND a row inside a dialog is the page's ROW - no box of its own, and
@@ -340,6 +341,44 @@ const CONTROLS_READ = `(() => {
 })()`;
 
 /**
+ * **THE DRAWER'S THREE ROWS AND WHERE THEIR WORDS START** (the owner: he has asked for this twice).
+ *
+ * ONE x IS NOT THE CLAIM ON ITS OWN, and this is the rig that proved it: with a reserved leading cell the drawer's
+ * three rows measured ONE x of 46.5px, the gate called that aligned, and every word sat 25.5px right of the row's own
+ * box edge for a mark two of the rows did not draw. So each row is read TWICE - the row's CONTENT EDGE (its box, its
+ * padding and its border) and the left edge of its one text run, which is the first character on it (the machine's
+ * phone on one row, the first letter of the words on the other two). One column means those two numbers are the same
+ * number on all three rows: a cell coming back moves the second one and not the first.
+ */
+const DRAWER_WORDS_READ = `(() => {
+  const round = (n) => Math.round(n * 10) / 10;
+  if (!document.getElementById("acctbtn")) return null;
+  return ["acctbtn", "provbtn", "newsession"].map((id) => {
+    const row = document.getElementById(id);
+    if (!row) return { id, present: false, row: null, words: null, text: null };
+    const s = getComputedStyle(row);
+    const r = row.getBoundingClientRect();
+    const words = row.querySelector(".rowtext");
+    return {
+      id: id,
+      present: row.getClientRects().length > 0,
+      row: round(r.left + (parseFloat(s.paddingLeft) || 0) + (parseFloat(s.borderLeftWidth) || 0)),
+      words: words ? round(words.getBoundingClientRect().left) : null,
+      text: (row.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 32),
+    };
+  });
+})()`;
+
+/** One drawer row, twice: its own content edge, and where its words start. */
+interface DrawerWords {
+  id: string;
+  present: boolean;
+  row: number | null;
+  words: number | null;
+  text: string | null;
+}
+
+/**
  * THE SPACE, READ OFF THE LAYOUT (the owner, 2026-11-28). A size is a number the sheet declares; a GAP is what the
  * browser actually laid out, and the two are different claims - a token spent on an element that draws a hairline
  * of its own is not air. So every spacing claim in this rig is two boxes, measured.
@@ -435,6 +474,8 @@ interface Gaps {
 
 /** What each scene laid out. A surface that is not on screen reads nothing, which is what the empty object means. */
 const gaps: Record<string, Gaps> = {};
+/** And the drawer's three rows, per scene: absent from a surface whose account row is not the machine's. */
+const drawerWords: Record<string, DrawerWords[]> = {};
 
 // ── THE ASSERTIONS ─────────────────────────────────────────────────────────────────────────────────────────
 /** A carrier, named the way a person would point at it: the id if it has one, else the element and its class. */
@@ -466,7 +507,11 @@ const COLUMNS: Record<string, { rowText: string[]; lead: string[]; edge: string[
     ],
   },
   drawer: {
-    rowText: ["#panel .open .rowtext", "#panel .open .acctlabel"],
+    // **THE ROW'S ONE TEXT RUN, NOT THE LABEL INSIDE IT** (the owner, twice): since the machine's phone became a
+    // character in front of its words, `.acctlabel` begins AFTER that character and is no longer a column of its
+    // own. What the three rows share is `.rowtext`, whose left edge is the row's padding on all three - and the row
+    // is measured separately against it in 7b, because one x alone cannot tell a row from an indent.
+    rowText: ["#panel .open .rowtext"],
     lead: [],
     edge: [],
   },
@@ -673,6 +718,37 @@ async function report(): Promise<void> {
     const edge = inColumn(scene, "row action edge", col.edge);
     if (edge.length) oneValue("alignment @" + scene, "action right edge", edgeX, edge);
   }
+
+  // 7b. **THE DRAWER'S THREE ROWS, ONE x, AND IT IS THE ROW'S OWN PADDING** (the owner, twice). The three rows are
+  // named by id rather than counted, a row that is not on the page fails, and the two numbers have to agree: a
+  // reserved leading cell puts the words 25.5px right of the row's own edge while the ONE x claim stays green - which
+  // is exactly the state that shipped, twice.
+  const dw = drawerWords.drawer ?? [];
+  const wordXs = dw.map((r) => r.words);
+  const rowXs = dw.map((r) => r.row);
+  console.log(
+    "  ROLE  " + "drawer rows".padEnd(24) + "text x".padEnd(15) +
+      dw.map((r) => r.id + " " + r.words + " (row " + r.row + ")").join("   |   "),
+  );
+  holds(
+    "drawer rows: THREE rows, each of them on the page - the account row, Settings and new session",
+    dw.length === 3 && dw.every((r) => r.present) && new Set(dw.map((r) => r.id)).size === 3,
+    dw.map((r) => ({ id: r.id, present: r.present, text: r.text })),
+    "acctbtn, provbtn, newsession",
+  );
+  holds(
+    "drawer rows: every row's words start at ONE x",
+    dw.length === 3 && wordXs.every((x) => x !== null && x === wordXs[0]),
+    wordXs,
+    "one number, all three",
+  );
+  holds(
+    "drawer rows: and that x IS each row's own padding - no reserved leading cell, in either drawer",
+    dw.length === 3 &&
+      wordXs.every((x, i) => x !== null && rowXs[i] !== null && Math.abs(x - rowXs[i]) <= 1),
+    { words: wordXs, rows: rowXs },
+    "the row's own content edge, on all three",
+  );
 
   // 8. THE DIALOG: one card, one title, one pair of controls, and rows that are rows.
   const names = Object.keys(dialogs);
@@ -893,6 +969,8 @@ async function scene(name: string): Promise<void> {
   readings.push(...got);
   const spacing = await evaluate<Gaps | null>(chrome, GAPS_READ);
   if (spacing) gaps[name] = spacing;
+  const words = await evaluate<DrawerWords[] | null>(chrome, DRAWER_WORDS_READ);
+  if (words) drawerWords[name] = words;
   const d = await evaluate<DialogRead | null>(chrome, DIALOG_READ);
   if (d) dialogs[name] = d;
   await new Promise((r) => setTimeout(r, 150));

@@ -97,15 +97,15 @@ export const panelHtml = (openLink: string) => {
   // z-index (this page sets z-index nowhere - document order decides). Opening it CLOSES the drawer, and
   // the app bar's `close` returns to the session view; the page's markup is `shared/settings_view.ts`, inserted by each
   // build - the machine's carries the devices and the traces switch, the edge's neither.
-  // **THE ROW RESERVES ITS LEADING CELL LIKE EVERY OTHER ROW OF THE DRAWER** (the owner, 2026-11-26): this row has
-  // no glyph, and it says so with an empty span in the cell rather than by starting its word 40px further left. The
-  // word is its own span too, so `rowtext` is where a person's eye lands on ALL THREE rows (see `#panel .open`).
+  // **THIS ROW RESERVES NO CELL: ITS WORD STARTS AT THE ROW'S OWN PADDING** (the owner, twice - a cell a row does
+  // not fill is an indent, and two of the drawer's three rows never filled one). The word is still its own span,
+  // `rowtext`, so the three rows' text is one column the stylesheet and the gates can name (see `#panel .open`).
   // **AND NO CHEVRON, ON THIS ROW OR ANY OTHER** (the owner, 2026-11-26: "setting 还是有个代表抽屉的箭头。不需要了吧?"
   // - and he is right): inside the drawer EVERY row's press leaves the drawer, so a `›` on one of them cannot
   // distinguish it from its neighbours - it only makes `Settings` look like a different KIND of row. Three rows, one
   // shape, and nothing at the right of any of them.
   const settings = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH +
-    '"><span class="rowglyph" aria-hidden="true"></span><span class="rowtext">Settings</span></a>';
+    '"><span class="rowtext">Settings</span></a>';
   return `<div id="panel">
 <div id="panelroot">
 <!-- THE DRAWER'S OWN PAGE. The settings page is a SIBLING, not a sheet over it: pressing Settings
@@ -393,8 +393,7 @@ export const PAGE = documentShell({
      point at the page you are standing on. -->
 ${
     panelHtml(
-      '<a id="newsession" class="open" href="/"><span class="rowglyph" aria-hidden="true"></span>' +
-        '<span class="rowtext">new session…</span></a>',
+      '<a id="newsession" class="open" href="/"><span class="rowtext">new session…</span></a>',
     )
   }
 <!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a

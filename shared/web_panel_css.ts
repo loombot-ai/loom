@@ -174,33 +174,34 @@ export const PANEL_CSS = `${TYPE_CSS}
 
    THE SPEC, WHICH IS NOW WHAT A ROW IS HERE:
      - ONE BOX: the same width, the same height, the same border, the same radius - all of them this rule;
-     - A RESERVED LEADING CELL on EVERY row OF THE MACHINE'S DRAWER (--rowglyph): the phone sits in it on the remote
-       row, and a row with no glyph leaves it EMPTY - a span in the markup, not a nudge on the row. That is what puts
-       the words of all three at one x, and it is why the slot is RESERVED rather than each row being pulled into
-       line. THE PHONE'S OWN DRAWER IS THE ONE EXCEPTION, and it is '#panel:has(.acctgo)' below: nothing there leads
-       with a glyph, so nothing there reserves a cell (the owner, 2026-11-27);
+     - NO RESERVED LEADING CELL, ON ANY OF THEM, IN EITHER DRAWER (the owner, twice - the second time after the cell
+       had come back on both rows): a row is ONE column and its words start at the row's OWN padding. The cell was a
+       1.25em column plus an 8px gap that nothing but the machine's phone ever filled, so every row of the drawer
+       began 25.5px right of its own box edge for a mark two of the three did not have - measured at 390x844: 46.5px
+       with the cell, 21px without. THE MACHINE'S PHONE IS A CHARACTER IN FRONT OF ITS WORDS now ('.acctbtn
+       .accticon' below), so the first character of that row starts where the other two rows' words do, and there is
+       nothing left for a cell to hold. THE SETTINGS PAGE KEEPS A RESERVED CELL OF ITS OWN, a different one paid by
+       '.rowcontent': there the config mark must line up whether or not it is drawn;
      - THE WORDS ALWAYS AT THE LEFT, never centred;
      - NOTHING AT THE RIGHT, on any of them (the owner corrected this on 2026-11-26: a chevron on one row and not
        its neighbours says the rows are different KINDS of thing, and inside a drawer they are not - one opens the
        settings page, one toggles remote access, one goes to the account, and EVERY press there leaves the drawer). */
-#panel { --rowglyph:calc(1.25 * var(--fs-ui)) }
-#panel .open { display:grid; grid-template-columns:var(--rowglyph) minmax(0,1fr);
-  column-gap:var(--sp-2); align-items:center; box-sizing:border-box; width:100%; margin:0;
+#panel .open { display:grid; grid-template-columns:minmax(0,1fr); align-items:center;
+  box-sizing:border-box; width:100%; margin:0;
   padding:var(--sp-2); cursor:pointer; text-align:left; text-decoration:none;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover); border-radius:6px;
   font-family:inherit; font-size:var(--type-label); line-height:var(--lh-label) }
 /* A drawer row is NAVIGATION, not prose and not a form control, and it sat one layer above the session names it
    leads to (the owner, twice: the words in these two boxes read as headings beside the list). The label size is
    where navigation belongs; the TAP TARGET stays 44px through padding, so nothing about reaching it changed. */
-/* **THE MACHINE'S ROW KEEPS THE DRAWER'S ONE COLUMN, AND THE PHONE FILLS THE CELL** (measured 2026-11-28 by the
-   per-role gate, and it is what this row's own rule already said: "every row of THIS drawer reserves the same
-   leading cell, and a row with no glyph leaves it EMPTY - which is what makes the words of all three rows start at
-   ONE x"). THIS RULE USED TO SET grid-template-columns:minmax(0,1fr) FOR THIS ROW, and the comment beside it
-   claimed the words then started "exactly where Settings does below it". They did not: the gate measured this
-   row's words at x=21 and Settings at x=46.5, because Settings still reserved the cell this row had given up -
-   and one drawer has one column of words. (The PHONE's own drawer is the exception, and it is a different drawer:
-   #panel:has(.acctgo) reserves no cell at all, because nothing there leads with a glyph.) */
-#panel .open.acctbtn svg { margin-right:var(--sp-1); vertical-align:-0.125em }
+/* **THE MACHINE'S PHONE IS A CHARACTER IN FRONT OF ITS WORDS, NOT A CELL BESIDE THEM** (the owner, twice - the
+   second time after a rule took the cell off this row alone, which left one drawer with two left edges: this row's
+   words at x=21 and Settings' at x=46.5). It is one drawing sized by the text it sits beside and INLINE in that
+   text run, so this row and the two under it begin at the same place, the row's own padding. The space between it
+   and the label is spent on the ICON and not on the svg inside it: the span is a fixed 1em box, so a margin on the
+   svg would fall inside that box and open a hole between the two rather than a gap. */
+#panel .open.acctbtn .rowtext { display:flex; align-items:center }
+#panel .open.acctbtn .accticon { flex:none; margin-right:var(--sp-1) }
 #panel .open:hover { border-color:var(--fg) }
 /* THE WORD IS ITS OWN CELL, so a long address ellipsises rather than running under the row's edge, and so the
    sentence under an unsigned row has a column to line up with (.acctwhy below). */
@@ -411,25 +412,19 @@ export const PANEL_CSS = `${TYPE_CSS}
    .open rule from centring one of them again. */
 #panel #acctbtn, #panel #provbtn, #panel #newsession { text-align:left }
 /* THE ONE SENTENCE AN UNSIGNED MACHINE IS OWED (shared/account_line.ts unsignedWhy, the owner 2026-11-26): a
-   row's meta type, and its LEFT EDGE IS THE ROW'S TEXT rather than the box's edge - sp-2 of padding, the reserved
-   cell, and the grid's gap - so it reads as belonging to the row above it instead of as a fourth inset.
+   row's meta type, and its LEFT EDGE IS THE ROW'S TEXT rather than the box's edge - ONE sp-2, which is the same
+   step the row above starts its words at (no cell stands between them any more) - so it reads as belonging to the
+   row above it instead of as a fourth inset.
    ONLY the real thing's words are here: the element itself is in the markup, and only while unsigned. */
-#panel .acctwhy { margin:var(--sp-1) 0 0; padding-left:calc(var(--sp-2) + var(--rowglyph) + var(--sp-2));
+#panel .acctwhy { margin:var(--sp-1) 0 0; padding-left:var(--sp-2);
   font-size:var(--type-meta); line-height:var(--lh-meta); color:var(--dim) }
-/* **THE PHONE'S ACCOUNT ROW CARRIES NO MARK, AND ITS DRAWER RESERVES NO CELL** (shared/account_line.ts phoneRow; the
-   owner, 2026-11-27, from two screenshots). The dot went first - green when the link was up, grey when it was not, and
-   the grey was a lie mid-conversation: on a phone the page arriving IS the proof that the machine can be reached. So
-   there is no rule for a dot here, because there is no dot.
-
-   AND THEN THE CELL THE DOT SAT IN WENT, which is the line below. A reserved leading cell earns its 25px when a row
-   LEADS with a glyph - the machine's phone, drawn in '#acctbtn' - because then every row must start its word past it
-   or the drawer has two left edges. On the document a PHONE is served, no row leads with anything: the dot went, and
-   the empty span that replaced it was an INDENT WITH NOTHING IN IT, so the address began further right than the
-   'Settings' under it for no reason a reader could see. '.acctgo' is that row and no other row in the tree has it, so
-   it is the whole of the test: the drawer that has one reserves no cell, and its three words start at the row's own
-   padding - ONE x, measured 390x844. Everything else here is untouched, the machine's page included: ':has(.acctgo)'
-   cannot match a document whose account row is '#acctbtn'. */
-#panel:has(.acctgo) .open { grid-template-columns:minmax(0,1fr) }
+/* **NO DRAWER RESERVES A CELL ANY MORE, SO THERE IS NO EXCEPTION TO KEEP IN STEP** (the owner: first the phone's
+   drawer, 2026-11-27, from two screenshots - the dot went, and then the empty span it left behind was an indent with
+   nothing in it, so 'woods.xi...' began further right than the 'Settings' under it; then the machine's too, after a
+   rule dropped the cell on that one row alone and the drawer was left with two left edges). The rule this replaces
+   was '#panel:has(.acctgo) .open', a per-drawer override whose whole job was to undo the reservation on the document
+   a PHONE is served. The reservation is gone from the shared rule above, so BOTH drawers are one column of words at
+   the row's own padding, and a mark - where a row has one - is a character in front of those words. */
 /* THE SETTINGS PAGE'S OWN COLUMN, and it is a plain <main>: SHELL_CSS gives main the room the panel occupies
    on a desktop and makes it full width under 720px, which is the whole reason this content is not inside
    #panel. It is a column on the SPACING SCALE (SHELL_CSS's --sp-4) rather than on 8px invented here - the

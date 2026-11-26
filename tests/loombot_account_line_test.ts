@@ -347,27 +347,39 @@ Deno.test("account row: it wears the Settings row's own shape", () => {
   // wears `open`, and the panel's stylesheet is what gives `open` its width, height, border and type.
   const html = accountBlock(ENABLE_SIGNED_OUT);
   assertStringIncludes(html, 'class="open acctbtn"');
-  // **AND IT IS A GRID WITH A NAMED LEADING CELL** (the owner, 2026-11-26): `display:block` with CENTRED text is
-  // what made the drawer's three rows three insets - the phone pushed the press's words to ~155px while `Settings`
-  // started at ~110 - so the class draws a full-width control whose FIRST column is the reserved glyph slot, which
-  // is what puts the words of every row at one x.
+  // **AND IT IS ONE COLUMN, WITH NO RESERVED CELL** (the owner, twice; the second time after a rule took the cell off
+  // this row alone and left the drawer with two left edges at x=21 and x=46.5). `display:block` with CENTRED text is
+  // what made the drawer's three rows three insets, so the class is a grid - and it is a grid of ONE column, which is
+  // the whole of the rule that puts every row's words at the row's own padding.
   assert(
-    PANEL_CSS.includes(
-      "#panel .open { display:grid; grid-template-columns:var(--rowglyph) minmax(0,1fr);",
-    ),
-    "the class the rows share no longer reserves the leading cell that lines their words up",
+    PANEL_CSS.includes("#panel .open { display:grid; grid-template-columns:minmax(0,1fr);"),
+    "the class the rows share is not one column any more, so a drawer row has somewhere to indent into",
+  );
+  // AND THE RESERVED CELL IS GONE FROM BOTH DRAWERS, not dropped for one of them: no --rowglyph width, and no
+  // per-drawer override left behind to keep in step. `.acctgo` is the phone's account row, so the override that used
+  // to undo the reservation for that drawer is asserted ABSENT rather than reworded - a second rule that only
+  // restated the first one would be a rule nobody could tell was dead.
+  // The selector is matched as a RULE (selector and brace) so the sheet's own comment, which quotes the override it
+  // replaced, is not read as the override itself.
+  assert(
+    !PANEL_CSS.includes("--rowglyph") && !PANEL_CSS.includes(":has(.acctgo) .open {"),
+    "a reserved leading cell is back in the sheet, or the phone's drawer keeps an override that no longer has a rule to undo",
+  );
+  // **AND THE PHONE IS A CHARACTER IN FRONT OF THE WORDS, IN THE ROW'S ONE TEXT RUN** (the owner, twice): it is
+  // inline in the label's own line, not a cell beside it, which is what lets the row's first character sit where the
+  // other two rows' words do.
+  assertStringIncludes(html, '<span class="rowtext"><span class="accticon"');
+  assert(
+    html.includes('class="accticon"') && !html.includes("rowglyph"),
+    "the machine's phone is drawn in a cell again",
   );
   assert(
-    PANEL_CSS.includes("#panel { --rowglyph:"),
-    "the reserved cell has no width of its own, so every row would reserve a different one",
+    html.includes("display:inline-block;width:1em;height:1em"),
+    "the phone is a block in the text line rather than a character in it",
   );
-  // **AND THE DRAWER A PHONE IS SERVED RESERVES NONE OF IT** (the owner, 2026-11-27: `woods.xi…` began further right
-  // than the `Settings` under it). `.acctgo` is the phone's account row and nothing else in the tree wears it, so it is
-  // the whole test: a drawer holding one leads with no glyph anywhere, and its words start at the row's own padding.
-  // The machine's page cannot match this - its account row is `#acctbtn`, a press with a drawn phone in the cell.
   assert(
-    PANEL_CSS.includes("#panel:has(.acctgo) .open { grid-template-columns:minmax(0,1fr) }"),
-    "the phone's drawer still reserves a leading cell no row of it fills",
+    PANEL_CSS.includes("#panel .open.acctbtn .accticon { margin-right:var(--sp-1);"),
+    "nothing spends the step between the phone and the label it sits in front of",
   );
   // AND THE BUTTON IS TOLD TO TAKE ITS LINE HEIGHT FROM THE PAGE: a <button> defaults to `normal` where an <a>
   // inherits, and the difference is a row that does not line up with the one under it. The measurement is the
