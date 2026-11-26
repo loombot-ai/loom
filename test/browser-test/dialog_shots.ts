@@ -651,14 +651,14 @@ try {
   await new Promise((r) => setTimeout(r, 250));
   const addValue = await shape("4-add-value", "value", "390x844");
   holds(
-    "4-add-value: two fields, one of them a password box",
+    "4-add-value: two fields, and what is typed into the value box is readable",
     addValue.title === "add a value" &&
       (await evaluate<boolean>(
           chrome,
-          `document.getElementById("piivalue").type === "password"`,
+          `document.getElementById("piivalue").type === "text"`,
         )) === true,
     addValue.title,
-    "add a value + a password box",
+    "add a value + a plain value box",
   );
   await shot("4-add-value");
   await evaluate(

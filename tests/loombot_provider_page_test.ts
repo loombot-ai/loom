@@ -237,19 +237,14 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // is deleted: the sheet says nothing about notifications). The provider half's reason is unchanged: the key is a
     // NAME, and the value lives in the environment of this process. ZERO IS THE ASSERTION, so a write-only
     // NAME, and the value lives in the environment of this process. ZERO IS THE ASSERTION, so a write-only
-    // **AND THE MODEL BLOCK HAS NONE**, which is the claim: a key is a NAME here, so there is nothing to mask. The
-    // sensitive block's ONE password field is deliberate and is counted where it lives.
-    // THE FORMS ARE IN THE CARD NOW (2026-11-27), so the count is the DOCUMENT's: one password box, and it is the
-    // value form's. The model's form has none - a key is a NAME here - and the sensitive block's own markup has
-    // none either, because the box it used to carry travelled into the card with it.
+    // **AND NO BLOCK HAS A MASKED BOX AT ALL** (the owner, 2026-11-29): the value form's box was the document's ONE
+    // `type="password"`, and it is a plain field now - a mask defends against a shoulder and it costs a typo in the one
+    // field where a typo is SILENT and PERMANENT, so what is typed there has to be readable back. The model block's
+    // reason is unchanged, and it is now the whole document's: a key is a NAME here, so there is nothing to mask.
     assertEquals(
       settings.body.split('type="password"').length - 1,
-      1,
-      "the document has more than one password field",
-    );
-    assert(
-      settings.body.indexOf('type="password"') > settings.body.indexOf('id="piiadd"'),
-      "the one password field is not the value form's own box",
+      0,
+      "the document draws a password field: the value form's box is a plain one, and a key is a NAME",
     );
     assert(
       !modelBlockOf(settings.body).includes('type="password"'),
@@ -258,8 +253,9 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // AND THE VALUE'S BOX IS INSIDE THE VALUE FORM, which is inside the card - not loose in the block.
     const piiFormAt = settings.body.indexOf('id="piiadd"');
     assert(
-      piiFormAt >= 0 && settings.body.indexOf('type="password"') > piiFormAt,
-      "the password box is not the value form's own",
+      piiFormAt >= 0 && settings.body.indexOf('id="piivalue"') > piiFormAt &&
+        settings.body.includes('id="piivalue" class="provfield" type="text"'),
+      "the value box is not the value form's own plain field",
     );
     // **AND THE FORM IS A COLUMN OF FIELD ROWS, WHICH IS THE SCREENSHOT'S BUG** (Xiaohu, 2026-10-05: maxTokens
     // sat flush against the save/verify strip). #provform was a plain block inside a flex column, so the
@@ -960,10 +956,11 @@ function runPanel(
 /** The ids the sheet is built from, and the state `provider_api.ts` answers with, in its two shapes. */
 /** The ids the settings page is built from, and the state provider_api.ts answers with, in its two shapes. */
 /**
- * **THE SETTINGS SHEET'S OWN BYTES, OUT OF THE DOCUMENT** (2026-11-24). The private-info page is inserted after
- * it in the same document, and ITS value field is a `type="password"` on purpose - the owner asked for it masked
- * - so a count of password fields over the whole page would be counting that page. What the two assertions
- * below are about is the SHEET: the provider's key is a NAME and there is no box on it that could hold a value.
+ * **THE SETTINGS SHEET'S OWN BYTES, OUT OF THE DOCUMENT** (2026-11-24). The private-info page is inserted after it
+ * in the same document, so a count over the whole page counts that page too. What the assertions below are about is
+ * the SHEET: the provider's key is a NAME and there is no box on it that could hold a value. And since 2026-11-29 the
+ * value form's box is a PLAIN field as well (a mask costs a typo in the one field where a typo is silent and
+ * permanent), so the count of masked boxes over the whole document is zero.
  */
 
 /** THE MODEL BLOCK AND NOTHING ELSE of the served page: from its own label to the sensitive block that follows it. */

@@ -836,7 +836,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    row is a LINE rather than a card: it says one fact and a card per value would make a list of four a screen.
    THE SHAPES KEEP THEIR SEPARATORS (white-space:pre), which is the whole point of drawing them: a person
    recognises their own number by where its dashes fall, and nothing else of it is on the screen. A saved value is
-   never drawn again, and the form's own box is type="password", so what is typed is not drawn either. */
+   never drawn again, and the form's own box is a PLAIN FIELD (the owner, 2026-11-29: a mask costs a typo in the one
+   field where a typo is silent and permanent), so what is typed there is the draft a person is checking. */
 /* A ROW IS TWO THINGS AND NOT THREE (the owner, 2026-11-25). It used to be a WRAPPING flex line - the name and its
    marker, then the shapes, then delete - so the delete fell under the row on a line of its own while the model
    block put edit delete at the row's right, and the same page had two placements for a row action. It is now the

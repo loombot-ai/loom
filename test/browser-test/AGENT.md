@@ -1,6 +1,6 @@
 ---
 name: browser-test
-description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down. Also the three browser rigs that need NO relay (the file viewer's, the session MODEL dialog's, and the PER-ROLE gate, which asks whether each role on the page has exactly one value rather than how many values the page has, and whose role 11 holds the page's three CASE layers), what each photographs, and the one thing the model dialog's found that the fake DOM could not. Also the UNBIND CONFIRM's rig, where the drawer's `Remote access` row - a plain form POST to /apis/account/unbind - is asked first in the page's own card, with the POSTs counted over CDP and a stand-in account service on loopback holding the revocation."
+description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down. Also the three browser rigs that need NO relay (the file viewer's, the session MODEL dialog's, and the PER-ROLE gate, which asks whether each role on the page has exactly one value rather than how many values the page has, and whose role 11 holds the page's three CASE layers), what each photographs, and the one thing the model dialog's found that the fake DOM could not. Also what a press outside the page's ONE card does since 2026-11-29 (nothing at all, on four cards, with the POSTs counted over CDP), and why the value box stopped masking what is typed. Also the UNBIND CONFIRM's rig, where the drawer's `Remote access` row - a plain form POST to /apis/account/unbind - is asked first in the page's own card, with the POSTs counted over CDP and a stand-in account service on loopback holding the revocation."
 as_of: 2026-10-21
 ---
 
@@ -197,7 +197,19 @@ that exists only at the edge, and the page the machine serves in its place:
   the title is the action plus its subject, the row holds `cancel` and one action (boxed, and red when
   destructive), the page behind is inert under the scrim, a confirm says in one sentence what is lost - and
   `13-sheet-keyboard-up` sets the visual viewport to 390x430 and asserts the card ends on the screen with its
-  controls reachable and the body scrolling instead. It also measures the row's TWO left edges: the title's x and
+  controls reachable and the body scrolling instead. **AND WHAT A PRESS OUTSIDE THE CARD DOES** (the owner,
+  2026-11-29): `14-backdrop-does-nothing`, `15-backdrop-model-does-nothing` and `16-backdrop-confirm-does-nothing`
+  press a point PROVEN to be the scrim (`elementFromPoint`, never a guessed coordinate) on `add a value`, on
+  `add a model`, on `edit alpha` and on the `delete sin` CONFIRM, and assert the card is STILL UP with its text in
+  it and that NOTHING was posted (counts over `Network.requestWillBeSent`, the unbind rig's reading). A press
+  outside the card was a cancel in every mode until this change, so these are the claims that hold the fix: on a
+  phone the keyboard covers the lower half of the card, a stray tap on the band of dimmed page around it is the
+  easiest thing in the world, and the owner lost a value he was writing on `add a value` that way. `17` presses
+  ESCAPE on a card holding a draft and asserts it DOES close it and that the text goes with it - Escape is a
+  deliberate key (the desktop convention, and not what a thumb does), so it stays, and the claim says what it costs
+  instead of hiding it. **THE VALUE BOX IS A PLAIN FIELD NOW** (same day): `11-sheet-add-value` types into it and
+  asserts `type` is `text` and the value reads back - masking defends against a shoulder and it costs a typo in the
+  one field where a typo is silent and permanent. It also measures the row's TWO left edges: the title's x and
   `edit`'s x are the same number on a marked row and an unmarked one, and `delete` keeps the row's right edge. The
   two rigs this replaced (`settings_header.ts` and `settings_layout.ts`) photographed the SHEET, which is deleted -
   so they went with it rather than being left to press ids nothing serves.
