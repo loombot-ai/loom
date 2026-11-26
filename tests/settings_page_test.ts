@@ -659,6 +659,34 @@ Deno.test("the sensitive block: one sentence, a masked box, and nothing that cou
   );
 });
 
+Deno.test("the model form: verify is its LAST LINE, under the fields and never in the commit row", () => {
+  // THE OWNER'S RULE, AS A CLAIM (2026-11-28), because the browser rig is a manual run and this is the half of it a
+  // push gate can hold: `verify` is not a submit, so it is not in the action row, and it is not a header either - the
+  // deployed page had it above the first field and he reported it MISSING, which is what an action that reads as a
+  // subtitle is. It is the last thing in the fields: the flow reaches it after the last box and before the decision.
+  for (
+    const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]
+  ) {
+    const open = withoutComments(html);
+    const start = open.indexOf('<div id="provform"');
+    const end = open.indexOf('<form id="piiadd"');
+    assert(start > 0 && end > start, home + " page has no model form");
+    const form = open.slice(start, end);
+    const verify = form.indexOf('id="provverify"');
+    assert(verify > 0, home + " model form has no verify action");
+    assert(
+      verify > form.indexOf('id="provmaxtok"'),
+      home +
+        " model form draws verify ABOVE the last field: an action there reads as the form's header",
+    );
+    assert(
+      /<div class="verifyme"><button id="provverify"[^\n]*<\/div>\s*<\/div>\s*$/.test(form),
+      home +
+        " model form does not END with the verify row: something else is between it and the card's action row",
+    );
+  }
+});
+
 Deno.test("the settings page says NOTHING about notifications, in either document", () => {
   for (
     const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]

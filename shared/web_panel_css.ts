@@ -570,11 +570,20 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    rule: the .acts rules are scoped to that strip and never reached this button. */
 /* AND THE DAEMON'S OWN CONTROL IS TEXT TOO, because the page's box count is one (#settingspage .btn above): a
    destructive block action, at the list's LEFT edge, in the theme's danger ink and nothing else. */
-/* **verify IS A TEXT ACTION OF ITS OWN, ABOVE THE FIELDS** (the owner, 2026-11-27): the form's submit row ends
-   cancel / save and nothing else, so the third action that is not a submit is drawn like every row action on the
-   page - plain text, one size. Its row carries the block's rule and 44px; the press is only the word. */
+/* **verify IS THE FORM'S LAST LINE: A TEXT ACTION AT THE END OF THE FIELDS** (the owner, 2026-11-28, moving it).
+   It sat ABOVE the fields until he reported it missing on the deployed page - and the diagnosis was the PLACEMENT,
+   not the element: it was in the DOM, flexed, inside the card and in every measurement (y=98, 51x44, above the name
+   field). What it looked like was the form's header: the first words under a card titled "edit alpha" are read as a
+   subtitle, and nothing has been typed yet for them to check.
+   SO IT MOVED, IT DID NOT CHANGE ITS KIND: it is still not a submit and it is still NOT in the submit row - that row
+   is cancel / save and nothing else, two controls, and a third there is the "three of everything" this pass removed.
+   Plain text, left aligned, one size, at the flow's own order: fill, test if you want, save.
+   NO HAIRLINE OF ITS OWN and no margin of its own: the card's one line is the action row's border-top below it, and
+   the column's gap (--sp-3) separates it from the last field.
+   THE RULE FOR ANY FUTURE NON-COMMIT ACTION ON A FORM: the END of the fields, never above them, never in the commit
+   row. Its row carries 44px; the press is only the word. */
 .verifyme { display:flex; justify-content:flex-start; align-items:center; min-height:44px;
-  margin:0 0 var(--sp-1); padding:0; border-top:1px solid var(--line) }
+  margin:0; padding:0 }
 .provdaemon { display:flex; justify-content:flex-start; margin-top:var(--sp-1) }
 .provdaemon .act { font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
   padding:0; cursor:pointer;

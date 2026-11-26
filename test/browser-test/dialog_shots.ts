@@ -148,6 +148,121 @@ const READ = `(() => {
   };
 })()`;
 
+/**
+ * **THE VERIFY ACTION, MEASURED WHERE IT IS** (2026-11-28). `verify` is not a submit, so it is NOT in the action row:
+ * it is a small text action above the fields, and it is visible whenever the model form is (the rule is written at
+ * shared/settings_view.ts `#provverify`). So "is it there" cannot be answered from the markup - the element is in
+ * the served bytes either way - and it cannot be answered by eye from a picture of the card either, because a
+ * control that is in the DOM and painted 40px BELOW the card's box is in none of the pictures and is exactly what
+ * the owner reported as missing. This reads all four: the element, its computed display/visibility, the `hidden`
+ * flags it inherits from its two containers, and its rect against the CARD's.
+ */
+const VERIFY = `(() => {
+  const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect();
+    return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
+      bottom: Math.round(r.bottom), right: Math.round(r.right) }; };
+  const seen = (e) => !!e && e.getClientRects().length > 0;
+  const el = document.getElementById("provverify");
+  const wrap = el ? el.parentElement : null;
+  const form = document.getElementById("provform");
+  const cover = document.getElementById("dialog");
+  const card = cover ? cover.querySelector(".dialogcard") : null;
+  const body = document.getElementById("dialogbody");
+  const acts = document.getElementById("dialogacts");
+  // THE LAST FIELD, which verify has to be UNDER: the last .fieldrow the page is actually drawing (a bedrock note
+  // can be the group's last element, and it is hidden unless that protocol is chosen).
+  const rows = [...document.querySelectorAll("#provform .fieldrow")].filter(seen);
+  const lastField = rows.length ? rows[rows.length - 1] : null;
+  const cs = el ? getComputedStyle(el) : null;
+  const wcs = wrap ? getComputedStyle(wrap) : null;
+  // THE PAGE'S OTHER TEXT ACTIONS, for comparison: verify is meant to be THEIR drawing, so its radius is compared
+  // with a row action's rather than with a number someone typed here.
+  const peer = document.querySelector("#provlist .modelact");
+  const pcs = peer ? getComputedStyle(peer) : null;
+  const vv = window.visualViewport;
+  const top = vv ? Math.round(vv.offsetTop) : 0;
+  const height = vv ? Math.round(vv.height) : window.innerHeight;
+  return {
+    present: !!el,
+    label: el ? (el.textContent || "").trim() : null,
+    seen: seen(el),
+    rects: el ? el.getClientRects().length : 0,
+    display: cs ? cs.display : null,
+    visibility: cs ? cs.visibility : null,
+    opacity: cs ? cs.opacity : null,
+    hidden: el ? el.hidden : null,
+    wrapDisplay: wcs ? wcs.display : null,
+    wrapHidden: wrap ? !!wrap.hidden : null,
+    formHidden: form ? form.hidden : null,
+    inCard: !!el && !!card && card.contains(el),
+    box: box(el), wrapBox: box(wrap), cardBox: box(card), bodyBox: box(body),
+    lastFieldBox: box(lastField), actsBox: box(acts),
+    // TEXT, NOT A BOX: the button's own chrome, read rather than eyeballed.
+    chrome: cs
+      ? {
+        border: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth],
+        borderStyle: [cs.borderTopStyle, cs.borderRightStyle, cs.borderBottomStyle, cs.borderLeftStyle],
+        background: cs.backgroundColor,
+        shadow: cs.boxShadow,
+        radius: cs.borderRadius,
+        radiusPeer: pcs ? pcs.borderRadius : null,
+        backgroundPeer: pcs ? pcs.backgroundColor : null,
+        size: cs.fontSize,
+      }
+      : null,
+    // AND THE COMMIT ROW IS STILL TWO: a non-commit action turned into a third control there is the defect.
+    actsControls: acts ? [...acts.querySelectorAll("button")].map((b) => b.id) : [],
+    bodyScrollTop: body ? Math.round(body.scrollTop) : null,
+    bodyScrolls: body ? body.scrollHeight > body.clientHeight + 1 : false,
+    visible: { top, bottom: top + height },
+  };
+})()`;
+
+interface VerifyRead {
+  present: boolean;
+  label: string | null;
+  seen: boolean;
+  rects: number;
+  display: string | null;
+  visibility: string | null;
+  opacity: string | null;
+  hidden: boolean | null;
+  wrapDisplay: string | null;
+  wrapHidden: boolean | null;
+  formHidden: boolean | null;
+  inCard: boolean;
+  box: Rect | null;
+  wrapBox: Rect | null;
+  cardBox: Rect | null;
+  bodyBox: Rect | null;
+  lastFieldBox: Rect | null;
+  actsBox: Rect | null;
+  chrome: {
+    border: string[];
+    borderStyle: string[];
+    background: string;
+    shadow: string;
+    radius: string;
+    radiusPeer: string | null;
+    backgroundPeer: string | null;
+    size: string;
+  } | null;
+  actsControls: string[];
+  /** Set by the claim, not by the page: the body had to be scrolled to the end to reach the button at this height. */
+  scrolledFor?: boolean;
+  bodyScrollTop: number | null;
+  bodyScrolls: boolean;
+  visible: { top: number; bottom: number };
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  bottom: number;
+  right: number;
+}
 interface CardRead {
   shown: boolean;
   kind: string | null;
@@ -177,6 +292,7 @@ interface CardRead {
 }
 
 const shots: Record<string, string> = {};
+const verifyReadings: Record<string, VerifyRead> = {};
 const readings: Record<string, CardRead> = {};
 
 const chrome: Chrome = await launchChrome({ width: 1280, height: 900 });
@@ -262,6 +378,81 @@ async function pressWord(inside: string, word: string): Promise<void> {
 }
 
 const card = () => evaluate<CardRead>(chrome, READ);
+
+/**
+ * **THE CLAIM THE MODEL FORM OWES: `verify` IS ON IT, AT THE END OF ITS FIELDS.** In model mode - add AND edit - the
+ * action is drawn inside the card, UNDER the last field and ABOVE the card's action row, as plain text, and the row
+ * beside it is still exactly `cancel` then `save`.
+ *
+ * ALL FIVE ARE ONE CLAIM ABOUT ONE MISTAKE (the owner, 2026-11-28). He reported `verify` MISSING on the deployed
+ * page while it was in the DOM, `display:flex`, inside the card and 51x44 at y=98: what was wrong was that it sat
+ * ABOVE the fields, where the first words under a card titled "edit alpha" are read as its header. So "is it there"
+ * is not a question about the DOM, and it is not a question a picture of the card TOP answers either - the placement
+ * is what the claim has to hold, whatever a screenshot happened to be looking at.
+ */
+async function verifyOnTheModelForm(name: string, where: string): Promise<VerifyRead> {
+  let v = await evaluate<VerifyRead>(chrome, VERIFY);
+  // AT THE END OF THE FIELDS IT CAN BE BELOW THE FOLD on a short phone, and a person scrolls the BODY to reach it:
+  // that scroll is brought about here, once, and the reading below is the state it leaves. At 390x844 the form
+  // fits, so nothing moves and `scrolledFor` says so.
+  const needs = !v.seen || !v.box || v.box.y < v.visible.top - 1 ||
+    v.box.bottom > v.visible.bottom + 1;
+  if (needs) {
+    await evaluate(
+      chrome,
+      `(() => { const b = document.getElementById("dialogbody"); if (b) b.scrollTop = b.scrollHeight; return true; })()`,
+    );
+    await new Promise((r) => setTimeout(r, 200));
+    v = await evaluate<VerifyRead>(chrome, VERIFY);
+  }
+  verifyReadings[name] = { ...v, scrolledFor: needs };
+  const b = v.box;
+  const cb = v.cardBox;
+  const lf = v.lastFieldBox;
+  const ab = v.actsBox;
+  holds(
+    name + ": verify is a drawn action, inside the card",
+    v.present && v.seen === true && v.display !== "none" && v.visibility !== "hidden" &&
+      v.opacity !== "0" && v.hidden !== true && v.wrapHidden !== true && v.formHidden !== true &&
+      v.inCard === true && !!b && b.w > 0 && b.h > 0,
+    v,
+    "a visible verify button inside the card",
+  );
+  holds(
+    name + ": verify is UNDER the last field and ABOVE the action row (" + where + ")",
+    !!b && !!lf && !!ab && b.y >= lf.bottom - 1 && b.bottom <= ab.y + 1,
+    { button: b, lastField: lf, acts: ab },
+    "the last field, then verify, then the action row",
+  );
+  // TEXT, NOT A BOX: no border, no fill, no shadow - and the SAME DRAWING as the page's row actions, which is what a
+  // radius is compared with. A 4px radius with no fill and no border draws nothing, and asserting "0px" here would be
+  // asserting a number the page never said; the row actions carry the same inherited value, so the pair is the claim.
+  holds(
+    name + ": verify is the form's plain text action, drawn like every row action on the page",
+    !!v.chrome && v.chrome.border.every((w) => w === "0px") &&
+      v.chrome.borderStyle.every((s) => s === "none") &&
+      (v.chrome.background === "rgba(0, 0, 0, 0)" || v.chrome.background === "transparent") &&
+      v.chrome.shadow === "none" &&
+      (v.chrome.radiusPeer === null || v.chrome.radius === v.chrome.radiusPeer),
+    v.chrome,
+    "no border, no fill, no shadow, a row action's own radius",
+  );
+  holds(
+    name + ": the commit row beside it is STILL exactly cancel, then save",
+    v.actsControls.length === 2 && v.actsControls[0] === "dialogcancel" &&
+      v.actsControls[1] === "dialogaction",
+    v.actsControls,
+    ["dialogcancel", "dialogaction"],
+  );
+  holds(
+    name + ": verify and the row below it are inside the card, in what the person can see",
+    !!b && !!cb && b.y >= cb.y - 1 && b.bottom <= cb.bottom + 1 && !!ab &&
+      ab.bottom <= cb.bottom + 1 && b.y >= v.visible.top - 1 && b.bottom <= v.visible.bottom + 1,
+    { button: b, card: cb, acts: ab, visible: v.visible, bodyScrollTop: v.bodyScrollTop },
+    "inside the card and inside the visible band",
+  );
+  return v;
+}
 
 /**
  * THE CLAIMS ONE CARD HAS TO SATISFY, whatever it is asking -- and they are the SAME claims at 844 and at 430,
@@ -408,6 +599,7 @@ try {
     { title: addModel.title, text: addModel.cardText.slice(0, 120) },
     "add a model + the form's fields",
   );
+  await verifyOnTheModelForm("2-add-model", "390x844");
   await shot("2-add-model");
   await evaluate(
     chrome,
@@ -435,6 +627,7 @@ try {
     editModel.title,
     "edit alpha",
   );
+  await verifyOnTheModelForm("3-edit-model", "390x844");
   await shot("3-edit-model");
   await evaluate(
     chrome,
@@ -604,6 +797,7 @@ try {
     { body: [add430.bodyScrollHeight, add430.bodyClientHeight], acts: add430.actsBox },
     "a scrolling body, the controls in view",
   );
+  await verifyOnTheModelForm("7-add-model-430", "390x430");
   await shot("7-add-model-430");
   await evaluate(
     chrome,
@@ -624,6 +818,7 @@ try {
   });
   await new Promise((r) => setTimeout(r, 250));
   await shape("8-edit-model-430", "model", "390x430");
+  await verifyOnTheModelForm("8-edit-model-430", "390x430");
   await shot("8-edit-model-430");
   await evaluate(
     chrome,
@@ -766,7 +961,10 @@ try {
   const failed = claims.filter((c) => !c.ok);
   await Deno.writeTextFile(
     OUT + "report.json",
-    JSON.stringify({ claims, readings, shots, failed: failed.length }, null, 2),
+    // A TRAILING NEWLINE, as every other rig here writes it: `deno fmt --check` is a push gate and this artifact is
+    // committed, so a report written without one leaves the tree unformatted the moment the rig has been run.
+    JSON.stringify({ claims, readings, verifyReadings, shots, failed: failed.length }, null, 2) +
+      "\n",
   );
   console.log(
     "\n" + (claims.length - failed.length) + " claims held, " + failed.length + " failed",

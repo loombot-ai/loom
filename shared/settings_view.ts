@@ -405,8 +405,13 @@ export const SETTINGS_PAGE_SLOT = "{{settings-page}}";
 export const DIALOG_FIELDS = `<div id="dialogfields" hidden>
 <p id="dialogloss" class="dialogloss provnote" hidden></p>
 <div id="provform" class="fieldcol" hidden>
-<!-- verify is not a submit, so it is not in the submit row: a small text action of its own, above the fields. -->
-<div class="verifyme"><button id="provverify" class="blockact" type="button">verify</button></div>
+<!-- verify is not a submit, so it is not in the submit row: it is the form's own LAST LINE, under the fields and
+     directly above the card's action row (the owner, 2026-11-28). IT WAS ABOVE THE FIELDS FIRST and he reported it as
+     MISSING on the deployed page, which is what an action above the first field is: the first thing under the card's
+     title reads as the form's header, it says nothing about what it will check until something has been typed, and it
+     is nowhere near the decision it informs. THE RULE, for this form and any future one: a NON-COMMIT action on a
+     form lives at the END of the fields - never above them, and never as a third control in the commit row
+     (cancel / save stays two). -->
 <!-- **THE FORM'S OWN LINE, AND IT DIES WITH THE FORM.** Two things are said here and nothing else: the
      answer to pressing verify, and a refusal that stops a save before it is sent. It is INSIDE #provform
      because a fact about ONE entry's editor must not outlive it - the answer to a check of A used to be
@@ -501,7 +506,7 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
 <!-- BEDROCK HAS NOTHING TO TYPE: this line stands where the key fields were, and Verify asks the
      credential chain itself whether it resolves. -->
 <p id="provbedrock" class="provnote" hidden></p>
-
+<div class="verifyme"><button id="provverify" class="blockact" type="button">verify</button></div>
 </div>
 <form id="piiadd" class="fieldcol" hidden>
 <p id="piiformsaid" class="provnote bad" role="status" hidden></p>
