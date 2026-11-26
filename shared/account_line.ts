@@ -151,10 +151,13 @@ const INK_OFF = "var(--dim)";
  * in the file the copy is compared byte for byte).
  */
 function phoneIcon(ink: string): string {
-  // **THE SLOT IS THE DRAWER'S, NOT THE PHONE'S** (the owner, 2026-11-26): every row of the drawer reserves the same
+  // **THE SLOT IS THE DRAWER'S, NOT THE PHONE'S** (the owner, 2026-11-26): every row of THIS drawer reserves the same
   // leading cell, and a row with no glyph leaves it EMPTY - which is what makes the words of all three rows start
   // at ONE x. So the phone is only what FILLS the cell here: it takes the cell's height and its ink, and the space
   // between it and the label is the cell's own, named once in the stylesheet (--rowglyph, web_panel_css.ts).
+  // AND THIS ICON IS NOW THE ONLY REASON THE CELL EXISTS AT ALL (2026-11-27): the PHONE's own row leads with nothing
+  // and reserves no cell (`phoneRow` below), and the drawer it is drawn in reserves none either - so the reserved
+  // cell reaches exactly two rows, both on the machine's page, and both draw something in it.
   return '<span class="accticon rowglyph" aria-hidden="true" style="display:block;width:1em;height:1em;' +
     "color:" + ink + '">' +
     PHONE_SVG.replace("<svg ", '<svg style="display:block;width:1em;height:1em" ') +
@@ -237,23 +240,23 @@ export function accountLine(view: AccountView): string {
  * gone, and a phone reading "it is on" about the machine it is holding is a sentence nobody needs.
  *
  * **AND A PHONE GETS A ROW OF ITS OWN NOW** (the owner, 2026-11-26): the account's address, or the word `account`
- * until one is known, and the press goes to the ACCOUNT PAGE - `<origin>/account`, the server list the phone came
- * from. It leads with no mark, and `phoneRow` below is where that is argued.
+ * until one is known, and the press goes to the RELAY'S OWN ROOT - `/`, the servers page, on the origin the phone's
+ * document is already on. It leads with no mark and reserves no cell, and `phoneRow` below is where both are argued.
  *
- * THE THIRD ARGUMENT IS THE ACCOUNT SERVICE'S ORIGIN, which the phone's row is a link TO: it used to be
- * underscored and unread (the door went with the state words on the local row), and the phone's row is what it is
- * for. `loombot/page_assets.ts` passes nothing (a machine's request is not a phone) and `tools/client_build.ts`
- * passes the origin it built the document for.
+ * IT TAKES NO ORIGIN ANY MORE (2026-11-27): the row used to be `<account origin>/account`, so this function carried
+ * the ACCOUNT SERVICE's origin for it, and a rig proved what that costs - a document built for one deployment could
+ * draw a row pointing at another's account. The row's destination is now its OWN origin, and a document cannot come
+ * to disagree with itself about where it lives. `loombot/page_assets.ts` still carries `accountOrigin` for the
+ * settings page's traces link, which is a different reader of the same fact.
  */
 export function accountBlock(
   view: AccountView | string,
   onRelay = false,
-  accountOrigin = "",
 ): string {
   if (typeof view === "string") return view;
   // A PHONE'S ROW CARRIES THIS MACHINE'S OWN ANSWER WHEN IT HAS ONE (2026-11-27): the caller read the address
   // off the credential, so it is in the document before any script runs and no request is spent on it.
-  if (onRelay) return phoneRow(accountOrigin, view.email ?? "");
+  if (onRelay) return phoneRow(view.email ?? "");
   return accountLine(view);
 }
 
@@ -265,15 +268,25 @@ export function accountBlock(
  * account. Without it a phone that opened one machine's panel was trapped in it - the only other door was the back
  * button, which on a phone is not a door.
  *
- * **WHERE IT GOES IS `<origin>/account`, AND NOT `<origin>/`** (the owner, 2026-11-27, from his own screenshot: the
- * press "opens a new session page, not the account page"). The ROOT of the account's origin is not the account:
- * measured 2026-11-27, `https://loombot.ai/` answers 200 with the marketing home page (`<body class="home">`, the
- * `#traits` nav, `loombot™ draft`), while `https://loombot.ai/account` is the account page - `GET /apis/servers`
- * rendered, which is the server list a phone came from. The account SERVICE does 303 `/` -> `/account` (`loom-hq`
- * `apps/loom-account/src/page.ts` `accountHomeRedirect`), but that route is not what a browser reaches: the zone
- * sends `account*` to this service and `/` to the home page. The ORIGIN is the document's own - written by
- * `tools/client_build.ts` (`LOOM_ACCOUNT_ORIGIN`) and rewritten by a deployment that stands beside another account -
- * so the page never has to be told where the account is.
+ * **WHERE IT GOES IS THE DOCUMENT'S OWN ORIGIN, AT ITS ROOT** (the owner, 2026-11-27 - the day after it became
+ * `<account origin>/account`, and for a measurement that beats that argument). `https://relay.loombot.ai/` answers 200
+ * with `<title>Your servers - loom</title>` and `<html class="acct">`: it IS the servers page, the same list a phone
+ * came from, served BY THE ORIGIN THE PHONE'S DOCUMENT IS ALREADY ON. Three consequences and every one of them is a
+ * reason:
+ *   - the account cookie rides with no CORS at all, because nothing crosses an origin;
+ *   - the installed home-screen app stays inside ONE origin instead of bouncing the person out of it - the two files
+ *     that make it installable, `/manifest.webmanifest` and `/apple-touch-icon.png`, are on this origin too;
+ *   - and a root-relative `/` is the one address this row can name WITHOUT BEING TOLD ONE: no build constant, no
+ *     `LOOM_ACCOUNT_ORIGIN`, nothing a deployment standing beside another account could leave stale.
+ * AND `/` IS THE RELAY'S ROOT IN EVERY DOCUMENT THIS ROW IS DRAWN IN. A machine's page opened directly draws
+ * `#acctbtn` instead - this function is only reached through `onRelay` - and a machine's page that DID come down the
+ * relay is served under the relay's own origin, so `/` is that same servers page there.
+ *
+ * **AND THE IN-PAGE SWITCHER HAS TO BE TOLD** (`client/conversation.js`'s document click handler): it takes every
+ * `.open` row of the same origin, `.acctgo` wears `.open` for its SHAPE, and `sessionAt("/")` would switch this
+ * document to the picker instead of opening the servers page. That is the defect the previous href fixed by being
+ * another origin, so the row is now named in that handler's exclusion list beside `#provbtn`, for the same reason:
+ * it is a door OUT of this document.
  *
  * **THE WORDS ARE THE ADDRESS, AND `account` UNTIL ONE ARRIVES.** Since 2026-11-27 the address IS a fact of the
  * machine: the credential a machine binds with carries it (`loombot/account.ts` `AccountFile.accountEmail`, the
@@ -284,30 +297,29 @@ export function accountBlock(
  * which the phone has on the same site (`client/panel.js` asks with the cookie it already holds, and it asks
  * ONLY when the machine named no address). Two answers, and the machine's own is the one preferred.
  *
- * **NO MARK IN THE GUTTER** (the owner, 2026-11-27: *那个绿点可以去掉或者放后面免得影响其他按钮的对齐*). A dot stood here -
- * green when the link to the machine was up, grey when it was not - and it was WRONG in the one state a phone is
- * ever in: mid-conversation it read grey while the person was using the machine, because what painted it
- * (`whenCarried`) is when the link FIRST answered, not whether it is up now. **On a phone, the page arriving IS the
- * proof that the machine can be reached**: a mark that can disagree with the page it sits on is worse than no mark.
- * The leading CELL stays - an empty span, exactly as `Settings` has - because that is what puts the drawer's three
- * words at one x.
+ * **NO MARK IN THE GUTTER, AND THEN NO CELL EITHER** (the owner, 2026-11-27, from two screenshots in one day).
+ * THE DOT WENT FIRST (his words: *那个绿点可以去掉或者放后面免得影响其他按钮的对齐*): it was green while the link to the
+ * machine was up and grey while it was not, which was WRONG in the one state a phone is ever in - mid-conversation
+ * it read grey while the person was using the machine, because what painted it (`whenCarried`) is when the link
+ * FIRST answered, not whether it is up now. **On a phone the page arriving IS the proof that the machine can be
+ * reached**, so a mark that can disagree with the page it sits on is worse than no mark.
+ * THEN ITS SLOT WENT (his next screenshot: `woods.xi…` starting FURTHER RIGHT than the `Settings` under it). The row
+ * had kept the glyph's cell - an empty span, exactly as `Settings` has - on the argument that a reserved cell is what
+ * puts the drawer's three words at one x. That argument holds only where a row LEADS with something: in the drawer a
+ * phone is served, NOTHING leads with anything, so the cell was an indent with nothing in it and every word sat 25px
+ * right of the row's own padding for no reason. The cell is gone from the markup and the reservation is gone from the
+ * drawer (`shared/web_panel_css.ts`, `#panel:has(.acctgo)`), so the three words line up at the row's padding - one x,
+ * measured at 390x844. The machine's page keeps its cell: there the row leads with the phone (`phoneIcon` above).
  *
- * THE HREF IS WHITELISTED rather than escaped: it is an origin from `loombot/account.ts` (a build constant), and a
- * character outside a URL's own alphabet is dropped rather than trusted - there is no path from this into markup.
+ * AND NOTHING HERE IS ESCAPED OR WHITELISTED ANY MORE: the href is the constant `/`, so the one value that used to be
+ * an origin from a deployment is now a character this file writes itself. The TEXT can still be an address a service
+ * answered, and it is escaped (`esc`) for exactly that reason.
  */
-function phoneRow(origin: string, email = ""): string {
-  // AN ORIGIN NOBODY SUPPLIED LEAVES THE ROW POINTING AT THE RELAY'S OWN HOME, which is the only address a document
-  // like this one can be sure of. Neither build does that - `tools/client_build.ts` passes the origin it was built
-  // for, and `loombot/page_assets.ts` never asks for this row at all - so this is a caller that has not said where
-  // the account is, and a row that still goes somewhere rather than a broken link.
-  const href = (origin === "" ? "/" : origin.replace(/\/+$/, "") + "/account")
-    .replace(/[^A-Za-z0-9:/._~-]/g, "");
-  // THE MACHINE'S OWN ANSWER IS THE TEXT WHEN THERE IS ONE, and the word `account` is what a document that knows
-  // nothing (the edge's build) writes: an empty `email` therefore emits EXACTLY the markup that shipped before
-  // 2026-11-27, byte for byte, which is what keeps the edge's committed document from moving with this change.
+function phoneRow(email = ""): string {
+  // THE ONE ADDRESS THIS ROW CAN NAME WITHOUT BEING TOLD ONE. Root-relative, so it is the origin the document was
+  // served from - the servers page - whatever deployment that is.
   const known = email.trim();
-  return '<a id="acctgo" class="open acctgo" href="' + href + '">' +
-    '<span class="rowglyph" aria-hidden="true"></span>' +
+  return '<a id="acctgo" class="open acctgo" href="/">' +
     '<span id="acctmail" class="rowtext acctmail">' +
     (known === "" ? "account" : esc(known)) + "</span></a>";
 }

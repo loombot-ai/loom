@@ -170,9 +170,11 @@ export const PANEL_CSS = `${TYPE_CSS}
 
    THE SPEC, WHICH IS NOW WHAT A ROW IS HERE:
      - ONE BOX: the same width, the same height, the same border, the same radius - all of them this rule;
-     - A RESERVED LEADING CELL on EVERY row (--rowglyph): the phone sits in it on the remote row, and a row with no
-       glyph leaves it EMPTY - a span in the markup, not a nudge on the row. That is what puts the words of all
-       three at one x, and it is why the slot is RESERVED rather than each row being pulled into line;
+     - A RESERVED LEADING CELL on EVERY row OF THE MACHINE'S DRAWER (--rowglyph): the phone sits in it on the remote
+       row, and a row with no glyph leaves it EMPTY - a span in the markup, not a nudge on the row. That is what puts
+       the words of all three at one x, and it is why the slot is RESERVED rather than each row being pulled into
+       line. THE PHONE'S OWN DRAWER IS THE ONE EXCEPTION, and it is '#panel:has(.acctgo)' below: nothing there leads
+       with a glyph, so nothing there reserves a cell (the owner, 2026-11-27);
      - THE WORDS ALWAYS AT THE LEFT, never centred;
      - NOTHING AT THE RIGHT, on any of them (the owner corrected this on 2026-11-26: a chevron on one row and not
        its neighbours says the rows are different KINDS of thing, and inside a drawer they are not - one opens the
@@ -428,11 +430,20 @@ export const PANEL_CSS = `${TYPE_CSS}
    ONLY the real thing's words are here: the element itself is in the markup, and only while unsigned. */
 #panel .acctwhy { margin:var(--sp-1) 0 0; padding-left:calc(var(--sp-2) + var(--rowglyph) + var(--sp-2));
   font-size:var(--type-meta); line-height:var(--lh-meta); color:var(--dim) }
-/* **THE PHONE'S ACCOUNT ROW CARRIES NO MARK** (shared/account_line.ts phoneRow; the owner, 2026-11-27). It had a dot
-   in the reserved cell - green when the link was up, grey when it was not - and the grey was a lie mid-conversation:
-   on a phone the page arriving IS the proof that the machine can be reached. So the row is the address (or the word
-   account) in the second column, exactly where Settings' own word sits, and the leading cell is the empty span every
-   other row leaves there. There is no rule for a dot here because there is no dot. */
+/* **THE PHONE'S ACCOUNT ROW CARRIES NO MARK, AND ITS DRAWER RESERVES NO CELL** (shared/account_line.ts phoneRow; the
+   owner, 2026-11-27, from two screenshots). The dot went first - green when the link was up, grey when it was not, and
+   the grey was a lie mid-conversation: on a phone the page arriving IS the proof that the machine can be reached. So
+   there is no rule for a dot here, because there is no dot.
+
+   AND THEN THE CELL THE DOT SAT IN WENT, which is the line below. A reserved leading cell earns its 25px when a row
+   LEADS with a glyph - the machine's phone, drawn in '#acctbtn' - because then every row must start its word past it
+   or the drawer has two left edges. On the document a PHONE is served, no row leads with anything: the dot went, and
+   the empty span that replaced it was an INDENT WITH NOTHING IN IT, so the address began further right than the
+   'Settings' under it for no reason a reader could see. '.acctgo' is that row and no other row in the tree has it, so
+   it is the whole of the test: the drawer that has one reserves no cell, and its three words start at the row's own
+   padding - ONE x, measured 390x844. Everything else here is untouched, the machine's page included: ':has(.acctgo)'
+   cannot match a document whose account row is '#acctbtn'. */
+#panel:has(.acctgo) .open { grid-template-columns:minmax(0,1fr) }
 /* THE SETTINGS PAGE'S OWN COLUMN, and it is a plain <main>: SHELL_CSS gives main the room the panel occupies
    on a desktop and makes it full width under 720px, which is the whole reason this content is not inside
    #panel. It is a column on the SPACING SCALE (SHELL_CSS's --sp-4) rather than on 8px invented here - the

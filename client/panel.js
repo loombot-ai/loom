@@ -4914,9 +4914,10 @@ document.addEventListener("submit", function (e) {
 //     On a phone the page arriving IS the proof that the machine can be reached, so no state is computed here at
 //     all: no mark, no aria-label, no `whenCarried`/`onSaid` subscription behind this row.
 //   * NO SLOT. The address used to arrive as a hole the edge filled per request, and the edge cannot - it holds no
-//     session - so the hole always shipped empty. The phone ASKS THE ACCOUNT instead: `GET /apis/servers` answers
-//     `account_email`, it is the route the relay's own front door reads its header from, and this page is on the
-//     same SITE as the account, so the `SameSite=Lax` session cookie rides a `credentials: "include"` fetch.
+//     session - so the hole always shipped empty. The phone ASKS for it instead: `GET /apis/servers` answers
+//     `account_email`, and the ask goes to THIS DOCUMENT'S OWN ORIGIN FIRST (`ask` below), because that is the origin
+//     the person is on, the origin the servers page is on - `https://relay.loombot.ai/` answers `<title>Your servers -
+//     loom</title>` - and the only one that costs no CORS at all.
 //
 // AN ANSWER THAT DOES NOT COME LEAVES THE WORD: signed out, refused, offline or a CORS refusal all end the same way,
 // and `account` is a row that works. On the LOCAL client `#acctmail` is absent, so this returns before asking
@@ -4934,20 +4935,39 @@ document.addEventListener("submit", function (e) {
   // credential predates the field has none until its next renewal. Only then is the account service asked,
   // exactly as it was before - the working path, kept whole, for the reader with no machine answer to prefer.
   if ((mail.textContent || "").trim() !== "account") return;
+  // **WHERE THE ADDRESS IS ASKED: THIS DOCUMENT'S OWN ORIGIN FIRST** (the owner, 2026-11-27). The row's press now goes
+  // to `/`, the servers page on the origin the phone's document is already on, and this ask follows the same rule: a
+  // SAME-ORIGIN `/apis/servers` needs no CORS and no `credentials` option - a same-origin request carries the cookie
+  // the page already holds, which is the whole of what such a route wants.
+  //
+  // MEASURED THE SAME DAY, AND IT IS WHY THE LIST HAS TWO BASES: `https://relay.loombot.ai/apis/servers` answers
+  // **404** right now (`<title>404 - loom relay</title>` - the relay deletes its own `/apis/*` and proxies nothing), so
+  // what actually fills this cell is still the ACCOUNT's answer, asked second and exactly as it was: cross-origin,
+  // CORS-open to this page's origin with the browser's own cookie. The first ask is one small request and it is the one
+  // that will start answering the day that origin serves the route; the second is what keeps the address on screen
+  // until then. NOTHING ELSE CHANGES: the machine's answer still wins above, and the word is still the last word.
+  var bases = [location.origin];
   var at = platform.accountOrigin();
-  if (at === "") return;
-  fetch(at.replace(/\/+$/, "") + "/apis/servers", { credentials: "include" })
-    .then(function (answer) {
-      return answer.ok ? answer.json() : null;
-    })
-    .then(function (rows) {
-      var to = rows && typeof rows.account_email === "string" ? rows.account_email.trim() : "";
-      if (to !== "") mail.textContent = to;
-    })
-    .catch(function () {
-      // NOTHING IS SAID: the word in the cell is already the honest answer, and a row reporting a network failure
-      // would be telling a person about something they can do nothing with.
-    });
+  if (at !== "" && at.replace(/\/+$/, "") !== location.origin) bases.push(at);
+  (function ask(i) {
+    if (i >= bases.length) return; // nothing answered, and the word in the cell is the honest answer
+    var base = bases[i];
+    var same = base === location.origin;
+    fetch(base.replace(/\/+$/, "") + "/apis/servers", same ? undefined : { credentials: "include" })
+      .then(function (answer) {
+        return answer.ok ? answer.json() : null;
+      })
+      .then(function (rows) {
+        var to = rows && typeof rows.account_email === "string" ? rows.account_email.trim() : "";
+        if (to !== "") mail.textContent = to;
+        else ask(i + 1);
+      })
+      .catch(function () {
+        // NOTHING IS SAID ABOUT A FAILURE: the word in the cell is already the honest answer, and a row reporting a
+        // network failure would be telling a person about something they can do nothing with.
+        ask(i + 1);
+      });
+  })(0);
 })();
 
 // **AND NOTHING IS SAID HERE ABOUT A MACHINE THIS PAGE HAS NOT HEARD FROM** (card t20261020-020225-e8ee).
