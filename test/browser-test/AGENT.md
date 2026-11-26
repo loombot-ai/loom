@@ -1,6 +1,6 @@
 ---
 name: browser-test
-description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down. Also the three browser rigs that need NO relay (the file viewer's, the session MODEL dialog's, and the PER-ROLE gate, which asks whether each role on the page has exactly one value rather than how many values the page has), what each photographs, and the one thing the model dialog's found that the fake DOM could not."
+description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down. Also the three browser rigs that need NO relay (the file viewer's, the session MODEL dialog's, and the PER-ROLE gate, which asks whether each role on the page has exactly one value rather than how many values the page has), what each photographs, and the one thing the model dialog's found that the fake DOM could not. Also the UNBIND CONFIRM's rig, where the drawer's `Disable remote access` - a plain form POST to /apis/account/unbind - is asked first in the page's own card, with the POSTs counted over CDP and a stand-in account service on loopback holding the revocation."
 as_of: 2026-10-21
 ---
 
@@ -562,3 +562,31 @@ Three PNGs into `test/browser-test/evidence-bind-dials/` (`row-before-press`, `r
 with `report.json` beside them holding every reading, the ten claims and the machine's own stderr. It refuses
 if any two pictures are identical, and it refuses `online` unless `GET /apis/server`, the credential, the
 address and the path the machine actually dialled all name the same id.
+
+## The press that is a form, and the question in front of it: `deno task unbind-confirm-rig`
+
+`unbind_confirm_shots.ts` is the rig for a conflict the fake DOM cannot see: **the drawer's `Disable remote
+access` is a plain form POST** (`/apis/account/unbind`), which is exactly right for a load with no script and
+was, until 2026-11-28, one press away from turning remote access off with no question - and a phone that was
+using the machine dropped in the same second. The press now asks, in the page's ONE card, and this is the look.
+
+    deno task unbind-confirm-rig                     # from the tree root; about 60 seconds
+    deno run -A test/browser-test/unbind_confirm_shots.ts
+
+WHAT IS REAL: the page DOCUMENT and BUNDLE loombot serves, a real credential on disk (`writeAccount`), a REAL
+relay box this rig sets to `connected` (that is what makes the row the working one, and so the one whose press
+is the unbind), and a STAND-IN ACCOUNT SERVICE on loopback - where the unbind's revocation goes - whose log is
+what makes "nothing was posted" and "one POST" COUNTS rather than claims. The POSTs themselves are counted over
+CDP's `Network.requestWillBeSent`, so a rig that only photographed the card could not pass this.
+
+THE THREE PRESSES, all real mouse presses at 390x844: the row → the card appears and **0 POSTs**; `cancel` →
+**0 POSTs** and the row exactly as it was; the card's `disable` → **1 POST** to `/apis/account/unbind`, and the
+row the server answers with reads `Enable remote access` with the credential gone (`readAccount` is null) and
+the account told once. It also asserts the half a script-less load keeps - a `type="submit"` inside a
+`method="post"` form - off the SERVED bytes, because a rig that disabled the script would be measuring a page
+nobody is served; `tests/loombot_account_line_test.ts` holds the same claim on the markup.
+
+**THE ROW IS IN THE DRAWER, so it is opened first (`#menu`)**: below 700 every box in a `display:none` subtree
+is 0x0, so a press there lands at (0,0) and a screenshot is a picture of nothing - the trap the bind rig above
+already records. FOUR PNGs into `test/browser-test/evidence-unbind-confirm/` with `report.json` beside them:
+`0-row-working`, `1-confirm-card` (the one to look at), `2-after-cancel`, `3-row-enabled`.
