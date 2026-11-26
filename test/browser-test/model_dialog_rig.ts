@@ -298,13 +298,10 @@ const metaOf = (e: { protocol: string; model?: string }) =>
 function expectedWords(c: Case): number {
   const words = (s: string) => s.split(/\s+/).filter((w) => w !== "" && w !== "·").length;
   const marks: Record<string, string> = {};
-  if (c.key === "a") marks["one"] = "chosen";
-  if (c.key === "b") {
-    marks["two"] = "chosen";
-    marks["one"] = "running";
-  }
-  if (c.key === "c") marks["two"] = "chosen";
-  if (c.key === "d") marks[""] = "chosen";
+  if (c.key === "a") marks["one"] = "\u2713";
+  if (c.key === "b") marks["two"] = "\u2713";
+  if (c.key === "c") marks["two"] = "\u2713";
+  if (c.key === "d") marks[""] = "\u2713";
   // A CANDIDATE'S THREE PARTS CONCATENATE WITH NO SEPARATOR - name, meta and mark are three SPANS inside one
   // button, so `textContent` joins them edge to edge ("onescripted · …pathrunning"), and two words meeting at a
   // boundary count as ONE. The test's rule counts that same string, so this has to as well: counting the parts
@@ -314,7 +311,7 @@ function expectedWords(c: Case): number {
   for (const e of saved) {
     n += words(e.name + metaOf(e) + (marks[e.name] ?? ""));
   }
-  n += words("save model") + words("cancel");
+  n += words("save") + words("cancel");
   return n;
 }
 
@@ -327,15 +324,19 @@ function expectedWords(c: Case): number {
  * test's own rule, and the LOOK of each row is the computed style the browser actually paints with.
  */
 const READ_DIALOG = `(() => {
-  const scrim = document.querySelector(".dialogcover");
-  const card = scrim && scrim.classList.contains("shut") ? null : document.querySelector(".dialogcard");
+  const cover = document.getElementById("dialog");
+  const card = !cover || cover.hidden ? null : cover.querySelector(".dialogcard");
   if (!card) return null;
   const opts = Array.from(card.querySelectorAll(".modellist .modelopt"));
-  const wordOf = (b) => { const u = b.querySelector(".modeloptuse"); return u ? u.textContent : ""; };
+  // THE MARK IS THE PAGE'S GLYPH IN THE PAGE'S RESERVED CELL (2026-11-28): the word chosen is gone from the
+  // card, and a candidate wears the settings page's model row - one glyph, one cell, the picked name in the
+  // heavier weight. What is RUNNING has no glyph at all; it is the row's dashed hairline, and the one line under
+  // the list says it in words in exactly the case where the two are different models.
+  const wordOf = (b) => { const c = b.querySelector(".modelpick"); return c ? c.textContent : ""; };
   const nameOf = (b) => { const n = b.querySelector(".modeloptname"); return n ? n.textContent : ""; };
   const metaOf = (b) => { const m = b.querySelector(".modeloptmeta"); return m ? m.textContent : ""; };
   const words = (s) => String(s).split(/\\s+/).filter((w) => w !== "" && w !== "·").length;
-  const parts = [".modeltitle", ".modelnote", ".modelrun"]
+  const parts = [".dialogtitle", ".modelnote", ".modelrun"]
     .map((s) => card.querySelector(s)).filter((n) => !!n);
   Array.from(card.querySelectorAll("button")).forEach((b) => parts.push(b));
   const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect();
@@ -350,7 +351,7 @@ const READ_DIALOG = `(() => {
   const root = getComputedStyle(document.documentElement);
   return {
     words: parts.reduce((n, el) => n + words(el.textContent), 0),
-    title: card.querySelector(".modeltitle").textContent,
+    title: card.querySelector(".dialogtitle").textContent,
     who: card.querySelector(".modelwho").textContent,
     note: card.querySelector(".modelnote").textContent,
     line: line ? line.textContent : "",
@@ -477,8 +478,8 @@ async function openDialog(c: Chrome, kase: Case): Promise<void> {
   await pressOn(c, `(${sheetItem(kase)})`);
   await until(
     c,
-    `(() => { const s = document.querySelector(".dialogcover");
-      if (!s || s.classList.contains("shut")) return false;
+    `(() => { const s = document.getElementById("dialog");
+      if (!s || s.hidden) return false;
       return document.querySelectorAll(".modellist .modelopt").length === 3; })()`,
     { what: "case " + kase.key + "'s candidates drawn" },
   );
@@ -486,10 +487,10 @@ async function openDialog(c: Chrome, kase: Case): Promise<void> {
 
 /** Shut it the way a person does: the dialog's own cancel. */
 async function closeDialog(c: Chrome): Promise<void> {
-  await pressOn(c, `document.querySelector(".modelacts button:last-child")`);
+  await pressOn(c, `document.getElementById("dialogcancel")`);
   await until(
     c,
-    `(() => { const s = document.querySelector(".dialogcover"); return !!s && s.classList.contains("shut"); })()`,
+    `(() => { const s = document.getElementById("dialog"); return !!s && s.hidden; })()`,
     { what: "the dialog to shut" },
   );
 }
@@ -603,12 +604,20 @@ try {
         const view = drawn ?? d;
         readings[`${kase.key}-${w}-${scheme}`] = { machine: m, dialog: view };
 
-        // 1. EXACTLY ONE `chosen` MARK, and it is the PICK the machine holds.
+        // 1. EXACTLY ONE CANDIDATE IS THE PICK, it carries the page's ONE GLYPH, and it is the PICK the machine
+        //    holds. The glyph is the settings page's own ✓ in a reserved cell - not a word, and not a badge.
         holds(
-          `${tag}: exactly one candidate is marked chosen`,
-          view.chosen.length === 1 && view.chosen[0].mark === "chosen",
+          `${tag}: exactly one candidate is marked chosen, with the page own glyph`,
+          view.chosen.length === 1 && view.chosen[0].mark === "\u2713",
           view.chosen.map((o) => ({ spec: o.spec, mark: o.mark })),
-          { count: 1, mark: "chosen" },
+          { count: 1, mark: "\u2713" },
+        );
+        holds(
+          `${tag}: and NO other candidate carries a glyph - the cell is reserved, and empty`,
+          view.chosen.length === 1 &&
+            view.options.every((o) => o.mark === (o.spec === view.chosen[0].spec ? "\u2713" : "")),
+          view.options.map((o) => ({ spec: o.spec, mark: o.mark })),
+          "one glyph, on the pick",
         );
         holds(
           `${tag}: the chosen candidate is the spec the machine says this session's next start uses`,
@@ -624,10 +633,10 @@ try {
           kase.running,
         );
         holds(
-          `${tag}: one mark per candidate, never two words for one row`,
-          view.marks.length === view.chosen.length + view.running.length,
+          `${tag}: ONE glyph in the whole list, never two marks for one row`,
+          view.marks.length === 1 && view.marks[0] === "\u2713",
           view.marks,
-          { marks: view.chosen.length + view.running.length },
+          ["\u2713"],
         );
         if (kase.running === 1) {
           holds(

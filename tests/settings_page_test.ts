@@ -504,7 +504,9 @@ Deno.test("the model block: the rows are the list, the add row is a row, and the
 });
 
 Deno.test("the model block says the one thing nothing said: pressing a name makes it the model", () => {
-  const HINT = "press a model to make it the one new sessions run on.";
+  // A CAPITAL, because the page has ONE case rule for prose: every note under a block label is a sentence and
+  // starts as one (the per-role gate: test/browser-test/role_gate.ts, role 4).
+  const HINT = "Press a model to make it the one new sessions run on.";
   for (
     const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]
   ) {
@@ -526,13 +528,18 @@ Deno.test("the model block says the one thing nothing said: pressing a name make
     const rows = open.indexOf('<div id="provlist"');
     assert(lab >= 0 && lab < hint && hint < rows, home + " page puts the sentence somewhere else");
   }
-  // AND IT IS THE SIZE OF A META LINE, not of a heading: the size is the stylesheet's, so it is read there.
+  // **AND IT IS PROSE, SO IT TAKES THE BODY'S SIZE** (corrected 2026-11-28): it was the meta line's 12, drawn
+  // beside the sensitive block's note at 16 - two elements of ONE role at two sizes, which the page's type census
+  // could not see (it counts values, and 12 is one of the four) and the per-role gate could
+  // (test/browser-test/role_gate.ts, role 4: "the note under a block label"). .provnote keeps the meta size,
+  // because it is a line the SERVER says about a state, and it is toggled.
   assert(
     PANEL_CSS.includes(
-      ".blockhint { margin:0; font-size:var(--type-meta); line-height:var(--lh-meta);",
+      ".blockhint { margin:0; font-size:var(--type-body); line-height:var(--lh-body);",
     ) &&
+      PANEL_CSS.includes(".blocksaid { margin:0; font-size:var(--type-body);") &&
       PANEL_CSS.includes(".provnote { margin:0; font-size:var(--type-meta);"),
-    "the hint is not drawn at a meta line's own size",
+    "the hint is not drawn at the block's one prose size",
   );
 });
 

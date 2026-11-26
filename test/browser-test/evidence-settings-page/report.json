@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-26T02:51:01.648Z",
+  "when": "2026-11-26T03:59:01.725Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -291,7 +291,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 657,
+            "y": 669,
             "w": 366,
             "h": 1
           }
@@ -302,7 +302,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 1011,
+            "y": 1023,
             "w": 366,
             "h": 1
           }
@@ -313,7 +313,7 @@
           "labelAboveRule": true,
           "rule": {
             "x": 12,
-            "y": 1338,
+            "y": 1368,
             "w": 366,
             "h": 1
           }
@@ -427,7 +427,7 @@
           "right": 378,
           "wordLeft": 302,
           "wordRight": 374,
-          "rowWordLeft": 12,
+          "rowWordLeft": 30,
           "border": 0,
           "h": 44
         }
@@ -879,7 +879,7 @@
           "rowBottom": 532,
           "rowRight": 378,
           "rowH": 124,
-          "mainLeft": 12,
+          "mainLeft": 30,
           "mainRight": 378,
           "mainTop": 408,
           "mainBottom": 476,
@@ -1464,7 +1464,7 @@
       "claim": "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
       "saw": {
         "dir": {
-          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/settings-page-home-9094120d09100530",
+          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/settings-page-home-df8a955f6bada606",
           "shown": true,
           "wrap": "anywhere",
           "w": 366
@@ -1637,7 +1637,7 @@
       "saw": {
         "page": true,
         "close": true,
-        "href": "http://127.0.0.1:54457/settings"
+        "href": "http://127.0.0.1:59700/settings"
       },
       "want": "the page, at /settings"
     },
@@ -1648,25 +1648,25 @@
         "page": false,
         "close": false,
         "view": null,
-        "href": "http://127.0.0.1:54457/"
+        "href": "http://127.0.0.1:59700/"
       },
       "want": "the session view at /"
     }
   ],
   "shots": {
-    "1-drawer-root": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
-    "2-settings-model-block": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/2-settings-model-block.png (118213 bytes)",
-    "3-settings-sensitive-block-empty": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (159605 bytes)",
-    "6-settings-sensitive-form-open": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (118485 bytes)",
-    "7-form-input-focused-light": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (118494 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (133148 bytes)",
-    "9-sheet-add-model": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/9-sheet-add-model.png (118173 bytes)",
-    "10-sheet-edit-model": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/10-sheet-edit-model.png (119819 bytes)",
-    "11-sheet-add-value": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/11-sheet-add-value.png (138647 bytes)",
-    "12-sheet-delete-value": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/12-sheet-delete-value.png (147433 bytes)",
-    "13-sheet-keyboard-up": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/13-sheet-keyboard-up.png (51630 bytes)",
-    "5-settings-dark": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/5-settings-dark.png (115412 bytes)",
-    "8-form-input-focused-dark": "/Users/xxie/trees/dialog-one/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (129465 bytes)"
+    "1-drawer-root": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
+    "2-settings-model-block": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/2-settings-model-block.png (122350 bytes)",
+    "3-settings-sensitive-block-empty": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (148800 bytes)",
+    "6-settings-sensitive-form-open": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (118118 bytes)",
+    "7-form-input-focused-light": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (118129 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (132197 bytes)",
+    "9-sheet-add-model": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/9-sheet-add-model.png (117800 bytes)",
+    "10-sheet-edit-model": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/10-sheet-edit-model.png (125806 bytes)",
+    "11-sheet-add-value": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/11-sheet-add-value.png (138106 bytes)",
+    "12-sheet-delete-value": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/12-sheet-delete-value.png (147693 bytes)",
+    "13-sheet-keyboard-up": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/13-sheet-keyboard-up.png (51630 bytes)",
+    "5-settings-dark": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/5-settings-dark.png (118998 bytes)",
+    "8-form-input-focused-dark": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (128823 bytes)"
   },
   "sensitiveAction": {
     "text": "add a value",
@@ -1769,7 +1769,7 @@
   },
   "piiHeights": [
     124,
-    98,
+    116,
     85
   ],
   "rowActionRight": [
@@ -2512,7 +2512,7 @@
   "pageOverflow": 0,
   "pageOverflowWithTraces": 0,
   "consentDir": {
-    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/settings-page-home-9094120d09100530",
+    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/settings-page-home-df8a955f6bada606",
     "shown": true,
     "wrap": "anywhere",
     "w": 366

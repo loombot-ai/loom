@@ -82,7 +82,7 @@ export const MODEL_SECTION = `<section id="settingsmodel" class="block">
      META LINE: it is a fact about the rows under it and not a heading, so it takes --type-meta and --dim like
      every other note on this page. THE WORDS ARE THE WHOLE OF IT: no explanation of what a model is, and no
      mention of the mark - a sentence that explained the tick would be a page explaining its own answer. -->
-<p id="modelhint" class="blockhint">press a model to make it the one new sessions run on.</p>
+<p id="modelhint" class="blockhint">Press a model to make it the one new sessions run on.</p>
 
 <!-- THE EMPTY STATE, FIRST AND PLAIN: the one thing a person with nothing configured needs to read. The
      script hides it once something resolves. -->

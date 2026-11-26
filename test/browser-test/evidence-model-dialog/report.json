@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-09T19:18:21.743Z",
+  "at": "2026-11-26T03:56:39.382Z",
   "failure": "",
   "claims": [
     {
@@ -23,7 +23,7 @@
     {
       "ok": true,
       "claim": "the browser holds the device cookie before any page is measured",
-      "saw": "loom_session_9203fcfa=f4XfmZIPveNip7vd_JJZ6dzBXvuxKqNjQsYFOpyoXuY"
+      "saw": "loom_session_af648e5d=fPB3xnlBrx_x1S801tWCZlDwuGIgueSTu2jdsqCDE_4"
     },
     {
       "ok": true,
@@ -87,17 +87,36 @@
     },
     {
       "ok": true,
-      "claim": "case a · 1280x900 · dark: exactly one candidate is marked chosen",
+      "claim": "case a · 1280x900 · dark: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "one",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · dark: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": "✓"
+        },
+        {
+          "spec": "two",
+          "mark": ""
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -115,13 +134,13 @@
     },
     {
       "ok": true,
-      "claim": "case a · 1280x900 · dark: one mark per candidate, never two words for one row",
+      "claim": "case a · 1280x900 · dark: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -174,7 +193,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(221, 221, 238)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -202,8 +221,8 @@
     {
       "ok": true,
       "claim": "case a · 1280x900 · dark: the dialog's own words",
-      "saw": 28,
-      "want": 28
+      "saw": 27,
+      "want": 27
     },
     {
       "ok": true,
@@ -231,10 +250,10 @@
       "claim": "case a · 1280x900 · dark: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "viewport": {
           "w": 1280,
@@ -278,12 +297,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -294,17 +313,36 @@
     },
     {
       "ok": true,
-      "claim": "case b · 1280x900 · dark: exactly one candidate is marked chosen",
+      "claim": "case b · 1280x900 · dark: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "two",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · dark: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": "✓"
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -321,21 +359,20 @@
         {
           "spec": "one",
           "name": "one",
-          "mark": "running"
+          "mark": ""
         }
       ],
       "want": 1
     },
     {
       "ok": true,
-      "claim": "case b · 1280x900 · dark: one mark per candidate, never two words for one row",
+      "claim": "case b · 1280x900 · dark: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "running",
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 2
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -404,7 +441,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(221, 221, 238)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -432,8 +469,8 @@
     {
       "ok": true,
       "claim": "case b · 1280x900 · dark: the dialog's own words",
-      "saw": 38,
-      "want": 38
+      "saw": 37,
+      "want": 37
     },
     {
       "ok": true,
@@ -461,10 +498,10 @@
       "claim": "case b · 1280x900 · dark: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 400,
-          "y": 221,
-          "w": 480,
-          "h": 458
+          "x": 384,
+          "y": 205,
+          "w": 512,
+          "h": 489
         },
         "viewport": {
           "w": 1280,
@@ -508,12 +545,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -524,17 +561,36 @@
     },
     {
       "ok": true,
-      "claim": "case c · 1280x900 · dark: exactly one candidate is marked chosen",
+      "claim": "case c · 1280x900 · dark: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "two",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · dark: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": "✓"
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -552,13 +608,13 @@
     },
     {
       "ok": true,
-      "claim": "case c · 1280x900 · dark: one mark per candidate, never two words for one row",
+      "claim": "case c · 1280x900 · dark: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -611,7 +667,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(221, 221, 238)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -639,8 +695,8 @@
     {
       "ok": true,
       "claim": "case c · 1280x900 · dark: the dialog's own words",
-      "saw": 29,
-      "want": 29
+      "saw": 28,
+      "want": 28
     },
     {
       "ok": true,
@@ -668,10 +724,10 @@
       "claim": "case c · 1280x900 · dark: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "viewport": {
           "w": 1280,
@@ -715,12 +771,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -731,17 +787,36 @@
     },
     {
       "ok": true,
-      "claim": "case d · 1280x900 · dark: exactly one candidate is marked chosen",
+      "claim": "case d · 1280x900 · dark: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · dark: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": "✓"
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": ""
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -759,13 +834,13 @@
     },
     {
       "ok": true,
-      "claim": "case d · 1280x900 · dark: one mark per candidate, never two words for one row",
+      "claim": "case d · 1280x900 · dark: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -818,7 +893,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(221, 221, 238)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -846,8 +921,8 @@
     {
       "ok": true,
       "claim": "case d · 1280x900 · dark: the dialog's own words",
-      "saw": 28,
-      "want": 28
+      "saw": 27,
+      "want": 27
     },
     {
       "ok": true,
@@ -875,10 +950,10 @@
       "claim": "case d · 1280x900 · dark: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "viewport": {
           "w": 1280,
@@ -922,12 +997,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -938,17 +1013,36 @@
     },
     {
       "ok": true,
-      "claim": "case a · 1280x900 · light: exactly one candidate is marked chosen",
+      "claim": "case a · 1280x900 · light: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "one",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 1280x900 · light: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": "✓"
+        },
+        {
+          "spec": "two",
+          "mark": ""
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -966,13 +1060,13 @@
     },
     {
       "ok": true,
-      "claim": "case a · 1280x900 · light: one mark per candidate, never two words for one row",
+      "claim": "case a · 1280x900 · light: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -1025,7 +1119,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(26, 29, 36)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -1053,8 +1147,8 @@
     {
       "ok": true,
       "claim": "case a · 1280x900 · light: the dialog's own words",
-      "saw": 28,
-      "want": 28
+      "saw": 27,
+      "want": 27
     },
     {
       "ok": true,
@@ -1082,10 +1176,10 @@
       "claim": "case a · 1280x900 · light: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "viewport": {
           "w": 1280,
@@ -1129,12 +1223,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -1145,17 +1239,36 @@
     },
     {
       "ok": true,
-      "claim": "case b · 1280x900 · light: exactly one candidate is marked chosen",
+      "claim": "case b · 1280x900 · light: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "two",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 1280x900 · light: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": "✓"
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -1172,21 +1285,20 @@
         {
           "spec": "one",
           "name": "one",
-          "mark": "running"
+          "mark": ""
         }
       ],
       "want": 1
     },
     {
       "ok": true,
-      "claim": "case b · 1280x900 · light: one mark per candidate, never two words for one row",
+      "claim": "case b · 1280x900 · light: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "running",
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 2
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -1255,7 +1367,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(26, 29, 36)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -1283,8 +1395,8 @@
     {
       "ok": true,
       "claim": "case b · 1280x900 · light: the dialog's own words",
-      "saw": 38,
-      "want": 38
+      "saw": 37,
+      "want": 37
     },
     {
       "ok": true,
@@ -1312,10 +1424,10 @@
       "claim": "case b · 1280x900 · light: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 400,
-          "y": 221,
-          "w": 480,
-          "h": 458
+          "x": 384,
+          "y": 205,
+          "w": 512,
+          "h": 489
         },
         "viewport": {
           "w": 1280,
@@ -1359,12 +1471,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -1375,17 +1487,36 @@
     },
     {
       "ok": true,
-      "claim": "case c · 1280x900 · light: exactly one candidate is marked chosen",
+      "claim": "case c · 1280x900 · light: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "two",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 1280x900 · light: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": "✓"
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -1403,13 +1534,13 @@
     },
     {
       "ok": true,
-      "claim": "case c · 1280x900 · light: one mark per candidate, never two words for one row",
+      "claim": "case c · 1280x900 · light: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -1462,7 +1593,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(26, 29, 36)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -1490,8 +1621,8 @@
     {
       "ok": true,
       "claim": "case c · 1280x900 · light: the dialog's own words",
-      "saw": 29,
-      "want": 29
+      "saw": 28,
+      "want": 28
     },
     {
       "ok": true,
@@ -1519,10 +1650,10 @@
       "claim": "case c · 1280x900 · light: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "viewport": {
           "w": 1280,
@@ -1566,12 +1697,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -1582,17 +1713,36 @@
     },
     {
       "ok": true,
-      "claim": "case d · 1280x900 · light: exactly one candidate is marked chosen",
+      "claim": "case d · 1280x900 · light: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 1280x900 · light: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": "✓"
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": ""
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -1610,13 +1760,13 @@
     },
     {
       "ok": true,
-      "claim": "case d · 1280x900 · light: one mark per candidate, never two words for one row",
+      "claim": "case d · 1280x900 · light: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -1669,7 +1819,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(26, 29, 36)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -1697,8 +1847,8 @@
     {
       "ok": true,
       "claim": "case d · 1280x900 · light: the dialog's own words",
-      "saw": 28,
-      "want": 28
+      "saw": 27,
+      "want": 27
     },
     {
       "ok": true,
@@ -1726,10 +1876,10 @@
       "claim": "case d · 1280x900 · light: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "viewport": {
           "w": 1280,
@@ -1773,12 +1923,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -1849,17 +1999,36 @@
     },
     {
       "ok": true,
-      "claim": "case a · 390x844 · dark: exactly one candidate is marked chosen",
+      "claim": "case a · 390x844 · dark: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "one",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · dark: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": "✓"
+        },
+        {
+          "spec": "two",
+          "mark": ""
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -1877,13 +2046,13 @@
     },
     {
       "ok": true,
-      "claim": "case a · 390x844 · dark: one mark per candidate, never two words for one row",
+      "claim": "case a · 390x844 · dark: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -1936,7 +2105,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(221, 221, 238)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -1964,8 +2133,8 @@
     {
       "ok": true,
       "claim": "case a · 390x844 · dark: the dialog's own words",
-      "saw": 28,
-      "want": 28
+      "saw": 27,
+      "want": 27
     },
     {
       "ok": true,
@@ -1993,10 +2162,10 @@
       "claim": "case a · 390x844 · dark: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "viewport": {
           "w": 390,
@@ -2040,12 +2209,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -2056,17 +2225,36 @@
     },
     {
       "ok": true,
-      "claim": "case b · 390x844 · dark: exactly one candidate is marked chosen",
+      "claim": "case b · 390x844 · dark: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "two",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · dark: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": "✓"
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -2083,21 +2271,20 @@
         {
           "spec": "one",
           "name": "one",
-          "mark": "running"
+          "mark": ""
         }
       ],
       "want": 1
     },
     {
       "ok": true,
-      "claim": "case b · 390x844 · dark: one mark per candidate, never two words for one row",
+      "claim": "case b · 390x844 · dark: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "running",
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 2
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -2166,7 +2353,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(221, 221, 238)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -2194,8 +2381,8 @@
     {
       "ok": true,
       "claim": "case b · 390x844 · dark: the dialog's own words",
-      "saw": 38,
-      "want": 38
+      "saw": 37,
+      "want": 37
     },
     {
       "ok": true,
@@ -2223,10 +2410,10 @@
       "claim": "case b · 390x844 · dark: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 20,
-          "y": 156,
-          "w": 351,
-          "h": 533
+          "x": 12,
+          "y": 140,
+          "w": 366,
+          "h": 564
         },
         "viewport": {
           "w": 390,
@@ -2270,12 +2457,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -2286,17 +2473,36 @@
     },
     {
       "ok": true,
-      "claim": "case c · 390x844 · dark: exactly one candidate is marked chosen",
+      "claim": "case c · 390x844 · dark: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "two",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · dark: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": "✓"
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -2314,13 +2520,13 @@
     },
     {
       "ok": true,
-      "claim": "case c · 390x844 · dark: one mark per candidate, never two words for one row",
+      "claim": "case c · 390x844 · dark: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -2373,7 +2579,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(221, 221, 238)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -2401,8 +2607,8 @@
     {
       "ok": true,
       "claim": "case c · 390x844 · dark: the dialog's own words",
-      "saw": 29,
-      "want": 29
+      "saw": 28,
+      "want": 28
     },
     {
       "ok": true,
@@ -2430,10 +2636,10 @@
       "claim": "case c · 390x844 · dark: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "viewport": {
           "w": 390,
@@ -2477,12 +2683,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -2493,17 +2699,36 @@
     },
     {
       "ok": true,
-      "claim": "case d · 390x844 · dark: exactly one candidate is marked chosen",
+      "claim": "case d · 390x844 · dark: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · dark: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": "✓"
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": ""
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -2521,13 +2746,13 @@
     },
     {
       "ok": true,
-      "claim": "case d · 390x844 · dark: one mark per candidate, never two words for one row",
+      "claim": "case d · 390x844 · dark: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -2580,7 +2805,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(221, 221, 238)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -2608,8 +2833,8 @@
     {
       "ok": true,
       "claim": "case d · 390x844 · dark: the dialog's own words",
-      "saw": 28,
-      "want": 28
+      "saw": 27,
+      "want": 27
     },
     {
       "ok": true,
@@ -2637,10 +2862,10 @@
       "claim": "case d · 390x844 · dark: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "viewport": {
           "w": 390,
@@ -2684,12 +2909,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -2700,17 +2925,36 @@
     },
     {
       "ok": true,
-      "claim": "case a · 390x844 · light: exactly one candidate is marked chosen",
+      "claim": "case a · 390x844 · light: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "one",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case a · 390x844 · light: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": "✓"
+        },
+        {
+          "spec": "two",
+          "mark": ""
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -2728,13 +2972,13 @@
     },
     {
       "ok": true,
-      "claim": "case a · 390x844 · light: one mark per candidate, never two words for one row",
+      "claim": "case a · 390x844 · light: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -2787,7 +3031,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(26, 29, 36)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -2815,8 +3059,8 @@
     {
       "ok": true,
       "claim": "case a · 390x844 · light: the dialog's own words",
-      "saw": 28,
-      "want": 28
+      "saw": 27,
+      "want": 27
     },
     {
       "ok": true,
@@ -2844,10 +3088,10 @@
       "claim": "case a · 390x844 · light: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "viewport": {
           "w": 390,
@@ -2891,12 +3135,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -2907,17 +3151,36 @@
     },
     {
       "ok": true,
-      "claim": "case b · 390x844 · light: exactly one candidate is marked chosen",
+      "claim": "case b · 390x844 · light: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "two",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case b · 390x844 · light: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": "✓"
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -2934,21 +3197,20 @@
         {
           "spec": "one",
           "name": "one",
-          "mark": "running"
+          "mark": ""
         }
       ],
       "want": 1
     },
     {
       "ok": true,
-      "claim": "case b · 390x844 · light: one mark per candidate, never two words for one row",
+      "claim": "case b · 390x844 · light: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "running",
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 2
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -3017,7 +3279,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(26, 29, 36)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -3045,8 +3307,8 @@
     {
       "ok": true,
       "claim": "case b · 390x844 · light: the dialog's own words",
-      "saw": 38,
-      "want": 38
+      "saw": 37,
+      "want": 37
     },
     {
       "ok": true,
@@ -3074,10 +3336,10 @@
       "claim": "case b · 390x844 · light: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 20,
-          "y": 156,
-          "w": 351,
-          "h": 533
+          "x": 12,
+          "y": 140,
+          "w": 366,
+          "h": 564
         },
         "viewport": {
           "w": 390,
@@ -3121,12 +3383,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -3137,17 +3399,36 @@
     },
     {
       "ok": true,
-      "claim": "case c · 390x844 · light: exactly one candidate is marked chosen",
+      "claim": "case c · 390x844 · light: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "two",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case c · 390x844 · light: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": ""
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": "✓"
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -3165,13 +3446,13 @@
     },
     {
       "ok": true,
-      "claim": "case c · 390x844 · light: one mark per candidate, never two words for one row",
+      "claim": "case c · 390x844 · light: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -3224,7 +3505,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(26, 29, 36)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -3252,8 +3533,8 @@
     {
       "ok": true,
       "claim": "case c · 390x844 · light: the dialog's own words",
-      "saw": 29,
-      "want": 29
+      "saw": 28,
+      "want": 28
     },
     {
       "ok": true,
@@ -3281,10 +3562,10 @@
       "claim": "case c · 390x844 · light: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "viewport": {
           "w": 390,
@@ -3328,12 +3609,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -3344,17 +3625,36 @@
     },
     {
       "ok": true,
-      "claim": "case d · 390x844 · light: exactly one candidate is marked chosen",
+      "claim": "case d · 390x844 · light: exactly one candidate is marked chosen, with the page own glyph",
       "saw": [
         {
           "spec": "",
-          "mark": "chosen"
+          "mark": "✓"
         }
       ],
       "want": {
         "count": 1,
-        "mark": "chosen"
+        "mark": "✓"
       }
+    },
+    {
+      "ok": true,
+      "claim": "case d · 390x844 · light: and NO other candidate carries a glyph - the cell is reserved, and empty",
+      "saw": [
+        {
+          "spec": "",
+          "mark": "✓"
+        },
+        {
+          "spec": "one",
+          "mark": ""
+        },
+        {
+          "spec": "two",
+          "mark": ""
+        }
+      ],
+      "want": "one glyph, on the pick"
     },
     {
       "ok": true,
@@ -3372,13 +3672,13 @@
     },
     {
       "ok": true,
-      "claim": "case d · 390x844 · light: one mark per candidate, never two words for one row",
+      "claim": "case d · 390x844 · light: ONE glyph in the whole list, never two marks for one row",
       "saw": [
-        "chosen"
+        "✓"
       ],
-      "want": {
-        "marks": 1
-      }
+      "want": [
+        "✓"
+      ]
     },
     {
       "ok": true,
@@ -3431,7 +3731,7 @@
           "background": "rgba(0, 0, 0, 0)",
           "color": "rgb(26, 29, 36)",
           "fontSize": "14px",
-          "lineHeight": "21px"
+          "lineHeight": "19.6px"
         }
       },
       "want": {
@@ -3459,8 +3759,8 @@
     {
       "ok": true,
       "claim": "case d · 390x844 · light: the dialog's own words",
-      "saw": 28,
-      "want": 28
+      "saw": 27,
+      "want": 27
     },
     {
       "ok": true,
@@ -3488,10 +3788,10 @@
       "claim": "case d · 390x844 · light: the whole card is inside the viewport",
       "saw": {
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "viewport": {
           "w": 390,
@@ -3535,12 +3835,12 @@
         {
           "spec": "one",
           "name": "one",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json"
         },
         {
           "spec": "two",
           "name": "two",
-          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json"
+          "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json"
         }
       ],
       "want": [
@@ -3568,148 +3868,148 @@
       "case": "a",
       "width": 1280,
       "scheme": "dark",
-      "digest": "05298f8630b316ad",
-      "bytes": 93811
+      "digest": "0cc31b8fb1ea5bd0",
+      "bytes": 93734
     },
     {
       "file": "dialog-b-1280-dark.png",
       "case": "b",
       "width": 1280,
       "scheme": "dark",
-      "digest": "1b327df3f0e5f3d8",
-      "bytes": 100646
+      "digest": "03b33b56b53ac83a",
+      "bytes": 98495
     },
     {
       "file": "dialog-c-1280-dark.png",
       "case": "c",
       "width": 1280,
       "scheme": "dark",
-      "digest": "36d88f9395b5a548",
-      "bytes": 93744
+      "digest": "be2eca7f803be838",
+      "bytes": 93927
     },
     {
       "file": "dialog-d-1280-dark.png",
       "case": "d",
       "width": 1280,
       "scheme": "dark",
-      "digest": "a5cdac77a7dae396",
-      "bytes": 93843
+      "digest": "9911ec18046b6373",
+      "bytes": 93797
     },
     {
       "file": "dialog-a-1280-light.png",
       "case": "a",
       "width": 1280,
       "scheme": "light",
-      "digest": "0e249ed183b9394c",
-      "bytes": 99415
+      "digest": "c1d783b2088c8095",
+      "bytes": 99290
     },
     {
       "file": "dialog-b-1280-light.png",
       "case": "b",
       "width": 1280,
       "scheme": "light",
-      "digest": "baba9f7624d52684",
-      "bytes": 106312
+      "digest": "18fa763e2dbb8855",
+      "bytes": 103871
     },
     {
       "file": "dialog-c-1280-light.png",
       "case": "c",
       "width": 1280,
       "scheme": "light",
-      "digest": "d68e76d556cb1554",
-      "bytes": 99281
+      "digest": "561b9b272e7dcd63",
+      "bytes": 99504
     },
     {
       "file": "dialog-d-1280-light.png",
       "case": "d",
       "width": 1280,
       "scheme": "light",
-      "digest": "a8960ceb4b42fd21",
-      "bytes": 99335
+      "digest": "656485ad935a08b1",
+      "bytes": 99382
     },
     {
       "file": "dialog-a-390-dark.png",
       "case": "a",
       "width": 390,
       "scheme": "dark",
-      "digest": "347bae1fd208855a",
-      "bytes": 52518
+      "digest": "61acc7d090ce713d",
+      "bytes": 51399
     },
     {
       "file": "dialog-b-390-dark.png",
       "case": "b",
       "width": 390,
       "scheme": "dark",
-      "digest": "71abc779aa1f25b1",
-      "bytes": 56194
+      "digest": "cf1b3785d8831b62",
+      "bytes": 52358
     },
     {
       "file": "dialog-c-390-dark.png",
       "case": "c",
       "width": 390,
       "scheme": "dark",
-      "digest": "4e37e44c1619a42f",
-      "bytes": 52924
+      "digest": "3dd79d28df30df30",
+      "bytes": 51592
     },
     {
       "file": "dialog-d-390-dark.png",
       "case": "d",
       "width": 390,
       "scheme": "dark",
-      "digest": "623b2ba71455d9e4",
-      "bytes": 52288
+      "digest": "98eddbda1526e475",
+      "bytes": 51241
     },
     {
       "file": "dialog-a-390-light.png",
       "case": "a",
       "width": 390,
       "scheme": "light",
-      "digest": "8d34f58fefd6821c",
-      "bytes": 56639
+      "digest": "fd9768e50cb38167",
+      "bytes": 54736
     },
     {
       "file": "dialog-b-390-light.png",
       "case": "b",
       "width": 390,
       "scheme": "light",
-      "digest": "7247ae206ec9843a",
-      "bytes": 60114
+      "digest": "ce6af7f0ca2ec3c8",
+      "bytes": 55507
     },
     {
       "file": "dialog-c-390-light.png",
       "case": "c",
       "width": 390,
       "scheme": "light",
-      "digest": "478cd3ffb44b868e",
-      "bytes": 57025
+      "digest": "9d3e903fc7b8d513",
+      "bytes": 54900
     },
     {
       "file": "dialog-d-390-light.png",
       "case": "d",
       "width": 390,
       "scheme": "light",
-      "digest": "f5fd83fffde069b1",
-      "bytes": 56384
+      "digest": "56ffb6220c9e03b9",
+      "bytes": 54920
     }
   ],
   "readings": {
-    "base": "http://127.0.0.1:51669",
+    "base": "http://127.0.0.1:59610",
     "sessions": [
       {
         "key": "a",
-        "id": "20261109T191811"
+        "id": "20261126T035629"
       },
       {
         "key": "b",
-        "id": "20261109T191811-2"
+        "id": "20261126T035629-2"
       },
       {
         "key": "c",
-        "id": "20261109T191811-3"
+        "id": "20261126T035629-3"
       },
       {
         "key": "d",
-        "id": "20261109T191811-4"
+        "id": "20261126T035629-4"
       }
     ],
     "a-1280-dark": {
@@ -3719,7 +4019,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 28,
+        "words": 27,
         "title": "session model",
         "who": "this session: dialog case a",
         "note": "Applies from this session's next turn.",
@@ -3733,60 +4033,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 341,
-              "w": 454,
-              "h": 53
+              "x": 397,
+              "y": 322,
+              "w": 486,
+              "h": 67
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 398,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 393,
+              "w": 486,
+              "h": 103
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 513,
-              "w": 454,
-              "h": 89
+              "x": 397,
+              "y": 500,
+              "w": 486,
+              "h": 103
             }
           }
         ],
@@ -3794,34 +4094,34 @@
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 398,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 393,
+              "w": 486,
+              "h": 103
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "lineRect": {
           "x": 0,
@@ -3852,22 +4152,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(221, 221, 238)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 413,
-          "y": 341,
-          "w": 454,
-          "h": 261
+          "x": 397,
+          "y": 322,
+          "w": 486,
+          "h": 280
         },
         "listScroll": {
-          "client": 261,
-          "scroll": 261
+          "client": 280,
+          "scroll": 280
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 1280,
@@ -3890,7 +4190,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 38,
+        "words": 37,
         "title": "session model",
         "who": "this session: dialog case b",
         "note": "Applies from this session's next turn.",
@@ -3904,60 +4204,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 315,
-              "w": 454,
-              "h": 53
+              "x": 397,
+              "y": 308,
+              "w": 486,
+              "h": 67
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "running",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "dashed",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "dashed none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 372,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 379,
+              "w": 486,
+              "h": 103
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 487,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 485,
+              "w": 486,
+              "h": 103
             }
           }
         ],
@@ -3965,22 +4265,22 @@
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 487,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 485,
+              "w": 486,
+              "h": 103
             }
           }
         ],
@@ -3988,39 +4288,38 @@
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "running",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "dashed",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "dashed none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 372,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 379,
+              "w": 486,
+              "h": 103
             }
           }
         ],
         "marks": [
-          "running",
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 400,
-          "y": 221,
-          "w": 480,
-          "h": 458
+          "x": 384,
+          "y": 205,
+          "w": 512,
+          "h": 489
         },
         "lineRect": {
-          "x": 413,
-          "y": 606,
-          "w": 454,
+          "x": 397,
+          "y": 596,
+          "w": 486,
           "h": 21
         },
         "looks": {
@@ -4046,22 +4345,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(221, 221, 238)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 413,
-          "y": 315,
-          "w": 454,
-          "h": 283
+          "x": 397,
+          "y": 308,
+          "w": 486,
+          "h": 280
         },
         "listScroll": {
-          "client": 283,
-          "scroll": 283
+          "client": 280,
+          "scroll": 280
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 1280,
@@ -4084,7 +4383,7 @@
         "state": "closed"
       },
       "dialog": {
-        "words": 29,
+        "words": 28,
         "title": "session model",
         "who": "this session: dialog case c",
         "note": "Applies the next time this session starts.",
@@ -4098,60 +4397,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 341,
-              "w": 454,
-              "h": 53
+              "x": 397,
+              "y": 322,
+              "w": 486,
+              "h": 67
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 398,
-              "w": 454,
-              "h": 89
+              "x": 397,
+              "y": 393,
+              "w": 486,
+              "h": 103
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 491,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 500,
+              "w": 486,
+              "h": 103
             }
           }
         ],
@@ -4159,34 +4458,34 @@
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 491,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 500,
+              "w": 486,
+              "h": 103
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "lineRect": {
           "x": 0,
@@ -4217,22 +4516,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(221, 221, 238)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 413,
-          "y": 341,
-          "w": 454,
-          "h": 261
+          "x": 397,
+          "y": 322,
+          "w": 486,
+          "h": 280
         },
         "listScroll": {
-          "client": 261,
-          "scroll": 261
+          "client": 280,
+          "scroll": 280
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 1280,
@@ -4255,7 +4554,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 28,
+        "words": 27,
         "title": "session model",
         "who": "this session: dialog case d",
         "note": "Applies from this session's next turn.",
@@ -4266,63 +4565,63 @@
             "spec": "",
             "name": "the machine default",
             "meta": "what new sessions run on - clears this session own choice",
-            "mark": "chosen",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 341,
-              "w": 454,
-              "h": 75
+              "x": 397,
+              "y": 322,
+              "w": 486,
+              "h": 67
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 420,
-              "w": 454,
-              "h": 89
+              "x": 397,
+              "y": 393,
+              "w": 486,
+              "h": 103
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 513,
-              "w": 454,
-              "h": 89
+              "x": 397,
+              "y": 500,
+              "w": 486,
+              "h": 103
             }
           }
         ],
@@ -4331,33 +4630,33 @@
             "spec": "",
             "name": "the machine default",
             "meta": "what new sessions run on - clears this session own choice",
-            "mark": "chosen",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 341,
-              "w": 454,
-              "h": 75
+              "x": 397,
+              "y": 322,
+              "w": 486,
+              "h": 67
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "lineRect": {
           "x": 0,
@@ -4388,22 +4687,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(221, 221, 238)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 413,
-          "y": 341,
-          "w": 454,
-          "h": 261
+          "x": 397,
+          "y": 322,
+          "w": 486,
+          "h": 280
         },
         "listScroll": {
-          "client": 261,
-          "scroll": 261
+          "client": 280,
+          "scroll": 280
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 1280,
@@ -4426,7 +4725,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 28,
+        "words": 27,
         "title": "session model",
         "who": "this session: dialog case a",
         "note": "Applies from this session's next turn.",
@@ -4440,60 +4739,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 341,
-              "w": 454,
-              "h": 53
+              "x": 397,
+              "y": 322,
+              "w": 486,
+              "h": 67
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 398,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 393,
+              "w": 486,
+              "h": 103
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 513,
-              "w": 454,
-              "h": 89
+              "x": 397,
+              "y": 500,
+              "w": 486,
+              "h": 103
             }
           }
         ],
@@ -4501,34 +4800,34 @@
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 398,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 393,
+              "w": 486,
+              "h": 103
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "lineRect": {
           "x": 0,
@@ -4559,22 +4858,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(26, 29, 36)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 413,
-          "y": 341,
-          "w": 454,
-          "h": 261
+          "x": 397,
+          "y": 322,
+          "w": 486,
+          "h": 280
         },
         "listScroll": {
-          "client": 261,
-          "scroll": 261
+          "client": 280,
+          "scroll": 280
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 1280,
@@ -4597,7 +4896,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 38,
+        "words": 37,
         "title": "session model",
         "who": "this session: dialog case b",
         "note": "Applies from this session's next turn.",
@@ -4611,60 +4910,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 315,
-              "w": 454,
-              "h": 53
+              "x": 397,
+              "y": 308,
+              "w": 486,
+              "h": 67
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "running",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "dashed",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "dashed none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 372,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 379,
+              "w": 486,
+              "h": 103
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 487,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 485,
+              "w": 486,
+              "h": 103
             }
           }
         ],
@@ -4672,22 +4971,22 @@
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 487,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 485,
+              "w": 486,
+              "h": 103
             }
           }
         ],
@@ -4695,39 +4994,38 @@
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "running",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "dashed",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "dashed none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 372,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 379,
+              "w": 486,
+              "h": 103
             }
           }
         ],
         "marks": [
-          "running",
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 400,
-          "y": 221,
-          "w": 480,
-          "h": 458
+          "x": 384,
+          "y": 205,
+          "w": 512,
+          "h": 489
         },
         "lineRect": {
-          "x": 413,
-          "y": 606,
-          "w": 454,
+          "x": 397,
+          "y": 596,
+          "w": 486,
           "h": 21
         },
         "looks": {
@@ -4753,22 +5051,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(26, 29, 36)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 413,
-          "y": 315,
-          "w": 454,
-          "h": 283
+          "x": 397,
+          "y": 308,
+          "w": 486,
+          "h": 280
         },
         "listScroll": {
-          "client": 283,
-          "scroll": 283
+          "client": 280,
+          "scroll": 280
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 1280,
@@ -4791,7 +5089,7 @@
         "state": "closed"
       },
       "dialog": {
-        "words": 29,
+        "words": 28,
         "title": "session model",
         "who": "this session: dialog case c",
         "note": "Applies the next time this session starts.",
@@ -4805,60 +5103,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 341,
-              "w": 454,
-              "h": 53
+              "x": 397,
+              "y": 322,
+              "w": 486,
+              "h": 67
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 398,
-              "w": 454,
-              "h": 89
+              "x": 397,
+              "y": 393,
+              "w": 486,
+              "h": 103
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 491,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 500,
+              "w": 486,
+              "h": 103
             }
           }
         ],
@@ -4866,34 +5164,34 @@
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 491,
-              "w": 454,
-              "h": 111
+              "x": 397,
+              "y": 500,
+              "w": 486,
+              "h": 103
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "lineRect": {
           "x": 0,
@@ -4924,22 +5222,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(26, 29, 36)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 413,
-          "y": 341,
-          "w": 454,
-          "h": 261
+          "x": 397,
+          "y": 322,
+          "w": 486,
+          "h": 280
         },
         "listScroll": {
-          "client": 261,
-          "scroll": 261
+          "client": 280,
+          "scroll": 280
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 1280,
@@ -4962,7 +5260,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 28,
+        "words": 27,
         "title": "session model",
         "who": "this session: dialog case d",
         "note": "Applies from this session's next turn.",
@@ -4973,63 +5271,63 @@
             "spec": "",
             "name": "the machine default",
             "meta": "what new sessions run on - clears this session own choice",
-            "mark": "chosen",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 341,
-              "w": 454,
-              "h": 75
+              "x": 397,
+              "y": 322,
+              "w": 486,
+              "h": 67
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 420,
-              "w": 454,
-              "h": 89
+              "x": 397,
+              "y": 393,
+              "w": 486,
+              "h": 103
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 513,
-              "w": 454,
-              "h": 89
+              "x": 397,
+              "y": 500,
+              "w": 486,
+              "h": 103
             }
           }
         ],
@@ -5038,33 +5336,33 @@
             "spec": "",
             "name": "the machine default",
             "meta": "what new sessions run on - clears this session own choice",
-            "mark": "chosen",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 413,
-              "y": 341,
-              "w": 454,
-              "h": 75
+              "x": 397,
+              "y": 322,
+              "w": 486,
+              "h": 67
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 400,
-          "y": 247,
-          "w": 480,
-          "h": 407
+          "x": 384,
+          "y": 220,
+          "w": 512,
+          "h": 460
         },
         "lineRect": {
           "x": 0,
@@ -5095,22 +5393,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(26, 29, 36)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 413,
-          "y": 341,
-          "w": 454,
-          "h": 261
+          "x": 397,
+          "y": 322,
+          "w": 486,
+          "h": 280
         },
         "listScroll": {
-          "client": 261,
-          "scroll": 261
+          "client": 280,
+          "scroll": 280
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 1280,
@@ -5133,7 +5431,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 28,
+        "words": 27,
         "title": "session model",
         "who": "this session: dialog case a",
         "note": "Applies from this session's next turn.",
@@ -5147,60 +5445,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 286,
-              "w": 325,
-              "h": 71
+              "x": 25,
+              "y": 267,
+              "w": 340,
+              "h": 85
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 361,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 356,
+              "w": 340,
+              "h": 121
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 494,
-              "w": 325,
-              "h": 107
+              "x": 25,
+              "y": 481,
+              "w": 340,
+              "h": 121
             }
           }
         ],
@@ -5208,34 +5506,34 @@
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 361,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 356,
+              "w": 340,
+              "h": 121
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "lineRect": {
           "x": 0,
@@ -5266,22 +5564,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(221, 221, 238)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 33,
-          "y": 286,
-          "w": 325,
-          "h": 315
+          "x": 25,
+          "y": 267,
+          "w": 340,
+          "h": 334
         },
         "listScroll": {
-          "client": 315,
-          "scroll": 315
+          "client": 334,
+          "scroll": 334
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 390,
@@ -5304,7 +5602,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 38,
+        "words": 37,
         "title": "session model",
         "who": "this session: dialog case b",
         "note": "Applies from this session's next turn.",
@@ -5318,60 +5616,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 250,
-              "w": 325,
-              "h": 71
+              "x": 25,
+              "y": 242,
+              "w": 340,
+              "h": 85
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "running",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "dashed",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "dashed none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 325,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 331,
+              "w": 340,
+              "h": 121
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
               "background": "rgb(24, 27, 36)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 458,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 456,
+              "w": 340,
+              "h": 121
             }
           }
         ],
@@ -5379,22 +5677,22 @@
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
               "background": "rgb(24, 27, 36)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 458,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 456,
+              "w": 340,
+              "h": 121
             }
           }
         ],
@@ -5402,39 +5700,38 @@
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "running",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "dashed",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "dashed none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 325,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 331,
+              "w": 340,
+              "h": 121
             }
           }
         ],
         "marks": [
-          "running",
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 20,
-          "y": 156,
-          "w": 351,
-          "h": 533
+          "x": 12,
+          "y": 140,
+          "w": 366,
+          "h": 564
         },
         "lineRect": {
-          "x": 33,
-          "y": 595,
-          "w": 325,
+          "x": 25,
+          "y": 584,
+          "w": 340,
           "h": 42
         },
         "looks": {
@@ -5460,22 +5757,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(221, 221, 238)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 33,
-          "y": 250,
-          "w": 325,
-          "h": 337
+          "x": 25,
+          "y": 242,
+          "w": 340,
+          "h": 334
         },
         "listScroll": {
-          "client": 337,
-          "scroll": 337
+          "client": 334,
+          "scroll": 334
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 390,
@@ -5498,7 +5795,7 @@
         "state": "closed"
       },
       "dialog": {
-        "words": 29,
+        "words": 28,
         "title": "session model",
         "who": "this session: dialog case c",
         "note": "Applies the next time this session starts.",
@@ -5512,60 +5809,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 286,
-              "w": 325,
-              "h": 71
+              "x": 25,
+              "y": 267,
+              "w": 340,
+              "h": 85
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 361,
-              "w": 325,
-              "h": 107
+              "x": 25,
+              "y": 356,
+              "w": 340,
+              "h": 121
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 472,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 481,
+              "w": 340,
+              "h": 121
             }
           }
         ],
@@ -5573,34 +5870,34 @@
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 472,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 481,
+              "w": 340,
+              "h": 121
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "lineRect": {
           "x": 0,
@@ -5631,22 +5928,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(221, 221, 238)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 33,
-          "y": 286,
-          "w": 325,
-          "h": 315
+          "x": 25,
+          "y": 267,
+          "w": 340,
+          "h": 334
         },
         "listScroll": {
-          "client": 315,
-          "scroll": 315
+          "client": 334,
+          "scroll": 334
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 390,
@@ -5669,7 +5966,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 28,
+        "words": 27,
         "title": "session model",
         "who": "this session: dialog case d",
         "note": "Applies from this session's next turn.",
@@ -5680,63 +5977,63 @@
             "spec": "",
             "name": "the machine default",
             "meta": "what new sessions run on - clears this session own choice",
-            "mark": "chosen",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 286,
-              "w": 325,
-              "h": 93
+              "x": 25,
+              "y": 267,
+              "w": 340,
+              "h": 85
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgb(24, 27, 36)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 383,
-              "w": 325,
-              "h": 107
+              "x": 25,
+              "y": 356,
+              "w": 340,
+              "h": 121
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(42, 47, 58)",
-              "background": "rgb(17, 19, 26)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 494,
-              "w": 325,
-              "h": 107
+              "x": 25,
+              "y": 481,
+              "w": 340,
+              "h": 121
             }
           }
         ],
@@ -5745,33 +6042,33 @@
             "spec": "",
             "name": "the machine default",
             "meta": "what new sessions run on - clears this session own choice",
-            "mark": "chosen",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(68, 85, 102)",
-              "background": "rgb(24, 27, 36)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(42, 47, 58) rgb(221, 221, 238) rgb(221, 221, 238)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(221, 221, 238)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 286,
-              "w": 325,
-              "h": 93
+              "x": 25,
+              "y": 267,
+              "w": 340,
+              "h": 85
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "lineRect": {
           "x": 0,
@@ -5802,22 +6099,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(221, 221, 238)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 33,
-          "y": 286,
-          "w": 325,
-          "h": 315
+          "x": 25,
+          "y": 267,
+          "w": 340,
+          "h": 334
         },
         "listScroll": {
-          "client": 315,
-          "scroll": 315
+          "client": 334,
+          "scroll": 334
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 390,
@@ -5840,7 +6137,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 28,
+        "words": 27,
         "title": "session model",
         "who": "this session: dialog case a",
         "note": "Applies from this session's next turn.",
@@ -5854,60 +6151,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 286,
-              "w": 325,
-              "h": 71
+              "x": 25,
+              "y": 267,
+              "w": 340,
+              "h": 85
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 361,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 356,
+              "w": 340,
+              "h": 121
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 494,
-              "w": 325,
-              "h": 107
+              "x": 25,
+              "y": 481,
+              "w": 340,
+              "h": 121
             }
           }
         ],
@@ -5915,34 +6212,34 @@
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 361,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 356,
+              "w": 340,
+              "h": 121
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "lineRect": {
           "x": 0,
@@ -5973,22 +6270,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(26, 29, 36)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 33,
-          "y": 286,
-          "w": 325,
-          "h": 315
+          "x": 25,
+          "y": 267,
+          "w": 340,
+          "h": 334
         },
         "listScroll": {
-          "client": 315,
-          "scroll": 315
+          "client": 334,
+          "scroll": 334
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 390,
@@ -6011,7 +6308,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 38,
+        "words": 37,
         "title": "session model",
         "who": "this session: dialog case b",
         "note": "Applies from this session's next turn.",
@@ -6025,60 +6322,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 250,
-              "w": 325,
-              "h": 71
+              "x": 25,
+              "y": 242,
+              "w": 340,
+              "h": 85
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "running",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "dashed",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "dashed none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 325,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 331,
+              "w": 340,
+              "h": 121
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
               "background": "rgb(242, 243, 247)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 458,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 456,
+              "w": 340,
+              "h": 121
             }
           }
         ],
@@ -6086,22 +6383,22 @@
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
               "background": "rgb(242, 243, 247)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 458,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 456,
+              "w": 340,
+              "h": 121
             }
           }
         ],
@@ -6109,39 +6406,38 @@
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
-            "mark": "running",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
+            "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "dashed",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "dashed none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 325,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 331,
+              "w": 340,
+              "h": 121
             }
           }
         ],
         "marks": [
-          "running",
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 20,
-          "y": 156,
-          "w": 351,
-          "h": 533
+          "x": 12,
+          "y": 140,
+          "w": 366,
+          "h": 564
         },
         "lineRect": {
-          "x": 33,
-          "y": 595,
-          "w": 325,
+          "x": 25,
+          "y": 584,
+          "w": 340,
           "h": 42
         },
         "looks": {
@@ -6167,22 +6463,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(26, 29, 36)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 33,
-          "y": 250,
-          "w": 325,
-          "h": 337
+          "x": 25,
+          "y": 242,
+          "w": 340,
+          "h": 334
         },
         "listScroll": {
-          "client": 337,
-          "scroll": 337
+          "client": 334,
+          "scroll": 334
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 390,
@@ -6205,7 +6501,7 @@
         "state": "closed"
       },
       "dialog": {
-        "words": 29,
+        "words": 28,
         "title": "session model",
         "who": "this session: dialog case c",
         "note": "Applies the next time this session starts.",
@@ -6219,60 +6515,60 @@
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 286,
-              "w": 325,
-              "h": 71
+              "x": 25,
+              "y": 267,
+              "w": 340,
+              "h": 85
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 361,
-              "w": 325,
-              "h": 107
+              "x": 25,
+              "y": 356,
+              "w": 340,
+              "h": 121
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 472,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 481,
+              "w": 340,
+              "h": 121
             }
           }
         ],
@@ -6280,34 +6576,34 @@
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
-            "mark": "chosen",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 472,
-              "w": 325,
-              "h": 129
+              "x": 25,
+              "y": 481,
+              "w": 340,
+              "h": 121
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "lineRect": {
           "x": 0,
@@ -6338,22 +6634,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(26, 29, 36)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 33,
-          "y": 286,
-          "w": 325,
-          "h": 315
+          "x": 25,
+          "y": 267,
+          "w": 340,
+          "h": 334
         },
         "listScroll": {
-          "client": 315,
-          "scroll": 315
+          "client": 334,
+          "scroll": 334
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 390,
@@ -6376,7 +6672,7 @@
         "state": "parked"
       },
       "dialog": {
-        "words": 28,
+        "words": 27,
         "title": "session model",
         "who": "this session: dialog case d",
         "note": "Applies from this session's next turn.",
@@ -6387,63 +6683,63 @@
             "spec": "",
             "name": "the machine default",
             "meta": "what new sessions run on - clears this session own choice",
-            "mark": "chosen",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 286,
-              "w": 325,
-              "h": 93
+              "x": 25,
+              "y": 267,
+              "w": 340,
+              "h": 85
             }
           },
           {
             "spec": "one",
             "name": "one",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/a.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/a.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgb(242, 243, 247)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 383,
-              "w": 325,
-              "h": 107
+              "x": 25,
+              "y": 356,
+              "w": 340,
+              "h": 121
             }
           },
           {
             "spec": "two",
             "name": "two",
-            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261109T164004/tmp/md-ef8b0263266a50e1/b.json",
+            "meta": "scripted · /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/md-a875bdd8cc44cd9f/b.json",
             "mark": "",
             "ariaChecked": "false",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(212, 215, 224)",
-              "background": "rgb(251, 251, 253)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 494,
-              "w": 325,
-              "h": 107
+              "x": 25,
+              "y": 481,
+              "w": 340,
+              "h": 121
             }
           }
         ],
@@ -6452,33 +6748,33 @@
             "spec": "",
             "name": "the machine default",
             "meta": "what new sessions run on - clears this session own choice",
-            "mark": "chosen",
+            "mark": "✓",
             "ariaChecked": "true",
             "look": {
-              "borderStyle": "solid",
-              "borderColor": "rgb(153, 153, 170)",
-              "background": "rgb(242, 243, 247)",
+              "borderStyle": "solid none none",
+              "borderColor": "rgb(212, 215, 224) rgb(26, 29, 36) rgb(26, 29, 36)",
+              "background": "rgba(0, 0, 0, 0)",
               "color": "rgb(26, 29, 36)",
               "fontSize": "14px",
-              "lineHeight": "21px"
+              "lineHeight": "19.6px"
             },
             "rect": {
-              "x": 33,
-              "y": 286,
-              "w": 325,
-              "h": 93
+              "x": 25,
+              "y": 267,
+              "w": 340,
+              "h": 85
             }
           }
         ],
         "running": [],
         "marks": [
-          "chosen"
+          "✓"
         ],
         "card": {
-          "x": 20,
-          "y": 192,
-          "w": 351,
-          "h": 461
+          "x": 12,
+          "y": 165,
+          "w": 366,
+          "h": 514
         },
         "lineRect": {
           "x": 0,
@@ -6509,22 +6805,22 @@
             "background": "rgba(0, 0, 0, 0)",
             "color": "rgb(26, 29, 36)",
             "fontSize": "14px",
-            "lineHeight": "21px"
+            "lineHeight": "19.6px"
           }
         },
         "listRect": {
-          "x": 33,
-          "y": 286,
-          "w": 325,
-          "h": 315
+          "x": 25,
+          "y": 267,
+          "w": 340,
+          "h": 334
         },
         "listScroll": {
-          "client": 315,
-          "scroll": 315
+          "client": 334,
+          "scroll": 334
         },
         "buttons": [
-          "save model",
-          "cancel"
+          "cancel",
+          "save"
         ],
         "viewport": {
           "w": 390,
