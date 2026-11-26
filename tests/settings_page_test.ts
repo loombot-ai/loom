@@ -32,10 +32,11 @@
  * harness is the devices panel rig's, one file over (`tests/loombot_devices_panel_test.ts`): the same fake DOM, the
  * same `new Function`, because PANEL_JS is a string the type checker never compiles.
  */
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { clientBundle, withoutComments, withoutExports } from "../tools/page_build.ts";
 import { MACHINE_SETTINGS_PAGE, SETTINGS_PAGE } from "../shared/settings_view.ts";
 import { PANEL_CSS } from "../shared/web_panel_css.ts";
+import { SHELL_CSS } from "../shared/web_shell_css.ts";
 
 /** THE PANEL AS BOTH BUILDS COMPILE IT. */
 const PANEL = withoutExports(
@@ -442,7 +443,7 @@ Deno.test("the settings page: NO bar of its own - a title in the content, and th
   }
 });
 
-Deno.test("the settings page: two small labelled blocks, each label above its rule", () => {
+Deno.test("the settings page: two small labelled blocks, and NO rule under a label", () => {
   for (
     const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]
   ) {
@@ -450,12 +451,21 @@ Deno.test("the settings page: two small labelled blocks, each label above its ru
     for (const label of ["model", "sensitive info"]) {
       const at = open.indexOf('<p class="blocklab">' + label + "</p>");
       assert(at > 0, home + " page has no `" + label + "` block label");
-      const rule = open.indexOf('<hr class="blockrule">', at);
-      assert(rule > at, home + " page's `" + label + "` label is not followed by its rule");
-      // AND THE BLOCK'S BODY IS UNDER THE RULE, not inside another screen: the block's own content is the next
+      // **NO RULE UNDER THE LABEL** (the owner, 2026-11-28): an upper-case, letter-spaced label is already a
+      // marker, so a hairline under it was a SECOND marker for the same thing - and with the rows' own hairlines
+      // the page read as eight lines of equal weight. The separation is the air between blocks (.settingsinner's
+      // --gap-block), and the per-role gate measures both halves on the painted page
+      // (test/browser-test/role_gate.ts: "NO rule under a label", "the air between two adjacent blocks").
+      const body = open.slice(at, open.indexOf("</section>", at));
+      assertEquals(
+        /<hr/.test(body),
+        false,
+        home + " page draws a rule in the `" + label +
+          "` block, i.e. between the label and its body",
+      );
+      // AND THE BLOCK'S BODY IS UNDER THE LABEL, not inside another screen: the block's own content is the next
       // thing in the document, and nothing on this page hides a block's body behind a press.
-      const body = open.slice(rule, open.indexOf("</section>", rule));
-      assert(body.length > 40, home + " page's `" + label + "` block has nothing under its rule");
+      assert(body.length > 40, home + " page's `" + label + "` block has nothing under its label");
     }
     // **A LABEL AND NOT A HEADING**: an <h2> inside the page is the second style the owner struck out - the panel's
     // own `sessions` heading is the one <h2> in the drawer and it is in the DRAWER'S page.
@@ -463,6 +473,32 @@ Deno.test("the settings page: two small labelled blocks, each label above its ru
       (open.match(/<h2>/g) || []).length,
       0,
       home + " page carries a big heading where a small label belongs",
+    );
+  }
+});
+
+Deno.test("the settings page: blocks are separated by the block token, which is a ratio of the row gap", () => {
+  // **SPACING EXPRESSES GROUPING** (the owner, 2026-11-28). Two blocks must be further apart than two rows, and the
+  // number is a TOKEN rather than a number typed where it is spent: --gap-block is 2.5 x --gap-row, and --gap-row
+  // IS the scale's own --sp-3. The role gate measures the painted page (one value between every pair of blocks,
+  // and that value 2.5 x the step a row spends); this is the same rule read off the sheet, in a second.
+  assertStringIncludes(SHELL_CSS, "--gap-row:var(--sp-3)");
+  assertStringIncludes(SHELL_CSS, "--gap-block:calc(2.5 * var(--gap-row))");
+  const at = PANEL_CSS.indexOf(".settingsinner {");
+  assert(at > 0, "the settings page's one column is gone");
+  const rule = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
+  assertStringIncludes(rule, "gap:var(--gap-block)");
+  // AND THE RULE UNDER A LABEL IS DELETED, not hidden: no sheet may spend it and no element may wear it.
+  assertEquals(
+    PANEL_CSS.includes(".blockrule"),
+    false,
+    "the block rule's own rule is still in the sheet",
+  );
+  for (const html of [MACHINE_SETTINGS_PAGE, SETTINGS_PAGE]) {
+    assertEquals(
+      html.includes("blockrule"),
+      false,
+      "a page still carries a rule under a block label",
     );
   }
 });
@@ -535,9 +571,9 @@ Deno.test("the model block says the one thing nothing said: pressing a name make
   // because it is a line the SERVER says about a state, and it is toggled.
   assert(
     PANEL_CSS.includes(
-      ".blockhint { margin:0; font-size:var(--type-body); line-height:var(--lh-body);",
+      ".blockhint { margin:0; font-size:var(--type-label); line-height:var(--lh-label);",
     ) &&
-      PANEL_CSS.includes(".blocksaid { margin:0; font-size:var(--type-body);") &&
+      PANEL_CSS.includes(".blocksaid { margin:0; font-size:var(--type-label);") &&
       PANEL_CSS.includes(".provnote { margin:0; font-size:var(--type-meta);"),
     "the hint is not drawn at the block's one prose size",
   );

@@ -12,12 +12,15 @@
  * names the element and not just the number:
  *
  *   1  page title          one font-size, one weight, one colour
- *   2  body and controls   one font-size; every text-entry control and every boxed drawer row equals it, and no
+ *   2  body and controls   one font-size; every text-entry control and the block's paragraph equal it, and no
  *                          control anywhere is left on a size that is not one of the page's four tokens (the
- *                          user agent's own font is the defect that half exists for)
- *   3  block label         one font-size, one letter-spacing, upper case
- *   4  prose               the note under a block label: one font-size, one colour, and ONE case rule - every
- *                          one starts with a capital
+ *                          user agent's own font is the defect that half exists for). The drawer's boxed rows are
+ *                          NOT here: they are navigation and they take the label's size (role 3b)
+ *   3  block label         one font-size, one letter-spacing, upper case, and NO RULE of its own, so nothing is
+ *                          drawn between a label and the body under it
+ *   3b drawer row          every boxed row of the drawer: one font-size, and it is the block label's
+ *   4  prose               the note under a block label: one font-size, one colour, ONE case rule - every one
+ *                          starts with a capital - AND ITS size IS the label's, one step under the rows' content
  *   5  row second line     one font-size, one colour
  *   6  row action          one font-size and one colour for the verbs that act on a row or a list; one OTHER
  *                          colour for the ones that take something away; and the action's ink differs from the
@@ -28,6 +31,10 @@
  *                          controls in one order (cancel, then the action), the action boxed, and the action's
  *                          word ONE word; AND a row inside a dialog is the page's ROW - no box of its own, and
  *                          a mark that is one GLYPH in a reserved cell rather than a word
+ *   9  blocks              the air between two adjacent blocks is ONE number, and that number is the block
+ *                          token's: 2.5 x the step a row spends (the row gap), so a boundary is not a row
+ *   10 drawer gamma        two rows in ONE GROUP are ONE step apart, and a group BOUNDARY is BIGGER than that
+ *                          step - an ORDERING rather than three numbers a sheet could drift away from
  *
  * WHAT IS MEASURED, AND WHERE. `getComputedStyle` on the rendered page at 390x844, in the settings page, in the
  * drawer, and in EVERY dialog the product has - rename, the session model pick, add a model, add a value, a
@@ -49,9 +56,16 @@
  *
  *     deno run -A test/browser-test/role_gate.ts          (or: deno task role-gate)
  *
+ * **RUN `deno task build` FIRST, ALWAYS.** What this serves is the document loombot SHIPS, which is
+ * `loombot/page_assets.json` - a BUILD ARTIFACT. A sheet edited and not rebuilt is a rig that measures the
+ * previous tree and reports the previous numbers, green or red, for as long as nobody looks (measured
+ * 2026-11-28: two runs of 75s each reported `prose 16px` and a rule under every label after the sheet itself had
+ * already changed).
+ *
  * About a minute. It needs a REAL CHROME (`CHROME=/path` overrides) and no port, so it is not in
- * `deno task check`. It writes `test/browser-test/evidence-role-gate/report.json` and eight PNGs beside it, and
- * it EXITS NON-ZERO when a role has more than one value - which is the whole point of it.
+ * `deno task check`. It writes `test/browser-test/evidence-role-gate/report.json` and THIRTEEN PNGs beside it -
+ * the drawer, the settings page and two adjacent blocks in LIGHT, the drawer and the page again in DARK, and the
+ * seven dialogs - and it EXITS NON-ZERO when a role has more than one value, which is the whole point of it.
  */
 import {
   type Chrome,
@@ -180,8 +194,10 @@ interface Reading {
 const CARRIERS: [role: string, sel: string][] = [
   // 1. THE PAGE TITLE
   ["page title", "#settingstitle"],
-  // 2. BODY TEXT AND CONTROLS: the drawer's boxed rows, the form's fields, and the block's paragraph
-  ["body", "#panel .open"],
+  // 2. BODY TEXT AND CONTROLS: the form's fields and the block's paragraph. **THE DRAWER'S BOXED ROWS ARE NOT
+  // HERE AND THEY ARE NOT BODY TEXT** (the owner, 2026-11-28): they are navigation, so they take the LABEL size,
+  // and they are carried as `drawer row` below - the carrier list said `body` for one day after the rows moved,
+  // which is how a green gate can describe a page that no longer exists.
   ["body", "#settingspage input"],
   ["body", "#settingspage select"],
   ["body", "#settingspage textarea"],
@@ -323,6 +339,103 @@ const CONTROLS_READ = `(() => {
   return out;
 })()`;
 
+/**
+ * THE SPACE, READ OFF THE LAYOUT (the owner, 2026-11-28). A size is a number the sheet declares; a GAP is what the
+ * browser actually laid out, and the two are different claims - a token spent on an element that draws a hairline
+ * of its own is not air. So every spacing claim in this rig is two boxes, measured.
+ *
+ * THE SETTINGS PAGE gives three readings: the air between two adjacent BLOCKS (one number down the page, and the
+ * block token's), the STEP a row spends (the row's own padding, which is the token the block gap is a ratio of),
+ * and what sits DIRECTLY UNDER each block label (the rule that used to be there, and the line whatever replaced it
+ * draws across its own top). The DRAWER gives three: the two control rows (peers), the pair of them to the label
+ * under them (a group boundary), and the label to its own first row.
+ */
+const GAPS_READ = `(() => {
+  const R = (el) => el.getBoundingClientRect();
+  const round = (n) => Math.round(n * 10) / 10;
+  const shown = (el) => !!el && el.getClientRects().length > 0;
+  const out = { blocks: [], labelRule: [], rowStep: null, panel: {} };
+  const page = document.getElementById("settingspage");
+  const inner = page ? page.querySelector(".settingsinner") : null;
+  if (shown(page) && inner) {
+    const blocks = Array.from(inner.children).filter((el) =>
+      el.classList.contains("block") && shown(el));
+    out.blocks = blocks.map((b, i) => ({
+      id: b.id,
+      toNext: blocks[i + 1] ? round(R(blocks[i + 1]).top - R(b).bottom) : null,
+    }));
+    // **NO RULE UNDER A LABEL** (the owner, 2026-11-28): an upper-case, letter-spaced label is already a marker, so
+    // a hairline under it is a SECOND marker for the same thing. What is read here is what the browser put directly
+    // under the label and whatever line THAT element draws across its own top - so a rule element and a rule drawn
+    // as a border are both the finding, and the finding names the element it found.
+    out.labelRule = blocks.map((b) => {
+      const lab = b.querySelector(".blocklab");
+      let sib = lab ? lab.nextElementSibling : null;
+      while (sib && !shown(sib)) sib = sib.nextElementSibling;
+      const s = sib ? getComputedStyle(sib) : null;
+      const ls = lab ? getComputedStyle(lab) : null;
+      return {
+        id: b.id,
+        label: lab ? (lab.textContent || "").trim() : null,
+        under: sib ? sib.tagName.toLowerCase() + "." + String(sib.className || "") : null,
+        top: s ? s.borderTopWidth + " " + s.borderTopStyle : null,
+        labelBottom: ls ? ls.borderBottomWidth + " " + ls.borderBottomStyle : null,
+        rules: b.querySelectorAll(".blockrule").length,
+      };
+    });
+    // THE ROW'S OWN STEP: the token a row spends above its content, which is the one the block gap is 2.5 of. It is
+    // read as the TOKEN and not off a row's box, because a list's first and last row HAND THEIR PADDING BACK
+    // (.modelrow:first-child/:last-child) - two rows on the page are two ends, so geometry here measures 0. The
+    // geometry is the fallback for a browser that leaves the custom property unsubstituted.
+    const token = round(parseFloat(getComputedStyle(inner).getPropertyValue("--gap-row")));
+    const stepEl = inner.querySelector(".rowcontent");
+    out.rowStep = !isNaN(token) ? token : (stepEl
+      ? round(parseFloat(getComputedStyle(stepEl).paddingTop))
+      : null);
+  }
+  // **THE DRAWER'S THREE GAPS** (the owner, 2026-11-28). The two control rows are PEERS, and the account row's group
+  // is the row plus the one line the unsigned machine writes under it ("Use loom from your phone.") - so the peer gap
+  // is measured from the LAST line of that group, which is what the sheet's --sp-2 is spent on. The two boxes on
+  // their own are reported beside it and not claimed on: a sentence between two boxes is air the boxes cannot own.
+  const acctGroup = document.getElementById("account");
+  const acctRow = document.getElementById("acctbtn");
+  const sett = document.getElementById("provbtn");
+  const h2 = document.querySelector("#panelroot h2");
+  const first = document.querySelector("#wslist .wsrow");
+  const kids = acctGroup ? Array.from(acctGroup.children).filter(shown) : [];
+  const acctLast = kids.length ? kids[kids.length - 1] : null;
+  const gap = (a, b) => shown(a) && shown(b) ? round(R(b).top - R(a).bottom) : null;
+  out.panel = {
+    peer: gap(acctLast, sett),
+    boxes: gap(acctRow, sett),
+    boundary: gap(sett, h2),
+    labelToRow: gap(h2, first),
+  };
+  return out;
+})()`;
+
+interface Gaps {
+  blocks: { id: string; toNext: number | null }[];
+  labelRule: {
+    id: string;
+    label: string | null;
+    under: string | null;
+    top: string | null;
+    labelBottom: string | null;
+    rules: number;
+  }[];
+  rowStep: number | null;
+  panel: {
+    peer: number | null;
+    boxes: number | null;
+    boundary: number | null;
+    labelToRow: number | null;
+  };
+}
+
+/** What each scene laid out. A surface that is not on screen reads nothing, which is what the empty object means. */
+const gaps: Record<string, Gaps> = {};
+
 // ── THE ASSERTIONS ─────────────────────────────────────────────────────────────────────────────────────────
 /** A carrier, named the way a person would point at it: the id if it has one, else the element and its class. */
 function label(r: Reading): string {
@@ -463,9 +576,9 @@ async function report(): Promise<void> {
   );
   const bodyOne = [...bodySizes.keys()][0];
   holds(
-    "body and controls: every field, every boxed drawer row and the block's paragraph are ONE size",
+    "body and controls: every field and the block's paragraph are ONE size",
     fields.length > 0 && fields.every((f) => f.size === bodyOne),
-    { fields: fields.map((f) => (f.id || f.cls) + " " + f.size), rows: bodyOne },
+    { fields: fields.map((f) => (f.id || f.cls) + " " + f.size), body: bodyOne },
     "one size",
   );
 
@@ -480,6 +593,19 @@ async function report(): Promise<void> {
     "uppercase",
   );
 
+  // 3b. THE DRAWER'S BOXED ROWS: navigation, at the label's size, and one size for all of them. It is here rather
+  // than under `body` because the two claims are different claims - a row that leads somewhere is a label, and the
+  // page's labelling step is the one under the page's title.
+  const drawerRows = carriers("drawer row", ["drawer", "rename", "session-model"]);
+  oneValue("drawer row", "font-size", size, drawerRows);
+  holds(
+    "drawer row: the boxed rows take the block label's size, and no size of their own",
+    drawerRows.length > 0 && [...new Set(drawerRows.map(size))].length === 1 &&
+      [...new Set(drawerRows.map(size))][0] === [...new Set(blockLabels.map(size))][0],
+    { rows: [...new Set(drawerRows.map(size))], label: [...new Set(blockLabels.map(size))] },
+    "the label's own size",
+  );
+
   // 4. PROSE: one size, one colour, and every one starts with a capital.
   const prose = carriers("prose", SURFACES["prose"]);
   oneValue("prose", "font-size", size, prose);
@@ -489,6 +615,19 @@ async function report(): Promise<void> {
     prose.length > 0 && prose.every((r) => /^[A-Z]/.test(r.text)),
     prose.map((r) => label(r)),
     "a capital on every one",
+  );
+  // **AND THE PROSE SIZE IS THE LABEL'S SIZE** (the owner, 2026-11-28): at the body's 16 a paragraph read as
+  // heavily as the rows' own content, which is what made the page feel all one weight. One step DOWN from the
+  // content, and it is the SAME step the label over it takes: 20 title / 16 content / 14 label and prose / 12 meta.
+  // The claim is the SHARING and not the number, so a scale that moves takes both with it or fails here.
+  const proseSizes = [...new Set(prose.map(size))];
+  const labelSizes = [...new Set(blockLabels.map(size))];
+  holds(
+    "prose: its ONE size is the block label's own - one step under the rows' content",
+    prose.length > 0 && blockLabels.length > 0 && proseSizes.length === 1 &&
+      labelSizes.length === 1 && proseSizes[0] === labelSizes[0],
+    { prose: proseSizes, label: labelSizes },
+    "one size, shared with the label",
   );
 
   // 5. ROW SECOND LINE: one size, one colour.
@@ -603,6 +742,69 @@ async function report(): Promise<void> {
     "at most one character",
   );
 
+  // 9. THE BLOCKS: no rule under a label, and ONE air between every pair - the token's, and the same every time.
+  const pageGaps = gaps.settings;
+  const rules = pageGaps ? pageGaps.labelRule : [];
+  const drawn = (v: string | null) => !!v && /^[1-9][\d.]*px solid/.test(v);
+  console.log(
+    "  ROLE  " + "blocks".padEnd(24) + "under the label".padEnd(15) +
+      (rules.map((r) => r.label + " -> " + r.under).join("   |   ") || "nothing"),
+  );
+  holds(
+    "block label: NO rule under a label - nothing is drawn between the label and its body",
+    rules.length > 0 && rules.every((r) => !drawn(r.top) && !drawn(r.labelBottom) && r.rules === 0),
+    rules.map((r) =>
+      r.label + " -> " + r.under + " top=" + r.top + " labelBottom=" + r.labelBottom +
+      " .blockrule=" + r.rules
+    ),
+    "the body straight under the label, no hairline between",
+  );
+  const seams = (pageGaps ? pageGaps.blocks : []).map((b) => b.toNext).filter((
+    n,
+  ): n is number => n !== null);
+  const rowStep = pageGaps ? pageGaps.rowStep : null;
+  console.log(
+    "  ROLE  " + "blocks".padEnd(24) + "gap".padEnd(15) +
+      (seams.length ? seams.join("   |   ") + "px above a row's own " + rowStep + "px" : "nothing"),
+  );
+  holds(
+    "blocks: the air between two adjacent blocks is ONE number, the same between every pair",
+    seams.length >= 2 && new Set(seams).size === 1,
+    { gaps: seams, blocks: (pageGaps ? pageGaps.blocks : []).map((b) => b.id) },
+    "one value, every pair",
+  );
+  holds(
+    "blocks: and that number is the block token's - 2.5 x the step a row spends",
+    seams.length > 0 && typeof rowStep === "number" && seams[0] === 2.5 * rowStep,
+    { blockGap: seams[0], rowStep, want: typeof rowStep === "number" ? 2.5 * rowStep : null },
+    "block gap = 2.5 x the row gap",
+  );
+
+  // 10. THE DRAWER'S RHYTHM (the owner, 2026-11-28, from his own screenshot): the two things in the SAME group were
+  // the furthest apart and the boundary between two groups was the tightest, so the drawer read as a stack of
+  // unrelated things. SPACING EXPRESSES GROUPING, and the claim is an ORDERING - one step inside a group, a bigger
+  // one across a group - rather than three numbers a sheet could drift away from.
+  const dr = gaps.drawer ? gaps.drawer.panel : undefined;
+  console.log(
+    "  ROLE  " + "drawer".padEnd(24) + "gamma".padEnd(15) + "the account group to Settings " +
+      dr?.peer +
+      "px (" + dr?.boxes + "px box to box)   |   Settings to the label " + dr?.boundary +
+      "px   |   the label to its first row " + dr?.labelToRow + "px",
+  );
+  holds(
+    "drawer: two peers are ONE step apart - the account group and Settings are as close as a label and its row",
+    typeof dr?.peer === "number" && typeof dr?.labelToRow === "number" &&
+      dr.peer === dr.labelToRow,
+    dr,
+    "the same step inside a group",
+  );
+  holds(
+    "drawer: and a GROUP BOUNDARY is bigger than that step - what precedes a label is further off than a peer",
+    typeof dr?.peer === "number" && typeof dr?.boundary === "number" && dr.boundary > dr.peer,
+    dr,
+    "boundary > step",
+  );
+
   // ── THE BOOK ──────────────────────────────────────────────────────────────────────────────────────────────
   const failed = claims.filter((c) => !c.ok);
   // A TRAILING NEWLINE, so a rig run leaves the tree `deno fmt --check`-clean: without it the report this file
@@ -612,6 +814,7 @@ async function report(): Promise<void> {
       at: new Date().toISOString(),
       claims,
       readings,
+      gaps,
       dialogs,
       controls,
       shots,
@@ -688,6 +891,8 @@ async function cancel(): Promise<void> {
 async function scene(name: string): Promise<void> {
   const got = await evaluate<Reading[]>(chrome, scanSource(name));
   readings.push(...got);
+  const spacing = await evaluate<Gaps | null>(chrome, GAPS_READ);
+  if (spacing) gaps[name] = spacing;
   const d = await evaluate<DialogRead | null>(chrome, DIALOG_READ);
   if (d) dialogs[name] = d;
   await new Promise((r) => setTimeout(r, 150));
@@ -708,6 +913,40 @@ async function openRowMenu(): Promise<void> {
     what: "the row menu",
     timeoutMs: 10_000,
   });
+}
+
+/** THE PAGE IN ONE OF ITS TWO THEMES: what prefers-color-scheme answers, which is the whole switch. */
+async function setTheme(scheme: "light" | "dark"): Promise<void> {
+  await chrome.cdp.send("Emulation.setEmulatedMedia", {
+    media: "",
+    features: [{ name: "prefers-color-scheme", value: scheme }],
+  });
+}
+
+/**
+ * TWO ADJACENT BLOCKS, ON THE SCREEN (the owner, 2026-11-28: the space between blocks is the claim, so the proof is
+ * a picture of it). The page is scrolled until the seam between the FIRST and SECOND block is the middle of the
+ * screen - measured off the two boxes, so the frame holds the end of one block and the start of the next whatever
+ * the blocks happen to be.
+ */
+async function shotBoundary(name: string): Promise<void> {
+  const ok = await evaluate<boolean>(
+    chrome,
+    `(() => {
+    const inner = document.querySelector("#settingspage .settingsinner");
+    const page = document.getElementById("settingspage");
+    if (!inner || !page) return false;
+    const blocks = Array.from(inner.children).filter((el) =>
+      el.classList.contains("block") && el.getClientRects().length > 0);
+    if (blocks.length < 2) return false;
+    const seam = (blocks[0].getBoundingClientRect().bottom +
+      blocks[1].getBoundingClientRect().top) / 2;
+    page.scrollTop += seam - window.innerHeight / 2;
+    return true; })()`,
+  );
+  if (!ok) throw new Error("no two adjacent blocks to photograph");
+  await new Promise((r) => setTimeout(r, 150));
+  await shot(name);
 }
 
 try {
@@ -774,6 +1013,7 @@ try {
     timeoutMs: 15_000,
   });
   await scene("settings");
+  await shotBoundary("blocks");
 
   // ── ADD A MODEL ───────────────────────────────────────────────────────────────────────────────────────────
   await click(`document.getElementById("provadd")`);
@@ -822,6 +1062,34 @@ try {
   });
   await scene("revoke-device");
   await cancel();
+
+  // ── THE SAME TWO SURFACES IN DARK (the owner, 2026-11-28): the spacing is a question about the PAGE, and a light
+  // page and a dark one are two pages as far as a photograph is concerned. NO SCENE HERE, on purpose: `scene` files
+  // readings into the role claims, and a claim is made across surfaces at ONE theme - the inks are read where they
+  // were first read. This pass takes pictures.
+  await setTheme("dark");
+  await navigate(chrome, base + "/", { timeoutMs: 30_000 });
+  await until(chrome, `document.querySelectorAll("#wslist .wsrow").length >= 3`, {
+    what: "the session list, in dark",
+    timeoutMs: 20_000,
+  });
+  await click(`document.getElementById("menu")`);
+  await until(chrome, `document.body.getAttribute("data-drawer") === "open"`, {
+    what: "the drawer open, in dark",
+    timeoutMs: 15_000,
+  });
+  await shot("drawer-dark");
+  await click(`document.getElementById("provbtn")`);
+  await until(chrome, `document.getElementById("settingspage").hidden === false`, {
+    what: "the settings page, in dark",
+    timeoutMs: 15_000,
+  });
+  await until(chrome, `document.querySelectorAll("#provlist .modelrow").length >= 2`, {
+    what: "the model rows, in dark",
+    timeoutMs: 15_000,
+  });
+  await shot("settings-dark");
+  await shotBoundary("blocks-dark");
 } catch (e) {
   holds("every scene was reached", false, e instanceof Error ? e.message : String(e), "all ten");
 } finally {

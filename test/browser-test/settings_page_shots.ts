@@ -151,14 +151,21 @@ const READ = `(() => {
   const title = document.getElementById("settingstitle");
   const blocks = [...document.querySelectorAll("#settingspage .block")].map((s) => {
     const lab = s.querySelector(".blocklab");
+    // **THERE IS NO RULE UNDER A LABEL ANY MORE** (the owner, 2026-11-28), so what this reads is what the browser
+    // actually put directly under it. the rule stays in the reading as a box, and it is null on every block now: the
+    // separation is the air between blocks, which labelToBody/lastToNext below and the per-role gate measure.
     const rule = s.querySelector(".blockrule");
+    const under = lab
+      ? [...s.children].find((k) =>
+        k !== lab && k.getClientRects().length > 0 &&
+        (lab.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      )
+      : null;
     return {
       id: s.id,
       label: lab ? lab.textContent.trim() : null,
-      // THE LABEL IS ABOVE ITS RULE: measured as the two boxes, not as the markup order alone.
-      labelAboveRule: !!(lab && rule) && lab.getBoundingClientRect().bottom <=
-        rule.getBoundingClientRect().top + 1,
       rule: box(rule),
+      underLabel: under ? under.tagName.toLowerCase() + "." + String(under.className || "") : null,
     };
   });
   const rows = [...document.querySelectorAll("#provlist .modelrow")].map((r) => ({
@@ -459,16 +466,18 @@ const READ = `(() => {
       for (let i = 0; i < blocks.length; i++) {
         const s = blocks[i];
         const lab = s.querySelector(".blocklab");
-        const rule = s.querySelector(".blockrule");
-        if (!lab || !rule) continue;
+        if (!lab) continue;
         const kids = [...s.children];
-        const after = kids.slice(kids.indexOf(rule) + 1).filter((k) => k.getClientRects().length > 0);
-        const lastVisible = [...kids].reverse().find((k) => k.getClientRects().length > 0 && k !== rule);
+        const at = kids.indexOf(lab);
+        if (at < 0) continue;
+        // THE LABEL'S OWN STEP TO ITS BODY, and the block's air to the next label: with the rule gone these are the
+        // two numbers that say whether blocks read as blocks (--gap-block, 2.5 x the row's step).
+        const after = kids.slice(at + 1).filter((k) => k.getClientRects().length > 0);
+        const lastVisible = after.length ? after[after.length - 1] : null;
         const nextLab = blocks[i + 1] ? blocks[i + 1].querySelector(".blocklab") : null;
         out.push({
           id: s.id,
-          labelToRule: row1(rule.getBoundingClientRect().top - lab.getBoundingClientRect().bottom),
-          ruleToFirst: after.length ? row1(inkTop(after[0]) - rule.getBoundingClientRect().bottom) : null,
+          labelToBody: after.length ? row1(inkTop(after[0]) - lab.getBoundingClientRect().bottom) : null,
           lastToNext: nextLab && lastVisible
             ? row1(nextLab.getBoundingClientRect().top - inkBottom(lastVisible))
             : null,

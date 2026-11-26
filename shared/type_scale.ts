@@ -9,8 +9,10 @@
 // than a fourth opinion about it.
 //
 //   --type-title  20px  the page's own title, and nothing else
-//   --type-body   16px  PROSE and CONTROLS: a paragraph a person reads, and every input, button and select
-//   --type-label  14px  a label over something: the block labels, a field's own label
+//   --type-body   16px  CONTENT and CONTROLS: a row's content, and every input, button and select
+//   --type-label  14px  a label over something: the block labels, a field's own label, AND THE PROSE UNDER A
+//                        BLOCK LABEL (the owner, 2026-11-28: an explanatory paragraph at the body's 16 read as
+//                        heavily as the content it explained, so a note takes one step DOWN, with the label)
 //   --type-meta   12px  the small print: a row's meta line, a row's actions, a sentence under a row
 //
 // AND THE LINE HEIGHTS ARE PART OF THE TOKEN, not left to the browser: two elements at the same size with different

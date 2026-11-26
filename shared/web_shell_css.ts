@@ -88,7 +88,14 @@ ${THEME_CSS}
    A value that deliberately does not land on the scale says so with 'sp-keep' and the reason - a 264px
    column offset, the log's 96px composer room, the negative margin that undoes a row's own padding - and
    web_test.ts fails on any OTHER bare number, the same way it fails on a fourth font size. */
-:root { --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px }
+/* **TWO GAPS, AND THE ONE BETWEEN BLOCKS IS A RATIO** (the owner, 2026-11-28: "the blocks sit against each
+   other"). --gap-row is the step a row spends on each side of its content, and it IS --sp-3, the scale's own step,
+   so no new number is invented. --gap-block is 2.5 x it - 30px - and it is the air BETWEEN two blocks on the
+   settings page: spacing expresses grouping, so a boundary a person can see has to be bigger than the gap between
+   two rows, and a block gap that measures a row's gap measures nothing. The two names live beside the scale they
+   are made of, and both sheets spend the names rather than a number typed where it is used. */
+:root { --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px;
+  --gap-row:var(--sp-3); --gap-block:calc(2.5 * var(--gap-row)) }
 
 /* **THE THREE PRIMITIVES**, in the one sheet every page already interpolates, so a field row on the settings
    page, a door in the sidebar and a button in a dialog are the SAME shape rather than three that agree by
@@ -752,7 +759,11 @@ main h2 { font-size:var(--fs-ui); letter-spacing:.06em; text-transform:uppercase
 #account { display:flex; align-items:center; flex-wrap:wrap; gap:var(--sp-2) }
 /* IN THE SIDEBAR IT IS A COLUMN: the panel is a narrow column, so the sentence and the one
    button stack instead of fighting for one line. Same block, the width decides the shape. */
-#panel #account { display:grid; justify-items:start; gap:var(--sp-1); padding:var(--sp-2) 0 }
+/* THE ACCOUNT BLOCK'S AIR BELOW THE ROW is the drawer's ONE STEP inside a group (--sp-2, 8px), and only below:
+   the control row above it is a peer of Settings, and peers are close. It used to be 8px on both sides, which
+   put its peer 8px further away than the row under it was from the label - the inversion the owner's screenshot
+   named. */
+#panel #account { display:grid; justify-items:start; gap:var(--sp-1); padding:0 0 var(--sp-2) }
 #panel #account .provnote { margin:0 }
 /* **WHAT THE INVITATION ADDS** (shared/account_line.ts; the owner, 2026-11-24): the one sentence a machine with
    no account reads, above the press. It is a PARAGRAPH of its own and not a longer state word: the state
