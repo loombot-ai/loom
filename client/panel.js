@@ -27,7 +27,13 @@ import { panelBoot, providerBoot } from "./boot.js";
 // here builds markup (`acctPress` below reads the row back instead).
 // THE SEAM'S OWN COPY: relay/seam.ts is the source and tools/seam_paths.ts renders this. See its head.
 import { SEAM } from "../relay/seam.generated.ts";
-import { ENABLING_LABEL } from "../shared/account_line.ts";
+import {
+  ENABLING_LABEL,
+  PRESS_UNBIND,
+  UNBIND_LABEL,
+  UNBIND_LOSS,
+  UNBIND_TITLE,
+} from "../shared/account_line.ts";
 // THE ONE RULE FOR WHICH PATH NAMES A SESSION: `/session/<id>` here and `/server/<id>/session/<id>` through the
 // relay - ONE WORD on both sides since 2026-11-16 (the machine spelled it `/a/` and the relay `/s/` before):
 // written once, in the file both client homes share (`client/platform.shared.js`).
@@ -4861,8 +4867,10 @@ if (settingsCloseBtn) {
 //                      machine.
 //   data-press="dial"  fetched, because the answer is on this machine: the press starts the dial, and the row
 //                      must then tell the truth about a link that comes up a moment later (`acctComesUp`).
-//                      A press with no `data-press` is a working machine's `Disable remote access`, which is
-//                      a plain navigation: the page it lands on IS the answer.
+//   data-press="unbind"  THE ONE THAT ASKS FIRST. It takes access away, so the submit is stopped and the page's
+//                      own card goes up in front of it (`acctConfirm`); the card's action submits this same form,
+//                      so a person sends the POST they answered and the server is still the thing that acts. A
+//                      load with no script reads no token: the form posts itself, exactly as before.
 //
 // AND A FAILED PRESS SAYS SO ONCE, THEN CLEARS ON THE NEXT PRESS (`acctRest`/`acctErr`): a control that
 // swallowed a press and said nothing is how a button dies.
@@ -4961,12 +4969,50 @@ async function acctComesUp(btn) {
   }
 }
 
+/**
+ * **"DISABLE REMOTE ACCESS" IS ASKED, NOT DONE** (the owner, 2026-11-28: 加上确认). The row is a plain form POST
+ * to `/apis/account/unbind` (`shared/account_line.ts`), and that is right: with no script the press still works.
+ * But a press that turns remote access off takes away something nobody sees until it is gone - the phone holding
+ * this machine drops in the same second, and nothing on the page undoes it. So the script stops the submit and
+ * puts THE PAGE'S OWN CARD in front of it (`dialogConfirm`, which is `dialogOpen`: no second markup, and no
+ * `confirm()`): what is lost in one sentence, `cancel`, and the action in the page's red box.
+ *
+ * TWO THINGS THIS DELIBERATELY DOES NOT DO:
+ *
+ *   * IT DOES NOT BECOME THE THING THAT ACTS. The card's action SUBMITS THE ROW'S OWN FORM, so the request is the
+ *     same POST a script-less page makes, to the same route - and the daemon's 303 to `/` is the answer a person
+ *     reads, where the row comes back as `Enable remote access` off the server rather than off a word written here.
+ *   * IT DOES NOT PRESS FOR THEM ON A KEYBOARD. A confirm puts the caret on the way OUT (`dialogFocus`), so the
+ *     Enter that opened the card cannot be the answer to it.
+ *
+ * THE ACTION'S PROMISE NEVER SETTLES, and that is the honest answer: the page is leaving. Both of the card's
+ * controls stay disabled from the press until the new document arrives, which is what stops a second POST.
+ */
+function acctConfirm(form) {
+  dialogConfirm({
+    title: UNBIND_TITLE,
+    label: UNBIND_LABEL,
+    loss: UNBIND_LOSS,
+    act: function () {
+      form.submit();
+      return new Promise(function () {});
+    },
+  });
+}
+
 /** ONE PRESS OF THE ROW. */
 async function acctPress(event, form, btn) {
   const act = form.dataset.press;
   // THE DEFAULT ACTION IS KEPT FOR A BIND and stopped for a dial, so this runs BEFORE the first await: a
   // `preventDefault` a microtask late is a navigation nobody can stop.
   if (act === "dial") event.preventDefault();
+  // AND THE PRESS THAT TAKES ACCESS AWAY SENDS NOTHING YET: the form is the card's to submit (`acctConfirm`), so
+  // what leaves this page is the press a person answered.
+  if (act === PRESS_UNBIND) {
+    event.preventDefault();
+    acctConfirm(form);
+    return;
+  }
   acctErr(false);
   acctBusy(btn);
   if (act === "bind") return;

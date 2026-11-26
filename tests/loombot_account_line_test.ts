@@ -25,6 +25,7 @@ import {
   ENABLE_LABEL,
   ENABLING_LABEL,
   FAILED_LINE,
+  PRESS_UNBIND,
   SIGNED_OUT,
   UNSIGNED_LINE,
 } from "../shared/account_line.ts";
@@ -146,8 +147,20 @@ Deno.test("account row: working means the phone can open it NOW, not bound and n
   assertStringIncludes(up, '<span class="acctlabel">' + DISABLE_LABEL + "</span>");
   assertStringIncludes(up, "color:var(--ok)");
   assertStringIncludes(up, 'action="/apis/account/unbind"');
-  // AND IT CARRIES NO `data-press`: disabling is a plain navigation, because the page it lands on is the answer.
-  assert(!up.includes("data-press"), "a working machine's press needs no script: " + up);
+  // **AND IT SAYS WHAT THE SCRIPT MUST ASK BEFORE IT SENDS ANYTHING** (the owner, 2026-11-28: 加上确认).
+  // `unbind` is the token `client/panel.js` `acctPress` answers by putting the page's own card up, and the card's
+  // action is what submits THIS form. A token the script does not know is a plain POST - which is what this press
+  // was until the row carried one - so on this side of the seam the string is the whole of the change.
+  assertStringIncludes(up, 'data-press="' + PRESS_UNBIND + '"');
+  // AND THE PRESS IS STILL A SUBMIT INSIDE THE FORM: the confirm is ADDED in front of the POST, never in place of
+  // it, so a page whose script never runs turns remote access off exactly as it always did. Both halves are read
+  // off the same bytes, and the ordering is the claim - a button outside its form submits nothing.
+  assertStringIncludes(up, '<button id="acctbtn" class="open acctbtn" type="submit"');
+  assert(
+    up.indexOf('<form id="acctline"') < up.indexOf("<button") &&
+      up.indexOf("</form>") > up.indexOf("<button"),
+    "the press is inside the form, so a script-less load posts it: " + up,
+  );
 });
 
 Deno.test("account row: the state words, the dot, the door and the second press are GONE", () => {

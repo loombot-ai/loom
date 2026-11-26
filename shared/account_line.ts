@@ -22,7 +22,9 @@
 //             code and bind, or re-read the lease and dial), and the person never learns which: two rows that
 //             differed would tell them, and the difference is the machine's business. The two differ only in
 //             their form's `action`, which is invisible.
-//   working   `Disable remote access`, the phone in green. The link is live.
+//   working   `Disable remote access`, the phone in green. The link is live. THE ONE PRESS THAT TAKES SOMETHING
+//             AWAY, so it asks first: the script puts the page's card in front of the POST (2026-11-28), and a
+//             page whose script never runs posts the form itself.
 //
 // Three are the press's own, and belong to the script (`client/panel.js` `acctPress`), because they are about
 // a press that is in flight and no server knows about it:
@@ -112,9 +114,39 @@ export const SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
  */
 export const ACCOUNT_SLOT = "\u0000account\u0000";
 
-/** THE TWO PRESSES, and the line a failed press leaves. One copy each, so a test and the script read the same. */
+/** THE TWO LABELS, and the line a failed press leaves. One copy each, so a test and the script read the same. */
 export const ENABLE_LABEL = "Enable remote access";
 export const DISABLE_LABEL = "Disable remote access";
+
+/**
+ * **THE THREE ACTS A PRESS CAN BE**, as the token the form carries and the script reads (`client/panel.js`
+ * `acctPress`). Exported rather than spelled twice, because the markup and the script have to agree about the
+ * SAME string: a token the script does not know is a plain POST, which is exactly what the confirm exists to
+ * put in front of.
+ *
+ *   bind     a machine with no account: a NAVIGATION to the account service's page, the code prefilled.
+ *   dial     a bound machine whose link is down: fetched, because the answer is on this machine.
+ *   unbind   a WORKING machine: the one press that takes access away, so it is ASKED first.
+ */
+export const PRESS_BIND = "bind";
+export const PRESS_DIAL = "dial";
+export const PRESS_UNBIND = "unbind";
+
+/**
+ * **THE PRESS THAT TAKES ACCESS AWAY ASKS FIRST** (the owner, 2026-11-28: 加上确认). The row's form is a plain
+ * POST to `/apis/account/unbind`, so one press used to turn remote access off with no question - and a phone
+ * that was using it dropped in the same second. No script, no card, no undo.
+ *
+ * THREE STRINGS, ONE COPY EACH, because three readers have to agree about them: the script draws them into the
+ * page's one card (`dialogConfirm`, which is `dialogOpen`), the page tests assert them, and the browser rig reads
+ * them back off the screen. THE SENTENCE IS WHAT IS ACTUALLY LOST - not "are you sure" - and it names the thing
+ * that stops working: the phone that is holding this machine right now.
+ */
+export const UNBIND_TITLE = "disable remote access";
+export const UNBIND_LOSS =
+  "Your phone will not be able to open this machine until you turn it back on.";
+/** The card's action, in the page's one BOX and its danger ink: it takes access away. */
+export const UNBIND_LABEL = "disable";
 /** What a press says while it is in flight: the answer a press owes on the spot. */
 export const ENABLING_LABEL = "Enabling…";
 /** What a press says when it did not end in a working machine. Said once, and cleared by the next press. */
@@ -165,8 +197,13 @@ function phoneIcon(ink: string): string {
 }
 
 /**
- * ONE PRESS. `act` is what the SCRIPT must do about it, and `null` means "nothing": a working machine's press
- * is a plain navigation, because disabling needs no answer on the spot - the page it lands on IS the answer.
+ * ONE PRESS. `act` is what the SCRIPT must do about it, and EVERY press has one now: the two enables
+ * (`PRESS_BIND`, `PRESS_DIAL`) and the working machine's `PRESS_UNBIND`.
+ *
+ * **AND A PRESS THE SCRIPT NEVER SEES IS STILL A PRESS THE FORM MAKES**: the button is a `type="submit"` inside
+ * a `method="post"` form with this `action`, so a page whose script never runs posts exactly as it always did.
+ * That is the progressive half of the confirm - the token ADDS a question in front of the POST and takes nothing
+ * away from the load that has no script at all.
  *
  * `data-state` IS THE FACT THE SCRIPT READS BACK: it never guesses whether the machine works, it asks the
  * server for this row again and looks (`client/panel.js` `acctPress`).
@@ -174,12 +211,12 @@ function phoneIcon(ink: string): string {
 function press(
   action: string,
   state: "enable" | "working",
-  act: "bind" | "dial" | null,
+  act: "bind" | "dial" | "unbind",
   ink: string,
   label: string,
 ): string {
   return '<form id="acctline" class="acctpress" method="post" action="' + action + '"' +
-    (act === null ? "" : ' data-press="' + act + '"') +
+    ' data-press="' + act + '"' +
     ' style="width:100%;margin:0"><button id="acctbtn" class="open acctbtn" type="submit" data-state="' +
     state + '" style="line-height:inherit">' + phoneIcon(ink) +
     '<span class="acctlabel">' + label + "</span></button></form>";
@@ -213,11 +250,13 @@ function unsignedWhy(view: AccountView): string {
 }
 
 export function accountLine(view: AccountView): string {
-  if (working(view)) return press("/apis/account/unbind", "working", null, INK_ON, DISABLE_LABEL);
+  if (working(view)) {
+    return press("/apis/account/unbind", "working", PRESS_UNBIND, INK_ON, DISABLE_LABEL);
+  }
   return press(
     view.signedIn === true ? "/apis/account/relay" : "/apis/account/bind",
     "enable",
-    view.signedIn === true ? "dial" : "bind",
+    view.signedIn === true ? PRESS_DIAL : PRESS_BIND,
     INK_OFF,
     ENABLE_LABEL,
   ) +

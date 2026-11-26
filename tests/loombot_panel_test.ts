@@ -37,6 +37,8 @@ function fakeDom() {
   type El = {
     tag: string;
     className: string;
+    /** The property a real element mirrors from its `id` attribute (see `setAttribute` below). */
+    id?: string;
     /** A real element always has one; the sheet's shut reads it (the press mark comes off the door). */
     classList: {
       contains: (c: string) => boolean;
@@ -108,6 +110,18 @@ function fakeDom() {
       height: number;
     };
     getBoundingClientRect: () => El["rect"];
+    /**
+     * **A FORM'S OWN SUBMIT, which a real `<form>` has and the account row's confirm uses** (2026-11-28,
+     * `client/panel.js` `acctConfirm`: the card's action submits the row's form). Recorded like every other
+     * handler here - a test replaces it with a counter, which is how "one POST" is counted.
+     */
+    submit: () => void;
+    /**
+     * AND ONE DESCENDANT QUERY BY CLASS OR ID, which a real element has and the account row's press uses
+     * (`acctBusy`/`acctTake` read the press's own `.acctlabel` and `.accticon`). The same rule the fake's
+     * `addEventListener` follows: a missing API must not be what makes a rig fail.
+     */
+    querySelector: (selector: string) => El | null;
   };
   const make = (tag: string): El => {
     const attrs = new Map<string, string>();
@@ -166,6 +180,11 @@ function fakeDom() {
       text: () => own + el.children.map((c) => c.text()).join(" "),
       setAttribute(k: string, v: string) {
         attrs.set(k, v);
+        // **`id` IS BOTH**, in a real DOM: the content attribute and the property are the same fact, and the
+        // panel reads the PROPERTY where it names a form (`form.id !== "acctline"`, client/panel.js). A fake
+        // that kept them apart answered `undefined` to a page that set the attribute, and a rig built on that
+        // would have said the page ignores a submit it never saw.
+        if (k === "id") el.id = v;
       },
       getAttribute: (k: string) => attrs.get(k) ?? null,
       // A REAL ELEMENT ALWAYS HAS ONE, and the sheet's shut reads it (it takes the press mark off the
@@ -185,6 +204,31 @@ function fakeDom() {
       },
       rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
       getBoundingClientRect: () => el.rect,
+      // NOTHING HAPPENS by default: a fake form that submitted would navigate nothing, and the tests that
+      // count a submit replace this with a counter of their own.
+      submit: () => {},
+      // `.class` or `#id`, over this element and its children, first match in document order - the two shapes
+      // this page asks one element for. Anything else throws rather than answering null, which is how a fake
+      // stays honest about what it can read.
+      querySelector(selector: string) {
+        const want = selector.trim();
+        const hits = (e: El): boolean => {
+          if (want.startsWith(".")) return e.className.split(/\s+/).includes(want.slice(1));
+          if (want.startsWith("#")) return e.getAttribute("id") === want.slice(1);
+          throw new Error("fake querySelector: a class or an id, not " + selector);
+        };
+        let found: El | null = null;
+        const walk = (e: El): void => {
+          if (found !== null) return;
+          if (hits(e)) {
+            found = e;
+            return;
+          }
+          for (const c of e.children) walk(c);
+        };
+        walk(el);
+        return found;
+      },
     };
     return el;
   };
@@ -4356,6 +4400,141 @@ Deno.test("panel: a session page draws nothing into the picker's list", () => {
     1,
     "and its own row is still drawn where it belongs",
   );
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// THE PRESS THAT TURNS REMOTE ACCESS OFF ASKS FIRST (the owner, 2026-11-28: 加上确认).
+//
+// The row is a plain form POST to `/apis/account/unbind` (`shared/account_line.ts` `press`), and it stays one: a
+// page whose script never runs still turns remote access off. THIS IS THE OTHER HALF - what the script does with
+// the token that form now carries (`data-press="unbind"`): the submit is stopped, THE PAGE'S ONE CARD goes up
+// (`dialogConfirm`, which is `dialogOpen`), and the card's action is what submits the row's own form.
+//
+// WHAT WOULD BREAK: a press that posts before the card is answered (the whole point of the change), a card built
+// as a second markup or asked with `confirm()`, an action that fetches the route itself (a script-less page and a
+// scripted one would then send different requests), a cancel that posts, a second press on the action that posts
+// twice, and an ENABLE that asks at all - nothing is lost by turning remote access on.
+Deno.test("panel: the press that takes remote access away ASKS first, in the page's one card", () => {
+  const { document, byId, make, fire } = fakeDom();
+  for (const id of ["menu", "panel", "scrim", "wslist", "panelmsg", "appmenu"]) {
+    byId.set(id, make("div"));
+  }
+  // THE CARD'S BODY IS THE PAGE'S OWN (`#dialogfields` / `#dialogloss`, shared/settings_view.ts): the sentence a
+  // person reads is served with the document, and the card borrows it - no script writes prose into a page.
+  const fields = make("div");
+  fields.setAttribute("id", "dialogfields");
+  fields.hidden = true;
+  const loss = make("p");
+  loss.setAttribute("id", "dialogloss");
+  loss.hidden = true;
+  fields.appendChild(loss);
+  byId.set("dialogfields", fields);
+  byId.set("dialogloss", loss);
+
+  // WHAT A SUBMIT OF THE ROW'S FORM COMES TO, counted: the card's action does it, and nothing else may.
+  const posted: string[] = [];
+  /**
+   * THE ROW AS THE SERVER DRAWS IT, in the document: `#acctline` the form, `#acctbtn` the press, the act on the
+   * form - and `submit` counted, because submitting THAT form is what the card's action is for.
+   */
+  const row = (act: string) => {
+    const form = make("form");
+    form.setAttribute("id", "acctline");
+    form.dataset.press = act;
+    form.setAttribute("action", "/apis/account/" + act);
+    const btn = make("button");
+    btn.setAttribute("id", "acctbtn");
+    btn.dataset.state = "working";
+    const label = make("span");
+    label.className = "acctlabel";
+    label.textContent = "Disable remote access";
+    btn.appendChild(label);
+    form.appendChild(btn);
+    form.submit = () => void posted.push(String(form.getAttribute("action")));
+    byId.set("acctline", form);
+    byId.set("acctbtn", btn);
+    return form;
+  };
+
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    "localStorage",
+    PANEL_JS + "; return {};",
+  );
+  const store = new Map<string, string>();
+  run(document, 390, AT, {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+  });
+  const dialog = () => dialogOf(document.body as unknown as ActEl);
+  /** A submit of one of those forms, and whether the page let the browser's own POST stand. */
+  const submit = (f: ReturnType<typeof row>) => {
+    let stopped = false;
+    fire("submit", { target: f, preventDefault: () => void (stopped = true) });
+    return stopped;
+  };
+
+  // ① AN ENABLE ASKS NOTHING. It takes access away from nobody, so the press is the navigation it always was.
+  assertEquals(
+    submit(row("bind")),
+    false,
+    "an enable keeps the browser's own POST: nothing to ask",
+  );
+  assertEquals(dialog().shown, false, "and no card is put in front of it");
+
+  // ② THE WORKING ROW'S PRESS OPENS THE CARD AND SENDS NOTHING: the POST is stopped, and no request has left.
+  const form = row("unbind");
+  assertEquals(submit(form), true, "the press that turns access off stops the POST");
+  const d = dialog();
+  assertEquals(d.shown, true, "and puts the page's card up");
+  assertEquals(posted.length, 0, "nothing is posted before the card is answered");
+  assertEquals(d.card!.getAttribute("data-kind"), "confirm", "the card is up in its confirm mode");
+  // THE TITLE IS THE ACTION PLUS ITS OBJECT, in lower case - the card's own words, not a sentence.
+  assertEquals(d.title!.textContent, "disable remote access", "the title says what is being done");
+  // AND THE BODY IS WHAT IS ACTUALLY LOST: the phone that is holding this machine, not "are you sure".
+  assertEquals(
+    loss.textContent,
+    "Your phone will not be able to open this machine until you turn it back on.",
+    "the card says what stops working",
+  );
+  assertEquals(
+    loss.hidden,
+    false,
+    "and the sentence is drawn, not hidden with the fields it came in",
+  );
+  // TWO CONTROLS, IN THE PAGE'S ONE ORDER: cancel is a word, the action is the box - and red, because it takes
+  // something away (`.dialoggo.danger`, shared/web_panel_css.ts).
+  assertEquals(
+    d.buttons.map((b) => b.textContent),
+    ["cancel", "disable"],
+    "cancel first, then the action, and the action names what it does",
+  );
+  assertStringIncludes(d.go!.className, "danger", "the action is in the page's danger ink");
+  assert(!d.go!.className.includes("dialogno"), "and it is a box, not the word beside it");
+
+  // ③ CANCEL POSTS NOTHING AND CHANGES NOTHING: the row is exactly where it was.
+  d.cancel!.onclick!();
+  assertEquals(dialog().shown, false, "cancel shuts the card");
+  assertEquals(posted.length, 0, "and nothing was posted");
+  assertStringIncludes(
+    byId.get("acctbtn")!.text(),
+    "Disable remote access",
+    "the row still says it",
+  );
+
+  // ④ THE CARD'S ACTION IS WHAT SENDS IT: ONE POST, to the route the row's form already carried.
+  assertEquals(submit(form), true, "the press asks again");
+  const again = dialog();
+  again.go!.onclick!();
+  assertEquals(posted, ["/apis/account/unbind"], "one POST, from the row's own form");
+  // AND A PRESS THAT IS ALREADY IN FLIGHT CANNOT BE MADE TWICE, nor cancelled: both controls are disabled
+  // until the new document arrives, which is what stops a second unbind.
+  again.go!.onclick!();
+  again.cancel!.onclick!();
+  assertEquals(posted.length, 1, "the action sends one POST, however many times it is pressed");
+  assertEquals(dialog().shown, true, "and the card stays up: the answer is on its way");
 });
 
 removeScratchAtEnd();

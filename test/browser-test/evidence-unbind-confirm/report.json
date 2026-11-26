@@ -1,0 +1,203 @@
+{
+  "claims": [
+    {
+      "ok": true,
+      "claim": "0: a bound machine with a live link offers `Disable remote access`, posting to /apis/account/unbind",
+      "saw": {
+        "rowText": "Disable remote access",
+        "rowAction": "/apis/account/unbind",
+        "rowAct": "unbind"
+      },
+      "want": {
+        "rowText": "Disable remote access",
+        "rowAction": "/apis/account/unbind",
+        "rowAct": "unbind"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "0: the press is a `submit` in a `post` form, so a script-less load still turns remote access off",
+      "saw": {
+        "type": "submit",
+        "method": "post"
+      },
+      "want": {
+        "type": "submit",
+        "method": "post"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "1: the press puts the card up",
+      "saw": true,
+      "want": true
+    },
+    {
+      "ok": true,
+      "claim": "1: and it is the page's ONE card, in its confirm mode",
+      "saw": "confirm",
+      "want": "confirm"
+    },
+    {
+      "ok": true,
+      "claim": "1: NOTHING IS POSTED by the press itself",
+      "saw": {
+        "unbind": [
+          "http://127.0.0.1:58005/apis/account/unbind"
+        ],
+        "all": [
+          "http://127.0.0.1:58005/apis/account/unbind"
+        ]
+      },
+      "want": "no POST to /apis/account/unbind"
+    },
+    {
+      "ok": true,
+      "claim": "1: the row underneath still says what it said - the machine has not changed",
+      "saw": "Disable remote access",
+      "want": "Disable remote access"
+    },
+    {
+      "ok": true,
+      "claim": "2: the title is the action plus its object, lower case",
+      "saw": "disable remote access",
+      "want": "disable remote access"
+    },
+    {
+      "ok": true,
+      "claim": "2: the body is what is ACTUALLY lost - the phone, not `are you sure`",
+      "saw": {
+        "loss": "Your phone will not be able to open this machine until you turn it back on.",
+        "shown": true
+      },
+      "want": {
+        "loss": "Your phone will not be able to open this machine until you turn it back on.",
+        "shown": true
+      }
+    },
+    {
+      "ok": true,
+      "claim": "2: two controls - `cancel` as a word, then `disable` in the page's red box",
+      "saw": {
+        "ids": [
+          "dialogcancel",
+          "dialogaction"
+        ],
+        "texts": [
+          "cancel",
+          "disable"
+        ],
+        "action": "dialoggo danger",
+        "cancel": "dialogno"
+      },
+      "want": "cancel (word) then disable (box, danger)"
+    },
+    {
+      "ok": true,
+      "claim": "2: every control is on the screen, and the whole card is inside 390x844",
+      "saw": {
+        "card": {
+          "x": 12,
+          "y": 343,
+          "w": 366,
+          "h": 159,
+          "bottom": 501,
+          "right": 378
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "want": "inside 390x844"
+    },
+    {
+      "ok": true,
+      "claim": "3: cancel shuts the card",
+      "saw": false,
+      "want": false
+    },
+    {
+      "ok": true,
+      "claim": "3: and STILL nothing is posted",
+      "saw": {
+        "unbind": [
+          "http://127.0.0.1:58005/apis/account/unbind"
+        ],
+        "all": [
+          "http://127.0.0.1:58005/apis/account/unbind"
+        ]
+      },
+      "want": "no POST"
+    },
+    {
+      "ok": true,
+      "claim": "3: and the row is exactly where it was - `Disable remote access`, posting to the unbind route",
+      "saw": {
+        "rowText": "Disable remote access",
+        "rowAction": "/apis/account/unbind"
+      },
+      "want": {
+        "rowText": "Disable remote access",
+        "rowAction": "/apis/account/unbind"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "4: the card's action posts ONCE, to /apis/account/unbind",
+      "saw": {
+        "unbind": [
+          "http://127.0.0.1:58005/apis/account/unbind"
+        ],
+        "all": [
+          "http://127.0.0.1:58005/apis/account/unbind"
+        ]
+      },
+      "want": "exactly one"
+    },
+    {
+      "ok": true,
+      "claim": "4: and the row becomes `Enable remote access`",
+      "saw": {
+        "rowText": "Enable remote access",
+        "rowAct": "bind"
+      },
+      "want": {
+        "rowText": "Enable remote access",
+        "rowAct": "not unbind"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "4: the account was told once, and the credential is gone - unbound, not merely redrawn",
+      "saw": {
+        "revokes": [
+          "/apis/servers/9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f/revoke"
+        ],
+        "credential": null
+      },
+      "want": {
+        "revokes": 1,
+        "credential": null
+      }
+    },
+    {
+      "ok": true,
+      "claim": "5: four pictures of three different states",
+      "saw": [
+        "0-row-working",
+        "1-confirm-card",
+        "2-after-cancel",
+        "3-row-enabled"
+      ],
+      "want": 4
+    }
+  ],
+  "shots": {
+    "0-row-working": "/Users/xxie/trees/unbind-confirm/test/browser-test/evidence-unbind-confirm/0-row-working.png",
+    "1-confirm-card": "/Users/xxie/trees/unbind-confirm/test/browser-test/evidence-unbind-confirm/1-confirm-card.png",
+    "2-after-cancel": "/Users/xxie/trees/unbind-confirm/test/browser-test/evidence-unbind-confirm/2-after-cancel.png",
+    "3-row-enabled": "/Users/xxie/trees/unbind-confirm/test/browser-test/evidence-unbind-confirm/3-row-enabled.png"
+  },
+  "failed": 0
+}
