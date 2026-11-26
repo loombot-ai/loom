@@ -3996,7 +3996,13 @@ document.addEventListener("click", function (e) {
   // THE SETTINGS DOOR IS ALSO `a.open` AND IS NOT OURS: it opens the sheet inside panel.js, and this document
   // already IS the settings page (one document since 2026-10-23). Taking it here would push an address that
   // never loads and lose the sheet.
-  if (a.id === "provbtn" || path.indexOf(SEAM.SETTINGS_PATH) === 0) return;
+  // **AND THE ACCOUNT DOOR IS NOT OURS EITHER** (2026-11-27): `#acctgo` - the phone's account row,
+  // `shared/account_line.ts` `phoneRow` - goes to the ROOT of the origin this document is served from, which is the
+  // servers page. It wears `.open` for its SHAPE, like every other row of the drawer, and `sessionAt("/")` reads that
+  // address as the PICKER: a switch would replace the page with the new-session view instead of opening the servers
+  // page. That is the defect the row's previous href (another origin) fixed by never reaching this handler at all, so
+  // the row is named here instead, and a door out of this document is left to the browser.
+  if (a.id === "provbtn" || a.id === "acctgo" || path.indexOf(SEAM.SETTINGS_PATH) === 0) return;
   // **AND A DOOR TO ANOTHER ORIGIN IS A NAVIGATION, NOT A SWITCH** (the owner, 2026-11-27, from his own screenshot:
   // pressing the phone's account row "opens a new session page, not the account page"). That row wears `.open` for
   // its SHAPE - it is one of the drawer's three rows - so `closest(".ws, a.open")` took its press, read

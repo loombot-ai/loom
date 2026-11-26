@@ -256,21 +256,21 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     "and it carries no press either: a phone cannot make one",
   );
   // **AND THE SLOT HOLDS THE PHONE'S OWN ROW** (the owner, 2026-11-26): the account's address and the way back to the
-  // ACCOUNT PAGE - `<origin>/account`, the server list the phone came from, which is why a phone can no longer be
-  // trapped in one machine's panel. It is the same `.open` as every other row of the drawer, with the same EMPTY
-  // leading cell, so its word sits at the same x as `Settings`'. WHAT MUST NOT BE IN IT is the local client's row
-  // (asserted above): that one is a press on the MACHINE, and a phone holds neither credential that could authorise
-  // one. AND NO MARK LEADS IT (the owner, 2026-11-27: the dot broke the column AND read grey mid-conversation, when
-  // the page arriving is itself the proof that the machine can be reached), so there is nothing here to paint.
+  // servers page - `/`, on the origin this document is served from (2026-11-27: `relay.loombot.ai/` answers
+  // `<title>Your servers - loom</title>`), which is why a phone can no longer be trapped in one machine's panel. It is
+  // the same `.open` as every other row of the drawer and it RESERVES NO LEADING CELL (the owner, 2026-11-27, from his
+  // own screenshot: the address began further right than the `Settings` under it), so the drawer's three words line up
+  // at the row's own padding. WHAT MUST NOT BE IN IT is the local client's row (asserted above): that one is a press on
+  // the MACHINE, and a phone holds neither credential that could authorise one. AND NO MARK LEADS IT (the dot broke the
+  // column AND read grey mid-conversation, when the page arriving is itself the proof that the machine can be reached).
   assert(
-    doc.includes(
-      '<a id="acctgo" class="open acctgo" href="' + DEFAULT_ACCOUNT_ORIGIN + '/account"',
-    ),
-    "the phone's row does not go back to the account page: " + doc.slice(0, 400),
+    doc.includes('<a id="acctgo" class="open acctgo" href="/"><span id="acctmail"'),
+    "the phone's row does not go to the servers page on its own origin, with no cell in front of it: " +
+      doc.slice(0, 400),
   );
   assert(
-    doc.includes('<span class="rowglyph" aria-hidden="true"></span>'),
-    "the phone's row does not leave the drawer's leading cell empty",
+    !doc.includes('<a id="acctgo" class="open acctgo" href="/"><span class="rowglyph"'),
+    "the phone's row still reserves the leading cell its dot sat in",
   );
   assert(!doc.includes("acctdot"), "the phone's row still carries a reachability dot");
   assert(

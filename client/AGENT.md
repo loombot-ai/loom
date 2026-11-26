@@ -244,17 +244,19 @@ transferred and 262,049 bytes decoded per navigation**, `cache-control: no-cache
 in-place switch is not a small change to ask for: it needs `HERE` to become page state plus a re-init path
 in `conversation.js`, whose per-session setup is top-level code today.
 
-**AND A SWITCH ONLY CLAIMS A DOOR ON THIS ORIGIN** (2026-11-27). The switch's hook is
-`closest(".ws, a.open")`, and `.open` is the DRAWER ROW'S SHAPE class - so every row of the sidebar is a
-candidate, including one that leaves for another origin. The phone's account row is such a row
-(`shared/account_line.ts` `phoneRow`, `<account origin>/account`): its press was prevented, `sessionAt("/account")`
-read the path as a session that is not there, and the drawer landed on `/` - the NEW-SESSION page, which the owner
-reported as "pressing it opens a new session page, not the account page". Measured in a real browser on the relay
-drawer rig (`test/browser-test/relay_drawer_shots.ts`): the link gained `.current`, the click's `defaultPrevented`
-was TRUE (traced to this listener) and `location.href` never changed. The guard is one line above `sessionAt` -
-`if (target.origin !== location.origin) return;` - because the browser is the only thing that can follow a
-cross-origin door, and a same-origin one is still ours. `#provbtn` already had a named exclusion of its own; that
-per-door list is what the origin test replaced.
+**AND A SWITCH ONLY CLAIMS A DOOR ON THIS ORIGIN, PLUS THE DOORS THAT ARE NAMED** (2026-11-27). The switch's hook
+is `closest(".ws, a.open")`, and `.open` is the DRAWER ROW'S SHAPE class - so every row of the sidebar is a
+candidate, including one that leaves the page. The phone's account row is such a row
+(`shared/account_line.ts` `phoneRow`, `href="/"`): its press was prevented, `sessionAt("/account")` read the path as
+a session that is not there, and the drawer landed on `/` - the NEW-SESSION page, which the owner reported as
+"pressing it opens a new session page, not the account page". Measured in a real browser on the relay drawer rig
+(`test/browser-test/relay_drawer_shots.ts`): the link gained `.current`, the click's `defaultPrevented` was TRUE
+(traced to this listener) and `location.href` never changed. **THE ORIGIN TEST IS NOT ENOUGH ANY MORE**: the row's
+destination was the ACCOUNT's origin then, and it is now `/` - the servers page on this page's own origin (measured:
+`https://relay.loombot.ai/` answers `<title>Your servers - loom</title>`), because that is the origin the installed
+home-screen app must not leave. So the row joins `#provbtn` in the NAMED list above `sessionAt`, and the origin test
+stays for every door that leaves: a browser is the only thing that can follow one, and a same-origin `.ws` row is
+still ours.
 
 ## The empty sidebar after a switch is the seam's oldest difference
 
