@@ -281,7 +281,7 @@ Deno.test("bind: a credential for another server is re-bound, and the link then 
     // same bytes (`shared/account_line.ts`), so this attribute is the whole difference.
     assertStringIncludes(
       page,
-      '<span class="acctlabel">Enable remote access</span>',
+      '<span class="acctlabel">Remote access</span>',
       "the row is the enable press: nothing is dialling in this rig",
     );
     assertStringIncludes(

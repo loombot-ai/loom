@@ -166,7 +166,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     assertStringIncludes(page.body, NO_MODEL_YET);
     assertStringIncludes(
       page.body,
-      '<a id="provbtn" class="open" href="/settings"',
+      '<a id="provbtn" class="open rowthing" href="/settings"',
       "the control is a link to the page the form lives on",
     );
     // **AND IT READS `Settings`, NOT THE MODEL'S NAME** (the owner, 2026-11-24): the chip's label was the
@@ -311,7 +311,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // AND THE LINE OF HOW IS IN THE SERVED BYTES TOO, empty and hidden: which state fills it is the server's
     // rule (`hintFor`), and a page with no script that never fills it must show nothing rather than a gap.
     assertStringIncludes(settings.body, '<p id="provcodexhint" class="provnote" hidden></p>');
-    assertStringIncludes(settings.body, ">Sign in with Codex</button>");
+    assertStringIncludes(settings.body, ">sign in with Codex</button>");
     assertStringIncludes(settings.body, '<div id="provurlrow" class="fieldrow">');
     // **AND THE FORM DRAWS NO CONTROLS AT ALL** (2026-11-28): every dialog's two controls are the card's, built by
     // client/panel.js, so a submit strip in a form would be the second way out this change deletes.
@@ -332,7 +332,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       !settings.body.includes('id="provhere"'),
       "the greyed row is gone with the second document",
     );
-    assertStringIncludes(settings.body, 'id="provbtn" class="open" href="/settings"');
+    assertStringIncludes(settings.body, 'id="provbtn" class="open rowthing" href="/settings"');
     // **AND THE PHONE'S HALF IS GONE ENTIRELY, WORDS AND ALL** (Xiaohu, 2026-10-05): the deletion took POST
     // /pair, the QR and 'show a code' with it, and then took the section itself - which had come down to one
     // paragraph saying the code is printed in the terminal. THE PAIRING PAGE SAYS THAT ITSELF NOW, and
@@ -1698,7 +1698,7 @@ Deno.test("panel: the sign-in block prints the state's own sentence, and the pre
   assertEquals(hint(), HINT_BROWSER, "the line of how, printed as the server wrote it");
   assertEquals(hintShown(), true, "absent leaves a question, so the line is on screen");
   // THE PRESS'S LABEL IS NOT HERE TO READ: a rig builds empty elements, and this button's one word lives in
-  // the served markup (`shared/settings_view.ts`, pinned by the bytes test above: "Sign in with Codex").
+  // the served markup (`shared/settings_view.ts`, pinned by the bytes test above: "sign in with Codex").
   assertEquals(press(), true, "not signed in: there is something to press");
 
   // SIGNING-IN: the press is what got here, and a second one would race the first.

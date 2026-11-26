@@ -811,7 +811,7 @@ try {
     settingsBox: { x: number; y: number; w: number; h: number } | null;
     rootText: string;
   };
-  // **THE DRAWER'S THREE ROWS ARE ONE SPEC** (the owner, 2026-11-26): `Enable remote access`, `Settings` and
+  // **THE DRAWER'S THREE ROWS ARE ONE SPEC** (the owner, 2026-11-26): `Remote access`, `Settings` and
   // `new session…` were three boxes with three insets and two alignments - the phone pushed its words to ~155px
   // while `Settings`' started at ~110, and `new session…` was CENTRED. The reading is the words' OWN left edge,
   // which has to be ONE number rather than three that look close, and it is one number because every row RESERVES

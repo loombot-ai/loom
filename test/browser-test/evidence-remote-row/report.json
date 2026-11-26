@@ -2,14 +2,15 @@
   "claims": [
     {
       "ok": true,
-      "claim": "1-enable: the press says \"Enable remote access\", grey, and posts to the bind",
+      "claim": "1-enable: the press says \"Remote access\", grey, `aria-pressed` false, and posts to the bind",
       "saw": {
         "hasRow": true,
-        "rowHTML": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"/apis/account/bind\" data-press=\"bind\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn\" type=\"submit\" data-state=\"enable\" style=\"line-height:inherit\"><span class=\"accticon rowglyph\" aria-hidden=\"true\" style=\"display:block;width:1em;height:1em;color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Enable remote access</span></button></form><p id=\"acctwhy\" class=\"acctwhy\">Use loom from your phone.</p><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>",
-        "rowText": "Enable remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
-        "label": "Enable remote access",
-        "words": 3,
+        "rowHTML": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"/apis/account/bind\" data-press=\"bind\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn rowthing\" type=\"submit\" data-state=\"enable\" aria-pressed=\"false\" style=\"line-height:inherit\"><span class=\"accticon rowglyph\" aria-hidden=\"true\" style=\"display:block;width:1em;height:1em;color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Remote access</span></button></form><p id=\"acctwhy\" class=\"acctwhy\">Use loom from your phone.</p><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>",
+        "rowText": "Remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
+        "label": "Remote access",
+        "words": 2,
         "state": "enable",
+        "pressed": "false",
         "press": "bind",
         "postTo": "/apis/account/bind",
         "disabled": false,
@@ -18,10 +19,10 @@
         "green": "rgb(42, 122, 42)",
         "iconBox": {
           "x": 21,
-          "y": 87,
-          "w": 16,
-          "h": 16,
-          "right": 37
+          "y": 67,
+          "w": 14,
+          "h": 14,
+          "right": 35
         },
         "buttons": 1,
         "forms": 1,
@@ -33,22 +34,22 @@
         "saidShown": false,
         "btnBox": {
           "x": 12,
-          "y": 74,
+          "y": 54,
           "w": 275,
-          "h": 42,
+          "h": 39,
           "right": 287
         },
         "settingsBox": {
           "x": 12,
-          "y": 174,
+          "y": 127,
           "w": 275,
-          "h": 42,
+          "h": 38,
           "right": 287
         },
         "btnStyle": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "16px/24px",
+          "font": "14px/21px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -56,22 +57,20 @@
         "settingsStyle": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "16px/24px",
+          "font": "14px/19.6px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
         },
         "typeScale": {
           "sizes": {
-            "14px": 7,
-            "16px": 12,
+            "14px": 19,
             "12px": 4
           },
           "leads": {
-            "21px": 6,
-            "24px": 12,
+            "21px": 12,
             "18px": 4,
-            "19.6px": 1
+            "19.6px": 7
           },
           "families": {
             "ui-monospace, SFMono-Regular, Menlo, monospace": 23
@@ -79,7 +78,7 @@
           "controls": [
             {
               "tag": "button",
-              "size": "16px",
+              "size": "14px",
               "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
             }
           ]
@@ -94,7 +93,7 @@
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 108,
+          "h": 73,
           "right": 287
         },
         "drawer": "open",
@@ -104,8 +103,9 @@
         }
       },
       "want": {
-        "label": "Enable remote access",
+        "label": "Remote access",
         "ink": "grey",
+        "pressed": "false",
         "postTo": "/apis/account/bind"
       }
     },
@@ -129,10 +129,10 @@
         "forms": 1,
         "icon": {
           "x": 21,
-          "y": 87,
-          "w": 16,
-          "h": 16,
-          "right": 37
+          "y": 67,
+          "w": 14,
+          "h": 14,
+          "right": 35
         }
       },
       "want": {
@@ -156,25 +156,25 @@
     {
       "ok": true,
       "claim": "1-enable: the words \"online\" are not on the row",
-      "saw": "Enable remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
+      "saw": "Remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
       "want": "no online"
     },
     {
       "ok": true,
       "claim": "1-enable: the words \"offline\" are not on the row",
-      "saw": "Enable remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
+      "saw": "Remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
       "want": "no offline"
     },
     {
       "ok": true,
       "claim": "1-enable: the words \"on your phone\" are not on the row",
-      "saw": "Enable remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
+      "saw": "Remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
       "want": "no on your phone"
     },
     {
       "ok": true,
       "claim": "1-enable: the words \"Reach this machine\" are not on the row",
-      "saw": "Enable remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
+      "saw": "Remote accessUse loom from your phone.Couldn't turn it on. Try again in a moment.",
       "want": "no Reach this machine"
     },
     {
@@ -183,16 +183,16 @@
       "saw": {
         "press": {
           "x": 12,
-          "y": 74,
+          "y": 54,
           "w": 275,
-          "h": 42,
+          "h": 39,
           "right": 287
         },
         "settings": {
           "x": 12,
-          "y": 174,
+          "y": 127,
           "w": 275,
-          "h": 42,
+          "h": 38,
           "right": 287
         }
       },
@@ -212,13 +212,13 @@
       "want": "left, the phone first, no chevron on the press"
     },
     {
-      "ok": true,
+      "ok": false,
       "claim": "1-enable: the press is the Settings row's own border, radius and type",
       "saw": {
         "press": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "16px/24px",
+          "font": "14px/21px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -226,7 +226,7 @@
         "settings": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "16px/24px",
+          "font": "14px/19.6px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -240,12 +240,10 @@
       "saw": {
         "sizes": [
           "14px",
-          "16px",
           "12px"
         ],
         "leads": [
           "21px",
-          "24px",
           "18px",
           "19.6px"
         ],
@@ -263,7 +261,7 @@
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 108,
+          "h": 73,
           "right": 287
         },
         "viewport": {
@@ -275,31 +273,39 @@
     },
     {
       "ok": true,
-      "claim": "2-disable-green: the press says \"Disable remote access\", GREEN, and posts to the unbind",
+      "claim": "2-disable-green: the press says \"Remote access\", GREEN, `aria-pressed` true, and posts to the unbind",
       "saw": {
-        "label": "Disable remote access",
+        "label": "Remote access",
         "ink": "rgb(42, 122, 42)",
         "grey": "rgb(107, 113, 128)",
         "green": "rgb(42, 122, 42)"
       },
       "want": {
-        "label": "Disable remote access",
+        "label": "Remote access",
         "ink": "the theme's green"
       }
     },
     {
       "ok": true,
-      "claim": "2-disable-green: the WORDS are the difference, not the colour alone",
+      "claim": "2-disable-green: the STATE is the difference - two inks, two pressed states, and ONE name",
       "saw": {
-        "working": "Disable remote access",
-        "enable": "Enable remote access"
+        "working": {
+          "ink": "rgb(42, 122, 42)",
+          "pressed": "true",
+          "label": "Remote access"
+        },
+        "resting": {
+          "ink": "rgb(107, 113, 128)",
+          "pressed": "false",
+          "label": "Remote access"
+        }
       },
-      "want": "two different labels"
+      "want": "the ink and `aria-pressed` say which state, the label says which thing"
     },
     {
-      "ok": true,
+      "ok": false,
       "claim": "2-disable-green: disabling needs no script, so there is no data-press",
-      "saw": null,
+      "saw": "unbind",
       "want": null
     },
     {
@@ -310,10 +316,10 @@
         "forms": 1,
         "icon": {
           "x": 21,
-          "y": 87,
-          "w": 16,
-          "h": 16,
-          "right": 37
+          "y": 67,
+          "w": 14,
+          "h": 14,
+          "right": 35
         }
       },
       "want": {
@@ -337,25 +343,25 @@
     {
       "ok": true,
       "claim": "2-disable-green: the words \"online\" are not on the row",
-      "saw": "Disable remote access",
+      "saw": "Remote access",
       "want": "no online"
     },
     {
       "ok": true,
       "claim": "2-disable-green: the words \"offline\" are not on the row",
-      "saw": "Disable remote access",
+      "saw": "Remote access",
       "want": "no offline"
     },
     {
       "ok": true,
       "claim": "2-disable-green: the words \"on your phone\" are not on the row",
-      "saw": "Disable remote access",
+      "saw": "Remote access",
       "want": "no on your phone"
     },
     {
       "ok": true,
       "claim": "2-disable-green: the words \"Reach this machine\" are not on the row",
-      "saw": "Disable remote access",
+      "saw": "Remote access",
       "want": "no Reach this machine"
     },
     {
@@ -364,16 +370,16 @@
       "saw": {
         "press": {
           "x": 12,
-          "y": 74,
+          "y": 54,
           "w": 275,
-          "h": 42,
+          "h": 39,
           "right": 287
         },
         "settings": {
           "x": 12,
-          "y": 148,
+          "y": 101,
           "w": 275,
-          "h": 42,
+          "h": 38,
           "right": 287
         }
       },
@@ -393,13 +399,13 @@
       "want": "left, the phone first, no chevron on the press"
     },
     {
-      "ok": true,
+      "ok": false,
       "claim": "2-disable-green: the press is the Settings row's own border, radius and type",
       "saw": {
         "press": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "16px/24px",
+          "font": "14px/21px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -407,7 +413,7 @@
         "settings": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "16px/24px",
+          "font": "14px/19.6px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -421,12 +427,10 @@
       "saw": {
         "sizes": [
           "14px",
-          "16px",
           "12px"
         ],
         "leads": [
           "21px",
-          "24px",
           "19.6px",
           "18px"
         ],
@@ -444,7 +448,7 @@
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 82,
+          "h": 47,
           "right": 287
         },
         "viewport": {
@@ -458,8 +462,8 @@
       "ok": true,
       "claim": "the two enables are the same row: byte-identical but for the route, the script's token and the unsigned sentence",
       "saw": {
-        "bound": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"(the route)\" data-press=\"(the script s)\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn\" type=\"submit\" data-state=\"enable\" style=\"line-height:inherit\"><span class=\"accticon rowglyph\" aria-hidden=\"true\" style=\"display:block;width:1em;height:1em;color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Enable remote access</span></button></form><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>",
-        "unbound": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"(the route)\" data-press=\"(the script s)\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn\" type=\"submit\" data-state=\"enable\" style=\"line-height:inherit\"><span class=\"accticon rowglyph\" aria-hidden=\"true\" style=\"display:block;width:1em;height:1em;color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Enable remote access</span></button></form><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>"
+        "bound": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"(the route)\" data-press=\"(the script s)\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn rowthing\" type=\"submit\" data-state=\"enable\" aria-pressed=\"false\" style=\"line-height:inherit\"><span class=\"accticon rowglyph\" aria-hidden=\"true\" style=\"display:block;width:1em;height:1em;color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Remote access</span></button></form><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>",
+        "unbound": "<div id=\"account\">\n<form id=\"acctline\" class=\"acctpress\" method=\"post\" action=\"(the route)\" data-press=\"(the script s)\" style=\"width:100%;margin:0\"><button id=\"acctbtn\" class=\"open acctbtn rowthing\" type=\"submit\" data-state=\"enable\" aria-pressed=\"false\" style=\"line-height:inherit\"><span class=\"accticon rowglyph\" aria-hidden=\"true\" style=\"display:block;width:1em;height:1em;color:var(--dim)\"><svg style=\"display:block;width:1em;height:1em\" class=\"phone\" viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"7\" y=\"2.5\" width=\"10\" height=\"19\" rx=\"2.5\"></rect><path d=\"M11 5.5h2\"></path></svg></span><span class=\"acctlabel\">Remote access</span></button></form><p id=\"accterr\" class=\"accterr\" hidden=\"\" style=\"margin:var(--sp-1) 0 0;font-size:var(--fs-meta);color:var(--dim)\">Couldn't turn it on. Try again in a moment.</p>\n</div>"
       },
       "want": "identical"
     },
@@ -480,14 +484,14 @@
     },
     {
       "ok": true,
-      "claim": "3-enabling: the press says \"Enabling…\", is DISABLED, and is still grey",
+      "claim": "3-enabling: the press says \"enabling…\", is DISABLED, and is still grey",
       "saw": {
-        "label": "Enabling…",
+        "label": "enabling…",
         "disabled": true,
         "ink": "rgb(107, 113, 128)"
       },
       "want": {
-        "label": "Enabling…",
+        "label": "enabling…",
         "disabled": true,
         "ink": "grey"
       }
@@ -512,10 +516,10 @@
         "forms": 1,
         "icon": {
           "x": 21,
-          "y": 87,
-          "w": 16,
-          "h": 16,
-          "right": 37
+          "y": 67,
+          "w": 14,
+          "h": 14,
+          "right": 35
         }
       },
       "want": {
@@ -539,25 +543,25 @@
     {
       "ok": true,
       "claim": "3-enabling: the words \"online\" are not on the row",
-      "saw": "Enabling…Couldn't turn it on. Try again in a moment.",
+      "saw": "enabling…Couldn't turn it on. Try again in a moment.",
       "want": "no online"
     },
     {
       "ok": true,
       "claim": "3-enabling: the words \"offline\" are not on the row",
-      "saw": "Enabling…Couldn't turn it on. Try again in a moment.",
+      "saw": "enabling…Couldn't turn it on. Try again in a moment.",
       "want": "no offline"
     },
     {
       "ok": true,
       "claim": "3-enabling: the words \"on your phone\" are not on the row",
-      "saw": "Enabling…Couldn't turn it on. Try again in a moment.",
+      "saw": "enabling…Couldn't turn it on. Try again in a moment.",
       "want": "no on your phone"
     },
     {
       "ok": true,
       "claim": "3-enabling: the words \"Reach this machine\" are not on the row",
-      "saw": "Enabling…Couldn't turn it on. Try again in a moment.",
+      "saw": "enabling…Couldn't turn it on. Try again in a moment.",
       "want": "no Reach this machine"
     },
     {
@@ -566,16 +570,16 @@
       "saw": {
         "press": {
           "x": 12,
-          "y": 74,
+          "y": 54,
           "w": 275,
-          "h": 42,
+          "h": 39,
           "right": 287
         },
         "settings": {
           "x": 12,
-          "y": 148,
+          "y": 101,
           "w": 275,
-          "h": 42,
+          "h": 38,
           "right": 287
         }
       },
@@ -595,13 +599,13 @@
       "want": "left, the phone first, no chevron on the press"
     },
     {
-      "ok": true,
+      "ok": false,
       "claim": "3-enabling: the press is the Settings row's own border, radius and type",
       "saw": {
         "press": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "16px/24px",
+          "font": "14px/21px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -609,7 +613,7 @@
         "settings": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "16px/24px",
+          "font": "14px/19.6px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -623,12 +627,10 @@
       "saw": {
         "sizes": [
           "14px",
-          "16px",
           "12px"
         ],
         "leads": [
           "21px",
-          "24px",
           "18px",
           "19.6px"
         ],
@@ -646,7 +648,7 @@
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 82,
+          "h": 47,
           "right": 287
         },
         "viewport": {
@@ -667,14 +669,14 @@
     },
     {
       "ok": true,
-      "claim": "4-failed: back to \"Enable remote access\", grey, and pressable again",
+      "claim": "4-failed: back to \"Remote access\", grey, and pressable again",
       "saw": {
-        "label": "Enable remote access",
+        "label": "Remote access",
         "disabled": false,
         "ink": "rgb(107, 113, 128)"
       },
       "want": {
-        "label": "Enable remote access",
+        "label": "Remote access",
         "disabled": false,
         "ink": "grey"
       }
@@ -701,10 +703,10 @@
         "forms": 1,
         "icon": {
           "x": 21,
-          "y": 87,
-          "w": 16,
-          "h": 16,
-          "right": 37
+          "y": 67,
+          "w": 14,
+          "h": 14,
+          "right": 35
         }
       },
       "want": {
@@ -728,25 +730,25 @@
     {
       "ok": true,
       "claim": "4-failed: the words \"online\" are not on the row",
-      "saw": "Enable remote accessCouldn't turn it on. Try again in a moment.",
+      "saw": "Remote accessCouldn't turn it on. Try again in a moment.",
       "want": "no online"
     },
     {
       "ok": true,
       "claim": "4-failed: the words \"offline\" are not on the row",
-      "saw": "Enable remote accessCouldn't turn it on. Try again in a moment.",
+      "saw": "Remote accessCouldn't turn it on. Try again in a moment.",
       "want": "no offline"
     },
     {
       "ok": true,
       "claim": "4-failed: the words \"on your phone\" are not on the row",
-      "saw": "Enable remote accessCouldn't turn it on. Try again in a moment.",
+      "saw": "Remote accessCouldn't turn it on. Try again in a moment.",
       "want": "no on your phone"
     },
     {
       "ok": true,
       "claim": "4-failed: the words \"Reach this machine\" are not on the row",
-      "saw": "Enable remote accessCouldn't turn it on. Try again in a moment.",
+      "saw": "Remote accessCouldn't turn it on. Try again in a moment.",
       "want": "no Reach this machine"
     },
     {
@@ -755,16 +757,16 @@
       "saw": {
         "press": {
           "x": 12,
-          "y": 74,
+          "y": 54,
           "w": 275,
-          "h": 42,
+          "h": 39,
           "right": 287
         },
         "settings": {
           "x": 12,
-          "y": 192,
+          "y": 145,
           "w": 275,
-          "h": 42,
+          "h": 38,
           "right": 287
         }
       },
@@ -784,13 +786,13 @@
       "want": "left, the phone first, no chevron on the press"
     },
     {
-      "ok": true,
+      "ok": false,
       "claim": "4-failed: the press is the Settings row's own border, radius and type",
       "saw": {
         "press": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "16px/24px",
+          "font": "14px/21px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -798,7 +800,7 @@
         "settings": {
           "border": "1px solid rgb(153, 153, 170)",
           "radius": "6px",
-          "font": "16px/24px",
+          "font": "14px/19.6px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
           "bg": "rgb(251, 251, 253)",
           "colour": "rgb(26, 29, 36)"
@@ -812,12 +814,10 @@
       "saw": {
         "sizes": [
           "14px",
-          "16px",
           "12px"
         ],
         "leads": [
           "21px",
-          "24px",
           "18px",
           "19.6px"
         ],
@@ -835,7 +835,7 @@
           "x": 12,
           "y": 54,
           "w": 275,
-          "h": 126,
+          "h": 91,
           "right": 287
         },
         "viewport": {
@@ -853,10 +853,10 @@
     }
   ],
   "shots": {
-    "1-enable": "/Users/xxie/Workspace/loom/test/browser-test/evidence-remote-row/1-enable.png",
-    "2-disable-green": "/Users/xxie/Workspace/loom/test/browser-test/evidence-remote-row/2-disable-green.png",
-    "3-enabling": "/Users/xxie/Workspace/loom/test/browser-test/evidence-remote-row/3-enabling.png",
-    "4-failed": "/Users/xxie/Workspace/loom/test/browser-test/evidence-remote-row/4-failed.png"
+    "1-enable": "/Users/xxie/trees/acct-noun/test/browser-test/evidence-remote-row/1-enable.png",
+    "2-disable-green": "/Users/xxie/trees/acct-noun/test/browser-test/evidence-remote-row/2-disable-green.png",
+    "3-enabling": "/Users/xxie/trees/acct-noun/test/browser-test/evidence-remote-row/3-enabling.png",
+    "4-failed": "/Users/xxie/trees/acct-noun/test/browser-test/evidence-remote-row/4-failed.png"
   },
   "signed-in-off-is-the-same-picture": false
 }

@@ -5,7 +5,7 @@
  * WHAT THIS CLOSES. The row lost its first word - it printed the machine's name, which on the owner's machine is a
  * container's twelve hex characters (`c0c7db018bed`), an id nobody can act on - and what took that place is the
  * state in words: `loombot online`. The press under it stopped saying `Bind to loom` (which says
- * nothing a person wants) and says `Enable remote access`, with a phone beside it, and the account page's
+ * nothing a person wants) and says `Remote access`, with a phone beside it, and the account page's
  * empty-machines sentence names that same press with that same glyph. EVERY ONE OF THOSE IS A CLAIM ABOUT A PAGE,
  * and the house rule is that a page is only tested when it is LOOKED AT, so this rig is the looking.
  *
@@ -162,7 +162,7 @@ const STATES = [
  * a table read from one place does not.
  *
  * THE THREE STATES ARE THE OWNER'S OF 2026-11-24: an INVITATION on a machine with no account (`on your phone`,
- * no dot, the account page's own `Use from another device`), `online` with `Disable remote access`, and
+ * no dot, the account page's own `Use from another device`), `online` with `Remote access`, and
  * `offline` with the press that TURNS IT BACK ON - which is what a reconnecting and a switched-off link both
  * get, because both read `offline` and the instant lives in the tooltip.
  */
@@ -180,21 +180,21 @@ const EXPECT: Record<
   "after-press": {
     words: "online",
     dot: "dot idle",
-    press: "Disable remote access",
+    press: "Remote access",
     action: "/apis/account/unbind",
     rowWords: 2,
   },
   reconnecting: {
     words: "offline",
     dot: "dot opening",
-    press: "Enable remote access",
+    press: "Remote access",
     action: "/apis/account/relay",
     rowWords: 2,
   },
   "link-down": {
     words: "offline",
     dot: "dot closed",
-    press: "Enable remote access",
+    press: "Remote access",
     action: "/apis/account/relay",
     rowWords: 2,
   },

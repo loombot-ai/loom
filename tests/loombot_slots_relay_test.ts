@@ -175,7 +175,7 @@ Deno.test("slots: the ROUTE is gone, and the document route still tells a phone 
     );
     assertStringIncludes(
       local.body,
-      '<span class="acctlabel">Disable remote access</span>',
+      '<span class="acctlabel">Remote access</span>',
       "and the link this rig reports is up, so it is the working row",
     );
   } finally {

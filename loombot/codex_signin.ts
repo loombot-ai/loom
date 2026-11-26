@@ -85,7 +85,7 @@ const SIGNING_IN_SAID = "signing in — finish in the browser, then come back";
  * these say what a person can DO about it - nothing about how any of it works, so no file, no route, and no
  * name of anything inside this tree. There are two questions, so there are two:
  *
- *   - what pressing the button does. `Sign in with Codex` is a label, not an explanation, and "not signed in"
+ *   - what pressing the button does. `sign in with Codex` is a label, not an explanation, and "not signed in"
  *     does not say that a browser opens or that the line above is where the answer lands.
  *   - what to do when the program the button would run is not on this machine. THEN the install command is
  *     the actionable half of "install Codex CLI".
@@ -366,7 +366,7 @@ export function codexSignInApi(o: CodexSignInOpts): CodexSignInRoute {
         state: "refused",
         said:
           "Codex says this machine holds an API key rather than a ChatGPT sign-in — this protocol needs a " +
-          "plan's sign-in, so press Sign in with Codex (an API key belongs in an openai: entry)",
+          "plan's sign-in, so press sign in with Codex (an API key belongs in an openai: entry)",
         path,
         codex,
       });
@@ -385,7 +385,7 @@ export function codexSignInApi(o: CodexSignInOpts): CodexSignInRoute {
     return answer({
       state: "refused",
       said: "Codex says " + quote(words || "(nothing at all)") +
-        " — press Sign in with Codex to write a new one",
+        " — press sign in with Codex to write a new one",
       path,
       codex,
     });

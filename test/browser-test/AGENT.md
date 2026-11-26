@@ -1,6 +1,6 @@
 ---
 name: browser-test
-description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down. Also the three browser rigs that need NO relay (the file viewer's, the session MODEL dialog's, and the PER-ROLE gate, which asks whether each role on the page has exactly one value rather than how many values the page has), what each photographs, and the one thing the model dialog's found that the fake DOM could not. Also the UNBIND CONFIRM's rig, where the drawer's `Disable remote access` - a plain form POST to /apis/account/unbind - is asked first in the page's own card, with the POSTs counted over CDP and a stand-in account service on loopback holding the revocation."
+description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down. Also the three browser rigs that need NO relay (the file viewer's, the session MODEL dialog's, and the PER-ROLE gate, which asks whether each role on the page has exactly one value rather than how many values the page has, and whose role 11 holds the page's three CASE layers), what each photographs, and the one thing the model dialog's found that the fake DOM could not. Also the UNBIND CONFIRM's rig, where the drawer's `Remote access` row - a plain form POST to /apis/account/unbind - is asked first in the page's own card, with the POSTs counted over CDP and a stand-in account service on loopback holding the revocation."
 as_of: 2026-10-21
 ---
 
@@ -439,7 +439,7 @@ sheet had already been changed. The same hazard has a second face: `evidence-rol
 so a `git show HEAD:...report.json` can be greener than the tree it sits in - its `at` timestamp and the
 `git log` of the sheets beside it are what say whether it still describes anything.
 
-TEN ROLES, one line of output each, with the value it found and the ELEMENTS that carried it - so a failure
+TWELVE ROLE LINES, one line of output each, with the value it found and the ELEMENTS that carried it - so a failure
 names the element and not just the number: page title (one size, weight, colour); body text and controls (one
 size, and NO control on a size that is not one of the four tokens - the user agent's own font is the defect that
 half exists for); block label (one size, one letter-spacing, upper case, and NO rule of its own, so nothing is
@@ -484,6 +484,20 @@ prose one step too heavy at the body's 16; a rule under every block label; and 1
 row's gap and so separated nothing. The account row's own sentence ("Use loom from your phone.") is why the two
 boxes are 34px apart while the group gap is 8: the sentence is inside the account's group and hugs its row at
 4px, so the gate measures the group and prints the box-to-box number beside it.
+
+- **the case** (role 11, declared in `shared/type_scale.ts`): the page's THREE layers, one claim per layer and
+  every carrier found BY CLASS rather than by id - a block label is UPPER; a row in a THING's place
+  (`#panel .rowthing`: `Settings`, `Remote access`) is Capitalised AND never opens with a press verb; a label in
+  an ACTION's place (`.rowact`, `.rowaction`, `.blockact`, `.btn`, the dialog's two controls, and any dialog title
+  whose first word is a press verb) is lower case. The press-verb list is DECLARED in the rig and not learned from
+  the page, because the defect the claim exists for was two verbs no other control said: `Enable remote access` and
+  `Disable remote access` were ACTIONS in a THING's place, and both started with a capital, so no case-blind check
+  could see them. It has reddened once that way and cleared once: RED on the page before the row was renamed (the
+  drawer read `Enable remote access`, first word `enable`), GREEN after it read `Remote access` in both states.
+
+  AND ITS NON-CLAIMS, said out loud: a row's own content (a session's name), an address (a phone's row), a field's
+  label (`session name`, `session model`) and a sentence-shaped label (`Use loom from your phone.`, which role 4
+  holds to a capital) are none of the three layers and are not judged.
 
 HOW TO READ A FAILURE: the `ROLE` line is the finding - the values on the left of each `|`, the elements that
 carried each on the right - and the `FAILED:` line under it is the claim. It EXITS NON-ZERO, so it can be wired
@@ -582,9 +596,10 @@ so a press there lands at (0,0) and a screenshot is a picture of nothing).
 
 THE STATE IT PLANTS IS THE ONE EVERY MACHINE BOUND BEFORE THE PORT BECAME HALF OF THE IDENTITY IS IN:
 `relay.json`'s address and `account.json`'s `deviceId` both name the id this key makes for ANOTHER port. The
-panel says `loombot offline` and offers `Disable remote access`; the machine cannot dial at all.
+panel's account row says `Remote access` with the phone in grey and offers the working row's press (the unbind);
+the machine cannot dial at all.
 
-    Disable remote access  ->  the bind press appears  ->  Enable remote access  ->  approve  ->  online
+    Remote access (unbind)  ->  the row is the bind press  ->  press it  ->  approve  ->  online
 
 TWO THINGS IT TEACHES, both measured: **the press a bound machine is offered is the UNBIND one**, so a stuck
 machine's repair is two presses and not one; and **the row is drawn into the document the server sends**, so a
@@ -597,8 +612,8 @@ address and the path the machine actually dialled all name the same id.
 
 ## The press that is a form, and the question in front of it: `deno task unbind-confirm-rig`
 
-`unbind_confirm_shots.ts` is the rig for a conflict the fake DOM cannot see: **the drawer's `Disable remote
-access` is a plain form POST** (`/apis/account/unbind`), which is exactly right for a load with no script and
+`unbind_confirm_shots.ts` is the rig for a conflict the fake DOM cannot see: **the drawer's `Remote access` row
+is a plain form POST** (`/apis/account/unbind`), which is exactly right for a load with no script and
 was, until 2026-11-28, one press away from turning remote access off with no question - and a phone that was
 using the machine dropped in the same second. The press now asks, in the page's ONE card, and this is the look.
 
@@ -613,8 +628,10 @@ CDP's `Network.requestWillBeSent`, so a rig that only photographed the card coul
 
 THE THREE PRESSES, all real mouse presses at 390x844: the row → the card appears and **0 POSTs**; `cancel` →
 **0 POSTs** and the row exactly as it was; the card's `disable` → **1 POST** to `/apis/account/unbind`, and the
-row the server answers with reads `Enable remote access` with the credential gone (`readAccount` is null) and
-the account told once. It also asserts the half a script-less load keeps - a `type="submit"` inside a
+row the server answers with is the enable press again - `Remote access`, grey, `aria-pressed="false"`, the bind
+route - with the credential gone (`readAccount` is null) and the account told once. Since the row's name no
+longer changes with its state (2026-11-28), what that rig reads for "the row went back" is `data-state`, the ink
+and `aria-pressed`, not a word. It also asserts the half a script-less load keeps - a `type="submit"` inside a
 `method="post"` form - off the SERVED bytes, because a rig that disabled the script would be measuring a page
 nobody is served; `tests/loombot_account_line_test.ts` holds the same claim on the markup.
 

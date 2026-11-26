@@ -4178,7 +4178,7 @@ function provCodexWatch() {
   }, PROV_CODEX_EVERY_MS);
 }
 /**
- * **THE ONE PRESS: `Sign in with Codex`.** It STARTS A PROCESS on the machine loombot runs on - `codex login`,
+ * **THE ONE PRESS: `sign in with Codex`.** It STARTS A PROCESS on the machine loombot runs on - `codex login`,
  * which opens the browser flow - so what comes back is the state rather than an answer about a token, and the
  * block is drawn from it. A second press while one runs does nothing twice over: the press is not drawn, and
  * the route is single-flight (`loombot/codex_signin.ts`) for the case where it is pressed anyway.
@@ -4846,11 +4846,13 @@ if (settingsCloseBtn) {
 
 // **THE ACCOUNT ROW'S PRESS, AND THE ANSWER IT OWES ON THE SPOT** (owner's decision, 2026-11-24). The row is
 // ONE control (`shared/account_line.ts` `accountBlock`) and the server draws it in the state the machine is
-// in: `Enable remote access` or `Disable remote access`. THE TWO STATES A SERVER CANNOT KNOW are this
-// function's, because they are about a press that is in flight - `Enabling…` while it is being asked, and one
-// line under the row when the asking came to nothing. Nothing here decides what a machine is: the working row
-// is READ BACK from the server's own document (`acctComesUp`), so the label a person ends on is the one the
-// daemon would have served them, and no second copy of that judgement can drift from the first.
+// in. **AND ITS WORD IS ONE NAME IN BOTH STATES** (the owner, 2026-11-28): `Remote access`, with the state in
+// the phone's ink and `aria-pressed`, because the row is a THING and not an action. THE TWO STATES A SERVER
+// CANNOT KNOW are this function's, because they are about a press that is in flight - `enabling…` while it is
+// being asked (an ACTION, so lower case: the one place on this row a verb is right), and one line under the row
+// when the asking came to nothing, at which point the words go back to the row's own name. Nothing here decides
+// what a machine is: the working row is READ BACK from the server's own document (`acctComesUp`), so the row a
+// person ends on is the one the daemon would have served them, and no second copy of that judgement can drift.
 //
 // WHY A PRESS IS INTERCEPTED AT ALL, when the row is a plain form: without it a person presses a control that
 // looks dead and presses it again, and a dial is not a fact they can see. The two presses are answered
@@ -4874,7 +4876,7 @@ if (settingsCloseBtn) {
 //
 // AND A FAILED PRESS SAYS SO ONCE, THEN CLEARS ON THE NEXT PRESS (`acctRest`/`acctErr`): a control that
 // swallowed a press and said nothing is how a button dies.
-/** HOW LONG `Enabling…` MAY STAND before the press is called failed, and how often the machine is asked. */
+/** HOW LONG `enabling…` MAY STAND before the press is called failed, and how often the machine is asked. */
 const ACCT_WAIT_MS = 15000;
 const ACCT_STEP_MS = 700;
 
@@ -4916,10 +4918,11 @@ function acctPause(ms) {
  *
  * NOT ITS MARKUP: nothing on this page assembles markup out of a string - the rule `tests/web_test.ts` holds
  * over this file, because one `innerHTML` where model output is rendered is an injection - and nothing here
- * needs to. The two resting states are the same elements with four facts different, and every one of them is
- * READ OFF what the daemon just served (`acctComesUp`): the words, the ink, the state the script asks about, and
- * the address the press posts to. So the row a person ends on is the daemon's answer, and this file still
- * cannot write a word of its own into it.
+ * needs to. The two resting states are the same elements with FIVE facts different, and every one of them is
+ * READ OFF what the daemon just served (`acctComesUp`): the ink, `aria-pressed` (the state said beside the name -
+ * the label is ONE name in both, `shared/account_line.ts`), the state the script asks about, and the address the
+ * press posts to. So the row a person ends on is the daemon's answer, and this file still cannot write a word of
+ * its own into it.
  */
 function acctTake(btn, served) {
   const fresh = served.querySelector("#acctbtn");
@@ -4930,6 +4933,9 @@ function acctTake(btn, served) {
   btn.disabled = false;
   delete btn.form.dataset.press;
   btn.dataset.state = fresh.dataset.state;
+  // THE STATE SAID BESIDE THE NAME, copied like the ink: the words do not change any more, so a row that repainted
+  // its ink and kept `aria-pressed="false"` would tell a screen reader the opposite of what the colour says.
+  btn.setAttribute("aria-pressed", fresh.getAttribute("aria-pressed") || "false");
   btn.form.setAttribute("action", fresh.form.getAttribute("action"));
   acctLabel(btn, label.textContent);
   mine.setAttribute("style", icon.getAttribute("style") || "");
@@ -4944,7 +4950,7 @@ function acctTake(btn, served) {
  * derivation here is a second answer that can disagree with the one a reload would draw.
  *
  * THE WAIT IS BOUNDED, and that is the half that keeps the button alive: a link that will never come up must
- * end in `Enable remote access` and a sentence, not in `Enabling…` for ever.
+ * end in the row's own name (`Remote access`) and a sentence, not in `enabling…` for ever.
  */
 async function acctComesUp(btn) {
   const until = Date.now() + ACCT_WAIT_MS;
@@ -4981,7 +4987,8 @@ async function acctComesUp(btn) {
  *
  *   * IT DOES NOT BECOME THE THING THAT ACTS. The card's action SUBMITS THE ROW'S OWN FORM, so the request is the
  *     same POST a script-less page makes, to the same route - and the daemon's 303 to `/` is the answer a person
- *     reads, where the row comes back as `Enable remote access` off the server rather than off a word written here.
+ *     reads, where the row comes back as the enable press off the server - SAME NAME (`Remote access`), grey ink,
+ *     `aria-pressed="false"` - rather than off a word written here.
  *   * IT DOES NOT PRESS FOR THEM ON A KEYBOARD. A confirm puts the caret on the way OUT (`dialogFocus`), so the
  *     Enter that opened the card cannot be the answer to it.
  *

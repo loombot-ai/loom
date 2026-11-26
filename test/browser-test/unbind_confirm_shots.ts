@@ -10,10 +10,15 @@
  *
  * THE THREE PRESSES, IN ORDER, and every one of them measured at 390x844 in a real Chrome:
  *
- *   1. press `Disable remote access`  the card appears and NOTHING IS POSTED - the row underneath is unchanged.
+ *   1. press `Remote access`          the card appears and NOTHING IS POSTED - the row underneath is unchanged.
  *   2. press `cancel`                 still nothing posted, and the row is exactly where it was.
- *   3. press the card's `disable`     ONE POST to `/apis/account/unbind`, and the row the server answers with
- *                                    reads `Enable remote access`.
+ *   3. press the card's `disable`     ONE POST to `/apis/account/unbind`, and the row the server answers with is
+ *                                    the enable press again - SAME NAME (`Remote access`), grey ink,
+ *                                    `aria-pressed="false"`, posting to the bind.
+ *
+ * **AND THE ROW'S NAME NEVER CHANGES, WHICH IS WHAT MAKES THIS RIG WORTH RE-READING** (the owner, 2026-11-28): the
+ * label used to be the state (`Disable…` / `Enable…`), so "the row went back" was a claim about a WORD. It is a
+ * claim about `data-state`, the ink and `aria-pressed` now, and the assertions below read those.
  *
  * AND THE SECOND HALF OF THE CLAIM, which is why the button is still a submit inside the form: with no script the
  * POST must still work. That is asserted from the SERVED BYTES (a `type="submit"` inside `method="post"
@@ -46,7 +51,7 @@ import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import type { RelayBox } from "../../loombot/routes.ts";
 import { readAccount, writeAccount } from "../../loombot/account.ts";
-import { DISABLE_LABEL, ENABLE_LABEL, PRESS_UNBIND } from "../../shared/account_line.ts";
+import { PRESS_UNBIND, ROW_LABEL } from "../../shared/account_line.ts";
 
 const OUT = new URL("./evidence-unbind-confirm/", import.meta.url).pathname;
 await Deno.mkdir(OUT, { recursive: true });
@@ -148,6 +153,8 @@ const READ = `(() => {
     rowAction: form ? form.getAttribute("action") : null,
     rowMethod: form ? form.getAttribute("method") : null,
     rowBtnType: btn ? btn.getAttribute("type") : null,
+    rowState: btn ? btn.dataset.state : null,
+    rowPressed: btn ? btn.getAttribute("aria-pressed") : null,
     cardShown: !!cover && cover.hidden === false && seen(card),
     cardKind: card ? card.getAttribute("data-kind") : null,
     title: title ? (title.textContent || "").trim() : null,
@@ -167,6 +174,8 @@ interface Read {
   rowAction: string | null;
   rowMethod: string | null;
   rowBtnType: string | null;
+  rowState: string | null;
+  rowPressed: string | null;
   cardShown: boolean;
   cardKind: string | null;
   title: string | null;
@@ -236,11 +245,12 @@ try {
   const before = await read();
   await shot("0-row-working");
   holds(
-    "0: a bound machine with a live link offers `Disable remote access`, posting to /apis/account/unbind",
-    before.rowText === DISABLE_LABEL && before.rowAction === "/apis/account/unbind" &&
+    "0: a bound machine with a live link says `Remote access` - GREEN, `aria-pressed` true - posting to /apis/account/unbind",
+    before.rowText === ROW_LABEL && before.rowAction === "/apis/account/unbind" &&
+      before.rowState === "working" && before.rowPressed === "true" &&
       before.rowAct === PRESS_UNBIND,
     { rowText: before.rowText, rowAction: before.rowAction, rowAct: before.rowAct },
-    { rowText: DISABLE_LABEL, rowAction: "/apis/account/unbind", rowAct: PRESS_UNBIND },
+    { rowText: ROW_LABEL, rowAction: "/apis/account/unbind", rowAct: PRESS_UNBIND },
   );
   // AND THE BUTTON IS STILL A SUBMIT INSIDE A POST FORM: the half of this change that a page with no script keeps.
   holds(
@@ -272,9 +282,9 @@ try {
   );
   holds(
     "1: the row underneath still says what it said - the machine has not changed",
-    asked.rowText === DISABLE_LABEL,
+    asked.rowText === ROW_LABEL,
     asked.rowText,
-    DISABLE_LABEL,
+    ROW_LABEL,
   );
 
   // ── 2. THE CARD: the action and its object, what is lost, and two controls ─────────────────────────────────
@@ -327,10 +337,10 @@ try {
     "no POST",
   );
   holds(
-    "3: and the row is exactly where it was - `" + DISABLE_LABEL + "`, posting to the unbind route",
-    cancelled.rowText === DISABLE_LABEL && cancelled.rowAction === "/apis/account/unbind",
+    "3: and the row is exactly where it was - `" + ROW_LABEL + "`, posting to the unbind route",
+    cancelled.rowText === ROW_LABEL && cancelled.rowAction === "/apis/account/unbind",
     { rowText: cancelled.rowText, rowAction: cancelled.rowAction },
-    { rowText: DISABLE_LABEL, rowAction: "/apis/account/unbind" },
+    { rowText: ROW_LABEL, rowAction: "/apis/account/unbind" },
   );
   await shot("2-after-cancel");
 
@@ -363,10 +373,16 @@ try {
     "exactly one",
   );
   holds(
-    "4: and the row becomes `" + ENABLE_LABEL + "`",
-    after.rowText === ENABLE_LABEL && after.rowAct !== PRESS_UNBIND,
-    { rowText: after.rowText, rowAct: after.rowAct },
-    { rowText: ENABLE_LABEL, rowAct: "not " + PRESS_UNBIND },
+    "4: and the row is the ENABLE press again - the same name, grey, `aria-pressed` false, no unbind left",
+    after.rowText === ROW_LABEL && after.rowAct !== PRESS_UNBIND && after.rowAct !== null &&
+      after.rowState === "enable" && after.rowPressed === "false",
+    {
+      rowText: after.rowText,
+      rowAct: after.rowAct,
+      state: after.rowState,
+      pressed: after.rowPressed,
+    },
+    { rowText: ROW_LABEL, rowAct: "bind or dial", state: "enable", pressed: "false" },
   );
   holds(
     "4: the account was told once, and the credential is gone - unbound, not merely redrawn",

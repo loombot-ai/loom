@@ -22,6 +22,31 @@
 // THE SIX CLASSES BESIDE IT ARE THE PAGE'S WHOLE VOCABULARY - `.row`, `.rowaction`, `.dot`, `.label`, `.field`,
 // `.commit` - and this page is their first user. A page that needs a seventh has found a real thing rather than a
 // variation, which is the question the next person should be forced to ask.
+//
+// **AND CASE IS THE PAGE'S SECOND SCALE, IN THREE LAYERS, BECAUSE CASE HERE IS A MEANING** (the owner, 2026-11-28:
+// the drawer's first row read `Disable remote access` - an ACTION wearing a THING's place - so one row's word
+// changed with its state). Every label on a page is one of three things, and the case says which:
+//
+//   1  BLOCK LABEL   UPPER CASE      `SESSIONS`, `MODEL`                WHERE YOU ARE.
+//   2  THING         Capitalised     `Settings`, `Remote access`        a place or a facility a person manages.
+//   3  ACTION        lower case      `save`, `cancel`, `disable`,       what a press DOES - including a dialog's
+//                                    `add a model`, `edit`, `delete`    title WHEN THE TITLE NAMES THE ACTION.
+//
+// WHAT THE THREE LAYERS DECIDE, and both of these were wrong once:
+//
+//   * A LABEL IN A THING'S PLACE NEVER OPENS WITH A PRESS VERB. The row says what the FACILITY is, in every state it
+//     has; what a press does is the card the press puts up (`disable remote access`), and that is the only place a
+//     verb belongs. `Enable remote access` / `Disable remote access` were two names for one row, so the row told a
+//     person what pressing it would do instead of what it IS.
+//   * A FACILITY'S STATE IS NOT PART OF ITS NAME. `Remote access` is one name whether it is on or off. The state is
+//     the phone glyph's ink (green while this machine works, grey while it does not) and, beside it, `aria-pressed` -
+//     so a reader that cannot see the colour is still told.
+//
+// WHERE IT IS HELD: `test/browser-test/role_gate.ts` role 11 (`the case`), which reads the rendered drawer, the
+// settings page and every dialog BY CLASS - a row that names a place wears `.rowthing`, a row that does something
+// wears `.rowact`, a press wears `.rowaction` / `.blockact` / `.btn` / the dialog's two controls, a block's heading
+// wears `.blocklab` - and holds one claim per layer. A label that is none of the three is DECLARED there as a
+// non-claim rather than quietly skipped: a row's own content (a session's name), an address, a field's label.
 export const TYPE_CSS = `
 :root {
   --type-title:20px; --lh-title:1.2;

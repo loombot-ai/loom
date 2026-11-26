@@ -492,7 +492,7 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
      empty and hidden until one of them arrives, so there is nothing here to read on ready or expired.
      NO LABEL AND NO GLOSS: it says what a person can do, never how any of this works. -->
 <p id="provcodexhint" class="provnote" hidden></p>
-<button id="provcodexgo" class="btn" type="button" hidden>Sign in with Codex</button>
+<button id="provcodexgo" class="btn" type="button" hidden>sign in with Codex</button>
 </div>
 <div class="fieldrow">
 <label class="provlab" for="provmaxctx">maxContext</label>
