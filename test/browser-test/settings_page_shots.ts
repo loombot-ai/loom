@@ -484,7 +484,20 @@ const READ = `(() => {
             : null,
         });
       }
-      return out;
+      // **THE TWO STEPS, RESOLVED BY THE BROWSER FROM THE TOKENS THEMSELVES**: a block's own gap (--sp-3, the step a
+      // row spends) and the column's (--gap-block, 2.5 x it, the air between blocks). Read off the elements that
+      // spend them rather than written here, so the claim is about the page and not about a number this file
+      // happens to remember.
+      const gapOf = (e) => {
+        if (!e) return null;
+        const g = parseFloat(getComputedStyle(e).rowGap);
+        return isNaN(g) ? null : Math.round(g * 10) / 10;
+      };
+      return {
+        rowGap: gapOf(blocks[0]),
+        blockGap: gapOf(document.getElementById("settingsinner")),
+        blocks: out,
+      };
     })(),
     // THE THEME'S OWN INKS, resolved by the browser rather than written here.
     theme: (() => {
@@ -1008,15 +1021,21 @@ try {
     },
     "MODEL/SESSIONS at one size",
   );
-  const modelBlocks = model.blocks as { id: string; label: string; labelAboveRule: boolean }[];
-  // **THE TWO BLOCKS THE OWNER NAMED COME FIRST, IN ORDER** — model, then sensitive info — and every block on the page
-  // has its label above its rule. The machine's document carries two more under them (the devices, and the traces
-  // switch), which this rig does not take away: they were not in the order's delete list, and they are blocks of the
-  // SAME page with the same small label rather than screens of their own.
+  const modelBlocks = model.blocks as { id: string; label: string }[];
+  // **THE TWO BLOCKS THE OWNER NAMED COME FIRST, IN ORDER** — model, then sensitive info — and the machine's document
+  // carries two more under them (the devices, and the traces switch), which this rig does not take away: they were
+  // not in the order's delete list, and they are blocks of the SAME page with the same small label rather than
+  // screens of their own.
+  //
+  // **AND THIS CLAIM IS THE ORDER AND NOTHING ELSE** (2026-11-29). It used to end "each label above its rule" and
+  // read a `.blockrule` under every label - which asserted a hairline that was DELIBERATELY DELETED on 2026-11-28
+  // (an upper-case, letter-spaced label is already a marker, and the separation is the air between blocks,
+  // --gap-block). So it was red with `rule: null` on all four blocks, on a tree nobody had touched. THE RULE STAYS
+  // DELETED: the reading lost `labelAboveRule` with it, and what is left true of that sentence is the order.
   holds(
-    "the blocks are model then sensitive info, each label above its rule",
+    "the blocks are model then sensitive info, in that order",
     modelBlocks.length >= 2 && modelBlocks[0].label === "model" &&
-      modelBlocks[1].label === "sensitive info" && modelBlocks.every((b) => b.labelAboveRule),
+      modelBlocks[1].label === "sensitive info",
     modelBlocks,
     "model, sensitive info",
   );
@@ -1705,27 +1724,45 @@ try {
   );
 
   // ── 5. ONE GAP, IN PX (the owner, 2026-11-25) ───────────────────────────────────────────────────────────────
-  // Measured, because the claim is about pixels: the label to its rule, the rule to the first row's ink, and the
-  // last thing in a block to the next block's label. Every one of them has to be the scale's own 12px.
+  // MEASURED, because the claim is about pixels: the step from a block's label to its own body, and the air from a
+  // block's last content to the next block's label. The sheet names TWO gaps for those two things - the row gap
+  // spent inside a block and the block gap spent between blocks, 2.5 of it - and this reads both off the layout.
   const rhythm = saved.rhythm as {
-    id: string;
-    labelToRule: number;
-    ruleToFirst: number | null;
-    lastToNext: number | null;
-  }[];
-  const gapPx = 12;
-  const seams = rhythm.flatMap((b) => [b.labelToRule, b.ruleToFirst, b.lastToNext])
-    .filter((g) => g !== null && g !== undefined) as number[];
-  extra.gapPx = gapPx;
+    rowGap: number | null;
+    blockGap: number | null;
+    blocks: { id: string; labelToBody: number | null; lastToNext: number | null }[];
+  };
+  const rowGap = rhythm.rowGap;
+  const blockGap = rhythm.blockGap;
+  const insideABlock = rhythm.blocks.map((b) => b.labelToBody);
+  const betweenBlocks = rhythm.blocks.map((b) => b.lastToNext).filter((g) => g !== null);
+  // **TWO GAPS, AND EVERY SEAM IS ONE OF THEM** (measured 2026-11-29): a block spends the ROW gap from its label to
+  // its own body, and one block to the next is the BLOCK gap. Both numbers are the browser's, resolved from
+  // --sp-3/--gap-block on the elements that spend them, so a token that moves takes this claim with it.
+  //
+  // **IT WAS RED ON ONE BLOCK, and the shape of the defect is worth keeping**: the traces switch is a ROW with its
+  // own 12px padding, and that padding was spent INSIDE the block on top of the gap that already separated it from
+  // the label - 24px of air where the other three step 12. A container spending --gap-block INSIDE a block, on top
+  // of the air it is already given, is the other way this goes wrong. The row gives its padding back now
+  // (PANEL_CSS, #settingsconsent .consentrow), and the four are one number.
+  //
+  // THE COUNTS ARE PART OF THE CLAIM: four blocks, four steps into them and three between them - a reading that
+  // measured nothing, or lost a seam to a null, is red rather than green.
+  const oneStep = rowGap !== null && insideABlock.length === 4 &&
+    insideABlock.every((g) => g !== null && Math.abs(g - rowGap) <= 0.1);
+  const oneAir = blockGap !== null && betweenBlocks.length === 3 &&
+    betweenBlocks.every((g) => Math.abs(g - blockGap) <= 0.1);
+  extra.rowGapPx = rowGap;
+  extra.blockGapPx = blockGap;
   extra.rhythm = rhythm;
   extra.pageOverflow = saved.pageOverflow;
   console.log("  rhythm: " + JSON.stringify(rhythm));
   holds(
-    "5: ONE gap - label to rule, rule to first row, and last content to the next label are all " +
-      gapPx + "px",
-    rhythm.length === 4 && seams.length === 11 && seams.every((g) => Math.abs(g - gapPx) <= 1),
+    "5: TWO gaps and no third - every block's label steps to its body by the row gap, and one block to the next " +
+      "by the block gap",
+    rhythm.blocks.length === 4 && oneStep && oneAir,
     rhythm,
-    "every seam " + gapPx + "px",
+    { inside: "the row gap in all four", between: "the block gap between them" },
   );
 
   await shot("4-settings-sensitive-saved");

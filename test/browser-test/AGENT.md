@@ -188,11 +188,12 @@ that exists only at the edge, and the page the machine serves in its place:
   `4-settings-sensitive-saved` are the page as THE SCREEN, with the drawer hidden and closed behind it. Into
   `evidence-settings-page/` with `report.json` beside them. It asserts in the PAGE what each picture is a picture
   of: the page fixed to the viewport at its full width and NOT inside `#panel`, the drawer hidden and closed,
-  the app's own bar above it with `close` in its action slot, the page's `settings` title, each block label above its
-  rule, the four blocks in the owner's order, the marked model row
+  the app's own bar above it with `close` in its action slot, the page's `settings` title, the four blocks in the
+  owner's order and NOTHING drawn under a label (a label is a marker, and the air separates), the marked model row
   saying its model WHOLE (no ellipsis, and the full id at 390), the form's own small label, a save that says nothing,
-  `delete` at the sensitive row's right where the model block puts it, ONE gap of 12px measured at every seam, and
-  the shapes `#`-only with the value in no text node. **AND THE CARD** (2026-11-27): `9-sheet-add-model`,
+  `delete` at the sensitive row's right where the model block puts it, and the page's TWO gaps measured at every
+  seam - the row gap from a label to its own body, the block gap between blocks, both read from the row-gap the
+  browser resolved, in all four blocks - and the shapes `#`-only with the value in no text node. **AND THE CARD** (2026-11-27): `9-sheet-add-model`,
   `10-sheet-edit-model`, `11-sheet-add-value` and `12-sheet-delete-value` are the page's ONE modal for every form -
   the title is the action plus its subject, the row holds `cancel` and one action (boxed, and red when
   destructive), the page behind is inert under the scrim, a confirm says in one sentence what is lost - and

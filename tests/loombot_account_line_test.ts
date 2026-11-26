@@ -379,10 +379,25 @@ Deno.test("account row: it wears the Settings row's own shape", () => {
     PANEL_CSS.includes("#panel:has(.acctgo) .open { grid-template-columns:minmax(0,1fr) }"),
     "the phone's drawer still reserves a leading cell no row of it fills",
   );
-  // AND THE BUTTON IS TOLD TO TAKE ITS LINE HEIGHT FROM THE PAGE: a <button> defaults to `normal` where an <a>
-  // inherits, and the difference is a row that does not line up with the one under it. The measurement is the
-  // rig's (`test/browser-test/remote_row_shots.ts`), which compares the two boxes.
-  assertStringIncludes(html, "line-height:inherit");
+  // **AND NOTHING IN THE ROW SETS A LINE HEIGHT OF ITS OWN** (measured 2026-11-29): every element of a drawer row
+  // takes the ONE line the row draws itself with, which is what makes the three rows one height whatever element
+  // each of them is. It carried an inline `line-height:inherit` until today - the answer to a `<button>` defaulting
+  // to `normal` where an `<a>` inherits - and `inherit` took the FORM's, the body's 1.5, where the row says 1.4: the
+  // machine's row measured 39px against the other two at 37.6. Measured in
+  // `test/browser-test/settings_page_shots.ts` (one box, three times) and `remote_row_shots.ts` (14px/21px against
+  // 14px/19.6px).
+  assertEquals(
+    html.includes("line-height"),
+    false,
+    "an element of the account row sets a line height of its own",
+  );
+  const openAt = PANEL_CSS.indexOf("#panel .open {");
+  assert(openAt > 0, "the drawer row's own rule is gone");
+  assertStringIncludes(
+    PANEL_CSS.slice(openAt, PANEL_CSS.indexOf("}", openAt)),
+    "line-height:var(--lh-label)",
+    "the row's one line height is not the rule that draws the row",
+  );
 });
 
 Deno.test("account row: ONE name in both states, the word a press says in flight, and the line it leaves", () => {
