@@ -340,12 +340,12 @@ function accountTracesHref(origin: string | undefined): string {
 export function pageSlots(
   o: { account?: AccountView; onRelay?: boolean; accountOrigin?: string },
 ): { account: string } {
-  // THE ACCOUNT PAGE'S ADDRESS TRAVELS WITH THE ROW (2026-10-29): the panel's account line is now the
-  // door to the account page, and `o.accountOrigin` is the same value this file already hands the
-  // settings sheet's traces link (`accountsAt` in `routes.ts`, read once at boot) - one answer, two
-  // readers, and a staging stack's door does not point at production.
+  // THE ACCOUNT PAGE'S ADDRESS TRAVELS WITH THE SETTINGS LINK, AND NO LONGER WITH THE ROW (2026-11-27): the phone's
+  // row (`onRelay`) goes to `/` - the servers page on the origin its own document is served from - so it needs no
+  // origin at all. `o.accountOrigin` is still here for the settings sheet's traces link (`accountsAt` in `routes.ts`,
+  // read once at boot) - one answer, and a staging stack's link does not point at production.
   return {
-    account: accountBlock(o.account ?? SIGNED_OUT, o.onRelay === true, o.accountOrigin ?? ""),
+    account: accountBlock(o.account ?? SIGNED_OUT, o.onRelay === true),
   };
 }
 

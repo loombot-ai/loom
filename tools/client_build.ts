@@ -268,8 +268,10 @@ export async function remoteClient(
   // is an identity and leaves the hole in the RELAY CLIENT's document (measured: it did, the first attempt).
   //
   // **AND SINCE 2026-11-26 A PHONE GETS A ROW OF ITS OWN** (`shared/account_line.ts` phoneRow): the account's address
-  // and the way BACK to it - `<origin>/account`, the server list the phone came from, which is why a phone can no
-  // longer be trapped in one machine's panel. `onRelay: true` is what asks for it. IT LEADS WITH NO MARK, and the
+  // and the way BACK to it - `/`, the servers page on THIS DOCUMENT'S OWN ORIGIN (2026-11-27: `relay.loombot.ai/`
+  // answers `<title>Your servers - loom</title>`, so the door and the page are one origin and no cookie has to cross
+  // one), which is why a phone can no longer be trapped in one machine's panel. `onRelay: true` is what asks for it.
+  // IT LEADS WITH NO MARK AND RESERVES NO CELL, and the
   // address is NOT a hole in this document: neither this build nor the edge behind it knows an email - ONE
   // DOCUMENT SERVES EVERY MACHINE - so the cell says `account` here and the phone asks the account service itself,
   // with the cookie it already holds (`client/panel.js`, the row's own block). THE MACHINE'S OWN DOCUMENT IS THE
@@ -285,11 +287,12 @@ export async function remoteClient(
   // deployment stands beside: `BUILT_ACCOUNT_ORIGIN`, the same value the document's own account line names.
   // **THE ONE ORIGIN THIS DOCUMENT IS BUILT FOR, NAMED ONCE** (2026-11-27). `opts.accountOrigin` is the caller's -
   // `loom-hq`'s relay build and a rig both pass their own - and the environment is the shell's fallback; whichever
-  // wins has to be the value ALL THREE READERS agree on, because they are three facts about ONE deployment: the
-  // phone's row (`accountBlock` below), the document's own `LOOM_ACCOUNT_ORIGIN` line, and the settings page's
-  // traces link. TWO OF THE THREE read the module constant until 2026-11-27 while the line read the caller's, so a
-  // build made for another account drew a row pointing at PRODUCTION beside a line naming its own service - measured
-  // by this tree's own drawer rig, whose document was built for a stub and still pointed at loombot.ai.
+  // wins has to be the value ALL READERS agree on, because they are facts about ONE deployment: the document's own
+  // `LOOM_ACCOUNT_ORIGIN` line, and the settings page's traces link. (The phone's row was a third reader until
+  // 2026-11-27 and is not one any more: it goes to `/`, its own origin, so there is nothing for a build to tell it.)
+  // ONE OF THE TWO read the module constant until 2026-11-27 while the other read the caller's, so a build made for
+  // another account named its own service in the line and drew a row at PRODUCTION beside it - measured by this
+  // tree's own drawer rig, whose document was built for a stub and still pointed at loombot.ai.
   const accountAt = opts.accountOrigin ?? BUILT_ACCOUNT_ORIGIN;
   const edgeView = { signedIn: true, relayOn: true, account: "loom" } as const;
   const filled = PAGE.replace(
@@ -299,7 +302,7 @@ export async function remoteClient(
       // could fill it, and the edge CANNOT - it holds no session - so the hole always shipped empty and the row was a
       // dot in an empty box (the owner's own screenshot). The row now carries the word `account` and asks the account
       // service at run time, so what this build writes is the row itself.
-      accountBlock(edgeView, true, accountAt),
+      accountBlock(edgeView, true),
   );
   // ONE DOCUMENT, AND IT IS THE ONLY PAGE THIS BUILD MAKES (card t20261019-055724-c662).
   //

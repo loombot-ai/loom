@@ -777,9 +777,11 @@ Deno.test("panel: a phone is served the address THIS MACHINE holds, and the word
       'id="acctmail" class="rowtext acctmail">owner@example.test</span>',
       "the machine's own answer was not in the row a phone is served",
     );
-    // IT IS THE PHONE'S ROW AND NOT THE MACHINE'S: no Bind, no Unbind, and the press still goes to the account
-    // page - the address is one change to this row, not a new row.
-    assertStringIncludes(phone, 'href="' + svc.base + '/account"');
+    // IT IS THE PHONE'S ROW AND NOT THE MACHINE'S: no Bind, no Unbind, and the press still leaves for the servers
+    // page - the address is one change to this row, not a new row. `/` and not this machine's account origin (the
+    // owner, 2026-11-27): a document that came down the relay is served UNDER THE RELAY'S ORIGIN, so `/` is the
+    // servers page there, and the row needs no origin told to it to name it.
+    assertStringIncludes(phone, 'href="/"');
     assertEquals(
       phone.includes('action="/apis/account/'),
       false,

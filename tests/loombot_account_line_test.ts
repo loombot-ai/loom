@@ -212,15 +212,23 @@ Deno.test("account row: a phone is offered no press on the machine, and gets its
       { signedIn: true, relayOn: true },
     ] as AccountView[]
   ) {
-    const phone = accountBlock(view, true, "https://loombot.ai");
+    const phone = accountBlock(view, true);
     for (const gone of ["acctline", "acctbtn", ENABLE_LABEL, DISABLE_LABEL]) {
       assertEquals(phone.includes(gone), false, "a phone was drawn " + JSON.stringify(gone));
     }
-    // **AND THE ONE PRESS IT DOES GET IS THE ACCOUNT PAGE** (the owner, 2026-11-27: pressing it "opens a new session
-    // page, not the account page"). `/account` and NOT the origin's own root: measured the same day, `https://loombot.ai/`
-    // answers the marketing home page while `https://loombot.ai/account` is the server list a phone came from.
+    // **AND THE ONE PRESS IT DOES GET IS THE SERVERS PAGE ON ITS OWN ORIGIN** (the owner, 2026-11-27, correcting the
+    // day before: pressing it "opens a new session page, not the account page"). `/` and NOT `<account origin>/account`:
+    // measured the same day, `https://relay.loombot.ai/` answers 200 with `<title>Your servers - loom</title>` and
+    // `<html class="acct">` - the servers page, on the very origin this document is served from, so the account cookie
+    // rides with no CORS and the home-screen app stays inside one origin. The row is told NO origin at all now, which
+    // is the assertion: a root-relative href is the only one a document cannot be wrong about.
     assertStringIncludes(phone, 'id="acctgo"');
-    assertStringIncludes(phone, 'href="https://loombot.ai/account"');
+    assertStringIncludes(phone, 'href="/"');
+    assertEquals(
+      phone.includes("loombot.ai"),
+      false,
+      "the phone's row still names an origin instead of its own: " + phone,
+    );
     // **NO MARK LEADS IT** (the owner, 2026-11-27, twice: the dot broke the column, and it read GREY while he was
     // using the machine). Nothing is left that could paint a state, so this row cannot state one at all.
     for (const gone of ["acctdot", 'role="img"', "aria-label", "online", "offline"]) {
@@ -230,10 +238,17 @@ Deno.test("account row: a phone is offered no press on the machine, and gets its
         "the phone's row was drawn " + JSON.stringify(gone),
       );
     }
-    // AND IT IS THE SAME ROW AS THE DRAWER'S OTHERS: the same `.open`, and the same RESERVED LEADING CELL - empty
-    // here, exactly as `Settings` leaves it, which is what puts the drawer's three words at one x.
+    // **AND IT RESERVES NO LEADING CELL** (the owner, 2026-11-27, from his own screenshot: the address started further
+    // right than the `Settings` under it, because the slot the dot sat in was still there). It is still the same `.open`
+    // as every other row of the drawer - that is the shape, and the shape is what lines three rows up - but the CELL
+    // goes with the dot: a reserved cell only earns its width on a row that LEADS with something, and this one leads
+    // with nothing. The drawer it is drawn in reserves none either (`#panel:has(.acctgo)`, asserted below).
     assertStringIncludes(phone, 'class="open acctgo"');
-    assertStringIncludes(phone, '<span class="rowglyph" aria-hidden="true"></span>');
+    assertEquals(
+      phone.includes("rowglyph"),
+      false,
+      "the phone's row still reserves the leading cell its dot sat in: " + phone,
+    );
     // THE WORD IS THE FALLBACK AND IT IS ALWAYS IN THE MARKUP: the address arrives at run time (`client/panel.js`
     // asks the account service for `account_email`), so a row that never gets an answer still reads as a row.
     assertStringIncludes(phone, 'id="acctmail" class="rowtext acctmail">account</span>');
@@ -248,19 +263,14 @@ Deno.test("account row: the phone's row carries the MACHINE'S answer, and escape
   // (`loombot/account.ts` `AccountFile.accountEmail`), so the document THIS MACHINE serves has it in the cell
   // before any script runs - no request, no cookie, and nothing to wait for. The edge's own document cannot,
   // and the word is what it keeps writing.
-  const at = "https://loombot.ai";
-  const mine = accountBlock(
-    { signedIn: true, relayOn: true, email: "owner@example.test" },
-    true,
-    at,
-  );
+  const mine = accountBlock({ signedIn: true, relayOn: true, email: "owner@example.test" }, true);
   assertStringIncludes(mine, 'id="acctmail" class="rowtext acctmail">owner@example.test</span>');
   // AND A CREDENTIAL THAT NAMES NO ADDRESS DRAWS EXACTLY WHAT IT DREW BEFORE THE FIELD EXISTED, byte for byte -
   // which is what keeps the edge's committed document from moving with this change.
-  const none = accountBlock({ signedIn: true, relayOn: true }, true, at);
+  const none = accountBlock({ signedIn: true, relayOn: true }, true);
   assertStringIncludes(none, 'id="acctmail" class="rowtext acctmail">account</span>');
   assertEquals(
-    accountBlock({ signedIn: true, relayOn: true, email: "" }, true, at),
+    accountBlock({ signedIn: true, relayOn: true, email: "" }, true),
     none,
     "an empty address drew a different row from no address",
   );
@@ -271,7 +281,6 @@ Deno.test("account row: the phone's row carries the MACHINE'S answer, and escape
   const hostile = accountBlock(
     { signedIn: true, relayOn: true, email: 'a"b<c>d&e@x.test' },
     true,
-    at,
   );
   assertStringIncludes(hostile, "a&quot;b&lt;c&gt;d&amp;e@x.test");
   assertEquals(hostile.includes("<c>"), false, "an address was written into the markup as markup");
@@ -338,6 +347,14 @@ Deno.test("account row: it wears the Settings row's own shape", () => {
   assert(
     PANEL_CSS.includes("#panel { --rowglyph:"),
     "the reserved cell has no width of its own, so every row would reserve a different one",
+  );
+  // **AND THE DRAWER A PHONE IS SERVED RESERVES NONE OF IT** (the owner, 2026-11-27: `woods.xi…` began further right
+  // than the `Settings` under it). `.acctgo` is the phone's account row and nothing else in the tree wears it, so it is
+  // the whole test: a drawer holding one leads with no glyph anywhere, and its words start at the row's own padding.
+  // The machine's page cannot match this - its account row is `#acctbtn`, a press with a drawn phone in the cell.
+  assert(
+    PANEL_CSS.includes("#panel:has(.acctgo) .open { grid-template-columns:minmax(0,1fr) }"),
+    "the phone's drawer still reserves a leading cell no row of it fills",
   );
   // AND THE BUTTON IS TOLD TO TAKE ITS LINE HEIGHT FROM THE PAGE: a <button> defaults to `normal` where an <a>
   // inherits, and the difference is a row that does not line up with the one under it. The measurement is the

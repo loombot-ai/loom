@@ -7,8 +7,8 @@
  * not read (`model: not read`), with no way back to the account it came from. Now it is three things, in this order:
  *
  *   1. `account`  the account's ADDRESS once the account service has answered, and the word `account` until then -
- *                    no mark, no state, nothing in front of it - and the press goes to `<account origin>/account`,
- *                    the server list a phone came from (`shared/account_line.ts` phoneRow);
+ *                    no mark, no state, NOTHING RESERVED IN FRONT OF IT - and the press goes to `/`, the SERVERS PAGE
+ *                    on the origin this document is served from (`shared/account_line.ts` phoneRow);
  *   2. `Settings`  the same row the local client has, opening the same full-screen page over the tunnel;
  *   3. `SESSIONS`  and its rows.
  *
@@ -23,7 +23,13 @@
  * NOT REAL: the relay itself (no socket, so the session LIST is empty) - and the ACCOUNT SERVICE, which is a stub that
  * answers `GET /apis/servers` with `account_email` (or with none), CORS-open to this rig's own edge origin, exactly
  * as `loom-hq`'s does. NOTHING FILLS THE ADDRESS INTO THE DOCUMENT: the page asks for it, which is the thing under
- * test (client/panel.js, the phone's account row).
+ * test (client/panel.js, the phone's account row) - and it asks THIS ORIGIN FIRST, which is a 404 here as it is in
+ * production, so what the address actually arrives from is the account's answer, second.
+ *
+ * **AND THE RIG SERVES THE TWO PAGES PRODUCTION SERVES, AT THE TWO ADDRESSES IT SERVES THEM AT** (2026-11-27): the
+ * phone's document at `/server/<id>/`, and the SERVERS PAGE at `/` - measured live, `https://relay.loombot.ai/` answers
+ * 200 with `<title>Your servers - loom</title>` and `<html class="acct">`. The row's press goes to `/`, so a rig that
+ * served the client document there would pass whatever the href said.
  *
  * HOW IT IS RUN: `deno run -A test/browser-test/relay_drawer_shots.ts`, about 30 seconds, a REAL CHROME
  * (`CHROME=/path` overrides) and NO PORT.
@@ -51,6 +57,8 @@ await Deno.mkdir(OUT, { recursive: true });
 const PHONE = { width: 390, height: 844 } as const;
 /** THE ADDRESS THE RIG'S ACCOUNT SERVICE ANSWERS WITH, which is the account page's own `GET /apis/servers` field. */
 const EMAIL = "owner@example.com";
+/** THE ADDRESS THIS ORIGIN ANSWERS WITH WHEN A CLAIM ASKS IT TO, deliberately different from the account's. */
+const SAME_ORIGIN_EMAIL = "same@origin.test";
 const SIN = "123456789";
 
 const claims: { ok: boolean; claim: string; saw?: unknown; want?: unknown }[] = [];
@@ -114,14 +122,6 @@ const account = Deno.serve({ port: 0, hostname: "127.0.0.1" }, (req) => {
       },
     );
   }
-  // THE PAGE THE PRESS LANDS ON, and all it has to be is a document at that address with one word on it a person
-  // recognises: the claim is about WHERE the press goes, not about what the account page draws.
-  if (url.pathname === "/account") {
-    return new Response(
-      '<!doctype html><title>account (rig)</title><h1 id="accountpage">your servers</h1>',
-      { headers: { "content-type": "text/html; charset=utf-8" } },
-    );
-  }
   return new Response("not this host: " + url.pathname, { status: 404 });
 });
 const accountOrigin = "http://127.0.0.1:" + (account.addr as Deno.NetAddr).port;
@@ -135,13 +135,36 @@ if (!document_.includes('class="rowtext acctmail">account</span>')) {
   throw new Error("the phone's row does not carry its fallback word");
 }
 if (document_.includes("acctdot")) throw new Error("the phone's row still carries a dot");
+if (document_.includes('<a id="acctgo" class="open acctgo" href="/"><span class="rowglyph"')) {
+  throw new Error("the phone's row still reserves the leading cell its dot sat in");
+}
 const assets = new Map<string, string>();
 // THE URLS ARE PATHS ("/client/session.<hash>.js"), so they are keyed as they are - one map of path to bytes.
 for (const f of Object.values(built.files)) assets.set(f.url.split("?")[0], f.text);
 for (const f of Object.values(built.libs)) assets.set(f.url.split("?")[0], f.text);
+/**
+ * **THE SERVERS PAGE, WHICH IS WHAT `/` IS ON THIS ORIGIN** (the owner, 2026-11-27). Measured live: `https://relay.loombot.ai/`
+ * answers 200 with this title and this `class` on `<html>`, and it IS the server list a phone came from - the row's
+ * destination. All the rig needs of it is that it is a DIFFERENT DOCUMENT from the phone's, at `/`, on this origin.
+ */
+const SERVERS_PAGE = '<!doctype html><html lang="en" class="acct"><head><meta charset="utf-8">' +
+  '<title>Your servers - loom</title></head><body><h1 id="accountpage">Your servers</h1></body></html>';
+/** THE PHONE'S DOCUMENT'S OWN ADDRESS, in the shape the relay serves it: `/server/<id>/`. */
+const DOC_PATH = "/server/stub-machine/";
+/**
+ * **WHAT THIS ORIGIN ANSWERS AT `/apis/servers`, AND IT IS 404 UNLESS A CLAIM ASKS OTHERWISE** (2026-11-27). Production
+ * answers 404 there today - measured: `https://relay.loombot.ai/apis/servers` is the relay's own `404 - loom relay` -
+ * so the row's ask goes SAME-ORIGIN first, hears nothing, and the account's answer is what fills the cell. That is the
+ * default here, because a rig that only ever served the route would prove nothing about the page people are using.
+ * The one claim that turns it on is the one that says the same-origin answer is the PREFERRED one.
+ */
+let sameOriginMail: string | null = null;
 const edge = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   const url = new URL(req.url);
-  if (url.pathname === "/" || url.pathname === "/client/" || url.pathname === "/client") {
+  if (url.pathname === "/") {
+    return new Response(SERVERS_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
+  }
+  if (url.pathname === DOC_PATH) {
     return new Response(document_, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
   const asset = assets.get(url.pathname);
@@ -152,6 +175,24 @@ const edge = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
           ? "text/javascript; charset=utf-8"
           : "text/css; charset=utf-8",
       },
+    });
+  }
+  // THIS RIG'S OWN SWITCH, AND NEVER A PAGE'S (the account stub's `__mode` is the same idea): on, this origin answers
+  // `/apis/servers` with an address; off, it 404s the way production does.
+  if (url.pathname === "/__sameorigin") {
+    sameOriginMail = url.searchParams.get("email") === "off" ? null : "same@origin.test";
+    return new Response("ok");
+  }
+  // **AND THE ADDRESS ASKED SAME-ORIGIN, WHEN THIS ORIGIN HAS ONE TO GIVE** (2026-11-27). NO CORS HEADERS: the page is
+  // on this origin, so there is nothing to allow - which is the whole argument for asking here first.
+  if (url.pathname === "/apis/servers") {
+    if (sameOriginMail === null) {
+      return new Response("not on this origin", { status: 404 });
+    }
+    return Response.json({
+      account: "u_2effbade",
+      account_email: sameOriginMail,
+      devices: [],
     });
   }
   // **THE TUNNEL IS ONE HOP, NOT ZERO** (what the relay does with a request a page makes): the machine answers with
@@ -215,12 +256,25 @@ const READ = `(() => {
     text: (document.body.innerText || "").replace(/\\s+/g, " "),
     // THE WORD, OR THE ADDRESS WHEN THE ACCOUNT HAS ANSWERED.
     mail: mail ? (mail.textContent || "").trim() : null,
-    // AND WHETHER ANYTHING LEADS THE ROW: the leading cell must be an EMPTY span (the one Settings leaves) and
-    // there must be no dot at all - the dot was deleted with the state it painted (the owner, 2026-11-27).
+    // **AND NOTHING LEADS THE ROW, INCLUDING A CELL** (the owner, 2026-11-27, twice): the dot was deleted with the
+    // state it painted, and the slot it sat in went after it - so the row has no glyph element at all, its grid has
+    // ONE column, and its word starts at the row's own padding plus its border.
     marks: (() => {
       const a = document.getElementById("acctgo");
-      const g = a ? a.querySelector(".rowglyph") : null;
-      return { glyphChildren: g ? g.children.length : null, dot: !!document.getElementById("acctdot") };
+      const t = a ? a.querySelector(".rowtext") : null;
+      const cs = a ? getComputedStyle(a) : null;
+      const r = a ? a.getBoundingClientRect() : null;
+      const tr = t ? t.getBoundingClientRect() : null;
+      const round = (x) => Math.round(x * 10) / 10;
+      return {
+        glyphSpans: a ? a.querySelectorAll(".rowglyph").length : null,
+        dot: !!document.getElementById("acctdot"),
+        columns: cs ? cs.gridTemplateColumns : null,
+        paddingLeft: cs ? cs.paddingLeft : null,
+        borderLeft: cs ? cs.borderLeftWidth : null,
+        rowLeft: r ? round(r.left) : null,
+        wordLeft: tr ? round(tr.left) : null,
+      };
     })(),
     accountHref: (() => { const a = document.getElementById("acctgo"); return a ? a.getAttribute("href") : null; })(),
     // THE MACHINE-ONLY BLOCKS: a phone may not change a model's file or revoke a device from here, and the page it
@@ -267,7 +321,7 @@ try {
   });
 
   // ── 1. THE PHONE'S DRAWER ──────────────────────────────────────────────────────────────────────────────────
-  await navigate(chrome, base + "/", { timeoutMs: 30_000 });
+  await navigate(chrome, base + DOC_PATH, { timeoutMs: 30_000 });
   await until(chrome, `!!document.getElementById("menu")`, {
     what: "the top row",
     timeoutMs: 20_000,
@@ -290,7 +344,7 @@ try {
   extra.drawer = root.rows;
   // BACK TO THE REAL DOCUMENT, and the drawer is shut again by the navigation - so it is opened the way a person
   // opens it, from the page's own top row.
-  await navigate(chrome, base + "/", { timeoutMs: 30_000 });
+  await navigate(chrome, base + DOC_PATH, { timeoutMs: 30_000 });
   await until(chrome, `!!document.getElementById("menu")`, {
     what: "the top row again",
     timeoutMs: 20_000,
@@ -337,8 +391,11 @@ try {
     EMAIL + " › , Settings › , new session…",
   );
   const lefts = rows.map((r) => r.wordLeft);
+  // **ONE x, AND IT IS THE ROW'S OWN PADDING** (the owner, 2026-11-27: the address began further right than the
+  // `Settings` under it). The three words are asserted against EACH OTHER, because that is what a person sees; the
+  // number itself is reported rather than pinned, because it is the stylesheet's spacing scale and not this rig's fact.
   holds(
-    "1-drawer: the three rows' words start at ONE x - the same reserved cell the local client uses",
+    "1-drawer: the three rows' words start at ONE x - the row's own padding, with no reserved cell anywhere",
     lefts.every((x) => x !== null && x === lefts[0]),
     rows.map((r) => ({ row: r.name, wordLeft: r.wordLeft })),
     "one number",
@@ -354,33 +411,49 @@ try {
   // **THE PRESS GOES TO THE ACCOUNT PAGE, AND THE RIG PRESSES IT RATHER THAN READING A STRING** (the owner,
   // 2026-11-27: it "opens a new session page, not the account page"). This document is built for the stub's origin, so
   // the press is a real navigation to a real address and what lands is asserted by the URL the browser is on.
+  // **THE PRESS GOES TO `/`, THE SERVERS PAGE ON THIS DOCUMENT'S OWN ORIGIN** (the owner, 2026-11-27, correcting the
+  // href of the day before): measured live, `https://relay.loombot.ai/` answers 200 with `<title>Your servers - loom</title>`
+  // and `<html class="acct">` - so the door and the page are one origin, the account cookie rides with no CORS, and the
+  // home-screen app never leaves the origin it was installed from. The href is ROOT-RELATIVE, which is the assertion:
+  // a document cannot be wrong about its own origin, and no build constant can point it at another deployment.
   holds(
-    "1-drawer: the account row's href is the ACCOUNT PAGE of the origin this document was built for",
-    String(root.accountHref) === accountOrigin + "/account",
+    "1-drawer: the account row's href is `/` - the servers page on the origin this document is served from",
+    String(root.accountHref) === "/",
     root.accountHref,
-    accountOrigin + "/account",
+    "/",
   );
   await pressSelector(chrome, "#acctgo");
-  await until(chrome, `location.pathname === "/account"`, {
-    what: "the account page",
+  await until(chrome, `location.pathname === "/"`, {
+    what: "the servers page",
     timeoutMs: 15_000,
   });
-  await until(chrome, `location.pathname === "/account"`, {
-    timeoutMs: 15_000,
-  });
-  const landed = await evaluate<{ href: string; title: string; page: boolean; path: string }>(
+  const landed = await evaluate<
+    {
+      href: string;
+      title: string;
+      page: boolean;
+      path: string;
+      origin: string;
+      inDocument: boolean;
+    }
+  >(
     chrome,
-    `({ href: location.href, title: document.title, path: location.pathname,
-        page: !!document.getElementById("accountpage") })`,
+    `({ href: location.href, title: document.title, path: location.pathname, origin: location.origin,
+        page: !!document.getElementById("accountpage"),
+        inDocument: !!document.getElementById("acctgo") })`,
   );
   extra.landed = landed;
+  // **AND IT IS A REAL NAVIGATION AND NOT THE IN-PAGE SWITCHER** (the defect the previous href fixed by being another
+  // origin, and the reason `client/conversation.js` names `#acctgo` beside `#provbtn`): the page that lands is the
+  // SERVERS PAGE - it carries none of this document's row - at the same origin, so nothing crossed an origin either.
   holds(
-    "1-drawer: pressing it LANDS on the account page - not on `/`, which is the new-session page",
-    landed.href === accountOrigin + "/account" && landed.path !== "/" && landed.page === true,
+    "1-drawer: pressing it NAVIGATES to the servers page - the same origin, and not a session switched in place",
+    landed.href === base + "/" && landed.origin === base && landed.page === true &&
+      landed.title === "Your servers - loom" && landed.inDocument === false,
     landed,
-    accountOrigin + "/account",
+    base + "/",
   );
-  await shot("3-account-page");
+  await shot("3-servers-page");
 
   // ── THE ADDRESS, PHOTOGRAPHED BOTH WAYS (the owner, 2026-11-27) ──────────────────────────────────────────────
   //
@@ -388,7 +461,7 @@ try {
   // (`users.email` is nullable, and a signed-out phone has nothing at all) and the row keeps its word - which is a row
   // that still works. Nothing is filled by the edge in either case: the PHONE asks, with the cookie it already holds.
   const openDrawer = async () => {
-    await navigate(chrome, base + "/", { timeoutMs: 30_000 });
+    await navigate(chrome, base + DOC_PATH, { timeoutMs: 30_000 });
     await until(chrome, `!!document.getElementById("menu")`, {
       what: "the top row",
       timeoutMs: 20_000,
@@ -410,12 +483,32 @@ try {
   const servedRow = await evaluate<Record<string, unknown>>(chrome, READ);
   extra.accountRow = { served, absent: null, marks: servedRow.marks };
   holds(
-    "1-drawer: with the account's own answer in hand the row's words ARE the address",
+    "1-drawer: with THIS ORIGIN answering 404, the account's own answer fills the row - the fallback, measured",
     served === EMAIL,
     served,
     EMAIL,
   );
   await shot("1-drawer-address");
+
+  // **AND THE SAME-ORIGIN ANSWER IS THE PREFERRED ONE** (the owner, 2026-11-27: the row's press now goes to this
+  // origin's root, so the address is asked here first). Both services answer, WITH DIFFERENT ADDRESSES, so what the
+  // cell shows says which one won - a claim that could not pass by both of them handing back the same string.
+  await fetch(base + "/__sameorigin?email=on");
+  await openDrawer();
+  let preferred = "";
+  for (let i = 0; i < 40; i++) {
+    preferred = await evaluate<string>(chrome, mailText);
+    if (preferred === SAME_ORIGIN_EMAIL) break;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  holds(
+    "1-drawer: when THIS ORIGIN answers /apis/servers, its address is the one shown - same-origin first, no CORS",
+    preferred === SAME_ORIGIN_EMAIL,
+    preferred,
+    SAME_ORIGIN_EMAIL + " (the account service still answers " + EMAIL + ")",
+  );
+  await shot("1b-address-same-origin");
+  await fetch(base + "/__sameorigin?email=off");
 
   await fetch(accountOrigin + "/__mode?email=off");
   await openDrawer();
@@ -431,14 +524,27 @@ try {
     "account",
   );
   // AND NOTHING LEADS IT, in either state: the dot is deleted from this home (its state was a lie mid-conversation -
-  // the page arriving IS the proof the machine can be reached), and the reserved cell is the empty span `Settings`
-  // leaves, so the three words sit at one x.
-  const marks = bareRow.marks as { glyphChildren: number | null; dot: boolean };
+  // the page arriving IS the proof the machine can be reached), and the cell it sat in went with it, so the row starts
+  // at its own padding and the drawer's three words still sit at one x.
+  const marks = bareRow.marks as {
+    glyphSpans: number | null;
+    dot: boolean;
+    columns: string;
+    paddingLeft: string;
+    borderLeft: string;
+    rowLeft: number;
+    wordLeft: number;
+  };
   holds(
-    "1-drawer: the account row leads with NO mark - the dot is gone and the leading cell is empty",
-    marks.dot === false && marks.glyphChildren === 0,
+    "1-drawer: the account row leads with NO mark - the dot is gone and nothing is reserved in its place",
+    marks.dot === false && marks.glyphSpans === 0 &&
+      String(marks.columns).trim().split(/\s+/).length === 1 &&
+      marks.wordLeft === Math.round(
+            (marks.rowLeft + parseFloat(marks.borderLeft) +
+              parseFloat(marks.paddingLeft)) * 10,
+          ) / 10,
     marks,
-    "an empty leading cell, and no dot anywhere",
+    "no dot, no glyph span, one grid column, and the word at the row's own padding",
   );
   await shot("2-account-word");
 
@@ -572,7 +678,9 @@ try {
       },
       null,
       2,
-    ),
+    ) + "\n",
+    // **A TRAILING NEWLINE, BECAUSE `deno fmt --check` READS THIS FILE** and an untracked evidence file without one is a
+    // red formatter gate nobody caused with a change (the entry `the-panels-account-row` records the same minute lost).
   );
   await chrome.stop();
   await chrome.removeProfile();
