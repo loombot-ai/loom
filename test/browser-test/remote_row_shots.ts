@@ -4,9 +4,16 @@
  * (owner's decision, 2026-11-24).
  *
  * WHAT THIS CLOSES. The row used to be a state in words with a live dot and a door to the account page, over a
- * press chosen by `signedIn` alone; the decision replaced all of that with one button whose WORDS are the signal
- * and whose phone is inked grey or green. Every one of those is a claim about a page, and the house rule is that
- * a page is only tested when it is LOOKED AT - so this rig is the looking, at 390x844, in a real Chrome.
+ * press chosen by `signedIn` alone; the decision replaced all of that with ONE button whose phone is inked grey or
+ * green. Every one of those is a claim about a page, and the house rule is that a page is only tested when it is
+ * LOOKED AT - so this rig is the looking, at 390x844, in a real Chrome.
+ *
+ * **AND SINCE 2026-11-28 THE BUTTON SAYS ONE NAME IN EVERY STATE** (the owner: the row is a THING, not an action).
+ * It was `Enable remote access` while off and `Disable remote access` while on, so the state was carried by the
+ * WORDS and the ink reinforced them; now it is `Remote access` both times, and the state is the ink (`--ok` green
+ * while this machine works, `--dim` grey while it does not) PLUS `aria-pressed`, which is the same fact for a
+ * reader that never sees a colour. The claims below were rewritten with it: what used to be "two different labels"
+ * is "two inks, two pressed states, ONE name".
  *
  * WHAT IS REAL: a real loombot's own wiring - `Registry` + `serveRegistry`, the two things `loombot/main.ts`
  * mounts - a real page at `/` with the DOCUMENT AND BUNDLE loombot actually serves, a real account credential on
@@ -15,10 +22,11 @@
  *
  * THE FOUR PICTURES, into `test/browser-test/evidence-remote-row/`:
  *
- *   1-enable         no account: `Enable remote access`, phone grey, no sentence, no dot, no door
- *   2-disable-green  the link is live: `Disable remote access`, phone GREEN - the only state that says Disable
- *   3-enabling       pressed, and the machine has not answered: `Enabling…`, DISABLED, still grey, no animation
- *   4-failed         pressed, dialled, and the link never came up: `Enable remote access` again with the one line
+ *   1-enable         no account: `Remote access`, phone grey, `aria-pressed="false"`, no sentence, no dot, no door
+ *   2-disable-green  the link is live: `Remote access`, phone GREEN, `aria-pressed="true"` - the state is the ink
+ *   3-enabling       pressed, and the machine has not answered: `enabling…` (an ACTION, so lower case), DISABLED,
+ *                    still grey, no animation
+ *   4-failed         pressed, dialled, and the link never came up: `Remote access` again with the one line
  *                    under it, `Couldn't turn it on. Try again in a moment.`
  *
  * **THE FIFTH STATE IS THE FIRST ONE, AND THEY DIFFER BY ONE SENTENCE** (the owner, 2026-11-26 corrected the
@@ -52,12 +60,7 @@ import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import type { RelayBox } from "../../loombot/routes.ts";
 import { DEFAULT_ACCOUNT_ORIGIN, writeAccount } from "../../loombot/account.ts";
-import {
-  DISABLE_LABEL,
-  ENABLE_LABEL,
-  ENABLING_LABEL,
-  FAILED_LINE,
-} from "../../shared/account_line.ts";
+import { ENABLING_LABEL, FAILED_LINE, ROW_LABEL } from "../../shared/account_line.ts";
 
 const OUT = new URL("./evidence-remote-row/", import.meta.url).pathname;
 await Deno.mkdir(OUT, { recursive: true });
@@ -199,6 +202,7 @@ const READ = `(() => {
     label: label ? (label.textContent || "").trim() : null,
     words: btn ? (btn.textContent || "").trim().split(/\\s+/).filter((w) => w !== "").length : null,
     state: btn ? btn.dataset.state : null,
+    pressed: btn ? btn.getAttribute("aria-pressed") : null,
     press: form ? (form.dataset.press || null) : null,
     postTo: form ? form.getAttribute("action") : null,
     disabled: btn ? btn.disabled : null,
@@ -271,6 +275,8 @@ type Reading = {
   label: string | null;
   words: number | null;
   state: string | null;
+  /** WHAT `aria-pressed` ANSWERS: the state said beside the name, for a reader that cannot see the ink. */
+  pressed: string | null;
   press: string | null;
   postTo: string | null;
   disabled: boolean | null;
@@ -472,12 +478,14 @@ try {
   shots["1-enable"] = OUT + "1-enable.png";
   await screenshot(chrome, shots["1-enable"]);
   holds(
-    "1-enable: the press says " + JSON.stringify(ENABLE_LABEL) + ", grey, and posts to the bind",
-    signedOut.label === ENABLE_LABEL && signedOut.state === "enable" &&
+    "1-enable: the press says " + JSON.stringify(ROW_LABEL) +
+      ", grey, `aria-pressed` false, and posts to the bind",
+    signedOut.label === ROW_LABEL && signedOut.state === "enable" &&
       signedOut.press === "bind" && signedOut.postTo === "/apis/account/bind" &&
-      signedOut.ink === signedOut.grey && signedOut.disabled === false,
+      signedOut.ink === signedOut.grey && signedOut.pressed === "false" &&
+      signedOut.disabled === false,
     signedOut,
-    { label: ENABLE_LABEL, ink: "grey", postTo: "/apis/account/bind" },
+    { label: ROW_LABEL, ink: "grey", pressed: "false", postTo: "/apis/account/bind" },
   );
   holds(
     "1-enable: no line under the press, and nothing animating",
@@ -497,19 +505,24 @@ try {
   shots["2-disable-green"] = OUT + "2-disable-green.png";
   await screenshot(chrome, shots["2-disable-green"]);
   holds(
-    "2-disable-green: the press says " + JSON.stringify(DISABLE_LABEL) +
-      ", GREEN, and posts to the unbind",
-    working.label === DISABLE_LABEL && working.state === "working" &&
+    "2-disable-green: the press says " + JSON.stringify(ROW_LABEL) +
+      ", GREEN, `aria-pressed` true, and posts to the unbind",
+    working.label === ROW_LABEL && working.state === "working" &&
       working.postTo === "/apis/account/unbind" && working.ink === working.green &&
-      working.ink !== working.grey && working.disabled === false,
+      working.ink !== working.grey && working.pressed === "true" &&
+      working.disabled === false,
     { label: working.label, ink: working.ink, grey: working.grey, green: working.green },
-    { label: DISABLE_LABEL, ink: "the theme's green" },
+    { label: ROW_LABEL, ink: "the theme's green" },
   );
   holds(
-    "2-disable-green: the WORDS are the difference, not the colour alone",
-    working.label !== signedOut.label && working.label !== null && signedOut.label !== null,
-    { working: working.label, enable: signedOut.label },
-    "two different labels",
+    "2-disable-green: the STATE is the difference - two inks, two pressed states, and ONE name",
+    working.ink !== signedOut.ink && working.pressed === "true" && signedOut.pressed === "false" &&
+      working.label === signedOut.label && working.label === ROW_LABEL,
+    {
+      working: { ink: working.ink, pressed: working.pressed, label: working.label },
+      resting: { ink: signedOut.ink, pressed: signedOut.pressed, label: signedOut.label },
+    },
+    "the ink and `aria-pressed` say which state, the label says which thing",
   );
   holds(
     "2-disable-green: disabling needs no script, so there is no data-press",
@@ -594,7 +607,8 @@ try {
     "3-enabling: the press says " + JSON.stringify(ENABLING_LABEL) +
       ", is DISABLED, and is still grey",
     enabling.label === ENABLING_LABEL && enabling.disabled === true &&
-      enabling.state === "enable" && enabling.ink === enabling.grey,
+      enabling.state === "enable" && enabling.ink === enabling.grey &&
+      enabling.pressed === "false",
     { label: enabling.label, disabled: enabling.disabled, ink: enabling.ink },
     { label: ENABLING_LABEL, disabled: true, ink: "grey" },
   );
@@ -636,11 +650,11 @@ try {
     dialled + 1,
   );
   holds(
-    "4-failed: back to " + JSON.stringify(ENABLE_LABEL) + ", grey, and pressable again",
-    failed.label === ENABLE_LABEL && failed.disabled === false &&
+    "4-failed: back to " + JSON.stringify(ROW_LABEL) + ", grey, and pressable again",
+    failed.label === ROW_LABEL && failed.disabled === false &&
       failed.state === "enable" && failed.ink === failed.grey,
     { label: failed.label, disabled: failed.disabled, ink: failed.ink },
-    { label: ENABLE_LABEL, disabled: false, ink: "grey" },
+    { label: ROW_LABEL, disabled: false, ink: "grey" },
   );
   holds(
     "4-failed: ONE line under it, and it is the sentence the decision names",

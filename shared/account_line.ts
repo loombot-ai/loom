@@ -1,5 +1,12 @@
-// THE ACCOUNT, AS THE PANEL STATES IT: ONE BUTTON in the drawer's first row, and the words on it say what
-// pressing it does.
+// THE ACCOUNT, AS THE PANEL STATES IT: ONE BUTTON in the drawer's first row, and the word on it NAMES THE FACILITY.
+//
+// **`Remote access` IS ONE NAME IN BOTH STATES** (the owner, 2026-11-28: a row is a THING, not an action). It used to
+// read `Enable remote access` while it was off and `Disable remote access` while it was on - two labels naming the
+// PRESS, so one row's word changed with its state and a person read the same fact twice, in the label and in the ink.
+// A label in a thing's place names the thing (`shared/type_scale.ts`, the case system, layer 2): what a press DOES
+// belongs on the card the press puts up, and that card's title is the action (`disable remote access`). The state is
+// the phone's ink - green while this machine works, grey while it does not - and `aria-pressed` beside it, so the
+// state is not colour alone.
 //
 // WHAT IT REPLACED, AND WHY NONE OF IT IS KEPT (owner's decision, 2026-11-24). The row used to be a STATE IN
 // WORDS - `loom online` / `loom offline` with a `loom` door to the account page and a coloured dot - with a
@@ -15,28 +22,32 @@
 // reading "working" then would be told their phone works when it does not). Whoever re-derives this row starts
 // from those two sentences, not from the two fields.
 //
-// FIVE STATES. Two are the server's, and are in the bytes a request is answered with:
+// FIVE STATES, ONE NAME. Two are the server's, and are in the bytes a request is answered with:
 //
-//   enable    `Enable remote access`, the phone in grey. NOT SIGNED IN, and SIGNED IN WITH NO LIVE LINK - and
-//             it is ONE row for both, deliberately. Pressing it does whatever this machine needs (ask for a
-//             code and bind, or re-read the lease and dial), and the person never learns which: two rows that
-//             differed would tell them, and the difference is the machine's business. The two differ only in
-//             their form's `action`, which is invisible.
-//   working   `Disable remote access`, the phone in green. The link is live. THE ONE PRESS THAT TAKES SOMETHING
-//             AWAY, so it asks first: the script puts the page's card in front of the POST (2026-11-28), and a
-//             page whose script never runs posts the form itself.
+//   enable    `Remote access`, the phone in grey, `aria-pressed="false"`. NOT SIGNED IN, and SIGNED IN WITH NO
+//             LIVE LINK - and it is ONE row for both, deliberately. Pressing it does whatever this machine needs
+//             (ask for a code and bind, or re-read the lease and dial), and the person never learns which: two rows
+//             that differed would tell them, and the difference is the machine's business. The two differ only in
+//             their form's `action`, which is invisible. **AND THIS PRESS ASKS NOTHING**: it takes nothing away, so
+//             it acts on the spot (no card, nothing lost) and the one-line failure sentence is all it can leave.
+//   working   `Remote access`, the phone in green, `aria-pressed="true"`. The link is live. THE ONE PRESS THAT
+//             TAKES SOMETHING AWAY, so it asks first: the script puts the page's card in front of the POST
+//             (2026-11-28), and a page whose script never runs posts the form itself.
 //
 // Three are the press's own, and belong to the script (`client/panel.js` `acctPress`), because they are about
 // a press that is in flight and no server knows about it:
 //
-//   enabling  `Enabling…`, DISABLED, the phone in grey. A press must answer on the spot or a person presses it
-//             three times and does three things.
-//   failed    back to `Enable remote access`, with ONE line under it: "Couldn't turn it on. Try again in a
-//             moment." Said once, and cleared by the next press - "pressed it and nothing happened" is how a
-//             button dies.
+//   enabling  `enabling…`, DISABLED, the phone in grey. THE ONE PLACE ON THIS ROW A VERB IS RIGHT: a press is doing
+//             something, so the word it says while doing it is an ACTION (the case system's layer 3), and it goes
+//             back to the row's name the moment the press ends. A press must answer on the spot or a person presses
+//             it three times and does three things.
+//   failed    back to `Remote access`, with ONE line under it: "Couldn't turn it on. Try again in a moment." Said
+//             once, and cleared by the next press - "pressed it and nothing happened" is how a button dies.
 //
-// **THE WORDS ARE THE SIGNAL and the colour only reinforces them.** Colour alone says nothing to a colour-blind
-// person or in sunlight, and the label already names the opposite action; the ink is there for the glance.
+// **THE STATE IS THE INK AND THE ANNOUNCEMENT, and neither is a second name for the row.** Colour alone says
+// nothing to a colour-blind person or in sunlight, which is why `aria-pressed` carries the same fact to a reader
+// that cannot see the phone at all: the label stays the facility's name, and where the row IS is said BESIDE it
+// rather than instead of it.
 //
 // THE ROW IS THE `Settings` ROW'S TWIN: it wears the same `class="open"` - one full width, one border, one
 // type, one gap - because they are the drawer's two controls and a person reads them as one column. THE FEW
@@ -114,9 +125,14 @@ export const SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
  */
 export const ACCOUNT_SLOT = "\u0000account\u0000";
 
-/** THE TWO LABELS, and the line a failed press leaves. One copy each, so a test and the script read the same. */
-export const ENABLE_LABEL = "Enable remote access";
-export const DISABLE_LABEL = "Disable remote access";
+/**
+ * **THE ROW'S ONE NAME, IN BOTH STATES**, and it is a THING's name rather than a press's (`shared/type_scale.ts`,
+ * the case system, layer 2). It was `ENABLE_LABEL` and `DISABLE_LABEL` - two names for one row, chosen by the state -
+ * until 2026-11-28; the state is the phone's ink and `aria-pressed`, and the only verb on the row is the card a press
+ * puts up (`UNBIND_TITLE`). ONE COPY, because the markup, the script's failure path, the page tests and two browser
+ * rigs all read it.
+ */
+export const ROW_LABEL = "Remote access";
 
 /**
  * **THE THREE ACTS A PRESS CAN BE**, as the token the form carries and the script reads (`client/panel.js`
@@ -147,12 +163,15 @@ export const UNBIND_LOSS =
   "Your phone will not be able to open this machine until you turn it back on.";
 /** The card's action, in the page's one BOX and its danger ink: it takes access away. */
 export const UNBIND_LABEL = "disable";
-/** What a press says while it is in flight: the answer a press owes on the spot. */
-export const ENABLING_LABEL = "Enabling…";
+/**
+ * What a press says while it is in flight: the answer a press owes on the spot, and LOWER CASE because it is an
+ * ACTION - the one place on this row where a verb belongs (the case system's layer 3).
+ */
+export const ENABLING_LABEL = "enabling…";
 /** What a press says when it did not end in a working machine. Said once, and cleared by the next press. */
 export const FAILED_LINE = "Couldn't turn it on. Try again in a moment.";
 /**
- * THE ONE SENTENCE AN UNSIGNED MACHINE IS OWED (the owner, 2026-11-26). `Enable remote access` is the drawer's
+ * THE ONE SENTENCE AN UNSIGNED MACHINE IS OWED (the owner, 2026-11-26). `Remote access` is the drawer's
  * first row, and on a machine with no account it is a control whose REASON is nowhere on the screen: the account
  * page is the only other place that says what a phone has to do with this machine, and a person with no account
  * has no reason to go looking there. So the row says it, UNDER ITSELF, in a row's meta type - only there, and
@@ -207,19 +226,28 @@ function phoneIcon(ink: string): string {
  *
  * `data-state` IS THE FACT THE SCRIPT READS BACK: it never guesses whether the machine works, it asks the
  * server for this row again and looks (`client/panel.js` `acctPress`).
+ *
+ * **`aria-pressed` IS THE STATE, SAID BESIDE THE NAME** (2026-11-28, the day the label stopped changing): with one
+ * name in both states the ink is the whole of the visual signal, and ink alone says nothing to a colour-blind person.
+ * The attribute is the same fact to a reader that never sees the phone - true while this machine works - and it is
+ * written HERE, in the served bytes, so a page whose script never runs still announces it.
+ *
+ * **`rowthing` IS THE CASE GATE'S MARKER** (`test/browser-test/role_gate.ts`, role 11): a label in a thing's place,
+ * so it starts with a capital and never opens with a press verb. The class draws nothing; the markup says which of
+ * the three layers this label is, which is the only way a gate can enumerate labels by class rather than by id.
  */
 function press(
   action: string,
   state: "enable" | "working",
   act: "bind" | "dial" | "unbind",
   ink: string,
-  label: string,
 ): string {
   return '<form id="acctline" class="acctpress" method="post" action="' + action + '"' +
     ' data-press="' + act + '"' +
-    ' style="width:100%;margin:0"><button id="acctbtn" class="open acctbtn" type="submit" data-state="' +
-    state + '" style="line-height:inherit">' + phoneIcon(ink) +
-    '<span class="acctlabel">' + label + "</span></button></form>";
+    ' style="width:100%;margin:0"><button id="acctbtn" class="open acctbtn rowthing" type="submit"' +
+    ' data-state="' + state + '" aria-pressed="' + (state === "working") + '"' +
+    ' style="line-height:inherit">' + phoneIcon(ink) +
+    '<span class="acctlabel">' + ROW_LABEL + "</span></button></form>";
 }
 
 /**
@@ -251,14 +279,13 @@ function unsignedWhy(view: AccountView): string {
 
 export function accountLine(view: AccountView): string {
   if (working(view)) {
-    return press("/apis/account/unbind", "working", PRESS_UNBIND, INK_ON, DISABLE_LABEL);
+    return press("/apis/account/unbind", "working", PRESS_UNBIND, INK_ON);
   }
   return press(
     view.signedIn === true ? "/apis/account/relay" : "/apis/account/bind",
     "enable",
     view.signedIn === true ? PRESS_DIAL : PRESS_BIND,
     INK_OFF,
-    ENABLE_LABEL,
   ) +
     unsignedWhy(view) +
     // THE ONE LINE A FAILED PRESS LEAVES, drawn here and hidden: the script unhides it, so the sentence a person

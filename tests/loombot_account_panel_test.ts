@@ -351,7 +351,7 @@ Deno.test("panel: unbound, the row is the machine and a dead link, and it offers
     // ONE full-width button - no state words, no dot, no door to the account page, no sentence above it - and on
     // a machine with nothing bound that press is the one that asks the account service for a code.
     const row = rowOf(page);
-    assertStringIncludes(row, '<span class="acctlabel">Enable remote access</span>');
+    assertStringIncludes(row, '<span class="acctlabel">Remote access</span>');
     assertStringIncludes(row, 'data-state="enable"');
     assertStringIncludes(row, 'action="/apis/account/bind"');
     assertStringIncludes(row, 'data-press="bind"');
@@ -432,7 +432,7 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
     // action and the phone beside it is green. NOTHING ELSE IS ON IT - no state word, no dot, no door, and no
     // tooltip - which is also why no id can leak from here: neither the device's nor the account's.
     const row = rowOf(page);
-    assertStringIncludes(row, '<span class="acctlabel">Disable remote access</span>');
+    assertStringIncludes(row, '<span class="acctlabel">Remote access</span>');
     assertStringIncludes(row, 'data-state="working"');
     assertStringIncludes(row, "color:var(--ok)");
     assertStringIncludes(row, 'action="/apis/account/unbind"');
@@ -535,7 +535,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
     // machine that just let go of one has to offer - and the box's stale "on" cannot draw anything else,
     // because a signed-out machine is never working (`shared/account_line.ts`).
     const row = rowOf(page);
-    assertStringIncludes(row, '<span class="acctlabel">Enable remote access</span>');
+    assertStringIncludes(row, '<span class="acctlabel">Remote access</span>');
     assertStringIncludes(row, 'action="/apis/account/bind"');
     assert(
       !page.includes('action="/apis/account/unbind"'),
@@ -581,7 +581,7 @@ Deno.test("panel: a refused Unbind changes nothing here, and the line still says
     const page = await p.get("/");
     // AND THE ROW STILL SAYS WHAT THIS MACHINE IS, which is now the only way it can: a working machine's press
     // is the one that switches remote access off, so the refusal did not leave the panel offering a redial.
-    assertStringIncludes(rowOf(page), '<span class="acctlabel">Disable remote access</span>');
+    assertStringIncludes(rowOf(page), '<span class="acctlabel">Remote access</span>');
     assertStringIncludes(rowOf(page), 'action="/apis/account/unbind"');
   });
 });
@@ -639,7 +639,7 @@ Deno.test("panel: Unbind of a machine the account no longer has names the local 
 });
 
 Deno.test("panel: the offline row's press turns remote access back on, and the route it posts to is answered", async () => {
-  // **THE THIRD STATE'S PRESS, PRESSED** (2026-11-24). The row offers `Enable remote access` on a machine that
+  // **THE THIRD STATE'S PRESS, PRESSED** (2026-11-24). The row offers `Remote access` on a machine that
   // is bound and cannot be reached (`shared/account_line.ts`), and this is the half a markup assertion cannot
   // give: that the action it names is a ROUTE, that it answers by navigating, and that what it does is what a
   // sign-in does at the END of a bind - dial again, without asking the account for a second device code.
@@ -652,7 +652,7 @@ Deno.test("panel: the offline row's press turns remote access back on, and the r
     );
     const page = await p.get("/");
     assertStringIncludes(page, 'action="/apis/account/relay"');
-    assertStringIncludes(rowOf(page), '<span class="acctlabel">Enable remote access</span>');
+    assertStringIncludes(rowOf(page), '<span class="acctlabel">Remote access</span>');
     // AND THE SCRIPT KNOWS WHICH PRESS THIS IS (`data-press`), which is the one difference between this row and
     // the one an unbound machine draws: a dial is answered on this machine, a bind is a navigation to another
     // origin, and the two are answered differently (`client/panel.js` `acctPress`).
@@ -673,7 +673,7 @@ Deno.test("panel: the offline row's press turns remote access back on, and the r
     // AND THE DOCUMENT THE PERSON LANDS ON AGREES WITH WHAT JUST HAPPENED: the box answers that the link is up,
     // so the row says the opposite action.
     const after = await p.get("/");
-    assertStringIncludes(after, '<span class="acctlabel">Disable remote access</span>');
+    assertStringIncludes(after, '<span class="acctlabel">Remote access</span>');
     assertStringIncludes(
       after,
       'action="/apis/account/unbind"',
@@ -700,7 +700,7 @@ Deno.test("panel: a credential from before the account field is read as a bindin
     // BOUND AND NOT REACHABLE, so the press is the one that DIALS AGAIN (2026-11-24): the credential is on file
     // and there is no link up, which is exactly the state a phone found and could do nothing with.
     assertStringIncludes(page, 'action="/apis/account/relay"');
-    assertStringIncludes(rowOf(page), '<span class="acctlabel">Enable remote access</span>');
+    assertStringIncludes(rowOf(page), '<span class="acctlabel">Remote access</span>');
     // AND NO NAME IS ON THE ROW, which is the decision and not a gap: an opaque id is not a fact a person acts
     // on. What the lease DID give the view is asserted where it still shows - the enabled press this machine's
     // binding earns it, rather than the bind press a machine with no account draws.
@@ -731,7 +731,7 @@ Deno.test("panel: bound with nothing to name the account, the line names none ra
     // BOUND WITH A LINK THAT IS DOWN: the row is the enable press, and there is no name on it because there is
     // no name on the row at all.
     const row = rowOf(page);
-    assertStringIncludes(row, '<span class="acctlabel">Enable remote access</span>');
+    assertStringIncludes(row, '<span class="acctlabel">Remote access</span>');
     assertStringIncludes(row, 'data-state="enable"');
     assert(
       !row.includes(ACCOUNT) && !row.includes("bound"),
@@ -879,7 +879,7 @@ Deno.test("panel: the panel follows ACCOUNT_ORIGIN, not whatever credential the 
     // A PROD CREDENTIAL IS NO BINDING, so this document is the BIND press (2026-11-24): a machine with no account
     // on this stack, whose row says so by asking for one.
     const row = rowOf(page);
-    assertStringIncludes(row, '<span class="acctlabel">Enable remote access</span>');
+    assertStringIncludes(row, '<span class="acctlabel">Remote access</span>');
     assertStringIncludes(row, 'action="/apis/account/bind"');
     assert(
       !page.includes('action="/apis/account/relay"'),

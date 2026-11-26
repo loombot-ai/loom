@@ -778,7 +778,7 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     // is, so a press on it is a refresh of what you are already looking at, and one markup serves both.
     assertStringIncludes(
       home.body,
-      '<a id="newsession" class="open" href="/"><span class="rowglyph" aria-hidden="true"></span>',
+      '<a id="newsession" class="open rowact" href="/"><span class="rowglyph" aria-hidden="true"></span>',
       "the live door",
     );
 
@@ -967,7 +967,7 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
     );
     assertStringIncludes(
       one.body,
-      'id="provbtn" class="open" href="/settings"',
+      'id="provbtn" class="open rowthing" href="/settings"',
       "the door is one anchor, on every address",
     );
     // **THE DAEMON'S NOTE AND BUTTON ARE IN A SECTION OF THEIR OWN, WHICH IS A WIDTH FIX AND NOT A TIDY-UP**

@@ -46,6 +46,10 @@
  *                          token's: 2.5 x the step a row spends (the row gap), so a boundary is not a row
  *   10 drawer gamma        two rows in ONE GROUP are ONE step apart, and a group BOUNDARY is BIGGER than that
  *                          step - an ORDERING rather than three numbers a sheet could drift away from
+ *   11 the case            the page's THREE case layers (`shared/type_scale.ts`), one claim each, with every
+ *                          carrier found BY CLASS: a block label is UPPER; a row in a THING's place is
+ *                          Capitalised and never opens with a press verb; a label in an ACTION's place - a row, a
+ *                          press, or a dialog's title that names the action - is lower case
  *
  * **AND ONE CLAIM THAT IS NOT A ROLE AT ALL: THE CENSUS** (2026-11-28, and it is the answer to "the gate was
  * true and useless"). A role list is still written by hand, so the rig also walks the RENDERED page and reports
@@ -70,6 +74,12 @@
  * own grammar; and `revoke all` is judged as a LIST action and not as a destructive one, because its words were
  * asked for muted by the owner - a gate that reddened them would be arguing with a decision he made rather than
  * finding a defect.
+ *
+ * AND THE CASE'S OWN NON-CLAIMS, said out loud for the same reason: a row's own CONTENT (a session's name, a device's
+ * name) is a value and not a label; the phone's row (`#acctgo`) prints an ADDRESS - data, so no case rule holds it;
+ * a field's label (`session name`, `session model`) names neither a thing nor an action, which is why the dialog's
+ * title claim judges ONLY a title whose first word is a press verb; and the one label that is a sentence (`Use loom
+ * from your phone.`) is prose, which role 4 already holds to a capital.
  *
  * WHAT IS REAL: `Registry` + `serveRegistry` (the two `loombot/main.ts` mounts), the DOCUMENT AND BUNDLE
  * loombot actually serves, a real config with two entries, real sessions through `POST /apis/sessions`, a real
@@ -315,6 +325,23 @@ const ROLES: [role: string, sel: string][] = [
   ["dialog cancel", ".dialogno"],
   ["dialog action", ".dialoggo"],
   ["dialog row", ".modelopt"],
+  // 11. THE CASE, ONE LAYER PER CLAIM. **EVERY CARRIER IS FOUND BY CLASS AND NONE BY ID** (the lesson the TRACES block
+  // paid for): a claim that named `#acctbtn` would pass for ever after that row was renamed, and would say nothing
+  // about the next row. The class is the markup's own declaration of which of the three layers a label belongs to,
+  // and `shared/type_scale.ts` is where the three are written down.
+  // `#settingspage` AND `#panel` STAY ON THE THREE THAT HAVE THEM: `.btn` is the shared primitive and the drawer
+  // has one too, so the page's `.btn` and the drawer's are the same class meaning two things. The card's two
+  // controls lost their roots with the rest of `#dialog` - `.dialogno` and `.dialoggo` are the card's own.
+  ["case block", "#settingspage .blocklab"],
+  ["case block", "#panel h2"],
+  ["case thing", "#panel .rowthing"],
+  ["case action", "#panel .rowact"],
+  ["case action", "#settingspage .rowaction"],
+  ["case action", "#settingspage .blockact"],
+  ["case action", "#settingspage .btn"],
+  ["case action", ".dialogno"],
+  ["case action", ".dialoggo"],
+  ["case title", ".dialogtitle"],
 ];
 
 /**
@@ -720,6 +747,45 @@ const ink = (r: Reading) => r.color;
 const sizeX = (r: Reading) => r.x.toFixed(1) + "px";
 const edgeX = (r: Reading) => r.right.toFixed(1) + "px";
 
+/**
+ * **THE PRESS VERBS: the words this product's presses open with** - the vocabulary that makes "an action phrase in a
+ * thing's place" a FINDING rather than a taste.
+ *
+ * IT IS DECLARED, NOT DERIVED FROM THE PAGE, and that is the whole point: the defect the claim exists for was two
+ * verbs (`Enable` / `Disable`) that NO OTHER CONTROL ON THE PAGE said, so a vocabulary learned from the rendered
+ * actions would have learned nothing and passed the row. A new verb on a press is a word for this list.
+ */
+const PRESS_VERBS = new Set([
+  "add",
+  "cancel",
+  "choose",
+  "delete",
+  "disable",
+  "edit",
+  "enable",
+  "new",
+  "pick",
+  "remove",
+  "rename",
+  "revoke",
+  "save",
+  "sign",
+  "turn",
+  "verify",
+]);
+
+/** A label's first word, lower-cased and without a trailing ellipsis: how a press verb is detected. */
+function firstWord(text: string): string {
+  return (text.split(/\s+/)[0] || "").replace(/…/g, "").toLowerCase();
+}
+
+/** ONE READING PER ELEMENT: the drawer stands behind every dialog, so a scene list reads its rows more than once. */
+function once(list: Reading[]): Reading[] {
+  const seen = new Map<string, Reading>();
+  for (const r of list) seen.set(r.sel + "|" + (r.id || "") + "|" + r.text, r);
+  return [...seen.values()];
+}
+
 async function report(): Promise<void> {
   console.log(
     "\n=== THE ROLES, one line each: the value found, and the elements that carried it\n",
@@ -836,16 +902,11 @@ async function report(): Promise<void> {
     "one size, the body's",
   );
 
-  // 3. BLOCK LABEL: one size, one letter-spacing, upper case.
+  // 3. BLOCK LABEL: one size, one letter-spacing. **ITS CASE IS NOT CLAIMED HERE**: case is the page's second scale,
+  // it has a role of its own (11), and a rule stated in two places is a rule that drifts.
   const blockLabels = carriers("block label", ON["block label"]);
   oneValue("block label", "font-size", size, blockLabels);
   oneValue("block label", "letter-spacing", (r) => r.ls, blockLabels);
-  holds(
-    "block label: every one is UPPER CASE",
-    blockLabels.length > 0 && blockLabels.every((r) => r.tt === "uppercase"),
-    blockLabels.map((r) => label(r) + " " + r.tt),
-    "uppercase",
-  );
 
   // 3b. THE DRAWER'S BOXED ROWS: navigation, at the label's size, and one size for all of them. It is here rather
   // than under `body` because the two claims are different claims - a row that leads somewhere is a label, and the
@@ -1103,6 +1164,93 @@ async function report(): Promise<void> {
     typeof dr?.peer === "number" && typeof dr?.boundary === "number" && dr.boundary > dr.peer,
     dr,
     "boundary > step",
+  );
+
+  // 11. THE CASE, IN THREE LAYERS (`shared/type_scale.ts`). ONE CLAIM PER LAYER, over carriers the markup declares
+  // by class - so a label that is silently none of the three is a non-claim this file states, not a hole.
+  const caseScenes = [...Object.keys(dialogs), "drawer", "settings"];
+
+  // LAYER 1: A BLOCK LABEL IS UPPER CASE - where you are.
+  const blockCase = once(carriers("case block", caseScenes));
+  console.log(
+    "  ROLE  " + "case / block".padEnd(24) + "layer 1".padEnd(15) +
+      (blockCase.map((r) => JSON.stringify(r.text) + " " + r.tt).join("   |   ") || "nothing"),
+  );
+  holds(
+    "case: LAYER 1 - every BLOCK LABEL is UPPER CASE",
+    blockCase.length > 0 && blockCase.every((r) => r.tt === "uppercase"),
+    blockCase.map((r) => label(r) + " " + r.tt),
+    "uppercase",
+  );
+
+  // LAYER 2: A THING - a place or a facility - IS CAPITALISED, AND NEVER OPENS WITH A PRESS VERB. The second half is
+  // the finding this role was written for: `Enable remote access` / `Disable remote access` started with a capital and
+  // were still ACTIONS in a thing's place, which no case-blind check can see.
+  const things = once(carriers("case thing", ["drawer"]));
+  console.log(
+    "  ROLE  " + "case / thing".padEnd(24) + "layer 2".padEnd(15) +
+      (things.map((r) => JSON.stringify(r.text) + " -> " + JSON.stringify(firstWord(r.text))).join(
+        "   |   ",
+      ) ||
+        "nothing"),
+  );
+  holds(
+    "case: LAYER 2 - a row in a THING's place starts with a CAPITAL",
+    things.length > 0 && things.every((r) => /^[A-Z]/.test(r.text)),
+    things.map((r) => label(r)),
+    "a capital on every one",
+  );
+  holds(
+    "case: LAYER 2 - and NO row in a THING's place opens with a press verb: the label names the facility, not the press",
+    things.length > 0 && things.every((r) => !PRESS_VERBS.has(firstWord(r.text))),
+    things.map((r) => JSON.stringify(r.text) + " opens with " + JSON.stringify(firstWord(r.text))),
+    "a name, never a verb",
+  );
+
+  // LAYER 3: AN ACTION IS LOWER CASE - a drawer row that does something, a press, and the dialog's two controls.
+  const caseActs = once(carriers("case action", caseScenes));
+  console.log(
+    "  ROLE  " + "case / action".padEnd(24) + "layer 3".padEnd(15) +
+      (caseActs.map((r) => JSON.stringify(r.text)).join("   |   ") || "nothing"),
+  );
+  holds(
+    "case: LAYER 3 - every label in an ACTION's place is LOWER CASE",
+    caseActs.length > 0 &&
+      caseActs.every((r) =>
+        r.text.length > 0 && /^[a-z]/.test(r.text) && r.text === r.text.toLowerCase()
+      ),
+    caseActs.map((r) => label(r) + " " + JSON.stringify(r.text)),
+    "lower case on every one",
+  );
+  holds(
+    "case: LAYER 3 - and the drawer keeps a row of EACH kind, so the two layers are a distinction the page makes",
+    once(carriers("case action", ["drawer"])).length > 0 && things.length > 0,
+    {
+      drawerActions: once(carriers("case action", ["drawer"])).map((r) => r.text),
+      drawerThings: things.map((r) => r.text),
+    },
+    "one row of each kind in the drawer",
+  );
+
+  // LAYER 3, THE DIALOG'S TITLE: a title that NAMES THE ACTION is lower case (`disable remote access`), and one that
+  // names neither is not judged - `session name` is a field's label, and this claim says so rather than guessing.
+  const titles = once(carriers("case title", Object.keys(dialogs)));
+  const named = titles.filter((r) => PRESS_VERBS.has(firstWord(r.text)));
+  const unnamed = titles.filter((r) => !PRESS_VERBS.has(firstWord(r.text)));
+  console.log(
+    "  ROLE  " + "case / dialog".padEnd(24) + "title".padEnd(15) +
+      (named.map((r) => JSON.stringify(r.text)).join("   |   ") || "nothing") +
+      (unnamed.length
+        ? "   (not an action, not judged: " + unnamed.map((r) =>
+          JSON.stringify(r.text)
+        ).join(", ") + ")"
+        : ""),
+  );
+  holds(
+    "case: LAYER 3 - a dialog's title that NAMES THE ACTION is lower case",
+    named.length >= 3 && named.every((r) => r.text === r.text.toLowerCase()),
+    named.map((r) => JSON.stringify(r.text)),
+    "lower case, on every title that names an action",
   );
 
   // ── THE BOOK ──────────────────────────────────────────────────────────────────────────────────────────────

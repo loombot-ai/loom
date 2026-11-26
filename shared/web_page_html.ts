@@ -104,7 +104,9 @@ export const panelHtml = (openLink: string) => {
   // - and he is right): inside the drawer EVERY row's press leaves the drawer, so a `›` on one of them cannot
   // distinguish it from its neighbours - it only makes `Settings` look like a different KIND of row. Three rows, one
   // shape, and nothing at the right of any of them.
-  const settings = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH +
+  // `rowthing` IS THE CASE GATE'S MARKER (`shared/type_scale.ts`, the case system, layer 2): this row NAMES A PLACE,
+  // so its label starts with a capital and carries no verb. The class draws nothing.
+  const settings = '<a id="provbtn" class="open rowthing" href="' + SEAM.SETTINGS_PATH +
     '"><span class="rowglyph" aria-hidden="true"></span><span class="rowtext">Settings</span></a>';
   return `<div id="panel">
 <div id="panelroot">
@@ -114,9 +116,10 @@ export const panelHtml = (openLink: string) => {
 <!-- **REMOTE ACCESS IS THE FIRST ROW, ABOVE THE LIST** (the owner, 2026-11-24). His reason, in his words:
      it is the most important way to get a person to create an account, so it must not be buried between a
      model chip and the list. It is an ENTRY and not a setting, so it stays outside the settings sheet.
-     THE WORDS ARE THE SERVER'S (page_assets.ts fills this slot as the page is served), and its three states
-     are 'shared/account_line.ts''s: an invitation, 'loom online' with 'Disable remote access', or
-     'loom offline' with the press that turns it back on. The row is a form where it has a press, because a
+     THE WORDS ARE THE SERVER'S (page_assets.ts fills this slot as the page is served), and 'shared/account_line.ts'
+     owns them: ONE name, 'Remote access', in every state (the owner, 2026-11-28 - the row is a THING, so it says
+     what the facility IS rather than what pressing it would do). The state is the phone's ink and 'aria-pressed';
+     what a press does is the card the working row puts up first. The row is a form where it has a press, because a
      press there is a NAVIGATION answered by a 303 and no page needs a script of its own to bind or unbind. -->
 <div id="account">
 ${accountBlock(ACCOUNT_SLOT)}
@@ -393,7 +396,9 @@ export const PAGE = documentShell({
      point at the page you are standing on. -->
 ${
     panelHtml(
-      '<a id="newsession" class="open" href="/"><span class="rowglyph" aria-hidden="true"></span>' +
+      // `rowact` IS THE CASE GATE'S MARKER (`shared/type_scale.ts`, the case system, layer 3): this row's words name
+      // what a press DOES - it makes a session - so it is lower case, unlike the two rows above it that name places.
+      '<a id="newsession" class="open rowact" href="/"><span class="rowglyph" aria-hidden="true"></span>' +
         '<span class="rowtext">new session…</span></a>',
     )
   }

@@ -129,7 +129,7 @@ async function accountService() {
     }
     if (/^\/apis\/devices\/[0-9a-f]{32}\/revoke$/.test(path)) {
       // THE ONE REVOCATION SWITCH (the deployed service takes a machine's OWN device session here): a press of
-      // `Disable remote access` on this machine must be able to tell this account it is leaving, or the rig
+      // `Remote access` on this machine must be able to tell this account it is leaving, or the rig
       // would be reproducing a machine whose Unbind is refused instead of the owner's one press.
       return Response.json({ device_id: path.split("/")[3], revoked: true });
     }
@@ -271,7 +271,7 @@ try {
   await screenshot(page, OUT + "row-before-press.png");
   // ---- THE PRESS THE PANEL REALLY OFFERS ON A BOUND MACHINE, AND THE ONE IT OFFERS AFTER ----
   //
-  // `Disable remote access` FIRST, and that is a finding rather than a workaround: the press under the status
+  // `Remote access` FIRST, and that is a finding rather than a workaround: the press under the status
   // line is `shared/account_line.ts`'s ONE press, and a machine the panel calls bound is offered the UNBIND
   // one. So the owner's own repair is two presses and not one - and the second press is the bind, which is
   // where this card's repair happens: the address on file still names the old server, and `relaySectionFor`

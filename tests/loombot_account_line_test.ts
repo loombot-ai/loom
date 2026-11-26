@@ -1,6 +1,11 @@
 /**
- * THE PANEL'S ACCOUNT ROW, RENDERED FROM A VIEW (owner's decision, 2026-11-24): ONE BUTTON, TWO RESTING
+ * THE PANEL'S ACCOUNT ROW, RENDERED FROM A VIEW (owner's decision, 2026-11-24): ONE BUTTON, ONE NAME, TWO RESTING
  * STATES, AND NO SENTENCE BESIDE THEM.
+ *
+ * **AND THE NAME IS THE SAME IN BOTH STATES** (the owner, 2026-11-28: a row is a THING, not an action). `Remote
+ * access` is the facility, so the row does not rename itself when it turns on: the phone's ink and `aria-pressed` say
+ * which state it is in, and what a press DOES is the card the working row puts up (`disable remote access`). The
+ * claim below that used to read "its words name the action" is the one this file was changed to make.
  *
  * WHAT THIS FILE IS THE LEDGER OF. The row used to be a state in words - `loom online` / `loom offline`, a live
  * dot, and a `loom` door to the account page - over a press chosen by `signedIn` alone. Every part of that is
@@ -21,11 +26,10 @@ import {
   accountBlock,
   accountLine,
   type AccountView,
-  DISABLE_LABEL,
-  ENABLE_LABEL,
   ENABLING_LABEL,
   FAILED_LINE,
   PRESS_UNBIND,
+  ROW_LABEL,
   SIGNED_OUT,
   UNSIGNED_LINE,
 } from "../shared/account_line.ts";
@@ -44,9 +48,9 @@ const TRYING = { state: "reconnecting" as const, since: 1 };
 const ENABLE_SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
 const ENABLE_SIGNED_IN: AccountView = { signedIn: true, account: ACCOUNT, relayOn: false };
 
-Deno.test("account row: not working is ONE row, and its words name the action", () => {
+Deno.test("account row: not working is ONE row, and its words name the facility", () => {
   const html = accountBlock(ENABLE_SIGNED_OUT);
-  assertStringIncludes(html, '<span class="acctlabel">' + ENABLE_LABEL + "</span>");
+  assertStringIncludes(html, '<span class="acctlabel">' + ROW_LABEL + "</span>");
   assertStringIncludes(html, 'data-state="enable"');
   // THE PHONE IS GREY, and grey is the theme's own token rather than a colour written here: the ink reinforces
   // the words and must move with the theme.
@@ -144,7 +148,9 @@ Deno.test("account row: working means the phone can open it NOW, not bound and n
   // ⑥ and the same answer when the link says so.
   const up = of({ signedIn: true, relayOn: true, relayLink: UP });
   assertStringIncludes(up, 'data-state="working"');
-  assertStringIncludes(up, '<span class="acctlabel">' + DISABLE_LABEL + "</span>");
+  assertStringIncludes(up, '<span class="acctlabel">' + ROW_LABEL + "</span>");
+  // AND THE SAME WORDS AS THE RESTING ROW: one name, two states (the owner, 2026-11-28).
+  assertStringIncludes(up, 'aria-pressed="true"');
   assertStringIncludes(up, "color:var(--ok)");
   assertStringIncludes(up, 'action="/apis/account/unbind"');
   // **AND IT SAYS WHAT THE SCRIPT MUST ASK BEFORE IT SENDS ANYTHING** (the owner, 2026-11-28: 加上确认).
@@ -155,7 +161,7 @@ Deno.test("account row: working means the phone can open it NOW, not bound and n
   // AND THE PRESS IS STILL A SUBMIT INSIDE THE FORM: the confirm is ADDED in front of the POST, never in place of
   // it, so a page whose script never runs turns remote access off exactly as it always did. Both halves are read
   // off the same bytes, and the ordering is the claim - a button outside its form submits nothing.
-  assertStringIncludes(up, '<button id="acctbtn" class="open acctbtn" type="submit"');
+  assertStringIncludes(up, '<button id="acctbtn" class="open acctbtn rowthing" type="submit"');
   assert(
     up.indexOf('<form id="acctline"') < up.indexOf("<button") &&
       up.indexOf("</form>") > up.indexOf("<button"),
@@ -226,7 +232,7 @@ Deno.test("account row: a phone is offered no press on the machine, and gets its
     ] as AccountView[]
   ) {
     const phone = accountBlock(view, true);
-    for (const gone of ["acctline", "acctbtn", ENABLE_LABEL, DISABLE_LABEL]) {
+    for (const gone of ["acctline", "acctbtn", ROW_LABEL]) {
       assertEquals(phone.includes(gone), false, "a phone was drawn " + JSON.stringify(gone));
     }
     // **AND THE ONE PRESS IT DOES GET IS THE SERVERS PAGE ON ITS OWN ORIGIN** (the owner, 2026-11-27, correcting the
@@ -332,7 +338,7 @@ Deno.test("account row: the row is drawn in the RELEASE half of the page, not on
   for (const [half, html] of [["release", halves(false)], ["dev", halves(true)]] as const) {
     assertStringIncludes(
       html,
-      '<span class="acctlabel">' + DISABLE_LABEL + "</span>",
+      '<span class="acctlabel">' + ROW_LABEL + "</span>",
       "the " + half + " document carries no row",
     );
     assertStringIncludes(html, 'id="acctline"', "the " + half + " document's row has no id");
@@ -346,7 +352,11 @@ Deno.test("account row: it wears the Settings row's own shape", () => {
   // under it). The class is what makes them one column, so it is asserted where both halves live: the markup
   // wears `open`, and the panel's stylesheet is what gives `open` its width, height, border and type.
   const html = accountBlock(ENABLE_SIGNED_OUT);
-  assertStringIncludes(html, 'class="open acctbtn"');
+  assertStringIncludes(html, 'class="open acctbtn rowthing"');
+  // **AND THE MARKER CLASS IS THE CASE GATE'S** (`test/browser-test/role_gate.ts`, role 11): the row NAMES A THING, so
+  // its label starts with a capital and carries no press verb - it is how the gate finds this row without naming its
+  // id, which is what keeps the claim alive across a rename.
+  assertStringIncludes(html, "rowthing");
   // **AND IT IS A GRID WITH A NAMED LEADING CELL** (the owner, 2026-11-26): `display:block` with CENTRED text is
   // what made the drawer's three rows three insets - the phone pushed the press's words to ~155px while `Settings`
   // started at ~110 - so the class draws a full-width control whose FIRST column is the reserved glyph slot, which
@@ -375,18 +385,35 @@ Deno.test("account row: it wears the Settings row's own shape", () => {
   assertStringIncludes(html, "line-height:inherit");
 });
 
-Deno.test("account row: the label, the words a press says in flight, and the line it leaves", () => {
-  // ONE COPY EACH, exported, because the SCRIPT writes the third and a test that spelled it again would pass
+Deno.test("account row: ONE name in both states, the word a press says in flight, and the line it leaves", () => {
+  // ONE COPY EACH, exported, because the SCRIPT writes the middle one and a test that spelled it again would pass
   // while the two disagreed.
-  assertEquals(ENABLE_LABEL, "Enable remote access");
-  assertEquals(DISABLE_LABEL, "Disable remote access");
-  assertEquals(ENABLING_LABEL, "Enabling…");
+  assertEquals(ROW_LABEL, "Remote access");
+  assertEquals(ENABLING_LABEL, "enabling…");
   assertEquals(FAILED_LINE, "Couldn't turn it on. Try again in a moment.");
-  // THE LABEL IS ITS OWN SPAN, and that is the script's contract: it swaps the words and leaves the phone where
+  // THE LABEL IS ITS OWN SPAN, and that is the script's contract: it swaps the word and leaves the phone where
   // it is (`client/panel.js` `acctLabel`), so the icon cannot be lost to a `textContent = ""`.
   assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), '<span class="acctlabel">');
-  // AND A WORKING MACHINE SAYS THE OPPOSITE ACTION, which is the other half of colour carrying nothing.
-  assertStringIncludes(accountBlock({ signedIn: true, relayOn: true }), DISABLE_LABEL);
+  // **AND A WORKING MACHINE SAYS THE SAME WORDS** (the owner, 2026-11-28): the row is a THING, so its label is the
+  // facility's and never the press's. What changes is the ink, `aria-pressed`, and the route the press posts to.
+  const workingRow = accountBlock({ signedIn: true, relayOn: true });
+  assertStringIncludes(workingRow, '<span class="acctlabel">' + ROW_LABEL + "</span>");
+  assertStringIncludes(workingRow, 'aria-pressed="true"');
+  assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), 'aria-pressed="false"');
+  // AND NO STATE OF THE ROW OPENS ITS LABEL WITH A VERB - the two words that named the presses, and the capitalised
+  // in-flight word, are gone from the markup. This is the half a case rule cannot see on its own: both old labels
+  // started with a CAPITAL and were still actions in a thing's place.
+  for (const gone of ["Enable remote access", "Disable remote access", "Enabling…"]) {
+    for (
+      const [state, html] of [
+        ["resting", accountBlock(ENABLE_SIGNED_OUT)],
+        ["bound and not reachable", accountBlock(ENABLE_SIGNED_IN)],
+        ["working", workingRow],
+      ] as const
+    ) {
+      assert(!html.includes(gone), "the " + state + " row still says " + JSON.stringify(gone));
+    }
+  }
 });
 
 Deno.test("account row: the row is reachable by the id the page and the rig look for", () => {

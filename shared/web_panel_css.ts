@@ -167,7 +167,7 @@ export const PANEL_CSS = `${TYPE_CSS}
    and the gap is on BOTH SIDES of each. It used to be above only, and the model door then sat flush
    against the first session row (reported 2026-10-05: the model row and the first session row touch).
    A door is a thing of its own, so it is spaced like one, whichever side of the list it is on. */
-/* **THE DRAWER'S ROWS ARE ONE ROW, DRAWN THREE TIMES** (the owner, 2026-11-26). Enable remote access, Settings
+/* **THE DRAWER'S ROWS ARE ONE ROW, DRAWN THREE TIMES** (the owner, 2026-11-26). Remote access, Settings
    and new session… were three boxes drawn three ways: the phone pushed its words to ~155px while Settings' text
    started at ~110px, and new session… was CENTRED while the other two were left. THREE ROWS, THREE INSETS, TWO
    ALIGNMENTS - from one screenshot.
@@ -409,7 +409,7 @@ export const PANEL_CSS = `${TYPE_CSS}
    nothing and aligned nothing that the grid does not. The ellipsis this rule used to put on the BOX lives on the
    word's own cell now (#panel .open .rowtext), so a long word cannot move the chevron. */
 /* **THE TWO ROWS ARE ONE ROW TWICE** (the owner, 2026-11-25). They share a box, a width and a border (both wear
-   .open), and they were still two typographic rules: Enable/Disable remote access was CENTRED because .open is
+   .open), and they were still two typographic rules: the account press was CENTRED because .open is
    - it is the new-session link's shape - while Settings was left with its chevron at the right. A person reads
    the two together, so they read as a pair: the label at the left, an icon leading it, and the chevron only on the
    row that NAVIGATES (#provbtn) - the remote access row is a press, not a way to another page. */

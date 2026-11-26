@@ -4447,7 +4447,7 @@ Deno.test("panel: the press that takes remote access away ASKS first, in the pag
     btn.dataset.state = "working";
     const label = make("span");
     label.className = "acctlabel";
-    label.textContent = "Disable remote access";
+    label.textContent = "Remote access";
     btn.appendChild(label);
     form.appendChild(btn);
     form.submit = () => void posted.push(String(form.getAttribute("action")));
@@ -4520,7 +4520,7 @@ Deno.test("panel: the press that takes remote access away ASKS first, in the pag
   assertEquals(posted.length, 0, "and nothing was posted");
   assertStringIncludes(
     byId.get("acctbtn")!.text(),
-    "Disable remote access",
+    "Remote access",
     "the row still says it",
   );
 
