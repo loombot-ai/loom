@@ -870,6 +870,13 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 #sheetcard .sheetgo { padding:var(--sp-1) var(--sp-3); background:var(--bg); color:var(--fg);
   border:1px solid var(--line); border-radius:6px }
 #sheetcard .sheetgo:hover { border-color:var(--line-hover) }
+/* A BOXED CONTROL IS NEVER UNDERLINED, IN ANY STATE (the owner, 2026-11-26: the save control came out of the card
+   with a line under it). The page has ONE underline and it belongs to a TEXT action on hover (a:hover, and
+   .provdaemon .act:hover); on iOS that hover state STICKS after a tap, so an underline that arrives on hover can
+   leave a box looking like a link with no way to unlook. Stated here for every state rather than argued out of
+   whichever rule happens to win. */
+#sheetcard .sheetgo, #sheetcard .sheetgo:hover, #sheetcard .sheetgo:active, #sheetcard .sheetgo:focus {
+  text-decoration:none }
 /* AND RED ONLY WHERE THE PRESS TAKES SOMETHING AWAY: delete, revoke, and the whole list's revoke all. */
 #sheetcard .sheetgo.danger { color:var(--danger-fg); border-color:var(--danger-fg) }
 #sheetcard .sheetgo.danger:hover { color:var(--danger-fg); border-color:var(--danger-fg);
