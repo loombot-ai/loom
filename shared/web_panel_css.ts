@@ -188,6 +188,12 @@ export const PANEL_CSS = `${TYPE_CSS}
 /* A drawer row is NAVIGATION, not prose and not a form control, and it sat one layer above the session names it
    leads to (the owner, twice: the words in these two boxes read as headings beside the list). The label size is
    where navigation belongs; the TAP TARGET stays 44px through padding, so nothing about reaching it changed. */
+/* THE MACHINE'S ROW PUTS ITS ICON IN THE WORDS' OWN LINE (the owner, 2026-11-26: it needs no indent). Its icon is
+   a CHARACTER in front of the label, not a cell beside it, so the words start at the row's padding exactly where
+   Settings does below it. The reserved cell stays for the rows that USE it (the settings page's check mark),
+   because there the mark must line up whether or not it is drawn. */
+#panel .open.acctbtn { grid-template-columns:minmax(0,1fr) }
+#panel .open.acctbtn svg { margin-right:var(--sp-1); vertical-align:-0.125em }
 #panel .open:hover { border-color:var(--fg) }
 /* THE WORD IS ITS OWN CELL, so a long address ellipsises rather than running under the row's edge, and so the
    sentence under an unsigned row has a column to line up with (.acctwhy below). */
