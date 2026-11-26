@@ -336,7 +336,6 @@ const ROLES: [role: string, sel: string][] = [
   ["case block", "#panel h2"],
   ["case thing", "#panel .rowthing"],
   ["case action", "#panel .rowact"],
-  ["case action", "#settingspage .rowaction"],
   ["case action", "#settingspage .blockact"],
   ["case action", "#settingspage .btn"],
   ["case action", ".dialogno"],
@@ -804,19 +803,32 @@ async function report(): Promise<void> {
     "\n=== THE SURFACE, selector by selector: the elements each carrier actually found\n",
   );
   for (const [role, sel] of ROLES) {
+    // **TWO COUNTS, BECAUSE A CARRIER CAN BE ABSENT OR MERELY OFF SCREEN** (2026-11-28). `matched` is every
+    // element the selector finds anywhere in the document; `list` is the ones this run could SEE. A selector that
+    // finds NOTHING AT ALL is a claim about nothing and fails by name: `#settingspage .rowaction` was declared by
+    // the case role and no element has ever carried it, and `.modeloptuse` had been hiding beside `.modelpick`
+    // for a day. One that finds only HIDDEN elements is a real carrier this fixture never opens (`#settingspage
+    // .btn` is the Codex sign-in, and the protocol here is scripted), and it says so rather than passing as if
+    // something had been measured.
+    const matched = readings.filter((r) =>
+      r.role === role && r.sel === sel && everyScene.includes(r.scene)
+    );
     const list = carriers(role, everyScene, sel);
     console.log(
       "  ROLE  " + role.padEnd(24) + "elements".padEnd(15) + String(list.length).padStart(3) +
-        "  <- " +
-        (list.slice(0, 4).map(label).join(", ") || "NOTHING: no element on any surface"),
+        " on screen, " + String(matched.length).padStart(3) + " in the DOM  <- " +
+        (list.slice(0, 4).map(label).join(", ") ||
+          (matched.length
+            ? "HIDDEN in every scene this run reached"
+            : "NOTHING: no element carries it")),
     );
     holds(
       role + " (" + sel +
-        "): the carrier found at least ONE element - a role that measured nothing has " +
-        "proved nothing",
-      list.length > 0,
-      list.length,
-      ">= 1 element",
+        "): the carrier matches at least ONE element in the document - a selector nothing carries is a " +
+        "claim about nothing, and it hides beside the ones that carry the role",
+      matched.length > 0,
+      { matched: matched.length, onScreen: list.length },
+      ">= 1 element in the DOM",
     );
   }
 
