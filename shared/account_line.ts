@@ -115,6 +115,7 @@ export const SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
 export const ACCOUNT_SLOT = "\u0000account\u0000";
 
 /** THE TWO LABELS, and the line a failed press leaves. One copy each, so a test and the script read the same. */
+export const ROW_LABEL = "Remote access";
 export const ENABLE_LABEL = "Enable remote access";
 export const DISABLE_LABEL = "Disable remote access";
 
