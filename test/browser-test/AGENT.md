@@ -1,6 +1,6 @@
 ---
 name: browser-test
-description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down. Also the three browser rigs that need NO relay (the file viewer's, the session MODEL dialog's, and the PER-ROLE gate, which asks whether each role on the page has exactly one value rather than how many values the page has, and whose role 11 holds the page's three CASE layers), what each photographs, and the one thing the model dialog's found that the fake DOM could not. Also what a press outside the page's ONE card does since 2026-11-29 (nothing at all, on four cards, with the POSTs counted over CDP), and why the value box stopped masking what is typed. Also the UNBIND CONFIRM's rig, where the drawer's `Remote access` row - a plain form POST to /apis/account/unbind - is asked first in the page's own card, with the POSTs counted over CDP and a stand-in account service on loopback holding the revocation."
+description: "Read before measuring or reporting on loom's app panel through the relay, or before changing this rig — the steps that stand up a loombot of its own on a real pty, bind it to the TEST account against PRODUCTION, connect through relay.loombot.ai, open an app in the panel and then UNBIND it again, proving the machine left the account's own machine list, with the trap each step cost and how to tear all of it down. Also the three browser rigs that need NO relay (the file viewer's, the session MODEL dialog's, and the PER-ROLE gate, which asks whether each role on the page has exactly one value rather than how many values the page has), what each photographs, and the one thing the model dialog's found that the fake DOM could not. Also the UNBIND CONFIRM's rig, where the drawer's `Disable remote access` - a plain form POST to /apis/account/unbind - is asked first in the page's own card, with the POSTs counted over CDP and a stand-in account service on loopback holding the revocation."
 as_of: 2026-10-21
 ---
 
@@ -188,29 +188,16 @@ that exists only at the edge, and the page the machine serves in its place:
   `4-settings-sensitive-saved` are the page as THE SCREEN, with the drawer hidden and closed behind it. Into
   `evidence-settings-page/` with `report.json` beside them. It asserts in the PAGE what each picture is a picture
   of: the page fixed to the viewport at its full width and NOT inside `#panel`, the drawer hidden and closed,
-  the app's own bar above it with `close` in its action slot, the page's `settings` title, the four blocks in the
-  owner's order and NOTHING drawn under a label (a label is a marker, and the air separates), the marked model row
+  the app's own bar above it with `close` in its action slot, the page's `settings` title, each block label above its
+  rule, the four blocks in the owner's order, the marked model row
   saying its model WHOLE (no ellipsis, and the full id at 390), the form's own small label, a save that says nothing,
-  `delete` at the sensitive row's right where the model block puts it, and the page's TWO gaps measured at every
-  seam - the row gap from a label to its own body, the block gap between blocks, both read from the row-gap the
-  browser resolved, in all four blocks - and the shapes `#`-only with the value in no text node. **AND THE CARD** (2026-11-27): `9-sheet-add-model`,
+  `delete` at the sensitive row's right where the model block puts it, ONE gap of 12px measured at every seam, and
+  the shapes `#`-only with the value in no text node. **AND THE CARD** (2026-11-27): `9-sheet-add-model`,
   `10-sheet-edit-model`, `11-sheet-add-value` and `12-sheet-delete-value` are the page's ONE modal for every form -
   the title is the action plus its subject, the row holds `cancel` and one action (boxed, and red when
   destructive), the page behind is inert under the scrim, a confirm says in one sentence what is lost - and
   `13-sheet-keyboard-up` sets the visual viewport to 390x430 and asserts the card ends on the screen with its
-  controls reachable and the body scrolling instead. **AND WHAT A PRESS OUTSIDE THE CARD DOES** (the owner,
-  2026-11-29): `14-backdrop-does-nothing`, `15-backdrop-model-does-nothing` and `16-backdrop-confirm-does-nothing`
-  press a point PROVEN to be the scrim (`elementFromPoint`, never a guessed coordinate) on `add a value`, on
-  `add a model`, on `edit alpha` and on the `delete sin` CONFIRM, and assert the card is STILL UP with its text in
-  it and that NOTHING was posted (counts over `Network.requestWillBeSent`, the unbind rig's reading). A press
-  outside the card was a cancel in every mode until this change, so these are the claims that hold the fix: on a
-  phone the keyboard covers the lower half of the card, a stray tap on the band of dimmed page around it is the
-  easiest thing in the world, and the owner lost a value he was writing on `add a value` that way. `17` presses
-  ESCAPE on a card holding a draft and asserts it DOES close it and that the text goes with it - Escape is a
-  deliberate key (the desktop convention, and not what a thumb does), so it stays, and the claim says what it costs
-  instead of hiding it. **THE VALUE BOX IS A PLAIN FIELD NOW** (same day): `11-sheet-add-value` types into it and
-  asserts `type` is `text` and the value reads back - masking defends against a shoulder and it costs a typo in the
-  one field where a typo is silent and permanent. It also measures the row's TWO left edges: the title's x and
+  controls reachable and the body scrolling instead. It also measures the row's TWO left edges: the title's x and
   `edit`'s x are the same number on a marked row and an unmarked one, and `delete` keeps the row's right edge. The
   two rigs this replaced (`settings_header.ts` and `settings_layout.ts`) photographed the SHEET, which is deleted -
   so they went with it rather than being left to press ids nothing serves.
@@ -452,31 +439,19 @@ sheet had already been changed. The same hazard has a second face: `evidence-rol
 so a `git show HEAD:...report.json` can be greener than the tree it sits in - its `at` timestamp and the
 `git log` of the sheets beside it are what say whether it still describes anything.
 
-**A ROLE IS A CLASS THE PAGE MARKS ELEMENTS WITH, and that is the 2026-11-28 rewrite** - the gate that passed a
-page with prose it never looked at (see the traces block below). Every carrier in `ROLES` is a class the sheet
-already draws with, and the one surface-rooted selector says why it is: a claim that names ELEMENTS measures the
-hand that wrote the list. On top of the value claims, EVERY SELECTOR IS COUNTED - "N on screen, M in the DOM",
-and a selector that matches NOTHING fails by name, while one that matches only hidden elements prints that
-rather than passing as if something had been measured.
-
-FOURTEEN ROLES, one line of output each, with the value it found and the ELEMENTS that carried it - so a failure
-names the element and not just the number: page title (one size, weight, colour); body text and controls (the
-fields' one size, taken by every text-entry control, and NO control on a size that is not one of the four tokens -
-the user agent's own font is the defect that half exists for); field label (the label over a field, in the label
-voice); block label (one size, one letter-spacing, and NO rule of its own, so nothing is drawn between a label
-and its body - its CASE is role 11's); drawer row (every boxed row of the drawer, one size, and it is the block
+TEN ROLES, one line of output each, with the value it found and the ELEMENTS that carried it - so a failure
+names the element and not just the number: page title (one size, weight, colour); body text and controls (one
+size, and NO control on a size that is not one of the four tokens - the user agent's own font is the defect that
+half exists for); block label (one size, one letter-spacing, upper case, and NO rule of its own, so nothing is
+drawn between a label and its body); drawer row (every boxed row of the drawer, one size, and it is the block
 label's - the drawer's rows are NAVIGATION and this role is where that decision is held); prose (one size, one
-colour, every one starts with a capital, AND its one size IS the label's - 14, one step under the rows' content:
-the note under a block label AND every prose line of the traces block); state line (what the SERVER says about a
-state - a refusal, an answer, the daemon's note - at the meta size, one step UNDER prose, and the two differing
-is the claim); switch row (the traces consent: a row a person presses, at the PROSE's size, because its words are
-a sentence); mark (every mark on the page: at most ONE character in a reserved 1em cell, in ONE ink - the page's
-own, never a user agent's); row second line (one size, one colour); row action (one size and one colour, one
-OTHER colour for the destructive verbs - `Stop loom` is one of them - and an ink that differs from the second
-line's); alignment (every row's text at ONE x, every leading verb at ONE x, every action's right edge at ONE x);
-the dialog (ONE card, ONE title size, cancel-then-action always, the action boxed and its word ONE word, a row
-inside the card is the page's ROW, and a mark in a row is one GLYPH in a reserved cell); and the two SPACING
-claims:
+colour, every one starts with a capital, AND its one size IS the label's - 14, one step under the rows' content);
+row second line (one size, one colour); row action (one size and one colour, one OTHER colour for the destructive
+verbs, and an ink that differs from the second line's); alignment (every row's text at ONE x, every leading verb
+at ONE x, every action's right edge at ONE x - and, in the drawer, that x is the ROW'S OWN PADDING on the three
+rows, named by id, which is the half a reserved leading cell cannot pass); the dialog (ONE card, ONE title size, cancel-then-action always,
+the action boxed and its word ONE word, a row inside the card is the page's ROW, and a mark in a row is one GLYPH
+in a reserved cell); and the two SPACING claims:
 
 - **blocks**: no rule under a label, the air between two adjacent blocks is ONE number, and that number is the
   block token's - 2.5 x the step a row spends. Measured 2026-11-28 at 390x844: 30px between every pair of the
@@ -487,15 +462,10 @@ claims:
   first session row 8px. The owner's own reading of the inverted drawer was 30 / 18 / 17 - the two things in one
   group furthest apart and the group boundary tightest.
 
-MEASURED ON TEN SURFACES at 390x844: the settings page, the drawer, and EVERY dialog the product has - rename,
-the session model pick, add a model, edit a model, add a value, a delete confirm, a device revoke, and the
-daemon's own stop - and since 2026-11-28 the settings page and the drawer AGAIN IN DARK, plus a scrolled frame of
-two adjacent blocks and a frame of the TRACES block, in each theme (fifteen PNGs).
-
-**AND THE DOCUMENT IS THE DEV ONE, WHICH IS A CLAIM OF ITS OWN**: the rig's server is started CLOSEABLE
-(`serveRegistry(..., { close })`), and `page_assets.ts` serves the half of the bundle that draws the daemon's own
-control only to a closeable server. A release's document has no `Stop loom` in it at all, so the release page
-cannot judge the one press that ends the program. A dark pass files NO readings on purpose: a role's ink is claimed across surfaces at one
+MEASURED ON NINE SURFACES at 390x844: the settings page, the drawer, and EVERY dialog the product has - rename,
+the session model pick, add a model, edit a model, add a value, a delete confirm, a device revoke - and since
+2026-11-28 the settings page and the drawer AGAIN IN DARK, plus a scrolled frame of two adjacent blocks in each
+theme (thirteen PNGs). A dark pass files NO readings on purpose: a role's ink is claimed across surfaces at one
 theme, and a second theme's readings would be a second colour on the same role. A role's size and colour are
 claims about the PRODUCT and are judged across every surface that carries them; ALIGNMENT is judged per surface,
 because two surfaces are two columns and an x cannot be shared between them (and because the drawer is still open
@@ -510,62 +480,34 @@ all four sides) inside a card; and the pick marked with the WORD `chosen`, upper
 WHAT IT FOUND ON 2026-11-28, on a tree that had been green when it was last run: the drawer's boxed rows at 16
 where they had just been made navigation (14) - a carrier list left behind by a commit, which is the shape of
 every stale gate; the machine's account row's words at x=21 against `Settings`' at x=46.5, because one row had
-given up the drawer's reserved cell and the other two had not (the cell is back, and the words are one column);
+given up the drawer's reserved cell and the other two had not (the cell was put back on both rows, which made the
+ONE x true and the indent it hid invisible - see the two paragraphs after this one);
 prose one step too heavy at the body's 16; a rule under every block label; and 12px between blocks, which is a
 row's gap and so separated nothing. The account row's own sentence ("Use loom from your phone.") is why the two
 boxes are 34px apart while the group gap is 8: the sentence is inside the account's group and hugs its row at
 4px, so the gate measures the group and prints the box-to-box number beside it.
 
-**WHAT IT FOUND ON 2026-11-28 IN THE TRACES BLOCK, WHICH IT HAD CALLED CONSISTENT THE RUN BEFORE.** The owner
-photographed the block; the gate said `prose: ONE font-size over 2 element(s)`. Both true. Its prose role named
-`#modelhint` and `#piisaid` and measured exactly those two, while the block under them held FOUR more prose lines
-at the state line's 12, a `▶` disclosure, and a checkbox the browser drew in its own blue. Run against that tree
-with this version, it goes RED — 78 claims, 6 failed: `switch row (.consentrow)` 0 elements, `mark
-(.consentpick)` 0, `row action destructive (.blockdel)` 0, and the census naming `label#consentrow "upload traces
-from this workdir"`, `summary "per workdir, and what turning it off does not do"`, and `span.piiplace "[[masked
-sin]]"` — a hole nobody had named: the client draws a value's masked form as a SIBLING of `.piiname`, so no role
-owned the second half of a row's first line. All of it is fixed, and the block is now role 4's and 4b's, with
-`Stop loom` in the destructive family and asking in the page's one card.
-
-**AND THE HALF THAT IS NOT A ROLE AT ALL: THE CENSUS.** A carrier list is still written by hand, so the rig also
-walks the RENDERED document (`#settingspage` and `#dialog`) and reports every visible line that wears NO role -
-`LOOSE`, by element - and every piece inside a line that painted itself in a SECOND ink - `INK`, with both
-colours. That is what a `▶` and a lowercase switch label are, and it is why they cannot go quiet again. TWO WAYS
-TO READ IT: a `LOOSE` line is a page that grew something nobody classified (fix the page, or give the line a
-role); an `INK` line is a piece of a line drawn in ink the page did not choose (a UA link inside a sentence was
-the first one it found).
-
-- **the case** (role 11, declared in `shared/type_scale.ts`): the page's THREE layers, one claim per layer and
-  every carrier found BY CLASS rather than by id - a block label is UPPER; a row in a THING's place
-  (`#panel .rowthing`: `Settings`, `Remote access`) is Capitalised AND never opens with a press verb; a label in
-  an ACTION's place (`.rowact`, `#settingspage .blockact`, `#settingspage .btn`, the dialog's two controls, and
-  any dialog title whose first word is a press verb) is lower case. **ONE CARRIER WAS DELETED THE DAY IT WAS
-  COUNTED** (2026-11-28): the role listed `#settingspage .rowaction`, no element in the tree carries that class,
-  and the count above called it what it was - a claim about nothing sitting beside claims that held. `#settingspage
-  .btn` stays and prints "0 on screen, 4 in the DOM": it is the Codex sign-in, hidden while the protocol is
-  scripted, and a carrier this fixture never opens says so rather than passing. The press-verb list is DECLARED in the rig and not learned from
-  the page, because the defect the claim exists for was two verbs no other control said: `Enable remote access` and
-  `Disable remote access` were ACTIONS in a THING's place, and both started with a capital, so no case-blind check
-  could see them. It has reddened once that way and cleared once: RED on the page before the row was renamed (the
-  drawer read `Enable remote access`, first word `enable`), GREEN after it read `Remote access` in both states.
-
-  AND ITS NON-CLAIMS, said out loud: a row's own content (a session's name), an address (a phone's row), a field's
-  label (`session name`, `session model`) and a sentence-shaped label (`Use loom from your phone.`, which role 4
-  holds to a capital) are none of the three layers and are not judged.
+WHAT IT FOUND ON THE WORD AFTER, because ONE x was the weaker half of its own claim: the owner asked twice that
+the drawer's boxed rows carry no reserved cell, and the first fix took it off the machine's row only, so the gate
+went green on ONE x with the drawer's words at 21px and 46.5px. The cell came back on both rows. THE CORRECTION IS
+THE OTHER WAY ROUND: neither drawer reserves a cell, and the machine's phone is a character IN FRONT of its words
+(`#panel .open.acctbtn .accticon`, inline in the row's one text run). Two things are asserted now, and the second
+is what the first could not see - the three rows are named by id (`acctbtn`, `provbtn`, `newsession`), a row that
+is not on the page fails, all three words are at ONE x, AND that x IS each row's own content edge. Measured at
+390x844: 21.0px, and 21 against 21 against 21. Mutant checked the same day, and it is the shape that shipped twice:
+`#panel .open .rowtext { margin-left:25.5px }` keeps the ONE x claim GREEN (46.5 / 46.5 / 46.5) and reddens the
+second one, because the row's own edge stays at 21. The settings page keeps ITS reserved cell - the check's gutter,
+paid by `.rowcontent` - because there the mark must line up whether or not it is drawn.
 
 HOW TO READ A FAILURE: the `ROLE` line is the finding - the values on the left of each `|`, the elements that
 carried each on the right - and the `FAILED:` line under it is the claim. It EXITS NON-ZERO, so it can be wired
 into a lane that refuses. It writes `test/browser-test/evidence-role-gate/report.json` (every reading, every
-claim, every selector's count, every scene's GAPS, the census and every dialog's controls) and fifteen PNGs
-beside them.
+claim, every scene's GAPS, and every dialog's controls) and thirteen PNGs beside them.
 
 WHAT IT DOES NOT CLAIM, written down so the role list is not read as complete: a row's own CONTENT line (a
-model's name, a value's name, a session's name) is a `row text` carrier and is judged for ALIGNMENT only - there
-is no one size for a name; the drawer's strip of row actions belongs to the drawer's own grammar; and `revoke all`
-is judged as a LIST action and not as a destructive one, because the owner asked for its words muted. AND THE
-CENSUS HAS ONE BLIND SPOT, said rather than found later: it walks the settings page and the card, and a line
-inside `.dialogcard` that no role names is EXCUSED by the card - which is a BOX (role 8's four corners), not a
-line. A dialog's body is the dialog's own grammar; the page the roles are about is covered whole.
+model's name, a value's name, a session's name) has no role and is not judged; the drawer's strip of row actions
+belongs to the drawer's own grammar; and `revoke all` is judged as a LIST action and not as a destructive one,
+because the owner asked for its words muted. Everything else the page draws is measured.
 
 Its fixture leaves a `role-gate-home-` temp dir and a short `rlg-` one holding the scripted answers behind;
 `deno task orphans --kill` is not for those, they are the OS's temp and go with it.
@@ -654,10 +596,9 @@ so a press there lands at (0,0) and a screenshot is a picture of nothing).
 
 THE STATE IT PLANTS IS THE ONE EVERY MACHINE BOUND BEFORE THE PORT BECAME HALF OF THE IDENTITY IS IN:
 `relay.json`'s address and `account.json`'s `deviceId` both name the id this key makes for ANOTHER port. The
-panel's account row says `Remote access` with the phone in grey and offers the working row's press (the unbind);
-the machine cannot dial at all.
+panel says `loombot offline` and offers `Disable remote access`; the machine cannot dial at all.
 
-    Remote access (unbind)  ->  the row is the bind press  ->  press it  ->  approve  ->  online
+    Disable remote access  ->  the bind press appears  ->  Enable remote access  ->  approve  ->  online
 
 TWO THINGS IT TEACHES, both measured: **the press a bound machine is offered is the UNBIND one**, so a stuck
 machine's repair is two presses and not one; and **the row is drawn into the document the server sends**, so a
@@ -670,8 +611,8 @@ address and the path the machine actually dialled all name the same id.
 
 ## The press that is a form, and the question in front of it: `deno task unbind-confirm-rig`
 
-`unbind_confirm_shots.ts` is the rig for a conflict the fake DOM cannot see: **the drawer's `Remote access` row
-is a plain form POST** (`/apis/account/unbind`), which is exactly right for a load with no script and
+`unbind_confirm_shots.ts` is the rig for a conflict the fake DOM cannot see: **the drawer's `Disable remote
+access` is a plain form POST** (`/apis/account/unbind`), which is exactly right for a load with no script and
 was, until 2026-11-28, one press away from turning remote access off with no question - and a phone that was
 using the machine dropped in the same second. The press now asks, in the page's ONE card, and this is the look.
 
@@ -686,10 +627,8 @@ CDP's `Network.requestWillBeSent`, so a rig that only photographed the card coul
 
 THE THREE PRESSES, all real mouse presses at 390x844: the row → the card appears and **0 POSTs**; `cancel` →
 **0 POSTs** and the row exactly as it was; the card's `disable` → **1 POST** to `/apis/account/unbind`, and the
-row the server answers with is the enable press again - `Remote access`, grey, `aria-pressed="false"`, the bind
-route - with the credential gone (`readAccount` is null) and the account told once. Since the row's name no
-longer changes with its state (2026-11-28), what that rig reads for "the row went back" is `data-state`, the ink
-and `aria-pressed`, not a word. It also asserts the half a script-less load keeps - a `type="submit"` inside a
+row the server answers with reads `Enable remote access` with the credential gone (`readAccount` is null) and
+the account told once. It also asserts the half a script-less load keeps - a `type="submit"` inside a
 `method="post"` form - off the SERVED bytes, because a rig that disabled the script would be measuring a page
 nobody is served; `tests/loombot_account_line_test.ts` holds the same claim on the markup.
 

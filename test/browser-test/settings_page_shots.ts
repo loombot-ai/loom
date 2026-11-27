@@ -843,8 +843,8 @@ try {
   // **THE DRAWER'S THREE ROWS ARE ONE SPEC** (the owner, 2026-11-26): `Remote access`, `Settings` and
   // `new session…` were three boxes with three insets and two alignments - the phone pushed its words to ~155px
   // while `Settings`' started at ~110, and `new session…` was CENTRED. The reading is the words' OWN left edge,
-  // which has to be ONE number rather than three that look close, and it is one number because every row RESERVES
-  // the same leading cell rather than being nudged into line.
+  // which has to be ONE number rather than three that look close - and it is one number because NO row reserves
+  // anything, so each starts at its own padding (the reserved cell went from both drawers, the owner twice).
   const spec = root.drawerSpec as {
     name: string;
     present: boolean;
@@ -858,7 +858,7 @@ try {
   }[];
   const wordLefts = spec.map((r) => r.wordLeft);
   holds(
-    "1-drawer-root: the three rows' words start at ONE x - a reserved cell, not three nudges",
+    "1-drawer-root: the three rows' words start at ONE x - the row's own padding, no cell and no nudge",
     spec.length === 3 && spec.every((r) => r.present) &&
       wordLefts.every((x) => x !== null && x === wordLefts[0]),
     { rows: spec.map((r) => ({ row: r.name, wordLeft: r.wordLeft })), one: wordLefts[0] },

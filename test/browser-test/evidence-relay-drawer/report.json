@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-26T02:29:32.006Z",
+  "when": "2026-11-26T06:31:05.097Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -84,9 +84,9 @@
           "row": "account",
           "box": {
             "x": 12,
-            "y": 74,
+            "y": 54,
             "w": 275,
-            "h": 42
+            "h": 38
           },
           "chevrons": 0
         },
@@ -94,9 +94,9 @@
           "row": "settings",
           "box": {
             "x": 12,
-            "y": 148,
+            "y": 100,
             "w": 275,
-            "h": 42
+            "h": 38
           },
           "chevrons": 0
         },
@@ -104,9 +104,9 @@
           "row": "session",
           "box": {
             "x": 12,
-            "y": 290,
+            "y": 233,
             "w": 275,
-            "h": 42
+            "h": 38
           },
           "chevrons": 0
         }
@@ -123,14 +123,14 @@
       "ok": true,
       "claim": "1-drawer: pressing it NAVIGATES to the servers page - the same origin, and not a session switched in place",
       "saw": {
-        "href": "http://127.0.0.1:64692/",
+        "href": "http://127.0.0.1:58828/",
         "title": "Your servers - loom",
         "path": "/",
-        "origin": "http://127.0.0.1:64692",
+        "origin": "http://127.0.0.1:58828",
         "page": true,
         "inDocument": false
       },
-      "want": "http://127.0.0.1:64692/"
+      "want": "http://127.0.0.1:58828/"
     },
     {
       "ok": true,
@@ -215,11 +215,11 @@
     }
   ],
   "shots": {
-    "3-servers-page": "/Users/xxie/trees/relay-acct-row/test/browser-test/evidence-relay-drawer/3-servers-page.png (10110 bytes)",
-    "1-drawer-address": "/Users/xxie/trees/relay-acct-row/test/browser-test/evidence-relay-drawer/1-drawer-address.png (40013 bytes)",
-    "1b-address-same-origin": "/Users/xxie/trees/relay-acct-row/test/browser-test/evidence-relay-drawer/1b-address-same-origin.png (39351 bytes)",
-    "2-account-word": "/Users/xxie/trees/relay-acct-row/test/browser-test/evidence-relay-drawer/2-account-word.png (36210 bytes)",
-    "2-settings-over-tunnel": "/Users/xxie/trees/relay-acct-row/test/browser-test/evidence-relay-drawer/2-settings-over-tunnel.png (129505 bytes)"
+    "3-servers-page": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-relay-drawer/3-servers-page.png (10110 bytes)",
+    "1-drawer-address": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-relay-drawer/1-drawer-address.png (38344 bytes)",
+    "1b-address-same-origin": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-relay-drawer/1b-address-same-origin.png (37865 bytes)",
+    "2-account-word": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-relay-drawer/2-account-word.png (35109 bytes)",
+    "2-settings-over-tunnel": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-relay-drawer/2-settings-over-tunnel.png (122693 bytes)"
   },
   "drawer": [
     {
@@ -229,9 +229,9 @@
       "wordLeft": 21,
       "box": {
         "x": 12,
-        "y": 74,
+        "y": 54,
         "w": 275,
-        "h": 42
+        "h": 38
       },
       "align": "left",
       "chevrons": 0
@@ -243,9 +243,9 @@
       "wordLeft": 21,
       "box": {
         "x": 12,
-        "y": 148,
+        "y": 100,
         "w": 275,
-        "h": 42
+        "h": 38
       },
       "align": "left",
       "chevrons": 0
@@ -257,19 +257,19 @@
       "wordLeft": 21,
       "box": {
         "x": 12,
-        "y": 290,
+        "y": 233,
         "w": 275,
-        "h": 42
+        "h": 38
       },
       "align": "left",
       "chevrons": 0
     }
   ],
   "landed": {
-    "href": "http://127.0.0.1:64692/",
+    "href": "http://127.0.0.1:58828/",
     "title": "Your servers - loom",
     "path": "/",
-    "origin": "http://127.0.0.1:64692",
+    "origin": "http://127.0.0.1:58828",
     "page": true,
     "inDocument": false
   },

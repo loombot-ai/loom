@@ -97,17 +97,15 @@ export const panelHtml = (openLink: string) => {
   // z-index (this page sets z-index nowhere - document order decides). Opening it CLOSES the drawer, and
   // the app bar's `close` returns to the session view; the page's markup is `shared/settings_view.ts`, inserted by each
   // build - the machine's carries the devices and the traces switch, the edge's neither.
-  // **THE ROW RESERVES ITS LEADING CELL LIKE EVERY OTHER ROW OF THE DRAWER** (the owner, 2026-11-26): this row has
-  // no glyph, and it says so with an empty span in the cell rather than by starting its word 40px further left. The
-  // word is its own span too, so `rowtext` is where a person's eye lands on ALL THREE rows (see `#panel .open`).
+  // **THIS ROW RESERVES NO CELL: ITS WORD STARTS AT THE ROW'S OWN PADDING** (the owner, twice - a cell a row does
+  // not fill is an indent, and two of the drawer's three rows never filled one). The word is still its own span,
+  // `rowtext`, so the three rows' text is one column the stylesheet and the gates can name (see `#panel .open`).
   // **AND NO CHEVRON, ON THIS ROW OR ANY OTHER** (the owner, 2026-11-26: "setting 还是有个代表抽屉的箭头。不需要了吧?"
   // - and he is right): inside the drawer EVERY row's press leaves the drawer, so a `›` on one of them cannot
   // distinguish it from its neighbours - it only makes `Settings` look like a different KIND of row. Three rows, one
   // shape, and nothing at the right of any of them.
-  // `rowthing` IS THE CASE GATE'S MARKER (`shared/type_scale.ts`, the case system, layer 2): this row NAMES A PLACE,
-  // so its label starts with a capital and carries no verb. The class draws nothing.
-  const settings = '<a id="provbtn" class="open rowthing" href="' + SEAM.SETTINGS_PATH +
-    '"><span class="rowglyph" aria-hidden="true"></span><span class="rowtext">Settings</span></a>';
+  const settings = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH +
+    '"><span class="rowtext">Settings</span></a>';
   return `<div id="panel">
 <div id="panelroot">
 <!-- THE DRAWER'S OWN PAGE. The settings page is a SIBLING, not a sheet over it: pressing Settings
@@ -116,10 +114,9 @@ export const panelHtml = (openLink: string) => {
 <!-- **REMOTE ACCESS IS THE FIRST ROW, ABOVE THE LIST** (the owner, 2026-11-24). His reason, in his words:
      it is the most important way to get a person to create an account, so it must not be buried between a
      model chip and the list. It is an ENTRY and not a setting, so it stays outside the settings sheet.
-     THE WORDS ARE THE SERVER'S (page_assets.ts fills this slot as the page is served), and 'shared/account_line.ts'
-     owns them: ONE name, 'Remote access', in every state (the owner, 2026-11-28 - the row is a THING, so it says
-     what the facility IS rather than what pressing it would do). The state is the phone's ink and 'aria-pressed';
-     what a press does is the card the working row puts up first. The row is a form where it has a press, because a
+     THE WORDS ARE THE SERVER'S (page_assets.ts fills this slot as the page is served), and its three states
+     are 'shared/account_line.ts''s: an invitation, 'loom online' with 'Disable remote access', or
+     'loom offline' with the press that turns it back on. The row is a form where it has a press, because a
      press there is a NAVIGATION answered by a 303 and no page needs a script of its own to bind or unbind. -->
 <div id="account">
 ${accountBlock(ACCOUNT_SLOT)}
@@ -396,10 +393,7 @@ export const PAGE = documentShell({
      point at the page you are standing on. -->
 ${
     panelHtml(
-      // `rowact` IS THE CASE GATE'S MARKER (`shared/type_scale.ts`, the case system, layer 3): this row's words name
-      // what a press DOES - it makes a session - so it is lower case, unlike the two rows above it that name places.
-      '<a id="newsession" class="open rowact" href="/"><span class="rowglyph" aria-hidden="true"></span>' +
-        '<span class="rowtext">new session…</span></a>',
+      '<a id="newsession" class="open" href="/"><span class="rowtext">new session…</span></a>',
     )
   }
 <!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a

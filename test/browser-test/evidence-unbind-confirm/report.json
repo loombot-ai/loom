@@ -2,14 +2,14 @@
   "claims": [
     {
       "ok": true,
-      "claim": "0: a bound machine with a live link says `Remote access` - GREEN, `aria-pressed` true - posting to /apis/account/unbind",
+      "claim": "0: a bound machine with a live link offers `Disable remote access`, posting to /apis/account/unbind",
       "saw": {
-        "rowText": "Remote access",
+        "rowText": "Disable remote access",
         "rowAction": "/apis/account/unbind",
         "rowAct": "unbind"
       },
       "want": {
-        "rowText": "Remote access",
+        "rowText": "Disable remote access",
         "rowAction": "/apis/account/unbind",
         "rowAct": "unbind"
       }
@@ -43,10 +43,10 @@
       "claim": "1: NOTHING IS POSTED by the press itself",
       "saw": {
         "unbind": [
-          "http://127.0.0.1:60846/apis/account/unbind"
+          "http://127.0.0.1:58806/apis/account/unbind"
         ],
         "all": [
-          "http://127.0.0.1:60846/apis/account/unbind"
+          "http://127.0.0.1:58806/apis/account/unbind"
         ]
       },
       "want": "no POST to /apis/account/unbind"
@@ -54,8 +54,8 @@
     {
       "ok": true,
       "claim": "1: the row underneath still says what it said - the machine has not changed",
-      "saw": "Remote access",
-      "want": "Remote access"
+      "saw": "Disable remote access",
+      "want": "Disable remote access"
     },
     {
       "ok": true,
@@ -122,23 +122,23 @@
       "claim": "3: and STILL nothing is posted",
       "saw": {
         "unbind": [
-          "http://127.0.0.1:60846/apis/account/unbind"
+          "http://127.0.0.1:58806/apis/account/unbind"
         ],
         "all": [
-          "http://127.0.0.1:60846/apis/account/unbind"
+          "http://127.0.0.1:58806/apis/account/unbind"
         ]
       },
       "want": "no POST"
     },
     {
       "ok": true,
-      "claim": "3: and the row is exactly where it was - `Remote access`, posting to the unbind route",
+      "claim": "3: and the row is exactly where it was - `Disable remote access`, posting to the unbind route",
       "saw": {
-        "rowText": "Remote access",
+        "rowText": "Disable remote access",
         "rowAction": "/apis/account/unbind"
       },
       "want": {
-        "rowText": "Remote access",
+        "rowText": "Disable remote access",
         "rowAction": "/apis/account/unbind"
       }
     },
@@ -147,28 +147,24 @@
       "claim": "4: the card's action posts ONCE, to /apis/account/unbind",
       "saw": {
         "unbind": [
-          "http://127.0.0.1:60846/apis/account/unbind"
+          "http://127.0.0.1:58806/apis/account/unbind"
         ],
         "all": [
-          "http://127.0.0.1:60846/apis/account/unbind"
+          "http://127.0.0.1:58806/apis/account/unbind"
         ]
       },
       "want": "exactly one"
     },
     {
       "ok": true,
-      "claim": "4: and the row is the ENABLE press again - the same name, grey, `aria-pressed` false, no unbind left",
+      "claim": "4: and the row becomes `Enable remote access`",
       "saw": {
-        "rowText": "Remote access",
-        "rowAct": "bind",
-        "state": "enable",
-        "pressed": "false"
+        "rowText": "Enable remote access",
+        "rowAct": "bind"
       },
       "want": {
-        "rowText": "Remote access",
-        "rowAct": "bind or dial",
-        "state": "enable",
-        "pressed": "false"
+        "rowText": "Enable remote access",
+        "rowAct": "not unbind"
       }
     },
     {
@@ -198,10 +194,10 @@
     }
   ],
   "shots": {
-    "0-row-working": "/Users/xxie/trees/acct-noun/test/browser-test/evidence-unbind-confirm/0-row-working.png",
-    "1-confirm-card": "/Users/xxie/trees/acct-noun/test/browser-test/evidence-unbind-confirm/1-confirm-card.png",
-    "2-after-cancel": "/Users/xxie/trees/acct-noun/test/browser-test/evidence-unbind-confirm/2-after-cancel.png",
-    "3-row-enabled": "/Users/xxie/trees/acct-noun/test/browser-test/evidence-unbind-confirm/3-row-enabled.png"
+    "0-row-working": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-unbind-confirm/0-row-working.png",
+    "1-confirm-card": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-unbind-confirm/1-confirm-card.png",
+    "2-after-cancel": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-unbind-confirm/2-after-cancel.png",
+    "3-row-enabled": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-unbind-confirm/3-row-enabled.png"
   },
   "failed": 0
 }

@@ -1,12 +1,5 @@
-// THE ACCOUNT, AS THE PANEL STATES IT: ONE BUTTON in the drawer's first row, and the word on it NAMES THE FACILITY.
-//
-// **`Remote access` IS ONE NAME IN BOTH STATES** (the owner, 2026-11-28: a row is a THING, not an action). It used to
-// read `Enable remote access` while it was off and `Disable remote access` while it was on - two labels naming the
-// PRESS, so one row's word changed with its state and a person read the same fact twice, in the label and in the ink.
-// A label in a thing's place names the thing (`shared/type_scale.ts`, the case system, layer 2): what a press DOES
-// belongs on the card the press puts up, and that card's title is the action (`disable remote access`). The state is
-// the phone's ink - green while this machine works, grey while it does not - and `aria-pressed` beside it, so the
-// state is not colour alone.
+// THE ACCOUNT, AS THE PANEL STATES IT: ONE BUTTON in the drawer's first row, and the words on it say what
+// pressing it does.
 //
 // WHAT IT REPLACED, AND WHY NONE OF IT IS KEPT (owner's decision, 2026-11-24). The row used to be a STATE IN
 // WORDS - `loom online` / `loom offline` with a `loom` door to the account page and a coloured dot - with a
@@ -22,32 +15,28 @@
 // reading "working" then would be told their phone works when it does not). Whoever re-derives this row starts
 // from those two sentences, not from the two fields.
 //
-// FIVE STATES, ONE NAME. Two are the server's, and are in the bytes a request is answered with:
+// FIVE STATES. Two are the server's, and are in the bytes a request is answered with:
 //
-//   enable    `Remote access`, the phone in grey, `aria-pressed="false"`. NOT SIGNED IN, and SIGNED IN WITH NO
-//             LIVE LINK - and it is ONE row for both, deliberately. Pressing it does whatever this machine needs
-//             (ask for a code and bind, or re-read the lease and dial), and the person never learns which: two rows
-//             that differed would tell them, and the difference is the machine's business. The two differ only in
-//             their form's `action`, which is invisible. **AND THIS PRESS ASKS NOTHING**: it takes nothing away, so
-//             it acts on the spot (no card, nothing lost) and the one-line failure sentence is all it can leave.
-//   working   `Remote access`, the phone in green, `aria-pressed="true"`. The link is live. THE ONE PRESS THAT
-//             TAKES SOMETHING AWAY, so it asks first: the script puts the page's card in front of the POST
-//             (2026-11-28), and a page whose script never runs posts the form itself.
+//   enable    `Enable remote access`, the phone in grey. NOT SIGNED IN, and SIGNED IN WITH NO LIVE LINK - and
+//             it is ONE row for both, deliberately. Pressing it does whatever this machine needs (ask for a
+//             code and bind, or re-read the lease and dial), and the person never learns which: two rows that
+//             differed would tell them, and the difference is the machine's business. The two differ only in
+//             their form's `action`, which is invisible.
+//   working   `Disable remote access`, the phone in green. The link is live. THE ONE PRESS THAT TAKES SOMETHING
+//             AWAY, so it asks first: the script puts the page's card in front of the POST (2026-11-28), and a
+//             page whose script never runs posts the form itself.
 //
 // Three are the press's own, and belong to the script (`client/panel.js` `acctPress`), because they are about
 // a press that is in flight and no server knows about it:
 //
-//   enabling  `enabling…`, DISABLED, the phone in grey. THE ONE PLACE ON THIS ROW A VERB IS RIGHT: a press is doing
-//             something, so the word it says while doing it is an ACTION (the case system's layer 3), and it goes
-//             back to the row's name the moment the press ends. A press must answer on the spot or a person presses
-//             it three times and does three things.
-//   failed    back to `Remote access`, with ONE line under it: "Couldn't turn it on. Try again in a moment." Said
-//             once, and cleared by the next press - "pressed it and nothing happened" is how a button dies.
+//   enabling  `Enabling…`, DISABLED, the phone in grey. A press must answer on the spot or a person presses it
+//             three times and does three things.
+//   failed    back to `Enable remote access`, with ONE line under it: "Couldn't turn it on. Try again in a
+//             moment." Said once, and cleared by the next press - "pressed it and nothing happened" is how a
+//             button dies.
 //
-// **THE STATE IS THE INK AND THE ANNOUNCEMENT, and neither is a second name for the row.** Colour alone says
-// nothing to a colour-blind person or in sunlight, which is why `aria-pressed` carries the same fact to a reader
-// that cannot see the phone at all: the label stays the facility's name, and where the row IS is said BESIDE it
-// rather than instead of it.
+// **THE WORDS ARE THE SIGNAL and the colour only reinforces them.** Colour alone says nothing to a colour-blind
+// person or in sunlight, and the label already names the opposite action; the ink is there for the glance.
 //
 // THE ROW IS THE `Settings` ROW'S TWIN: it wears the same `class="open"` - one full width, one border, one
 // type, one gap - because they are the drawer's two controls and a person reads them as one column. THE FEW
@@ -125,14 +114,9 @@ export const SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
  */
 export const ACCOUNT_SLOT = "\u0000account\u0000";
 
-/**
- * **THE ROW'S ONE NAME, IN BOTH STATES**, and it is a THING's name rather than a press's (`shared/type_scale.ts`,
- * the case system, layer 2). It was `ENABLE_LABEL` and `DISABLE_LABEL` - two names for one row, chosen by the state -
- * until 2026-11-28; the state is the phone's ink and `aria-pressed`, and the only verb on the row is the card a press
- * puts up (`UNBIND_TITLE`). ONE COPY, because the markup, the script's failure path, the page tests and two browser
- * rigs all read it.
- */
-export const ROW_LABEL = "Remote access";
+/** THE TWO LABELS, and the line a failed press leaves. One copy each, so a test and the script read the same. */
+export const ENABLE_LABEL = "Enable remote access";
+export const DISABLE_LABEL = "Disable remote access";
 
 /**
  * **THE THREE ACTS A PRESS CAN BE**, as the token the form carries and the script reads (`client/panel.js`
@@ -163,15 +147,12 @@ export const UNBIND_LOSS =
   "Your phone will not be able to open this machine until you turn it back on.";
 /** The card's action, in the page's one BOX and its danger ink: it takes access away. */
 export const UNBIND_LABEL = "disable";
-/**
- * What a press says while it is in flight: the answer a press owes on the spot, and LOWER CASE because it is an
- * ACTION - the one place on this row where a verb belongs (the case system's layer 3).
- */
-export const ENABLING_LABEL = "enabling…";
+/** What a press says while it is in flight: the answer a press owes on the spot. */
+export const ENABLING_LABEL = "Enabling…";
 /** What a press says when it did not end in a working machine. Said once, and cleared by the next press. */
 export const FAILED_LINE = "Couldn't turn it on. Try again in a moment.";
 /**
- * THE ONE SENTENCE AN UNSIGNED MACHINE IS OWED (the owner, 2026-11-26). `Remote access` is the drawer's
+ * THE ONE SENTENCE AN UNSIGNED MACHINE IS OWED (the owner, 2026-11-26). `Enable remote access` is the drawer's
  * first row, and on a machine with no account it is a control whose REASON is nowhere on the screen: the account
  * page is the only other place that says what a phone has to do with this machine, and a person with no account
  * has no reason to go looking there. So the row says it, UNDER ITSELF, in a row's meta type - only there, and
@@ -202,14 +183,14 @@ const INK_OFF = "var(--dim)";
  * in the file the copy is compared byte for byte).
  */
 function phoneIcon(ink: string): string {
-  // **THE SLOT IS THE DRAWER'S, NOT THE PHONE'S** (the owner, 2026-11-26): every row of THIS drawer reserves the same
-  // leading cell, and a row with no glyph leaves it EMPTY - which is what makes the words of all three rows start
-  // at ONE x. So the phone is only what FILLS the cell here: it takes the cell's height and its ink, and the space
-  // between it and the label is the cell's own, named once in the stylesheet (--rowglyph, web_panel_css.ts).
-  // AND THIS ICON IS NOW THE ONLY REASON THE CELL EXISTS AT ALL (2026-11-27): the PHONE's own row leads with nothing
-  // and reserves no cell (`phoneRow` below), and the drawer it is drawn in reserves none either - so the reserved
-  // cell reaches exactly two rows, both on the machine's page, and both draw something in it.
-  return '<span class="accticon rowglyph" aria-hidden="true" style="display:block;width:1em;height:1em;' +
+  // **THE PHONE IS A CHARACTER IN FRONT OF THE LABEL, NOT A CELL BESIDE IT** (the owner, twice - the second time
+  // after a rule gave the cell up on this row alone, which left the drawer with two left edges). It is INLINE, in
+  // the words' own line and inside the row's one text run (`press` below wraps both in `rowtext`), so the drawer's
+  // three rows start at the row's own padding. The gap to the label is spent on this SPAN by the stylesheet
+  // ('#panel .open.acctbtn .accticon'), because a fixed 1em box cannot own a margin on the svg inside it.
+  // ITS INK IS THE STATE'S and its size is the text's, which is what the one drawing the two repositories share is
+  // for. Nothing reserves a cell for it any more, so its left edge IS the row's own padding.
+  return '<span class="accticon" aria-hidden="true" style="display:inline-block;width:1em;height:1em;' +
     "color:" + ink + '">' +
     PHONE_SVG.replace("<svg ", '<svg style="display:block;width:1em;height:1em" ') +
     "</span>";
@@ -226,35 +207,19 @@ function phoneIcon(ink: string): string {
  *
  * `data-state` IS THE FACT THE SCRIPT READS BACK: it never guesses whether the machine works, it asks the
  * server for this row again and looks (`client/panel.js` `acctPress`).
- *
- * **`aria-pressed` IS THE STATE, SAID BESIDE THE NAME** (2026-11-28, the day the label stopped changing): with one
- * name in both states the ink is the whole of the visual signal, and ink alone says nothing to a colour-blind person.
- * The attribute is the same fact to a reader that never sees the phone - true while this machine works - and it is
- * written HERE, in the served bytes, so a page whose script never runs still announces it.
- *
- * **`rowthing` IS THE CASE GATE'S MARKER** (`test/browser-test/role_gate.ts`, role 11): a label in a thing's place,
- * so it starts with a capital and never opens with a press verb. The class draws nothing; the markup says which of
- * the three layers this label is, which is the only way a gate can enumerate labels by class rather than by id.
- *
- * **AND THE ROW CARRIES NO LINE HEIGHT OF ITS OWN** (measured 2026-11-29): every element of a drawer row takes the
- * ONE line `#panel .open` declares (`--lh-label`, 1.4), which is what makes `Remote access`, `Settings` and
- * `new session...` one height whatever element each of them is. This button carried an inline
- * `line-height:inherit` - the answer to a `<button>` defaulting to `normal` where an `<a>` inherits - and `inherit`
- * reads the FORM's, which is the body's 1.5: the machine's row measured 39px where the other two measured 37.6
- * (`test/browser-test/settings_page_shots.ts`, one box three times; `remote_row_shots.ts` reads `14px/21px`
- * against `14px/19.6px`). The fix is the DELETION: one line height for the row, set once, by the rule that draws it.
  */
 function press(
   action: string,
   state: "enable" | "working",
   act: "bind" | "dial" | "unbind",
   ink: string,
+  label: string,
 ): string {
   return '<form id="acctline" class="acctpress" method="post" action="' + action + '"' +
     ' data-press="' + act + '"' +
-    ' style="width:100%;margin:0"><button id="acctbtn" class="open acctbtn rowthing" type="submit"' +
-    ' data-state="' + state + '" aria-pressed="' + (state === "working") + '">' + phoneIcon(ink) +
-    '<span class="acctlabel">' + ROW_LABEL + "</span></button></form>";
+    ' style="width:100%;margin:0"><button id="acctbtn" class="open acctbtn" type="submit" data-state="' +
+    state + '" style="line-height:inherit"><span class="rowtext">' + phoneIcon(ink) +
+    '<span class="acctlabel">' + label + "</span></span></button></form>";
 }
 
 /**
@@ -276,9 +241,9 @@ function press(
  * which is the same rule the failure line follows one line down). It is drawn for the UNSIGNED machine only:
  * signed in, the press is a repair and the person already has the account.
  *
- * ITS TYPE IS A ROW'S META LINE (--fs-meta, --dim) and its LEFT EDGE is the row's TEXT, not the row's box: the
- * drawer's rows reserve a leading cell (--rowglyph), so the words of all three start at one x and a sentence that
- * started at the box's own edge would read as a fourth inset. The stylesheet holds both halves (.acctwhy).
+ * ITS TYPE IS A ROW'S META LINE (--fs-meta, --dim) and its LEFT EDGE is the row's TEXT, not the row's box: every
+ * row of the drawer starts its words at the row's own padding, so the sentence pays that same one step and reads as
+ * belonging to the row above it rather than as a fourth inset. The stylesheet holds both halves (.acctwhy).
  */
 function unsignedWhy(view: AccountView): string {
   return view.signedIn === true ? "" : '<p id="acctwhy" class="acctwhy">' + UNSIGNED_LINE + "</p>";
@@ -286,13 +251,14 @@ function unsignedWhy(view: AccountView): string {
 
 export function accountLine(view: AccountView): string {
   if (working(view)) {
-    return press("/apis/account/unbind", "working", PRESS_UNBIND, INK_ON);
+    return press("/apis/account/unbind", "working", PRESS_UNBIND, INK_ON, DISABLE_LABEL);
   }
   return press(
     view.signedIn === true ? "/apis/account/relay" : "/apis/account/bind",
     "enable",
     view.signedIn === true ? PRESS_DIAL : PRESS_BIND,
     INK_OFF,
+    ENABLE_LABEL,
   ) +
     unsignedWhy(view) +
     // THE ONE LINE A FAILED PRESS LEAVES, drawn here and hidden: the script unhides it, so the sentence a person
@@ -382,7 +348,8 @@ export function accountBlock(
  * phone is served, NOTHING leads with anything, so the cell was an indent with nothing in it and every word sat 25px
  * right of the row's own padding for no reason. The cell is gone from the markup and the reservation is gone from the
  * drawer (`shared/web_panel_css.ts`, `#panel:has(.acctgo)`), so the three words line up at the row's padding - one x,
- * measured at 390x844. The machine's page keeps its cell: there the row leads with the phone (`phoneIcon` above).
+ * measured at 390x844. AND IT IS THE MACHINE'S DRAWER TOO NOW: neither drawer reserves a cell, and the machine's
+ * phone is a character in front of its words (`phoneIcon` above) instead of being the one thing a cell was kept for.
  *
  * AND NOTHING HERE IS ESCAPED OR WHITELISTED ANY MORE: the href is the constant `/`, so the one value that used to be
  * an origin from a deployment is now a character this file writes itself. The TEXT can still be an address a service

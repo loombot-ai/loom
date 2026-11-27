@@ -1,11 +1,6 @@
 /**
- * THE PANEL'S ACCOUNT ROW, RENDERED FROM A VIEW (owner's decision, 2026-11-24): ONE BUTTON, ONE NAME, TWO RESTING
+ * THE PANEL'S ACCOUNT ROW, RENDERED FROM A VIEW (owner's decision, 2026-11-24): ONE BUTTON, TWO RESTING
  * STATES, AND NO SENTENCE BESIDE THEM.
- *
- * **AND THE NAME IS THE SAME IN BOTH STATES** (the owner, 2026-11-28: a row is a THING, not an action). `Remote
- * access` is the facility, so the row does not rename itself when it turns on: the phone's ink and `aria-pressed` say
- * which state it is in, and what a press DOES is the card the working row puts up (`disable remote access`). The
- * claim below that used to read "its words name the action" is the one this file was changed to make.
  *
  * WHAT THIS FILE IS THE LEDGER OF. The row used to be a state in words - `loom online` / `loom offline`, a live
  * dot, and a `loom` door to the account page - over a press chosen by `signedIn` alone. Every part of that is
@@ -26,10 +21,11 @@ import {
   accountBlock,
   accountLine,
   type AccountView,
+  DISABLE_LABEL,
+  ENABLE_LABEL,
   ENABLING_LABEL,
   FAILED_LINE,
   PRESS_UNBIND,
-  ROW_LABEL,
   SIGNED_OUT,
   UNSIGNED_LINE,
 } from "../shared/account_line.ts";
@@ -48,9 +44,9 @@ const TRYING = { state: "reconnecting" as const, since: 1 };
 const ENABLE_SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
 const ENABLE_SIGNED_IN: AccountView = { signedIn: true, account: ACCOUNT, relayOn: false };
 
-Deno.test("account row: not working is ONE row, and its words name the facility", () => {
+Deno.test("account row: not working is ONE row, and its words name the action", () => {
   const html = accountBlock(ENABLE_SIGNED_OUT);
-  assertStringIncludes(html, '<span class="acctlabel">' + ROW_LABEL + "</span>");
+  assertStringIncludes(html, '<span class="acctlabel">' + ENABLE_LABEL + "</span>");
   assertStringIncludes(html, 'data-state="enable"');
   // THE PHONE IS GREY, and grey is the theme's own token rather than a colour written here: the ink reinforces
   // the words and must move with the theme.
@@ -148,9 +144,7 @@ Deno.test("account row: working means the phone can open it NOW, not bound and n
   // ⑥ and the same answer when the link says so.
   const up = of({ signedIn: true, relayOn: true, relayLink: UP });
   assertStringIncludes(up, 'data-state="working"');
-  assertStringIncludes(up, '<span class="acctlabel">' + ROW_LABEL + "</span>");
-  // AND THE SAME WORDS AS THE RESTING ROW: one name, two states (the owner, 2026-11-28).
-  assertStringIncludes(up, 'aria-pressed="true"');
+  assertStringIncludes(up, '<span class="acctlabel">' + DISABLE_LABEL + "</span>");
   assertStringIncludes(up, "color:var(--ok)");
   assertStringIncludes(up, 'action="/apis/account/unbind"');
   // **AND IT SAYS WHAT THE SCRIPT MUST ASK BEFORE IT SENDS ANYTHING** (the owner, 2026-11-28: 加上确认).
@@ -161,7 +155,7 @@ Deno.test("account row: working means the phone can open it NOW, not bound and n
   // AND THE PRESS IS STILL A SUBMIT INSIDE THE FORM: the confirm is ADDED in front of the POST, never in place of
   // it, so a page whose script never runs turns remote access off exactly as it always did. Both halves are read
   // off the same bytes, and the ordering is the claim - a button outside its form submits nothing.
-  assertStringIncludes(up, '<button id="acctbtn" class="open acctbtn rowthing" type="submit"');
+  assertStringIncludes(up, '<button id="acctbtn" class="open acctbtn" type="submit"');
   assert(
     up.indexOf('<form id="acctline"') < up.indexOf("<button") &&
       up.indexOf("</form>") > up.indexOf("<button"),
@@ -232,7 +226,7 @@ Deno.test("account row: a phone is offered no press on the machine, and gets its
     ] as AccountView[]
   ) {
     const phone = accountBlock(view, true);
-    for (const gone of ["acctline", "acctbtn", ROW_LABEL]) {
+    for (const gone of ["acctline", "acctbtn", ENABLE_LABEL, DISABLE_LABEL]) {
       assertEquals(phone.includes(gone), false, "a phone was drawn " + JSON.stringify(gone));
     }
     // **AND THE ONE PRESS IT DOES GET IS THE SERVERS PAGE ON ITS OWN ORIGIN** (the owner, 2026-11-27, correcting the
@@ -338,7 +332,7 @@ Deno.test("account row: the row is drawn in the RELEASE half of the page, not on
   for (const [half, html] of [["release", halves(false)], ["dev", halves(true)]] as const) {
     assertStringIncludes(
       html,
-      '<span class="acctlabel">' + ROW_LABEL + "</span>",
+      '<span class="acctlabel">' + DISABLE_LABEL + "</span>",
       "the " + half + " document carries no row",
     );
     assertStringIncludes(html, 'id="acctline"', "the " + half + " document's row has no id");
@@ -352,83 +346,59 @@ Deno.test("account row: it wears the Settings row's own shape", () => {
   // under it). The class is what makes them one column, so it is asserted where both halves live: the markup
   // wears `open`, and the panel's stylesheet is what gives `open` its width, height, border and type.
   const html = accountBlock(ENABLE_SIGNED_OUT);
-  assertStringIncludes(html, 'class="open acctbtn rowthing"');
-  // **AND THE MARKER CLASS IS THE CASE GATE'S** (`test/browser-test/role_gate.ts`, role 11): the row NAMES A THING, so
-  // its label starts with a capital and carries no press verb - it is how the gate finds this row without naming its
-  // id, which is what keeps the claim alive across a rename.
-  assertStringIncludes(html, "rowthing");
-  // **AND IT IS A GRID WITH A NAMED LEADING CELL** (the owner, 2026-11-26): `display:block` with CENTRED text is
-  // what made the drawer's three rows three insets - the phone pushed the press's words to ~155px while `Settings`
-  // started at ~110 - so the class draws a full-width control whose FIRST column is the reserved glyph slot, which
-  // is what puts the words of every row at one x.
+  assertStringIncludes(html, 'class="open acctbtn"');
+  // **AND IT IS ONE COLUMN, WITH NO RESERVED CELL** (the owner, twice; the second time after a rule took the cell off
+  // this row alone and left the drawer with two left edges at x=21 and x=46.5). `display:block` with CENTRED text is
+  // what made the drawer's three rows three insets, so the class is a grid - and it is a grid of ONE column, which is
+  // the whole of the rule that puts every row's words at the row's own padding.
   assert(
-    PANEL_CSS.includes(
-      "#panel .open { display:grid; grid-template-columns:var(--rowglyph) minmax(0,1fr);",
-    ),
-    "the class the rows share no longer reserves the leading cell that lines their words up",
+    PANEL_CSS.includes("#panel .open { display:grid; grid-template-columns:minmax(0,1fr);"),
+    "the class the rows share is not one column any more, so a drawer row has somewhere to indent into",
+  );
+  // AND THE RESERVED CELL IS GONE FROM BOTH DRAWERS, not dropped for one of them: no --rowglyph width, and no
+  // per-drawer override left behind to keep in step. `.acctgo` is the phone's account row, so the override that used
+  // to undo the reservation for that drawer is asserted ABSENT rather than reworded - a second rule that only
+  // restated the first one would be a rule nobody could tell was dead.
+  // The selector is matched as a RULE (selector and brace) so the sheet's own comment, which quotes the override it
+  // replaced, is not read as the override itself.
+  assert(
+    !PANEL_CSS.includes("--rowglyph") && !PANEL_CSS.includes(":has(.acctgo) .open {"),
+    "a reserved leading cell is back in the sheet, or the phone's drawer keeps an override that no longer has a rule to undo",
+  );
+  // **AND THE PHONE IS A CHARACTER IN FRONT OF THE WORDS, IN THE ROW'S ONE TEXT RUN** (the owner, twice): it is
+  // inline in the label's own line, not a cell beside it, which is what lets the row's first character sit where the
+  // other two rows' words do.
+  assertStringIncludes(html, '<span class="rowtext"><span class="accticon"');
+  assert(
+    html.includes('class="accticon"') && !html.includes("rowglyph"),
+    "the machine's phone is drawn in a cell again",
   );
   assert(
-    PANEL_CSS.includes("#panel { --rowglyph:"),
-    "the reserved cell has no width of its own, so every row would reserve a different one",
+    html.includes("display:inline-block;width:1em;height:1em"),
+    "the phone is a block in the text line rather than a character in it",
   );
-  // **AND THE DRAWER A PHONE IS SERVED RESERVES NONE OF IT** (the owner, 2026-11-27: `woods.xi…` began further right
-  // than the `Settings` under it). `.acctgo` is the phone's account row and nothing else in the tree wears it, so it is
-  // the whole test: a drawer holding one leads with no glyph anywhere, and its words start at the row's own padding.
-  // The machine's page cannot match this - its account row is `#acctbtn`, a press with a drawn phone in the cell.
   assert(
-    PANEL_CSS.includes("#panel:has(.acctgo) .open { grid-template-columns:minmax(0,1fr) }"),
-    "the phone's drawer still reserves a leading cell no row of it fills",
+    PANEL_CSS.includes("#panel .open.acctbtn .accticon { margin-right:var(--sp-1);"),
+    "nothing spends the step between the phone and the label it sits in front of",
   );
-  // **AND NOTHING IN THE ROW SETS A LINE HEIGHT OF ITS OWN** (measured 2026-11-29): every element of a drawer row
-  // takes the ONE line the row draws itself with, which is what makes the three rows one height whatever element
-  // each of them is. It carried an inline `line-height:inherit` until today - the answer to a `<button>` defaulting
-  // to `normal` where an `<a>` inherits - and `inherit` took the FORM's, the body's 1.5, where the row says 1.4: the
-  // machine's row measured 39px against the other two at 37.6. Measured in
-  // `test/browser-test/settings_page_shots.ts` (one box, three times) and `remote_row_shots.ts` (14px/21px against
-  // 14px/19.6px).
-  assertEquals(
-    html.includes("line-height"),
-    false,
-    "an element of the account row sets a line height of its own",
-  );
-  const openAt = PANEL_CSS.indexOf("#panel .open {");
-  assert(openAt > 0, "the drawer row's own rule is gone");
-  assertStringIncludes(
-    PANEL_CSS.slice(openAt, PANEL_CSS.indexOf("}", openAt)),
-    "line-height:var(--lh-label)",
-    "the row's one line height is not the rule that draws the row",
-  );
+  // AND THE BUTTON IS TOLD TO TAKE ITS LINE HEIGHT FROM THE PAGE: a <button> defaults to `normal` where an <a>
+  // inherits, and the difference is a row that does not line up with the one under it. The measurement is the
+  // rig's (`test/browser-test/remote_row_shots.ts`), which compares the two boxes.
+  assertStringIncludes(html, "line-height:inherit");
 });
 
-Deno.test("account row: ONE name in both states, the word a press says in flight, and the line it leaves", () => {
-  // ONE COPY EACH, exported, because the SCRIPT writes the middle one and a test that spelled it again would pass
+Deno.test("account row: the label, the words a press says in flight, and the line it leaves", () => {
+  // ONE COPY EACH, exported, because the SCRIPT writes the third and a test that spelled it again would pass
   // while the two disagreed.
-  assertEquals(ROW_LABEL, "Remote access");
-  assertEquals(ENABLING_LABEL, "enabling…");
+  assertEquals(ENABLE_LABEL, "Enable remote access");
+  assertEquals(DISABLE_LABEL, "Disable remote access");
+  assertEquals(ENABLING_LABEL, "Enabling…");
   assertEquals(FAILED_LINE, "Couldn't turn it on. Try again in a moment.");
-  // THE LABEL IS ITS OWN SPAN, and that is the script's contract: it swaps the word and leaves the phone where
+  // THE LABEL IS ITS OWN SPAN, and that is the script's contract: it swaps the words and leaves the phone where
   // it is (`client/panel.js` `acctLabel`), so the icon cannot be lost to a `textContent = ""`.
   assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), '<span class="acctlabel">');
-  // **AND A WORKING MACHINE SAYS THE SAME WORDS** (the owner, 2026-11-28): the row is a THING, so its label is the
-  // facility's and never the press's. What changes is the ink, `aria-pressed`, and the route the press posts to.
-  const workingRow = accountBlock({ signedIn: true, relayOn: true });
-  assertStringIncludes(workingRow, '<span class="acctlabel">' + ROW_LABEL + "</span>");
-  assertStringIncludes(workingRow, 'aria-pressed="true"');
-  assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), 'aria-pressed="false"');
-  // AND NO STATE OF THE ROW OPENS ITS LABEL WITH A VERB - the two words that named the presses, and the capitalised
-  // in-flight word, are gone from the markup. This is the half a case rule cannot see on its own: both old labels
-  // started with a CAPITAL and were still actions in a thing's place.
-  for (const gone of ["Enable remote access", "Disable remote access", "Enabling…"]) {
-    for (
-      const [state, html] of [
-        ["resting", accountBlock(ENABLE_SIGNED_OUT)],
-        ["bound and not reachable", accountBlock(ENABLE_SIGNED_IN)],
-        ["working", workingRow],
-      ] as const
-    ) {
-      assert(!html.includes(gone), "the " + state + " row still says " + JSON.stringify(gone));
-    }
-  }
+  // AND A WORKING MACHINE SAYS THE OPPOSITE ACTION, which is the other half of colour carrying nothing.
+  assertStringIncludes(accountBlock({ signedIn: true, relayOn: true }), DISABLE_LABEL);
 });
 
 Deno.test("account row: the row is reachable by the id the page and the rig look for", () => {

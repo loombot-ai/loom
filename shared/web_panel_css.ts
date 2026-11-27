@@ -167,47 +167,41 @@ export const PANEL_CSS = `${TYPE_CSS}
    and the gap is on BOTH SIDES of each. It used to be above only, and the model door then sat flush
    against the first session row (reported 2026-10-05: the model row and the first session row touch).
    A door is a thing of its own, so it is spaced like one, whichever side of the list it is on. */
-/* **THE DRAWER'S ROWS ARE ONE ROW, DRAWN THREE TIMES** (the owner, 2026-11-26). Remote access, Settings
+/* **THE DRAWER'S ROWS ARE ONE ROW, DRAWN THREE TIMES** (the owner, 2026-11-26). Enable remote access, Settings
    and new session… were three boxes drawn three ways: the phone pushed its words to ~155px while Settings' text
    started at ~110px, and new session… was CENTRED while the other two were left. THREE ROWS, THREE INSETS, TWO
    ALIGNMENTS - from one screenshot.
 
    THE SPEC, WHICH IS NOW WHAT A ROW IS HERE:
      - ONE BOX: the same width, the same height, the same border, the same radius - all of them this rule;
-     - A RESERVED LEADING CELL on EVERY row OF THE MACHINE'S DRAWER (--rowglyph): the phone sits in it on the remote
-       row, and a row with no glyph leaves it EMPTY - a span in the markup, not a nudge on the row. That is what puts
-       the words of all three at one x, and it is why the slot is RESERVED rather than each row being pulled into
-       line. THE PHONE'S OWN DRAWER IS THE ONE EXCEPTION, and it is '#panel:has(.acctgo)' below: nothing there leads
-       with a glyph, so nothing there reserves a cell (the owner, 2026-11-27);
+     - NO RESERVED LEADING CELL, ON ANY OF THEM, IN EITHER DRAWER (the owner, twice - the second time after the cell
+       had come back on both rows): a row is ONE column and its words start at the row's OWN padding. The cell was a
+       1.25em column plus an 8px gap that nothing but the machine's phone ever filled, so every row of the drawer
+       began 25.5px right of its own box edge for a mark two of the three did not have - measured at 390x844: 46.5px
+       with the cell, 21px without. THE MACHINE'S PHONE IS A CHARACTER IN FRONT OF ITS WORDS now ('.acctbtn
+       .accticon' below), so the first character of that row starts where the other two rows' words do, and there is
+       nothing left for a cell to hold. THE SETTINGS PAGE KEEPS A RESERVED CELL OF ITS OWN, a different one paid by
+       '.rowcontent': there the config mark must line up whether or not it is drawn;
      - THE WORDS ALWAYS AT THE LEFT, never centred;
      - NOTHING AT THE RIGHT, on any of them (the owner corrected this on 2026-11-26: a chevron on one row and not
        its neighbours says the rows are different KINDS of thing, and inside a drawer they are not - one opens the
        settings page, one toggles remote access, one goes to the account, and EVERY press there leaves the drawer). */
-#panel { --rowglyph:calc(1.25 * var(--fs-ui)) }
-/* **THE ROW'S LINE HEIGHT IS SET HERE AND NOWHERE ELSE** (measured 2026-11-29): every element of a drawer row - the
-   <a>, the <button>, and the phone drawn in the button's cell - takes this one line, which is what makes the three
-   rows ONE HEIGHT whatever element each of them is. A <button> defaults to normal where an <a> inherits, so the
-   machine's press carried an inline line-height:inherit to answer that - and inherit took the FORM's, the body's
-   1.5, where this rule says the label's 1.4: measured 39px against the other two rows' 37.6 (the settings rig's
-   one box three times, and remote_row_shots.ts reading 14px/21px against 14px/19.6px). The inline style is gone:
-   the row's one line is the one below. */
-#panel .open { display:grid; grid-template-columns:var(--rowglyph) minmax(0,1fr);
-  column-gap:var(--sp-2); align-items:center; box-sizing:border-box; width:100%; margin:0;
+#panel .open { display:grid; grid-template-columns:minmax(0,1fr); align-items:center;
+  box-sizing:border-box; width:100%; margin:0;
   padding:var(--sp-2); cursor:pointer; text-align:left; text-decoration:none;
   background:var(--bg); color:var(--fg); border:1px solid var(--line-hover); border-radius:6px;
   font-family:inherit; font-size:var(--type-label); line-height:var(--lh-label) }
 /* A drawer row is NAVIGATION, not prose and not a form control, and it sat one layer above the session names it
    leads to (the owner, twice: the words in these two boxes read as headings beside the list). The label size is
    where navigation belongs; the TAP TARGET stays 44px through padding, so nothing about reaching it changed. */
-/* **THE MACHINE'S ROW KEEPS THE DRAWER'S ONE COLUMN, AND THE PHONE FILLS THE CELL** (measured 2026-11-28 by the
-   per-role gate, and it is what this row's own rule already said: "every row of THIS drawer reserves the same
-   leading cell, and a row with no glyph leaves it EMPTY - which is what makes the words of all three rows start at
-   ONE x"). THIS RULE USED TO SET grid-template-columns:minmax(0,1fr) FOR THIS ROW, and the comment beside it
-   claimed the words then started "exactly where Settings does below it". They did not: the gate measured this
-   row's words at x=21 and Settings at x=46.5, because Settings still reserved the cell this row had given up -
-   and one drawer has one column of words. (The PHONE's own drawer is the exception, and it is a different drawer:
-   #panel:has(.acctgo) reserves no cell at all, because nothing there leads with a glyph.) */
-#panel .open.acctbtn svg { margin-right:var(--sp-1); vertical-align:-0.125em }
+/* **THE MACHINE'S PHONE IS A CHARACTER IN FRONT OF ITS WORDS, NOT A CELL BESIDE THEM** (the owner, twice - the
+   second time after a rule took the cell off this row alone, which left one drawer with two left edges: this row's
+   words at x=21 and Settings' at x=46.5). It is one drawing sized by the text it sits beside and INLINE in that
+   text run, so this row and the two under it begin at the same place, the row's own padding. The space between it
+   and the label is spent on the ICON and not on the svg inside it: the span is a fixed 1em box, so a margin on the
+   svg would fall inside that box and open a hole between the two rather than a gap. */
+#panel .open.acctbtn .rowtext { display:flex; align-items:center }
+#panel .open.acctbtn .accticon { flex:none; margin-right:var(--sp-1) }
 #panel .open:hover { border-color:var(--fg) }
 /* THE WORD IS ITS OWN CELL, so a long address ellipsises rather than running under the row's edge, and so the
    sentence under an unsigned row has a column to line up with (.acctwhy below). */
@@ -329,13 +323,6 @@ export const PANEL_CSS = `${TYPE_CSS}
    ONE size for, the body's. It is prose a person reads, exactly as .blocksaid is; a note that is always there is
    still prose. (.provnote keeps the meta size: it is a line the SERVER says about a state, and it is toggled.) */
 .blockhint { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--dim) }
-/* **A LINK INSIDE A SENTENCE IS THAT SENTENCE'S INK** (2026-11-28, found in this rig's own picture of the
-   traces block): "account -> traces" sits inside the block's prose and the USER AGENT drew it - blue, the
-   browser's default - on a page whose every other mark is the theme's. It is still visibly a link
-   (underlined) and it is still the line it belongs to: the same treatment the drawer's account link has
-   (web_shell_css.ts, .acctlink). The per-role gate's census claims this now, so a second ink inside one line
-   fails rather than being seen by eye. */
-.blocksaid > a, .blockhint > a, .blocksaid a, .blockhint a { color:inherit; text-decoration:underline }
 
 
 .modelwho { color:var(--dim2) }
@@ -416,7 +403,7 @@ export const PANEL_CSS = `${TYPE_CSS}
    nothing and aligned nothing that the grid does not. The ellipsis this rule used to put on the BOX lives on the
    word's own cell now (#panel .open .rowtext), so a long word cannot move the chevron. */
 /* **THE TWO ROWS ARE ONE ROW TWICE** (the owner, 2026-11-25). They share a box, a width and a border (both wear
-   .open), and they were still two typographic rules: the account press was CENTRED because .open is
+   .open), and they were still two typographic rules: Enable/Disable remote access was CENTRED because .open is
    - it is the new-session link's shape - while Settings was left with its chevron at the right. A person reads
    the two together, so they read as a pair: the label at the left, an icon leading it, and the chevron only on the
    row that NAVIGATES (#provbtn) - the remote access row is a press, not a way to another page. */
@@ -425,25 +412,19 @@ export const PANEL_CSS = `${TYPE_CSS}
    .open rule from centring one of them again. */
 #panel #acctbtn, #panel #provbtn, #panel #newsession { text-align:left }
 /* THE ONE SENTENCE AN UNSIGNED MACHINE IS OWED (shared/account_line.ts unsignedWhy, the owner 2026-11-26): a
-   row's meta type, and its LEFT EDGE IS THE ROW'S TEXT rather than the box's edge - sp-2 of padding, the reserved
-   cell, and the grid's gap - so it reads as belonging to the row above it instead of as a fourth inset.
+   row's meta type, and its LEFT EDGE IS THE ROW'S TEXT rather than the box's edge - ONE sp-2, which is the same
+   step the row above starts its words at (no cell stands between them any more) - so it reads as belonging to the
+   row above it instead of as a fourth inset.
    ONLY the real thing's words are here: the element itself is in the markup, and only while unsigned. */
-#panel .acctwhy { margin:var(--sp-1) 0 0; padding-left:calc(var(--sp-2) + var(--rowglyph) + var(--sp-2));
+#panel .acctwhy { margin:var(--sp-1) 0 0; padding-left:var(--sp-2);
   font-size:var(--type-meta); line-height:var(--lh-meta); color:var(--dim) }
-/* **THE PHONE'S ACCOUNT ROW CARRIES NO MARK, AND ITS DRAWER RESERVES NO CELL** (shared/account_line.ts phoneRow; the
-   owner, 2026-11-27, from two screenshots). The dot went first - green when the link was up, grey when it was not, and
-   the grey was a lie mid-conversation: on a phone the page arriving IS the proof that the machine can be reached. So
-   there is no rule for a dot here, because there is no dot.
-
-   AND THEN THE CELL THE DOT SAT IN WENT, which is the line below. A reserved leading cell earns its 25px when a row
-   LEADS with a glyph - the machine's phone, drawn in '#acctbtn' - because then every row must start its word past it
-   or the drawer has two left edges. On the document a PHONE is served, no row leads with anything: the dot went, and
-   the empty span that replaced it was an INDENT WITH NOTHING IN IT, so the address began further right than the
-   'Settings' under it for no reason a reader could see. '.acctgo' is that row and no other row in the tree has it, so
-   it is the whole of the test: the drawer that has one reserves no cell, and its three words start at the row's own
-   padding - ONE x, measured 390x844. Everything else here is untouched, the machine's page included: ':has(.acctgo)'
-   cannot match a document whose account row is '#acctbtn'. */
-#panel:has(.acctgo) .open { grid-template-columns:minmax(0,1fr) }
+/* **NO DRAWER RESERVES A CELL ANY MORE, SO THERE IS NO EXCEPTION TO KEEP IN STEP** (the owner: first the phone's
+   drawer, 2026-11-27, from two screenshots - the dot went, and then the empty span it left behind was an indent with
+   nothing in it, so 'woods.xi...' began further right than the 'Settings' under it; then the machine's too, after a
+   rule dropped the cell on that one row alone and the drawer was left with two left edges). The rule this replaces
+   was '#panel:has(.acctgo) .open', a per-drawer override whose whole job was to undo the reservation on the document
+   a PHONE is served. The reservation is gone from the shared rule above, so BOTH drawers are one column of words at
+   the row's own padding, and a mark - where a row has one - is a character in front of those words. */
 /* THE SETTINGS PAGE'S OWN COLUMN, and it is a plain <main>: SHELL_CSS gives main the room the panel occupies
    on a desktop and makes it full width under 720px, which is the whole reason this content is not inside
    #panel. It is a column on the SPACING SCALE (SHELL_CSS's --sp-4) rather than on 8px invented here - the
@@ -504,38 +485,22 @@ export const PANEL_CSS = `${TYPE_CSS}
    too big beside blocks spaced 12px apart. The primitive itself is untouched - apps and dialogs use it - so this is
    the settings page's statement about its own columns. */
 #settingspage .fieldcol { gap:var(--sp-3) }
-/* **THE TRACES SWITCH IS A ROW, AND THE PAGE DRAWS ITS MARK** (2026-11-28). It was a plain
-   a plain label and a checkbox, so the BROWSER drew the box: one blue square of user-agent ink
-   on a page whose every other mark is the theme's own - and the setting's state is exactly what that mark
-   is for. The page's mark is a GLYPH IN A RESERVED 1em CELL (.modelpick, .modelopt), so the switch wears it
-   and the checkbox paints nothing at all: laid over the cell, invisible, and still the whole of the control
-   - its checked attribute IS the served state, it is what the label presses, what a screen reader
-   announces, and what takes the focus. SO NOTHING IS GIVEN UP TO BE DRAWN: what changed is who paints it.
-   THE CELL IS RESERVED IN BOTH STATES, like every other row's: the words start at ONE x whether uploading
-   is on or off, and the empty cell when it is off is the same fact a marked model row leaves behind.
-   NO HAIRLINE: this row is the first thing under the block's label and not an entry in a list, so its air is the
-   row's own padding - the same 44px a list row spends, without drawing a line under the label. THE TOP END OF THAT
-   PADDING IS GIVEN BACK, by the rule under this one: padding spent INSIDE a block, on top of the gap that already
-   separates it from the label, is a second gap.
-   AND THE DISCLOSURE IT REPLACES IS GONE (.settingsabout, 2026-10-31 - 2026-11-28): a ▶ that opened three
-   paragraphs was a FOURTH interaction shape on a page of labels, prose and rows, and it hid the one sentence
-   a person needs before the press. See shared/settings_view.ts for what replaced it, and why fewer words
-   beat a second shape. */
-.consentrow { display:grid; grid-template-columns:1em minmax(0,1fr); column-gap:var(--sp-1);
-  align-items:baseline; width:100%; box-sizing:border-box; margin:0; padding:var(--sp-3) 0;
-  font-size:var(--type-label); line-height:var(--lh-label); cursor:pointer }
-/* **THE FIRST ROW OF A BLOCK GIVES ITS TOP PADDING BACK** (measured 2026-11-29): .consentrow is the first thing
-   under its block's label and spends --sp-3 above its words as the row's own air, so the step from the label to the
-   words was the block's gap PLUS that padding - 24px, where the model, sensitive info and devices blocks all step
-   12. A MARGIN and not a smaller padding, exactly as the model's and the sensitive block's action rows give back
-   their own (#settingsmodel .actionrow below): the 44px target keeps its shape, and the block's gap is the one
-   number again. settings_page_shots.ts claim 5 measures all four blocks. */
-#settingsconsent .consentrow { margin-top:calc(-1 * var(--sp-3)) }
-.consentbox { grid-column:1; grid-row:1; align-self:center; width:1em; height:1em; margin:0; padding:0;
-  appearance:none; -webkit-appearance:none; background:none; border:0; border-radius:0; opacity:0 }
-.consentpick { grid-column:1; grid-row:1; display:block; width:1em; color:var(--fg) }
-.consentrow > .blocksaid { grid-column:2; grid-row:1 }
-.consentbox:focus-visible + .consentpick { outline:2px solid var(--fg); outline-offset:2px }
+/* **THE SHEET'S DISCLOSURES** (the owner, 2026-10-31: "也是字太多，不清晰。"): a section's paragraphs of
+   EXPLANATION sit behind a <details> whose summary is the fact (shared/settings_view.ts says which ones and
+   why). It is the platform's own disclosure - no script, no dependency, and the closed one is still bytes in
+   the answer - so all this file owes it is the shape: a quiet label in the notes' own voice, in the sheet's
+   spacing, and a tap target a thumb can find.
+   THE SUMMARY KEEPS ITS MARKER AND ITS CURSOR: a summary with list-style:none is a label that looks like
+   nothing and behaves like a control, which is the one way a disclosure can be LESS clear than the
+   paragraph it replaced.
+   NO DISPLAY IS SET ON .provnote OR ON ANY ID HERE, on purpose: the family rule is that a script hides those
+   with [hidden] and nothing else (tests/web_test.ts holds it), and a display rule would be the trap that
+   test exists for. A <details> opens and closes its own content with no display of ours at all. */
+.settingsabout { margin:0 }
+.settingsabout > summary { cursor:pointer; font-size:var(--fs-meta); color:var(--dim);
+  padding:var(--sp-2) 0; list-style-position:inside }
+.settingsabout > summary:hover, .settingsabout[open] > summary { color:var(--fg) }
+.settingsabout > p { margin:var(--sp-2) 0 0 }
 /* THE LABEL IS THE CONFIG KEY, so it is written the way the file writes it - lowercase, exactly - in the
    label voice: small and dim, because the field under it is what a person is reading. */
 .provlab { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--dim) }
@@ -608,12 +573,7 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    colour on its LABEL and its BORDER. It sits in .provdaemon rather than in .acts, so it carries its own
    rule: the .acts rules are scoped to that strip and never reached this button. */
 /* AND THE DAEMON'S OWN CONTROL IS TEXT TOO, because the page's box count is one (#settingspage .btn above): a
-   destructive block action, at the list's LEFT edge, in the theme's danger ink and nothing else.
-   **AND IT WEARS THE PAGE'S OWN DESTRUCTIVE CLASS** (2026-11-28): it was .act.danger - the DRAWER's button
-   primitive wearing a colour - so the per-role gate could not tell this press from a menu item and measured it
-   nowhere at all, and a class is what a role is FOUND by. .blockdel is a block action that deletes, the same
-   family as .modeldel / .piirowdel / .devrowdel, so it is judged WITH them: one size, the one danger ink, and
-   the page's one card asking first (client/panel.js closeDaemonAsk). */
+   destructive block action, at the list's LEFT edge, in the theme's danger ink and nothing else. */
 /* **verify IS THE FORM'S LAST LINE: A TEXT ACTION AT THE END OF THE FIELDS** (the owner, 2026-11-28, moving it).
    It sat ABOVE the fields until he reported it missing on the deployed page - and the diagnosis was the PLACEMENT,
    not the element: it was in the DOM, flexed, inside the card and in every measurement (y=98, 51x44, above the name
@@ -629,10 +589,10 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 .verifyme { display:flex; justify-content:flex-start; align-items:center; min-height:44px;
   margin:0; padding:0 }
 .provdaemon { display:flex; justify-content:flex-start; margin-top:var(--sp-1) }
-.blockdel { font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
+.provdaemon .act { font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
   padding:0; cursor:pointer;
   background:none; border:0; color:var(--danger-fg) }
-.blockdel:hover { text-decoration:underline }
+.provdaemon .act:hover { text-decoration:underline }
 /* THE FIELD THAT MATTERS (the openai protocol aimed at a server of your own, where the protocol owns no
    endpoint): a brighter border, and nothing else - the placeholder inside it says what it wants. */
 .provfield.point { border-color:var(--fg) }
@@ -852,8 +812,7 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    row is a LINE rather than a card: it says one fact and a card per value would make a list of four a screen.
    THE SHAPES KEEP THEIR SEPARATORS (white-space:pre), which is the whole point of drawing them: a person
    recognises their own number by where its dashes fall, and nothing else of it is on the screen. A saved value is
-   never drawn again, and the form's own box is a PLAIN FIELD (the owner, 2026-11-29: a mask costs a typo in the one
-   field where a typo is silent and permanent), so what is typed there is the draft a person is checking. */
+   never drawn again, and the form's own box is type="password", so what is typed is not drawn either. */
 /* A ROW IS TWO THINGS AND NOT THREE (the owner, 2026-11-25). It used to be a WRAPPING flex line - the name and its
    marker, then the shapes, then delete - so the delete fell under the row on a line of its own while the model
    block put edit delete at the row's right, and the same page had two placements for a row action. It is now the

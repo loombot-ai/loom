@@ -174,8 +174,8 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // What the model IS moved one level in, to the settings page's own `model` block.
     assertStringIncludes(
       page.body,
-      '><span class="rowglyph" aria-hidden="true"></span><span class="rowtext">Settings</span></a>',
-      "and it reads where pressing it goes, with the chevron that says so",
+      '><span class="rowtext">Settings</span></a>',
+      "and it reads where pressing it goes, and carries no chevron and no reserved cell",
     );
     // **AND THE PAGE ITSELF IS ONE PRESS IN, AND FULL SCREEN** (2026-11-24): it ships SHUT, by the owner's rule
     // that a machine with nothing configured must not be handed a page nobody asked for - and what makes that
