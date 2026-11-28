@@ -82,7 +82,7 @@ import {
   TOKEN_FIELDS,
   writeConfig,
 } from "../loom/providers/config.ts";
-import { makeProviderFrom } from "../loom/providers/factory.ts";
+import { makeProviderFrom, splitAtFirstAt } from "../loom/providers/factory.ts";
 // THE ENDPOINT AND THE KEY VARIABLE OF EACH PROTOCOL COME THROUGH `config.ts` (`PROTOCOL_INFO`), which
 // takes both from the adapter that runs the session: the form states them as PLACEHOLDERS and never writes
 // them into an entry, so the ONE thing a second copy here could do is make the page and a terminal answer
@@ -264,17 +264,18 @@ async function jsonBody(req: Request): Promise<Record<string, unknown> | null> {
   return raw as Record<string, unknown>;
 }
 
-/** `NAME:MODEL[@URL]` split into its three parts, ignoring an @ inside the URL the way factory.ts does. */
+/**
+ * `NAME:MODEL[@URL]` split into its three parts, ignoring an @ inside the URL the way factory.ts does.
+ *
+ * THE SPLIT IS `factory.ts`'S OWN (`splitAtFirstAt`), not a fourth copy of it: this module only DISPLAYS
+ * what a spec names, so it takes the total half of that parse and asks no questions — a spec too broken to
+ * build is still a spec the panel can show, and the refusal belongs where the provider is made.
+ */
 function splitSpec(spec: string): { name: string; model: string; baseUrl: string } {
   const colon = spec.indexOf(":");
   const name = colon === -1 ? spec : spec.slice(0, colon);
-  const rest = colon === -1 ? "" : spec.slice(colon + 1);
-  const at = rest.indexOf("@");
-  return {
-    name,
-    model: at === -1 ? rest : rest.slice(0, at),
-    baseUrl: at === -1 ? "" : rest.slice(at + 1),
-  };
+  const { model, baseUrl } = splitAtFirstAt(spec.slice(colon + 1));
+  return { name, model, baseUrl };
 }
 
 /**
