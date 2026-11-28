@@ -100,6 +100,7 @@
     "@aws-sdk/client-bedrock-runtime": "npm:@aws-sdk/client-bedrock-runtime@^3",
     "@aws-sdk/credential-providers": "npm:@aws-sdk/credential-providers@^3",
     "@smithy/core": "npm:@smithy/core@^3",
+    "@smithy/node-http-handler": "npm:@smithy/node-http-handler@^4",
     "@smithy/shared-ini-file-loader": "npm:@smithy/shared-ini-file-loader@^4",
     "@smithy/util-retry": "npm:@smithy/util-retry@^4",
     "openai": "npm:openai@^6",
