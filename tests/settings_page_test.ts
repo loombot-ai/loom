@@ -720,10 +720,14 @@ Deno.test("the model form: verify is its LAST LINE, under the fields and never i
       home +
         " model form draws verify ABOVE the last field: an action there reads as the form's header",
     );
+    // **AND ITS ANSWER IS THE LINE RIGHT UNDER IT** (owner, 2026-11-28): the result used to be drawn at the TOP of
+    // the card, so a press at the bottom made a sentence appear far above it. The verify row is followed by the
+    // answer and then the form ends - nothing else sits between the press and the card's action row.
     assert(
-      /<div class="verifyme"><button id="provverify"[^\n]*<\/div>\s*<\/div>\s*$/.test(form),
+      /<div class="verifyme"><button id="provverify"[^\n]*<\/div>\s*<p id="provcheck"[^>]*><\/p>\s*<\/div>\s*$/
+        .test(form),
       home +
-        " model form does not END with the verify row: something else is between it and the card's action row",
+        " model form does not END with the verify row and its answer: something else is between them and the card's action row",
     );
   }
 });

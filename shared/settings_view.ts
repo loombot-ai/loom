@@ -419,7 +419,6 @@ export const DIALOG_FIELDS = `<div id="dialogfields" hidden>
      belongs to is one number, provCheckTick in client/panel.js - every open, every close and every press
      bumps it, and an answer whose number has moved on is DROPPED rather than drawn (panel.js, provVerify).
      There is no second copy of a result: not in a variable, not on the row, not in the answer's state. -->
-<p id="provcheck" class="provnote" role="status" hidden></p>
 <div class="fieldrow">
 <label class="provlab" for="provname">name</label>
 <input id="provname" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the name this entry is saved under">
@@ -506,6 +505,11 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
      credential chain itself whether it resolves. -->
 <p id="provbedrock" class="provnote" hidden></p>
 <div class="verifyme"><button id="provverify" class="blockact" type="button">verify</button></div>
+<!-- **THE ANSWER SITS UNDER THE PRESS THAT ASKED** (owner, 2026-11-28): verify is the last thing in the fields,
+     and its sentence used to be drawn at the TOP of the card (provcheck, above the first field), so pressing a button
+     at the bottom made a line appear far above it and the result read as unrelated to the press. The line is here now,
+     and it is the SAME element with the same id, so the script is unchanged. -->
+<p id="provcheck" class="provnote" role="status" hidden></p>
 </div>
 <form id="piiadd" class="fieldcol" hidden>
 <p id="piiformsaid" class="provnote bad" role="status" hidden></p>
