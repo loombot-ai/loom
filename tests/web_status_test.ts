@@ -141,16 +141,18 @@ Deno.test("web status: the context reading is composed like the CLI row, and zer
   });
   // NO PERCENT since 2026-10-10 (Xiaohu: the pair carries it) - the CLI dropped its own in the same
   // change, so the pair still has to agree, which is what this test is for.
-  // THE WORD IS THE SESSION'S STATE NOW (card t20261104-060017-0253): a turn in flight is `busy`, and this row
-  // spells that one word. It used to be the ROOT's word, which could say "thinking" while the agent card said
-  // "running" about the same root - the divergence this row was rewritten on 2026-10-05 to stop. The narrower
-  // word still exists, in `msg.agents`, which is where the card draws it.
-  assertEquals([status.textContent, ctxEl.textContent], ["running", "ctx 222k/500k"]);
+  // THE WORD IS THE SERVER'S, DRAWN AS IT IS (the owner, 2026-11-28: "show the server's word, delete both
+  // foldings"). A session waiting on the model says `thinking` - not `running`, which is what the two foldings
+  // produced: `loombot/state.ts` turned `thinking` into `busy` and `client/conversation.js` turned `busy` into
+  // `running`, so the page could not tell a model call from a command. MUTANT: put either folding back and this
+  // line reads "running".
+  assertEquals([status.textContent, ctxEl.textContent], ["thinking", "ctx 222k/500k"]);
 
-  // THE PAIR THIS EXISTS FOR: a turn in flight that is RUNNING A COMMAND. `busy` is true and the root's own
-  // word is `running` -- the model is not the only thing outstanding (loom/worker/worker.ts) -- so the row
-  // must NOT say thinking, which is the narrower word and was the overclaim. MUTANT: compose the word from
-  // `busy` again (client/conversation.js) and this line reads "thinking… · ctx ..." and fails.
+  // THE PAIR THIS EXISTS FOR: a turn in flight that is RUNNING A COMMAND. The root's own word is `running` -- the
+  // model is not the only thing outstanding (loom/worker/worker.ts) -- so the row must NOT say thinking, which is
+  // the narrower word and would be the overclaim. The two words are now distinguishable AT ALL, which is what the
+  // folding cost: this test and the one above it are the same frame with one field changed, and they must read
+  // differently.
   deliver({
     type: "state",
     items: [],
@@ -162,8 +164,8 @@ Deno.test("web status: the context reading is composed like the CLI row, and zer
   assertEquals([status.textContent, ctxEl.textContent], ["running", "ctx 222k/500k"]);
   assert(!status.textContent.includes("thinking"), status.textContent);
 
-  // A WORD THE ROW WOULD NOT HAVE SHOWN AT ALL: the root is in its own wait(), which is NOT busy
-  // (`waiting` is deliberately outside session.busy) -- and it is still what the root is doing, so it is
+  // A WORD THE ROW WOULD NOT HAVE SHOWN AT ALL UNTIL NOW: the root is in its own wait(), which is not a turn in
+  // flight at all (`waiting` is deliberately outside `isTurn`) -- and it is still what the root is doing, so it is
   // still the row's word. The row CLASSIFIES nothing: it draws the word it was sent.
   deliver({
     type: "state",
@@ -173,10 +175,10 @@ Deno.test("web status: the context reading is composed like the CLI row, and zer
     context: 48153,
     contextLimit: 500000,
   });
-  // AND A ROOT THAT IS `waiting` IS NOT ONE OF THE THREE WORDS: nothing is in flight, so the session is `idle` and
-  // this row - which says what is HAPPENING - says nothing. The word a person needs ("waiting for you") is the one
-  // the ask itself is drawn with in the transcript, and the root's own status is on the agent card.
-  assertEquals([status.textContent, ctxEl.textContent], ["", "ctx 48.2k/500k"]);
+  // AND `waiting` IS ITS OWN WORD ON THE ROW: a root parked in a `wait()` of its own asking is not idling and not
+  // running, and the row says which. (It used to be folded into `idle`, which said NOTHING - the row's one silence,
+  // which now belongs to `idle` alone.)
+  assertEquals([status.textContent, ctxEl.textContent], ["waiting", "ctx 48.2k/500k"]);
 
   // AT REST the word goes and the number stays: `idle` is the one word this row drops, because idling is
   // not news -- the panel's dot and the agent card are where a resting agent is read. Same zero-dropping.
@@ -239,8 +241,8 @@ Deno.test("web status: the agent count is drawn beside ctx, and its card lists t
     ],
     compaction: { count: 3, cache: 0.714 },
   };
-  // A COMMAND-RUNNING turn, so the root's word is `running` while `busy` is true -- the pair the row used
-  // to get wrong by saying "thinking…".
+  // A COMMAND-RUNNING turn, so the root's word is `running` -- the word the row used to get wrong by folding it
+  // into `busy` and then spelling that "thinking…".
   deliver({
     type: "state",
     items: [],

@@ -1086,9 +1086,11 @@ Deno.test("the state frame names the session, the state and when it began - and 
   assertEquals(Object.keys(JSON.parse(frame).notify), ["title", "body"]);
   assertEquals(decodeStateFrame(frame), at, "and both strings round-trip byte for byte");
   assertEquals(isStateFrame(frame), true);
-  // EACH OF THE FOUR WORDS ROUND-TRIPS, AND NO BANNER IS FOUR KEYS: `closed` is the fourth word (a session nobody
-  // started is a state the panel draws), and a transition that needs nobody simply has no `notify`.
-  assertEquals([...SESSION_STATES], ["idle", "parked", "busy", "closed"]);
+  // EACH WORD ROUND-TRIPS, AND NO BANNER IS FOUR KEYS: `closed` is one of them (a session nobody started is a state
+  // the panel draws), and a transition that needs nobody simply has no `notify`.
+  // THE ROOT WORKER'S OWN WORDS AND NO PROJECTION (the owner, 2026-11-28): `thinking` and `running` are two answers,
+  // and a wire that folded them is what made a thinking session say `running` on every page.
+  assertEquals([...SESSION_STATES], ["idle", "parked", "thinking", "running", "waiting", "closed"]);
   assertEquals(
     [...SESSION_STATES],
     [...MACHINE_STATES],

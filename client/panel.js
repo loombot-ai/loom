@@ -1988,22 +1988,18 @@ function panelScreens(list) {
  */
 var panelStates = {};
 /**
- * HOW A PARKED STATE READS - the state and how long it has held, in the words a person reads (card
- * t20261106-151226-dd52). Read from the frame's `since` against this page's clock, and NOTHING is sent to
- * find out.
+ * HOW A PARKED STATE READS - the state, and nothing about how long it has held (card t20261106-151226-dd52 for the
+ * history, the owner 2026-11-28 for the ruling).
  *
- * THREE SHAPES, and the third is the one that was broken:
+ * ONE SHAPE: `parked`. There used to be three - "parked · waiting for 4 minutes", "parked since 2026-10-19" and the
+ * bare word - and the owner cut the first two (2026-11-28: "no duration on parked - the word alone"), which is the
+ * same answer he gave on 2026-11-06 ("parked 后面的时间有必要吗？") when the ladder was already the thing producing
+ * "waiting for 498327h" for a session whose instant was missing.
  *
- *   parked · waiting for 4 minutes    the frame's `since`, inside the month
- *   parked since 2026-10-19           the same instant, once a span stops being the thing to print
- *   parked                            NO INSTANT AT ALL
- *
- * A ROW CARRIES THE WORD AND NEVER THE INSTANT (panelLearnState says why: `since` lives in a frame, which
- * says a transition once), so a page opened after the transition - and every page after a loombot restart,
- * where the state tracker's first observation is a baseline and sends no frame at all - has the word and
- * no time. That absence used to be stored as since = 0 and measured from 1970: the owner opened an old
- * session on 2026-11-06 and read "parked · waiting for 498327h". A session with no recorded time now says
- * the state and NOTHING about how long, because there is nothing to say.
+ * A ROW CARRIES THE WORD AND NEVER THE INSTANT (panelLearnState says why: `since` lives in a frame, which says a
+ * transition once), so a page opened after the transition - and every page after a loombot restart, where the state
+ * tracker's first observation is a baseline and sends no frame at all - has the word and no time, and now it does not
+ * need one. `since` is still kept: `panelApplyState` orders two accounts of one state by it.
  */
 export function panelParked() {
   // THE STATE AND NOTHING ELSE, because how long it has been parked is a number nobody can act on: a
@@ -2016,15 +2012,21 @@ export function panelParked() {
 /**
  * THE DOT CLASS AND THE WORD FOR ONE ROW, from that map.
  *
- * THREE WORDS AND `closed`: `idle` (a turn ended, nothing in flight), `busy` (a turn is running) and
- * `parked` (it stopped on a notice and waits for your answer - a question, an interrupt, a TTL expiry, a
- * quarantined turn, a failed compaction: `Registry.stalled`). A session with NO worker has no state to be in, so
- * its row says `closed` from `open` — a fact about the row rather than about an agent, and the one word that
- * tells a person a press will start something.
+ * **THE WORD IS THE MACHINE'S, DRAWN AS IT IS** (the owner, 2026-11-28: "show the server's word, delete both
+ * foldings"): `idle` (a turn ended, nothing in flight), `thinking` (a provider call is in flight), `running` (a tool
+ * executing), `waiting` (the root is in a `wait()` of its own), `parked` (it stopped on a notice and waits for your
+ * answer - a question, an interrupt, a TTL expiry, a quarantined turn, a failed compaction: `Registry.stalled`) and
+ * `closed` for a session with no worker. The row used to say `busy`, which was the machine's own folding of
+ * `thinking` and `running`, and a dot that cannot tell them apart is a dot that cannot tell a long model call from a
+ * stuck command.
  *
- * A STATE THIS PAGE HAS NOT HEARD ABOUT YET falls back to `running`/`closed` from the row's own group rather
- * than to `idle`: the row is drawn from the first paint on, and a green `idle` dot on a parked conversation is
- * the lie the whole status line exists to avoid.
+ * THE DOT'S CLASS IS THE WORD ITSELF, so the stylesheet colours what the row says (`web_panel_css.ts` `.dot.thinking`
+ * and `.dot.running` are the same amber, `.dot.parked` the notice colour). `opening` is the one class that is NOT a
+ * state: it is a session being started by the press that is on it (`panelWord`).
+ *
+ * A STATE THIS PAGE HAS NOT HEARD ABOUT YET falls back to the row's own group rather than to `idle`: the row is
+ * drawn from the first paint on, and a green `idle` dot on a parked conversation is the lie the whole status line
+ * exists to avoid.
  */
 /**
  * THE STATE WORD A ROW IS ABOUT, from the row's own fields: `state` when the machine sends it (it does since card
@@ -2036,42 +2038,33 @@ function panelRowState(w) {
   if (typeof w.state === "string") return w.state;
   if (w.stalled !== undefined && w.stalled !== false && w.stalled !== null) return "parked";
   if (w.status === "closed") return "closed";
-  if (w.status === "running" || w.status === "thinking" || w.status === "busy") return "busy";
+  // THE OLDER ROWS A MACHINE THAT PREDATES THE WORD FILLS IN: `busy` was its projection, and the only thing it can
+  // honestly become here is the coarser of the two halves it stood for.
+  if (w.status === "running" || w.status === "thinking" || w.status === "busy") return "running";
   if (w.status === "idle" || w.status === "waiting") return "idle";
-  return w.running === true ? "busy" : "closed";
+  return w.running === true ? "running" : "closed";
 }
 function panelStatus(w) {
   // A FRAME'S ACCOUNT COMES FIRST, because it carries `since` and a row does not; the row's own word is what is left
   // when no frame has said anything about this session yet.
   var at = panelStates[w.id];
-  if (at && at.state === "parked") {
-    return {
-      dot: "stalled",
-      // THE AGE ONLY WHEN A FRAME SAID WHEN: a row's snapshot knows the word and not the instant, and inventing one
-      // would draw a duration at the moment the page loaded - which is exactly what "waiting for 498327h" was.
-      // AND THE ROW KEEPS SAYING WHY when it cannot say how long: its reason is the only place a reader of the
-      // LIST can get it (the transcript that holds the notice is not on screen). The status row on the
-      // conversation page says the bare word instead, because there the reason is a few lines above it.
-      word: instantAt(at.since) === null ? "parked · waits for input" : panelParked(at.since),
-      // AND THE DOT'S MEANING IS A SHORTER SENTENCE THAN THE ROW'S, which is what a hover has room for: the row may
-      // say how long, the tooltip says what the colour means.
-      tip: "waits for input",
-    };
-  }
-  if (at && at.state === "busy") {
-    return { dot: "running", word: "running", tip: "a turn in flight" };
-  }
-  if (at && at.state === "idle") return { dot: "idle", word: "idle", tip: "idle" };
-  if (at && at.state === "closed") {
-    return { dot: "closed", word: "closed", tip: "a session nobody started" };
-  }
-  var s = panelRowState(w);
+  // EVERY WORD IS DRAWN AS THE MACHINE SAID IT, dot class and all: `thinking` and `running` are two answers and this
+  // row says which one it was given. The TIP is the one place a row may explain a word in more of them.
+  var s = at ? at.state : panelRowState(w);
   if (s === "parked") {
-    return { dot: "stalled", word: "parked · waits for input", tip: "waits for input" };
+    // THE WORD ALONE, WITH NO DURATION (the owner, 2026-11-28 - the same ruling as 2026-11-06, now for the row as
+    // well as the status line): how long it has been parked is a number nobody can act on, and the last-activity
+    // line already carries a date for anyone who wants one. `panelParked` owns that shape.
+    return { dot: "stalled", word: panelParked(), tip: "waits for input" };
   }
-  if (s === "busy") return { dot: "running", word: "running", tip: "a turn in flight" };
   if (s === "closed") return { dot: "closed", word: "closed", tip: "a session nobody started" };
-  return { dot: "idle", word: "idle", tip: "idle" };
+  if (s === "idle") return { dot: "idle", word: "idle", tip: "idle" };
+  if (s === "thinking") return { dot: "thinking", word: "thinking", tip: "waiting on the model" };
+  if (s === "running") return { dot: "running", word: "running", tip: "a turn in flight" };
+  if (s === "waiting") return { dot: "waiting", word: "waiting", tip: "in a wait of its own" };
+  // A WORD THIS PAGE DOES NOT KNOW is drawn as itself rather than guessed at: a machine ahead of this page says
+  // something, and a row that silently turned it into `idle` would be the drift the one vocabulary exists to stop.
+  return { dot: s, word: s, tip: s };
 }
 /**
  * ONE SIGNAL FROM THE MACHINE: a session's state, and when it began (`{peer:"state",session,state,since}`).

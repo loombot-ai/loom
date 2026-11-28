@@ -1636,7 +1636,16 @@ function stateWord(row: Record<string, unknown>): string {
   // rows the early tests still build, so both are the same fact here.
   if (row.stalled !== undefined && row.stalled !== false && row.stalled !== null) return "parked";
   if (row.status === "closed") return "closed";
-  if (row.busy === true || row.status === "running" || row.status === "thinking") return "busy";
+  // **THE WORD IS THE SERVER'S AND THIS RIG NO LONGER FOLDS IT** (the owner, 2026-11-28: "show the server's word,
+  // delete both foldings"). It used to answer `busy` for a running or thinking root, which is the machine's half of
+  // the defect: a test that delivered `status: "thinking"` was handed a frame saying `busy`, and the page then drew
+  // `running` for it. `thinking` and `running` are passed through as themselves, so a test's frame says what the
+  // machine would say.
+  if (row.status === "running") return "running";
+  if (row.status === "thinking") return "thinking";
+  if (row.status === "waiting") return "waiting";
+  // A ROW THAT ONLY SAYS `busy` IS A MACHINE THAT PREDATES THE WORD: the coarser of the two halves it stood for.
+  if (row.busy === true) return "running";
   return "idle";
 }
 
