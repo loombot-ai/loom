@@ -135,15 +135,15 @@ async function fromEntry(
   maxTokens?: number,
 ): Promise<Provider> {
   const rest = spec.slice(spec.indexOf(":") + 1);
-  const at = rest.indexOf("@");
-  const model = at === -1 ? rest : rest.slice(0, at);
+  const { model, baseUrl: specUrl } = splitModelSpec(rest, spec, `${entry.name}:MODEL`);
+  // The entry's own refusal, kept: it names the NAME, which is the half a person got wrong here.
   if (!model.trim()) {
     throw new UsageError(
       `bad provider: ${spec} — no model after '${entry.name}:'. Write ${entry.name}:MODEL`,
     );
   }
   // The spec's own `@URL` beats the entry's `baseUrl`: it is the more specific of the two, typed for this run.
-  const baseUrl = (at === -1 ? "" : rest.slice(at + 1)) || entry.baseUrl || "";
+  const baseUrl = specUrl || entry.baseUrl || "";
   const key = resolveKey(entry, entry.protocol);
   switch (entry.protocol) {
     case "openai": {
@@ -258,12 +258,24 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
   }
   if (spec.startsWith("bedrock:")) {
     const { BedrockProvider } = await import("./bedrock.ts");
-    const id = spec.slice("bedrock:".length);
+    // THE SAME PARSE AS `fromEntry`, because it is the same syntax (2026-11-27). This branch used to take
+    // everything after the prefix as the model id, so `bedrock:MODEL@URL` sent `MODEL@URL` as a model id
+    // AND passed no endpoint - the SDK then resolved the region's real AWS host. A spec that LOOKS like it
+    // names an endpoint and silently calls somebody else's is the worst shape a wrong target can take.
+    const { model, baseUrl } = splitModelSpec(
+      spec.slice("bedrock:".length),
+      spec,
+      "bedrock:MODEL_ID@URL",
+    );
     // Refused HERE: an empty id used to reach Bedrock, come back as an empty turn and exit 0.
-    if (!id.trim()) {
-      throw new UsageError("bad provider: bedrock: — no model id. Write bedrock:MODEL_ID");
+    if (!model.trim()) {
+      throw new UsageError(`bad provider: ${spec} — no model id. Write bedrock:MODEL_ID`);
     }
-    return new BedrockProvider(id, maxTokens);
+    // ONLY the spec's own URL is handed over. The ambient `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` is the SDK's
+    // to read, and it still is: an empty target is "the process's own answer", exactly as before.
+    return new BedrockProvider(model, maxTokens, undefined, undefined, undefined, {
+      ...(baseUrl ? { endpoint: baseUrl } : {}),
+    });
   }
   throw new UsageError(`bad provider: ${spec}`);
 }
@@ -288,6 +300,65 @@ function readScript(path: string): ConstructorParameters<typeof ScriptedProvider
       `bad provider: scripted:${path} — not a JSON script: ${e instanceof Error ? e.message : e}`,
     );
   }
+}
+
+/**
+ * `MODEL` or `MODEL@URL` -> the two halves, for a spec that names a PROVIDER AND AN ENDPOINT in one string.
+ *
+ * ONE PARSER FOR ONE SYNTAX (2026-11-27). There were two: `fromEntry` split at the first `@` and honoured
+ * the URL, while the bare `bedrock:` prefix took the whole remainder as its model id — so
+ * `bedrock:MODEL@URL` sent `MODEL@URL` as a model id and, with no endpoint passed, the SDK resolved the
+ * region's real AWS host. The spec looked like it named an endpoint and silently did not, which is the
+ * worst shape a wrong target can take: nothing fails loudly, the run just bills somebody.
+ *
+ * Split on the FIRST `@` — see the header: a model name cannot contain one, a URL legitimately can
+ * (`https://user:pw@host/v1`), so splitting on the last would take the URL's own `@`.
+ *
+ * `baseUrl` is `""` when the spec names none: the caller decides whether that is fine (the entry's own
+ * `baseUrl`, or the SDK's ambient endpoint) or a refusal (`openai:`, which has no default).
+ *
+ * `form` is what the refusal tells the person to type, so each caller names its own shape.
+ */
+export function splitModelSpec(
+  rest: string,
+  spec: string,
+  form: string,
+): { model: string; baseUrl: string } {
+  const { model, baseUrl } = splitAtFirstAt(rest);
+  // TWO `@`s BEFORE THE URL IS REFUSED, never guessed at: the model id is sent, so a wrong one is a
+  // request to the wrong model at somebody's expense, and `a@b@c` does not say which half is the endpoint.
+  //
+  // THE TEST IS ON THE URL HALF, because the split has already taken the first `@` — a check on `model`
+  // would be `rest.slice(0, at).includes("@")`, false by construction, which is how the first draft of
+  // this refused nothing. A URL that legitimately holds an `@` of its own is written as a URL
+  // (`https://user:pw@host/v1`), so "the remainder holds an `@` AND does not start a scheme" is exactly
+  // the double-`@` typo, and a credential-bearing URL still passes.
+  if (baseUrl && !/^[a-z][a-z0-9+.-]*:\/\//i.test(baseUrl) && baseUrl.includes("@")) {
+    throw new UsageError(
+      `bad provider: ${spec} — the model id still holds an '@'. Write ${form}, ` +
+        `with ONE '@' between the model and the endpoint`,
+    );
+  }
+  if (rest.includes("@") && !baseUrl.trim()) {
+    throw new UsageError(
+      `bad provider: ${spec} — nothing after the '@'. Write ${form}`,
+    );
+  }
+  return { model, baseUrl };
+}
+
+/**
+ * THE SPLIT ITSELF, and it never throws: `MODEL` or `MODEL@URL` -> the two halves, `baseUrl` empty when
+ * there is no `@`. For a caller that only READS a spec (the panel showing what a machine is pointed at);
+ * a caller that is about to BUILD the provider uses `splitModelSpec` above, which refuses the shapes this
+ * one reports faithfully.
+ */
+export function splitAtFirstAt(rest: string): { model: string; baseUrl: string } {
+  const at = rest.indexOf("@");
+  return {
+    model: at === -1 ? rest : rest.slice(0, at),
+    baseUrl: at === -1 ? "" : rest.slice(at + 1),
+  };
 }
 
 /**
