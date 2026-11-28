@@ -283,7 +283,14 @@ Status: **MVP / pre-research.**
 
 ## Licence
 
-Apache-2.0 — see `LICENSE`. Use it, fork it, ship it, sell it: the harness is free, including commercially.
+**AGPL-3.0-only** — see `LICENSE`. Read it, run it, change it, publish what you learn from it: the harness is
+free for research and for your own use, including inside a company.
+
+**Commercial use needs a licence from us.** If you want to run loom as part of a product or a service you sell,
+and you would rather not publish your changes to it, that is the conversation `COMMERCIAL.md` opens. This is the
+whole of the business model: the code is open so the work can be checked and built on, and the licence is copyleft
+so that selling it is a decision somebody makes on purpose, with us.
+
 What sending a change means, and what a feature costs: `CONTRIBUTING.md`.
 
 Two things the licence does not cover, said here because this file is the only place that can say them:

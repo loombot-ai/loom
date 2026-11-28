@@ -1,44 +1,37 @@
 # Contributing
 
-**Issues are the way in.** Say what you were trying to do, and what stopped you. That is the most useful
-thing anyone can send, and it gets fixed: this project is maintained by one person working with agents,
-which is fast for code and useless for knowing what breaks on a machine that is not this one.
-
-**This project is open for READING, BUILDING, FORKING and AUDITING - not for building a body of
-contributors.** Apache-2.0 gives you every one of those rights and none of them needs our permission.
-
-**Every change that lands is read by the maintainer first. There is one merge button and it is ours.**
-A patch nobody read is a patch nobody can vouch for, so a PR is a proposal: it is reviewed, and it may
-be merged as written, merged with edits, or replaced by an equivalent fix written here. Nothing is
-rejected for being small - but nothing lands unread either.
-
-## A pull request
-
-A PR is considered **only for a reproducible bug fix**, and it must carry **one test that fails without
-it**. A feature offered unsolicited will be closed, with the reason - not because it is bad, but because
-a small harness stays small by refusing things, and the answer to most features is "not this".
-
-**Expect the fix rather than the patch.** The maintainer works through agents, so a bug you report may
-be fixed by an equivalent change written here instead of your exact diff being merged line by line. That
-is said up front because it is the one thing that stings to discover afterwards.
-
-## The one condition, when a change does land
-
-**If your change is merged, it stands under this sentence:**
-
-> By submitting this change you grant the project a perpetual, irrevocable, worldwide, royalty-free
-> licence to use your contribution under any licence, including a proprietary one.
-
-It exists for one reason: so that two lines from a stranger can never lock this project out of its own
-licence later. There is no agreement to sign and no CLA process to go through - replying that you accept
-it is the whole of it, and it is asked once, in the PR, and only when a change is actually going in.
+Loom is a research harness. A change is welcome when it makes the harness **more honest or more useful to someone
+reading it**, and it costs what it costs: a feature is not free because it is small, and a test is not free because it
+is green.
 
 ## Before you send anything
 
-- **Run what your change can affect.** `deno task test` runs the changed-only suite; `deno task check` is
-  what a push runs.
-- **Do not add a dependency** without saying so first: the harness is deliberately dependency-light, and
-  the bundler and the edge both pay for every one.
+Read `AGENTS.md` (if present) and the library entry for the area you are touching. A change that arrives without the
+fact it was measured against is a change nobody can check.
 
-The name `loombot` and its mark are not covered by the licence - a fork may do everything the licence
-allows except call itself loombot (see `README.md` § Licence).
+## The one thing that must be in your first pull request
+
+**A statement that you assign the copyright of your contribution to the project owner**, or that you are willing to
+license it to them under terms that allow the project to be relicensed. Without it the project cannot offer a
+commercial licence, and a contribution that blocks the business model is not a contribution.
+
+Put this line in the pull request description, with your real name:
+
+    I assign the copyright in this contribution to Xiaohu Xie, and I confirm I have the right to do so.
+
+That is the whole ceremony. There is no form to sign and no CLA service.
+
+## What a change has to come with
+
+- **The measurement.** If it fixes something, the number before and after. If it adds a claim to a gate, the run in
+  which that claim went red before the fix.
+- **The focused test run**, not the whole suite: `deno task test` runs the tests for the files you changed. The full
+  gate is the maintainer's job, once, before a merge.
+- **A sentence in the commit message saying what would have caught this**, when the change is a fix.
+
+## What will be refused
+
+- A feature nobody asked for.
+- A claim that asserts a named thing is absent (a tombstone: it costs a run and proves nothing).
+- A test that pins an implementation (a CSS class, a string, an exact pixel) where a property would do.
+- Anything that makes the harness say something untrue about itself.

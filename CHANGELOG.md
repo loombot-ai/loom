@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+**THE LICENCE IS AGPL-3.0, AND THE BUSINESS MODEL IS SAID OUT LOUD.** The repository said Apache-2.0 in three
+places (`LICENSE`, `deno.json`, the README's licence section) and none of them had ever been published, so this is
+the first licence the project actually offers rather than a change to one already granted. AGPL keeps the harness
+free to read, run, change and learn from - including inside a company - and makes selling it a decision somebody
+makes on purpose, with us. `COMMERCIAL.md` is the way in, `CONTRIBUTING.md` says the one thing a contribution must
+carry (the copyright assignment, without which the commercial licence cannot exist), and `TRADEMARK.md` keeps the
+name out of a fork while leaving everything else in it.
+
 ## 0.3.10 — 2026-11-21
 
 **A BANNER SAYS WHY, IN THE MACHINE'S OWN WORDS.** `notify` carries `{title, body}` (0.3.9), and
