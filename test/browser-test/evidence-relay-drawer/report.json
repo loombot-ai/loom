@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-26T06:31:05.097Z",
+  "when": "2026-11-28T02:08:48.979Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -59,19 +59,41 @@
     },
     {
       "ok": true,
-      "claim": "1-drawer: the three rows' words start at ONE x - the row's own padding, with no reserved cell anywhere",
+      "claim": "1-drawer: every row leads with a MARK, and the three marks are ONE column",
       "saw": [
         {
           "row": "account",
-          "wordLeft": 21
+          "mark": 21,
+          "box": 14
         },
         {
           "row": "settings",
-          "wordLeft": 21
+          "mark": 21,
+          "box": 14
         },
         {
           "row": "session",
-          "wordLeft": 21
+          "mark": 21,
+          "box": 14
+        }
+      ],
+      "want": "one mark x, one box"
+    },
+    {
+      "ok": true,
+      "claim": "1-drawer: and the WORDS after the marks start at ONE x - no reserved cell anywhere",
+      "saw": [
+        {
+          "row": "account",
+          "wordLeft": 39
+        },
+        {
+          "row": "settings",
+          "wordLeft": 39
+        },
+        {
+          "row": "session",
+          "wordLeft": 39
         }
       ],
       "want": "one number"
@@ -123,14 +145,14 @@
       "ok": true,
       "claim": "1-drawer: pressing it NAVIGATES to the servers page - the same origin, and not a session switched in place",
       "saw": {
-        "href": "http://127.0.0.1:58828/",
+        "href": "http://127.0.0.1:56711/",
         "title": "Your servers - loom",
         "path": "/",
-        "origin": "http://127.0.0.1:58828",
+        "origin": "http://127.0.0.1:56711",
         "page": true,
         "inDocument": false
       },
-      "want": "http://127.0.0.1:58828/"
+      "want": "http://127.0.0.1:56711/"
     },
     {
       "ok": true,
@@ -152,7 +174,7 @@
     },
     {
       "ok": true,
-      "claim": "1-drawer: the account row leads with NO mark - the dot is gone and nothing is reserved in its place",
+      "claim": "1-drawer: the account row leads with the PHONE - the dot is gone and nothing is reserved in its place",
       "saw": {
         "glyphSpans": 0,
         "dot": false,
@@ -160,9 +182,9 @@
         "paddingLeft": "8px",
         "borderLeft": "1px",
         "rowLeft": 12,
-        "wordLeft": 21
+        "markLeft": 21
       },
-      "want": "no dot, no glyph span, one grid column, and the word at the row's own padding"
+      "want": "no dot, no glyph span, one grid column, and the mark on the row's own padding"
     },
     {
       "ok": true,
@@ -215,18 +237,20 @@
     }
   ],
   "shots": {
-    "3-servers-page": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-relay-drawer/3-servers-page.png (10110 bytes)",
-    "1-drawer-address": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-relay-drawer/1-drawer-address.png (38344 bytes)",
-    "1b-address-same-origin": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-relay-drawer/1b-address-same-origin.png (37865 bytes)",
-    "2-account-word": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-relay-drawer/2-account-word.png (35109 bytes)",
-    "2-settings-over-tunnel": "/Users/xxie/trees/drawer-cell/test/browser-test/evidence-relay-drawer/2-settings-over-tunnel.png (122693 bytes)"
+    "3-servers-page": "/Users/xxie/trees/loom-drawer-icons/test/browser-test/evidence-relay-drawer/3-servers-page.png (10110 bytes)",
+    "1-drawer-address": "/Users/xxie/trees/loom-drawer-icons/test/browser-test/evidence-relay-drawer/1-drawer-address.png (39946 bytes)",
+    "1b-address-same-origin": "/Users/xxie/trees/loom-drawer-icons/test/browser-test/evidence-relay-drawer/1b-address-same-origin.png (39455 bytes)",
+    "2-account-word": "/Users/xxie/trees/loom-drawer-icons/test/browser-test/evidence-relay-drawer/2-account-word.png (36683 bytes)",
+    "2-settings-over-tunnel": "/Users/xxie/trees/loom-drawer-icons/test/browser-test/evidence-relay-drawer/2-settings-over-tunnel.png (122693 bytes)"
   },
   "drawer": [
     {
       "name": "account",
       "present": true,
       "text": "owner@example.com",
-      "wordLeft": 21,
+      "markLeft": 21,
+      "markBox": 14,
+      "wordLeft": 39,
       "box": {
         "x": 12,
         "y": 54,
@@ -240,7 +264,9 @@
       "name": "settings",
       "present": true,
       "text": "Settings",
-      "wordLeft": 21,
+      "markLeft": 21,
+      "markBox": 14,
+      "wordLeft": 39,
       "box": {
         "x": 12,
         "y": 100,
@@ -254,7 +280,9 @@
       "name": "session",
       "present": true,
       "text": "new session…",
-      "wordLeft": 21,
+      "markLeft": 21,
+      "markBox": 14,
+      "wordLeft": 39,
       "box": {
         "x": 12,
         "y": 233,
@@ -266,10 +294,10 @@
     }
   ],
   "landed": {
-    "href": "http://127.0.0.1:58828/",
+    "href": "http://127.0.0.1:56711/",
     "title": "Your servers - loom",
     "path": "/",
-    "origin": "http://127.0.0.1:58828",
+    "origin": "http://127.0.0.1:56711",
     "page": true,
     "inDocument": false
   },

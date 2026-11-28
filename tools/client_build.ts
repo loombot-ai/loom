@@ -271,7 +271,8 @@ export async function remoteClient(
   // and the way BACK to it - `/`, the servers page on THIS DOCUMENT'S OWN ORIGIN (2026-11-27: `relay.loombot.ai/`
   // answers `<title>Your servers - loom</title>`, so the door and the page are one origin and no cookie has to cross
   // one), which is why a phone can no longer be trapped in one machine's panel. `onRelay: true` is what asks for it.
-  // IT LEADS WITH NO MARK AND RESERVES NO CELL, and the
+  // IT LEADS WITH THE PHONE AND RESERVES NO CELL (2026-12-02: every boxed row of the drawer leads with a mark, and
+  // this one's is the same drawing the machine's row carries), and the
   // address is NOT a hole in this document: neither this build nor the edge behind it knows an email - ONE
   // DOCUMENT SERVES EVERY MACHINE - so the cell says `account` here and the phone asks the account service itself,
   // with the cookie it already holds (`client/panel.js`, the row's own block). THE MACHINE'S OWN DOCUMENT IS THE

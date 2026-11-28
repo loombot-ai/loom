@@ -277,9 +277,13 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     "the phone's row still reserves the leading cell its dot sat in",
   );
   assert(!doc.includes("acctdot"), "the phone's row still carries a reachability dot");
+  // **AND IT LEADS WITH THE PHONE, THEN THE WORD** (the owner, 2026-12-02): every boxed row of the drawer leads with
+  // a mark, so this row's is the drawing the machine's row carries, and the word a phone reads before an address
+  // arrives follows it.
   assert(
-    doc.includes('id="acctmail" class="rowtext acctmail">account</span>'),
-    "the phone's row has no word to say before an address arrives",
+    doc.includes('id="acctmail" class="rowtext acctmail"><svg class="rowicon"') &&
+      doc.includes(">account</span>"),
+    "the phone's row has no mark and no word to say before an address arrives",
   );
   // AND NO SLOT SHIPS AS A TOKEN, which is the state this row was in for a day: the address used to be a hole the
   // EDGE filled per request, and the edge cannot - it holds no session - so the hole always shipped empty.

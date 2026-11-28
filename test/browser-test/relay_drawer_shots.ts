@@ -131,8 +131,13 @@ const accountOrigin = "http://127.0.0.1:" + (account.addr as Deno.NetAddr).port;
 // asserted as a real URL: the row's href is that origin's account page, and pressing it navigates there.
 const built = await remoteClient(undefined, { accountOrigin });
 const document_ = built.documents.session;
-if (!document_.includes('class="rowtext acctmail">account</span>')) {
-  throw new Error("the phone's row does not carry its fallback word");
+// **THE ROW LEADS WITH THE PHONE AND THEN ITS FALLBACK WORD** (the owner, 2026-12-02): every boxed row of this
+// drawer leads with a mark, so the word is no longer the first thing inside the text run - the drawing is.
+if (
+  !document_.includes('class="rowtext acctmail"><svg class="rowicon"') ||
+  !document_.includes(">account</span>")
+) {
+  throw new Error("the phone's row does not lead with its mark and carry its fallback word");
 }
 if (document_.includes("acctdot")) throw new Error("the phone's row still carries a dot");
 if (document_.includes('<a id="acctgo" class="open acctgo" href="/"><span class="rowglyph"')) {
@@ -242,7 +247,22 @@ const READ = `(() => {
       name,
       present: seen(el),
       text: el ? (el.textContent || "").trim().replace(/\\s+/g, " ") : null,
-      wordLeft: c ? Math.round(c.getBoundingClientRect().left * 10) / 10 : null,
+      // **THE MARK'S LEFT EDGE AND THE WORD'S** (the owner, 2026-12-02): every row leads with a mark, so the text
+      // run's own left edge is the DRAWING's - the word is the first character after it, measured as a range over
+      // the text node so the box of the run cannot stand in for the glyph.
+      markLeft: (() => { const m = el ? el.querySelector(".rowicon") : null;
+        return m ? Math.round(m.getBoundingClientRect().left * 10) / 10 : null; })(),
+      markBox: (() => { const m = el ? el.querySelector(".rowicon") : null;
+        return m ? Math.round(m.getBoundingClientRect().width * 10) / 10 : null; })(),
+      wordLeft: (() => {
+        if (!c) return null;
+        const node = Array.from(c.childNodes).find((n) => n.nodeType === 3 && (n.textContent || "").trim() !== "");
+        if (!node) { const l = c.querySelector(".acctlabel");
+          return l ? Math.round(l.getBoundingClientRect().left * 10) / 10 : null; }
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return Math.round(range.getBoundingClientRect().left * 10) / 10;
+      })(),
       box: box(el),
       align: el ? getComputedStyle(el).textAlign : null,
       chevrons: el ? el.querySelectorAll(".chev").length : null,
@@ -264,7 +284,7 @@ const READ = `(() => {
       const t = a ? a.querySelector(".rowtext") : null;
       const cs = a ? getComputedStyle(a) : null;
       const r = a ? a.getBoundingClientRect() : null;
-      const tr = t ? t.getBoundingClientRect() : null;
+
       const round = (x) => Math.round(x * 10) / 10;
       return {
         glyphSpans: a ? a.querySelectorAll(".rowglyph").length : null,
@@ -273,7 +293,8 @@ const READ = `(() => {
         paddingLeft: cs ? cs.paddingLeft : null,
         borderLeft: cs ? cs.borderLeftWidth : null,
         rowLeft: r ? round(r.left) : null,
-        wordLeft: tr ? round(tr.left) : null,
+        markLeft: (() => { const m = a ? a.querySelector(".rowicon") : null;
+          return m ? round(m.getBoundingClientRect().left) : null; })(),
       };
     })(),
     accountHref: (() => { const a = document.getElementById("acctgo"); return a ? a.getAttribute("href") : null; })(),
@@ -378,6 +399,8 @@ try {
     name: string;
     present: boolean;
     text: string;
+    markLeft: number | null;
+    markBox: number | null;
     wordLeft: number | null;
     align: string;
     chevrons: number;
@@ -390,13 +413,24 @@ try {
     rows.map((r) => ({ row: r.name, text: r.text })),
     EMAIL + " › , Settings › , new session…",
   );
-  const lefts = rows.map((r) => r.wordLeft);
   // **ONE x, AND IT IS THE ROW'S OWN PADDING** (the owner, 2026-11-27: the address began further right than the
   // `Settings` under it). The three words are asserted against EACH OTHER, because that is what a person sees; the
   // number itself is reported rather than pinned, because it is the stylesheet's spacing scale and not this rig's fact.
+  // **AND EACH OF THEM LEADS WITH A MARK, IN ONE COLUMN** (the owner, 2026-12-02): the phone on the account row, the
+  // gear on `Settings`, the plus on `new session…` - three drawings, one box, one stroke, one left edge. The words
+  // are then one column too, and it is the marks that put them there.
+  const markXs = rows.map((r) => r.markLeft);
+  const words = rows.map((r) => r.wordLeft);
   holds(
-    "1-drawer: the three rows' words start at ONE x - the row's own padding, with no reserved cell anywhere",
-    lefts.every((x) => x !== null && x === lefts[0]),
+    "1-drawer: every row leads with a MARK, and the three marks are ONE column",
+    markXs.every((x) => x !== null && x === markXs[0]) &&
+      new Set(rows.map((r) => r.markBox)).size === 1,
+    rows.map((r) => ({ row: r.name, mark: r.markLeft, box: r.markBox })),
+    "one mark x, one box",
+  );
+  holds(
+    "1-drawer: and the WORDS after the marks start at ONE x - no reserved cell anywhere",
+    words.every((x) => x !== null && x === words[0]),
     rows.map((r) => ({ row: r.name, wordLeft: r.wordLeft })),
     "one number",
   );
@@ -533,18 +567,22 @@ try {
     paddingLeft: string;
     borderLeft: string;
     rowLeft: number;
-    wordLeft: number;
+    markLeft: number;
   };
+  // **THE DOT IS GONE AND A MARK TOOK ITS PLACE** (the owner, 2026-12-02). What this claim used to say - "nothing
+  // leads the row" - was the rule before the drawer's rows got marks; the rule now is that the row leads with the
+  // SAME phone its machine-side twin draws, in the same box, starting on the row's own content edge. What must NOT
+  // come back is what was deleted: the dot (its state was a lie mid-conversation) and the reserved glyph cell.
   holds(
-    "1-drawer: the account row leads with NO mark - the dot is gone and nothing is reserved in its place",
+    "1-drawer: the account row leads with the PHONE - the dot is gone and nothing is reserved in its place",
     marks.dot === false && marks.glyphSpans === 0 &&
       String(marks.columns).trim().split(/\s+/).length === 1 &&
-      marks.wordLeft === Math.round(
+      marks.markLeft === Math.round(
             (marks.rowLeft + parseFloat(marks.borderLeft) +
               parseFloat(marks.paddingLeft)) * 10,
           ) / 10,
     marks,
-    "no dot, no glyph span, one grid column, and the word at the row's own padding",
+    "no dot, no glyph span, one grid column, and the mark on the row's own padding",
   );
   await shot("2-account-word");
 

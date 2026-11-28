@@ -46,7 +46,7 @@
 // THE STATE IS RENDERED, NOT SCRIPTED. What the machine IS, is in the document a request is answered with, and a
 // page whose script never runs still says it: the script adds the two states a press creates, and it reads the
 // server's own row back to know what a press came to (`acctPress`), so no label is written twice.
-import { PHONE_SVG } from "./phone_icon.ts";
+import { PHONE_MARK } from "./row_icons.ts";
 
 /**
  * THE ACCOUNT AS THE ROW SEES IT. The names are the caller's (`loombot/routes.ts` `accountView`), and the
@@ -179,21 +179,22 @@ const INK_ON = "var(--ok)";
 const INK_OFF = "var(--dim)";
 
 /**
- * THE PHONE, DRAWN IN THE INK OF THE STATE AND SIZED BY THE TEXT IT SITS BESIDE (the rule `./phone_icon.ts`
- * states: this is one drawing in two repositories, copied rather than redrawn, so it is sized HERE rather than
- * in the file the copy is compared byte for byte).
+ * THE PHONE, DRAWN IN THE INK OF THE STATE AND SIZED BY THE TEXT IT SITS BESIDE (the rule `./row_icons.ts` states:
+ * one drawing per row, one set of attributes, one place they are written).
+ *
+ * **THE PHONE IS A CHARACTER IN FRONT OF THE LABEL, NOT A CELL BESIDE IT** (the owner, twice - the second time
+ * after a rule gave the cell up on this row alone, which left the drawer with two left edges). It is INLINE, in
+ * the words' own line and inside the row's one text run (`press` below wraps both in `rowtext`), so the drawer's
+ * three rows start at the row's own padding. The gap to the label is spent on this SPAN by the stylesheet
+ * ('#panel .open .rowicon'), because a fixed 1em box cannot own a margin on the svg inside it.
+ * ITS INK IS THE STATE'S and its size is the text's. Nothing reserves a cell for it, so its left edge IS the row's
+ * own padding - and since 2026-12-02 it is one of THREE marks that all start there (the gear on `Settings` and the
+ * plus on `new session…`, `./row_icons.ts`).
  */
 function phoneIcon(ink: string): string {
-  // **THE PHONE IS A CHARACTER IN FRONT OF THE LABEL, NOT A CELL BESIDE IT** (the owner, twice - the second time
-  // after a rule gave the cell up on this row alone, which left the drawer with two left edges). It is INLINE, in
-  // the words' own line and inside the row's one text run (`press` below wraps both in `rowtext`), so the drawer's
-  // three rows start at the row's own padding. The gap to the label is spent on this SPAN by the stylesheet
-  // ('#panel .open.acctbtn .accticon'), because a fixed 1em box cannot own a margin on the svg inside it.
-  // ITS INK IS THE STATE'S and its size is the text's, which is what the one drawing the two repositories share is
-  // for. Nothing reserves a cell for it any more, so its left edge IS the row's own padding.
   return '<span class="accticon" aria-hidden="true" style="display:inline-block;width:1em;height:1em;' +
     "color:" + ink + '">' +
-    PHONE_SVG.replace("<svg ", '<svg style="display:block;width:1em;height:1em" ') +
+    PHONE_MARK.replace("<svg ", '<svg style="display:block;width:1em;height:1em" ') +
     "</span>";
 }
 
@@ -360,8 +361,14 @@ function phoneRow(email = ""): string {
   // THE ONE ADDRESS THIS ROW CAN NAME WITHOUT BEING TOLD ONE. Root-relative, so it is the origin the document was
   // served from - the servers page - whatever deployment that is.
   const known = email.trim();
+  // **AND IT LEADS WITH A MARK LIKE THE TWO ROWS UNDER IT** (the owner, 2026-12-02). Until today this row was the
+  // drawer's only one with a mark in front of its words - the machine's phone - so the column read as one row that
+  // had something and two that did not. The phone is the fact a phone is looking for (this is the machine, and this
+  // is where your account is), it is the SAME DRAWING as the machine's own row (`./row_icons.ts`), and it takes this
+  // row's ink rather than a state's: on a phone the page arriving IS the proof the machine can be reached, so there
+  // is no state here to paint (`phoneRow`'s own argument, above).
   return '<a id="acctgo" class="open acctgo" href="/">' +
-    '<span id="acctmail" class="rowtext acctmail">' +
+    '<span id="acctmail" class="rowtext acctmail">' + PHONE_MARK +
     (known === "" ? "account" : esc(known)) + "</span></a>";
 }
 

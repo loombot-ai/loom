@@ -169,8 +169,13 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // Measured on the rebuilt artifact: 129,339 release bytes, +3,339 for the card, the confirm mode and the value
   // row's own edit. A CEILING and not a budget, as ever: KaTeX is 273,608 bytes on its own, and this line exists
   // to catch a LIBRARY arriving.
+  // 131,000 -> 132,000 (2026-12-02, the owner's four UI items): the phone's account row leads with a mark now, so
+  // `client/panel.js` reads and writes the WORD in `#acctmail` as text nodes (`said`/`say`) rather than as the cell's
+  // whole `textContent` - which would have deleted the drawing the first time an address arrived. Measured on the
+  // rebuilt artifact: 131,683 release bytes, +683 for the two helpers and their comments. A CEILING and not a
+  // budget, as ever: KaTeX is 273,608 bytes on its own, and this line exists to catch a LIBRARY arriving.
   assert(
-    session.length < 131_000,
+    session.length < 132_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });

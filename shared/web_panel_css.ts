@@ -178,10 +178,11 @@ export const PANEL_CSS = `${TYPE_CSS}
        had come back on both rows): a row is ONE column and its words start at the row's OWN padding. The cell was a
        1.25em column plus an 8px gap that nothing but the machine's phone ever filled, so every row of the drawer
        began 25.5px right of its own box edge for a mark two of the three did not have - measured at 390x844: 46.5px
-       with the cell, 21px without. THE MACHINE'S PHONE IS A CHARACTER IN FRONT OF ITS WORDS now ('.acctbtn
-       .accticon' below), so the first character of that row starts where the other two rows' words do, and there is
-       nothing left for a cell to hold. THE SETTINGS PAGE KEEPS A RESERVED CELL OF ITS OWN, a different one paid by
-       '.rowcontent': there the config mark must line up whether or not it is drawn;
+       with the cell, 21px without. A CELL IS NOT WHAT CAME BACK (2026-12-02): every row now LEADS WITH A MARK
+       ('#panel .open .rowicon' below), and a mark is a flex item of the row's own text run rather than a column of
+       its own - so it is the reason a word starts where it does and not an indent in front of it. THE SETTINGS PAGE
+       KEEPS A RESERVED CELL OF ITS OWN, a different one paid by '.rowcontent': there the config mark must line up
+       whether or not it is drawn;
      - THE WORDS ALWAYS AT THE LEFT, never centred;
      - NOTHING AT THE RIGHT, on any of them (the owner corrected this on 2026-11-26: a chevron on one row and not
        its neighbours says the rows are different KINDS of thing, and inside a drawer they are not - one opens the
@@ -194,14 +195,18 @@ export const PANEL_CSS = `${TYPE_CSS}
 /* A drawer row is NAVIGATION, not prose and not a form control, and it sat one layer above the session names it
    leads to (the owner, twice: the words in these two boxes read as headings beside the list). The label size is
    where navigation belongs; the TAP TARGET stays 44px through padding, so nothing about reaching it changed. */
-/* **THE MACHINE'S PHONE IS A CHARACTER IN FRONT OF ITS WORDS, NOT A CELL BESIDE THEM** (the owner, twice - the
-   second time after a rule took the cell off this row alone, which left one drawer with two left edges: this row's
-   words at x=21 and Settings' at x=46.5). It is one drawing sized by the text it sits beside and INLINE in that
-   text run, so this row and the two under it begin at the same place, the row's own padding. The space between it
-   and the label is spent on the ICON and not on the svg inside it: the span is a fixed 1em box, so a margin on the
-   svg would fall inside that box and open a hole between the two rather than a gap. */
-#panel .open.acctbtn .rowtext { display:flex; align-items:center }
-#panel .open.acctbtn .accticon { flex:none; margin-right:var(--sp-1) }
+/* **EVERY BOXED ROW OF THE DRAWER LEADS WITH A MARK, AND THE THREE ARE DRAWN THE SAME WAY** (the owner, 2026-12-02).
+   Until today only the machine's row had one - the phone, a character in front of its words - and Settings and
+   new session... began with nothing, so one row of the column had a mark and two did not. Now all three lead with
+   one (shared/row_icons.ts): the phone, a gear, a plus. ONE BOX, ONE STROKE, ONE INK, ONE GAP, and the SAME RULE
+   for all three - a mark is a flex item of the row's text run, 1em square, sized by the text it sits beside, with
+   --sp-1 clear of the word after it. The words of the three rows then start at ONE x, and that x is the row's own
+   padding plus the mark's box and gap: the mark is the reason a row's words start where they do, on every row.
+   THE INK IS currentColor on the drawing, so a mark takes the ink of the row it is in - the machine's carries its
+   STATE (shared/account_line.ts phoneIcon), and the other two carry the row's own. */
+#panel .open .rowtext { display:flex; align-items:center }
+#panel .open .rowicon { flex:none; display:block; width:1em; height:1em; margin-right:var(--sp-1) }
+#panel .open.acctbtn .accticon { flex:none; display:flex; margin-right:var(--sp-1) }
 #panel .open:hover { border-color:var(--fg) }
 /* THE WORD IS ITS OWN CELL, so a long address ellipsises rather than running under the row's edge, and so the
    sentence under an unsigned row has a column to line up with (.acctwhy below). */

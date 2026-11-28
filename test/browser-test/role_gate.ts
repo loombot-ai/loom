@@ -355,15 +355,36 @@ const DRAWER_WORDS_READ = `(() => {
   if (!document.getElementById("acctbtn")) return null;
   return ["acctbtn", "provbtn", "newsession"].map((id) => {
     const row = document.getElementById(id);
-    if (!row) return { id, present: false, row: null, words: null, text: null };
+    if (!row) {
+      return { id, present: false, row: null, words: null, mark: null, markBox: null, text: null };
+    }
     const s = getComputedStyle(row);
     const r = row.getBoundingClientRect();
     const words = row.querySelector(".rowtext");
+    // **THE MARK, AND WHERE THE WORD AFTER IT STARTS** (the owner, 2026-12-02): every boxed row of the drawer leads
+    // with a mark, so the rowtext run's own left edge is the MARK's now, and the word is the first character a person
+    // reads.
+    // Both are read, because they are two different claims: the marks are one column, and the words are another.
+    const mark = row.querySelector(".rowicon");
+    const word = words ? Array.from(words.childNodes).find((n) =>
+      n.nodeType === 3 && (n.textContent || "").trim() !== "") : null;
+    let wordLeft = null;
+    if (word) {
+      const range = document.createRange();
+      range.selectNodeContents(word);
+      wordLeft = round(range.getBoundingClientRect().left);
+    } else if (words) {
+      const label = words.querySelector(".acctlabel");
+      wordLeft = label ? round(label.getBoundingClientRect().left) : null;
+    }
     return {
       id: id,
       present: row.getClientRects().length > 0,
       row: round(r.left + (parseFloat(s.paddingLeft) || 0) + (parseFloat(s.borderLeftWidth) || 0)),
       words: words ? round(words.getBoundingClientRect().left) : null,
+      mark: mark ? round(mark.getBoundingClientRect().left) : null,
+      markBox: mark ? round(mark.getBoundingClientRect().width) : null,
+      word: wordLeft,
       text: (row.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 32),
     };
   });
@@ -374,7 +395,13 @@ interface DrawerWords {
   id: string;
   present: boolean;
   row: number | null;
+  /** The row's one text run: the MARK's left edge, since every row leads with one. */
   words: number | null;
+  /** The mark's own left edge and its width - one column, one box, on all three rows. */
+  mark: number | null;
+  markBox: number | null;
+  /** The first character of the word AFTER the mark: the x a person reads down the drawer. */
+  word: number | null;
   text: string | null;
 }
 
@@ -724,11 +751,14 @@ async function report(): Promise<void> {
   // reserved leading cell puts the words 25.5px right of the row's own edge while the ONE x claim stays green - which
   // is exactly the state that shipped, twice.
   const dw = drawerWords.drawer ?? [];
-  const wordXs = dw.map((r) => r.words);
+  const markXs = dw.map((r) => r.mark);
+  const wordXs = dw.map((r) => r.word);
   const rowXs = dw.map((r) => r.row);
   console.log(
-    "  ROLE  " + "drawer rows".padEnd(24) + "text x".padEnd(15) +
-      dw.map((r) => r.id + " " + r.words + " (row " + r.row + ")").join("   |   "),
+    "  ROLE  " + "drawer rows".padEnd(24) + "mark x / word x".padEnd(15) +
+      dw.map((r) => r.id + " mark " + r.mark + " word " + r.word + " (row " + r.row + ")").join(
+        "   |   ",
+      ),
   );
   holds(
     "drawer rows: THREE rows, each of them on the page - the account row, Settings and new session",
@@ -736,17 +766,27 @@ async function report(): Promise<void> {
     dw.map((r) => ({ id: r.id, present: r.present, text: r.text })),
     "acctbtn, provbtn, newsession",
   );
+  // **EVERY ROW LEADS WITH A MARK, AND THE THREE MARKS ARE ONE COLUMN** (the owner, 2026-12-02): the phone, the gear
+  // and the plus are drawn in the same box, at the same place, in the same stroke - so the left edge of the three
+  // drawings is one number, and the width of the three boxes is one number.
   holds(
-    "drawer rows: every row's words start at ONE x",
+    "drawer rows: every row LEADS WITH A MARK - the phone, the gear, the plus - in ONE column",
+    dw.length === 3 && markXs.every((x) => x !== null && x === markXs[0]) &&
+      new Set(dw.map((r) => r.markBox)).size === 1,
+    dw.map((r) => ({ id: r.id, mark: r.mark, box: r.markBox })),
+    "one mark x, one mark box",
+  );
+  holds(
+    "drawer rows: and the WORDS after the marks start at ONE x",
     dw.length === 3 && wordXs.every((x) => x !== null && x === wordXs[0]),
     wordXs,
     "one number, all three",
   );
   holds(
-    "drawer rows: and that x IS each row's own padding - no reserved leading cell, in either drawer",
+    "drawer rows: and the MARKS sit on each row's own content edge - no reserved cell, in either drawer",
     dw.length === 3 &&
-      wordXs.every((x, i) => x !== null && rowXs[i] !== null && Math.abs(x - rowXs[i]) <= 1),
-    { words: wordXs, rows: rowXs },
+      markXs.every((x, i) => x !== null && rowXs[i] !== null && Math.abs(x - rowXs[i]) <= 1),
+    { marks: markXs, rows: rowXs },
     "the row's own content edge, on all three",
   );
 
