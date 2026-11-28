@@ -318,15 +318,31 @@ const READ = `(() => {
       const list = r.parentElement;
       const t = r.querySelector(".modeltext");
       const d = r.querySelector(".modeldel");
+      // **THE SECOND LINE** (the owner, 2026-11-27): the model id, drawn under the title, and absent on an entry whose
+      // model is empty or is its own name. Read as its own box so the two lines' x's and heights are two numbers.
+      const id = r.querySelector(".modelid");
+      const pick = r.querySelector(".modelname");
       return {
         text: t ? t.textContent : null,
+        id: id ? id.textContent : null,
+        idX: id ? Math.round(id.getBoundingClientRect().left) : null,
+        idTop: id ? Math.round(id.getBoundingClientRect().top) : null,
+        idH: id ? Math.round(id.getBoundingClientRect().height) : null,
+        idSize: id ? getComputedStyle(id).fontSize : null,
+        idInk: id ? getComputedStyle(id).color : null,
+        idClipped: id ? id.scrollWidth > id.clientWidth + 1 : null,
+        idWhiteSpace: id ? getComputedStyle(id).whiteSpace : null,
+        // THE PRESS IS THE WHOLE ROW: the id is INSIDE the button, so pressing it picks the entry.
+        idInButton: !!id && !!pick && pick.contains(id),
+        // THE WHOLE THING, FOR A SCREEN READER (the owner, 2026-11-27): the name and the model id on the button.
+        aria: pick ? pick.getAttribute("aria-label") : null,
+        title: pick ? pick.getAttribute("title") : null,
         clipped: t ? t.scrollWidth > t.clientWidth + 1 : null,
         textOverflow: t ? getComputedStyle(t).textOverflow : null,
         whiteSpace: t ? getComputedStyle(t).whiteSpace : null,
         textH: t ? Math.round(t.getBoundingClientRect().height) : null,
-        // THE WHOLE STRING, WHERE THE PIXELS CANNOT REACH IT (the owner, 2026-11-26).
-        title: t ? t.getAttribute("title") : null,
-        aria: t ? t.getAttribute("aria-label") : null,
+        textTop: t ? Math.round(t.getBoundingClientRect().top) : null,
+        textSize: t ? getComputedStyle(t).fontSize : null,
         lines: t ? Math.round(t.getBoundingClientRect().height / 20) : null,
         rowH: Math.round(r.getBoundingClientRect().height),
         deleteRight: d ? Math.round(d.getBoundingClientRect().right) : null,
@@ -1051,18 +1067,21 @@ try {
   // fact the row is for is which model new sessions run. Two entries on ONE model id is the only case where the
   // model alone cannot tell two rows apart, so it is the only case that says `profile · model` - and this machine
   // has both cases on it.
-  // The reading is .modeltext - the row's own words - and not the row's whole text, which carries the mark and the
-  // two verbs beside it.
-  const said = (model.modelRows as { text: string }[]).map((r) => r.text);
-  // **EVERY ROW SAYS `profile · model` NOW** (the owner, 2026-11-26, reversing the same day's "model alone"). One
-  // line, an ellipsis when it does not fit, and the whole string on the element's title and aria-label.
+  // The reading is .modeltext - the row's TITLE - and not the row's whole text, which carries the mark and the two
+  // verbs beside it.
+  //
+  // **THE ROW IS TWO LINES NOW: THE NAME IS THE TITLE, THE MODEL ID IS THE CONTENT** (the owner, 2026-11-27,
+  // reversing his own 2026-11-26 one-line `profile · model`). So .modeltext is the profile name ALONE - no separator
+  // survives on it - and .modelid is the model id under it. The claim is the pair, read off the page: the title is
+  // one of the four saved names, and the id under it is that entry's own model.
+  const said = (model.modelRows as { text: string; id: string | null }[]).map((r) => r.text);
+  const ids = (model.modelRows as { id: string | null }[]).map((r) => r.id);
   holds(
-    "2: every row says `profile · model` - one line, never wrapped",
-    said.length === 4 && said.includes("alpha · claude-sonnet-5-5") &&
-      said.includes("gamma · claude-sonnet-5-5") && said.includes("beta · gpt-5.1") &&
-      said.some((t) => String(t).startsWith("deepseek-4-1-flash · ")),
-    said,
-    "name · model on all three",
+    "2: every row's TITLE is the profile name alone, and the model id is the line under it",
+    said.length === 4 && said.join(",") === MODELS.map((m) => m.name).join(",") &&
+      ids.join(",") === MODELS.map((m) => m.model).join(","),
+    { titles: said, ids },
+    { titles: MODELS.map((m) => m.name), ids: MODELS.map((m) => m.model) },
   );
   holds(
     "a row says the model",
@@ -1120,6 +1139,18 @@ try {
   // overflow (scrollWidth against clientWidth) and the computed white-space can tell the two apart.
   const modelRows = model.modelRows as {
     text: string;
+    id: string | null;
+    idX: number | null;
+    idTop: number | null;
+    idH: number | null;
+    idSize: string | null;
+    idInk: string | null;
+    idClipped: boolean | null;
+    idWhiteSpace: string | null;
+    idInButton: boolean;
+    textX: number | null;
+    textTop: number | null;
+    textSize: string | null;
     clipped: boolean;
     textOverflow: string;
     whiteSpace: string;
@@ -1143,18 +1174,59 @@ try {
     modelRows.map((r) => ({ text: r.text, height: r.textH })),
     "one line per row, two where the string is long",
   );
-  // **IT WRAPS, AND NOTHING IS TRUNCATED** (the owner, 2026-11-26, his final word on this row). The reading is his
-  // own decision rather than a claim about pixels: no ellipsis, no clipping, the string whole - and the title and the
-  // aria-label still carry it, because they cost nothing and a phone's long-press gets them.
+  // **BOTH LINES ARE WHOLE, AND THE PRESS HAS ONE NAME** (the owner, 2026-11-27, on the two-line row; the wrapping
+  // half is his 2026-11-26 decision and it survives the split). Neither line is truncated or clipped - a model id IS
+  // a path and the fourth one is long - and the accessible name is still the WHOLE THING, `name · model`, on the
+  // button, so a screen reader hears both halves as one name for one press.
   holds(
-    "2-settings-model-block: `profile · model` is WHOLE - nothing truncated, nothing clipped, and it wraps",
+    "2-settings-model-block: both lines are WHOLE - nothing truncated, nothing clipped, both wrap - and the press is named `name · model`",
     modelRows.length === 4 && modelRows.every((r) => r.whiteSpace === "normal") &&
       modelRows.every((r) => r.clipped === false) &&
-      modelRows.every((r) => String(r.text).includes(" · ")) &&
-      modelRows.every((r) => r.title === r.text && r.aria === r.text) &&
-      modelRows.some((r) => String(r.text).includes("claude-sonnet-5-5")),
-    modelRows.map((r) => ({ text: r.text, title: r.title, clipped: r.clipped })),
-    "whole, wrapping, and reachable in full",
+      modelRows.every((r) =>
+        r.id !== null && r.idWhiteSpace === "normal" && r.idClipped === false
+      ) &&
+      modelRows.every((r) => r.aria === r.text + " · " + r.id) &&
+      !modelRows.some((r) => String(r.text).includes(" · ")),
+    modelRows.map((r) => ({ text: r.text, id: r.id, aria: r.aria, clipped: r.clipped })),
+    "two whole lines, and `name · model` as the press's one name",
+  );
+  // **THE SECOND LINE IS A LINE OF ITS OWN, AND IT STARTS ON THE TITLE'S OWN x** (the owner, 2026-11-27): the model
+  // id sits UNDER the profile name, below it and sharing its left edge - not beside it, and not under the mark. The
+  // numbers are the claim, per row: the id's top is the title's bottom, and the id's x is the title's x.
+  const lineXs = [...new Set(modelRows.map((r) => r.idX))];
+  holds(
+    "2-settings-model-block: the model id is UNDER the name, starting on the name's own x",
+    modelRows.every((r) =>
+      r.idTop !== null && r.textTop !== null && r.textH !== null &&
+      r.idTop >= r.textTop + r.textH - 1 && r.idX === r.textX
+    ) && lineXs.length === 1,
+    modelRows.map((r) => ({
+      titleX: r.textX,
+      idX: r.idX,
+      titleBottom: (r.textTop ?? 0) + (r.textH ?? 0),
+      idTop: r.idTop,
+    })),
+    "one x for the two lines, and the id below the name",
+  );
+  // **AND THE WHOLE ROW IS ONE PRESS TARGET** (the owner, 2026-11-27): the id is INSIDE the button, so pressing the
+  // model id picks the entry exactly as pressing the name does - which is what the row did before the split.
+  holds(
+    "2-settings-model-block: the model id is inside the pick, so the whole row is one press target",
+    modelRows.every((r) => r.idInButton === true),
+    modelRows.map((r) => r.idInButton),
+    "true on every row",
+  );
+  // **THE ID IS THE META STEP AND THE TITLE IS NOT** (the owner, 2026-11-27: a name and an id are a title and a fact,
+  // so the fact is drawn smaller and in the page's dim ink). A claim about the RELATION, not the numbers: every id is
+  // one line smaller than every title on the page, and all four ids share one size and one ink.
+  const idSizes = [...new Set(modelRows.map((r) => r.idSize))];
+  const idInks = [...new Set(modelRows.map((r) => r.idInk))];
+  holds(
+    "2-settings-model-block: the id is one step down from the title, in ONE size and ONE ink",
+    idSizes.length === 1 && idInks.length === 1 &&
+      parseFloat(String(idSizes[0])) < parseFloat(String(modelRows[0].textSize)),
+    { idSizes, idInks, titleSize: modelRows[0].textSize },
+    "one size, smaller than the title's",
   );
 
   // ONE COSMETIC WAIT, AND NOT A CLAIM: the drawer's content grows when the settings page replaces the drawer's own,

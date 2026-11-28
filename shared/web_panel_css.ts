@@ -378,8 +378,9 @@ export const PANEL_CSS = `${TYPE_CSS}
 .modelopt .modelpick { grid-column:1; grid-row:1; display:block; width:1em; color:var(--fg) }
 /* **AND BOTH COLUMNS WRAP A LONG TOKEN** (measured in this rig's own picture, 2026-11-28): a model id IS a path,
    and with no overflow-wrap the path ran past the card's edge and gave the card's body a HORIZONTAL scrollbar - a
-   dark bar across the top of the action row. The settings page's own row (modeltext) already pays this, for the
-   same reason: a row you can read beats two rows you cannot. */
+   dark bar across the top of the action row. The settings page's own row pays this on BOTH of its lines (modeltext
+   and modelid, since the owner split it into a title and an id on 2026-11-27), for the same reason: a row you can
+   read beats two rows you cannot. */
 .modeloptname { grid-column:2; grid-row:1; overflow-wrap:anywhere }
 .modeloptmeta { grid-column:2; grid-row:2; color:var(--dim); font-size:var(--type-meta);
   line-height:var(--lh-meta); overflow-wrap:anywhere }
@@ -705,17 +706,26 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    and the page had three left edges - the row's, the marked title's, the action's. Now .modelname is the flex container
    and the mark is a 1em block on every row, empty or not, which is the drawer's glyph slot for the same reason: a row
    that is not the one in use still pays the gutter, so the words line up down the page. */
-.modelname { display:flex; align-items:baseline; gap:var(--sp-1); flex:1; min-width:0; text-align:left;
-  background:none; border:0; color:var(--fg); font-family:inherit;
+.modelname { display:grid; grid-template-columns:1em minmax(0,1fr); column-gap:var(--sp-1); row-gap:0;
+  flex:1; min-width:0; text-align:left; background:none; border:0; color:var(--fg); font-family:inherit;
   font-size:var(--type-label); line-height:var(--lh-label); cursor:pointer }
-.modelname .modelpick { flex:none; display:block; width:1em; color:var(--fg) }
-/* **IT WRAPS, AND THAT IS HIS FINAL WORD** (the owner, 2026-11-26: "就像现在这样 配置名 · 上游模型路径 运行 wrap。我不觉得有
-   任何问题。没必要做什么修改"). Three answers in one evening - wrap, then ellipsis, then wrap again - so the reason is
-   written down rather than the shape: the profile name is what HE chose and says out loud, the model path is
-   configuration detail, and a truncated line hides the half he is choosing between. A row you can read beats two
-   rows you cannot. The title stays because it costs nothing. */
-.modelname .modeltext { flex:1; min-width:0; overflow-wrap:anywhere; white-space:normal }
+.modelname .modelpick { grid-column:1; grid-row:1; display:block; width:1em; color:var(--fg) }
+/* **THE ROW IS TWO LINES: A TITLE, THEN THE MODEL ID UNDER IT** (the owner, 2026-11-27, reversing the one-line
+   "配置名 · 上游模型路径" of 2026-11-26 - that note is history now, not the spec; do not restore it). A name and an id
+   are a TITLE and a FACT, not one sentence, so they are two rows of one grid: the profile name is what HE chose and
+   says out loud, and the model id is the configuration detail beneath it, at the page's own meta step - the same
+   pair of layers the picker card spends (.modeloptname over .modeloptmeta).
+   TWO COLUMNS AND NOT A WRAPPING FLEX LINE, because the mark's cell has to stay the TITLE's cell: the id starts on
+   the title's own x, under the words rather than under the check, and it is one x whether or not the row is the one
+   in use.
+   AND BOTH LINES STILL WRAP rather than truncate, for the reason the one-line row wrapped: the profile name is what
+   he chose, the model path is configuration detail, and a cut hides the half a person is choosing between. */
+.modelname .modeltext { grid-column:2; grid-row:1; min-width:0; overflow-wrap:anywhere; white-space:normal }
 .modelrow.current .modeltext { font-weight:600 }
+/* THE ID, IN THE META/CONTENT ROLE: one step down from the title and in the page's dim ink - the tokens the picker
+   card's own meta line takes, so a model id looks like a model id wherever the page draws one. */
+.modelname .modelid { grid-column:2; grid-row:2; min-width:0; color:var(--dim);
+  font-size:var(--type-meta); line-height:var(--lh-meta); overflow-wrap:anywhere; white-space:normal }
 /* **A ROW'S ACTIONS ARE ONE COLUMN AT THE RIGHT, AND ONE DRAWING** (the owner, 2026-11-26). Plain TEXT: no box, no
    border, no icon, one size (--fs-meta), one weight, and the destructive one in the theme's danger ink.
    WHY TEXT AND NOT A TRASH ICON, which is the answer the owner accepted and the reason it is kept in the code:

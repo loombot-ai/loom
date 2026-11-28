@@ -2088,12 +2088,14 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   // on, and the row's own small edit and delete. The protocol, the endpoint and the window are gone from the row -
   // they were a meta line under every name, which is what "cards repeating the model's name in a second style"
   // meant - and they are still in the form, one press away on the row's own `edit`.
-  // **THE ROW SAYS BOTH, ON ONE LINE** (the owner, 2026-11-26, after reversing the same day's "model alone":
-  // "配置名 · 上游模型路径 没问题,你显示一行加 truncate 就好了"). The saved name AND the model id, one line, and the whole
-  // string is on the element's title and aria-label so a long-press and a screen reader get what the ellipsis ate.
-  assertStringIncludes(rowText(rows[0]), "local · deepseek-ai/DeepSeek-V3");
-  // THE WHOLE STRING IS REACHABLE WHERE THE PIXELS ARE NOT: the title a phone's long-press shows, and the label a
-  // screen reader reads. Found by walking, because this file's fake DOM has no querySelector.
+  // **THE ROW IS TWO LINES NOW: THE NAME IS THE TITLE, THE MODEL ID IS THE CONTENT** (the owner, 2026-11-27,
+  // reversing his own 2026-11-26 "one line, `配置名 · 上游模型路径`"). A name and an id are a title and a fact, not one
+  // sentence - so .modeltext carries the saved name and .modelid carries the model id under it. The row's text is
+  // therefore both halves with NO separator: the separator was what the one line needed, and two lines do not.
+  assertStringIncludes(rowText(rows[0]), "local");
+  assertStringIncludes(rowText(rows[0]), "deepseek-ai/DeepSeek-V3");
+  assertEquals(rowText(rows[0]).includes("·"), false, "no separator between two lines");
+  // Found by walking, because this file's fake DOM has no querySelector.
   const byClass = (el: El, cls: string): El | undefined => {
     for (const c of el.children) {
       if (c.className.split(/\s+/).includes(cls)) return c;
@@ -2104,16 +2106,52 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   };
   const said = byClass(rows[0], "modeltext");
   assert(said !== undefined, "the row has no text element");
+  // THE TITLE IS THE NAME ALONE: no separator, and not the model id - that is the line below it.
+  assertEquals(said.textContent, "local", "the title line is the profile name and nothing else");
+  const id = byClass(rows[0], "modelid");
+  assert(id !== undefined, "the row has no model id line");
+  assertEquals(id.textContent, "deepseek-ai/DeepSeek-V3", "the content line is the model id");
+  // **ONE PRESS TARGET**: the content line is INSIDE the pick, not beside it, so pressing the id picks the entry
+  // exactly as pressing the name does.
+  const pick = rowPick(rows[0]);
+  assertEquals(pick.className, "modelname");
+  assert(
+    byClass(pick, "modelid") === id,
+    "the model id is inside the button, so the whole row is one press target",
+  );
+  // **AND THE ACCESSIBLE NAME IS STILL THE WHOLE THING** (the owner, 2026-11-27): a screen reader hears both halves
+  // as one name for one press. On the BUTTON, because the button is the press; the title keeps saying what a press
+  // does.
   assertEquals(
-    said.title,
+    pick.getAttribute("aria-label"),
     "local · deepseek-ai/DeepSeek-V3",
-    "the whole string, on the title a long-press shows",
+    "the press is read out as name · model",
   );
   assertEquals(
-    said.getAttribute("aria-label"),
-    "local · deepseek-ai/DeepSeek-V3",
-    "and read out in full",
+    pick.title,
+    "local is the model new sessions run on",
+    "and its title still says what pressing it does",
   );
+  // **NO EMPTY SECOND LINE** (the owner, 2026-11-27): an entry whose model is its own name, or has none, draws one
+  // line - the title - and nothing under it.
+  const sameName = { name: "same", protocol: "openai", model: "same" };
+  const noModel = { name: "typeless2", protocol: "openai" };
+  panel.drawProvider({ ...listed, saved: [...three, sameName, noModel] });
+  const drawn = rig.byId.get("provlist")!.children;
+  for (const [i, why] of [[3, "whose model IS its name"], [4, "with no model at all"]] as const) {
+    assertEquals(
+      byClass(drawn[i], "modelid"),
+      undefined,
+      "an entry " + why + " has no second line: " + rowText(drawn[i]),
+    );
+    assertEquals(byClass(drawn[i], "modeltext")!.textContent, drawn[i].getAttribute("data-name"));
+  }
+  // AND THE LABEL IS THE NAME ALONE IN THAT CASE - no dangling separator.
+  assertEquals(rowPick(drawn[3]).getAttribute("aria-label"), "same");
+  assertEquals(rowPick(drawn[4]).getAttribute("aria-label"), "typeless2");
+  // BACK TO THE THREE THE REST OF THIS TEST PRESSES.
+  panel.drawProvider(listed);
+  assertEquals(rig.byId.get("provlist")!.children.length, 3, "the list is the three again");
   assertEquals(
     rowText(rows[1]).includes("https://"),
     false,

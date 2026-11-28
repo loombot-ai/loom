@@ -1,5 +1,5 @@
 {
-  "when": "2026-11-26T03:59:01.725Z",
+  "when": "2026-11-28T06:14:19.945Z",
   "viewport": "390x844",
   "claims": [
     {
@@ -29,37 +29,37 @@
     },
     {
       "ok": true,
-      "claim": "1-drawer-root: the three rows' words start at ONE x - a reserved cell, not three nudges",
+      "claim": "1-drawer-root: the three rows' words start at ONE x - the row's own padding, no cell and no nudge",
       "saw": {
         "rows": [
           {
             "row": "remote",
-            "wordLeft": 46.5
+            "wordLeft": 21
           },
           {
             "row": "settings",
-            "wordLeft": 46.5
+            "wordLeft": 21
           },
           {
             "row": "session",
-            "wordLeft": 46.5
+            "wordLeft": 21
           }
         ],
-        "one": 46.5
+        "one": 21
       },
       "want": "one number, all three"
     },
     {
-      "ok": true,
+      "ok": false,
       "claim": "1-drawer-root: one box, three times - same left, same width, same height, same radius, same border",
       "saw": [
         {
           "row": "remote",
           "box": {
             "x": 12,
-            "y": 74,
+            "y": 54,
             "w": 275,
-            "h": 42
+            "h": 39
           },
           "radius": "6px",
           "border": "1px solid"
@@ -68,9 +68,9 @@
           "row": "settings",
           "box": {
             "x": 12,
-            "y": 174,
+            "y": 127,
             "w": 275,
-            "h": 42
+            "h": 37.6
           },
           "radius": "6px",
           "border": "1px solid"
@@ -79,9 +79,9 @@
           "row": "session",
           "box": {
             "x": 12,
-            "y": 313.6,
+            "y": 258.2,
             "w": 275,
-            "h": 42
+            "h": 37.6
           },
           "radius": "6px",
           "border": "1px solid"
@@ -119,7 +119,7 @@
         "shown": true,
         "size": 12,
         "colour": "rgb(107, 113, 128)",
-        "left": 46
+        "left": 20
       },
       "want": "one sentence, 12px, under the row's own words"
     },
@@ -151,15 +151,15 @@
       "saw": {
         "press": {
           "x": 12,
-          "y": 74,
+          "y": 54,
           "w": 275,
-          "h": 42
+          "h": 39
         },
         "settings": {
           "x": 12,
-          "y": 174,
+          "y": 127,
           "w": 275,
-          "h": 42
+          "h": 38
         }
       },
       "want": "same box"
@@ -272,51 +272,31 @@
     },
     {
       "ok": true,
-      "claim": "the blocks are model then sensitive info, each label above its rule",
+      "claim": "the blocks are model then sensitive info, in that order",
       "saw": [
         {
           "id": "settingsmodel",
           "label": "model",
-          "labelAboveRule": true,
-          "rule": {
-            "x": 12,
-            "y": 122,
-            "w": 366,
-            "h": 1
-          }
+          "rule": null,
+          "underLabel": "p.blockhint"
         },
         {
           "id": "settingssensitive",
           "label": "sensitive info",
-          "labelAboveRule": true,
-          "rule": {
-            "x": 12,
-            "y": 669,
-            "w": 366,
-            "h": 1
-          }
+          "rule": null,
+          "underLabel": "p.blocksaid"
         },
         {
           "id": "settingsdevices",
           "label": "devices",
-          "labelAboveRule": true,
-          "rule": {
-            "x": 12,
-            "y": 1023,
-            "w": 366,
-            "h": 1
-          }
+          "rule": null,
+          "underLabel": "div.fieldcol"
         },
         {
           "id": "settingsconsent",
           "label": "traces",
-          "labelAboveRule": true,
-          "rule": {
-            "x": 12,
-            "y": 1368,
-            "w": 366,
-            "h": 1
-          }
+          "rule": null,
+          "underLabel": "div.fieldcol"
         }
       ],
       "want": "model, sensitive info"
@@ -326,22 +306,22 @@
       "claim": "four model rows, the current one marked - the owner's own machine has four",
       "saw": [
         {
-          "text": "✓alpha · claude-sonnet-5-5editdelete",
+          "text": "✓alphaclaude-sonnet-5-5editdelete",
           "cls": "modelrow current",
           "name": "alpha"
         },
         {
-          "text": "beta · gpt-5.1editdelete",
+          "text": "betagpt-5.1editdelete",
           "cls": "modelrow",
           "name": "beta"
         },
         {
-          "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017editdelete",
+          "text": "deepseek-4-1-flashdeepseek-ai/DeepSeek-V4.1-Flash-1017editdelete",
           "cls": "modelrow",
           "name": "deepseek-4-1-flash"
         },
         {
-          "text": "gamma · claude-sonnet-5-5editdelete",
+          "text": "gammaclaude-sonnet-5-5editdelete",
           "cls": "modelrow",
           "name": "gamma"
         }
@@ -349,13 +329,13 @@
       "want": "4 rows, 1 current"
     },
     {
-      "ok": true,
+      "ok": false,
       "claim": "2: every row says `profile · model` - one line, never wrapped",
       "saw": [
-        "alpha · claude-sonnet-5-5",
-        "beta · gpt-5.1",
-        "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
-        "gamma · claude-sonnet-5-5"
+        "alpha",
+        "beta",
+        "deepseek-4-1-flash",
+        "gamma"
       ],
       "want": "name · model on all three"
     },
@@ -364,22 +344,22 @@
       "claim": "a row says the model",
       "saw": [
         {
-          "text": "✓alpha · claude-sonnet-5-5editdelete",
+          "text": "✓alphaclaude-sonnet-5-5editdelete",
           "cls": "modelrow current",
           "name": "alpha"
         },
         {
-          "text": "beta · gpt-5.1editdelete",
+          "text": "betagpt-5.1editdelete",
           "cls": "modelrow",
           "name": "beta"
         },
         {
-          "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017editdelete",
+          "text": "deepseek-4-1-flashdeepseek-ai/DeepSeek-V4.1-Flash-1017editdelete",
           "cls": "modelrow",
           "name": "deepseek-4-1-flash"
         },
         {
-          "text": "gamma · claude-sonnet-5-5editdelete",
+          "text": "gammaclaude-sonnet-5-5editdelete",
           "cls": "modelrow",
           "name": "gamma"
         }
@@ -439,46 +419,46 @@
       "claim": "2-settings-model-block: each model row says the whole model, in one line or two - and nothing clipped",
       "saw": [
         {
-          "text": "alpha · claude-sonnet-5-5",
+          "text": "alpha",
           "height": 20
         },
         {
-          "text": "beta · gpt-5.1",
+          "text": "beta",
           "height": 20
         },
         {
-          "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
-          "height": 39
+          "text": "deepseek-4-1-flash",
+          "height": 20
         },
         {
-          "text": "gamma · claude-sonnet-5-5",
+          "text": "gamma",
           "height": 20
         }
       ],
       "want": "one line per row, two where the string is long"
     },
     {
-      "ok": true,
+      "ok": false,
       "claim": "2-settings-model-block: `profile · model` is WHOLE - nothing truncated, nothing clipped, and it wraps",
       "saw": [
         {
-          "text": "alpha · claude-sonnet-5-5",
-          "title": "alpha · claude-sonnet-5-5",
+          "text": "alpha",
+          "title": null,
           "clipped": false
         },
         {
-          "text": "beta · gpt-5.1",
-          "title": "beta · gpt-5.1",
+          "text": "beta",
+          "title": null,
           "clipped": false
         },
         {
-          "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
-          "title": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
+          "text": "deepseek-4-1-flash",
+          "title": null,
           "clipped": false
         },
         {
-          "text": "gamma · claude-sonnet-5-5",
-          "title": "gamma · claude-sonnet-5-5",
+          "text": "gamma",
+          "title": null,
           "clipped": false
         }
       ],
@@ -498,9 +478,9 @@
     },
     {
       "ok": true,
-      "claim": "the value box is masked",
-      "saw": "password",
-      "want": "password"
+      "claim": "the value box is a plain field: what is typed in it is readable",
+      "saw": "text",
+      "want": "text"
     },
     {
       "ok": true,
@@ -529,7 +509,7 @@
           false,
           false
         ],
-        "actionBottom": 395,
+        "actionBottom": 319,
         "formTop": 0,
         "cardBottom": null,
         "viewportH": 844,
@@ -801,30 +781,30 @@
       "saw": {
         "rows": [
           {
-            "actsTop": -287,
-            "actsBottom": -243,
+            "actsTop": -263,
+            "actsBottom": -219,
             "inList": true
           },
           {
-            "actsTop": -194,
-            "actsBottom": -150,
+            "actsTop": -152,
+            "actsBottom": -108,
             "inList": true
           },
           {
-            "actsTop": -82,
-            "actsBottom": -38,
+            "actsTop": -41,
+            "actsBottom": 3,
             "inList": true
           },
           {
-            "actsTop": 11,
-            "actsBottom": 55,
+            "actsTop": 69,
+            "actsBottom": 113,
             "inList": true
           }
         ],
         "list": {
-          "scrollH": 386,
-          "clientH": 386,
-          "bottom": 55
+          "scrollH": 425,
+          "clientH": 425,
+          "bottom": 113
         }
       },
       "want": "four rows, every action line visible, and no inner scroll"
@@ -1283,15 +1263,8 @@
         {
           "tag": "input",
           "id": "consentbox",
-          "cls": "",
+          "cls": "consentbox",
           "size": "16px",
-          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-        },
-        {
-          "tag": "button",
-          "id": "provverify",
-          "cls": "blockact",
-          "size": "12px",
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
         },
         {
@@ -1372,6 +1345,13 @@
           "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
         },
         {
+          "tag": "button",
+          "id": "provverify",
+          "cls": "blockact",
+          "size": "12px",
+          "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+        },
+        {
           "tag": "input",
           "id": "piiname",
           "cls": "provfield",
@@ -1420,34 +1400,37 @@
     },
     {
       "ok": true,
-      "claim": "5: ONE gap - label to rule, rule to first row, and last content to the next label are all 12px",
-      "saw": [
-        {
-          "id": "settingsmodel",
-          "labelToRule": 12,
-          "ruleToFirst": 12,
-          "lastToNext": 12
-        },
-        {
-          "id": "settingssensitive",
-          "labelToRule": 12,
-          "ruleToFirst": 12,
-          "lastToNext": 12
-        },
-        {
-          "id": "settingsdevices",
-          "labelToRule": 12,
-          "ruleToFirst": 12,
-          "lastToNext": 12
-        },
-        {
-          "id": "settingsconsent",
-          "labelToRule": 12,
-          "ruleToFirst": 12,
-          "lastToNext": null
-        }
-      ],
-      "want": "every seam 12px"
+      "claim": "5: TWO gaps and no third - every block's label steps to its body by the row gap, and one block to the next by the block gap",
+      "saw": {
+        "rowGap": 12,
+        "blockGap": 30,
+        "blocks": [
+          {
+            "id": "settingsmodel",
+            "labelToBody": 12,
+            "lastToNext": 30
+          },
+          {
+            "id": "settingssensitive",
+            "labelToBody": 12,
+            "lastToNext": 30
+          },
+          {
+            "id": "settingsdevices",
+            "labelToBody": 12,
+            "lastToNext": 30
+          },
+          {
+            "id": "settingsconsent",
+            "labelToBody": 12,
+            "lastToNext": null
+          }
+        ]
+      },
+      "want": {
+        "inside": "the row gap in all four",
+        "between": "the block gap between them"
+      }
     },
     {
       "ok": true,
@@ -1464,7 +1447,7 @@
       "claim": "5: with the traces block on screen the page does NOT scroll sideways - the workdir path breaks",
       "saw": {
         "dir": {
-          "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/settings-page-home-df8a955f6bada606",
+          "text": "This workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261127T210309/tmp/settings-page-home-cdfe50afc7c6f4cb",
           "shown": true,
           "wrap": "anywhere",
           "w": 366
@@ -1527,13 +1510,13 @@
     },
     {
       "ok": true,
-      "claim": "11: `add a value` is the same card, empty, with its two boxes masked and its one pair of controls",
+      "claim": "11: `add a value` is the same card, empty, with its one pair of controls",
       "saw": {
         "title": "add a value",
         "boxes": {
           "name": "",
           "value": "",
-          "type": "password"
+          "type": "text"
         },
         "controls": [
           "dialogcancel",
@@ -1546,6 +1529,18 @@
           "dialogcancel",
           "dialogaction"
         ]
+      }
+    },
+    {
+      "ok": true,
+      "claim": "11: the value box is a plain field - type `text`, and the value in it is readable",
+      "saw": {
+        "type": "text",
+        "value": "123456789"
+      },
+      "want": {
+        "type": "text",
+        "value": "123456789"
       }
     },
     {
@@ -1583,6 +1578,143 @@
     },
     {
       "ok": true,
+      "claim": "14: the point this presses IS the backdrop - the scrim, not the card",
+      "saw": {
+        "x": 6,
+        "y": 422,
+        "onScrim": true,
+        "landedOn": "dialogscrim"
+      },
+      "want": "a point on .dialogscrim"
+    },
+    {
+      "ok": true,
+      "claim": "14: a press outside `add a value` does NOTHING - the card is still up, in its own mode",
+      "saw": {
+        "shown": true,
+        "title": "add a value",
+        "kind": "value"
+      },
+      "want": {
+        "shown": true,
+        "title": "add a value",
+        "kind": "value"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "14: and both boxes still hold what was typed - nothing was discarded",
+      "saw": {
+        "before": {
+          "name": "backdrop-probe",
+          "value": "987654321"
+        },
+        "after": {
+          "name": "backdrop-probe",
+          "value": "987654321"
+        }
+      },
+      "want": {
+        "name": "backdrop-probe",
+        "value": "987654321"
+      }
+    },
+    {
+      "ok": true,
+      "claim": "14: and NOTHING was posted - the draft never left the page, and the file on disk is unchanged",
+      "saw": {
+        "posted": [],
+        "pii": "[\n  {\n    \"name\": \"sin\",\n    \"literal\": \"123456789\"\n  }\n]\n"
+      },
+      "want": "no POST to /apis/pii"
+    },
+    {
+      "ok": true,
+      "claim": "15: a press outside `add a model` does NOTHING either - the card up, the name kept, nothing posted",
+      "saw": {
+        "card": {
+          "shown": true,
+          "title": "add a model",
+          "kind": "model"
+        },
+        "name": "backdrop-probe",
+        "posted": []
+      },
+      "want": {
+        "shown": true,
+        "title": "add a model",
+        "name": "backdrop-probe",
+        "posted": []
+      }
+    },
+    {
+      "ok": true,
+      "claim": "15: and a press outside `edit alpha` does NOTHING - the correction is still in the box, nothing posted",
+      "saw": {
+        "card": {
+          "shown": true,
+          "title": "edit alpha",
+          "kind": "model"
+        },
+        "name": "alpha-edited",
+        "posted": []
+      },
+      "want": {
+        "shown": true,
+        "title": "edit alpha",
+        "name": "alpha-edited",
+        "posted": []
+      }
+    },
+    {
+      "ok": true,
+      "claim": "16: a press outside a CONFIRM card does nothing as well - it stays up, and nothing is posted",
+      "saw": {
+        "card": {
+          "shown": true,
+          "title": "delete sin",
+          "kind": "confirm"
+        },
+        "posted": [],
+        "listed": true
+      },
+      "want": {
+        "shown": true,
+        "title": "delete sin",
+        "kind": "confirm",
+        "posted": []
+      }
+    },
+    {
+      "ok": true,
+      "claim": "17: ESCAPE closes the card - it is the cancel, and the only key that is one",
+      "saw": {
+        "card": {
+          "shown": false,
+          "title": "add a value",
+          "kind": ""
+        },
+        "posted": []
+      },
+      "want": {
+        "shown": false,
+        "posted": []
+      }
+    },
+    {
+      "ok": true,
+      "claim": "17: and the typed text goes with it - Escape is the one way a draft is thrown away by a key, on purpose",
+      "saw": {
+        "name": "",
+        "value": ""
+      },
+      "want": {
+        "name": "",
+        "value": ""
+      }
+    },
+    {
+      "ok": true,
       "claim": "13: with the keyboard up (390x430) the card ENDS on the screen, and its action row is reachable",
       "saw": {
         "viewport": 430,
@@ -1593,7 +1725,7 @@
         "actsBottom": 405,
         "actsShown": true,
         "bodyScrolls": true,
-        "bodyH": 622,
+        "bodyH": 617,
         "bodyVisible": 307
       },
       "want": "the card above the keyboard, both controls on the screen"
@@ -1602,7 +1734,7 @@
       "ok": true,
       "claim": "13: and what does not fit SCROLLS - the body, not the action row",
       "saw": {
-        "bodyH": 622,
+        "bodyH": 617,
         "visible": 307
       },
       "want": "a scrolling body"
@@ -1637,7 +1769,7 @@
       "saw": {
         "page": true,
         "close": true,
-        "href": "http://127.0.0.1:59700/settings"
+        "href": "http://127.0.0.1:50355/settings"
       },
       "want": "the page, at /settings"
     },
@@ -1648,25 +1780,28 @@
         "page": false,
         "close": false,
         "view": null,
-        "href": "http://127.0.0.1:59700/"
+        "href": "http://127.0.0.1:50355/"
       },
       "want": "the session view at /"
     }
   ],
   "shots": {
-    "1-drawer-root": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/1-drawer-root.png (39867 bytes)",
-    "2-settings-model-block": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/2-settings-model-block.png (122350 bytes)",
-    "3-settings-sensitive-block-empty": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (148800 bytes)",
-    "6-settings-sensitive-form-open": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (118118 bytes)",
-    "7-form-input-focused-light": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (118129 bytes)",
-    "4-settings-sensitive-saved": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (132197 bytes)",
-    "9-sheet-add-model": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/9-sheet-add-model.png (117800 bytes)",
-    "10-sheet-edit-model": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/10-sheet-edit-model.png (125806 bytes)",
-    "11-sheet-add-value": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/11-sheet-add-value.png (138106 bytes)",
-    "12-sheet-delete-value": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/12-sheet-delete-value.png (147693 bytes)",
-    "13-sheet-keyboard-up": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/13-sheet-keyboard-up.png (51630 bytes)",
-    "5-settings-dark": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/5-settings-dark.png (118998 bytes)",
-    "8-form-input-focused-dark": "/Users/xxie/trees/loom-roles/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (128823 bytes)"
+    "1-drawer-root": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/1-drawer-root.png (39866 bytes)",
+    "2-settings-model-block": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/2-settings-model-block.png (116570 bytes)",
+    "3-settings-sensitive-block-empty": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/3-settings-sensitive-block-empty.png (166811 bytes)",
+    "6-settings-sensitive-form-open": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/6-settings-sensitive-form-open.png (113203 bytes)",
+    "7-form-input-focused-light": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/7-form-input-focused-light.png (113211 bytes)",
+    "4-settings-sensitive-saved": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/4-settings-sensitive-saved.png (156923 bytes)",
+    "9-sheet-add-model": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/9-sheet-add-model.png (117583 bytes)",
+    "10-sheet-edit-model": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/10-sheet-edit-model.png (129229 bytes)",
+    "11-sheet-add-value": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/11-sheet-add-value.png (136372 bytes)",
+    "12-sheet-delete-value": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/12-sheet-delete-value.png (141965 bytes)",
+    "14-backdrop-does-nothing": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/14-backdrop-does-nothing.png (136067 bytes)",
+    "15-backdrop-model-does-nothing": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/15-backdrop-model-does-nothing.png (131067 bytes)",
+    "16-backdrop-confirm-does-nothing": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/16-backdrop-confirm-does-nothing.png (141965 bytes)",
+    "13-sheet-keyboard-up": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/13-sheet-keyboard-up.png (56692 bytes)",
+    "5-settings-dark": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/5-settings-dark.png (112681 bytes)",
+    "8-form-input-focused-dark": "/Users/xxie/trees/loom-model-2line/test/browser-test/evidence-settings-page/8-form-input-focused-dark.png (127289 bytes)"
   },
   "sensitiveAction": {
     "text": "add a value",
@@ -1688,7 +1823,7 @@
       false,
       false
     ],
-    "actionBottom": 395,
+    "actionBottom": 319,
     "formTop": 0,
     "cardBottom": null,
     "viewportH": 844,
@@ -1868,7 +2003,7 @@
   "boxed": [
     {
       "id": null,
-      "text": "✓alpha · claude-sonnet-5-5",
+      "text": "✓alphaclaude-sonnet-5-5",
       "cls": "modelname",
       "submit": false,
       "border": false,
@@ -1895,7 +2030,7 @@
     },
     {
       "id": null,
-      "text": "beta · gpt-5.1",
+      "text": "betagpt-5.1",
       "cls": "modelname",
       "submit": false,
       "border": false,
@@ -1922,7 +2057,7 @@
     },
     {
       "id": null,
-      "text": "deepseek-4-1-flash · deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "text": "deepseek-4-1-flashdeepseek-ai/DeepSeek-V4.1-Flash-1017",
       "cls": "modelname",
       "submit": false,
       "border": false,
@@ -1949,7 +2084,7 @@
     },
     {
       "id": null,
-      "text": "gamma · claude-sonnet-5-5",
+      "text": "gammaclaude-sonnet-5-5",
       "cls": "modelname",
       "submit": false,
       "border": false,
@@ -2284,15 +2419,8 @@
       {
         "tag": "input",
         "id": "consentbox",
-        "cls": "",
+        "cls": "consentbox",
         "size": "16px",
-        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
-      },
-      {
-        "tag": "button",
-        "id": "provverify",
-        "cls": "blockact",
-        "size": "12px",
         "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
       },
       {
@@ -2373,6 +2501,13 @@
         "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
       },
       {
+        "tag": "button",
+        "id": "provverify",
+        "cls": "blockact",
+        "size": "12px",
+        "family": "ui-monospace, SFMono-Regular, Menlo, monospace"
+      },
+      {
         "tag": "input",
         "id": "piiname",
         "cls": "provfield",
@@ -2429,8 +2564,8 @@
     },
     {
       "element": "the block's paragraph",
-      "size": "16px",
-      "line": "24px",
+      "size": "14px",
+      "line": "19.6px",
       "weight": "400"
     },
     {
@@ -2458,7 +2593,7 @@
       "weight": "400"
     },
     {
-      "element": "the masked input",
+      "element": "the value input",
       "size": "16px",
       "line": "24px",
       "weight": "400"
@@ -2477,45 +2612,46 @@
     },
     {
       "element": "a drawer row's words",
-      "size": "16px",
-      "line": "24px",
+      "size": "14px",
+      "line": "19.6px",
       "weight": "400"
     }
   ],
-  "gapPx": 12,
-  "rhythm": [
-    {
-      "id": "settingsmodel",
-      "labelToRule": 12,
-      "ruleToFirst": 12,
-      "lastToNext": 12
-    },
-    {
-      "id": "settingssensitive",
-      "labelToRule": 12,
-      "ruleToFirst": 12,
-      "lastToNext": 12
-    },
-    {
-      "id": "settingsdevices",
-      "labelToRule": 12,
-      "ruleToFirst": 12,
-      "lastToNext": 12
-    },
-    {
-      "id": "settingsconsent",
-      "labelToRule": 12,
-      "ruleToFirst": 12,
-      "lastToNext": null
-    }
-  ],
+  "rowGapPx": 12,
+  "blockGapPx": 30,
+  "rhythm": {
+    "rowGap": 12,
+    "blockGap": 30,
+    "blocks": [
+      {
+        "id": "settingsmodel",
+        "labelToBody": 12,
+        "lastToNext": 30
+      },
+      {
+        "id": "settingssensitive",
+        "labelToBody": 12,
+        "lastToNext": 30
+      },
+      {
+        "id": "settingsdevices",
+        "labelToBody": 12,
+        "lastToNext": 30
+      },
+      {
+        "id": "settingsconsent",
+        "labelToBody": 12,
+        "lastToNext": null
+      }
+    ]
+  },
   "pageOverflow": 0,
   "pageOverflowWithTraces": 0,
   "consentDir": {
-    "text": "this workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261125T170354/tmp/settings-page-home-df8a955f6bada606",
+    "text": "This workdir: /Users/xxie/Workspace/.loom/sessions/20261002T033536/run-20261127T210309/tmp/settings-page-home-cdfe50afc7c6f4cb",
     "shown": true,
     "wrap": "anywhere",
     "w": 366
   },
-  "failed": 0
+  "failed": 3
 }
