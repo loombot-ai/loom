@@ -31,6 +31,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import type { AssistantTurn, ChatMessage, GenerateOptions, Provider } from "./types.ts";
 import { awsCredentials, type AwsTarget, resolveRegion } from "./aws_creds.ts";
 import { ConfiguredRetryStrategy } from "@smithy/util-retry";
+import { NodeHttpHandler } from "@smithy/node-http-handler";
 import {
   ContentRefusal,
   type Culprit,
@@ -556,8 +557,32 @@ export class BedrockProvider implements Provider {
       // Omitted rather than passed as undefined: the SDK treats a present `endpoint` key as an override
       // and resolves the regional one only when the key is absent.
       ...(this.aws.endpoint === undefined ? {} : { endpoint: this.aws.endpoint }),
+      // AN ENDPOINT A PERSON NAMED IS A PROXY, SO SPEAK HTTP/1.1 TO IT. `BedrockRuntimeClient`'s own
+      // `runtimeConfig` is `requestHandler: NodeHttp2Handler.create({ disableConcurrentStreams: true })`
+      // — HTTP/2, because the bidirectional-streaming API needs it — where every OTHER AWS client
+      // defaults to `NodeHttpHandler` (HTTP/1.1). loom passes no handler, so it inherits that H2 default,
+      // and a proxy that speaks only 1.1 refuses the H2 preface: every call fails with `Protocol error`
+      // (measured 2026-11-27 against a plain `node:http` stub, 15 ms, request never arrives).
+      //
+      // ONLY when an endpoint was overridden. With no override the request goes to real AWS, where the
+      // SDK's H2 default is right and is what bidirectional streaming needs — so nothing is passed then,
+      // and `bedrock_http1_endpoint_test.ts` pins both halves. Do not "simplify" this to one handler.
+      ...(this.aws.endpoint === undefined ? {} : { requestHandler: new NodeHttpHandler() }),
       retryStrategy: strategy,
     });
+  }
+
+  /**
+   * The client the next call will use, built if it is not there yet — the same object `#bedrock()`
+   * returns, exposed so a caller (or a test) can inspect the transport it was built with, which is
+   * otherwise a private fact: `bedrock_http1_endpoint_test.ts` reads `config.requestHandler` off it to
+   * pin that an overridden endpoint gets HTTP/1.1 and a bare one keeps the SDK's H2 default.
+   *
+   * Building it is what `#bedrock()` already does lazily, so this costs a client construction at most
+   * (measured 1.3 ms) and nothing when one exists.
+   */
+  bedrockClient(): Promise<BedrockRuntimeClient> {
+    return this.#bedrock();
   }
 
   /**
