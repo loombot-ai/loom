@@ -887,7 +887,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertEquals(card(d).go!.textContent, "revoke", "the action is the verb");
   assertEquals(
     card(d).go!.className,
-    "dialoggo danger",
+    "commit danger",
     "boxed, and in the danger ink: the press takes something away",
   );
   // AND THE PRESS IN THE CARD IS THE WRITE.

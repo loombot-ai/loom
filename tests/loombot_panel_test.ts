@@ -4522,14 +4522,14 @@ Deno.test("panel: the press that takes remote access away ASKS first, in the pag
     "and the sentence is drawn, not hidden with the fields it came in",
   );
   // TWO CONTROLS, IN THE PAGE'S ONE ORDER: cancel is a word, the action is the box - and red, because it takes
-  // something away (`.dialoggo.danger`, shared/web_panel_css.ts).
+  // something away (`.commit.danger`, shared/web_panel_css.ts).
   assertEquals(
     d.buttons.map((b) => b.textContent),
     ["cancel", "disable"],
     "cancel first, then the action, and the action names what it does",
   );
   assertStringIncludes(d.go!.className, "danger", "the action is in the page's danger ink");
-  assert(!d.go!.className.includes("dialogno"), "and it is a box, not the word beside it");
+  assert(!d.go!.className.includes("rowaction"), "and it is a box, not the word beside it");
 
   // ③ CANCEL POSTS NOTHING AND CHANGES NOTHING: the row is exactly where it was.
   d.cancel!.onclick!();

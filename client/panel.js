@@ -2883,7 +2883,12 @@ function dialogBuild() {
   // off a screen that nobody could press.
   var no = document.createElement("button");
   no.type = "button";
-  no.className = "dialogno";
+  // **THE CARD'S TWO CONTROLS ARE THE VOCABULARY'S OWN** (owner, 2026-11-28): `cancel` is a WORD and the action
+  // is the page's one BOX - `.rowaction` and `.commit`, the same two classes the account page draws its pair with.
+  // They were `.dialogno`/`.dialoggo`, a second spelling of the same two shapes, which is how one product came to
+  // have two answers for "what does a card's cancel look like". The words are lower case for the same reason: they
+  // are verbs.
+  no.className = "rowaction";
   no.setAttribute("id", "dialogcancel");
   no.textContent = "cancel";
   no.onclick = function () {
@@ -2891,7 +2896,7 @@ function dialogBuild() {
   };
   var go = document.createElement("button");
   go.type = "button";
-  go.className = "dialoggo";
+  go.className = "commit";
   go.setAttribute("id", "dialogaction");
   go.onclick = function () {
     void dialogPress();
@@ -3109,7 +3114,7 @@ function dialogOpen(o) {
   dlgBack = o.cancel || null;
   els.title.textContent = o.title || "";
   els.go.textContent = o.label || "save";
-  els.go.className = o.danger === true ? "dialoggo danger" : "dialoggo";
+  els.go.className = o.danger === true ? "commit danger" : "commit";
   if (o.body) dialogBody(o.body);
   dialogLock(true);
   dialogWatch();

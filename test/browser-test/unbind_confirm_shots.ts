@@ -308,8 +308,8 @@ try {
     "2: two controls - `cancel` as a word, then `disable` in the page's red box",
     ids.length === 2 && ids[0] === "dialogcancel" && ids[1] === "dialogaction" &&
       texts[0] === "cancel" && texts[1] === "disable" &&
-      goCls.split(" ")[0] === "dialoggo" && goCls.includes("danger") &&
-      noCls.split(" ")[0] === "dialogno",
+      goCls.split(" ")[0] === "commit" && goCls.includes("danger") &&
+      noCls.split(" ")[0] === "rowaction",
     { ids, texts, action: goCls, cancel: noCls },
     "cancel (word) then disable (box, danger)",
   );

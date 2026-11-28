@@ -491,9 +491,9 @@ async function shape(name: string, kind: string, where: string): Promise<CardRea
   const noCls = c.controls[0]!.cls;
   holds(
     name + ": the action wears the card's box, and cancel wears a word",
-    goCls.split(" ")[0] === "dialoggo" && noCls.split(" ")[0] === "dialogno",
+    goCls.split(" ")[0] === "commit" && noCls.split(" ")[0] === "rowaction",
     { action: goCls, cancel: noCls },
-    "dialoggo / dialogno",
+    "commit / rowaction",
   );
   // IN VIEW: the whole card inside the VISIBLE band.
   holds(
@@ -689,8 +689,8 @@ try {
   holds(
     "5-delete-value: the action is the verb, boxed, and RED",
     confirm.title === "delete sin" && confirm.controls[1]!.text === "delete" &&
-      dangerInk.startsWith("dialoggo danger|") &&
-      dangerInk !== "dialoggo danger|rgb(221, 221, 221)",
+      dangerInk.startsWith("commit danger|") &&
+      dangerInk !== "commit danger|rgb(221, 221, 221)",
     { title: confirm.title, action: confirm.controls[1]!.text, ink: dangerInk },
     "delete sin / delete / the danger colour",
   );

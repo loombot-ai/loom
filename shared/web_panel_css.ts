@@ -915,23 +915,17 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   padding:var(--sp-2) 0 0; border-top:1px solid var(--line) }
 /* CANCEL IS A WORD AND THE ACTION IS THE PAGE'S ONE BOX -- the rule the owner gave for the whole page: a BOX means
    "this decides something", and it is the action row of a dialog and nothing else; INK means "this does something
-   to the row it sits in". Scoped through the cover's id so the box cannot lose to a page's text rule. */
-.dialogno { flex:none; display:flex; align-items:center; min-height:44px; margin:0;
-  padding:0 var(--sp-2); background:none; border:0; color:var(--fg); text-decoration:none;
-  font-family:inherit; font-size:var(--type-body); line-height:var(--lh-body); cursor:pointer }
-.dialoggo { flex:none; padding:var(--sp-1) var(--sp-3); border-radius:6px; cursor:pointer;
-  background:var(--bg); color:var(--fg); border:1px solid var(--line); text-decoration:none;
-  font-family:inherit; font-size:var(--type-body); line-height:var(--lh-body) }
-.dialoggo:hover { border-color:var(--line-hover) }
+   to the row it sits in". **THE TWO CLASSES ARE THE VOCABULARY'S** (owner, 2026-11-28): the card's pair is
+   .rowaction + .commit, the same two the account page draws, so the dialog has no shapes of its own. */
 /* A BOXED CONTROL IS NEVER UNDERLINED, IN ANY STATE (the owner, 2026-11-26: the save control came out of the card
    with a line under it). On iOS a hover state STICKS after a tap, so an underline that arrives on hover can leave
    a box looking like a link with no way to unlook. Stated for every state rather than argued out of whichever rule
    happens to win. */
-.dialoggo, .dialoggo:hover, .dialoggo:active, .dialoggo:focus {
+.commit, .commit:hover, .commit:active, .commit:focus {
   text-decoration:none }
 /* AND RED ONLY WHERE THE PRESS TAKES SOMETHING AWAY: delete, revoke, and the whole list's revoke all. */
-.dialoggo.danger { color:var(--danger-fg); border-color:var(--danger-fg) }
-.dialoggo.danger:hover { color:var(--danger-fg); border-color:var(--danger-fg) }
+.commit.danger { color:var(--danger-fg); border-color:var(--danger-fg) }
+.commit.danger:hover { color:var(--danger-fg); border-color:var(--danger-fg) }
 /* ONE SENTENCE, AND ONLY A CONFIRM HAS ONE: what is lost, in a meta line, because it is read once and pressed
    past. It rests on the user agent's [hidden] rule as every .provnote does - the class sets no display. */
 .dialogloss { margin:0 }
