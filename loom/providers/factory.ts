@@ -135,7 +135,7 @@ async function fromEntry(
   maxTokens?: number,
 ): Promise<Provider> {
   const rest = spec.slice(spec.indexOf(":") + 1);
-  const { model, baseUrl: specUrl } = splitModelSpec(rest, spec, `${entry.name}:MODEL`);
+  const { model, baseUrl: specUrl, http1 } = splitModelSpec(rest, spec, `${entry.name}:MODEL`);
   // The entry's own refusal, kept: it names the NAME, which is the half a person got wrong here.
   if (!model.trim()) {
     throw new UsageError(
@@ -178,7 +178,7 @@ async function fromEntry(
         undefined,
         undefined,
         undefined,
-        await awsTarget(entry, baseUrl),
+        await awsTarget(entry, baseUrl, http1),
       );
     }
     case "chatgpt": {
@@ -207,13 +207,21 @@ async function fromEntry(
  * about all of them. The SDK's own chain with a profile is per-provider, which is the same argument
  * `aws_creds.ts` makes for `AwsTarget` existing at all.
  */
-async function awsTarget(entry: ProviderEntry, specUrl?: string): Promise<AwsTarget> {
+async function awsTarget(
+  entry: ProviderEntry,
+  specUrl?: string,
+  http1?: boolean,
+): Promise<AwsTarget> {
   const aws: AwsTarget = {};
   if (entry.region) aws.region = entry.region;
   // The spec's URL first: it is the more specific of the two - the `@URL` a ONE-OFF spec carries for this
   // run beats the file, and no flag sets it.
   const endpoint = specUrl || entry.baseUrl;
   if (endpoint) aws.endpoint = endpoint;
+  // ONLY FROM THE SPEC'S OWN FRAGMENT (`takeHttpFragment`), never from the entry: an entry's `baseUrl` is
+  // the endpoint for every spec that names it, and a transport is a fact about the endpoint, not a setting
+  // to keep in a file. The spec that asked is the one that gets 1.1.
+  if (http1) aws.http1 = true;
   if (entry.profile) {
     const { fromNodeProviderChain } = await import("@aws-sdk/credential-providers");
     aws.credentials = fromNodeProviderChain({ profile: entry.profile });
@@ -262,7 +270,7 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
     // everything after the prefix as the model id, so `bedrock:MODEL@URL` sent `MODEL@URL` as a model id
     // AND passed no endpoint - the SDK then resolved the region's real AWS host. A spec that LOOKS like it
     // names an endpoint and silently calls somebody else's is the worst shape a wrong target can take.
-    const { model, baseUrl } = splitModelSpec(
+    const { model, baseUrl, http1 } = splitModelSpec(
       spec.slice("bedrock:".length),
       spec,
       "bedrock:MODEL_ID@URL",
@@ -273,8 +281,12 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
     }
     // ONLY the spec's own URL is handed over. The ambient `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` is the SDK's
     // to read, and it still is: an empty target is "the process's own answer", exactly as before.
+    //
+    // `#http=1.1` rides with the URL it was written on (`takeHttpFragment`): a custom endpoint is HTTP/2
+    // by default, and this fragment is the one way to ask for the other transport.
     return new BedrockProvider(model, maxTokens, undefined, undefined, undefined, {
       ...(baseUrl ? { endpoint: baseUrl } : {}),
+      ...(http1 ? { http1: true } : {}),
     });
   }
   throw new UsageError(`bad provider: ${spec}`);
@@ -323,8 +335,10 @@ export function splitModelSpec(
   rest: string,
   spec: string,
   form: string,
-): { model: string; baseUrl: string } {
-  const { model, baseUrl } = splitAtFirstAt(rest);
+): { model: string; baseUrl: string; http1?: boolean } {
+  const at = splitAtFirstAt(rest);
+  const { baseUrl, http1 } = takeHttpFragment(at.baseUrl);
+  const model = at.model;
   // TWO `@`s BEFORE THE URL IS REFUSED, never guessed at: the model id is sent, so a wrong one is a
   // request to the wrong model at somebody's expense, and `a@b@c` does not say which half is the endpoint.
   //
@@ -344,7 +358,29 @@ export function splitModelSpec(
       `bad provider: ${spec} — nothing after the '@'. Write ${form}`,
     );
   }
-  return { model, baseUrl };
+  return http1 ? { model, baseUrl, http1 } : { model, baseUrl };
+}
+
+/**
+ * THE ONE FRAGMENT LOOM READS OFF A SPEC'S `@URL`: `#http=1.1`, meaning "this endpoint speaks HTTP/1.1
+ * only". A custom endpoint is HTTP/2 by default (owner's decision, 2026-11-28 — the SDK's own default, and
+ * what a VPC endpoint, a gateway and the service itself speak), and this fragment is the ONLY way to ask
+ * for the other transport: no environment variable, no entry field, no second spelling.
+ *
+ * **A FRAGMENT, not a query parameter, because the URL's own query must survive.** `http://proxy:4000/v1?x=1`
+ * is a URL somebody meant, so `?http=1.1` would be a parameter the endpoint itself receives — and a proxy
+ * that rejects unknown parameters would fail for a reason nobody could see. After the `#` it is
+ * unambiguous: `http://proxy:4000/v1?x=1#http=1.1` keeps `?x=1` and the fragment is loom's.
+ *
+ * **ANY OTHER FRAGMENT IS LEFT ALONE.** `#section` is part of the URL its author wrote, not loom's
+ * business, so it stays in `baseUrl` untouched. Only the exact string `http=1.1` is consumed — a
+ * near-miss (`#http=1.0`, `#HTTP=1.1`) is not guessed at, and it reaches the endpoint as the URL's own
+ * fragment, where the failure is a connection error rather than a silent change of transport.
+ */
+export function takeHttpFragment(url: string): { baseUrl: string; http1?: boolean } {
+  const hash = url.lastIndexOf("#");
+  if (hash === -1 || url.slice(hash + 1) !== "http=1.1") return { baseUrl: url };
+  return { baseUrl: url.slice(0, hash), http1: true };
 }
 
 /**

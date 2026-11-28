@@ -557,17 +557,21 @@ export class BedrockProvider implements Provider {
       // Omitted rather than passed as undefined: the SDK treats a present `endpoint` key as an override
       // and resolves the regional one only when the key is absent.
       ...(this.aws.endpoint === undefined ? {} : { endpoint: this.aws.endpoint }),
-      // AN ENDPOINT A PERSON NAMED IS A PROXY, SO SPEAK HTTP/1.1 TO IT. `BedrockRuntimeClient`'s own
+      // HTTP/2 UNLESS THE SPEC ASKED FOR 1.1 (owner's decision, 2026-11-28). `BedrockRuntimeClient`'s own
       // `runtimeConfig` is `requestHandler: NodeHttp2Handler.create({ disableConcurrentStreams: true })`
-      // — HTTP/2, because the bidirectional-streaming API needs it — where every OTHER AWS client
-      // defaults to `NodeHttpHandler` (HTTP/1.1). loom passes no handler, so it inherits that H2 default,
-      // and a proxy that speaks only 1.1 refuses the H2 preface: every call fails with `Protocol error`
-      // (measured 2026-11-27 against a plain `node:http` stub, 15 ms, request never arrives).
+      // — HTTP/2, because the bidirectional-streaming API needs it — and that is what a custom endpoint
+      // gets too: a VPC endpoint, a gateway in front of the service, and every stub of the service speak
+      // it. loom passes no handler, so the SDK's H2 default stands.
       //
-      // ONLY when an endpoint was overridden. With no override the request goes to real AWS, where the
-      // SDK's H2 default is right and is what bidirectional streaming needs — so nothing is passed then,
-      // and `bedrock_http1_endpoint_test.ts` pins both halves. Do not "simplify" this to one handler.
-      ...(this.aws.endpoint === undefined ? {} : { requestHandler: new NodeHttpHandler() }),
+      // `NodeHttpHandler` (HTTP/1.1) ONLY when `aws.http1` is set, which ONE thing sets: the `#http=1.1`
+      // fragment on a spec's `@URL` (`factory.ts` `splitModelSpec`). An endpoint that speaks 1.1 only
+      // refuses the H2 preface — measured 2026-11-27 against a plain `node:http` stub, 15 ms, request
+      // never arrives — so that endpoint is the one case that needs the older transport, and it says so.
+      //
+      // THE FAILURE NAMES THE FIX (`httpProtocolError` below): a 1.1-only endpoint reached without the
+      // fragment fails with a sentence saying to write `bedrock:MODEL@URL#http=1.1`. That sentence is
+      // what makes H2-by-default safe to be the default. `bedrock_http1_endpoint_test.ts` pins all three.
+      ...(this.aws.http1 ? { requestHandler: new NodeHttpHandler() } : {}),
       retryStrategy: strategy,
     });
   }
@@ -576,7 +580,8 @@ export class BedrockProvider implements Provider {
    * The client the next call will use, built if it is not there yet — the same object `#bedrock()`
    * returns, exposed so a caller (or a test) can inspect the transport it was built with, which is
    * otherwise a private fact: `bedrock_http1_endpoint_test.ts` reads `config.requestHandler` off it to
-   * pin that an overridden endpoint gets HTTP/1.1 and a bare one keeps the SDK's H2 default.
+   * pin that a bare endpoint keeps the SDK's H2 default, `#http=1.1` gets `NodeHttpHandler`, and a
+   * provider with no endpoint at all is untouched.
    *
    * Building it is what `#bedrock()` already does lazily, so this costs a client construction at most
    * (measured 1.3 ms) and nothing when one exists.
@@ -760,6 +765,12 @@ export class BedrockProvider implements Provider {
           // named — at stream start or mid-stream. See `converseRejection`.
           const rejected = converseRejection(e, conv, origins);
           if (rejected) throw rejected;
+          // A PROTOCOL-LEVEL FAILURE NAMES THE SPELLING THAT FIXES IT, and it is checked BEFORE the
+          // mid-stream retry: an endpoint that speaks HTTP/1.1 only will refuse the H2 preface on every
+          // attempt, so re-sending it is ten attempts spent learning the same thing. See
+          // `httpProtocolError`.
+          const protocol = httpProtocolError(e, this.aws.http1 === true);
+          if (protocol) throw protocol;
           if (streaming && midStreamTransient(e)) throw new MidStreamError("bedrock", e);
           throw e;
         }
@@ -854,6 +865,54 @@ export function streamActionDenied(e: unknown): boolean {
   const name = (e as { name?: string })?.name;
   if (name !== "AccessDeniedException") return false;
   return /invokemodelwithresponsestream/i.test(errMessage(e));
+}
+
+/**
+ * THE ONE SENTENCE THAT MAKES HTTP/2-BY-DEFAULT SAFE TO BE THE DEFAULT.
+ *
+ * A custom endpoint is reached over HTTP/2 unless its spec says `#http=1.1` (`bedrock.ts` `#bedrock()`).
+ * That is right for a VPC endpoint, a gateway and the service itself, and wrong for a proxy that speaks
+ * HTTP/1.1 only — which refuses the H2 preface, so every call fails before a request exists. Measured
+ * 2026-11-27: `Protocol error: Parse Error: Expected HTTP/, RTSP/ or ICE/` in 15 ms, the stub receiving
+ * nothing at all.
+ *
+ * The message a person gets must therefore SAY WHAT TO DO, or flipping the default turns a working proxy
+ * into an unexplained transport error. It names the fragment and nothing else: there is no environment
+ * variable and no entry field for the protocol, so a sentence naming one would be advertising a spelling
+ * that does not parse.
+ *
+ * WHAT IS CLASSIFIED, and why each is a protocol failure rather than a dead connection:
+ *   - `Protocol error`, `ERR_HTTP2_ERROR`, `Expected HTTP/, RTSP/ or ICE/` — the peer answered bytes that
+ *     are not HTTP/2 (or, for the last one, not HTTP at all). Nothing was retried by the SDK: there is no
+ *     response to retry.
+ *   - `isDeadHttp2Stream` — the H2 session died under the request. It is the SAME set `midStreamTransient`
+ *     treats as retryable, and that is the point: those stay retryable at the SDK level (the strategy
+ *     relabels them TRANSIENT), and only a failure that SURVIVES every attempt arrives here — at which
+ *     point the useful thing to say is not "it died again" but "this endpoint may not speak HTTP/2".
+ *
+ * NOT applied when the spec already asked for 1.1: then the transport is the person's choice, the
+ * fragment is already in the spec, and telling them to write it again would be noise. `http1` is the
+ * target's own flag, so this reads the same decision the client was built from.
+ */
+function httpProtocolError(e: unknown, http1: boolean): Error | undefined {
+  if (http1) return undefined;
+  const msg = errMessage(e);
+  const code = (e as { code?: unknown })?.code;
+  // THE TRANSPORT FAILED, and `isDeadHttp2Stream` is reached only AFTER the SDK's own retry budget: a
+  // session that died once is relabelled TRANSIENT by `H2AwareRetryStrategy` and re-sent, so what arrives
+  // here died every time — which is what a peer that does not speak HTTP/2 looks like once the retries
+  // are spent. The three literal shapes are what a 1.1-only peer produces on the FIRST attempt.
+  const protocol = /Protocol error/.test(msg) ||
+    code === "ERR_HTTP2_ERROR" ||
+    /Expected HTTP\/, RTSP\/ or ICE\//.test(msg) ||
+    isDeadHttp2Stream(e);
+  if (!protocol) return undefined;
+  return new Error(
+    `bedrock: this endpoint did not answer HTTP/2 (${msg}). loom speaks HTTP/2 to a custom endpoint, ` +
+      `which is what a VPC endpoint, a gateway and the service itself speak; if it speaks HTTP/1.1 ` +
+      `only, write bedrock:MODEL@URL#http=1.1`,
+    { cause: e },
+  );
 }
 
 /** The message off an unknown throw, for a log line that has to say something. */

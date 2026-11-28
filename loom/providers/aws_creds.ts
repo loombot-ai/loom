@@ -47,6 +47,15 @@ export interface AwsTarget {
   /** Skip the SDK's endpoint for the region. A local server in a test, or a VPC endpoint. */
   endpoint?: string;
   /**
+   * SPEAK HTTP/1.1 TO IT. Off by default, which means HTTP/2 — the SDK's own default for
+   * bedrock-runtime, and what a VPC endpoint, a gateway and the service itself all speak.
+   *
+   * Set from ONE place: the `#http=1.1` fragment on a spec's `@URL` (`factory.ts` `splitModelSpec`), for
+   * an endpoint that speaks HTTP/1.1 only. There is no environment variable and no entry field for it —
+   * a second spelling of one decision is how the two come to disagree.
+   */
+  http1?: boolean;
+  /**
    * Skip the standard chain. The client's own credentials type, so anything the SDK accepts is accepted
    * here: static keys, or a provider FUNCTION the client calls when it needs to sign (which is what
    * `awsCredentials()` returns — a `Promise` of keys is not one, and the type says so).

@@ -18,8 +18,9 @@
  * failure a REFUSED CONNECTION rather than a mystery - and why running this file does not need the
  * machine's `~/.aws`.
  */
+import http from "node:http";
 import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { makeProvider, makeProviderFrom } from "../loom/providers/factory.ts";
+import { makeProvider, makeProviderFrom, splitModelSpec } from "../loom/providers/factory.ts";
 import {
   clearProviderRegistry,
   type LoomConfig,
@@ -61,6 +62,42 @@ function stub() {
     paths,
     url: `http://127.0.0.1:${(s.addr as Deno.NetAddr).port}`,
     close: () => s.shutdown(),
+  };
+}
+
+/**
+ * A Bedrock that speaks HTTP/1.1 and nothing else — a plain `node:http` server, the shape of the proxy
+ * `#http=1.1` exists for. It records every request and answers the way the service does, so a request
+ * that ARRIVES is answered and the turn succeeds: "the request arrived" IS the protocol claim.
+ */
+async function h1Stub() {
+  const paths: string[] = [];
+  const frames = [
+    { messageStart: { role: "assistant" } },
+    { contentBlockDelta: { contentBlockIndex: 0, delta: { text: "ok" } } },
+    { contentBlockStop: { contentBlockIndex: 0 } },
+    { messageStop: { stopReason: "end_turn" } },
+    {
+      metadata: {
+        usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+        metrics: { latencyMs: 1 },
+      },
+    },
+  ].map(converseFrame);
+  const server = http.createServer((req, res) => {
+    paths.push(req.url ?? "");
+    req.resume();
+    req.on("end", () => {
+      res.writeHead(200, { "content-type": "application/vnd.amazon.eventstream" });
+      for (const f of frames) res.write(f);
+      res.end();
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    paths,
+    url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
 
@@ -171,4 +208,84 @@ Deno.test("the ambient AWS endpoint is untouched: a bare bedrock:MODEL still res
   const text = String(err?.message ?? err) +
     String((err as { cause?: unknown } | undefined)?.cause ?? "");
   assertEquals(text.includes("127.0.0.1:1") || text.includes("ECONNREFUSED"), true, text);
+});
+
+// ── `#http=1.1`: the ONE fragment loom reads off a spec's @URL ──────────────────────────────────────
+//
+// A custom endpoint is HTTP/2 by default (owner's decision, 2026-11-28), and the fragment is the only way
+// to ask for the other transport. These pin the PARSE, because it is the one place the two halves — the
+// URL and the transport — could come apart: the fragment must leave `baseUrl` exactly as written, keep a
+// query string that was already there, and stay out of the model id.
+
+Deno.test("#http=1.1 comes off the END of the @URL, and the URL is left exactly as written", () => {
+  assertEquals(splitModelSpec("test-model@http://h:1/v1#http=1.1", "s", "f"), {
+    model: "test-model",
+    baseUrl: "http://h:1/v1",
+    http1: true,
+  });
+  // No fragment: no `http1` KEY at all, rather than `http1: false` — the target it becomes is built with
+  // a spread, and a present-but-false key would be a second spelling of "default".
+  assertEquals(splitModelSpec("test-model@http://h:1/v1", "s", "f"), {
+    model: "test-model",
+    baseUrl: "http://h:1/v1",
+  });
+});
+
+Deno.test("#http=1.1 keeps the URL's own query string, which is why it is a fragment", () => {
+  // The reason for `#` over `?`: `http://proxy:4000/v1?x=1` is a URL somebody meant, and a query
+  // parameter would have been sent to the endpoint itself.
+  assertEquals(splitModelSpec("m@http://proxy:4000/v1?x=1#http=1.1", "s", "f"), {
+    model: "m",
+    baseUrl: "http://proxy:4000/v1?x=1",
+    http1: true,
+  });
+});
+
+Deno.test("a fragment that is not http=1.1 is part of the URL, not loom's business", () => {
+  // Left ALONE, untouched — including a near-miss, which is not guessed at: the endpoint receives it as
+  // its own fragment, and the failure is a connection error rather than a silent change of transport.
+  for (
+    const url of [
+      "http://h/v1#section",
+      "http://h/v1#http=1.0",
+      "http://h/v1#HTTP=1.1",
+      "http://h/v1#",
+    ]
+  ) {
+    assertEquals(splitModelSpec(`m@${url}`, "s", "f"), { model: "m", baseUrl: url });
+  }
+});
+
+Deno.test("#http=1.1 on an ENTRY's spec reaches the entry's endpoint as 1.1", async () => {
+  // The entry path, end to end: the transport rides with the spec that asked for it, and the endpoint is
+  // still the entry's own. The fragment goes on the URL — that is where it is parsed — and the entry's
+  // baseUrl is what the spec's URL REPLACES, so the two are spelled together the way a person would.
+  const srv = await h1Stub();
+  try {
+    const provider = await makeProviderFrom(
+      { name: "awsbox", protocol: "bedrock", baseUrl: "http://127.0.0.1:1" },
+      `awsbox:test-model@${srv.url}#http=1.1`,
+    );
+    assertEquals((await provider.generate(MSGS, [])).text, "ok");
+    assertEquals(srv.paths[0], "/model/test-model/converse-stream");
+  } finally {
+    await srv.close();
+  }
+});
+
+Deno.test("an entry reached WITHOUT the fragment keeps HTTP/2, so an H1-only stub is not reached", async () => {
+  // The other half, and the one that would silently pass if the entry path defaulted to 1.1: the entry's
+  // baseUrl is an endpoint like any other, and HTTP/2 is what it gets. The failure names the fragment.
+  const srv = await h1Stub();
+  try {
+    const provider = await makeProviderFrom(
+      { name: "awsbox", protocol: "bedrock", baseUrl: srv.url },
+      "awsbox:test-model",
+    );
+    const err = await provider.generate(MSGS, []).then(() => undefined, (e) => e as Error);
+    assertStringIncludes(String(err?.message), "#http=1.1");
+    assertEquals(srv.paths.length, 0, "an HTTP/2 request never became an HTTP/1.1 one");
+  } finally {
+    await srv.close();
+  }
 });

@@ -2,12 +2,24 @@
 
 A **Provider** turns the running transcript + tool schemas into the next assistant turn (text and/or
 tool calls). Swap providers without touching the agent loop. A spec string selects one via
-`factory.ts`: `scripted:PATH.json` | `openai:MODEL@URL` | `bedrock:MODEL_ID` | `anthropic:MODEL[@URL]` |
+`factory.ts`: `scripted:PATH.json` | `openai:MODEL@URL` | `bedrock:MODEL_ID[@URL[#http=1.1]]` | `anthropic:MODEL[@URL]` |
 `chatgpt:MODEL[@URL]`. **No spec is
 defaulted**, and `openai:` additionally needs an endpoint, after the `@` (`anthropic:` names one service, so its `@URL`
 is optional and only for a proxy). A model name and an endpoint are independent facts
 (one server, many models; one model, many servers), so both are required and both go in the one string —
 which is what makes "endpoint forgotten" unrepresentable rather than merely diagnosed.
+
+**A CUSTOM ENDPOINT IS HTTP/2, AND `#http=1.1` IS THE ONE WAY TO ASK FOR 1.1** (owner's decision,
+2026-11-28 — it replaces an older rule that sent HTTP/1.1 to every named endpoint). `bedrock:MODEL@URL`
+passes no `requestHandler`, so the SDK's own `NodeHttp2Handler` default stands, which is what a VPC
+endpoint, a gateway and the service itself all speak; `bedrock:MODEL@URL#http=1.1` passes
+`NodeHttpHandler` for an endpoint that speaks HTTP/1.1 only. A `#` FRAGMENT and not a query parameter,
+because the URL's own query must survive: `http://proxy:4000/v1?x=1#http=1.1` keeps `?x=1` and the
+fragment is loom's. Any other fragment is left alone — it is part of the URL. There is no environment
+variable and no entry field for it, and the failure a 1.1-only endpoint gives without the fragment SAYS
+the fragment: `this endpoint did not answer HTTP/2; if it speaks HTTP/1.1 only, write
+bedrock:MODEL@URL#http=1.1` (`bedrock.ts` `httpProtocolError`). `bedrock_http1_endpoint_test.ts` pins
+all three cases against real `node:http2` and `node:http` stubs.
 
 **WHO BUILDS THAT SPEC** is `config.ts`'s job, and since 2026-10-05 there are exactly two ways in
 (`resolveProvider`): `--provider NAME` **SELECTS** an entry in `~/.loom/config.json` — its protocol, model,

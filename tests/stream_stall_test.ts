@@ -111,13 +111,12 @@ const bedrock: Kind = {
   // race a sibling file, cannot be restored early, and SURVIVES `discardClient()`: the fired deadline
   // throws the client away, and the rebuild takes the provider's own target, not the environment. That
   // is the difference between "usually the local server" and "cannot be the service".
-  // **NO `endpoint` IN THE TARGET, AND THAT IS THE POINT** (2026-11-28). `awsTarget(url)` sets `endpoint`, and loom
-  // sends HTTP/1.1 to a named endpoint (bedrock-runtime's own default is H2, which a plain proxy cannot answer —
-  // `bedrock.ts` says why). This file's stub is a `node:http2` server, because the SDK's H2 handler closes its
-  // session the moment the headers arrive and only a real HTTP/2 server finishes the stream in flight — so the
-  // tests here must speak H2, which means they must NOT name an endpoint. They point the SDK at the stub the way a
-  // person points it at a VPC endpoint instead: `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, which the SDK reads itself and
-  // which loom never inspects (it decides nothing about the protocol). `withKind` opens that window.
+  // **THE STUB SPEAKS HTTP/2, WHICH IS NOW WHAT A NAMED ENDPOINT GETS BY DEFAULT** (2026-11-28). This file's
+  // stub is a `node:http2` server, because the SDK's H2 handler closes its session the moment the headers arrive
+  // and only a real HTTP/2 server finishes the stream in flight — so the tests here must speak H2, and since a
+  // custom endpoint is HTTP/2 unless its spec says `#http=1.1`, naming it needs no trick at all. (It briefly
+  // did: while loom sent HTTP/1.1 to a named endpoint, this file had to point the SDK at the stub through
+  // `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` instead. That workaround is gone with the rule it worked around.)
   provider: (url, tries) =>
     new BedrockProvider(
       "us.anthropic.claude-opus-5",
@@ -125,7 +124,7 @@ const bedrock: Kind = {
       undefined,
       tries ?? 1,
       true,
-      awsTarget(url, undefined, true),
+      awsTarget(url),
     ),
   // The four exception EVENTS the service sends mid-stream that a new request can fix, as the SDK's own
   // codec frames them; a connection that dies (HTTP/2 RST); a stream that ends with no messageStop.
