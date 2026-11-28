@@ -5,7 +5,7 @@
 // input queue as `output` messages, and an exec's tool result carries only metadata.
 // So there is one buffer here, not two — the public one its parent drains at handoff.
 import type { ChatMessage, Provider, ToolCall, UnparsedArguments } from "../providers/types.ts";
-import { NONSTREAM_TURN_MS, withTurnDeadline } from "../providers/retry.ts";
+import { firstEventMs, NONSTREAM_TURN_MS, withTurnDeadline } from "../providers/retry.ts";
 import { makeProvider } from "../providers/factory.ts";
 import { ContentRefusal, ProviderRejection, refusalNotice } from "../providers/rejection.ts";
 import { attachmentsInTranscript } from "../providers/attachment_cap.ts";
@@ -1589,8 +1589,14 @@ export class AgentWorker extends Worker {
               // An explicit `firstEventMs` still wins: it is a test seam, and a test that shortens the
               // bound must keep shortening it. Read per turn because `streams` can flip mid-session, on
               // the turn bedrock discovers the stream action is denied.
+              //
+              // THEN THE ENVIRONMENT, then the non-stream number: `LOOM_FIRST_EVENT_MS` is the door for a
+              // proxy that BUFFERS the whole reply — it accepts the stream action, so `streams` stays
+              // true and the 8-minute fallback below never applies, while nothing arrives until the
+              // generation is done (`retry.ts`, `firstEventMs`). The env is read through the function
+              // rather than here so the default, the junk fallback and its one warning live in one place.
               ms: this.init.firstEventMs ??
-                (this.#provider.streams === false ? NONSTREAM_TURN_MS : undefined),
+                (this.#provider.streams === false ? NONSTREAM_TURN_MS : firstEventMs()),
               silenceMs: this.init.silenceMs,
               label: "the model",
               // DROP THE CLIENT WHEN THE DEADLINE FIRES. Without this the retry re-enters the same

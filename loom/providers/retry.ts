@@ -106,6 +106,36 @@ export function retryAfterMs(headers: Headers, now = Date.now()): number | undef
 export const FIRST_EVENT_MS = 120_000;
 
 /**
+ * The first-event bound in force: `LOOM_FIRST_EVENT_MS` when it names a positive finite number of ms, else
+ * `FIRST_EVENT_MS`. Read at CALL time rather than at module load, so a test can set it around the one call
+ * it is measuring instead of at import — the same shape, and for the same reason, as `quiesceGraceMs()`
+ * (`worker/worker.ts`) and `quitGraceMs()` (`session.ts`).
+ *
+ * WHY IT EXISTS. A proxy that BUFFERS the whole reply (`BaseHTTPRequestHandler` in front of the model, or a
+ * vLLM path that does not flush) accepts every path and sends nothing until the generation is finished, so
+ * the first event IS the whole turn: `FIRST_EVENT_MS` fires on a healthy long turn, loom retries it
+ * (`TURN_RETRIES`) and pays the same wait each time. The 8-minute non-stream bound does not apply — it is
+ * chosen by `provider.streams === false`, which a proxy that ACCEPTS the stream never sets. So the number
+ * has to be raisable, and this is the door. No flag, no entry field, no config key: the smallest version.
+ *
+ * A junk or non-positive value falls back to the default AND SAYS SO, once, on stderr. The fallbacks
+ * elsewhere in loom are silent, and here that would be the wrong way round: someone who mistypes this
+ * (`120s`, `2m`, `0`) would keep the 120 s bound while believing they had raised it — the exact failure,
+ * one layer up. One line naming the variable and the value ignored is what makes it fixable.
+ */
+export function firstEventMs(): number {
+  const raw = Deno.env.get("LOOM_FIRST_EVENT_MS");
+  if (raw === undefined || raw === "") return FIRST_EVENT_MS;
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 0) return n;
+  console.error(
+    `\x1b[2m[loom] LOOM_FIRST_EVENT_MS=${JSON.stringify(raw)} is not a positive number of ms; ` +
+      `ignored, using the ${fmtMs(FIRST_EVENT_MS)} first-event bound\x1b[22m`,
+  );
+  return FIRST_EVENT_MS;
+}
+
+/**
  * Silence allowed BETWEEN stream events, once the first has arrived. **30 s**: 5x the longest gap measured
  * with the request shape loom sends (5.8 s, inside a summarised 5k-token think), and 19x the longest gap
  * inside a streamed tool argument (1.6 s). It is the dead-connection detector now — close a laptop lid
