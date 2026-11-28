@@ -3759,15 +3759,15 @@ function provListRow(entry, runningName) {
   // AND THE ACCESSIBLE NAME IS STILL THE WHOLE THING (`name · model`), on the BUTTON rather than on either line, so a
   // screen reader hears both halves as one name for one press. It is the title a long-press shows as well: the two
   // lines are drawn now, so the title adds nothing a person can see and everything a reader needs.
-  var said = entry.model && entry.model !== entry.name
-    ? entry.name + " · " + entry.model
-    : entry.name;
+  var said = entry.model ? entry.name + " · " + entry.model : entry.name;
   var text = provBit("modeltext", entry.name);
   pick.appendChild(text);
-  // **NO SECOND LINE WHEN THERE IS NO SECOND FACT** (the owner, 2026-11-27): an entry whose model is empty, or is its
-  // own name, says nothing under the title. An empty line would be a gap with no content in it - the cards'
-  // "repeating the name in a second style" defect wearing a different hat.
-  if (entry.model && entry.model !== entry.name) {
+  // **THE SECOND LINE IS THE MODEL ID, WHENEVER THERE IS ONE** (the owner, 2026-11-28, correcting the day
+  // before): the row is a title and a fact - what a person named the entry, and what the provider is asked
+  // for - and the two being the SAME STRING is a coincidence of this entry, not a different kind of row.
+  // Suppressing it drew two rows of one list at two heights for no reason a reader can see. A row with no
+  // model id at all still has no second line: an empty line is a gap with nothing in it.
+  if (entry.model) {
     pick.appendChild(provBit("modelid", entry.model));
   }
   pick.title = inUse

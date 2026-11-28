@@ -53,6 +53,12 @@ export const TYPE_CSS = `
   --type-body:16px; --lh-body:1.5;
   --type-label:14px; --lh-label:1.4;
   --type-meta:12px; --lh-meta:1.5;
+  /* **TWO FACES, AND THE LINE BETWEEN THEM IS WHO WROTE THE WORDS** (owner, 2026-11-28): monospace is for what a
+     MACHINE wrote - an identifier, a path, a model id, a count, a verb - and the proportional face is for what a
+     PERSON wrote, which on these pages is the prose under a block label. The page's body stays monospace (it is
+     mostly identifiers and controls); only the prose family switches. The home page is the exception that proves
+     the rule: almost all of it is prose, so almost all of it is proportional, and it sets that on its own body. */
+  --type-face-prose:ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 /* **A ROW**: a hairline above, the page's one gap as its padding, one line of content at the left and the row's
    actions in one column at the right. THE THIRD THING IT GUARANTEES IS THE THUMB TARGET: 44px, always. */

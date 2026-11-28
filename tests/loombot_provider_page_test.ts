@@ -2131,22 +2131,30 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
     "local is the model new sessions run on",
     "and its title still says what pressing it does",
   );
-  // **NO EMPTY SECOND LINE** (the owner, 2026-11-27): an entry whose model is its own name, or has none, draws one
-  // line - the title - and nothing under it.
+  // **THE SECOND LINE IS THE MODEL ID WHENEVER THERE IS ONE** (the owner, 2026-11-28, correcting the day before): an
+  // entry whose model IS its own name still draws both lines, because the row is a title and a fact and the two being
+  // the same string is a coincidence of that entry. Only an entry with NO model id draws one line - an empty line is a
+  // gap with nothing in it.
   const sameName = { name: "same", protocol: "openai", model: "same" };
   const noModel = { name: "typeless2", protocol: "openai" };
   panel.drawProvider({ ...listed, saved: [...three, sameName, noModel] });
   const drawn = rig.byId.get("provlist")!.children;
-  for (const [i, why] of [[3, "whose model IS its name"], [4, "with no model at all"]] as const) {
-    assertEquals(
-      byClass(drawn[i], "modelid"),
-      undefined,
-      "an entry " + why + " has no second line: " + rowText(drawn[i]),
-    );
-    assertEquals(byClass(drawn[i], "modeltext")!.textContent, drawn[i].getAttribute("data-name"));
-  }
+  // THE ENTRY WHOSE MODEL IS ITS NAME DRAWS BOTH LINES (2026-11-28).
+  assertEquals(
+    byClass(drawn[3], "modelid")!.textContent,
+    "same",
+    "the id is drawn even when it repeats the name",
+  );
+  assertEquals(byClass(drawn[3], "modeltext")!.textContent, "same");
+  // AND THE ONE WITH NO MODEL ID DRAWS ONE LINE.
+  assertEquals(
+    byClass(drawn[4], "modelid"),
+    undefined,
+    "no model id, no second line: " + rowText(drawn[4]),
+  );
+  assertEquals(byClass(drawn[4], "modeltext")!.textContent, drawn[4].getAttribute("data-name"));
   // AND THE LABEL IS THE NAME ALONE IN THAT CASE - no dangling separator.
-  assertEquals(rowPick(drawn[3]).getAttribute("aria-label"), "same");
+  assertEquals(rowPick(drawn[3]).getAttribute("aria-label"), "same · same");
   assertEquals(rowPick(drawn[4]).getAttribute("aria-label"), "typeless2");
   // BACK TO THE THREE THE REST OF THIS TEST PRESSES.
   panel.drawProvider(listed);

@@ -169,6 +169,7 @@ interface Reading {
   tag: string;
   text: string;
   size: string;
+  family: string;
   weight: string;
   color: string;
   ls: string;
@@ -268,6 +269,7 @@ const scanSource = (scene: string): string =>
         tag: el.tagName.toLowerCase(),
         text: (el.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 48),
         size: s.fontSize,
+        family: s.fontFamily,
         weight: s.fontWeight,
         color: s.color,
         ls: s.letterSpacing,
@@ -700,6 +702,19 @@ async function report(): Promise<void> {
       labelSizes.length === 1 && proseSizes[0] === labelSizes[0],
     { prose: proseSizes, label: labelSizes },
     "one size, shared with the label",
+  );
+
+  // **AND THE PROSE WEARS THE OTHER FACE** (owner, 2026-11-28): monospace is for what a MACHINE wrote - an
+  // identifier, a path, a count, a verb - and the prose under a block label is what a PERSON wrote. One face per
+  // role, and the two roles must differ: a page where the prose is set in the same face as a model id reads as
+  // data, and the eye skips it.
+  const proseFaces = [...new Set(prose.map((r) => r.family))];
+  const labelFaces = [...new Set(blockLabels.map((r) => r.family))];
+  holds(
+    "prose: ONE face, and it is NOT the machine face the labels wear",
+    proseFaces.length === 1 && labelFaces.length === 1 && proseFaces[0] !== labelFaces[0],
+    { prose: proseFaces, label: labelFaces },
+    "two faces, one each",
   );
 
   // 5. ROW SECOND LINE: one size, one colour.

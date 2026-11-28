@@ -320,14 +320,16 @@ export const PANEL_CSS = `${TYPE_CSS}
 /* **THE BLOCK'S ONE PARAGRAPH, AT THE BODY'S SIZE** (the owner, 2026-11-26): it is the only paragraph on this page,
    and it is prose a person reads rather than a note beside a control - so it is --fs-body and the same --dim as every
    other piece of explanatory text. No heading over it, no bullets, no bold inside it: what it says is the rule. */
-.blocksaid { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--dim) }
+.blocksaid { margin:0; font-family:var(--type-face-prose); font-size:var(--type-label); line-height:var(--lh-label);
+  color:var(--dim) }
 /* **A ONE-LINE FACT ABOUT THE ROWS UNDER IT** (the owner, 2026-11-27): the model block had no sentence saying that
    pressing a name does anything, so it says that and nothing else.
    MUTED, AND AT THE BODY'S SIZE (corrected 2026-11-28): it was drawn at the meta line's 12 while the sensitive
    block's note beside it was 16, and the two are the same role - THE NOTE UNDER A BLOCK LABEL, which this page has
    ONE size for, the body's. It is prose a person reads, exactly as .blocksaid is; a note that is always there is
    still prose. (.provnote keeps the meta size: it is a line the SERVER says about a state, and it is toggled.) */
-.blockhint { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--dim) }
+.blockhint { margin:0; font-family:var(--type-face-prose); font-size:var(--type-label); line-height:var(--lh-label);
+  color:var(--dim) }
 
 
 .modelwho { color:var(--dim2) }

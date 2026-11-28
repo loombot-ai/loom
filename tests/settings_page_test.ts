@@ -573,9 +573,9 @@ Deno.test("the model block says the one thing nothing said: pressing a name make
   // because it is a line the SERVER says about a state, and it is toggled.
   assert(
     PANEL_CSS.includes(
-      ".blockhint { margin:0; font-size:var(--type-label); line-height:var(--lh-label);",
+      ".blockhint { margin:0; font-family:var(--type-face-prose); font-size:var(--type-label);",
     ) &&
-      PANEL_CSS.includes(".blocksaid { margin:0; font-size:var(--type-label);") &&
+      PANEL_CSS.includes(".blocksaid { margin:0; font-family:var(--type-face-prose);") &&
       PANEL_CSS.includes(".provnote { margin:0; font-size:var(--type-meta);"),
     "the hint is not drawn at the block's one prose size",
   );
