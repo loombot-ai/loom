@@ -26,6 +26,7 @@ import {
   ENABLING_LABEL,
   FAILED_LINE,
   PRESS_UNBIND,
+  ROW_LABEL,
   SIGNED_OUT,
   UNSIGNED_LINE,
 } from "../shared/account_line.ts";
@@ -48,9 +49,10 @@ const TRYING = { state: "reconnecting" as const, since: 1 };
 const ENABLE_SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
 const ENABLE_SIGNED_IN: AccountView = { signedIn: true, account: ACCOUNT, relayOn: false };
 
-Deno.test("account row: not working is ONE row, and its words name the action", () => {
+Deno.test("account row: not working is ONE row, and its words name the facility", () => {
   const html = accountBlock(ENABLE_SIGNED_OUT);
-  assertStringIncludes(html, '<span class="acctlabel">' + ENABLE_LABEL + "</span>");
+  // THE ROW NAMES THE FACILITY IN EVERY STATE (owner, 2026-11-27); the state is the icon's ink.
+  assertStringIncludes(html, '<span class="acctlabel">' + ROW_LABEL + "</span>");
   assertStringIncludes(html, 'data-state="enable"');
   // THE PHONE IS GREY, and grey is the theme's own token rather than a colour written here: the ink reinforces
   // the words and must move with the theme.
@@ -148,7 +150,7 @@ Deno.test("account row: working means the phone can open it NOW, not bound and n
   // ⑥ and the same answer when the link says so.
   const up = of({ signedIn: true, relayOn: true, relayLink: UP });
   assertStringIncludes(up, 'data-state="working"');
-  assertStringIncludes(up, '<span class="acctlabel">' + DISABLE_LABEL + "</span>");
+  assertStringIncludes(up, '<span class="acctlabel">' + ROW_LABEL + "</span>");
   assertStringIncludes(up, "color:var(--ok)");
   assertStringIncludes(up, 'action="/apis/account/unbind"');
   // **AND IT SAYS WHAT THE SCRIPT MUST ASK BEFORE IT SENDS ANYTHING** (the owner, 2026-11-28: 加上确认).
@@ -342,7 +344,7 @@ Deno.test("account row: the row is drawn in the RELEASE half of the page, not on
   for (const [half, html] of [["release", halves(false)], ["dev", halves(true)]] as const) {
     assertStringIncludes(
       html,
-      '<span class="acctlabel">' + DISABLE_LABEL + "</span>",
+      '<span class="acctlabel">' + ROW_LABEL + "</span>",
       "the " + half + " document carries no row",
     );
     assertStringIncludes(html, 'id="acctline"', "the " + half + " document's row has no id");
@@ -453,15 +455,21 @@ Deno.test("account row: it wears the Settings row's own shape", () => {
 Deno.test("account row: the label, the words a press says in flight, and the line it leaves", () => {
   // ONE COPY EACH, exported, because the SCRIPT writes the third and a test that spelled it again would pass
   // while the two disagreed.
+  // THE ROW NAMES THE FACILITY IN EVERY STATE (owner, 2026-11-27): `Remote access`, and the icon's ink says on or
+  // off. The verbs live where a press acts: `enable` on the row's own state, `disable` in the card.
+  assertEquals(ROW_LABEL, "Remote access");
   assertEquals(ENABLE_LABEL, "Enable remote access");
-  assertEquals(DISABLE_LABEL, "Disable remote access");
+  // THE ROW NAMES THE FACILITY IN EVERY STATE (owner, 2026-11-27): the verb that turns it off lives in the
+  // confirmation card, so the row's own label is the constant. `DISABLE_LABEL` is the CARD'S action.
+  assertEquals(DISABLE_LABEL, "disable");
   assertEquals(ENABLING_LABEL, "Enabling…");
   assertEquals(FAILED_LINE, "Couldn't turn it on. Try again in a moment.");
   // THE LABEL IS ITS OWN SPAN, and that is the script's contract: it swaps the words and leaves the phone where
   // it is (`client/panel.js` `acctLabel`), so the icon cannot be lost to a `textContent = ""`.
   assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), '<span class="acctlabel">');
-  // AND A WORKING MACHINE SAYS THE OPPOSITE ACTION, which is the other half of colour carrying nothing.
-  assertStringIncludes(accountBlock({ signedIn: true, relayOn: true }), DISABLE_LABEL);
+  // AND A WORKING MACHINE SAYS THE SAME WORDS, with the phone's ink carrying the state (owner, 2026-11-27): the row
+  // is the facility in both states, so the two rows are one shape and the difference is the mark.
+  assertStringIncludes(accountBlock({ signedIn: true, relayOn: true }), ROW_LABEL);
 });
 
 Deno.test("account row: the row is reachable by the id the page and the rig look for", () => {

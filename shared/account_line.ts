@@ -117,7 +117,8 @@ export const ACCOUNT_SLOT = "\u0000account\u0000";
 /** THE TWO LABELS, and the line a failed press leaves. One copy each, so a test and the script read the same. */
 export const ROW_LABEL = "Remote access";
 export const ENABLE_LABEL = "Enable remote access";
-export const DISABLE_LABEL = "Disable remote access";
+/** THE CONFIRMATION CARD'S ACTION, lower case because it is what a press DOES (the row says `Remote access`). */
+export const DISABLE_LABEL = "disable";
 
 /**
  * **THE THREE ACTS A PRESS CAN BE**, as the token the form carries and the script reads (`client/panel.js`
@@ -253,14 +254,16 @@ function unsignedWhy(view: AccountView): string {
 
 export function accountLine(view: AccountView): string {
   if (working(view)) {
-    return press("/apis/account/unbind", "working", PRESS_UNBIND, INK_ON, DISABLE_LABEL);
+    // **THE ROW NAMES THE FACILITY, NOT THE VERB** (owner, 2026-11-27): `Remote access` in every state, and the
+    // phone icon's ink says on or off. The verb lives in the confirmation card, where the press that acts is.
+    return press("/apis/account/unbind", "working", PRESS_UNBIND, INK_ON, ROW_LABEL);
   }
   return press(
     view.signedIn === true ? "/apis/account/relay" : "/apis/account/bind",
     "enable",
     view.signedIn === true ? PRESS_DIAL : PRESS_BIND,
     INK_OFF,
-    ENABLE_LABEL,
+    ROW_LABEL,
   ) +
     unsignedWhy(view) +
     // THE ONE LINE A FAILED PRESS LEAVES, drawn here and hidden: the script unhides it, so the sentence a person
