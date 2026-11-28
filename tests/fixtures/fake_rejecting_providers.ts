@@ -306,7 +306,17 @@ if (Deno.env.get("AWS_ENDPOINT_URL_BEDROCK_RUNTIME") === undefined) {
  * target, not the environment. `tests/bedrock_target_test.ts` is the seam's own test;
  * `tests/tool_meta_wire_test.ts` has used this shape since the seam landed.
  */
-export function awsTarget(url: string, region = "us-west-2") {
+export function awsTarget(url: string, region = "us-west-2", viaEnv = false) {
+  // `viaEnv`: point the SDK at `url` through `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` instead of an `endpoint`, so the
+  // client keeps its own HTTP/2 default. A test whose stub speaks HTTP/2 needs this: naming an endpoint makes loom
+  // send HTTP/1.1 (bedrock.ts). The window is opened by `withFakeAws`, which every such test already runs in.
+  if (viaEnv) {
+    Deno.env.set("AWS_ENDPOINT_URL_BEDROCK_RUNTIME", url);
+    return {
+      region,
+      credentials: () => Promise.resolve({ accessKeyId: "AKIATEST", secretAccessKey: "secret" }),
+    };
+  }
   return {
     endpoint: url,
     region,
