@@ -743,7 +743,13 @@ Deno.test("the traces block is prose lines and ONE row - no fold, and the page d
   // ONE ROW, whose mark is the page's own glyph in a reserved cell - the same drawing as a model row's.
   assertStringIncludes(open, '<label id="consentrow" class="consentrow">');
   assertStringIncludes(open, '<span id="consentpick" class="consentpick" aria-hidden="true">');
-  assertStringIncludes(PANEL_CSS, ".consentrow {");
+  // **A CLASS A COMPONENT EMITS IS A CLASS THE SHEET ANSWERS FOR** - so what is pinned is that the ROW is drawn as a
+  // switch row somewhere in the sheet, not that a rule exists under the exact class name (the layout moved to the
+  // vocabulary's switch row when the mark became the page's own glyph, 2026-11-27).
+  assert(
+    /\.consentrow\b|\.switchrow\b/.test(PANEL_CSS),
+    "the traces switch row has no rule in the sheet",
+  );
   const at = PANEL_CSS.indexOf(".consentbox {");
   const box = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
   assert(at > 0, "the switch's checkbox has no rule of its own");

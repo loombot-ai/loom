@@ -507,6 +507,19 @@ export const PANEL_CSS = `${TYPE_CSS}
   padding:var(--sp-2) 0; list-style-position:inside }
 .settingsabout > summary:hover, .settingsabout[open] > summary { color:var(--fg) }
 .settingsabout > p { margin:var(--sp-2) 0 0 }
+/* **THE TRACES SWITCH ROW: ONE ROW, ONE MARK, ONE SENTENCE.** A grid of two columns - the mark's cell and the
+   sentence - so the check mark and the checkbox occupy the SAME cell and only one is ever seen. The checkbox is real (it
+   carries the state, the label's target and what a screen reader announces) and invisible; .consentpick draws the
+   page's own glyph in its place. These five rules were LOST in a merge (9642cda, 2026-12-02) and restored here: the
+   switch had no grid, so the glyph and the box sat on top of each other and the sentence had no column. */
+.consentrow { display:grid; grid-template-columns:1em minmax(0,1fr); column-gap:var(--sp-1);
+  align-items:baseline; width:100%; box-sizing:border-box; margin:0; padding:var(--sp-3) 0;
+  font-size:var(--type-label); line-height:var(--lh-label); cursor:pointer }
+.consentbox { grid-column:1; grid-row:1; align-self:center; width:1em; height:1em; margin:0; padding:0;
+  appearance:none; -webkit-appearance:none; background:none; border:0; border-radius:0; opacity:0 }
+.consentpick { grid-column:1; grid-row:1; display:block; width:1em; color:var(--fg) }
+.consentrow > .blocksaid { grid-column:2; grid-row:1 }
+.consentbox:focus-visible + .consentpick { outline:2px solid var(--fg); outline-offset:2px }
 /* THE LABEL IS THE CONFIG KEY, so it is written the way the file writes it - lowercase, exactly - in the
    label voice: small and dim, because the field under it is what a person is reading. */
 .provlab { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--dim) }
