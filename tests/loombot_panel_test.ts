@@ -3615,7 +3615,7 @@ Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds t
   assertEquals(before.length, 21, "twenty rows and the divider between the two groups");
 
   // ONE ROW MOVES ITS STATUS — the common case: still running, so it keeps its place.
-  panelApplyFrame([{ ...rows[3], state: "busy", rev: 200 }], []);
+  panelApplyFrame([{ ...rows[3], state: "thinking", rev: 200 }], []);
   const after = list.children.slice();
   assertEquals(after.length, 21, "the same list, with one row drawn again");
   for (let i = 0; i < before.length; i++) {
@@ -3623,9 +3623,11 @@ Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds t
     assert(before[i] === after[i], "row " + i + " is the SAME NODE: nothing was rebuilt for it");
   }
   assert(before[3] !== after[3], "and the row that moved is a new node");
+  // THE WORD IS THE MACHINE'S, DRAWN AS IT IS: `thinking` here, not the `busy` this row used to say - a row that
+  // cannot tell a model call from a command is the folding this change deletes.
   assertStringIncludes(
     after[3].text(),
-    "running",
+    "thinking",
     "built by the same panelRow, carrying the frame's status",
   );
 
@@ -3760,21 +3762,23 @@ Deno.test("panel: a panel OPENED AFTER the transition reads the state off the ro
   // FIRST PAINT, NO FRAME AT ALL: the rows are the whole of what this page knows.
   drawPanel([
     { ...ROWS[0], id: "s1", open: true, running: false, state: "parked" },
-    { ...ROWS[0], id: "s2", title: "the second", state: "busy" },
+    { ...ROWS[0], id: "s2", title: "the second", state: "thinking" },
     { ...ROWS[0], id: "s3", title: "the third", state: "idle" },
     { ...ROWS[0], id: "s4", title: "the fourth", open: false, state: "closed" },
   ], "s1");
   assertEquals(panelStateOf("s1")?.state, "parked", "a failed turn is parked on first paint");
-  assertEquals(panelStateOf("s2")?.state, "busy");
+  assertEquals(panelStateOf("s2")?.state, "thinking");
   assertEquals(panelStateOf("s3")?.state, "idle");
   assertEquals(panelStateOf("s4")?.state, "closed");
   // AND THE ROW DRAWS IT: the word, not only the class - a dot with no word is an unreadable panel.
   assertEquals(dot(), "dot stalled");
   assertStringIncludes(text(), "parked");
-  // A ROW KNOWS THE WORD AND NOT THE INSTANT, and the panel says so instead of inventing a duration: `waiting for
-  // 0m` on a page that has just opened is worse than `waits for input`.
+  // AND THE WORD ALONE, WITH NO DURATION (the owner, 2026-11-28: "no duration on parked - the word alone"). A row
+  // knows the word and not the instant; the two shapes that produced this ruling are `waiting for 0m` on a page that
+  // has just opened and `waiting for 498327h` measured from 1970, and neither may come back.
   assert(!text().includes("waiting for"), text());
-  assertStringIncludes(text(), "waits for input");
+  assert(!text().includes("waits for input"), text());
+  assertStringIncludes(text(), "parked");
 });
 /**
  * HOW LONG A PARKED STATE HAS HELD, in the unit a person reads - and NOTHING AT ALL when the record cannot

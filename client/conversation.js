@@ -1817,25 +1817,27 @@ function frameText(data) {
  * THE WORD A SESSION'S STATE SPELLS, which is the row's first part and the only one that is about what the
  * MACHINE is doing rather than about numbers.
  *
- * FOUR STATES AND ONE SILENCE: `parked` and `busy` say what is happening, `closed` says there is no agent for
- * this session any more (`loombot/state.ts`: "nobody started it, or it was stopped: there is no agent"), and
- * `idle` says NOTHING - idling is not news, which is the 2026-10-09 decision this line has carried since.
+ * **THE WORD IS THE SERVER'S, DRAWN AS IT IS** (the owner, 2026-11-28: "show the server's word, delete both
+ * foldings"). The frame carries the root worker's own status - `thinking` when a provider call is in flight,
+ * `running` when a tool is executing, `waiting` when the root is in a `wait()` of its own, `parked`, `idle`,
+ * `closed` - and this function's whole job is to hand it back. It used to spell `busy` as `running`, which is the
+ * second folding: the machine had already folded `thinking` and `running` into `busy` (`loombot/state.ts`), and a
+ * session that was THINKING therefore said `running` here, indistinguishable from one running a command.
  *
- * `closed` USED TO BE SILENT AS WELL, and that is the hole card t20261107-033909-4884 came through: the frame
- * for a session with no live agent carries no agent count either and a context of 0 (`loombot/routes.ts`
- * `frameTail`), so a word that said nothing as well left the row with three empty parts - and a row with
- * nothing to say used to be no row at all.
+ * ONE SILENCE: `idle` says NOTHING - idling is not news, which is the 2026-10-09 decision this line has carried
+ * since. `closed` says its word, because the frame for a session with no live agent carries no agent count either
+ * and a context of 0 (`loombot/routes.ts` `frameTail`), and a row with three empty parts used to be no row at all
+ * (card t20261107-033909-4884).
  *
- * A PARKED SESSION WITH NO RECORDED INSTANT SAYS JUST `parked`: a row carries the state word and never the
- * time it began, so this page can have the one and not the other - and "waiting for 498327h" is what measuring
- * from 1970 looked like (2026-11-06). panelParked owns all three shapes.
+ * A PARKED SESSION SAYS JUST `parked` - the word alone, with no duration: a row carries the state word and never
+ * the time it began, and how long it has been parked is a number nobody acts on (the owner, 2026-11-06 and again
+ * 2026-11-28). `panelParked` owns that shape.
  */
 function wordFor(at) {
   if (at === null || at === undefined) return "";
+  if (at.state === "idle") return "";
   if (at.state === "parked") return panelParked(at.since);
-  if (at.state === "busy") return "running";
-  if (at.state === "closed") return "closed";
-  return "";
+  return String(at.state);
 }
 /**
  * THE ROW'S WORD ALONE, RE-DERIVED FROM WHAT THIS PAGE HAS LEARNED - for the three moments when no
@@ -1913,9 +1915,11 @@ function drawStatusRow(msg) {
   // The count hides when the rest of the row is empty and only ONE agent is live: "1 agent" on its own is not
   // worth a line, which is why the test is on the rest of the row and not on the count.
   drawAgents(msg.agents, word || ctxText, msg.stalled, msg.model);
-  // A BOOLEAN, and the only thing the state is still used for here: the panel's Interrupt item enables on it,
-  // and "is there a turn to stop" is a question a boolean answers.
-  setTurnBusy(at !== null && at.state === "busy");
+  // A BOOLEAN, DERIVED HERE FROM THE WORD - the one reader that genuinely needs one: the panel's Interrupt item
+  // enables on it, and "is there a turn to stop" is a question a boolean answers. `thinking` and `running` are the
+  // two halves of a turn, and the projection lives at this reader rather than in the frame everything else is built
+  // on (`loombot/state.ts` `isTurn` is the machine's copy of the same line).
+  setTurnBusy(at !== null && (at.state === "running" || at.state === "thinking"));
 }
 /** THE LAST CONVERSATION FRAME, so a state frame can redraw the status row alone (see `drawStatusRow`). */
 let lastStatusMsg = null;

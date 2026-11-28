@@ -1252,9 +1252,10 @@ export function serveRegistry(
   const observationOf = (id: string): Observation => {
     const agent = registry.sessions.get(id)?.agent;
     const root = agent?.rollout.root;
+    // THE ROOT'S OWN WORD AND NOTHING BESIDE IT: `busy` was `agent.busy`, the lossy projection of this very status,
+    // and a frame that carried both is what let one be believed over the other.
     return {
       status: agent ? root?.status ?? "idle" : "closed",
-      busy: agent?.busy ?? false,
       stalled: registry.stalled(id) !== undefined,
     };
   };

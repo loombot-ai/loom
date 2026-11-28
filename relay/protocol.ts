@@ -1500,15 +1500,16 @@ export function unnumberMessage(frame: Uint8Array): { msg: number; body: Uint8Ar
  * watching. The notify intent frame is deleted with it, and so is the grace: a frame that is sent when the
  * state ends needs no debounce to say the state ended.
  *
- * WHAT CROSSES IS A SESSION ID, ONE OF THREE STATE WORDS, THE INSTANT THE STATE BEGAN AND - WHEN SOMEBODY SHOULD BE
+ * WHAT CROSSES IS A SESSION ID, ONE OF THE STATE WORDS, THE INSTANT THE STATE BEGAN AND - WHEN SOMEBODY SHOULD BE
  * TOLD - A BANNER'S TWO STRINGS. No row, no preview, no conversation text: those are the panel's CONTENT and they
  * ride the binary frame the tunnel already carries (`loombot/routes.ts` `frameTail`). That is why a status change no
  * longer re-sends a content frame - and why this frame is bounded at `MAX_STATE_FRAME` instead of being whatever a
  * caller handed over.
  *
- * THE THREE WORDS ARE THE PANEL'S, AND THAT IS WHAT THE STRICTNESS IS FOR. `idle` (a turn ended and nothing is
- * in flight: somebody can give the next instruction), `parked` (the last turn failed and will not retry
- * itself) and `busy` (a turn is in flight). They are `loombot/notify.ts` `SESSION_STATES`, in its order, and
+ * THE WORDS ARE THE PANEL'S, AND THAT IS WHAT THE STRICTNESS IS FOR. `idle` (a turn ended and nothing is in flight:
+ * somebody can give the next instruction), `parked` (the last turn failed and will not retry itself), `thinking` (a
+ * provider call is in flight), `running` (a tool executing), `waiting` (the root is in a `wait()` of its own) and
+ * `closed` (no agent). They are `loombot/state.ts` `SESSION_STATES`, in its order, and
  * `tests/relay_protocol_test.ts` holds the two lists together: the relay's vocabulary IS the machine's now,
  * so a fourth word is not something to tolerate, it is the drift this file exists to make impossible.
  *
@@ -1535,12 +1536,25 @@ export function unnumberMessage(frame: Uint8Array): { msg: number; body: Uint8Ar
  */
 export const STATE_KIND = "state";
 
-/** The four states a session can be in, as `loombot/state.ts` `SESSION_STATES` writes them. A CLOSED SET rather than a
- * free field, because a free field is a place to put text. `closed` is the fourth (2026-11-04): a session nobody
- * started has a state like any other, and it is the one the panel's row draws without a frame ever having moved. */
-export const SESSION_STATES = ["idle", "parked", "busy", "closed"] as const;
+/** The states a session can be in, as `loombot/state.ts` `SESSION_STATES` writes them. A CLOSED SET rather than a
+ * free field, because a free field is a place to put text. `closed` is one of them (2026-11-04): a session nobody
+ * started has a state like any other, and it is the one the panel's row draws without a frame ever having moved.
+ *
+ * **THESE ARE THE ROOT WORKER'S OWN WORDS, AND `busy` IS NOT ONE OF THEM** (the owner, 2026-11-28: "show the
+ * server's word, delete both foldings"). `thinking` and `running` are two answers `loom/worker/worker.ts` derives -
+ * a provider call in flight versus a tool executing - and folding them into one word here is what made a thinking
+ * session say `running` on every page. A reader that needs a boolean ("is a turn in flight") derives it at that
+ * reader. */
+export const SESSION_STATES = [
+  "idle",
+  "parked",
+  "thinking",
+  "running",
+  "waiting",
+  "closed",
+] as const;
 
-/** One of the three. Spelled here as well as in `loombot/notify.ts` for this file's own reason: it is the wire's
+/** One of them. Spelled here as well as in `loombot/state.ts` for this file's own reason: it is the wire's
  * vocabulary, and the relay layer does not import the daemon. */
 export type SessionState = (typeof SESSION_STATES)[number];
 

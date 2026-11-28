@@ -1427,7 +1427,6 @@ export class Registry {
       // content frame announcing a state — the duplicate this change deletes.
       state: stateOf({
         status: sess.agent ? root?.status ?? "idle" : "closed",
-        busy: sess.agent?.busy ?? false,
         stalled: !!this.stalled(sess.id),
       }),
       running: this.isRunning(sess),

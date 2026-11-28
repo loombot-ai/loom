@@ -429,12 +429,13 @@ export const LEDGER: Record<string, Judgment> = {
       "divergence test.",
   },
 
-  "duplicate: idle, parked, busy, closed": {
+  "duplicate: idle, parked, thinking, running, waiting, closed": {
     verdict: "distinct",
     why:
       "TWO LAYERS, ONE VOCABULARY, AND THE PIN IS A TEST RATHER THAN AN IMPORT. `loombot/state.ts` " +
       "`SESSION_STATES` is what the machine decides (card t20261104-060017-0253) and `relay/protocol.ts` " +
-      "`SESSION_STATES` is what the WIRE accepts - four words since 2026-11-04, `closed` being the fourth; the two " +
+      "`SESSION_STATES` is what the WIRE accepts - the root worker's own words since 2026-11-28 (`thinking` and " +
+      "`running` are two answers, and `busy` is gone: the owner, `show the server's word, delete both foldings`); the two " +
       "cannot import each other in the direction that " +
       "matters, because `relay/protocol.ts` is bundled into a Worker that must carry no daemon and " +
       "`loombot/state.ts` imports worker types. So they are two declarations and the agreement is enforced: " +
