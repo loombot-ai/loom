@@ -5099,7 +5099,25 @@ document.addEventListener("submit", function (e) {
 (function () {
   var mail = document.getElementById("acctmail");
   if (!mail) return;
-  if ((mail.textContent || "").trim() === "") mail.textContent = "account";
+  // **THE CELL'S WORD IS ITS TEXT, AND THE ROW'S MARK IS NOT PART OF IT** (2026-12-02). Every boxed row of the drawer
+  // leads with a mark now, and this row's is an `<svg>` INSIDE `#acctmail` - so reading `textContent` off the cell
+  // would read the drawing's own (empty) text beside the word, and writing it back would DELETE the drawing. The word
+  // is the cell's text nodes, and both helpers below are the only two places this file touches them.
+  var said = function () {
+    var out = "";
+    for (var i = 0; i < mail.childNodes.length; i++) {
+      var n = mail.childNodes[i];
+      if (n.nodeType === 3) out += n.nodeValue;
+    }
+    return out.trim();
+  };
+  var say = function (word) {
+    for (var i = mail.childNodes.length - 1; i >= 0; i--) {
+      if (mail.childNodes[i].nodeType === 3) mail.removeChild(mail.childNodes[i]);
+    }
+    mail.appendChild(document.createTextNode(word));
+  };
+  if (said() === "") say("account");
   // **THE MACHINE'S OWN ANSWER WINS, AND IT COSTS NO REQUEST** (2026-11-27). A document served BY the machine
   // already carries the address in this cell (`shared/account_line.ts` phoneRow, from the credential's
   // `accountEmail` - what the account service answers at bind time and repeats on every renewal), so the cell
@@ -5107,7 +5125,7 @@ document.addEventListener("submit", function (e) {
   // that knows no address writes: the EDGE's build serves ONE document to every machine, and a machine whose
   // credential predates the field has none until its next renewal. Only then is the account service asked,
   // exactly as it was before - the working path, kept whole, for the reader with no machine answer to prefer.
-  if ((mail.textContent || "").trim() !== "account") return;
+  if (said() !== "account") return;
   // **WHERE THE ADDRESS IS ASKED: THIS DOCUMENT'S OWN ORIGIN FIRST** (the owner, 2026-11-27). The row's press now goes
   // to `/`, the servers page on the origin the phone's document is already on, and this ask follows the same rule: a
   // SAME-ORIGIN `/apis/servers` needs no CORS and no `credentials` option - a same-origin request carries the cookie
@@ -5132,7 +5150,7 @@ document.addEventListener("submit", function (e) {
       })
       .then(function (rows) {
         var to = rows && typeof rows.account_email === "string" ? rows.account_email.trim() : "";
-        if (to !== "") mail.textContent = to;
+        if (to !== "") say(to);
         else ask(i + 1);
       })
       .catch(function () {

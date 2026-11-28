@@ -779,7 +779,7 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     // THE ROW RESERVES NO CELL (the owner, twice): nothing but the new-session link's own words is in it.
     assertStringIncludes(
       home.body,
-      '<a id="newsession" class="open" href="/"><span class="rowtext">',
+      '<a id="newsession" class="open" href="/"><span class="rowtext"><svg class="rowicon"',
       "the live door",
     );
     assert(
@@ -1159,7 +1159,8 @@ Deno.test("routes: `/` and `/session/<id>` are ONE page — the same top row, th
       "the same panel, byte for byte, on the picker and on a conversation",
     );
     assert(
-      panelOf(home).includes('<span class="rowtext">new session…</span>'),
+      panelOf(home).includes('<span class="rowtext"><svg class="rowicon"') &&
+        panelOf(home).includes("new session…</span>"),
       "with the live new-session door on both",
     );
   });

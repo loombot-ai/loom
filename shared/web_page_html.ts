@@ -9,6 +9,7 @@
 import { SEAM } from "../relay/seam.generated.ts";
 import { SHELL_CSS } from "../shared/web_shell_css.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
+import { GEAR_MARK, PLUS_MARK } from "./row_icons.ts";
 import { menuMark, navMark } from "../shared/brand_icon.ts";
 import { documentShell } from "../shared/document_shell.ts";
 import { SETTINGS_PAGE_SLOT } from "../shared/settings_view.ts";
@@ -104,8 +105,12 @@ export const panelHtml = (openLink: string) => {
   // - and he is right): inside the drawer EVERY row's press leaves the drawer, so a `›` on one of them cannot
   // distinguish it from its neighbours - it only makes `Settings` look like a different KIND of row. Three rows, one
   // shape, and nothing at the right of any of them.
+  // **AND IT LEADS WITH A GEAR** (the owner, 2026-12-02): every boxed row of this drawer leads with a mark in the
+  // same place, so the three words start at one x and the column reads as one column. The gear is `./row_icons.ts`'s,
+  // the same box and stroke as the machine's phone and the plus below it, and it is `aria-hidden`: the word beside it
+  // already says what the row is.
   const settings = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH +
-    '"><span class="rowtext">Settings</span></a>';
+    '"><span class="rowtext">' + GEAR_MARK + "Settings</span></a>";
   return `<div id="panel">
 <div id="panelroot">
 <!-- THE DRAWER'S OWN PAGE. The settings page is a SIBLING, not a sheet over it: pressing Settings
@@ -393,7 +398,10 @@ export const PAGE = documentShell({
      point at the page you are standing on. -->
 ${
     panelHtml(
-      '<a id="newsession" class="open" href="/"><span class="rowtext">new session…</span></a>',
+      // **AND THE PLUS IS THE THIRD MARK** (the owner, 2026-12-02): `new session…` is the row that ADDS something,
+      // so it leads with the plus - one drawing, one size, one stroke, in the same cell as the gear above it.
+      '<a id="newsession" class="open" href="/"><span class="rowtext">' + PLUS_MARK +
+        "new session…</span></a>",
     )
   }
 <!-- THE SCRIPT ELEMENT IS A SEAM NOW AND NOT A PLACE FOR CODE (2026-10-15). This page's script is a

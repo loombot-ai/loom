@@ -32,6 +32,10 @@ import {
 import { DEFAULT_ACCOUNT_ORIGIN } from "../loombot/account.ts";
 import { servedPage } from "../loombot/page_assets.ts";
 import { PANEL_CSS } from "../shared/web_panel_css.ts";
+import { GEAR_MARK, PHONE_MARK, PLUS_MARK } from "../shared/row_icons.ts";
+
+/** The phone's DRAWING, without the attributes a row wraps it in: what the machine's row and a phone's row share. */
+const PHONE_PATHS = PHONE_MARK.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
 
 /** The account the service mints today: `u_` and 16 hex (`account` `db.ts` `newUserId`). */
 const ACCOUNT = "u_2effbade1a2b3c4d";
@@ -264,7 +268,11 @@ Deno.test("account row: a phone is offered no press on the machine, and gets its
     );
     // THE WORD IS THE FALLBACK AND IT IS ALWAYS IN THE MARKUP: the address arrives at run time (`client/panel.js`
     // asks the account service for `account_email`), so a row that never gets an answer still reads as a row.
-    assertStringIncludes(phone, 'id="acctmail" class="rowtext acctmail">account</span>');
+    // **THE ROW LEADS WITH THE PHONE, AND THE WORD FOLLOWS IT** (the owner, 2026-12-02): every boxed row of the drawer
+    // leads with a mark in the same place, so this one's is the same drawing the machine's row carries - and the word
+    // a phone reads before an address arrives is still `account`, one text node after it.
+    assertStringIncludes(phone, 'id="acctmail" class="rowtext acctmail"><svg class="rowicon"');
+    assertStringIncludes(phone, ">account</span>");
     // AND NO HOLE SHIPS AT ALL any more: the edge could never fill one - it holds no session - which is how the cell
     // came to be a dot and nothing else.
     assertEquals(phone.includes("{{"), false, "the phone's row still carries a slot");
@@ -277,11 +285,13 @@ Deno.test("account row: the phone's row carries the MACHINE'S answer, and escape
   // before any script runs - no request, no cookie, and nothing to wait for. The edge's own document cannot,
   // and the word is what it keeps writing.
   const mine = accountBlock({ signedIn: true, relayOn: true, email: "owner@example.test" }, true);
-  assertStringIncludes(mine, 'id="acctmail" class="rowtext acctmail">owner@example.test</span>');
+  assertStringIncludes(mine, 'id="acctmail" class="rowtext acctmail"><svg class="rowicon"');
+  assertStringIncludes(mine, ">owner@example.test</span>");
   // AND A CREDENTIAL THAT NAMES NO ADDRESS DRAWS EXACTLY WHAT IT DREW BEFORE THE FIELD EXISTED, byte for byte -
   // which is what keeps the edge's committed document from moving with this change.
   const none = accountBlock({ signedIn: true, relayOn: true }, true);
-  assertStringIncludes(none, 'id="acctmail" class="rowtext acctmail">account</span>');
+  assertStringIncludes(none, 'id="acctmail" class="rowtext acctmail"><svg class="rowicon"');
+  assertStringIncludes(none, ">account</span>");
   assertEquals(
     accountBlock({ signedIn: true, relayOn: true, email: "" }, true),
     none,
@@ -341,6 +351,47 @@ Deno.test("account row: the row is drawn in the RELEASE half of the page, not on
   assertStringIncludes(halves(false), 'id="account"');
 });
 
+Deno.test("drawer rows: every boxed row leads with a mark, and the three are drawn the same way", () => {
+  // **THE OWNER'S SECOND ITEM ON THIS COLUMN** (2026-12-02): one row had a mark in front of its words and two had
+  // nothing, so the drawer read as one row that had something and two that did not. The three marks are ONE drawing
+  // each, in ONE box, with ONE stroke - and each is `aria-hidden`, because the row's own word already says what the
+  // row is and a mark that repeated it would make a screen reader say it twice.
+  const marks = [PHONE_MARK, GEAR_MARK, PLUS_MARK];
+  for (const mark of marks) {
+    assertStringIncludes(mark, '<svg class="rowicon"');
+    assertStringIncludes(mark, 'viewBox="0 0 24 24"');
+    assertStringIncludes(mark, 'aria-hidden="true"');
+    assertStringIncludes(mark, 'stroke="currentColor"');
+    assertStringIncludes(mark, 'stroke-width="1.8"');
+    assertStringIncludes(mark, 'fill="none"');
+  }
+  // ONE STROKE WEIGHT AND ONE BOX, not three: the attributes are compared as a set, so a mark that came back with a
+  // second weight or a second viewBox fails here rather than in a screenshot nobody takes.
+  const attrs = marks.map((m) => m.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, ""));
+  assertEquals(new Set(attrs.map((a) => a.length > 0)).size, 1, "a mark is an empty drawing");
+  const heads = marks.map((m) => m.slice(0, m.indexOf(">")));
+  assertEquals(new Set(heads).size, 1, "the three marks do not share one set of attributes");
+  // AND EACH ROW DRAWS ITS OWN: the gear on Settings, the plus on new session, the phone on both account rows.
+  const page = servedPage({
+    rows: [],
+    provider: null,
+    closeable: false,
+    account: { signedIn: true, relayOn: true },
+    accountOrigin: DEFAULT_ACCOUNT_ORIGIN,
+  });
+  assertStringIncludes(page, GEAR_MARK);
+  assertStringIncludes(page, PLUS_MARK);
+  // THE MACHINE'S ROW draws the phone through its own span (the state's ink is on that span), so the DRAWING is what
+  // is asserted there - the same paths, in the same box.
+  assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), PHONE_PATHS);
+  assertStringIncludes(accountBlock({ signedIn: true, relayOn: true }, true), PHONE_MARK);
+  // AND THE SHEET SIZES THEM ALL BY ONE RULE: 1em square, the text's own size, and one step clear of the word.
+  assertStringIncludes(
+    PANEL_CSS,
+    "#panel .open .rowicon { flex:none; display:block; width:1em; height:1em;",
+  );
+});
+
 Deno.test("account row: it wears the Settings row's own shape", () => {
   // **THE SAME CLASS AS THE SETTINGS ROW** (owner, 2026-11-24: one full-width button, styled exactly like the row
   // under it). The class is what makes them one column, so it is asserted where both halves live: the markup
@@ -377,9 +428,21 @@ Deno.test("account row: it wears the Settings row's own shape", () => {
     html.includes("display:inline-block;width:1em;height:1em"),
     "the phone is a block in the text line rather than a character in it",
   );
+  // **AND THE STEP IS ONE RULE FOR EVERY MARK, NOT ONE FOR THE PHONE** (the owner, 2026-12-02): the drawer's three
+  // rows all lead with a mark now, so the gap is spent by the mark's own class - `1em` square plus `--sp-1` - and the
+  // phone's span only carries the state's ink. A rule that came back to the phone alone would be a fourth inset.
   assert(
-    PANEL_CSS.includes("#panel .open.acctbtn .accticon { margin-right:var(--sp-1);"),
-    "nothing spends the step between the phone and the label it sits in front of",
+    PANEL_CSS.includes(
+      "#panel .open .rowicon { flex:none; display:block; width:1em; height:1em; margin-right:var(--sp-1);",
+    ) ||
+      PANEL_CSS.includes(
+        "#panel .open .rowicon { flex:none; display:block; width:1em; height:1em; margin-right:var(--sp-1) }",
+      ),
+    "nothing spends the step between a row's mark and the word it sits in front of",
+  );
+  assert(
+    PANEL_CSS.includes("#panel .open.acctbtn .accticon { flex:none;"),
+    "the phone's span is not a flex item of the row's text run any more",
   );
   // AND THE BUTTON IS TOLD TO TAKE ITS LINE HEIGHT FROM THE PAGE: a <button> defaults to `normal` where an <a>
   // inherits, and the difference is a row that does not line up with the one under it. The measurement is the
