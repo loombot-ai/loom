@@ -3748,20 +3748,42 @@ function provListRow(entry, runningName) {
   var mark = provBit("modelpick", inUse ? "✓" : "");
   if (!inUse) mark.setAttribute("aria-hidden", "true");
   pick.appendChild(mark);
-  // **`profile · model`, AND IT WRAPS** (the owner, 2026-11-26 - his final word after a day of reversals: "就像现在这样
-  // 配置名 · 上游模型路径 运行 wrap。我不觉得有任何问题。没必要做什么修改"). Both halves, one string, wrapping when the line
-  // ends. No truncation anywhere: the profile name is the thing he chose and says out loud, so a cut would hide the
-  // half a person is choosing between. The title and the aria-label stay because they cost nothing.
+  // **THE ROW IS TWO LINES: THE NAME IS THE TITLE, THE MODEL ID IS THE CONTENT** (the owner, 2026-11-27, reversing
+  // the one-line decision that stood here until tonight). A name and an id are a TITLE and a FACT, not one sentence:
+  // the profile name is what he chose and says out loud, and the model id is the configuration detail under it - the
+  // same two layers every other row on this page spends (a label, then its content), and the reason a long id no
+  // longer fights the name for the width of one line.
+  //
+  // THE EARLIER ONE-LINE DECISION WAS REVERSED ON 2026-11-27. The note that used to stand here was his 2026-11-26
+  // final word after a day of reversals ("就像现在这样 配置名 · 上游模型路径 运行 wrap。我不觉得有任何问题。没必要做什么修改") -
+  // both halves in ONE string, wrapping. It is history now and not the spec: do not restore it, and do not read this
+  // row as one string with a separator in it.
+  //
+  // ONE PRESS TARGET, NOT TWO: the content line is INSIDE this button rather than beside it, so pressing the name
+  // and pressing the id both make the entry the default - what the row did before the split, and what it must keep
+  // doing. The `✓` keeps its reserved cell on the title's line (the gutter every row pays, marked or not).
+  //
+  // AND THE ACCESSIBLE NAME IS STILL THE WHOLE THING (`name · model`), on the BUTTON rather than on either line, so a
+  // screen reader hears both halves as one name for one press. It is the title a long-press shows as well: the two
+  // lines are drawn now, so the title adds nothing a person can see and everything a reader needs.
   var said = entry.model && entry.model !== entry.name
     ? entry.name + " · " + entry.model
-    : entry.model || entry.name;
-  var text = provBit("modeltext", said);
-  text.title = said;
-  text.setAttribute("aria-label", said);
+    : entry.name;
+  var text = provBit("modeltext", entry.name);
   pick.appendChild(text);
+  // **NO SECOND LINE WHEN THERE IS NO SECOND FACT** (the owner, 2026-11-27): an entry whose model is empty, or is its
+  // own name, says nothing under the title. An empty line would be a gap with no content in it - the cards'
+  // "repeating the name in a second style" defect wearing a different hat.
+  if (entry.model && entry.model !== entry.name) {
+    pick.appendChild(provBit("modelid", entry.model));
+  }
   pick.title = inUse
     ? entry.name + " is the model new sessions run on"
     : "Make " + entry.name + " the model new sessions run on";
+  // THE WHOLE THING, FOR A READER THAT CANNOT SEE THE TWO LINES (the owner, 2026-11-27): `name · model`, on the
+  // button, so the press has ONE name and it carries both halves. NOT the title: that already says what pressing
+  // does, and a title that repeated the label would cost the long-press the one sentence it is good for.
+  pick.setAttribute("aria-label", said);
   pick.onclick = provUsePressed(entry.name);
   // **CONTENT ABOVE, ACTIONS BELOW** (the owner, 2026-11-26, item 21): two words side by side on the right edge are
   // a mis-tap waiting to happen, and the destructive one cannot be undone. So the actions get a line of their own -
