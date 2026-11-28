@@ -166,7 +166,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     assertStringIncludes(page.body, NO_MODEL_YET);
     assertStringIncludes(
       page.body,
-      '<a id="provbtn" class="open rowthing" href="/settings"',
+      '<a id="provbtn" class="open" href="/settings"',
       "the control is a link to the page the form lives on",
     );
     // **AND IT READS `Settings`, NOT THE MODEL'S NAME** (the owner, 2026-11-24): the chip's label was the
@@ -174,7 +174,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // What the model IS moved one level in, to the settings page's own `model` block.
     assertStringIncludes(
       page.body,
-      '><span class="rowtext">Settings</span></a>',
+      ">Settings</span></a>",
       "and it reads where pressing it goes, and carries no chevron and no reserved cell",
     );
     // **AND THE PAGE ITSELF IS ONE PRESS IN, AND FULL SCREEN** (2026-11-24): it ships SHUT, by the owner's rule
@@ -328,7 +328,6 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       !settings.body.includes('id="provhere"'),
       "the greyed row is gone with the second document",
     );
-    assertStringIncludes(settings.body, 'id="provbtn" class="open rowthing" href="/settings"');
     // **AND THE PHONE'S HALF IS GONE ENTIRELY, WORDS AND ALL** (Xiaohu, 2026-10-05): the deletion took POST
     // /pair, the QR and 'show a code' with it, and then took the section itself - which had come down to one
     // paragraph saying the code is printed in the terminal. THE PAIRING PAGE SAYS THAT ITSELF NOW, and

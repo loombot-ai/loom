@@ -767,6 +767,16 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   text-decoration:none; cursor:pointer }
 .blockact:hover { color:var(--fg) }
 .blockact:disabled { opacity:.5; cursor:not-allowed }
+/* **A BLOCK ACTION THAT TAKES SOMETHING AWAY** (owner, 2026-11-27): Stop loom is a .blockdel - the same shape as
+   .blockact, in the danger ink. The class was emitted by client/panel.js closeDaemonItem and had NO RULE here, so the
+   one destructive block action on the page drew in the body ink and nobody noticed until a test that pins the rule went
+   red. A class a component emits is a class this sheet answers for. */
+.blockdel { flex:none; display:flex; align-items:center; min-height:44px;
+  margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
+  color:var(--danger-fg); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
+  text-decoration:none; cursor:pointer }
+.blockdel:hover { color:var(--danger-fg) }
+.blockdel:disabled { opacity:.5; cursor:not-allowed }
 
 
 /* THE CODE IS PRINTED BY LOOMBOT'S OWN TERMINAL, so there is no pairing box to style: a rule for #pairbox or

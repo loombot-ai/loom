@@ -19,7 +19,7 @@ import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { FIRST_EVENT_MS, firstEventMs } from "../loom/providers/retry.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
 import { testProvider, ttlFloor } from "./rollout_fixtures.ts";
-import { scratchDir } from "./fixtures/scratch.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const VAR = "LOOM_FIRST_EVENT_MS";
 
@@ -165,3 +165,7 @@ Deno.test("LOOM_FIRST_EVENT_MS moves the deadline the AGENT LOOP arms, not just 
     }
   });
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
+// the LAST declaration in the file (measured: 972 directories left behind without it).
+removeScratchAtEnd();
