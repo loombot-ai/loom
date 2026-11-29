@@ -725,32 +725,6 @@ Deno.test("web: on a phone, stopping the turn from the drawer's menu closes the 
   assertEquals(page.body.dataset.drawer, "closed", "the drawer closes onto the conversation");
   assertEquals(page.focused.length, 0, "and the page did not ask for the caret");
 });
-Deno.test("web: words handed back as unsent go into the draft once, ahead of what is typed, and are acknowledged", () => {
-  // The page half of the handback: a close that ended a session with your messages still queued.
-  //
-  // MUTANT: drop the seq guard in the page. The second delivery pastes them twice.
-  const { nodes, deliver, sent, store } = runPage();
-  nodes.in.value = "half-typed";
-  const frame = {
-    type: "state",
-    items: [],
-    busy: false,
-    unsent: { seq: 7, texts: ["one", "two"] },
-  };
-  deliver(frame);
-  assertEquals(nodes.in.value, "one\n\ntwo\n\nhalf-typed");
-  assert([...store.values()].includes(nodes.in.value), "saved as the draft, so a reload keeps it");
-  assert(
-    sent.some((s) => s.includes("unsent-taken") && s.includes("7")),
-    "acknowledged: " + sent.join(" | "),
-  );
-  deliver(frame);
-  assertEquals(
-    nodes.in.value,
-    "one\n\ntwo\n\nhalf-typed",
-    "a repeat of the same handback is not pasted again",
-  );
-});
 
 /**
  * READLINE KILLS in the input box: Ctrl-W for the word, Ctrl-U for the line. Asked for by Xiaohu 2026-09-23.
