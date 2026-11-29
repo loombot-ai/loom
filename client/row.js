@@ -1,0 +1,88 @@
+// THE ROW'S SHAPE, WITHOUT THE PANEL'S STATE - the first half of the split the owner asked for (2026-11-29:
+// `面板的组件用到其他页面上`). `client/panel.js` used to draw a row inline, wired to `panelMenuFor`, `panelTurn`,
+// `panelWord` and `panelStatus`; a page that is not the panel cannot supply those, so it could not draw one.
+//
+// WHAT IS HERE IS THE DRAWING: a state object in, a DOM node out, and nothing read from a module-level variable.
+// What is NOT here is the panel's half - what the dots mean, which menu is open, what a press does. Those stay in
+// `panel.js`, which builds the state and hands it over.
+//
+// THE CONTRACT, in one place so a second caller can read it:
+//
+//   {
+//     id, title, last, at, created, turns,   // the row's own facts
+//     href,                                  // "" when the row has no address (it is then not a link)
+//     here,                                  // draws the row as the one this page is showing
+//     pick,                                  // the picker's shape: no action strip, a different second line
+//     word,                                  // a word that overrides the state's (`opening`), or null
+//     dot, word: the status's own two,       // { dot: "idle", word: "idle" }
+//     menuOpen,                              // this row's menu is the open one
+//     about,                                 // the second line, already worded by the caller
+//     onDots, onFillFocus, sheet,            // the panel's own behaviour, passed in
+//   }
+//
+// EVERY FIELD IS EXPLICIT AND NONE IS OPTIONAL-BY-ACCIDENT: a caller that forgets `dot` gets a row with no dot,
+// which is visible, rather than a row that silently borrows the panel's.
+
+import { keepFocus } from "./focus.js";
+
+/**
+ * ONE SESSION, AS A ROW. The picker's shape (`pick`) is the same drawing with the action strip left out and a
+ * different second line, which is why it is a field here and not a second function.
+ */
+export function row(state) {
+  var w = state;
+  var row = document.createElement("div");
+  row.className = "wsrow" + (w.here ? " here" : "");
+  var a = document.createElement("a");
+  a.className = "ws";
+  // A ROW WITH NO ADDRESS IS NOT A LINK: `a.href = ""` is a link to THIS page, so the attribute is left off and
+  // the document's own handler answers a press instead of the browser navigating.
+  if (w.href !== "") a.href = w.href;
+  var top = document.createElement("div");
+  top.className = "top";
+  var name = document.createElement("span");
+  name.className = "name";
+  var dot = document.createElement("span");
+  dot.className = "dot " + (w.word || w.dot);
+  name.appendChild(dot);
+  name.appendChild(document.createTextNode(w.pick ? (w.title || w.last || "") : w.title));
+  name.title = w.last || w.title;
+  var st = document.createElement("span");
+  st.className = "st";
+  // THE STATE'S WORD, unless a caller overrode it (`opening` while a session is being started).
+  st.textContent = w.word || w.statusWord;
+  top.appendChild(name);
+  top.appendChild(st);
+  a.appendChild(top);
+  var about = document.createElement("div");
+  about.className = "about";
+  about.textContent = w.about;
+  a.appendChild(about);
+  row.appendChild(a);
+  if (w.pick) return row;
+  var acts = document.createElement("div");
+  acts.className = w.menuOpen ? "acts menuopen" : "acts";
+  var fill = document.createElement("a");
+  fill.className = "fill";
+  if (w.href !== "") fill.href = w.href;
+  fill.setAttribute("tabindex", "-1");
+  fill.setAttribute("aria-hidden", "true");
+  keepFocus(fill);
+  fill.onfocus = function () {
+    if (a.focus) a.focus();
+  };
+  acts.appendChild(fill);
+  var dots = document.createElement("button");
+  dots.type = "button";
+  dots.className = "act dots";
+  dots.setAttribute("data-focus", w.id + " dots");
+  dots.textContent = "\u22ef";
+  dots.title = "stop or delete " + w.title;
+  dots.setAttribute("aria-haspopup", "menu");
+  dots.setAttribute("aria-expanded", w.menuOpen ? "true" : "false");
+  dots.onclick = w.onDots;
+  acts.appendChild(dots);
+  if (w.menuOpen && w.sheet) acts.appendChild(w.sheet);
+  row.appendChild(acts);
+  return row;
+}

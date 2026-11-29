@@ -42,6 +42,12 @@ import { SESSION_PREFIX, sessionInPath } from "./platform.shared.js";
 // every duration with was the one thing another page needed verbatim, so it lives beside the components and this
 // file imports it. The DOM-free half of the panel is the part worth sharing; the rest is wired to panel state.
 import { began, counted, instantAt, since, spanWords, ymd } from "./words.js";
+// THE FOCUS RULE MOVED WITH THE ROW (2026-11-29): `client/focus.js` holds it, because a row drawn from
+// `client/row.js` needs the same one. Re-exported here so the four pages that import it from this module keep
+// working.
+import { keepFocus } from "./focus.js";
+export { keepFocus };
+import { row as rowOf } from "./row.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
 function panelMsg(text, bad) {
@@ -1313,141 +1319,53 @@ function daemonBind() {
  *   • THERE ARE NO ROW ACTIONS. Stop, rename and delete live in the panel, where a list is being managed;
  *     the picker is a list being CHOSEN from, and the row is one link to one session.
  */
-function panelRow(w, here, pick) {
-  var row = document.createElement("div");
-  row.className = "wsrow" + (here ? " here" : "");
-  var a = document.createElement("a");
-  a.className = "ws";
-  // THE ADDRESS A SESSION HAS ON THIS HOME, ASKED OF THE PLATFORM: on the machine it is the page own
-  // address; through the relay it is the relay own (sessionAddress), because /session/<id> is not an address
-  // that edge serves - and the edge takes the click rather than letting the browser navigate.
-  var href = platform.sessionAddress(w.id);
-  // A ROW THE MACHINE SENT WITH NO ID HAS NO ADDRESS (card t20261024-034422-d92f), and this is where a string
-  // stops being a destination. It has to stop HERE rather than with an empty `href`: `a.href = ""` is a link
-  // to THIS page, so pressing the row would reload the session the reader is already on, and the address the
-  // platform used to mint for a missing id (`/session/undefined` at the edge, `/a/undefined` on the machine) is a
-  // real page about nothing. WITH NO `href` ATTRIBUTE THE ANCHOR IS NOT A LINK: the row keeps its name, its
-  // dot and its activity, and a press on it is answered by the document's own handler instead of becoming a
-  // navigation (`conversation.js`).
-  if (href !== "") a.href = href;
-  var top = document.createElement("div");
-  top.className = "top";
-  var name = document.createElement("span");
-  name.className = "name";
-  var dot = document.createElement("span");
-  var word = panelWord(w);
-  // PARKED BECAUSE THE LAST TURN FAILED: not the green 'idle' dot. The word beside it says which, so the
-  // amber is shared with 'waiting' without either being ambiguous (loombot/registry.ts stalled()).
-  // AND `opening` WHILE IT IS BEING STARTED, dot and word together: a hollow `closed` dot beside the word
-  // 'opening' would be the same contradiction in a smaller size.
-  dot.className = "dot " + (word || panelStatus(w).dot);
-  name.appendChild(dot);
-  // THE NAME IS THE ROW'S TEXT, and it is a NAME: not unique, never a key, and not the id (which is never
-  // displayed at all). A directory or a request would be a string that changes under the reader, and this line
-  // has to read as the same word while the work it names moves on.
-  // THE NAME, ALWAYS -- including while it is being renamed: the edit is a DIALOG over the page now
-  // (renameBody), so this row keeps saying which row it is -- and a row that turned into a box is
-  // exactly the measured bug this replaced (a field nested in this very span inherited its
-  // text-overflow:ellipsis and painted as a bare "...").
-  name.appendChild(document.createTextNode(pick ? (w.title || w.last || "") : w.title));
-  // THE LAST REQUEST ON THE TOOLTIP: what this session is doing NOW. The tooltip held the DIRECTORY, which
-  // with ONE loombot workdir is the same string on every row and therefore worth nothing.
-  name.title = w.last || w.title;
-  var st = document.createElement("span");
-  st.className = "st";
-  // The STATUS WORD, and what it does not say on its own: an agent whose last turn was refused is 'idle'
-  // by the enum and parked by any reading a person cares about (Xiaohu, 2026-09-25 — six refused turns
-  // under a green idle dot). The row has no space for the reason; the page it links to has it twice.
-  st.textContent = word || panelStatus(w).word;
-  top.appendChild(name);
-  top.appendChild(st);
-  a.appendChild(top);
-  var about = document.createElement("div");
-  about.className = "about";
-  // LAST ACTIVITY, THEN WHEN IT BEGAN — the second one because a name is not unique and the directory,
-  // which used to tell two rows apart, is the same on every row of one loombot and is not shown any more.
-  // since() is when it last DID something; began() is when it started, and that is the stable identity.
-  // THE PICKER'S ROW SAYS SOMETHING ELSE (see panelRow): what was last said, and how long ago.
-  about.textContent = pick
-    ? welcomeAbout(w)
-    : (w.turns ? (w.turns === 1 ? "1 turn · " : w.turns + " turns · ") : "") +
-      since(w.at) + " · began " + began(w.created);
-  a.appendChild(about);
-  row.appendChild(a);
-  // NOTHING ELSE ON THE PICKER'S ROW: one link to one session (see panelRow).
-  if (pick) return row;
-  // ONE TRIGGER, not three open buttons. Three small controls per row -- one of them destructive -- in the
-  // narrowest column on the page is a misclick waiting to happen, and it cost every row a line of height.
-  var acts = document.createElement("div");
-  // 'open' makes this row the containing block for the sheet -- and ONLY this row, see the CSS.
-  acts.className = panelMenuFor === w.id ? "acts menuopen" : "acts";
-  // The strip's empty left side, made part of the row's link: the SAME href as the anchor above, and neither a
-  // second tab stop nor a second announcement -- it is the same destination, so a keyboard user and a screen
-  // reader should see one link per row, not two.
-  //
-  // **AND IT MUST NOT BE ABLE TO TAKE FOCUS, which is the half this was missing** (the owner's console,
-  // 2026-11-06: "Blocked aria-hidden on an element because its descendant retained focus", naming exactly this
-  // element -- `<a class="fill current" href="/session/…" tabindex="-1" aria-hidden="true">`). `tabindex="-1"` takes
-  // a link out of the TAB order and leaves it focusable BY CLICK, and the fill is the widest thing in a row
-  // (it is there to cover what the buttons leave), so pressing the row's empty side put the keyboard focus
-  // inside a subtree this page had just told assistive technology to ignore: the link announced as nothing and
-  // the focus drawn nowhere. Chrome refuses the hide and says so; the person hears nothing about the row.
-  //
-  // CANCELLING MOUSEDOWN IS HOW A CONTROL STOPS TAKING FOCUS, and it is the mechanism this tree already uses
-  // -- the top row's controls (`keepFocus`) and an app tab (`tabEl` in client/conversation.js) each cancel it
-  // for the same reason, and focus moves on mousedown while a click, a navigation and cmd/middle-click do
-  // not. So this element can no longer be focused by a pointer, which is what makes `aria-hidden` TRUE.
-  // `onfocus` is the other half, for anything that focuses it by other means (a script, an AT command): the
-  // focus is handed to the row's real link instead of being left inside a hidden subtree.
-  //
-  // NOT `inert`, and that is measured rather than preferred (`test/browser-test/panel_fill_focus.ts`): inert
-  // takes the POINTER with it -- an inert node is absent to hit testing -- so the strip's empty side would
-  // stop opening the row, which is the whole reason this element exists.
-  var fill = document.createElement("a");
-  fill.className = "fill";
-  // THE SAME DESTINATION AS THE ANCHOR ABOVE, and the same refusal: a row with no address has no second link.
-  if (href !== "") fill.href = href;
-  fill.setAttribute("tabindex", "-1");
-  fill.setAttribute("aria-hidden", "true");
-  keepFocus(fill);
-  fill.onfocus = function () {
-    if (a.focus) a.focus();
-  };
-  acts.appendChild(fill);
-  var dots = document.createElement("button");
-  dots.type = "button";
-  dots.className = "act dots";
-  dots.setAttribute("data-focus", w.id + " dots");
-  dots.textContent = "⋯";
-  dots.title = "stop or delete " + w.title;
-  // ANNOUNCED as well as drawn: a caret is no use to a screen reader, and aria-expanded is what says whether
-  // the menu under this trigger is open.
-  dots.setAttribute("aria-haspopup", "menu");
-  dots.setAttribute("aria-expanded", panelMenuFor === w.id ? "true" : "false");
-  dots.onclick = function () {
-    // A TOGGLE, so the same press closes it, and ONE open menu at a time because the state is a single id --
-    // AND THE OTHER MENUS IN THIS DOCUMENT GO WITH THEM (shutMenu): the Apps switcher in the top row is a
-    // second piece of code, and a menu opening over a menu is what this card was filed about.
-    //
-    // THE OTHER ONES FIRST, and the order is load-bearing: this menu's own "is it open" answer IS
-    // panelMenuFor, so setting it before asking which menus to shut makes shutMenu see THIS one and stop.
-    var opening = panelMenuFor !== w.id;
-    if (opening) shutMenu("session");
-    panelMenuFor = opening ? w.id : null;
-    drawPanel(panelRowsSeen, panelCurrentSeen);
-  };
-  acts.appendChild(dots);
-  if (panelMenuFor === w.id) acts.appendChild(panelSheet(w));
-  row.appendChild(acts);
-  return row;
-}
 /**
+ * THE PANEL'S HALF OF A ROW: what the dots mean, which menu is open, and what a press does. The DRAWING is
+ * `client/row.js` `row()` - the same function a page that is not the panel calls - and this builds its state.
+ *
+ * THE SPLIT IS THE WHOLE POINT (owner, 2026-11-29): `panelMenuFor`, `panelTurn`, `panelWord` and `panelStatus`
+ * are the panel's, and a row that read them could not be drawn anywhere else. Everything below is either a fact
+ * off `w` or a decision this page owns.
+ */
+function panelRow(w, here, pick) {
+  var href = platform.sessionAddress(w.id);
+  var word = panelWord(w);
+  var status = panelStatus(w);
+  return rowOf({
+    id: w.id,
+    title: w.title,
+    last: w.last,
+    href: href,
+    here: here,
+    pick: pick,
+    // A WORD THAT OVERRIDES THE STATE'S (`opening`), and the state's own two when there is none. The dot and
+    // the word are chosen together so `opening` can never sit beside a `closed` dot.
+    word: word || null,
+    dot: status.dot,
+    statusWord: status.word,
+    menuOpen: panelMenuFor === w.id,
+    about: pick
+      ? welcomeAbout(w)
+      : (w.turns ? (w.turns === 1 ? "1 turn · " : w.turns + " turns · ") : "") +
+        since(w.at) + " · began " + began(w.created),
+    onDots: function () {
+      // A TOGGLE, so the same press closes it, and ONE open menu at a time because the state is a single id -
+      // so setting it before asking which menus to shut makes shutMenu see THIS one and stop.
+      var opening = panelMenuFor !== w.id;
+      shutMenu();
+      panelMenuFor = opening ? w.id : null;
+      drawPanel(panelRowsSeen, panelCurrentSeen);
+    },
+    sheet: panelMenuFor === w.id ? panelSheet(w) : null,
+  });
+} /**
  * **HOW MANY THE PICKER OFFERS, AND HOW FEW IT WILL SETTLE FOR** (the owner, 2026-11-24).
  *
  * FIVE is the ceiling: the list is a SHORTCUT, and the composer must not be pushed down the screen by it —
  * the sentence above the list says where the whole set is. THREE is the floor: a list of one is not a list,
  * so closed sessions are added until there are three, and only if there are fewer than three open.
  */
+
 var WELCOME_MAX = 5;
 var WELCOME_MIN = 3;
 /**
@@ -6120,13 +6038,6 @@ consentLoad();
 // works but I cannot click or select text in it'. The rename dialog's scrim was handed to it once and that
 // is exactly what happened; `renameScrimMousedown` is what that call site is now. Every caller left in this
 // tree is a button, or the drawer's #scrim, which is an empty div.
-export function keepFocus(el) {
-  if (el) {
-    el.onmousedown = function (e) {
-      e.preventDefault();
-    };
-  }
-}
 // THE SESSION LIST (#menu). One control, two layouts, and the layout is the one the CSS is in: the same
 // 720px line as its media queries, read at the moment of the click.
 //
