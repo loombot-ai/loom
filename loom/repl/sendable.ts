@@ -28,6 +28,120 @@
 export const ATTACHMENT_KINDS = ["image", "document"] as const;
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number];
 
+/** THE SAME BYTES WITHOUT THE APP2 `MPF\0` SEGMENT - the marker that says a JPEG is a multi-picture file. */
+export function withoutMpf(bytes: Uint8Array): Uint8Array {
+  const out: number[] = [];
+  let at = 0;
+  while (at < bytes.length) {
+    if (
+      bytes[at] === 0xff && bytes[at + 1] === 0xe2 && at + 8 <= bytes.length &&
+      bytes[at + 4] === 0x4d && bytes[at + 5] === 0x50 && bytes[at + 6] === 0x46 &&
+      bytes[at + 7] === 0x00
+    ) {
+      const length = (bytes[at + 2] << 8) | bytes[at + 3];
+      at += 2 + Math.max(length, 2);
+      continue;
+    }
+    out.push(bytes[at]);
+    at++;
+  }
+  return Uint8Array.from(out);
+}
+
+/**
+ * **THE FIRST PICTURE OF A MULTI-PICTURE JPEG, AND NOTHING ELSE** (2026-11-28). An MPO is a JPEG whose main frame
+ * is followed by more pictures; the marker that says so is an APP2 segment starting `MPF\0`, and its payload is
+ * a table of offsets into the rest of the file. What a model wants is the main frame, so this returns the bytes
+ * from SOI through that frame's EOI and drops everything after it.
+ *
+ * THE WALK IS THE ONE `isMpo` ALREADY DOES, continued past SOS: inside the entropy-coded data a `FF` is either a
+ * stuffed zero (`FF 00`), a restart marker (`FF D0`-`FF D7`), or the end of the frame (`FF D9`). Anything else is
+ * a file this function does not understand, and it returns the bytes UNCHANGED rather than cutting a picture in
+ * half - a whole MPO some endpoints accept is better than a broken JPEG none of them do.
+ */
+export function singleFrameJpeg(bytes: Uint8Array): Uint8Array {
+  let at = 2;
+  while (at + 4 <= bytes.length) {
+    if (bytes[at] !== 0xff) return bytes;
+    const marker = bytes[at + 1];
+    if (marker === 0xd9) return bytes;
+    // A MARKER THAT CARRIES NO LENGTH IS TWO BYTES AND NOTHING ELSE (TEM `FF 01`, restart `FF D0`-`FF D7`).
+    // Without this, `FF 01` was read as a segment whose length is the next two bytes - and the walk left the file.
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      at += 2;
+      continue;
+    }
+    // **SOS IS CHECKED BEFORE ANY LENGTH IS READ** (2026-11-28, found by the test: the scan started inside the
+    // header and ran past the frame's own EOI). A scan header is `FF DA` + its length + its payload, and the
+    // entropy-coded data follows - there is nothing after the length to walk.
+    if (marker === 0xda) {
+      const sosLength = (bytes[at + 2] << 8) | bytes[at + 3];
+      if (sosLength < 2) return bytes;
+      let scan = at + 2 + sosLength;
+      while (scan + 1 < bytes.length) {
+        if (bytes[scan] === 0xff) {
+          const next = bytes[scan + 1];
+          if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
+            scan += 2;
+            continue;
+          }
+          if (next === 0xd9) {
+            // **THE MPF SEGMENT GOES WITH THE PICTURES IT DESCRIBES** (2026-11-28): the marker is what makes an
+            // endpoint call this file an MPO, and a first frame that still carries it is refused exactly as the whole
+            // file was. Its payload is a table of offsets INTO the file, so it is meaningless once the rest is gone.
+            return withoutMpf(bytes.slice(0, scan + 2));
+          }
+        }
+        scan++;
+      }
+      return bytes;
+    }
+    const length = (bytes[at + 2] << 8) | bytes[at + 3];
+    if (length < 2) return bytes;
+    at += 2 + length;
+  }
+  return bytes;
+}
+
+/**
+ * **IS THIS JPEG A MULTI-PICTURE FILE (MPO)?** (2026-11-28, from a real 400: "The declared image MIME type
+ * (image/jpeg) does not match the actual image format (mpo)"). A phone camera writes several pictures into one
+ * file - the main frame and its depth or HDR partners - and marks the file with an APP2 segment whose payload
+ * starts `MPF\0`. The bytes are still a JPEG (the first frame is a complete one), which is why `sniffImage`
+ * has always called it `image/jpeg` and why most endpoints accept it.
+ *
+ * THIS FUNCTION EXISTS BECAUSE SOME DO NOT. A provider that reads the MPF marker answers 400 and refuses the
+ * whole turn, so the marker has to be found HERE, before a block is built, and the fix applied at the one place
+ * that builds it (`imageBlock`, `../blocks.ts`).
+ *
+ * The walk is the JPEG segment walk and nothing more: SOI, then `FF <marker> <len>` segments until SOS. It stops
+ * at the first non-`FF` byte rather than guessing, because a file this cannot read is a file that is not an MPO
+ * as far as this harness is concerned.
+ */
+export function isMpo(bytes: Uint8Array): boolean {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
+  let at = 2;
+  while (at + 4 <= bytes.length) {
+    if (bytes[at] !== 0xff) return false;
+    const marker = bytes[at + 1];
+    // SOS (DA) and EOI (D9) end the header; a marker with no length (D0-D7, 01) is skipped.
+    if (marker === 0xda || marker === 0xd9) return false;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      at += 2;
+      continue;
+    }
+    const length = (bytes[at + 2] << 8) | bytes[at + 3];
+    if (length < 2) return false;
+    // APP2 + "MPF\0"
+    if (
+      marker === 0xe2 && length >= 8 && bytes[at + 4] === 0x4d && bytes[at + 5] === 0x50 &&
+      bytes[at + 6] === 0x46 && bytes[at + 7] === 0x00
+    ) return true;
+    at += 2 + length;
+  }
+  return false;
+}
+
 /** The four image types every major provider accepts, or "" if the bytes are not one of them. */
 export function sniffImage(bytes: Uint8Array): string {
   const b = bytes;

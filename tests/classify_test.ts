@@ -14,9 +14,10 @@
  * (fixtures in `rollout_fixtures.ts`).
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { classify, type FileKind } from "../loom/repl/sendable.ts";
+import { classify, type FileKind, isMpo, singleFrameJpeg } from "../loom/repl/sendable.ts";
 import { agentSaw, js, run } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import * as REAL from "./fixtures/image_headers.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -204,3 +205,87 @@ Deno.test("forceTxt: insisting on text is refused for anything `classify` does n
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();
+
+// **THE REAL FILE, NOT A HAND-BUILT ONE** (2026-11-28). The first version of this test built an MPO out of hex and
+// failed - and the fixture, not the function, was wrong: its segment lengths were guessed, so the walk landed on
+// `FF 01` (TEM) and then on bytes that are no marker at all, and `singleFrameJpeg` correctly refused to cut a file
+// it could not read. A fixture whose lengths you had to guess is not evidence. `fixtures/real-mpo.jpg` is an
+// iPhone 13 Pro Max photo - 4,519,311 bytes - that produced the real 400:
+//
+//   "The declared image MIME type (image/jpeg) does not match the actual image format (mpo);
+//    the image_url data URL must declare the real image format."
+//
+// Its segment walk, measured 2026-11-28: E0 len 20 "JFIF", E1 len 34457 "Exif", **E2 len 88 "MPF\0"**, E2 len 552
+// "ICC_", EA len 766 "AROT", DB len 132, DD len 4, C0 len 17, C4 len 418, SOS at 36474 (len 12, scan at 36488).
+// The first frame ends at 4,148,630 and the file runs on to 4,484,830 - the second picture. (Before the Exif
+// segment was removed the same two numbers were 4,183,111 and 4,519,311.)
+const REAL_MPO = new URL("./fixtures/real-mpo.jpg", import.meta.url);
+
+Deno.test("an MPO is recognised, and only its first picture is sent", async () => {
+  const bytes = await Deno.readFile(REAL_MPO);
+  // THE FIXTURE IS SCRUBBED: the Exif segment (34,457 bytes - the camera's own record of a person, a place and a
+  // time) is removed and everything else is the file the 400 came from, so the structure the test needs is real
+  // while the photograph's metadata is not in the repository.
+  assertEquals(bytes.length, 4_484_830, "the fixture is not the scrubbed file the 400 came from");
+  assert(isMpo(bytes), "the real MPO was not recognised");
+  const first = singleFrameJpeg(bytes);
+  // THE EXACT LENGTH, not "shorter": 4,183,199 is the last byte of the first frame's `FF D9`, so the cut is at
+  // 4,183,111 bytes - and the 336,112 bytes after it are the second picture.
+  assertEquals(first.length, 4_148_630, "the first frame was not cut at its own EOI");
+  assertEquals([...first.slice(-2)], [0xff, 0xd9], "the first frame does not end at its own EOI");
+  assert(!isMpo(first), "the first frame still carries the MPF marker");
+  // AND IT IS STILL A JPEG THE CLASSIFIER KNOWS - the whole point is that the bytes stay sendable.
+  assertEquals(classify(bytes, "IMG_0001.JPG"), {
+    block: "image",
+    format: "jpeg",
+    media_type: "image/jpeg",
+  });
+  assertEquals(classify(first, "IMG_0001.JPG"), {
+    block: "image",
+    format: "jpeg",
+    media_type: "image/jpeg",
+  });
+});
+
+Deno.test("a plain JPEG is left exactly as it is", () => {
+  // A REAL 53x37 JPEG already in the repo (`fixtures/image_headers.ts`), so this needs no binary fixture of its
+  // own. It carries no `MPF\0` segment, so there is nothing to cut and nothing to strip.
+  const plain = REAL.JPEG;
+  assertEquals(plain.length, 767, "the plain JPEG fixture changed size");
+  assert(!isMpo(plain), "a plain JPEG was called an MPO");
+  const out = singleFrameJpeg(plain);
+  assertEquals(out.length, plain.length, "a plain JPEG was cut");
+  assertEquals([...out], [...plain], "a plain JPEG was altered");
+});
+
+Deno.test("an MPF segment FIRST, right after SOI, is recognised and stripped", async () => {
+  // **SOME CAMERAS WRITE IT THERE.** Every walk in this module starts at byte 2 and reads whatever comes first, so
+  // the MPF segment's POSITION must not matter. This is the real file's own 0xE2 `MPF\0` segment - 90 bytes,
+  // copied out of it rather than invented - spliced to the front of a plain JPEG.
+  const real = await Deno.readFile(REAL_MPO);
+  // THE SCRUBBED FIXTURE HAS NO Exif SEGMENT, so the MPF segment sits directly after SOI: byte 2.
+  const MPF_AT = 2;
+  const MPF_LEN = 88; // the segment's length field, which counts itself
+  const mpf = real.slice(MPF_AT, MPF_AT + 2 + MPF_LEN);
+  assertEquals(mpf.length, 90, "the MPF segment is not the 90 bytes measured in the real file");
+  assertEquals(
+    [...mpf.slice(0, 8)],
+    [0xff, 0xe2, 0x00, 0x58, 0x4d, 0x50, 0x46, 0x00],
+    "not `FF E2 len MPF\0`",
+  );
+  const plain = REAL.JPEG;
+  const spliced = new Uint8Array(2 + mpf.length + (plain.length - 2));
+  spliced.set(plain.subarray(0, 2), 0); // SOI
+  spliced.set(mpf, 2); // the MPF segment, first
+  spliced.set(plain.subarray(2), 2 + mpf.length); // the rest of the plain JPEG
+  assertEquals(spliced.length, 857, "the splice is not 2 + 90 + 765 bytes");
+  assert(isMpo(spliced), "an MPF segment first was not recognised");
+  const out = singleFrameJpeg(spliced);
+  assertEquals(out.length, 767, "the MPF segment was not removed");
+  assertEquals(
+    [...out],
+    [...plain],
+    "the result is not the plain JPEG the segment was spliced onto",
+  );
+  assert(!isMpo(out), "the result still carries the MPF marker");
+});

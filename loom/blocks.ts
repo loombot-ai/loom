@@ -26,7 +26,9 @@ import {
   type AttachmentLimits,
   classify,
   describeUnsendable,
+  isMpo,
   pastLimits,
+  singleFrameJpeg,
   tooMany,
 } from "./repl/sendable.ts";
 import type { Part } from "./repl/js/value.ts";
@@ -140,7 +142,14 @@ export function imageBlock(
   if (typeof kind === "string") return fileAsText(abs, extensionOf(abs), bytes);
   if (kind.block === "text") return fileAsText(abs, kind.format, bytes);
   if (kind.block === "image") {
-    return { type: "image", media_type: kind.media_type, data: encodeBase64(bytes), path: abs };
+    // **A MULTI-PICTURE JPEG IS SENT AS ITS FIRST FRAME** (2026-11-28, from a real 400: "The declared image MIME
+    // type (image/jpeg) does not match the actual image format (mpo)"). A phone camera writes the main picture and
+    // its depth/HDR partners into one file; the bytes ARE a JPEG, and most endpoints take them - but one that reads
+    // the MPF marker refuses the whole turn, and a refused turn is a conversation no later message can rescue. The
+    // first frame is the picture a person means, so it is what travels: `singleFrameJpeg` cuts the file at the end
+    // of frame 1 and the MPF segment goes with the rest.
+    const single = isMpo(bytes) ? singleFrameJpeg(bytes) : bytes;
+    return { type: "image", media_type: kind.media_type, data: encodeBase64(single), path: abs };
   }
   // **A DOCUMENT the model reads natively.** A PDF is the case that matters: Bedrock's Converse API takes
   // pdf/csv/doc/docx/xls/xlsx/html as a `document` block, and Anthropic and OpenAI both accept a PDF too.
