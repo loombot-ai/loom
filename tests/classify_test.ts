@@ -289,3 +289,6 @@ Deno.test("an MPF segment FIRST, right after SOI, is recognised and stripped", a
   );
   assert(!isMpo(out), "the result still carries the MPF marker");
 });
+
+// THE WORKDIR `run()` MAKES IS THIS FILE'S (`fixtures/scratch.ts`), so this file removes it.
+removeScratchAtEnd();

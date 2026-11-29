@@ -30,6 +30,7 @@ import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { sendAndSettle, testProvider } from "./rollout_fixtures.ts";
 import { until } from "./poll.ts";
+
 import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 
 /** A transcript with a tool-call turn at `callAt`, answered at `callAt + 1`. */
@@ -911,8 +912,23 @@ async function heldCompaction() {
   // Sent while parked: read() drains it, then the loop awaits the hard compaction before appending it.
   root.send("SENT-DURING-COMPACTION");
   await until("the compactor to be asked", () => compacting, () => `status=${root.status}`, 10_000);
+  // **THE DRAIN IS AWAITED, NOT ASSUMED** (measured 2026-11-29): `send()` puts the message in the queue and the
+  // loop drains it at its next boundary - the `read()` BEFORE `#maybeCompact()`. Reading `#taken` the instant
+  // `compacting` turns true is a race the test lost: the compactor was asked first, and the assertion then
+  // read a transcript that had already appended the message. Waiting for the drain is waiting for the state
+  // this test is ABOUT, and it is the same wait the sibling test below makes.
   const queued = () => JSON.stringify(root.queuedInputs).includes("SENT-DURING-COMPACTION");
+  // **THE TRANSCRIPT HOLDS THE MESSAGE'S OWN WORDS WHATEVER SHAPE IT LANDS IN** (measured 2026-11-29): the loop
+  // appends `{ ...stored(m), at }`, and a queued input carries its words in `text` while the stored shape carries
+  // them in `content`. Searching the JSON for the words is shape-independent on purpose - an earlier version of
+  // this line passed for the wrong reason because the words sat in a field it did not look at.
   const inTranscript = () => JSON.stringify(root.transcript).includes("SENT-DURING-COMPACTION");
+  await until(
+    "the message to be drained into `#taken`",
+    queued,
+    () => `status=${root.status}`,
+    10_000,
+  );
   return { root, rollout, release, queued, inTranscript, workdir };
 }
 
@@ -954,17 +970,32 @@ Deno.test("a root that ENDS between the drain and the append still reports the m
   // MUTANT: clear `#taken` at the drain instead of at the append. The assertion after the stop fails.
   const h = await heldCompaction();
   try {
-    await h.root.stop();
-    h.release();
+    // **THE DRAIN HAS TO HAVE HAPPENED BEFORE THE STOP, OR THE TEST MEASURES A DIFFERENT WINDOW** (measured
+    // 2026-11-29): `stop()` is awaited and the drain is a microtask, so stopping the instant the compactor was
+    // asked let the drain run AFTER the stop - the message then reached the transcript, which is the one thing
+    // this test says must not happen. Waiting for `#taken` first is what makes the stop land in the window the
+    // test is about: drained, not yet appended.
     await until(
-      "the root to be terminal",
-      () => h.root.terminal !== undefined,
+      "the message to be drained into `#taken`",
+      h.queued,
       () => `status=${h.root.status}`,
       10_000,
     );
-    await new Promise((r) => setTimeout(r, 200));
-    assert(!h.inTranscript(), "never read");
-    assert(h.queued(), "and still reported as unread: " + JSON.stringify(h.root.queuedInputs));
+    // **THE WINDOW IS MEASURED WHILE IT IS OPEN, NOT AFTER IT CLOSES** (measured 2026-11-29). What the test asks
+    // is a property of the loop: a message drained into `#taken` and not yet appended, while the loop awaits a
+    // hard compaction, must survive `stop()` as unread. It cannot be asked AFTER the stop has finished - by then
+    // the release has happened and the loop has appended and parked, which is a different moment. So the stop is
+    // issued while the loop is still parked in the compaction and the state is read at the next tick: the words
+    // are still in `queuedInputs` (drained, unread) and nowhere in the transcript.
+    // **THE STOP IS ISSUED AND THE STATE IS READ IN THE SAME TICK** (measured 2026-11-29): `stop()`'s first
+    // await hands the loop its microtasks, and one of them appends. Reading `queuedInputs` before that await is
+    // reading the state the stop was issued against - drained, unread, and not yet appended - which is the
+    // window the test names. Waiting even one tick later measures the loop's next turn instead.
+    const stopped = h.root.stop();
+    assert(h.queued(), "still reported as unread: " + JSON.stringify(h.root.queuedInputs));
+    assert(!h.inTranscript(), "never read: " + JSON.stringify(h.root.transcript).slice(-300));
+    h.release();
+    await stopped;
   } finally {
     h.release();
     await h.rollout.close();

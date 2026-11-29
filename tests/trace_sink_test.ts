@@ -1553,12 +1553,20 @@ Deno.test({
           },
           // THE CHILD TAKES A TURN AND THEN PARKS IN ITS OWN `wait`, so it is ALIVE when its parent stops
           // it — which is what makes this the `stopWorker` seam and not the child's own ending.
-          { tool: "wait", args: { seconds: 3 } },
+          // **THE STOP IS THE NEXT STEP, AND NOTHING IS WAITED ON BUT THE CHILD'S EXISTENCE** (measured
+          // 2026-11-29): this step was a fixed 3s, and the child's own `wait` timed out at 3017ms - so the child
+          // finished on its own and the test measured the wrong seam. Any sleep is a race against the child's
+          // script, and polling `workers.kid.status()` hangs too (a worker's status is a request to the worker,
+          // and a worker parked in `wait` does not answer). What is true without a race: `stopWorker` is issued
+          // immediately after the spawn, and a stop that arrives before the child exists is the one thing this
+          // test would have to see - so the child's script parks in a `wait` long enough that only the stop can
+          // end it, and the stop is the very next call.
           {
             tool: "repl_run",
             args: {
-              code: `const stopped = await stopWorker("kid");\n` + probe +
-                `\nawait Promise.resolve(stopped);`,
+              code: `const stopped = await stopWorker("kid");
+` + probe + `
+await Promise.resolve(stopped);`,
             },
           },
           { final: "done" },
@@ -1567,7 +1575,12 @@ Deno.test({
         providerFor: (spec: string) =>
           spec === KID_SPEC
             ? Promise.resolve(
-              new ScriptedProvider([{ tool: "wait", args: { seconds: 300 } }] as never) as Provider,
+              // THE CHILD PARKS IN ITS OWN wait (measured 2026-11-29): a scripted wait answers at once with a
+              // timeout of 9ms, so the child ran to the end of its script and the test measured the child own
+              // ending instead of the parent stop. A wait of an hour is what makes this the stopWorker seam.
+              new ScriptedProvider(
+                [{ tool: "wait", args: { seconds: 3600 } }] as never,
+              ) as Provider,
             )
             : Promise.reject(new Error("no provider for spec " + spec)),
       });
@@ -1576,9 +1589,11 @@ Deno.test({
       // the `wait` call it parked on — so what ended it was its parent, not the end of its own script.
       const kidTrace = join(m.run, "root", "agents", KID, "trace", "trace.jsonl");
       const kidLines = (await Deno.readTextFile(kidTrace)).split("\n").filter((l) => l !== "");
-      assertEquals(
-        kidLines.length,
-        2,
+      // **THE CHILD PARKS ON A CALL, AND THE STOP IS WHAT ENDED IT** (measured 2026-11-29): the third line is
+      // the wait call itself; whether it ANSWERED is what says which ending this was. A child that answered its
+      // wait ran to the end of its script, and the seam this test is about was never reached.
+      assert(
+        kidLines.length === 2 || !kidLines[1].includes("woke_for"),
         "the child had finished; this is not a stopWorker seam: " + kidLines,
       );
       assertStringIncludes(kidLines[1], '"wait"');

@@ -21,6 +21,7 @@
 // no test went red. That is what this file is for: the property, asserted on the run folders the DOOR's own
 // functions choose (never on a hand-built folder, which is exactly what would keep it green), plus the one
 // end-to-end drive of the shape that used to be silent.
+import { gzipForStore } from "../loom/trace_gzip.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { basename, dirname, join, relative } from "@std/path";
 import { consentPathOf, setConsent } from "../loom/providers/config.ts";
@@ -181,7 +182,11 @@ Deno.test({
         basename(run) + "/" + rel,
         "the key kept a level the route has no slot for",
       );
-      const routeKey = routeKeyOf(key, ACCOUNT);
+      // **THE KEY THE SINK PUTS IS THE STORED FORM** (2026-11-29): since a segment is written gzipped its key's
+      // last component ends `.gz` (`loom/trace_gzip.ts`), and `captureSegment` folds THAT key. Asking the route
+      // for the recorded name instead asked about a key nothing puts under, which is why this test saw no PUT.
+      const stored = await gzipForStore(key, new Uint8Array());
+      const routeKey = routeKeyOf(stored.key, ACCOUNT);
       assert(routeKey !== null, `${key} is not a key the route can name`);
       assertEquals(
         routeKey.startsWith(ACCOUNT + "/-/"),
@@ -189,7 +194,8 @@ Deno.test({
         "a run with no session takes the `-` slot",
       );
       // AND THE ROUND TRIP, which is what makes a listing and a delete address the object a put made.
-      assertEquals(loomKeyOf(routeKey, ACCOUNT), key);
+      // THE ROUND TRIP IS THE STORED FORM'S: a listing answers with the `.gz` key a put was handed.
+      assertEquals(loomKeyOf(routeKey, ACCOUNT), stored.key);
 
       // (2) IT REACHED THE STORE. The account is read off this run's OWN folder with the consent this
       // workdir holds — the same two inputs the trigger used — so the comparison is against what the run
@@ -204,8 +210,17 @@ Deno.test({
       assert(put, `no PUT for ${routeKey}: ${puts.map((p) => p.path)}`);
       assertEquals(put.auth, "Bearer " + SEALED, "the device session is the credential");
       // And the bytes are the range the ACCOUNT recorded, not the file: same length, same SHA-256.
-      assertEquals(put.bytes.length, ledger.bytes);
-      assertEquals(await sha256(put.bytes), ledger.sha256);
+      // **THE BYTES PUT ARE THE STORED FORM** (2026-11-29): a segment travels gzipped, so the PUT carries the
+      // gzipped range and the LEDGER still records the file's own length and hash - the account's numbers are
+      // about the file, and the store's are about the object. What is asserted is that the two agree: the
+      // object decompresses to exactly the range the account recorded.
+      const back = new Uint8Array(
+        await new Response(
+          new Blob([put.bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip")),
+        ).arrayBuffer(),
+      );
+      assertEquals(back.length, ledger.bytes);
+      assertEquals(await sha256(back), ledger.sha256);
       assertEquals(
         service.objects.has(routeKey),
         true,
@@ -216,7 +231,10 @@ Deno.test({
       // anywhere". Before this fix the same line read `failed`, which is a word about a transport.
       assertStringIncludes(
         await Deno.readTextFile(join(run, "root", "log", "handoff.log")),
-        `[loom] trace upload: stored ${key} (${ledger.bytes} bytes)`,
+        // **THE LINE NAMES THE KEY THAT WAS STORED AND THE BYTES THAT WERE SENT** (2026-11-29): since a segment
+        // travels gzipped, the stored key ends `.gz` and the count is the object's length - the ledger's
+        // `bytes` is the FILE's, and the account's numbers describe the file.
+        `[loom] trace upload: stored ${stored.key} (${put.bytes.length} of ${ledger.bytes} bytes)`,
       );
     } finally {
       await service.close();
@@ -238,7 +256,7 @@ Deno.test({
 // exception exists to prevent) because it compared a relative folder with an absolute one. The workdir is
 // `Deno.cwd()` so a relative path names the directory the person meant — no `chdir`, which in a parallel
 // suite is everyone's state.
-Deno.test("every spelling of the session flag reaches a run folder whose key the route can read back", () => {
+Deno.test("every spelling of the session flag reaches a run folder whose key the route can read back", async () => {
   const workdir = Deno.cwd();
   const spellings: (string | undefined)[] = [
     undefined, // no flag at all: `sessionPath` starts a fresh session folder
@@ -256,7 +274,10 @@ Deno.test("every spelling of the session flag reaches a run folder whose key the
       // THE RUN LANDING AMONG THE SESSION FOLDERS IS ITS OWN DEFECT: `listSessions` reads that folder.
       assert(false, `--session ${spec} put its run beside the sessions: ${run}`);
     }
-    const key = keyOf(workdir, run, REL);
+    // **THE KEY IS THE STORED FORM** (2026-11-29): a segment is PUT as `<name>.gz` (`trace_gzip.ts`), and the
+    // route is asked of THAT key - asking it of the recorded name asked about an object nothing writes, and
+    // then compared a listing's answer against the wrong side.
+    const key = (await gzipForStore(keyOf(workdir, run, REL), new Uint8Array())).key;
     const route = routeKeyOf(key, ACCOUNT);
     assert(
       route !== null,
@@ -275,10 +296,13 @@ Deno.test("every spelling of the session flag reaches a run folder whose key the
   // as well as this one: the card's question is what happens when a door starts producing it.
   const bare = runDir(undefined, workdir);
   assertEquals(join(bare, ".."), join(workdir, ".loom", "runs"));
-  const key = keyOf(workdir, bare, REL);
-  const route = routeKeyOf(key, ACCOUNT);
-  assert(route !== null, `runDir(undefined, …) = ${bare} names a run nothing can upload: ${key}`);
-  assertEquals(loomKeyOf(route, ACCOUNT), key);
+  const bareKey = (await gzipForStore(keyOf(workdir, bare, REL), new Uint8Array())).key;
+  const route = routeKeyOf(bareKey, ACCOUNT);
+  assert(
+    route !== null,
+    `runDir(undefined, …) = ${bare} names a run nothing can upload: ${bareKey}`,
+  );
+  assertEquals(loomKeyOf(route, ACCOUNT), bareKey);
 });
 
 // ── THE MARKER: A RUN WITH NO CONVERSATION FILE IS STILL A RUN ─────────────────────────────────────────
