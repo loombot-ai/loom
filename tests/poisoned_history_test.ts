@@ -2,8 +2,9 @@
 // REAL adapter and the REAL SDK to a local endpoint that answers what the service answers
 // (`fixtures/fake_rejecting_providers.ts`, strings measured live). What a repair must do: find the
 // block the rejection is about, quarantine it (placeholder in the transcript, original on disk), tell
-// the model, retry ONCE. What it must not do: touch anything on a throttle, or on a rejection it
-// cannot pin to one block.
+// the model AND the person — every attachment in one pass when the refusal names no block — and then END
+// THE TURN, so the next turn is sent against the repaired history and succeeds. What it must not do:
+// touch anything on a throttle, or retry a request it has just repaired.
 import { assert, assertEquals, assertInstanceOf, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { imageBlock } from "../loom/blocks.ts";
@@ -143,6 +144,73 @@ async function withConverse<T>(
   }
 }
 
+/**
+ * AN OPENAI-COMPATIBLE ENDPOINT THAT REFUSES A PICTURE IT CANNOT TAKE, and answers everything else.
+ *
+ * It refuses any request still carrying an `image_url` part whose URL is a `data:` URI, with the sentence
+ * measured 2026-11-29 (DeepSeek 4.1 Flash through SiliconFlow, a real phone photo) — no `param`, no
+ * `messages[i].content[j]` in the words, no part types, so nothing in `openAIRejection` locates it.
+ *
+ * **It exists because `fakeOpenAI` CANNOT TEST A REPAIR.** That fake is handed the body and refuses on
+ * `JSON.stringify(body.messages).includes("image_url")` — and the refusal's own sentence contains
+ * `image_url` too, so once the picture is replaced by a placeholder and the notice, the RETRY still
+ * matches and is refused again. The repair then reads as broken when it is the fake that is wrong. This
+ * one looks at the PART, which is what the endpoint looks at.
+ */
+function imageUrlEndpoint(): {
+  url: string;
+  answers: string[];
+  bodies: Json[];
+  close: () => Promise<void>;
+} {
+  const answers: string[] = [];
+  const bodies: Json[] = [];
+  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, async (req) => {
+    const body = await req.json();
+    bodies.push(body);
+    const parts = (body.messages as { content?: unknown }[]).flatMap((m) =>
+      Array.isArray(m.content) ? m.content : []
+    ) as { type?: string; image_url?: { url?: string } }[];
+    const refused = parts.some((p) =>
+      p?.type === "image_url" && String(p.image_url?.url ?? "").startsWith("data:")
+    );
+    if (refused) {
+      answers.push(OPENAI.mimeMismatch);
+      return new Response(
+        JSON.stringify({
+          error: {
+            message: OPENAI.mimeMismatch,
+            type: "invalid_request_error",
+            param: null,
+            code: null,
+          },
+        }),
+        { status: 400, headers: { "content-type": "application/json" } },
+      );
+    }
+    answers.push("ok");
+    const base = { id: "c1", object: "chat.completion.chunk", created: 0, model: body.model };
+    const frames = [
+      {
+        ...base,
+        choices: [{ index: 0, delta: { role: "assistant", content: "ok" }, finish_reason: null }],
+      },
+      { ...base, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+      { ...base, choices: [], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } },
+    ].map(sseFrame);
+    frames.push(sseFrame("[DONE]"));
+    return new Response(new Blob(frames as BlobPart[]).stream(), {
+      headers: { "content-type": "text/event-stream" },
+    });
+  });
+  return {
+    url: "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port + "/v1",
+    answers,
+    bodies,
+    close: () => server.shutdown(),
+  };
+}
+
 // ---------------------------------------------------------------------------------------------------
 // The fake is only evidence if it refuses what Bedrock refused. These are the shapes of the live probe
 // (2026-09-25), as JSON bodies, against the messages Bedrock returned for them.
@@ -237,19 +305,27 @@ Deno.test("poison: an oversized image in the history is quarantined and the conv
     fake.bodies.length = 0;
 
     const run = await runTask(p, history, dir);
+    // **ONE REFUSAL, THEN THE NEXT TURN** (2026-11-29): the repair ends the refused turn and the loop sends the
+    // repaired history at once, so the fake sees exactly two requests. The count is asserted on BODIES as well,
+    // because `answers` records only what the fake ANSWERED - a request that is refused is recorded once.
+    assertEquals(fake.bodies.length, 2, "the repaired turn goes out exactly once");
     assertEquals(
       fake.answers.length,
       2,
-      "one refusal, one retry: " + JSON.stringify(fake.answers.map((a) => a.slice(0, 60))),
+      "one refusal, then the next turn: " + JSON.stringify(fake.answers),
     );
     assertStringIncludes(fake.answers[0], "image exceeds 5 MB maximum");
-    assertEquals(fake.answers[1], "ok", "the retry must be accepted — the conversation continues");
+    assertEquals(
+      fake.answers[1],
+      "ok",
+      "the next turn must be accepted — the conversation continues",
+    );
     assertEquals(run.status, "idle", run.handoff); // a task root that answered parks idle
 
-    // The image is gone from the retried request and from the transcript, replaced by a placeholder...
+    // The image is gone from the SECOND request and from the transcript, replaced by a placeholder...
     assert(
       !JSON.stringify(fake.bodies[1]).includes(image.slice(0, 200)),
-      "the retry still carried the image",
+      "the next turn still carried the image",
     );
     const first = run.transcript[1];
     assertEquals(
@@ -264,11 +340,19 @@ Deno.test("poison: an oversized image in the history is quarantined and the conv
       m.role === "user" && JSON.stringify(m.content).includes("quarantined") && m !== first
     );
     assert(notice, "no notice told the model what happened");
-    assertStringIncludes(JSON.stringify(notice.content), "image exceeds 5 MB maximum");
+    // ...AND NOT IN THE PROVIDER'S WORDS. The notice is pushed into the transcript, so every later
+    // request re-sends it: a refusal that names its trigger ("the image_url data URL must declare the
+    // real image format") would be carried back into the retry, which is refused exactly as the first
+    // request was (measured 2026-11-29 — the retry failed on its own notice). MUTANT: the notice quoting
+    // `e.message`, as it did before; the end-to-end test below fails with two refusals.
+    assert(
+      !JSON.stringify(notice.content).includes("image exceeds 5 MB maximum"),
+      "the model's notice re-sends the refusal: " + JSON.stringify(notice.content),
+    );
     // ...and the original is on disk, not destroyed.
     const archive = join(run.logDir, "trace", "quarantined-1.jsonl");
     const kept = JSON.parse(Deno.readTextFileSync(archive).trim());
-    assertEquals(kept.original.data, image, "the archive must hold the original bytes");
+    assertEquals(kept.taken[0].original.data, image, "the archive must hold the original bytes");
     assertStringIncludes(JSON.stringify(notice.content), archive);
   });
 });
@@ -359,7 +443,8 @@ Deno.test("poison: the document-count refusal quarantines the OLDEST document, a
       assertEquals(
         fake.answers.length,
         2,
-        "one refusal, one retry: " + JSON.stringify(fake.answers.map((a) => a.slice(0, 60))),
+        "one refusal, then the next turn: " +
+          JSON.stringify(fake.answers.map((a) => a.slice(0, 60))),
       );
       assertStringIncludes(fake.answers[0], "more than 5 documents in a request");
       assertEquals(
@@ -372,7 +457,7 @@ Deno.test("poison: the document-count refusal quarantines the OLDEST document, a
       const first = run.transcript[1];
       assertEquals(first.content[1].type, "text");
       assertStringIncludes(first.content[1].text, "quarantined");
-      assertStringIncludes(first.content[1].text, "a document (doc-0-pdf)");
+      assertStringIncludes(first.content[1].text, "the document doc-0-pdf");
       assertEquals(first.content[2].type, "document", "the newer document beside it is untouched");
       assertEquals(first.content[2].name, "doc-1-pdf");
       const sent = JSON.stringify(fake.bodies[1]);
@@ -383,7 +468,11 @@ Deno.test("poison: the document-count refusal quarantines the OLDEST document, a
       );
       const archive = join(run.logDir, "trace", "quarantined-1.jsonl");
       const kept = JSON.parse(Deno.readTextFileSync(archive).trim());
-      assertEquals(kept.original.name, "doc-0-pdf", "the archive holds the original document");
+      assertEquals(
+        kept.taken[0].original.name,
+        "doc-0-pdf",
+        "the archive holds the original document",
+      );
       assertStringIncludes(kept.rejection, "more than 5 documents in a request");
     },
   );
@@ -499,39 +588,43 @@ Deno.test("poison: the media refusal takes the attachment that can repair it —
 // ---------------------------------------------------------------------------------------------------
 // What must NOT be treated as poison.
 
-Deno.test("poison: a rejection naming no block fails exactly as before — nothing quarantined", async () => {
-  await withConverse({}, async (fake, dir) => {
-    const junk = {
-      type: "image",
-      media_type: "image/png",
-      data: b64(new Uint8Array([1, 2, 3, 4, 5])),
-    };
-    const history = resumed(dir, [
-      human([{ type: "text", text: "two pictures" }, junk, { ...junk }]),
-      said("Two pictures."),
-    ]);
-    const before = JSON.stringify(history);
-    const run = await runTask(
-      new BedrockProvider("test-model", 16),
-      history,
-      dir,
-    );
-    assertEquals(
-      fake.answers,
-      [BEDROCK.couldNotProcessImage],
-      "exactly one request: no retry without a culprit",
-    );
-    assertEquals(run.status, "failed");
-    assertStringIncludes(
-      run.handoff,
-      "provider error: The model returned the following errors: Could not process image",
-    );
-    assertEquals(
-      JSON.stringify(run.transcript.slice(1, 3)),
-      before,
-      "the history must be untouched",
-    );
-  });
+Deno.test("poison: a rejection naming no block, with NO attachment, fails exactly as before", async () => {
+  // THE FALLBACK MAY ONLY GUESS BETWEEN ATTACHMENTS (`rejection.ts` `unlocatedCulprit`), so the proof
+  // that it is not a general "quarantine something" is a request with none. It used to be this test's
+  // two junk images — and that case is now REPAIRED on purpose (the oldest picture goes), which is what
+  // `poison: a refusal naming nothing, with several attachments` below measures end to end.
+  // The refusal is the one this file already carries for a picture it cannot decode, sent for a request
+  // that carries none: a shape the measured rules could never produce, which is what `refuse` is for.
+  await withConverse(
+    { refuse: (_b, n) => (n === 0 ? BEDROCK.couldNotProcessImage : undefined) },
+    async (fake, dir) => {
+      const history = resumed(dir, [
+        human([{ type: "text", text: "no pictures here" }]),
+        said("Noted."),
+      ]);
+      const before = JSON.stringify(history);
+      const run = await runTask(
+        new BedrockProvider("test-model", 16),
+        history,
+        dir,
+      );
+      assertEquals(
+        fake.answers,
+        [BEDROCK.couldNotProcessImage],
+        "exactly one request: no retry without a culprit",
+      );
+      assertEquals(run.status, "failed");
+      assertStringIncludes(
+        run.handoff,
+        "provider error: The model returned the following errors: Could not process image",
+      );
+      assertEquals(
+        JSON.stringify(run.transcript.slice(1, 3)),
+        before,
+        "the history must be untouched",
+      );
+    },
+  );
 });
 
 Deno.test("poison: a throttle is NOT poison, even one whose words name a message", async () => {
@@ -624,32 +717,13 @@ Deno.test("poison: a refusal naming messages.N.content.M quarantines THAT transc
       const kept = JSON.parse(
         Deno.readTextFileSync(join(run.logDir, "trace", "quarantined-1.jsonl")),
       );
-      assertEquals(kept.original, { type: "text", text: "the culprit" });
+      assertEquals(kept.taken[0].original, { type: "text", text: "the culprit" });
     },
   );
 });
 
 // ---------------------------------------------------------------------------------------------------
 // ONCE, and loudly after that.
-
-Deno.test("poison: a retry that is refused too fails as before — one quarantine, no loop", async () => {
-  await withConverse({ refuse: () => BEDROCK.blank(0, 1) }, async (fake, dir) => {
-    const history = resumed(dir, [
-      human([{ type: "text", text: "a" }, { type: "text", text: "b" }]),
-      said("ok"),
-    ]);
-    const run = await runTask(
-      new BedrockProvider("test-model", 16),
-      history,
-      dir,
-    );
-    assertEquals(fake.answers.length, 2, "the refusal and ONE retry: " + fake.answers.length);
-    assertEquals(run.status, "failed");
-    assertStringIncludes(run.handoff, "provider error: " + BEDROCK.blank(0, 1));
-    const trace = [...Deno.readDirSync(join(run.logDir, "trace"))].map((e) => e.name);
-    assertEquals(trace.filter((n) => n.startsWith("quarantined-")), ["quarantined-1.jsonl"]);
-  });
-});
 
 // ---------------------------------------------------------------------------------------------------
 // OpenAI: the same path through the other adapter. `param` locates the part.
@@ -676,6 +750,142 @@ Deno.test("poison: openai — a 400 whose param names an image part quarantines 
     assertEquals(run.status, "idle", run.handoff);
     assertStringIncludes(run.transcript[1].content[1].text, "quarantined");
     assertEquals(run.transcript[1].content[0].text, "look");
+  } finally {
+    await fake.close();
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+});
+
+// ---------------------------------------------------------------------------------------------------
+// THE FALLBACK: a refusal that names NOTHING, on a request carrying an attachment.
+//
+// MEASURED 2026-11-29, DeepSeek 4.1 Flash through SiliconFlow, a real phone photo (a multi-picture JPEG):
+//
+//     400 The declared image MIME type (image/jpeg) does not match the actual image format (mpo);
+//         the image_url data URL must declare the real image format.
+//
+// No `param`, no `messages[i].content[j]` in the words, no part types — so `find()` returned undefined,
+// `#quarantine` returned false, and the session was DEAD: the picture rides in the history, so every
+// later request was refused the same way and no instruction could ever succeed. (The image half is fixed
+// — an MPO goes as its first frame — which stops that sentence, not the class.)
+
+Deno.test("poison: openai — a 400 naming NOTHING, with ONE attachment, quarantines it and the run continues", async () => {
+  const fake = fakeOpenAI((body) =>
+    JSON.stringify(body.messages).includes("image_url")
+      ? { status: 400, message: OPENAI.mimeMismatch, param: null }
+      : undefined
+  );
+  const dir = await scratchDir("loom-poison-unlocated-");
+  try {
+    const image = png(10, 10);
+    const history = resumed(dir, [
+      human([{ type: "text", text: "what is this?" }, {
+        type: "image",
+        media_type: "image/png",
+        data: image,
+      }]),
+      said("A picture."),
+    ]);
+    const run = await runTask(new OpenAIProvider("m", fake.url, undefined), history, dir);
+    // MUTANT: `find()` without the `unlocated()` fallback — nothing locates the picture, `#quarantine`
+    // returns false, and this is [mimeMismatch] with the run `failed`: the session stays dead.
+    // ONE refused request, then the NEXT TURN succeeds — the repair is in the history, no retry.
+    assertEquals(
+      fake.answers,
+      [OPENAI.mimeMismatch, "ok"],
+      "one refusal, then the next turn",
+    );
+    assertEquals(run.status, "idle", run.handoff);
+    // The model is told, in a placeholder where its picture was...
+    const first = run.transcript[1];
+    assertEquals(first.content[0].text, "what is this?", "only the culprit is replaced");
+    assertStringIncludes(first.content[1].text, "quarantined");
+    assertStringIncludes(first.content[1].text, "an image");
+    // ...and the retry carries the placeholder instead of the bytes.
+    assert(
+      !JSON.stringify(fake.bodies[1]).includes(image.slice(0, 40)),
+      "the next turn still carried the image",
+    );
+    const kept = JSON.parse(
+      Deno.readTextFileSync(join(run.logDir, "trace", "quarantined-1.jsonl")),
+    );
+    assertEquals(kept.taken[0].original.data, image, "the archive holds the original bytes");
+    assertEquals(kept.culprits, [{ index: 1, block: 1 }]);
+  } finally {
+    await fake.close();
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test("poison: openai — a 400 naming NOTHING, with SEVERAL attachments, quarantines ALL of them in one pass", async () => {
+  // A REAL STREAMED ENDPOINT, not `fakeOpenAI`, and that is the point: the refusal's own words contain
+  // `image_url`, so a fake that keys on that substring would refuse the RETRY too — on the placeholder's
+  // or the notice's copy of the refusal, which is the very trap this test now catches. This one refuses
+  // any request whose image part is still a `data:` URL, and accepts the rest.
+  const { url, answers, close } = imageUrlEndpoint();
+  const dir = await scratchDir("loom-poison-unlocated-");
+  try {
+    const old = png(10, 10);
+    const recent = png(12, 12);
+    const history = resumed(dir, [
+      human([{ type: "text", text: "two pictures" }, {
+        type: "image",
+        media_type: "image/png",
+        data: old,
+      }]),
+      said("The first."),
+      human([{ type: "text", text: "and this one" }, {
+        type: "image",
+        media_type: "image/png",
+        data: recent,
+      }]),
+      said("The second."),
+    ]);
+    const run = await runTask(new OpenAIProvider("m", url, undefined), history, dir);
+    // ONE refused request, then the NEXT TURN succeeds: both pictures were set aside in that one pass,
+    // so the next request carries two placeholders and is accepted. That is the owner requirement
+    // (the next turn must work), and it is exactly two requests - a third would be a retry.
+    assertEquals(answers, [OPENAI.mimeMismatch, "ok"], "one refusal, then the next turn");
+    assertEquals(run.status, "idle", run.handoff);
+    // BOTH pictures went, IN ONE PASS — the refusal named neither, so neither could be ruled out.
+    // MUTANT: `allAttachments` returning only the first — the second placeholder is missing and the
+    // next turn carries a picture the endpoint will not take.
+    assertStringIncludes(run.transcript[1].content[1].text, "quarantined");
+    assertStringIncludes(run.transcript[3].content[1].text, "quarantined");
+    const archive = (n: number) =>
+      JSON.parse(Deno.readTextFileSync(join(run.logDir, "trace", `quarantined-${n}.jsonl`)));
+    assertEquals(
+      archive(1).culprits,
+      [{ index: 1, block: 1 }, { index: 3, block: 1 }],
+      "both, in one pass",
+    );
+    assertEquals(archive(1).taken[0].culprit, { index: 1, block: 1 }, "the OLDEST first");
+    assertEquals(archive(1).taken[0].original.data, old);
+    assertEquals(archive(1).taken[1].culprit, { index: 3, block: 1 });
+    assertEquals(archive(1).taken[1].original.data, recent);
+  } finally {
+    await close();
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test("poison: openai — a 400 naming NOTHING on a request with NO attachment is still not repaired", async () => {
+  // The fallback may only guess between ATTACHMENTS. A text-only request refused for no stated reason is
+  // a refusal no quarantine can repair, and deleting a message to fix it would be a guess with the
+  // conversation's own words as the stake — so it fails exactly as it did before the fallback existed.
+  const fake = fakeOpenAI(() => ({
+    status: 400,
+    message: "Something about this request.",
+    param: null,
+  }));
+  const dir = await scratchDir("loom-poison-unlocated-");
+  try {
+    const history = resumed(dir, [human("hello"), said("hi")]);
+    const before = JSON.stringify(history);
+    const run = await runTask(new OpenAIProvider("m", fake.url, undefined), history, dir);
+    assertEquals(fake.answers, ["Something about this request."], "exactly one request: no retry");
+    assertEquals(run.status, "failed");
+    assertEquals(JSON.stringify(run.transcript.slice(1, 3)), before, "nothing was touched");
   } finally {
     await fake.close();
     await Deno.remove(dir, { recursive: true }).catch(() => {});
@@ -729,7 +939,11 @@ Deno.test("poison: openai — a refusal naming only the part TYPES quarantines t
     const run = await runTask(new OpenAIProvider("m", fake.url, undefined), history, dir);
     // MUTANT: drop the `unlistedPart()` fallback in `openAIRejection` — nothing locates the part,
     // `#quarantine` returns false, and the run ends `failed` with the refusal as its only answer.
-    assertEquals(fake.answers, [OPENAI.textOnly, "ok"], "the refusal and ONE retry");
+    assertEquals(
+      fake.answers,
+      [OPENAI.textOnly, "ok"],
+      "the refusal and ONE retry — one part, one repair",
+    );
     assertEquals(run.status, "idle", run.handoff);
     // The IMAGE went, and the tool result's own value stayed.
     assertStringIncludes(run.transcript[3].content[1].text, "quarantined");

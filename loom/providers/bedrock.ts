@@ -33,6 +33,8 @@ import { awsCredentials, type AwsTarget, resolveRegion } from "./aws_creds.ts";
 import { ConfiguredRetryStrategy } from "@smithy/util-retry";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 import {
+  allAttachments,
+  attachmentCulprits,
   ContentRefusal,
   type Culprit,
   isInvalidStatus,
@@ -763,7 +765,7 @@ export class BedrockProvider implements Provider {
           }
           // A refusal of the REQUEST leaves as a `ProviderRejection` naming its block, when one can be
           // named — at stream start or mid-stream. See `converseRejection`.
-          const rejected = converseRejection(e, conv, origins);
+          const rejected = converseRejection(e, conv, origins, messages);
           if (rejected) throw rejected;
           // A PROTOCOL-LEVEL FAILURE NAMES THE SPELLING THAT FIXES IT, and it is checked BEFORE the
           // mid-stream retry: an endpoint that speaks HTTP/1.1 only will refuse the H2 preface on every
@@ -1211,6 +1213,9 @@ export function converseRejection(
   e: unknown,
   conv: Block[],
   origins: WeakMap<object, Culprit>,
+  /** The request's own messages, for the fallback's oldest-first walk. Optional: without it, a refusal
+   * that names nothing is left unrepaired, exactly as before. */
+  request: readonly ChatMessage[] = [],
 ): ProviderRejection | undefined {
   // deno-lint-ignore no-explicit-any
   const err = e as any;
@@ -1221,13 +1226,17 @@ export function converseRejection(
     (err?.name === "ValidationException" ? 400 : undefined);
   if (!isInvalidStatus(status)) return undefined;
   const message = String(err?.message ?? e);
+  const named = locateInConverse(message, conv, origins);
+
+  const fallback = named ? undefined : allAttachments(attachmentCulprits(request));
   return new ProviderRejection(
     message,
     "bedrock",
     status,
-    locateInConverse(message, conv, origins),
+    named ?? fallback?.[0],
     {
       cause: e,
+      ...(fallback ? { fallback: { culprits: fallback } } : {}),
     },
   );
 }

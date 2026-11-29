@@ -41,6 +41,8 @@ import {
   ttlField,
 } from "./cache_points.ts";
 import {
+  allAttachments,
+  attachmentCulprits,
   ContentRefusal,
   type Culprit,
   isInvalidStatus,
@@ -632,12 +634,20 @@ export function anthropicRejection(
   e: unknown,
   wire: Block[],
   origins: WeakMap<object, Culprit>,
+  /** The request's own messages, for the fallback's oldest-first walk. Optional: without it, a refusal
+   * that names nothing is left unrepaired, exactly as before. */
+  request: readonly ChatMessage[] = [],
 ): ProviderRejection | undefined {
   if (!(e instanceof AnthropicError)) return undefined;
   const status = statusOf(e);
   if (!isInvalidStatus(status)) return undefined;
-  return new ProviderRejection(e.message, "anthropic", status!, locate(e.message, wire, origins), {
+  const named = locate(e.message, wire, origins);
+
+  const tooLong = /prompt is too long/i.test(e.message);
+  const fallback = named || tooLong ? undefined : allAttachments(attachmentCulprits(request));
+  return new ProviderRejection(e.message, "anthropic", status!, named ?? fallback?.[0], {
     cause: e,
+    ...(fallback ? { fallback: { culprits: fallback } } : {}),
   });
 }
 
@@ -810,7 +820,7 @@ export class AnthropicProvider implements Provider {
         return msg;
       } catch (e) {
         if (opts.signal?.aborted) throw opts.signal.reason ?? e;
-        const rejected = anthropicRejection(e, wire, origins);
+        const rejected = anthropicRejection(e, wire, origins, messages);
         if (rejected) throw rejected;
         if (e instanceof AnthropicError) {
           const s = statusOf(e);
