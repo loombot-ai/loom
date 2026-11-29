@@ -26,6 +26,7 @@ import {
 } from "@std/assert";
 import { join, relative } from "@std/path";
 import { captureSegment, consentOf, keyOf, type Sink, workdirOf } from "../loom/trace_upload.ts";
+import { GZIP_SUFFIX, isGzipBytes } from "../loom/trace_gzip.ts";
 import {
   ConfigError,
   consentPathOf,
@@ -143,6 +144,14 @@ Deno.test("consent: a record with no TIME is refused, and a malformed one lets n
   assertEquals(await bucket.list(""), []);
 });
 
+/** THE STORED BYTES, GUNZIPPED: the object as the file it came from. The one read every assertion below makes. */
+async function original(bytes: Uint8Array): Promise<Uint8Array> {
+  const out = await new Response(
+    new Blob([bytes as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip")),
+  ).arrayBuffer();
+  return new Uint8Array(out);
+}
+
 Deno.test("trigger: the object is the RECORDED RANGE, and the decision is decideSegment's own", async () => {
   const { workdir, run, file } = await fixture();
   const bucket = await store();
@@ -158,22 +167,34 @@ Deno.test("trigger: the object is the RECORDED RANGE, and the decision is decide
   const rel = relative(run, file);
   const captured = await captureSegment({ workdir, file, run, sink: bucket });
   assertEquals(captured.outcome, "stored");
-  assertEquals(captured.key, keyOf(workdir, run, rel));
-  assertEquals(captured.key, "sessions/20261018T221415-ab12/run-20261018T222415/" + REL);
+  // THE KEY SAYS HOW THE OBJECT IS STORED (2026-11-29): the seam's key plus the gzip suffix on its last
+  // component, which is what the read side keys on.
+  assertEquals(captured.key, keyOf(workdir, run, rel) + GZIP_SUFFIX);
+  assertEquals(
+    captured.key,
+    "sessions/20261018T221415-ab12/run-20261018T222415/" + REL + GZIP_SUFFIX,
+  );
 
-  // WHAT LANDED IS THE ACCOUNT'S RANGE, not the file: same length, same SHA-256, and the trailing newline
-  // is OUT of it — which is what makes a later delete checkable against storage.
+  // WHAT LANDED IS THE ACCOUNT'S RANGE, not the file: same length once gunzipped, same SHA-256, and the
+  // trailing newline is OUT of it — which is what makes a later delete checkable against storage.
   const account = await accountOf(run, consentOf(workdir));
   const ledger = account.runs[0].segments.find((l) => l.rel === rel);
   assert(ledger, "the account knows this segment");
   const object = await bucket.get(captured.key!);
-  assertEquals(object.length, ledger.bytes);
+  // THE STORED OBJECT IS GZIP, and the bytes it holds are the range: the suffix is not a claim the bytes
+  // do not keep.
+  assert(isGzipBytes(object), "the object under a .gz key is not gzip");
+  const range = await original(object);
+  assertEquals(range.length, ledger.bytes);
   assertEquals(ledger.bytes, (USER + "\n" + ASSIST).length);
   assertStringIncludes(
-    new TextDecoder().decode(object),
+    new TextDecoder().decode(range),
     ASSIST,
   );
-  assertEquals(new TextDecoder().decode(object).endsWith("\n"), false);
+  assertEquals(new TextDecoder().decode(range).endsWith("\n"), false);
+  // AND THE TWO NUMBERS THE RESULT CARRIES ARE THE TWO FACTS: the range's length, and what was put.
+  assertEquals(captured.bytes, ledger.bytes);
+  assertEquals(captured.storedBytes, object.length);
   assertStringIncludes(new TextDecoder().decode(await Deno.readFile(file)), ASSIST + "\n");
 
   // THE CONTENT RULE IS `decideSegment`'s AND THE REASON QUOTED IS ITS SENTENCE — the anti-drift assertion:
@@ -206,7 +227,7 @@ Deno.test("trigger: the run folder is DERIVED from the file when the caller does
   setConsent(consentPathOf(workdir), true);
   const derived = await captureSegment({ workdir, file: join(run, LIVE), sink: bucket });
   assertEquals(derived.outcome, "stored");
-  assertEquals(derived.key, keyOf(workdir, run, LIVE));
+  assertEquals(derived.key, keyOf(workdir, run, LIVE) + GZIP_SUFFIX);
   assertEquals(await bucket.list(""), [derived.key]);
 });
 
@@ -386,8 +407,8 @@ Deno.test({
     assertStringIncludes(on.stdout, "ON   since ");
     assertStringIncludes(on.stdout, "2 object(s)");
     assertEquals(await onStore.list(""), [
-      "sessions/20261018T221415-ab12/run-20261018T222415/" + REL,
-      "sessions/20261018T221415-ab12/run-20261018T222415/" + LIVE,
+      "sessions/20261018T221415-ab12/run-20261018T222415/" + REL + GZIP_SUFFIX,
+      "sessions/20261018T221415-ab12/run-20261018T222415/" + LIVE + GZIP_SUFFIX,
     ]);
 
     // AND A REVOKE, WHICH IS THE TRUE PAIR: the same command with `off`, a fresh store, `--deny-net` again —
@@ -412,8 +433,11 @@ Deno.test({
     const { workdir, run } = await fixture();
     const bucket = await store();
     setConsent(consentPathOf(workdir), true);
-    const key = keyOf(workdir, run, REL);
-    await captureSegment({ workdir, file: join(run, REL), run, sink: bucket });
+    // THE KEY THE OBJECT IS ACTUALLY STORED UNDER, taken from the capture rather than spelled here: the
+    // command has to list and delete what was stored, and what was stored is the compressed form.
+    const captured = await captureSegment({ workdir, file: join(run, REL), run, sink: bucket });
+    assertEquals(captured.outcome, "stored");
+    const key = captured.key!;
 
     const cwd = new URL("..", import.meta.url).pathname;
     const list = await new Deno.Command(Deno.execPath(), {

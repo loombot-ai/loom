@@ -2257,8 +2257,14 @@ export class AgentWorker extends Worker {
       return;
     }
     if (captured.outcome === "stored") {
+      // TWO NUMBERS, because they are two facts: the segment's own size, and what went over the wire. A segment
+      // is stored gzipped (`../trace_gzip.ts`), so a log line with only the first would say nothing about the
+      // saving and one with only the second would make a 9.8 MB transcript look like a 5.9 MB one.
+      const stored = captured.storedBytes === undefined
+        ? `${captured.bytes} bytes`
+        : `${captured.storedBytes} of ${captured.bytes} bytes`;
       this.logs.writeLine(
-        `[loom] trace upload: stored ${captured.key} (${captured.bytes} bytes)`,
+        `[loom] trace upload: stored ${captured.key} (${stored})`,
       );
     } else if (captured.outcome !== "no-consent") {
       this.logs.writeLine(`[loom] trace upload: ${captured.outcome} - ${captured.because}`);
