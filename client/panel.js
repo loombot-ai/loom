@@ -38,6 +38,10 @@ import {
 // relay - ONE WORD on both sides since 2026-11-16 (the machine spelled it `/a/` and the relay `/s/` before):
 // written once, in the file both client homes share (`client/platform.shared.js`).
 import { SESSION_PREFIX, sessionInPath } from "./platform.shared.js";
+// THE WORDS A SPAN IS SAID IN ARE `client/words.js`'S NOW (2026-11-29): the ladder this file printed
+// every duration with was the one thing another page needed verbatim, so it lives beside the components and this
+// file imports it. The DOM-free half of the panel is the part worth sharing; the rest is wired to panel state.
+import { began, counted, instantAt, since, spanWords, ymd } from "./words.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
 function panelMsg(text, bad) {
@@ -216,10 +220,6 @@ if (panelLandedWith) panelMsg(panelLandedWith, false);
  * under a month - and past a month a DATE, because 20763 days and 498327 hours are numbers nobody reads.
  * The unit follows the READER, never the arithmetic.
  */
-var MINUTE_S = 60;
-var HOUR_S = 60 * MINUTE_S;
-var DAY_S = 24 * HOUR_S;
-var MONTH_S = 30 * DAY_S;
 /**
  * A WALL-CLOCK INSTANT THIS PAGE MAY MEASURE FROM, or null when the record carries none.
  *
@@ -231,21 +231,8 @@ var MONTH_S = 30 * DAY_S;
  * owner opened an old session and read "parked · waiting for 498327h", which is 20763 days before 1970
  * printed as a duration.
  */
-function instantAt(at) {
-  return typeof at === "number" && isFinite(at) && at > 0 ? at : null;
-}
 /** The date part, in this reader's own zone: how a span past a month is said. */
-function ymd(at) {
-  var d = new Date(at);
-  var pad = function (n) {
-    return (n < 10 ? "0" : "") + n;
-  };
-  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
-}
 /** 1 minute, 4 minutes - never 1 minutes. */
-function counted(n, unit) {
-  return n + " " + unit + (n === 1 ? "" : "s");
-}
 /**
  * A SPAN, AS THE WORDS FOR IT: `{ dated: false, words: "less than a minute" | "4 minutes" | "5 hours" |
  * "3 days" }`, or `{ dated: true, words: "2026-10-19" }` - or NULL when there is no instant to measure
@@ -255,16 +242,6 @@ function counted(n, unit) {
  * The readers word the rest themselves: a row's last activity says "4 minutes ago", a parked state says
  * "waiting for 4 minutes" - and `dated` is what stops either of them writing "waiting for 2026-10-19".
  */
-function spanWords(at) {
-  var from = instantAt(at);
-  if (from === null) return null;
-  var s = Math.max(0, Math.round((Date.now() - from) / 1000));
-  if (s < MINUTE_S) return { dated: false, words: "less than a minute" };
-  if (s < HOUR_S) return { dated: false, words: counted(Math.round(s / MINUTE_S), "minute") };
-  if (s < DAY_S) return { dated: false, words: counted(Math.round(s / HOUR_S), "hour") };
-  if (s < MONTH_S) return { dated: false, words: counted(Math.round(s / DAY_S), "day") };
-  return { dated: true, words: ymd(from) };
-}
 /**
  * LAST ACTIVITY in the words a person reads at a glance: how long ago, never a timestamp - and NOTHING at
  * all for a row that has never been written, which is what an absent `at` means. 1970 is not an answer to
@@ -275,11 +252,6 @@ function spanWords(at) {
  * is a fact and the phrase is a rendering, so a page left open for an hour redraws with the right words
  * instead of a stale sentence the server decided.
  */
-function since(at) {
-  var span = spanWords(at);
-  if (span === null) return "nothing said yet";
-  return span.dated ? span.words : span.words + " ago";
-}
 /**
  * What DELETE does, said before it happens.
  *
@@ -298,16 +270,6 @@ function since(at) {
  * Read from the clock HERE for the same reason since() is: the payload carries a number, the rendering
  * belongs to the page, and a page left open across midnight redraws with the right answer.
  */
-function began(at) {
-  if (!at) return "unknown";
-  var d = new Date(at);
-  var pad = function (n) {
-    return (n < 10 ? "0" : "") + n;
-  };
-  var clock = pad(d.getHours()) + ":" + pad(d.getMinutes());
-  if (d.toDateString() === new Date().toDateString()) return clock;
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + clock;
-}
 /**
  * THE LIFECYCLE VERBS, from the panel: /stop and /delete.
  *
