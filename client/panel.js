@@ -49,6 +49,7 @@ import { keepFocus } from "./focus.js";
 export { keepFocus };
 import { row as rowOf } from "./row.js";
 import { sheet as sheetOf } from "./sheet.js";
+import { card as cardOf } from "./card.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
 function panelMsg(text, bad) {
@@ -2696,66 +2697,18 @@ function dlgParkNode() {
  */
 function dialogBuild() {
   if (dlgEls) return dlgEls;
-  var cover = document.createElement("div");
-  cover.className = "dialogcover";
-  cover.setAttribute("id", "dialog");
-  cover.hidden = true;
-  var scrim = document.createElement("div");
-  scrim.className = "dialogscrim";
-  var card = document.createElement("div");
-  card.className = "dialogcard";
-  // ANNOUNCED AS A DIALOG, AND NAMED BY ITS OWN TITLE: a reader that hears "dialog" and nothing else cannot say
-  // what it is asking for. The title is an element rather than an aria-label because it is READ too.
-  card.setAttribute("role", "dialog");
-  card.setAttribute("aria-modal", "true");
-  card.setAttribute("aria-labelledby", "dialogtitle");
-  var title = document.createElement("p");
-  title.className = "dialogtitle";
-  title.setAttribute("id", "dialogtitle");
-  var body = document.createElement("div");
-  body.className = "dialogbody";
-  body.setAttribute("id", "dialogbody");
-  var acts = document.createElement("div");
-  acts.className = "dialogacts";
-  acts.setAttribute("id", "dialogacts");
-  // TWO CONTROLS, IN THIS ORDER, IN EVERY MODE: cancel is a WORD and the action is the page's one BOX (red when
-  // the press takes something away), because a box is how this page says "this press decides something" and ink
-  // is how it says "this press does something to the row it sits in". They are built here rather than served once
-  // per mode: a button whose word changes is one button, and three pairs of them was a way of keeping a handler
-  // off a screen that nobody could press.
-  var no = document.createElement("button");
-  no.type = "button";
-  // **THE CARD'S TWO CONTROLS ARE THE VOCABULARY'S OWN** (owner, 2026-11-28): `cancel` is a WORD and the action
-  // is the page's one BOX - `.rowaction` and `.commit`, the same two classes the account page draws its pair with.
-  // They were `.dialogno`/`.dialoggo`, a second spelling of the same two shapes, which is how one product came to
-  // have two answers for "what does a card's cancel look like". The words are lower case for the same reason: they
-  // are verbs.
-  no.className = "rowaction";
-  no.setAttribute("id", "dialogcancel");
-  no.textContent = "cancel";
-  no.onclick = function () {
-    dialogCancel();
-  };
-  var go = document.createElement("button");
-  go.type = "button";
-  go.className = "commit";
-  go.setAttribute("id", "dialogaction");
-  go.onclick = function () {
-    void dialogPress();
-  };
-  acts.appendChild(no);
-  acts.appendChild(go);
-  card.appendChild(title);
-  card.appendChild(body);
-  card.appendChild(acts);
-  cover.appendChild(scrim);
-  cover.appendChild(card);
-  // **THE BACKDROP IS NOT A WAY OUT, AND THIS IS WHERE THAT IS DECIDED: THERE IS NO HANDLER HERE.** A press outside
-  // the card was a cancel in every mode, and on a phone the keyboard covers the lower half of the card, so a stray tap
-  // on the band of dimmed page around it discarded what had been typed (the owner lost a value he was writing,
-  // 2026-11-29). Nothing needs it -- `cancel` is on the card and Escape is the keyboard's -- so the scrim is the dim,
-  // the scroll guard and nothing else. A reader who finds a handler here has re-opened the bug: the absence is pinned
-  // by tests/loombot_panel_test.ts and by claims 14..16 of test/browser-test/settings_page_shots.ts.
+  // THE SHAPE IS `client/card.js` `card()` - the same cover, card and two controls a page that is not the panel
+  // draws - and everything below is the panel's own: what the two controls DO, the scroll guard, and the map that
+  // remembers where each mode's content came from.
+  var els = cardOf({
+    onCancel: function () {
+      dialogCancel();
+    },
+    onAct: function () {
+      void dialogPress();
+    },
+  });
+  var cover = els.cover;
   // **AND THE PAGE BEHIND DOES NOT SCROLL UNDER A FINGER OR A WHEEL.** Neither the cover nor the scrim is a
   // scroller, so a wheel over them CHAINS to whatever scrolls behind them; the card's own body is the one thing
   // allowed to move, and its overscroll-behavior stops the chain at its end. Nothing on the page is frozen and
@@ -2763,20 +2716,10 @@ function dialogBuild() {
   cover.onwheel = dialogScrollGuard;
   cover.ontouchmove = dialogScrollGuard;
   document.body.appendChild(cover);
-  dlgEls = {
-    cover: cover,
-    scrim: scrim,
-    card: card,
-    title: title,
-    body: body,
-    acts: acts,
-    no: no,
-    go: go,
-  };
+  dlgEls = els;
   dlgHomes = new Map();
   return dlgEls;
 }
-
 /** Whether a node is inside the card's body -- walked rather than by closest, because the test rigs' fake nodes
  *  have parentNode and no closest. */
 function dlgInBody(node) {
