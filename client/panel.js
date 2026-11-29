@@ -38,6 +38,18 @@ import {
 // relay - ONE WORD on both sides since 2026-11-16 (the machine spelled it `/a/` and the relay `/s/` before):
 // written once, in the file both client homes share (`client/platform.shared.js`).
 import { SESSION_PREFIX, sessionInPath } from "./platform.shared.js";
+// THE WORDS A SPAN IS SAID IN ARE `client/words.js`'S NOW (2026-11-29): the ladder this file printed
+// every duration with was the one thing another page needed verbatim, so it lives beside the components and this
+// file imports it. The DOM-free half of the panel is the part worth sharing; the rest is wired to panel state.
+import { began, counted, instantAt, since, spanWords, ymd } from "./words.js";
+// THE FOCUS RULE MOVED WITH THE ROW (2026-11-29): `client/focus.js` holds it, because a row drawn from
+// `client/row.js` needs the same one. Re-exported here so the four pages that import it from this module keep
+// working.
+import { keepFocus } from "./focus.js";
+export { keepFocus };
+import { row as rowOf } from "./row.js";
+import { sheet as sheetOf } from "./sheet.js";
+import { card as cardOf } from "./card.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
 function panelMsg(text, bad) {
@@ -216,10 +228,6 @@ if (panelLandedWith) panelMsg(panelLandedWith, false);
  * under a month - and past a month a DATE, because 20763 days and 498327 hours are numbers nobody reads.
  * The unit follows the READER, never the arithmetic.
  */
-var MINUTE_S = 60;
-var HOUR_S = 60 * MINUTE_S;
-var DAY_S = 24 * HOUR_S;
-var MONTH_S = 30 * DAY_S;
 /**
  * A WALL-CLOCK INSTANT THIS PAGE MAY MEASURE FROM, or null when the record carries none.
  *
@@ -231,21 +239,8 @@ var MONTH_S = 30 * DAY_S;
  * owner opened an old session and read "parked · waiting for 498327h", which is 20763 days before 1970
  * printed as a duration.
  */
-function instantAt(at) {
-  return typeof at === "number" && isFinite(at) && at > 0 ? at : null;
-}
 /** The date part, in this reader's own zone: how a span past a month is said. */
-function ymd(at) {
-  var d = new Date(at);
-  var pad = function (n) {
-    return (n < 10 ? "0" : "") + n;
-  };
-  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
-}
 /** 1 minute, 4 minutes - never 1 minutes. */
-function counted(n, unit) {
-  return n + " " + unit + (n === 1 ? "" : "s");
-}
 /**
  * A SPAN, AS THE WORDS FOR IT: `{ dated: false, words: "less than a minute" | "4 minutes" | "5 hours" |
  * "3 days" }`, or `{ dated: true, words: "2026-10-19" }` - or NULL when there is no instant to measure
@@ -255,16 +250,6 @@ function counted(n, unit) {
  * The readers word the rest themselves: a row's last activity says "4 minutes ago", a parked state says
  * "waiting for 4 minutes" - and `dated` is what stops either of them writing "waiting for 2026-10-19".
  */
-function spanWords(at) {
-  var from = instantAt(at);
-  if (from === null) return null;
-  var s = Math.max(0, Math.round((Date.now() - from) / 1000));
-  if (s < MINUTE_S) return { dated: false, words: "less than a minute" };
-  if (s < HOUR_S) return { dated: false, words: counted(Math.round(s / MINUTE_S), "minute") };
-  if (s < DAY_S) return { dated: false, words: counted(Math.round(s / HOUR_S), "hour") };
-  if (s < MONTH_S) return { dated: false, words: counted(Math.round(s / DAY_S), "day") };
-  return { dated: true, words: ymd(from) };
-}
 /**
  * LAST ACTIVITY in the words a person reads at a glance: how long ago, never a timestamp - and NOTHING at
  * all for a row that has never been written, which is what an absent `at` means. 1970 is not an answer to
@@ -275,11 +260,6 @@ function spanWords(at) {
  * is a fact and the phrase is a rendering, so a page left open for an hour redraws with the right words
  * instead of a stale sentence the server decided.
  */
-function since(at) {
-  var span = spanWords(at);
-  if (span === null) return "nothing said yet";
-  return span.dated ? span.words : span.words + " ago";
-}
 /**
  * What DELETE does, said before it happens.
  *
@@ -298,16 +278,6 @@ function since(at) {
  * Read from the clock HERE for the same reason since() is: the payload carries a number, the rendering
  * belongs to the page, and a page left open across midnight redraws with the right answer.
  */
-function began(at) {
-  if (!at) return "unknown";
-  var d = new Date(at);
-  var pad = function (n) {
-    return (n < 10 ? "0" : "") + n;
-  };
-  var clock = pad(d.getHours()) + ":" + pad(d.getMinutes());
-  if (d.toDateString() === new Date().toDateString()) return clock;
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + clock;
-}
 /**
  * THE LIFECYCLE VERBS, from the panel: /stop and /delete.
  *
@@ -1097,109 +1067,70 @@ function actButton(label, verb, w, danger, title, keepMenu) {
  * so the open state has to be an ID held out here (panelMenuFor), or a menu would close itself under your
  * cursor while you read it. Same reason panelStopping is an ID and not a class on a button.
  */
+/**
+ * THE PANEL'S LIST OF VERBS FOR ONE ROW. The MENU is `client/sheet.js` `sheet()`; what a row OFFERS is this
+ * page's decision, and it is the only thing that has to live here.
+ *
+ * The order is the panel's, and each position is argued in the comments below: interrupt (the turn in flight),
+ * stop agent (the process), model (what the NEXT start is built with), rename (the label), delete (the session).
+ */
 function panelSheet(w) {
-  var sheet = document.createElement("div");
-  // THE CARD IS THE THEME'S (card t20261021-063446-f637): "sheet" says WHERE it hangs (PANEL_CSS keeps the
-  // anchoring and nothing else) and .loom-menu-panel says what a menu LOOKS like -- the same answer the Apps
-  // switcher in the top row and an app page's own header menu give. Its rows are the theme's rows, so the
-  // bordered box each item used to draw is gone, and delete's warm colour is .danger.
-  sheet.className = "sheet loom-menu-panel";
-  sheet.setAttribute("role", "menu");
-  // INTERRUPT, first, and only on the row of the session this page is SHOWING (Xiaohu,
-  // 2026-09-29: the composer's stop button moved here to give the input its width). An interrupt travels on
-  // the conversation socket and nowhere else -- there is no per-session interrupt route in routes.ts -- and
-  // this page holds exactly one socket, its own session's, so another row has nothing to send it on.
-  // panelTurn is that socket's side of the bargain, set by the conversation page; the home page leaves it
-  // null and so offers none. Present but DISABLED while no turn runs, like the button it replaced, so the
-  // menu keeps its shape and a keyboard user finds the item where it always is.
-  if (panelTurn && w.id === panelCurrentSeen) sheet.appendChild(turnStopButton());
-  // CLOSE LOOMBOT, BESIDE INTERRUPT AND ON THE SAME TERMS: panelTurn is the conversation page's own
-  // socket, so this is drawn on the page that is OF a session, on the row that page is showing -- the
-  // one place the ⋯ menu already offers 'a turn', and the pair reads as the two controls that end
-  // something RUNNING: this turn, and the daemon that is serving it. On the pages and rows where
-  // Interrupt is not offered, neither is this. Dev-only, like the route it calls: in prod the whole
-  // region is not in the page at all (stripDevOnly above this string).
-  // STOP AGENT is only offered for an agent that is RUNNING -- a control that does nothing is worse than one
-  // fewer. The pair reads Interrupt above and 'stop agent' here, and telling those two apart is what the
-  // word is for: Interrupt ends the TURN in flight and leaves the agent running, this one ends the
-  // PROCESS. The two names must not share a word: 'stop' for both makes the choice ambiguous in the one place
-  // a person cannot afford to guess which of the two they are pressing.
+  var items = [];
+  // INTERRUPT, first, and only on the row of the session this page is SHOWING (Xiaohu, 2026-09-29): an
+  // interrupt travels on the conversation socket and nowhere else, and this page holds exactly one socket.
+  var lead = panelTurn && w.id === panelCurrentSeen ? turnStopButton() : null;
   if (w.open) {
-    var stopping = panelStopping === w.id;
-    var s = actButton(
-      stopping ? "stopping…" : "stop agent",
-      "stop",
-      w,
-      false,
-      "Ends the agent process and frees what it holds. The conversation is KEPT — opening this session " +
+    items.push({
+      label: panelStopping === w.id ? "stopping…" : "stop agent",
+      verb: "stop",
+      focus: w.id + " stop",
+      disabled: panelStopping === w.id,
+      keepMenu: true,
+      title:
+        "Ends the agent process and frees what it holds. The conversation is KEPT — opening this session " +
         "again starts a new agent on the same history. Not the same as Interrupt above, which ends the " +
         "turn in flight and leaves the agent running.",
-      true,
-    );
-    // GRAYED WHILE IT HAPPENS, and unclickable with it: tearing an agent down is not instant, and a control
-    // that looks ready is an invitation to press it again.
-    if (stopping) s.disabled = true;
-    sheet.appendChild(s);
+    });
   }
-  // THE MODEL, and it sits between 'stop agent' and 'rename' because of what each one changes: stop agent
-  // ends what is RUNNING now, this decides what the NEXT start is built with, rename changes the LABEL, and
-  // delete (last, and the only one that asks first) ends the session.
-  //
-  // IT ALWAYS APPEARS, unlike 'stop agent': a session that is closed is exactly the one a choice is for.
-  sheet.appendChild(actButton(
-    "model",
-    "model",
-    w,
-    false,
-    "Choose the model this session runs on WHEN IT NEXT STARTS, from the models configured on the settings " +
-      "page. Nothing running changes now: an open agent keeps the provider it was built with, and a child " +
-      "agent that names its own provider is not affected.",
-    false,
-  ));
-  // RENAME, offered BEFORE DELETE, because it is the only verb here that changes the LABEL rather than the
-  // life of the session -- and the only one that cannot be got wrong: it archives nothing and stops nothing.
-  // It sits after stop agent only because that one interrupts what is happening now.
-  //
-  // A DIALOG, and NOT a native prompt(): the panel is used on a PHONE, where prompt() is a modal the keyboard
-  // fights with, that hides the very row you are renaming, and that some mobile browsers suppress outright.
-  // The dialog is the page's ONE CARD (dialogOpen), whose two controls are real BUTTONS because a phone has no
-  // Escape key -- and it is the same card every other dialog on this page uses, in the same place on the screen.
-  //
-  // WHAT IT REPLACED was a box INSIDE this row, which was UNREADABLE in Chrome and Safari: the field was
-  // nested in the row's name span and inherited its text-overflow:ellipsis, so the row painted as a bare "..."
-  // over the name it was holding (measured; see PANEL_CSS). NOTHING IS DRAWN HERE while it is open: the row
-  // keeps its name, and the sheet is closed on the way in.
-  sheet.appendChild(actButton(
-    "rename",
-    "rename",
-    w,
-    false,
-    "Change the name this row shows, in a dialog over the page. It is a LABEL and nothing else: two " +
-      "sessions may share one, and " +
-      "the row is still reached by its id. Enter saves, an empty name goes back to the name the first " +
-      "request gives it, and Save or Cancel is the only way out of the dialog.",
-    false,
-  ));
-  // DELETE, and it is the ONLY destructive control a row has now: it was forget and clear a tap apart,
-  // which meant two words for one act and a person had to know which of them archived. It ARCHIVES, so it
-  // is undoable, and it asks first (deleteWarning says where the archive goes).
-  sheet.appendChild(actButton(
-    "delete",
-    "delete",
-    w,
-    true,
-    "Deletes this session: the agent is stopped, the conversation is ARCHIVED beside itself as " +
-      "deleted-<timestamp>.jsonl, and the run folders it left behind are pruned. Asks first.",
-    false,
-  ));
-  return sheet;
-}
-/**
+  items.push({
+    label: "model",
+    verb: "model",
+    focus: w.id + " model",
+    title:
+      "Choose the model this session runs on WHEN IT NEXT STARTS, from the models configured on the " +
+      "settings page. Nothing running changes now: an open agent keeps the provider it was built with.",
+  });
+  items.push({
+    label: "rename",
+    verb: "rename",
+    focus: w.id + " rename",
+    title:
+      "Change the name this row shows, in a dialog over the page. It is a LABEL and nothing else: two " +
+      "sessions may share one, and the row is still reached by its id.",
+  });
+  items.push({
+    label: "delete",
+    verb: "delete",
+    focus: w.id + " delete",
+    danger: true,
+    title: deleteWarning(w),
+  });
+  return sheetOf({
+    lead: lead,
+    yields: sheetYields,
+    items: items,
+    onPress: function (item) {
+      if (!item.keepMenu) panelMenuFor = null;
+      runPanelVerb(item.verb, w);
+    },
+  });
+} /**
  * THE TURN-STOP ITEM. A real button: Tab reaches it, Enter and Space press it. Its mousedown is cancelled,
  * as the top row's controls do (keepFocus, below), so a mouse press leaves the caret -- and so the
  * draft -- in the composer. The press closes the menu and hands the rest to panelTurn.stop, which sends on
  * an OPEN socket or not at all (sendNow; never queued, see ca60ab7).
  */
+
 function turnStopButton() {
   var b = document.createElement("button");
   b.type = "button";
@@ -1351,141 +1282,53 @@ function daemonBind() {
  *   • THERE ARE NO ROW ACTIONS. Stop, rename and delete live in the panel, where a list is being managed;
  *     the picker is a list being CHOSEN from, and the row is one link to one session.
  */
-function panelRow(w, here, pick) {
-  var row = document.createElement("div");
-  row.className = "wsrow" + (here ? " here" : "");
-  var a = document.createElement("a");
-  a.className = "ws";
-  // THE ADDRESS A SESSION HAS ON THIS HOME, ASKED OF THE PLATFORM: on the machine it is the page own
-  // address; through the relay it is the relay own (sessionAddress), because /session/<id> is not an address
-  // that edge serves - and the edge takes the click rather than letting the browser navigate.
-  var href = platform.sessionAddress(w.id);
-  // A ROW THE MACHINE SENT WITH NO ID HAS NO ADDRESS (card t20261024-034422-d92f), and this is where a string
-  // stops being a destination. It has to stop HERE rather than with an empty `href`: `a.href = ""` is a link
-  // to THIS page, so pressing the row would reload the session the reader is already on, and the address the
-  // platform used to mint for a missing id (`/session/undefined` at the edge, `/a/undefined` on the machine) is a
-  // real page about nothing. WITH NO `href` ATTRIBUTE THE ANCHOR IS NOT A LINK: the row keeps its name, its
-  // dot and its activity, and a press on it is answered by the document's own handler instead of becoming a
-  // navigation (`conversation.js`).
-  if (href !== "") a.href = href;
-  var top = document.createElement("div");
-  top.className = "top";
-  var name = document.createElement("span");
-  name.className = "name";
-  var dot = document.createElement("span");
-  var word = panelWord(w);
-  // PARKED BECAUSE THE LAST TURN FAILED: not the green 'idle' dot. The word beside it says which, so the
-  // amber is shared with 'waiting' without either being ambiguous (loombot/registry.ts stalled()).
-  // AND `opening` WHILE IT IS BEING STARTED, dot and word together: a hollow `closed` dot beside the word
-  // 'opening' would be the same contradiction in a smaller size.
-  dot.className = "dot " + (word || panelStatus(w).dot);
-  name.appendChild(dot);
-  // THE NAME IS THE ROW'S TEXT, and it is a NAME: not unique, never a key, and not the id (which is never
-  // displayed at all). A directory or a request would be a string that changes under the reader, and this line
-  // has to read as the same word while the work it names moves on.
-  // THE NAME, ALWAYS -- including while it is being renamed: the edit is a DIALOG over the page now
-  // (renameBody), so this row keeps saying which row it is -- and a row that turned into a box is
-  // exactly the measured bug this replaced (a field nested in this very span inherited its
-  // text-overflow:ellipsis and painted as a bare "...").
-  name.appendChild(document.createTextNode(pick ? (w.title || w.last || "") : w.title));
-  // THE LAST REQUEST ON THE TOOLTIP: what this session is doing NOW. The tooltip held the DIRECTORY, which
-  // with ONE loombot workdir is the same string on every row and therefore worth nothing.
-  name.title = w.last || w.title;
-  var st = document.createElement("span");
-  st.className = "st";
-  // The STATUS WORD, and what it does not say on its own: an agent whose last turn was refused is 'idle'
-  // by the enum and parked by any reading a person cares about (Xiaohu, 2026-09-25 — six refused turns
-  // under a green idle dot). The row has no space for the reason; the page it links to has it twice.
-  st.textContent = word || panelStatus(w).word;
-  top.appendChild(name);
-  top.appendChild(st);
-  a.appendChild(top);
-  var about = document.createElement("div");
-  about.className = "about";
-  // LAST ACTIVITY, THEN WHEN IT BEGAN — the second one because a name is not unique and the directory,
-  // which used to tell two rows apart, is the same on every row of one loombot and is not shown any more.
-  // since() is when it last DID something; began() is when it started, and that is the stable identity.
-  // THE PICKER'S ROW SAYS SOMETHING ELSE (see panelRow): what was last said, and how long ago.
-  about.textContent = pick
-    ? welcomeAbout(w)
-    : (w.turns ? (w.turns === 1 ? "1 turn · " : w.turns + " turns · ") : "") +
-      since(w.at) + " · began " + began(w.created);
-  a.appendChild(about);
-  row.appendChild(a);
-  // NOTHING ELSE ON THE PICKER'S ROW: one link to one session (see panelRow).
-  if (pick) return row;
-  // ONE TRIGGER, not three open buttons. Three small controls per row -- one of them destructive -- in the
-  // narrowest column on the page is a misclick waiting to happen, and it cost every row a line of height.
-  var acts = document.createElement("div");
-  // 'open' makes this row the containing block for the sheet -- and ONLY this row, see the CSS.
-  acts.className = panelMenuFor === w.id ? "acts menuopen" : "acts";
-  // The strip's empty left side, made part of the row's link: the SAME href as the anchor above, and neither a
-  // second tab stop nor a second announcement -- it is the same destination, so a keyboard user and a screen
-  // reader should see one link per row, not two.
-  //
-  // **AND IT MUST NOT BE ABLE TO TAKE FOCUS, which is the half this was missing** (the owner's console,
-  // 2026-11-06: "Blocked aria-hidden on an element because its descendant retained focus", naming exactly this
-  // element -- `<a class="fill current" href="/session/…" tabindex="-1" aria-hidden="true">`). `tabindex="-1"` takes
-  // a link out of the TAB order and leaves it focusable BY CLICK, and the fill is the widest thing in a row
-  // (it is there to cover what the buttons leave), so pressing the row's empty side put the keyboard focus
-  // inside a subtree this page had just told assistive technology to ignore: the link announced as nothing and
-  // the focus drawn nowhere. Chrome refuses the hide and says so; the person hears nothing about the row.
-  //
-  // CANCELLING MOUSEDOWN IS HOW A CONTROL STOPS TAKING FOCUS, and it is the mechanism this tree already uses
-  // -- the top row's controls (`keepFocus`) and an app tab (`tabEl` in client/conversation.js) each cancel it
-  // for the same reason, and focus moves on mousedown while a click, a navigation and cmd/middle-click do
-  // not. So this element can no longer be focused by a pointer, which is what makes `aria-hidden` TRUE.
-  // `onfocus` is the other half, for anything that focuses it by other means (a script, an AT command): the
-  // focus is handed to the row's real link instead of being left inside a hidden subtree.
-  //
-  // NOT `inert`, and that is measured rather than preferred (`test/browser-test/panel_fill_focus.ts`): inert
-  // takes the POINTER with it -- an inert node is absent to hit testing -- so the strip's empty side would
-  // stop opening the row, which is the whole reason this element exists.
-  var fill = document.createElement("a");
-  fill.className = "fill";
-  // THE SAME DESTINATION AS THE ANCHOR ABOVE, and the same refusal: a row with no address has no second link.
-  if (href !== "") fill.href = href;
-  fill.setAttribute("tabindex", "-1");
-  fill.setAttribute("aria-hidden", "true");
-  keepFocus(fill);
-  fill.onfocus = function () {
-    if (a.focus) a.focus();
-  };
-  acts.appendChild(fill);
-  var dots = document.createElement("button");
-  dots.type = "button";
-  dots.className = "act dots";
-  dots.setAttribute("data-focus", w.id + " dots");
-  dots.textContent = "⋯";
-  dots.title = "stop or delete " + w.title;
-  // ANNOUNCED as well as drawn: a caret is no use to a screen reader, and aria-expanded is what says whether
-  // the menu under this trigger is open.
-  dots.setAttribute("aria-haspopup", "menu");
-  dots.setAttribute("aria-expanded", panelMenuFor === w.id ? "true" : "false");
-  dots.onclick = function () {
-    // A TOGGLE, so the same press closes it, and ONE open menu at a time because the state is a single id --
-    // AND THE OTHER MENUS IN THIS DOCUMENT GO WITH THEM (shutMenu): the Apps switcher in the top row is a
-    // second piece of code, and a menu opening over a menu is what this card was filed about.
-    //
-    // THE OTHER ONES FIRST, and the order is load-bearing: this menu's own "is it open" answer IS
-    // panelMenuFor, so setting it before asking which menus to shut makes shutMenu see THIS one and stop.
-    var opening = panelMenuFor !== w.id;
-    if (opening) shutMenu("session");
-    panelMenuFor = opening ? w.id : null;
-    drawPanel(panelRowsSeen, panelCurrentSeen);
-  };
-  acts.appendChild(dots);
-  if (panelMenuFor === w.id) acts.appendChild(panelSheet(w));
-  row.appendChild(acts);
-  return row;
-}
 /**
+ * THE PANEL'S HALF OF A ROW: what the dots mean, which menu is open, and what a press does. The DRAWING is
+ * `client/row.js` `row()` - the same function a page that is not the panel calls - and this builds its state.
+ *
+ * THE SPLIT IS THE WHOLE POINT (owner, 2026-11-29): `panelMenuFor`, `panelTurn`, `panelWord` and `panelStatus`
+ * are the panel's, and a row that read them could not be drawn anywhere else. Everything below is either a fact
+ * off `w` or a decision this page owns.
+ */
+function panelRow(w, here, pick) {
+  var href = platform.sessionAddress(w.id);
+  var word = panelWord(w);
+  var status = panelStatus(w);
+  return rowOf({
+    id: w.id,
+    title: w.title,
+    last: w.last,
+    href: href,
+    here: here,
+    pick: pick,
+    // A WORD THAT OVERRIDES THE STATE'S (`opening`), and the state's own two when there is none. The dot and
+    // the word are chosen together so `opening` can never sit beside a `closed` dot.
+    word: word || null,
+    dot: status.dot,
+    statusWord: status.word,
+    menuOpen: panelMenuFor === w.id,
+    about: pick
+      ? welcomeAbout(w)
+      : (w.turns ? (w.turns === 1 ? "1 turn · " : w.turns + " turns · ") : "") +
+        since(w.at) + " · began " + began(w.created),
+    onDots: function () {
+      // A TOGGLE, so the same press closes it, and ONE open menu at a time because the state is a single id -
+      // so setting it before asking which menus to shut makes shutMenu see THIS one and stop.
+      var opening = panelMenuFor !== w.id;
+      shutMenu();
+      panelMenuFor = opening ? w.id : null;
+      drawPanel(panelRowsSeen, panelCurrentSeen);
+    },
+    sheet: panelMenuFor === w.id ? panelSheet(w) : null,
+  });
+} /**
  * **HOW MANY THE PICKER OFFERS, AND HOW FEW IT WILL SETTLE FOR** (the owner, 2026-11-24).
  *
  * FIVE is the ceiling: the list is a SHORTCUT, and the composer must not be pushed down the screen by it —
  * the sentence above the list says where the whole set is. THREE is the floor: a list of one is not a list,
  * so closed sessions are added until there are three, and only if there are fewer than three open.
  */
+
 var WELCOME_MAX = 5;
 var WELCOME_MIN = 3;
 /**
@@ -2854,66 +2697,18 @@ function dlgParkNode() {
  */
 function dialogBuild() {
   if (dlgEls) return dlgEls;
-  var cover = document.createElement("div");
-  cover.className = "dialogcover";
-  cover.setAttribute("id", "dialog");
-  cover.hidden = true;
-  var scrim = document.createElement("div");
-  scrim.className = "dialogscrim";
-  var card = document.createElement("div");
-  card.className = "dialogcard";
-  // ANNOUNCED AS A DIALOG, AND NAMED BY ITS OWN TITLE: a reader that hears "dialog" and nothing else cannot say
-  // what it is asking for. The title is an element rather than an aria-label because it is READ too.
-  card.setAttribute("role", "dialog");
-  card.setAttribute("aria-modal", "true");
-  card.setAttribute("aria-labelledby", "dialogtitle");
-  var title = document.createElement("p");
-  title.className = "dialogtitle";
-  title.setAttribute("id", "dialogtitle");
-  var body = document.createElement("div");
-  body.className = "dialogbody";
-  body.setAttribute("id", "dialogbody");
-  var acts = document.createElement("div");
-  acts.className = "dialogacts";
-  acts.setAttribute("id", "dialogacts");
-  // TWO CONTROLS, IN THIS ORDER, IN EVERY MODE: cancel is a WORD and the action is the page's one BOX (red when
-  // the press takes something away), because a box is how this page says "this press decides something" and ink
-  // is how it says "this press does something to the row it sits in". They are built here rather than served once
-  // per mode: a button whose word changes is one button, and three pairs of them was a way of keeping a handler
-  // off a screen that nobody could press.
-  var no = document.createElement("button");
-  no.type = "button";
-  // **THE CARD'S TWO CONTROLS ARE THE VOCABULARY'S OWN** (owner, 2026-11-28): `cancel` is a WORD and the action
-  // is the page's one BOX - `.rowaction` and `.commit`, the same two classes the account page draws its pair with.
-  // They were `.dialogno`/`.dialoggo`, a second spelling of the same two shapes, which is how one product came to
-  // have two answers for "what does a card's cancel look like". The words are lower case for the same reason: they
-  // are verbs.
-  no.className = "rowaction";
-  no.setAttribute("id", "dialogcancel");
-  no.textContent = "cancel";
-  no.onclick = function () {
-    dialogCancel();
-  };
-  var go = document.createElement("button");
-  go.type = "button";
-  go.className = "commit";
-  go.setAttribute("id", "dialogaction");
-  go.onclick = function () {
-    void dialogPress();
-  };
-  acts.appendChild(no);
-  acts.appendChild(go);
-  card.appendChild(title);
-  card.appendChild(body);
-  card.appendChild(acts);
-  cover.appendChild(scrim);
-  cover.appendChild(card);
-  // **THE BACKDROP IS NOT A WAY OUT, AND THIS IS WHERE THAT IS DECIDED: THERE IS NO HANDLER HERE.** A press outside
-  // the card was a cancel in every mode, and on a phone the keyboard covers the lower half of the card, so a stray tap
-  // on the band of dimmed page around it discarded what had been typed (the owner lost a value he was writing,
-  // 2026-11-29). Nothing needs it -- `cancel` is on the card and Escape is the keyboard's -- so the scrim is the dim,
-  // the scroll guard and nothing else. A reader who finds a handler here has re-opened the bug: the absence is pinned
-  // by tests/loombot_panel_test.ts and by claims 14..16 of test/browser-test/settings_page_shots.ts.
+  // THE SHAPE IS `client/card.js` `card()` - the same cover, card and two controls a page that is not the panel
+  // draws - and everything below is the panel's own: what the two controls DO, the scroll guard, and the map that
+  // remembers where each mode's content came from.
+  var els = cardOf({
+    onCancel: function () {
+      dialogCancel();
+    },
+    onAct: function () {
+      void dialogPress();
+    },
+  });
+  var cover = els.cover;
   // **AND THE PAGE BEHIND DOES NOT SCROLL UNDER A FINGER OR A WHEEL.** Neither the cover nor the scrim is a
   // scroller, so a wheel over them CHAINS to whatever scrolls behind them; the card's own body is the one thing
   // allowed to move, and its overscroll-behavior stops the chain at its end. Nothing on the page is frozen and
@@ -2921,20 +2716,10 @@ function dialogBuild() {
   cover.onwheel = dialogScrollGuard;
   cover.ontouchmove = dialogScrollGuard;
   document.body.appendChild(cover);
-  dlgEls = {
-    cover: cover,
-    scrim: scrim,
-    card: card,
-    title: title,
-    body: body,
-    acts: acts,
-    no: no,
-    go: go,
-  };
+  dlgEls = els;
   dlgHomes = new Map();
   return dlgEls;
 }
-
 /** Whether a node is inside the card's body -- walked rather than by closest, because the test rigs' fake nodes
  *  have parentNode and no closest. */
 function dlgInBody(node) {
@@ -6158,13 +5943,6 @@ consentLoad();
 // works but I cannot click or select text in it'. The rename dialog's scrim was handed to it once and that
 // is exactly what happened; `renameScrimMousedown` is what that call site is now. Every caller left in this
 // tree is a button, or the drawer's #scrim, which is an empty div.
-export function keepFocus(el) {
-  if (el) {
-    el.onmousedown = function (e) {
-      e.preventDefault();
-    };
-  }
-}
 // THE SESSION LIST (#menu). One control, two layouts, and the layout is the one the CSS is in: the same
 // 720px line as its media queries, read at the moment of the click.
 //
