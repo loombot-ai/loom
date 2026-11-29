@@ -48,6 +48,7 @@ import { began, counted, instantAt, since, spanWords, ymd } from "./words.js";
 import { keepFocus } from "./focus.js";
 export { keepFocus };
 import { row as rowOf } from "./row.js";
+import { sheet as sheetOf } from "./sheet.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
 function panelMsg(text, bad) {
@@ -1065,109 +1066,70 @@ function actButton(label, verb, w, danger, title, keepMenu) {
  * so the open state has to be an ID held out here (panelMenuFor), or a menu would close itself under your
  * cursor while you read it. Same reason panelStopping is an ID and not a class on a button.
  */
+/**
+ * THE PANEL'S LIST OF VERBS FOR ONE ROW. The MENU is `client/sheet.js` `sheet()`; what a row OFFERS is this
+ * page's decision, and it is the only thing that has to live here.
+ *
+ * The order is the panel's, and each position is argued in the comments below: interrupt (the turn in flight),
+ * stop agent (the process), model (what the NEXT start is built with), rename (the label), delete (the session).
+ */
 function panelSheet(w) {
-  var sheet = document.createElement("div");
-  // THE CARD IS THE THEME'S (card t20261021-063446-f637): "sheet" says WHERE it hangs (PANEL_CSS keeps the
-  // anchoring and nothing else) and .loom-menu-panel says what a menu LOOKS like -- the same answer the Apps
-  // switcher in the top row and an app page's own header menu give. Its rows are the theme's rows, so the
-  // bordered box each item used to draw is gone, and delete's warm colour is .danger.
-  sheet.className = "sheet loom-menu-panel";
-  sheet.setAttribute("role", "menu");
-  // INTERRUPT, first, and only on the row of the session this page is SHOWING (Xiaohu,
-  // 2026-09-29: the composer's stop button moved here to give the input its width). An interrupt travels on
-  // the conversation socket and nowhere else -- there is no per-session interrupt route in routes.ts -- and
-  // this page holds exactly one socket, its own session's, so another row has nothing to send it on.
-  // panelTurn is that socket's side of the bargain, set by the conversation page; the home page leaves it
-  // null and so offers none. Present but DISABLED while no turn runs, like the button it replaced, so the
-  // menu keeps its shape and a keyboard user finds the item where it always is.
-  if (panelTurn && w.id === panelCurrentSeen) sheet.appendChild(turnStopButton());
-  // CLOSE LOOMBOT, BESIDE INTERRUPT AND ON THE SAME TERMS: panelTurn is the conversation page's own
-  // socket, so this is drawn on the page that is OF a session, on the row that page is showing -- the
-  // one place the ⋯ menu already offers 'a turn', and the pair reads as the two controls that end
-  // something RUNNING: this turn, and the daemon that is serving it. On the pages and rows where
-  // Interrupt is not offered, neither is this. Dev-only, like the route it calls: in prod the whole
-  // region is not in the page at all (stripDevOnly above this string).
-  // STOP AGENT is only offered for an agent that is RUNNING -- a control that does nothing is worse than one
-  // fewer. The pair reads Interrupt above and 'stop agent' here, and telling those two apart is what the
-  // word is for: Interrupt ends the TURN in flight and leaves the agent running, this one ends the
-  // PROCESS. The two names must not share a word: 'stop' for both makes the choice ambiguous in the one place
-  // a person cannot afford to guess which of the two they are pressing.
+  var items = [];
+  // INTERRUPT, first, and only on the row of the session this page is SHOWING (Xiaohu, 2026-09-29): an
+  // interrupt travels on the conversation socket and nowhere else, and this page holds exactly one socket.
+  var lead = panelTurn && w.id === panelCurrentSeen ? turnStopButton() : null;
   if (w.open) {
-    var stopping = panelStopping === w.id;
-    var s = actButton(
-      stopping ? "stopping…" : "stop agent",
-      "stop",
-      w,
-      false,
-      "Ends the agent process and frees what it holds. The conversation is KEPT — opening this session " +
+    items.push({
+      label: panelStopping === w.id ? "stopping…" : "stop agent",
+      verb: "stop",
+      focus: w.id + " stop",
+      disabled: panelStopping === w.id,
+      keepMenu: true,
+      title:
+        "Ends the agent process and frees what it holds. The conversation is KEPT — opening this session " +
         "again starts a new agent on the same history. Not the same as Interrupt above, which ends the " +
         "turn in flight and leaves the agent running.",
-      true,
-    );
-    // GRAYED WHILE IT HAPPENS, and unclickable with it: tearing an agent down is not instant, and a control
-    // that looks ready is an invitation to press it again.
-    if (stopping) s.disabled = true;
-    sheet.appendChild(s);
+    });
   }
-  // THE MODEL, and it sits between 'stop agent' and 'rename' because of what each one changes: stop agent
-  // ends what is RUNNING now, this decides what the NEXT start is built with, rename changes the LABEL, and
-  // delete (last, and the only one that asks first) ends the session.
-  //
-  // IT ALWAYS APPEARS, unlike 'stop agent': a session that is closed is exactly the one a choice is for.
-  sheet.appendChild(actButton(
-    "model",
-    "model",
-    w,
-    false,
-    "Choose the model this session runs on WHEN IT NEXT STARTS, from the models configured on the settings " +
-      "page. Nothing running changes now: an open agent keeps the provider it was built with, and a child " +
-      "agent that names its own provider is not affected.",
-    false,
-  ));
-  // RENAME, offered BEFORE DELETE, because it is the only verb here that changes the LABEL rather than the
-  // life of the session -- and the only one that cannot be got wrong: it archives nothing and stops nothing.
-  // It sits after stop agent only because that one interrupts what is happening now.
-  //
-  // A DIALOG, and NOT a native prompt(): the panel is used on a PHONE, where prompt() is a modal the keyboard
-  // fights with, that hides the very row you are renaming, and that some mobile browsers suppress outright.
-  // The dialog is the page's ONE CARD (dialogOpen), whose two controls are real BUTTONS because a phone has no
-  // Escape key -- and it is the same card every other dialog on this page uses, in the same place on the screen.
-  //
-  // WHAT IT REPLACED was a box INSIDE this row, which was UNREADABLE in Chrome and Safari: the field was
-  // nested in the row's name span and inherited its text-overflow:ellipsis, so the row painted as a bare "..."
-  // over the name it was holding (measured; see PANEL_CSS). NOTHING IS DRAWN HERE while it is open: the row
-  // keeps its name, and the sheet is closed on the way in.
-  sheet.appendChild(actButton(
-    "rename",
-    "rename",
-    w,
-    false,
-    "Change the name this row shows, in a dialog over the page. It is a LABEL and nothing else: two " +
-      "sessions may share one, and " +
-      "the row is still reached by its id. Enter saves, an empty name goes back to the name the first " +
-      "request gives it, and Save or Cancel is the only way out of the dialog.",
-    false,
-  ));
-  // DELETE, and it is the ONLY destructive control a row has now: it was forget and clear a tap apart,
-  // which meant two words for one act and a person had to know which of them archived. It ARCHIVES, so it
-  // is undoable, and it asks first (deleteWarning says where the archive goes).
-  sheet.appendChild(actButton(
-    "delete",
-    "delete",
-    w,
-    true,
-    "Deletes this session: the agent is stopped, the conversation is ARCHIVED beside itself as " +
-      "deleted-<timestamp>.jsonl, and the run folders it left behind are pruned. Asks first.",
-    false,
-  ));
-  return sheet;
-}
-/**
+  items.push({
+    label: "model",
+    verb: "model",
+    focus: w.id + " model",
+    title:
+      "Choose the model this session runs on WHEN IT NEXT STARTS, from the models configured on the " +
+      "settings page. Nothing running changes now: an open agent keeps the provider it was built with.",
+  });
+  items.push({
+    label: "rename",
+    verb: "rename",
+    focus: w.id + " rename",
+    title:
+      "Change the name this row shows, in a dialog over the page. It is a LABEL and nothing else: two " +
+      "sessions may share one, and the row is still reached by its id.",
+  });
+  items.push({
+    label: "delete",
+    verb: "delete",
+    focus: w.id + " delete",
+    danger: true,
+    title: deleteWarning(w),
+  });
+  return sheetOf({
+    lead: lead,
+    yields: sheetYields,
+    items: items,
+    onPress: function (item) {
+      if (!item.keepMenu) panelMenuFor = null;
+      runPanelVerb(item.verb, w);
+    },
+  });
+} /**
  * THE TURN-STOP ITEM. A real button: Tab reaches it, Enter and Space press it. Its mousedown is cancelled,
  * as the top row's controls do (keepFocus, below), so a mouse press leaves the caret -- and so the
  * draft -- in the composer. The press closes the menu and hands the rest to panelTurn.stop, which sends on
  * an OPEN socket or not at all (sendNow; never queued, see ca60ab7).
  */
+
 function turnStopButton() {
   var b = document.createElement("button");
   b.type = "button";
