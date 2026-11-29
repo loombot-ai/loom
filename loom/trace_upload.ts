@@ -23,6 +23,28 @@
 // `decideSegment`, by way of `readSegment`. A second rule in this file ("and also skip ...") is the drift
 // `segments.ts` exists to prevent.
 //
+// AN OBJECT IS STORED GZIPPED, AND ITS KEY SAYS SO (2026-11-29). The bytes put are the recorded range, gzipped
+// once here — the one place that already holds them — and the key gains `.gz` on its last component:
+//
+//     sessions/20261018T221415-ab12/run-20261018T222415/root/trace/history-1.jsonl
+//  -> <owner>/20261018T221415-ab12/run-20261018T222415/root/history-1.jsonl.gz
+//
+// MEASURED 2026-11-29: one real session is 1120 files / 1375.3 MB, and a transcript is JSONL — 9.8 MB of
+// `history-1.jsonl` is 5.9 MB gzipped, and a 11.0 MB trace that is mostly base64 image data is still 8.3 MB.
+// Nothing in the path compressed before this: this function read the file, the sink posted the bytes, the
+// account service handed them to R2. `CompressionStream("gzip")` is the platform's own, so there is no
+// dependency and no second implementation to disagree with the reader's.
+//
+// THE SUFFIX IS THE ENCODING'S ONLY RECORD, and that is a decision rather than an accident: the run bundle
+// streams an object straight into a `.tar.gz` and the transcripts page sizes a run from a LISTING, and
+// neither can see an object metadata field without a HEAD per key. `apps/loom-account/src/trace_gzip.ts`
+// is the one place the rule is spelled, and the read path there gunzips on the way out — so a reader that
+// got the file before this change gets the same file after it.
+//
+// THE SHA-256 IS CHECKED BEFORE COMPRESSION, on the bytes the account recorded, so what is proved is still
+// that the segment is the accounted range. `CaptureResult.bytes` stays the length of the RANGE — the file's
+// size, which is what a log line about a segment means — and `storedBytes` is what went over the wire.
+//
 // WHAT AN OBJECT IS, AND IS NOT. The bytes put are the RECORDED RANGE `[start, end)` of the file — never the
 // whole file, and never a size re-derived from disk. Measured on this machine's own ledger: 5 of 587
 // segments GREW after the account was taken (a live trace keeps appending), so "upload what the file holds"
@@ -30,6 +52,10 @@
 // The SHA-256 the account recorded is checked against the bytes about to be sent, so what lands in the store
 // is a thing the account can still recognise as its own.
 import { basename, dirname, join, relative, resolve } from "@std/path";
+// THE STORED FORM'S ONE CONSTANT, shared with the reader that has to know it: `apps/loom-account/src/trace_gzip.ts`
+// imports nothing from here (two repositories), so the SUFFIX is the contract and this is the copy of it that
+// writes. `tests/trace_gzip_test.ts` pins the two spellings to the same string.
+import { gzipForStore } from "./trace_gzip.ts";
 import { consentPathOf, readConsentSection } from "./providers/config.ts";
 // THE TWO HALVES OF THE ONE NAMING RULE, IMPORTED RATHER THAN RESTATED: `sessions.ts` `deriveName` and
 // `provenance.ts` `firstRequest` are the functions the panel's own answer is made of (`sessions.ts` `nameFor`),
@@ -122,8 +148,11 @@ export interface CaptureResult {
   outcome: CaptureOutcome;
   /** The object key, when the segment got far enough to have one. */
   key?: string;
-  /** How many bytes were put — the length of the RANGE, not of the file. */
+  /** How many bytes the segment IS — the length of the RANGE, not of the file. The number a log line about
+   * the segment means, and the number it had before compression. */
   bytes?: number;
+  /** How many bytes were PUT: `bytes` for an uncompressed sink, and the gzipped length for a compressed one. */
+  storedBytes?: number;
   /** In words: the decision's own sentence when the decision was the reason, and the seam's otherwise. */
   because: string;
 }
@@ -496,9 +525,12 @@ async function capture(o: CaptureOptions): Promise<CaptureResult> {
         `${rel} is no longer the bytes the account recorded ([${ledger.start}, ${ledger.end}))`,
     };
   }
-  const key = o.key ?? keyOf(o.workdir, run, rel);
+  const named = o.key ?? keyOf(o.workdir, run, rel);
+  // THE ONE PLACE THAT HOLDS THE BYTES, so the one place that compresses them: the SHA-256 above was checked
+  // against the RECORDED range, and what is stored is that range in its stored form.
+  const { key, bytes: stored } = await gzipForStore(named, slice);
   try {
-    await o.sink.put(key, slice);
+    await o.sink.put(key, stored);
   } catch (e) {
     // A NAMED REFUSAL IS AN OUTCOME, NOT A FAILURE: see `SinkRefusal`. Anything else a sink throws is left
     // to the catch below, which reports it as `failed` with the sink's own sentence — so a network that was
@@ -511,6 +543,7 @@ async function capture(o: CaptureOptions): Promise<CaptureResult> {
     outcome: "stored",
     key,
     bytes: slice.length,
+    storedBytes: stored.length,
     because: ledger.decision.because,
   };
 }

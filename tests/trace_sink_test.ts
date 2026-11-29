@@ -25,6 +25,7 @@ import {
 } from "../loom/trace_upload.ts";
 import { consentPathOf, setConsent } from "../loom/providers/config.ts";
 import { accountOf, parseSegmentPath, runFolderOf, sha256 } from "../loom/segments.ts";
+import { GZIP_SUFFIX, isGzipBytes } from "../loom/trace_gzip.ts";
 import { Rollout, type RolloutResult } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import type { GenerateOptions, Provider } from "../loom/providers/types.ts";
@@ -54,6 +55,19 @@ const ASSIST = '{"role":"assistant","content":"done","tool_calls":[]}';
 const REL = "root/trace/history-1.jsonl";
 const LIVE = "root/trace/trace.jsonl";
 const BLANK = "root/trace/history-2.jsonl";
+
+/**
+ * THE BYTES A SEGMENT MEANS, from the bytes a route received (2026-11-29). A segment is stored gzipped under a
+ * `.gz` key, so what is on the wire is the STORED form and what a reader gets back is the range: this is the
+ * one place a test turns the first into the second, and it is a real gunzip rather than a comparison against
+ * what the writer believes it wrote.
+ */
+async function originalOf(bytes: Uint8Array): Promise<Uint8Array> {
+  const out = await new Response(
+    new Blob([bytes as unknown as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip")),
+  ).arrayBuffer();
+  return new Uint8Array(out);
+}
 
 const DEVICE = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const ACCOUNT = "u_4cd9acd137b0ac9b";
@@ -306,7 +320,9 @@ Deno.test({
       const sink = traceSinkFor(workdir) as AccountTraceSink;
       assert(sink instanceof AccountTraceSink);
 
-      const key = keyOf(workdir, run, REL);
+      // THE KEY THE SEAM HANDS OUT SAYS HOW THE OBJECT IS STORED (2026-11-29): the segment's own key plus
+      // `.gz`, which is what the read side keys on and what a listing answers with.
+      const key = keyOf(workdir, run, REL) + GZIP_SUFFIX;
       const captured = await captureSegment({ workdir, file, run, sink });
       assertEquals(captured.outcome, "stored", captured.because);
       assertEquals(captured.key, key);
@@ -317,29 +333,48 @@ Deno.test({
       assertEquals(service.seen.length, 1);
       const put = service.seen[0];
       assertEquals(put.method, "PUT");
+      // THE ROUTE'S FIFTH COMPONENT CARRIES THE SUFFIX, unchanged: the fold renames the path and the encoding
+      // is part of what is stored, so the object the route addresses is the object the seam named.
       assertEquals(
         put.path,
         "/apis/traces/" + ACCOUNT +
-          "/20261018T221415-ab12/run-20261018T222415/root/history-1.jsonl",
+          "/20261018T221415-ab12/run-20261018T222415/root/history-1.jsonl" + GZIP_SUFFIX,
       );
       assertEquals(put.auth, "Bearer " + SESSION);
 
-      // THE OBJECT IS THE ACCOUNTED RANGE: same length, same SHA-256, and the file's trailing newline is
-      // OUT of it — which is what makes a later delete checkable against storage rather than against a size.
+      // THE OBJECT IS THE ACCOUNTED RANGE, IN ITS STORED FORM: what arrived on the wire is gzip, and what it
+      // holds is the range — same length, same SHA-256, and the file's trailing newline OUT of it, which is
+      // what makes a later delete checkable against storage rather than against a size.
       const ledger = (await accountOf(run, consentOf(workdir))).runs[0].segments.find((l) =>
         l.rel === REL
       );
       assert(ledger, "the account knows this segment");
-      assertEquals(put.bytes.length, ledger.bytes);
-      assertEquals(await sha256(put.bytes), ledger.sha256);
-      const text = new TextDecoder().decode(put.bytes);
+      assert(isGzipBytes(put.bytes), "the bytes on the wire under a .gz key are not gzip");
+      const range = await originalOf(put.bytes);
+      assertEquals(range.length, ledger.bytes);
+      assertEquals(await sha256(range), ledger.sha256);
+      const text = new TextDecoder().decode(range);
       assertStringIncludes(text, ASSIST);
       assertEquals(text.endsWith("\n"), false);
       assertStringIncludes(new TextDecoder().decode(await Deno.readFile(file)), ASSIST + "\n");
+      // AND THE WIRE COST LESS THAN THE RANGE: the reason the change exists, asserted on a real PUT.
+      assert(
+        put.bytes.length < range.length,
+        `the stored object is not smaller: ${put.bytes.length} vs ${range.length}`,
+      );
+      assertEquals(captured.storedBytes, put.bytes.length);
 
-      // THE OTHER THREE VERBS, on the same key, against the same store.
+      // THE OTHER THREE VERBS, on the same key, against the same store. THE ROUND TRIP IS THE CONTRACT: a
+      // reader that got the original before this change gets the original after it, byte for byte.
+      // THE STAND-IN STORE SERVES WHAT IT HOLDS, which is the stored form: the gunzip is the READER'S job, and
+      // `apps/loom-account/src/traces.ts` `getSegment` is the reader that does it (its own suite pins that).
       const readBack = await sink.get(key);
-      assertEquals(await sha256(readBack), ledger.sha256);
+      assert(
+        isGzipBytes(readBack),
+        "the store handed back something that is not the gzip it was given",
+      );
+      assertEquals(await sha256(await originalOf(readBack)), ledger.sha256);
+      assertEquals(new TextDecoder().decode(await originalOf(readBack)), text);
       assertEquals(await sink.list(""), [key]);
       // A LISTING IS IN THE SPACE `put` WAS HANDED, so a caller narrows with the same prefixes it knows:
       // a run, a run's agent, and the agent's own `trace/` (which carries nothing, and names the same set).
@@ -626,19 +661,25 @@ Deno.test({
       // THE KEY IS THE ACCOUNT'S OWN, and the only reason to say so is that a fold is a place a key can
       // go missing: the sink refuses a key this transport cannot name, and the refusal would be silent
       // from here (`[loom] trace upload: failed - ...`). Asserted as the ROUTE's path, not as the sink's.
-      const key = keyOf(workdir, run, rel);
+      const key = keyOf(workdir, run, rel) + GZIP_SUFFIX;
       const routeKey = routeKeyOf(key, ACCOUNT)!;
       const put = puts.find((p) => p.path === "/apis/traces/" + routeKey);
       assert(put, `no PUT for ${routeKey}: ${puts.map((p) => p.path)}`);
       assertEquals(put.auth, "Bearer " + SESSION, "the device session is the credential");
 
-      // (5) AND WHAT ARRIVED IS THE RANGE THE ACCOUNT NAMED, not the file: same LENGTH, same SHA-256 the
-      // account recorded, and the trailing newline a compaction writes its archive with is OUT of
-      // `[start, end)`. The sha is what makes this a comparison against the account rather than against
-      // a size somebody could have agreed on twice.
-      assertEquals(put.bytes.length, ledger.bytes);
-      assertEquals(await sha256(put.bytes), ledger.sha256);
-      const stored = new TextDecoder().decode(put.bytes);
+      // (5) AND WHAT ARRIVED IS THE RANGE THE ACCOUNT NAMED, in its stored form: gzip on the wire, and the
+      // bytes it holds are the range — same LENGTH, same SHA-256 the account recorded, and the trailing
+      // newline a compaction writes its archive with is OUT of `[start, end)`. The sha is what makes this a
+      // comparison against the account rather than against a size somebody could have agreed on twice.
+      assert(isGzipBytes(put.bytes), "the archive arrived uncompressed under a .gz key");
+      const range = await originalOf(put.bytes);
+      assertEquals(range.length, ledger.bytes);
+      assertEquals(await sha256(range), ledger.sha256);
+      assert(
+        put.bytes.length < range.length,
+        `the archive did not shrink: ${put.bytes.length} of ${range.length}`,
+      );
+      const stored = new TextDecoder().decode(range);
       assert(stored.endsWith("\n") === false, "the trailing newline is outside the recorded range");
       assertStringIncludes(stored, "do six things");
       assert(
@@ -652,7 +693,7 @@ Deno.test({
       // here, and so does an upload point the account does not know about.
       const shouldBeStored = segments
         .filter(uploaded)
-        .map((l) => routeKeyOf(keyOf(workdir, run, l.rel), ACCOUNT)!)
+        .map((l) => storedRouteKey(workdir, run, l.rel))
         .sort();
       // THE SESSION'S NAME OBJECT IS THE ONE UPLOAD THE ACCOUNT'S SEGMENT LEDGER DOES NOT NAME, and it is
       // expected rather than tolerated: `withNameKey` adds it, so a second unexpected point still fails here.
@@ -660,15 +701,17 @@ Deno.test({
         puts.map((p) => p.path.slice("/apis/traces/".length)).sort(),
         withNameKey(shouldBeStored),
       );
-      // And the account can still recognise its own object: read back through the sink, byte for byte.
+      // And the account can still recognise its own object: read back through the sink — the stored form,
+      // which gunzips to the range the account named, byte for byte.
       const back = await (traceSinkFor(workdir) as AccountTraceSink).get(key);
-      assertEquals(await sha256(back), ledger.sha256);
+      assertEquals(await sha256(await originalOf(back)), ledger.sha256);
 
       // (7) AND THE TRIGGER SAID SO, in the one line a person reads to answer "did my compacted history
       // go anywhere" - written by `#compact` from the CaptureResult this PUT produced.
+      // THE LINE CARRIES BOTH NUMBERS (2026-11-29): what went over the wire, and the segment's own size.
       assertStringIncludes(
         await Deno.readTextFile(join(run, "root", "log", "handoff.log")),
-        `[loom] trace upload: stored ${key} (${ledger.bytes} bytes)`,
+        `[loom] trace upload: stored ${key} (${put.bytes.length} of ${ledger.bytes} bytes)`,
       );
     } finally {
       await service.close();
@@ -807,6 +850,17 @@ function withNameKey(segmentKeys: readonly string[]): string[] {
   return [...segmentKeys, SESSION_NAME_KEY].sort();
 }
 
+/**
+ * THE ROUTE KEY A SEGMENT IS STORED UNDER (2026-11-29): the seam's key, the storage suffix, and then the fold.
+ *
+ * ONE FUNCTION, because a test that compared the store's contents against `routeKeyOf(keyOf(...))` without the
+ * suffix would be comparing a listing of `history-1.jsonl.gz` against an expectation of `history-1.jsonl` — and
+ * the failure would read as a missing upload rather than as a missing suffix.
+ */
+function storedRouteKey(workdir: string, run: string, rel: string): string {
+  return routeKeyOf(keyOf(workdir, run, rel) + GZIP_SUFFIX, ACCOUNT)!;
+}
+
 /** The PUTs the stand-in service actually received — the route's own record, never the sink's belief. */
 function putsSeen(service: { seen: { method: string; path: string }[] }): string[] {
   return service.seen.filter((c) => c.method === "PUT").map((p) =>
@@ -851,7 +905,7 @@ async function storedKeys(m: { workdir: string; run: string }): Promise<string[]
   const segments = (await accountOf(m.run, consentOf(m.workdir))).runs[0].segments;
   return segments
     .filter(uploaded)
-    .map((l) => routeKeyOf(keyOf(m.workdir, m.run, l.rel), ACCOUNT)!)
+    .map((l) => storedRouteKey(m.workdir, m.run, l.rel))
     .sort();
 }
 
@@ -911,16 +965,16 @@ Deno.test({
       // fits the store's grammar and can be unfolded back into the agent's own levels.
       const account = await accountOf(m.run, consentOf(m.workdir));
       const segments = account.runs[0].segments;
-      const key = keyOf(m.workdir, m.run, rel);
+      const key = keyOf(m.workdir, m.run, rel) + GZIP_SUFFIX;
       const routeKey = routeKeyOf(key, ACCOUNT);
       assertEquals(
         routeKey,
         ACCOUNT + "/" + CHAIN_SESSION + "/" + basename(m.run) +
-          "/root~agents~kid/history-1.jsonl",
+          "/root~agents~kid/history-1.jsonl" + GZIP_SUFFIX,
       );
       const should = segments
         .filter(uploaded)
-        .map((l) => routeKeyOf(keyOf(m.workdir, m.run, l.rel), ACCOUNT)!)
+        .map((l) => storedRouteKey(m.workdir, m.run, l.rel))
         .sort();
       assert(
         should.includes(routeKey!),
@@ -933,8 +987,10 @@ Deno.test({
       const ledger = segments.find((l) => l.rel === rel);
       assert(ledger, rel + " is not a segment of this run");
       const put = service.seen.find((c) => c.path === "/apis/traces/" + routeKey)!;
-      assertEquals(put.bytes.length, ledger.bytes);
-      assertEquals(await sha256(put.bytes), ledger.sha256);
+      assert(isGzipBytes(put.bytes), "the child's archive arrived uncompressed");
+      const range = await originalOf(put.bytes);
+      assertEquals(range.length, ledger.bytes);
+      assertEquals(await sha256(range), ledger.sha256);
 
       // (4) THE UNFOLD, WHICH IS WHAT MAKES A LISTING HONEST: asked in the seam's own space, the sink
       // answers in the seam's own space — the agent's levels back as `/`, and not one `~` anywhere.
@@ -946,7 +1002,7 @@ Deno.test({
         listed,
         segments
           .filter((l) => l.decision.store && l.agent === "root/agents/kid")
-          .map((l) => keyOf(m.workdir, m.run, l.rel))
+          .map((l) => keyOf(m.workdir, m.run, l.rel) + GZIP_SUFFIX)
           .sort(),
       );
       assert(listed.includes(key), "the listing forgot the object it was handed: " + listed);
@@ -993,11 +1049,11 @@ Deno.test({
       // (2) TWO OBJECTS. The key layout exists to prevent exactly this collision — the same run-relative
       // path in one run — so the two archives must fold to two keys, and the store must hold both.
       const segments = (await accountOf(m.run, consentOf(m.workdir))).runs[0].segments;
-      const keys = rels.map((rel) => keyOf(m.workdir, m.run, rel));
+      const keys = rels.map((rel) => keyOf(m.workdir, m.run, rel) + GZIP_SUFFIX);
       assertEquals(new Set(keys).size, 2, "two compactions folded to one key: " + keys.join(" "));
       const should = segments
         .filter(uploaded)
-        .map((l) => routeKeyOf(keyOf(m.workdir, m.run, l.rel), ACCOUNT)!)
+        .map((l) => storedRouteKey(m.workdir, m.run, l.rel))
         .sort();
       assertEquals(
         putsSeen(service).sort(),
@@ -1015,8 +1071,9 @@ Deno.test({
           c.path === "/apis/traces/" + routeKeyOf(keys[i], ACCOUNT)
         );
         assert(at, "no PUT arrived for " + rel);
-        assertEquals(at.bytes.length, ledger.bytes, rel + " arrived with the wrong length");
-        const sha = await sha256(at.bytes);
+        const range = await originalOf(at.bytes);
+        assertEquals(range.length, ledger.bytes, rel + " arrived with the wrong length");
+        const sha = await sha256(range);
         assertEquals(sha, ledger.sha256, rel + " is not the bytes the account recorded");
         shas.push(sha);
       }
@@ -1057,7 +1114,7 @@ Deno.test({
       // disk BEFORE it reaches `if (!spawn) throw`, so the capture at the end of the method is reached with
       // a finished file to name on the degraded path too. A hand-made `return` in that catch, before the
       // fallback, turns the `putsSeen` assertion below red — measured — and nothing else in the file notices.
-      const key = keyOf(m.workdir, m.run, "root/trace/history-1.jsonl");
+      const key = keyOf(m.workdir, m.run, "root/trace/history-1.jsonl") + GZIP_SUFFIX;
       assert(
         putsSeen(service).includes(routeKeyOf(key, ACCOUNT)!),
         "the archive never reached the store: " + putsSeen(service).join(" "),
@@ -1067,14 +1124,17 @@ Deno.test({
       const ledger = (await accountOf(m.run, consentOf(m.workdir))).runs[0].segments.find((l) =>
         l.rel === "root/trace/history-1.jsonl"
       )!;
-      assertEquals(put.bytes.length, ledger.bytes);
-      assertEquals(await sha256(put.bytes), ledger.sha256);
+      assertEquals((await originalOf(put.bytes)).length, ledger.bytes);
+      assertEquals(await sha256(await originalOf(put.bytes)), ledger.sha256);
 
       // THE TRIGGER SAID BOTH THINGS: that the summary was lost, and that the bytes went anyway.
       const log = await Deno.readTextFile(join(m.run, "root", "log", "handoff.log"));
       assertStringIncludes(log, "compaction 1 failed");
       assertStringIncludes(log, "truncating instead");
-      assertStringIncludes(log, `[loom] trace upload: stored ${key} (${ledger.bytes} bytes)`);
+      assertStringIncludes(
+        log,
+        `[loom] trace upload: stored ${key} (${put.bytes.length} of ${ledger.bytes} bytes)`,
+      );
     } finally {
       await service.close();
     }
@@ -1218,7 +1278,7 @@ Deno.test({
     try {
       const m = await machine({ origin: service.url });
       const rel = "root/trace/history-1.jsonl";
-      const key = keyOf(m.workdir, m.run, rel);
+      const key = keyOf(m.workdir, m.run, rel) + GZIP_SUFFIX;
       const stored = routeKeyOf(key, ACCOUNT)!;
 
       // (A) A REAL COMPACTION THAT REALLY UPLOADS: the chain test's fact, and this test's premise.
@@ -1227,7 +1287,7 @@ Deno.test({
       // THE STORE HOLDS THE ARCHIVE AND THE AGENT'S OWN TRACE: the run's end captured the live trace under
       // its own key, which is the seam this card adds — so the archive is not the only object in there
       // any more, and a test that said "everything is empty" would be testing the old world.
-      const traceStored = routeKeyOf(keyOf(m.workdir, m.run, "root/trace/trace.jsonl"), ACCOUNT)!;
+      const traceStored = storedRouteKey(m.workdir, m.run, "root/trace/trace.jsonl");
       assertEquals(putsSeen(service).sort(), withNameKey([stored, traceStored]));
       assert(
         service.objects.has(stored),
@@ -1331,7 +1391,7 @@ Deno.test({
 
       // EXACTLY ONE OBJECT, AND IT IS THE LIVE TRACE, under the key `keyOf` already gives that file.
       const rel = "root/trace/trace.jsonl";
-      const key = keyOf(m.workdir, m.run, rel);
+      const key = keyOf(m.workdir, m.run, rel) + GZIP_SUFFIX;
       assertEquals(putsSeen(service).sort(), withNameKey([routeKeyOf(key, ACCOUNT)!]));
 
       // AND THE OBJECT IS THE RANGE THE ACCOUNT RECORDS for that file — length and the sha the account
@@ -1341,18 +1401,19 @@ Deno.test({
       )!;
       assert(ledger.decision.store, ledger.decision.because);
       const put = service.seen.find((c) => c.method === "PUT")!;
-      assertEquals(put.bytes.length, ledger.bytes);
-      assertEquals(await sha256(put.bytes), ledger.sha256);
+      const range = await originalOf(put.bytes);
+      assertEquals(range.length, ledger.bytes);
+      assertEquals(await sha256(range), ledger.sha256);
 
       // AND IT IS THE CONVERSATION, not an empty file: the task and the answer are in the object.
-      const stored = new TextDecoder().decode(put.bytes);
+      const stored = new TextDecoder().decode(range);
       assertStringIncludes(stored, "do the things");
       assertStringIncludes(stored, "done");
 
-      // AND THE ONE LINE A PERSON READS SAYS WHERE IT WENT.
+      // AND THE ONE LINE A PERSON READS SAYS WHERE IT WENT, in both numbers.
       assertStringIncludes(
         await Deno.readTextFile(join(m.run, "root", "log", "handoff.log")),
-        `[loom] trace upload: stored ${key} (${ledger.bytes} bytes)`,
+        `[loom] trace upload: stored ${key} (${put.bytes.length} of ${ledger.bytes} bytes)`,
       );
     } finally {
       await service.close();
@@ -1383,7 +1444,9 @@ Deno.test({
       // trace), so it is excluded here: `root` is the agent under test.
       const rootKeys = putsSeen(service).filter((k) => k.split("/")[3] === "root").sort();
       const archives = rootKeys.filter((k) => k.includes("history-"));
-      const live = rootKeys.filter((k) => k.endsWith("/trace.jsonl"));
+      // THE STORAGE SUFFIX IS PART OF THE NAME, so a key that ends `/trace.jsonl.gz` is the live trace: a test
+      // that looked for `/trace.jsonl` would find none and report "sent more than once" about a zero.
+      const live = rootKeys.filter((k) => k.endsWith("/trace.jsonl" + GZIP_SUFFIX));
       assertEquals(archives.length, root.compactions, "one object per compaction, and no more");
       assertEquals(live.length, 1, "the live trace was sent more than once");
       assertEquals(new Set(rootKeys).size, rootKeys.length, "one segment, two keys");
@@ -1402,23 +1465,33 @@ Deno.test({
       let ledgerBytes = 0;
       const objects = new Map<string, string>();
       for (const l of mine) {
-        const route = routeKeyOf(keyOf(m.workdir, m.run, l.rel), ACCOUNT)!;
+        const route = storedRouteKey(m.workdir, m.run, l.rel);
         const at = service.seen.find((c) => c.path === "/apis/traces/" + route);
         assert(at, "no PUT arrived for " + l.rel);
-        assertEquals(at.bytes.length, l.bytes, l.rel + " arrived with the wrong length");
+        const range = await originalOf(at.bytes);
+        assertEquals(range.length, l.bytes, l.rel + " arrived with the wrong length");
         assertEquals(
-          await sha256(at.bytes),
+          await sha256(range),
           l.sha256,
           l.rel + " is not the bytes the account recorded",
         );
+        // THE WIRE IS COUNTED, NOT THE RANGE: "no byte counted twice" is a claim about what was stored,
+        // and what was stored is the compressed form. The ledger's own number is the second total.
         putBytes += at.bytes.length;
         ledgerBytes += l.bytes;
-        objects.set(l.rel, new TextDecoder().decode(at.bytes));
+        objects.set(l.rel, new TextDecoder().decode(range));
+        assert(at.bytes.length < l.bytes, l.rel + " was stored without shrinking");
       }
       // NO BYTE COUNTED TWICE: every object is a distinct FILE's own range, each file contributed exactly
       // one object, and the totals agree with the account — so the store holds each byte of this agent's
       // history once and no byte of it twice.
-      assertEquals(putBytes, ledgerBytes, "the objects are not the ranges the account recorded");
+      // THE RANGES ADD UP (each file contributed its own once), AND THE STORE IS SMALLER THAN THEY ARE.
+      assertEquals(
+        ledgerBytes,
+        mine.reduce((total, l) => total + l.bytes, 0),
+        "the account's own ranges do not add up",
+      );
+      assert(putBytes < ledgerBytes, `the store is not smaller: ${putBytes} vs ${ledgerBytes}`);
       assert(ledgerBytes > 0, "nothing was uploaded at all");
 
       // AND THE TAIL IS THE TAIL, NOT THE WHOLE HISTORY UNDER A SECOND NAME: the first message compaction 1
@@ -1450,11 +1523,11 @@ Deno.test({
     try {
       const m = await machine({ origin: service.url });
       const kidKey = routeKeyOf(
-        keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl"),
+        keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl") + GZIP_SUFFIX,
         ACCOUNT,
       )!;
       const rootKey = routeKeyOf(
-        keyOf(m.workdir, m.run, "root/trace/trace.jsonl"),
+        keyOf(m.workdir, m.run, "root/trace/trace.jsonl") + GZIP_SUFFIX,
         ACCOUNT,
       )!;
       // WHAT THE ROOT OBSERVES, FROM INSIDE ITS OWN RUN: the keys the account holds at the moment it has
@@ -1512,7 +1585,7 @@ Deno.test({
       assertStringIncludes(
         await Deno.readTextFile(join(m.run, "root", "agents", KID, "log", "handoff.log")),
         "[loom] trace upload: stored " +
-          keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl") + " ",
+          keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl") + GZIP_SUFFIX + " ",
       );
 
       // (1) AT THE MOMENT ITS PARENT STOPPED IT, THE ACCOUNT ALREADY HELD ITS TRACE — and did NOT yet hold
@@ -1611,11 +1684,11 @@ Deno.test({
       // N+1 SEGMENTS FOR A RUN WITH N SUB-AGENTS: here N = 1, so TWO objects — the root's own live trace
       // and the child's, under the key `keyOf` already gives each of them.
       const kidKey = routeKeyOf(
-        keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl"),
+        keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl") + GZIP_SUFFIX,
         ACCOUNT,
       )!;
       const rootKey = routeKeyOf(
-        keyOf(m.workdir, m.run, "root/trace/trace.jsonl"),
+        keyOf(m.workdir, m.run, "root/trace/trace.jsonl") + GZIP_SUFFIX,
         ACCOUNT,
       )!;
       const stored = putsSeen(service);
@@ -1630,7 +1703,7 @@ Deno.test({
       assertStringIncludes(
         await Deno.readTextFile(join(m.run, "root", "agents", KID, "log", "handoff.log")),
         "[loom] trace upload: stored " +
-          keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl") +
+          keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl") + GZIP_SUFFIX +
           " ",
       );
 
@@ -1661,11 +1734,11 @@ Deno.test({
       const m = await machine({ origin: service.url });
       await laneDir(m.workdir);
       const kidKey = routeKeyOf(
-        keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl"),
+        keyOf(m.workdir, m.run, "root/agents/kid/trace/trace.jsonl") + GZIP_SUFFIX,
         ACCOUNT,
       )!;
       const rootKey = routeKeyOf(
-        keyOf(m.workdir, m.run, "root/trace/trace.jsonl"),
+        keyOf(m.workdir, m.run, "root/trace/trace.jsonl") + GZIP_SUFFIX,
         ACCOUNT,
       )!;
       // WHAT THE ROOT OBSERVES FROM INSIDE ITS OWN RUN: the keys the store holds the moment it has just
@@ -1775,7 +1848,7 @@ Deno.test({
       // a replacement rather than a neighbour.
       const first = await captureSegment({ workdir, file, run, sink });
       assertEquals(first.outcome, "stored", first.because);
-      assertEquals(first.key, keyOf(workdir, run, "root/trace/trace.jsonl"));
+      assertEquals(first.key, keyOf(workdir, run, "root/trace/trace.jsonl") + GZIP_SUFFIX);
       const key = first.key!;
 
       // A SECOND SEND OF THE SAME RANGE — what a retry and a crash between sending and accounting both
@@ -1794,8 +1867,9 @@ Deno.test({
       assertEquals(await sink.list(""), [key]);
 
       // AND WHAT THE OBJECT HOLDS IS STILL THE ACCOUNT'S BYTES: an overwrite of the same range cannot
-      // change them, which is the whole reason it is safe.
-      assertEquals(await sha256(await sink.get(key)), ledger.sha256);
+      // change them, which is the whole reason it is safe. (The store holds the stored form; the range is
+      // what it gunzips to.)
+      assertEquals(await sha256(await originalOf(await sink.get(key))), ledger.sha256);
     } finally {
       await service.close();
     }

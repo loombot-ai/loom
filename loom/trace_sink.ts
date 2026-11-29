@@ -160,6 +160,13 @@ function slotsOf(runRel: readonly string[]): { session: string; run: string } | 
  * THE FOLD: a workdir-relative key as the route's `<owner>/<session>/<run>/<agent>/<segment>`, or null when
  * the key is not a segment's key.
  *
+ * THE STORAGE SUFFIX RIDES ON THE SEGMENT COMPONENT, unchanged (2026-11-29): a segment is stored gzipped and
+ * its key's last component ends `.gz` (`trace_gzip.ts`), so the route's fifth component is `history-1.jsonl.gz`.
+ * It is not stripped here and not added here — the fold is a rename of the path, and the encoding is part of
+ * what is stored, so `put`, `get`, `delete` and `list` all address the one key and `loomKeyOf` unfolds it back
+ * to the same string `put` was handed. A listing whose keys did not round-trip would make every `get` of a
+ * listed key a 404.
+ *
  * Null is a REFUSAL and not a fallback. A key this cannot name is a key whose object would land somewhere
  * else, and the one thing a store keyed on paths may never do is put two segments in one object.
  */
@@ -207,6 +214,10 @@ export function nameRouteKeyOf(key: string, owner: string): string | null {
  * THE UNFOLD, WHICH IS WHAT MAKES `list` HONEST: a route key back into the space the seam's own keys are in,
  * so that a listing answers with the same strings `put` was handed. Null for anything that is not exactly
  * `<owner>/<session>/<run>/<agent>/<segment>` under this machine's owner.
+ *
+ * A `.gz` SEGMENT COMES BACK WITH ITS SUFFIX, because that is the key it was put under: the suffix is part of
+ * the stored object's name and not a transport detail, so a caller that lists a run and then reads every key
+ * gets the bytes it stored, and a delete loop deletes what it listed.
  */
 export function loomKeyOf(routeKey: string, owner: string): string | null {
   const parts = routeKey.split("/");
