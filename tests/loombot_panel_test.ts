@@ -473,7 +473,7 @@ Deno.test("panel: the menu shuts when you click anywhere else", () => {
   const { drawPanel } = run(document, 1280, AT);
   drawPanel(ROWS, "api");
   const row = () => byId.get("wslist")!.children[0];
-  const strip = () => row().children.find((c) => c.className.split(" ")[0] === "acts")!;
+  const strip = () => row().children.find((c) => c.className.split(" ")[0] === "rowacts")!;
   const sheet = () => strip().children.find((c) => c.className.split(" ").includes("sheet"));
   // BY CLASS, not by position: the strip's first child is the `.fill` anchor that makes its empty left side
   // part of the row's link, and the trigger sits after it.
@@ -548,7 +548,7 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
   drawPanel(ROWS, "api");
   /** The action strip of row i -- looked up FRESH every time, because every draw rebuilds the rows. */
   const strip = (i: number) =>
-    byId.get("wslist")!.children[i].children.find((c) => c.className.split(" ")[0] === "acts")!;
+    byId.get("wslist")!.children[i].children.find((c) => c.className.split(" ")[0] === "rowacts")!;
   const trigger = (i: number) => strip(i).children.find((c) => c.className.includes("dots"))!;
   const open = (i: number) =>
     strip(i).children.some((c) => c.className.split(" ").includes("sheet"));
@@ -625,7 +625,7 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
   const { drawPanel } = run(document, 1280, AT);
   drawPanel(ROWS, "api");
   const strip = () =>
-    byId.get("wslist")!.children[0].children.find((c) => c.className.split(" ")[0] === "acts")!;
+    byId.get("wslist")!.children[0].children.find((c) => c.className.split(" ")[0] === "rowacts")!;
   const dots = () => strip().children.find((c) => c.className.split(" ").includes("dots"))!;
   // Nothing focused in the list: a redraw leaves focus where it is (the composer, in the page).
   drawPanel(ROWS, "api");
@@ -670,7 +670,7 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
  * screenshot of the panel came out byte-identical. The commit message carries the numbers.
  *
  * MUTANTS, both confirmed to fail this test: the padding left on `.wsrow` (the reported bug returns), and
- * `.acts` appended to the anchor instead of the row.
+ * `.rowacts` appended to the anchor instead of the row.
  */
 Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", () => {
   /** One declaration out of a rule body, or null when it is not there. */
@@ -709,12 +709,12 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
     "a block anchor is what makes padding a hit area",
   );
   assertEquals(
-    prop(rule(".acts"), "padding"),
+    prop(rule(".rowacts"), "padding"),
     "0 var(--sp-2) var(--sp-2)",
     "the strip keeps the row's old side and bottom, on the scale",
   );
   assertEquals(
-    prop(rule(".acts"), "margin-top"),
+    prop(rule(".rowacts"), "margin-top"),
     null,
     "...as padding, since the anchor now holds that gap",
   );
@@ -787,20 +787,20 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   // absolutely positioned overlay would join the positioned layer and a LATER row's overlay would hit-test
   // over THIS row's open menu -- the bug photographed on 2026-09-23, wearing a different hat.
   assertEquals(
-    prop(rule(".acts .fill"), "flex"),
+    prop(rule(".rowacts .fill"), "flex"),
     "1 1 auto",
     "it grows into what the buttons leave",
   );
-  assertEquals(prop(rule(".acts .fill"), "position"), null, "nothing here is positioned");
+  assertEquals(prop(rule(".rowacts .fill"), "position"), null, "nothing here is positioned");
   // MEASURED IN A REAL BROWSER, and a DOM test cannot see it: a flex child cannot cover its PARENT'S padding,
-  // so with .acts keeping 8px sides and 8px bottom, elementFromPoint 6px inside the strip answered div.acts --
+  // so with .rowacts keeping 8px sides and 8px bottom, elementFromPoint 6px inside the strip answered div.rowacts --
   // the reported bug, eight pixels wide. The negative margins are what cover it, so they are a CLAIM, not tidying
   // - and since 2026-10-05 the claim is DERIVED rather than hand-matched: calc(-1 * var(--sp-2)) is the strip's
   // own padding negated, so the two cannot drift. A literal -7px here is now a failure, which is what this
   // assertion is for (the strip's bottom went 7px -> 8px with the scale, and the old literal would have left a
-  // one-pixel strip of div.acts uncovered: the original bug, one pixel wide).
+  // one-pixel strip of div.rowacts uncovered: the original bug, one pixel wide).
   assertEquals(
-    prop(rule(".acts .fill"), "margin"),
+    prop(rule(".rowacts .fill"), "margin"),
     "0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2))",
   );
 
@@ -818,7 +818,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
 
   // AND THE ACTION STRIP IS NOT: a button inside an anchor navigates as well as acting, so the strip is a
   // SIBLING of the link, and the trigger still opens its menu.
-  const strip = row.children.find((c) => c.className.split(" ")[0] === "acts");
+  const strip = row.children.find((c) => c.className.split(" ")[0] === "rowacts");
   assert(strip, "the action strip is a sibling of the link, not a child of it");
   assert(!all(link).includes(strip), "...and nothing in the link is the strip");
   assert(all(link).every((n) => n.tag !== "button"), "no button is inside the anchor");
@@ -826,7 +826,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   assert(trigger, "the trigger is in the strip, after the fill");
   trigger.onclick!();
   const reopened = byId.get("wslist")!.children[0].children.find((c) =>
-    c.className.split(" ")[0] === "acts"
+    c.className.split(" ")[0] === "rowacts"
   )!;
   assert(
     reopened.children.some((c) => c.className.split(" ").includes("sheet")),
@@ -1537,11 +1537,14 @@ function under(root: ActEl): ActEl[] {
 
 /** The ⋯ trigger, which is all a row shows until someone opens it. */
 function dots(row: ActEl) {
-  const acts = row.children.find((c) => c.className.split(" ")[0] === "acts");
+  // THE STRIP IS `.rowacts` (2026-11-29): the row's parts are the contract's names, so a page that is not the panel
+  // draws the same four classes. The helper keeps its own name - what it FINDS is the strip. `rowacts` is the key
+  // the callers read, so the returned object spells the class it found.
+  const acts = row.children.find((c) => c.className.split(" ")[0] === "rowacts");
   assert(acts, "the row has an action strip");
   const d = acts.children.find((b) => b.className.includes("dots"));
   assert(d, "the row offers a ⋯ trigger");
-  return { acts, d };
+  return { acts, rowacts: acts, d };
 }
 
 /**
@@ -1600,10 +1603,12 @@ function dialogOf(body: ActEl) {
  * about a row that is no longer on the page.
  */
 function control(getRow: () => ActEl, label: string) {
-  if (!dots(getRow()).acts.children.some((c) => c.className.split(" ").includes("sheet"))) {
+  if (!dots(getRow()).rowacts.children.some((c) => c.className.split(" ").includes("sheet"))) {
     dots(getRow()).d.onclick!();
   }
-  const sheet = dots(getRow()).acts.children.find((c) => c.className.split(" ").includes("sheet"));
+  const sheet = dots(getRow()).rowacts.children.find((c) =>
+    c.className.split(" ").includes("sheet")
+  );
   assert(sheet, "the ⋯ trigger opens a menu");
   return sheet.children.find((b) => b.textContent === label);
 }
@@ -1659,7 +1664,9 @@ async function press(getRow: () => ActEl, label: string, on: string): Promise<vo
 
 /** The words on the open menu of one row: for a failure message that says who was not ready. */
 function offeredInMenu(getRow: () => ActEl): string {
-  const sheet = dots(getRow()).acts.children.find((c) => c.className.split(" ").includes("sheet"));
+  const sheet = dots(getRow()).rowacts.children.find((c) =>
+    c.className.split(" ").includes("sheet")
+  );
   return sheet
     ? sheet.children.map((b) => "'" + b.textContent + "'").join(", ")
     : "(no menu is open)";
@@ -1927,12 +1934,13 @@ Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and
     const p = panelAgainst(c.base, c.cookie);
     p.drawPanel(c.reg.list(), c.ws.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
-    const acts = () => rowOf(c.ws.id).children.find((ch) => ch.className.split(" ")[0] === "acts")!;
+    const acts = () =>
+      rowOf(c.ws.id).children.find((ch) => ch.className.split(" ")[0] === "rowacts")!;
     const trigger = () => acts().children.find((ch) => ch.className.includes("dots"))!;
     const sheet = () => acts().children.find((ch) => ch.className.split(" ").includes("sheet"));
 
     // SHUT, and nothing but the trigger on the row.
-    assertEquals(acts().className, "acts", "shut, the strip carries no menu class");
+    assertEquals(acts().className, "rowacts", "shut, the strip carries no menu class");
     // ONE CONTROL, not three — counted as CONTROLS rather than children, because the strip also holds the
     // `.fill` anchor now (its empty left side is part of the row's link, and an anchor is not a control).
     assertEquals(
@@ -2392,7 +2400,7 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     const name = () => c.reg.list().find((r) => r.id === c.ws.id)!.title;
     const key = (k: string) => ({ key: k, preventDefault: () => {} });
     const sheet = () =>
-      dots(open()).acts.children.find((n) => n.className.split(" ").includes("sheet"));
+      dots(open()).rowacts.children.find((n) => n.className.split(" ").includes("sheet"));
 
     // IT IS IN THE MENU, beside the verbs that end things.
     assert(control(() => open(), "rename"), "a row can be renamed from its menu");
@@ -2747,7 +2755,7 @@ Deno.test("panel: TWO sessions may share a NAME, and everything still works", as
       assert(control(() => rowOf(id), "rename"), "...and its own rename");
       // Both menus are BUILT from the id, so opening one on a name that also names another row cannot
       // reach the other row's verbs.
-      const sheet = dots(rowOf(id)).acts.children.filter((n) =>
+      const sheet = dots(rowOf(id)).rowacts.children.filter((n) =>
         n.className.split(" ").includes("sheet")
       );
       assertEquals(sheet.length, 1, id + " has exactly one menu of its own");
@@ -3991,7 +3999,7 @@ Deno.test("panel: a press on the strip does not put the page's own mark on the h
   drawPanel(ROWS, "api");
   const row = list.children[0];
   const link = row.children[0];
-  const strip = row.children.find((c) => c.className.split(" ")[0] === "acts")!;
+  const strip = row.children.find((c) => c.className.split(" ")[0] === "rowacts")!;
   const fill = strip.children.find((c) => c.className === "fill")!;
   assert(fill && link, "the row has its link and its duplicate");
   const press = (target: unknown) => {

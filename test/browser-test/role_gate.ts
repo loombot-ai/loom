@@ -45,7 +45,7 @@
  *
  * WHAT IS NOT CLAIMED, deliberately, so the list above is not read as complete: a row's own CONTENT line (a
  * model's name, a value's name, a session's name) has no role here and is not judged; the drawer's strip of row
- * actions (`.acts > .act`) belongs to the drawer's own grammar; and `revoke all` is judged as a LIST action and
+ * actions (`.rowacts > .act`) belongs to the drawer's own grammar; and `revoke all` is judged as a LIST action and
  * not as a destructive one, because its words were asked for muted by the owner - a gate that reddened them
  * would be arguing with a decision he made rather than finding a defect.
  *
@@ -522,18 +522,21 @@ function carriers(role: string, scenes: string[]): Reading[] {
  * of selectors - not a role name, because the drawer is still open BEHIND a dialog (the picker is opened from the
  * drawer's own row menu) and a role-shaped query would compare the drawer's column with the card's.
  */
-const COLUMNS: Record<string, { rowText: string[]; lead: string[]; edge: string[] }> = {
+const COLUMNS: Record<
+  string,
+  { rowText: string[]; lead: string[]; edge: string[]; blockEdge?: string[] }
+> = {
   settings: {
     rowText: ["#provlist .modeltext", "#piilist .piiname", "#devlist .devrowname"],
     lead: ["#provlist .modelact:not(.modeldel)", "#piilist .piirowedit"],
-    edge: [
-      "#provlist .modeldel",
-      "#piilist .piirowdel",
-      "#devlist .devrowdel",
-      "#provadd",
-      "#piiaddgo",
-      "#devrevokeall",
-    ],
+    // **A ROW'S EDGE AND A BLOCK'S EDGE ARE TWO COLUMNS** (2026-11-29): these six were ONE list, and it was green
+    // only because a row action's padding and a block action's happened to be the same 8px. They are different
+    // drawings - a verb at the end of a row, and the block's own action line - so a claim that they share an x
+    // was a claim about a coincidence, and the first change to either padding made it red without anything being
+    // wrong. Each column now says what it means: the rows agree with each other, and the block actions agree with
+    // each other.
+    edge: ["#provlist .modeldel", "#piilist .piirowdel", "#devlist .devrowdel"],
+    blockEdge: ["#provadd", "#piiaddgo", "#devrevokeall"],
   },
   drawer: {
     // **THE ROW'S ONE TEXT RUN, NOT THE LABEL INSIDE IT** (the owner, twice): since the machine's phone became a
@@ -759,6 +762,10 @@ async function report(): Promise<void> {
     if (lead.length) oneValue("alignment @" + scene, "lead action x", sizeX, lead);
     const edge = inColumn(scene, "row action edge", col.edge);
     if (edge.length) oneValue("alignment @" + scene, "action right edge", edgeX, edge);
+    const blockEdge = inColumn(scene, "block action edge", col.blockEdge ?? []);
+    if (blockEdge.length) {
+      oneValue("alignment @" + scene, "block action right edge", edgeX, blockEdge);
+    }
   }
 
   // 7b. **THE DRAWER'S THREE ROWS, ONE x, AND IT IS THE ROW'S OWN PADDING** (the owner, twice). The three rows are
@@ -1039,7 +1046,7 @@ async function scene(name: string): Promise<void> {
 
 async function openRowMenu(): Promise<void> {
   await click(
-    `Array.from(document.querySelectorAll("#wslist .wsrow .acts button")).find((b) =>
+    `Array.from(document.querySelectorAll("#wslist .wsrow .rowacts button")).find((b) =>
       String(b.className).includes("dots"))`,
   );
   await until(chrome, `!!document.querySelector("#wslist .wsrow .sheet")`, {

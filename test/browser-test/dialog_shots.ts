@@ -211,7 +211,7 @@ const VERIFY = `(() => {
       }
       : null,
     // AND THE COMMIT ROW IS STILL TWO: a non-commit action turned into a third control there is the defect.
-    actsControls: acts ? [...acts.querySelectorAll("button")].map((b) => b.id) : [],
+    actsControls: acts ? [...rowacts.querySelectorAll("button")].map((b) => b.id) : [],
     bodyScrollTop: body ? Math.round(body.scrollTop) : null,
     bodyScrolls: body ? body.scrollHeight > body.clientHeight + 1 : false,
     visible: { top, bottom: top + height },
@@ -409,7 +409,7 @@ async function verifyOnTheModelForm(name: string, where: string): Promise<Verify
   const b = v.box;
   const cb = v.cardBox;
   const lf = v.lastFieldBox;
-  const ab = v.actsBox;
+  const ab = v.rowactsBox;
   holds(
     name + ": verify is a drawn action, inside the card",
     v.present && v.seen === true && v.display !== "none" && v.visibility !== "hidden" &&
@@ -439,9 +439,9 @@ async function verifyOnTheModelForm(name: string, where: string): Promise<Verify
   );
   holds(
     name + ": the commit row beside it is STILL exactly cancel, then save",
-    v.actsControls.length === 2 && v.actsControls[0] === "dialogcancel" &&
-      v.actsControls[1] === "dialogaction",
-    v.actsControls,
+    v.rowactsControls.length === 2 && v.rowactsControls[0] === "dialogcancel" &&
+      v.rowactsControls[1] === "dialogaction",
+    v.rowactsControls,
     ["dialogcancel", "dialogaction"],
   );
   holds(
@@ -468,7 +468,7 @@ async function shape(name: string, kind: string, where: string): Promise<CardRea
   // ONE COLUMN: the title, then the body, then the action row, and the row is the card's last thing.
   const t = c.titleBox!;
   const b = c.bodyBox!;
-  const a = c.actsBox!;
+  const a = c.rowactsBox!;
   const cb = c.cardBox!;
   holds(
     name + ": title, then body, then the action row, inside the card",
@@ -793,8 +793,8 @@ try {
   holds(
     "7-add-model-430: a form taller than the screen, and its two controls are still on it",
     add430.bodyScrolls === true && add430.controls.every((x) => !!x && x.seen) &&
-      add430.actsBox!.bottom <= add430.visible.bottom + 1,
-    { body: [add430.bodyScrollHeight, add430.bodyClientHeight], acts: add430.actsBox },
+      add430.rowactsBox!.bottom <= add430.visible.bottom + 1,
+    { body: [add430.bodyScrollHeight, add430.bodyClientHeight], acts: add430.rowactsBox },
     "a scrolling body, the controls in view",
   );
   await verifyOnTheModelForm("7-add-model-430", "390x430");
@@ -910,9 +910,9 @@ try {
   );
   holds(
     "12-keyboard-up: the body scrolls - the form is taller than the band - and the controls do not move",
-    kb.bodyScrolls === true && kb.actsBox!.bottom <= kb.visible.bottom + 1 &&
-      kb.actsBox!.y >= kb.bodyBox!.bottom - 1,
-    { body: [kb.bodyScrollHeight, kb.bodyClientHeight], acts: kb.actsBox },
+    kb.bodyScrolls === true && kb.rowactsBox!.bottom <= kb.visible.bottom + 1 &&
+      kb.rowactsBox!.y >= kb.bodyBox!.bottom - 1,
+    { body: [kb.bodyScrollHeight, kb.bodyClientHeight], acts: kb.rowactsBox },
     "a scrolling body and a fixed action row",
   );
   // AND THE PAGE BEHIND DOES NOT SCROLL UNDER A WHEEL: a wheel over the scrim cannot move it, which is what

@@ -18,7 +18,7 @@
  * are measuring the last build):
  *
  *   1. the panel is up with one session row, at 1280x900;
- *   2. a REAL mouse press on the row's strip (`.acts .fill`), with the navigation cancelled by an instrument
+ *   2. a REAL mouse press on the row's strip (`.rowacts .fill`), with the navigation cancelled by an instrument
  *      so the document under measurement survives the press;
  *   3. assert: no console warning naming aria-hidden, `document.activeElement` is not inside an
  *      aria-hidden/inert subtree, and the fill did not become the focus or the `current` row;
@@ -180,7 +180,7 @@ const SNAP = `(() => {
   const name = (n) => n ? n.tagName + (n.className ? '.' + String(n.className).split(' ').join('.') : '') : null;
   const active = document.activeElement;
   const h = hiddenFor(active);
-  const fill = document.querySelector('#wslist .wsrow .acts .fill');
+  const fill = document.querySelector('#wslist .wsrow .rowacts .fill');
   const link = document.querySelector('#wslist .wsrow a.ws');
   const audit = [];
   for (const n of document.querySelectorAll('[aria-hidden="true"]')) {
@@ -211,7 +211,7 @@ const SNAP = `(() => {
  *  bug it is here to see. */
 async function pressStrip(chrome: Chrome, hold: boolean) {
   await evaluate(chrome, `window.__hold = ${hold ? "true" : "false"}`);
-  await pressSelector(chrome, "#wslist .wsrow .acts .fill");
+  await pressSelector(chrome, "#wslist .wsrow .rowacts .fill");
   await sleep(400);
 }
 
@@ -237,7 +237,7 @@ try {
        window.__fillClicks = 0;
        addEventListener('click', (e) => {
          const t = e.target;
-         if (!(t && t.closest && t.closest('#wslist .acts .fill'))) return;
+         if (!(t && t.closest && t.closest('#wslist .rowacts .fill'))) return;
          window.__fillClicks++;
          if (window.__hold) e.preventDefault();
        }, true);`,
@@ -245,7 +245,7 @@ try {
 
   // ── 1. THE PANEL, ONE ROW, 1280 ───────────────────────────────────────────────────────────────────────
   await navigate(chrome, origin + "/session/demo");
-  await until(chrome, `!!document.querySelector('#wslist .wsrow .acts .fill')`, {
+  await until(chrome, `!!document.querySelector('#wslist .wsrow .rowacts .fill')`, {
     timeoutMs: 10000,
     what: "the panel to draw its row",
   });
@@ -284,21 +284,21 @@ try {
   //    the fill exists for. Read at the same coordinate twice, with the same element, so a dead probe cannot
   //    read as a finding: the second reading is the press a person actually makes.
   await navigate(chrome, origin + "/session/demo");
-  await until(chrome, `!!document.querySelector('#wslist .wsrow .acts .fill')`, {
+  await until(chrome, `!!document.querySelector('#wslist .wsrow .rowacts .fill')`, {
     timeoutMs: 10000,
   });
   const AT_POINT = `(() => {
-    const f = document.querySelector('#wslist .wsrow .acts .fill');
+    const f = document.querySelector('#wslist .wsrow .rowacts .fill');
     const r = f.getBoundingClientRect();
     const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return e ? e.tagName + (e.className ? '.' + String(e.className).split(' ').join('.') : '') : null;
   })()`;
-  await evaluate(chrome, `document.querySelector('#wslist .wsrow .acts .fill').inert = true`);
+  await evaluate(chrome, `document.querySelector('#wslist .wsrow .rowacts .fill').inert = true`);
   const inertAt = await evaluate<string | null>(chrome, AT_POINT);
-  await evaluate(chrome, `document.querySelector('#wslist .wsrow .acts .fill').inert = false`);
+  await evaluate(chrome, `document.querySelector('#wslist .wsrow .rowacts .fill').inert = false`);
   const plainAt = await evaluate<string | null>(chrome, AT_POINT);
   await evaluate(chrome, `window.__hold = true; window.__fillClicks = 0`);
-  await pressSelector(chrome, "#wslist .wsrow .acts .fill");
+  await pressSelector(chrome, "#wslist .wsrow .rowacts .fill");
   await sleep(300);
   const plainClicks = await evaluate<number>(chrome, "window.__fillClicks");
   check("4. inert would take the press WITH it, so the strip cannot be inert", {
@@ -314,7 +314,7 @@ try {
     mobile: true,
   });
   await navigate(chrome, origin + "/session/demo");
-  await until(chrome, `!!document.querySelector('#wslist .wsrow .acts .fill')`, {
+  await until(chrome, `!!document.querySelector('#wslist .wsrow .rowacts .fill')`, {
     timeoutMs: 10000,
   });
   await pressSelector(chrome, "#menu");

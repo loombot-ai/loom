@@ -49,11 +49,11 @@ export const PANEL_CSS = `${TYPE_CSS}
 
    The padding is SPLIT so the geometry is unchanged: the anchor takes the row's padding on every side - the
    strip's old margin-top is folded into the anchor's bottom, which is what makes it clickable and keeps it
-   inside the same visible button - and .acts takes that padding back on its sides and its bottom, because the
+   inside the same visible button - and .rowacts takes that padding back on its sides and its bottom, because the
    strip's own padding is what the fill below has to cover. THE NUMBERS ARE THE SPACING SCALE'S (--sp-2, since
    2026-10-05): a hand-invented 7 top / 8 sides / 6 bottom, now 8px all round - the same shape, a pixel or two
    rounder. Putting the padding back on .wsrow brings the reported bug straight
-   back, and moving .acts inside the anchor would make the row swallow the action clicks — both are pinned in
+   back, and moving .rowacts inside the anchor would make the row swallow the action clicks — both are pinned in
    tests/loombot_panel_test.ts. */
 .wsrow { padding:0; margin-bottom:var(--sp-1); border:1px solid transparent; border-radius:6px }
 .wsrow:hover { border-color:var(--line-hover) }
@@ -62,10 +62,10 @@ export const PANEL_CSS = `${TYPE_CSS}
    panel's own hairline colour and nothing louder: it separates, it does not announce. */
 .wsgap { border-top:1px solid var(--line); margin:var(--sp-2) var(--sp-2) }
 .ws { display:block; padding:var(--sp-2) var(--sp-2) var(--sp-2); color:var(--fg); text-decoration:none }
-.ws .top { display:flex; align-items:baseline; gap:var(--sp-2) }
-.ws .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.ws .st { flex:0 0 auto; font-size:var(--fs-meta); color:var(--dim) }
-.ws .about { font-size:var(--fs-meta); color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ws .rowname { display:flex; align-items:baseline; gap:var(--sp-2) }
+.ws .rowname .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ws .rowname .status { flex:0 0 auto; font-size:var(--fs-meta); color:var(--dim) }
+.ws .rowfacts { font-size:var(--fs-meta); color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:var(--sp-1); vertical-align:middle }
 /* CLOSED is hollow, on purpose: a registered workspace with no process is not a state of the agent, it is
    the absence of one, and a filled dot would read as a fourth kind of alive. */
@@ -87,7 +87,7 @@ export const PANEL_CSS = `${TYPE_CSS}
    one that asks first. */
 /* THE TRIGGER SITS ON THE RIGHT (Xiaohu asked for it there), which also puts it under the status word and
    away from the label you are aiming for when you click the row to open it. */
-.acts { display:flex; gap:var(--sp-2); padding:0 var(--sp-2) var(--sp-2); justify-content:flex-end }
+.rowacts { display:flex; gap:var(--sp-2); padding:0 var(--sp-2) var(--sp-2); justify-content:flex-end }
 /* THE STRIP'S EMPTY LEFT SIDE IS PART OF THE ROW'S LINK. Xiaohu, twice: "If I clicked on the black space inside
    a workspace button on the side bar, it doesn't work" -- ac6469e moved the padding onto the anchor and left this
    26px line out, deliberately, and he hit it again the moment he restarted.
@@ -98,26 +98,26 @@ export const PANEL_CSS = `${TYPE_CSS}
    and invisible to a DOM test because nothing about the markup would look wrong. A flex child cannot reach out of
    its own row. It grows into whatever the buttons leave and is the only thing between them and the row's edge.
    THE NEGATIVE MARGINS ARE THE POINT, and a real browser is what found it: a flex child cannot cover its
-   PARENT'S padding, so with .acts keeping its 8px sides and 8px bottom, elementFromPoint 6px inside the strip
-   still answered div.acts -- the original bug, eight pixels wide. Pulling the fill out into that padding covers
-   it without moving the buttons, which .acts's own padding still positions.
+   PARENT'S padding, so with .rowacts keeping its 8px sides and 8px bottom, elementFromPoint 6px inside the strip
+   still answered div.rowacts -- the original bug, eight pixels wide. Pulling the fill out into that padding covers
+   it without moving the buttons, which .rowacts's own padding still positions.
 
    AND THE PULL IS DERIVED, NOT TYPED: calc(-1 * var(--sp-2)) is that same padding NEGATED, so the day the
    strip's padding changes the fill follows it - which is the drift the literal -7px/-8px could not survive.
    (It was a hand-matched literal until 2026-10-05, when the scale rounded the strip's bottom from 7px to 8px
-   and the literal would have left a 1px strip of div.acts uncovered: the original bug, one pixel wide.) */
-.acts .fill { flex:1 1 auto; align-self:stretch; margin:0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)); text-decoration:none }
+   and the literal would have left a 1px strip of div.rowacts uncovered: the original bug, one pixel wide.) */
+.rowacts .fill { flex:1 1 auto; align-self:stretch; margin:0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)); text-decoration:none }
 /* THE STRIP'S FACE STOPS AT THE STRIP: a CHILD combinator, not a descendant one (card
    t20261021-063446-f637). These three buttons are the row's own, and the menu that opens from the same strip
    is the THEME's (shared/theme.ts, .loom-menu-panel) -- its rows are plain rows with no box of their own. A
    descendant selector reached INTO that menu and drew a bordered box round every item, which is the "every
    item sits in its own box" this card was filed about; the fix is that the strip's rule cannot reach them at
    all, rather than an override that has to win. */
-.acts > .act { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:5px; cursor:pointer;
+.rowacts > .act { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:5px; cursor:pointer;
   background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
-.acts > .act:hover { color:var(--fg); border-color:var(--line-hover) }
-.acts > .act.danger { color:var(--danger-fg); border-color:var(--danger-bg) }
-.acts > .act.danger:hover { background:var(--danger-bg); border-color:var(--danger-fg) }
+.rowacts > .act:hover { color:var(--fg); border-color:var(--line-hover) }
+.rowacts > .act.danger { color:var(--danger-fg); border-color:var(--danger-bg) }
+.rowacts > .act.danger:hover { background:var(--danger-bg); border-color:var(--danger-fg) }
 /* THE MENU, and the reason it is a menu rather than three buttons: three verbs open on every row are three
    small targets per workspace, one of them destructive, in the narrowest column on the page. Behind one
    trigger a misclick costs a menu rather than a conversation, and a row is a line shorter.
@@ -127,18 +127,18 @@ export const PANEL_CSS = `${TYPE_CSS}
    row is. Adding one looked necessary and would have broken two other pieces of reasoning on this page -- the
    phone bar painting over #panel, and the app panel winning because it is LAST in the body -- both of which
    hold only while nothing here has a z-index. tests/web_test.ts keeps it that way. */
-.acts > .dots { line-height:1; letter-spacing:1px; padding:var(--sp-1) var(--sp-2) }
-.acts > .act:disabled { opacity:.45; cursor:default }
-.acts > .act:disabled:hover { color:var(--dim2); border-color:var(--line) }
-/* ONLY the open row is a containing block. Making every .acts relative was the first attempt and a real
+.rowacts > .dots { line-height:1; letter-spacing:1px; padding:var(--sp-1) var(--sp-2) }
+.rowacts > .act:disabled { opacity:.45; cursor:default }
+.rowacts > .act:disabled:hover { color:var(--dim2); border-color:var(--line) }
+/* ONLY the open row is a containing block. Making every .rowacts relative was the first attempt and a real
    browser showed why it is wrong: positioned boxes paint in tree order, so the NEXT row's ⋯ came out on top
    of this row's open menu, overlapping the word "clear" (photographed, 2026-09-23). Positioned only while
    open, the menu sits above the in-flow rows below it and nothing here needs a z-index.
 
    NOT called "open": #panel .open is the "open workspace…" button (display:block, width:100%, a border),
-   it out-specifies .acts, and reusing the word silently turned the action strip into a big empty button --
+   it out-specifies .rowacts, and reusing the word silently turned the action strip into a big empty button --
    invisible to the DOM tests, obvious in a screenshot. tests/web_test.ts ties this name to the CSS. */
-.acts.menuopen { position:relative }
+.rowacts.menuopen { position:relative }
 /* Hung from the RIGHT edge, because the trigger is on the right: anchoring a menu to the far side of the
    button it belongs to reads as a menu belonging to something else.
 
@@ -591,8 +591,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    WHAT is the question a rule with no consumer cannot answer. */
 /* THE DAEMON'S OWN CONTROL (dev-only), and the other destructive thing on this page: a HOLLOW button - no
    fill at all, so it can never read as the page's primary action, which Save is - with the theme's danger
-   colour on its LABEL and its BORDER. It sits in .provdaemon rather than in .acts, so it carries its own
-   rule: the .acts rules are scoped to that strip and never reached this button. */
+   colour on its LABEL and its BORDER. It sits in .provdaemon rather than in .rowacts, so it carries its own
+   rule: the .rowacts rules are scoped to that strip and never reached this button. */
 /* AND THE DAEMON'S OWN CONTROL IS TEXT TOO, because the page's box count is one (#settingspage .btn above): a
    destructive block action, at the list's LEFT edge, in the theme's danger ink and nothing else. */
 /* **verify IS THE FORM'S LAST LINE: A TEXT ACTION AT THE END OF THE FIELDS** (the owner, 2026-11-28, moving it).
@@ -676,6 +676,11 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    right, where the eye looks for a verb it might not want to press. */
 .rowacts.two { justify-content:space-between }
 .rowacts.two > :first-child { padding-left:0 }
+/* **A SINGLE ACTION SITS AT THE ROW'S RIGHT** (2026-11-29): the strip was named for the panel and a rule said the same
+   thing, and renaming the class to the row contract's own name left that rule behind - so a one-action row put its
+   verb at the LEFT, and the role gate measured eight rows with two right edges. The rule is stated once, for every
+   list, and a two-action row overrides it above. */
+.rowacts { justify-content:flex-end }
 .modelrow .rowacts, .piientry .rowacts { padding-left:calc(1em + var(--sp-1)) }
 /* A ROW WITH ONE ACTION PUTS IT AT THE RIGHT; TWO-ACTION ROWS ARE .rowacts.two, whatever list they are in (the
    value row gained edit beside its delete, and justify-content:flex-end would have put both at the right edge

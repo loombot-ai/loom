@@ -1009,7 +1009,7 @@ function panelTriggerAimedAt(e) {
   for (var i = 0; i < rows.length; i++) {
     var kids = rows[i].children || [];
     for (var j = 0; j < kids.length; j++) {
-      if (("" + (kids[j].className || "")).split(" ").indexOf("acts") < 0) continue;
+      if (("" + (kids[j].className || "")).split(" ").indexOf("rowacts") < 0) continue;
       var strip = kids[j].children || [];
       for (var k = 0; k < strip.length; k++) {
         var b = strip[k];
@@ -1629,7 +1629,7 @@ menuLayer("session", function () {
 document.addEventListener("click", function (e) {
   if (panelMenuFor === null) return;
   for (var n = e.target; n; n = n.parentNode) {
-    if (("" + (n.className || "")).split(" ").indexOf("acts") >= 0) return;
+    if (("" + (n.className || "")).split(" ").indexOf("rowacts") >= 0) return;
   }
   panelMenuFor = null;
   drawPanel(panelRowsSeen, panelCurrentSeen);
