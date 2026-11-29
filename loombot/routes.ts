@@ -1550,9 +1550,6 @@ export function serveRegistry(
     // rather than tracked here, so the two renderers cannot disagree about the same number.
     return {
       queued: registry.queued(id),
-      // Queued words of yours the agent will never read, its session having ended: the page puts them
-      // back in the draft and acknowledges. Absent when there are none.
-      ...(registry.unsent(id) ? { unsent: registry.unsent(id) } : {}),
       // THE STATUS WORD AND `busy` ARE NOT IN THIS FRAME ANY MORE (card t20261104-060017-0253), and this is
       // the line the whole change is about: the tail is part of the frame's KEY (`frameFor` above), so a
       // status flip used to rebuild the frame, re-compress it and re-send it through the relay - a whole
@@ -3222,13 +3219,6 @@ export function serveRegistry(
             // ask AFTER a stop is how a page learns the word `closed` without waiting for anything.
             const snap = stateSnapshot(id);
             if (snap !== null) socket.send(snap);
-            return;
-          }
-          // BEFORE the open below: taking your words back into the draft is not talking to the agent, and
-          // must not restart a session you just closed.
-          if (msg.type === "unsent-taken") {
-            registry.takeUnsent(id, msg.seq);
-            push();
             return;
           }
           const isSend = msg.type === "send" && typeof msg.text === "string";

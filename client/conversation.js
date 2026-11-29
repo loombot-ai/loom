@@ -1500,9 +1500,6 @@ const sigs = [];
  * of. Written in the one place that draws them, and read by nothing that draws.
  */
 var shownNow = [];
-// The seq of the last handback of unsent words this page put in the draft, so a frame repeating it (the
-// acknowledgement has not landed yet) does not paste them twice.
-let tookUnsent;
 // **A STATE FRAME CAN ARRIVE DEFLATED, AND ONLY EVER BECAUSE THIS PAGE SAID IT COULD READ ONE** (2026-10-24,
 // card `f41b`). The machine sends JSON to every peer that did not say so, which is what lets this page and a
 // loombot a generation behind it meet: the announcement is the hello this page already sends on every open
@@ -1712,18 +1709,6 @@ function frameText(data) {
   }
   if (typeof msg.maxImages === "number") maxImages = msg.maxImages;
   if (msg.type === "state") {
-    // YOUR WORDS BACK. Queued, and then the session ended before the agent read them (a close, or the
-    // agent ending on its own): the server hands them back once and the page puts them in the draft, ahead
-    // of anything already typed, so nothing you sent is silently lost. Acknowledged by seq so the server
-    // stops offering them.
-    if (msg.unsent && msg.unsent.seq !== tookUnsent) {
-      tookUnsent = msg.unsent.seq;
-      const back = msg.unsent.texts.join("\n\n");
-      inp.value = inp.value.trim() ? back + "\n\n" + inp.value : back;
-      saveDraft();
-      autoGrow();
-      wsSend({ type: "unsent-taken", seq: msg.unsent.seq });
-    }
     // REBUILT FROM THE PAYLOAD, item by item — and an item whose payload is unchanged keeps the node
     // it already has.
     //
@@ -3838,7 +3823,6 @@ function resetConversation() {
   readerNewDocument();
   log.textContent = "";
   sigs.length = 0;
-  tookUnsent = undefined;
   cardSig = "";
   pending.length = 0;
   sending = null;

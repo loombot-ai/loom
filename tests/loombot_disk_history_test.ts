@@ -28,14 +28,11 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { until } from "./poll.ts";
 import { authedFetch, authedSocket, opened } from "./authed.ts";
-import { type WebItem } from "../loombot/web_items.ts";
 import { listSessions } from "../loom/sessions.ts";
 import {
   convoPath,
-  drawnCount,
   fixture,
   HIST,
-  HOLD,
   SCOPE,
   withServer,
   writeCliSession,
@@ -349,93 +346,6 @@ Deno.test("serve: a real change is still pushed", async () => {
     );
     sock.close();
   });
-});
-
-Deno.test("serve: STOP keeps a queued message; CLOSING the workspace hands it back for the draft", async () => {
-  // MEASURED before the handback existed, in this same shape: stop mid-turn left the message queued and
-  // it was read when the turn went on (a stop during a PROVIDER call is covered by hang_backstop_test
-  // "a message typed BEFORE Ctrl-C is consumed"); but closing the workspace with it queued dropped it —
-  // gone from the frame, from the queue and from the conversation on disk.
-  //
-  // MUTANT: skip keepUnsent in teardown. The wait for `unsent` times out.
-  await withServer(async (base, f) => {
-    const ws = await f.open("held-close");
-    const sock = await authedSocket(`ws://${base}/session/${ws.id}/ws`, SCOPE);
-    const frames: {
-      items: WebItem[];
-      queued?: WebItem[];
-      busy: boolean;
-      unsent?: { seq: number; texts: string[] };
-    }[] = [];
-    // THE STATE FRAMES ONLY: this socket also ANSWERS a `send` with `sent` (routes.ts, 2026-10-21), which
-    // carries no items — and `drawnCount` below reads `items` off whatever arrived last.
-    sock.addEventListener("message", (e) => {
-      const msg = JSON.parse(String(e.data));
-      if (Array.isArray(msg.items)) frames.push(msg);
-    });
-    await opened(sock);
-    await until("the first frame", () => frames.length > 0, () => "no frames yet", 8000);
-    sock.send(JSON.stringify({ type: "send", text: "go" }));
-    const root = () => f.reg.sessions.get(ws.id)?.agent?.rollout.root;
-    await until(
-      "the held exec",
-      () => !!root()?.repls.some((r) => r.running),
-      () => `${root()?.status}`,
-      15_000,
-    );
-
-    // STOP, with a message queued. An exec cannot be aborted, so the turn goes on and the message waits.
-    sock.send(JSON.stringify({ type: "send", text: "Q-BEFORE-STOP" }));
-    await until(
-      "it queued",
-      () => drawnCount(frames.at(-1)!, "Q-BEFORE-STOP") === 1,
-      () => "",
-      8000,
-    );
-    sock.send(JSON.stringify({ type: "interrupt" }));
-    await new Promise((r) => setTimeout(r, 600));
-    assertEquals(
-      drawnCount(frames.at(-1)!, "Q-BEFORE-STOP"),
-      1,
-      "a stop does not drop it: " + JSON.stringify(frames.at(-1)),
-    );
-
-    // CLOSE, with two queued. Neither will ever be read.
-    sock.send(JSON.stringify({ type: "send", text: "Q-SECOND" }));
-    await until(
-      "both queued",
-      () => (frames.at(-1)!.queued ?? []).length === 2,
-      () => JSON.stringify(frames.at(-1)),
-      8000,
-    );
-    await f.reg.close(ws.id);
-    await until(
-      "the unsent words to be offered back",
-      () => !!frames.at(-1)!.unsent,
-      () => JSON.stringify(frames.at(-1)),
-      8000,
-    );
-    const back = frames.at(-1)!.unsent!;
-    assertEquals(back.texts, ["Q-BEFORE-STOP", "Q-SECOND"], "both, in the order they were sent");
-    assertEquals(frames.at(-1)!.queued, [], "and no longer drawn as queued");
-    const disk = await Deno.readTextFile(convoPath(ws));
-    assert(!disk.includes("Q-SECOND"), "the agent really never read them");
-
-    // The page takes them. A stale seq clears nothing; the right one clears them — without restarting
-    // the workspace that was just closed.
-    sock.send(JSON.stringify({ type: "unsent-taken", seq: back.seq - 1 }));
-    await new Promise((r) => setTimeout(r, 400));
-    assert(frames.at(-1)!.unsent, "a stale acknowledgement takes nothing");
-    sock.send(JSON.stringify({ type: "unsent-taken", seq: back.seq }));
-    await until(
-      "the offer to be withdrawn",
-      () => !frames.at(-1)!.unsent,
-      () => JSON.stringify(frames.at(-1)),
-      8000,
-    );
-    assert(!f.reg.sessions.get(ws.id)?.agent, "taking them back did not restart the workspace");
-    sock.close();
-  }, [HOLD, { final: "A" }, { final: "B" }, { final: "C" }]);
 });
 
 /**

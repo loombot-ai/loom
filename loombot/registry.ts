@@ -39,7 +39,6 @@ import {
 } from "../loom/sessions.ts";
 import { pruneLine, pruneRuns } from "../loom/prune_runs.ts";
 import { shownDir, writeSnapshot } from "../loom/shown.ts";
-import type { ChatMessage } from "../loom/providers/types.ts";
 import {
   hasSubstance,
   lastRequest,
@@ -365,24 +364,6 @@ interface Session {
    * conversation unopenable (see `sessionProvider`).
    */
   model?: string;
-  /**
-   * Words the human sent that the agent will now NEVER read: still in the root's queue when its session
-   * ended (a close, or the root ending on its own). Handed back to the page, which puts them in the
-   * composer draft and acknowledges by `seq` (`takeUnsent`) — so a close cannot silently eat what you
-   * typed. Measured before this existed: a message queued mid-turn and then a close of the session was
-   * gone from the screen, from the queue and from the conversation on disk.
-   */
-  unsent?: { seq: number; texts: string[] };
-}
-
-/** The TEXT a human typed, from a rendered input message — plain strings or text blocks, nothing else. */
-function typedText(m: ChatMessage): string {
-  const c = m.content;
-  if (typeof c === "string") return c;
-  if (!Array.isArray(c)) return "";
-  return c.filter((b) => b?.type === "text" && typeof b.text === "string").map((b) => b.text).join(
-    "\n",
-  );
 }
 
 /** One row of the side panel: a session, what it is CALLED, and what it is doing. */
@@ -1568,8 +1549,12 @@ export class Registry {
     root.done.then(() => {
       if (sess.agent !== agent) return;
       sess.stoppedAt = this.tick();
-      // Ended on its own with your words still queued: nobody will ever drain them.
-      this.keepUnsent(sess, agent);
+      // **WHAT WAS STILL QUEUED IS NOT HANDED BACK** (owner, 2026-11-29: `消息丢了也就丢了` - a message sent to an
+      // agent that then ended is lost, and that is the accepted answer). The handback existed to put those words
+      // back in the composer, and it was a second path for pictures, order and an acknowledgement to get wrong.
+      // What the owner DOES want kept is already guaranteed on the other side: the composer is cleared only when
+      // the machine's own `sent` arrives (`client/conversation.js` `theMessageIsTaken`), so words the daemon
+      // never received stay in the box by construction.
     });
     return agent;
   }
@@ -1670,11 +1655,6 @@ export class Registry {
     // is here rather than on deletion, which is only the last way a session stops.
     this.opts.sessionOptions.forget?.(id);
     const record = report?.run(id, id);
-    // Taken BEFORE the close, because the close itself can consume them: stopping the root ends a running
-    // exec, the loop drains its queue for the next turn and then returns on seeing it is terminal — so the
-    // words leave the queue and reach neither the transcript nor the screen. Measured, not argued: reading
-    // the queue AFTER the close found it empty with both queued messages gone.
-    const unread = this.unreadMark(s);
     try {
       // `Agent.close` writes the run's files (`meta.json`, `prompt/`) from the rollout's own result:
       // there is no result to forget any more (round-2 D1). This used to pass `undefined` while close
@@ -1684,9 +1664,6 @@ export class Registry {
       // In a `finally` so a session that threw on its way down is still a run with a duration and a
       // subtree, rather than an entry the report has to call unsettled.
       record?.done();
-      // Whatever the root had accepted and not read when it stopped is never going to be read: back to
-      // the page's draft with it, rather than gone. Not at shutdown — no page is left to hand it to.
-      if (!shutdown) this.keepUnsent(sess, s, unread);
     }
     // A BACKSTOP, not the path that matters: closing the session cascades `serverGone` through every MCP
     // server it held, so the registrations are normally gone before this line. It is here for the endings
@@ -1833,42 +1810,6 @@ export class Registry {
     // notices in this frame are already drawn by `items`. A picture it carries still needs somewhere to go,
     // which is the same folder the item it becomes will use.
     return projectRich(root.queuedInputs, { pictures: this.pictures(sess) });
-  }
-
-  /** The root's queued human words and how long its transcript was, taken at one instant. */
-  private unreadMark(s: Agent): { queued: ChatMessage[]; at: number } {
-    const root = s.rollout.root;
-    return { queued: root?.queuedInputs ?? [], at: root?.transcript.length ?? 0 };
-  }
-
-  /**
-   * Move a finished session's human words that were queued at `mark` and never reached the transcript
-   * after it to `sess.unsent`, appended to any not yet taken. Without a mark (the root ended on its own, and
-   * nothing drains a terminal worker's queue) that is simply what is still queued.
-   */
-  private keepUnsent(sess: Session, s: Agent, mark = this.unreadMark(s)): void {
-    const read = new Set(
-      (s.rollout.root?.transcript ?? []).slice(mark.at)
-        .filter((m) => m.role === "user").map((m) => JSON.stringify(m.content)),
-    );
-    const texts = mark.queued.filter((m) => !read.has(JSON.stringify(m.content)))
-      .map(typedText).filter((t) => t.trim());
-    if (!texts.length) return;
-    sess.unsent = { seq: this.tick(), texts: [...(sess.unsent?.texts ?? []), ...texts] };
-  }
-
-  /** What `keepUnsent` is holding for this session's page, if anything. */
-  unsent(id: string): { seq: number; texts: string[] } | undefined {
-    return this.sessions.get(id)?.unsent;
-  }
-
-  /**
-   * The page has put them in its draft. Cleared only if `seq` is the one it saw, so an acknowledgement
-   * that crossed a NEWER handback in flight cannot throw the newer words away.
-   */
-  takeUnsent(id: string, seq: unknown): void {
-    const sess = this.sessions.get(id);
-    if (sess?.unsent && sess.unsent.seq === seq) sess.unsent = undefined;
   }
 
   /**
