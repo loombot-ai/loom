@@ -215,7 +215,19 @@ function withoutImports(text: string): string {
     /^import\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s+["'][^"']+["'];?[ \t]*$/gm,
     "var $1 = {};",
   );
-  return namespaced.replace(/^import\b[\s\S]*?["'][^"']*["'];?[ \t]*$/gm, "");
+  // **AND AN ALIASED IMPORT BINDS THE NAME IT IS USED BY** (2026-11-29): `import { row as rowOf }` declares
+  // `rowOf`, and a file that says `rowOf(...)` was reported as an undefined name because the export it names is
+  // `row`. The statement is replaced by ONE declaration per name it binds, which is what the import made.
+  return namespaced.replace(/^import\b[\s\S]*?["'][^"']*["'];?[ \t]*$/gm, (statement) => {
+    const braces = /\{([\s\S]*?)\}/.exec(statement);
+    if (braces === null) return "";
+    const bound: string[] = [];
+    for (const part of braces[1].split(",")) {
+      const name = part.trim().replace(/^type\s+/, "").split(/\s+as\s+/).pop() ?? "";
+      if (/^[A-Za-z_$][\w$]*$/.test(name)) bound.push("var " + name + ";");
+    }
+    return bound.join(" ");
+  });
 }
 
 /** A repo path, from the file an import is written in and the specifier it names. */

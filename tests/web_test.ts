@@ -1347,9 +1347,13 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
   // page's part in it: the row menu NAMES the theme's panel, and the strip's own button face is a CHILD rule,
   // so it cannot reach a row inside that panel -- a bordered box round every menu item is exactly what the
   // card was filed about, and a descendant selector drew one.
+  // THE MENU'S CLASS IS `client/sheet.js`'S NOW (2026-11-29): the row menu was lifted out of the panel so a page
+  // that is not the panel can draw one, and the class goes with the drawing. The claim is the same claim - the
+  // menu wears the theme's panel - asked of the SOURCE the bundle is built from (`SESSION_SRC`, which is the
+  // modules' own text; the bundle renames nothing here but a minified build would).
   assertStringIncludes(
-    SESSION_JS,
-    `sheet.className = "sheet loom-menu-panel"`,
+    SESSION_SRC,
+    `menu.className = "sheet loom-menu-panel"`,
     "the row menu wears the theme's panel",
   );
   assertStringIncludes(
