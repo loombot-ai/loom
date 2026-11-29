@@ -39,7 +39,10 @@ export function row(state) {
   // the document's own handler answers a press instead of the browser navigating.
   if (w.href !== "") a.href = w.href;
   var top = document.createElement("div");
-  top.className = "top";
+  // **THE FOUR NAMES ARE THE ROW'S CONTRACT** (2026-11-29): `.rowname`, `.rowfacts`, `.rowacts` and the row",
+  // itself are what any page draws a row with - the panel's words were `.top`, `.about` and `.acts`, which said",
+  // nothing about what they were and could not be shared with a page that is not the panel.
+  top.className = "rowname";
   var name = document.createElement("span");
   name.className = "name";
   var dot = document.createElement("span");
@@ -48,20 +51,20 @@ export function row(state) {
   name.appendChild(document.createTextNode(w.pick ? (w.title || w.last || "") : w.title));
   name.title = w.last || w.title;
   var st = document.createElement("span");
-  st.className = "st";
+  st.className = "status";
   // THE STATE'S WORD, unless a caller overrode it (`opening` while a session is being started).
   st.textContent = w.word || w.statusWord;
   top.appendChild(name);
   top.appendChild(st);
   a.appendChild(top);
   var about = document.createElement("div");
-  about.className = "about";
+  about.className = "rowfacts";
   about.textContent = w.about;
   a.appendChild(about);
   row.appendChild(a);
   if (w.pick) return row;
   var acts = document.createElement("div");
-  acts.className = w.menuOpen ? "acts menuopen" : "acts";
+  acts.className = w.menuOpen ? "rowacts menuopen" : "rowacts";
   var fill = document.createElement("a");
   fill.className = "fill";
   if (w.href !== "") fill.href = w.href;

@@ -1335,7 +1335,7 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
   // is what lives in the stylesheet, where no DOM test can see it.
   assertStringIncludes(
     PAGE,
-    ".acts > .act:disabled",
+    ".rowacts > .act:disabled",
     "a disabled control is DRAWN as disabled -- without this rule the stop control would gray out in name only",
   );
   assertStringIncludes(
@@ -1358,13 +1358,13 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
   );
   assertStringIncludes(
     PAGE,
-    ".acts > .act {",
+    ".rowacts > .act {",
     "and the strip's face stops at the strip: a CHILD combinator, so a menu row is the theme's",
   );
   const rulesOnly = PAGE.slice(PAGE.indexOf("<style>"), PAGE.indexOf("</style>"))
     .replace(/\/\*[\s\S]*?\*\//g, " ");
   assert(
-    !/\.acts \.act\b/.test(rulesOnly),
+    !/\.rowacts \.act\b/.test(rulesOnly),
     "no RULE scopes a face to every .act under the strip: that is the selector that reached into the menu",
   );
   // NO z-index ON ANY RULE THAT CAN REACH AN ELEMENT OF THIS PAGE, which two comments in the page reason
@@ -1402,18 +1402,18 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
   assert(canReach(PAGE, ".loom-menu-panel"), "the theme's menu panel IS on this page");
 
   // THE CLASS THE SCRIPT SETS IS THE CLASS THE STYLESHEET POSITIONS. Only the open row may be a containing
-  // block -- a positioned .acts on EVERY row puts the next row's ⋯ on top of this row's menu -- so these two
+  // block -- a positioned .rowacts on EVERY row puts the next row's ⋯ on top of this row's menu -- so these two
   // names have to agree, and one of them living in a template literal is exactly how they drift apart.
   //
   // And it must not be "open": #panel .open is the "open workspace…" button, display:block width:100% with a
-  // border, and it out-specifies .acts. Naming the strip "open" turned it into a big empty button in a real
+  // border, and it out-specifies .rowacts. Naming the strip "open" turned it into a big empty button in a real
   // browser while every DOM assertion still passed.
-  const menuClass = SESSION_JS.match(/"acts ([a-z]+)"/);
+  const menuClass = SESSION_JS.match(/"rowacts ([a-z]+)"/);
   assert(menuClass, "the open row's action strip carries a second class");
   assert(menuClass![1] !== "open", "and it is not open, which #panel .open already claims");
   assertStringIncludes(
     PAGE,
-    ".acts." + menuClass![1] + " { position:relative }",
+    ".rowacts." + menuClass![1] + " { position:relative }",
     "the class the script sets is the one the stylesheet makes a containing block",
   );
 });

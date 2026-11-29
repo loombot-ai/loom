@@ -367,7 +367,7 @@ strong { font-weight:600 }
 .t-num { color:var(--num) }
 .t-fn  { color:var(--fn) }
 button { background:var(--line); color:var(--fg); border:0; border-radius:4px; padding:var(--sp-2) var(--sp-3); font:inherit; cursor:pointer }
-/* .45, the number .acts > .act:disabled already uses, so the page has ONE disabled weight rather than two
+/* .45, the number .rowacts > .act:disabled already uses, so the page has ONE disabled weight rather than two
    that differ by nothing anybody chose. cursor:default was already right here -- a disabled composer button has
    never shown a pointer. */
 button:disabled { opacity:.45; cursor:default }
@@ -375,7 +375,7 @@ button:disabled { opacity:.45; cursor:default }
    send while the socket is not open is QUEUED rather than lost, and the STOP is in the workspace's own ⋯
    menu (2026-09-29). What a button block here would have to keep in mind: the rest state was generic and
    the four states were named by ID on purpose -- button:enabled:hover is (0,2,1), the exact weight of
-   .acts > .act, and being later in this sheet it would win that tie and repaint the panel's action buttons.
+   .rowacts > .act, and being later in this sheet it would win that tie and repaint the panel's action buttons.
    The button:disabled rule above stays: the panel's action buttons are still buttons. */
 /* ABOVE the prompt, as the CLI has it — not beside it. Sharing the row cost a fixed 120px of width that a
    phone does not have, so the textarea was squeezed by a element that is usually empty. Reserving nothing is
