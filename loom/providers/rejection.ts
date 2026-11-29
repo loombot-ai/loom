@@ -12,9 +12,14 @@
  * system message and merges tool results; OpenAI keeps both).
  *
  * So an adapter throws this, and only for a status that means "your request is wrong" — see
- * `isInvalidStatus`. The agent (`worker/agent.ts`) quarantines the `culprit` and retries once; without
- * one it fails exactly as it did before this existed. `message` is the provider's own, unchanged, so the
- * failure a person reads is word for word what it was.
+ * `isInvalidStatus`. The agent (`worker/agent.ts`) quarantines the `culprit` and retries once. `message`
+ * is the provider's own, unchanged, so the failure a person reads is word for word what it was.
+ *
+ * **A refusal that names NOTHING is still repaired when the request holds an attachment** (`fallback`,
+ * measured 2026-11-29 on DeepSeek 4.1 Flash through SiliconFlow: `400 The declared image MIME type
+ * (image/jpeg) does not match the actual image format (mpo)` — no `param`, no `messages[i].content[j]`,
+ * and every later request refused the same way). See `allAttachments` for why every attachment in
+ * the request is set aside at once, and the turn handed back.
  */
 
 import type { ChatMessage } from "./types.ts";
@@ -42,12 +47,87 @@ export class ProviderRejection extends Error {
     message: string,
     readonly provider: string,
     readonly status: number,
-    /** Undefined when the refusal cannot be pinned to ONE block: then nothing is touched. */
+    /**
+     * Where the refusal is repaired. The block the provider NAMED when it named one; otherwise — and only
+     * for an attachment, see `allAttachments` — the one the adapter could not rule out. Undefined when
+     * nothing may be touched: then the agent fails exactly as it did before this class existed.
+     */
     readonly culprit: Culprit | undefined,
-    options?: { cause?: unknown },
+    options?: {
+      cause?: unknown;
+      /**
+       * The refusal named NO block, and `culprits` is the set loom could not rule out rather than the
+       * provider's own word — every attachment in the request. Carried so the notice can SAY so: a reader
+       * told "the provider refused this picture" when the provider named nothing has been told a fact
+       * nobody checked.
+       */
+      fallback?: { culprits: readonly Culprit[] };
+    },
   ) {
     super(message, options);
+    this.fallback = options?.fallback;
   }
+  /**
+   * Set when the culprit was CHOSEN (every attachment in the request), not named by the provider.
+   * `culprits` is the whole set the repair takes out in one pass; `culprit` is the first, for a caller
+   * that wants one.
+   */
+  readonly fallback?: { culprits: readonly Culprit[] };
+}
+
+/**
+ * A REFUSAL THAT NAMES NOTHING, AND THE ATTACHMENTS IT IS ABOUT: every one of them, in ONE pass.
+ *
+ * A 400 that names no field and no path is still about the CONTENT, so leaving it alone leaves the
+ * session unrecoverable — every later request re-sends the same history and is refused the same way, and
+ * no instruction can ever succeed (measured 2026-11-29, SiliconFlow's `mime-mismatch` sentence, with a
+ * real phone photo in the history). Something has to be taken out, and the only thing in a request that
+ * an endpoint can object to as a FORMAT — a MIME type that does not match its bytes, a codec it cannot
+ * decode, a picture past its decoder — is an attachment block.
+ *
+ * **ALL of them, not the oldest.** Picking one and retrying was the first design, and it guesses twice:
+ * the refusal named nothing, so "the oldest is the culprit" is loom's guess, and a request holding two
+ * attachments the endpoint will not take is refused again after the first goes (measured 2026-11-29: the
+ * retry carried the second picture and the same sentence). The owner's rule is `加上错误信息然后让agent继续`
+ * — add the error and let the agent continue — so the harness sets aside everything it cannot rule out,
+ * says so, and hands the turn back. The agent decides on its next turn what to do with the placeholders:
+ * convert the file, ask for another, or go on without it. The harness spends no second request guessing.
+ *
+ * None, and nothing is touched: a request of text alone that is refused for no stated reason is a refusal
+ * no quarantine can repair, and deleting a message to fix it would be a guess with the conversation's own
+ * words as the stake.
+ */
+export function allAttachments(attachments: readonly Culprit[]): Culprit[] {
+  return [...attachments];
+}
+
+/**
+ * Every attachment block in the array a provider was HANDED, oldest first, as the culprit that would
+ * quarantine it — `{index, block}` only, because a block is the only thing this may ever take out.
+ *
+ * **THE INDEX MUST BE THE ONE `AgentWorker.#quarantine` WILL USE, and that is `messages`, not the
+ * transcript.** The agent hands every adapter a COPY (`piiMask`, `worker/agent.ts`) and quarantines
+ * `this.transcript[c.index]` — so an index into anything else names a different message, or none. That is
+ * not hypothetical: with a registered private value the copy is a different ARRAY, and a culprit counted
+ * from the wire quarantined the wrong message and left the picture in place, so the retry was refused
+ * exactly as the first request was (measured 2026-11-29, the run this fallback was written for).
+ *
+ * Over the REQUEST and not over the wire, so a refusal that arrives mid-stream (where an adapter has no
+ * request to map back) is repaired the same way. The two agree on which blocks are attachments: the
+ * adapters only ever ADD or replace blocks (`capAttachments` keeps every index), never move one, and
+ * `pairToolCalls` — the one thing that does re-index — is applied identically by all of them.
+ */
+export function attachmentCulprits(messages: readonly ChatMessage[]): Culprit[] {
+  const out: Culprit[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const content = messages[i]?.content;
+    if (!Array.isArray(content)) continue;
+    for (let j = 0; j < content.length; j++) {
+      const t = content[j]?.type;
+      if (t === "image" || t === "document") out.push({ index: i, block: j });
+    }
+  }
+  return out;
 }
 
 /**
@@ -95,6 +175,32 @@ export function refusalNotice(e: ContentRefusal): string {
   return "[loom] the provider refused this content — " + e.message + ". Not retried: the same " +
     'request is refused again. Saying "continue" resends the same content, so rephrase or change ' +
     "the request (or drop what triggered it) instead.";
+}
+
+/**
+ * The line a PERSON reads after a repair — the TUI's notice lane, the page's, the handoff log — and the
+ * one thing it is written against is that a person cannot act on any of the machinery.
+ *
+ * So: no route, no status code, no block type id, no `messages.N.content.M`, no archive path. One
+ * sentence saying what was set aside and that the conversation is carrying on, because that is the whole
+ * of what changed for them. The archive path is in the MODEL's notice (`quarantine.ts`'s placeholder and
+ * `worker/agent.ts`'s `#quarantine`), where a reader can follow it; here it would only be noise under a
+ * sentence that already says nothing was destroyed.
+ *
+ * `fallback` is said out loud when the provider named nothing: setting those aside is a choice loom made,
+ * and a person whose pictures went missing is owed that word rather than a claim that the provider
+ * picked them.
+ */
+export function repairNotice(
+  what: string,
+  fallback: { culprits: readonly Culprit[] } | undefined,
+): string {
+  const which = fallback
+    ? ` (the provider named nothing, so all ${fallback.culprits.length} ` +
+      `${fallback.culprits.length === 1 ? "attachment" : "attachments"} in it were set aside)`
+    : "";
+  return `[loom] the provider would not accept ${what}, so it was taken out of the conversation and ` +
+    `a note left in its place${which} — nothing was lost, and the conversation is carrying on.`;
 }
 
 /**

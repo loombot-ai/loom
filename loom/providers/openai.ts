@@ -25,6 +25,8 @@ import type {
 import { ATTEMPTS, MidStreamError, StreamTruncatedError, withMidStreamRetry } from "./retry.ts";
 import { metaLine, withMetaLine } from "./tool_meta.ts";
 import {
+  allAttachments,
+  attachmentCulprits,
   ContentRefusal,
   type Culprit,
   isInvalidStatus,
@@ -380,7 +382,7 @@ export class OpenAIProvider implements Provider {
           throw new ContentRefusal("openai", "error.code: content_filter", e.message);
         }
         // A refusal of the REQUEST leaves as a `ProviderRejection` — at stream start or mid-stream.
-        const rejected = openAIRejection(e, wire, origins);
+        const rejected = openAIRejection(e, wire, origins, messages);
         if (rejected) throw rejected;
         if (streaming && midStreamTransient(e)) throw new MidStreamError("openai", e);
         throw e;
@@ -740,6 +742,10 @@ export function openAIRejection(
   e: unknown,
   wire: Wire[],
   origins: WeakMap<object, Culprit>,
+  /** The request's own messages, for the fallback's oldest-first walk (`unlocated`). Optional because a
+   * caller that has only the wire still gets every branch that NAMES a block; without it a refusal that
+   * names nothing is left unrepaired, exactly as before. */
+  request: readonly ChatMessage[] = [],
 ): ProviderRejection | undefined {
   if (!(e instanceof OpenAI.APIError)) return undefined;
   const status = e.status ?? midStreamStatus(e);
@@ -791,8 +797,8 @@ export function openAIRejection(
     if (ids) {
       if (ids.length !== 1) return undefined;
       const owner = wire.find((w) => (w.tool_calls ?? []).some((c: Wire) => c.id === ids[0]));
-      const at = owner && origins.get(owner);
-      return at ? { index: at.index, toolCallId: ids[0] } : undefined;
+      const o = owner && origins.get(owner);
+      return o ? { index: o.index, toolCallId: ids[0] } : undefined;
     }
     const path = wirePath(typeof e.param === "string" ? e.param : "") ?? wirePath(message);
     if (!path) return unlistedPart();
@@ -804,5 +810,36 @@ export function openAIRejection(
     }
     return origins.get(w);
   };
-  return new ProviderRejection(message, "openai", status as number, find(), { cause: e });
+
+  /**
+   * THE FALLBACK: a 400 that names no field, no path and no part type, on a request that carries an
+   * attachment (`rejection.ts` `allAttachments` says why every attachment is set aside at once).
+   *
+   * MEASURED 2026-11-29, DeepSeek 4.1 Flash through SiliconFlow, a real phone photo:
+   *
+   *     400 The declared image MIME type (image/jpeg) does not match the actual image format (mpo);
+   *         the image_url data URL must declare the real image format.
+   *
+   * No `param`, no `messages[i].content[j]` in the words, no part types — so every branch above returned
+   * nothing and the session was dead: the picture rides in the history, so the message asking for the fix
+   * was refused too. (The SENDER half is fixed — a multi-picture JPEG goes as its first frame — which
+   * stops that sentence, not the class: an endpoint that refuses an attachment for a reason it does not
+   * locate is the same fatal shape.)
+   *
+   * Read off the REQUEST, oldest first, and NOT off the wire: a culprit is an index into the array the
+   * agent will quarantine, and the wire is a different list (the system message leaves it, tool results
+   * merge, a text-only message becomes a string) — `rejection.ts` `attachmentCulprits` says what that cost.
+   */
+  const unlocated = (): Culprit[] => {
+    // A document block has no part on this wire (`documentNote`): it travels as a note in the text, so
+    // the only attachment an OpenAI refusal can be about is an image. Nothing here is guessed past that.
+    return allAttachments(attachmentCulprits(request));
+  };
+
+  const named = find();
+  const fallback = named ? undefined : unlocated();
+  return new ProviderRejection(message, "openai", status as number, named ?? fallback?.[0], {
+    cause: e,
+    ...(fallback ? { fallback: { culprits: fallback } } : {}),
+  });
 }

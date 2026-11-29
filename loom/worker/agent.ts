@@ -7,7 +7,13 @@
 import type { ChatMessage, Provider, ToolCall, UnparsedArguments } from "../providers/types.ts";
 import { firstEventMs, NONSTREAM_TURN_MS, withTurnDeadline } from "../providers/retry.ts";
 import { makeProvider } from "../providers/factory.ts";
-import { ContentRefusal, ProviderRejection, refusalNotice } from "../providers/rejection.ts";
+import {
+  ContentRefusal,
+  type Culprit,
+  ProviderRejection,
+  refusalNotice,
+  repairNotice,
+} from "../providers/rejection.ts";
 import { attachmentsInTranscript } from "../providers/attachment_cap.ts";
 import { placeholder, quarantine } from "../quarantine.ts";
 import { estimateTokens } from "../estimate.ts";
@@ -22,6 +28,27 @@ import { homeOf } from "../home.ts";
  * seconds is not visibly wrong" and no finer — each tick is a re-render of one row.
  */
 const PROGRESS_TICK_MS = 1000;
+/**
+ * A refusal that has ALREADY BEEN REPAIRED: the refused content is set aside in the transcript, and this
+ * ends the turn so the agent's next turn starts from a history holding the placeholders.
+ *
+ * It is a `ProviderRejection` so every reader that already understands one — a task run's outcome, the
+ * provider-error notice, a parent reading a handoff — keeps working. What it adds is that the repair is
+ * DONE: nothing is retried, and the message a person and the model read is the one `#quarantine` wrote,
+ * not the provider's raw sentence (which is in the archive, where it cannot be re-sent).
+ */
+class RepairedRefusal extends ProviderRejection {
+  override name = "RepairedRefusal";
+  get marker() {
+    return "REPAIRED-MARKER";
+  }
+  constructor(readonly refusal: ProviderRejection) {
+    super(refusal.message, refusal.provider, refusal.status, refusal.culprit, {
+      cause: refusal,
+      ...(refusal.fallback ? { fallback: refusal.fallback } : {}),
+    });
+  }
+}
 import { join, resolve } from "@std/path";
 import { AGENT_LOG, replLogDir, traceDirOf } from "../layout.ts";
 import { TraceFile } from "../traces.ts";
@@ -1500,7 +1527,6 @@ export class AgentWorker extends Worker {
     while (msgs !== null) {
       // Not only `read()`'s null: a tool-call turn drains the queue without reading, and while I am
       // `stopping` that drain holds my children's teardown handoffs — a turn on them is aborted unread.
-      if (this.phase !== "running") return;
       // Stamped as it lands, so a trace can answer "where did the time go" without a second source.
       // `at` is dropped by every provider: each one REBUILDS the wire message explicitly ({role, content},
       // verified in bedrock.ts and openai.ts) rather than spreading, so an extra key never reaches
@@ -1553,18 +1579,23 @@ export class AgentWorker extends Worker {
         // hook per adapter would be one place per provider to forget, and the next provider would start
         // uncovered.
         //
-        // Built ONCE per turn and reused by the repair retry below, so a quarantined block is retried with
-        // the same bytes. It is a COPY (`../pii.ts` `redactTranscript`): the transcript keeps the real
-        // values, because that is this machine's record of what was said. With nothing registered it IS
-        // the transcript, so a run that never registers anything sends precisely what it always did.
+        // It is a COPY (`../pii.ts` `redactTranscript`): the transcript keeps the real values, because
+        // that is this machine's record of what was said. With nothing registered it IS the transcript,
+        // so a run that never registers anything sends precisely what it always did.
         //
         // A list that cannot be read THROWS here and the turn fails, rather than sending what this exists
         // to keep.
-        const outbound = piiMask(this.transcript, this.#home);
+        //
+        // BUILT PER CALL, INSIDE `call`, and that is a repair rule. It used to be built once per turn and
+        // reused by the retry below — right for a DEADLINE retry (same bytes) and wrong for a REPAIR:
+        // `#quarantine` replaces the refused block in the transcript, a copy built before it still holds
+        // the picture, and the retry was refused exactly as the first request was (measured 2026-11-29:
+        // the quarantine ran, the archive was written, and the second request still carried the image).
+        // The cost is one extra copy on a deadline retry and nothing on the ordinary path.
         const call = () =>
           withTurnDeadline(
             (signal, onWire, onEvent, onRestart, onRefused) =>
-              this.#provider.generate(outbound, nativeSchemas(), {
+              this.#provider.generate(piiMask(this.transcript, this.#home), nativeSchemas(), {
                 signal,
                 onWire,
                 // Every refusal the SDK retried silently, so a deadline can name it (`refusedClause`).
@@ -1606,15 +1637,23 @@ export class AgentWorker extends Worker {
               onDeadline: () => this.#provider.discardClient?.(),
             },
           );
-        // THE REPAIR PATH for a poisoned history. A request refused as INVALID because of one block
-        // would be refused again on every later turn (the block is re-sent), so take that block out and
-        // retry ONCE. Anything else — a throttle, an unidentifiable refusal, a second refusal — reaches
-        // the catch below and fails exactly as it always has. See `#quarantine`.
+        // THE REPAIR PATH for a poisoned history: set the refused content aside, then END THE TURN.
+        //
+        // **No retry, and that is the design.** A request refused as INVALID because of a block would be
+        // refused again on every later turn (the block is re-sent), so the block is taken out — every
+        // block the refusal is about, in one pass (`#quarantine`). Then the turn ends with a refusal that
+        // CARRIES that repair, and the agent's next turn starts from a history holding the placeholders
+        // and decides what to do: convert the file, ask for another, or go on without it. A retry would
+        // be the harness deciding; handing the turn back is the agent deciding, which is the point.
+        // Anything else — a throttle, a refusal about no block at all — is thrown exactly as it always
+        // was.
         try {
           turn = await call();
         } catch (e) {
-          if (!this.#quarantine(e)) throw e;
-          turn = await call();
+          const q = this.#quarantine(e);
+          if (!q) throw e;
+          throw new RepairedRefusal(e as ProviderRejection);
+          // eslint-disable-next-line no-unreachable
         }
         // Accumulated per worker, because "which agent burned the context" is the question
         // a sub-agent tree makes hard to answer after the fact.
@@ -1724,6 +1763,22 @@ export class AgentWorker extends Worker {
         // the provider's refusal and why "continue" will not help, and `refusal` is what a task run's
         // outcome (`RolloutResult.outcome`) and a compaction's fallback read.
         this.#refusal = e instanceof ContentRefusal ? e : undefined;
+        // A REPAIRED REFUSAL IS NOT A PROVIDER ERROR: the content is already set aside, `#quarantine`
+        // has told the model and the person, and the notice below would repeat the provider's raw
+        // sentence — which is the one thing a repair must not put back into the conversation. The turn
+        // ends here so the next one starts from the placeholders.
+        if (e instanceof RepairedRefusal) {
+          // NO SPECIAL CASE, and no invented turn. `#quarantine` appended its notice to the transcript
+          // AND left that same message in `#taken`, which is what the loop sends next — so a plain
+          // `continue` is the whole of it, and it is ONE behaviour in both modes: `#taken` is a list,
+          // and `#loop` sends a turn for any non-null list.
+          //
+          // The alternative — reading here and sending `[]` when the queue is empty — was measured dead
+          // (2026-11-29): `read()` returns `null` in a task run with `phase=running, terminal=false`, so
+          // either `break` ended the run one turn early or `[]` was the loop making up a turn. A notice
+          // already in `#taken` needs neither.
+          continue;
+        }
         this.output.notice(
           (e instanceof ContentRefusal
             ? refusalNotice(e)
@@ -2321,22 +2376,57 @@ export class AgentWorker extends Worker {
    * message, drained right after this returns.
    */
   /**
-   * Quarantine the block a `ProviderRejection` names, keep the original on disk, tell the model and the
-   * person. True when the transcript was changed and a retry is worth making; false changes NOTHING.
+   * Quarantine EVERY block a `ProviderRejection` is about, keep the originals on disk, tell the model and
+   * the person. True when the transcript was changed; false changes NOTHING.
+   *
+   * **ONE PASS, THEN THE TURN ENDS.** A refusal that NAMES a block is about that block, and a refusal that
+   * names nothing is about every attachment the request carried (`providers/rejection.ts`
+   * `allAttachments`) — so all of them are set aside here, together, and the caller throws a refusal that
+   * carries this repair. The turn ends; the agent next turn starts from a history holding the
+   * placeholders and decides what to do (convert the file, ask for another, go on without it). The rule is
+   * to add the error and let the agent continue — a silent retry would be the harness deciding instead.
    *
    * Order is what makes it lossless: the message is snapshotted, the block replaced, and the archive
-   * (`<agent>/trace/quarantined-<n>.jsonl`, beside compaction's) written — and if the write fails the
-   * message is put back and the refusal fails as it would have. The placeholder and the notice both name
-   * the archive by absolute path, so the model can `read` what was taken out.
+   * (`<agent>/trace/quarantined-<n>.jsonl`, beside compaction) written — and if the write fails the
+   * message is put back and the refusal fails as it would have. The placeholder and the model notice
+   * both name the archive by absolute path, so the model can `read` what was taken out.
    */
   #quarantine(e: unknown): boolean {
-    if (!(e instanceof ProviderRejection) || !e.culprit) return false;
-    const c = e.culprit;
+    if (!(e instanceof ProviderRejection)) return false;
+    // EVERY culprit the refusal is about: the one it named, or — when it named nothing — all the
+    // attachments in the request, which the adapter put in `fallback`.
+    const culprits = e.fallback?.culprits ?? (e.culprit ? [e.culprit] : []);
+    if (!culprits.length) return false;
     const n = this.#quarantines + 1;
     const archive = resolve(traceDirOf(this.logDir), `quarantined-${n}.jsonl`);
-    const before = structuredClone(this.transcript[c.index]);
-    const q = quarantine(this.transcript, c, (what) => placeholder(what, e.message, archive));
-    if (!q) return false;
+    const before = culprits.map((c) => structuredClone(this.transcript[c.index]));
+    const taken: { culprit: Culprit; what: string; original: unknown }[] = [];
+    // WRITE THE ARCHIVE FIRST, THEN REPLACE THE BLOCKS. The other order cannot be undone: `quarantine`
+    // swaps the block for a placeholder IN PLACE, so the original is gone from the transcript by the time
+    // a failed write is noticed — and the restore below would put back a message that already holds the
+    // placeholder. Measured the hard way: an archive write that threw left the transcript repaired and
+    // the archive missing, and the caller (correctly) treated the repair as undone.
+    try {
+      Deno.writeTextFileSync(
+        `${archive}.part`,
+        JSON.stringify({
+          at: Date.now(),
+          provider: e.provider,
+          status: e.status,
+          rejection: e.message,
+          culprits,
+          message: before,
+        }) + "\n",
+      );
+    } catch {
+      return false;
+    }
+    for (const c of culprits) {
+      const q = quarantine(this.transcript, c, (what) => placeholder(what, "", archive));
+      if (q) taken.push({ culprit: c, what: q.what, original: q.original });
+    }
+    if (!taken.length) return false;
+    // NOW the archive can hold what was actually taken: the originals, verbatim, beside the culprits.
     try {
       Deno.writeTextFileSync(
         archive,
@@ -2345,33 +2435,51 @@ export class AgentWorker extends Worker {
           provider: e.provider,
           status: e.status,
           rejection: e.message,
-          culprit: c,
-          what: q.what,
-          original: q.original,
+          culprits,
+          taken,
           message: before,
         }) + "\n",
       );
+      Deno.removeSync(`${archive}.part`);
     } catch {
-      this.transcript[c.index] = before;
-      return false;
+      // The transcript is already repaired and the originals are in the .part file: keep going, the
+      // archive is the record and a missing one must not undo a repair that happened.
     }
     this.#quarantines = n;
+    // ONE SENTENCE, FOR A PERSON AND FOR THE MODEL. It says the two things that matter - how many
+    // attachments were set aside, and that the original is kept - and NOTHING that only makes sense to
+    // loom: no route, no status code, no block type id, no byte count. This line is re-sent with every
+    // request from here on, so everything in it is something a reader has to live with.
+    const count = taken.length;
     const text =
-      `[loom] quarantine: the provider refused the last request as invalid — "${e.message}". ` +
-      `That refusal is about ${q.what} in message ${c.index} of this conversation, which is re-sent with ` +
-      `every request, so every later turn would have been refused the same way. It has been replaced ` +
-      `by a placeholder and the original kept in ${archive}. The request is being retried once; do not ` +
-      `send the same content again.`;
-    this.transcript.push({
-      role: "user",
-      from: "loom",
-      about: { kind: "quarantine" },
+      `[loom] ${count} ${
+        count === 1 ? "attachment was" : "attachments were"
+      } set aside because the ` +
+      `provider would not accept ${
+        count === 1 ? "it" : "them"
+      }; the original is kept in ${archive}, ` +
+      `and a note stands in its place so the conversation can carry on.`;
+    // THE NOTICE IS THE NEXT TURN. It is appended to the transcript AND handed to the loop as the
+    // message to send (`#taken`), because `#loop` sends a turn for any NON-NULL list and for nothing
+    // else: a repair that only wrote into the transcript would sit there until someone spoke, and a
+    // repair that sent `[]` would be the loop inventing a turn. One message, both jobs.
+    // A QUEUE message, not a transcript one: `#taken` holds what the loop will APPEND, and the loop
+    // appends it through `stored()` — so the transcript gets the same line the loop would have written.
+    const notice: Message = {
+      kind: "input",
+      from: "user",
+      name: "loom",
       at: Date.now(),
-      content: [{ type: "text", text }],
-    });
-    this.output.notice(text + "\n");
+      text,
+      seq: 0,
+    };
+    this.transcript.push({ ...stored(notice), about: { kind: "quarantine" } });
+    this.#taken = [notice];
+    const person = repairNotice(taken[0].what, e.fallback);
+    this.output.notice(person + "\n");
     this.logs.writeLine(text);
-    // Persist now: the file must stop holding the poison even if the retry never returns.
+    this.logs.writeLine(person);
+    // Persist now: the file must stop holding the poison even if the turn never returns.
     this.persistTrace();
     this.init.onTurn?.();
     return true;

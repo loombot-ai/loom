@@ -24,22 +24,40 @@ interface Quarantined {
   what: string;
 }
 
-/** The placeholder's text. `why` is the provider's refusal, cut short: it is a label, not a log. */
+/**
+ * The placeholder's text. `why` is the provider's refusal, cut short: it is a label, not a log.
+ *
+ * **IT MUST NOT QUOTE THE REFUSAL, and that is not a matter of taste — measured 2026-11-29.** The
+ * placeholder is REPLACED INTO the message the refusal was about, and every later request re-sends it.
+ * A refusal whose own words name the content it objects to — an endpoint's "…the image_url data URL
+ * must declare the real image format", or a body that echoes the offending value — therefore put the
+ * trigger straight back into the next request, which was refused exactly as the first one was: the
+ * quarantine ran, the retry failed, and the session stayed dead. The provider's words are in the
+ * ARCHIVE (`worker/agent.ts` `#quarantine` records `rejection`) and in the model's notice, where they
+ * are read and not re-sent; here they would be re-sent on every turn.
+ */
 export function placeholder(what: string, why: string, archive: string): string {
-  const said = why.length > 200 ? why.slice(0, 200) + "…" : why;
-  return `[loom] ${what} was quarantined here: the provider refused the request because of it ` +
-    `(${said}). The original is kept in ${archive}.`;
+  void why;
+  return `[loom] ${what} was quarantined here: the provider refused the request because of it, and ` +
+    `the original is kept in ${archive}.`;
 }
 
-function describe(block: unknown): string {
+/**
+ * A few words naming a block, for the placeholder and the notice: "an image", "the document paper.pdf".
+ * Exported because the PERSON notice (`providers/rejection.ts` `repairNotice`) names the same thing,
+ * and two spellings of "what went missing" would drift.
+ */
+export function describe(block: unknown): string {
   // deno-lint-ignore no-explicit-any
   const b = block as any;
-  if (b?.type === "image") {
-    return `an image (${b.media_type ?? "?"}, ${b.data?.length ?? 0} base64 chars)`;
-  }
-  if (b?.type === "document") return `a document (${b.name ?? b.format ?? "?"})`;
-  if (b?.type === "text") return `a text block (${JSON.stringify(String(b.text).slice(0, 40))})`;
-  return "a content block";
+  // WHAT A PERSON CALLS IT, and nothing else. The media type and the base64 length used to be here
+  // (`an image (image/png, 149701 base64 chars)`) and that is a block type id and a byte count: this
+  // line is re-sent with every request, so a reader meets it on every turn. A document keeps its
+  // NAME, which is the person own word for the file rather than loom word for the block.
+  if (b?.type === "image") return "an image";
+  if (b?.type === "document") return b.name ? `the document ${b.name}` : "a document";
+  if (b?.type === "text") return "a piece of text";
+  return "a part of the message";
 }
 
 export function quarantine(

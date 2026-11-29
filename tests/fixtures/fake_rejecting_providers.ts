@@ -412,6 +412,21 @@ export const OPENAI = {
    * `partTypes` above stays the measured one.
    */
   textOnly: "Only text is supported.",
+  /**
+   * MEASURED 2026-11-29, DeepSeek 4.1 Flash through SiliconFlow, a real phone photo (a multi-picture
+   * JPEG): the whole body, verbatim. NO `param`, no `messages[i].content[j]` in the words, no part types
+   * — so nothing in `openAIRejection` located it and the session was unrecoverable, because the picture
+   * rides in the history and every later request was refused the same way.
+   *
+   * The SENDER half is fixed (`blocks.ts` sends an MPO as its first frame), so this sentence no longer
+   * comes out of that photo. It is kept here because the SHAPE is the class: an endpoint refusing an
+   * attachment for a reason it does not locate. This file's `fakeOpenAI` sends it for any request that
+   * carries an `image_url` part, which is what makes the fallback (`rejection.ts` `unlocatedCulprit`)
+   * testable end to end.
+   */
+  mimeMismatch:
+    "The declared image MIME type (image/jpeg) does not match the actual image format (mpo); " +
+    "the image_url data URL must declare the real image format.",
 };
 
 /**
