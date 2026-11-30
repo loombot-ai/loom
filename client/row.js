@@ -63,18 +63,28 @@ export function row(state) {
   a.appendChild(about);
   row.appendChild(a);
   if (w.pick) return row;
-  var acts = document.createElement("div");
+  // **A CALLER MAY BRING ITS OWN ACTIONS** (2026-11-30): a row whose presses are not a menu - a run's `download`
+  // and its trash - hands the strip in as `acts`, and this function appends it instead of drawing the panel's
+  // trigger. The strip is the SAME class and the same place, so a run's row and a session's row are one drawing
+  // with two sets of presses.
+  var acts = w.acts || document.createElement("div");
   acts.className = w.menuOpen ? "rowacts menuopen" : "rowacts";
-  var fill = document.createElement("a");
-  fill.className = "fill";
-  if (w.href !== "") fill.href = w.href;
-  fill.setAttribute("tabindex", "-1");
-  fill.setAttribute("aria-hidden", "true");
-  keepFocus(fill);
-  fill.onfocus = function () {
-    if (a.focus) a.focus();
-  };
-  acts.appendChild(fill);
+  if (!w.acts) {
+    var fill = document.createElement("a");
+    fill.className = "fill";
+    if (w.href !== "") fill.href = w.href;
+    fill.setAttribute("tabindex", "-1");
+    fill.setAttribute("aria-hidden", "true");
+    keepFocus(fill);
+    fill.onfocus = function () {
+      if (a.focus) a.focus();
+    };
+    acts.appendChild(fill);
+  }
+  if (w.acts) {
+    row.appendChild(acts);
+    return row;
+  }
   var dots = document.createElement("button");
   dots.type = "button";
   dots.className = "act dots";

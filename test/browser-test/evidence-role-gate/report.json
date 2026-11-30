@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-30T03:11:42.697Z",
+  "at": "2026-11-30T03:32:25.088Z",
   "claims": [
     {
       "ok": true,
@@ -12760,17 +12760,17 @@
   "shots": {
     "drawer": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/drawer.png (65590 bytes)",
     "rename": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/rename.png (62647 bytes)",
-    "session-model": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/session-model.png (129921 bytes)",
-    "settings": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/settings.png (162441 bytes)",
-    "blocks": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/blocks.png (162463 bytes)",
+    "session-model": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/session-model.png (129097 bytes)",
+    "settings": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/settings.png (161600 bytes)",
+    "blocks": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/blocks.png (161609 bytes)",
     "add-model": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/add-model.png (109349 bytes)",
     "edit-model": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/edit-model.png (106732 bytes)",
     "add-value": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/add-value.png (133355 bytes)",
     "delete-value": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/delete-value.png (138938 bytes)",
-    "revoke-device": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/revoke-device.png (131609 bytes)",
+    "revoke-device": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/revoke-device.png (132007 bytes)",
     "drawer-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/drawer-dark.png (63695 bytes)",
-    "settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/settings-dark.png (154356 bytes)",
-    "blocks-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/blocks-dark.png (154562 bytes)"
+    "settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/settings-dark.png (153947 bytes)",
+    "blocks-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/blocks-dark.png (154214 bytes)"
   },
   "failed": 0
 }
