@@ -20,29 +20,29 @@
  * Cancelling is `cancel` on the card and Escape on a keyboard; the scrim is the dim and nothing else.
  */
 export function card(state) {
-  var cover = document.createElement("div");
+  const cover = document.createElement("div");
   cover.className = "dialogcover";
   cover.setAttribute("id", state.id || "dialog");
   cover.hidden = true;
-  var scrim = document.createElement("div");
+  const scrim = document.createElement("div");
   scrim.className = "dialogscrim";
-  var card = document.createElement("div");
+  const card = document.createElement("div");
   card.className = "dialogcard";
   // ANNOUNCED AS A DIALOG, AND NAMED BY ITS OWN TITLE: a reader that hears "dialog" and nothing else cannot say
   // what it is asking for. The title is an element rather than an aria-label because it is READ too.
   card.setAttribute("role", "dialog");
   card.setAttribute("aria-modal", "true");
   card.setAttribute("aria-labelledby", "dialogtitle");
-  var title = document.createElement("p");
+  const title = document.createElement("p");
   title.className = "dialogtitle";
   title.setAttribute("id", "dialogtitle");
-  var body = document.createElement("div");
+  const body = document.createElement("div");
   body.className = "dialogbody";
   body.setAttribute("id", "dialogbody");
-  var acts = document.createElement("div");
+  const acts = document.createElement("div");
   acts.className = "dialogacts";
   acts.setAttribute("id", "dialogacts");
-  var no = document.createElement("button");
+  const no = document.createElement("button");
   no.type = "button";
   no.className = "rowaction";
   no.setAttribute("id", "dialogcancel");
@@ -50,7 +50,7 @@ export function card(state) {
   no.onclick = function () {
     state.onCancel();
   };
-  var go = document.createElement("button");
+  const go = document.createElement("button");
   go.type = "button";
   go.className = "commit";
   go.setAttribute("id", "dialogaction");

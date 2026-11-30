@@ -30,34 +30,34 @@ import { keepFocus } from "./focus.js";
  * different second line, which is why it is a field here and not a second function.
  */
 export function row(state) {
-  var w = state;
-  var row = document.createElement("div");
+  const w = state;
+  const row = document.createElement("div");
   row.className = "wsrow" + (w.here ? " here" : "");
-  var a = document.createElement("a");
+  const a = document.createElement("a");
   a.className = "ws";
   // A ROW WITH NO ADDRESS IS NOT A LINK: `a.href = ""` is a link to THIS page, so the attribute is left off and
   // the document's own handler answers a press instead of the browser navigating.
   if (w.href !== "") a.href = w.href;
-  var top = document.createElement("div");
+  const top = document.createElement("div");
   // **THE FOUR NAMES ARE THE ROW'S CONTRACT** (2026-11-29): `.rowname`, `.rowfacts`, `.rowacts` and the row",
   // itself are what any page draws a row with - the panel's words were `.top`, `.about` and `.acts`, which said",
   // nothing about what they were and could not be shared with a page that is not the panel.
   top.className = "rowname";
-  var name = document.createElement("span");
+  const name = document.createElement("span");
   name.className = "name";
-  var dot = document.createElement("span");
+  const dot = document.createElement("span");
   dot.className = "dot " + (w.word || w.dot);
   name.appendChild(dot);
   name.appendChild(document.createTextNode(w.pick ? (w.title || w.last || "") : w.title));
   name.title = w.last || w.title;
-  var st = document.createElement("span");
+  const st = document.createElement("span");
   st.className = "status";
   // THE STATE'S WORD, unless a caller overrode it (`opening` while a session is being started).
   st.textContent = w.word || w.statusWord;
   top.appendChild(name);
   top.appendChild(st);
   a.appendChild(top);
-  var about = document.createElement("div");
+  const about = document.createElement("div");
   about.className = "rowfacts";
   about.textContent = w.about;
   a.appendChild(about);
@@ -67,10 +67,10 @@ export function row(state) {
   // and its trash - hands the strip in as `acts`, and this function appends it instead of drawing the panel's
   // trigger. The strip is the SAME class and the same place, so a run's row and a session's row are one drawing
   // with two sets of presses.
-  var acts = w.acts || document.createElement("div");
+  const acts = w.acts || document.createElement("div");
   acts.className = w.menuOpen ? "rowacts menuopen" : "rowacts";
   if (!w.acts) {
-    var fill = document.createElement("a");
+    const fill = document.createElement("a");
     fill.className = "fill";
     if (w.href !== "") fill.href = w.href;
     fill.setAttribute("tabindex", "-1");
@@ -85,7 +85,7 @@ export function row(state) {
     row.appendChild(acts);
     return row;
   }
-  var dots = document.createElement("button");
+  const dots = document.createElement("button");
   dots.type = "button";
   dots.className = "act dots";
   dots.setAttribute("data-focus", w.id + " dots");

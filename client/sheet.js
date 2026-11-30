@@ -13,7 +13,7 @@
  * it is working. Every other verb finishes by leaving the page or opening a card, so it closes the menu first.
  */
 function actButton(item, onPress, yields) {
-  var b = document.createElement("button");
+  const b = document.createElement("button");
   b.type = "button";
   b.className = "act" + (item.danger ? " danger" : "");
   b.setAttribute("data-focus", item.focus);
@@ -36,11 +36,11 @@ function actButton(item, onPress, yields) {
  * state has to be an ID the caller holds, or a menu would close itself under your cursor while you read it.
  */
 export function sheet(state) {
-  var menu = document.createElement("div");
+  const menu = document.createElement("div");
   menu.className = "sheet loom-menu-panel";
   menu.setAttribute("role", "menu");
   if (state.lead) menu.appendChild(state.lead);
-  for (var i = 0; i < state.items.length; i++) {
+  for (let i = 0; i < state.items.length; i++) {
     menu.appendChild(actButton(state.items[i], state.onPress, state.yields));
   }
   return menu;

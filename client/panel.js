@@ -41,7 +41,7 @@ import { SESSION_PREFIX, sessionInPath } from "./platform.shared.js";
 // THE WORDS A SPAN IS SAID IN ARE `client/words.js`'S NOW (2026-11-29): the ladder this file printed
 // every duration with was the one thing another page needed verbatim, so it lives beside the components and this
 // file imports it. The DOM-free half of the panel is the part worth sharing; the rest is wired to panel state.
-import { began, counted, instantAt, since, spanWords, ymd } from "./words.js";
+import { began, instantAt, since } from "./words.js";
 // THE FOCUS RULE MOVED WITH THE ROW (2026-11-29): `client/focus.js` holds it, because a row drawn from
 // `client/row.js` needs the same one. Re-exported here so the four pages that import it from this module keep
 // working.
@@ -1043,23 +1043,6 @@ function sheetYields(e) {
   return true;
 }
 /** One control in the strip. A real button with a title, because these three verbs are easy to confuse. */
-function actButton(label, verb, w, danger, title, keepMenu) {
-  var b = document.createElement("button");
-  b.type = "button";
-  b.className = "act" + (danger ? " danger" : "");
-  b.setAttribute("data-focus", w.id + " " + verb);
-  b.textContent = label;
-  b.title = title;
-  // keepMenu is for STOP alone: the pressed control has to stay on screen to show that it is working. The
-  // other one finishes by leaving the page (delete), so it is the one that does not close itself first.
-  b.onclick = function (e) {
-    // AIMED PAST THE SHEET? Then this is not this item's press (panelTriggerAimedAt).
-    if (sheetYields(e)) return;
-    if (!keepMenu) panelMenuFor = null;
-    runPanelVerb(verb, w);
-  };
-  return b;
-}
 /**
  * THE OPEN MENU for one row: the same three verbs, stacked, built fresh on every draw.
  *
