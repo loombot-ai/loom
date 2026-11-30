@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-30T02:24:56.210Z",
+  "at": "2026-11-30T03:11:42.697Z",
   "claims": [
     {
       "ok": true,
@@ -2609,7 +2609,7 @@
       "size": "16px",
       "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
       "weight": "400",
-      "color": "rgb(90, 96, 112)",
+      "color": "rgb(26, 29, 36)",
       "ls": "normal",
       "tt": "none",
       "x": 313.5,
@@ -3859,7 +3859,7 @@
       "size": "16px",
       "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
       "weight": "400",
-      "color": "rgb(90, 96, 112)",
+      "color": "rgb(26, 29, 36)",
       "ls": "normal",
       "tt": "none",
       "x": 313.5,
@@ -5609,7 +5609,7 @@
       "size": "16px",
       "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
       "weight": "400",
-      "color": "rgb(90, 96, 112)",
+      "color": "rgb(26, 29, 36)",
       "ls": "normal",
       "tt": "none",
       "x": 13,
@@ -7009,7 +7009,7 @@
       "size": "16px",
       "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
       "weight": "400",
-      "color": "rgb(90, 96, 112)",
+      "color": "rgb(26, 29, 36)",
       "ls": "normal",
       "tt": "none",
       "x": 313.5,
@@ -8259,7 +8259,7 @@
       "size": "16px",
       "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
       "weight": "400",
-      "color": "rgb(90, 96, 112)",
+      "color": "rgb(26, 29, 36)",
       "ls": "normal",
       "tt": "none",
       "x": 313.5,
@@ -9509,7 +9509,7 @@
       "size": "16px",
       "family": "ui-monospace, SFMono-Regular, Menlo, monospace",
       "weight": "400",
-      "color": "rgb(90, 96, 112)",
+      "color": "rgb(26, 29, 36)",
       "ls": "normal",
       "tt": "none",
       "x": 313.5,
@@ -12452,7 +12452,7 @@
           "radius": "6px",
           "border": "1px solid",
           "size": "16px",
-          "colour": "rgb(90, 96, 112)"
+          "colour": "rgb(26, 29, 36)"
         }
       ],
       "marks": []
@@ -12483,7 +12483,7 @@
           "radius": "6px",
           "border": "1px solid",
           "size": "16px",
-          "colour": "rgb(90, 96, 112)"
+          "colour": "rgb(26, 29, 36)"
         }
       ],
       "marks": [
@@ -12527,7 +12527,7 @@
           "radius": "6px",
           "border": "1px solid",
           "size": "16px",
-          "colour": "rgb(90, 96, 112)"
+          "colour": "rgb(26, 29, 36)"
         }
       ],
       "marks": []
@@ -12558,7 +12558,7 @@
           "radius": "6px",
           "border": "1px solid",
           "size": "16px",
-          "colour": "rgb(90, 96, 112)"
+          "colour": "rgb(26, 29, 36)"
         }
       ],
       "marks": []
@@ -12589,7 +12589,7 @@
           "radius": "6px",
           "border": "1px solid",
           "size": "16px",
-          "colour": "rgb(90, 96, 112)"
+          "colour": "rgb(26, 29, 36)"
         }
       ],
       "marks": []
@@ -12759,18 +12759,18 @@
   ],
   "shots": {
     "drawer": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/drawer.png (65590 bytes)",
-    "rename": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/rename.png (62439 bytes)",
-    "session-model": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/session-model.png (130126 bytes)",
-    "settings": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/settings.png (162792 bytes)",
-    "blocks": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/blocks.png (162852 bytes)",
-    "add-model": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/add-model.png (109165 bytes)",
-    "edit-model": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/edit-model.png (106547 bytes)",
-    "add-value": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/add-value.png (133126 bytes)",
+    "rename": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/rename.png (62647 bytes)",
+    "session-model": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/session-model.png (129921 bytes)",
+    "settings": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/settings.png (162441 bytes)",
+    "blocks": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/blocks.png (162463 bytes)",
+    "add-model": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/add-model.png (109349 bytes)",
+    "edit-model": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/edit-model.png (106732 bytes)",
+    "add-value": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/add-value.png (133355 bytes)",
     "delete-value": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/delete-value.png (138938 bytes)",
-    "revoke-device": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/revoke-device.png (131512 bytes)",
+    "revoke-device": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/revoke-device.png (131609 bytes)",
     "drawer-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/drawer-dark.png (63695 bytes)",
-    "settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/settings-dark.png (154725 bytes)",
-    "blocks-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/blocks-dark.png (154932 bytes)"
+    "settings-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/settings-dark.png (154356 bytes)",
+    "blocks-dark": "/Users/xxie/Workspace/loom/test/browser-test/evidence-role-gate/blocks-dark.png (154562 bytes)"
   },
   "failed": 0
 }

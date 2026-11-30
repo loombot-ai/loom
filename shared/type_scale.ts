@@ -85,5 +85,8 @@ export const TYPE_CSS = `
 /* **A COMMIT**: the one boxed control per form, right aligned. Nothing else on the page wears a box. */
 .commit { font-family:inherit; font-size:var(--type-body); line-height:var(--lh-body);
   padding:var(--sp-1) var(--sp-3); border-radius:6px; cursor:pointer;
-  background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
+  /* **THE INK IS THE PAGE'S, NOT THE DIM ONE** (owner, 2026-11-30: a form's save was grey on grey, and it is
+     the one control a form has). The dim ink was chosen for a box that should not shout; a COMMIT is the box
+     that is the point of the form, so it takes the page ink and the hairline stays quiet. */
+  background:var(--bg); color:var(--fg); border:1px solid var(--line) }
 `;
