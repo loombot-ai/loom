@@ -1495,8 +1495,8 @@ try {
       list.scrollH === list.clientH,
     {
       rows: savedModelRows.map((r) => ({
-        actsTop: r.rowactsTop,
-        actsBottom: r.rowactsBottom,
+        actsTop: r.actsTop,
+        actsBottom: r.actsBottom,
         inList: r.inList,
       })),
       list,
@@ -2360,8 +2360,8 @@ try {
     keyboard.viewport === 430 && keyboard.cardBottom !== null &&
       keyboard.cardBottom <= keyboard.visibleBottom &&
       keyboard.cardTop !== null && keyboard.cardTop >= keyboard.visibleTop &&
-      keyboard.rowactsShown === true &&
-      keyboard.rowactsBottom !== null && keyboard.rowactsBottom <= keyboard.visibleBottom,
+      keyboard.actsShown === true &&
+      keyboard.actsBottom !== null && keyboard.actsBottom <= keyboard.visibleBottom,
     keyboard,
     "the card above the keyboard, both controls on the screen",
   );
