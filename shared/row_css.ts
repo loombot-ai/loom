@@ -38,7 +38,14 @@ export const ROW_CSS =
 .wsgap { border-top:1px solid var(--line); margin:var(--sp-2) var(--sp-2) }
 .ws { display:block; padding:var(--sp-2) var(--sp-2) var(--sp-2); color:var(--fg); text-decoration:none }
 .ws .rowname { display:flex; align-items:baseline; gap:var(--sp-2) }
-.ws .rowname .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* **A ROW'S NAME IS THE ROW'S TEXT, AT THE ROW'S OWN WEIGHT** (owner, 2026-11-30, comparing the traces page with
+   the settings page: the traces rows were BOLD and the model rows were not). The weight was never the row's - it
+   came from the account sheet's own rowname rule (font-weight 600), a rule for a different row, which the
+   panel's row inherited the moment both pages drew it. A row's name is normal weight, and a row that is the
+   CURRENT one says so with weight (the model list's current row is the precedent). */
+.ws .rowname .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font-weight:400 }
+.wsrow.here .rowname .name { font-weight:600 }
 .ws .rowname .status { flex:0 0 auto; font-size:var(--fs-meta); color:var(--dim) }
 .ws .rowfacts { font-size:var(--fs-meta); color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:var(--sp-1); vertical-align:middle }
