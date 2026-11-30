@@ -687,8 +687,13 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
     running: true,
     status: "idle",
   }], "api");
+  // **THE STRIP IS `.rowacts` NOW** (2026-11-30): `client/row.js` draws a session row and names its parts
+  // `.rowname`, `.rowfacts` and `.rowacts`, so this reads the class the component writes rather than the one the
+  // panel used to write inline.
   const acts = () =>
-    byId.get("wslist")!.children[0].children.find((ch) => ch.className.split(" ")[0] === "acts")!;
+    byId.get("wslist")!.children[0].children.find((ch) =>
+      ch.className.split(" ")[0] === "rowacts"
+    )!;
   const trigger = () => acts().children.find((ch) => ch.className.includes("dots"))!;
   const sheet = () => acts().children.find((ch) => ch.className.split(" ").includes("sheet"))!;
   trigger().onclick!();
