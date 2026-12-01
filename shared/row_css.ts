@@ -30,8 +30,12 @@ export const ROW_CSS =
    rounder. Putting the padding back on .wsrow brings the reported bug straight
    back, and moving .rowacts inside the anchor would make the row swallow the action clicks — both are pinned in
    tests/loombot_panel_test.ts. */
+/* **A GRID TRACK IS minmax(0, 1fr), NOT 1fr** (2026-12-01, measured in Chrome: the panel rows came out 223px wide in a 223px list while
+   their link and action strip were 341px and 361px, so both ran past the drawer edge and the list grew a scrollbar). 1fr is
+   minmax(auto, 1fr), and the AUTO floor is the widest thing in the column; a zero floor is what a column of rows wants, and the
+   name line own min-width:0 and ellipsis then decide how it narrows. */
 .wsrow { padding:0; margin-bottom:var(--sp-1); border:1px solid transparent; border-radius:6px;
-  display:grid; grid-template-columns:1fr; grid-template-areas:"content" "acts" }
+  display:grid; grid-template-columns:minmax(0, 1fr); grid-template-areas:"content" "acts" }
 .wsrow:hover { border-color:var(--line-hover) }
 .wsrow.here { background:var(--you-bg); border-color:var(--line-hover) }
 /* THE LINE between the running group and the closed group (drawPanel draws it only when both have rows). The
@@ -42,7 +46,7 @@ export const ROW_CSS =
    with no status draws no column - the grid first column is only there when the caller put something in it,
    which is what the has() selector asks. The content column is the link, and the action line sits under both,
    at the content column left edge. */
-.wsrow:has(> .rowstatus) { grid-template-columns:auto 1fr; grid-template-areas:"status content" "acts acts" }
+.wsrow:has(> .rowstatus) { grid-template-columns:auto minmax(0, 1fr); grid-template-areas:"status content" "acts acts" }
 .wsrow > .rowstatus { grid-area:status; display:flex; align-items:flex-start; padding:var(--sp-2) 0 var(--sp-2) var(--sp-2) }
 .wsrow > .ws { grid-area:content }
 .wsrow > .rowacts { grid-area:acts }
@@ -108,9 +112,13 @@ export const ROW_CSS =
    descendant selector reached INTO that menu and drew a bordered box round every item, which is the "every
    item sits in its own box" this card was filed about; the fix is that the strip's rule cannot reach them at
    all, rather than an override that has to win. */
-.rowacts > .act { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:5px; cursor:pointer;
+/* ONE MORE LEVEL OF STRIP (2026-12-01): the panel hands its presses to row() inside a wrapper, so a child
+   combinator from .rowacts no longer reached them - the trigger came out in the browser own default button face,
+   39px tall, inside a 47px strip. Both levels are named; the menu items are still untouched, because neither
+   selector reaches into an open sheet. */
+.rowacts > .act, .rowacts > .panelacts > .act { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:5px; cursor:pointer;
   background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
-.rowacts > .act:hover { color:var(--fg); border-color:var(--line-hover) }
+.rowacts > .act:hover, .rowacts > .panelacts > .act:hover { color:var(--fg); border-color:var(--line-hover) }
 .rowacts > .act.danger { color:var(--danger-fg); border-color:var(--danger-bg) }
 .rowacts > .act.danger:hover { background:var(--danger-bg); border-color:var(--danger-fg) }
 /* THE MENU, and the reason it is a menu rather than three buttons: three verbs open on every row are three
@@ -123,8 +131,8 @@ export const ROW_CSS =
    phone bar painting over #panel, and the app panel winning because it is LAST in the body -- both of which
    hold only while nothing here has a z-index. tests/web_test.ts keeps it that way. */
 .rowacts > .dots { line-height:1; letter-spacing:1px; padding:var(--sp-1) var(--sp-2) }
-.rowacts > .act:disabled { opacity:.45; cursor:default }
-.rowacts > .act:disabled:hover { color:var(--dim2); border-color:var(--line) }
+.rowacts > .act:disabled, .rowacts > .panelacts > .act:disabled { opacity:.45; cursor:default }
+.rowacts > .act:disabled:hover, .rowacts > .panelacts > .act:disabled:hover { color:var(--dim2); border-color:var(--line) }
 /* ONLY the open row is a containing block. Making every .rowacts relative was the first attempt and a real
    browser showed why it is wrong: positioned boxes paint in tree order, so the NEXT row's ⋯ came out on top
    of this row's open menu, overlapping the word "clear" (photographed, 2026-09-23). Positioned only while

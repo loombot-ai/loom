@@ -784,7 +784,23 @@ export async function main(argv: string[]): Promise<number> {
    * log or a page. A restart therefore invalidates every value in flight, which costs nothing: the next
    * request from a phone is stamped with the new one.
    */
-  const tunnelMark = newToken();
+  // **A RIG SAYS ITS MARK; A DEPLOYMENT NEVER DOES** (2026-12-01). The mark is minted per process and written
+  // nowhere, which is right for every deployment and leaves a browser rig with no way in at all: the pairing
+  // code goes to a terminal a spawned loombot does not have, and a device signature needs a session in THIS
+  // process's table. `LOOMBOT_RIG_MARK` is that way in, and it is a RIG's because nothing but a checkout sets
+  // it - `main` refuses to start with it set in a bundle (`prod`), so a release cannot be talked into it by an
+  // environment variable somebody exports.
+  const rigMark = Deno.env.get("LOOMBOT_RIG_MARK") ?? "";
+  if (rigMark !== "" && agent.prod === true) {
+    console.error(
+      "loombot: LOOMBOT_RIG_MARK is set and this is a release - refusing to start: a release",
+    );
+    console.error(
+      "  takes no rig mark, and one exported by accident would let anyone who knows it in.",
+    );
+    return 2;
+  }
+  const tunnelMark = rigMark !== "" ? rigMark : newToken();
   // The relay link, if this machine is registered with one. Started below, once the door is listening,
   // because a relayed request is served BY that door - and stopped by the one teardown.
   let relay: RelayHandle | undefined;

@@ -1333,9 +1333,11 @@ Deno.test("web: the page draws a tab per app and says when a player has gone", (
 Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS disabled, and no z-index appears", () => {
   // The BEHAVIOUR of the menu is tested against a fake DOM in tests/loombot_panel_test.ts. What belongs here
   // is what lives in the stylesheet, where no DOM test can see it.
+  // THE PANEL'S PRESSES SIT ONE WRAPPER IN (2026-12-01): `row()` takes the action line as a slot, so the panel's
+  // trigger is `.rowacts > .panelacts > .act` and the rule that dresses it names both levels.
   assertStringIncludes(
     PAGE,
-    ".rowacts > .act:disabled",
+    ".rowacts > .panelacts > .act:disabled",
     "a disabled control is DRAWN as disabled -- without this rule the stop control would gray out in name only",
   );
   assertStringIncludes(
@@ -1358,8 +1360,8 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
   );
   assertStringIncludes(
     PAGE,
-    ".rowacts > .act {",
-    "and the strip's face stops at the strip: a CHILD combinator, so a menu row is the theme's",
+    ".rowacts > .act, .rowacts > .panelacts > .act {",
+    "and the strip's face stops at the strip: CHILD combinators only, so a menu row is the theme's",
   );
   const rulesOnly = PAGE.slice(PAGE.indexOf("<style>"), PAGE.indexOf("</style>"))
     .replace(/\/\*[\s\S]*?\*\//g, " ");
