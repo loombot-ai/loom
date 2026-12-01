@@ -484,7 +484,7 @@ Deno.test("panel: the menu shuts when you click anywhere else", () => {
   drawPanel(ROWS, "api");
   const row = () => byId.get("wslist")!.children[0];
   const strip = () => row().children.find((c) => c.className.split(" ")[0] === "rowacts")!;
-  const sheet = () => under(strip()).find((c) => c.className.split(" ").includes("sheet"));
+  const sheet = () => under(strip()).find((c) => c.className.split(" ").indexOf("sheet") >= 0);
   // BY CLASS, not by position: the strip's first child is the `.fill` anchor that makes its empty left side
   // part of the row's link, and the trigger sits after it.
   const dots = () => under(strip()).find((c) => c.className.split(" ").includes("dots"))!;
@@ -560,7 +560,8 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
   const strip = (i: number) =>
     byId.get("wslist")!.children[i].children.find((c) => c.className.split(" ")[0] === "rowacts")!;
   const trigger = (i: number) => under(strip(i)).find((c) => c.className.includes("dots"))!;
-  const open = (i: number) => under(strip(i)).some((c) => c.className.split(" ").includes("sheet"));
+  const open = (i: number) =>
+    under(strip(i)).some((c) => c.className.split(" ").indexOf("sheet") >= 0);
 
   // A PRESS ON THE ITEM THE SHEET PUTS OVER THE TRIGGER BELOW -- the delete of the row above. The BOX is
   // set with the menu already OPEN, because opening it rebuilds every row (control's own doc says so) and a
@@ -657,7 +658,7 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
   const before = dots();
   dots().onclick!();
   assert(
-    under(strip()).find((c) => c.className.split(" ").includes("sheet")),
+    under(strip()).find((c) => c.className.split(" ").indexOf("sheet") >= 0),
     "the menu opened",
   );
   assert(dots() !== before, "the trigger was rebuilt");
@@ -667,12 +668,12 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
     "and focus is on the NEW trigger, so Tab goes into the menu",
   );
   // A redraw with the menu open and focus on an item keeps it on that item.
-  const forget = under(strip()).find((c) => c.className.split(" ").includes("sheet"))!
+  const forget = under(strip()).find((c) => c.className.split(" ").indexOf("sheet") >= 0)!
     .children
     .find((b) => b.textContent === "delete")! as unknown as { focus: () => void };
   forget.focus();
   drawPanel(ROWS, "api");
-  const again = under(strip()).find((c) => c.className.split(" ").includes("sheet"))!
+  const again = under(strip()).find((c) => c.className.split(" ").indexOf("sheet") >= 0)!
     .children
     .find((b) => b.textContent === "delete");
   assert(again !== (forget as unknown), "the item was rebuilt by the redraw");
@@ -868,7 +869,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
     c.className.split(" ")[0] === "rowacts"
   )!;
   assert(
-    under(reopened).some((c) => c.className.split(" ").includes("sheet")),
+    under(reopened).some((c) => c.className.split(" ").indexOf("sheet") >= 0),
     "the dots trigger still opens the menu",
   );
 });
@@ -1648,10 +1649,12 @@ function dialogOf(body: ActEl) {
 function control(getRow: () => ActEl, label: string) {
   // THE SHEET IS UNDER THE STRIP, NOT A DIRECT CHILD OF IT (2026-12-01): the panel's presses are one wrapper in.
   const under = (root: ActEl): ActEl[] => [root, ...root.children.flatMap(under)];
-  if (!under(dots(getRow()).rowacts).some((c) => c.className.split(" ").includes("sheet"))) {
+  if (!under(dots(getRow()).rowacts).some((c) => c.className.split(" ").indexOf("sheet") >= 0)) {
     dots(getRow()).d.onclick!();
   }
-  const sheet = under(dots(getRow()).rowacts).find((c) => c.className.split(" ").includes("sheet"));
+  const sheet = under(dots(getRow()).rowacts).find((c) =>
+    c.className.split(" ").indexOf("sheet") >= 0
+  );
   assert(sheet, "the ⋯ trigger opens a menu");
   return sheet.children.find((b) => b.textContent === label);
 }
@@ -1708,7 +1711,7 @@ async function press(getRow: () => ActEl, label: string, on: string): Promise<vo
 /** The words on the open menu of one row: for a failure message that says who was not ready. */
 function offeredInMenu(getRow: () => ActEl): string {
   const sheet = dots(getRow()).rowacts.children.find((c) =>
-    c.className.split(" ").includes("sheet")
+    c.className.split(" ").indexOf("sheet") >= 0
   );
   return sheet
     ? sheet.children.map((b) => "'" + b.textContent + "'").join(", ")
@@ -1981,7 +1984,7 @@ Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and
       rowOf(c.ws.id).children.find((ch) => ch.className.split(" ")[0] === "rowacts")!;
     // THE PANEL PRESSES ARE ONE WRAPPER INSIDE THE STRIP (2026-12-01), so both are found under it.
     const trigger = () => under(acts()).find((ch) => ch.className.includes("dots"))!;
-    const sheet = () => under(acts()).find((ch) => ch.className.split(" ").includes("sheet"));
+    const sheet = () => under(acts()).find((ch) => ch.className.split(" ").indexOf("sheet") >= 0);
 
     // SHUT, and nothing but the trigger on the row.
     assertEquals(acts().className, "rowacts", "shut, the strip carries no menu class");
@@ -2446,7 +2449,7 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     const name = () => c.reg.list().find((r) => r.id === c.ws.id)!.title;
     const key = (k: string) => ({ key: k, preventDefault: () => {} });
     const sheet = () =>
-      under(dots(open()).rowacts).find((n) => n.className.split(" ").includes("sheet"));
+      under(dots(open()).rowacts).find((n) => n.className.split(" ").indexOf("sheet") >= 0);
 
     // IT IS IN THE MENU, beside the verbs that end things.
     assert(control(() => open(), "rename"), "a row can be renamed from its menu");
@@ -2802,7 +2805,7 @@ Deno.test("panel: TWO sessions may share a NAME, and everything still works", as
       // Both menus are BUILT from the id, so opening one on a name that also names another row cannot
       // reach the other row's verbs.
       const sheet = under(dots(rowOf(id)).rowacts).filter((n) =>
-        n.className.split(" ").includes("sheet")
+        n.className.split(" ").indexOf("sheet") >= 0
       );
       assertEquals(sheet.length, 1, id + " has exactly one menu of its own");
     }

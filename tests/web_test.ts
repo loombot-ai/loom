@@ -1410,12 +1410,17 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
   // And it must not be "open": #panel .open is the "open workspace…" button, display:block width:100% with a
   // border, and it out-specifies .rowacts. Naming the strip "open" turned it into a big empty button in a real
   // browser while every DOM assertion still passed.
-  const menuClass = SESSION_JS.match(/"rowacts ([a-z]+)"/);
-  assert(menuClass, "the open row's action strip carries a second class");
-  assert(menuClass![1] !== "open", "and it is not open, which #panel .open already claims");
+  // **THE SCRIPT'S CLASS IS THE STYLESHEET'S, AND THE SCRIPT SETS IT ON THE STRIP THE PANEL FILLS** (2026-12-01):
+  // the row's action line is a slot now, so the panel builds the strip's contents and the class it toggles is
+  // the panel's own; the rule that positions the open row is the same rule. Both halves are named here.
+  assertStringIncludes(
+    SESSION_SRC,
+    'acts.className = panelMenuFor === w.id ? "panelacts menuopen" : "panelacts";',
+    "the open row's action strip carries a second class, set by the panel's trigger",
+  );
   assertStringIncludes(
     PAGE,
-    ".rowacts." + menuClass![1] + " { position:relative }",
+    ".rowacts.menuopen { position:relative }",
     "the class the script sets is the one the stylesheet makes a containing block",
   );
 });

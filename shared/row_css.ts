@@ -130,16 +130,14 @@ export const ROW_CSS =
    row is. Adding one looked necessary and would have broken two other pieces of reasoning on this page -- the
    phone bar painting over #panel, and the app panel winning because it is LAST in the body -- both of which
    hold only while nothing here has a z-index. tests/web_test.ts keeps it that way. */
+/* ONLY THE OPEN ROW IS A CONTAINING BLOCK (photographed 2026-09-23): positioned boxes paint in tree order, so a
+   .rowacts that is relative on EVERY row put the NEXT row trigger on top of this row open menu, over the word
+   clear. The class is set by the panel trigger, and it is not called open - #panel .open is the open-workspace
+   button and out-specifies .rowacts, which turned the strip into a big empty button in a real browser while
+   every DOM assertion still passed. tests/web_test.ts ties the script class name to this rule. */
+.rowacts.menuopen { position:relative }
 .rowacts > .dots { line-height:1; letter-spacing:1px; padding:var(--sp-1) var(--sp-2) }
 .rowacts > .act:disabled, .rowacts > .panelacts > .act:disabled { opacity:.45; cursor:default }
 .rowacts > .act:disabled:hover, .rowacts > .panelacts > .act:disabled:hover { color:var(--dim2); border-color:var(--line) }
-/* ONLY the open row is a containing block. Making every .rowacts relative was the first attempt and a real
-   browser showed why it is wrong: positioned boxes paint in tree order, so the NEXT row's ⋯ came out on top
-   of this row's open menu, overlapping the word "clear" (photographed, 2026-09-23). Positioned only while
-   open, the menu sits above the in-flow rows below it and nothing here needs a z-index.
 
-   NOT called "open": #panel .open is the "open workspace…" button (display:block, width:100%, a border),
-   it out-specifies .rowacts, and reusing the word silently turned the action strip into a big empty button --
-   invisible to the DOM tests, obvious in a screenshot. tests/web_test.ts ties this name to the CSS. */
-.rowacts.menuopen { position:relative }
 `;
