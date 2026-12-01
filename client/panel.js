@@ -1010,7 +1010,16 @@ function panelTriggerAimedAt(e) {
     var kids = rows[i].children || [];
     for (var j = 0; j < kids.length; j++) {
       if (("" + (kids[j].className || "")).split(" ").indexOf("rowacts") < 0) continue;
-      var strip = kids[j].children || [];
+      // THE TRIGGERS ARE SEARCHED UNDER THE STRIP, NOT READ AS ITS CHILDREN (2026-12-01): the panel hands a row
+      // one wrapper holding the fill and the trigger, so the trigger is a level deeper than it used to be.
+      var strip = [];
+      (function collect(node) {
+        var cs = node.children || [];
+        for (var m = 0; m < cs.length; m++) {
+          strip.push(cs[m]);
+          collect(cs[m]);
+        }
+      })(kids[j]);
       for (var k = 0; k < strip.length; k++) {
         var b = strip[k];
         if (("" + (b.className || "")).split(" ").indexOf("dots") < 0) continue;
@@ -1273,10 +1282,63 @@ function daemonBind() {
  * are the panel's, and a row that read them could not be drawn anywhere else. Everything below is either a fact
  * off `w` or a decision this page owns.
  */
+var WELCOME_MAX = 5;
+var WELCOME_MIN = 3;
+var WELCOME_OFFER = "Type what you want done, or continue a session below.";
+var WELCOME_ALONE = "Type what you want done to start a session.";
+
+/** THE PICKER SECOND LINE: what it was last doing and when, and nothing about turns. */
+function welcomeAbout(w) {
+  var parts = [];
+  if (w.title && w.last) parts.push(w.last);
+  if (w.at) parts.push(since(w.at));
+  return parts.join(" · ");
+}
+
 function panelRow(w, here, pick) {
   var href = platform.sessionAddress(w.id);
   var word = panelWord(w);
   var status = panelStatus(w);
+  // **THE FOUR SLOTS ARE FILLED HERE, AND THE DRAWING DECIDES NONE OF THEM** (owner, 2026-12-01: 最左边一个optional的状态列，
+  // 里面放绿点或者check之类。由caller决定。然后是右边的标题行内容行和optional的动作行). The status column is the dot; the
+  // action line is the panel's own strip - the fill that makes the empty side of the row a link, the menu trigger,
+  // and the open sheet - which used to be drawn INSIDE `row()`, where every other page had to delete it.
+  var dot = document.createElement("span");
+  dot.className = "dot " + (word || status.dot);
+  var acts = document.createElement("div");
+  acts.className = "panelacts";
+  var fill = document.createElement("a");
+  fill.className = "fill";
+  fill.href = href;
+  fill.setAttribute("tabindex", "-1");
+  fill.setAttribute("aria-hidden", "true");
+  keepFocus(fill);
+  // A FOCUS THAT LANDS ON THE DUPLICATE GOES TO THE ROW REAL LINK (the duplicate is aria-hidden, and a focused
+  // node inside one is what Chrome refuses). The row is the wrapper's parent, so the link is found from there.
+  fill.onfocus = function () {
+    var rowEl = acts.parentNode;
+    var link = rowEl && rowEl.querySelector ? rowEl.querySelector(".ws") : null;
+    if (link && link.focus) link.focus();
+  };
+  acts.appendChild(fill);
+  var dots = document.createElement("button");
+  dots.type = "button";
+  dots.className = "act dots";
+  dots.setAttribute("data-focus", w.id + " dots");
+  dots.textContent = "\u22ef";
+  dots.title = "stop or delete " + w.title;
+  dots.setAttribute("aria-haspopup", "menu");
+  dots.setAttribute("aria-expanded", panelMenuFor === w.id ? "true" : "false");
+  dots.onclick = function () {
+    // A TOGGLE, so the same press closes it, and ONE open menu at a time because the state is a single id -
+    // so setting it before asking which menus to shut makes shutMenu see THIS one and stop.
+    var opening = panelMenuFor !== w.id;
+    shutMenu();
+    panelMenuFor = opening ? w.id : null;
+    drawPanel(panelRowsSeen, panelCurrentSeen);
+  };
+  acts.appendChild(dots);
+  if (panelMenuFor === w.id) acts.appendChild(panelSheet(w));
   return rowOf({
     id: w.id,
     title: w.title,
@@ -1287,64 +1349,15 @@ function panelRow(w, here, pick) {
     // A WORD THAT OVERRIDES THE STATE'S (`opening`), and the state's own two when there is none. The dot and
     // the word are chosen together so `opening` can never sit beside a `closed` dot.
     word: word || null,
-    dot: status.dot,
+    status: pick ? null : dot,
     statusWord: status.word,
     menuOpen: panelMenuFor === w.id,
     about: pick
       ? welcomeAbout(w)
-      : (w.turns ? (w.turns === 1 ? "1 turn · " : w.turns + " turns · ") : "") +
-        since(w.at) + " · began " + began(w.created),
-    onDots: function () {
-      // A TOGGLE, so the same press closes it, and ONE open menu at a time because the state is a single id -
-      // so setting it before asking which menus to shut makes shutMenu see THIS one and stop.
-      var opening = panelMenuFor !== w.id;
-      shutMenu();
-      panelMenuFor = opening ? w.id : null;
-      drawPanel(panelRowsSeen, panelCurrentSeen);
-    },
-    sheet: panelMenuFor === w.id ? panelSheet(w) : null,
+      : (w.turns ? (w.turns === 1 ? "1 turn \u00b7 " : w.turns + " turns \u00b7 ") : "") +
+        since(w.at) + " \u00b7 began " + began(w.created),
+    acts: pick ? null : acts,
   });
-} /**
- * **HOW MANY THE PICKER OFFERS, AND HOW FEW IT WILL SETTLE FOR** (the owner, 2026-11-24).
- *
- * FIVE is the ceiling: the list is a SHORTCUT, and the composer must not be pushed down the screen by it —
- * the sentence above the list says where the whole set is. THREE is the floor: a list of one is not a list,
- * so closed sessions are added until there are three, and only if there are fewer than three open.
- */
-
-var WELCOME_MAX = 5;
-var WELCOME_MIN = 3;
-/**
- * WHAT THE PICKER TELLS A PERSON TO DO — the SECOND of its two sentences, and the only one that moves (the
- * owner, 2026-11-24 and twice refined the same day). The first, "Settings and all sessions are behind ▸ at the
- * top.", is the document's: it is true in every state, so nothing here rewrites it. Its "all" is the word
- * that says the four rows below are a SHORTCUT and the sidebar's list is the whole set.
- *
- * TWO STATES DRAWN HERE, matching the two lists below them: with rows to offer, "or continue a session below";
- * with none, "to start a session". AND A THIRD THAT IS NOT DRAWN HERE AT ALL: before the rows arrive the markup
- * itself says "loading…" (shared/web_page_html.ts, the owner's decision of 2026-11-24). It lives there because
- * that is what a person sees first and what a script-less page keeps, and because this function cannot be the
- * one to show it — `panelShow` reads `rows.length` before it draws, so a page with no rows has simply not drawn
- * yet. On a phone through the relay that window is the first read: measured at 390x844 under slow-3G throttling,
- * "loading…" was on screen 2.5 s on a cold page and 0.47 s with the script cached. **THE NOUN AND NOT "ONE"** (the owner, 2026-11-24): "one" points at nothing —
- * the page's own noun is "sessions", and it is already in the sentence above this one and in the sidebar's
- * own heading, so the second sentence says it too rather than leaning on a word that has no referent.
- */
-var WELCOME_OFFER = "Type what you want done, or continue a session below.";
-var WELCOME_ALONE = "Type what you want done to start a session.";
-/**
- * THE PICKER'S SECOND LINE — 'what was last said · how long ago' (see panelRow).
- *
- * THE LAST THING SAID IS ON THE FIRST LINE ALREADY when the row has no name, so this leaves it out there
- * rather than printing the same sentence twice: a nameless session reads its last words, then '2h ago'.
- * `since` is the panel's own (`since(w.at)`), so 'how long ago' is spelled the same way on both surfaces and
- * a row nobody has said anything in says 'nothing said yet' rather than a date in 1970.
- */
-function welcomeAbout(w) {
-  var parts = [];
-  if (w.title && w.last) parts.push(w.last);
-  if (w.at) parts.push(since(w.at));
-  return parts.join(" · ");
 }
 /**
  * **THE PICKER OFFERS THE SESSIONS YOU WERE LAST IN, UNDER ONE HEADING** (card t20261123-213253-de24, and

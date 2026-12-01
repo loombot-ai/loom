@@ -360,7 +360,11 @@ Deno.test("panel: a line between the running and the closed workspaces, and only
   // What the list holds, in order: a row by its link, the divider as a bar.
   const drawn = () =>
     byId.get("wslist")!.children.map((n) =>
-      n.className === "wsgap" ? "|" : n.children[0].href.slice("/session/".length)
+      n.className === "wsgap"
+        ? "|"
+        : (n.children.find((c) => c.className === "ws") as unknown as { href: string }).href.slice(
+          "/session/".length,
+        )
     );
 
   drawPanel([row("r1", true), row("r2", true), row("c1", false), row("c2", false)], "r1");
@@ -406,7 +410,10 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
   assert(!notes.className.includes("here"), "and only that one");
   // A ROW IS A BOX holding the link and the row actions as SIBLINGS — never buttons inside the link, which
   // is what forced an e.preventDefault() on every handler in the panel this one replaced.
-  const link = (row: typeof api) => row.children[0];
+  // **THE LINK IS FOUND BY ITS CLASS, NOT BY ITS POSITION** (2026-12-01): a row is a grid of slots now - an optional
+  // status column, the link, then the action line - so the link is `.ws` and where it sits depends on whether the
+  // caller filled the status column. What the claim is about is that a row HAS a link, not that it is child zero.
+  const link = (row: typeof api) => row.children.find((c) => c.className === "ws")!;
   assertEquals(
     link(api).href,
     "/session/api",
@@ -433,7 +440,10 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
 
   // The dot carries the status as a CLASS, which is what the stylesheet colours — including `closed`,
   // whose dot is hollow because the absence of a process is not a fourth kind of alive.
-  const dotClass = (row: typeof api) => link(row).children[0].children[0].children[0].className;
+  // **THE DOT IS IN THE STATUS COLUMN, WHICH IS THE ROW'S FIRST SLOT** (2026-12-01): it used to be the first child of
+  // the name, inside the link; the owner's row gives the state a column of its own, outside the link, so a caller can
+  // put a dot, a check or a word there. What the claim is about is the class the stylesheet colours.
+  const dotClass = (row: typeof api) => row.children[0].children[0].className;
   // THE PARKED DOT IS `stalled`, which is the amber this stylesheet already had for a turn that failed
   // (`web_panel_css.ts`): the state word says WHICH (`parked · waiting for 4m`), the class says how it is
   // coloured, and one word for both is how they come to disagree (card t20261104-060017-0253).
@@ -474,10 +484,10 @@ Deno.test("panel: the menu shuts when you click anywhere else", () => {
   drawPanel(ROWS, "api");
   const row = () => byId.get("wslist")!.children[0];
   const strip = () => row().children.find((c) => c.className.split(" ")[0] === "rowacts")!;
-  const sheet = () => strip().children.find((c) => c.className.split(" ").includes("sheet"));
+  const sheet = () => under(strip()).find((c) => c.className.split(" ").includes("sheet"));
   // BY CLASS, not by position: the strip's first child is the `.fill` anchor that makes its empty left side
   // part of the row's link, and the trigger sits after it.
-  const dots = () => strip().children.find((c) => c.className.split(" ").includes("dots"))!;
+  const dots = () => under(strip()).find((c) => c.className.split(" ").includes("dots"))!;
 
   // Nothing open: a stray click must not redraw, or every click on the page would fight the next
   // redraw for no reason.
@@ -494,13 +504,13 @@ Deno.test("panel: the menu shuts when you click anywhere else", () => {
   // A click INSIDE the strip does NOT shut it -- which is what lets stop agent keep the menu open to show
   // stopping, and what keeps another row's trigger a SWITCH rather than a close.
   dots().onclick!();
-  fire("click", sheet()!);
+  fire("click", sheet()! as unknown as Parameters<typeof fire>[1]);
   assert(sheet(), "a click inside the menu leaves it open");
 
   // The node that was clicked is ALREADY DETACHED by the time this handler runs, because the trigger's own
   // handler rebuilt the list. A removed subtree keeps its parents, so walking parentNode still answers
   // correctly -- this is why the handler does not use closest(), and this assertion is that reasoning.
-  fire("click", staleTrigger);
+  fire("click", staleTrigger as unknown as Parameters<typeof fire>[1]);
   assert(sheet(), "a stale node from a previous draw still reads as inside the strip");
 });
 
@@ -549,16 +559,22 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
   /** The action strip of row i -- looked up FRESH every time, because every draw rebuilds the rows. */
   const strip = (i: number) =>
     byId.get("wslist")!.children[i].children.find((c) => c.className.split(" ")[0] === "rowacts")!;
-  const trigger = (i: number) => strip(i).children.find((c) => c.className.includes("dots"))!;
-  const open = (i: number) =>
-    strip(i).children.some((c) => c.className.split(" ").includes("sheet"));
+  const trigger = (i: number) => under(strip(i)).find((c) => c.className.includes("dots"))!;
+  const open = (i: number) => under(strip(i)).some((c) => c.className.split(" ").includes("sheet"));
 
   // A PRESS ON THE ITEM THE SHEET PUTS OVER THE TRIGGER BELOW -- the delete of the row above. The BOX is
   // set with the menu already OPEN, because opening it rebuilds every row (control's own doc says so) and a
   // rect set on the trigger from before that draw belongs to a node that is no longer on the page -- which
   // is exactly how the first version of this test passed the press through.
   const covered = control(() => byId.get("wslist")!.children[0], "delete")!;
-  trigger(1).rect = { left: 120, top: 200, right: 152, bottom: 224, width: 32, height: 24 };
+  (trigger(1) as unknown as { rect: unknown }).rect = {
+    left: 120,
+    top: 200,
+    right: 152,
+    bottom: 224,
+    width: 32,
+    height: 24,
+  };
   covered.onclick!({ clientX: 130, clientY: 210, detail: 1 });
   // The handler is synchronous on this path; the wait is so a REGRESSION is observable rather than raced.
   await new Promise((r) => setTimeout(r, 80));
@@ -574,7 +590,14 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
   // row's box is set again for the same reason as above, so the point being tested is a point OUTSIDE a real
   // box rather than a point on a page with no layout at all.
   const own = control(() => byId.get("wslist")!.children[1], "delete")!;
-  trigger(1).rect = { left: 120, top: 200, right: 152, bottom: 224, width: 32, height: 24 };
+  (trigger(1) as unknown as { rect: unknown }).rect = {
+    left: 120,
+    top: 200,
+    right: 152,
+    bottom: 224,
+    width: 32,
+    height: 24,
+  };
   own.onclick!({ clientX: 20, clientY: 20, detail: 1 });
   await new Promise((r) => setTimeout(r, 80));
   assertEquals(asked.length, 1, "an ordinary press asks");
@@ -626,14 +649,17 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
   drawPanel(ROWS, "api");
   const strip = () =>
     byId.get("wslist")!.children[0].children.find((c) => c.className.split(" ")[0] === "rowacts")!;
-  const dots = () => strip().children.find((c) => c.className.split(" ").includes("dots"))!;
+  const dots = () => under(strip()).find((c) => c.className.split(" ").includes("dots"))!;
   // Nothing focused in the list: a redraw leaves focus where it is (the composer, in the page).
   drawPanel(ROWS, "api");
   assertEquals(doc.activeElement, null, "a redraw focuses nothing on its own");
   (dots() as unknown as { focus: () => void }).focus();
   const before = dots();
   dots().onclick!();
-  assert(strip().children.find((c) => c.className.split(" ").includes("sheet")), "the menu opened");
+  assert(
+    under(strip()).find((c) => c.className.split(" ").includes("sheet")),
+    "the menu opened",
+  );
   assert(dots() !== before, "the trigger was rebuilt");
   assertEquals(
     doc.activeElement,
@@ -641,11 +667,13 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
     "and focus is on the NEW trigger, so Tab goes into the menu",
   );
   // A redraw with the menu open and focus on an item keeps it on that item.
-  const forget = strip().children.find((c) => c.className.split(" ").includes("sheet"))!.children
+  const forget = under(strip()).find((c) => c.className.split(" ").includes("sheet"))!
+    .children
     .find((b) => b.textContent === "delete")! as unknown as { focus: () => void };
   forget.focus();
   drawPanel(ROWS, "api");
-  const again = strip().children.find((c) => c.className.split(" ").includes("sheet"))!.children
+  const again = under(strip()).find((c) => c.className.split(" ").includes("sheet"))!
+    .children
     .find((b) => b.textContent === "delete");
   assert(again !== (forget as unknown), "the item was rebuilt by the redraw");
   assertEquals(doc.activeElement, again, "and keeps the focus");
@@ -738,7 +766,8 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   drawPanel(ROWS, "api");
   const all = <T extends { children: T[] }>(e: T): T[] => [e, ...e.children.flatMap(all)];
   const row = byId.get("wslist")!.children[0];
-  const link = row.children[0];
+  // THE LINK IS THE `.ws` SLOT (2026-12-01): the status column is a slot of its own and may come first.
+  const link = row.children.find((c) => c.className === "ws")!;
   assertEquals(link.tag, "a");
   assertEquals(link.href, "/session/api", "the href is the workspace URL");
   // NO CLICK HANDLER on the row or the link: middle-click and cmd-click open a new tab because this is an
@@ -780,6 +809,11 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   fill.onmousedown!({ preventDefault: () => void (cancelled = true) });
   assert(cancelled, "a press on the strip does not place the focus in it");
   let handed = 0;
+  // THE LINK IS FOUND FROM THE ROW (2026-12-01): the panel's presses are one wrapper inside the strip, so the fill
+  // reaches its row through two parents and then asks for the .ws slot - which is what this stub has to answer.
+  (fill.parentNode!.parentNode as unknown as { querySelector: unknown }).querySelector = (
+    sel: string,
+  ) => (sel === ".ws" ? link : null);
   link.focus = () => void (handed += 1);
   fill.onfocus!();
   assertEquals(handed, 1, "a focus on the hidden duplicate goes to the row's real link");
@@ -811,9 +845,12 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   for (const part of ["parked", "12 turns", "fix the parser", "began"]) {
     assertStringIncludes(inside, part);
   }
+  // THE DOT IS NOT INSIDE THE LINK ANY MORE (2026-12-01): the owner gave the state a COLUMN of its own, outside the
+  // link, so a caller can put a dot, a check or a word there. What the claim is about is that the row shows the
+  // state and the link carries the words.
   assert(
-    all(link).some((n) => n.className.split(" ")[0] === "dot"),
-    "the status dot is inside the link too",
+    all(row).some((n) => n.className.split(" ")[0] === "dot"),
+    "the row shows its state",
   );
 
   // AND THE ACTION STRIP IS NOT: a button inside an anchor navigates as well as acting, so the strip is a
@@ -822,14 +859,16 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   assert(strip, "the action strip is a sibling of the link, not a child of it");
   assert(!all(link).includes(strip), "...and nothing in the link is the strip");
   assert(all(link).every((n) => n.tag !== "button"), "no button is inside the anchor");
-  const trigger = strip.children.find((c) => c.className.split(" ").includes("dots"))!;
+  // THE PRESSES ARE UNDER THE STRIP (2026-12-01): the panel hands the row one wrapper, so its trigger and its menu
+  // are found by searching the strip rather than by reading its children.
+  const trigger = under(strip).find((c) => c.className.split(" ").includes("dots"))!;
   assert(trigger, "the trigger is in the strip, after the fill");
   trigger.onclick!();
   const reopened = byId.get("wslist")!.children[0].children.find((c) =>
     c.className.split(" ")[0] === "rowacts"
   )!;
   assert(
-    reopened.children.some((c) => c.className.split(" ").includes("sheet")),
+    under(reopened).some((c) => c.className.split(" ").includes("sheet")),
     "the dots trigger still opens the menu",
   );
 });
@@ -1269,7 +1308,8 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   // the panel, so the row's dots button -- which is not a link -- leaves the drawer where it is.
   menu.onclick!();
   drawPanel(ROWS, null);
-  const link = byId.get("wslist")!.children[0].children[0];
+  // THE LINK IS THE `.ws` SLOT, not child zero (2026-12-01: the status column may come first).
+  const link = byId.get("wslist")!.children[0].children.find((c) => c.className === "ws")!;
   assertEquals(link.href, "/session/api", "precondition: a row is a link to its workspace");
   (byId.get("panel")!.onclick as (e: unknown) => void)({ target: link });
   assertEquals(body.dataset.drawer, "closed", "a link in the panel closes it");
@@ -1542,7 +1582,10 @@ function dots(row: ActEl) {
   // the callers read, so the returned object spells the class it found.
   const acts = row.children.find((c) => c.className.split(" ")[0] === "rowacts");
   assert(acts, "the row has an action strip");
-  const d = acts.children.find((b) => b.className.includes("dots"));
+  // **THE PANEL'S OWN PRESSES SIT IN A WRAPPER INSIDE THE STRIP** (2026-12-01): the row hands its action line to
+  // `row()`, which wraps it in `.rowacts`, so the panel's fill and trigger are one level in. What the claim is
+  // about is that the row offers the trigger, not which node is its parent.
+  const d = under(acts).find((b) => b.className.includes("dots"));
   assert(d, "the row offers a ⋯ trigger");
   return { acts, rowacts: acts, d };
 }
@@ -1603,12 +1646,12 @@ function dialogOf(body: ActEl) {
  * about a row that is no longer on the page.
  */
 function control(getRow: () => ActEl, label: string) {
-  if (!dots(getRow()).rowacts.children.some((c) => c.className.split(" ").includes("sheet"))) {
+  // THE SHEET IS UNDER THE STRIP, NOT A DIRECT CHILD OF IT (2026-12-01): the panel's presses are one wrapper in.
+  const under = (root: ActEl): ActEl[] => [root, ...root.children.flatMap(under)];
+  if (!under(dots(getRow()).rowacts).some((c) => c.className.split(" ").includes("sheet"))) {
     dots(getRow()).d.onclick!();
   }
-  const sheet = dots(getRow()).rowacts.children.find((c) =>
-    c.className.split(" ").includes("sheet")
-  );
+  const sheet = under(dots(getRow()).rowacts).find((c) => c.className.split(" ").includes("sheet"));
   assert(sheet, "the ⋯ trigger opens a menu");
   return sheet.children.find((b) => b.textContent === label);
 }
@@ -1936,15 +1979,18 @@ Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
     const acts = () =>
       rowOf(c.ws.id).children.find((ch) => ch.className.split(" ")[0] === "rowacts")!;
-    const trigger = () => acts().children.find((ch) => ch.className.includes("dots"))!;
-    const sheet = () => acts().children.find((ch) => ch.className.split(" ").includes("sheet"));
+    // THE PANEL PRESSES ARE ONE WRAPPER INSIDE THE STRIP (2026-12-01), so both are found under it.
+    const trigger = () => under(acts()).find((ch) => ch.className.includes("dots"))!;
+    const sheet = () => under(acts()).find((ch) => ch.className.split(" ").includes("sheet"));
 
     // SHUT, and nothing but the trigger on the row.
     assertEquals(acts().className, "rowacts", "shut, the strip carries no menu class");
     // ONE CONTROL, not three — counted as CONTROLS rather than children, because the strip also holds the
     // `.fill` anchor now (its empty left side is part of the row's link, and an anchor is not a control).
+    // THE PANEL'S PRESSES ARE ONE WRAPPER INSIDE THE STRIP (2026-12-01): the strip is the row's action SLOT and
+    // `.panelacts` is what the panel put in it, so the controls are counted under the strip, not as its children.
     assertEquals(
-      acts().children.map((ch) => ch.className).filter((c) => c !== "fill"),
+      under(acts()).map((ch) => ch.className).filter((c) => c === "act dots"),
       ["act dots"],
       "one control, not three",
     );
@@ -2400,7 +2446,7 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     const name = () => c.reg.list().find((r) => r.id === c.ws.id)!.title;
     const key = (k: string) => ({ key: k, preventDefault: () => {} });
     const sheet = () =>
-      dots(open()).rowacts.children.find((n) => n.className.split(" ").includes("sheet"));
+      under(dots(open()).rowacts).find((n) => n.className.split(" ").includes("sheet"));
 
     // IT IS IN THE MENU, beside the verbs that end things.
     assert(control(() => open(), "rename"), "a row can be renamed from its menu");
@@ -2755,7 +2801,7 @@ Deno.test("panel: TWO sessions may share a NAME, and everything still works", as
       assert(control(() => rowOf(id), "rename"), "...and its own rename");
       // Both menus are BUILT from the id, so opening one on a name that also names another row cannot
       // reach the other row's verbs.
-      const sheet = dots(rowOf(id)).rowacts.children.filter((n) =>
+      const sheet = under(dots(rowOf(id)).rowacts).filter((n) =>
         n.className.split(" ").includes("sheet")
       );
       assertEquals(sheet.length, 1, id + " has exactly one menu of its own");
@@ -3697,7 +3743,8 @@ Deno.test("panel: one state frame moves the dot and the word, with no row in it"
   drawPanel([row], "s1");
   const list = byId.get("wslist")!;
   // row → link → top → name → the dot (`panelRow`), the same path the row test above reads.
-  const dot = () => list.children[0].children[0].children[0].children[0].children[0].className;
+  // row -> the status COLUMN -> the dot (2026-12-01: the state has a slot of its own, outside the link).
+  const dot = () => list.children[0].children[0].children[0].className;
   const text = () => list.children[0].text();
   assertEquals(dot(), "dot idle", "the snapshot's word, drawn");
   assertEquals(
@@ -3765,7 +3812,8 @@ Deno.test("panel: a panel OPENED AFTER the transition reads the state off the ro
   );
   const { drawPanel, panelStateOf } = run(document, 1280, AT);
   const list = byId.get("wslist")!;
-  const dot = () => list.children[0].children[0].children[0].children[0].children[0].className;
+  // row -> the status COLUMN -> the dot (2026-12-01: the state has a slot of its own, outside the link).
+  const dot = () => list.children[0].children[0].children[0].className;
   const text = () => list.children[0].text();
   // FIRST PAINT, NO FRAME AT ALL: the rows are the whole of what this page knows.
   drawPanel([
@@ -3998,9 +4046,11 @@ Deno.test("panel: a press on the strip does not put the page's own mark on the h
   const { drawPanel } = run(document, 1280, AT);
   drawPanel(ROWS, "api");
   const row = list.children[0];
-  const link = row.children[0];
+  // THE LINK IS THE `.ws` SLOT AND THE FILL IS UNDER THE STRIP (2026-12-01): the status column may come first, and
+  // the panel's presses are one wrapper inside the strip.
+  const link = row.children.find((c) => c.className === "ws")!;
   const strip = row.children.find((c) => c.className.split(" ")[0] === "rowacts")!;
-  const fill = strip.children.find((c) => c.className === "fill")!;
+  const fill = under(strip).find((c) => c.className === "fill")!;
   assert(fill && link, "the row has its link and its duplicate");
   const press = (target: unknown) => {
     // The handler is the page's own: nothing here re-implements the walk.

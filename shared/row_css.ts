@@ -30,13 +30,22 @@ export const ROW_CSS =
    rounder. Putting the padding back on .wsrow brings the reported bug straight
    back, and moving .rowacts inside the anchor would make the row swallow the action clicks — both are pinned in
    tests/loombot_panel_test.ts. */
-.wsrow { padding:0; margin-bottom:var(--sp-1); border:1px solid transparent; border-radius:6px }
+.wsrow { padding:0; margin-bottom:var(--sp-1); border:1px solid transparent; border-radius:6px;
+  display:grid; grid-template-columns:1fr; grid-template-areas:"content" "acts" }
 .wsrow:hover { border-color:var(--line-hover) }
 .wsrow.here { background:var(--you-bg); border-color:var(--line-hover) }
 /* THE LINE between the running group and the closed group (drawPanel draws it only when both have rows). The
    panel's own hairline colour and nothing louder: it separates, it does not announce. */
 .wsgap { border-top:1px solid var(--line); margin:var(--sp-2) var(--sp-2) }
 .ws { display:block; padding:var(--sp-2) var(--sp-2) var(--sp-2); color:var(--fg); text-decoration:none }
+/* **THE ROW IS A GRID OF TWO COLUMNS: THE STATUS, THEN THE CONTENT** (owner, 2026-12-01: 最左边一个optional的状态列). A row
+   with no status draws no column - the grid first column is only there when the caller put something in it,
+   which is what the has() selector asks. The content column is the link, and the action line sits under both,
+   at the content column left edge. */
+.wsrow:has(> .rowstatus) { grid-template-columns:auto 1fr; grid-template-areas:"status content" "acts acts" }
+.wsrow > .rowstatus { grid-area:status; display:flex; align-items:flex-start; padding:var(--sp-2) 0 var(--sp-2) var(--sp-2) }
+.wsrow > .ws { grid-area:content }
+.wsrow > .rowacts { grid-area:acts }
 .ws .rowname { display:flex; align-items:baseline; gap:var(--sp-2) }
 /* **A ROW'S NAME IS THE ROW'S TEXT, AT THE ROW'S OWN WEIGHT** (owner, 2026-11-30, comparing the traces page with
    the settings page: the traces rows were BOLD and the model rows were not). The weight was never the row's - it
@@ -88,6 +97,10 @@ export const ROW_CSS =
    strip's padding changes the fill follows it - which is the drift the literal -7px/-8px could not survive.
    (It was a hand-matched literal until 2026-10-05, when the scale rounded the strip's bottom from 7px to 8px
    and the literal would have left a 1px strip of div.rowacts uncovered: the original bug, one pixel wide.) */
+/* THE FILL IS THE PANEL OWN NOW, SO ITS NEGATIVE MARGINS HAVE TO REACH THE STRIP THROUGH ONE MORE BOX: the panel hands
+   row() a wrapper (.panelacts) and the strip is .rowacts, so the negated --sp-2 on the fill alone stopped at the
+   wrapper edge - measured in Chrome as a 12px band of strip that hit nothing. The wrapper takes no room of its own. */
+.rowacts > .panelacts { display:flex; gap:var(--sp-2); flex:1 1 auto; align-items:stretch }
 .rowacts .fill { flex:1 1 auto; align-self:stretch; margin:0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2)); text-decoration:none }
 /* THE STRIP'S FACE STOPS AT THE STRIP: a CHILD combinator, not a descendant one (card
    t20261021-063446-f637). These three buttons are the row's own, and the menu that opens from the same strip
