@@ -18,6 +18,7 @@ import {
   El,
   openMenu,
   panelRowEl,
+  rowLink,
   runPage,
   settled,
   textOf,
@@ -626,7 +627,7 @@ const sessionRow = (id: string) => ({
 type Visited = ReturnType<typeof runPage>;
 /** A press on a session row — the side list's door, and the same `switchTo` a Back or a row on the home takes. */
 function pressRow(page: Visited, id: string): boolean {
-  const anchor = panelRowEl(page.nodes.wslist, id)!.children[0];
+  const anchor = rowLink(page.nodes.wslist, id);
   let prevented = false;
   page.fire("click", {
     button: 0,

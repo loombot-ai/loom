@@ -18,6 +18,7 @@ import {
   openMenu,
   panelRowEl,
   press,
+  rowLink,
   runPage,
   settled,
   textOf,
@@ -1186,7 +1187,7 @@ Deno.test("web: a press on a CLOSED row asks the machine to start it once, and a
   // ① THE PRESS ON THE CLOSED ROW. A plain left click on the row's own link, taken by the page exactly as a
   // browser would hand it over.
   const pressed = (id: string) => {
-    const anchor = panelRowEl(list, id)!.children[0];
+    const anchor = rowLink(list, id);
     let prevented = false;
     page.fire("click", {
       button: 0,

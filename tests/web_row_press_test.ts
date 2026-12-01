@@ -16,7 +16,7 @@
 //   - drop the open from the press: every page.opens assertion fails — the address must not move without
 //     the row being read.
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { El, panelRowEl, runPage, settled, textOf } from "./fixtures/loombot_page.ts";
+import { El, panelRowEl, rowLink, runPage, settled, textOf } from "./fixtures/loombot_page.ts";
 
 const row = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -47,7 +47,7 @@ function harness(opts: {
   });
   const list = page.nodes.wslist;
   const pressed = (id: string) => {
-    const anchor = panelRowEl(list, id)!.children[0];
+    const anchor = rowLink(list, id);
     let prevented = false;
     page.fire("click", {
       button: 0,

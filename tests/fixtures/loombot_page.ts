@@ -1592,13 +1592,30 @@ export function runPage(
       : undefined,
   };
 }
-/** The row of the workspace with this id in #wslist, found by its link -- the panel draws one per row. */
+/**
+ * The row of the workspace with this id in #wslist, found by its LINK -- the panel draws one per row.
+ *
+ * THE LINK IS THE `.ws` SLOT, NOT CHILD ZERO (2026-12-01): a row is a grid of slots and the state column is the
+ * first one, so a row's address is read off the element that carries it rather than off a position.
+ */
 export function panelRowEl(list: El, id: string): El | undefined {
-  return list.children.find((r) =>
-    r.className.split(" ").includes("wsrow") &&
-    r.children[0]?.getAttribute("href") === "/session/" + id
-  );
+  return list.children.find((r) => {
+    if (!r.className.split(" ").includes("wsrow")) return false;
+    const link = r.children.find((c) => c.className.split(" ").includes("ws"));
+    return link?.getAttribute("href") === "/session/" + id;
+  });
 }
+/**
+ * THE LINK OF A ROW -- the `.ws` slot, not child zero.
+ *
+ * A row is a grid of slots (2026-12-01): an optional state column first, then the link, then the action line. A
+ * test that pressed `children[0]` was pressing whatever the caller put in the first slot.
+ */
+export function rowLink(list: El, id: string): El {
+  const row = panelRowEl(list, id)!;
+  return row.children.find((c) => c.className.split(" ").includes("ws"))!;
+}
+
 /** A button under an element, by its words -- what a person reads. */
 export function buttonIn(e: El, words: string): El | undefined {
   for (const c of e.children) {
