@@ -45,9 +45,16 @@ export function row(state) {
   top.className = "rowname";
   const name = document.createElement("span");
   name.className = "name";
-  const dot = document.createElement("span");
-  dot.className = "dot " + (w.word || w.dot);
-  name.appendChild(dot);
+  // **A ROW HAS A DOT ONLY WHEN ITS STATE IS A FACT ABOUT IT** (owner, 2026-11-30: `不是所有的row都要一个圆点`).
+  // The panel's rows are live things - running, idle, parked - and the dot is that reading. A row whose state is
+  // not a reading (a session on the account's traces page, which is closed because it is finished) draws none:
+  // a dot that is always the same colour is decoration, and decoration on every row is noise.
+  const reading = w.word || w.dot;
+  if (reading) {
+    const dot = document.createElement("span");
+    dot.className = "dot " + reading;
+    name.appendChild(dot);
+  }
   name.appendChild(document.createTextNode(w.pick ? (w.title || w.last || "") : w.title));
   name.title = w.last || w.title;
   const st = document.createElement("span");
