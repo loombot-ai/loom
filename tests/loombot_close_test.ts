@@ -694,10 +694,18 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
     byId.get("wslist")!.children[0].children.find((ch) =>
       ch.className.split(" ")[0] === "rowacts"
     )!;
-  const trigger = () => acts().children.find((ch) => ch.className.includes("dots"))!;
-  const sheet = () => acts().children.find((ch) => ch.className.split(" ").includes("sheet"))!;
+  // THE PANEL'S PRESSES ARE ONE WRAPPER INSIDE THE STRIP (2026-12-01), so both are found under it.
+  const under = <T extends { children: T[] }>(
+    root: T,
+  ): T[] => [root, ...root.children.flatMap(under)];
+  const trigger = () =>
+    (under(acts()) as unknown as { className: string; onclick?: () => void }[])
+      .find((ch) => ch.className.includes("dots"))!;
+  const sheet = () => under(acts()).find((ch) => ch.className.split(" ").includes("sheet"))!;
   trigger().onclick!();
-  const labels = sheet()!.children.map((b) => b.textContent);
+  const labels = sheet()!.children.map((b) =>
+    (b as unknown as { textContent: string }).textContent
+  );
   assertEquals(
     labels.indexOf("Stop loom"),
     -1,
