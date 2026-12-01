@@ -174,8 +174,12 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // whole `textContent` - which would have deleted the drawing the first time an address arrived. Measured on the
   // rebuilt artifact: 131,683 release bytes, +683 for the two helpers and their comments. A CEILING and not a
   // budget, as ever: KaTeX is 273,608 bytes on its own, and this line exists to catch a LIBRARY arriving.
+  // 132,000 -> 133,000 (2026-12-01, the row's four slots): `client/row.js` draws a state column, a content line and
+  // an action line that the CALLER fills, and `client/panel.js` builds the panel's three (the dot, the fill, the
+  // trigger and the open sheet) where the component used to. Measured on the rebuilt artifact: 132,054 release
+  // bytes. A CEILING and not a budget: this line exists to catch a LIBRARY arriving.
   assert(
-    session.length < 132_000,
+    session.length < 133_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
