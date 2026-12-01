@@ -43,12 +43,12 @@ export const ROW_CSS =
    came from the account sheet's own rowname rule (font-weight 600), a rule for a different row, which the
    panel's row inherited the moment both pages drew it. A row's name is normal weight, and a row that is the
    CURRENT one says so with weight (the model list's current row is the precedent). */
-.ws .rowname .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  font-weight:400 }
+/* **THE NAME IS A LINE OF ITS OWN, WITH THE DOT BESIDE THE WORDS** (owner, 2026-11-30, from a phone: the dot sat on a line ABOVE the name). The dot was a child of .name, and .name is a flex ITEM of .rowname with overflow:hidden - so the dot, an inline-block inside a block that is a flex item, was laid out on its own line by the ellipsis rule. The dot is flex:none and the words take the rest, which is the shape every other row on the product has. */
+.ws .rowname .name { display:flex; align-items:center; gap:var(--sp-1); flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:400 }
 .wsrow.here .rowname .name { font-weight:600 }
 .ws .rowname .status { flex:0 0 auto; font-size:var(--fs-meta); color:var(--dim) }
 .ws .rowfacts { font-size:var(--fs-meta); color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:var(--sp-1); vertical-align:middle }
+.dot { display:inline-block; flex:none; width:7px; height:7px; border-radius:50%; margin-right:var(--sp-1); vertical-align:middle }
 /* CLOSED is hollow, on purpose: a registered workspace with no process is not a state of the agent, it is
    the absence of one, and a filled dot would read as a fourth kind of alive. */
 .dot.closed { background:transparent; box-shadow:inset 0 0 0 1px var(--dim) }
