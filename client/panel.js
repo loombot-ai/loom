@@ -1276,7 +1276,8 @@ function daemonBind() {
  */
 /**
  * THE PANEL'S HALF OF A ROW: what the dots mean, which menu is open, and what a press does. The DRAWING is
- * `client/row.js` `row()` - the same function a page that is not the panel calls - and this builds its state.
+ * `client/row.js` `row()` - the same function a page that is not the panel calls - and this FILLS ITS SLOTS:
+ * the state column, the content line and the action line (the fill, the trigger and the open sheet).
  *
  * THE SPLIT IS THE WHOLE POINT (owner, 2026-11-29): `panelMenuFor`, `panelTurn`, `panelWord` and `panelStatus`
  * are the panel's, and a row that read them could not be drawn anywhere else. Everything below is either a fact
@@ -1338,6 +1339,9 @@ function panelRow(w, here, pick) {
     drawPanel(panelRowsSeen, panelCurrentSeen);
   };
   acts.appendChild(dots);
+  // THE OPEN ROW IS THE CONTAINING BLOCK FOR ITS SHEET, and the class is the stylesheet one (shared/row_css.ts):
+  // a positioned strip on EVERY row puts the next row trigger on top of this row open menu.
+  acts.className = panelMenuFor === w.id ? "panelacts menuopen" : "panelacts";
   if (panelMenuFor === w.id) acts.appendChild(panelSheet(w));
   return rowOf({
     id: w.id,
@@ -1351,7 +1355,6 @@ function panelRow(w, here, pick) {
     word: word || null,
     status: pick ? null : dot,
     statusWord: status.word,
-    menuOpen: panelMenuFor === w.id,
     about: pick
       ? welcomeAbout(w)
       : (w.turns ? (w.turns === 1 ? "1 turn \u00b7 " : w.turns + " turns \u00b7 ") : "") +

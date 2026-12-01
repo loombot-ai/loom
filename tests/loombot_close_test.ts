@@ -701,7 +701,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   const trigger = () =>
     (under(acts()) as unknown as { className: string; onclick?: () => void }[])
       .find((ch) => ch.className.includes("dots"))!;
-  const sheet = () => under(acts()).find((ch) => ch.className.split(" ").includes("sheet"))!;
+  const sheet = () => under(acts()).find((ch) => ch.className.split(" ").indexOf("sheet") >= 0)!;
   trigger().onclick!();
   const labels = sheet()!.children.map((b) =>
     (b as unknown as { textContent: string }).textContent

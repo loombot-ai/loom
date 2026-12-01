@@ -14,14 +14,14 @@
 //     here,                                  // draws the row as the one this page is showing
 //     pick,                                  // the picker's shape: no action strip, a different second line
 //     word,                                  // a word that overrides the state's (`opening`), or null
-//     dot, word: the status's own two,       // { dot: "idle", word: "idle" }
-//     menuOpen,                              // this row's menu is the open one
-//     about,                                 // the second line, already worded by the caller
-//     onDots, onFillFocus, sheet,            // the panel's own behaviour, passed in
+//     statusWord,                            // the status's own word, drawn beside the name
+//     status,                                // THE STATE COLUMN: a node, or nothing for no column
+//     about,                                 // THE CONTENT LINE: a string, or a node
+//     acts,                                  // THE ACTION LINE: a node, or nothing for no line
 //   }
 //
-// EVERY FIELD IS EXPLICIT AND NONE IS OPTIONAL-BY-ACCIDENT: a caller that forgets `dot` gets a row with no dot,
-// which is visible, rather than a row that silently borrows the panel's.
+// EVERY SLOT IS THE CALLER'S, AND NONE IS DRAWN HERE: a row with no `status` has no state column, a row with no
+// `acts` has no action line. The component decides nothing about what goes in them.
 
 /**
  * ONE SESSION, AS A ROW. The picker's shape (`pick`) is the same drawing with the action strip left out and a
@@ -31,7 +31,6 @@ export function row(state) {
   const w = state;
   const row = document.createElement("div");
   row.className = "wsrow" + (w.here ? " here" : "");
-  if (w.kind) row.className += " " + w.kind;
   // **THE STATUS COLUMN IS THE CALLER'S** (owner, 2026-12-01: 最左边一个optional的状态列，里面放绿点或者check之类。由caller决定).
   // It is a column of its own, OUTSIDE the link, so a page can put a dot, a check or a word in it, and a row that
   // has no state draws no column at all. The component decides nothing about what goes in it.
@@ -81,7 +80,7 @@ export function row(state) {
   // again. A row with no `acts` now has no action line at all.
   if (w.acts) {
     const acts = document.createElement("div");
-    acts.className = w.menuOpen ? "rowacts menuopen" : "rowacts";
+    acts.className = "rowacts";
     acts.appendChild(w.acts);
     row.appendChild(acts);
   }
