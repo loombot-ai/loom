@@ -429,7 +429,7 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
   assert(text.includes("parked"), "the status is a WORD, not only a colour: " + text);
   assert(text.includes("12 turns"), "and how much conversation there is: " + text);
   assertEquals(
-    link(api).children[0].children[0].title,
+    link(api).children[0].children[1].title,
     "and now the lexer",
     "and the tooltip says what it is doing NOW — the last request",
   );
@@ -443,7 +443,8 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
   // **THE DOT IS IN THE STATUS COLUMN, WHICH IS THE ROW'S FIRST SLOT** (2026-12-01): it used to be the first child of
   // the name, inside the link; the owner's row gives the state a column of its own, outside the link, so a caller can
   // put a dot, a check or a word there. What the claim is about is the class the stylesheet colours.
-  const dotClass = (row: typeof api) => row.children[0].children[0].className;
+  const dotClass = (row: typeof api) =>
+    row.children[0].children[0].children[0].children[0].className;
   // THE PARKED DOT IS `stalled`, which is the amber this stylesheet already had for a turn that failed
   // (`web_panel_css.ts`): the state word says WHICH (`parked · waiting for 4m`), the class says how it is
   // coloured, and one word for both is how they come to disagree (card t20261104-060017-0253).
@@ -747,9 +748,11 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
     null,
     "...as padding, since the anchor now holds that gap",
   );
-  // The look is the row's, still: the hover border and the current-row background are where they were.
-  assertEquals(prop(rule(".wsrow"), "border"), "1px solid transparent");
-  assert(prop(rule(".wsrow:hover"), "border-color"), "hover still rings the row");
+  // The look is the row's, still - and the FRAME IS A CLASS NOW (owner, 2026-12-01: 外框默认不要、由调用方加 .boxed):
+  // a bare row is a line in a list, and a caller that wants a box per row asks for one.
+  assertEquals(prop(rule(".wsrow"), "border"), null, "a bare row draws no frame");
+  assert(prop(rule(".wsrow.boxed"), "border"), "the boxed row is ringed");
+  assert(prop(rule(".wsrow.boxed:hover"), "border-color"), "hover still rings the boxed row");
   assert(prop(rule(".wsrow.here"), "background"), "the row you are in is still filled");
 
   // AND THE MARKUP THE RULES DESCRIBE, built by the real script.
@@ -3747,7 +3750,7 @@ Deno.test("panel: one state frame moves the dot and the word, with no row in it"
   const list = byId.get("wslist")!;
   // row → link → top → name → the dot (`panelRow`), the same path the row test above reads.
   // row -> the status COLUMN -> the dot (2026-12-01: the state has a slot of its own, outside the link).
-  const dot = () => list.children[0].children[0].children[0].className;
+  const dot = () => list.children[0].children[0].children[0].children[0].children[0].className;
   const text = () => list.children[0].text();
   assertEquals(dot(), "dot idle", "the snapshot's word, drawn");
   assertEquals(
@@ -3816,7 +3819,7 @@ Deno.test("panel: a panel OPENED AFTER the transition reads the state off the ro
   const { drawPanel, panelStateOf } = run(document, 1280, AT);
   const list = byId.get("wslist")!;
   // row -> the status COLUMN -> the dot (2026-12-01: the state has a slot of its own, outside the link).
-  const dot = () => list.children[0].children[0].children[0].className;
+  const dot = () => list.children[0].children[0].children[0].children[0].children[0].className;
   const text = () => list.children[0].text();
   // FIRST PAINT, NO FRAME AT ALL: the rows are the whole of what this page knows.
   drawPanel([

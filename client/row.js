@@ -12,49 +12,52 @@
 //     id, title, last, at, created, turns,   // the row's own facts
 //     href,                                  // "" when the row has no address (it is then not a link)
 //     here,                                  // draws the row as the one this page is showing
-//     pick,                                  // the picker's shape: no action strip, a different second line
+//     pick,                                  // the picker's shape: no action line
 //     word,                                  // a word that overrides the state's (`opening`), or null
 //     statusWord,                            // the status's own word, drawn beside the name
-//     status,                                // THE STATE COLUMN: a node, or nothing for no column
+//     status,                                // THE STATE CELL: a node (a dot, a check), or nothing for no cell
 //     about,                                 // THE CONTENT LINE: a string, or a node
 //     acts,                                  // THE ACTION LINE: a node, or nothing for no line
 //   }
 //
-// EVERY SLOT IS THE CALLER'S, AND NONE IS DRAWN HERE: a row with no `status` has no state column, a row with no
+// **THE ROW IS THREE LINES IN ONE COLUMN** (owner, 2026-12-01: 先做简单的吧，对齐到点的左边缘). It was a grid of a
+// status column and a content column, and an `auto` column is a column that can be widened by whatever a caller puts
+// in it - measured on the relay's door, a row's name was pushed to zero width and its two presses stacked. There is
+// no column here to be widened: the head is one flex line, and the content and the presses are lines under it.
+//
+// EVERY SLOT IS THE CALLER'S, AND NONE IS DRAWN HERE: a row with no `status` has no state cell, a row with no
 // `acts` has no action line. The component decides nothing about what goes in them.
 
 /**
- * ONE SESSION, AS A ROW. The picker's shape (`pick`) is the same drawing with the action strip left out and a
- * different second line, which is why it is a field here and not a second function.
+ * ONE SESSION, AS A ROW. A row with no address is not a link, and `pick` is the same drawing with the action line
+ * left out - which is why it is a field here and not a second function.
  */
 export function row(state) {
   const w = state;
   const row = document.createElement("div");
   row.className = "wsrow" + (w.here ? " here" : "");
-  // **THE STATUS COLUMN IS THE CALLER'S** (owner, 2026-12-01: 最左边一个optional的状态列，里面放绿点或者check之类。由caller决定).
-  // It is a column of its own, OUTSIDE the link, so a page can put a dot, a check or a word in it, and a row that
-  // has no state draws no column at all. The component decides nothing about what goes in it.
-  if (w.status) {
-    const column = document.createElement("div");
-    column.className = "rowstatus";
-    column.appendChild(w.status);
-    row.appendChild(column);
-  }
   const a = document.createElement("a");
   a.className = "ws";
   // A ROW WITH NO ADDRESS IS NOT A LINK: `a.href = ""` is a link to THIS page, so the attribute is left off and
   // the document's own handler answers a press instead of the browser navigating.
   if (w.href !== "") a.href = w.href;
-  const top = document.createElement("div");
-  // **THE FOUR NAMES ARE THE ROW'S CONTRACT** (2026-11-29): `.rowname`, `.rowfacts`, `.rowacts` and the row
-  // itself are what any page draws a row with - the panel's words were `.top`, `.about` and `.acts`, which said
-  // nothing about what they were and could not be shared with a page that is not the panel.
-  top.className = "rowname";
+  // **THE HEAD IS ONE LINE: THE STATE CELL, THE NAME, THE WORD** (owner, 2026-12-01: 绿点留在名字左边). The cell is
+  // the caller's node and the component decides nothing about it - a dot, a check, a word. It is a flex line with
+  // `align-items:center`, so the mark sits on the name's own centre line whatever the type size is; the column it
+  // used to be aligned to the top of the row instead, which is the dot a person saw sitting high.
+  const head = document.createElement("div");
+  head.className = "rowhead";
+  if (w.status) {
+    const cell = document.createElement("span");
+    cell.className = "rowstatus";
+    cell.appendChild(w.status);
+    head.appendChild(cell);
+  }
   const name = document.createElement("span");
   name.className = "name";
   name.appendChild(document.createTextNode(w.pick ? (w.title || w.last || "") : w.title));
   name.title = w.last || w.title;
-  top.appendChild(name);
+  head.appendChild(name);
   // THE STATE'S WORD, unless a caller overrode it (`opening` while a session is being started). A row with no
   // word draws none: a finished thing has no state to report.
   const said = w.word || w.statusWord;
@@ -62,9 +65,9 @@ export function row(state) {
     const st = document.createElement("span");
     st.className = "status";
     st.textContent = said;
-    top.appendChild(st);
+    head.appendChild(st);
   }
-  a.appendChild(top);
+  a.appendChild(head);
   // THE CONTENT LINE IS THE CALLER'S TOO: a string is drawn as the row's facts, and a node is put there as it is.
   if (w.about !== undefined && w.about !== null && w.about !== "") {
     const about = document.createElement("div");

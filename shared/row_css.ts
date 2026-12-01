@@ -34,32 +34,34 @@ export const ROW_CSS =
    their link and action strip were 341px and 361px, so both ran past the drawer edge and the list grew a scrollbar). 1fr is
    minmax(auto, 1fr), and the AUTO floor is the widest thing in the column; a zero floor is what a column of rows wants, and the
    name line own min-width:0 and ellipsis then decide how it narrows. */
-.wsrow { padding:0; margin-bottom:var(--sp-1); border:1px solid transparent; border-radius:6px;
-  display:grid; grid-template-columns:minmax(0, 1fr); grid-template-areas:"content" "acts" }
-.wsrow:hover { border-color:var(--line-hover) }
+/* **THE ROW IS A BOX ONLY WHEN THE CALLER ASKS FOR ONE** (owner, 2026-12-01: 外框默认不要、由调用方加 .boxed). The
+   panel's list is rows separated by a hairline and the door's is one box per server; the drawing is the same, so
+   the frame is a class rather than a second component. */
+.wsrow { --row-lead:18px; padding:0; margin-bottom:var(--sp-1) }
+.wsrow.boxed { border:1px solid var(--line); border-radius:6px }
+.wsrow.boxed:hover { border-color:var(--line-hover) }
 .wsrow.here { background:var(--you-bg); border-color:var(--line-hover) }
 /* THE LINE between the running group and the closed group (drawPanel draws it only when both have rows). The
    panel's own hairline colour and nothing louder: it separates, it does not announce. */
 .wsgap { border-top:1px solid var(--line); margin:var(--sp-2) var(--sp-2) }
 .ws { display:block; padding:var(--sp-2) var(--sp-2) var(--sp-2); color:var(--fg); text-decoration:none }
-/* **THE ROW IS A GRID OF TWO COLUMNS: THE STATUS, THEN THE CONTENT** (owner, 2026-12-01: 最左边一个optional的状态列). A row
-   with no status draws no column - the grid first column is only there when the caller put something in it,
-   which is what the has() selector asks. The content column is the link, and the action line sits under both,
-   at the content column left edge. */
-.wsrow:has(> .rowstatus) { grid-template-columns:auto minmax(0, 1fr); grid-template-areas:"status content" "acts acts" }
-.wsrow > .rowstatus { grid-area:status; display:flex; align-items:flex-start; padding:var(--sp-2) 0 var(--sp-2) var(--sp-2) }
-.wsrow > .ws { grid-area:content }
-.wsrow > .rowacts { grid-area:acts }
-.ws .rowname { display:flex; align-items:baseline; gap:var(--sp-2) }
-/* **A ROW'S NAME IS THE ROW'S TEXT, AT THE ROW'S OWN WEIGHT** (owner, 2026-11-30, comparing the traces page with
-   the settings page: the traces rows were BOLD and the model rows were not). The weight was never the row's - it
-   came from the account sheet's own rowname rule (font-weight 600), a rule for a different row, which the
-   panel's row inherited the moment both pages drew it. A row's name is normal weight, and a row that is the
-   CURRENT one says so with weight (the model list's current row is the precedent). */
-/* **THE NAME IS A LINE OF ITS OWN, WITH THE DOT BESIDE THE WORDS** (owner, 2026-11-30, from a phone: the dot sat on a line ABOVE the name). The dot was a child of .name, and .name is a flex ITEM of .rowname with overflow:hidden - so the dot, an inline-block inside a block that is a flex item, was laid out on its own line by the ellipsis rule. The dot is flex:none and the words take the rest, which is the shape every other row on the product has. */
-.ws .rowname .name { display:flex; align-items:center; gap:var(--sp-1); flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:400 }
-.wsrow.here .rowname .name { font-weight:600 }
-.ws .rowname .status { flex:0 0 auto; font-size:var(--fs-meta); color:var(--dim) }
+/* **THE ROW IS THREE LINES IN ONE COLUMN: THE HEAD, THE FACTS, THE PRESSES** (owner, 2026-12-01: 先做简单的吧，
+   对齐到点的左边缘). It was a grid of a status column and a content column, and an auto-width column is one that can be
+   widened by whatever a caller puts in it - measured on the relay's door, a row's name was pushed to zero width and
+   its two presses stacked. There is no column to widen here: nothing is sized by its content except the head's own
+   three parts, and the name is the only one of them that gives way. */
+.wsrow > .ws { padding:var(--sp-2) var(--sp-2) var(--sp-2) }
+/* THE HEAD IS ONE FLEX LINE, SO A MARK SITS ON THE NAME'S CENTRE LINE - not on the top of a column, which is the
+   dot a person saw sitting high (owner, 2026-12-01, from a picture of the door). */
+.wsrow .rowhead { display:flex; align-items:center; gap:var(--sp-2); min-width:0 }
+/* **THE STATE CELL KEEPS ITS WIDTH WHETHER OR NOT IT HOLDS ANYTHING** (owner, 2026-12-01: 不管有没有内容都应该固定，
+   这样modelrow的只有一个选中的效果才能做到). A list where only one row is marked has to keep every row's name at the same
+   left edge, so the cell is a fixed --row-lead wide and a row with no mark passes null rather than nothing. Its
+   contents are centred in it, so a dot and a check are one position. */
+.wsrow .rowstatus { flex:0 0 var(--row-lead); display:flex; align-items:center; justify-content:center; min-width:0 }
+.wsrow .rowhead .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:400 }
+.wsrow.here .rowhead .name { font-weight:600 }
+.wsrow .rowhead .status { flex:0 0 auto; font-size:var(--fs-meta); color:var(--dim) }
 .ws .rowfacts { font-size:var(--fs-meta); color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .dot { display:inline-block; flex:none; width:7px; height:7px; border-radius:50%; margin-right:var(--sp-1); vertical-align:middle }
 /* CLOSED is hollow, on purpose: a registered workspace with no process is not a state of the agent, it is
@@ -82,7 +84,10 @@ export const ROW_CSS =
    one that asks first. */
 /* THE TRIGGER SITS ON THE RIGHT (Xiaohu asked for it there), which also puts it under the status word and
    away from the label you are aiming for when you click the row to open it. */
-.rowacts { display:flex; gap:var(--sp-2); padding:0 var(--sp-2) var(--sp-2); justify-content:flex-end }
+/* **THE ACTION LINE IS ONE LINE, ALWAYS** (owner, 2026-12-01: 一旦我点了连接，整个显示都乱了 - two presses stacked).
+   It used to wrap because it was drawn in a grid cell a sibling had squeezed; now it is a line of its own, and
+   nowrap says so rather than leaving it to the width. */
+.rowacts { display:flex; flex-wrap:nowrap; gap:var(--sp-2); padding:0 var(--sp-2) var(--sp-2); justify-content:flex-end }
 /* THE STRIP'S EMPTY LEFT SIDE IS PART OF THE ROW'S LINK. Xiaohu, twice: "If I clicked on the black space inside
    a workspace button on the side bar, it doesn't work" -- ac6469e moved the padding onto the anchor and left this
    26px line out, deliberately, and he hit it again the moment he restarted.
