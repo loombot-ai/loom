@@ -5077,34 +5077,21 @@ function piiNote(text, bad) {
   provNote("piimsg", text, bad);
 }
 function piiRow(name, placeholder, shapes) {
-  var row = document.createElement("div");
-  row.className = "piientry";
-  // THE ROW IS TWO THINGS: this column (the name and its marker on one line, the shapes under them) and the delete
-  // BESIDE it - which is what puts `delete` at the row's right, where the model block puts `edit` and `delete`,
-  // instead of wrapped onto a line of its own under the row (the owner, 2026-11-25).
-  var main = document.createElement("div");
-  main.className = "piirowmain";
-  var head = document.createElement("p");
-  head.className = "piihead";
-  head.appendChild(provBit("piiname", name));
+  // **A VALUE IS A ROW LIKE EVERY OTHER ONE** (owner, 2026-12-02). It used to be its own component - `.piientry`, a
+  // `.piirowmain`, a `.piihead`, a `.piishapes` and a `.rowcontent` - and it is the same four slots the model row and the
+  // device row have: the title is the value's name, the content line is the marker and the shapes, and the action line
+  // is `edit` at its left and `delete` at its right.
   // THE MARKER IS THE SERVER'S: it is the exact text a value is replaced with in a transcript, so the page must not
-  // spell one of its own and be subtly wrong about the brackets.
-  head.appendChild(provBit("piiplace", placeholder));
-  main.appendChild(head);
-  var form = document.createElement("p");
-  form.className = "piishapes";
-  for (var i = 0; i < shapes.length; i++) form.appendChild(provBit("piishape", shapes[i]));
-  main.appendChild(form);
-  // **CONTENT ABOVE, ITS ACTION BELOW** (the owner, 2026-11-26, item 21): the same stack as the model row, so every
-  // row on the page reads the same way - what the row IS, then what you can do to it.
-  var pcontent = document.createElement("div");
-  pcontent.className = "rowcontent";
-  pcontent.appendChild(main);
-  row.appendChild(pcontent);
-  // **THE ROW CARRIES edit AND delete, THE SAME LEFT/RIGHT PAIR A MODEL ROW DOES** (the owner, 2026-11-27): a
-  // value is edited in the card - its name, or the value itself - and until now the only way to correct one was
-  // to delete it and add it again, which leaves this machine with NOTHING registered under that name for the
-  // moment between the two presses.
+  // spell one of its own and be subtly wrong about the brackets. It leads the content line, and the shapes follow it.
+  var about = document.createElement("span");
+  about.appendChild(provBit("piiplace", placeholder));
+  for (var i = 0; i < shapes.length; i++) {
+    about.appendChild(document.createTextNode(" "));
+    about.appendChild(provBit("piishape", shapes[i]));
+  }
+  // **THE ROW CARRIES edit AND delete, THE SAME LEFT/RIGHT PAIR A MODEL ROW DOES** (the owner, 2026-11-27): a value is
+  // edited in the card - its name, or the value itself - and until now the only way to correct one was to delete it and
+  // add it again, which leaves this machine with NOTHING registered under that name for the moment between the presses.
   var edit = document.createElement("button");
   edit.type = "button";
   edit.className = "piirowedit";
@@ -5129,17 +5116,29 @@ function piiRow(name, placeholder, shapes) {
       act: function () {
         return piiWrite({ what: "delete", name: name }).then(function (got) {
           if (got && got.ok) dialogClose();
-          return got;
         });
       },
     });
   };
-  var pacts = document.createElement("div");
-  pacts.className = "rowacts two";
-  pacts.appendChild(edit);
-  pacts.appendChild(del);
-  row.appendChild(pacts);
-  return row;
+  var acts = document.createElement("div");
+  acts.className = "rowacts two";
+  acts.appendChild(edit);
+  acts.appendChild(del);
+  var drawn = rowOf({
+    id: name,
+    title: name,
+    last: null,
+    href: "",
+    here: false,
+    pick: false,
+    word: null,
+    status: null,
+    statusWord: null,
+    about: about,
+    acts: acts,
+  });
+  drawn.className = drawn.className + " piientry";
+  return drawn;
 }
 /**
  * ONE ANSWER, DRAWN: one row per registered value, and NOTHING when there is none.

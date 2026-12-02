@@ -557,10 +557,13 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    delete at its right, and the width of the row is the distance between them. The rule between rows is the row's
    own border-top; there is no rule between the content and the actions, because they are one row.
    THE COST IS HEIGHT and it is measured rather than argued: 44 + 44 + the hairline per row. */
-.modelrow, .piientry, .devrow { display:flex; flex-direction:column; align-items:stretch; gap:0;
-  width:100%; box-sizing:border-box; margin:0; padding:0; background:none; border:0;
-  border-top:1px solid var(--line); color:var(--fg); font-family:inherit;
-  font-size:var(--type-label); line-height:var(--lh-label); text-align:left }
+/* **A LIST'S ROWS ARE SEPARATED BY A HAIRLINE, AND THE ROW ITSELF DRAWS NOTHING ELSE** (2026-12-02): these three lists
+   are rows of the product row now, so what is left here is the rule BETWEEN them - the frame, the type and the layout
+   are loom's own row sheet. The row is what carries the rule, and the first row of a list does not. */
+.modelrow, .piientry, .devrow { border-top:1px solid var(--line) }
+.modellist > .modelrow:first-child, .piilist > .piientry:first-child, .devlist > .devrow:first-child {
+  border-top:0
+}
 /* the content line: what the row IS, with the page's one gap above and below it */
 .rowcontent { display:flex; align-items:center; gap:var(--sp-2); min-height:44px;
   padding:var(--sp-3) 0; box-sizing:border-box }
@@ -569,7 +572,6 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    edge - measured at 390x844: 30.0px for a model's name, 12.0px for a value's and a device's, which is one page
    with two left edges for the same kind of thing. The same sum the action line pays (the cell and the gap after
    it), so a model's word, a value's word and a device's word start at ONE x. */
-.piientry .rowcontent, .devrow .rowcontent { padding-left:calc(1em + var(--sp-1)) }
 /* **THE ACTION LINE**: 44px of it whatever is on it, and the two ends are the row's two edges. A row with ONE action
    puts it at the right, which is where the eye looks for a verb it might not want to press. */
 .rowacts { display:flex; align-items:center; min-height:44px; box-sizing:border-box }
@@ -587,12 +589,10 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    verb at the LEFT, and the role gate measured eight rows with two right edges. The rule is stated once, for every
    list, and a two-action row overrides it above. */
 .rowacts { justify-content:flex-end }
-.modelrow .rowacts, .piientry .rowacts { padding-left:calc(1em + var(--sp-1)) }
 /* A ROW WITH ONE ACTION PUTS IT AT THE RIGHT; TWO-ACTION ROWS ARE .rowacts.two, whatever list they are in (the
    value row gained edit beside its delete, and justify-content:flex-end would have put both at the right edge
    with the row's whole left side empty). */
 .devrow .rowacts { justify-content:flex-end }
-.modelrow:first-child, .piientry:first-child, .devrow:first-child { border-top:0 }
 /* **THE TWO ENDS OF A LIST GIVE THAT PADDING BACK**, which is what makes the space from the block's rule to the
    first row - and from the last row to the next block's label - the page's one gap rather than one gap plus a row's
    leading. A MARGIN and not a smaller padding: the 44px target keeps its shape all the way down the list. It is
