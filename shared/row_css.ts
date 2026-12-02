@@ -140,8 +140,12 @@ export const ROW_CSS =
    clear. The class is set by the panel trigger, and it is not called open - #panel .open is the open-workspace
    button and out-specifies .rowacts, which turned the strip into a big empty button in a real browser while
    every DOM assertion still passed. tests/web_test.ts ties the script class name to this rule. */
-.rowacts.menuopen { position:relative }
-.rowacts > .dots { line-height:1; letter-spacing:1px; padding:var(--sp-1) var(--sp-2) }
+/* **THE OPEN ROW IS THE CONTAINING BLOCK, AND THE CLASS IS ON THE BOX THE MENU IS HUNG FROM** (2026-12-01, the owner:
+   面板上我打不开下拉菜单，我点了…没有打开下拉菜单). The class used to sit on the action line, which is now the slot and not the strip - the
+   wrapper the panel builds is what holds the trigger and what the sheet is a child of, so relative on the line left the
+   menu positioned against the viewport's first positioned ancestor instead of against the row it belongs to. */
+.rowacts > .panelacts.menuopen { position:relative }
+.rowacts > .dots, .rowacts > .panelacts > .dots { line-height:1; letter-spacing:1px; padding:var(--sp-1) var(--sp-2) }
 .rowacts > .act:disabled, .rowacts > .panelacts > .act:disabled { opacity:.45; cursor:default }
 .rowacts > .act:disabled:hover, .rowacts > .panelacts > .act:disabled:hover { color:var(--dim2); border-color:var(--line) }
 

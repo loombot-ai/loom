@@ -1420,7 +1420,7 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
   );
   assertStringIncludes(
     PAGE,
-    ".rowacts.menuopen { position:relative }",
+    ".rowacts > .panelacts.menuopen { position:relative }",
     "the class the script sets is the one the stylesheet makes a containing block",
   );
 });
