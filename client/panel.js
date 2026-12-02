@@ -47,7 +47,7 @@ import { began, instantAt, since } from "./words.js";
 // working.
 import { keepFocus } from "./focus.js";
 export { keepFocus };
-import { row as rowOf, rowlist } from "./row.js";
+import { row as rowOf } from "./row.js";
 import { sheet as sheetOf } from "./sheet.js";
 import { card as cardOf } from "./card.js";
 
