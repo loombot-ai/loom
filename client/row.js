@@ -105,3 +105,29 @@ export function row(state) {
   }
   return el;
 }
+
+/**
+ * A LIST OF ROWS, AS ONE COMPONENT (owner, 2026-12-02: 那不能把ul也写成一个组件吗？叫rowlist？).
+ *
+ * WHY IT EXISTS: nine of the ten places this product draws rows draw them in a LIST, and every one of them had to say
+ * the same three things itself - no bullets, no indent, a hairline between rows and not above the first. That is the
+ * kind of rule that drifts one list at a time, so it is stated once here and a page marks its container with a call.
+ *
+ *   rowlist(rows)              a list: no frame, a hairline between rows
+ *   rowlist(rows, { boxed })   a box per row instead - the relay door's servers
+ *
+ * IT IS A <ul> AND EACH ROW IS AN <li>: a list of things is a list, and a screen reader says how many there are. The
+ * row itself does not know what it is in - it is a div, and this is the only place that wraps it.
+ */
+export function rowlist(rows, options) {
+  const boxed = options !== undefined && options.boxed === true;
+  const list = document.createElement("ul");
+  list.className = "rowlist" + (boxed ? " boxed" : "");
+  for (let i = 0; i < rows.length; i++) {
+    const item = document.createElement("li");
+    if (boxed) rows[i].className = rows[i].className + " boxed";
+    item.appendChild(rows[i]);
+    list.appendChild(item);
+  }
+  return list;
+}

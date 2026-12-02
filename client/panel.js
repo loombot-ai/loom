@@ -776,6 +776,15 @@ function modelChoice(spec, name, meta) {
     role: "radio",
     checked: marks.chosen,
   });
+  // THE SPEC IS ON THE PRESS, which is the element a person clicks and the one the tests ask for by that name.
+  var press = drawn.children[drawn.children.length - 1];
+  if (press) {
+    press.setAttribute("data-spec", spec);
+    // AND THE RADIO'S STATE IS THE PRESS'S, because the press is what a reader lands on (the row carries it too, for a
+    // caller that asks the row).
+    press.setAttribute("role", "radio");
+    press.setAttribute("aria-checked", marks.chosen ? "true" : "false");
+  }
   drawn.setAttribute("data-spec", spec);
   drawn.title = spec
     ? "Run this session on " + name + " from its next turn"
@@ -784,7 +793,7 @@ function modelChoice(spec, name, meta) {
     (marks.running ? " running" : "");
   // THE PICK IS HELD OUT HERE, not read back off the DOM: the list is rebuilt to move the mark, and Save
   // reads the state rather than the node -- the rule the rename dialog field follows for the same reason.
-  drawn.onclick = function () {
+  press.onclick = function () {
     panelModelSpec = spec;
     drawModelChoices();
   };

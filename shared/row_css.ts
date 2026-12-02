@@ -38,6 +38,15 @@ export const ROW_CSS =
    panel's list is rows separated by a hairline and the door's is one box per server; the drawing is the same, so
    the frame is a class rather than a second component. */
 .wsrow { padding:0; margin-bottom:var(--sp-1) }
+/* **A LIST OF ROWS IS A LIST, AND IT IS ONE COMPONENT** (owner, 2026-12-02: 那不能把ul也写成一个组件吗？叫rowlist？). A page that draws
+   rows in a list marks the container rowlist, and this is the whole of what a <ul> would otherwise bring: the browser's
+   bullets, its indent, and its margin. The rows themselves are unchanged - a row does not know what it is in. */
+.rowlist { list-style:none; margin:0; padding:0 }
+/* THE HAIRLINE BETWEEN ROWS IS THE LIST'S, NOT EACH ROW'S (2026-12-02): the first row of a list has nothing above it, so
+   every list used to repeat the same first-child exception. A list says it once. */
+.rowlist > li + li > .wsrow { border-top:1px solid var(--line) }
+/* AND A BOXED LIST IS ONE BOX PER ROW, with the gap between them and no rule. */
+.rowlist.boxed > li + li > .wsrow { border-top:0 }
 .wsrow.boxed { border:1px solid var(--line); border-radius:6px }
 .wsrow.boxed:hover { border-color:var(--line-hover) }
 .wsrow.here { background:var(--you-bg); border-color:var(--line-hover) }

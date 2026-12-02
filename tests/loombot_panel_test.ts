@@ -1629,7 +1629,13 @@ function dialogOf(body: ActEl) {
     /** The picker's promise, in its own words, before anything is pressed. */
     note: inside.find((n) => n.className.split(" ")[0] === "modelnote"),
     /** One control per candidate: the machine default, then the configured models. */
-    options: inside.filter((n) => n.tag === "button" && n.getAttribute("data-spec") !== null),
+    // **A CANDIDATE IS A ROW NOW** (2026-12-02), so its press is the row own `.ws` button rather than a button the
+    // picker built - the spec is on the row, and the press is the one element inside it.
+    // **A CANDIDATE IS A ROW NOW** (2026-12-02): the spec is on the row and on the press inside it, and the press is
+    // what a person clicks - so this answers the presses, in the list own order.
+    options: inside.filter((n) =>
+      n.getAttribute("data-spec") !== null && n.className.split(" ").indexOf("wsrow") >= 0
+    ),
     /** THE PICK: the candidate whose spec this session's next start is built with. */
     chosen: inside.filter((n) => n.className.split(" ").indexOf("chosen") >= 0),
     /** WHAT IT IS ON NOW: absent unless the machine says a session is running (`row.runningModel`). */
@@ -3175,6 +3181,13 @@ async function withModelPanel(
  * `running` is no longer a word either: it is the row's dashed hairline plus the one line under the list, which
  * says "Running X - switches to Y at its next turn" in exactly the case where the two are different models.
  */
+/** THE PRESS INSIDE A ROW (2026-12-02): a candidate is a row now, and what a reader lands on - and what carries the
+ * radio's own state - is the `.ws` inside it. */
+function pressOf(row: ActEl): ActEl {
+  // THE ROW'S PRESS IS ITS ONE `ws` ELEMENT, and a row that IS the press answers itself.
+  if (row.className.split(" ").indexOf("ws") >= 0) return row;
+  return under(row).find((n) => n.className.split(" ").indexOf("ws") >= 0) ?? row;
+}
 function markOf(o: ActEl): string {
   const cell = under(o).find((n) => n.className.split(" ")[0] === "modelpick");
   return cell ? cell.textContent : "";
@@ -3280,7 +3293,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
       "the pick carries the page's one glyph, in the cell every row reserves",
     );
     assertEquals(
-      d.chosen[0]!.getAttribute("aria-checked"),
+      pressOf(d.chosen[0]!).getAttribute("aria-checked"),
       "true",
       "the radio's own state is the pick, which is what a screen reader hears",
     );
@@ -3314,7 +3327,8 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     );
 
     // PICK, THEN SAVE.
-    d.options.find((o) => o.getAttribute("data-spec") === "small")!.onclick!();
+    const pickS = d.options.find((o) => o.getAttribute("data-spec") === "small")!;
+    pressOf(pickS).onclick!();
     assertEquals(
       dialog().chosen.map((o) => o.getAttribute("data-spec")),
       ["small"],
@@ -3347,7 +3361,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
       "the stored choice is the one marked",
     );
     // CANCEL WRITES NOTHING: one of the two ways out, and the one that leaves the choice alone.
-    dialog().options.find((o) => o.getAttribute("data-spec") === "big")!.onclick!();
+    pressOf(dialog().options.find((o) => o.getAttribute("data-spec") === "big")!).onclick!();
     dialog().buttons.find((b) => b.textContent === "cancel")!.onclick!();
     // NO WAIT: cancel is synchronous in the page (`runPanelVerb` model-cancel closes the dialog).
     assertEquals(dialog().shown, false, "cancel closes the dialog");
@@ -3407,7 +3421,7 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
     );
 
     // A PICK THE SESSION IS NOT ON: the marks split, and the difference is said once.
-    dialog().options.find((o) => o.getAttribute("data-spec") === "small")!.onclick!();
+    pressOf(dialog().options.find((o) => o.getAttribute("data-spec") === "small")!).onclick!();
     const d = dialog();
     assertEquals(specs(d.chosen), ["small"], "the pick moved");
     assertEquals(specs(d.running), ["big"], "and what is running did not");
@@ -3418,12 +3432,16 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
       "and what is running carries no word of its own: the hairline and the line under the list say it",
     );
     assertEquals(
-      d.options.find((o) => o.getAttribute("data-spec") === "small")!.getAttribute("aria-checked"),
+      pressOf(d.options.find((o) => o.getAttribute("data-spec") === "small")!).getAttribute(
+        "aria-checked",
+      ),
       "true",
       "the radio state is the pick's, and the running mark is not said there",
     );
     assertEquals(
-      d.options.find((o) => o.getAttribute("data-spec") === "big")!.getAttribute("aria-checked"),
+      pressOf(d.options.find((o) => o.getAttribute("data-spec") === "big")!).getAttribute(
+        "aria-checked",
+      ),
       "false",
       "a running candidate that is not the pick is not the radio's state",
     );
@@ -3546,7 +3564,7 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
       default: "big",
       providers: { big: { protocol: "scripted", model: join(c.home, "s.json") } },
     }, { home: c.home });
-    dialog().options.find((o) => o.getAttribute("data-spec") === "small")!.onclick!();
+    pressOf(dialog().options.find((o) => o.getAttribute("data-spec") === "small")!).onclick!();
     dialog().buttons.find((b) => b.textContent === "save")!.onclick!();
     await until(() => (dialog().msg?.textContent ?? "") !== "");
     assertEquals(
@@ -3560,7 +3578,7 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
     assertEquals(existsSync(modelFile), false, "a refused choice writes no file at all");
     // AND THE SAME DIALOG CAN STILL BE USED: a candidate that does resolve goes through, so a refusal is
     // not a dead end.
-    dialog().options.find((o) => o.getAttribute("data-spec") === "big")!.onclick!();
+    pressOf(dialog().options.find((o) => o.getAttribute("data-spec") === "big")!).onclick!();
     dialog().buttons.find((b) => b.textContent === "save")!.onclick!();
     await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"));
     assertEquals(dialog().shown, false, "a good pick after a refusal still saves");
