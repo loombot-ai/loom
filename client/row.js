@@ -35,8 +35,11 @@
  */
 export function row(state) {
   const w = state;
-  const row = document.createElement("div");
-  row.className = "wsrow" + (w.here ? " here" : "");
+  // **THE NODE IS NAMED SO IT CANNOT SHADOW THE FUNCTION** (2026-12-02): this local used to be called `row`, the same
+  // name as the exported function, which shadowed it for the whole body. It worked only because nothing in the body
+  // called `row()` - and a caller that did would have got a TypeError. `el` says what it is.
+  const el = document.createElement("div");
+  el.className = "wsrow" + (w.here ? " here" : "");
   // **A ROW WITH NO ADDRESS IS A BUTTON, NOT A LINK** (owner, 2026-12-01: 难道没有href的时候不应该用<a>？). An `<a>` with no
   // `href` is not a link: it has no role, no keyboard focus and no Enter key, and every handler on a page that
   // looks for a row's link will take it for one - which is how pressing a model row answered "that session has no
@@ -82,8 +85,8 @@ export function row(state) {
     else about.appendChild(w.about);
     a.appendChild(about);
   }
-  row.appendChild(a);
-  if (w.pick) return row;
+  el.appendChild(a);
+  if (w.pick) return el;
   // **THE ACTION LINE IS THE CALLER'S, AND ONLY THE CALLER'S** (owner, 2026-12-01: optional的动作行，都由caller传进去就好).
   // This function used to draw the panel's own strip - a fill and a menu trigger - and every other page deleted it
   // again. A row with no `acts` now has no action line at all.
@@ -91,7 +94,7 @@ export function row(state) {
     const acts = document.createElement("div");
     acts.className = "rowacts";
     acts.appendChild(w.acts);
-    row.appendChild(acts);
+    el.appendChild(acts);
   }
-  return row;
+  return el;
 }

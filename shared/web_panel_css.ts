@@ -419,7 +419,13 @@ ${TYPE_CSS}
   font-size:var(--type-label); line-height:var(--lh-label); cursor:pointer }
 .consentbox { grid-column:1; grid-row:1; align-self:center; width:1em; height:1em; margin:0; padding:0;
   appearance:none; -webkit-appearance:none; background:none; border:0; border-radius:0; opacity:0 }
-.consentpick { grid-column:1; grid-row:1; display:block; width:1em; color:var(--fg) }
+/* **AN OFF SWITCH IS STILL A SWITCH** (owner, 2026-12-02, from a phone: check box没选中的话基本看不见). The real checkbox is
+   invisible by design and this glyph is what a person sees, so an empty glyph left the row with NO mark at all - the
+   sentence looked like it had lost its indent and the switch looked like a sentence. The empty state is a hollow box,
+   the same drawing the closed dot uses for the same reason: a ring says "this is a control, and it is off". */
+.consentpick { grid-column:1; grid-row:1; display:block; width:1em; height:1em; color:var(--fg);
+  box-shadow:inset 0 0 0 1px var(--dim); border-radius:2px }
+.consentbox:checked + .consentpick { box-shadow:none }
 .consentrow > .blocksaid { grid-column:2; grid-row:1 }
 .consentbox:focus-visible + .consentpick { outline:2px solid var(--fg); outline-offset:2px }
 /* THE LABEL IS THE CONFIG KEY, so it is written the way the file writes it - lowercase, exactly - in the

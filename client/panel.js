@@ -5463,69 +5463,56 @@ if (LOOM_CAPS_DEVICES) {
    * fact for somebody reading down the list.
    */
   function devRow(d) {
-    var row = document.createElement("div");
-    // A REVOKED ROW IS MARKED BY ITS OWN CLASS, which is what makes it look like the record it is - a muted
-    // name and a dashed border (.devrow.gone, PANEL_CSS) - rather than like a live row that happens to be
-    // missing a button.
-    // The border and the absent button say the same thing twice, which is what makes it readable without
-    // colour. Caught in the first phone screenshot at 390x844, where the revoked row was styled as a live one.
-    row.className = "devrow" + (d.live ? "" : " gone") + (d.current ? " here" : "");
-    var main = document.createElement("div");
-    main.className = "devrowmain";
-    var head = document.createElement("div");
-    head.className = "devrowhead";
-    var name = document.createElement("span");
-    name.className = "devrowname";
-    // **THE ROW THAT IS ASKING IS NOT GUESSED AT** (2026-11-06, card t20261106-151811-c2ab). This name used to
-    // be the LABEL the door gave the device, and that label is the browser's own description of itself parsed
-    // into words - 'Mac - Chrome' - which is a guess about a reader this page has never met, handed back to
-    // them as if it were a fact. Repeating it as a second word ('this device') made one row say the same thing
-    // twice and still say the wrong one first. The one device this page can be sure of is the one making the
-    // request, and what it can say about that one is what it is: this browser. Every OTHER row keeps the name
-    // it paired with, because a person with two phones needs something to tell them apart - and the paired
-    // date is right underneath for the case the names collide.
-    name.textContent = devName(d);
-    head.appendChild(name);
-    main.appendChild(head);
-    var meta = document.createElement("div");
-    meta.className = "devrowmeta";
-    meta.textContent = devWords(d);
-    main.appendChild(meta);
-    // CONTENT ABOVE, THE REVOKE BELOW AND AT THE RIGHT - the shape every row on this page now has (item 21).
-    var dcontent = document.createElement("div");
-    dcontent.className = "rowcontent";
-    dcontent.appendChild(main);
-    row.appendChild(dcontent);
-    // A REVOKED ROW CARRIES NO BUTTON, and that is not a disabled control being hidden - there is nothing left
-    // to revoke, and the row says 'no longer accepted' in words above. A disabled button here would be a
-    // control whose only story is that it used to do something.
-    if (!d.live) return row;
-    var acts = document.createElement("div");
-    acts.className = "rowacts";
-    // **PLAIN TEXT, LIKE EVERY OTHER ROW'S VERB ON THIS PAGE** (the owner, 2026-11-26): it was a hollow box, which
-    // made a device row's one control a different drawing from a model row's `edit` / `delete`. The word says what it
-    // takes away - a trash icon would say "destroy" to this press, to `delete a model` and to `delete a value`, which
-    // have three different consequences - and the danger ink is the only other mark it needs.
-    var b = document.createElement("button");
-    b.type = "button";
-    b.className = "devrowdel";
-    b.textContent = "revoke";
-    // **NO TOOLTIP, AND THAT IS THE CHANGE** (2026-11-06, card t20261106-151811-c2ab). The hover said 'Revoke
-    // this device' - a second name for a row renamed since - and then explained the press it belongs to,
-    // which is a label with a gloss under it. What a person must not get wrong is said at the press instead:
-    // devWarningOne below asks first, names the row the same way the row names itself, and carries both
-    // consequences (the session ends, and a new code brings it back).
-    b.onmousedown = function (e) {
-      // THE CARET STAYS WHERE IT WAS, as every control in this file does (keepFocus): nothing in this section
-      // is typed into, so this is only the page's one grammar for a control rather than a need.
-      e.preventDefault();
-    };
-    b.onclick = function () {
-      devAskRevoke(d);
-    };
-    acts.appendChild(b);
-    row.appendChild(acts);
-    return row;
+    // **A DEVICE IS A ROW LIKE EVERY OTHER ONE** (owner, 2026-12-02: 这一页的device列表没有复用row对吗？请都改好). It used to be
+    // its own component - `.devrow`, a `.devrowmain`, a `.devrowhead`, a `.devrowmeta` and a `.rowcontent` - and it is
+    // the same four slots every other row has: the state cell is nothing (a device has no dot), the title is the name,
+    // the content line is what the device is and when it was last seen, and the action line is the one verb that
+    // changes it. The row that is asking is `here`, which is the row's own mark for "this is the one you are on".
+    var acts = null;
+    // A REVOKED ROW CARRIES NO BUTTON, and that is not a disabled control being hidden - there is nothing left to
+    // revoke, and the row says 'no longer accepted' in words. A disabled button here would be a control whose only
+    // story is that it used to do something.
+    if (d.live) {
+      acts = document.createElement("div");
+      acts.className = "rowacts";
+      // **PLAIN TEXT, LIKE EVERY OTHER ROW'S VERB ON THIS PAGE** (the owner, 2026-11-26): it was a hollow box, which
+      // made a device row's one control a different drawing from a model row's `edit` / `delete`. The word says what it
+      // takes away - a trash icon would say "destroy" to this press, to `delete a model` and to `delete a value`, which
+      // have three different consequences - and the danger ink is the only other mark it needs.
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "devrowdel";
+      b.textContent = "revoke";
+      // **NO TOOLTIP, AND THAT IS THE CHANGE** (2026-11-06, card t20261106-151811-c2ab). The hover said 'Revoke
+      // this device' - a second name for a row renamed since - and then explained the press it belongs to, which is a
+      // label with a gloss under it. What a person must not get wrong is said at the press instead: devWarningOne
+      // below asks first, names the row the same way the row names itself, and carries both consequences.
+      b.onmousedown = function (e) {
+        // THE CARET STAYS WHERE IT WAS, as every control in this file does (keepFocus).
+        e.preventDefault();
+      };
+      b.onclick = function () {
+        devAskRevoke(d);
+      };
+      acts.appendChild(b);
+    }
+    var drawn = rowOf({
+      id: d.id || devName(d),
+      title: devName(d),
+      last: null,
+      href: "",
+      here: d.current === true,
+      pick: false,
+      word: null,
+      status: null,
+      statusWord: null,
+      about: devWords(d),
+      acts: acts,
+    });
+    // A REVOKED ROW IS MARKED BY ITS OWN CLASS, which is what makes it look like the record it is - a muted name and a
+    // dashed border (.devrow.gone, PANEL_CSS) - rather than like a live row that happens to be missing a button.
+    drawn.className = drawn.className + " devrow" + (d.live ? "" : " gone");
+    return drawn;
   }
   /**
    * ONE DRAW, from the load's answer or from any write's own new state - the whole list, rebuilt, exactly as
