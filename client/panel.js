@@ -3611,6 +3611,21 @@ function provListRow(entry, runningName) {
   return drawn;
 }
 /** THE LIST, drawn from the answer: one row per saved entry, the running one marked. */
+
+/**
+ * **THE PAGE SHIPS THE LIST; THIS FILLS IT** (2026-12-02). A settings list is a `<ul class="rowlist">` in the document
+ * (`shared/settings_view.ts`), so the rows are its `<li>`s - appending a second rowlist inside it would be a list of one
+ * item whose item is a list. `rowlist()` is still what a caller with no container of its own uses.
+ */
+function fillRowlist(box, rows) {
+  box.textContent = "";
+  for (var i = 0; i < rows.length; i++) {
+    var li = document.createElement("li");
+    li.appendChild(rows[i]);
+    box.appendChild(li);
+  }
+}
+
 function provDrawList(list, runningName) {
   var box = document.getElementById("provlist");
   if (!box) return;
@@ -3619,7 +3634,9 @@ function provDrawList(list, runningName) {
   for (var i = 0; i < list.length; i++) {
     drawn.push(provListRow(list[i], runningName));
   }
-  box.appendChild(rowlist(drawn));
+  // **THE CONTAINER IS ALREADY THE LIST** (2026-12-02): the page ships a <ul class="rowlist">, so the rows go into IT -
+  // a second rowlist inside it was a list of one item whose item was a list.
+  fillRowlist(box, drawn);
 }
 
 /**
@@ -5166,7 +5183,7 @@ function piiDraw() {
   for (var i = 0; i < piiSeen.length; i++) {
     drawn.push(piiRow(piiSeen[i].name, piiSeen[i].placeholder, piiSeen[i].shapes || []));
   }
-  box.appendChild(rowlist(drawn));
+  fillRowlist(box, drawn);
 }
 /**
  * ONE ANSWER, DRAWN: the list, and - when there is one - the line the SERVER said about it.
@@ -5540,9 +5557,12 @@ if (LOOM_CAPS_DEVICES) {
     var rows = state.devices || [];
     // **THE LIST IS A LIST** (2026-12-02): the container ships as a <ul class="rowlist"> and every row is an <li>,
     // so a screen reader says how many devices there are. `rowlist` owns the bullets, the indent and the hairline.
-    list.appendChild(rowlist(rows.map(function (d) {
-      return devRow(d);
-    })));
+    fillRowlist(
+      list,
+      rows.map(function (d) {
+        return devRow(d);
+      }),
+    );
     // THE EMPTY STATE SAYS WHERE THE FIRST DEVICE COMES FROM rather than only that there are none: this page
     // is where somebody lands to find out how pairing works, and the code is printed by loombot's own terminal
     // (there is no route that shows one - pair_code.ts).

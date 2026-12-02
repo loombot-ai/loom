@@ -753,8 +753,8 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
     ),
   ];
   panel.drawDevices({ ok: true, live: 1, devices: both });
-  // **THE LIST IS A LIST** (2026-12-02): the container holds one <ul class="rowlist">, and the rows are its items.
-  const list = d.byId.get("devlist")!.children[0];
+  // **THE LIST IS A LIST** (2026-12-02): the container IS the <ul class="rowlist">, and the rows are its items.
+  const list = d.byId.get("devlist")!;
   assertEquals(list.children.length, 2, "one row per device, revoked ones included");
   const live = list.children[0].children[0];
   const gone = list.children[1].children[0];
@@ -869,7 +869,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
       "gone with `/apis/push` and the row that read it",
   );
   assertEquals(
-    d.byId.get("devlist")!.children[0].children.length,
+    d.byId.get("devlist")!.children.length,
     1,
     "and drew what the server holds",
   );
@@ -878,7 +878,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   // **THE ASKING IS THE CARD** (2026-11-27): confirm() is gone from this page - a browser dialog's two buttons are
   // the browser's words, and on a phone it covers the row it is asking about. The ROW's press opens the card and
   // sends NOTHING; the press in the card is the write.
-  const row = d.byId.get("devlist")!.children[0].children[0].children[0];
+  const row = d.byId.get("devlist")!.children[0].children[0];
   // THE ROW IS THE PRODUCT ROW NOW (2026-12-02): the link is the second child, the action line the third, and the
   // verb is the line own first child.
   // THE LINE IS THE ROW'S LAST CHILD, and its only child is the verb: `row()` puts the state cell first when there is one
@@ -922,7 +922,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertEquals(calls[0].method, "POST");
   assertEquals(JSON.parse(calls[0].body ?? "{}"), { id: "aaaa1111" });
   // AND THE LIST IS REDRAWN FROM THE ANSWER, so the row that was just revoked is drawn as revoked.
-  const list = d.byId.get("devlist")!.children[0];
+  const list = d.byId.get("devlist")!;
   assertEquals(list.children.length, 1, "the answer's own list");
   // THE ROW IS NOW BOTH, and the two classes are answering two different questions: revoked (gone) and - still
   // - the device this request came from.
@@ -999,7 +999,7 @@ Deno.test("devices panel: a refusal is shown, and the list is redrawn from the s
     }],
   });
   assertEquals(
-    d.byId.get("devlist")!.children[0].children.length,
+    d.byId.get("devlist")!.children.length,
     1,
     "one stale row to begin with",
   );
@@ -1014,7 +1014,7 @@ Deno.test("devices panel: a refusal is shown, and the list is redrawn from the s
   });
   // "no live device with that id" means somebody else got there first, and THAT is the moment to stop
   // believing this page's rows: the refusal carries the list, and the list is drawn.
-  assertEquals(d.byId.get("devlist")!.children[0].children.length, 0, "the stale row is gone");
+  assertEquals(d.byId.get("devlist")!.children.length, 0, "the stale row is gone");
   assertStringIncludes(d.byId.get("devmsg")!.textContent, "no live device with that id");
   assertEquals(
     d.byId.get("devmsg")!.className,

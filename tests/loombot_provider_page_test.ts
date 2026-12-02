@@ -1195,7 +1195,7 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
   // **NOTHING TO LIST, AND THE FORM IS WHAT IS UP** (2026-11-24): the list is a plain list of rows now - there is no
   // wrapper to hide - so with nothing configured there are no rows at all, and the block's own sentence says so.
   assertEquals(
-    nothing.byId.get("provlist")!.children[0].children.length,
+    nothing.byId.get("provlist")!.children.length,
     0,
     "there is nothing to list yet",
   );
@@ -1277,7 +1277,7 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
   assertEquals(setAsked, [], "a session page asks for nothing: the answer was embedded");
 
   assertEquals(
-    set.byId.get("provlist")!.children[0].children.length,
+    set.byId.get("provlist")!.children.length,
     1,
     "and the list is what it is holding",
   );
@@ -1308,7 +1308,7 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
   );
 
   assertEquals(
-    rig.byId.get("provlist")!.children[0].children.length,
+    rig.byId.get("provlist")!.children.length,
     0,
     "there is nothing to list, so nothing does",
   );
@@ -1333,11 +1333,11 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
   // **AND THE ROW SAYS THE MODEL, WITH THE MARK ON IT AND ITS OWN TWO VERBS** (2026-11-24): the drawer no longer
   // names the model - the settings page's first block does, one press in - and this is that block's whole answer.
   assertStringIncludes(
-    rowText(rig.byId.get("provlist")!.children[0].children[0].children[0]),
+    rowText(rig.byId.get("provlist")!.children[0].children[0]),
     "deepseek-ai/DeepSeek-V3",
   );
   assertEquals(
-    rig.byId.get("provlist")!.children[0].children[0].children[0].className,
+    rig.byId.get("provlist")!.children[0].children[0].className,
     "wsrow here modelrow current",
     "the entry a new session would run on wears the mark",
   );
@@ -1345,13 +1345,13 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
   assertEquals(rig.byId.get("provempty")!.hidden, true, "and the empty state's sentence goes away");
   assertEquals(atHere.hops, [], "a redraw still does not navigate");
   assertEquals(
-    rig.byId.get("provlist")!.children[0].children.length,
+    rig.byId.get("provlist")!.children.length,
     1,
     "and the list holds the saved entry",
   );
 
   assertEquals(
-    rig.byId.get("provlist")!.children[0].children.length,
+    rig.byId.get("provlist")!.children.length,
     1,
     "and the list is what is up",
   );
@@ -1432,7 +1432,7 @@ Deno.test("panel: bedrock shows DIAGNOSTICS instead of the key box, and a save i
   // **THE CARD IS OPENED BY THE ROW'S OWN `edit`** (2026-11-27): the form is a dialog over the page now, so a
   // save is the press in the card and the card is opened by a verb - `edit` here, which also fills the boxes from
   // the entry, exactly as a person's press does. (`#provadd` would clear them: that verb is for a NEW entry.)
-  findButton(rig.byId.get("provlist")!.children[0].children[0], "edit")!.onclick!();
+  findButton(rig.byId.get("provlist")!.children[0], "edit")!.onclick!();
   rig.byId.get("provmodel")!.value = "deepseek-ai/DeepSeek-V3";
   typeInto(rig, "provenv", "MY_OWN_KEY_VAR");
   answers["/apis/provider"] = { ok: true, saved: true, status: "verified", said: "ACK" };
@@ -2099,7 +2099,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   });
   panel.drawProvider(listed);
 
-  const rows = rig.byId.get("provlist")!.children[0].children;
+  const rows = rig.byId.get("provlist")!.children;
   assertEquals(rows.length, 3, "one row per configured entry");
   assertEquals(rows.map((r) => r.children[0].getAttribute("data-name")), ["local", "aws", "mine"]);
   // **WHAT A ROW SAYS IS ONE FACT** (the owner, 2026-11-24): the model's name, a mark on the one new sessions run
@@ -2162,7 +2162,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   const sameName = { name: "same", protocol: "openai", model: "same" };
   const noModel = { name: "typeless2", protocol: "openai" };
   panel.drawProvider({ ...listed, saved: [...three, sameName, noModel] });
-  const drawn = rig.byId.get("provlist")!.children[0].children;
+  const drawn = rig.byId.get("provlist")!.children;
   // THE ENTRY WHOSE MODEL IS ITS NAME DRAWS BOTH LINES (2026-11-28).
   assertEquals(
     byClass(drawn[3], "rowfacts")!.textContent,
@@ -2182,7 +2182,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   // BACK TO THE THREE THE REST OF THIS TEST PRESSES.
   panel.drawProvider(listed);
   assertEquals(
-    rig.byId.get("provlist")!.children[0].children.length,
+    rig.byId.get("provlist")!.children.length,
     3,
     "the list is the three again",
   );
@@ -2227,7 +2227,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   );
   // AND THE CLASS IS WHAT COUNTS THEM: exactly one row carries it.
   assertEquals(
-    rig.byId.get("provlist")!.children[0].children.filter((li) =>
+    rig.byId.get("provlist")!.children.filter((li) =>
       li.children[0].className.split(" ").includes("current")
     ).length,
     1,
@@ -2253,19 +2253,19 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   assertEquals(JSON.parse(calls[0].body!), { name: "mine" });
   // AND THE ANSWER MOVED THE MARK AND THE CONTROL, with no reload: the state comes back in that response.
   assertEquals(
-    rig.byId.get("provlist")!.children[0].children.map((li) => li.children[0].className),
+    rig.byId.get("provlist")!.children.map((li) => li.children[0].className),
     [
       "wsrow modelrow",
       "wsrow modelrow",
       "wsrow here modelrow current",
     ],
   );
-  assertStringIncludes(rowText(rig.byId.get("provlist")!.children[0].children[2]), "✓");
+  assertStringIncludes(rowText(rig.byId.get("provlist")!.children[2]), "✓");
 
   // 'EDIT' IS THE OTHER VERB: it opens the form on that entry, addressed to ITS name - so a save corrects that
   // entry rather than making a new one. This is what the dropdown did when it filled the form.
   // ONE LEVEL DOWN, because the row is a stack now (item 21): the verbs live in .rowacts under the content.
-  findButton(rig.byId.get("provlist")!.children[0].children[2], "edit")!.onclick!();
+  findButton(rig.byId.get("provlist")!.children[2], "edit")!.onclick!();
   assertEquals(rig.byId.get("provform")!.hidden, false, "the form is up");
   assertEquals(rig.byId.get("provname")!.value, "mine", "addressed to the entry's own name");
   assertEquals(rig.byId.get("provmodel")!.value, "qwen3");
@@ -2275,7 +2275,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   // and the route would refuse it. The guard is synchronous, so nothing may reach the wire here.
   calls.length = 0;
   panel.drawProvider({ ...listed, saved: [...three, { name: "typeless", protocol: "openai" }] });
-  rowPick(rig.byId.get("provlist")!.children[0].children[3]).onclick!();
+  rowPick(rig.byId.get("provlist")!.children[3]).onclick!();
   assertEquals(calls, [], "nothing is sent for an entry with no model");
   assertStringIncludes(rig.byId.get("provmsg")!.textContent, "no model is saved");
 });
@@ -2771,7 +2771,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     // THE SHEET AS THE SERVER SERVES IT WITH NOTHING CONFIGURED: the form, and nothing to list.
     panel.drawProvider((await c.req("/apis/provider")).json);
     assertEquals(
-      rig.byId.get("provlist")!.children[0].children.length,
+      rig.byId.get("provlist")!.children.length,
       0,
       "there is nothing to list yet",
     );
@@ -2798,7 +2798,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     // AND A SAVE CLOSES THE FORM AND RETURNS TO THE LIST, with the saved entry in it.
     assertEquals(rig.byId.get("provform")!.hidden, true, "the form is closed");
     assertEquals(
-      rig.byId.get("provlist")!.children[0].children.length,
+      rig.byId.get("provlist")!.children.length,
       1,
       "and the list has the saved entry",
     );
@@ -2830,7 +2830,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     );
 
     // **AND THE LIST SHOWS BOTH**, with the default one marked - which is what makes choosing possible at all.
-    const rows = rig.byId.get("provlist")!.children[0].children;
+    const rows = rig.byId.get("provlist")!.children;
     assertEquals(rows.length, 2, "two rows, one per saved configuration");
     assertEquals(rows.map((r) => r.children[0].getAttribute("data-name")), [
       "model-one",
@@ -2843,7 +2843,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     );
     assertEquals(rows[0].children[0].className, "wsrow modelrow");
     // AND THE MARK MOVED WITHOUT A RELOAD: the save's own answer drew the list.
-    assertStringIncludes(rowText(rig.byId.get("provlist")!.children[0].children[1]), "model-two");
+    assertStringIncludes(rowText(rig.byId.get("provlist")!.children[1]), "model-two");
 
     // AND THE OTHER ONE IS ONE PRESS AWAY: pressing a row's NAME writes the default, and a new session runs on it.
     rowPick(rows[0]).onclick!();
@@ -2858,15 +2858,15 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
       { timeoutMs: 5000 },
     );
     assertEquals(
-      rig.byId.get("provlist")!.children[0].children[1].children[0].className,
+      rig.byId.get("provlist")!.children[1].children[0].className,
       "wsrow modelrow",
       "the mark left model-two",
     );
     assertEquals(
-      rig.byId.get("provlist")!.children[0].children[0].children[0].className,
+      rig.byId.get("provlist")!.children[0].children[0].className,
       "wsrow here modelrow current",
     );
-    assertStringIncludes(rowText(rig.byId.get("provlist")!.children[0].children[0]), "model-one");
+    assertStringIncludes(rowText(rig.byId.get("provlist")!.children[0]), "model-one");
   });
 });
 
@@ -3026,7 +3026,7 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
       card(rig).go!.onclick!();
     };
     panel.drawProvider((await c.req("/apis/provider")).json);
-    assertEquals(rig.byId.get("provlist")!.children[0].children.length, 2);
+    assertEquals(rig.byId.get("provlist")!.children.length, 2);
     // THE ADDRESS'S OWN READS ARE NOT WHAT THIS TEST IS ABOUT: a settings address reads the model and the sensitive
     // list once when it arrives (asserted above), so they are let land and then forgotten - what is counted from here
     // is what a PRESS sends.
@@ -3035,7 +3035,7 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
 
     // **A REFUSED CONFIRMATION DOES NOTHING AT ALL** (Xiaohu, 2026-10-05: 'DELETE ASKS FIRST' - destructive, and
     // there is no undo). No request leaves this page, the file is untouched, and nothing is said about deleting.
-    findButton(rig.byId.get("provlist")!.children[0].children[1], "delete")!.onclick!();
+    findButton(rig.byId.get("provlist")!.children[1], "delete")!.onclick!();
     await new Promise((r) => setTimeout(r, 25));
     assertEquals(card(rig).title!.textContent, "delete two", "one card, naming the row");
     assertStringIncludes(loss(), "two disappears from the list", "and it says what goes");
@@ -3056,7 +3056,7 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
 
     // **NOT THE RUNNING ONE**: the entry goes, and the other entry AND the default are left exactly as they
     // were - a delete is not a reason to move somebody else's configuration.
-    findButton(rig.byId.get("provlist")!.children[0].children[1], "delete")!.onclick!();
+    findButton(rig.byId.get("provlist")!.children[1], "delete")!.onclick!();
     answer();
     await until(
       "the first delete to land and be drawn",
@@ -3076,21 +3076,21 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
       "one:" + a,
       "the default did not move: it never named what went",
     );
-    assertEquals(rig.byId.get("provlist")!.children[0].children.length, 1);
+    assertEquals(rig.byId.get("provlist")!.children.length, 1);
     assertEquals(
-      rig.byId.get("provlist")!.children[0].children[0].children[0].className,
+      rig.byId.get("provlist")!.children[0].children[0].className,
       "wsrow here modelrow current",
       "still the running one",
     );
     assertStringIncludes(
-      rowText(rig.byId.get("provlist")!.children[0].children[0]),
+      rowText(rig.byId.get("provlist")!.children[0]),
       a,
       "the row that is left is the other entry's model",
     );
 
     // **AND THE RUNNING ONE**: the dialog says what that costs before it happens, and the default goes with the
     // entry, so the machine is honestly back to having no model.
-    findButton(rig.byId.get("provlist")!.children[0].children[0], "delete")!.onclick!();
+    findButton(rig.byId.get("provlist")!.children[0], "delete")!.onclick!();
     assertStringIncludes(
       loss(),
       "no model until you add one",
@@ -3119,9 +3119,9 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
     const afterTwo = readConfig({ home: c.home });
     assertEquals(Object.keys(afterTwo.providers), [], "nothing is left");
     assertEquals(afterTwo.default, undefined, "and no default names an entry that is gone");
-    assertEquals(rig.byId.get("provlist")!.children[0].children.length, 0);
+    assertEquals(rig.byId.get("provlist")!.children.length, 0);
     assertEquals(
-      rig.byId.get("provlist")!.children[0].children.length,
+      rig.byId.get("provlist")!.children.length,
       0,
       "the list goes back to holding nothing",
     );
@@ -3162,7 +3162,7 @@ Deno.test("panel: the sensitive ROW edits and deletes IN THE CARD, and the page 
     "the save did not send an add: " + JSON.stringify(calls),
   );
   // THE ROW IS THE CONFIRMATION, and it carries its own edit and delete.
-  const row = rig.byId.get("piilist")!.children[0].children[0].children[0];
+  const row = rig.byId.get("piilist")!.children[0].children[0];
   const edit = findButton(row, "edit");
   const del = findButton(row, "delete");
   assert(!!edit && !!del, "the value row has no edit and delete");
@@ -3189,7 +3189,7 @@ Deno.test("panel: the sensitive ROW edits and deletes IN THE CARD, and the page 
   // (C) DELETE: the card asks first, says what is lost, and only the press in it sends anything. THE ROW IS THE
   // ONE THE ANSWER DREW (the stub answers every POST with its own list), which is the page's rule: the answer is
   // the list, and the page never guesses what is left.
-  const again = findButton(rig.byId.get("piilist")!.children[0].children[0].children[0], "delete");
+  const again = findButton(rig.byId.get("piilist")!.children[0].children[0], "delete");
   calls.length = 0;
   again!.onclick!();
   assertEquals(calls.filter((c) => c.url === "/apis/pii").length, 0, "asking sends NOTHING");
@@ -3395,14 +3395,14 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
     const rig = providerDom();
     const panel = runPanel(rig, wire, { at: rigAt("/settings") });
     const rows = () =>
-      rig.byId.get("provlist")!.children[0].children.map((
+      rig.byId.get("provlist")!.children.map((
         li,
       ) => [li.children[0].getAttribute("data-name"), li.children[0].className]);
     panel.drawProvider((await c.req("/apis/provider")).json);
     assertEquals(rows(), [["one", "wsrow here modelrow current"], ["two", "wsrow modelrow"]]);
 
     // (A) IN PLACE, AND THE DEFAULT STAYS PUT.
-    findButton(rig.byId.get("provlist")!.children[0].children[1], "edit")!.onclick!();
+    findButton(rig.byId.get("provlist")!.children[1], "edit")!.onclick!();
     assertEquals(rig.byId.get("provform")!.hidden, false, "edit opens the form");
     assertEquals(rig.byId.get("provname")!.value, "two", "addressed to the entry's own name");
     assertEquals(rig.byId.get("provmodel")!.value, b, "and filled from the entry");
@@ -3430,7 +3430,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
 
     // (B) RENAMING AN ENTRY THAT IS NOT RUNNING: two entries afterwards, and the default untouched.
     panel.drawProvider((await c.req("/apis/provider")).json);
-    findButton(rig.byId.get("provlist")!.children[0].children[1], "edit")!.onclick!();
+    findButton(rig.byId.get("provlist")!.children[1], "edit")!.onclick!();
     typeInto(rig, "provname", "two-renamed");
     await panel.provSave();
     const renamed = readConfig({ home: c.home });
@@ -3456,7 +3456,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
 
     // (C) RENAMING THE RUNNING ONE: the default follows, or it would name what is about to be removed.
     panel.drawProvider((await c.req("/apis/provider")).json);
-    findButton(rig.byId.get("provlist")!.children[0].children[0], "edit")!.onclick!();
+    findButton(rig.byId.get("provlist")!.children[0], "edit")!.onclick!();
     assertEquals(rig.byId.get("provname")!.value, "one");
     typeInto(rig, "provname", "one-renamed");
     await panel.provSave();
@@ -3537,7 +3537,7 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
       "so there is no card, and no controls of its: no Save, no cancel",
     );
     assertEquals(
-      rig.byId.get("provlist")!.children[0].children.length,
+      rig.byId.get("provlist")!.children.length,
       1,
       "and the list of configured models is what is up",
     );
@@ -3545,7 +3545,7 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
     const before = await Deno.readTextFile(configPath(c.home)!);
 
     // (b) 'edit' ON A ROW opens it PREFILLED, addressed to that entry, with the caret in it.
-    findButton(rig.byId.get("provlist")!.children[0].children[0], "edit")!.onclick!();
+    findButton(rig.byId.get("provlist")!.children[0], "edit")!.onclick!();
     assertEquals(rig.byId.get("provform")!.hidden, false, "edit opens the editor");
     assertEquals(rig.byId.get("provname")!.value, "one", "addressed to the row's own name");
     assertEquals(rig.byId.get("provmodel")!.value, a, "and filled from the entry");
@@ -3565,7 +3565,7 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
     );
 
     // AND THE NEXT 'edit' OF THAT ROW OPENS THE STORED ENTRY, not the draft that was abandoned.
-    findButton(rig.byId.get("provlist")!.children[0].children[0], "edit")!.onclick!();
+    findButton(rig.byId.get("provlist")!.children[0], "edit")!.onclick!();
     assertEquals(rig.byId.get("provname")!.value, "one", "the abandoned rename is gone");
     assertEquals(rig.byId.get("provmodel")!.value, a, "and so is the abandoned model");
 
@@ -3672,7 +3672,7 @@ Deno.test("panel + api: the settings page SHOWS and EDITS the model window, and 
     );
     assertStringIncludes(rig.byId.get("provmaxtok")!.placeholder ?? "", "provider's own default");
     const rowFor = (name: string) =>
-      rig.byId.get("provlist")!.children[0].children.map((li) => li.children[0]).find((r) =>
+      rig.byId.get("provlist")!.children.map((li) => li.children[0]).find((r) =>
         r.getAttribute("data-name") === name
       )!;
 
@@ -4247,7 +4247,7 @@ Deno.test("panel + api: the verify button reports WHAT THE FORM SHOWS, and names
 
       // (1) 'edit' ON THE ROW THAT IS NOT THE ONE RUNNING, and then the BUTTON ITSELF (not the function
       // behind it - this is the press, with the form open on 'two').
-      findButton(rig.byId.get("provlist")!.children[0].children[1], "edit")!.onclick!();
+      findButton(rig.byId.get("provlist")!.children[1], "edit")!.onclick!();
       assertEquals(
         rig.byId.get("provname")!.value,
         "two",
@@ -4354,7 +4354,7 @@ Deno.test("panel + api: a CHECK DIES WITH THE EDITOR THAT ASKED FOR IT — verif
     const panel = runPanel(rig, wire);
     panel.drawProvider((await c.req("/apis/provider")).json);
     const rowFor = (name: string) =>
-      rig.byId.get("provlist")!.children[0].children.map((li) => li.children[0]).find((r) =>
+      rig.byId.get("provlist")!.children.map((li) => li.children[0]).find((r) =>
         r.getAttribute("data-name") === name
       )!;
     const check = () => rig.byId.get("provcheck")!.textContent;
@@ -4435,7 +4435,7 @@ Deno.test("panel: an answer that lands after its editor has CLOSED is DROPPED, n
     const panel = runPanel(rig, wire);
     panel.drawProvider((await c.req("/apis/provider")).json);
     const rowFor = (name: string) =>
-      rig.byId.get("provlist")!.children[0].children.map((li) => li.children[0]).find((r) =>
+      rig.byId.get("provlist")!.children.map((li) => li.children[0]).find((r) =>
         r.getAttribute("data-name") === name
       )!;
     const check = () => rig.byId.get("provcheck")!.textContent;
@@ -4493,7 +4493,7 @@ Deno.test("panel + api: a SAVE closes the editor, says WHAT it saved, and marks 
     const panel = runPanel(rig, wire);
     panel.drawProvider((await c.req("/apis/provider")).json);
     const rowFor = (name: string) =>
-      rig.byId.get("provlist")!.children[0].children.map((li) => li.children[0]).find((r) =>
+      rig.byId.get("provlist")!.children.map((li) => li.children[0]).find((r) =>
         r.getAttribute("data-name") === name
       )!;
     const check = () => rig.byId.get("provcheck")!.textContent;
@@ -4616,7 +4616,7 @@ Deno.test("provider api: a SAVE verifies the ENTRY IT WROTE — the file's defau
     panel.drawProvider((await c.req("/apis/provider")).json);
     const line = () => rig.byId.get("provmsg")!.textContent;
     const rowFor = (name: string) =>
-      rig.byId.get("provlist")!.children[0].children.map((li) => li.children[0]).find((r) =>
+      rig.byId.get("provlist")!.children.map((li) => li.children[0]).find((r) =>
         r.getAttribute("data-name") === name
       )!;
     findButton(rowFor("beta"), "edit")!.onclick!();
