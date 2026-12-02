@@ -511,7 +511,9 @@ Deno.test("the model block: the rows are the list, the add row is a row, and the
   ) {
     const open = html.replace(/<!--[\s\S]*?-->/g, " ");
     assert(
-      open.includes('<div id="provlist" class="modellist"></div>'),
+      // **THE LIST IS A LIST** (2026-12-02): the container is a <ul class="rowlist">, which is what makes the
+      // rows a list a screen reader counts.
+      open.includes('<ul id="provlist" class="modellist rowlist"></ul>'),
       home + " page has no model list",
     );
     // THE ADD ROW wears the row's own class: `add a model` is the last row of the list rather than a button under it,
@@ -563,7 +565,7 @@ Deno.test("the model block says the one thing nothing said: pressing a name make
     // IT SITS UNDER THE BLOCK'S LABEL AND ABOVE THE ROWS, which is the only place it can be read before the list.
     const lab = open.indexOf('<p class="blocklab">model</p>');
     const hint = open.indexOf(HINT);
-    const rows = open.indexOf('<div id="provlist"');
+    const rows = open.indexOf('<ul id="provlist"');
     assert(lab >= 0 && lab < hint && hint < rows, home + " page puts the sentence somewhere else");
   }
   // **AND IT IS PROSE, SO IT TAKES THE BODY'S SIZE** (corrected 2026-11-28): it was the meta line's 12, drawn
@@ -691,7 +693,7 @@ Deno.test("the sensitive block: one sentence, a readable box, and nothing that c
   }
   // AND THE CLIENT DRAWS ROWS BY TEXT, never by markup: a name is a name and not an element.
   assert(
-    PANEL.includes('provBit("piiname", name)') && PANEL.includes('provBit("piishape", shapes[i])'),
+    PANEL.includes("title: name") && PANEL.includes('provBit("piishape", shapes[i])'),
     "the client does not draw the sensitive rows from the answer's own fields",
   );
   assert(

@@ -47,7 +47,7 @@ import { began, instantAt, since } from "./words.js";
 // working.
 import { keepFocus } from "./focus.js";
 export { keepFocus };
-import { row as rowOf } from "./row.js";
+import { row as rowOf, rowlist } from "./row.js";
 import { sheet as sheetOf } from "./sheet.js";
 import { card as cardOf } from "./card.js";
 
@@ -3615,9 +3615,11 @@ function provDrawList(list, runningName) {
   var box = document.getElementById("provlist");
   if (!box) return;
   box.textContent = "";
+  var drawn = [];
   for (var i = 0; i < list.length; i++) {
-    box.appendChild(provListRow(list[i], runningName));
+    drawn.push(provListRow(list[i], runningName));
   }
+  box.appendChild(rowlist(drawn));
 }
 
 /**
@@ -5160,9 +5162,11 @@ function piiDraw() {
   var box = document.getElementById("piilist");
   if (!box) return;
   box.textContent = "";
+  var drawn = [];
   for (var i = 0; i < piiSeen.length; i++) {
-    box.appendChild(piiRow(piiSeen[i].name, piiSeen[i].placeholder, piiSeen[i].shapes || []));
+    drawn.push(piiRow(piiSeen[i].name, piiSeen[i].placeholder, piiSeen[i].shapes || []));
   }
+  box.appendChild(rowlist(drawn));
 }
 /**
  * ONE ANSWER, DRAWN: the list, and - when there is one - the line the SERVER said about it.
@@ -5534,7 +5538,11 @@ if (LOOM_CAPS_DEVICES) {
     if (!list) return;
     list.textContent = "";
     var rows = state.devices || [];
-    for (var i = 0; i < rows.length; i++) list.appendChild(devRow(rows[i]));
+    // **THE LIST IS A LIST** (2026-12-02): the container ships as a <ul class="rowlist"> and every row is an <li>,
+    // so a screen reader says how many devices there are. `rowlist` owns the bullets, the indent and the hairline.
+    list.appendChild(rowlist(rows.map(function (d) {
+      return devRow(d);
+    })));
     // THE EMPTY STATE SAYS WHERE THE FIRST DEVICE COMES FROM rather than only that there are none: this page
     // is where somebody lands to find out how pairing works, and the code is printed by loombot's own terminal
     // (there is no route that shows one - pair_code.ts).

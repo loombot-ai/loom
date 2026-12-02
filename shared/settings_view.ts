@@ -57,7 +57,7 @@
 export const SENSITIVE_SECTION = `<section id="settingssensitive" class="block">
 <p class="blocklab">sensitive info</p>
 <p id="piisaid" class="blocksaid">Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it.</p>
-<div id="piilist" class="piilist"></div>
+<ul id="piilist" class="piilist rowlist"></ul>
 <p id="piimsg" class="provnote" role="status" hidden></p>
 <!-- **AN ACTION IS LOWER CASE AND IT REVEALS ITS OWN FORM** (the owner, 2026-11-26, twice in one evening). CASE IS A
      MEANING on this page: UPPERCASE is WHERE YOU ARE (the block labels over their rules) and lower case is WHAT YOU
@@ -98,7 +98,7 @@ export const MODEL_SECTION = `<section id="settingsmodel" class="block">
      MARKING the default one (the entry a new session would run on), and carrying the three things a row can
      do (use it, edit it, remove it). A row says nothing else: the answer carries no key at all, so there is
      none here to leak. -->
-<div id="provlist" class="modellist"></div>
+<ul id="provlist" class="modellist rowlist"></ul>
 <div class="actionrow">
 <button id="provadd" class="blockact" type="button">add a model</button>
 </div>
@@ -180,7 +180,7 @@ export const DEVICE_SECTION = `<section id="settingsdevices" class="block">
      pressable, and with no script at all this sheet cannot revoke anything anyway. -->
 <div id="devwrap" class="fieldcol">
 <p class="provlab">paired with this machine</p>
-<div id="devlist" class="devlist"></div>
+<ul id="devlist" class="devlist rowlist"></ul>
 <!-- **REVOKE ALL IS THE LIST'S OWN LAST ROW** (the owner, 2026-11-26): it CLEARS rows, so it wears a row - the same
      hairline, the same 44px, the same LEFT edge as the entries above it - with muted words, because it is a verb
      about the list rather than an entry in it. It was a boxed button floating at the right of a strip, which is the
