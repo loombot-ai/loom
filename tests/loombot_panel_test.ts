@@ -4321,9 +4321,12 @@ Deno.test("panel: a press is hooked to the ROW, and an empty transcript is not i
   // COMMENTS STRIPPED FIRST, so a rule cannot be found in the prose that explains it — the sentence above
   // quotes the z-index fix it forbids, and a regex over the raw sheet found it there.
   const rules = SHELL_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  // **AND IT ASKS FOR THE ANCHOR, NOT THE CLASS** (2026-12-01): a row with no address is drawn as a BUTTON
+  // (`client/row.js`), and its press belongs to whoever put it there - the model list sets the default model. A
+  // handler that took every `.ws` answered that press with "that session has no address".
   assert(
-    SESSION_JS.includes('.closest(".ws, a.open")'),
-    "the press handler hooks the row's own class, so the picker's rows are the same path as the sidebar's",
+    SESSION_JS.includes('.closest("a.ws, a.open")'),
+    "the press handler hooks the row's own LINK, so the picker's rows are the same path as the sidebar's",
   );
   assert(
     !SESSION_JS.includes('closest("#wslist a'),

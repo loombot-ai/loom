@@ -37,11 +37,15 @@ export function row(state) {
   const w = state;
   const row = document.createElement("div");
   row.className = "wsrow" + (w.here ? " here" : "");
-  const a = document.createElement("a");
+  // **A ROW WITH NO ADDRESS IS A BUTTON, NOT A LINK** (owner, 2026-12-01: 难道没有href的时候不应该用<a>？). An `<a>` with no
+  // `href` is not a link: it has no role, no keyboard focus and no Enter key, and every handler on a page that
+  // looks for a row's link will take it for one - which is how pressing a model row answered "that session has no
+  // address". A row whose caller gave it no `href` is a row whose press is an ACTION, and a button is what an
+  // action is drawn with.
+  const a = document.createElement(w.href === "" ? "button" : "a");
   a.className = "ws";
-  // A ROW WITH NO ADDRESS IS NOT A LINK: `a.href = ""` is a link to THIS page, so the attribute is left off and
-  // the document's own handler answers a press instead of the browser navigating.
-  if (w.href !== "") a.href = w.href;
+  if (w.href === "") a.type = "button";
+  else a.href = w.href;
   // **THE HEAD IS ONE LINE: THE STATE CELL, THE NAME, THE WORD** (owner, 2026-12-01: 绿点留在名字左边). The cell is
   // the caller's node and the component decides nothing about it - a dot, a check, a word. It is a flex line with
   // `align-items:center`, so the mark sits on the name's own centre line whatever the type size is; the column it

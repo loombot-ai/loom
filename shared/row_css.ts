@@ -44,7 +44,11 @@ export const ROW_CSS =
 /* THE LINE between the running group and the closed group (drawPanel draws it only when both have rows). The
    panel's own hairline colour and nothing louder: it separates, it does not announce. */
 .wsgap { border-top:1px solid var(--line); margin:var(--sp-2) var(--sp-2) }
-.ws { display:block; padding:var(--sp-2) var(--sp-2) var(--sp-2); color:var(--fg); text-decoration:none }
+/* **THE ROW'S PRESS IS AN ANCHOR WHEN IT HAS AN ADDRESS AND A BUTTON WHEN IT DOES NOT** (owner, 2026-12-01: 难道没有href的时候
+   不应该用<a>？). The two are one drawing, so the button is reset to the anchor's shape rather than wearing the browser's
+   own button face: no background, no border, the page's font, and the text starting where the anchor's does. */
+.ws { display:block; width:100%; box-sizing:border-box; margin:0; padding:var(--sp-2) var(--sp-2) var(--sp-2);
+  background:none; border:0; color:var(--fg); font:inherit; text-align:left; text-decoration:none }
 /* **THE ROW IS THREE LINES IN ONE COLUMN: THE HEAD, THE FACTS, THE PRESSES** (owner, 2026-12-01: 先做简单的吧，
    对齐到点的左边缘). It was a grid of a status column and a content column, and an auto-width column is one that can be
    widened by whatever a caller puts in it - measured on the relay's door, a row's name was pushed to zero width and
