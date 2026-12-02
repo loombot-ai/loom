@@ -746,49 +746,49 @@ function modelRunLine() {
   if (!next || next === running) return "";
   return "Running " + running + " - switches to " + next + " at its next turn.";
 }
-/** ONE CANDIDATE. A real button, so a keyboard reaches it, and the SPEC it stands for is in data-spec. */
+/** ONE CANDIDATE, AS A ROW (owner, 2026-12-02: 模型选择器我觉得是不是也应该合并row？能给row加一个可选的role吗？). It was its own
+ * button with a grid inside it; it is the product row now, and the two things a radio needs are the row's own
+ * optional fields: `role` writes the ARIA role on the press, and `checked` writes `aria-checked`.
+ */
 function modelChoice(spec, name, meta) {
-  var b = document.createElement("button");
-  b.type = "button";
   // THE PICK AND WHAT IS RUNNING, in one word each: a class draws it and the word says it, because colour
   // alone is not something a screen reader can hear (`modelMarks` says when they are one mark).
   var marks = modelMarks(spec);
-  b.className = "modelopt" + (marks.chosen ? " chosen" : "") + (marks.running ? " running" : "");
-  b.setAttribute("data-spec", spec);
-  // ANNOUNCED AS A CHOICE, because that is what this list is: a screen reader hears how many candidates
-  // there are and which one is the PICK. The running mark is not said here -- aria-checked is the radio's
-  // own state and it is the pick's -- it travels in the button's words, below.
-  b.setAttribute("role", "radio");
-  b.setAttribute("aria-checked", marks.chosen ? "true" : "false");
-  b.title = spec
+  var check = document.createElement("span");
+  check.className = "modelpick";
+  check.textContent = marks.chosen ? "\u2713" : "";
+  // AND THE CHECK IS ANNOUNCED, like the settings row's: aria-checked already says which candidate the pick is, and
+  // a glyph with no word is a mark a screen reader would read as nothing (the settings page's rule).
+  if (!marks.chosen) check.setAttribute("aria-hidden", "true");
+  var drawn = rowOf({
+    id: spec === "" ? "default" : spec,
+    title: name,
+    last: null,
+    href: "",
+    here: false,
+    pick: false,
+    word: null,
+    status: check,
+    statusWord: null,
+    about: meta,
+    acts: null,
+    // THE TWO FIELDS A RADIO NEEDS, and nothing else about this list is the row's business.
+    role: "radio",
+    checked: marks.chosen,
+  });
+  drawn.setAttribute("data-spec", spec);
+  drawn.title = spec
     ? "Run this session on " + name + " from its next turn"
     : "Go back to the model new sessions run on, from this session next turn";
-  // **THE MARK IS THE PAGE'S OWN GLYPH IN THE PAGE'S OWN CELL** (the owner, 2026-11-28: "its CHOSEN badge (a
-  // check in the reserved cell)"). It was the WORD `chosen`, upper-cased and letter-spaced, sitting under the row
-  // as a badge - a second drawing of a fact the settings page's model row already has one drawing for. So: the
-  // same class (.modelpick), the same 1em cell, the same glyph, and the row's own name takes the weight.
-  // THE CELL IS RESERVED ON EVERY ROW, marked or not: a name that starts one cell further right on the row that
-  // happens to be picked is the two-left-edges defect, one line of CSS down (see .modelopt's grid).
-  var cell = provBit("modelpick", marks.chosen ? "✓" : "");
-  // AND THE ✓ IS ANNOUNCED, like the settings row's: aria-checked already says which candidate the pick is, and
-  // a glyph with no word is a mark a screen reader would read as nothing (the settings page's rule).
-  if (!marks.chosen) cell.setAttribute("aria-hidden", "true");
-  var n = document.createElement("span");
-  n.className = "modeloptname";
-  n.textContent = name;
-  var m = document.createElement("span");
-  m.className = "modeloptmeta";
-  m.textContent = meta;
-  b.appendChild(cell);
-  b.appendChild(n);
-  b.appendChild(m);
+  drawn.className = drawn.className + " modelopt" + (marks.chosen ? " chosen" : "") +
+    (marks.running ? " running" : "");
   // THE PICK IS HELD OUT HERE, not read back off the DOM: the list is rebuilt to move the mark, and Save
   // reads the state rather than the node -- the rule the rename dialog field follows for the same reason.
-  b.onclick = function () {
+  drawn.onclick = function () {
     panelModelSpec = spec;
     drawModelChoices();
   };
-  return b;
+  return drawn;
 }
 /** THE CANDIDATES, redrawn whenever the answer arrives or the pick moves. */
 function drawModelChoices() {

@@ -19,6 +19,8 @@
 //     status,                                // THE STATE CELL: a node (a dot, a check), or nothing for no cell
 //     about,                                 // THE CONTENT LINE: a string, or a node
 //     acts,                                  // THE ACTION LINE: a node, or nothing for no line
+//     role,                                  // the ARIA role of the press, when the row is one of a set (radio)
+//     checked,                               // true/false writes aria-checked; absent writes nothing
 //   }
 //
 // **THE ROW IS THREE LINES IN ONE COLUMN** (owner, 2026-12-01: 先做简单的吧，对齐到点的左边缘). It was a grid of a
@@ -49,6 +51,11 @@ export function row(state) {
   a.className = "ws";
   if (w.href === "") a.type = "button";
   else a.href = w.href;
+  // **THE CALLER'S ROLE, WHEN THE ROW IS ONE OF A SET** (owner, 2026-12-02: 能给row加一个可选的role吗？): a candidate in a picker
+  // is a radio, and the two attributes a radio needs are the browser's own - the component only hands them over. A row
+  // with no role is a plain link or a plain press, which is every other row.
+  if (typeof w.role === "string" && w.role !== "") a.setAttribute("role", w.role);
+  if (typeof w.checked === "boolean") a.setAttribute("aria-checked", w.checked ? "true" : "false");
   // **THE HEAD IS ONE LINE: THE STATE CELL, THE NAME, THE WORD** (owner, 2026-12-01: 绿点留在名字左边). The cell is
   // the caller's node and the component decides nothing about it - a dot, a check, a word. It is a flex line with
   // `align-items:center`, so the mark sits on the name's own centre line whatever the type size is; the column it

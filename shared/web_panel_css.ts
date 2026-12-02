@@ -258,34 +258,20 @@ ${TYPE_CSS}
    vertical padding, and the mark in a RESERVED 1em CELL at the left, which is the settings page's model row.
    THE GRID IS ONE CELL, ONE NAME, AND THE THREE FACTS UNDER THE NAME: the cell and the name on the first line,
    the meta on the second, so every name starts at ONE x whether its row is marked or not. */
-.modelopt { display:grid; grid-template-columns:1em minmax(0,1fr); column-gap:var(--sp-1);
-  row-gap:var(--sp-1); width:100%; box-sizing:border-box; margin:0; padding:var(--sp-3) 0;
-  text-align:left; font-family:inherit; font-size:var(--type-label); line-height:var(--lh-label);
-  cursor:pointer; background:none; color:var(--fg); border:0; border-top:1px solid var(--line);
-  border-radius:0 }
+/* **A CANDIDATE IS THE PRODUCT ROW** (owner, 2026-12-02: 模型选择器我觉得是不是也应该合并row？): the frame, the head, the content
+   line and the mark come from loom's own row sheet, and what is left here is what is true of THIS list - the hairline
+   between candidates, the hover, and the two facts the marks carry. */
+.modelopt { border-top:1px solid var(--line) }
+.modelopt:first-child { border-top:0 }
 .modelopt:hover { background:var(--panel) }
-/* **THE PICK IS THE GLYPH IN THE RESERVED CELL** (the owner, 2026-11-28: "its CHOSEN badge (a check in the
-   reserved cell)"). It was the WORD chosen, upper-cased and letter-spaced - a badge, in a row that has no other
-   words, saying a fact the row's own name can say by being the one that is marked. The glyph and the cell are
-   .modelpick's, exactly as the settings page's model row has them, and the name's weight is the second mark. */
-.modelopt.chosen .modeloptname { font-weight:600 }
-/* WHAT IS RUNNING NOW, when it is NOT the pick (card t20261109-101443-b052): a DASHED hairline where a row's rule
-   is solid, because the two marks are two different facts and what a person must tell at a glance is which row is
-   the choice and which is the fact. Never drawn together with .chosen on one row - modelMarks draws one mark when
-   the two facts are one (client/panel.js). THE WORD THAT USED TO SAY IT IS GONE with the badge, and nothing is
-   lost in words: the line under the list says "Running X - switches to Y at its next turn" in exactly the case
-   where running and the pick are two different models, and that is the only case in which running is a second
-   fact at all. */
+/* THE PICK'S SECOND MARK IS THE NAME'S WEIGHT, and the glyph in the state cell is the first. */
+.modelopt.chosen .name { font-weight:600 }
+/* WHAT IS RUNNING NOW, when it is NOT the pick (card t20261109-101443-b052): a DASHED hairline where a row's rule is
+   solid, because the two marks are two different facts and what a person must tell at a glance is which row is the
+   choice and which is the fact. Never drawn together with .chosen on one row - modelMarks draws one mark when the two
+   facts are one (client/panel.js). */
 .modelopt.running { border-top-style:dashed }
-.modelopt .modelpick { grid-column:1; grid-row:1; display:block; width:1em; color:var(--fg) }
-/* **AND BOTH COLUMNS WRAP A LONG TOKEN** (measured in this rig's own picture, 2026-11-28): a model id IS a path,
-   and with no overflow-wrap the path ran past the card's edge and gave the card's body a HORIZONTAL scrollbar - a
-   dark bar across the top of the action row. The settings page's own row pays this on BOTH of its lines (modeltext
-   and modelid, since the owner split it into a title and an id on 2026-11-27), for the same reason: a row you can
-   read beats two rows you cannot. */
-.modeloptname { grid-column:2; grid-row:1; overflow-wrap:anywhere }
-.modeloptmeta { grid-column:2; grid-row:2; color:var(--dim); font-size:var(--type-meta);
-  line-height:var(--lh-meta); overflow-wrap:anywhere }
+.modelopt .modelpick { display:block; color:var(--fg) }
 .modelwait { color:var(--dim); font-size:var(--type-meta) }
 /* THE REFUSAL, in the dialog and in the panel's own error colour (.err is SHELL_CSS's). An empty line takes
    no room and draws nothing, so a dialog that has nothing to say is a dialog with no gap in it. */
