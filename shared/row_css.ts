@@ -58,7 +58,11 @@ export const ROW_CSS =
    这样modelrow的只有一个选中的效果才能做到). A list where only one row is marked has to keep every row's name at the same
    left edge, so the cell is a fixed --row-lead wide and a row with no mark passes null rather than nothing. Its
    contents are centred in it, so a dot and a check are one position. */
-.wsrow .rowstatus { flex:0 0 var(--row-lead); display:flex; align-items:center; justify-content:center; min-width:0 }
+.wsrow .rowstatus { flex:0 0 auto; display:flex; align-items:center; justify-content:center; min-width:0 }
+/* **AND A LIST THAT HAS TO KEEP ITS NAMES IN ONE COLUMN SAYS SO** (the model list, 2026-12-01): a row whose mark is a
+   check has to leave the cell empty on the rows that are not marked, or one row's name starts further left than its
+   neighbour's. The width is the caller's, because only the caller knows what a mark in this list is worth. */
+.wsrow .rowstatus.fixed { flex:0 0 var(--row-lead) }
 .wsrow .rowhead .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:400 }
 .wsrow.here .rowhead .name { font-weight:600 }
 .wsrow .rowhead .status { flex:0 0 auto; font-size:var(--fs-meta); color:var(--dim) }

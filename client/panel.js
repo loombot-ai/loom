@@ -3516,68 +3516,35 @@ function provBit(cls, text) {
  */
 function provListRow(entry, runningName) {
   var inUse = entry.name === runningName;
-  var row = document.createElement("div");
-  row.className = "modelrow" + (inUse ? " current" : "");
-  row.setAttribute("data-name", entry.name);
-  // THE ROW THE LAST SAVE WROTE, for the one draw that follows it (provJustSaved): an ATTRIBUTE rather than another
-  // class, because the class says which entry RUNS and this says 'you have just saved this one'.
-  if (entry.name === provJustSaved) row.setAttribute("data-saved", "1");
-  var pick = document.createElement("button");
-  pick.type = "button";
-  pick.className = "modelname";
+  // **THE MODEL LIST IS A ROW LIST LIKE EVERY OTHER ONE** (owner, 2026-12-01: 图3里的模型列表是好的…row要兼容模型列表这样方便第二步).
+  // It used to be its own component - `.modelrow`, a `.rowcontent`, a `.rowacts.two` and a grid inside the name button -
+  // and it is the same four slots every other row has: the state cell is the check (a fixed cell, so every name starts
+  // at one x whether or not it is the one in use), the title is the entry's name, the content line is the model id, and
+  // the action line is `edit` at its left and `delete` at its right.
+  var mark = document.createElement("span");
+  mark.className = "modelpick";
+  mark.textContent = inUse ? "\u2713" : "";
+  mark.setAttribute("aria-hidden", inUse ? "false" : "true");
+  // ONE PRESS TARGET: the whole content line makes the entry the default, which is what the row did when the name
+  // and the id were two lines of one button.
+  // **THE PRESS IS THE ROW'S OWN LINK, NOT A BUTTON INSIDE IT** (2026-12-01): a row draws ONE anchor, and a control
+  // nested in an anchor is not a thing a browser will let a person press. So the entry is picked by pressing the row,
+  // and what a press does is a listener on the link - the same press the button made, on the element the row draws.
+  var pick = document.createElement("a");
+  pick.className = "ws";
   pick.setAttribute("data-use", entry.name);
-  // THE MARK IS A GLYPH IN THE TEXT, so a screen reader hears which entry runs; the class is what a person sees.
-  var mark = provBit("modelpick", inUse ? "✓" : "");
-  if (!inUse) mark.setAttribute("aria-hidden", "true");
-  pick.appendChild(mark);
-  // **THE ROW IS TWO LINES: THE NAME IS THE TITLE, THE MODEL ID IS THE CONTENT** (the owner, 2026-11-27, reversing
-  // the one-line decision that stood here until tonight). A name and an id are a TITLE and a FACT, not one sentence:
-  // the profile name is what he chose and says out loud, and the model id is the configuration detail under it - the
-  // same two layers every other row on this page spends (a label, then its content), and the reason a long id no
-  // longer fights the name for the width of one line.
-  //
-  // THE EARLIER ONE-LINE DECISION WAS REVERSED ON 2026-11-27. The note that used to stand here was his 2026-11-26
-  // final word after a day of reversals ("就像现在这样 配置名 · 上游模型路径 运行 wrap。我不觉得有任何问题。没必要做什么修改") -
-  // both halves in ONE string, wrapping. It is history now and not the spec: do not restore it, and do not read this
-  // row as one string with a separator in it.
-  //
-  // ONE PRESS TARGET, NOT TWO: the content line is INSIDE this button rather than beside it, so pressing the name
-  // and pressing the id both make the entry the default - what the row did before the split, and what it must keep
-  // doing. The `✓` keeps its reserved cell on the title's line (the gutter every row pays, marked or not).
-  //
-  // AND THE ACCESSIBLE NAME IS STILL THE WHOLE THING (`name · model`), on the BUTTON rather than on either line, so a
-  // screen reader hears both halves as one name for one press. It is the title a long-press shows as well: the two
-  // lines are drawn now, so the title adds nothing a person can see and everything a reader needs.
-  var said = entry.model ? entry.name + " · " + entry.model : entry.name;
-  var text = provBit("modeltext", entry.name);
-  pick.appendChild(text);
-  // **THE SECOND LINE IS THE MODEL ID, WHENEVER THERE IS ONE** (the owner, 2026-11-28, correcting the day
-  // before): the row is a title and a fact - what a person named the entry, and what the provider is asked
-  // for - and the two being the SAME STRING is a coincidence of this entry, not a different kind of row.
-  // Suppressing it drew two rows of one list at two heights for no reason a reader can see. A row with no
-  // model id at all still has no second line: an empty line is a gap with nothing in it.
-  if (entry.model) {
-    pick.appendChild(provBit("modelid", entry.model));
-  }
   pick.title = inUse
     ? entry.name + " is the model new sessions run on"
     : "Make " + entry.name + " the model new sessions run on";
-  // THE WHOLE THING, FOR A READER THAT CANNOT SEE THE TWO LINES (the owner, 2026-11-27): `name · model`, on the
-  // button, so the press has ONE name and it carries both halves. NOT the title: that already says what pressing
-  // does, and a title that repeated the label would cost the long-press the one sentence it is good for.
-  pick.setAttribute("aria-label", said);
+  // THE WHOLE THING, FOR A READER THAT CANNOT SEE THE TWO LINES: `name · model`, on the press, so it has ONE name and
+  // it carries both halves.
+  pick.setAttribute("aria-label", entry.model ? entry.name + " · " + entry.model : entry.name);
   pick.onclick = provUsePressed(entry.name);
-  // **CONTENT ABOVE, ACTIONS BELOW** (the owner, 2026-11-26, item 21): two words side by side on the right edge are
-  // a mis-tap waiting to happen, and the destructive one cannot be undone. So the actions get a line of their own -
-  // `edit` at the row's LEFT edge, `delete` at its right - and the width of the row is the distance between them.
-  var content = document.createElement("div");
-  content.className = "rowcontent";
-  content.appendChild(pick);
-  row.appendChild(content);
-  var rowacts = document.createElement("div");
-  // TWO ACTIONS, ONE LINE, AND THE ROW'S WIDTH IS THE DISTANCE BETWEEN THEM (`.rowacts.two`): edit on the
-  // title's own x, delete on the row's right.
-  rowacts.className = "rowacts two";
+  // TWO ACTIONS, ONE LINE: edit at the row's left edge, delete at its right, and the row's width is the distance
+  // between them. `edit` is a word at the left; `delete` is the one destructive control here and carries the theme's
+  // danger colour AND asks before it acts (provDeleteWarning).
+  var acts = document.createElement("div");
+  acts.className = "rowacts two";
   var edit = document.createElement("button");
   edit.type = "button";
   edit.className = "modelact";
@@ -3586,10 +3553,7 @@ function provListRow(entry, runningName) {
   edit.title = "Change " + entry.name +
     " in the form (its name too: that makes a new entry and removes this one)";
   edit.onclick = provEditPressed(entry.name);
-  rowacts.appendChild(edit);
-  // THE ONE DESTRUCTIVE CONTROL HERE, and it carries the theme's danger colour for that reason (see
-  // .modelact.modeldel in PANEL_CSS) AND asks before it acts (provDeleteWarning): nothing here can be undone, and
-  // the row it names is the only place that name is written down.
+  acts.appendChild(edit);
   var del = document.createElement("button");
   del.type = "button";
   del.className = "modelact modeldel";
@@ -3597,9 +3561,40 @@ function provListRow(entry, runningName) {
   del.setAttribute("data-delete", entry.name);
   del.title = "Remove " + entry.name + " from the configuration";
   del.onclick = provDeletePressed(entry.name);
-  rowacts.appendChild(del);
-  row.appendChild(rowacts);
-  return row;
+  acts.appendChild(del);
+  var drawn = rowOf({
+    id: entry.name,
+    title: entry.name,
+    last: null,
+    href: "",
+    here: inUse,
+    pick: false,
+    word: null,
+    status: mark,
+    // THE CELL KEEPS ITS WIDTH whether or not this row is the one in use, which is what puts every name at one x.
+    statusFixed: true,
+    about: entry.model ? entry.model : null,
+    acts: acts,
+  });
+  // **THE LINK THE ROW DRAWS IS THE PRESS, SO THE PRESS'S OWN ATTRIBUTES GO ON IT** (2026-12-01): the row builds the
+  // anchor, and this is where what a press means is attached - the entry's name, and the one listener that makes it
+  // the model new sessions run on. `data-use` is what the provider tests and the page's own handlers look for.
+  var link = null;
+  for (var k = 0; k < drawn.children.length; k++) {
+    if (drawn.children[k].className === "ws") link = drawn.children[k];
+  }
+  if (link) {
+    link.setAttribute("data-use", entry.name);
+    link.title = pick.title;
+    link.setAttribute("aria-label", pick.getAttribute("aria-label"));
+    link.onclick = provUsePressed(entry.name);
+  }
+  drawn.className = drawn.className + " modelrow" + (inUse ? " current" : "");
+  drawn.setAttribute("data-name", entry.name);
+  // THE ROW THE LAST SAVE WROTE, for the one draw that follows it (provJustSaved): an ATTRIBUTE rather than another
+  // class, because the class says which entry RUNS and this says 'you have just saved this one'.
+  if (entry.name === provJustSaved) drawn.setAttribute("data-saved", "1");
+  return drawn;
 }
 /** THE LIST, drawn from the answer: one row per saved entry, the running one marked. */
 function provDrawList(list, runningName) {
