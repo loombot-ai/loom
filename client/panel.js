@@ -3569,7 +3569,12 @@ function provListRow(entry, runningName) {
     // **THE MARK IS A STATE WORD, AT THE HEAD'S RIGHT END** (owner, 2026-12-01: 不缩进的话，选中的check可以放右边？). A check
     // on one row of a list is a state, and a state is what `statusWord` is for - so no row reserves a column for it, and
     // every name starts at the row's own left edge.
+    //
+    // **AND IT IS READ AT THE NAME'S OWN SIZE AND INK** (owner, 2026-12-01: 勾用正文颜色和标题一样大). A state word is a word
+    // ABOUT the row and wears the muted meta size; this mark is the row's own answer to which entry runs, so the row
+    // says so with the class the sheet reads - full ink, the title's size.
     statusWord: inUse ? "\u2713" : null,
+    statusWordStrong: inUse,
     about: entry.model ? entry.model : null,
     acts: acts,
   });

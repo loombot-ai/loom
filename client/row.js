@@ -15,6 +15,7 @@
 //     pick,                                  // the picker's shape: no action line
 //     word,                                  // a word that overrides the state's (`opening`), or null
 //     statusWord,                            // the status's own word, drawn beside the name
+//     statusWordStrong,                      // true draws that word at the title's size and ink
 //     status,                                // THE STATE CELL: a node (a dot, a check), or nothing for no cell
 //     about,                                 // THE CONTENT LINE: a string, or a node
 //     acts,                                  // THE ACTION LINE: a node, or nothing for no line
@@ -67,7 +68,8 @@ export function row(state) {
   const said = w.word || w.statusWord;
   if (said) {
     const st = document.createElement("span");
-    st.className = "status";
+    // A WORD ABOUT THE ROW IS MUTED; A MARK THAT IS THE ROW'S OWN ANSWER IS NOT (2026-12-01: 勾用正文颜色和标题一样大).
+    st.className = "status" + (w.statusWordStrong ? " strong" : "");
     st.textContent = said;
     head.appendChild(st);
   }

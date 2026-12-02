@@ -67,6 +67,10 @@ export const ROW_CSS =
 .wsrow .rowhead .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:400 }
 .wsrow.here .rowhead .name { font-weight:600 }
 .wsrow .rowhead .status { flex:0 0 auto; font-size:var(--fs-meta); color:var(--dim) }
+/* **A MARK THAT IS THE ROW'S OWN ANSWER IS NOT A MUTED WORD** (owner, 2026-12-01: 勾用正文颜色和标题一样大): the model list's
+   check says which entry runs, so it wears the title's size and the page's ink rather than the meta size a status
+   word wears. */
+.wsrow .rowhead .status.strong { font-size:var(--fs-body); color:var(--fg) }
 .ws .rowfacts { font-size:var(--fs-meta); color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .dot { display:inline-block; flex:none; width:7px; height:7px; border-radius:50%; margin-right:var(--sp-1); vertical-align:middle }
 /* CLOSED is hollow, on purpose: a registered workspace with no process is not a state of the agent, it is

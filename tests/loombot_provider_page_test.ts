@@ -2188,7 +2188,8 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   const mark = (() => {
     const find = (el: El): El | undefined => {
       for (const c of el.children) {
-        if (c.className === "status") return c;
+        // THE MARK IS THE STRONG STATE WORD (2026-12-01: 勾用正文颜色和标题一样大), so the class is two words long.
+        if (c.className.split(" ").includes("status")) return c;
         const deeper = find(c);
         if (deeper) return deeper;
       }
