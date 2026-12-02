@@ -92,7 +92,7 @@ export const ROW_CSS =
 /* **THE ACTION LINE IS ONE LINE, ALWAYS** (owner, 2026-12-01: 一旦我点了连接，整个显示都乱了 - two presses stacked).
    It used to wrap because it was drawn in a grid cell a sibling had squeezed; now it is a line of its own, and
    nowrap says so rather than leaving it to the width. */
-.rowacts { display:flex; flex-wrap:nowrap; gap:var(--sp-2); padding:0 var(--sp-2) var(--sp-2); justify-content:flex-end }
+.rowacts { display:flex; flex-wrap:nowrap; gap:var(--sp-3); padding:0 var(--sp-2) var(--sp-2); justify-content:flex-end }
 /* THE STRIP'S EMPTY LEFT SIDE IS PART OF THE ROW'S LINK. Xiaohu, twice: "If I clicked on the black space inside
    a workspace button on the side bar, it doesn't work" -- ac6469e moved the padding onto the anchor and left this
    26px line out, deliberately, and he hit it again the moment he restarted.
