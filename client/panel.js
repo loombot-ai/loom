@@ -3521,10 +3521,6 @@ function provListRow(entry, runningName) {
   // and it is the same four slots every other row has: the state cell is the check (a fixed cell, so every name starts
   // at one x whether or not it is the one in use), the title is the entry's name, the content line is the model id, and
   // the action line is `edit` at its left and `delete` at its right.
-  var mark = document.createElement("span");
-  mark.className = "modelpick";
-  mark.textContent = inUse ? "\u2713" : "";
-  mark.setAttribute("aria-hidden", inUse ? "false" : "true");
   // ONE PRESS TARGET: the whole content line makes the entry the default, which is what the row did when the name
   // and the id were two lines of one button.
   // **THE PRESS IS THE ROW'S OWN LINK, NOT A BUTTON INSIDE IT** (2026-12-01): a row draws ONE anchor, and a control
@@ -3570,9 +3566,10 @@ function provListRow(entry, runningName) {
     here: inUse,
     pick: false,
     word: null,
-    status: mark,
-    // THE CELL KEEPS ITS WIDTH whether or not this row is the one in use, which is what puts every name at one x.
-    statusFixed: true,
+    // **THE MARK IS A STATE WORD, AT THE HEAD'S RIGHT END** (owner, 2026-12-01: 不缩进的话，选中的check可以放右边？). A check
+    // on one row of a list is a state, and a state is what `statusWord` is for - so no row reserves a column for it, and
+    // every name starts at the row's own left edge.
+    statusWord: inUse ? "\u2713" : null,
     about: entry.model ? entry.model : null,
     acts: acts,
   });
@@ -3589,6 +3586,9 @@ function provListRow(entry, runningName) {
     link.setAttribute("aria-label", pick.getAttribute("aria-label"));
     link.onclick = provUsePressed(entry.name);
   }
+  // **THE WORDS START AT THE ROW'S EDGE AND THE CHECK HANGS IN THE PADDING** (owner, 2026-12-01): `lead` is the row's own
+  // class for that shape - the head pays --row-lead and pulls itself back by the same amount - so the name lines up with
+  // the id under it and with `edit`, and the check sits left of all three.
   drawn.className = drawn.className + " modelrow" + (inUse ? " current" : "");
   drawn.setAttribute("data-name", entry.name);
   // THE ROW THE LAST SAVE WROTE, for the one draw that follows it (provJustSaved): an ATTRIBUTE rather than another

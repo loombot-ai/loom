@@ -37,7 +37,7 @@ export const ROW_CSS =
 /* **THE ROW IS A BOX ONLY WHEN THE CALLER ASKS FOR ONE** (owner, 2026-12-01: 外框默认不要、由调用方加 .boxed). The
    panel's list is rows separated by a hairline and the door's is one box per server; the drawing is the same, so
    the frame is a class rather than a second component. */
-.wsrow { --row-lead:18px; padding:0; margin-bottom:var(--sp-1) }
+.wsrow { padding:0; margin-bottom:var(--sp-1) }
 .wsrow.boxed { border:1px solid var(--line); border-radius:6px }
 .wsrow.boxed:hover { border-color:var(--line-hover) }
 .wsrow.here { background:var(--you-bg); border-color:var(--line-hover) }
@@ -58,15 +58,12 @@ export const ROW_CSS =
 /* THE HEAD IS ONE FLEX LINE, SO A MARK SITS ON THE NAME'S CENTRE LINE - not on the top of a column, which is the
    dot a person saw sitting high (owner, 2026-12-01, from a picture of the door). */
 .wsrow .rowhead { display:flex; align-items:center; gap:var(--sp-2); min-width:0 }
-/* **THE STATE CELL KEEPS ITS WIDTH WHETHER OR NOT IT HOLDS ANYTHING** (owner, 2026-12-01: 不管有没有内容都应该固定，
-   这样modelrow的只有一个选中的效果才能做到). A list where only one row is marked has to keep every row's name at the same
-   left edge, so the cell is a fixed --row-lead wide and a row with no mark passes null rather than nothing. Its
-   contents are centred in it, so a dot and a check are one position. */
+/* **THE STATE CELL IS AS WIDE AS WHAT THE CALLER PUT IN IT, AND NO WIDER** (owner, 2026-12-01: 或者就是不加缩进。那没选中的
+   model name前面也不用留白). It is a mark, not a gutter: a row with a dot pays the dot, a row with nothing pays nothing, and
+   every name starts at the row's own left edge. A list that needs ONE mark on ONE row puts it where a state WORD goes -
+   the head's right end - rather than reserving a column for it. Its contents are centred in it, so a dot and a check
+   are one position. */
 .wsrow .rowstatus { flex:0 0 auto; display:flex; align-items:center; justify-content:center; min-width:0 }
-/* **AND A LIST THAT HAS TO KEEP ITS NAMES IN ONE COLUMN SAYS SO** (the model list, 2026-12-01): a row whose mark is a
-   check has to leave the cell empty on the rows that are not marked, or one row's name starts further left than its
-   neighbour's. The width is the caller's, because only the caller knows what a mark in this list is worth. */
-.wsrow .rowstatus.fixed { flex:0 0 var(--row-lead) }
 .wsrow .rowhead .name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:400 }
 .wsrow.here .rowhead .name { font-weight:600 }
 .wsrow .rowhead .status { flex:0 0 auto; font-size:var(--fs-meta); color:var(--dim) }

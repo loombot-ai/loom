@@ -2073,6 +2073,10 @@ Deno.test("web css: every space in the page sheets is a step of the scale, or sa
         // sheet that spends one can always resolve it.
         const ok = token === "0" || token === "auto" || /^var\(--sp-[1-5]\)$/.test(token) ||
           /^var\(--(tabsh|appw)\b/.test(token) || /^var\(--gap-(row|block)\)$/.test(token) ||
+          // **--row-lead IS A ROW'S OWN STEP** (2026-12-01): the width of a row's state cell, which a list that wants its
+          // words at the row's edge pays as a lead. It is declared beside the row's other tokens and named here, like
+          // the two offsets, so a third row token has to be a decision.
+          /^var\(--row-lead\)$/.test(token) ||
           token.includes("calc(") || token.endsWith("%") ||
           token.endsWith("em") || token === "inherit";
         if (ok) continue;

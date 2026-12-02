@@ -2183,10 +2183,12 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   ]);
   // THE ROW IS A STACK NOW (item 21, 2026-11-26): .rowcontent holds the pick, and .rowacts holds the verbs, so the
   // glyph is one level deeper than it was. Found by walking rather than by index, which is what broke here.
+  // **THE MARK IS THE ROW'S STATE WORD** (owner, 2026-12-01: 不缩进的话，选中的check可以放右边？): it is drawn in the head's
+  // right-hand slot, which is where a state word goes, so no row reserves a column for a check that only one row has.
   const mark = (() => {
     const find = (el: El): El | undefined => {
       for (const c of el.children) {
-        if (c.className === "modelpick") return c;
+        if (c.className === "status") return c;
         const deeper = find(c);
         if (deeper) return deeper;
       }

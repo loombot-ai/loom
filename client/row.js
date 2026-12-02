@@ -16,7 +16,6 @@
 //     word,                                  // a word that overrides the state's (`opening`), or null
 //     statusWord,                            // the status's own word, drawn beside the name
 //     status,                                // THE STATE CELL: a node (a dot, a check), or nothing for no cell
-//     statusFixed,                           // true keeps the cell's width when the node draws nothing
 //     about,                                 // THE CONTENT LINE: a string, or a node
 //     acts,                                  // THE ACTION LINE: a node, or nothing for no line
 //   }
@@ -54,9 +53,7 @@ export function row(state) {
   head.className = "rowhead";
   if (w.status) {
     const cell = document.createElement("span");
-    // THE WIDTH IS THE CALLER'S (2026-12-01): a mark that is sometimes absent needs a cell that keeps its width,
-    // and a mark that is always there does not - so the caller says which, by a flag in the state.
-    cell.className = "rowstatus" + (w.statusFixed ? " fixed" : "");
+    cell.className = "rowstatus";
     cell.appendChild(w.status);
     head.appendChild(cell);
   }
