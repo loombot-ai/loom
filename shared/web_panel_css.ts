@@ -220,6 +220,10 @@ ${TYPE_CSS}
 /* **THE BLOCK'S ONE PARAGRAPH, AT THE BODY'S SIZE** (the owner, 2026-11-26): it is the only paragraph on this page,
    and it is prose a person reads rather than a note beside a control - so it is --fs-body and the same --dim as every
    other piece of explanatory text. No heading over it, no bullets, no bold inside it: what it says is the rule. */
+/* **A BLOCK'S PROSE WEARS THE PROSE FACE** (owner, 2026-11-28: the account page was still entirely monospace).
+   This sheet states the class for the panel; the account page does not load this sheet, so ITS sheet states the
+   same two declarations - the face and the size - and the panel's dim ink is the third. A surface that does not
+   load a sheet cannot be given its rules by it (measured in production, 2026-12-03). */
 .blocksaid { margin:0; font-family:var(--type-face-prose); font-size:var(--type-label); line-height:var(--lh-label);
   color:var(--dim) }
 /* **A ONE-LINE FACT ABOUT THE ROWS UNDER IT** (the owner, 2026-11-27): the model block had no sentence saying that
