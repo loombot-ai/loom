@@ -129,3 +129,18 @@ export function RowList(rows) {
   }
   return list;
 }
+
+/**
+ * **THE BOX AROUND A LIST** (owner, 2026-12-03: 边框归 card). The border belongs to the block; a list of rows has none
+ * of its own. `.card` is the class the account page's sheet already draws, so a list wrapped here and a block the
+ * server renders are the same box while both exist.
+ */
+export function Card(state) {
+  const el = document.createElement("div");
+  el.className = state && state.tone === "tight" ? "card tight" : "card";
+  if (state && state.id) el.id = state.id;
+  if (state && state.children) {
+    for (let i = 0; i < state.children.length; i++) el.appendChild(state.children[i]);
+  }
+  return el;
+}
