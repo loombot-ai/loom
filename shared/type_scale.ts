@@ -60,12 +60,6 @@ export const TYPE_CSS = `
      the rule: almost all of it is prose, so almost all of it is proportional, and it sets that on its own body. */
   --type-face-prose:ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
-/* **A ROW**: a hairline above, the page's one gap as its padding, one line of content at the left and the row's
-   actions in one column at the right. THE THIRD THING IT GUARANTEES IS THE THUMB TARGET: 44px, always. */
-.row { display:flex; align-items:center; gap:var(--sp-2); width:100%; box-sizing:border-box;
-  min-height:44px; margin:0; padding:var(--sp-3) 0; background:none; border:0;
-  border-top:1px solid var(--line); color:var(--fg);
-  font-size:var(--type-label); line-height:var(--lh-label); text-align:left }
 /* **A ROW'S ACTION**: plain text, one size, one weight, in the row's right-hand column. NOT a box - see
    shared/settings_view.ts for why the words are the drawing and an icon is not - and the PRESS IS THIS BOX, so a
    finger on the row's empty side cannot set it off. */
@@ -78,21 +72,32 @@ export const TYPE_CSS = `
    reader that did not have it was the one nobody looked at. It is stated HERE, beside the shape it belongs to,
    because this file is the vocabulary every surface loads. */
 .rowaction.danger { color:var(--danger-fg); margin-left:auto }
-/* **A DOT**: one bit, drawn. Never the only carrier of a fact: it always has an aria-label or a word beside it. */
-.dot { display:block; width:.55em; height:.55em; border-radius:50%; background:var(--dim); flex:none }
-.dot.on { background:var(--ok) }
+/* **A PRESS A SAVE WILL NOT READ IS DRAWN AS DISABLED** (2026-12-03): the one state every press on every surface
+   shares - the panel's stop control greyed out in name only until this existed. */
+.rowaction:disabled { opacity:.5; cursor:not-allowed }
+/* **A DOT IS THE ROW'S** (2026-12-03): its size, its states and its ink are stated once, in
+   shared/row_css.ts, beside the row that draws it. A second dot rule here was a second answer for the same mark. */
 /* **A LABEL**: a name over the thing it names, never a heading level of its own. */
 .label { margin:0; font-size:var(--type-label); line-height:var(--lh-label); color:var(--dim) }
 /* **A FIELD**: every input, button and select on the page takes this, which is what stops an input from falling back
    to the user agent's own font - the defect this file was written for. */
-.field { font-family:inherit; font-size:var(--type-body); line-height:var(--lh-body); color:var(--fg);
+.field { display:block; box-sizing:border-box; width:100%; font-family:inherit; font-size:var(--type-body);
+  line-height:var(--lh-body); color:var(--fg);
   background:var(--bg); border:1px solid var(--line-hover); border-radius:4px;
   padding:var(--sp-1) var(--sp-2) }
 /* **A COMMIT**: the one boxed control per form, right aligned. Nothing else on the page wears a box. */
-.commit { font-family:inherit; font-size:var(--type-body); line-height:var(--lh-body);
+.commit { display:flex; align-items:center; min-height:44px; font-family:inherit; font-size:var(--type-body); line-height:var(--lh-body);
   padding:var(--sp-1) var(--sp-3); border-radius:6px; cursor:pointer;
   /* **THE INK IS THE PAGE'S, NOT THE DIM ONE** (owner, 2026-11-30: a form's save was grey on grey, and it is
      the one control a form has). The dim ink was chosen for a box that should not shout; a COMMIT is the box
      that is the point of the form, so it takes the page ink and the hairline stays quiet. */
   background:var(--bg); color:var(--fg); border:1px solid var(--line) }
+/* **A BOXED CONTROL IS NEVER UNDERLINED, IN ANY STATE** (the owner, 2026-11-26: the save control came out of the card
+   with a line under it). On iOS a hover state STICKS after a tap, so an underline that arrives on hover can leave
+   a box looking like a link with no way to unlook. Stated for every state rather than argued out of whichever rule
+   happens to win. */
+.commit, .commit:hover, .commit:active, .commit:focus { text-decoration:none }
+/* **AND RED ONLY WHERE THE PRESS TAKES SOMETHING AWAY**: delete, revoke, and the whole list's revoke all. */
+.commit.danger { color:var(--danger-fg); border-color:var(--danger-fg) }
+.commit.danger:hover { color:var(--danger-fg); border-color:var(--danger-fg) }
 `;

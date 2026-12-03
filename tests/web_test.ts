@@ -1333,11 +1333,11 @@ Deno.test("web: the page draws a tab per app and says when a player has gone", (
 Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS disabled, and no z-index appears", () => {
   // The BEHAVIOUR of the menu is tested against a fake DOM in tests/loombot_panel_test.ts. What belongs here
   // is what lives in the stylesheet, where no DOM test can see it.
-  // THE PANEL'S PRESSES SIT ONE WRAPPER IN (2026-12-01): `row()` takes the action line as a slot, so the panel's
-  // trigger is `.rowacts > .panelacts > .act` and the rule that dresses it names both levels.
+  // **A DISABLED PRESS IS DRAWN AS DISABLED** (2026-12-03): the rule is the vocabulary's now, on the one button
+  // every page draws - the panel's `.act` family is deleted with the class it dressed.
   assertStringIncludes(
     PAGE,
-    ".rowacts > .panelacts > .act:disabled",
+    ".rowaction:disabled",
     "a disabled control is DRAWN as disabled -- without this rule the stop control would gray out in name only",
   );
   assertStringIncludes(
@@ -1358,16 +1358,14 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
     `menu.className = "sheet loom-menu-panel"`,
     "the row menu wears the theme's panel",
   );
-  assertStringIncludes(
-    PAGE,
-    ".rowacts > .act, .rowacts > .panelacts > .act {",
-    "and the strip's face stops at the strip: CHILD combinators only, so a menu row is the theme's",
-  );
+  // **THE STRIP'S FACE IS THE VOCABULARY'S, AND IT CANNOT REACH A MENU** (2026-12-03): the `.act` family that
+  // this pair of claims was about is deleted - the menu draws `.rowaction` like every other press, and no rule
+  // scopes a face to everything under a strip.
   const rulesOnly = PAGE.slice(PAGE.indexOf("<style>"), PAGE.indexOf("</style>"))
     .replace(/\/\*[\s\S]*?\*\//g, " ");
   assert(
-    !/\.rowacts \.act\b/.test(rulesOnly),
-    "no RULE scopes a face to every .act under the strip: that is the selector that reached into the menu",
+    !/\.rowacts \.rowaction\b/.test(rulesOnly),
+    "no RULE scopes a face to every press under the strip: that is the selector that reached into the menu",
   );
   // NO z-index ON ANY RULE THAT CAN REACH AN ELEMENT OF THIS PAGE, which two comments in the page reason
   // from: the phone bar paints over #panel by document order, and the app panel wins because it is last in

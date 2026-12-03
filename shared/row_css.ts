@@ -105,7 +105,14 @@ export const ROW_CSS =
 /* **THE ACTION LINE IS ONE LINE, ALWAYS** (owner, 2026-12-01: 一旦我点了连接，整个显示都乱了 - two presses stacked).
    It used to wrap because it was drawn in a grid cell a sibling had squeezed; now it is a line of its own, and
    nowrap says so rather than leaving it to the width. */
-.rowacts { display:flex; flex-wrap:nowrap; gap:var(--sp-3); padding:0 var(--sp-2) var(--sp-2); justify-content:flex-end }
+.rowacts { display:flex; flex-wrap:nowrap; gap:var(--sp-3); padding:0 var(--sp-2) var(--sp-2); justify-content:space-between }
+/* **TWO PRESSES SIT AT THE ROW'S TWO ENDS** (owner, 2026-12-03, with the model list beside the door): the strip
+   used to push everything right, so edit and delete sat together at the right edge on the panel and at the two
+   ends on the door - one rule, two drawings. The constructive press starts at the row's left edge and the
+   destructive one ends at its right, which is what the danger press auto margin does on a strip that has a
+   free end. A row with ONE press still puts it at the right, because space-between with one child is flex-start -
+   so the single-press case keeps its own rule below. */
+.rowacts:has(> :only-child) { justify-content:flex-end }
 /* THE STRIP'S EMPTY LEFT SIDE IS PART OF THE ROW'S LINK. Xiaohu, twice: "If I clicked on the black space inside
    a workspace button on the side bar, it doesn't work" -- ac6469e moved the padding onto the anchor and left this
    26px line out, deliberately, and he hit it again the moment he restarted.
@@ -139,11 +146,6 @@ export const ROW_CSS =
    combinator from .rowacts no longer reached them - the trigger came out in the browser own default button face,
    39px tall, inside a 47px strip. Both levels are named; the menu items are still untouched, because neither
    selector reaches into an open sheet. */
-.rowacts > .act, .rowacts > .panelacts > .act { font:inherit; font-size:var(--fs-ui); padding:var(--sp-1) var(--sp-2); border-radius:5px; cursor:pointer;
-  background:var(--bg); color:var(--dim2); border:1px solid var(--line) }
-.rowacts > .act:hover, .rowacts > .panelacts > .act:hover { color:var(--fg); border-color:var(--line-hover) }
-.rowacts > .act.danger { color:var(--danger-fg); border-color:var(--danger-bg) }
-.rowacts > .act.danger:hover { background:var(--danger-bg); border-color:var(--danger-fg) }
 /* THE MENU, and the reason it is a menu rather than three buttons: three verbs open on every row are three
    small targets per workspace, one of them destructive, in the narrowest column on the page. Behind one
    trigger a misclick costs a menu rather than a conversation, and a row is a line shorter.
@@ -164,7 +166,5 @@ export const ROW_CSS =
    menu positioned against the viewport's first positioned ancestor instead of against the row it belongs to. */
 .rowacts > .panelacts.menuopen { position:relative }
 .rowacts > .dots, .rowacts > .panelacts > .dots { line-height:1; letter-spacing:1px; padding:var(--sp-1) var(--sp-2) }
-.rowacts > .act:disabled, .rowacts > .panelacts > .act:disabled { opacity:.45; cursor:default }
-.rowacts > .act:disabled:hover, .rowacts > .panelacts > .act:disabled:hover { color:var(--dim2); border-color:var(--line) }
 
 `;

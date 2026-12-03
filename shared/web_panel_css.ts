@@ -264,12 +264,16 @@ ${TYPE_CSS}
 .modelopt { border-top:1px solid var(--line) }
 .modelopt:first-child { border-top:0 }
 .modelopt:hover { background:var(--panel) }
-/* THE PICK'S SECOND MARK IS THE NAME'S WEIGHT, and the glyph in the state cell is the first. */
-.modelopt.chosen .name { font-weight:600 }
+/* **THE PICK'S SECOND MARK IS THE ROW'S OWN** (2026-12-03): the name's weight for a chosen row is
+   the wsrow-here-name rule in shared/row_css.ts, beside the row that draws it. This sheet had a second copy scoped to
+   modelopt, which is a class the picker adds to a row that is already here. */
 /* WHAT IS RUNNING NOW, when it is NOT the pick (card t20261109-101443-b052): a DASHED hairline where a row's rule is
    solid, because the two marks are two different facts and what a person must tell at a glance is which row is the
    choice and which is the fact. Never drawn together with .chosen on one row - modelMarks draws one mark when the two
    facts are one (client/panel.js). */
+/* **WHAT IS RUNNING NOW, WHEN IT IS NOT THE PICK** (card t20261109-101443-b052): a dashed hairline where
+   a row's rule is solid, because the two marks are two different facts. The name is the row's own, stated in row_css.ts, and
+   the picker adds the running class to a row it already drew. */
 .modelopt.running { border-top-style:dashed }
 .modelopt .modelpick { display:block; color:var(--fg) }
 .modelwait { color:var(--dim); font-size:var(--type-meta) }
@@ -502,10 +506,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 .verifyme { display:flex; justify-content:flex-start; align-items:center; min-height:44px;
   margin:0; padding:0 }
 .provdaemon { display:flex; justify-content:flex-start; margin-top:var(--sp-1) }
-.provdaemon .act { font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
-  padding:0; cursor:pointer;
-  background:none; border:0; color:var(--danger-fg) }
-.provdaemon .act:hover { text-decoration:underline }
+/* **THE DAEMON PRESS IS THE VOCABULARY ONE** (2026-12-03): it was an act class beside the daemon, which is
+   what the second act family in this sheet was for. It is a Button in danger ink now. */
 /* THE FIELD THAT MATTERS (the openai protocol aimed at a server of your own, where the protocol owns no
    endpoint): a brighter border, and nothing else - the placeholder inside it says what it wants. */
 .provfield.point { border-color:var(--fg) }
@@ -558,9 +560,6 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    edge - measured at 390x844: 30.0px for a model's name, 12.0px for a value's and a device's, which is one page
    with two left edges for the same kind of thing. The same sum the action line pays (the cell and the gap after
    it), so a model's word, a value's word and a device's word start at ONE x. */
-/* **THE ACTION LINE**: 44px of it whatever is on it, and the two ends are the row's two edges. A row with ONE action
-   puts it at the right, which is where the eye looks for a verb it might not want to press. */
-.rowacts { display:flex; align-items:center; min-height:44px; box-sizing:border-box }
 /* **ONE LEFT EDGE FOR THE WORDS IN A ROW** (the owner, 2026-11-27, and he has asked twice): the mark's slot
    (1em, empty on a row that is not in use) plus the gap after it is where a title starts, and the action line
    pays exactly the same amount so edit starts there too - the gutter is the only thing left of either.
@@ -568,17 +567,14 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    and only calc( is a value it can judge: a --rowgutter would be a space nobody checks.
    A TWO-ACTION LINE puts edit at that edge and delete on the row's right; a row with ONE action puts it on the
    right, where the eye looks for a verb it might not want to press. */
-.rowacts.two { justify-content:space-between }
-.rowacts.two > :first-child { padding-left:0 }
-/* **A SINGLE ACTION SITS AT THE ROW'S RIGHT** (2026-11-29): the strip was named for the panel and a rule said the same
-   thing, and renaming the class to the row contract's own name left that rule behind - so a one-action row put its
-   verb at the LEFT, and the role gate measured eight rows with two right edges. The rule is stated once, for every
-   list, and a two-action row overrides it above. */
-.rowacts { justify-content:flex-end }
+/* **THE ACTION LINE IS THE ROW CONTRACT'S** (2026-12-03): its 44px, its gap, its padding and where a single
+   press sits are stated once, in shared/row_css.ts, beside the row that draws it. The panel had a second copy here -
+   two rowacts rules and a two-action one - which is how one page and another drifted apart. */
 /* A ROW WITH ONE ACTION PUTS IT AT THE RIGHT; TWO-ACTION ROWS ARE .rowacts.two, whatever list they are in (the
    value row gained edit beside its delete, and justify-content:flex-end would have put both at the right edge
    with the row's whole left side empty). */
-.devrow .rowacts { justify-content:flex-end }
+/* **A ROW WITH ONE ACTION PUTS IT AT THE RIGHT, AND THAT IS THE ROW CONTRACT'S** (2026-12-03): stated
+   once in shared/row_css.ts. This sheet had a devrow-scoped copy of it. */
 /* **THE TWO ENDS OF A LIST GIVE THAT PADDING BACK**, which is what makes the space from the block's rule to the
    first row - and from the last row to the next block's label - the page's one gap rather than one gap plus a row's
    leading. A MARGIN and not a smaller padding: the 44px target keeps its shape all the way down the list. It is
@@ -590,9 +586,11 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 .modellist > .modelrow:first-child .rowcontent,
 .piilist > .piientry:first-child .rowcontent,
 .devlist > .devrow:first-child .rowcontent { padding-top:0 }
-.modellist > .modelrow:last-child .rowacts,
-.piilist > .piientry:last-child .rowacts,
-.devlist > .devrow:last-child .rowacts { padding-bottom:0 }
+/* **THE LAST ROW GIVES ITS PADDING BACK** (2026-12-03): the rule named the row acts strip, which is the
+   row contract's own now - so it names the row, and the strip inside it follows. */
+.modellist > .modelrow:last-child,
+.piilist > .piientry:last-child,
+.devlist > .devrow:last-child { padding-bottom:0 }
 /* AND THE ADD ROW IS THE MODEL BLOCK'S LAST ROW WHILE THE EDITOR IS SHUT, so it gives its padding back too; with the
    editor open it is followed by a form, which is why the cancel is asked for only then. */
 /* THE ADD ROW IS THE MODEL BLOCK'S LAST ROW, and it gives its padding back so the space to the next block's
@@ -674,16 +672,9 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   text-decoration:none; cursor:pointer }
 .blockact:hover { color:var(--fg) }
 .blockact:disabled { opacity:.5; cursor:not-allowed }
-/* **A BLOCK ACTION THAT TAKES SOMETHING AWAY** (owner, 2026-11-27): Stop loom is a .blockdel - the same shape as
-   .blockact, in the danger ink. The class was emitted by client/panel.js closeDaemonItem and had NO RULE here, so the
-   one destructive block action on the page drew in the body ink and nobody noticed until a test that pins the rule went
-   red. A class a component emits is a class this sheet answers for. */
-.blockdel { flex:none; display:flex; align-items:center; min-height:44px;
-  margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
-  color:var(--danger-fg); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
-  text-decoration:none; cursor:pointer }
-.blockdel:hover { color:var(--danger-fg) }
-.blockdel:disabled { opacity:.5; cursor:not-allowed }
+/* **STOP LOOM IS THE VOCABULARY PRESS** (2026-12-03): it was a blockdel, a fourth name for a destructive
+   press. It is a Button in danger ink now, so its shape, its ink and its disabled state are the ones every page
+   draws. */
 
 
 /* THE CODE IS PRINTED BY LOOMBOT'S OWN TERMINAL, so there is no pairing box to style: a rule for #pairbox or
@@ -809,15 +800,9 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    "this decides something", and it is the action row of a dialog and nothing else; INK means "this does something
    to the row it sits in". **THE TWO CLASSES ARE THE VOCABULARY'S** (owner, 2026-11-28): the card's pair is
    .rowaction + .commit, the same two the account page draws, so the dialog has no shapes of its own. */
-/* A BOXED CONTROL IS NEVER UNDERLINED, IN ANY STATE (the owner, 2026-11-26: the save control came out of the card
-   with a line under it). On iOS a hover state STICKS after a tap, so an underline that arrives on hover can leave
-   a box looking like a link with no way to unlook. Stated for every state rather than argued out of whichever rule
-   happens to win. */
-.commit, .commit:hover, .commit:active, .commit:focus {
-  text-decoration:none }
-/* AND RED ONLY WHERE THE PRESS TAKES SOMETHING AWAY: delete, revoke, and the whole list's revoke all. */
-.commit.danger { color:var(--danger-fg); border-color:var(--danger-fg) }
-.commit.danger:hover { color:var(--danger-fg); border-color:var(--danger-fg) }
+/* **THE COMMIT AND ITS STATES ARE THE VOCABULARY'S** (2026-12-03): no underline in any state, and red
+   only where the press takes something away. Both are stated in shared/type_scale.ts beside the box they belong
+   to; this sheet had a second copy. */
 /* ONE SENTENCE, AND ONLY A CONFIRM HAS ONE: what is lost, in a meta line, because it is read once and pressed
    past. It rests on the user agent's [hidden] rule as every .provnote does - the class sets no display. */
 .dialogloss { margin:0 }

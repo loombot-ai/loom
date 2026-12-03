@@ -531,6 +531,10 @@ function fakeDom() {
   const byId = new Map<string, El>();
   const document = {
     createElement: make,
+    // **A FRAGMENT IS A NODE THAT HOLDS CHILDREN AND IS NOT ONE** (2026-12-03): `Row` takes its action line as
+    // whatever the caller hands it, and a caller with several presses hands a fragment. A fake document that
+    // cannot make one is a rig that cannot run the page.
+    createDocumentFragment: () => make("#fragment"),
     createTextNode: (t: string) => {
       const n = make("#text");
       n.textContent = t;
@@ -647,9 +651,11 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   // wearing a colour, which is a class no role in `test/browser-test/role_gate.ts` is found by - so the one
   // destructive press on the page was the one the per-role gate did not measure. `.blockdel` is the same family
   // as .modeldel / .piirowdel / .devrowdel.
+  // **THE PRESS IS THE PRODUCT'S** (2026-12-03): `.blockdel` was a fourth name for a destructive press, and the
+  // vocabulary's pair is what a role finds now - the same one the model, value and device rows wear.
   assertEquals(
     item()!.className,
-    "blockdel",
+    "rowaction danger",
     "and wears the page's destructive class, so a role can find it",
   );
   assertEquals(item()!.getAttribute("data-focus"), "loombot close", "and its focus key");
@@ -657,21 +663,22 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   // form's submit). It was hollow before this - no background, a red label and a red border - and the border is the
   // part that went, because a border is what made it look like the page's primary action beside Save. What this
   // test pins is the FACT rather than the sentence: no background, no border, the danger ink.
-  assertStringIncludes(PANEL_CSS, ".blockdel {", "and it is styled under its own class");
-  const at = PANEL_CSS.indexOf(".blockdel {");
-  const daemonRule = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
-  assertStringIncludes(daemonRule, "background:none", "no fill");
+  // **AND IT IS TEXT, NOT A BOX** (the owner, 2026-11-26: the page has exactly ONE boxed control and it is the
+  // form's submit). The FACT is pinned rather than the sentence: the vocabulary's press has no fill and no border,
+  // and its danger ink is the theme's.
+  const at = PANEL_CSS.indexOf(".rowaction {");
+  const pressRule = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
+  assertStringIncludes(pressRule, "background:none", "no fill");
   assertStringIncludes(
-    daemonRule,
+    pressRule,
     "border:0",
     "and no box at all: the page one box is the form submit",
   );
-  assertStringIncludes(daemonRule, "color:var(--danger-fg)", "in the theme danger ink");
-  assert(
-    !daemonRule.includes("border:1px"),
-    "a border here would be a second box on a page that has one: " + daemonRule,
+  assertStringIncludes(
+    PANEL_CSS,
+    ".rowaction.danger { color:var(--danger-fg)",
+    "in the theme danger ink",
   );
-  assertStringIncludes(PANEL_CSS, ".blockdel {", "and it is styled under its own class");
 
   // AND THE SESSION'S ⋯ SHEET NO LONGER CARRIES IT: Interrupt is still its first item, and Stop loom is
   // nowhere in it. That absence is the change, so it is asserted rather than assumed.

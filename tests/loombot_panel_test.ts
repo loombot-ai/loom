@@ -240,6 +240,10 @@ function fakeDom() {
   const listeners = new Map<string, ((e: Ev) => void)[]>();
   const document = {
     createElement: make,
+    // **A FRAGMENT IS A NODE THAT HOLDS CHILDREN AND IS NOT ONE** (2026-12-03): `Row` takes its action line as
+    // whatever the caller hands it, and a caller with several presses hands a fragment. A fake document that
+    // cannot make one is a rig that cannot run the page.
+    createDocumentFragment: () => make("#fragment"),
     addEventListener(type: string, fn: (e: Ev) => void) {
       const l = listeners.get(type) ?? [];
       l.push(fn);

@@ -1133,10 +1133,9 @@ function panelSheet(w) {
  */
 
 function turnStopButton() {
-  var b = document.createElement("button");
-  b.type = "button";
-  b.className = "act";
-  b.textContent = "Interrupt";
+  // **THE PRODUCT'S PRESS** (2026-12-03): `.act` was this file's own name for a button, and the only rule that
+  // reached it was `.rowacts > .act`, which this control is not inside.
+  var b = Button({ children: "Interrupt" });
   b.title =
     "Interrupts the turn the agent is running now. The agent and the conversation stay; only this " +
     "turn ends. Offered while a turn is running.";
@@ -1175,10 +1174,8 @@ function turnStopButton() {
  * answered by the change, and nothing is written down about the close.
  */
 function closeDaemonItem() {
-  var b = document.createElement("button");
-  b.type = "button";
-  b.className = "blockdel";
-  b.textContent = "Stop loom";
+  // **THE PRODUCT'S DANGER PRESS** (2026-12-03): `.blockdel` was a third name for the same control.
+  var b = Button({ kind: "danger", children: "Stop loom" });
   b.title =
     "Stops loom on this machine, and everything it is running: every session it serves, every job it " +
     "started, and the turn in flight. Conversations are kept, and this address is where you come back to " +
@@ -3548,8 +3545,9 @@ function provListRow(entry, runningName) {
   // TWO ACTIONS, ONE LINE: edit at the row's left edge, delete at its right, and the row's width is the distance
   // between them. `edit` is a word at the left; `delete` is the one destructive control here and carries the theme's
   // danger colour AND asks before it acts (provDeleteWarning).
-  var acts = document.createElement("div");
-  acts.className = "rowacts two";
+  // **THE STRIP IS Row'S** (2026-12-03): this built a rowacts div and handed it to Row, which wrapped it in a
+  // rowacts of its own. A fragment's children become the strip's children, so the row's own rule draws them.
+  var acts = document.createDocumentFragment();
   // **THE PRESSES ARE THE PRODUCT'S `.rowaction`, NOT A CLASS THIS LIST MADE UP** (owner, 2026-12-03: the model list
   // and the door disagreed about where a destructive press sits). `.modelact` was a second name for the same
   // control, so the vocabulary's `.rowaction.danger` - red, flush right - never reached this row. `Button` is the
@@ -5157,8 +5155,9 @@ function piiRow(name, placeholder, shapes) {
       },
     });
   };
-  var acts = document.createElement("div");
-  acts.className = "rowacts two";
+  // **THE STRIP IS Row'S** (2026-12-03): a fragment's children become the strip's children, so the
+  // row's own rule draws these presses instead of a strip inside a strip.
+  var acts = document.createDocumentFragment();
   acts.appendChild(edit);
   acts.appendChild(del);
   var drawn = Row({

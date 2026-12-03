@@ -1,3 +1,4 @@
+import { Button } from "./row.js";
 // THE ACTION MENU, DRAWN FROM A LIST OF VERBS - the second half of the row split (owner, 2026-11-29).
 //
 // `client/panel.js` used to build this inline, wired to `panelStopping`, `panelTurn`, `panelCurrentSeen` and
@@ -13,11 +14,11 @@
  * it is working. Every other verb finishes by leaving the page or opening a card, so it closes the menu first.
  */
 function actButton(item, onPress, yields) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "act" + (item.danger ? " danger" : "");
+  // **A MENU PRESS IS THE PRODUCT'S PRESS** (2026-12-03): it was a `.act` of its own, which is why `row_css.ts`
+  // carried a `.rowacts > .act` family that reached nothing - the menu is not inside a row's action line. The
+  // vocabulary's `.rowaction` is the one button a page draws, and `.danger` is its destructive ink.
+  const b = Button({ kind: item.danger ? "danger" : undefined, children: item.label });
   b.setAttribute("data-focus", item.focus);
-  b.textContent = item.label;
   b.title = item.title;
   if (item.disabled) b.disabled = true;
   b.onclick = function (e) {

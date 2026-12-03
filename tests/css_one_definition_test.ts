@@ -1,0 +1,74 @@
+// **A CLASS IS DEFINED IN ONE SOURCE FILE** (owner, 2026-12-03: 同一个类名只能在一个源文件里定义).
+//
+// WHY: the same rule was written twice, in two sheets, and only one of them reached the page that needed it -
+// `.rowaction.danger` lived in the account's sheet, so the panel's model list drew a danger press that was neither
+// red nor flush right, and nobody saw it because the panel's list used a SECOND name for the same control
+// (`.modelact`). A name defined twice is a bug that waits for a page to load the wrong sheet.
+//
+// WHAT IT READS: every sheet a surface loads - loom's three (`row_css`, `type_scale`, `web_panel_css`'s own part) and
+// the account's two (`page.css`, `account_sheet.css`) - and the copies the apps keep (`apps/shared/row_css.ts` is
+// checked byte-for-byte by its own test, so it is not read twice here).
+//
+// WHAT IT SAYS: a class that appears as the SUBJECT of a rule in one file must not appear as a subject in another.
+// A class used in a SELECTOR's descendant (`html.acct .rowaction.danger`) is the same class; a class that only
+// appears inside another rule's body (a `var()` name, a comment) is not a definition.
+//
+// IT IS RED-WARD: a false red makes somebody look, and a false green is a rule going quiet on a phone.
+import { assert, assertEquals } from "@std/assert";
+import { rulesIn } from "./css_rules.ts";
+import { ROW_CSS } from "../shared/row_css.ts";
+import { TYPE_CSS } from "../shared/type_scale.ts";
+import { PANEL_CSS } from "../shared/web_panel_css.ts";
+
+/**
+ * The classes a sheet's selectors NAME, as the subjects of its rules - AND THE COMPOUND KIND, because that is
+ * what a rule is about. `.dot.running` and `.modelopt.running` are two different states of two different things
+ * that happen to share a word; `.rowaction` stated in two sheets is one thing stated twice. So the key is the
+ * rule's WHOLE subject, sorted: `rowaction` and `rowaction.danger` are distinct, and so are the two runnings.
+ */
+function classesDefined(sheet: string): Set<string> {
+  const out = new Set<string>();
+  rulesIn(sheet, (sel) => {
+    for (const one of sel.split(",")) {
+      const compound = one.trim();
+      // A descendant selector's LAST compound is the subject; the ones before it are the path.
+      const last = compound.split(/\s+/).pop() ?? "";
+      // `a:not(.rowaction)` is not a definition of `.rowaction` - it is a rule about links that excludes it.
+      if (/:not\(/.test(last)) continue;
+      const names = [...last.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]).sort();
+      if (names.length > 0) out.add(names.join("+"));
+    }
+  });
+  return out;
+}
+
+Deno.test("css: a class is defined in ONE source file, and no two sheets define the same one", async () => {
+  const here = new URL("../", import.meta.url);
+  const account = await Deno.readTextFile(new URL("../loom-hq/apps/shared/page.css", here).pathname)
+    .catch(() => null);
+  // THE ACCOUNT'S SHEETS LIVE IN ANOTHER REPOSITORY, and a checkout without it is not a red: the rule is about
+  // this tree's own sheets, and the app's copy is checked by `apps/shared/row_css.ts`'s byte test.
+  const sheets: Array<[string, string]> = [
+    ["shared/row_css.ts", ROW_CSS],
+    ["shared/type_scale.ts", TYPE_CSS],
+    ["shared/web_panel_css.ts", PANEL_CSS.replace(ROW_CSS, "").replace(TYPE_CSS, "")],
+  ];
+  if (account !== null) sheets.push(["apps/shared/page.css", account]);
+
+  const seen = new Map<string, string>();
+  const twice: string[] = [];
+  for (const [file, sheet] of sheets) {
+    for (const name of classesDefined(sheet)) {
+      const first = seen.get(name);
+      if (first !== undefined && first !== file) {
+        twice.push("." + name + " in " + first + " and " + file);
+      } else if (first === undefined) seen.set(name, file);
+    }
+  }
+  assertEquals(
+    twice,
+    [],
+    "a class defined in two sheets: one of them is not reaching the page that loads the other",
+  );
+  assert(seen.size > 20, "the scan found almost nothing, so it is reading the wrong bytes");
+});
