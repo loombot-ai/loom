@@ -65,7 +65,8 @@ export const TYPE_CSS = `
    finger on the row's empty side cannot set it off. */
 .rowaction { flex:none; align-self:stretch; display:flex; align-items:center; min-height:0;
   margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
-  color:var(--dim2); font:inherit; font-size:var(--type-meta); line-height:var(--lh-meta); cursor:pointer }
+  color:var(--dim2); font:inherit; font-size:var(--type-meta); line-height:var(--lh-meta); cursor:pointer;
+  text-decoration:none }
 /* **A DESTRUCTIVE PRESS IS RED AND FLUSH RIGHT, IN EVERY SHEET THAT DRAWS A ROW** (owner, 2026-12-03, with the
    model list beside the door: the two disagreed). This pair lived only in the account sheet, so the account page
    and the door pushed a danger press to the right edge and the PANEL did not - one rule, three readers, and the
