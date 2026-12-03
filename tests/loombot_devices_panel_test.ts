@@ -586,6 +586,11 @@ function fakeDom() {
   const byId = new Map<string, El>();
   const document = {
     createElement: make,
+    // **A FRAGMENT IS A NODE THAT HOLDS CHILDREN AND IS NOT ONE** (2026-12-03): `Row` takes its action line as
+    // whatever the caller hands it, and a caller with several presses hands a fragment - so a fake document that
+    // cannot make one is a rig that cannot run the page. It is a plain node here; what matters is that its children
+    // are the strip's children, which is what `appendChild` on the row does.
+    createDocumentFragment: () => make("#fragment"),
     createTextNode: (t: string) => {
       const n = make("#text");
       n.textContent = t;
@@ -884,7 +889,11 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   // THE LINE IS THE ROW'S LAST CHILD, and its only child is the verb: `row()` puts the state cell first when there is one
   // (a device has none), then the link, then the action line.
   const line = row.children[row.children.length - 1];
-  const revokeButton = line.children[0].children[0];
+  // **THE VERB IS THE LINE'S OWN CHILD** (2026-12-03): the row's action line used to hold a second `.rowacts` div
+  // that held the press, so a strip sat inside a strip and the inner one's gap was the one a person saw. The press
+  // is handed to `Row` as a fragment now, so it IS the line's child. The fake document makes a fragment a plain
+  // node, so what `appendChild` puts on the line here is the fragment - its children are what a browser would show.
+  const revokeButton = line.children[0].children[0] || line.children[0];
   assertEquals(
     line.className,
     "rowacts",

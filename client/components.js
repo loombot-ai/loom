@@ -13,6 +13,8 @@
 export { Row, RowList } from "./row.js";
 export { Card } from "./card_box.js";
 export { Button } from "./button.js";
+export { Field, Form } from "./form.js";
+export { Facts, Said } from "./text.js";
 export { sheet } from "./sheet.js";
 export { card } from "./card.js";
 export { began, counted, instantAt, since, spanWords, ymd } from "./words.js";

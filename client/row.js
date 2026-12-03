@@ -144,3 +144,8 @@ export function Card(state) {
   }
   return el;
 }
+
+// **THE PRESS THAT GOES IN A ROW'S ACTION LINE IS THE BROWSER ONE** (owner, 2026-12-03). `Row` builds DOM, so the
+// presses a caller hands it must be DOM too - the server set's `Button` answers a STRING, and a string in a
+// DocumentFragment throws. Re-exported here so a page that draws rows has one import for everything a row needs.
+export { Button } from "./button.js";

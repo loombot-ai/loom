@@ -647,15 +647,10 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    column's right edge IS the row's right edge - the same x on a model row, a sensitive row and a device row.
    A VERB FILLS ITS ROW: the row's padding is given back to it as negative margin, so what a thumb presses is the
    whole 44px row while the word draws on the row's own line. */
-.modelact, .piirowedit, .piirowdel, .devrowdel { flex:none; display:flex; align-items:center;
-  min-height:44px; margin:0; padding:0 var(--sp-1); background:none; border:0;
-  color:var(--fg); font-family:inherit; font-size:var(--type-meta); line-height:var(--lh-meta);
-  text-decoration:none; cursor:pointer }
-.modelact:hover, .piirowedit:hover, .piirowdel:hover, .devrowdel:hover { color:var(--fg) }
-/* THE DESTRUCTIVE ONE, IN RED - and only where the press really takes something away. edit is not one of those:
-   it is a row action like a model's, so it takes this column's muted ink and nothing else. */
-.modelact.modeldel, .piirowdel, .devrowdel { color:var(--danger-fg) }
-.modeldel:hover, .piirowdel:hover, .devrowdel:hover { color:var(--danger-fg) }
+/* **A ROW PRESS IS THE VOCABULARY ONE** (owner, 2026-12-03): the model, sensitive and device lists
+   draw the rowaction class now, so the four class names that were a second drawing of it - modelact, piirowedit,
+   piirowdel and devrowdel - are DELETED, with the rules that sized them. A press a person can press is
+   one component, and its ink, its height and its right edge are stated once, in type_scale and row_css. */
 /* **A BLOCK ACTION IS A ROW AT THE END OF THE LIST** (the owner, 2026-11-26): add a model and revoke all ADD
    or CLEAR rows, so they wear the list's own row - the same hairline, the same 44px, the same padding, and the same
    LEFT edge as the entries above them - with the words muted, because each is a verb about the list rather than an

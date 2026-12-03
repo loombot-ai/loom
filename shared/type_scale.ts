@@ -72,6 +72,12 @@ export const TYPE_CSS = `
 .rowaction { flex:none; align-self:stretch; display:flex; align-items:center; min-height:0;
   margin:calc(-1 * var(--sp-3)) 0; padding:0 var(--sp-1); background:none; border:0;
   color:var(--dim2); font:inherit; font-size:var(--type-meta); line-height:var(--lh-meta); cursor:pointer }
+/* **A DESTRUCTIVE PRESS IS RED AND FLUSH RIGHT, IN EVERY SHEET THAT DRAWS A ROW** (owner, 2026-12-03, with the
+   model list beside the door: the two disagreed). This pair lived only in the account sheet, so the account page
+   and the door pushed a danger press to the right edge and the PANEL did not - one rule, three readers, and the
+   reader that did not have it was the one nobody looked at. It is stated HERE, beside the shape it belongs to,
+   because this file is the vocabulary every surface loads. */
+.rowaction.danger { color:var(--danger-fg); margin-left:auto }
 /* **A DOT**: one bit, drawn. Never the only carrier of a fact: it always has an aria-label or a word beside it. */
 .dot { display:block; width:.55em; height:.55em; border-radius:50%; background:var(--dim); flex:none }
 .dot.on { background:var(--ok) }

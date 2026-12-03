@@ -47,7 +47,7 @@ import { began, instantAt, since } from "./words.js";
 // working.
 import { keepFocus } from "./focus.js";
 export { keepFocus };
-import { Row } from "./row.js";
+import { Button, Row } from "./row.js";
 import { sheet as sheetOf } from "./sheet.js";
 import { card as cardOf } from "./card.js";
 
@@ -3550,21 +3550,28 @@ function provListRow(entry, runningName) {
   // danger colour AND asks before it acts (provDeleteWarning).
   var acts = document.createElement("div");
   acts.className = "rowacts two";
-  var edit = document.createElement("button");
-  edit.type = "button";
-  edit.className = "modelact";
-  edit.textContent = "edit";
-  edit.setAttribute("data-edit", entry.name);
-  edit.title = "Change " + entry.name +
-    " in the form (its name too: that makes a new entry and removes this one)";
+  // **THE PRESSES ARE THE PRODUCT'S `.rowaction`, NOT A CLASS THIS LIST MADE UP** (owner, 2026-12-03: the model list
+  // and the door disagreed about where a destructive press sits). `.modelact` was a second name for the same
+  // control, so the vocabulary's `.rowaction.danger` - red, flush right - never reached this row. `Button` is the
+  // component that draws one, and `kind: "danger"` is what a delete is.
+  var edit = Button({
+    children: "edit",
+    attributes: {
+      "data-edit": entry.name,
+      title: "Change " + entry.name +
+        " in the form (its name too: that makes a new entry and removes this one)",
+    },
+  });
   edit.onclick = provEditPressed(entry.name);
   acts.appendChild(edit);
-  var del = document.createElement("button");
-  del.type = "button";
-  del.className = "modelact modeldel";
-  del.textContent = "delete";
-  del.setAttribute("data-delete", entry.name);
-  del.title = "Remove " + entry.name + " from the configuration";
+  var del = Button({
+    kind: "danger",
+    children: "delete",
+    attributes: {
+      "data-delete": entry.name,
+      title: "Remove " + entry.name + " from the configuration",
+    },
+  });
   del.onclick = provDeletePressed(entry.name);
   acts.appendChild(del);
   var drawn = Row({
@@ -5120,21 +5127,23 @@ function piiRow(name, placeholder, shapes) {
   // **THE ROW CARRIES edit AND delete, THE SAME LEFT/RIGHT PAIR A MODEL ROW DOES** (the owner, 2026-11-27): a value is
   // edited in the card - its name, or the value itself - and until now the only way to correct one was to delete it and
   // add it again, which leaves this machine with NOTHING registered under that name for the moment between the presses.
-  var edit = document.createElement("button");
-  edit.type = "button";
-  edit.className = "piirowedit";
-  edit.textContent = "edit";
-  edit.setAttribute("data-piiedit", name);
-  edit.title = "Change " + name + ": its name, or the value itself";
+  // **THE PRODUCT'S PRESS, NOT A CLASS THIS LIST MADE UP** (owner, 2026-12-03): `.piirowedit` was a second name for
+  // the control the vocabulary already draws, so the one rule about a destructive press never reached this row.
+  var edit = Button({
+    children: "edit",
+    attributes: {
+      "data-piiedit": name,
+      title: "Change " + name + ": its name, or the value itself",
+    },
+  });
   edit.onclick = function () {
     piiFormOpen(name);
   };
-  var del = document.createElement("button");
-  del.type = "button";
-  del.className = "piirowdel";
-  del.textContent = "delete";
-  del.setAttribute("data-pii", name);
-  del.title = "Remove " + name + " from this machine";
+  var del = Button({
+    kind: "danger",
+    children: "delete",
+    attributes: { "data-pii": name, title: "Remove " + name + " from this machine" },
+  });
   del.onclick = function () {
     dialogConfirm({
       title: "delete " + name,
@@ -5502,16 +5511,15 @@ if (LOOM_CAPS_DEVICES) {
     // revoke, and the row says 'no longer accepted' in words. A disabled button here would be a control whose only
     // story is that it used to do something.
     if (d.live) {
-      acts = document.createElement("div");
-      acts.className = "rowacts";
+      // **THE PRESS IS THE ROW SLOT, NOT A STRIP INSIDE A STRIP** (owner, 2026-12-03): this built a
+      // rowacts div and handed it to Row, which wrapped it in a rowacts of its own. A fragment children
+      // become the strip children, so the row own rule draws this press.
+      acts = document.createDocumentFragment();
       // **PLAIN TEXT, LIKE EVERY OTHER ROW'S VERB ON THIS PAGE** (the owner, 2026-11-26): it was a hollow box, which
       // made a device row's one control a different drawing from a model row's `edit` / `delete`. The word says what it
       // takes away - a trash icon would say "destroy" to this press, to `delete a model` and to `delete a value`, which
       // have three different consequences - and the danger ink is the only other mark it needs.
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "devrowdel";
-      b.textContent = "revoke";
+      var b = Button({ kind: "danger", children: "revoke" });
       // **NO TOOLTIP, AND THAT IS THE CHANGE** (2026-11-06, card t20261106-151811-c2ab). The hover said 'Revoke
       // this device' - a second name for a row renamed since - and then explained the press it belongs to, which is a
       // label with a gloss under it. What a person must not get wrong is said at the press instead: devWarningOne
