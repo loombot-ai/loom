@@ -10,7 +10,7 @@
 //
 // NOTHING HERE DRAWS ANYTHING: the exports are the builders themselves, and a caller supplies the state.
 
-export { row } from "./row.js";
+export { Row, RowList } from "./row.js";
 export { sheet } from "./sheet.js";
 export { card } from "./card.js";
 export { began, counted, instantAt, since, spanWords, ymd } from "./words.js";

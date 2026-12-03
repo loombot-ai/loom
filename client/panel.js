@@ -47,7 +47,7 @@ import { began, instantAt, since } from "./words.js";
 // working.
 import { keepFocus } from "./focus.js";
 export { keepFocus };
-import { row as rowOf } from "./row.js";
+import { Row } from "./row.js";
 import { sheet as sheetOf } from "./sheet.js";
 import { card as cardOf } from "./card.js";
 
@@ -760,7 +760,7 @@ function modelChoice(spec, name, meta) {
   // AND THE CHECK IS ANNOUNCED, like the settings row's: aria-checked already says which candidate the pick is, and
   // a glyph with no word is a mark a screen reader would read as nothing (the settings page's rule).
   if (!marks.chosen) check.setAttribute("aria-hidden", "true");
-  var drawn = rowOf({
+  var drawn = Row({
     id: spec === "" ? "default" : spec,
     title: name,
     last: null,
@@ -1352,7 +1352,7 @@ function panelRow(w, here, pick) {
   // a positioned strip on EVERY row puts the next row trigger on top of this row open menu.
   acts.className = panelMenuFor === w.id ? "panelacts menuopen" : "panelacts";
   if (panelMenuFor === w.id) acts.appendChild(panelSheet(w));
-  return rowOf({
+  return Row({
     id: w.id,
     title: w.title,
     last: w.last,
@@ -3567,7 +3567,7 @@ function provListRow(entry, runningName) {
   del.title = "Remove " + entry.name + " from the configuration";
   del.onclick = provDeletePressed(entry.name);
   acts.appendChild(del);
-  var drawn = rowOf({
+  var drawn = Row({
     id: entry.name,
     title: entry.name,
     last: null,
@@ -5152,7 +5152,7 @@ function piiRow(name, placeholder, shapes) {
   acts.className = "rowacts two";
   acts.appendChild(edit);
   acts.appendChild(del);
-  var drawn = rowOf({
+  var drawn = Row({
     id: name,
     title: name,
     last: null,
@@ -5525,7 +5525,7 @@ if (LOOM_CAPS_DEVICES) {
       };
       acts.appendChild(b);
     }
-    var drawn = rowOf({
+    var drawn = Row({
       id: d.id || devName(d),
       title: devName(d),
       last: null,
