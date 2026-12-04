@@ -768,8 +768,13 @@ function modelChoice(spec, name, meta) {
     here: false,
     pick: false,
     word: null,
-    status: check,
-    statusWord: null,
+    // THE CHECK IS THE ROW WORD, NOT ITS STATE CELL (owner, 2026-12-03, with the model list on screen: the
+    // tick sat at the LEFT of the chosen row while the rows below carried their marks at the right, so one
+    // list had a mark at each end). word is drawn at the row right-hand end, which is where a pick belongs;
+    // the status cell is the left-hand dot a session row wears, and a model row has no such dot.
+    status: null,
+    statusWord: marks.chosen ? String.fromCharCode(10003) : null,
+    statusWordStrong: true,
     about: meta,
     acts: null,
     // THE TWO FIELDS A RADIO NEEDS, and nothing else about this list is the row's business.

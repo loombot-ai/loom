@@ -587,6 +587,11 @@ code.inline,
 }
 .wsrow .rowhead .status {
   flex: 0 0 auto;
+  /* **A WORD ABOUT THE ROW ENDS AT THE ROW RIGHT-HAND EDGE** (owner, 2026-12-03, with the model list on screen: the
+     pick tick sat at the left of the chosen row and every other row mark sat at the right). The head is a flex line
+     of the status cell, the name and this word - the name takes the free space, so the word lands at the far end
+     without a margin, and a row with no word draws nothing there. */
+  margin-left: auto;
   font-size: var(--fs-meta);
   color: var(--dim);
 }
@@ -660,7 +665,11 @@ code.inline,
   display: flex;
   flex-wrap: nowrap;
   gap: var(--sp-3);
-  padding: 0 var(--sp-2) var(--sp-2);
+  /* **AND IT HAS AIR ABOVE IT** (owner, 2026-12-03, with the model list on screen: the action line sat flush under
+     the name, so a press looked like part of the row's text rather than the row's actions). The top padding was 0
+     because the anchor's own padding used to sit between the two; the row is a grid now and nothing does, so the
+     gap is stated here. */
+  padding: var(--sp-2) var(--sp-2) var(--sp-2);
   justify-content: space-between;
 }
 /* **TWO PRESSES SIT AT THE ROW'S TWO ENDS** (owner, 2026-12-03, with the model list beside the door): the strip

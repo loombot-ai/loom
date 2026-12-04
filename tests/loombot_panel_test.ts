@@ -752,8 +752,8 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   );
   assertEquals(
     prop(rule(".rowacts"), "padding"),
-    "0 var(--sp-2) var(--sp-2)",
-    "the strip keeps the row's old side and bottom, on the scale",
+    "var(--sp-2) var(--sp-2) var(--sp-2)",
+    "the strip has the row old side and bottom, and air above it, on the scale",
   );
   assertEquals(
     prop(rule(".rowacts"), "margin-top"),
@@ -3023,7 +3023,7 @@ function pressOf(row: ActEl): ActEl {
   return under(row).find((n) => n.className.split(" ").indexOf("ws") >= 0) ?? row;
 }
 function markOf(o: ActEl): string {
-  const cell = under(o).find((n) => n.className.split(" ")[0] === "modelpick");
+  const cell = under(o).find((n) => n.className.split(" ")[0] === "status");
   return cell ? cell.textContent : "";
 }
 /** Words in a string, with the list separator a meta line uses ('·') skipped rather than counted. */
