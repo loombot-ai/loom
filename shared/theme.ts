@@ -38,10 +38,14 @@ import LOOM_CSS from "./loom.css" with { type: "text" };
 // that links /theme.css must get BOTH, or it has one scheme and no other. The slice ends at the close of the
 // media block, which is the first `}` after the LAST declaration the palette publishes.
 const LIGHT_AT = LOOM_CSS.indexOf("@media");
-const PALETTE_END = LIGHT_AT < 0
-  ? LOOM_CSS.indexOf("}", LOOM_CSS.indexOf(":root")) + 1
-  : LOOM_CSS.indexOf("}", LOOM_CSS.indexOf("}", LIGHT_AT) + 1) + 1;
-export const THEME_CSS = LOOM_CSS.slice(0, PALETTE_END);
+const ROOT_END = LOOM_CSS.indexOf("}", LOOM_CSS.indexOf(":root")) + 1;
+// **THE TWO BLOCKS ARE THE PALETTE, AND THEY ARE JOINED WITHOUT THE NEWLINE BETWEEN THEM** (2026-12-03):
+// the dark default and the light override are two boxes in one file, and an app that links /theme.css wants
+// both and nothing else. The join is `}` + `@media` with no space, which is what a stylesheet already is.
+export const THEME_CSS = LIGHT_AT < 0
+  ? LOOM_CSS.slice(0, ROOT_END)
+  : LOOM_CSS.slice(0, ROOT_END) + "\n" +
+    LOOM_CSS.slice(LIGHT_AT, LOOM_CSS.indexOf("}", LOOM_CSS.indexOf("}", LIGHT_AT) + 1) + 1);
 
 /**
  * Every variable the palette defines, read out of the CSS itself so the list cannot drift from it.

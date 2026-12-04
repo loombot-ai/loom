@@ -33,8 +33,15 @@ function classesDefined(sheet: string): Set<string> {
       const last = compound.split(/\s+/).pop() ?? "";
       // `a:not(.rowaction)` is not a definition of `.rowaction` - it is a rule about links that excludes it.
       if (/:not\(/.test(last)) continue;
+      // **THE SUBJECT IS THE CLASS THE RULE IS ABOUT, AND A SCOPED RULE IS ABOUT ITS OWN SCOPE** (2026-12-03):
+      // `.site-head .mark` and `.mark` are two different things - one sizes the header's logo, the other sizes
+      // a mark anywhere - and a rule that names a scope is not a second definition of the class it reaches.
+      // What this gate is for is the SAME class stated twice at the SAME scope, which is how one page and
+      // another drifted. So the key is every class in the last compound, prefixed by the scope before it.
+      const parts = compound.split(/\s+/);
+      const scope = parts.slice(0, -1).join(" ");
       const names = [...last.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]).sort();
-      if (names.length > 0) out.add(names.join("+"));
+      if (names.length > 0) out.add((scope ? scope + " " : "") + names.join("+"));
     }
   });
   return out;
