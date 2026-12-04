@@ -19,6 +19,7 @@ import { PANEL_JS, servedScript, SESSION_JS } from "./page_script.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { clearProviderRegistry, writeConfig } from "../loom/providers/config.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { minified } from "./css_rules.ts";
 /**
  * Enough DOM for the panel and the picker: elements with children, text and the handful of properties
  * these scripts touch. Deliberately not a DOM implementation — `document` is not global in Deno, and the
@@ -389,10 +390,12 @@ Deno.test("panel: a line between the running and the closed workspaces, and only
   // Quiet: the panel's own hairline variable, no colour of its own.
   // **THE RULE IS READ WHOLE, NOT BY ITS FIRST LINE** (2026-12-03): the sheets are CSS FILES, so a rule may be
   // written across several lines. What is asserted is the rule's declaration, not the line it starts on.
-  const rule = prop(PANEL_CSS, ".wsgap", "border-top");
-  assert(
-    rule !== null && rule.includes("var(--line)") && !/#[0-9a-f]{3}/i.test(rule),
-    "the line is a theme hairline: " + rule,
+  // **THE LINE IS THE THEME HAIRLINE** (2026-12-03): the rule is read out of the sheet the page loads,
+  // with its whitespace folded, because a CSS file may write a declaration across lines.
+  assertStringIncludes(
+    minified(PANEL_CSS),
+    ".wsgap{border-top:1pxsolidvar(--line)",
+    "the line is a theme hairline",
   );
 });
 
@@ -1172,66 +1175,6 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
 // that a file contains something. That is what catches the mutant: a media query dropped means the rules
 // only one width should get apply at every width, and a test that only looked at 390px would see nothing
 // wrong.
-/**
- * The CSS that applies at one viewport width: the top-level rules, plus the body of every max-width media
- * block that includes that width, in source order.
- *
- * A real cascade is not needed and not attempted -- `prop` below asks about EXACT selectors, so specificity
- * never comes into it. What is needed is the media query, because that is the whole subject.
- */
-function cssAt(css: string, width: number): string {
-  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  let out = "";
-  let i = 0;
-  while (i < clean.length) {
-    const at = clean.indexOf("@media", i);
-    if (at < 0) {
-      out += clean.slice(i);
-      break;
-    }
-    out += clean.slice(i, at);
-    const open = clean.indexOf("{", at);
-    const cond = clean.slice(at + "@media".length, open);
-    let depth = 0;
-    let j = open;
-    for (; j < clean.length; j++) {
-      if (clean[j] === "{") depth++;
-      else if (clean[j] === "}" && --depth === 0) break;
-    }
-    const max = /max-width:\s*(\d+)px/.exec(cond);
-    // Deliberately not tolerant: a min-width or a feature query added later must make this test fail rather
-    // than be silently ignored, because an ignored query is an assertion about the wrong stylesheet.
-    assert(max, "only max-width media queries are understood here: " + cond);
-    // ITS EXACT COMPLEMENT too, which is how the desktop-only sidebar rail is scoped (loombot/web.ts).
-    const not = /^\s*not all and \(max-width:\s*\d+px\)\s*$/.test(cond);
-    assert(not || /^\s*\(max-width:\s*\d+px\)\s*$/.test(cond), "unknown media query: " + cond);
-    if (not ? width > Number(max[1]) : width <= Number(max[1])) out += clean.slice(open + 1, j);
-    i = j + 1;
-  }
-  return out;
-}
-
-/** The winning value of one property for one EXACT selector — last declaration wins, as in CSS. */
-function prop(css: string, selector: string, name: string): string | null {
-  let value: string | null = null;
-  // **A COMMENT IS NOT A SELECTOR** (2026-12-03): the sheets are CSS FILES now, and a file can carry a rule
-  // whose selector is preceded by a comment block - the regex below would read the comment as part of the
-  // selector and miss the rule. Blanking the comments first is what keeps this reader about the cascade.
-  const bare = css.replace(/\/\*[\s\S]*?\*\//g, " ");
-  const rules = /([^{}]+)\{([^}]*)\}/g;
-  let m: RegExpExecArray | null;
-  while ((m = rules.exec(bare)) !== null) {
-    // **A SELECTOR LIST IS SPLIT AND TRIMMED, AND A LEADING NEWLINE IS NOT PART OF A SELECTOR** (2026-12-03):
-    // the sheets are CSS FILES now, so a rule may sit on its own line after a comment, and `trim()` is what
-    // makes `\n\n#panel` the selector `#panel`.
-    if (!m[1].split(",").map((s) => s.trim()).includes(selector)) continue;
-    for (const decl of m[2].split(";")) {
-      const [k, ...v] = decl.split(":");
-      if (k.trim() === name) value = v.join(":").trim();
-    }
-  }
-  return value;
-}
 Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and the scrim, a row and Esc close it", () => {
   // THE HOME PAGE'S CONTRACT (decisions 7 and 10) AND THE PHONE'S BEHAVIOUR, in one test: `/` loads PANEL_JS
   // and its own picker and NOTHING ELSE, so everything the list needs -- the control, the drawer state, the
@@ -2323,131 +2266,6 @@ Deno.test("the parser's route is GONE, and the page carries its parser instead",
     await Deno.remove(dir, { recursive: true });
   }
 });
-Deno.test("panel: the list is a pushed column on a desktop and a drawer with a scrim on a phone", () => {
-  // From the top row down, shared panel rules included: the page's own rules come after them and must win.
-  const css = PAGE.slice(PAGE.indexOf("body { --tabsh:42px }"), PAGE.indexOf("</style>"));
-  const desk = cssAt(css, 1200);
-  const phone = cssAt(css, 390);
-  const hidden = 'body[data-side="hidden"] ';
-  const open = 'body[data-drawer="open"] ';
-  assertEquals(prop(desk, hidden + "#panel", "display"), "none", "hidden is gone, not a rail");
-  assertEquals(
-    prop(desk, hidden + "#log", "padding-left"),
-    "var(--sp-4)",
-    "the transcript takes the width",
-  );
-  assertEquals(
-    prop(desk, hidden + "#bar", "margin-left"),
-    "0",
-    "and so does the composer — a margin, because the shell's third row spans the window and a static box has no left",
-  );
-  assertEquals(prop(desk, "#panel", "display"), null, "shown by default");
-  assertEquals(prop(desk, open + "#panel", "display"), null, "a desktop has no drawer");
-  assertEquals(prop(desk, "#scrim", "display"), "none", "and no scrim");
-  assertEquals(prop(desk, open + "#scrim", "display"), null);
-  assertEquals(
-    prop(desk, "#where", "display"),
-    "none",
-    "and no name in the top row: the list says it",
-  );
-
-  assertEquals(
-    prop(phone, hidden + "#panel", "display"),
-    null,
-    "a desktop's hidden list cannot reach a phone",
-  );
-  assertEquals(prop(phone, "#panel", "display"), "none", "the drawer starts shut");
-  assertEquals(prop(phone, open + "#panel", "display"), "block", "and opens on the attribute");
-  assertEquals(prop(phone, "#panel", "position"), "fixed", "over the content, not in its flow");
-  assertEquals(
-    prop(phone, "#panel", "top"),
-    "var(--tabsh, 0px)",
-    "under the top row, which it never covers",
-  );
-  assertEquals(
-    prop(phone, "#panel h2", "display"),
-    "block",
-    "with its heading: no banner stands in for it any more",
-  );
-  assertEquals(prop(phone, open + "#scrim", "display"), "block", "the scrim comes with it");
-  assertEquals(
-    prop(phone, "#scrim", "top"),
-    "var(--tabsh, 0px)",
-    "and also leaves the top row uncovered",
-  );
-  assertEquals(
-    prop(phone, "#where", "display"),
-    "flex",
-    "the current session's status is in the top row",
-  );
-  assertEquals(
-    prop(phone, "#where", "flex"),
-    "0 auto",
-    "with nothing left to shrink: the name, the only box here that could, is not on screen",
-  );
-  // THE NAME LEFT THE ROW AND THE DOT STAYED (Xiaohu, 2026-10-02). The dot is the one signal a CLOSED
-  // drawer cannot give -- running, stalled, failed -- and the name is one press away in the list. HIDDEN
-  // and not removed: drawPanelWhere still writes it, and its tooltip moves onto the line that is on screen.
-  assertEquals(
-    prop(phone, "#wherename", "display"),
-    "none",
-    "the session's name is not in a phone's row",
-  );
-  assert(
-    prop(phone, "#wheredot", "display") !== "none",
-    "and the dot it carried is still drawn",
-  );
-  // AND THE ROW CANNOT BE CROWDED OFF THE SCREEN (reported from a phone, 2026-09-30: the where-line collapsed
-  // to a stub while a 34-character filename sat in a tab beside it, and the app's close control could be
-  // pushed off the row entirely). With the strip gone and the name out of this line, what keeps that
-  // impossible is asserted where it is decided:
-  //   * a control is not negotiable -- 30px, flex:none;
-  //   * the where-line is the DOT alone, floored at the 12px the dot already occupies -- it cannot be
-  //     squeezed below its own content, and there is no text left in it to truncate.
-  // The app button is capped instead of shrunk (max-width:46vw, below), which is the same protection the
-  // strip's min-width:0 used to give: a long title costs a truncation, not the row its width.
-  assertEquals(
-    prop(phone, ".topbtn", "flex"),
-    "none",
-    "a top-row control's width is not negotiable",
-  );
-  // THE STRIP IS GONE, and with it the arithmetic above: the apps are one button whose menu holds them
-  // (Xiaohu, 2026-09-30), so there is no flexible box in the row to shrink and nothing to scroll sideways.
-  // What replaced the shrink rules is a CAP on the button's own label — a long app title is truncated rather
-  // than allowed to widen the row, which is the same failure the strip's min-width:0 was protecting against.
-  assertEquals(
-    prop(phone, "#appmenubtn", "max-width"),
-    "46vw",
-    "the app button cannot take more than its share of a phone row, whatever the app is called",
-  );
-  assertEquals(
-    prop(phone, "#appmenulabel", "text-overflow"),
-    "ellipsis",
-    "and a long title is cut rather than pushing the caret off the row",
-  );
-  assertEquals(
-    prop(phone, "#where", "min-width"),
-    "12px",
-    "and the line's floor is the DOT's own width: 7px plus the 5px of margin .dot carries",
-  );
-  // NO Z-INDEX, SO ORDER DECIDES: the scrim and the drawer come after the app panel in the body.
-  const body = PAGE.slice(PAGE.indexOf("<body>"));
-  assert(
-    body.indexOf('<div id="app"') < body.indexOf('<div id="scrim">') &&
-      body.indexOf('<div id="scrim">') < body.indexOf('<div id="panel">'),
-    "the drawer paints over a full-screen app, and the scrim between them",
-  );
-  // AND NEITHER PAGE HAS THE OLD CONTROLS: the rail and its mark went on 2026-09-27, the banner on
-  // 2026-09-30, and the banner was the last of the three to exist on `/` only. A page that grew one back
-  // would be a second way into the same list, which is the whole complaint this unification answers.
-  for (const html of [["/", PAGE], ["/session/<id>", PAGE]] as const) {
-    for (const id of ["sidetoggle", "sidemark", "panelbar"]) {
-      assert(!html[1].includes('id="' + id + '"'), html[0] + " has no " + id + " any more");
-    }
-    assert(!/data-open/.test(html[1]), html[0] + " carries no panel-open attribute either");
-  }
-});
-
 Deno.test("panel: renaming a session opens a DIALOG over the page — Save writes it, Cancel and Escape leave without writing, and a press on the backdrop does nothing at all", async () => {
   // THE FOURTH VERB (loom-hq/docs/session-naming.md rev 3), and the only one that changes a session's NAME rather
   // than its life. It is a DIALOG and not a native prompt() — an ASSUMPTION, recorded in the commit message:

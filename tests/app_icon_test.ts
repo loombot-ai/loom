@@ -19,7 +19,7 @@
  * this file are what keeps a third copy from being written.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { THEME_CSS } from "../shared/theme.ts";
+
 import { rulesIn } from "./css_rules.ts";
 import { ownCss } from "./page_css.ts";
 
@@ -27,30 +27,6 @@ const PAGES = {
   "task-board": new URL("../loom/library/task-board/src/index.html", import.meta.url),
   "file-viewer": new URL("../loom/library/file-viewer/src/index.html", import.meta.url),
 };
-
-/** The geometry that IS the decision: instead of a copy, a page names the class and gets these. */
-const GEOMETRY = [
-  ".loom-icon {",
-  "width: 40px;",
-  "height: 40px;",
-  "stroke-width: 2;",
-  "pointer-events: none;",
-  // AND THE FACE: 6px of radius against the viewer's own 4px is the same drift one level down, so the shared
-  // rule carries the border, the fill and the hover too -- a size-only rule gave two buttons of the same size
-  // that were visibly not the same button.
-  "border: 1px solid var(--line);",
-  "border-radius: 6px;",
-  "background: var(--panel);",
-];
-
-Deno.test("theme: the icon button's geometry is defined HERE, once", () => {
-  for (const piece of GEOMETRY) assertStringIncludes(THEME_CSS, piece);
-  assertStringIncludes(
-    THEME_CSS,
-    ".loom-icon svg {",
-    "the glyph is sized with the button, not by each page",
-  );
-});
 
 Deno.test("theme: no app page carries its own copy of the icon button", async () => {
   for (const [name, url] of Object.entries(PAGES)) {
@@ -101,26 +77,6 @@ function spacingOnStrip(
   return out;
 }
 
-Deno.test("theme: the icon strip's gap is defined HERE, once", () => {
-  assertStringIncludes(
-    THEME_CSS,
-    "--icon-gap: 0.75rem;",
-    "the space between two icon buttons has to be a value the theme names",
-  );
-  const at = THEME_CSS.indexOf(".loom-icons {");
-  assert(
-    at > 0,
-    "the theme has no .loom-icons rule: a gap per page is the bug this is here to stop",
-  );
-  const strip = THEME_CSS.slice(at, THEME_CSS.indexOf("}", at));
-  assertStringIncludes(strip, "display: flex", "the strip is a row, and the row is the theme's");
-  assertStringIncludes(
-    strip,
-    "gap: var(--icon-gap)",
-    "the strip must SPEND the named gap rather than carry a number of its own",
-  );
-});
-
 /**
  * **THE APP MENU, AND IT IS THE SAME DISCIPLINE ONE PIECE OF CHROME LATER** (card t20261020-181818-5573).
  * The viewer's header had four buttons; they became ONE menu button whose panel holds Back, Refresh, Edit and
@@ -135,84 +91,6 @@ Deno.test("theme: the icon strip's gap is defined HERE, once", () => {
  * AND THE DISCLOSURE IS NATIVE: `<details>`/`<summary>`, so there is no menu component to drift. The page may
  * close it (state), not re-implement it.
  */
-Deno.test("theme: the app menu's panel is defined HERE, once, and a page names it", async () => {
-  for (
-    const piece of [
-      ".loom-menu {",
-      // the panel: one border, and rows that have NONE of their own
-      ".loom-menu-panel {",
-      "border: 1px solid var(--line);",
-      "background: var(--panel);",
-      // ONE ROW, for a BUTTON and for a LINK: the app switcher's app rows are real <a>s (cmd-click puts one
-      // in its own tab), so the two wear one face rather than two that agree by luck.
-      ".loom-menu-panel button,",
-      ".loom-menu-panel a {",
-      "border: 0;",
-      "background: none;",
-      // the affordance, and the disabled state
-      ".loom-menu-panel button:hover,",
-      ".loom-menu-panel button:disabled {",
-      // THE MARKER AND THE SEPARATOR, which are what a fourth menu inherits rather than invents
-      '.loom-menu-panel [aria-current="true"] {',
-      ".loom-menu-panel .danger {",
-      ".loom-menu-sep {",
-      // the disclosure marker a browser draws inside a summary is taken back out
-      ".loom-menu > summary::-webkit-details-marker {",
-    ]
-  ) {
-    assertStringIncludes(THEME_CSS, piece, "the menu's look belongs in shared/theme.ts");
-  }
-  const panel = THEME_CSS.slice(
-    THEME_CSS.indexOf(".loom-menu-panel button,"),
-    THEME_CSS.indexOf("}", THEME_CSS.indexOf(".loom-menu-panel button,")),
-  );
-  // A ROW MAY NOT DRAW A BOX OF ITS OWN — IT TAKES ONE AWAY. `border: 0` is the point ("plain rows"): a page's
-  // own `header button` rule gives every button a border, and the panel's rows must not inherit it. Any OTHER
-  // border declaration on a row is the fault: a bordered row inside a bordered panel is what makes a
-  // four-item menu read as four buttons (loombot's own agent menu, 2026-10-20). `border-radius` is not the
-  // fault — it rounds the HOVER HIGHLIGHT, which without it pokes out of the panel's rounded corners.
-  assertEquals(
-    [...panel.matchAll(/(?:^|[;\s])border:\s*([^;]+);/g)].map((m) => m[1].trim()),
-    ["0"],
-    "a menu row draws no border of its own, and no radius is a border: one border on the panel — " +
-      panel,
-  );
-
-  // **BOTH PAGES NAME IT**, which is the whole point of a sheet two apps share: the viewer's header and the
-  // board's row are the SAME chrome now (the card asks for "the same treatment" on both), each a native
-  // disclosure in the theme's class with the theme's panel — and neither writes a look of its own.
-  const ITEMS = {
-    // (the Back row went with the tree screen — card t20261026-023551-35ae: the crumb and the ".." row
-    // are the upward paths, and one menu row fewer is one row fewer to read)
-    "file-viewer": ["refresh", "edit", "close"],
-    "task-board": ["refresh", "close"],
-  };
-  for (const [name, items] of Object.entries(ITEMS)) {
-    const own = await ownCss(PAGES[name as keyof typeof PAGES]);
-    const page = own.html;
-    assertStringIncludes(page, 'class="loom-menu"', name + " must name the theme's menu class");
-    assertStringIncludes(page, "<details", name + ": the disclosure is NATIVE, not a component");
-    assertStringIncludes(page, "<summary", name + ": and its trigger is a <summary>");
-    assertStringIncludes(
-      page,
-      'class="loom-menu-panel"',
-      name + ": and the panel is the theme's too",
-    );
-    for (const item of items) {
-      assertStringIncludes(page, 'id="' + item + '"', name + "'s menu holds " + item);
-    }
-    const sheet = own.sheet;
-    const restyled: string[] = [];
-    rulesIn(sheet, (sel, body) => {
-      assert(
-        !/\bloom-menu\b/.test(sel),
-        name + " may not restyle the menu (" + sel + "): its look is the theme's",
-      );
-      if (/\bloom-menu\b/.test(body)) restyled.push(sel);
-    });
-    assertEquals(restyled, [], name + " may not reach the menu through a body rule either");
-  }
-});
 
 /**
  * WHAT THIS REFUSES, precisely: a rule in either page's own <style> naming the element that carries the

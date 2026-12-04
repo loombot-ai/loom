@@ -29,8 +29,19 @@
  * Do not add a toggle or a stored preference -- see the note on the drawer's state in client/panel.js
  * (nothing about it is persisted, deliberately).
  */
-import THEME_CSS from "./theme.css" with { type: "text" };
-export { THEME_CSS };
+// **THE PALETTE IS A SLICE OF THE ONE SHEET** (2026-12-03): every page loombot serves loads shared/loom.css.
+// An APP links /theme.css and must get the palette ALONE - the page chrome is not its to inherit - so this
+// export is the palette part of that file, cut at the end of its :root block.
+import LOOM_CSS from "./loom.css" with { type: "text" };
+// **THE PALETTE IS THE :root BLOCK AND ITS LIGHT OVERRIDE, AND NOTHING ELSE** (2026-12-03): the one sheet's
+// first block is the dark default and its second is the @media (prefers-color-scheme: light) override - an app
+// that links /theme.css must get BOTH, or it has one scheme and no other. The slice ends at the close of the
+// media block, which is the first `}` after the LAST declaration the palette publishes.
+const LIGHT_AT = LOOM_CSS.indexOf("@media");
+const PALETTE_END = LIGHT_AT < 0
+  ? LOOM_CSS.indexOf("}", LOOM_CSS.indexOf(":root")) + 1
+  : LOOM_CSS.indexOf("}", LOOM_CSS.indexOf("}", LIGHT_AT) + 1) + 1;
+export const THEME_CSS = LOOM_CSS.slice(0, PALETTE_END);
 
 /**
  * Every variable the palette defines, read out of the CSS itself so the list cannot drift from it.

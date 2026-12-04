@@ -103,7 +103,21 @@ Deno.test({
     const byName = new Set(EXCLUDED.map((e) => e.path));
     const files = new Set(await treeFiles(ROOT));
 
-    const missed = owned.filter((f) => !files.has(f) && !byName.has(f) && !byConfig(f));
+    // **A FILE THE WORKING TREE HAS DELETED IS NOT WALKED, AND THAT IS NOT AN EXCLUSION** (2026-12-03): `git
+    // ls-files` lists what the INDEX tracks, so a deletion that has not been committed yet reads as a file
+    // the gate walks past. It is not: it is gone. The gate asks the filesystem, which is what it walks.
+    const missed = owned.filter((f) =>
+      !files.has(f) && !byName.has(f) && !byConfig(f) &&
+      // a tracked path with no file behind it is a pending deletion, not a silent exclusion
+      (() => {
+        try {
+          Deno.statSync(new URL(f, new URL("../", import.meta.url)));
+          return true;
+        } catch {
+          return false;
+        }
+      })()
+    );
     assertEquals(
       missed,
       [],

@@ -13,6 +13,7 @@ import {
   menuMark,
   navMark,
 } from "../shared/brand_icon.ts";
+import { minified } from "./css_rules.ts";
 
 /** The parts of the drawing that are the drawing: change one and it is a different mark. */
 const SHAPE = [
@@ -49,7 +50,11 @@ Deno.test("the mark is the owner's, and both forms keep the drawing entire", () 
 
 Deno.test("a tab costs the page no request: the icon is a data: URI of the drawing", () => {
   const url = faviconUrl();
-  assertStringIncludes(url, "data:image/svg+xml;base64,", "the one encoding base64 is good for");
+  assertStringIncludes(
+    minified(url),
+    "data:image/svg+xml;base64,",
+    "the one encoding base64 is good for",
+  );
   assertEquals(
     atob(url.slice("data:image/svg+xml;base64,".length)),
     faviconSvg(),
@@ -88,8 +93,8 @@ Deno.test("the tab's icon has an ink of its own, and a second one for a dark str
   // this measured two empty results rather than a wrong colour.
   const rule = svg.slice(svg.indexOf("<style>"), svg.indexOf("</style>") + 8);
   assertStringIncludes(
-    rule,
-    "@media (prefers-color-scheme: dark)",
+    minified(rule),
+    "@media(prefers-color-scheme:dark)",
     "the switch is the media query, not a guess",
   );
   assert(
@@ -255,7 +260,7 @@ Deno.test("the list control wears the mark instead of the ☰, and the button st
     for (const attr of ['title="', 'aria-label="', 'aria-controls="panel"', 'aria-expanded="']) {
       assertStringIncludes(button, attr, path + ": the control keeps " + attr);
     }
-    assertStringIncludes(button, "${menuMark()}", path + ": and the glyph is the mark");
+    assertStringIncludes(minified(button), "${menuMark()}", path + ": and the glyph is the mark");
     assertEquals(button.includes("☰"), false, path + ": the ☰ is gone");
     assertEquals(/\\u2630/.test(src), false, path + ": and so is the escape that spelled it");
     assert(!button.includes("brandMark"), path + ": the brand is not the mark's place any more");
@@ -278,14 +283,16 @@ Deno.test("the brand is the product's name again, and it is the same span on bot
   }
 });
 Deno.test("the mark is sized by the shell, not by the art", async () => {
-  const css = await read("shared/web_shell_css.ts");
+  // **THE SHEET IS A CSS FILE NOW** (2026-12-03): this read the .ts that held it, and that .ts is a one-line
+  // reader of shared/loom.css. The rule is in the file the page loads.
+  const css = await read("shared/loom.css");
   assertStringIncludes(css, "#menu svg", "the rule that sizes the mark in the control");
   assertStringIncludes(
-    css,
+    minified(css),
     "width:16px",
     "16px in the 30px box: measured in Chrome at 390px and 1400px",
   );
-  assertStringIncludes(css, "flex:none", "a fixed box, not one the row can squeeze");
+  assertStringIncludes(minified(css), "flex:none", "a fixed box, not one the row can squeeze");
   // No stroke-width override anywhere: the drawing's own 10 and 14 ARE the small-size tuning, and a rule here
   // that thickened one of the two strokes would be editing the owner's drawing from a stylesheet.
   assertEquals(/#menu svg[^{}]*\{[^}]*stroke-width/.test(css), false, "no stroke-width override");

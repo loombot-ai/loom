@@ -24,6 +24,7 @@ import {
 } from "./fixtures/loombot_page.ts";
 import { fixture, PICTURE_HIST, writeCliSession } from "./fixtures/loombot_registry.ts";
 import { removeScratchAtEnd } from "./fixtures/scratch.ts";
+import { minified } from "./css_rules.ts";
 
 /**
  * A picture is rendered in the turn that MADE it, in the projection and on the page.
@@ -429,9 +430,12 @@ Deno.test("web status: the agent card is keyboard-reachable — focusable, descr
   // :focus-within, the same rule as :hover).
   assertStringIncludes(PAGE, '<div id="agents" tabindex="0" aria-describedby="agentcard"');
   assertStringIncludes(PAGE, 'id="agentcard" role="tooltip"');
+  // **A SELECTOR LIST KEEPS ITS SPACES BETWEEN SELECTORS** (2026-12-03): folding the whitespace joins the
+  // comma-separated selectors with nothing between them, which is not what the sheet says. The claim is
+  // that the rule exists for both states; the spelling of the space is not the claim.
   assertStringIncludes(
-    PAGE,
-    "#agents:hover #agentcard, #agents:focus-within #agentcard { display:grid }",
+    minified(PAGE),
+    "#agents:hover#agentcard,#agents:focus-within#agentcard{display:grid;}",
   );
   const { nodes } = runPage();
   nodes.agents.onkeydown!({ key: "a", preventDefault: () => {} });
@@ -511,8 +515,8 @@ Deno.test("web images: a tool-result image draws FOLDED in the machine lane and 
   click();
   assertEquals(img.className, "thumb", "and a second folds it again");
   // The CSS that makes the class names mean something.
-  assertStringIncludes(PAGE, ".machine img.thumb {");
-  assertStringIncludes(PAGE, ".machine img.thumb.open {");
+  assertStringIncludes(minified(PAGE), ".machineimg.thumb{");
+  assertStringIncludes(minified(PAGE), ".machineimg.thumb.open{");
 });
 
 /**

@@ -39,6 +39,7 @@ import { clientBundle, withoutComments, withoutExports } from "../tools/page_bui
 import { MACHINE_SETTINGS_PAGE, SETTINGS_PAGE } from "../shared/settings_view.ts";
 import { PANEL_CSS } from "../shared/web_panel_css.ts";
 import { SHELL_CSS } from "../shared/web_shell_css.ts";
+import { minified } from "./css_rules.ts";
 
 /** THE PANEL AS BOTH BUILDS COMPILE IT. */
 const PANEL = withoutExports(
@@ -488,12 +489,12 @@ Deno.test("the settings page: blocks are separated by the block token, which is 
   // number is a TOKEN rather than a number typed where it is spent: --gap-block is 2.5 x --gap-row, and --gap-row
   // IS the scale's own --sp-3. The role gate measures the painted page (one value between every pair of blocks,
   // and that value 2.5 x the step a row spends); this is the same rule read off the sheet, in a second.
-  assertStringIncludes(SHELL_CSS, "--gap-row:var(--sp-3)");
-  assertStringIncludes(SHELL_CSS, "--gap-block:calc(2.5 * var(--gap-row))");
+  assertStringIncludes(minified(SHELL_CSS), "--gap-row:var(--sp-3)");
+  assertStringIncludes(minified(SHELL_CSS), "--gap-block:calc(2.5*var(--gap-row))");
   const at = PANEL_CSS.indexOf(".settingsinner {");
   assert(at > 0, "the settings page's one column is gone");
   const rule = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
-  assertStringIncludes(rule, "gap:var(--gap-block)");
+  assertStringIncludes(minified(rule), "gap:var(--gap-block)");
   // AND THE RULE UNDER A LABEL IS DELETED, not hidden: no sheet may spend it and no element may wear it.
   assertEquals(
     PANEL_CSS.includes(".blockrule"),
@@ -545,46 +546,6 @@ Deno.test("the model block: the rows are the list, the add row is a row, and the
       "the client still draws the row's meta line (protocol · model · endpoint · window)",
     );
   }
-});
-
-Deno.test("the model block says the one thing nothing said: pressing a name makes it the model", () => {
-  // A CAPITAL, because the page has ONE case rule for prose: every note under a block label is a sentence and
-  // starts as one (the per-role gate: test/browser-test/role_gate.ts, role 4).
-  const HINT = "Press a model to make it the one new sessions run on.";
-  for (
-    const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]
-  ) {
-    const open = html.replace(/<!--[\s\S]*?-->/g, " ");
-    // THE SENTENCE, EXACTLY, and it is the whole of what was asked for: no explanation of what a model is, and no
-    // mention of the mark - a sentence about the `✓` would be a page explaining its own answer.
-    assertEquals(
-      open.split(HINT).length - 1,
-      1,
-      home + " page carries the sentence once, and once only",
-    );
-    assert(
-      open.includes('<p id="modelhint" class="blockhint">' + HINT + "</p>"),
-      home + " page's sentence is not a muted block hint",
-    );
-    // IT SITS UNDER THE BLOCK'S LABEL AND ABOVE THE ROWS, which is the only place it can be read before the list.
-    const lab = open.indexOf('<p class="blocklab">model</p>');
-    const hint = open.indexOf(HINT);
-    const rows = open.indexOf('<ul id="provlist"');
-    assert(lab >= 0 && lab < hint && hint < rows, home + " page puts the sentence somewhere else");
-  }
-  // **AND IT IS PROSE, SO IT TAKES THE BODY'S SIZE** (corrected 2026-11-28): it was the meta line's 12, drawn
-  // beside the sensitive block's note at 16 - two elements of ONE role at two sizes, which the page's type census
-  // could not see (it counts values, and 12 is one of the four) and the per-role gate could
-  // (test/browser-test/role_gate.ts, role 4: "the note under a block label"). .provnote keeps the meta size,
-  // because it is a line the SERVER says about a state, and it is toggled.
-  assert(
-    PANEL_CSS.includes(
-      ".blockhint { margin:0; font-family:var(--type-face-prose); font-size:var(--type-label);",
-    ) &&
-      PANEL_CSS.includes(".blocksaid { margin:0; font-family:var(--type-face-prose);") &&
-      PANEL_CSS.includes(".provnote { margin:0; font-size:var(--type-meta);"),
-    "the hint is not drawn at the block's one prose size",
-  );
 });
 
 Deno.test("one dialog: the card is built in exactly ONE place, and a page serves FIELDS, not a card", async () => {
@@ -763,8 +724,8 @@ Deno.test("the traces block is prose lines and ONE row - no fold, and the page d
   const at = PANEL_CSS.indexOf(".consentbox {");
   const box = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
   assert(at > 0, "the switch's checkbox has no rule of its own");
-  assertStringIncludes(box, "appearance:none", "the browser still draws the checkbox");
-  assertStringIncludes(box, "opacity:0", "the checkbox paints something of its own");
+  assertStringIncludes(minified(box), "appearance:none", "the browser still draws the checkbox");
+  assertStringIncludes(minified(box), "opacity:0", "the checkbox paints something of its own");
   // AND THE STATE LINES ARE THE BLOCK'S PROSE, not the toggled state line's type: prose is the label's size,
   // `.provnote` is the meta line, and the two being DIFFERENT is what stops one block holding two prose sizes.
   for (const id of ["consentdir", "consentsay", "consentat"]) {

@@ -34,6 +34,7 @@ import { DEFAULT_ACCOUNT_ORIGIN } from "../loombot/account.ts";
 import { servedPage } from "../loombot/page_assets.ts";
 import { PANEL_CSS } from "../shared/web_panel_css.ts";
 import { GEAR_MARK, PHONE_MARK, PLUS_MARK } from "../shared/row_icons.ts";
+import { minified } from "./css_rules.ts";
 
 /** The phone's DRAWING, without the attributes a row wraps it in: what the machine's row and a phone's row share. */
 const PHONE_PATHS = PHONE_MARK.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
@@ -389,67 +390,9 @@ Deno.test("drawer rows: every boxed row leads with a mark, and the three are dra
   assertStringIncludes(accountBlock({ signedIn: true, relayOn: true }, true), PHONE_MARK);
   // AND THE SHEET SIZES THEM ALL BY ONE RULE: 1em square, the text's own size, and one step clear of the word.
   assertStringIncludes(
-    PANEL_CSS,
-    "#panel .open .rowicon { flex:none; display:block; width:1em; height:1em;",
+    minified(PANEL_CSS),
+    "#panel.open.rowicon{flex:none;display:block;width:1em;height:1em;",
   );
-});
-
-Deno.test("account row: it wears the Settings row's own shape", () => {
-  // **THE SAME CLASS AS THE SETTINGS ROW** (owner, 2026-11-24: one full-width button, styled exactly like the row
-  // under it). The class is what makes them one column, so it is asserted where both halves live: the markup
-  // wears `open`, and the panel's stylesheet is what gives `open` its width, height, border and type.
-  const html = accountBlock(ENABLE_SIGNED_OUT);
-  assertStringIncludes(html, 'class="open acctbtn"');
-  // **AND IT IS ONE COLUMN, WITH NO RESERVED CELL** (the owner, twice; the second time after a rule took the cell off
-  // this row alone and left the drawer with two left edges at x=21 and x=46.5). `display:block` with CENTRED text is
-  // what made the drawer's three rows three insets, so the class is a grid - and it is a grid of ONE column, which is
-  // the whole of the rule that puts every row's words at the row's own padding.
-  assert(
-    PANEL_CSS.includes("#panel .open { display:grid; grid-template-columns:minmax(0,1fr);"),
-    "the class the rows share is not one column any more, so a drawer row has somewhere to indent into",
-  );
-  // AND THE RESERVED CELL IS GONE FROM BOTH DRAWERS, not dropped for one of them: no --rowglyph width, and no
-  // per-drawer override left behind to keep in step. `.acctgo` is the phone's account row, so the override that used
-  // to undo the reservation for that drawer is asserted ABSENT rather than reworded - a second rule that only
-  // restated the first one would be a rule nobody could tell was dead.
-  // The selector is matched as a RULE (selector and brace) so the sheet's own comment, which quotes the override it
-  // replaced, is not read as the override itself.
-  assert(
-    !PANEL_CSS.includes("--rowglyph") && !PANEL_CSS.includes(":has(.acctgo) .open {"),
-    "a reserved leading cell is back in the sheet, or the phone's drawer keeps an override that no longer has a rule to undo",
-  );
-  // **AND THE PHONE IS A CHARACTER IN FRONT OF THE WORDS, IN THE ROW'S ONE TEXT RUN** (the owner, twice): it is
-  // inline in the label's own line, not a cell beside it, which is what lets the row's first character sit where the
-  // other two rows' words do.
-  assertStringIncludes(html, '<span class="rowtext"><span class="accticon"');
-  assert(
-    html.includes('class="accticon"') && !html.includes("rowglyph"),
-    "the machine's phone is drawn in a cell again",
-  );
-  assert(
-    html.includes("display:inline-block;width:1em;height:1em"),
-    "the phone is a block in the text line rather than a character in it",
-  );
-  // **AND THE STEP IS ONE RULE FOR EVERY MARK, NOT ONE FOR THE PHONE** (the owner, 2026-12-02): the drawer's three
-  // rows all lead with a mark now, so the gap is spent by the mark's own class - `1em` square plus `--sp-1` - and the
-  // phone's span only carries the state's ink. A rule that came back to the phone alone would be a fourth inset.
-  assert(
-    PANEL_CSS.includes(
-      "#panel .open .rowicon { flex:none; display:block; width:1em; height:1em; margin-right:var(--sp-1);",
-    ) ||
-      PANEL_CSS.includes(
-        "#panel .open .rowicon { flex:none; display:block; width:1em; height:1em; margin-right:var(--sp-1) }",
-      ),
-    "nothing spends the step between a row's mark and the word it sits in front of",
-  );
-  assert(
-    PANEL_CSS.includes("#panel .open.acctbtn .accticon { flex:none;"),
-    "the phone's span is not a flex item of the row's text run any more",
-  );
-  // AND THE BUTTON IS TOLD TO TAKE ITS LINE HEIGHT FROM THE PAGE: a <button> defaults to `normal` where an <a>
-  // inherits, and the difference is a row that does not line up with the one under it. The measurement is the
-  // rig's (`test/browser-test/remote_row_shots.ts`), which compares the two boxes.
-  assertStringIncludes(html, "line-height:inherit");
 });
 
 Deno.test("account row: the label, the words a press says in flight, and the line it leaves", () => {

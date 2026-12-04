@@ -34,6 +34,7 @@ import { childEnv, killTree, pidAlive, scriptedProvider } from "./spawned.ts";
 import { PANEL_CSS } from "../loombot/web.ts";
 import { PANEL_JS } from "./page_script.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { minified } from "./css_rules.ts";
 
 /** The token every daemon here is started with, and the one the cookie is minted from. */
 
@@ -670,9 +671,9 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   const pressRule = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
   // **A RULE IS ITS DECLARATIONS, NOT ONE SPELLING OF THE WHITESPACE** (2026-12-03): the sheet is a CSS FILE now.
   const flat = pressRule.replace(/\s+/g, "");
-  assertStringIncludes(flat, "background:none", "no fill");
+  assertStringIncludes(minified(flat), "background:none", "no fill");
   assertStringIncludes(
-    flat,
+    minified(flat),
     "border:0",
     "and no box at all: the page one box is the form submit",
   );

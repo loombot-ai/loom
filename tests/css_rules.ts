@@ -209,3 +209,13 @@ export function compoundMatches(compound: string, el: MarkupEl): boolean {
   const name = bare.match(/^[a-zA-Z][a-zA-Z0-9-]*/)?.[0].toLowerCase() ?? "";
   return name === "" || name === el.tag;
 }
+
+/**
+ * **A SHEET WITH ITS WHITESPACE FOLDED** (2026-12-03). The sheets are CSS FILES now, so a rule may be written
+ * across lines - and an assertion that looks for a declaration in one is asking about the DECLARATION, not
+ * about how the file happened to be laid out. Folding both sides is what makes that the question.
+ *
+ * It is here rather than in each test because the alternative was forty `.replace(/\s+/g, "")` calls, and a
+ * test that forgets one is a test that goes red for a reformat.
+ */
+export const minified = (css: string): string => css.replace(/\s+/g, "");

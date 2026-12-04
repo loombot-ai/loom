@@ -74,7 +74,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { elementsIn, type MarkupEl, reaches, rulesIn } from "./css_rules.ts";
 import { ownCss } from "./page_css.ts";
-import { THEME_CSS } from "../shared/theme.ts";
+import { SHELL_CSS as THEME_CSS } from "../shared/web_shell_css.ts";
 
 /** The element carrying id="..." in the page's OWN markup, WITH the chain it sits inside -- and a throw when
  *  the markup lost it, which is how a deleted id is caught rather than quietly passing. */
