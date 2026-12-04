@@ -5,7 +5,10 @@
 // DOM, which is the only way a unit test can say anything about a page — and the real browser check that
 // went with this change is recorded in the commit message, because Playwright is not part of the suite.
 import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
-import { PAGE, PANEL_CSS, SHELL_CSS } from "../loombot/web.ts";
+import { PAGE, SHELL_CSS } from "../loombot/web.ts";
+// **THE PANEL DRAWS WITH SHAPES FROM THE SHARED SHEET** (2026-12-03): its own sheet is the placements; a claim
+// about a class the panel draws asks the sheet the page actually loads, which is SHELL_CSS.
+const PANEL_CSS = SHELL_CSS;
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../loombot/serve.ts";
 import { Registry } from "../loombot/registry.ts";
 import { join } from "@std/path";
@@ -384,9 +387,11 @@ Deno.test("panel: a line between the running and the closed workspaces, and only
   drawPanel([row("r1", true), row("c1", false)], null);
   assertEquals(drawn(), ["r1", "|", "c1"], "one of each is still two groups");
   // Quiet: the panel's own hairline variable, no colour of its own.
-  const rule = PANEL_CSS.split("\n").find((l) => l.startsWith(".wsgap"));
+  // **THE RULE IS READ WHOLE, NOT BY ITS FIRST LINE** (2026-12-03): the sheets are CSS FILES, so a rule may be
+  // written across several lines. What is asserted is the rule's declaration, not the line it starts on.
+  const rule = prop(PANEL_CSS, ".wsgap", "border-top");
   assert(
-    rule && rule.includes("var(--line)") && !/#[0-9a-f]{3}/i.test(rule),
+    rule !== null && rule.includes("var(--line)") && !/#[0-9a-f]{3}/i.test(rule),
     "the line is a theme hairline: " + rule,
   );
 });
@@ -1209,9 +1214,16 @@ function cssAt(css: string, width: number): string {
 /** The winning value of one property for one EXACT selector — last declaration wins, as in CSS. */
 function prop(css: string, selector: string, name: string): string | null {
   let value: string | null = null;
+  // **A COMMENT IS NOT A SELECTOR** (2026-12-03): the sheets are CSS FILES now, and a file can carry a rule
+  // whose selector is preceded by a comment block - the regex below would read the comment as part of the
+  // selector and miss the rule. Blanking the comments first is what keeps this reader about the cascade.
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, " ");
   const rules = /([^{}]+)\{([^}]*)\}/g;
   let m: RegExpExecArray | null;
-  while ((m = rules.exec(css)) !== null) {
+  while ((m = rules.exec(bare)) !== null) {
+    // **A SELECTOR LIST IS SPLIT AND TRIMMED, AND A LEADING NEWLINE IS NOT PART OF A SELECTOR** (2026-12-03):
+    // the sheets are CSS FILES now, so a rule may sit on its own line after a comment, and `trim()` is what
+    // makes `\n\n#panel` the selector `#panel`.
     if (!m[1].split(",").map((s) => s.trim()).includes(selector)) continue;
     for (const decl of m[2].split(";")) {
       const [k, ...v] = decl.split(":");

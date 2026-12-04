@@ -18,7 +18,12 @@ export function rulesIn(
         i++;
         continue;
       }
-      const sel = css.slice(selAt, i).trim();
+      // **A SELECTOR IS ITS OWN LINE, NOT THE COMMENT ABOVE IT** (2026-12-03): the sheet is a CSS FILE, so a rule
+      // may sit under a comment block and the raw slice between two rules starts with that comment. Comments are
+      // blanked before this walk, but a blanked comment is still whitespace, and `trim()` alone leaves the
+      // newlines that make `code.inline, .md code` compare unequal to itself. Collapsing the runs is what makes
+      // a selector the same string however the file is laid out.
+      const sel = css.slice(selAt, i).replace(/\s+/g, " ").trim();
       let j = i + 1;
       let depth = 1;
       while (j < css.length && depth > 0) {

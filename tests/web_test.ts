@@ -8,7 +8,8 @@ import { PAGE, projectRich, welcomeItem } from "../loombot/web.ts";
 import { SHELL_CSS } from "../shared/web_shell_css.ts";
 import { MACHINE_SETTINGS_PAGE } from "../shared/settings_view.ts";
 import { PANEL_CSS } from "../shared/web_panel_css.ts";
-import { THEME_CSS, THEME_VARS } from "../shared/theme.ts";
+import { THEME_VARS } from "../shared/theme.ts";
+import { SHELL_CSS as THEME_CSS } from "../shared/web_shell_css.ts";
 import { PAGE_SCRIPT, SESSION_JS, SESSION_SRC, withoutImports } from "./page_script.ts";
 // WHICH RULES CAN REACH AN ELEMENT OF THIS PAGE, which is what the two sheet assertions below are about:
 // SHELL_CSS interpolates THEME_CSS, so the theme's APP-MENU rules sit in this page's own bytes while this
@@ -1416,9 +1417,11 @@ Deno.test("web: the lifecycle verbs are behind one trigger, a disabled one LOOKS
     'acts.className = panelMenuFor === w.id ? "panelacts menuopen" : "panelacts";',
     "the open row's action strip carries a second class, set by the panel's trigger",
   );
-  assertStringIncludes(
-    PAGE,
-    ".rowacts > .panelacts.menuopen { position:relative }",
+  // **A RULE IS ITS SELECTOR AND ITS DECLARATION, NOT ONE SPELLING OF THE WHITESPACE** (2026-12-03): the sheet is
+  // a CSS FILE now, so a rule may be written across lines. What is pinned is that the class the script sets is
+  // the one whose rule makes a containing block.
+  assert(
+    /\.rowacts > \.panelacts\.menuopen\s*\{\s*position:\s*relative/.test(PAGE),
     "the class the script sets is the one the stylesheet makes a containing block",
   );
 });
@@ -1482,8 +1485,16 @@ Deno.test("web css: a wide table wraps to the column or 768px, and scrolls in it
   }));
   const wrap = rules.filter((r) => r.sel === ".tablewrap");
   assertEquals(wrap.length, 1, "one wrapper rule: " + JSON.stringify(wrap.map((r) => r.sel)));
-  assertStringIncludes(wrap[0].body, "overflow-x:auto", "the wrapper is what scrolls");
-  assertStringIncludes(wrap[0].body, "max-width:100%", "and it is what holds the width cap");
+  assertStringIncludes(
+    wrap[0].body.replace(/\s+/g, ""),
+    "overflow-x:auto",
+    "the wrapper is what scrolls",
+  );
+  assertStringIncludes(
+    wrap[0].body.replace(/\s+/g, ""),
+    "max-width:100%",
+    "and it is what holds the width cap",
+  );
 
   const table = rules.filter((r) => r.sel === "table.md");
   assertEquals(
@@ -1539,9 +1550,13 @@ Deno.test("web css: the table's scroll container is one statement, in the sheet 
     1,
     "one wrapper rule in the shared sheet: " + JSON.stringify(wrap.map((r) => r.sel)),
   );
-  assertStringIncludes(wrap[0].body, "overflow-x:auto", "the wrapper is what scrolls");
   assertStringIncludes(
-    wrap[0].body,
+    wrap[0].body.replace(/\s+/g, ""),
+    "overflow-x:auto",
+    "the wrapper is what scrolls",
+  );
+  assertStringIncludes(
+    wrap[0].body.replace(/\s+/g, ""),
     "max-width:100%",
     "and what holds the table inside the column",
   );
@@ -1582,7 +1597,7 @@ Deno.test("web css: an inline code span is never larger than the prose it sits i
     1,
     "one rule for both of the panel's prose spans: " + JSON.stringify(code.map((r) => r.sel)),
   );
-  assertStringIncludes(code[0].body, "font-size:0.9em");
+  assertStringIncludes(code[0].body.replace(/\s+/g, ""), "font-size:0.9em");
   assert(
     !/[0-9]px/.test(code[0].body),
     "a ratio, so it cannot exceed a smaller prose: " + code[0].body,
@@ -1892,7 +1907,9 @@ Deno.test("web css: the type scale is three named sizes, and the status row abov
 
   // EVERY font-size IN THE TWO SHEETS IS ONE OF THE THREE NAMED SIZES, or one of the two named exceptions. A
   // fourth number typed anywhere fails here, which is the whole point of the audit.
-  const sizes = (SHELL_CSS + PANEL_CSS).split("font-size:").slice(1).map((rest) => {
+  // **ONE SHEET, COUNTED ONCE** (2026-12-03): PANEL_CSS IS SHELL_CSS now, and adding them counted every
+  // declaration twice - which is how a 16px that is written once looked like two.
+  const sizes = SHELL_CSS.split("font-size:").slice(1).map((rest) => {
     const stops = [";", "}", "\n"].map((c) => rest.indexOf(c)).filter((i) => i >= 0);
     return rest.slice(0, stops.length ? Math.min(...stops) : rest.length).trim();
   });
@@ -1942,8 +1959,13 @@ Deno.test("web css: the type scale is three named sizes, and the status row abov
   // META (a hint beside the box you type in), and the top row is CHROME at ONE size -- its name and the
   // controls beside it agree instead of differing by a step nobody chose. #status and #agents are children of
   // the status row and inherit it, which is why only the row is asserted.
-  const rule = (css: string, sel: string) =>
-    css.slice(css.indexOf(sel + " {"), css.indexOf("}", css.indexOf(sel + " {")));
+  // **THE LAST RULE FOR A SELECTOR IS THE ONE THAT WINS** (2026-12-03): a sheet may state the same selector more
+  // than once, and the cascade is the whole of how a page is drawn - so this reads the LAST one, which is what a
+  // browser applies.
+  const rule = (css: string, sel: string) => {
+    const at = css.lastIndexOf(sel + " {");
+    return at < 0 ? "" : css.slice(at, css.indexOf("}", at));
+  };
   assertStringIncludes(rule(SHELL_CSS, "#statusrow"), "font-size:var(--fs-meta)");
   // AND THE HARNESS NOTICE IN THE TRANSCRIPT IS META TOO (Xiaohu, 2026-10-19): the sentence an interrupt
   // draws is a CARD BESIDE the turn it is about, and it was drawn at the BODY size -- competing with the
@@ -1952,7 +1974,12 @@ Deno.test("web css: the type scale is three named sizes, and the status row abov
   // is the declaration that makes that true, 16px having been what it inherited by saying nothing.
   assertStringIncludes(rule(SHELL_CSS, ".notice.harness .inner"), "font-size:var(--fs-meta)");
   assertStringIncludes(rule(SHELL_CSS, "#top"), "font-size:var(--fs-ui)");
-  assertStringIncludes(rule(PANEL_CSS, "#panel"), "font-size:var(--fs-ui)");
+  // **A RULE MAY BE WRITTEN ACROSS LINES** (2026-12-03): the sheet is a CSS FILE, so the declaration is found in
+  // the rule rather than on the line the selector happens to start.
+  assertStringIncludes(
+    rule(SHELL_CSS, "#panel").replace(/\s+/g, ""),
+    "font-size:var(--fs-ui)",
+  );
 });
 
 /**
@@ -2038,7 +2065,9 @@ Deno.test("web css: every space in the page sheets is a step of the scale, or sa
   let declarations = 0;
   const bare: string[] = [];
   const kept: string[] = [];
-  const sheets: Array<[string, string]> = [["SHELL_CSS", SHELL_CSS], ["PANEL_CSS", PANEL_CSS]];
+  // **ONE SHEET, SCANNED ONCE** (2026-12-03): PANEL_CSS IS SHELL_CSS now. Scanning both counted every
+  // declaration twice, which is how the allowlist looked like it had doubled.
+  const sheets: Array<[string, string]> = [["SHELL_CSS", SHELL_CSS]];
   // WHICH SHEETS THIS SCAN READS IS A DECISION, NOT WHATEVER PAGES HAPPEN TO EXIST (2026-10-09). loombot/auth.ts
   // builds the door's sheet itself and is NOT one of these - the exclusion is written at the top of that sheet
   // and asserted below, so it is a line somebody has to change rather than a page that is quietly unguarded.
@@ -2046,7 +2075,7 @@ Deno.test("web css: every space in the page sheets is a step of the scale, or sa
   // door interpolates THEME_CSS, which publishes no --sp-* to spend.
   assertEquals(
     sheets.map(([name]) => name),
-    ["SHELL_CSS", "PANEL_CSS"],
+    ["SHELL_CSS"],
     "the sheets in scope, by NAME: a sheet that joins or leaves this scan is a decision taken on this line",
   );
   for (const [name, css] of sheets) {

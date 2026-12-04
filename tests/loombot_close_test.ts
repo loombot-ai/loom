@@ -668,15 +668,17 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   // and its danger ink is the theme's.
   const at = PANEL_CSS.indexOf(".rowaction {");
   const pressRule = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
-  assertStringIncludes(pressRule, "background:none", "no fill");
+  // **A RULE IS ITS DECLARATIONS, NOT ONE SPELLING OF THE WHITESPACE** (2026-12-03): the sheet is a CSS FILE now.
+  const flat = pressRule.replace(/\s+/g, "");
+  assertStringIncludes(flat, "background:none", "no fill");
   assertStringIncludes(
-    pressRule,
+    flat,
     "border:0",
     "and no box at all: the page one box is the form submit",
   );
   assertStringIncludes(
-    PANEL_CSS,
-    ".rowaction.danger { color:var(--danger-fg)",
+    PANEL_CSS.replace(/\s+/g, ""),
+    ".rowaction.danger{color:var(--danger-fg)",
     "in the theme danger ink",
   );
 
