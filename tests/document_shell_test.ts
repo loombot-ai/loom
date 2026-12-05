@@ -91,7 +91,7 @@ Deno.test("document_shell: the tail is written ONCE, and a body that writes its 
   // through `PAGE`, the relay client's committed document. A browser repairs a doubled tail, so nothing
   // failed and nothing in the tree said so. THIS IS THE ASSERTION THAT WOULD HAVE FAILED.
   const countOf = (s: string, needle: string) => s.split(needle).length - 1;
-  const doc = documentShell({ title: "t", css: "x{}", body: "<p>hi</p>" });
+  const doc = documentShell({ title: "t", cssHref: ["/asset/product.css"], body: "<p>hi</p>" });
   assertEquals(countOf(doc, "</body>"), 1, "one </body>: " + doc.slice(-60));
   assertEquals(countOf(doc, "</html>"), 1, "one </html>: " + doc.slice(-60));
   assert(
@@ -101,12 +101,12 @@ Deno.test("document_shell: the tail is written ONCE, and a body that writes its 
   // AND NOW THE MISTAKE IS LOUD AT BUILD TIME rather than 14 bytes in an artifact: the same shape as
   // `splitDocument`'s refusal of a second `<script>` one file over.
   assertThrows(
-    () => documentShell({ title: "t", css: "", body: "<p>hi</p></body></html>" }),
+    () => documentShell({ title: "t", cssHref: [], body: "<p>hi</p></body></html>" }),
     Error,
     "documentShell: the body ends",
   );
-  assertThrows(() => documentShell({ title: "t", css: "", body: "<p>hi</p></body>\n" }), Error);
-  assertThrows(() => documentShell({ title: "t", css: "", body: "<p>hi</p></html>" }), Error);
+  assertThrows(() => documentShell({ title: "t", cssHref: [], body: "<p>hi</p></body>\n" }), Error);
+  assertThrows(() => documentShell({ title: "t", cssHref: [], body: "<p>hi</p></html>" }), Error);
   // THE FOURTH DOCUMENT WRITES ITS OWN TAIL: `auth.ts` is `head()` plus a body of its own, and its page
   // function is not exported, so it is checked at its source. It is also the one page `documentShell`'s
   // refusal cannot reach, which is why this is here and not only there.

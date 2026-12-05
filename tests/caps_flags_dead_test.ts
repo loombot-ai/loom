@@ -68,7 +68,7 @@ Deno.test("caps: neither name is in the relay client's document, script or libra
   const built = await remoteClient(undefined, { minify: false });
   const surfaces: Record<string, string> = {
     script: built.files.script.text,
-    style: built.files.style.text,
+    style: built.files.style.product.text + built.files.style.panel.text,
     ...built.documents,
     ...built.scripts,
     ...Object.fromEntries(Object.entries(built.libs).map(([k, v]) => ["lib:" + k, v.text])),

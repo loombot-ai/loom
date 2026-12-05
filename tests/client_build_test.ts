@@ -124,7 +124,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   // THE STYLESHEET, WHICH IS THE OTHER HALF OF WHAT THE DOCUMENT USED TO CARRY (card
   // t20261019-050119-d344). It is a LINK and not a `<style>` element: the sheet is a hashed file now, and
   // the link stands where the element used to.
-  const style = built.files.style;
+  const style = built.files.style.product;
   assertStringIncludes(
     doc,
     '<link rel="stylesheet" href="' + style.url + '">',
@@ -152,22 +152,30 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     CLIENT_ASSET_PREFIX + style.asset,
     "the URL is the file, under the prefix",
   );
-  assertEquals(
-    style.asset,
-    "session." + (await hashOf(style.text)) + ".css",
-    "the sheet's name does not carry the hash of its own bytes",
-  );
+  for (const [name, sheet] of Object.entries(built.files.style)) {
+    assertEquals(
+      sheet.asset,
+      name + "." + (await hashOf(sheet.text)) + ".css",
+      name + ": the sheet's name does not carry the hash of its own bytes",
+    );
+  }
   assertEquals(script.text, built.scripts.app, "the file is not the bundle this build made");
-  assertEquals(
-    style.text,
-    ARTIFACT.css.text,
-    "the two homes serve two different sheets for the same page -- they have drifted",
-  );
-  assertEquals(
-    style.asset,
-    "session." + ARTIFACT.css.hash + ".css",
-    "the two homes name the same sheet two different ways -- they have drifted",
-  );
+  // **THE EDGE SERVES THE TWO SHEETS THE DAEMON DOES** (2026-12-05): `product.css` and `panel.css`, each its
+  // own file with its own hash. The edge's copy and the daemon's are the same bytes or this page and the
+  // daemon's page would be drawn differently under one address.
+  for (const name of ["product", "panel"] as const) {
+    const sheet = built.files.style[name];
+    assertEquals(
+      sheet.text,
+      ARTIFACT.css[name].text,
+      name + ": the two homes serve two different sheets for the same page -- they have drifted",
+    );
+    assertEquals(
+      sheet.asset,
+      name + "." + ARTIFACT.css[name].hash + ".css",
+      name + ": the two homes name the same sheet two different ways -- they have drifted",
+    );
+  }
 
   // *** THE ACCOUNT ORIGIN IS OUT OF THE HASHED FILES AND IN THE DOCUMENT (card t20261019-050119-d344). ***
   //

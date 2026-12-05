@@ -32,7 +32,7 @@ import {
 } from "../shared/account_line.ts";
 import { DEFAULT_ACCOUNT_ORIGIN } from "../loombot/account.ts";
 import { servedPage } from "../loombot/page_assets.ts";
-import { PANEL_CSS } from "../shared/web_panel_css.ts";
+import { PANEL_CSS } from "../shared/web_shell_css.ts";
 import { GEAR_MARK, PHONE_MARK, PLUS_MARK } from "../shared/row_icons.ts";
 import { minified } from "./css_rules.ts";
 

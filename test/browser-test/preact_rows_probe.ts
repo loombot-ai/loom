@@ -25,7 +25,7 @@ import {
   screenshot,
   until,
 } from "./cdp.ts";
-import { PANEL_CSS } from "../../shared/web_panel_css.ts";
+import { PANEL_CSS } from "../../shared/web_shell_css.ts";
 import { SHELL_CSS } from "../../shared/web_shell_css.ts";
 import { PREACT_JS, PREACT_URL } from "../../loombot/preact_js.ts";
 

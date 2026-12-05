@@ -285,7 +285,9 @@ Deno.test("the brand is the product's name again, and it is the same span on bot
 Deno.test("the mark is sized by the shell, not by the art", async () => {
   // **THE SHEET IS A CSS FILE NOW** (2026-12-03): this read the .ts that held it, and that .ts is a one-line
   // reader of shared/loom.css. The rule is in the file the page loads.
-  const css = await read("shared/loom.css");
+  // **THE RULE IS IN THE SHELL** (2026-12-05): `#menu` is the panel top row, so it moved to panel.css with
+  // the rest of the shell. The palette stayed in product.css.
+  const css = await read("shared/panel.css");
   assertStringIncludes(css, "#menu svg", "the rule that sizes the mark in the control");
   assertStringIncludes(
     minified(css),

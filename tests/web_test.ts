@@ -5,11 +5,11 @@
 // projection contract, and the one behavioural difference from the terminal.
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { PAGE, projectRich, welcomeItem } from "../loombot/web.ts";
-import { SHELL_CSS } from "../shared/web_shell_css.ts";
+import { PRODUCT_CSS as SHELL_CSS } from "../shared/web_shell_css.ts";
 import { MACHINE_SETTINGS_PAGE } from "../shared/settings_view.ts";
-import { PANEL_CSS } from "../shared/web_panel_css.ts";
+import { PANEL_CSS } from "../shared/web_shell_css.ts";
 
-import { SHELL_CSS as THEME_CSS } from "../shared/web_shell_css.ts";
+import { PRODUCT_CSS as THEME_CSS } from "../shared/web_shell_css.ts";
 import { PAGE_SCRIPT, SESSION_JS, SESSION_SRC, withoutImports } from "./page_script.ts";
 // WHICH RULES CAN REACH AN ELEMENT OF THIS PAGE, which is what the two sheet assertions below are about:
 // SHELL_CSS interpolates THEME_CSS, so the theme's APP-MENU rules sit in this page's own bytes while this
@@ -979,10 +979,13 @@ Deno.test("web css: nothing in the transcript dims with OPACITY -- the top row w
   // instead. Measured in a real browser at 390x844: `document.elementFromPoint` inside the meta line's own
   // text returns the meta with opacity and the row once it is a colour. The three rules that can be inside
   // #log therefore dim with color-mix, which is the same pixels over the page's own --bg and is not one.
+  // **THE SHEET IS BOTH FILES NOW** (2026-12-05): the page links product.css and panel.css, so a rule can be
+  // in either and this reads the pair in the order the page loads them.
+  const SHEET = SHELL_CSS + "\n" + PANEL_CSS;
   for (const sel of [".machine .meta {", ".notice .noticewhen {", ".item.queued .inner {"]) {
-    const at = PAGE.indexOf(sel);
+    const at = SHEET.indexOf(sel);
     assert(at !== -1, sel + " is in the sheet");
-    const rule = PAGE.slice(at, PAGE.indexOf("}", at));
+    const rule = SHEET.slice(at, SHEET.indexOf("}", at));
     assert(!rule.includes("opacity"), sel + " dims with a colour, not with opacity: " + rule);
     assertStringIncludes(rule, "color-mix", sel + " still DRAWS the dim");
   }
@@ -1022,9 +1025,11 @@ Deno.test("web css: the table's scroll container is one statement, in the sheet 
   // the theme's copy only because SHELL_CSS interpolates THEME_CSS, so the count in the page's own bytes is
   // one, and the count in the shell sheet past that interpolation is none.
   assertEquals(
+    // **THE PAGE CARRIES NO SHEET AT ALL NOW** (2026-12-05): it links two files instead of inlining one,
+    // so the count in its own bytes is ZERO. The rule is in the vocabulary sheet, once.
     PAGE.split(".tablewrap {").length - 1,
-    1,
-    "the wrapper rule appears in the session page exactly once",
+    0,
+    "the wrapper rule is not written into the page",
   );
   assertEquals(
     SHELL_CSS.split(".tablewrap {").length - 1,
@@ -1366,13 +1371,10 @@ function tagOf(html: string, id: string): string {
  * display rule arriving on one of the bare ids or on .provnote, or the script site changing.
  */
 Deno.test("shell: an element a script hides with [hidden] is hidden — the rule is per element, and .provnote rests on the UA one", () => {
-  // ONE SHEET, ONE SCAN: PANEL_CSS is interpolated into SHELL_CSS, so the shell's sheet is where every rule of
-  // both is read from. Asserted, because a scan of the wrong sheet would find nothing and pass.
-  const SHEET = SHELL_CSS;
-  assert(
-    SHEET.includes(PANEL_CSS),
-    "PANEL_CSS is interpolated into SHELL_CSS: one sheet, one scan",
-  );
+  // **THE PAGE LOADS TWO SHEETS, AND THIS SCANS BOTH** (2026-12-05): `product.css` is the vocabulary and
+  // `panel.css` is the shell, and a rule can be in either. The pair is joined in the order the page names
+  // them, which is the order the cascade sees.
+  const SHEET = SHELL_CSS + "\n" + PANEL_CSS;
   const css = SHEET.replace(/\/\*[\s\S]*?\*\//g, " ");
   assert(!css.includes("/*"), "the comments are gone before any selector is read");
   // EVERY SELECTOR THAT SETS A DISPLAY, split out of its comma list (a rule written as `a, b` is two facts).

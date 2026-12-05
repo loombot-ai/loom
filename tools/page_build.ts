@@ -31,6 +31,7 @@
 import * as esbuild from "esbuild";
 import { dirname, resolve } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
+import { PANEL_CSS, PRODUCT_CSS } from "../shared/web_shell_css.ts";
 import { MACHINE_SETTINGS_PAGE, SETTINGS_PAGE_SLOT } from "../shared/settings_view.ts";
 import {
   type Asset,
@@ -81,24 +82,32 @@ export interface SplitDocument {
  */
 export function splitDocument(doc: string): SplitDocument {
   const count = (needle: string) => doc.split(needle).length - 1;
-  if (
-    count("<style>") !== 1 || count("</style>") !== 1 || count("<script") !== 1 ||
-    count("</script>") !== 1
-  ) {
-    throw new Error("splitDocument: a page document has exactly one <style> and one <script>");
+  if (count("<script") !== 1 || count("</script>") !== 1) {
+    throw new Error("splitDocument: a page document has exactly one <script>");
   }
+  // **A PAGE THAT NAMES ITS SHEETS HAS NO <style> AT ALL** (2026-12-05). The panel used to carry its whole
+  // sheet inline; it links two files now, the way every page of the site does, so this cuts at nothing and
+  // `style` comes back empty. A page that still carries one is cut as before - the door does.
   const styleAt = doc.indexOf("<style>");
-  const styleEnd = doc.indexOf("</style>");
+  const styleEnd = styleAt < 0 ? styleAt : doc.indexOf("</style>");
   const openAt = doc.indexOf("<script");
   const openEnd = doc.indexOf(">", openAt) + 1;
   const scriptEnd = doc.indexOf("</script>");
-  if (!(styleAt < styleEnd && styleEnd < openAt && openAt < scriptEnd)) {
-    throw new Error("splitDocument: the style comes first and the script after it");
+  if (!(styleAt < openAt && openAt < scriptEnd)) {
+    throw new Error("splitDocument: the style, if any, comes first and the script after it");
   }
   return {
-    head: doc.slice(0, styleAt),
-    style: doc.slice(styleAt + "<style>".length, styleEnd),
-    between: doc.slice(styleEnd + "</style>".length, openAt),
+    // **WITH NO <style> THE CUT IS THE HEAD'S CLOSE TAG** (2026-12-05): a page that names its sheets has no
+    // style to cut at, and everything after `</head>` is the body - which is where the settings page's slot
+    // lives. Cutting at the script would put the whole body in `head`, and the slot would be replaced in a
+    // string nothing serves.
+    head: doc.slice(0, styleAt < 0 ? doc.indexOf("</head>") + "</head>".length : styleAt),
+    style: styleAt < 0 ? "" : doc.slice(styleAt + "<style>".length, styleEnd),
+    // **THE BODY IS THE GAP WHEN THERE IS NO <style>** (2026-12-05): `between` is what sits between the head
+    // and the script, and on a page that names its sheets that is the whole body.
+    between: styleAt < 0
+      ? doc.slice(doc.indexOf("</head>") + "</head>".length, openAt)
+      : doc.slice(styleEnd + "</style>".length, openAt),
     open: doc.slice(openAt, openEnd),
     script: doc.slice(openEnd, scriptEnd),
     tail: doc.slice(scriptEnd + "</script>".length),
@@ -555,7 +564,12 @@ export async function renderAssets(): Promise<PageAssets> {
   }
   esbuild.stop();
   return {
-    css: await asset(await minifyStyle(css ?? "")),
+    // **TWO FILES, EACH HASHED ON ITS OWN** (2026-12-05): a change to a row's rule does not invalidate the
+    // panel's shell in a browser's cache, and a page that wants only the vocabulary does not pay for the shell.
+    css: {
+      product: await asset(await minifyStyle(PRODUCT_CSS)),
+      panel: await asset(await minifyStyle(PANEL_CSS)),
+    },
     scripts: scripts as PageAssets["scripts"],
     // NOT RUN THROUGH THE MINIFIER, unlike everything else here: it is minified upstream already, esbuild
     // over it measured 500 bytes off 273,144 and would strip the line that names the version, and passing
@@ -585,7 +599,9 @@ if (import.meta.main) {
       gzip: await gzipBytes(text),
     });
   };
-  await row("page css", assets.css.text);
+  for (const [name, sheet] of Object.entries(assets.css)) {
+    await row("page css (" + name + ")", sheet.text);
+  }
   for (const [kind, v] of Object.entries(assets.scripts)) {
     await row(kind + " script (release)", v.release.text);
     await row(kind + " script (dev)", v.dev.text);
@@ -598,9 +614,16 @@ if (import.meta.main) {
   // AND THE MINIFICATION IS ASSERTED HERE, so a build with the minifier off cannot write the artifact at
   // all. THE PROBES ARE LOCALS OF THE SOURCE (`shortfall`, `closedKey`, `queried`) because this tree KEEPS
   // top-level names on purpose; the markers are the names the pages depend on.
-  assertMinified("page css", assets.css.text, {
+  // EACH SHEET PROVES ITSELF: the vocabulary must still carry the lane and the chip's name, and the shell must
+  // still carry the grid it draws. A marker that only one file has would pass on the other's absence.
+  assertMinified("page css (product)", assets.css.product.text, {
     probes: [],
-    markers: ["--lane: 900px", ".chipname"],
+    markers: ["--lane: 900px", ".wsrow"],
+    bytesPerLine: 2000,
+  });
+  assertMinified("page css (panel)", assets.css.panel.text, {
+    probes: [],
+    markers: ["#top", "#log", ".chipname"],
     bytesPerLine: 2000,
   });
   for (const [kind, v] of Object.entries(assets.scripts)) {

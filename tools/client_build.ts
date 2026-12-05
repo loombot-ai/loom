@@ -16,6 +16,7 @@
 import * as esbuild from "esbuild";
 import { clientBundle, hashOf, minifyStyle, splitDocument, withoutComments } from "./page_build.ts";
 import { KATEX_JS, KATEX_PATH } from "../loombot/web_katex_js.ts";
+import { PANEL_CSS, PRODUCT_CSS } from "../shared/web_shell_css.ts";
 import { denoBundle } from "../relay/peer/build.ts";
 import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
@@ -148,7 +149,10 @@ export interface RemoteClient {
    * document that NAMES one can be revalidated in a few hundred bytes (`loom-hq` `apps/loom-relay`
    * `index.ts` `clientPage`).
    */
-  readonly files: { readonly script: RemoteFile; readonly style: RemoteFile };
+  readonly files: {
+    readonly script: RemoteFile;
+    readonly style: { readonly product: RemoteFile; readonly panel: RemoteFile };
+  };
 }
 
 /**
@@ -367,9 +371,15 @@ export async function remoteClient(
   //
   // WRITTEN IN AFTER `splitDocument` HAS SEEN THE DOCUMENT, and that is not tidiness: that function
   // refuses a document with a second `<script>`, and these tags are the others.
+  // **TWO SHEETS, THE SAME TWO THE DAEMON SERVES** (2026-12-05): the vocabulary every page draws its rows
+  // with, and the panel shell. Each is its own hashed file, so the edge and the daemon can be compared
+  // file for file and a change to one does not invalidate the other.
   const files = {
     script: await remoteFile("session", "js", script),
-    style: await remoteFile("session", "css", await minifyStyle(parts.style)),
+    style: {
+      product: await remoteFile("product", "css", await minifyStyle(PRODUCT_CSS)),
+      panel: await remoteFile("panel", "css", await minifyStyle(PANEL_CSS)),
+    },
   };
   const libs = { katex: await remoteLib("katex", KATEX_PATH, KATEX_JS) };
   // THE ACCOUNT, AS A LINE IN THE DOCUMENT AND NOT A BYTE OF THE BUNDLE (`relay/peer/account_origin.ts`
@@ -391,14 +401,18 @@ export async function remoteClient(
   // whatever address that machine has - an address that is nobody's stable app. The file it names is written by
   // the relay's build beside `404.html` (`apps/loom-relay/build.ts`), and both names are the seam's.
   const session = withoutComments(parts.head) + MANIFEST_LINK +
-    '<link rel="stylesheet" href="' + files.style.url + '">' + origin +
+    '<link rel="stylesheet" href="' + files.style.product.url + '">' +
+    '<link rel="stylesheet" href="' + files.style.panel.url + '">' + origin +
     between + "<script>\n" + before + open + "</script>" +
     withoutComments(parts.tail);
   // WHAT THIS DOCUMENT MUST NOT DO, checked here rather than assumed: CARRY the code it names. A document
   // with the bundle inside it is the 267,700-byte re-download this change exists to end, and a document
   // that names a file nobody wrote is a blank page. The third case - a document with a script of its own
   // put back inside the seam - is `splitDocument`'s own refusal, above.
-  if (session.indexOf(files.script.url) < 0 || session.indexOf(files.style.url) < 0) {
+  if (
+    session.indexOf(files.script.url) < 0 || session.indexOf(files.style.product.url) < 0 ||
+    session.indexOf(files.style.panel.url) < 0
+  ) {
     throw new Error("the RELAY CLIENT's document does not name the files this build wrote");
   }
   if (session.includes(script) || parts.script.trim() !== "") {
@@ -410,7 +424,7 @@ export async function remoteClient(
   esbuild.stop();
   return {
     scripts: { app: script },
-    css: files.style.text,
+    css: files.style.product.text + files.style.panel.text,
     documents,
     libs,
     files,
@@ -421,8 +435,11 @@ if (import.meta.main) {
   const built = await remoteClient();
   console.log(
     "relay client: document " + built.documents.session.length + " bytes, files " +
-      Object.entries(built.files).map(([name, file]) =>
-        name + " " + file.text.length + " bytes at " + file.url
+      [["script", built.files.script], ["product", built.files.style.product], [
+        "panel",
+        built.files.style.panel,
+      ]].map(([name, file]) =>
+        name + " " + (file as RemoteFile).text.length + " bytes at " + (file as RemoteFile).url
       ).join(", ") +
       ", libs " + Object.entries(built.libs).map(([name, lib]) =>
         name + " " + lib.text.length + " bytes at " + lib.url

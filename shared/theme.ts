@@ -32,19 +32,24 @@
 // **THE PALETTE IS A SLICE OF THE ONE SHEET** (2026-12-03): every page loombot serves loads shared/loom.css.
 // An APP links /theme.css and must get the palette ALONE - the page chrome is not its to inherit - so this
 // export is the palette part of that file, cut at the end of its :root block.
-import LOOM_CSS from "./loom.css" with { type: "text" };
-// **THE PALETTE IS THE :root BLOCK AND ITS LIGHT OVERRIDE, AND NOTHING ELSE** (2026-12-03): the one sheet's
-// first block is the dark default and its second is the @media (prefers-color-scheme: light) override - an app
-// that links /theme.css must get BOTH, or it has one scheme and no other. The slice ends at the close of the
-// media block, which is the first `}` after the LAST declaration the palette publishes.
-const LIGHT_AT = LOOM_CSS.indexOf("@media");
-const ROOT_END = LOOM_CSS.indexOf("}", LOOM_CSS.indexOf(":root")) + 1;
+import LOOM_CSS from "./product.css" with { type: "text" };
+
+// **THE PALETTE IS THE FIRST TWO :root BLOCKS, AND THE SLICE STOPS AT THE LIGHT ONE'S CLOSE** (2026-12-05).
+// It used to stop at the first `@media` in the file, which was the light override only while the palette
+// was the whole of the file's head. The sheet now holds the product vocabulary too, and its first @media
+// is a media query on a rule - so the slice is anchored to the blocks it publishes rather than to the
+// first thing that looks like one.
+// A COMMENT MENTIONS `:root` TOO, so the anchor is the RULE and not the word: the first line that IS
+// the selector, which is what a block starts with.
+const DARK_AT = LOOM_CSS.search(/^:root\s*\{/m);
+const LIGHT_AT = LOOM_CSS.indexOf("@media", DARK_AT);
+const DARK_END = LOOM_CSS.indexOf("}", DARK_AT) + 1;
 // **THE TWO BLOCKS ARE THE PALETTE, AND THEY ARE JOINED WITHOUT THE NEWLINE BETWEEN THEM** (2026-12-03):
 // the dark default and the light override are two boxes in one file, and an app that links /theme.css wants
 // both and nothing else. The join is `}` + `@media` with no space, which is what a stylesheet already is.
 export const THEME_CSS = LIGHT_AT < 0
-  ? LOOM_CSS.slice(0, ROOT_END)
-  : LOOM_CSS.slice(0, ROOT_END) + "\n" +
+  ? LOOM_CSS.slice(DARK_AT, DARK_END)
+  : LOOM_CSS.slice(DARK_AT, DARK_END) + "\n" +
     LOOM_CSS.slice(LIGHT_AT, LOOM_CSS.indexOf("}", LOOM_CSS.indexOf("}", LIGHT_AT) + 1) + 1);
 
 /**

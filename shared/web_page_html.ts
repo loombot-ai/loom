@@ -7,7 +7,7 @@
 // is real modules under client/, and this document carries an empty `<script>` element that
 // `loombot/page_assets.ts` turns into a `<script src>`. web.ts re-exports what this file defines.
 import { SEAM } from "../relay/seam.generated.ts";
-import { SHELL_CSS } from "../shared/web_shell_css.ts";
+import { PANEL_HREF, PRODUCT_HREF } from "../shared/web_shell_css.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 import { GEAR_MARK, PLUS_MARK } from "./row_icons.ts";
 import { menuMark, navMark } from "../shared/brand_icon.ts";
@@ -152,7 +152,10 @@ ${SETTINGS_PAGE_SLOT}`;
 
 export const PAGE = documentShell({
   title: "loom",
-  css: SHELL_CSS,
+  // **THE PANEL IS TWO SHEETS AND ONE LINK EACH** (2026-12-05): `product.css` is the vocabulary every page
+  // draws its rows with and `panel.css` is the shell this one sits in. They are separate files so a page that
+  // wants a row does not inherit `body { display: grid; overflow: hidden }`, and so a browser caches each.
+  cssHref: [PRODUCT_HREF, PANEL_HREF],
   body: String
     .raw`<!-- THE TOP ROW: the list control, the brand, where you are (phone only), and ONE control for the apps. Each control is
      a real button or a real link, labelled for the mouse (title) and for a screen reader (aria-label); the

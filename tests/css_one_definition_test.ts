@@ -16,7 +16,8 @@
 // IT IS RED-WARD: a false red makes somebody look, and a false green is a rule going quiet on a phone.
 import { assert, assertEquals } from "@std/assert";
 import { rulesIn } from "./css_rules.ts";
-import LOOM_CSS from "../shared/loom.css" with { type: "text" };
+import LOOM_CSS from "../shared/product.css" with { type: "text" };
+import PANEL_CSS_FILE from "../shared/panel.css" with { type: "text" };
 
 /**
  * The classes a sheet's selectors NAME, as the subjects of its rules - AND THE COMPOUND KIND, because that is
@@ -57,7 +58,10 @@ Deno.test("css: a class is defined in ONE source file, and no two sheets define 
   // shared/loom.css now, and a class stated twice inside ONE file is a cascade decision rather than a drift
   // (the last one wins, and that is how a page is drawn). What this still catches is the account's sheet
   // restating a shape loom already states.
-  const sheets: Array<[string, string]> = [["shared/loom.css", LOOM_CSS]];
+  const sheets: Array<[string, string]> = [["shared/product.css", LOOM_CSS], [
+    "shared/panel.css",
+    PANEL_CSS_FILE,
+  ]];
   if (account !== null) sheets.push(["apps/shared/page.css", account]);
 
   const seen = new Map<string, string>();

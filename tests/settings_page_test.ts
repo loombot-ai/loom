@@ -37,8 +37,8 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { clientBundle, withoutComments, withoutExports } from "../tools/page_build.ts";
 import { MACHINE_SETTINGS_PAGE, SETTINGS_PAGE } from "../shared/settings_view.ts";
-import { PANEL_CSS } from "../shared/web_panel_css.ts";
-import { SHELL_CSS } from "../shared/web_shell_css.ts";
+import { PANEL_CSS } from "../shared/web_shell_css.ts";
+import { PRODUCT_CSS as SHELL_CSS } from "../shared/web_shell_css.ts";
 import { minified } from "./css_rules.ts";
 
 /** THE PANEL AS BOTH BUILDS COMPILE IT. */

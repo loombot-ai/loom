@@ -9,7 +9,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { shownDir } from "../loom/shown.ts";
-import { PAGE } from "../loombot/web.ts";
+import { PAGE, PANEL_CSS } from "../loombot/web.ts";
 import { projectRich, type WebItem } from "../loombot/web_items.ts";
 import {
   type Armed,
@@ -433,8 +433,11 @@ Deno.test("web status: the agent card is keyboard-reachable — focusable, descr
   // **A SELECTOR LIST KEEPS ITS SPACES BETWEEN SELECTORS** (2026-12-03): folding the whitespace joins the
   // comma-separated selectors with nothing between them, which is not what the sheet says. The claim is
   // that the rule exists for both states; the spelling of the space is not the claim.
+  // **THE RULE IS IN THE SHELL SHEET NOW** (2026-12-05): `#agents` and `#agentcard` are the panel top row, so
+  // the rule moved to panel.css with them. The claim is that it exists for both states - the spelling of the
+  // space between the selectors is not the claim.
   assertStringIncludes(
-    minified(PAGE),
+    minified(PANEL_CSS),
     "#agents:hover#agentcard,#agents:focus-within#agentcard{display:grid;}",
   );
   const { nodes } = runPage();
@@ -514,9 +517,10 @@ Deno.test("web images: a tool-result image draws FOLDED in the machine lane and 
   assertEquals(img.className, "thumb open", "a click expands it");
   click();
   assertEquals(img.className, "thumb", "and a second folds it again");
-  // The CSS that makes the class names mean something.
-  assertStringIncludes(minified(PAGE), ".machineimg.thumb{");
-  assertStringIncludes(minified(PAGE), ".machineimg.thumb.open{");
+  // The CSS that makes the class names mean something. It is in the SHELL sheet (2026-12-05): `.machine`
+  // is the transcript lane, which moved with the panel chrome. The page loads both sheets.
+  assertStringIncludes(minified(PANEL_CSS), ".machineimg.thumb{");
+  assertStringIncludes(minified(PANEL_CSS), ".machineimg.thumb.open{");
 });
 
 /**

@@ -1040,7 +1040,7 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
           SCOPE,
         )).text();
       const shell = [await sheetOf(panel), await sheetOf(home)];
-      assertEquals(shell[0], shell[1], "both pages link the same stylesheet");
+      assertEquals(shell[0], shell[1], "both pages link the same first sheet");
       for (const name of THEME_VARS) {
         assertStringIncludes(shell[0], name + ":", "the shell sheet defines " + name);
       }

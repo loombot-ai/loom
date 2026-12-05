@@ -45,7 +45,9 @@ Deno.test("page assets: the committed artifact is the bytes the sources make, or
 
 Deno.test("page assets: every file's URL carries the hash of its own bytes", async () => {
   const all = [
-    committed.css,
+    // **BOTH SHEETS** (2026-12-05): each is its own file with its own hash in the URL.
+    committed.css.product,
+    committed.css.panel,
     ...Object.values(committed.scripts).flatMap((v) => [v.dev, v.release]),
     // THE LIBRARIES TOO: they are files this daemon serves, with a hash in the URL, and the day one of
     // them is built with a transform in front of it is the day this loop has to be told.
@@ -211,7 +213,10 @@ Deno.test("page assets: the build keeps what the page calls by name, drops the b
   // is watching.
   // AND IT MOVED WITH THE SHEET (2026-11-27): 33,000 -> 35,000 for the card, its action row and the five [hidden]
   // lines a mode needs; measured 34,030 bytes minified.
-  assert(committed.css.text.length < 35_000, "the sheet is minified");
+  // **TWO SHEETS NOW** (2026-12-05): the product vocabulary and the panel shell, each its own file. The
+  // budget is the pair together, which is what a page downloads.
+  const bytes = committed.css.product.text.length + committed.css.panel.text.length;
+  assert(bytes < 55_000, "the two sheets are minified: " + bytes + " bytes");
 });
 
 Deno.test("page assets: a BUNDLE's document links the release file, and a checkout's the dev one", () => {
@@ -242,7 +247,14 @@ Deno.test("page assets: a direct request links the files and the document stays 
   {
     const html = servedPage({ rows: [], provider: null, closeable: false });
     const file = committed.scripts.session.release;
-    assertStringIncludes(html, 'href="' + ASSET_PREFIX + "shell." + committed.css.hash + '.css"');
+    assertStringIncludes(
+      html,
+      'href="' + ASSET_PREFIX + "product." + committed.css.product.hash + '.css"',
+    );
+    assertStringIncludes(
+      html,
+      'href="' + ASSET_PREFIX + "panel." + committed.css.panel.hash + '.css"',
+    );
     assertStringIncludes(html, 'src="' + ASSET_PREFIX + "session." + file.hash + '.js"');
     // AND THE LIBRARY, ON THE ONE PAGE THAT NEEDS IT -- BEFORE its own script. The order is the whole
     // reason this is a tag and not an import: the page's script is a module and runs after the document is
@@ -384,7 +396,8 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
       // immutable file, and the files are the same whether the request came through the relay or straight to
       // this daemon. A page that stops loading the library (or starts) changes this number, which is what it
       // is for.
-      assertEquals(files.length, 3, path + " names a sheet, its script and the library");
+      // **TWO SHEETS NOW** (2026-12-05): the vocabulary and the shell, then the script and the library.
+      assertEquals(files.length, 4, path + " names two sheets, its script and the library");
       for (const f of files) {
         const res = await get(f);
         assertEquals(res.status, 200, f);

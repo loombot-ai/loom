@@ -1,7 +1,12 @@
-// **THE ONE SHEET** (owner, 2026-12-03): every page loombot serves loads shared/loom.css and nothing else.
+// **THE TWO FILES THE PANEL NAMES, AND THE HASH THE BUILD PUTS IN EACH NAME** (2026-12-05).
 //
-// WHY ONE FILE: a rule that moves between two sheets changes which one wins, and the cascade is the whole of
-// how a page is drawn. The order inside loom.css is the cascade: palette, page sizes, row shapes, the session
-// page chrome, the panel. A page with something of its own puts it in its own <style>, AFTER this.
-import SHELL_CSS from "./loom.css" with { type: "text" };
-export { SHELL_CSS };
+// `product.css` is the vocabulary every page draws its rows with; `panel.css` is the shell the panel sits in.
+// The page LINKS them rather than inlining them, so each is cached on its own and a change to one does not
+// invalidate the other. `tools/page_build.ts` writes both into /asset/ under these names.
+import PRODUCT from "./product.css" with { type: "text" };
+import PANEL from "./panel.css" with { type: "text" };
+
+export { PRODUCT as PRODUCT_CSS };
+export { PANEL as PANEL_CSS };
+export const PRODUCT_HREF = "/asset/product.css";
+export const PANEL_HREF = "/asset/panel.css";

@@ -92,9 +92,23 @@ export interface LibAsset {
   asset: Asset;
 }
 
+/**
+ * **THE TWO SHEETS, AND THE ORDER A PAGE NAMES THEM** (2026-12-05). `product` is the vocabulary every page
+ * draws its rows with and `panel` is the panel's shell. The ORDER is the cascade: the vocabulary first, the
+ * shell after it, which is what lets the shell's own rules win. One declaration, so the type and the order
+ * cannot disagree.
+ */
+export const SHEET_ORDER = ["product", "panel"] as const;
+export type SheetName = typeof SHEET_ORDER[number];
+
 /** What `tools/page_build.ts` writes and this file reads. */
 export interface PageAssets {
-  css: Asset;
+  /**
+   * **THE TWO SHEETS A PAGE LINKS, BY NAME** (2026-12-05). `product` is the vocabulary every page draws its
+   * rows with and `panel` is the panel's shell; each is its own file with its own hash, so a change to one
+   * does not invalidate the other in a browser's cache. They used to be one file, inlined into the document.
+   */
+  css: Record<SheetName, Asset>;
   scripts: Record<PageKind, { dev: Asset; release: Asset }>;
   /**
    * THE LIBRARIES A PAGE LOADS BESIDE ITS OWN SCRIPT, by name -- `BEFORE` below says which page wants
@@ -158,10 +172,12 @@ function assetPath(name: string, asset: Asset, ext: "js" | "css"): string {
 
 /** Every served file by its URL path, built once: a lookup is a Map hit, not a scan of the artifact. */
 const FILES = new Map<string, { type: string; text: string }>();
-FILES.set(assetPath("shell", ASSETS.css, "css"), {
-  type: "text/css; charset=utf-8",
-  text: ASSETS.css.text,
-});
+for (const [name, sheet] of Object.entries(ASSETS.css)) {
+  FILES.set(assetPath(name, sheet, "css"), {
+    type: "text/css; charset=utf-8",
+    text: sheet.text,
+  });
+}
 for (const [kind, variants] of Object.entries(ASSETS.scripts)) {
   for (const asset of [variants.dev, variants.release]) {
     FILES.set(assetPath(kind, asset, "js"), {
@@ -373,7 +389,12 @@ export function servedPage(o: ServeOptions): string {
     .replace(CONSENT_DEFAULT, () => consentState(o.consent ?? { state: "unread" }))
     .replace(CONSENT_ACCOUNT_SLOT, () => accountTracesHref(o.accountOrigin))
     .replace(ACCOUNT_SLOT, () => slots.account);
-  const link = '<link rel="stylesheet" href="' + assetPath("shell", ASSETS.css, "css") + '">';
+  // **TWO LINKS, IN THE ORDER THE CASCADE NEEDS** (2026-12-05): the vocabulary first, the shell after it.
+  const link = SHEET_ORDER
+    .map((name) =>
+      '<link rel="stylesheet" href="' + assetPath(name, ASSETS.css[name], "css") + '">'
+    )
+    .join("");
   const src = ' src="' + assetPath(DOCUMENT, script, "js") + '" onerror="loomScriptFailed(this)">';
   // THE LIBRARIES, AHEAD OF THE PAGE'S SCRIPT (`BEFORE` above says which and why the order is load-bearing)
   // and with NO onerror of their own: SCRIPT_FAILED is a sentence for a page that does nothing and says
@@ -382,7 +403,14 @@ export function servedPage(o: ServeOptions): string {
   const before = scriptsBefore()
     .map((s) => '<script src="' + s.url + '"></script>')
     .join("");
-  return skeleton.head + link + between + "<script>\n" + boot + SCRIPT_FAILED + "</script>" +
+  // **THE LINKS GO INSIDE THE HEAD** (2026-12-05): `skeleton.head` now ends at `</head>` on a page that names
+  // its sheets, so a link appended after it lands in the body. It is inserted before the close tag instead.
+  // **THE PAGE'S OWN LINKS ARE TAKEN OUT FIRST** (2026-12-05): `shared/web_page_html.ts` names the two sheets
+  // by their SOURCE paths so the document reads as what it is, and this build replaces them with the hashed
+  // files it wrote. A document that kept both would fetch each sheet twice, once from a URL nothing serves.
+  const bare = skeleton.head.replace(/<link rel="stylesheet" href="[^"]+">/g, "");
+  const head = bare.replace("</head>", () => link + "</head>");
+  return head + between + "<script>\n" + boot + SCRIPT_FAILED + "</script>" +
     before +
     skeleton.open.slice(0, -1) + src + "</script>" + skeleton.tail;
 }

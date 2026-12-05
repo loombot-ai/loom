@@ -47,7 +47,7 @@ ${ICON_LINKS}
      instead of the bar being pushed under it. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">`;
 
-export const documentShell = (o: { title: string; css: string; body: string }): string => {
+export const documentShell = (o: { title: string; cssHref: string[]; body: string }): string => {
   // THE TAIL IS THIS FUNCTION'S TOO, AND A BODY THAT WRITES ONE IS REFUSED (2026-10-19).
   //
   // `web_page_html.ts` PAGE and the retired `settings_page.ts` each ended their own body with `</body></html>` as
@@ -64,5 +64,10 @@ export const documentShell = (o: { title: string; css: string; body: string }): 
         "a document ends with exactly one </body></html>",
     );
   }
-  return head(o.title) + `<style>\n${o.css}</style></head><body>\n${o.body}</body></html>`;
+  // **A LINK, NOT AN INLINE STYLE** (2026-12-05): the panel used to carry its whole sheet in the document, so
+  // every request moved 190 KB and no browser could cache it. It names the files now, in the order the cascade
+  // needs them - the vocabulary first, the shell after it - which is the same way every page of the site loads
+  // its sheet. The bytes are served from /asset/, where the build writes them with a hash in the name.
+  const links = o.cssHref.map((href) => `<link rel="stylesheet" href="${href}">`).join("");
+  return head(o.title) + links + `</head><body>\n${o.body}</body></html>`;
 };

@@ -45,7 +45,6 @@ const ITEMS = "loombot/web_items.ts";
  */
 const PAGE_MODULES = [
   "shared/web_page_html.ts",
-  "shared/web_panel_css.ts",
   "shared/web_shell_css.ts",
 ];
 /** The exclusions `tools/test_changed.ts` walks with: deno.json's, plus git's own and a nested checkout. */
