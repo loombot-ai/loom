@@ -6,10 +6,6 @@
     ".loom",
     "workspaces",
     "dist",
-    // **THE BUILD'S OWN COPIES, WHICH ARE NOT SOURCE** (2026-12-05): `apps/loom-account/tools/account_bundle.ts`
-    // writes each page script into `client/` as `.<name>.build.js` for the duration of a build, because esbuild
-    // resolves a bare specifier from node_modules and never from a deno import map. A build that is interrupted
-    // leaves one behind, and `deno lint` then reads a copy of a script as if it were this repo's own code.
     "client/.*build.js"
   ],
   "tasks": {
