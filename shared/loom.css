@@ -134,10 +134,6 @@
    The gap below is the button's own measurement rather than a step of the page rhythm: the same family as
    the 40px button and its 20px glyph, and it cannot be var(--sp-3), because this sheet is ALSO served on
    its own to app pages, whose documents have no scale to spend. sp-keep */
-.loom-icons {
-  display: flex;
-  gap: var(--icon-gap);
-}
 /* THE ICON BUTTON, and it is the ONE piece of chrome here rather than a layout: a glyph button is a
    DECISION (40 x 40 CSS px is the hit target on a phone, 20 px of glyph inside, stroked in the text
    colour), and a decision copied per page is the drift this whole file exists to stop -- the palette was
@@ -157,34 +153,6 @@
    markup a page builds, it is not markup.
    An app page that keeps its own layout and takes only this is the intended use: no layout, no colour and
    no button face here -- those stay the page's, which is why this is four properties and a glyph. */
-.loom-icon {
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  /* THE FACE TOO, and not only the geometry: the two app pages had 6px and 4px of radius here, which is the
-     same drift one level down -- two buttons of the same size that are visibly not the same button. The
-     board's radius is the one kept, because it is the page the viewer was asked to match. */
-  color: var(--fg);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.loom-icon:hover {
-  border-color: var(--line-hover);
-}
-.loom-icon svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
 /* THE APP MENU: a SET OF ACTIONS BEHIND ONE BUTTON, and it is here for the same reason the strip above is.
    A page about to grow a menu had four buttons in its header; loombot's own two menus then disagreed with each
    other about what a panel looks like (the Apps menu: one rounded box with plain rows; the agent menu: every
@@ -890,17 +858,8 @@ code.inline,
 }
 /* AN ACTION ROW: the verbs under a form or a list row. THE SPACE ABOVE IT IS PART OF THE PRIMITIVE, which
    is the one thing a submit row must never lose - it is the space that was missing in the screenshot. */
-.actrow {
-  display: flex;
-  gap: var(--sp-2);
-  justify-content: flex-end;
-  margin-top: var(--sp-4);
-}
 /* AN ACTION ROW IN A COLUMN IS SPACED BY THE COLUMN: the margin above is for a strip that is NOT in one, and
    stacking both would put 32px above the buttons where the column already promises --sp-4. */
-.fieldcol > .actrow {
-  margin-top: 0;
-}
 /* A BUTTON: one class, its own vertical padding, and focus and disabled decided ONCE. A page keeps its own
    colours on top of it - what a page must not reinvent is the height, the radius, the cursor, and what a keyboard
    user or a disabled button sees. **AND THE SETTINGS PAGE TAKES THE BOX OFF EVERY ONE OF THEM BUT ITS FORM'S
@@ -2153,11 +2112,6 @@ main h2 {
    (<a>loom</a> on your phone) is the row, and this is what a person GETS by pressing - the app's only growth
    entry point is the one place a sentence about the benefit belongs. It wraps: it is two short lines at 390,
    which is why it is not nowrap like the row. */
-#panel #account .acctget {
-  margin: 0;
-  font-size: var(--fs-meta);
-  color: var(--dim);
-}
 /* **THE ACCOUNT ROW: THE STATE, THE DOT, AND THE DOOR** (owner's ruling, 2026-11-09, card
    t20261109-232902-a23b; it was 'Xiaohus-MacBook-Air, a dot, account' on 2026-10-29). THE WORD IS THE FACT
    NOW - 'reachable from another device', 'reconnecting since 12:04', or 'not reachable from another device' -
@@ -2172,32 +2126,9 @@ main h2 {
    the lines it needs and the dot and the door stay together on the last one. TWO LINES AT 390 (about 36px), and
    it is the price of a sentence that can be read; the rig measures that nothing is clipped
    (test/browser-test/account_row_shots.ts). */
-#panel #account .acctrow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin: 0;
-  font-size: var(--fs-meta);
-  color: var(--dim);
-  min-width: 0;
-  justify-self: stretch;
-}
 /* TWO LINES AT EVERY WIDTH AND NOT ONE PLUS AN ORPHAN: the state takes a line of its own (100% of the */
 /* row), so the dot and the door always share the second one. Measured the other way first - flex:1 1 auto */
 /* left the dot stranded at the end of line one and account alone on line two, which reads as three items. */
-#panel #account .acctrow .acctstate {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-#panel #account .acctrow .dot {
-  flex: none;
-  margin: 0;
-}
-#panel #account .acctrow .acctlink {
-  flex: none;
-  text-decoration: underline;
-}
 /* **THE PHONE BESIDE THE PRESS** (owner's ruling, 2026-11-09): the one drawing shared/phone_icon.ts holds,
    sized by the text it stands beside rather than by a number of its own, so a press that grows its font grows
    its glyph. vertical-align is what keeps it on the text's own line: an inline SVG sits on the baseline, and a
@@ -2586,10 +2517,6 @@ main h2 {
    block is THE ONE CARD's, further down this sheet. The measurement that put the field out of the row -- a box
    nested in a span that carries text-overflow:ellipsis and white-space:nowrap, inherited, painted as a bare
    "..." -- is in client/panel.js at renameBody, where the field is built. */
-.renameacts button:hover {
-  color: var(--fg);
-  border-color: var(--line-hover);
-}
 /* THE SESSION MODEL PICKER'S SCRIM AND CARD ARE GONE WITH ITS MARKUP (2026-11-28): the card is the page's one
    card (THE ONE CARD, below), and what a picker brings is its body -- .modelpick and the row rules under it. */
 .modelscrim.shut {
@@ -2815,10 +2742,6 @@ main h2 {
 }
 .modelmsg:empty {
   display: none;
-}
-.modelacts button:hover {
-  color: var(--fg);
-  border-color: var(--line-hover);
 }
 /* NO MEDIA QUERY IN THIS STRING, deliberately. The width-specific half of the panel -- a column on a
    desktop, a drawer on a phone -- is in SHELL_CSS (loombot/web.ts), beside #top, #scrim and the column
@@ -3457,19 +3380,11 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 .devrow.gone {
   border-top-style: dashed;
 }
-.devrow.gone .devrowname {
-  color: var(--dim);
-}
 .devrowhead {
   display: flex;
   align-items: baseline;
   gap: var(--sp-2);
   flex-wrap: wrap;
-}
-.devrowname {
-  color: var(--fg);
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 .devrowmeta {
   font-size: var(--type-meta);
@@ -3479,11 +3394,6 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 }
 /* THE ONE VERB'S COLUMN, flat: the wrapper is only where the press sits, and the press itself is a plain text
    action (.modelact's rule, beside the model's) in the theme's danger ink. */
-.devrowacts {
-  flex: none;
-  display: flex;
-  align-items: center;
-}
 
 /* **THE SENSITIVE VALUES** (shared/settings_view.ts, SENSITIVE_SECTION; the owner, 2026-11-24). One row per value:
    the name, the marker that replaces it, its shapes - every character but a separator as # - and a delete. The
