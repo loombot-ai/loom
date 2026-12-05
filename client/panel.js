@@ -47,7 +47,7 @@ import { began, instantAt, since } from "./words.js";
 // working.
 import { keepFocus } from "./focus.js";
 export { keepFocus };
-import { Block, Button, Row, Title } from "./row.js";
+import { Block, Button, Title } from "./row.js";
 import { sheet as sheetOf } from "./sheet.js";
 import { card as cardOf } from "./card.js";
 
@@ -772,6 +772,8 @@ function modelChoice(spec, name, meta) {
     href: "",
     role: "radio",
     checked: marks.chosen,
+    className: "modelopt" + (marks.chosen ? " chosen" : "") +
+      (marks.running ? " running" : ""),
   });
   // THE SPEC IS ON THE PRESS, which is the element a person clicks and the one the tests ask for by that name.
   var press = drawn.children[drawn.children.length - 1];
@@ -786,7 +788,7 @@ function modelChoice(spec, name, meta) {
   drawn.title = spec
     ? "Run this session on " + name + " from its next turn"
     : "Go back to the model new sessions run on, from this session next turn";
-  drawn.className = drawn.className + " modelopt" + (marks.chosen ? " chosen" : "") +
+  // THE KIND IS THE BLOCK CLASS (2026-12-04): passed as className.
     (marks.running ? " running" : "");
   // THE PICK IS HELD OUT HERE, not read back off the DOM: the list is rebuilt to move the mark, and Save
   // reads the state rather than the node -- the rule the rename dialog field follows for the same reason.
@@ -1346,23 +1348,24 @@ function panelRow(w, here, pick) {
   // a positioned strip on EVERY row puts the next row trigger on top of this row open menu.
   acts.className = panelMenuFor === w.id ? "panelacts menuopen" : "panelacts";
   if (panelMenuFor === w.id) acts.appendChild(panelSheet(w));
-  return Row({
-    id: w.id,
-    title: w.title,
-    last: w.last,
-    href: href,
-    here: here,
-    pick: pick,
-    // A WORD THAT OVERRIDES THE STATE'S (`opening`), and the state's own two when there is none. The dot and
-    // the word are chosen together so `opening` can never sit beside a `closed` dot.
-    word: word || null,
-    status: pick ? null : dot,
-    statusWord: status.word,
-    about: pick
+  // THE PANEL ROW IS A BLOCK (owner, 2026-12-04: the row pattern is the product block). Its left-hand mark
+  // is the dot, its right-hand word is the state, its body is the facts line and its action line is the
+  // panel strip - the fill, the trigger and the open sheet.
+  return Block({
+    // A ROW WITH NO NAME PUTS THE LAST THING SAID ON ITS FIRST LINE, and only the picker does that: the
+    // sidebar always has a name to draw, and a nameless session is the one the welcome list offers.
+    title: Title({ size: "row", children: pick ? (w.title || w.last || "") : w.title }),
+    titleL: pick ? null : dot,
+    right: word || status.word || null,
+    body: pick
       ? welcomeAbout(w)
       : (w.turns ? (w.turns === 1 ? "1 turn \u00b7 " : w.turns + " turns \u00b7 ") : "") +
         since(w.at) + " \u00b7 began " + began(w.created),
     acts: pick ? null : acts,
+    href: href,
+    last: w.last || null,
+    current: here,
+    className: w.id === panelMenuFor ? "menuopen" : "",
   });
 }
 /**
@@ -3569,25 +3572,16 @@ function provListRow(entry, runningName) {
   });
   del.onclick = provDeletePressed(entry.name);
   acts.appendChild(del);
-  var drawn = Row({
-    id: entry.name,
-    title: entry.name,
-    last: null,
-    href: "",
-    here: inUse,
-    pick: false,
-    word: null,
-    // **THE MARK IS A STATE WORD, AT THE HEAD'S RIGHT END** (owner, 2026-12-01: 不缩进的话，选中的check可以放右边？). A check
-    // on one row of a list is a state, and a state is what `statusWord` is for - so no row reserves a column for it, and
-    // every name starts at the row's own left edge.
-    //
-    // **AND IT IS READ AT THE NAME'S OWN SIZE AND INK** (owner, 2026-12-01: 勾用正文颜色和标题一样大). A state word is a word
-    // ABOUT the row and wears the muted meta size; this mark is the row's own answer to which entry runs, so the row
-    // says so with the class the sheet reads - full ink, the title's size.
-    statusWord: inUse ? "\u2713" : null,
-    statusWordStrong: inUse,
-    about: entry.model ? entry.model : null,
+  // THE PROVIDER ROW IS A BLOCK: its right-hand slot is the check when this entry is the one in use.
+  var drawn = Block({
+    title: Title({ size: "row", children: entry.name }),
+    titleL: null,
+    right: inUse ? String.fromCharCode(10003) : null,
+    body: entry.model ? entry.model : null,
     acts: acts,
+    href: "",
+    current: inUse,
+    className: "modelrow" + (inUse ? " current" : ""),
   });
   // **THE LINK THE ROW DRAWS IS THE PRESS, SO THE PRESS'S OWN ATTRIBUTES GO ON IT** (2026-12-01): the row builds the
   // anchor, and this is where what a press means is attached - the entry's name, and the one listener that makes it
@@ -3605,7 +3599,7 @@ function provListRow(entry, runningName) {
   // **THE WORDS START AT THE ROW'S EDGE AND THE CHECK HANGS IN THE PADDING** (owner, 2026-12-01): `lead` is the row's own
   // class for that shape - the head pays --row-lead and pulls itself back by the same amount - so the name lines up with
   // the id under it and with `edit`, and the check sits left of all three.
-  drawn.className = drawn.className + " modelrow" + (inUse ? " current" : "");
+  // THE KIND IS THE BLOCK CLASS (2026-12-04): passed as className.
   drawn.setAttribute("data-name", entry.name);
   // THE ROW THE LAST SAVE WROTE, for the one draw that follows it (provJustSaved): an ATTRIBUTE rather than another
   // class, because the class says which entry RUNS and this says 'you have just saved this one'.
@@ -5157,20 +5151,17 @@ function piiRow(name, placeholder, shapes) {
   var acts = document.createDocumentFragment();
   acts.appendChild(edit);
   acts.appendChild(del);
-  var drawn = Row({
-    id: name,
-    title: name,
-    last: null,
-    href: "",
-    here: false,
-    pick: false,
-    word: null,
-    status: null,
-    statusWord: null,
-    about: about,
+  // THE KEYCHAIN ROW IS A BLOCK: its body is the registered value and its action line the presses.
+  var drawn = Block({
+    title: Title({ size: "row", children: name }),
+    titleL: null,
+    right: null,
+    body: about,
     acts: acts,
+    href: "",
+    className: "piientry",
   });
-  drawn.className = drawn.className + " piientry";
+  // THE KIND IS THE BLOCK CLASS (2026-12-04): passed as className.
   return drawn;
 }
 /**
@@ -5529,22 +5520,21 @@ if (LOOM_CAPS_DEVICES) {
       };
       acts.appendChild(b);
     }
-    var drawn = Row({
-      id: d.id || devName(d),
-      title: devName(d),
-      last: null,
-      href: "",
-      here: d.current === true,
-      pick: false,
-      word: null,
-      status: null,
-      statusWord: null,
-      about: devWords(d),
+    // THE DEVICE ROW IS A BLOCK: its body is the facts line, its action line is the presses.
+    var drawn = Block({
+      title: Title({ size: "row", children: devName(d) }),
+      titleL: null,
+      right: null,
+      body: devWords(d),
       acts: acts,
+      href: "",
+      current: d.current === true,
+      className: "devrow" + (d.live ? "" : " gone"),
     });
     // A REVOKED ROW IS MARKED BY ITS OWN CLASS, which is what makes it look like the record it is - a muted name and a
     // dashed border (.devrow.gone, PANEL_CSS) - rather than like a live row that happens to be missing a button.
-    drawn.className = drawn.className + " devrow" + (d.live ? "" : " gone");
+    // THE KIND IS THE BLOCK CLASS (2026-12-04): passed as className, not concatenated onto what the
+    // component decided.
     return drawn;
   }
   /**

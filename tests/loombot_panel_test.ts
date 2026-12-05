@@ -418,7 +418,7 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
   const list = byId.get("wslist")!;
   assertEquals(list.children.length, 2, "one row per workspace, no header row");
   const [api, notes] = list.children;
-  assert(api.className.includes("here"), "the workspace you are IN is marked: " + api.className);
+  assert(api.className.includes("current"), "the workspace you are IN is marked: " + api.className);
   assert(!notes.className.includes("here"), "and only that one");
   // A ROW IS A BOX holding the link and the row actions as SIBLINGS — never buttons inside the link, which
   // is what forced an e.preventDefault() on every handler in the panel this one replaced.
@@ -467,7 +467,7 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
   drawPanel(ROWS, "notes");
   assertEquals(byId.get("wslist")!.children.length, 2);
   assert(
-    byId.get("wslist")!.children[1].className.includes("here"),
+    byId.get("wslist")!.children[1].className.includes("current"),
     "the mark moves with the page",
   );
 

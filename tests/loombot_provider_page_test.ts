@@ -1342,7 +1342,7 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
   );
   assertEquals(
     rig.byId.get("provlist")!.children[0].children[0].className,
-    "wsrow here modelrow current",
+    "wsrow current modelrow current",
     "the entry a new session would run on wears the mark",
   );
 
@@ -2071,7 +2071,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   }
   // WHICH ONE RUNS, marked in two ways: a class on the row and a GLYPH in the name's own line.
   assertEquals(rows.map((r) => r.children[0].className), [
-    "wsrow here modelrow current",
+    "wsrow current modelrow current",
     "wsrow modelrow",
     "wsrow modelrow",
   ]);
@@ -2083,7 +2083,9 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
     const find = (el: El): El | undefined => {
       for (const c of el.children) {
         // THE MARK IS THE STRONG STATE WORD (2026-12-01: 勾用正文颜色和标题一样大), so the class is two words long.
-        if (c.className.split(" ").includes("status")) return c;
+        // THE MARK IS THE BLOCK RIGHT-HAND SLOT (2026-12-04): the check moved from a reserved state cell to
+        // the right-hand slot the row pattern has.
+        if (c.className.split(" ").includes("blockright")) return c;
         const deeper = find(c);
         if (deeper) return deeper;
       }
@@ -2128,7 +2130,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
     [
       "wsrow modelrow",
       "wsrow modelrow",
-      "wsrow here modelrow current",
+      "wsrow current modelrow current",
     ],
   );
   assertStringIncludes(rowText(rig.byId.get("provlist")!.children[2]), "✓");
@@ -2709,7 +2711,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     ]);
     assertEquals(
       rows[1].children[0].className,
-      "wsrow here modelrow current",
+      "wsrow current modelrow current",
       "the save moved what runs, and the list says so",
     );
     assertEquals(rows[0].children[0].className, "wsrow modelrow");
@@ -2735,7 +2737,7 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     );
     assertEquals(
       rig.byId.get("provlist")!.children[0].children[0].className,
-      "wsrow here modelrow current",
+      "wsrow current modelrow current",
     );
     assertStringIncludes(rowText(rig.byId.get("provlist")!.children[0]), "model-one");
   });
@@ -2950,7 +2952,7 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
     assertEquals(rig.byId.get("provlist")!.children.length, 1);
     assertEquals(
       rig.byId.get("provlist")!.children[0].children[0].className,
-      "wsrow here modelrow current",
+      "wsrow current modelrow current",
       "still the running one",
     );
     assertStringIncludes(
@@ -3270,7 +3272,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
         li,
       ) => [li.children[0].getAttribute("data-name"), li.children[0].className]);
     panel.drawProvider((await c.req("/apis/provider")).json);
-    assertEquals(rows(), [["one", "wsrow here modelrow current"], ["two", "wsrow modelrow"]]);
+    assertEquals(rows(), [["one", "wsrow current modelrow current"], ["two", "wsrow modelrow"]]);
 
     // (A) IN PLACE, AND THE DEFAULT STAYS PUT.
     findButton(rig.byId.get("provlist")!.children[1], "edit")!.onclick!();
@@ -3290,7 +3292,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
     assertEquals(edited.default, "one:" + a, "and what new sessions run on did NOT move");
     assertEquals(
       rows(),
-      [["one", "wsrow here modelrow current"], ["two", "wsrow modelrow"]],
+      [["one", "wsrow current modelrow current"], ["two", "wsrow modelrow"]],
       "the list still marks one",
     );
     assertStringIncludes(
@@ -3320,7 +3322,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
       "one:" + a,
       "a rename of a row that was NOT running leaves the default alone",
     );
-    assertEquals(rows(), [["one", "wsrow here modelrow current"], [
+    assertEquals(rows(), [["one", "wsrow current modelrow current"], [
       "two-renamed",
       "wsrow modelrow",
     ]]);
@@ -3345,7 +3347,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
     );
     assertEquals(
       rows(),
-      [["one-renamed", "wsrow here modelrow current"], ["two-renamed", "wsrow modelrow"]],
+      [["one-renamed", "wsrow current modelrow current"], ["two-renamed", "wsrow modelrow"]],
       "and the list still marks the entry that runs",
     );
     assertStringIncludes(

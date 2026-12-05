@@ -766,7 +766,7 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   // THE ROW MAKING THE REQUEST IS MARKED TWICE: the class the border hangs on, and its NAME. Colour alone is
   // not something a person can read out (the panel's own rule for the running model row) - and the name is the
   // half that says it out loud (2026-11-06, card t20261106-151811-c2ab).
-  assertEquals(live.className, "wsrow here devrow");
+  assertEquals(live.className, "wsrow current devrow");
   const liveText = JSON.stringify(live.children);
   assertStringIncludes(liveText, "this browser", "the asking row is named for what it is");
   assertStringIncludes(liveText, "paired ", "and says when it was paired");
@@ -935,7 +935,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertEquals(list.children.length, 1, "the answer's own list");
   // THE ROW IS NOW BOTH, and the two classes are answering two different questions: revoked (gone) and - still
   // - the device this request came from.
-  assertEquals(list.children[0].children[0].className, "wsrow here devrow gone");
+  assertEquals(list.children[0].children[0].className, "wsrow current devrow gone");
   assertStringIncludes(JSON.stringify(list.children[0].children), "no longer accepted");
   // THE CARD IS DOWN AGAIN, because the press that closed it is the one that answered it.
   assertEquals(card(d).shown, false, "the card goes with the press");

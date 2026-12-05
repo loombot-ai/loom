@@ -657,8 +657,12 @@ Deno.test("the sensitive block: one sentence, a readable box, and nothing that c
     );
   }
   // AND THE CLIENT DRAWS ROWS BY TEXT, never by markup: a name is a name and not an element.
+  // **THE TITLE IS A TITLE NODE NOW** (2026-12-04): a block's title slot takes a node, so the name is drawn
+  // by Title({ size: "row", children: name }) rather than passed as a bare string. What the assertion is for -
+  // the row is built from the answer's own fields and never from markup - is unchanged.
   assert(
-    PANEL.includes("title: name") && PANEL.includes('provBit("piishape", shapes[i])'),
+    PANEL.includes('Title({ size: "row", children: name })') &&
+      PANEL.includes('provBit("piishape", shapes[i])'),
     "the client does not draw the sensitive rows from the answer's own fields",
   );
   assert(
