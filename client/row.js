@@ -47,7 +47,8 @@
  */
 export function Title(props) {
   const el = document.createElement("span");
-  el.className = "blocktitle " + (props.size === "hero" ? "block-hero" : props.size === "card" ? "block-card" : "block-row");
+  el.className = "blocktitle " +
+    (props.size === "hero" ? "block-hero" : props.size === "card" ? "block-card" : "block-row");
   if (typeof props.children === "string") el.textContent = props.children;
   else if (props.children) el.appendChild(props.children);
   return el;

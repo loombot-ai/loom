@@ -789,7 +789,7 @@ function modelChoice(spec, name, meta) {
     ? "Run this session on " + name + " from its next turn"
     : "Go back to the model new sessions run on, from this session next turn";
   // THE KIND IS THE BLOCK CLASS (2026-12-04): passed as className.
-    (marks.running ? " running" : "");
+  marks.running ? " running" : "";
   // THE PICK IS HELD OUT HERE, not read back off the DOM: the list is rebuilt to move the mark, and Save
   // reads the state rather than the node -- the rule the rename dialog field follows for the same reason.
   press.onclick = function () {
