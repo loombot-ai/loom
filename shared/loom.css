@@ -2954,23 +2954,6 @@ main h2 {
    NO DISPLAY IS SET ON .provnote OR ON ANY ID HERE, on purpose: the family rule is that a script hides those
    with [hidden] and nothing else (tests/web_test.ts holds it), and a display rule would be the trap that
    test exists for. A <details> opens and closes its own content with no display of ours at all. */
-.settingsabout {
-  margin: 0;
-}
-.settingsabout > summary {
-  cursor: pointer;
-  font-size: var(--fs-meta);
-  color: var(--dim);
-  padding: var(--sp-2) 0;
-  list-style-position: inside;
-}
-.settingsabout > summary:hover,
-.settingsabout[open] > summary {
-  color: var(--fg);
-}
-.settingsabout > p {
-  margin: var(--sp-2) 0 0;
-}
 /* **THE TRACES SWITCH ROW: ONE ROW, ONE MARK, ONE SENTENCE.** A grid of two columns - the mark's cell and the
    sentence - so the check mark and the checkbox occupy the SAME cell and only one is ever seen. The checkbox is real (it
    carries the state, the label's target and what a screen reader announces) and invisible; .consentpick draws the
@@ -3335,52 +3318,11 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 }
 /* NO HORIZONTAL PADDING, with the row itself carrying none: the name starts on the row's own left edge, which is
    the edge a block action under the list starts on. */
-.modelname {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  background: none;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.modelname:hover {
-  color: var(--accent-fg, var(--fg));
-}
 /* **THE GUTTER IS RESERVED ON EVERY ROW** (the owner, 2026-11-27, from his own picture): the check mark was a span
    whose width only applied when it was a FLEX item, so a marked row's title sat one gutter right of an unmarked one's
    and the page had three left edges - the row's, the marked title's, the action's. Now .modelname is the flex container
    and the mark is a 1em block on every row, empty or not, which is the drawer's glyph slot for the same reason: a row
    that is not the one in use still pays the gutter, so the words line up down the page. */
-.modelname {
-  display: grid;
-  grid-template-columns: 1em minmax(0,1fr);
-  column-gap: var(--sp-1);
-  row-gap: 0;
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  background: none;
-  border: 0;
-  color: var(--fg);
-  font-family: inherit;
-  font-size: var(--type-label);
-  line-height: var(--lh-label);
-  cursor: pointer;
-}
-.modelname .modelpick {
-  grid-column: 1;
-  grid-row: 1;
-  display: block;
-  width: 1em;
-  color: var(--fg);
-}
 /* **THE ROW IS TWO LINES: A TITLE, THEN THE MODEL ID UNDER IT** (the owner, 2026-11-27, reversing the one-line
    "配置名 · 上游模型路径" of 2026-11-26 - that note is history now, not the spec; do not restore it). A name and an id
    are a TITLE and a FACT, not one sentence, so they are two rows of one grid: the profile name is what HE chose and
@@ -3391,28 +3333,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    in use.
    AND BOTH LINES STILL WRAP rather than truncate, for the reason the one-line row wrapped: the profile name is what
    he chose, the model path is configuration detail, and a cut hides the half a person is choosing between. */
-.modelname .modeltext {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-.modelrow.current .modeltext {
-  font-weight: 600;
-}
 /* THE ID, IN THE META/CONTENT ROLE: one step down from the title and in the page's dim ink - the tokens the picker
    card's own meta line takes, so a model id looks like a model id wherever the page draws one. */
-.modelname .modelid {
-  grid-column: 2;
-  grid-row: 2;
-  min-width: 0;
-  color: var(--dim);
-  font-size: var(--type-meta);
-  line-height: var(--lh-meta);
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
 /* **A ROW'S ACTIONS ARE ONE COLUMN AT THE RIGHT, AND ONE DRAWING** (the owner, 2026-11-26). Plain TEXT: no box, no
    border, no icon, one size (--fs-meta), one weight, and the destructive one in the theme's danger ink.
    WHY TEXT AND NOT A TRASH ICON, which is the answer the owner accepted and the reason it is kept in the code:
