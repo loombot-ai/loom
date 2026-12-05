@@ -117,6 +117,9 @@ export function Block(props) {
   if (p.acts) {
     const acts = document.createElement("div");
     acts.className = "rowacts";
+    // **THE ACTION LINE KEEPS ITS OWN MENU OPEN** (2026-12-05): `client/menu.js` shuts a menu on a
+    // press outside an element carrying `data-menu-keep`, and the menu a row opens is drawn inside this strip.
+    acts.setAttribute("data-menu-keep", "");
     acts.appendChild(p.acts);
     el.appendChild(acts);
   }

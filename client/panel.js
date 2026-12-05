@@ -20,6 +20,10 @@
 // `loomDevice` at all - and an import nobody uses is a name the bundler has to resolve for nothing.
 import * as platform from "./platform.js";
 import { onSaid, startRemote, whenCarried } from "./platform.js";
+import { escLayer, escTop, menuLayer, openMenuLayer, shutMenu } from "./menu.js";
+// **AND THEY ARE RE-EXPORTED, BECAUSE THIS FILE WAS THEIR HOME** (2026-12-05): every reader that
+// imported a layer from `panel.js` keeps working, and the one place they are stated is `menu.js`.
+export { escLayer, escTop, menuLayer, openMenuLayer, shutMenu };
 import { panelBoot, providerBoot } from "./boot.js";
 // THE ACCOUNT ROW'S ONE WORD THIS PAGE WRITES ITSELF: a press in flight says `Enabling…`, and the row's own
 // module is where that sentence lives (`shared/account_line.ts` `ENABLING_LABEL`) - the same copy the server
@@ -1468,6 +1472,9 @@ function drawWelcome(rows) {
 function panelPlaceSheet() {
   var found = document.querySelectorAll ? document.querySelectorAll("#wslist .sheet") : [];
   var sheet = found && found[0];
+  // THE MENU IS PART OF THE STRIP IT CAME FROM (2026-12-05): `client/menu.js` keeps a menu open
+  // while the press is inside an element carrying `data-menu-keep`, and this is that element.
+  if (sheet) sheet.setAttribute("data-menu-keep", "");
   if (!sheet || !sheet.getBoundingClientRect) return;
   sheet.classList.remove("up");
   var panel = document.getElementById("panel");
@@ -1565,40 +1572,6 @@ function takeOpenSession(event) {
 // reached by the worker at all - so the listener is registered only where there is something to listen to.
 if (typeof navigator !== "undefined" && navigator.serviceWorker) {
   navigator.serviceWorker.addEventListener("message", takeOpenSession);
-}
-/**
- * THE MENUS, AND THERE IS ONE OPEN AT A TIME -- ONE PLACE THAT SAYS SO (card t20261021-063446-f637).
- *
- * There are three menus in this product and they are three pieces of code, in two files: this row menu, the
- * Apps switcher in the top row (client/conversation.js), and an app page's own header menu in the app's frame
- * (which is a separate document and answers to its own page -- see the note in the app's app.js). Two of them
- * live in this document, so "one at a time" and "the press shut whichever was open" cannot be a rule each of
- * them keeps by hand. They REGISTER here instead: a name, how to ask whether it is open, and how to close it.
- * Opening one calls shutMenu with its own name; anything else that is open closes first.
- *
- * The APP MENU's registration is in PAGE_JS with the rest of it (a name this file does not have on the picker
- * or /settings must not be reached for), and the ranks are global, like escLayers'.
- */
-var menus = [];
-export function menuLayer(name, open, close) {
-  menus.push({ name: name, open: open, close: close });
-}
-/** The menu that is open, or null. At most one, because every opener shuts the others first. */
-export function openMenuLayer() {
-  for (var i = 0; i < menus.length; i++) {
-    if (menus[i].open()) return menus[i];
-  }
-  return null;
-}
-/**
- * Shut whatever menu is open, and say whether there was one. `keep` names the menu that is OPENING, which has
- * nothing to shut and must not be mistaken for one that does.
- */
-export function shutMenu(keep) {
-  var m = openMenuLayer();
-  if (!m || m.name === keep) return false;
-  m.close();
-  return true;
 }
 // THE ROW MENU: open exactly while a row's id is held, and closing it is a redraw (the state is the id).
 menuLayer("session", function () {
@@ -6097,29 +6070,6 @@ closesDrawer(document.getElementById("appmenu"));
 // counts the zeroes): the rename dialog is appended to <body> last, the app menu sits at the end of the body,
 // the drawer and its scrim are fixed over the page, and what the page itself carries is under all of them.
 // The ranks have gaps so a layer can be put between two of them without renumbering the others.
-var escLayers = [];
-export function escLayer(name, rank, open, escape) {
-  escLayers.push({ name: name, rank: rank, open: open, escape: escape });
-}
-/** The TOPMOST open layer, or null. No ties: every rank in the table below is written down once. */
-export function escTop() {
-  var top = null;
-  for (var i = 0; i < escLayers.length; i++) {
-    var l = escLayers[i];
-    if (!l.open()) continue;
-    if (!top || l.rank > top.rank) top = l;
-  }
-  return top;
-}
-document.addEventListener("keydown", function (e) {
-  if (e.key !== "Escape" && e.key !== "Esc") return;
-  var top = escTop();
-  if (!top) return;
-  // NOTHING NATIVE IS CANCELLED, deliberately: no default action here is Escape's to take, and a
-  // preventDefault on a keydown that arrives while an IME is composing is a browser argument this file has
-  // no business joining (the composer's Enter rule is the one place that asks about isComposing).
-  top.escape();
-});
 // THE TABLE, in one place, top first - and every layer this file owns is in it:
 //   100 THE CARD          the ONE dialog (dialogOpen), whatever it is asking: rename, a session's model, a
 //                          model or a value, a destructive confirm. Escape is ITS cancel -- the same act as

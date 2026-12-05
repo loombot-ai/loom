@@ -17,5 +17,8 @@ export { Field, Form } from "./form.js";
 export { Facts, Said } from "./text.js";
 export { sheet } from "./sheet.js";
 export { card } from "./card.js";
+// THE MENUS AND THE ESCAPE STACK (2026-12-05): one open at a time, a press outside shuts it, and Escape
+// takes the topmost layer. A page that draws a menu registers it here rather than growing its own closer.
+export { escLayer, escTop, menuLayer, openMenuLayer, shutMenu } from "./menu.js";
 export { began, counted, instantAt, since, spanWords, ymd } from "./words.js";
 export { keepFocus } from "./focus.js";

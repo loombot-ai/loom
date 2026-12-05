@@ -39,6 +39,9 @@ function actButton(item, onPress, yields) {
 export function sheet(state) {
   const menu = document.createElement("div");
   menu.className = "sheet loom-menu-panel";
+  // **THE MENU IS PART OF WHAT KEEPS IT OPEN** (2026-12-05): `client/menu.js` shuts a menu on a press
+  // outside an element carrying this attribute, and the menu itself is the first such element.
+  menu.setAttribute("data-menu-keep", "");
   menu.setAttribute("role", "menu");
   if (state.lead) menu.appendChild(state.lead);
   for (let i = 0; i < state.items.length; i++) {
