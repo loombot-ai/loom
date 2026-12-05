@@ -63,6 +63,16 @@
   --kw: #c9a;
   --num: #d9a;
   --fn: #9bd;
+  /* **THE SPACING LADDER, AND IT IS THE PALETTE ONE** (2026-12-05): the home page and the panel space
+     their blocks from the same six steps, so a page and the panel around it cannot disagree about what a
+     step is. It lives in the palette because `theme.ts` serves this block, and a page with no daemon
+     behind it still gets the ladder. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 48px;
 }
 /* LIGHT. Not a second stylesheet: the same variables, so any rule added later themes itself. */
 @media (prefers-color-scheme: light) {
@@ -841,11 +851,9 @@ code.inline,
    two rows, and a block gap that measures a row's gap measures nothing. The two names live beside the scale they
    are made of, and both sheets spend the names rather than a number typed where it is used. */
 :root {
-  --sp-1: 4px;
-  --sp-2: 8px;
-  --sp-3: 12px;
-  --sp-4: 16px;
-  --sp-5: 24px;
+  /* THE SIXTH STEP IS THE SITE ONE (2026-12-05): the home page spaces its sections with it, and
+     the panel never asks for a gap that large. One ladder, six steps, so a page and the panel around it
+     cannot disagree about what a step is. */
   --gap-row: var(--sp-3);
   --gap-block: calc(2.5 * var(--gap-row));
 }
