@@ -104,6 +104,21 @@ export async function goto(url: string, settleMs?: number) {
   return true;
 }
 
+/**
+ * SET THE VIEWPORT, in CSS pixels - the one thing `ev` cannot do, because a page cannot resize itself. A phone
+ * is 390 wide with a device pixel ratio of 3, and `mobile: true` is what makes the page see a phone's viewport
+ * meta rather than a narrow desktop window.
+ */
+export async function viewport(width: number, height: number, dpr = 1, mobile = false) {
+  await rpc("Emulation.setDeviceMetricsOverride", {
+    width: width,
+    height: height,
+    deviceScaleFactor: dpr,
+    mobile: mobile,
+  });
+  return true;
+}
+
 export async function ev(expression: string) {
   const r = await rpc("Runtime.evaluate", {
     expression: expression,
