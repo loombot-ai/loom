@@ -744,7 +744,11 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   // spacing scale's --sp-2 on every side, and what this assertion is FOR is that they are all on the anchor -
   // they were a hand-invented 7/8/6 until the scale landed (2026-10-05), and the split, not the three numbers,
   // is the property.
-  assertEquals(prop(rule(".ws"), "padding"), "var(--sp-2) var(--sp-2) var(--sp-2)");
+  assertEquals(
+    prop(rule(".ws"), "padding"),
+    "var(--sp-2) var(--sp-2)",
+    "the anchor owns the row padding, on the scale",
+  );
   assertEquals(
     prop(rule(".ws"), "display"),
     "block",
@@ -752,7 +756,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   );
   assertEquals(
     prop(rule(".rowacts"), "padding"),
-    "var(--sp-2) var(--sp-2) var(--sp-2)",
+    "var(--gap-row) var(--sp-2) var(--sp-2)",
     "the strip has the row old side and bottom, and air above it, on the scale",
   );
   assertEquals(
@@ -765,7 +769,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   assertEquals(prop(rule(".wsrow"), "border"), null, "a bare row draws no frame");
   assert(prop(rule(".wsrow.boxed"), "border"), "the boxed row is ringed");
   assert(prop(rule(".wsrow.boxed:hover"), "border-color"), "hover still rings the boxed row");
-  assert(prop(rule(".wsrow.here"), "background"), "the row you are in is still filled");
+  assert(prop(rule(".wsrow.current"), "background"), "the row you are in is still filled");
 
   // AND THE MARKUP THE RULES DESCRIBE, built by the real script.
   const { document, byId, make } = fakeDom();

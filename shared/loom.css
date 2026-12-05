@@ -520,7 +520,7 @@ code.inline,
 .wsrow.boxed:hover {
   border-color: var(--line-hover);
 }
-.wsrow.here {
+.wsrow.current {
   background: var(--you-bg);
   border-color: var(--line-hover);
 }
@@ -538,7 +538,7 @@ code.inline,
   width: 100%;
   box-sizing: border-box;
   margin: 0;
-  padding: var(--sp-2) var(--sp-2) var(--sp-2);
+  padding: var(--sp-2) var(--sp-2);
   background: none;
   border: 0;
   color: var(--fg);
@@ -582,7 +582,7 @@ code.inline,
   white-space: nowrap;
   font-weight: 400;
 }
-.wsrow.here .rowhead .name {
+.wsrow.current .rowhead .name {
   font-weight: 600;
 }
 .wsrow .rowhead .status {
@@ -608,6 +608,28 @@ code.inline,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* THE THREE TITLE SIZES, BESIDE THE SCALE THEY SPEND (owner, 2026-12-04: Title({ size })). A block is a list
+   row or a card, and what makes it one is the title a page passes - so the size is a class on the title, and
+   the block reads it for its body and its right-hand slot. No slot carries a number.
+     row   a list row: the body and the word are the meta size
+     card  a card: the title is the label size and the body is the body size
+     hero  a page heading: the title is the title size
+   A block with no size class (an old caller) keeps the row sizes, which is what every row drew before this. */
+.blocktitle.block-row { font-size: var(--type-body); }
+.blocktitle.block-card { font-size: var(--type-label); }
+.blocktitle.block-hero { font-size: var(--type-title); line-height: var(--lh-title); }
+.wsrow .rowfacts:has(.block-card), .wsrow .rowfacts:has(.block-hero) { font-size: var(--type-body); }
+.wsrow .rowhead:has(.block-card) .blockright, .wsrow .rowhead:has(.block-hero) .blockright {
+  font-size: var(--type-label);
+  color: var(--dim2);
+}
+.wsrow .rowhead .blockright {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--dim);
 }
 .dot {
   display: inline-block;
@@ -669,7 +691,7 @@ code.inline,
      the name, so a press looked like part of the row's text rather than the row's actions). The top padding was 0
      because the anchor's own padding used to sit between the two; the row is a grid now and nothing does, so the
      gap is stated here. */
-  padding: var(--sp-2) var(--sp-2) var(--sp-2);
+  padding: var(--gap-row) var(--sp-2) var(--sp-2);
   justify-content: space-between;
 }
 /* **TWO PRESSES SIT AT THE ROW'S TWO ENDS** (owner, 2026-12-03, with the model list beside the door): the strip
