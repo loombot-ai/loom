@@ -985,6 +985,9 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
       const bare = await fetch("http://" + r.host + "/theme.css");
       assertEquals(bare.status, 200, "a stylesheet needed before first paint cannot 401");
       assertStringIncludes(bare.headers.get("content-type") ?? "", "text/css");
+      // **THE ROUTE SERVES THE SLICE, NOT THE WHOLE SHEET** (2026-12-05): `/theme.css` answers `THEME_CSS`, which
+      // `shared/theme.ts` cuts out of `product.css` - the two `:root` blocks and nothing else. The product
+      // sheet also carries every rule a component emits, and an app that links this wants the palette only.
       assertEquals(
         await bare.text(),
         THEME_CSS,
@@ -1017,6 +1020,9 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
       // override. Without this line the mutation that matters most survives: renaming a variable in ONE of
       // loombot's two blocks leaves THEME_VARS (a union of both) unchanged, while every page that spends it
       // shows a dark colour in light mode. Measured — that mutant passed until this assertion existed.
+      // **THE SLICE, NOT THE WHOLE SHEET** (2026-12-05): `product.css` now holds the vocabulary too, and its
+      // FIRST `@media` is a media query on a rule - so the cut is taken on `THEME_CSS`, which is the palette
+      // and nothing else, and that is what the route serves.
       const cut = THEME_CSS.indexOf("@media");
       const names = (css: string) =>
         [...new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))].sort();
@@ -1048,6 +1054,8 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
         const [what, html] of [["panel", shell[0]], ["home", shell[1]], ["door", door]]
       ) {
         if (what === "door") {
+          // **THE DOOR INLINES THE PALETTE, NOT THE WHOLE PRODUCT SHEET** (2026-12-05): it builds its own sheet
+          // and appends `THEME_CSS` - the two `:root` blocks - so the published names are what it carries.
           assertStringIncludes(
             html,
             THEME_CSS,

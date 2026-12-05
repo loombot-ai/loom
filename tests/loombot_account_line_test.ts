@@ -32,7 +32,7 @@ import {
 } from "../shared/account_line.ts";
 import { DEFAULT_ACCOUNT_ORIGIN } from "../loombot/account.ts";
 import { servedPage } from "../loombot/page_assets.ts";
-import { PANEL_CSS } from "../shared/web_shell_css.ts";
+import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { GEAR_MARK, PHONE_MARK, PLUS_MARK } from "../shared/row_icons.ts";
 import { minified } from "./css_rules.ts";
 
@@ -390,7 +390,7 @@ Deno.test("drawer rows: every boxed row leads with a mark, and the three are dra
   assertStringIncludes(accountBlock({ signedIn: true, relayOn: true }, true), PHONE_MARK);
   // AND THE SHEET SIZES THEM ALL BY ONE RULE: 1em square, the text's own size, and one step clear of the word.
   assertStringIncludes(
-    minified(PANEL_CSS),
+    minified(SHEET_TEXT.panel),
     "#panel.open.rowicon{flex:none;display:block;width:1em;height:1em;",
   );
 });

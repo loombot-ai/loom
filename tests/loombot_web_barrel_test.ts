@@ -1,8 +1,8 @@
 /**
  * ONE DOOR, TWO KINDS OF THING, AND A BILL THAT IS EASY TO PUT ON SOMEONE ELSE'S TAB.
  *
- * `loombot/web.ts` is a BARREL: it re-exports the page's VALUES - `PAGE`, `PANEL_JS`, `PANEL_CSS`,
- * `SHELL_CSS`, `panelHtml`, `projectRich`/`welcomeItem` - beside the TYPES the server side needs
+ * `loombot/web.ts` is a BARREL: it re-exports the page's VALUES - `PAGE`, `PANEL_JS`, `SHEET_TEXT.panel`,
+ * `SHEET_TEXT.product`, `panelHtml`, `projectRich`/`welcomeItem` - beside the TYPES the server side needs
  * (`WebItem`, `WebBlock`). So a caller that wants only the type can write `import type { WebItem } from
  * "../loombot/web.ts"`, and that statement LOADS nothing (a type-only import is erased at run time) while
  * being, to anything that reads the import graph, an edge from the caller to the page's whole script
@@ -41,11 +41,11 @@ const ITEMS = "loombot/web_items.ts";
  * THE SCRIPTS ARE NOT IN THIS LIST ANY MORE, and their absence is the change of 2026-10-15 rather than a
  * loosening: the client's code is real modules under `client/`, so `loombot/web.ts` re-exports no page script
  * at all -- there is no `PANEL_JS` here to be dragged into, and the barrel's remaining weight is the
- * documents and the two sheets.
+ * document. **THE SHEETS LEFT IT ON 2026-12-05**: a page names `SHEET_HREF` and a test reads `SHEET_TEXT`,
+ * and neither goes through the barrel.
  */
 const PAGE_MODULES = [
   "shared/web_page_html.ts",
-  "shared/web_shell_css.ts",
 ];
 /** The exclusions `tools/test_changed.ts` walks with: deno.json's, plus git's own and a nested checkout. */
 const EXCLUDED = new Set([
@@ -106,16 +106,20 @@ Deno.test("loombot/web.ts: the files that take ONLY TYPES from the barrel do not
   // importer is DELETED, and only then: it was 10 while the repo had 13, 9 since the phone-page layer was
   // deleted (e253e28, 2026-10-19) took a test with it, and 8 since `loombot/home_page.ts` was deleted
   // (2026-10-22, card t20261022-043219-09eb) - that page was the last importer of `panelHtml` and
-  // `SHELL_CSS` beside the settings page, and `/` is the session document now.
+  // `SHEET_TEXT.product` beside the settings page, and `/` is the session document now.
   // AND 7 SINCE `loombot/settings_page.ts` WAS DELETED (2026-10-23, card t20261022-t20261023-024629-d583): that
-  // page was the other importer of `panelHtml` and `SHELL_CSS`, and the settings sheet is markup inside the one
+  // page was the other importer of `panelHtml` and `SHEET_TEXT.product`, and the settings sheet is markup inside the one
   // document now. A count that is lower than this floor for any OTHER reason is the scan going quiet, which is
   // what the message says.
   // AND 6 SINCE `tests/app_viewer_test.ts` STOPPED IMPORTING IT (2026-11-11): it took `PAGE` only to assert the
   // PDF caveat's markup, and the caveat is deleted - today's Chrome renders a PDF inside the panel, so the page
   // no longer warns about one.
+  // AND 4 SINCE THE SHEETS LEFT THE BARREL (2026-12-05): `SHEET_TEXT.product`, `PANEL_CSS` and `SHELL_CSS`
+  // were re-exported from here, and three tests imported them by value for that reason alone. They read
+  // `shared/sheet_text.ts` now, which is the file the bytes are in. The floor moves because a legitimate
+  // importer was deleted, which is the only reason it may move.
   assert(
-    byValue.length >= 6,
+    byValue.length >= 4,
     "only " + byValue.length + " files import " + WEB +
       " by value: the scan is broken, not the repo",
   );

@@ -31,7 +31,7 @@
 import * as esbuild from "esbuild";
 import { dirname, resolve } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
-import { PANEL_CSS, PRODUCT_CSS } from "../shared/web_shell_css.ts";
+import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { MACHINE_SETTINGS_PAGE, SETTINGS_PAGE_SLOT } from "../shared/settings_view.ts";
 import {
   type Asset,
@@ -567,8 +567,8 @@ export async function renderAssets(): Promise<PageAssets> {
     // **TWO FILES, EACH HASHED ON ITS OWN** (2026-12-05): a change to a row's rule does not invalidate the
     // panel's shell in a browser's cache, and a page that wants only the vocabulary does not pay for the shell.
     css: {
-      product: await asset(await minifyStyle(PRODUCT_CSS)),
-      panel: await asset(await minifyStyle(PANEL_CSS)),
+      product: await asset(await minifyStyle(SHEET_TEXT.product)),
+      panel: await asset(await minifyStyle(SHEET_TEXT.panel)),
     },
     scripts: scripts as PageAssets["scripts"],
     // NOT RUN THROUGH THE MINIFIER, unlike everything else here: it is minified upstream already, esbuild

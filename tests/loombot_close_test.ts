@@ -26,12 +26,13 @@
 //   - THE DAEMON THIS FILE CLOSES MUST BE ONE IT SPAWNED. A close that reached the runner would take the
 //     suite with it, silently — hence the pid check below and the `finally` that kills the whole tree.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { enrollDeviceAt, signIn } from "./authed.ts";
 import { existsSync } from "@std/fs";
 import { join } from "@std/path";
 import { until } from "./poll.ts";
 import { childEnv, killTree, pidAlive, scriptedProvider } from "./spawned.ts";
-import { SHELL_CSS } from "../loombot/web.ts";
+
 import { PANEL_JS } from "./page_script.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { minified } from "./css_rules.ts";
@@ -668,8 +669,8 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   // form's submit). The FACT is pinned rather than the sentence: the vocabulary's press has no fill and no border,
   // and its danger ink is the theme's.
   // **THE PRESS IS THE VOCABULARY** (2026-12-05): `.rowaction` is a product block, so it is in product.css.
-  const at = SHELL_CSS.indexOf(".rowaction {");
-  const pressRule = SHELL_CSS.slice(at, SHELL_CSS.indexOf("}", at));
+  const at = SHEET_TEXT.product.indexOf(".rowaction {");
+  const pressRule = SHEET_TEXT.product.slice(at, SHEET_TEXT.product.indexOf("}", at));
   // **A RULE IS ITS DECLARATIONS, NOT ONE SPELLING OF THE WHITESPACE** (2026-12-03): the sheet is a CSS FILE now.
   const flat = pressRule.replace(/\s+/g, "");
   assertStringIncludes(minified(flat), "background:none", "no fill");
@@ -679,7 +680,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
     "and no box at all: the page one box is the form submit",
   );
   assertStringIncludes(
-    SHELL_CSS.replace(/\s+/g, ""),
+    SHEET_TEXT.product.replace(/\s+/g, ""),
     ".rowaction.danger{color:var(--danger-fg)",
     "in the theme danger ink",
   );

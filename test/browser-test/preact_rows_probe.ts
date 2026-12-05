@@ -6,7 +6,7 @@
  * interaction - twenty rows, the ⋯ trigger, the menu - drawn by a keyed diff instead of built node by node.
  * The question is whether the thing a rebuild costs, and could therefore lose, is actually kept: the list's
  * scroll and the caret on the trigger. So the page below is the prototype mounted over a fixture of twenty
- * rows under loom's OWN sheet (`shared/web_shell_css.ts` + `shared/web_panel_css.ts`), its runtime comes from
+ * rows under loom's OWN sheet (`shared/sheet_text.ts` + `shared/web_panel_css.ts`), its runtime comes from
  * the bytes loom serves at `/ui/preact-<version>.js`, and one press is a REAL one.
  *
  * THE PAGE IS NOT loombot's DOCUMENT: no server, no session, no door. A row's contents here are a fixture
@@ -25,8 +25,7 @@ import {
   screenshot,
   until,
 } from "./cdp.ts";
-import { PANEL_CSS } from "../../shared/web_shell_css.ts";
-import { SHELL_CSS } from "../../shared/web_shell_css.ts";
+import { SHEET_TEXT } from "../../shared/sheet_text.ts";
 import { PREACT_JS, PREACT_URL } from "../../loombot/preact_js.ts";
 
 const args = Deno.args;
@@ -173,7 +172,7 @@ const SHAPE = `(() => {
 const server = Deno.serve({ port: PORT, onListen: () => {} }, (req) => {
   const path = new URL(req.url).pathname;
   if (path === "/") {
-    return new Response(DOCUMENT(SHELL_CSS + PANEL_CSS), {
+    return new Response(DOCUMENT(SHEET_TEXT.product + SHEET_TEXT.panel), {
       headers: { "content-type": "text/html; charset=utf-8" },
     });
   }

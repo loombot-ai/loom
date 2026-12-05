@@ -612,9 +612,9 @@ function pairingPage(next: string, codeShown: boolean): string {
 <style>
 ${THEME_CSS}
 /* THIS SHEET IS loombot's THIRD PAGE SHEET, AND IT IS NOT THE SHELL'S (2026-10-09). web_test.ts's spacing
-   guard reads SHELL_CSS and PANEL_CSS and NAMES them; this one is out of its scope deliberately, not by
+   guard reads SHEET_TEXT.product and SHEET_TEXT.panel and NAMES them; this one is out of its scope deliberately, not by
    oversight, and the reason is structural: the scale is declared in the SHELL sheet's own :root
-   (shared/web_shell_css.ts, --sp-1..5), while THEME_CSS - the only sheet interpolated above - publishes colours
+   (shared/sheet_text.ts, --sp-1..5), while THEME_CSS - the only sheet interpolated above - publishes colours
    and three letter sizes and no --sp-*. So this page cannot spend a step of the scale without moving the
    scale out of the shell sheet, which is a decision about where the rhythm is PUBLISHED (THEME_CSS is also
    served at /theme.css, to apps) - not a sweep of this file. Nothing below is checked by any test, so the

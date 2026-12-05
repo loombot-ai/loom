@@ -20,6 +20,7 @@
 // things the provider code owns — the registry and the configured key NAMES — are cleared in a `finally`
 // for the same reason.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { join } from "@std/path";
 import { withEnvWindow } from "./fixtures/env_window.ts";
 import {
@@ -41,7 +42,7 @@ import {
   sessionProvider,
 } from "../loombot/serve.ts";
 import { NO_MODEL_YET } from "../loombot/provider_api.ts";
-import { PANEL_CSS } from "../loombot/web.ts";
+
 import { PANEL_JS } from "./page_script.ts";
 // THE LOCAL OPENAI-COMPATIBLE ENDPOINT this file verifies an UNSAVED entry against, and the suite's own way of
 // saying 'no request of ours may reach the real service' (tests/bedrock_no_real_aws_test.ts).
@@ -260,7 +261,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // **AND THE FORM IS A COLUMN OF FIELD ROWS, WHICH IS THE SCREENSHOT'S BUG** (Xiaohu, 2026-10-05: maxTokens
     // sat flush against the save/verify strip). #provform was a plain block inside a flex column, so the
     // section's gap never reached the fields in it and every label and control stacked with no space at all.
-    // The markup now says the structure the sheets style: the form is the column (SHELL_CSS .fieldcol, --sp-4
+    // The markup now says the structure the sheets style: the form is the column (SHEET_TEXT.product .fieldcol, --sp-4
     // between rows), every label+control pair is one row (.fieldrow, --sp-1 inside), and the verbs are the shared
     // action row (.actrow), whose space ABOVE is part of the primitive. The CSS side of the same rule is pinned
     // in web_test.ts; this is the half a served page can show.
@@ -1069,7 +1070,7 @@ function card(rig: { document: { body: El } }) {
   return {
     cover,
     card: inside.find((n) => n.className === "dialogcard"),
-    /** Shown or shut: hidden on the cover, which is what the script toggles (#dialog[hidden], PANEL_CSS). */
+    /** Shown or shut: hidden on the cover, which is what the script toggles (#dialog[hidden], SHEET_TEXT.panel). */
     shown: !!cover && cover.hidden !== true,
     /** THE TITLE IS THE ACTION PLUS ITS SUBJECT: add a model, edit sin, revoke this browser. */
     title: byId("dialogtitle"),
@@ -3446,7 +3447,7 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
     // closes has to be named in it, because an author display rule outranks the user agent's [hidden] one.
     //
     // provkeys WAS MISSING UNTIL 2026-10-09, and it was the one dead switch left: it is a .fieldrow
-    // (SHELL_CSS, display:flex) and it is hidden by provShow(id, shown) rather than by a literal assignment,
+    // (SHEET_TEXT.product, display:flex) and it is hidden by provShow(id, shown) rather than by a literal assignment,
     // so a scan for `el.hidden =` never saw it. Measured in Chrome on the served page: hidden -> display flex
     // at 1400px and at 390px, and none after this line was added. tests/web_test.ts holds the whole table.
     // THE PAGE'S OWN ELEMENTS WHOSE DISPLAY A RULE SETS. #dialogfields is NOT one of them: it sets no display, so the
@@ -3454,7 +3455,7 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
     // held by tests/web_test.ts's table with every other element a script hides.
     for (const id of ["provform", "provkeys", "piiadd", "settingspage"]) {
       assertStringIncludes(
-        PANEL_CSS,
+        SHEET_TEXT.panel,
         "#" + id + "[hidden]",
         "the sheet must let " + id + "'s hidden attribute win over its own display rule",
       );

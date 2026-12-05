@@ -7,9 +7,10 @@
 // worlds — the registry projects the items and the page draws them — and a page file must not select
 // the disk tests, so what needs the page lives with the page.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { join } from "@std/path";
 import { shownDir } from "../loom/shown.ts";
-import { PAGE, PANEL_CSS } from "../loombot/web.ts";
+import { PAGE } from "../loombot/web.ts";
 import { projectRich, type WebItem } from "../loombot/web_items.ts";
 import {
   type Armed,
@@ -437,7 +438,7 @@ Deno.test("web status: the agent card is keyboard-reachable — focusable, descr
   // the rule moved to panel.css with them. The claim is that it exists for both states - the spelling of the
   // space between the selectors is not the claim.
   assertStringIncludes(
-    minified(PANEL_CSS),
+    minified(SHEET_TEXT.panel),
     "#agents:hover#agentcard,#agents:focus-within#agentcard{display:grid;}",
   );
   const { nodes } = runPage();
@@ -519,8 +520,8 @@ Deno.test("web images: a tool-result image draws FOLDED in the machine lane and 
   assertEquals(img.className, "thumb", "and a second folds it again");
   // The CSS that makes the class names mean something. It is in the SHELL sheet (2026-12-05): `.machine`
   // is the transcript lane, which moved with the panel chrome. The page loads both sheets.
-  assertStringIncludes(minified(PANEL_CSS), ".machineimg.thumb{");
-  assertStringIncludes(minified(PANEL_CSS), ".machineimg.thumb.open{");
+  assertStringIncludes(minified(SHEET_TEXT.panel), ".machineimg.thumb{");
+  assertStringIncludes(minified(SHEET_TEXT.panel), ".machineimg.thumb.open{");
 });
 
 /**

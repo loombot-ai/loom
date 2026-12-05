@@ -16,7 +16,7 @@
 import * as esbuild from "esbuild";
 import { clientBundle, hashOf, minifyStyle, splitDocument, withoutComments } from "./page_build.ts";
 import { KATEX_JS, KATEX_PATH } from "../loombot/web_katex_js.ts";
-import { PANEL_CSS, PRODUCT_CSS } from "../shared/web_shell_css.ts";
+import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { denoBundle } from "../relay/peer/build.ts";
 import { dirname, fromFileUrl, join } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
@@ -377,8 +377,8 @@ export async function remoteClient(
   const files = {
     script: await remoteFile("session", "js", script),
     style: {
-      product: await remoteFile("product", "css", await minifyStyle(PRODUCT_CSS)),
-      panel: await remoteFile("panel", "css", await minifyStyle(PANEL_CSS)),
+      product: await remoteFile("product", "css", await minifyStyle(SHEET_TEXT.product)),
+      panel: await remoteFile("panel", "css", await minifyStyle(SHEET_TEXT.panel)),
     },
   };
   const libs = { katex: await remoteLib("katex", KATEX_PATH, KATEX_JS) };

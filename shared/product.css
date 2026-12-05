@@ -400,6 +400,14 @@ code.inline {
   cursor: pointer;
   text-decoration: none;
 }
+
+/* **THE FOOTER PRESS HAS NO MARGIN OF ITS OWN** (moved here from the site sheet, 2026-12-05): the rule
+   above gives every press a margin, and a footer link sits in a flex row that spaces itself. It is a
+   vocabulary rule and not a site one, because what it overrides is the vocabulary. */
+footer .rowaction {
+  margin: 0;
+  align-self: auto;
+}
 /* **A DESTRUCTIVE PRESS IS RED AND FLUSH RIGHT, IN EVERY SHEET THAT DRAWS A ROW** (owner, 2026-12-03, with the
    model list beside the door: the two disagreed). This pair lived only in the account sheet, so the account page
    and the door pushed a danger press to the right edge and the PANEL did not - one rule, three readers, and the

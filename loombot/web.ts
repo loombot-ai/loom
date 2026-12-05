@@ -23,7 +23,7 @@
 // **WHERE THE PIECES ARE.** This file is the page as a DOCUMENT — the markup, and which fragment goes
 // where — plus the public surface the rest of the repo imports. Everything else moved, one seam per file:
 //   `web_items.ts`       the server side: projectRich, welcomeItem, WebBlock, WebItem (re-exported here)
-//   `shared/web_shell_css.ts`   PANEL_CSS, the workspace panel's shell
+//   `shared/sheets.ts`          SHEET_HREF, where a page names the two sheets it links
 //   `client/panel.js`    the workspace panel's script AND the chrome every page needs (the list control,
 //                        the drawer, the scrim, Esc) -- so a page can load it alone: `/` does
 //   `client/conversation.js`  the conversation page's script: tabs, socket, render loop, composer
@@ -61,8 +61,6 @@
 // Card 6057 is the split; until it lands, this note and that test are the whole of the defence.
 
 // The surface is unchanged: every name web.ts exported before the split it still exports.
-export { PANEL_CSS } from "../shared/web_shell_css.ts";
-export { PRODUCT_CSS as SHELL_CSS } from "../shared/web_shell_css.ts";
 export { PAGE, panelHtml } from "../shared/web_page_html.ts";
 export { projectRich, welcomeItem } from "./web_items.ts";
 export type { WebBlock, WebItem } from "./web_items.ts";

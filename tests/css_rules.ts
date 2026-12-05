@@ -43,7 +43,7 @@ export function rulesIn(
 
 /**
  * THE DOCUMENT SIDE OF THE SAME QUESTION, and the reason it exists: A SHARED COMPONENT'S RULES ARE INLINED
- * INTO PAGES THAT DO NOT CARRY THE COMPONENT. `shared/web_shell_css.ts` interpolates `THEME_CSS`, so a rule
+ * INTO PAGES THAT DO NOT CARRY THE COMPONENT. `shared/sheet_text.ts` interpolates `THEME_CSS`, so a rule
  * scoped to `.loom-menu-panel` sits in the session page's own bytes -- and on 2026-10-21 three page tests
  * read those bytes as if every rule in them reached that page: a panel's `z-index` counted as this page
  * setting one, a panel row's `:disabled` counted as a second answer for this page's buttons, and a panel

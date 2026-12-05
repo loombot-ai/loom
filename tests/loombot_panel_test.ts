@@ -5,12 +5,13 @@
 // DOM, which is the only way a unit test can say anything about a page — and the real browser check that
 // went with this change is recorded in the commit message, because Playwright is not part of the suite.
 import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
-import { PAGE, PANEL_CSS as PANEL_SHELL_CSS, SHELL_CSS } from "../loombot/web.ts";
+import { SHEET_TEXT } from "../shared/sheet_text.ts";
+import { PAGE } from "../loombot/web.ts";
 // **THE PANEL DRAWS WITH SHAPES FROM THE SHARED SHEET** (2026-12-03): its own sheet is the placements; a claim
-// about a class the panel draws asks the sheet the page actually loads, which is SHELL_CSS.
+// about a class the panel draws asks the sheet the page actually loads, which is SHEET_TEXT.product.
 // **THE PAGE LOADS TWO SHEETS AND THESE TESTS READ BOTH** (2026-12-05): `product.css` is the vocabulary the
 // panel draws its rows with and `panel.css` is the shell it sits in. Joined in the order the page names them.
-const PANEL_CSS = SHELL_CSS + "\n" + PANEL_SHELL_CSS;
+const PANEL_CSS = SHEET_TEXT.product + "\n" + SHEET_TEXT.panel;
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../loombot/serve.ts";
 import { Registry } from "../loombot/registry.ts";
 import { join } from "@std/path";
@@ -395,7 +396,7 @@ Deno.test("panel: a line between the running and the closed workspaces, and only
   // **THE LINE IS THE THEME HAIRLINE** (2026-12-03): the rule is read out of the sheet the page loads,
   // with its whitespace folded, because a CSS file may write a declaration across lines.
   assertStringIncludes(
-    minified(PANEL_CSS),
+    minified(SHEET_TEXT.product),
     ".wsgap{border-top:1pxsolidvar(--line)",
     "the line is a theme hairline",
   );
@@ -727,6 +728,8 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   };
   /** The body of one rule, by exact selector. Comments are stripped first: they contain punctuation. */
   const rule = (selector: string): string => {
+    // **BOTH SHEETS** (2026-12-05): `.wsrow` is the vocabulary and `#log` is the shell, and a rule may be
+    // in either. Joined in the order the page names them.
     const css = PANEL_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
     for (const chunk of css.split("}")) {
       const i = chunk.indexOf("{");
@@ -1579,7 +1582,7 @@ function dialogOf(body: ActEl) {
   return {
     cover,
     card,
-    /** Shown or shut: the attribute the script toggles on the cover (PANEL_CSS names #dialog[hidden]). */
+    /** Shown or shut: the attribute the script toggles on the cover (SHEET_TEXT.panel names #dialog[hidden]). */
     shown: !!cover && cover.hidden !== true,
     /** THE TITLE IS THE ACTION PLUS ITS SUBJECT, and it is the card's own words. */
     title: byId("dialogtitle"),
@@ -2326,7 +2329,7 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     assertEquals(
       d.box!.getAttribute("id"),
       "renamebox",
-      "with the id SHELL_CSS's phone rule names (#renamebox), so sheet and DOM cannot drift apart",
+      "with the id SHEET_TEXT.product's phone rule names (#renamebox), so sheet and DOM cannot drift apart",
     );
     // FOCUS AND SELECTION, asked for on a LATER TICK — a browser will not focus a node that is not in the
     // document yet. The two are replaced here, synchronously, before the tick that runs them.
@@ -4181,7 +4184,7 @@ Deno.test("panel: a press is hooked to the ROW, and an empty transcript is not i
   // COMMENTS STRIPPED FIRST, so a rule cannot be found in the prose that explains it — the sentence above
   // quotes the z-index fix it forbids, and a regex over the raw sheet found it there.
   // THE RULE IS IN panel.css NOW, so this reads the pair the page loads (2026-12-05).
-  const rules = PANEL_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = SHEET_TEXT.panel.replace(/\/\*[\s\S]*?\*\//g, "");
   // **AND IT ASKS FOR THE ANCHOR, NOT THE CLASS** (2026-12-01): a row with no address is drawn as a BUTTON
   // (`client/row.js`), and its press belongs to whoever put it there - the model list sets the default model. A
   // handler that took every `.ws` answered that press with "that session has no address".
@@ -4196,7 +4199,10 @@ Deno.test("panel: a press is hooked to the ROW, and an empty transcript is not i
   assert(
     /#log:empty\s*\{[^}]*pointer-events\s*:\s*none/.test(rules),
     "an empty transcript takes no presses: " +
-      SHELL_CSS.slice(SHELL_CSS.indexOf("#log:empty"), SHELL_CSS.indexOf("#log:empty") + 40),
+      SHEET_TEXT.product.slice(
+        SHEET_TEXT.product.indexOf("#log:empty"),
+        SHEET_TEXT.product.indexOf("#log:empty") + 40,
+      ),
   );
   assert(
     !/#welcome\s*\{[^}]*z-index/.test(rules),
@@ -4226,7 +4232,7 @@ Deno.test("panel: a press is hooked to the ROW, and an empty transcript is not i
  * answering NOTHING; it now sits at 586..725 with every item reachable.
  */
 Deno.test("panel: the grey door does not stack, and a low row's menu hangs upward", () => {
-  const rules = PANEL_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = SHEET_TEXT.panel.replace(/\/\*[\s\S]*?\*\//g, "");
   const current = rules.match(/#panel \.open\.current\s*\{[^}]*\}/);
   assert(current, "the door's current state is still drawn by a rule of its own");
   assert(

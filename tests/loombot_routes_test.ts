@@ -976,7 +976,7 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
       "the door is one anchor, on every address",
     );
     // **THE DAEMON'S NOTE AND BUTTON ARE IN A SECTION OF THEIR OWN, WHICH IS A WIDTH FIX AND NOT A TIDY-UP**
-    // (Xiaohu, 2026-10-05): loose in a column they were outside the 34rem column (PANEL_CSS puts it on the
+    // (Xiaohu, 2026-10-05): loose in a column they were outside the 34rem column (SHEET_TEXT.panel puts it on the
     // sections), and the note - white-space:pre-wrap, so its long line is kept whole - ran to the viewport's
     // edge. Read off the SERVED bytes, because the section is what the column is keyed on.
     const daemon = one.body.slice(

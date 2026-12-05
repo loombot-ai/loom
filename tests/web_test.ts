@@ -5,14 +5,12 @@
 // projection contract, and the one behavioural difference from the terminal.
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { PAGE, projectRich, welcomeItem } from "../loombot/web.ts";
-import { PRODUCT_CSS as SHELL_CSS } from "../shared/web_shell_css.ts";
+import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { MACHINE_SETTINGS_PAGE } from "../shared/settings_view.ts";
-import { PANEL_CSS } from "../shared/web_shell_css.ts";
 
-import { PRODUCT_CSS as THEME_CSS } from "../shared/web_shell_css.ts";
 import { PAGE_SCRIPT, SESSION_JS, SESSION_SRC, withoutImports } from "./page_script.ts";
 // WHICH RULES CAN REACH AN ELEMENT OF THIS PAGE, which is what the two sheet assertions below are about:
-// SHELL_CSS interpolates THEME_CSS, so the theme's APP-MENU rules sit in this page's own bytes while this
+// SHEET_TEXT.product interpolates SHEET_TEXT.product, so the theme's APP-MENU rules sit in this page's own bytes while this
 // page renders no such menu. See the note on `canReach` in tests/css_rules.ts.
 import { rulesIn } from "./css_rules.ts";
 // THE REAL BUILDER, for the one test that proves a broken import is a BUILD failure rather than a page
@@ -981,7 +979,7 @@ Deno.test("web css: nothing in the transcript dims with OPACITY -- the top row w
   // #log therefore dim with color-mix, which is the same pixels over the page's own --bg and is not one.
   // **THE SHEET IS BOTH FILES NOW** (2026-12-05): the page links product.css and panel.css, so a rule can be
   // in either and this reads the pair in the order the page loads them.
-  const SHEET = SHELL_CSS + "\n" + PANEL_CSS;
+  const SHEET = SHEET_TEXT.product + "\n" + SHEET_TEXT.panel;
   for (const sel of [".machine .meta {", ".notice .noticewhen {", ".item.queued .inner {"]) {
     const at = SHEET.indexOf(sel);
     assert(at !== -1, sel + " is in the sheet");
@@ -994,7 +992,7 @@ Deno.test("web css: nothing in the transcript dims with OPACITY -- the top row w
 /**
  * THE SCROLL CONTAINER IS DECLARED ONCE, IN THE SHEET EVERY PANEL DOCUMENT HAS (card t20261108-043648-5961).
  * It shipped in THIS sheet, and an app page in the panel is a DOCUMENT OF ITS OWN: the file viewer and the
- * board both render markdown through `loom/library/file-viewer/render.ts`, and neither loads SHELL_CSS.
+ * board both render markdown through `loom/library/file-viewer/render.ts`, and neither loads SHEET_TEXT.product.
  * Measured on the panel at 390x844 before the move: a 620px table in a 366px #view, #view scrollWidth 620
  * against clientWidth 366, and the document's own scrollWidth exactly 390 -- so the right-hand column was
  * not merely unscrolled, it was unreachable. The rule lives in shared/theme.ts now, which `servedPage`
@@ -1004,7 +1002,7 @@ Deno.test("web css: nothing in the transcript dims with OPACITY -- the top row w
  */
 Deno.test("web css: the table's scroll container is one statement, in the sheet an app page also links", () => {
   const inTheme: Array<{ sel: string; body: string }> = [];
-  rulesIn(THEME_CSS, (sel, body) => inTheme.push({ sel, body }));
+  rulesIn(SHEET_TEXT.product, (sel, body) => inTheme.push({ sel, body }));
   const wrap = inTheme.filter((r) => r.sel === ".tablewrap");
   assertEquals(
     wrap.length,
@@ -1022,7 +1020,7 @@ Deno.test("web css: the table's scroll container is one statement, in the sheet 
     "and what holds the table inside the column",
   );
   // AND IT IS NOT ALSO WRITTEN HERE. Two statements of one rule is the drift this move removes: PAGE holds
-  // the theme's copy only because SHELL_CSS interpolates THEME_CSS, so the count in the page's own bytes is
+  // the theme's copy only because SHEET_TEXT.product interpolates SHEET_TEXT.product, so the count in the page's own bytes is
   // one, and the count in the shell sheet past that interpolation is none.
   assertEquals(
     // **THE PAGE CARRIES NO SHEET AT ALL NOW** (2026-12-05): it links two files instead of inlining one,
@@ -1032,9 +1030,9 @@ Deno.test("web css: the table's scroll container is one statement, in the sheet 
     "the wrapper rule is not written into the page",
   );
   assertEquals(
-    SHELL_CSS.split(".tablewrap {").length - 1,
+    SHEET_TEXT.product.split(".tablewrap {").length - 1,
     1,
-    "and the shell sheet reaches it through THEME_CSS rather than declaring a second one",
+    "and the shell sheet reaches it through SHEET_TEXT.product rather than declaring a second one",
   );
 });
 
@@ -1053,7 +1051,7 @@ Deno.test("web css: the table's scroll container is one statement, in the sheet 
  */
 Deno.test("web css: an inline code span is never larger than the prose it sits in", () => {
   const inTheme: Array<{ sel: string; body: string }> = [];
-  rulesIn(THEME_CSS, (sel, body) => inTheme.push({ sel, body }));
+  rulesIn(SHEET_TEXT.product, (sel, body) => inTheme.push({ sel, body }));
   const code = inTheme.filter((r) => r.sel === "code.inline, .md code");
   assertEquals(
     code.length,
@@ -1068,7 +1066,7 @@ Deno.test("web css: an inline code span is never larger than the prose it sits i
   // AND NEITHER SPAN NAMES A SIZE OF ITS OWN, which is how the two would come to disagree: the transcript's
   // span keeps only its chip, and the viewer's page is asserted the same way in app_viewer_test.ts.
   const shell: string[] = [];
-  rulesIn(SHELL_CSS, (sel, body) => {
+  rulesIn(SHEET_TEXT.product, (sel, body) => {
     if (sel === "code.inline") shell.push(body);
   });
   assertEquals(shell.length, 1, "the transcript's span is drawn once: " + JSON.stringify(shell));
@@ -1249,9 +1247,9 @@ Deno.test("web: the status line says something before the script does", () => {
 /**
  * THE PAGE SHEET THE SPACING SCAN DOES NOT READ SAYS SO, IN ITS OWN FILE (2026-10-09).
  *
- * The scan above reads SHELL_CSS and PANEL_CSS and names them; loombot/auth.ts builds /pairing's sheet itself
+ * The scan above reads SHEET_TEXT.product and SHEET_TEXT.panel and names them; loombot/auth.ts builds /pairing's sheet itself
  * and is the third page sheet loombot serves, so it is the one page that the scale's sheet-level rule does not
- * reach. That is allowed to be the answer - the door interpolates THEME_CSS and nothing else, and the scale is
+ * reach. That is allowed to be the answer - the door interpolates SHEET_TEXT.product and nothing else, and the scale is
  * declared in the SHELL sheet's own :root, so this sheet has no --sp-* to spend - but it has to be SAID, at the
  * top of the sheet, where the next person to touch the door's rhythm will read it. Without that, an unguarded
  * page is indistinguishable from a forgotten one, which is the state this decision came from.
@@ -1265,7 +1263,7 @@ Deno.test("web css: the page sheet the spacing scan skips says so, in its own fi
   const door = await Deno.readTextFile(new URL("../loombot/auth.ts", import.meta.url));
   assertStringIncludes(
     door,
-    "guard reads SHELL_CSS and PANEL_CSS and NAMES them",
+    "guard reads SHEET_TEXT.product and SHEET_TEXT.panel and NAMES them",
     "loombot/auth.ts's sheet is the page sheet out of the scan's scope: joining the scale, or explaining why " +
       "not, is a decision, and the door's answer belongs where the sheet is edited",
   );
@@ -1362,10 +1360,10 @@ function tagOf(html: string, id: string): string {
  *   - the script that does the hiding is named too, so this table cannot rot into a list of rules for
  *     elements nobody hides any more.
  *
- * THE ONE THAT WAS ACTUALLY BROKEN: #provkeys, the key fields' row. Its class is .fieldrow (SHELL_CSS,
+ * THE ONE THAT WAS ACTUALLY BROKEN: #provkeys, the key fields' row. Its class is .fieldrow (SHEET_TEXT.product,
  * display:flex) and it is hidden by provShow(id, shown) rather than by a literal `el.hidden = ...`, so a scan
  * for assignments never saw it: measured hidden -> display flex at both viewports, with the key fields sitting
- * on screen beside the aws line that replaced them. PANEL_CSS now names it.
+ * on screen beside the aws line that replaced them. SHEET_TEXT.panel now names it.
  *
  * WOULD BREAK: dropping any [hidden] line below (the element goes back on screen with the attribute set), a
  * display rule arriving on one of the bare ids or on .provnote, or the script site changing.
@@ -1374,7 +1372,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
   // **THE PAGE LOADS TWO SHEETS, AND THIS SCANS BOTH** (2026-12-05): `product.css` is the vocabulary and
   // `panel.css` is the shell, and a rule can be in either. The pair is joined in the order the page names
   // them, which is the order the cascade sees.
-  const SHEET = SHELL_CSS + "\n" + PANEL_CSS;
+  const SHEET = SHEET_TEXT.product + "\n" + SHEET_TEXT.panel;
   const css = SHEET.replace(/\/\*[\s\S]*?\*\//g, " ");
   assert(!css.includes("/*"), "the comments are gone before any selector is read");
   // EVERY SELECTOR THAT SETS A DISPLAY, split out of its comma list (a rule written as `a, b` is two facts).
@@ -1463,7 +1461,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
     },
     {
       // **AND THE DRAWER STEPS ASIDE FOR IT**: #panel's THREE display rules (the phone media query's none/block and
-      // the desktop sidebar's) all outrank the attribute, so its closed state is spelled in PANEL_CSS beside the
+      // the desktop sidebar's) all outrank the attribute, so its closed state is spelled in SHEET_TEXT.panel beside the
       // rule that owns it. Every one of them is listed here on purpose: a fourth arriving must be a decision.
       id: "panel",
       via: "#panel",

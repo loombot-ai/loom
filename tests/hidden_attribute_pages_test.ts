@@ -74,7 +74,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { elementsIn, type MarkupEl, reaches, rulesIn } from "./css_rules.ts";
 import { ownCss } from "./page_css.ts";
-import { PRODUCT_CSS as THEME_CSS } from "../shared/web_shell_css.ts";
+import { SHEET_TEXT } from "../shared/sheet_text.ts";
 
 /** The element carrying id="..." in the page's OWN markup, WITH the chain it sits inside -- and a throw when
  *  the markup lost it, which is how a deleted id is caught rather than quietly passing. */
@@ -126,12 +126,12 @@ Deno.test("the board: every element its script hides rests on the user agent's [
   const appJs = await Deno.readTextFile(
     new URL("../loom/library/task-board/src/app.js", import.meta.url),
   );
-  // THE BOARD LINKS THEME_CSS (served at /theme.css), which is the second sheet the measurement ran against:
+  // THE BOARD LINKS SHEET_TEXT.product (served at /theme.css), which is the second sheet the measurement ran against:
   // a display arriving on a shared component is as much this page's problem as one in its own <style>.
   // The page's OWN rules are the sheet it links now (src/board.css) plus anything inline: ownCss
   // resolves that from the page, in document order, and names the file a rule came from.
   const SHEETS: Record<string, string> = {
-    board: (await ownCss(BOARD_PAGE)).sheet + "\n" + THEME_CSS,
+    board: (await ownCss(BOARD_PAGE)).sheet + "\n" + SHEET_TEXT.product,
   };
   // ONE PAGE IN THIS TABLE, and it is the only one this file can have: the board's markup is the only page
   // left whose bytes carry any of the four, and `app.js` finds them by id - so the markup is the oracle for

@@ -98,8 +98,10 @@ export interface LibAsset {
  * shell after it, which is what lets the shell's own rules win. One declaration, so the type and the order
  * cannot disagree.
  */
-export const SHEET_ORDER = ["product", "panel"] as const;
-export type SheetName = typeof SHEET_ORDER[number];
+// **THE ONE DECLARATION OF THE TWO SHEETS** (2026-12-05): `shared/sheets.ts` names them and their URLs, and
+// this file only says what the build WROTE. Re-exported rather than restated, so the two cannot disagree.
+import { SHEET_ORDER, type SheetName } from "../shared/sheets.ts";
+export { SHEET_ORDER, type SheetName };
 
 /** What `tools/page_build.ts` writes and this file reads. */
 export interface PageAssets {

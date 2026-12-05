@@ -358,7 +358,7 @@ export const SETTINGS_PAGE_SLOT = "{{settings-page}}";
  * left, its own word in the corner - and he struck that out: one bar, shared, and what differs between the two
  * views is the SLOT'S CONTENT, never a second implementation of the bar. So the bar above this page is
  * `shared/web_page_html.ts`'s own `#top`, its right-hand slot holds `close` while this page is up
- * (`body[data-view="settings"]`, `shared/web_shell_css.ts`), and pressing it returns to the session view.
+ * (`body[data-view="settings"]`, `shared/sheet_text.ts`), and pressing it returns to the session view.
  *
  * AND THE PAGE SAYS WHAT IT IS IN ITS OWN CONTENT: the `settings` title under the bar, then the blocks - a bar whose
  * action says `close` must not also have to say where you are. The settings place's address (a `#settings`

@@ -37,8 +37,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { clientBundle, withoutComments, withoutExports } from "../tools/page_build.ts";
 import { MACHINE_SETTINGS_PAGE, SETTINGS_PAGE } from "../shared/settings_view.ts";
-import { PANEL_CSS } from "../shared/web_shell_css.ts";
-import { PRODUCT_CSS as SHELL_CSS } from "../shared/web_shell_css.ts";
+import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { minified } from "./css_rules.ts";
 
 /** THE PANEL AS BOTH BUILDS COMPILE IT. */
@@ -489,15 +488,15 @@ Deno.test("the settings page: blocks are separated by the block token, which is 
   // number is a TOKEN rather than a number typed where it is spent: --gap-block is 2.5 x --gap-row, and --gap-row
   // IS the scale's own --sp-3. The role gate measures the painted page (one value between every pair of blocks,
   // and that value 2.5 x the step a row spends); this is the same rule read off the sheet, in a second.
-  assertStringIncludes(minified(SHELL_CSS), "--gap-row:var(--sp-3)");
-  assertStringIncludes(minified(SHELL_CSS), "--gap-block:calc(2.5*var(--gap-row))");
-  const at = PANEL_CSS.indexOf(".settingsinner {");
+  assertStringIncludes(minified(SHEET_TEXT.product), "--gap-row:var(--sp-3)");
+  assertStringIncludes(minified(SHEET_TEXT.product), "--gap-block:calc(2.5*var(--gap-row))");
+  const at = SHEET_TEXT.panel.indexOf(".settingsinner {");
   assert(at > 0, "the settings page's one column is gone");
-  const rule = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
+  const rule = SHEET_TEXT.panel.slice(at, SHEET_TEXT.panel.indexOf("}", at));
   assertStringIncludes(minified(rule), "gap:var(--gap-block)");
   // AND THE RULE UNDER A LABEL IS DELETED, not hidden: no sheet may spend it and no element may wear it.
   assertEquals(
-    PANEL_CSS.includes(".blockrule"),
+    SHEET_TEXT.panel.includes(".blockrule"),
     false,
     "the block rule's own rule is still in the sheet",
   );
@@ -722,11 +721,11 @@ Deno.test("the traces block is prose lines and ONE row - no fold, and the page d
   // switch row somewhere in the sheet, not that a rule exists under the exact class name (the layout moved to the
   // vocabulary's switch row when the mark became the page's own glyph, 2026-11-27).
   assert(
-    /\.consentrow\b|\.switchrow\b/.test(PANEL_CSS),
+    /\.consentrow\b|\.switchrow\b/.test(SHEET_TEXT.panel),
     "the traces switch row has no rule in the sheet",
   );
-  const at = PANEL_CSS.indexOf(".consentbox {");
-  const box = PANEL_CSS.slice(at, PANEL_CSS.indexOf("}", at));
+  const at = SHEET_TEXT.panel.indexOf(".consentbox {");
+  const box = SHEET_TEXT.panel.slice(at, SHEET_TEXT.panel.indexOf("}", at));
   assert(at > 0, "the switch's checkbox has no rule of its own");
   assertStringIncludes(minified(box), "appearance:none", "the browser still draws the checkbox");
   assertStringIncludes(minified(box), "opacity:0", "the checkbox paints something of its own");
