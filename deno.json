@@ -5,7 +5,12 @@
     "gym/harbor",
     ".loom",
     "workspaces",
-    "dist"
+    "dist",
+    // **THE BUILD'S OWN COPIES, WHICH ARE NOT SOURCE** (2026-12-05): `apps/loom-account/tools/account_bundle.ts`
+    // writes each page script into `client/` as `.<name>.build.js` for the duration of a build, because esbuild
+    // resolves a bare specifier from node_modules and never from a deno import map. A build that is interrupted
+    // leaves one behind, and `deno lint` then reads a copy of a script as if it were this repo's own code.
+    "client/.*build.js"
   ],
   "tasks": {
     "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno run -A tools/library_pin.ts --check && deno task probes && deno run -A tools/entry_file_gate.ts && deno run -A tools/description_gate.ts && deno run -A tools/system_library_gate.ts && deno run -A tools/seam_paths.ts --check && deno task test:all",
