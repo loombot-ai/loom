@@ -1,3 +1,7 @@
+// deno-lint-ignore-file no-var no-inner-declarations
+// THE `var` IS THE PANEL'S OWN SPELLING (client/panel.js carries the same ignore): these modules are
+// concatenated into one served script by tools/page_build.ts, and a `let` in one of them is a name the
+// next one cannot redeclare.
 // THE MENUS: ONE OPEN AT A TIME, AND A PRESS ANYWHERE ELSE SHUTS IT (2026-12-05).
 //
 // **THIS WAS `client/panel.js`'s, AND ONLY THE PANEL COULD HAVE IT.** The registry and the two closers
