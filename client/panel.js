@@ -2132,9 +2132,9 @@ export function panelCurrent(currentId) {
       var id = node.getAttribute ? node.getAttribute("data-id") : null;
       if (!id) continue;
       var cls = ("" + (node.className || "")).split(" ");
-      var at = cls.indexOf("here");
+      var at = cls.indexOf("current");
       var here = id === currentId;
-      if (here && at < 0) cls.push("here");
+      if (here && at < 0) cls.push("current");
       if (!here && at >= 0) cls.splice(at, 1);
       node.className = cls.join(" ");
     }

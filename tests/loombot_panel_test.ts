@@ -4138,7 +4138,7 @@ Deno.test("panel: the picker's door is marked only while the picker is the page"
     "and entering a session takes the mark off it",
   );
   assertEquals(
-    byId.get("wslist")!.children[0].className.includes("here"),
+    byId.get("wslist")!.children[0].className.includes("current"),
     true,
     "while the session now on screen gains the sidebar's own mark",
   );
