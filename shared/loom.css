@@ -86,6 +86,14 @@
     --fs-ui: 14px;
     --fs-meta: 12px;
     --icon-gap: 0.75rem;
+    /* THE LADDER IS NOT A COLOUR EITHER, and the same rule applies: a name published in one block has to be
+       published in both, or a page in the other scheme falls back to nothing. */
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-5: 24px;
+    --sp-6: 48px;
     --bg: #fbfbfd;
     --fg: #1a1d24;
     --panel: #f2f3f7;
