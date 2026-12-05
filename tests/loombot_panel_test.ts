@@ -3027,7 +3027,9 @@ function pressOf(row: ActEl): ActEl {
   return under(row).find((n) => n.className.split(" ").indexOf("ws") >= 0) ?? row;
 }
 function markOf(o: ActEl): string {
-  const cell = under(o).find((n) => n.className.split(" ")[0] === "status");
+  const cell = under(o).find((n) =>
+    String(n.className || "").split(" ").indexOf("blockright") >= 0
+  );
   return cell ? cell.textContent : "";
 }
 /** Words in a string, with the list separator a meta line uses ('·') skipped rather than counted. */

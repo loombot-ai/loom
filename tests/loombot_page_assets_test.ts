@@ -178,8 +178,12 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // an action line that the CALLER fills, and `client/panel.js` builds the panel's three (the dot, the fill, the
   // trigger and the open sheet) where the component used to. Measured on the rebuilt artifact: 132,054 release
   // bytes. A CEILING and not a budget: this line exists to catch a LIBRARY arriving.
+  // 133,000 -> 134,000 (2026-12-04, Block/List/Title): `client/row.js` grew the three names the owner
+  // asked for - a Block whose slots are all nodes, a List that owns the li, and a Title whose size is a
+  // class - and `client/panel.js` draws its model picker through them. Measured on the rebuilt artifact:
+  // 133,418 release bytes, +1,364. A CEILING and not a budget: this line exists to catch a LIBRARY arriving.
   assert(
-    session.length < 133_000,
+    session.length < 134_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
