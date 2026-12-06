@@ -43,6 +43,7 @@ import {
 } from "./cdp.ts";
 // THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`), never by spelling the mount here.
 import { storedDeviceId } from "../../relay/device_url.ts";
+import { TEST_IDENTITY } from "./test_account.ts";
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {
@@ -593,7 +594,7 @@ try {
   const cookieHeader = (login.headers.getSetCookie?.() ?? [])[0] ?? "";
   const cm = cookieHeader.match(/^([^=]+)=([^;]*)/);
   if (!login.ok || !cm) throw new Error("the development door refused DEV_LOGIN: " + login.status);
-  if (who.identity !== "dev:agent-test") {
+  if (who.identity !== TEST_IDENTITY) {
     throw new Error(
       "this session is " + String(who.identity) + ", not the test account - refusing",
     );

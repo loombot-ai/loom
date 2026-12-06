@@ -175,7 +175,8 @@ const built = await remoteClient(RIG + "/build", { accountOrigin: ACCOUNT_AT });
 const assetDir = RIG + "/assets";
 await Deno.mkdir(assetDir + "/client", { recursive: true });
 await Deno.writeTextFile(assetDir + "/client/index.html", built.documents.session);
-for (const file of [built.files.script, built.files.style]) {
+// **THE TWO SHEETS ARE A PAIR** (2026-12-05): `files.style` is `{ product, panel }`.
+for (const file of [built.files.script, built.files.style.product, built.files.style.panel]) {
   await Deno.writeTextFile(assetDir + "/client/" + file.asset, file.text);
 }
 await Deno.writeTextFile(assetDir + "/client/" + built.libs.katex.asset, built.libs.katex.text);

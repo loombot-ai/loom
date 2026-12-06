@@ -145,7 +145,9 @@ if (document_.includes('<a id="acctgo" class="open acctgo" href="/"><span class=
 }
 const assets = new Map<string, string>();
 // THE URLS ARE PATHS ("/client/session.<hash>.js"), so they are keyed as they are - one map of path to bytes.
-for (const f of Object.values(built.files)) assets.set(f.url.split("?")[0], f.text);
+for (const f of [built.files.script, built.files.style.product, built.files.style.panel]) {
+  assets.set(f.url.split("?")[0], f.text);
+}
 for (const f of Object.values(built.libs)) assets.set(f.url.split("?")[0], f.text);
 /**
  * **THE SERVERS PAGE, WHICH IS WHAT `/` IS ON THIS ORIGIN** (the owner, 2026-11-27). Measured live: `https://relay.loombot.ai/`

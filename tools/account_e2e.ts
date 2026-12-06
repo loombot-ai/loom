@@ -83,7 +83,8 @@
  *     `not_entitled` and this rig fails there, saying so. Binding without a subscription is a different
  *     question with its own instrument, `apps/loom-account/tools/free_account_bind.ts`.
  *   - NOTHING HERE IS READ-ONLY. It writes a device row, a credential and a lease for the development door's
- *     ONE test account (`dev:agent-test`), on whatever stack `--origin` names. The credential, the relay
+ *     ONE test account, on whatever stack `--origin` names - which account is a fact about a deployment, and it is
+ *     in the private library entry `test-account`, not here. The credential, the relay
  *     section and the lease go under `--workdir` (a fresh temp dir, removed at the end), and `~/.loom` is
  *     never written - so no run of this creates `~/.loom/account.json` or `~/.loom/consent.json`.
  *

@@ -53,3 +53,8 @@ loom/library/terse-turns/
 loom/library/test-it-in-a-browser-you-can-see/
 loom/library/web-research/
 
+# **THE BROWSER RIG'S PICTURES AND REPORTS ARE NOT IN THE REPOSITORY** (2026-12-05). 39 folders and 327
+# files, 20 MB, and every one of them is a capture of somebody's own machine: a real session name, an
+# absolute path under /Users, a test account's id. A run writes them to --evidence (the default is
+# /tmp/rig-evidence), and a run that has to be looked at again keeps them where it put them.
+test/browser-test/evidence-*/

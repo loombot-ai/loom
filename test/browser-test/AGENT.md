@@ -81,22 +81,20 @@ If you have a provider key in your environment, pointing the rig at it instead i
 
 ### 2. The test user, against production
 
-The password is **`DEV_LOGIN` in `~/.loom.dev.vars`**, the one dev store, whose label says PRODUCTION +
-LOCAL. It is presented to the account's development door, which is POST-only and takes it as a bearer:
+**THE ACCOUNT IS NOT IN THIS REPOSITORY** (owner, 2026-12-05: 测试账号的任何东西都应该移到个人库). Its
+address, its user id and the store its password lives in are facts about ONE deployment and ONE machine,
+and a reader who cloned this tree has neither. They are in the private library entry
+`test-account`, which is where a rig that needs them is pointed: `RIG_TEST_ACCOUNT=<path to that entry>`.
 
-    curl -sS -X POST https://loombot.ai/auth/dev -H "authorization: Bearer $DEV_LOGIN" \
-      -H 'content-type: application/json' -d '{}'
-    → 200 {"user":"u_3bb73a9ed61248cf","identity":"dev:agent-test","entitled":true,…}
-    → set-cookie: loom_acct=…
+WHAT IS STILL HERE, because it is the CODE and not the account:
 
-- **`?as=` IS GONE** (`apps/loom-account/src/dev.ts`): one fixed row, `dev:agent-test`, whatever you send.
-  The rig refuses to bind if the identity that comes back is not that one — a rig that signed in as the
-  owner would be the exact thing this card forbids.
-- **THE TWO FILES THAT LOOK LIKE THE ANSWER ARE STALE.** `~/.loom/secrets/account-dev-login.txt` and
-  `account-dev-login-local.txt` exist, are 47–48 bytes, and production answers **`401 bad_dev_password`** to
-  both (measured 2026-10-21). A 401 there is a fact about the value, never about the door.
-- Chrome gets the cookie planted with `Network.setCookie` for `.loombot.ai` before the first request. Same
-  test user, same account — the browser session the approval page and the Connect ticket both need.
+- The development door is POST-only and takes the password as a bearer; a rig that signs in has to send
+  it that way. `apps/loom-account/src/dev.ts` is the door, and it has one fixed row.
+- **The rig refuses to bind if the identity that comes back is not the test user.** A rig that signed in
+  as the owner would be the exact thing this card forbids.
+- Chrome gets the cookie planted with `Network.setCookie` for the account origin before the first
+  request. Same test user, same account - the browser session the approval page and the Connect ticket
+  both need.
 
 ### 3. Bind — the machine becomes a relay device of that account
 
