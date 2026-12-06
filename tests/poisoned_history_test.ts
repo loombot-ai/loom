@@ -802,6 +802,26 @@ Deno.test("poison: a signature refusal repairs the reasoning of the turn it name
         [undefined, undefined, undefined],
         "the turn named and the one after it both lost their reasoning",
       );
+      // AND THE NOTICE SAYS WHAT WENT, IN THE HARNESS'S OWN VOICE (issue #6, follow-up to #3). It used to
+      // read "1 attachment was set aside" and be stored as a `user` message `from: "human"` — so a repair
+      // that took out THINKING told the model, and through it the person, that a file was the problem, and
+      // every reader that asks who wrote a message read loom's own repair as something the person said.
+      const notice = run.transcript.find((m) => m.about?.kind === "quarantine");
+      assert(notice, "the repair left a notice in the transcript");
+      const said = typeof notice.content === "string"
+        ? notice.content
+        : (notice.content as { text?: string }[]).map((b) => b.text ?? "").join("");
+      assertStringIncludes(said, "reasoning", "it names what was actually taken: " + said);
+      assert(
+        !/attachment/i.test(said),
+        "and never calls it an attachment: " + said,
+      );
+      assertEquals(notice.from, "loom", "the harness is speaking, not a person");
+      assertEquals(
+        notice.role,
+        "user",
+        "still a user-role message: text is the only channel a model has",
+      );
     },
   );
 });

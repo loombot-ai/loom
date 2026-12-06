@@ -14,10 +14,22 @@ import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { TraceFile, writeTraces } from "../loom/traces.ts";
 import { sha8 } from "../loom/layout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
+import { ProviderRejection } from "../loom/providers/rejection.ts";
 import { js, RoutedProvider, ttlFloor } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 
 const ls = (dir: string) => [...Deno.readDirSync(dir)].map((e) => e.name).sort();
+
+/**
+ * Wait until the root is not RUNNING and has handed off — a conversation parks on a provider error rather
+ * than ending, so "has it stopped" is the wrong question and "has it answered" is the right one. Polled,
+ * never slept for: a fixed sleep is a race with a boot.
+ */
+async function settled(root: { status: string; lastHandoff?: unknown }) {
+  for (let i = 0; i < 600 && !(root.lastHandoff && root.status !== "running"); i++) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
 const lines = (path: string) =>
   Deno.readTextFileSync(path).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
 
@@ -143,6 +155,79 @@ Deno.test("usage: every model call appends its tokens to <agent>/trace/usage.jso
     for (const k of ["input", "cacheRead", "cacheWrite", "output"]) {
       assertEquals(typeof row[k], "number", k + " is a number");
     }
+  } finally {
+    await rollout.close();
+    await Deno.remove(workdir, { recursive: true }).catch(() => {});
+  }
+});
+
+/**
+ * A FAILED ATTEMPT IS A LINE TOO, WITH `status`, THE HTTP STATUS AND `attempt` / `retryOf` (issue #6,
+ * follow-up to #4).
+ *
+ * `usage.jsonl` matched the relay on every SUCCESSFUL call (0 mismatches over 90 calls in 3 runs), but a
+ * refused or failed call wrote nothing at all — so a harness could count tokens and could not count ERRORS
+ * or RETRIES, and could not reconcile what was spent against what was attempted. One attempt here is
+ * REFUSED with a 400 and the next turn answers: the file must hold BOTH, in order, and the failed one must
+ * carry no token fields — a refused request reported no usage, and `input: 0` would be a claim that it
+ * read nothing.
+ *
+ * A CONVERSATION, not a task: a task run treats a provider error as FATAL (`fatalOnProviderError`) and
+ * ends, so it could only ever produce one line — the failing one. A conversation hands the error back and
+ * waits for the person, which is what makes a second attempt possible here at all.
+ *
+ * MUTANT, measured failing here: the `#usageLog.add` in the catch (the file holds one line, the answer).
+ */
+Deno.test("usage: a failed attempt appends a line with status, httpStatus and attempt/retryOf", async () => {
+  const workdir = await scratchDir("loom-usage-error-");
+  const runDir = join(workdir, "run-20261206T000001");
+  const rollout = new Rollout({
+    workdir,
+    logDir: runDir,
+    maxContext: DEFAULT_MAX_CONTEXT,
+    maxProcesses: 8,
+    replWaitMs: 30_000,
+    rolloutTtlSec: ttlFloor(60),
+    // EMPTY, and that is what makes it a CONVERSATION: a task run treats a provider error as fatal.
+    task: "",
+    mode: "interactive",
+    provider: new ScriptedProvider([
+      { throws: new ProviderRejection("the request is invalid", "bedrock", 400, undefined) },
+      { final: "done", usage: { input: 7, output: 9, cacheRead: 0, cacheWrite: 0 } },
+    ]),
+  });
+  try {
+    // A CONVERSATION: the root is started, the first attempt is refused, and it PARKS (a provider error
+    // in a conversation hands the turn back rather than ending the run). "continue" is the second attempt.
+    const root = rollout.start();
+    root.send("work");
+    await settled(root);
+    assertEquals(root.status, "idle", "a provider error parks a conversation, it does not end it");
+    root.send("continue");
+    await settled(root);
+    const file = join(runDir, "root", "trace", "usage.jsonl");
+    assert(existsSync(file), "the file exists WITHOUT the run being closed: " + file);
+    const rows = lines(file);
+    assertEquals(rows.length, 2, "one line per ATTEMPT: the refused one and the answered one");
+    const [failed, answered] = rows;
+    assertEquals(failed.status, "error");
+    assertEquals(failed.httpStatus, 400, "the provider's own status, not a guess");
+    assertEquals(failed.error, "ProviderRejection", "the class, for a failure with no status");
+    assertEquals(failed.attempt, 1, "the turn's first attempt");
+    assertEquals("retryOf" in failed, false, "the first attempt retries nothing");
+    assertStringIncludes(failed.reason, "the request is invalid");
+    for (const k of ["input", "cacheRead", "cacheWrite", "output"]) {
+      assert(!(k in failed), "a refused attempt reports no usage, so it carries no " + k);
+    }
+    assertEquals(answered.status, "ok");
+    // A NEW TURN, so attempt 1 again: a parked conversation's next call is not a retry of the refused one.
+    // `attempt` counts within a turn, which is the unit a harness reconciles against — the turn is what
+    // was asked for, and a retry inside it is loom's own (`withTurnDeadline`), not a second request.
+    assertEquals(answered.attempt, 1, "the next turn's first attempt");
+    assertEquals("retryOf" in answered, false, "nothing was retried");
+    assertEquals(answered.input, 7);
+    assertEquals(answered.output, 9);
+    assertEquals("httpStatus" in answered, false, "an answered call names no failure");
   } finally {
     await rollout.close();
     await Deno.remove(workdir, { recursive: true }).catch(() => {});

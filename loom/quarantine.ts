@@ -46,6 +46,13 @@ export function placeholder(what: string, why: string, archive: string): string 
  * A few words naming a block, for the placeholder and the notice: "an image", "the document paper.pdf".
  * Exported because the PERSON notice (`providers/rejection.ts` `repairNotice`) names the same thing,
  * and two spellings of "what went missing" would drift.
+ *
+ * **REASONING IS NAMED AS REASONING** (issue #6, follow-up to #3). A signature refusal's culprit is
+ * `{part: "reasoning"}`, and the model's notice used to call every culprit an "attachment" — so a repair
+ * that had taken out the THINKING of earlier turns told the model, and through it the person, that a file
+ * had been set aside. The model passed that on as an attachment problem ("the harness set one attachment
+ * aside"), a sentence about a thing that never happened: nothing was attached, and nothing a reader can
+ * look at is missing. What went is the model's own reasoning, and that is what the line now says.
  */
 export function describe(block: unknown): string {
   // deno-lint-ignore no-explicit-any

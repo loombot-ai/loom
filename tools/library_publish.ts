@@ -18,7 +18,7 @@
  *      them can ask - that the bytes about to be published are IN A COMMIT, since `PROVENANCE` names one. A
  *      dirty tree does not leave the building.
  *   2. STAGE THE WHOLE PUBLIC TREE, from two sources and never a third: the 16 pinned entries FROM THE PIN'S
- *      CACHE; the 7 kept folders AND the library root's own `README.md`, `AGENT.md` and `build_step.ts` FROM
+ *      CACHE; the kept folders AND the library root's own `README.md`, `AGENT.md` and `build_step.ts` FROM
  *      THIS REPO (`loom/library/`); and the public ROOT's `README.md` and `LICENSE.md`, which are CARRIED -
  *      they are that repo's own editorial voice, and a publish that invented them would be writing a licence.
  *      THE KEPT FOLDERS MUST NOT COME FROM THE PIN: at the pin their copies are stale (the built apps still
@@ -477,7 +477,7 @@ export function commitMessage(s: {
 /**
  * The regular files at the TOP of a directory - one level, no symlink. This is how the library root's OWN
  * three files (`README.md`, `AGENT.md`, `build_step.ts`) are found: they are this repo's source, they are
- * not an entry and not a kept folder, and at the public repo they sit at `loom/` beside the 23 folders. A
+ * not an entry and not a kept folder, and at the public repo they sit at `loom/` beside the entry folders. A
  * list here would be a third copy of the tree, so the tree is the list and `--dry` prints what it found.
  */
 async function topFiles(dir: string): Promise<string[]> {

@@ -20,7 +20,7 @@
  * and nothing is dropped for it.
  */
 import type { AttachmentKind, AttachmentLimits } from "../repl/sendable.ts";
-import { mb } from "../repl/sendable.ts";
+import { DOCUMENTS_AS_TEXT, mb } from "../repl/sendable.ts";
 import type { ChatMessage } from "./types.ts";
 import { decodeBase64 } from "@std/encoding/base64";
 import { pdfPages } from "../estimate.ts";
@@ -175,7 +175,24 @@ export function dropNote(a: Attached, limits: AttachmentLimits): string {
   return `[loom] a ${a.kind} (${a.name}, ${size}) was left out of THIS request: ${limits.provider} ` +
     `${why}, so the oldest are ` +
     `replaced by a note like this one and the newest kept. ${where} Attaching it again pushes another, ` +
-    `older attachment out; read it as text with ordinary file code instead.`;
+    `older attachment out. ${asText(a)}`;
+}
+
+/**
+ * HOW TO GET THIS ATTACHMENT'S CONTENT WITHOUT ATTACHING IT — the sentence both notices end with.
+ *
+ * **IT NAMES AN ENTRY, NOT A TOOL THE CONTAINER MAY NOT HAVE** (issue #6, follow-up to #2). These notices
+ * used to say `pdftotext <file> -`, and a container has no `pdftotext`: in the run that filed the issue the
+ * model's first call was `which tesseract pdftotext python3` and it found none of them, so the sentence
+ * named a way out that did not exist and the model went on cycling through the attachments. The system
+ * library ships `reading-a-pdf`, whose module is pure Deno, so it works wherever loom does — that is the
+ * instruction, and `pdftotext` is mentioned only as the thing to use IF it happens to be installed.
+ */
+function asText(a: Attached): string {
+  // A DOCUMENT'S way out is the system library's entry, spelled ONCE (`sendable.ts`), so the notice, the
+  // refusal and the drop note cannot teach a model three different things.
+  if (a.kind === "document") return DOCUMENTS_AS_TEXT;
+  return "ordinary file code (`read()`, or a script)";
 }
 
 /**
@@ -326,9 +343,8 @@ export function leftOutNote(dropping: Attached[], limits: AttachmentLimits): str
     } ` +
     `left out, a note standing in for each: ${names}. Nothing is destroyed — the bytes stay in this ` +
     `conversation’s history. **Attaching it again will not help**: it pushes another, older attachment ` +
-    `out, so the conversation can never hold more than the limit at once. Read the content as text ` +
-    `instead — \`pdftotext <file> -\` for a PDF, \`deno eval\` or a script for anything else — or work ` +
-    `on the files in code, where no per-request limit applies.`;
+    `out, so the conversation can never hold more than the limit at once. ${DOCUMENTS_AS_TEXT} ` +
+    `Working on the files in code is the other way, and has no per-request limit either.`;
 }
 
 function limitText(limits: AttachmentLimits): string {

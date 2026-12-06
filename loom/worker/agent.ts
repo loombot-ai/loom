@@ -133,6 +133,24 @@ function errorLine(error: string): string {
   return error.split("\n", 1)[0].trim();
 }
 
+/**
+ * WHAT A FAILED ATTEMPT ADDS TO ITS `usage.jsonl` LINE: `httpStatus` when the failure carried one,
+ * `error` (the class) and `reason` (its first line, cut short) always.
+ *
+ * Both, not either. A 400 from Bedrock arrives as a `ProviderRejection` whose `status` is the number, and a
+ * fired deadline arrives as a `TurnDeadlineError` with no number at all — a harness grouping errors by
+ * status alone would file every deadline under "no status", and one grouping by class alone could not tell
+ * a 400 from a 502. `reason` is cut because it is written once per attempt and re-read by a script: it is
+ * there to say WHAT happened, not to carry a stack.
+ */
+function usageFailure(e: unknown): { httpStatus?: number; error: string; reason: string } {
+  const status = (e as { status?: unknown })?.status;
+  const httpStatus = typeof status === "number" && Number.isFinite(status) ? status : undefined;
+  const error = e instanceof Error ? e.name : typeof e;
+  const reason = errorLine(e instanceof Error ? e.message : String(e)).slice(0, 200);
+  return { ...(httpStatus !== undefined ? { httpStatus } : {}), error, reason };
+}
+
 /** A handler's way to answer the call it was given — see `#replyFor`. */
 type Reply = (text: string, blocks?: ContentBlock[], meta?: Record<string, unknown>) => ChatMessage;
 
@@ -692,10 +710,18 @@ export class AgentWorker extends Worker {
   #trace!: TraceFile;
 
   /**
-   * My `trace/usage.jsonl`: one line per model call, appended as the call completes (`traces.ts`
-   * `UsageLog`). A record, never a reason to fail a turn that answered.
+   * My `trace/usage.jsonl`: one line per model call ATTEMPT, appended as the attempt ends — answered or
+   * failed (`traces.ts` `UsageLog`). A record, never a reason to fail a turn that answered.
    */
   #usageLog!: UsageLog;
+
+  /**
+   * Which attempt of THIS turn the next provider call is, 1-based: reset as each turn starts, incremented
+   * as each call is made. It is what `usage.jsonl`'s `attempt` / `retryOf` are counted from, and it is
+   * counted HERE rather than inside `withTurnDeadline` because only this loop knows a turn's boundary —
+   * the deadline wrapper sees one call and its own retries, and a repair's next turn is a new turn.
+   */
+  #attempts = 0;
 
   /** Whose `~/.loom/pii.json` this agent reads — `WorkerInit.home`, the run's (`../home.ts`). */
   #home: string | undefined;
@@ -1560,6 +1586,7 @@ export class AgentWorker extends Worker {
 
       let turn;
       const t0 = Date.now();
+      this.#attempts = 0;
       this.init.onProgress?.();
       const abort = new AbortController();
       this.#inFlight = abort;
@@ -1658,9 +1685,23 @@ export class AgentWorker extends Worker {
         // be the harness deciding; handing the turn back is the agent deciding, which is the point.
         // Anything else — a throttle, a refusal about no block at all — is thrown exactly as it always
         // was.
+        this.#attempts++;
         try {
           turn = await call();
         } catch (e) {
+          // AN ATTEMPT THAT FAILED IS A LINE TOO (issue #6, follow-up to #4). Written BEFORE the repair
+          // below, so the 400 that a quarantine then repairs is in the file: it was a call that was made,
+          // it was refused, and a harness reconciling spend against attempts needs to see it. The line
+          // carries no token fields, because a refused request reported no usage — `0` would be a claim.
+          this.#usageLog.add({
+            at: Date.now(),
+            agent: this.name,
+            ...(this.init.providerSpec ? { model: this.init.providerSpec } : {}),
+            status: "error",
+            attempt: this.#attempts,
+            ...(this.#attempts > 1 ? { retryOf: this.#attempts - 1 } : {}),
+            ...usageFailure(e),
+          });
           const q = this.#quarantine(e);
           if (!q) throw e;
           throw new RepairedRefusal(e as ProviderRejection);
@@ -1693,6 +1734,9 @@ export class AgentWorker extends Worker {
             at: Date.now(),
             agent: this.name,
             ...(this.init.providerSpec ? { model: this.init.providerSpec } : {}),
+            status: "ok",
+            attempt: this.#attempts,
+            ...(this.#attempts > 1 ? { retryOf: this.#attempts - 1 } : {}),
             input: turn.usage.input,
             cacheRead: turn.usage.cacheRead ?? 0,
             cacheWrite: turn.usage.cacheWrite ?? 0,
@@ -2489,25 +2533,45 @@ export class AgentWorker extends Worker {
       // archive is the record and a missing one must not undo a repair that happened.
     }
     this.#quarantines = n;
-    // ONE SENTENCE, FOR A PERSON AND FOR THE MODEL. It says the two things that matter - how many
-    // attachments were set aside, and that the original is kept - and NOTHING that only makes sense to
-    // loom: no route, no status code, no block type id, no byte count. This line is re-sent with every
-    // request from here on, so everything in it is something a reader has to live with.
+    // ONE SENTENCE, FOR A PERSON AND FOR THE MODEL. It says the two things that matter - WHAT was set
+    // aside, and that the original is kept - and NOTHING that only makes sense to loom: no route, no
+    // status code, no block type id, no byte count. This line is re-sent with every request from here on,
+    // so everything in it is something a reader has to live with.
+    //
+    // **WHAT, not "attachment"** (issue #6, follow-up to #3). Every culprit used to be called an
+    // attachment, so a signature repair - which takes out the THINKING of earlier turns - told the model a
+    // file had been set aside, and the model repeated that to the person. `quarantine()` already names
+    // each thing it took ("an image", "the reasoning of an earlier turn"), so the sentence is built from
+    // those names; the attachment wording is only what is left when the names are all attachments, which
+    // is the case it was written for.
     const count = taken.length;
-    const text =
-      `[loom] ${count} ${
+    const names = [...new Set(taken.map((t) => t.what))];
+    const allAttachments = names.every((w) =>
+      /^(an? |the document )/.test(w) && !/reasoning/.test(w)
+    );
+    const what = names.length === 1 ? names[0] : `${count} things (${names.join("; ")})`;
+    const text = allAttachments
+      ? `[loom] ${count} ${
         count === 1 ? "attachment was" : "attachments were"
       } set aside because the ` +
-      `provider would not accept ${
-        count === 1 ? "it" : "them"
-      }; the original is kept in ${archive}, ` +
-      `and a note stands in its place so the conversation can carry on.`;
+        `provider would not accept ${
+          count === 1 ? "it" : "them"
+        }; the original is kept in ${archive}, ` +
+        `and a note stands in its place so the conversation can carry on.`
+      : `[loom] ${what} was left out of the next request because the provider would not accept ` +
+        `${count === 1 ? "it" : "them"}; the original is kept in ${archive}, and the ` +
+        `conversation carries on without ${count === 1 ? "it" : "them"}.`;
     // THE NOTICE IS THE NEXT TURN. It is appended to the transcript AND handed to the loop as the
     // message to send (`#taken`), because `#loop` sends a turn for any NON-NULL list and for nothing
     // else: a repair that only wrote into the transcript would sit there until someone spoke, and a
     // repair that sent `[]` would be the loop inventing a turn. One message, both jobs.
     // A QUEUE message, not a transcript one: `#taken` holds what the loop will APPEND, and the loop
     // appends it through `stored()` — so the transcript gets the same line the loop would have written.
+    //
+    // **A HARNESS NOTICE, NOT A PERSON SPEAKING** (issue #6, follow-up to #3). It was stored as a `user`
+    // message `from: "human"`, so every reader that asks who wrote it — the TUI's "you" lane, a session
+    // row's label, the count of a person's turns — read loom's own repair as something the person said.
+    // `about` says what it is about, which is the field `../provenance.ts` requires of loom's voice.
     const notice: Message = {
       kind: "input",
       from: "user",
@@ -2516,7 +2580,11 @@ export class AgentWorker extends Worker {
       text,
       seq: 0,
     };
-    this.transcript.push({ ...stored(notice), about: { kind: "quarantine" } });
+    this.transcript.push({
+      ...stored(notice),
+      from: "loom",
+      about: { kind: "quarantine" },
+    });
     this.#taken = [notice];
     const person = repairNotice(taken[0].what, e.fallback);
     this.output.notice(person + "\n");

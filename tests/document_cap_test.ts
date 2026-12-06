@@ -193,9 +193,14 @@ Deno.test("dropNote: the same attachment gets the same note however many the con
     "the note names no count of the conversation: " + six[1].text,
   );
   // AND IT DOES NOT INVITE THE LOOP IT MEASURES (issue #2): re-attaching pushes another, older attachment
-  // out, and the way back to the content is ordinary file code, not another attachment.
+  // out, and the way back to the content is READING IT AS TEXT, not another attachment.
   assertStringIncludes(six[1].text ?? "", "pushes another, older attachment out");
-  assertStringIncludes(six[1].text ?? "", "as text with ordinary file code");
+  assertStringIncludes(six[1].text ?? "", "Read the files as TEXT instead of attaching them");
+  // THE WAY OUT IS A THING THAT SHIPS (issue #6, follow-up to #2). It used to say `pdftotext`, which a
+  // container does not have — the model's own first call in the issue's run was `which tesseract pdftotext
+  // python3`, and it found none. The system library's `reading-a-pdf` is pure Deno and travels with loom.
+  assertStringIncludes(six[1].text ?? "", "reading-a-pdf");
+  assertStringIncludes(six[1].text ?? "", "pdfText");
   assert(!(six[1].text ?? "").includes("Re-attach"), "no invitation to re-attach");
 });
 
@@ -404,7 +409,8 @@ Deno.test("toConverse: reasoning is left out after the cap moved the prefix, and
  * never acted on it, so the notice has to say what THIS call did and what to do instead.
  *
  * Five documents already in the conversation, then one read: the result is DELIVERED (the door is not a
- * wall) and it names the document it pushed out AND says to convert to text (`pdftotext`) or work in code.
+ * wall) and it names the document it pushed out AND says to read it as text (the `reading-a-pdf` entry,
+ * which ships and needs nothing installed) or to work in code.
  *
  * MUTANT, measured failing here: `leftOutNote` not saying what to do instead (the second assertion).
  */
@@ -427,11 +433,17 @@ Deno.test("the door: a read that pushes out a document says so, and says to conv
     ], { resume });
     const saw = agentSaw(result.transcript);
     assertStringIncludes(saw, "this older attachment is left out", saw);
+    // THE WAY OUT IS AN ENTRY THAT SHIPS, NOT A TOOL THE CONTAINER MAY NOT HAVE (issue #6, follow-up to #2).
+    // It used to say `pdftotext`, and in the run that filed the issue the model's first call was
+    // `which tesseract pdftotext python3` — none of them existed, so the sentence named a way out that was
+    // not there. `reading-a-pdf` is pure Deno and travels with loom, which is what makes it an instruction.
     assertStringIncludes(
       saw,
-      "pdftotext",
-      "the result says how to get the content without attaching",
+      "reading-a-pdf",
+      "the result names the system-library entry that reads a PDF as text",
     );
+    assertStringIncludes(saw, "loadTools", "and how to load it");
+    assertStringIncludes(saw, "pdfText", "and the call that returns the text");
     assertStringIncludes(saw, "in code", "and that working in code is the other way");
   } finally {
     await Deno.remove(dir, { recursive: true });
