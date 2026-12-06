@@ -62,8 +62,18 @@ the lines you get and split on the spacing, or attach the page and look at it. N
 
 ## Why the engine is vendored here
 
-`pdf.min.mjs` and `standard_fonts/` are pdf.js 4.10.38, unmodified, with its licence beside them
-(`PDFJS-LICENSE`). They are here rather than fetched because a container may have no network, and because a
-version that floats is a version whose behaviour changes under a run that was measured. The fonts are what a
-PDF that uses a STANDARD font (Helvetica, Times) needs to be measured and laid out; without them the text
-still comes out, with a warning per page.
+Five things, all pdf.js 4.10.38, unmodified, with its licence beside them (`PDFJS-LICENSE`):
+
+| file / folder        | what it is                                                                                                                                               | size   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `pdf.min.mjs`        | the engine                                                                                                                                               | 353 kB |
+| `pdf.worker.min.mjs` | the worker it runs in — NAMED, because the build otherwise looks for the unshipped `pdf.worker.mjs` and every call fails "Setting up fake worker failed" | 1.4 MB |
+| `standard_fonts/`    | the 10 Foxit + 4 Liberation fonts a PDF's NON-EMBEDDED standard font needs                                                                               | 800 kB |
+| `cmaps/`             | the character maps for CJK and other multi-byte encodings                                                                                                | 1.6 MB |
+
+They are byte-for-byte what `npm pack pdfjs-dist@4.10.38` holds (`package/build/`, `package/standard_fonts/`,
+`package/cmaps/`, `package/LICENSE`), so a reader can check them against the published tarball rather than
+trusting this tree. They are here rather than fetched because a container may have no network, and because a
+version that floats is a version whose behaviour changes under a run that was measured. Measured on one machine, 2026-12-06, a
+14-page paper (82,817 characters of text): the FIRST call takes about 410 ms — that is the engine loading and
+the document parsing — and the other 13 pages about 300 ms together.
