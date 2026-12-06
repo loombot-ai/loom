@@ -286,6 +286,8 @@ Status: **MVP / pre-research.**
 **AGPL-3.0-only** — see `LICENSE`. Read it, run it, change it, publish what you learn from it: the harness is
 free for research and for your own use, including inside a company.
 
+**The repository carried Apache-2.0 until 2026-11-27 and has been private throughout; `LICENSE-HISTORY.md` says what that means for a release tarball you may have seen.**
+
 **Commercial use needs a licence from us.** If you want to run loom as part of a product or a service you sell,
 and you would rather not publish your changes to it, that is the conversation `COMMERCIAL.md` opens. This is the
 whole of the business model: the code is open so the work can be checked and built on, and the licence is copyleft
