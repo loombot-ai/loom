@@ -15,7 +15,7 @@ import { Button } from "./row.js";
  */
 function actButton(item, onPress, yields) {
   // **A MENU PRESS IS THE PRODUCT'S PRESS** (2026-12-03): it was a `.act` of its own, which is why `row_css.ts`
-  // carried a `.rowacts > .act` family that reached nothing - the menu is not inside a row's action line. The
+  // carried a `.blockacts > .act` family that reached nothing - the menu is not inside a row's action line. The
   // vocabulary's `.rowaction` is the one button a page draws, and `.danger` is its destructive ink.
   const b = Button({ kind: item.danger ? "danger" : undefined, children: item.label });
   b.setAttribute("data-focus", item.focus);

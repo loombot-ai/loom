@@ -176,7 +176,7 @@ function Row(props) {
     props.sinceText(w.at) + " · began " + props.beganText(w.created);
   const menu = props.menuFor === w.id ? p.h(RowMenu, { ...props, row: w }) : null;
   return p.h("div", {
-    class: "wsrow" + (here ? " here" : ""),
+    class: "block" + (here ? " here" : ""),
     "data-id": w.id,
   }, [
     p.h("a", { key: "ws", class: "ws", href: href === "" ? undefined : href }, [

@@ -31,7 +31,7 @@ export function card(state) {
   // **THE CARD IS THE PRODUCT'S BLOCK** (owner, 2026-12-05: 确认框自己是不是自己就应该套一个block在里面？). It
   // was a title, a body and an action line drawn a second time here, with three classes of its own - a
   // second drawing of the one shape this product has. `Block` draws it now, and the three classes are the
-  // block's: `.rowhead`/`.name` for the title, `.rowfacts` for the body, `.rowacts` for the two controls.
+  // block's: `.blockhead`/`.name` for the title, `.blockbody` for the body, `.blockacts` for the two controls.
   //
   // NO `href` AND NO `onclick` IS WHY IT CAN: a dialog's whole surface is NOT one target - its body is a
   // line is where the presses are - so the block is a div rather than a button.
@@ -55,7 +55,7 @@ export function card(state) {
     state.onAct();
   };
   // **THE TWO CONTROL NODES ARE THE BLOCK'S ACTION LINE** (2026-12-05): `Block` wraps whatever it is given in
-  // its own `.rowacts`, so a wrapper here would be a second action line inside the first - and it was: the
+  // its own `.blockacts`, so a wrapper here would be a second action line inside the first - and it was: the
   // card's `display:flex` never applied, and `cancel` and the box stacked.
   const acts = document.createDocumentFragment();
   acts.appendChild(no);

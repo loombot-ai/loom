@@ -490,7 +490,7 @@ button {
   font: inherit;
   cursor: pointer;
 }
-/* .45, the number .rowacts > .act:disabled already uses, so the page has ONE disabled weight rather than two
+/* .45, the number .blockacts > .act:disabled already uses, so the page has ONE disabled weight rather than two
    that differ by nothing anybody chose. cursor:default was already right here -- a disabled composer button has
    never shown a pointer. */
 button:disabled {
@@ -501,7 +501,7 @@ button:disabled {
    send while the socket is not open is QUEUED rather than lost, and the STOP is in the workspace's own ⋯
    menu (2026-09-29). What a button block here would have to keep in mind: the rest state was generic and
    the four states were named by ID on purpose -- button:enabled:hover is (0,2,1), the exact weight of
-   .rowacts > .act, and being later in this sheet it would win that tie and repaint the panel's action buttons.
+   .blockacts > .act, and being later in this sheet it would win that tie and repaint the panel's action buttons.
    The button:disabled rule above stays: the panel's action buttons are still buttons. */
 /* ABOVE the prompt, as the CLI has it — not beside it. Sharing the row cost a fixed 120px of width that a
    phone does not have, so the textarea was squeezed by a element that is usually empty. Reserving nothing is
@@ -1130,7 +1130,7 @@ main h2 {
   max-width: 62ch;
 }
 /* **THE SESSIONS THE PICKER OFFERS, UNDER THE GREETING** (card t20261123-213253-de24): a heading and the
-   panel's OWN rows inside the card. Nothing about the rows is restyled -- .wsrow, .ws, .name, .st and .about
+   panel's OWN rows inside the card. Nothing about the rows is restyled -- .block, .blockmain, .name, .st and .about
    are the panel's (web_panel_css.ts), so the two surfaces cannot drift into two row languages -- and what is
    added is the label over them and the room the card needs around them.
    THE LABEL IS A SECTION LABEL AND NOT A HEADING OF THE PAGE (the h1 above is that), so it is set the way the
@@ -1156,19 +1156,19 @@ main h2 {
 #welcomerecent .whead {
   margin-top: 0;
 }
-/* THE ROWS ARE A LIST, NOT A CARD: .wsrow already carries its own border, hover and radius, and inside the
+/* THE ROWS ARE A LIST, NOT A CARD: .block already carries its own border, hover and radius, and inside the
    welcome's card the last row's own bottom margin would double the card's padding. */
-.welcome #welcomelist .wsrow:last-child {
+.welcome #welcomelist .block:last-child {
   margin-bottom: 0;
 }
 /* **A RULE BETWEEN THE ROWS** (the owner, 2026-11-24): it separates one session from the next and nothing
    else — there is NO line between the open ones and the closed ones, because every row already says its own
    state (idle, closed) and a second way to say it would be one too many.
-   DRAWN ON THE LINK AND NOT ON THE ROW: .wsrow carries a 1px transparent border and a 6px radius for its
+   DRAWN ON THE LINK AND NOT ON THE ROW: .block carries a 1px transparent border and a 6px radius for its
    hover, so a border-top there would be a hairline with a curve at each end. The link has no radius, so the
    line is dead straight — and it sits BELOW the previous row's own bottom margin, so the gap and the line do
    not stack into two gaps at 390px. */
-.welcome #welcomelist .wsrow + .wsrow .ws {
+.welcome #welcomelist .block + .block .blockmain {
   border-top: 1px solid var(--line);
 }
 /* THE PICKER'S TWO SENTENCES (the owner's copy, 2026-11-24) are one thought in two lines -- where
@@ -1700,7 +1700,7 @@ main h2 {
    what makes two blocks read as two parts of one page rather than as two pages. Nothing inside a block is a big
    heading: the row is the heading a list needs, and a block that announced itself twice was the mess this page
    replaced. gap is the column primitive's own rhythm; the rule is a hairline and takes no room. */
-.block {
+.settingsblock {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -1824,7 +1824,7 @@ main h2 {
   background: var(--panel);
 }
 /* **THE PICK'S SECOND MARK IS THE ROW'S OWN** (2026-12-03): the name's weight for a chosen row is
-   the wsrow-here-name rule in shared/row_css.ts, beside the row that draws it. This sheet had a second copy scoped to
+   the block-here-name rule in shared/row_css.ts, beside the row that draws it. This sheet had a second copy scoped to
    modelopt, which is a class the picker adds to a row that is already here. */
 /* WHAT IS RUNNING NOW, when it is NOT the pick (card t20261109-101443-b052): a DASHED hairline where a row's rule is
    solid, because the two marks are two different facts and what a person must tell at a glance is which row is the
@@ -2190,8 +2190,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    WHAT is the question a rule with no consumer cannot answer. */
 /* THE DAEMON'S OWN CONTROL (dev-only), and the other destructive thing on this page: a HOLLOW button - no
    fill at all, so it can never read as the page's primary action, which Save is - with the theme's danger
-   colour on its LABEL and its BORDER. It sits in .provdaemon rather than in .rowacts, so it carries its own
-   rule: the .rowacts rules are scoped to that strip and never reached this button. */
+   colour on its LABEL and its BORDER. It sits in .provdaemon rather than in .blockacts, so it carries its own
+   rule: the .blockacts rules are scoped to that strip and never reached this button. */
 /* AND THE DAEMON'S OWN CONTROL IS TEXT TOO, because the page's box count is one (#settingspage .btn above): a
    destructive block action, at the list's LEFT edge, in the theme's danger ink and nothing else. */
 /* **verify IS THE FORM'S LAST LINE: A TEXT ACTION AT THE END OF THE FIELDS** (the owner, 2026-11-28, moving it).
@@ -2302,8 +2302,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    right, where the eye looks for a verb it might not want to press. */
 /* **THE ACTION LINE IS THE ROW CONTRACT'S** (2026-12-03): its 44px, its gap, its padding and where a single
    press sits are stated once, in shared/row_css.ts, beside the row that draws it. The panel had a second copy here -
-   two rowacts rules and a two-action one - which is how one page and another drifted apart. */
-/* A ROW WITH ONE ACTION PUTS IT AT THE RIGHT; TWO-ACTION ROWS ARE .rowacts.two, whatever list they are in (the
+   two blockacts rules and a two-action one - which is how one page and another drifted apart. */
+/* A ROW WITH ONE ACTION PUTS IT AT THE RIGHT; TWO-ACTION ROWS ARE .blockacts.two, whatever list they are in (the
    value row gained edit beside its delete, and justify-content:flex-end would have put both at the right edge
    with the row's whole left side empty). */
 /* **A ROW WITH ONE ACTION PUTS IT AT THE RIGHT, AND THAT IS THE ROW CONTRACT'S** (2026-12-03): stated
@@ -2314,7 +2314,7 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    exact for a row of any height because the padding is the constant, and it is why the model's and the sensitive
    list's rows are laid out the same way. */
 /* **AND A LISTED ROW CARRIES NO PADDING OF ITS OWN ANY MORE** (item 21, 2026-11-26): the gap above the content and
-   below the actions belongs to .rowcontent and .rowacts, so the row's own padding is 0 and there is nothing to give
+   below the actions belongs to .rowcontent and .blockacts, so the row's own padding is 0 and there is nothing to give
    back at either end of a list. The rule stays, empty of effect, as the place the next person will look. */
 .modellist > .modelrow:first-child .rowcontent,
 .piilist > .piientry:first-child .rowcontent,
@@ -2621,7 +2621,7 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 /* THE TITLE IS THE ACTION PLUS ITS SUBJECT (delete sin, edit GLM-5.3-Flash), so it takes the page's label size and
    nothing louder: a heading here would be a second heading on a page that has one. */
 /* **THE CARD IS A BLOCK, SO ITS THREE PARTS ARE THE BLOCK'S** (2026-12-05, card e2a8): the title is the
-   block's `.name`, the body its `.rowfacts`, the controls its `.rowacts`. What is left here is only what a
+   block's `.name`, the body its `.blockbody`, the controls its `.blockacts`. What is left here is only what a
    DIALOG adds to that shape - the title's size, the body's scroll, the action line's rule. */
 .dialogcard .name {
   margin: 0;
@@ -2632,7 +2632,7 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 /* THE BODY SCROLLS AND THE ACTION ROW DOES NOT. overscroll-behavior is what stops a body scrolled to its end from
    carrying the gesture into the page behind it - the other half of that guard is client/panel.js's wheel handler,
    which is what stops a wheel over the SCRIM from doing the same. */
-.dialogcard .rowfacts {
+.dialogcard .blockbody {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -2643,11 +2643,11 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 }
 /* TWO CONTROLS, cancel THEN the action, at the right: the same pair in every mode, and nothing else in the row. */
 /* **THE CARD'S ACTION LINE IS THE BLOCK'S, WITH THE DIALOG'S OWN SPACING** (2026-12-05): the block's
-   `.rowacts` pads `var(--gap-row) var(--sp-2) var(--sp-2)` for a row that sits in a list; a card has no
+   `.blockacts` pads `var(--gap-row) var(--sp-2) var(--sp-2)` for a row that sits in a list; a card has no
    list around it, so the side padding and the rule above the controls are this rule's. The controls are
    `.rowaction` and `.commit`, and `.rowaction` carries a negative margin for the row's own padding -
    which is why the two were overlapping in the card until it was cancelled here. */
-.dialogcard .rowacts {
+.dialogcard .blockacts {
   display: flex;
   align-items: center;
   justify-content: flex-end;

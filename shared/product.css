@@ -497,11 +497,11 @@ footer .rowaction {
 
    The padding is SPLIT so the geometry is unchanged: the anchor takes the row's padding on every side - the
    strip's old margin-top is folded into the anchor's bottom, which is what makes it clickable and keeps it
-   inside the same visible button - and .rowacts takes that padding back on its sides and its bottom, because the
+   inside the same visible button - and .blockacts takes that padding back on its sides and its bottom, because the
    strip's own padding is what the fill below has to cover. THE NUMBERS ARE THE SPACING SCALE'S (--sp-2, since
    2026-10-05): a hand-invented 7 top / 8 sides / 6 bottom, now 8px all round - the same shape, a pixel or two
-   rounder. Putting the padding back on .wsrow brings the reported bug straight
-   back, and moving .rowacts inside the anchor would make the row swallow the action clicks — both are pinned in
+   rounder. Putting the padding back on .block brings the reported bug straight
+   back, and moving .blockacts inside the anchor would make the row swallow the action clicks — both are pinned in
    tests/loombot_panel_test.ts. */
 /* **A GRID TRACK IS minmax(0, 1fr), NOT 1fr** (2026-12-01, measured in Chrome: the panel rows came out 223px wide in a 223px list while
    their link and action strip were 341px and 361px, so both ran past the drawer edge and the list grew a scrollbar). 1fr is
@@ -510,35 +510,35 @@ footer .rowaction {
 /* **THE ROW IS A BOX ONLY WHEN THE CALLER ASKS FOR ONE** (owner, 2026-12-01: 外框默认不要、由调用方加 .boxed). The
    panel's list is rows separated by a hairline and the door's is one box per server; the drawing is the same, so
    the frame is a class rather than a second component. */
-.wsrow {
+.block {
   padding: 0;
   margin-bottom: var(--sp-1);
 }
 /* **A LIST OF ROWS IS A LIST, AND IT IS ONE COMPONENT** (owner, 2026-12-02: 那不能把ul也写成一个组件吗？叫rowlist？). A page that draws
-   rows in a list marks the container rowlist, and this is the whole of what a <ul> would otherwise bring: the browser's
+   rows in a list marks the container blocklist, and this is the whole of what a <ul> would otherwise bring: the browser's
    bullets, its indent, and its margin. The rows themselves are unchanged - a row does not know what it is in. */
-.rowlist {
+.blocklist {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 /* THE HAIRLINE BETWEEN ROWS IS THE LIST'S, NOT EACH ROW'S (2026-12-02): the first row of a list has nothing above it, so
    every list used to repeat the same first-child exception. A list says it once. */
-.rowlist > li + li > .wsrow {
+.blocklist > li + li > .block {
   border-top: 1px solid var(--line);
 }
 /* AND A BOXED LIST IS ONE BOX PER ROW, with the gap between them and no rule. */
-.rowlist.boxed > li + li > .wsrow {
+.blocklist.boxed > li + li > .block {
   border-top: 0;
 }
-.wsrow.boxed {
+.block.boxed {
   border: 1px solid var(--line);
   border-radius: 6px;
 }
-.wsrow.boxed:hover {
+.block.boxed:hover {
   border-color: var(--line-hover);
 }
-.wsrow.current {
+.block.current {
   background: var(--you-bg);
   border-color: var(--line-hover);
 }
@@ -551,7 +551,7 @@ footer .rowaction {
 /* **THE ROW'S PRESS IS AN ANCHOR WHEN IT HAS AN ADDRESS AND A BUTTON WHEN IT DOES NOT** (owner, 2026-12-01: 难道没有href的时候
    不应该用<a>？). The two are one drawing, so the button is reset to the anchor's shape rather than wearing the browser's
    own button face: no background, no border, the page's font, and the text starting where the anchor's does. */
-.ws {
+.blockmain {
   display: block;
   width: 100%;
   box-sizing: border-box;
@@ -569,12 +569,12 @@ footer .rowaction {
    widened by whatever a caller puts in it - measured on the relay's door, a row's name was pushed to zero width and
    its two presses stacked. There is no column to widen here: nothing is sized by its content except the head's own
    three parts, and the name is the only one of them that gives way. */
-.wsrow > .ws {
+.block > .blockmain {
   padding: var(--sp-2) var(--sp-2) var(--sp-2);
 }
 /* THE HEAD IS ONE FLEX LINE, SO A MARK SITS ON THE NAME'S CENTRE LINE - not on the top of a column, which is the
    dot a person saw sitting high (owner, 2026-12-01, from a picture of the door). */
-.wsrow .rowhead {
+.block .blockhead {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
@@ -585,14 +585,14 @@ footer .rowaction {
    every name starts at the row's own left edge. A list that needs ONE mark on ONE row puts it where a state WORD goes -
    the head's right end - rather than reserving a column for it. Its contents are centred in it, so a dot and a check
    are one position. */
-.wsrow .rowstatus {
+.block .blockmark {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   min-width: 0;
 }
-.wsrow .rowhead .name {
+.block .blockhead .name {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -600,10 +600,10 @@ footer .rowaction {
   white-space: nowrap;
   font-weight: 400;
 }
-.wsrow.current .rowhead .name {
+.block.current .blockhead .name {
   font-weight: 600;
 }
-.wsrow .rowhead .status {
+.block .blockhead .status {
   flex: 0 0 auto;
   /* **A WORD ABOUT THE ROW ENDS AT THE ROW RIGHT-HAND EDGE** (owner, 2026-12-03, with the model list on screen: the
      pick tick sat at the left of the chosen row and every other row mark sat at the right). The head is a flex line
@@ -616,11 +616,11 @@ footer .rowaction {
 /* **A MARK THAT IS THE ROW'S OWN ANSWER IS NOT A MUTED WORD** (owner, 2026-12-01: 勾用正文颜色和标题一样大): the model list's
    check says which entry runs, so it wears the title's size and the page's ink rather than the meta size a status
    word wears. */
-.wsrow .rowhead .status.strong {
+.block .blockhead .status.strong {
   font-size: var(--fs-body);
   color: var(--fg);
 }
-.ws .rowfacts {
+.blockmain .blockbody {
   font-size: var(--fs-meta);
   color: var(--dim);
   overflow: hidden;
@@ -645,16 +645,16 @@ footer .rowaction {
   font-size: var(--type-title);
   line-height: var(--lh-title);
 }
-.wsrow .rowfacts:has(.block-card),
-.wsrow .rowfacts:has(.block-hero) {
+.block .blockbody:has(.block-card),
+.block .blockbody:has(.block-hero) {
   font-size: var(--type-body);
 }
-.wsrow .rowhead:has(.block-card) .blockright,
-.wsrow .rowhead:has(.block-hero) .blockright {
+.block .blockhead:has(.block-card) .blockright,
+.block .blockhead:has(.block-hero) .blockright {
   font-size: var(--type-label);
   color: var(--dim2);
 }
-.wsrow .rowhead .blockright {
+.block .blockhead .blockright {
   flex: 0 0 auto;
   margin-left: auto;
   font-size: var(--fs-meta);
@@ -712,7 +712,7 @@ footer .rowaction {
 /* **THE ACTION LINE IS ONE LINE, ALWAYS** (owner, 2026-12-01: 一旦我点了连接，整个显示都乱了 - two presses stacked).
    It used to wrap because it was drawn in a grid cell a sibling had squeezed; now it is a line of its own, and
    nowrap says so rather than leaving it to the width. */
-.rowacts {
+.blockacts {
   display: flex;
   flex-wrap: nowrap;
   gap: var(--sp-3);
@@ -729,7 +729,7 @@ footer .rowaction {
    destructive one ends at its right, which is what the danger press auto margin does on a strip that has a
    free end. A row with ONE press still puts it at the right, because space-between with one child is flex-start -
    so the single-press case keeps its own rule below. */
-.rowacts:has(> :only-child) {
+.blockacts:has(> :only-child) {
   justify-content: flex-end;
 }
 /* THE STRIP'S EMPTY LEFT SIDE IS PART OF THE ROW'S LINK. Xiaohu, twice: "If I clicked on the black space inside
@@ -742,24 +742,24 @@ footer .rowaction {
    and invisible to a DOM test because nothing about the markup would look wrong. A flex child cannot reach out of
    its own row. It grows into whatever the buttons leave and is the only thing between them and the row's edge.
    THE NEGATIVE MARGINS ARE THE POINT, and a real browser is what found it: a flex child cannot cover its
-   PARENT'S padding, so with .rowacts keeping its 8px sides and 8px bottom, elementFromPoint 6px inside the strip
-   still answered div.rowacts -- the original bug, eight pixels wide. Pulling the fill out into that padding covers
-   it without moving the buttons, which .rowacts's own padding still positions.
+   PARENT'S padding, so with .blockacts keeping its 8px sides and 8px bottom, elementFromPoint 6px inside the strip
+   still answered div.blockacts -- the original bug, eight pixels wide. Pulling the fill out into that padding covers
+   it without moving the buttons, which .blockacts's own padding still positions.
 
    AND THE PULL IS DERIVED, NOT TYPED: calc(-1 * var(--sp-2)) is that same padding NEGATED, so the day the
    strip's padding changes the fill follows it - which is the drift the literal -7px/-8px could not survive.
    (It was a hand-matched literal until 2026-10-05, when the scale rounded the strip's bottom from 7px to 8px
-   and the literal would have left a 1px strip of div.rowacts uncovered: the original bug, one pixel wide.) */
+   and the literal would have left a 1px strip of div.blockacts uncovered: the original bug, one pixel wide.) */
 /* THE FILL IS THE PANEL OWN NOW, SO ITS NEGATIVE MARGINS HAVE TO REACH THE STRIP THROUGH ONE MORE BOX: the panel hands
-   row() a wrapper (.panelacts) and the strip is .rowacts, so the negated --sp-2 on the fill alone stopped at the
+   row() a wrapper (.panelacts) and the strip is .blockacts, so the negated --sp-2 on the fill alone stopped at the
    wrapper edge - measured in Chrome as a 12px band of strip that hit nothing. The wrapper takes no room of its own. */
-.rowacts > .panelacts {
+.blockacts > .panelacts {
   display: flex;
   gap: var(--sp-2);
   flex: 1 1 auto;
   align-items: stretch;
 }
-.rowacts .fill {
+.blockacts .fill {
   flex: 1 1 auto;
   align-self: stretch;
   margin: 0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2));
@@ -772,7 +772,7 @@ footer .rowaction {
    item sits in its own box" this card was filed about; the fix is that the strip's rule cannot reach them at
    all, rather than an override that has to win. */
 /* ONE MORE LEVEL OF STRIP (2026-12-01): the panel hands its presses to row() inside a wrapper, so a child
-   combinator from .rowacts no longer reached them - the trigger came out in the browser own default button face,
+   combinator from .blockacts no longer reached them - the trigger came out in the browser own default button face,
    39px tall, inside a 47px strip. Both levels are named; the menu items are still untouched, because neither
    selector reaches into an open sheet. */
 /* THE MENU, and the reason it is a menu rather than three buttons: three verbs open on every row are three
@@ -785,19 +785,19 @@ footer .rowaction {
    phone bar painting over #panel, and the app panel winning because it is LAST in the body -- both of which
    hold only while nothing here has a z-index. tests/web_test.ts keeps it that way. */
 /* ONLY THE OPEN ROW IS A CONTAINING BLOCK (photographed 2026-09-23): positioned boxes paint in tree order, so a
-   .rowacts that is relative on EVERY row put the NEXT row trigger on top of this row open menu, over the word
+   .blockacts that is relative on EVERY row put the NEXT row trigger on top of this row open menu, over the word
    clear. The class is set by the panel trigger, and it is not called open - #panel .open is the open-workspace
-   button and out-specifies .rowacts, which turned the strip into a big empty button in a real browser while
+   button and out-specifies .blockacts, which turned the strip into a big empty button in a real browser while
    every DOM assertion still passed. tests/web_test.ts ties the script class name to this rule. */
 /* **THE OPEN ROW IS THE CONTAINING BLOCK, AND THE CLASS IS ON THE BOX THE MENU IS HUNG FROM** (2026-12-01, the owner:
    面板上我打不开下拉菜单，我点了…没有打开下拉菜单). The class used to sit on the action line, which is now the slot and not the strip - the
    wrapper the panel builds is what holds the trigger and what the sheet is a child of, so relative on the line left the
    menu positioned against the viewport's first positioned ancestor instead of against the row it belongs to. */
-.rowacts > .panelacts.menuopen {
+.blockacts > .panelacts.menuopen {
   position: relative;
 }
-.rowacts > .dots,
-.rowacts > .panelacts > .dots {
+.blockacts > .dots,
+.blockacts > .panelacts > .dots {
   line-height: 1;
   letter-spacing: 1px;
   padding: var(--sp-1) var(--sp-2);

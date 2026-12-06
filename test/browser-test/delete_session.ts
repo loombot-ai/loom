@@ -128,12 +128,12 @@ export async function deleteSessionOnRelay(deps: DeleteWalkDeps): Promise<Delete
       const menu = document.getElementById("menu");
       if (menu && document.body.dataset.drawer !== "open") menu.click();
       const find = function () {
-        return Array.prototype.slice.call(document.querySelectorAll("#wslist .wsrow"))
+        return Array.prototype.slice.call(document.querySelectorAll("#wslist .block"))
           .find(function (r) { return (r.textContent || "").indexOf(${
       JSON.stringify(title)
     }) === 0; });
       };
-      out.rows = Array.prototype.slice.call(document.querySelectorAll("#wslist .wsrow"))
+      out.rows = Array.prototype.slice.call(document.querySelectorAll("#wslist .block"))
         .map(function (r) { return (r.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 40); });
       let row = find();
       if (!row) { out.error = "no row for " + ${JSON.stringify(title)}; return out; }

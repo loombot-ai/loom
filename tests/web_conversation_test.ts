@@ -1175,7 +1175,7 @@ Deno.test("web: a press on a CLOSED row asks the machine to start it once, and a
   // THE PREMISE, in the panel's own terms: the running row above the divider, the closed ones below it.
   assertEquals(
     list.children.map((c) => c.className.split(" ")[0]),
-    ["wsrow", "wsgap", "wsrow", "wsrow"],
+    ["block", "wsgap", "block", "block"],
     "one running row, the line, then the closed ones: " + JSON.stringify(list.children.map(textOf)),
   );
   assertStringIncludes(
@@ -1253,7 +1253,7 @@ Deno.test("web: a press on a CLOSED row asks the machine to start it once, and a
   // just started belongs — the line moves down under it, and nothing else changes places.
   assertEquals(
     list.children.map((c) => c.className.split(" ")[0]),
-    ["wsrow", "wsrow", "wsgap", "wsrow"],
+    ["block", "block", "wsgap", "block"],
     "the started row joins the running group and the line moves under it: " +
       JSON.stringify(list.children.map(textOf)),
   );

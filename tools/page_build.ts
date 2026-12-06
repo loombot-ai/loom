@@ -618,7 +618,7 @@ if (import.meta.main) {
   // still carry the grid it draws. A marker that only one file has would pass on the other's absence.
   assertMinified("page css (product)", assets.css.product.text, {
     probes: [],
-    markers: ["--lane: 900px", ".wsrow"],
+    markers: ["--lane: 900px", ".block"],
     bytesPerLine: 2000,
   });
   assertMinified("page css (panel)", assets.css.panel.text, {

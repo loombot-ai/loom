@@ -373,9 +373,10 @@ Deno.test("panel: a line between the running and the closed workspaces, and only
     byId.get("wslist")!.children.map((n) =>
       n.className === "wsgap"
         ? "|"
-        : (n.children.find((c) => c.className === "ws") as unknown as { href: string }).href.slice(
-          "/session/".length,
-        )
+        : (n.children.find((c) => c.className === "blockmain") as unknown as { href: string }).href
+          .slice(
+            "/session/".length,
+          )
     );
 
   drawPanel([row("r1", true), row("r2", true), row("c1", false), row("c2", false)], "r1");
@@ -426,9 +427,9 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
   // A ROW IS A BOX holding the link and the row actions as SIBLINGS — never buttons inside the link, which
   // is what forced an e.preventDefault() on every handler in the panel this one replaced.
   // **THE LINK IS FOUND BY ITS CLASS, NOT BY ITS POSITION** (2026-12-01): a row is a grid of slots now - an optional
-  // status column, the link, then the action line - so the link is `.ws` and where it sits depends on whether the
+  // status column, the link, then the action line - so the link is `.blockmain` and where it sits depends on whether the
   // caller filled the status column. What the claim is about is that a row HAS a link, not that it is child zero.
-  const link = (row: typeof api) => row.children.find((c) => c.className === "ws")!;
+  const link = (row: typeof api) => row.children.find((c) => c.className === "blockmain")!;
   assertEquals(
     link(api).href,
     "/session/api",
@@ -499,7 +500,7 @@ Deno.test("panel: the menu shuts when you click anywhere else", () => {
   const { drawPanel } = run(document, 1280, AT);
   drawPanel(ROWS, "api");
   const row = () => byId.get("wslist")!.children[0];
-  const strip = () => row().children.find((c) => c.className.split(" ")[0] === "rowacts")!;
+  const strip = () => row().children.find((c) => c.className.split(" ")[0] === "blockacts")!;
   const sheet = () => under(strip()).find((c) => c.className.split(" ").indexOf("sheet") >= 0);
   // BY CLASS, not by position: the strip's first child is the `.fill` anchor that makes its empty left side
   // part of the row's link, and the trigger sits after it.
@@ -574,7 +575,9 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
   drawPanel(ROWS, "api");
   /** The action strip of row i -- looked up FRESH every time, because every draw rebuilds the rows. */
   const strip = (i: number) =>
-    byId.get("wslist")!.children[i].children.find((c) => c.className.split(" ")[0] === "rowacts")!;
+    byId.get("wslist")!.children[i].children.find((c) =>
+      c.className.split(" ")[0] === "blockacts"
+    )!;
   const trigger = (i: number) => under(strip(i)).find((c) => c.className.includes("dots"))!;
   const open = (i: number) =>
     under(strip(i)).some((c) => c.className.split(" ").indexOf("sheet") >= 0);
@@ -665,7 +668,9 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
   const { drawPanel } = run(document, 1280, AT);
   drawPanel(ROWS, "api");
   const strip = () =>
-    byId.get("wslist")!.children[0].children.find((c) => c.className.split(" ")[0] === "rowacts")!;
+    byId.get("wslist")!.children[0].children.find((c) =>
+      c.className.split(" ")[0] === "blockacts"
+    )!;
   const dots = () => under(strip()).find((c) => c.className.split(" ").includes("dots"))!;
   // Nothing focused in the list: a redraw leaves focus where it is (the composer, in the page).
   drawPanel(ROWS, "api");
@@ -701,8 +706,8 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
  * item on the side bar. If I clicked on the black space inside a workspace button on the side bar, it doesn't
  * work."
  *
- * He was right, and the markup said why: `.wsrow` owned the 7px/8px padding, the hover border and the `here`
- * background, while `<a class="ws">` sat INSIDE it — and an anchor covers only its own content box. So the
+ * He was right, and the markup said why: `.block` owned the 7px/8px padding, the hover border and the `here`
+ * background, while `<a class="blockmain">` sat INSIDE it — and an anchor covers only its own content box. So the
  * ring of padding lit up on hover and then swallowed the click. A control that highlights and ignores you is
  * worse than one that looks inert.
  *
@@ -710,12 +715,12 @@ Deno.test("panel: a keyboard user on ⋯ is still on it after the menu opens, an
  * padding, and that everything you aim at is inside the anchor while the action strip is not.
  *
  * The geometry was measured in a real engine rather than asserted here — Firefox headless at 1000x420, the
- * panel drawn by this same `PANEL_JS`, `elementFromPoint` 3px inside the row's border: `div.wsrow` with no
+ * panel drawn by this same `PANEL_JS`, `elementFromPoint` 3px inside the row's border: `div.block` with no
  * enclosing link BEFORE, `a.ws` with href=/session/api AFTER, while the row's own rect stayed 10,38,227,71 and a
  * screenshot of the panel came out byte-identical. The commit message carries the numbers.
  *
- * MUTANTS, both confirmed to fail this test: the padding left on `.wsrow` (the reported bug returns), and
- * `.rowacts` appended to the anchor instead of the row.
+ * MUTANTS, both confirmed to fail this test: the padding left on `.block` (the reported bug returns), and
+ * `.blockacts` appended to the anchor instead of the row.
  */
 Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", () => {
   /** One declaration out of a rule body, or null when it is not there. */
@@ -728,7 +733,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   };
   /** The body of one rule, by exact selector. Comments are stripped first: they contain punctuation. */
   const rule = (selector: string): string => {
-    // **BOTH SHEETS** (2026-12-05): `.wsrow` is the vocabulary and `#log` is the shell, and a rule may be
+    // **BOTH SHEETS** (2026-12-05): `.block` is the vocabulary and `#log` is the shell, and a rule may be
     // in either. Joined in the order the page names them.
     const css = PANEL_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
     for (const chunk of css.split("}")) {
@@ -740,7 +745,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
 
   // THE CAUSE. A row may not own padding: every pixel of it is outside the anchor and hits nothing. Absent or
   // zero both qualify -- what must not come back is a ring of it.
-  const rowPad = prop(rule(".wsrow"), "padding");
+  const rowPad = prop(rule(".block"), "padding");
   assert(
     rowPad === null || /^0/.test(rowPad),
     "the ROW must not own padding, or its ring highlights and then hits nothing: " + rowPad,
@@ -750,31 +755,31 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   // they were a hand-invented 7/8/6 until the scale landed (2026-10-05), and the split, not the three numbers,
   // is the property.
   assertEquals(
-    prop(rule(".ws"), "padding"),
+    prop(rule(".blockmain"), "padding"),
     "var(--sp-2) var(--sp-2)",
     "the anchor owns the row padding, on the scale",
   );
   assertEquals(
-    prop(rule(".ws"), "display"),
+    prop(rule(".blockmain"), "display"),
     "block",
     "a block anchor is what makes padding a hit area",
   );
   assertEquals(
-    prop(rule(".rowacts"), "padding"),
+    prop(rule(".blockacts"), "padding"),
     "var(--gap-row) var(--sp-2) var(--sp-2)",
     "the strip has the row old side and bottom, and air above it, on the scale",
   );
   assertEquals(
-    prop(rule(".rowacts"), "margin-top"),
+    prop(rule(".blockacts"), "margin-top"),
     null,
     "...as padding, since the anchor now holds that gap",
   );
   // The look is the row's, still - and the FRAME IS A CLASS NOW (owner, 2026-12-01: 外框默认不要、由调用方加 .boxed):
   // a bare row is a line in a list, and a caller that wants a box per row asks for one.
-  assertEquals(prop(rule(".wsrow"), "border"), null, "a bare row draws no frame");
-  assert(prop(rule(".wsrow.boxed"), "border"), "the boxed row is ringed");
-  assert(prop(rule(".wsrow.boxed:hover"), "border-color"), "hover still rings the boxed row");
-  assert(prop(rule(".wsrow.current"), "background"), "the row you are in is still filled");
+  assertEquals(prop(rule(".block"), "border"), null, "a bare row draws no frame");
+  assert(prop(rule(".block.boxed"), "border"), "the boxed row is ringed");
+  assert(prop(rule(".block.boxed:hover"), "border-color"), "hover still rings the boxed row");
+  assert(prop(rule(".block.current"), "background"), "the row you are in is still filled");
 
   // AND THE MARKUP THE RULES DESCRIBE, built by the real script.
   const { document, byId, make } = fakeDom();
@@ -791,8 +796,8 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   drawPanel(ROWS, "api");
   const all = <T extends { children: T[] }>(e: T): T[] => [e, ...e.children.flatMap(all)];
   const row = byId.get("wslist")!.children[0];
-  // THE LINK IS THE `.ws` SLOT (2026-12-01): the status column is a slot of its own and may come first.
-  const link = row.children.find((c) => c.className === "ws")!;
+  // THE LINK IS THE `.blockmain` SLOT (2026-12-01): the status column is a slot of its own and may come first.
+  const link = row.children.find((c) => c.className === "blockmain")!;
   assertEquals(link.tag, "a");
   assertEquals(link.href, "/session/api", "the href is the workspace URL");
   // NO CLICK HANDLER on the row or the link: middle-click and cmd-click open a new tab because this is an
@@ -835,10 +840,10 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   assert(cancelled, "a press on the strip does not place the focus in it");
   let handed = 0;
   // THE LINK IS FOUND FROM THE ROW (2026-12-01): the panel's presses are one wrapper inside the strip, so the fill
-  // reaches its row through two parents and then asks for the .ws slot - which is what this stub has to answer.
+  // reaches its row through two parents and then asks for the .blockmain slot - which is what this stub has to answer.
   (fill.parentNode!.parentNode as unknown as { querySelector: unknown }).querySelector = (
     sel: string,
-  ) => (sel === ".ws" ? link : null);
+  ) => (sel === ".blockmain" ? link : null);
   link.focus = () => void (handed += 1);
   fill.onfocus!();
   assertEquals(handed, 1, "a focus on the hidden duplicate goes to the row's real link");
@@ -846,20 +851,20 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   // absolutely positioned overlay would join the positioned layer and a LATER row's overlay would hit-test
   // over THIS row's open menu -- the bug photographed on 2026-09-23, wearing a different hat.
   assertEquals(
-    prop(rule(".rowacts .fill"), "flex"),
+    prop(rule(".blockacts .fill"), "flex"),
     "1 1 auto",
     "it grows into what the buttons leave",
   );
-  assertEquals(prop(rule(".rowacts .fill"), "position"), null, "nothing here is positioned");
+  assertEquals(prop(rule(".blockacts .fill"), "position"), null, "nothing here is positioned");
   // MEASURED IN A REAL BROWSER, and a DOM test cannot see it: a flex child cannot cover its PARENT'S padding,
-  // so with .rowacts keeping 8px sides and 8px bottom, elementFromPoint 6px inside the strip answered div.rowacts --
+  // so with .blockacts keeping 8px sides and 8px bottom, elementFromPoint 6px inside the strip answered div.blockacts --
   // the reported bug, eight pixels wide. The negative margins are what cover it, so they are a CLAIM, not tidying
   // - and since 2026-10-05 the claim is DERIVED rather than hand-matched: calc(-1 * var(--sp-2)) is the strip's
   // own padding negated, so the two cannot drift. A literal -7px here is now a failure, which is what this
   // assertion is for (the strip's bottom went 7px -> 8px with the scale, and the old literal would have left a
-  // one-pixel strip of div.rowacts uncovered: the original bug, one pixel wide).
+  // one-pixel strip of div.blockacts uncovered: the original bug, one pixel wide).
   assertEquals(
-    prop(rule(".rowacts .fill"), "margin"),
+    prop(rule(".blockacts .fill"), "margin"),
     "0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2))",
   );
 
@@ -880,7 +885,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
 
   // AND THE ACTION STRIP IS NOT: a button inside an anchor navigates as well as acting, so the strip is a
   // SIBLING of the link, and the trigger still opens its menu.
-  const strip = row.children.find((c) => c.className.split(" ")[0] === "rowacts");
+  const strip = row.children.find((c) => c.className.split(" ")[0] === "blockacts");
   assert(strip, "the action strip is a sibling of the link, not a child of it");
   assert(!all(link).includes(strip), "...and nothing in the link is the strip");
   assert(all(link).every((n) => n.tag !== "button"), "no button is inside the anchor");
@@ -890,7 +895,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   assert(trigger, "the trigger is in the strip, after the fill");
   trigger.onclick!();
   const reopened = byId.get("wslist")!.children[0].children.find((c) =>
-    c.className.split(" ")[0] === "rowacts"
+    c.className.split(" ")[0] === "blockacts"
   )!;
   assert(
     under(reopened).some((c) => c.className.split(" ").indexOf("sheet") >= 0),
@@ -1280,8 +1285,8 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   // the panel, so the row's dots button -- which is not a link -- leaves the drawer where it is.
   menu.onclick!();
   drawPanel(ROWS, null);
-  // THE LINK IS THE `.ws` SLOT, not child zero (2026-12-01: the status column may come first).
-  const link = byId.get("wslist")!.children[0].children.find((c) => c.className === "ws")!;
+  // THE LINK IS THE `.blockmain` SLOT, not child zero (2026-12-01: the status column may come first).
+  const link = byId.get("wslist")!.children[0].children.find((c) => c.className === "blockmain")!;
   assertEquals(link.href, "/session/api", "precondition: a row is a link to its workspace");
   (byId.get("panel")!.onclick as (e: unknown) => void)({ target: link });
   assertEquals(body.dataset.drawer, "closed", "a link in the panel closes it");
@@ -1383,7 +1388,7 @@ async function withPanel(
     reg: Registry;
     base: string;
     cookie: string;
-    ws: { id: string; path: string };
+    sess: { id: string; path: string };
     other: { id: string; path: string };
     convo: string;
   }) => Promise<void>,
@@ -1406,23 +1411,23 @@ async function withPanel(
     }),
   });
   // ONE WORKDIR, so `name` is only what this file calls the session — its folder is under `scope`, which
-  // is what `ws.path` is now for every row (2026-11-08).
+  // is what `sess.path` is now for every row (2026-11-08).
   const mk = (_name: string) => {
     const r = reg.create();
     if (!r.ok) throw new Error(r.reason);
     return { id: r.sess.id, path: scope };
   };
-  const ws = mk("api");
+  const sess = mk("api");
   const other = mk("web");
   // A CONVERSATION ON DISK, so delete has something to archive. In the folder named after the session — the
   // id IS the folder name (`Registry.conversationFile`), which is what lets two sessions share a directory.
-  const convo = join(ws.path, ".loom", "sessions", ws.id, "conversation.jsonl");
-  await Deno.mkdir(join(ws.path, ".loom", "sessions", ws.id), { recursive: true });
+  const convo = join(sess.path, ".loom", "sessions", sess.id, "conversation.jsonl");
+  await Deno.mkdir(join(sess.path, ".loom", "sessions", sess.id), { recursive: true });
   await appendSession(convo, [{ role: "user", from: "human", content: "remember me" }]);
   const srv = serveRegistry(reg, 0, { ...AUTH, scope });
   const base = "http://127.0.0.1:" + (srv.addr as Deno.NetAddr).port;
   try {
-    await fn({ reg, base, cookie: await sessionCookie(scope), ws, other, convo });
+    await fn({ reg, base, cookie: await sessionCookie(scope), sess, other, convo });
   } finally {
     await srv.shutdown();
     await reg.closeAll();
@@ -1549,17 +1554,17 @@ function under(root: ActEl): ActEl[] {
 
 /** The ⋯ trigger, which is all a row shows until someone opens it. */
 function dots(row: ActEl) {
-  // THE STRIP IS `.rowacts` (2026-11-29): the row's parts are the contract's names, so a page that is not the panel
-  // draws the same four classes. The helper keeps its own name - what it FINDS is the strip. `rowacts` is the key
+  // THE STRIP IS `.blockacts` (2026-11-29): the row's parts are the contract's names, so a page that is not the panel
+  // draws the same four classes. The helper keeps its own name - what it FINDS is the strip. `blockacts` is the key
   // the callers read, so the returned object spells the class it found.
-  const acts = row.children.find((c) => c.className.split(" ")[0] === "rowacts");
+  const acts = row.children.find((c) => c.className.split(" ")[0] === "blockacts");
   assert(acts, "the row has an action strip");
   // **THE PANEL'S OWN PRESSES SIT IN A WRAPPER INSIDE THE STRIP** (2026-12-01): the row hands its action line to
-  // `row()`, which wraps it in `.rowacts`, so the panel's fill and trigger are one level in. What the claim is
+  // `row()`, which wraps it in `.blockacts`, so the panel's fill and trigger are one level in. What the claim is
   // about is that the row offers the trigger, not which node is its parent.
   const d = under(acts).find((b) => b.className.includes("dots"));
   assert(d, "the row offers a ⋯ trigger");
-  return { acts, rowacts: acts, d };
+  return { acts, blockacts: acts, d };
 }
 
 /**
@@ -1577,7 +1582,7 @@ function dots(row: ActEl) {
 function dialogOf(body: ActEl) {
   const cover = under(body).find((n) => n.className.split(" ")[0] === "dialogcover");
   const inside = cover ? under(cover) : [];
-  // **THE CARD IS A BLOCK** (2026-12-05): its class list is `wsrow dialogcard`, so the match is on the
+  // **THE CARD IS A BLOCK** (2026-12-05): its class list is `block dialogcard`, so the match is on the
   // class it was given rather than on the whole string.
   const card = inside.find((n) => n.className.split(" ").includes("dialogcard"));
   const byId = (id: string) => inside.find((n) => n.getAttribute("id") === id);
@@ -1599,12 +1604,12 @@ function dialogOf(body: ActEl) {
     /** The picker's promise, in its own words, before anything is pressed. */
     note: inside.find((n) => n.className.split(" ")[0] === "modelnote"),
     /** One control per candidate: the machine default, then the configured models. */
-    // **A CANDIDATE IS A ROW NOW** (2026-12-02), so its press is the row own `.ws` button rather than a button the
+    // **A CANDIDATE IS A ROW NOW** (2026-12-02), so its press is the row own `.blockmain` button rather than a button the
     // picker built - the spec is on the row, and the press is the one element inside it.
     // **A CANDIDATE IS A ROW NOW** (2026-12-02): the spec is on the row and on the press inside it, and the press is
     // what a person clicks - so this answers the presses, in the list own order.
     options: inside.filter((n) =>
-      n.getAttribute("data-spec") !== null && n.className.split(" ").indexOf("wsrow") >= 0
+      n.getAttribute("data-spec") !== null && n.className.split(" ").indexOf("block") >= 0
     ),
     /** THE PICK: the candidate whose spec this session's next start is built with. */
     chosen: inside.filter((n) => n.className.split(" ").indexOf("chosen") >= 0),
@@ -1628,10 +1633,10 @@ function dialogOf(body: ActEl) {
 function control(getRow: () => ActEl, label: string) {
   // THE SHEET IS UNDER THE STRIP, NOT A DIRECT CHILD OF IT (2026-12-01): the panel's presses are one wrapper in.
   const under = (root: ActEl): ActEl[] => [root, ...root.children.flatMap(under)];
-  if (!under(dots(getRow()).rowacts).some((c) => c.className.split(" ").indexOf("sheet") >= 0)) {
+  if (!under(dots(getRow()).blockacts).some((c) => c.className.split(" ").indexOf("sheet") >= 0)) {
     dots(getRow()).d.onclick!();
   }
-  const sheet = under(dots(getRow()).rowacts).find((c) =>
+  const sheet = under(dots(getRow()).blockacts).find((c) =>
     c.className.split(" ").indexOf("sheet") >= 0
   );
   assert(sheet, "the ⋯ trigger opens a menu");
@@ -1689,7 +1694,7 @@ async function press(getRow: () => ActEl, label: string, on: string): Promise<vo
 
 /** The words on the open menu of one row: for a failure message that says who was not ready. */
 function offeredInMenu(getRow: () => ActEl): string {
-  const sheet = dots(getRow()).rowacts.children.find((c) =>
+  const sheet = dots(getRow()).blockacts.children.find((c) =>
     c.className.split(" ").indexOf("sheet") >= 0
   );
   return sheet
@@ -1727,18 +1732,18 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
   await withPanel(async (c) => {
     // AN OPEN AGENT, because stopping one is only offered for an agent that is running -- and because a stop
     // that closed nothing would look identical to a stop that worked.
-    await c.reg.open(c.ws.id);
+    await c.reg.open(c.sess.id);
     const p = panelAgainst(c.base, c.cookie);
     const rows = await (await fetch(c.base + "/apis/sessions", { headers: { cookie: c.cookie } }))
       .json();
-    p.drawPanel(rows, c.ws.id);
+    p.drawPanel(rows, c.sess.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
 
     // THE CONTROLS EXIST, on the row, saying what they do. The pair reads at a glance as Interrupt (the
     // item the same menu puts above) and "stop agent", and they must not read the same: Interrupt ends the
     // TURN in flight and leaves the agent running, while this one ends the PROCESS. Both used to lead with
     // "stop", which is the ambiguity these two words buy back.
-    const open = () => rowOf(c.ws.id);
+    const open = () => rowOf(c.sess.id);
     assert(control(open, "stop agent"), "a running agent can be stopped from its row");
     assert(control(open, "delete"), "and the session deleted");
     assertStringIncludes(
@@ -1759,8 +1764,8 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
     // THE LAST OBSERVABLE OF THE WHOLE PRESS: the stop landed AND the page went back to the picker. Both
     // assertions below it then read a finished interaction instead of a lucky one.
     await until(() => p.location.href === "/");
-    assertEquals(c.reg.list().find((w) => w.id === c.ws.id)!.open, false, "the agent is closed");
-    assert(c.reg.list().some((w) => w.id === c.ws.id), "and the row is still there");
+    assertEquals(c.reg.list().find((w) => w.id === c.sess.id)!.open, false, "the agent is closed");
+    assert(c.reg.list().some((w) => w.id === c.sess.id), "and the row is still there");
     assertEquals(p.location.href, "/", "and the page whose agent it was returns to the picker");
 
     // DELETE: THE ONLY DESTRUCTIVE CONTROL, and it absorbed the pair that used to be here. `forget` took
@@ -1779,9 +1784,9 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
     p.location.href = "";
     // THE ROW'S NAME IS READ WHILE THE ROW IS STILL THERE: the confirmation and the notice both name the
     // session, and both are asserted as EQUALITIES below, so neither can drift from the other.
-    const title = c.reg.list().find((w) => w.id === c.ws.id)!.title;
+    const title = c.reg.list().find((w) => w.id === c.sess.id)!.title;
     p.drawPanel(c.reg.list(), c.other.id);
-    await control(() => rowOf(c.ws.id), "delete")!.onclick!();
+    await control(() => rowOf(c.sess.id), "delete")!.onclick!();
     // The confirmation is SYNCHRONOUS (it is the `confirm` the handler calls), and everything after it
     // waits on the line the panel writes when the delete lands — the last thing of the press.
     assertEquals(p.asked.length, 1, "delete asked before doing it");
@@ -1797,7 +1802,7 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
       "the confirmation names the row and says the conversation is kept: " +
         JSON.stringify(p.asked[0]),
     );
-    assert(!c.reg.list().some((w) => w.id === c.ws.id), "the row is gone from the panel");
+    assert(!c.reg.list().some((w) => w.id === c.sess.id), "the row is gone from the panel");
     // ARCHIVED BY MOVING IT: nothing is left at the path a session resumes from, and the history is beside it,
     // named for when it was deleted. Asserted as the property and not as the mechanism -- and, since
     // 2026-10-06, found ON DISK rather than read out of the notice: the notice states the change now, and the
@@ -1832,14 +1837,14 @@ Deno.test("panel: declining the DELETE does nothing at all, and deleting the ses
   await withPanel(async (c) => {
     // SAID NO: no archive is made, the conversation is untouched, and nothing is reported.
     const no = panelAgainst(c.base, c.cookie, false);
-    no.drawPanel(c.reg.list(), c.ws.id);
+    no.drawPanel(c.reg.list(), c.sess.id);
     // A GETTER, not the node: opening the menu redraws the panel, so a captured row is stale immediately.
     // AND THE ROW OF THE SESSION THE PAGE IS SHOWING, not `children[0]`: the list is running-first and then
     // by last activity, so which row is first is a fact about the two fixtures rather than about this test.
     // THE ROW BY ITS IDENTITY, through the same helper the stop test uses at the top of the file: an index
     // into `c.reg.list()` answers about the LIST and not about the drawing (`rowFor` says why).
     const here = (p: { byId: Map<string, { children: ActEl[] }> }) =>
-      rowFor(p.byId.get("wslist")!, c.ws.id);
+      rowFor(p.byId.get("wslist")!, c.sess.id);
     await control(() => here(no), "delete")!.onclick!();
     await new Promise((r) => setTimeout(r, 80));
     assertEquals(no.asked.length, 1, "it asked");
@@ -1856,13 +1861,13 @@ Deno.test("panel: declining the DELETE does nothing at all, and deleting the ses
 
     // DELETING THE ONE YOU ARE IN: the row goes and so do you, because this page now points at a session
     // the panel does not have and its socket would fail to open.
-    const doomed = c.reg.list().find((w) => w.id === c.ws.id)!;
+    const doomed = c.reg.list().find((w) => w.id === c.sess.id)!;
     const yes = panelAgainst(c.base, c.cookie);
-    yes.drawPanel(c.reg.list(), c.ws.id);
+    yes.drawPanel(c.reg.list(), c.sess.id);
     await control(() => here(yes), "delete")!.onclick!();
     // THE EFFECT, NOT THE CLOCK: the notice rides in the address of the page this press sends you to.
     await until(() => yes.location.href.includes("/?panelmsg="));
-    assert(!c.reg.list().some((w) => w.id === c.ws.id), "the row is gone");
+    assert(!c.reg.list().some((w) => w.id === c.sess.id), "the row is gone");
     // AND THE NOTICE RIDES IN THE ADDRESS OF THE PAGE WE LAND ON, which is the assertion that CHANGED SIDES
     // (2026-10-01). It used to be `assertEquals(yes.location.href, "/", "we are sent home")` -- green while
     // the header said the message went nowhere: the line was written into #panelmsg on the page being thrown
@@ -1955,18 +1960,18 @@ Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and
   // one -- an open menu held as DOM state, which a redraw would wipe while you read it,
   // because drawPanel empties the list and rebuilds every row.
   await withPanel(async (c) => {
-    await c.reg.open(c.ws.id);
+    await c.reg.open(c.sess.id);
     const p = panelAgainst(c.base, c.cookie);
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
     const acts = () =>
-      rowOf(c.ws.id).children.find((ch) => ch.className.split(" ")[0] === "rowacts")!;
+      rowOf(c.sess.id).children.find((ch) => ch.className.split(" ")[0] === "blockacts")!;
     // THE PANEL PRESSES ARE ONE WRAPPER INSIDE THE STRIP (2026-12-01), so both are found under it.
     const trigger = () => under(acts()).find((ch) => ch.className.includes("dots"))!;
     const sheet = () => under(acts()).find((ch) => ch.className.split(" ").indexOf("sheet") >= 0);
 
     // SHUT, and nothing but the trigger on the row.
-    assertEquals(acts().className, "rowacts", "shut, the strip carries no menu class");
+    assertEquals(acts().className, "blockacts", "shut, the strip carries no menu class");
     // ONE CONTROL, not three — counted as CONTROLS rather than children, because the strip also holds the
     // `.fill` anchor now (its empty left side is part of the row's link, and an anchor is not a control).
     // THE PANEL'S PRESSES ARE ONE WRAPPER INSIDE THE STRIP (2026-12-01): the strip is the row's action SLOT and
@@ -1992,7 +1997,7 @@ Deno.test("panel: the lifecycle verbs live behind one trigger, which toggles and
     assertEquals(trigger().getAttribute("aria-expanded"), "true", "announced as open");
 
     // THE REDRAW, which is the one that would have bitten: from scratch, menu still open.
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     assert(sheet(), "an open menu survives the redraw that happens every three seconds");
 
     // AND IT SHUTS, from the same trigger.
@@ -2011,11 +2016,11 @@ Deno.test("panel: stopping grays its own control, and goes back to the picker on
   // mid-stop), and a navigation on the wrong workspace -- which would throw you out of a conversation you
   // were reading because you stopped a DIFFERENT agent.
   await withPanel(async (c) => {
-    await c.reg.open(c.ws.id);
+    await c.reg.open(c.sess.id);
     await c.reg.open(c.other.id);
     const p = panelAgainst(c.base, c.cookie);
-    // The page is watching c.ws, so c.other is "someone else's agent".
-    p.drawPanel(c.reg.list(), c.ws.id);
+    // The page is watching c.sess, so c.other is "someone else's agent".
+    p.drawPanel(c.reg.list(), c.sess.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
 
     // SOMEONE ELSE'S AGENT: grayed while it happens, reported when done, and we do not move.
@@ -2049,11 +2054,15 @@ Deno.test("panel: stopping grays its own control, and goes back to the picker on
     assertEquals(p.location.href, "", "and we stay put: it was not the workspace we are in");
 
     // OUR OWN AGENT: back to the picker, because this page has nothing left to show.
-    await press(() => rowOf(c.ws.id), "stop agent", "the row of the session this page IS watching");
+    await press(
+      () => rowOf(c.sess.id),
+      "stop agent",
+      "the row of the session this page IS watching",
+    );
     // THE LAST OBSERVABLE OF THE PRESS (the shape the lifecycle-verbs test above uses): the stop landed AND
     // this page went to the picker, so both assertions below read a finished interaction.
     await until(() => p.location.href === "/");
-    assertEquals(c.reg.list().find((w) => w.id === c.ws.id)!.open, false, "our agent is closed");
+    assertEquals(c.reg.list().find((w) => w.id === c.sess.id)!.open, false, "our agent is closed");
     assertEquals(p.location.href, "/", "and the page goes back to the workspace picker");
   });
 });
@@ -2285,7 +2294,7 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
   //
   // AND IT WAS A BOX IN THE ROW UNTIL 2026-10-02, which is what this test now holds the other way round: the
   // box was IN the DOM, focused, holding the right value, and UNREADABLE in Chrome and Safari, which painted
-  // the row as a bare "…" — the field had inherited text-overflow:ellipsis from the .ws .name span it was
+  // the row as a bare "…" — the field had inherited text-overflow:ellipsis from the .blockmain .name span it was
   // nested in. So BOTH HALVES ARE ASSERTED HERE: the row keeps drawing its name, and the field is a child of
   // <body>, where nothing above it can set its width, its font or its overflow.
   //
@@ -2296,14 +2305,14 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
   // later would read as fair game.
   await withPanel(async (c) => {
     const p = panelAgainst(c.base, c.cookie);
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
-    const open = () => rowOf(c.ws.id);
+    const open = () => rowOf(c.sess.id);
     const dialog = () => p.dialog();
-    const name = () => c.reg.list().find((r) => r.id === c.ws.id)!.title;
+    const name = () => c.reg.list().find((r) => r.id === c.sess.id)!.title;
     const key = (k: string) => ({ key: k, preventDefault: () => {} });
     const sheet = () =>
-      under(dots(open()).rowacts).find((n) => n.className.split(" ").indexOf("sheet") >= 0);
+      under(dots(open()).blockacts).find((n) => n.className.split(" ").indexOf("sheet") >= 0);
 
     // IT IS IN THE MENU, beside the verbs that end things.
     assert(control(() => open(), "rename"), "a row can be renamed from its menu");
@@ -2380,11 +2389,11 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     d.box!.value = "  a better name  ";
     d.box!.oninput!();
     const drawnRow = open();
-    await p.refreshPanel(c.ws.id);
+    await p.refreshPanel(c.sess.id);
     assert(open() === drawnRow, "the redraw is paused while the dialog is open");
     assertEquals(d.box!.value, "  a better name  ", "and the dialog keeps what you typed");
     assertEquals(dialog().shown, true, "with the dialog still open");
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     assertEquals(
       d.box!.value,
       "  a better name  ",
@@ -2405,7 +2414,7 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     assertEquals(dialog().shown, false, "saving closes the dialog");
     assertEquals(name(), "a better name", "and the row shows it, normalized: " + name());
     assertEquals(
-      readName(join(c.ws.path, ".loom", "sessions", c.ws.id, "conversation.jsonl"))?.from,
+      readName(join(c.sess.path, ".loom", "sessions", c.sess.id, "conversation.jsonl"))?.from,
       "user",
       "stored as the user's name, which is what a summarizer must not overwrite",
     );
@@ -2415,7 +2424,7 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     // the visible area with both controls a thumb away from where the typing happens, and a rule that held in
     // four dialogs and not in the fifth is exactly the second behaviour this change exists to delete. Nothing is
     // stored, and the row keeps the name it had.
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     control(() => open(), "rename")!.onclick!();
     dialog().box!.value = "never saved";
     dialog().box!.oninput!();
@@ -2488,7 +2497,7 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     // AN EMPTY NAME CLEARS THE OVERRIDE and goes back to the name the first request gives it — which is the
     // one the panel would derive anyway, so an empty save can never leave a row nameless. Saved with the
     // BUTTON here, so Save is driven as well as Enter.
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     control(() => open(), "rename")!.onclick!();
     const empty = dialog();
     empty.box!.value = "   ";
@@ -2658,7 +2667,7 @@ Deno.test("panel: TWO sessions may share a NAME, and everything still works", as
       assert(control(() => rowOf(id), "rename"), "...and its own rename");
       // Both menus are BUILT from the id, so opening one on a name that also names another row cannot
       // reach the other row's verbs.
-      const sheet = under(dots(rowOf(id)).rowacts).filter((n) =>
+      const sheet = under(dots(rowOf(id)).blockacts).filter((n) =>
         n.className.split(" ").indexOf("sheet") >= 0
       );
       assertEquals(sheet.length, 1, id + " has exactly one menu of its own");
@@ -2973,7 +2982,7 @@ async function withModelPanel(
     base: string;
     cookie: string;
     home: string;
-    ws: { id: string; path: string };
+    sess: { id: string; path: string };
   }) => Promise<void>,
 ): Promise<void> {
   const home = await scratchDir("loombot-panel-model-");
@@ -3001,14 +3010,14 @@ async function withModelPanel(
   });
   const made = reg.create(workdir);
   if (!made.ok) throw new Error(made.reason);
-  const ws = { id: made.sess.id, path: workdir };
-  const convo = join(workdir, ".loom", "sessions", ws.id, "conversation.jsonl");
-  await Deno.mkdir(join(workdir, ".loom", "sessions", ws.id), { recursive: true });
+  const sess = { id: made.sess.id, path: workdir };
+  const convo = join(workdir, ".loom", "sessions", sess.id, "conversation.jsonl");
+  await Deno.mkdir(join(workdir, ".loom", "sessions", sess.id), { recursive: true });
   await appendSession(convo, [{ role: "user", from: "human", content: "choose my model" }]);
   const srv = serveRegistry(reg, 0, { ...AUTH, scope: home, home });
   const base = "http://127.0.0.1:" + (srv.addr as Deno.NetAddr).port;
   try {
-    await fn({ reg, base, cookie: await sessionCookie(home), home, ws });
+    await fn({ reg, base, cookie: await sessionCookie(home), home, sess });
   } finally {
     await srv.shutdown();
     await reg.closeAll();
@@ -3027,11 +3036,11 @@ async function withModelPanel(
  * says "Running X - switches to Y at its next turn" in exactly the case where the two are different models.
  */
 /** THE PRESS INSIDE A ROW (2026-12-02): a candidate is a row now, and what a reader lands on - and what carries the
- * radio's own state - is the `.ws` inside it. */
+ * radio's own state - is the `.blockmain` inside it. */
 function pressOf(row: ActEl): ActEl {
   // THE ROW'S PRESS IS ITS ONE `ws` ELEMENT, and a row that IS the press answers itself.
-  if (row.className.split(" ").indexOf("ws") >= 0) return row;
-  return under(row).find((n) => n.className.split(" ").indexOf("ws") >= 0) ?? row;
+  if (row.className.split(" ").indexOf("blockmain") >= 0) return row;
+  return under(row).find((n) => n.className.split(" ").indexOf("blockmain") >= 0) ?? row;
 }
 function markOf(o: ActEl): string {
   const cell = under(o).find((n) =>
@@ -3066,8 +3075,8 @@ function dialogWords(card: ActEl): number {
   return parts.reduce((n, el) => n + countWords(el.text()), 0);
 }
 /** THE MODEL FILE, where the choice lives: one line, beside the conversation. */
-function modelFileOf(c: { ws: { id: string; path: string } }): string {
-  return join(c.ws.path, ".loom", "sessions", c.ws.id, "model");
+function modelFileOf(c: { sess: { id: string; path: string } }): string {
+  return join(c.sess.path, ".loom", "sessions", c.sess.id, "model");
 }
 
 /**
@@ -3098,9 +3107,9 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
   // machine default is one of the candidates.
   await withModelPanel(async (c) => {
     const p = panelAgainst(c.base, c.cookie);
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
-    const open = () => rowOf(c.ws.id);
+    const open = () => rowOf(c.sess.id);
     const dialog = () => dialogOf(p.document.body as unknown as ActEl);
     const modelFile = modelFileOf(c);
 
@@ -3186,7 +3195,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     assertEquals(dialog().shown, false, "saving closes the dialog");
     assertEquals(await Deno.readTextFile(modelFile), "small\n", "one line beside the conversation");
     assertEquals(
-      c.reg.model(c.ws.id),
+      c.reg.model(c.sess.id),
       "small:gpt-small@http://127.0.0.1:9/v1",
       "and this session next start is that model, resolved the way a start resolves it",
     );
@@ -3199,7 +3208,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     // AND IT REMEMBERS: the choice is on the row, so opening the dialog again marks the PICK it now holds.
     // (It is the position of the picker - not a claim that a running agent is on it, which is the bug this
     // card fixed: the two are two marks now.)
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     control(() => open(), "model")!.onclick!();
     await until(() => dialog().options.length === 3);
     assertEquals(
@@ -3226,15 +3235,15 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
   await withModelPanel(async (c) => {
     const p = panelAgainst(c.base, c.cookie);
     // A REAL AGENT, on the file's default: withModelPanel writes `default: 'big'`.
-    const agent = await c.reg.open(c.ws.id);
+    const agent = await c.reg.open(c.sess.id);
     assertEquals(
-      c.reg.modelLabel(c.ws.id),
+      c.reg.modelLabel(c.sess.id),
       "big",
       "the fixture's default is what this session is on",
     );
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
-    const open = () => rowOf(c.ws.id);
+    const open = () => rowOf(c.sess.id);
     const dialog = () => dialogOf(p.document.body as unknown as ActEl);
     const specs = (l: ActEl[]) => l.map((o) => o.getAttribute("data-spec"));
 
@@ -3303,7 +3312,7 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
     await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"));
     assertEquals(await Deno.readTextFile(modelFileOf(c)), "small\n");
     assertEquals(
-      c.reg.modelLabel(c.ws.id),
+      c.reg.modelLabel(c.sess.id),
       "big",
       "a choice is not a switch: nothing running moved",
     );
@@ -3315,7 +3324,7 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
     // AND THE ROW IS WHERE THE PAGE GOT THAT: the machine's own answer, not a resolution for a closed session.
     const row =
       (await (await fetch(c.base + "/apis/sessions", { headers: { cookie: c.cookie } })).json())
-        .find((r: { id: string }) => r.id === c.ws.id);
+        .find((r: { id: string }) => r.id === c.sess.id);
     assertEquals(row.chosenModel, "small", "the choice travels as the choice");
     assertEquals(
       row.runningModel,
@@ -3324,7 +3333,7 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
     );
 
     // REOPENED FROM A FRESH ROW: the two marks and the line are still the truth.
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     control(() => open(), "model")!.onclick!();
     await until(() => dialog().options.length === 3);
     assertEquals(specs(dialog().chosen), ["small"]);
@@ -3339,14 +3348,14 @@ Deno.test("panel: a running session whose choice IS what it runs carries one mar
   // owner asked to remove) and a line that is drawn on a difference that is not there.
   await withModelPanel(async (c) => {
     const p = panelAgainst(c.base, c.cookie);
-    await c.reg.open(c.ws.id);
+    await c.reg.open(c.sess.id);
     // A CHOICE THAT IS WHAT IT STARTED ON: 'big' is the file's default, so this session owns the choice and is
     // already running it.
-    assertEquals(await c.reg.setModel(c.ws.id, "big"), { ok: true });
-    p.drawPanel(c.reg.list(), c.ws.id);
+    assertEquals(await c.reg.setModel(c.sess.id, "big"), { ok: true });
+    p.drawPanel(c.reg.list(), c.sess.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
     const dialog = () => dialogOf(p.document.body as unknown as ActEl);
-    control(() => rowOf(c.ws.id), "model")!.onclick!();
+    control(() => rowOf(c.sess.id), "model")!.onclick!();
     await until(() => dialog().options.length === 3);
     const d = dialog();
     assertEquals(d.chosen.map((o) => o.getAttribute("data-spec")), ["big"]);
@@ -3362,18 +3371,18 @@ Deno.test("panel: a session with no worker has no running mark on any row, and t
   // and a dialog that marked it anyway would be claiming a fact about a worker that does not exist.
   await withModelPanel(async (c) => {
     const p = panelAgainst(c.base, c.cookie);
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
     const dialog = () => dialogOf(p.document.body as unknown as ActEl);
     assertEquals(
-      c.reg.list().find((r) => r.id === c.ws.id)!.runningModel,
+      c.reg.list().find((r) => r.id === c.sess.id)!.runningModel,
       undefined,
       "the row says nothing about running, because nothing is",
     );
     // AND A CHOICE MADE TO A CLOSED SESSION IS THE ONE FACT THERE IS: chosen, no running mark, no line.
-    assertEquals(await c.reg.setModel(c.ws.id, "small"), { ok: true });
-    p.drawPanel(c.reg.list(), c.ws.id);
-    control(() => rowOf(c.ws.id), "model")!.onclick!();
+    assertEquals(await c.reg.setModel(c.sess.id, "small"), { ok: true });
+    p.drawPanel(c.reg.list(), c.sess.id);
+    control(() => rowOf(c.sess.id), "model")!.onclick!();
     await until(() => dialog().options.length === 3);
     const d = dialog();
     assertEquals(d.chosen.map((o) => o.getAttribute("data-spec")), ["small"]);
@@ -3396,9 +3405,9 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
   // own words over the resolver ones.
   await withModelPanel(async (c) => {
     const p = panelAgainst(c.base, c.cookie);
-    p.drawPanel(c.reg.list(), c.ws.id);
+    p.drawPanel(c.reg.list(), c.sess.id);
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
-    const open = () => rowOf(c.ws.id);
+    const open = () => rowOf(c.sess.id);
     const dialog = () => dialogOf(p.document.body as unknown as ActEl);
     const modelFile = modelFileOf(c);
 
@@ -3917,10 +3926,10 @@ Deno.test("panel: a press on the strip does not put the page's own mark on the h
   const { drawPanel } = run(document, 1280, AT);
   drawPanel(ROWS, "api");
   const row = list.children[0];
-  // THE LINK IS THE `.ws` SLOT AND THE FILL IS UNDER THE STRIP (2026-12-01): the status column may come first, and
+  // THE LINK IS THE `.blockmain` SLOT AND THE FILL IS UNDER THE STRIP (2026-12-01): the status column may come first, and
   // the panel's presses are one wrapper inside the strip.
-  const link = row.children.find((c) => c.className === "ws")!;
-  const strip = row.children.find((c) => c.className.split(" ")[0] === "rowacts")!;
+  const link = row.children.find((c) => c.className === "blockmain")!;
+  const strip = row.children.find((c) => c.className.split(" ")[0] === "blockacts")!;
   const fill = under(strip).find((c) => c.className === "fill")!;
   assert(fill && link, "the row has its link and its duplicate");
   const press = (target: unknown) => {
@@ -4084,7 +4093,7 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   assertEquals(aboutOf(1), "2 hours ago", "and the second line is only how long ago");
 
   // ⑤ IT IS THE PANEL'S ROW, NOT A SECOND ONE: same classes, same link, and no row actions.
-  assertEquals(nameless.className, "wsrow", "the sidebar's row, class for class");
+  assertEquals(nameless.className, "block", "the sidebar's row, class for class");
   assertEquals(
     nameless.children.length,
     1,
@@ -4171,7 +4180,7 @@ Deno.test("panel: the picker's door is marked only while the picker is the page"
  * 1. THE HANDLER HOOKED ONE LIST INSTEAD OF THE ROW. `conversation.js`'s press handler took a press in-page
  *    only for `#wslist a` — the SIDEBAR's rows — so a press on the picker's welcome row fell through to the
  *    browser, which followed the href: on the relay that is an edge 404, because the edge serves `/` and
- *    nothing else. It now hooks `.ws`, the class `panelRow` puts on the link it builds, so a row is a row
+ *    nothing else. It now hooks `.blockmain`, the class `panelRow` puts on the link it builds, so a row is a row
  *    wherever it is drawn and a third surface needs no third selector.
  * 2. AN EMPTY TRANSCRIPT ATE THE PRESS. `#welcome` and `#log` share grid-row 2 / grid-column 1, and `#log`
  *    comes later in the document — so on the picker the log, an empty box the size of the card, painted over
@@ -4189,9 +4198,9 @@ Deno.test("panel: a press is hooked to the ROW, and an empty transcript is not i
   const rules = SHEET_TEXT.panel.replace(/\/\*[\s\S]*?\*\//g, "");
   // **AND IT ASKS FOR THE ANCHOR, NOT THE CLASS** (2026-12-01): a row with no address is drawn as a BUTTON
   // (`client/row.js`), and its press belongs to whoever put it there - the model list sets the default model. A
-  // handler that took every `.ws` answered that press with "that session has no address".
+  // handler that took every `.blockmain` answered that press with "that session has no address".
   assert(
-    SESSION_JS.includes('.closest("a.ws, a.open")'),
+    SESSION_JS.includes('.closest("a.blockmain, a.open")'),
     "the press handler hooks the row's own LINK, so the picker's rows are the same path as the sidebar's",
   );
   assert(

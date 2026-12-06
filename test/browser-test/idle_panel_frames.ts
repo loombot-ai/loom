@@ -258,7 +258,7 @@ if (normPath(where.pathname) !== normPath(pagePath)) {
 }
 const settled = JSON.parse(String(
   await evaluate(
-    'JSON.stringify({rows: document.querySelectorAll("#wslist .wsrow").length, tabs: document.querySelectorAll("#tabs a").length})',
+    'JSON.stringify({rows: document.querySelectorAll("#wslist .block").length, tabs: document.querySelectorAll("#tabs a").length})',
   ),
 ));
 log("settled:", JSON.stringify({ ...where, ...settled }));
@@ -351,7 +351,7 @@ log(
 );
 
 // ── A STALE PANEL IS THE FAILURE TO BOUND: how long after a change made ELSEWHERE the page has the row ──
-const startRows = (await evaluate('document.querySelectorAll("#wslist .wsrow").length')) as number;
+const startRows = (await evaluate('document.querySelectorAll("#wslist .block").length')) as number;
 const secondDir = join(root, "two");
 await Deno.mkdir(secondDir, { recursive: true });
 const changedAt = Date.now();
@@ -359,7 +359,7 @@ const made = reg.create(secondDir);
 if (!made.ok) throw new Error("the second session would not open: " + made.reason);
 let staleMs = -1;
 for (let i = 0; i < 1200; i++) {
-  const n = (await evaluate('document.querySelectorAll("#wslist .wsrow").length')) as number;
+  const n = (await evaluate('document.querySelectorAll("#wslist .block").length')) as number;
   if (n > startRows) {
     staleMs = Date.now() - changedAt;
     break;
@@ -368,7 +368,7 @@ for (let i = 0; i < 1200; i++) {
 }
 const after = JSON.parse(String(
   await evaluate(
-    'JSON.stringify({rows: document.querySelectorAll("#wslist .wsrow").length, status: (document.getElementById("status")||{}).textContent || ""})',
+    'JSON.stringify({rows: document.querySelectorAll("#wslist .block").length, status: (document.getElementById("status")||{}).textContent || ""})',
   ),
 ));
 log("staleness after a change elsewhere:", staleMs, "ms;", JSON.stringify(after));
@@ -396,7 +396,7 @@ if (ARGS.includes("--phone")) {
   // THE CHANGE MADE WHILE NOBODY IS LOOKING, and the tab frozen so it cannot hear the frame either.
   // THE ROWS AS THEY WERE, READ BEFORE THE CHANGE: a count taken after the return would already include the
   // re-read the return itself caused, and "it took 0 ms" would be a measurement of the rig's own order.
-  const rowsBefore = await evaluate('document.querySelectorAll("#wslist .wsrow").length');
+  const rowsBefore = await evaluate('document.querySelectorAll("#wslist .block").length');
   const asksAtHide = asked.length - askedFrom;
   const thirdDir = join(root, "three");
   await Deno.mkdir(thirdDir, { recursive: true });
@@ -405,7 +405,7 @@ if (ARGS.includes("--phone")) {
   await sleep(20_000);
   const asksWhileHidden = (asked.length - askedFrom) - asksAtHide;
   const rowsWhileHidden =
-    (await evaluate('document.querySelectorAll("#wslist .wsrow").length')) as number;
+    (await evaluate('document.querySelectorAll("#wslist .block").length')) as number;
   // THE RETURN: two mechanisms undone in the order that works (close the other target, then unfreeze, then
   // activate), and the row counted the moment it is on screen.
   if (away !== "") await rpc("Target.closeTarget", { targetId: away });
@@ -417,7 +417,7 @@ if (ARGS.includes("--phone")) {
   const visBack = String(await evaluate("document.visibilityState"));
   let rowMs = -1;
   for (let i = 0; i < 800; i++) {
-    const n = (await evaluate('document.querySelectorAll("#wslist .wsrow").length')) as number;
+    const n = (await evaluate('document.querySelectorAll("#wslist .block").length')) as number;
     if (n > rowsWhileHidden) {
       rowMs = Date.now() - backAt;
       break;

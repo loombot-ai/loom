@@ -699,12 +699,12 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
     running: true,
     status: "idle",
   }], "api");
-  // **THE STRIP IS `.rowacts` NOW** (2026-11-30): `client/row.js` draws a session row and names its parts
-  // `.rowname`, `.rowfacts` and `.rowacts`, so this reads the class the component writes rather than the one the
+  // **THE STRIP IS `.blockacts` NOW** (2026-11-30): `client/row.js` draws a session row and names its parts
+  // `.rowname`, `.blockbody` and `.blockacts`, so this reads the class the component writes rather than the one the
   // panel used to write inline.
   const acts = () =>
     byId.get("wslist")!.children[0].children.find((ch) =>
-      ch.className.split(" ")[0] === "rowacts"
+      ch.className.split(" ")[0] === "blockacts"
     )!;
   // THE PANEL'S PRESSES ARE ONE WRAPPER INSIDE THE STRIP (2026-12-01), so both are found under it.
   const under = <T extends { children: T[] }>(

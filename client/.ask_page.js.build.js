@@ -13,6 +13,7 @@
 // THE FORM IS THE ACT. The card's action SUBMITS the form the press belongs to - a real POST to the real
 // route - so the act is one request with one address, and the card is only the question.
 
+// deno-lint-ignore-file no-var
 /** The id the page's one card carries. */
 var ID = "page-ask";
 
@@ -53,6 +54,10 @@ function fill(press) {
   built.title.textContent = press.getAttribute("data-ask") || "Are you sure?";
   built.body.textContent = said;
   built.go.textContent = press.getAttribute("data-act") || press.textContent.trim();
+  // **THE ACTION WEARS THE PRESS INK** (2026-12-05, card d4b7): a press that takes something away carries
+  // `data-danger`, and the card's action is that press - so it is the same red. A safe press clears it, because
+  // the card is one card re-pointed at each press.
+  built.go.className = press.getAttribute("data-danger") === "true" ? "commit danger" : "commit";
 }
 
 function close() {

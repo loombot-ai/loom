@@ -758,7 +758,7 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
     ),
   ];
   panel.drawDevices({ ok: true, live: 1, devices: both });
-  // **THE LIST IS A LIST** (2026-12-02): the container IS the <ul class="rowlist">, and the rows are its items.
+  // **THE LIST IS A LIST** (2026-12-02): the container IS the <ul class="blocklist">, and the rows are its items.
   const list = d.byId.get("devlist")!;
   assertEquals(list.children.length, 2, "one row per device, revoked ones included");
   const live = list.children[0].children[0];
@@ -766,7 +766,7 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   // THE ROW MAKING THE REQUEST IS MARKED TWICE: the class the border hangs on, and its NAME. Colour alone is
   // not something a person can read out (the panel's own rule for the running model row) - and the name is the
   // half that says it out loud (2026-11-06, card t20261106-151811-c2ab).
-  assertEquals(live.className, "wsrow current devrow");
+  assertEquals(live.className, "block current devrow");
   const liveText = JSON.stringify(live.children);
   assertStringIncludes(liveText, "this browser", "the asking row is named for what it is");
   assertStringIncludes(liveText, "paired ", "and says when it was paired");
@@ -781,15 +781,15 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   );
   // THE ROW IS THE PRODUCT ROW NOW (2026-12-02), so its action line is the third child of the row - the link is the
   // second - and the verb lives one level in, in the line the row draws.
-  const liveActs = live.children.filter((c: { className: string }) => c.className === "rowacts");
+  const liveActs = live.children.filter((c: { className: string }) => c.className === "blockacts");
   assertEquals(liveActs.length, 1, "the live row carries its one verb");
   assertEquals(liveActs[0].children[0].children[0].textContent, "revoke");
   // A REVOKED ROW IS DRAWN AS THE RECORD IT IS: muted and dashed (the .gone class, which the first phone
   // screenshot caught the script never setting) - and it carries NO BUTTON AT ALL, not a disabled one, because
   // there is nothing left to revoke and the row says so in words above.
-  assertEquals(gone.className, "wsrow devrow gone");
+  assertEquals(gone.className, "block devrow gone");
   assertEquals(
-    gone.children.filter((c: { className: string }) => c.className === "rowacts").length,
+    gone.children.filter((c: { className: string }) => c.className === "blockacts").length,
     0,
     "no action strip",
   );
@@ -889,14 +889,14 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   // THE LINE IS THE ROW'S LAST CHILD, and its only child is the verb: `row()` puts the state cell first when there is one
   // (a device has none), then the link, then the action line.
   const line = row.children[row.children.length - 1];
-  // **THE VERB IS THE LINE'S OWN CHILD** (2026-12-03): the row's action line used to hold a second `.rowacts` div
+  // **THE VERB IS THE LINE'S OWN CHILD** (2026-12-03): the row's action line used to hold a second `.blockacts` div
   // that held the press, so a strip sat inside a strip and the inner one's gap was the one a person saw. The press
   // is handed to `Row` as a fragment now, so it IS the line's child. The fake document makes a fragment a plain
   // node, so what `appendChild` puts on the line here is the fragment - its children are what a browser would show.
   const revokeButton = line.children[0].children[0] || line.children[0];
   assertEquals(
     line.className,
-    "rowacts",
+    "blockacts",
     "the verb is in the row action line: " +
       JSON.stringify(line.children.map((c: { className: string }) => c.className)),
   );
@@ -935,7 +935,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertEquals(list.children.length, 1, "the answer's own list");
   // THE ROW IS NOW BOTH, and the two classes are answering two different questions: revoked (gone) and - still
   // - the device this request came from.
-  assertEquals(list.children[0].children[0].className, "wsrow current devrow gone");
+  assertEquals(list.children[0].children[0].className, "block current devrow gone");
   assertStringIncludes(JSON.stringify(list.children[0].children), "no longer accepted");
   // THE CARD IS DOWN AGAIN, because the press that closed it is the one that answered it.
   assertEquals(card(d).shown, false, "the card goes with the press");

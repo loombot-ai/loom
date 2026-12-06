@@ -77,7 +77,7 @@ const ctx = {
 };
 window.__ctx = ctx;
 window.__draw = () => drawRows(list, ctx);
-// THE PAGE'S OWN CLICK-AWAY WALK (client/panel.js): a press that started outside any .rowacts shuts the menu.
+// THE PAGE'S OWN CLICK-AWAY WALK (client/panel.js): a press that started outside any .blockacts shuts the menu.
 // It is here because a press is how this rig shuts the menu, and a fixture without it would measure a
 // page nobody can close.
 document.addEventListener("click", (e) => {

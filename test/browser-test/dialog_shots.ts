@@ -211,7 +211,7 @@ const VERIFY = `(() => {
       }
       : null,
     // AND THE COMMIT ROW IS STILL TWO: a non-commit action turned into a third control there is the defect.
-    actsControls: acts ? [...rowacts.querySelectorAll("button")].map((b) => b.id) : [],
+    actsControls: acts ? [...blockacts.querySelectorAll("button")].map((b) => b.id) : [],
     bodyScrollTop: body ? Math.round(body.scrollTop) : null,
     bodyScrolls: body ? body.scrollHeight > body.clientHeight + 1 : false,
     visible: { top, bottom: top + height },
@@ -531,7 +531,7 @@ try {
 
   // ── THE FIVE, AT 390x844 ──────────────────────────────────────────────────────────────────────────────────
   await navigate(chrome, base + "/", { timeoutMs: 30_000 });
-  await until(chrome, `!!document.querySelector("#wslist .wsrow")`, {
+  await until(chrome, `!!document.querySelector("#wslist .block")`, {
     what: "the session list",
     timeoutMs: 20_000,
   });
@@ -545,17 +545,17 @@ try {
   await evaluate(
     chrome,
     `(() => {
-    const row = document.querySelector("#wslist .wsrow");
+    const row = document.querySelector("#wslist .block");
     const dots = [...row.querySelectorAll("button")].find((b) => b.className.includes("dots"));
     dots.click();
     return true;
   })()`,
   );
-  await until(chrome, `!!document.querySelector("#wslist .wsrow .sheet")`, {
+  await until(chrome, `!!document.querySelector("#wslist .block .sheet")`, {
     what: "the row menu",
     timeoutMs: 10_000,
   });
-  await pressWord("#wslist .wsrow .sheet", "rename");
+  await pressWord("#wslist .block .sheet", "rename");
   await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the rename card",
     timeoutMs: 10_000,
@@ -710,17 +710,17 @@ try {
   await evaluate(
     chrome,
     `(() => {
-    const row = document.querySelector("#wslist .wsrow");
+    const row = document.querySelector("#wslist .block");
     const dots = [...row.querySelectorAll("button")].find((b) => b.className.includes("dots"));
     dots.click();
     return true;
   })()`,
   );
-  await until(chrome, `!!document.querySelector("#wslist .wsrow .sheet")`, {
+  await until(chrome, `!!document.querySelector("#wslist .block .sheet")`, {
     what: "the row menu again",
     timeoutMs: 10_000,
   });
-  await pressWord("#wslist .wsrow .sheet", "model");
+  await pressWord("#wslist .block .sheet", "model");
   await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the model picker",
     timeoutMs: 15_000,
@@ -747,7 +747,7 @@ try {
     mobile: true,
   });
   await navigate(chrome, base + "/", { timeoutMs: 30_000 });
-  await until(chrome, `!!document.querySelector("#wslist .wsrow")`, {
+  await until(chrome, `!!document.querySelector("#wslist .block")`, {
     what: "the list",
     timeoutMs: 20_000,
   });
@@ -755,17 +755,17 @@ try {
   await evaluate(
     chrome,
     `(() => {
-    const row = document.querySelector("#wslist .wsrow");
+    const row = document.querySelector("#wslist .block");
     const dots = [...row.querySelectorAll("button")].find((b) => b.className.includes("dots"));
     dots.click();
     return true;
   })()`,
   );
-  await until(chrome, `!!document.querySelector("#wslist .wsrow .sheet")`, {
+  await until(chrome, `!!document.querySelector("#wslist .block .sheet")`, {
     what: "the row menu",
     timeoutMs: 10_000,
   });
-  await pressWord("#wslist .wsrow .sheet", "rename");
+  await pressWord("#wslist .block .sheet", "rename");
   await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the rename card",
     timeoutMs: 10_000,

@@ -54,10 +54,10 @@
  * SAVED value shows is unchanged: the list draws its shapes (`#` for every character but a separator) and never the
  * value, and `autocomplete` stays off because a browser's saved password has nothing to do with a registered literal.
  */
-export const SENSITIVE_SECTION = `<section id="settingssensitive" class="block">
+export const SENSITIVE_SECTION = `<section id="settingssensitive" class="settingsblock">
 <p class="blocklab">sensitive info</p>
 <p id="piisaid" class="blocksaid">Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it.</p>
-<ul id="piilist" class="piilist rowlist"></ul>
+<ul id="piilist" class="piilist blocklist"></ul>
 <p id="piimsg" class="provnote" role="status" hidden></p>
 <!-- **AN ACTION IS LOWER CASE AND IT REVEALS ITS OWN FORM** (the owner, 2026-11-26, twice in one evening). CASE IS A
      MEANING on this page: UPPERCASE is WHERE YOU ARE (the block labels over their rules) and lower case is WHAT YOU
@@ -75,7 +75,7 @@ export const SENSITIVE_SECTION = `<section id="settingssensitive" class="block">
 
 </section>`;
 
-export const MODEL_SECTION = `<section id="settingsmodel" class="block">
+export const MODEL_SECTION = `<section id="settingsmodel" class="settingsblock">
 <p class="blocklab">model</p>
 <!-- **ONE SENTENCE, BECAUSE NOTHING SAID THAT PRESSING A MODEL DOES ANYTHING** (the owner, 2026-11-27). The
      name is the 'use this' press - pressing it makes new sessions run on that entry - and the page had never
@@ -98,7 +98,7 @@ export const MODEL_SECTION = `<section id="settingsmodel" class="block">
      MARKING the default one (the entry a new session would run on), and carrying the three things a row can
      do (use it, edit it, remove it). A row says nothing else: the answer carries no key at all, so there is
      none here to leak. -->
-<ul id="provlist" class="modellist rowlist"></ul>
+<ul id="provlist" class="modellist blocklist"></ul>
 <div class="actionrow">
 <button id="provadd" class="blockact" type="button">add a model</button>
 </div>
@@ -167,7 +167,7 @@ export const DAEMON_SECTION = `<section id="settingsdaemon">
  * sheet, and the answer to every write here carries the new list so the client cannot draw a list the
  * server does not agree with.
  */
-export const DEVICE_SECTION = `<section id="settingsdevices" class="block">
+export const DEVICE_SECTION = `<section id="settingsdevices" class="settingsblock">
 <p class="blocklab">devices</p>
 <!-- HIDDEN IN THE SERVED BYTES, unlike the model's empty state: whether any device has ever paired is only
      known once the fetch answers, and a 'nothing has ever paired' that flashes wrong on a machine with three
@@ -180,7 +180,7 @@ export const DEVICE_SECTION = `<section id="settingsdevices" class="block">
      pressable, and with no script at all this sheet cannot revoke anything anyway. -->
 <div id="devwrap" class="fieldcol">
 <p class="provlab">paired with this machine</p>
-<ul id="devlist" class="devlist rowlist"></ul>
+<ul id="devlist" class="devlist blocklist"></ul>
 <!-- **REVOKE ALL IS THE LIST'S OWN LAST ROW** (the owner, 2026-11-26): it CLEARS rows, so it wears a row - the same
      hairline, the same 44px, the same LEFT edge as the entries above it - with muted words, because it is a verb
      about the list rather than an entry in it. It was a boxed button floating at the right of a strip, which is the
@@ -330,7 +330,7 @@ function esc(s: string): string {
  * page's scale rather than by a margin invented here - and it is a class the sheet already uses for the
  * model's form and the device list.
  */
-export const CONSENT_SECTION = `<section id="settingsconsent" class="block">
+export const CONSENT_SECTION = `<section id="settingsconsent" class="settingsblock">
 <p class="blocklab">traces</p>
 ${CONSENT_DEFAULT}
 <p id="consentper" class="blocksaid">Consent is per workdir. Turning it off stops the sending and deletes nothing already stored.</p>

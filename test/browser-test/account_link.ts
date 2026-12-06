@@ -484,7 +484,7 @@ try {
       const list = document.getElementById("wslist");
       if (!list) return false;
       list.innerHTML = Array.from({ length: 60 }, (_, i) =>
-        '<div class="wsrow" style="padding:10px 0;border-bottom:1px solid currentColor">session ' + i +
+        '<div class="block" style="padding:10px 0;border-bottom:1px solid currentColor">session ' + i +
         '</div>').join("");
       return true;
     })()`,

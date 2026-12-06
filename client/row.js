@@ -61,7 +61,7 @@ export function Title(props) {
 export function Block(props) {
   const p = props;
   const el = document.createElement("div");
-  el.className = "wsrow" + (p.current ? " current" : "") + (p.className ? " " + p.className : "");
+  el.className = "block" + (p.current ? " current" : "") + (p.className ? " " + p.className : "");
   // **A BLOCK WITH NO ADDRESS IS A BUTTON, NOT A LINK** (owner, 2026-12-01: 难道没有href的时候不应该用<a>？). An `<a>`
   // with no `href` has no role, no keyboard focus and no Enter key, and every handler on a page that looks for a
   // block's link will take it for one. A block whose caller gave it no `href` is a block whose press is an
@@ -77,7 +77,7 @@ export function Block(props) {
   const pressable = p.href !== undefined && p.href !== "";
   const acts = p.onclick !== undefined;
   const a = document.createElement(pressable ? "a" : acts ? "button" : "div");
-  a.className = "ws";
+  a.className = "blockmain";
   if (!pressable && acts) a.type = "button";
   else if (pressable) a.href = p.href;
   if (acts) a.onclick = p.onclick;
@@ -91,10 +91,10 @@ export function Block(props) {
   // decides nothing about it - a dot, a check, a word. It is a flex line with `align-items:center`, so the mark
   // sits on the title's own centre line whatever the type size is.
   const head = document.createElement("div");
-  head.className = "rowhead";
+  head.className = "blockhead";
   if (p.titleL) {
     const cell = document.createElement("span");
-    cell.className = "rowstatus";
+    cell.className = "blockmark";
     cell.appendChild(p.titleL);
     head.appendChild(cell);
   }
@@ -117,7 +117,7 @@ export function Block(props) {
   // THE BODY IS THE CALLER'S: a string is drawn as the block's facts, and a node is put there as it is.
   if (p.body !== undefined && p.body !== null && p.body !== "") {
     const body = document.createElement("div");
-    body.className = "rowfacts";
+    body.className = "blockbody";
     if (typeof p.body === "string") body.textContent = p.body;
     else body.appendChild(p.body);
     a.appendChild(body);
@@ -127,7 +127,7 @@ export function Block(props) {
   // A block with no `acts` has no action line at all.
   if (p.acts) {
     const acts = document.createElement("div");
-    acts.className = "rowacts";
+    acts.className = "blockacts";
     // **THE ACTION LINE KEEPS ITS OWN MENU OPEN** (2026-12-05): `client/menu.js` shuts a menu on a
     // press outside an element carrying `data-menu-keep`, and the menu a row opens is drawn inside this strip.
     acts.setAttribute("data-menu-keep", "");
@@ -145,7 +145,7 @@ export function Block(props) {
  */
 export function List(blocks) {
   const list = document.createElement("ul");
-  list.className = "rowlist";
+  list.className = "blocklist";
   for (let i = 0; i < blocks.length; i++) {
     const item = document.createElement("li");
     item.appendChild(blocks[i]);

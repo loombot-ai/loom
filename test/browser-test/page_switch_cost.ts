@@ -165,7 +165,7 @@ const INSTRUMENT = [
   "    m.marks.push(o);",
   "  };",
   "  window.__mark = (name) => { m.once[name] = false; mark(name); };",
-  "  const rowCount = () => document.querySelectorAll('#wslist [data-id], #wslist .wsrow').length;",
+  "  const rowCount = () => document.querySelectorAll('#wslist [data-id], #wslist .block').length;",
   "  window.__reset = () => {",
   "    m.marks.length = 0; m.ws.length = 0; m.once = {}; m.zero = performance.now();",
   "    m.rowsAt = rowCount(); m.emptied = 0;",
@@ -183,7 +183,7 @@ const INSTRUMENT = [
   "    const list = document.getElementById('wslist');",
   "    if (!list) return false;",
   "    const note = () => {",
-  "      const rows = list.querySelectorAll('[data-id], .wsrow').length;",
+  "      const rows = list.querySelectorAll('[data-id], .block').length;",
   "      if (rows > 0) mark('sidebar:rows', { rows });",
   "      if (rows === 0 && (m.rowsAt || 0) > 0) m.emptied = (m.emptied || 0) + 1;",
   "    };",
@@ -318,7 +318,7 @@ const READ = [
   "    ws: m.ws,",
   "    resources: res,",
   "    counts: {",
-  "      rows: list ? list.querySelectorAll('[data-id], .wsrow').length : 0,",
+  "      rows: list ? list.querySelectorAll('[data-id], .block').length : 0,",
   "      rowsAtReset: m.rowsAt === undefined ? null : m.rowsAt,",
   "      emptied: m.emptied || 0,",
   "      drawer: document.body.dataset.drawer || '(unset)',",
@@ -414,7 +414,7 @@ function median(xs: number[]): number | null {
  */
 const ROW_PRESS = (id: string) =>
   "(() => { const want = " + JSON.stringify(id) + ";" +
-  " const rows = Array.from(document.querySelectorAll('#wslist [data-id], #wslist .wsrow'));" +
+  " const rows = Array.from(document.querySelectorAll('#wslist [data-id], #wslist .block'));" +
   " let row = rows.find((n) => n.getAttribute('data-id') === want);" +
   " if (!row) row = rows.find((n) => (n.querySelector('a') || {}).href && n.querySelector('a').href.indexOf(want) >= 0);" +
   " if (!row) return 'no row for ' + want;" +
@@ -423,10 +423,10 @@ const ROW_PRESS = (id: string) =>
 
 /** THE SAME NODES, BEFORE AND AFTER. A switch that rebuilt the list would fail here and nowhere else. */
 const ROWS_MARK =
-  "(() => { const rows = Array.from(document.querySelectorAll('#wslist [data-id], #wslist .wsrow'));" +
+  "(() => { const rows = Array.from(document.querySelectorAll('#wslist [data-id], #wslist .block'));" +
   " rows.forEach((n, i) => { n.__rig = i; }); window.__rigRows = rows; return rows.length; })()";
 const ROWS_SAME =
-  "(() => { const rows = Array.from(document.querySelectorAll('#wslist [data-id], #wslist .wsrow'));" +
+  "(() => { const rows = Array.from(document.querySelectorAll('#wslist [data-id], #wslist .block'));" +
   " const was = window.__rigRows || []; let kept = 0; const lost = [];" +
   " for (let i = 0; i < was.length; i++) {" +
   "   if (was[i].isConnected && rows.indexOf(was[i]) >= 0) kept++;" +
@@ -465,7 +465,7 @@ const DIAGNOSE = "JSON.stringify((function () {" +
   " var lease = -1;" +
   " try { lease = String(sessionStorage.getItem('loom.client.lease') || '').length; } catch (e) {}" +
   " return { href: location.href, ready: document.readyState," +
-  " rows: document.querySelectorAll('#wslist [data-id], #wslist .wsrow').length," +
+  " rows: document.querySelectorAll('#wslist [data-id], #wslist .block').length," +
   " inner: ((document.getElementById('wslist') || {}).innerHTML || '').slice(0, 300)," +
   " msg: ((document.getElementById('panelmsg') || {}).textContent || '').slice(0, 80)," +
   " kids: (document.getElementById('wslist') || { children: [] }).children.length," +
@@ -487,7 +487,7 @@ async function settleRows(c: Chrome, what: string): Promise<unknown> {
 
 /** The machine's own page: the rows are IN ITS DOCUMENT, so this is what a first paint looks like here. */
 const MACHINE_ROWS =
-  "(() => { const l = document.getElementById('wslist'); return !!l && l.querySelectorAll('[data-id], .wsrow').length > 0; })()";
+  "(() => { const l = document.getElementById('wslist'); return !!l && l.querySelectorAll('[data-id], .block').length > 0; })()";
 
 /**
  * ONE SWITCH, ONE READING. `how` is "document" for a navigation and "press" for a change made inside the

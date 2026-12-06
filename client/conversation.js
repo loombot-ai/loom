@@ -3966,7 +3966,7 @@ document.addEventListener("click", function (e) {
   // **ONLY A LINK IS A NAVIGATION** (2026-12-01): a row with no address is drawn as a BUTTON (`client/row.js`), and
   // its press belongs to whoever put it there - the model list sets the default model. So this asks for the ANCHOR
   // and not for the class, which is what the sentence below already said a row without an address was not.
-  var a = e.target && e.target.closest ? e.target.closest("a.ws, a.open") : null;
+  var a = e.target && e.target.closest ? e.target.closest("a.blockmain, a.open") : null;
   if (!a) return;
   // A ROW WITH NO ADDRESS IS NOT A NAVIGATION, AND `null` IS NOT AN ADDRESS (card t20261024-034422-d92f).
   // `panelRow` leaves the `href` off a row the machine sent with no id, and `new URL(null, location.href)` is

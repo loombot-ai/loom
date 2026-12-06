@@ -344,7 +344,7 @@ try {
       " panelmsg: (document.getElementById('panelmsg') || {}).textContent || ''," +
       " saved: (function () { try { return String(sessionStorage.getItem('loom.apps.' + " +
       JSON.stringify(A) + ")); } catch (e) { return 'threw'; } })()," +
-      " rows: Array.prototype.map.call(document.querySelectorAll('#wslist .wsrow')," +
+      " rows: Array.prototype.map.call(document.querySelectorAll('#wslist .block')," +
       "   (r) => (r.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 40)).join(' | ') })",
   );
   say("");

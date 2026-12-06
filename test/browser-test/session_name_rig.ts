@@ -344,7 +344,7 @@ const machine = () => {
  */
 const READ_ROW = (id: string) =>
   `(() => {
-  const row = Array.from(document.querySelectorAll("#wslist .wsrow"))
+  const row = Array.from(document.querySelectorAll("#wslist .block"))
     .find((r) => r.getAttribute("data-id") === ${JSON.stringify(id)});
   if (!row) return null;
   const name = row.querySelector(".name");
@@ -374,7 +374,7 @@ async function pressOn(chrome: Chrome, expression: string): Promise<void> {
 
 /** TRUE WHEN THE PANEL IS REACHABLE WITH A PRESS: the rows' own geometry, not a width. */
 const rowsInView = `(() => {
-  const rows = Array.from(document.querySelectorAll("#wslist .wsrow"));
+  const rows = Array.from(document.querySelectorAll("#wslist .block"));
   if (!rows.length) return false;
   const r = rows[0].getBoundingClientRect();
   return r.width > 0 && r.left >= 0 && r.right <= innerWidth;
@@ -432,7 +432,7 @@ try {
     // A FRESH DOCUMENT PER WIDTH: the rows are drawn from the machine's first paint, so this is also the
     // check that a page loaded at this width carries the names the machine holds.
     await navigate(chrome, base + "/", { timeoutMs: 30_000 });
-    await until(chrome, `document.querySelectorAll("#wslist .wsrow").length >= ${CASES.length}`, {
+    await until(chrome, `document.querySelectorAll("#wslist .block").length >= ${CASES.length}`, {
       what: `the panel's ${CASES.length} rows at ${w}`,
     });
     // 390 IS A DRAWER: the rows exist in the document but sit off-canvas until the menu is pressed, and a
@@ -518,7 +518,7 @@ try {
     // reason the lookup above is by id.
     const names = await evaluate<string[]>(
       chrome,
-      `Array.from(document.querySelectorAll("#wslist .wsrow .name")).map((n) => n.textContent.trim())`,
+      `Array.from(document.querySelectorAll("#wslist .block .name")).map((n) => n.textContent.trim())`,
     );
     holds(
       `${w} · six rows read \`(no name yet)\` and one reads \`(unnamed)\` — the two different no-names`,
@@ -552,7 +552,7 @@ try {
       // gets reported about a row nobody looked at.
       await evaluate(
         chrome,
-        `(() => { const rows = Array.from(document.querySelectorAll("#wslist .wsrow"));
+        `(() => { const rows = Array.from(document.querySelectorAll("#wslist .block"));
           rows[rows.length - 1].scrollIntoView({ block: "end" }); return true; })()`,
       );
       await sleep(200);

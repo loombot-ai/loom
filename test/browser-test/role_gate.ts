@@ -45,7 +45,7 @@
  *
  * WHAT IS NOT CLAIMED, deliberately, so the list above is not read as complete: a row's own CONTENT line (a
  * model's name, a value's name, a session's name) has no role here and is not judged; the drawer's strip of row
- * actions (`.rowacts > .act`) belongs to the drawer's own grammar; and `revoke all` is judged as a LIST action and
+ * actions (`.blockacts > .act`) belongs to the drawer's own grammar; and `revoke all` is judged as a LIST action and
  * not as a destructive one, because its words were asked for muted by the owner - a gate that reddened them
  * would be arguing with a decision he made rather than finding a defect.
  *
@@ -210,7 +210,7 @@ const CARRIERS: [role: string, sel: string][] = [
   ["prose", "#modelhint"],
   ["prose", "#piisaid"],
   // 5. A ROW'S SECOND LINE
-  ["row second line", "#wslist .wsrow .about"],
+  ["row second line", "#wslist .block .about"],
   ["row second line", "#piilist .piishapes"],
   ["row second line", "#devlist .devrowmeta"],
   ["row second line", "#dialog .modeloptmeta"],
@@ -469,7 +469,7 @@ const GAPS_READ = `(() => {
   const acctRow = document.getElementById("acctbtn");
   const sett = document.getElementById("provbtn");
   const h2 = document.querySelector("#panelroot h2");
-  const first = document.querySelector("#wslist .wsrow");
+  const first = document.querySelector("#wslist .block");
   const kids = acctGroup ? Array.from(acctGroup.children).filter(shown) : [];
   const acctLast = kids.length ? kids[kids.length - 1] : null;
   const gap = (a, b) => shown(a) && shown(b) ? round(R(b).top - R(a).bottom) : null;
@@ -1046,10 +1046,10 @@ async function scene(name: string): Promise<void> {
 
 async function openRowMenu(): Promise<void> {
   await click(
-    `Array.from(document.querySelectorAll("#wslist .wsrow .rowacts button")).find((b) =>
+    `Array.from(document.querySelectorAll("#wslist .block .blockacts button")).find((b) =>
       String(b.className).includes("dots"))`,
   );
-  await until(chrome, `!!document.querySelector("#wslist .wsrow .sheet")`, {
+  await until(chrome, `!!document.querySelector("#wslist .block .sheet")`, {
     what: "the row menu",
     timeoutMs: 10_000,
   });
@@ -1103,7 +1103,7 @@ try {
 
   // ── THE DRAWER ────────────────────────────────────────────────────────────────────────────────────────────
   await navigate(chrome, base + "/", { timeoutMs: 30_000 });
-  await until(chrome, `document.querySelectorAll("#wslist .wsrow").length >= 3`, {
+  await until(chrome, `document.querySelectorAll("#wslist .block").length >= 3`, {
     what: "the session list",
     timeoutMs: 20_000,
   });
@@ -1116,7 +1116,7 @@ try {
 
   // ── THE RENAME CARD, from the row's own menu ──────────────────────────────────────────────────────────────
   await openRowMenu();
-  await clickWord("#wslist .wsrow .sheet", "rename");
+  await clickWord("#wslist .block .sheet", "rename");
   await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the rename card",
     timeoutMs: 10_000,
@@ -1126,7 +1126,7 @@ try {
 
   // ── THE SESSION MODEL PICK, the drawer's own dialog ───────────────────────────────────────────────────────
   await openRowMenu();
-  await clickWord("#wslist .wsrow .sheet", "model");
+  await clickWord("#wslist .block .sheet", "model");
   await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the model picker",
     timeoutMs: 15_000,
@@ -1209,7 +1209,7 @@ try {
   // were first read. This pass takes pictures.
   await setTheme("dark");
   await navigate(chrome, base + "/", { timeoutMs: 30_000 });
-  await until(chrome, `document.querySelectorAll("#wslist .wsrow").length >= 3`, {
+  await until(chrome, `document.querySelectorAll("#wslist .block").length >= 3`, {
     what: "the session list, in dark",
     timeoutMs: 20_000,
   });

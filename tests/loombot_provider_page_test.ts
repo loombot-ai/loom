@@ -1069,7 +1069,7 @@ function card(rig: { document: { body: El } }) {
   const byId = (id: string) => inside.find((n) => n.getAttribute("id") === id);
   return {
     cover,
-    // **THE CARD IS A BLOCK** (2026-12-05): `wsrow dialogcard`, so the match is on the class it was given.
+    // **THE CARD IS A BLOCK** (2026-12-05): `block dialogcard`, so the match is on the class it was given.
     card: inside.find((n) => n.className.split(" ").includes("dialogcard")),
     /** Shown or shut: hidden on the cover, which is what the script toggles (#dialog[hidden], SHEET_TEXT.panel). */
     shown: !!cover && cover.hidden !== true,
@@ -1344,7 +1344,7 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
   );
   assertEquals(
     rig.byId.get("provlist")!.children[0].children[0].className,
-    "wsrow current modelrow current",
+    "block current modelrow current",
     "the entry a new session would run on wears the mark",
   );
 
@@ -1996,7 +1996,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
     return undefined;
   };
   // **THE ROW IS THE PRODUCT ROW NOW** (owner, 2026-12-01: row要兼容模型列表这样方便第二步), so its two lines are the row's
-  // own slots: the title is `.name`, inside the link, and the content line is `.rowfacts` - the model id.
+  // own slots: the title is `.name`, inside the link, and the content line is `.blockbody` - the model id.
   const name = byClass(rows[0], "name");
   assert(name !== undefined, "the row has no name");
   // THE TITLE IS THE NAME ALONE, and it is a TEXT NODE inside the span rather than the span's own `textContent`: this
@@ -2004,15 +2004,15 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   // THE TEXT NODE IS THE SPAN OWN FIRST CHILD (row() appends one), so the words are read from it.
   const nameWords = name.children.map((c: { textContent: string }) => c.textContent).join("");
   assertEquals(nameWords, "local", "the title line is the profile name and nothing else");
-  const id = byClass(rows[0], "rowfacts");
+  const id = byClass(rows[0], "blockbody");
   assert(id !== undefined, "the row has no content line");
   assertEquals(id.textContent, "deepseek-ai/DeepSeek-V3", "the content line is the model id");
   // **AND THE PRESS IS THE LINK THE ROW DRAWS**, which is what makes the whole content a target: the title and the id
   // are inside one `.ws` anchor, so a press anywhere on either picks the entry.
   const pick = rowPick(rows[0]);
-  assertEquals(pick.className, "ws", "the row draws one press, and it is the row own link");
+  assertEquals(pick.className, "blockmain", "the row draws one press, and it is the row own link");
   assert(
-    byClass(pick, "rowfacts") === id,
+    byClass(pick, "blockbody") === id,
     "the model id is inside the press, so the whole content is one target",
   );
   // **AND THE ACCESSIBLE NAME IS STILL THE WHOLE THING** (the owner, 2026-11-27): a screen reader hears both halves
@@ -2038,13 +2038,13 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   const drawn = rig.byId.get("provlist")!.children;
   // THE ENTRY WHOSE MODEL IS ITS NAME DRAWS BOTH LINES (2026-11-28).
   assertEquals(
-    byClass(drawn[3], "rowfacts")!.textContent,
+    byClass(drawn[3], "blockbody")!.textContent,
     "same",
     "the id is drawn even when it repeats the name",
   );
   // AND THE ONE WITH NO MODEL ID DRAWS ONE LINE: the row's content slot is absent, not empty.
   assertEquals(
-    byClass(drawn[4], "rowfacts"),
+    byClass(drawn[4], "blockbody"),
     undefined,
     "no model id, no second line: " + rowText(drawn[4]),
   );
@@ -2073,11 +2073,11 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   }
   // WHICH ONE RUNS, marked in two ways: a class on the row and a GLYPH in the name's own line.
   assertEquals(rows.map((r) => r.children[0].className), [
-    "wsrow current modelrow current",
-    "wsrow modelrow",
-    "wsrow modelrow",
+    "block current modelrow current",
+    "block modelrow",
+    "block modelrow",
   ]);
-  // THE ROW IS A STACK NOW (item 21, 2026-11-26): .rowcontent holds the pick, and .rowacts holds the verbs, so the
+  // THE ROW IS A STACK NOW (item 21, 2026-11-26): .rowcontent holds the pick, and .blockacts holds the verbs, so the
   // glyph is one level deeper than it was. Found by walking rather than by index, which is what broke here.
   // **THE MARK IS THE ROW'S STATE WORD** (owner, 2026-12-01: 不缩进的话，选中的check可以放右边？): it is drawn in the head's
   // right-hand slot, which is where a state word goes, so no row reserves a column for a check that only one row has.
@@ -2130,16 +2130,16 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
   assertEquals(
     rig.byId.get("provlist")!.children.map((li) => li.children[0].className),
     [
-      "wsrow modelrow",
-      "wsrow modelrow",
-      "wsrow current modelrow current",
+      "block modelrow",
+      "block modelrow",
+      "block current modelrow current",
     ],
   );
   assertStringIncludes(rowText(rig.byId.get("provlist")!.children[2]), "✓");
 
   // 'EDIT' IS THE OTHER VERB: it opens the form on that entry, addressed to ITS name - so a save corrects that
   // entry rather than making a new one. This is what the dropdown did when it filled the form.
-  // ONE LEVEL DOWN, because the row is a stack now (item 21): the verbs live in .rowacts under the content.
+  // ONE LEVEL DOWN, because the row is a stack now (item 21): the verbs live in .blockacts under the content.
   findButton(rig.byId.get("provlist")!.children[2], "edit")!.onclick!();
   assertEquals(rig.byId.get("provform")!.hidden, false, "the form is up");
   assertEquals(rig.byId.get("provname")!.value, "mine", "addressed to the entry's own name");
@@ -2177,12 +2177,12 @@ function rowText(el: El): string {
 }
 
 /** A row's PICK - the button that makes it the running one. One level down since item 21 (2026-11-26): the row is
- * a stack of .rowcontent and .rowacts, so the pick is inside the first one rather than the row's own first child. */
+ * a stack of .rowcontent and .blockacts, so the pick is inside the first one rather than the row's own first child. */
 function rowPick(el: El): El {
   for (const c of el.children) {
     // THE ROW'S ONE PRESS IS ITS LINK (2026-12-01): the model row is the product row now, so the entry is picked by
     // pressing the `.ws` anchor the title and the id both live in.
-    if (c.className.split(" ").includes("ws")) return c;
+    if (c.className.split(" ").includes("blockmain")) return c;
     const deeper = rowPick(c);
     if (deeper) return deeper;
   }
@@ -2713,10 +2713,10 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     ]);
     assertEquals(
       rows[1].children[0].className,
-      "wsrow current modelrow current",
+      "block current modelrow current",
       "the save moved what runs, and the list says so",
     );
-    assertEquals(rows[0].children[0].className, "wsrow modelrow");
+    assertEquals(rows[0].children[0].className, "block modelrow");
     // AND THE MARK MOVED WITHOUT A RELOAD: the save's own answer drew the list.
     assertStringIncludes(rowText(rig.byId.get("provlist")!.children[1]), "model-two");
 
@@ -2734,12 +2734,12 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
     );
     assertEquals(
       rig.byId.get("provlist")!.children[1].children[0].className,
-      "wsrow modelrow",
+      "block modelrow",
       "the mark left model-two",
     );
     assertEquals(
       rig.byId.get("provlist")!.children[0].children[0].className,
-      "wsrow current modelrow current",
+      "block current modelrow current",
     );
     assertStringIncludes(rowText(rig.byId.get("provlist")!.children[0]), "model-one");
   });
@@ -2954,7 +2954,7 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
     assertEquals(rig.byId.get("provlist")!.children.length, 1);
     assertEquals(
       rig.byId.get("provlist")!.children[0].children[0].className,
-      "wsrow current modelrow current",
+      "block current modelrow current",
       "still the running one",
     );
     assertStringIncludes(
@@ -3274,7 +3274,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
         li,
       ) => [li.children[0].getAttribute("data-name"), li.children[0].className]);
     panel.drawProvider((await c.req("/apis/provider")).json);
-    assertEquals(rows(), [["one", "wsrow current modelrow current"], ["two", "wsrow modelrow"]]);
+    assertEquals(rows(), [["one", "block current modelrow current"], ["two", "block modelrow"]]);
 
     // (A) IN PLACE, AND THE DEFAULT STAYS PUT.
     findButton(rig.byId.get("provlist")!.children[1], "edit")!.onclick!();
@@ -3294,7 +3294,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
     assertEquals(edited.default, "one:" + a, "and what new sessions run on did NOT move");
     assertEquals(
       rows(),
-      [["one", "wsrow current modelrow current"], ["two", "wsrow modelrow"]],
+      [["one", "block current modelrow current"], ["two", "block modelrow"]],
       "the list still marks one",
     );
     assertStringIncludes(
@@ -3324,9 +3324,9 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
       "one:" + a,
       "a rename of a row that was NOT running leaves the default alone",
     );
-    assertEquals(rows(), [["one", "wsrow current modelrow current"], [
+    assertEquals(rows(), [["one", "block current modelrow current"], [
       "two-renamed",
-      "wsrow modelrow",
+      "block modelrow",
     ]]);
 
     // (C) RENAMING THE RUNNING ONE: the default follows, or it would name what is about to be removed.
@@ -3349,7 +3349,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
     );
     assertEquals(
       rows(),
-      [["one-renamed", "wsrow current modelrow current"], ["two-renamed", "wsrow modelrow"]],
+      [["one-renamed", "block current modelrow current"], ["two-renamed", "block modelrow"]],
       "and the list still marks the entry that runs",
     );
     assertStringIncludes(

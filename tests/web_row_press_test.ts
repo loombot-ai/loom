@@ -103,7 +103,7 @@ Deno.test("web: a start the machine REFUSES is said in the machine's own words, 
   // divider, neither "opening" nor running. A row that said started here would be the second lie.
   assertEquals(
     groups(list),
-    "wsrow|wsgap|wsrow|wsrow",
+    "block|wsgap|block|block",
     "the refused row is still under the divider: " + JSON.stringify(list.children.map(textOf)),
   );
   const refused = textOf(panelRowEl(list, "notes")!);

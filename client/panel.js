@@ -489,7 +489,7 @@ async function panelRename(w, text) {
  *
  * **WHY A DIALOG AND NOT A BOX IN THE ROW.** The box was in the row, focused, holding the right value, and
  * UNREADABLE: Chrome and Safari both painted the row as a name-shaped field containing a bare "...". Nothing was
- * missing from the DOM -- the field had inherited text-overflow:ellipsis and white-space:nowrap from the .ws .name
+ * missing from the DOM -- the field had inherited text-overflow:ellipsis and white-space:nowrap from the .blockmain .name
  * span it was nested in (both are INHERITED properties), so a value wider than the field was painted as the
  * ellipsis alone. That is a bug no DOM test can see and a screenshot sees at once, and the fix is to stop nesting
  * the field: the card's parent is <body>.
@@ -523,7 +523,7 @@ function renameTarget() {
  * THE DIALOG'S BODY: one field, built on the first rename and reused for every one after it.
  *
  * THE FIELD IS OUT OF THE ROW AND OUT OF #panel ENTIRELY, and that half of this is measured (Xiaohu, 2026-10-02):
- * .ws .name carries text-overflow:ellipsis and white-space:nowrap, BOTH INHERITED, so a box nested inside that span
+ * .blockmain .name carries text-overflow:ellipsis and white-space:nowrap, BOTH INHERITED, so a box nested inside that span
  * painted as the ellipsis ALONE -- in the DOM, focused, holding the right value, and unreadable. The card's parent
  * is <body>, so nothing above this field can set its font, its width or its overflow again.
  *
@@ -1016,7 +1016,7 @@ function panelTriggerAimedAt(e) {
   for (var i = 0; i < rows.length; i++) {
     var kids = rows[i].children || [];
     for (var j = 0; j < kids.length; j++) {
-      if (("" + (kids[j].className || "")).split(" ").indexOf("rowacts") < 0) continue;
+      if (("" + (kids[j].className || "")).split(" ").indexOf("blockacts") < 0) continue;
       // THE TRIGGERS ARE SEARCHED UNDER THE STRIP, NOT READ AS ITS CHILDREN (2026-12-01): the panel hands a row
       // one wrapper holding the fill and the trigger, so the trigger is a level deeper than it used to be.
       var strip = [];
@@ -1132,7 +1132,7 @@ function panelSheet(w) {
 
 function turnStopButton() {
   // **THE PRODUCT'S PRESS** (2026-12-03): `.act` was this file's own name for a button, and the only rule that
-  // reached it was `.rowacts > .act`, which this control is not inside.
+  // reached it was `.blockacts > .act`, which this control is not inside.
   var b = Button({ children: "Interrupt" });
   b.title =
     "Interrupts the turn the agent is running now. The agent and the conversation stay; only this " +
@@ -1264,7 +1264,7 @@ function daemonBind() {
  * ONE ROW — the panel's, and the picker's too (third argument, card t20261123-213253-de24).
  *
  * **THE PICKER'S WELCOME DRAWS THIS SAME ROW** rather than a second visual language for the same facts: the
- * dot, the name, the status word and a second line, out of the same classes (`.wsrow`, `.ws`, `.name`,
+ * dot, the name, the status word and a second line, out of the same classes (`.block`, `.ws`, `.name`,
  * `.st`, `.about`), so there is one thing to learn and one thing to change. What the third argument
  * changes is what the two surfaces are FOR:
  *
@@ -1322,7 +1322,7 @@ function panelRow(w, here, pick) {
   // node inside one is what Chrome refuses). The row is the wrapper's parent, so the link is found from there.
   fill.onfocus = function () {
     var rowEl = acts.parentNode;
-    var link = rowEl && rowEl.querySelector ? rowEl.querySelector(".ws") : null;
+    var link = rowEl && rowEl.querySelector ? rowEl.querySelector(".blockmain") : null;
     if (link && link.focus) link.focus();
   };
   acts.appendChild(fill);
@@ -1602,7 +1602,7 @@ menuLayer("session", function () {
 document.addEventListener("click", function (e) {
   if (panelMenuFor === null) return;
   for (var n = e.target; n; n = n.parentNode) {
-    if (("" + (n.className || "")).split(" ").indexOf("rowacts") >= 0) return;
+    if (("" + (n.className || "")).split(" ").indexOf("blockacts") >= 0) return;
   }
   panelMenuFor = null;
   drawPanel(panelRowsSeen, panelCurrentSeen);
@@ -3491,7 +3491,7 @@ function provBit(cls, text) {
 function provListRow(entry, runningName) {
   var inUse = entry.name === runningName;
   // **THE MODEL LIST IS A ROW LIST LIKE EVERY OTHER ONE** (owner, 2026-12-01: 图3里的模型列表是好的…row要兼容模型列表这样方便第二步).
-  // It used to be its own component - `.modelrow`, a `.rowcontent`, a `.rowacts.two` and a grid inside the name button -
+  // It used to be its own component - `.modelrow`, a `.rowcontent`, a `.blockacts.two` and a grid inside the name button -
   // and it is the same four slots every other row has: the state cell is the check (a fixed cell, so every name starts
   // at one x whether or not it is the one in use), the title is the entry's name, the content line is the model id, and
   // the action line is `edit` at its left and `delete` at its right.
@@ -3501,7 +3501,7 @@ function provListRow(entry, runningName) {
   // nested in an anchor is not a thing a browser will let a person press. So the entry is picked by pressing the row,
   // and what a press does is a listener on the link - the same press the button made, on the element the row draws.
   var pick = document.createElement("a");
-  pick.className = "ws";
+  pick.className = "blockmain";
   pick.setAttribute("data-use", entry.name);
   pick.title = inUse
     ? entry.name + " is the model new sessions run on"
@@ -3513,8 +3513,8 @@ function provListRow(entry, runningName) {
   // TWO ACTIONS, ONE LINE: edit at the row's left edge, delete at its right, and the row's width is the distance
   // between them. `edit` is a word at the left; `delete` is the one destructive control here and carries the theme's
   // danger colour AND asks before it acts (provDeleteWarning).
-  // **THE STRIP IS Row'S** (2026-12-03): this built a rowacts div and handed it to Row, which wrapped it in a
-  // rowacts of its own. A fragment's children become the strip's children, so the row's own rule draws them.
+  // **THE STRIP IS Row'S** (2026-12-03): this built a blockacts div and handed it to Row, which wrapped it in a
+  // blockacts of its own. A fragment's children become the strip's children, so the row's own rule draws them.
   var acts = document.createDocumentFragment();
   // **THE PRESSES ARE THE PRODUCT'S `.rowaction`, NOT A CLASS THIS LIST MADE UP** (owner, 2026-12-03: the model list
   // and the door disagreed about where a destructive press sits). `.modelact` was a second name for the same
@@ -3556,7 +3556,7 @@ function provListRow(entry, runningName) {
   // the model new sessions run on. `data-use` is what the provider tests and the page's own handlers look for.
   var link = null;
   for (var k = 0; k < drawn.children.length; k++) {
-    if (drawn.children[k].className === "ws") link = drawn.children[k];
+    if (drawn.children[k].className === "blockmain") link = drawn.children[k];
   }
   if (link) {
     link.setAttribute("data-use", entry.name);
@@ -3577,9 +3577,9 @@ function provListRow(entry, runningName) {
 /** THE LIST, drawn from the answer: one row per saved entry, the running one marked. */
 
 /**
- * **THE PAGE SHIPS THE LIST; THIS FILLS IT** (2026-12-02). A settings list is a `<ul class="rowlist">` in the document
- * (`shared/settings_view.ts`), so the rows are its `<li>`s - appending a second rowlist inside it would be a list of one
- * item whose item is a list. `rowlist()` is still what a caller with no container of its own uses.
+ * **THE PAGE SHIPS THE LIST; THIS FILLS IT** (2026-12-02). A settings list is a `<ul class="blocklist">` in the document
+ * (`shared/settings_view.ts`), so the rows are its `<li>`s - appending a second blocklist inside it would be a list of one
+ * item whose item is a list. `blocklist()` is still what a caller with no container of its own uses.
  */
 function fillRowlist(box, rows) {
   box.textContent = "";
@@ -3598,8 +3598,8 @@ function provDrawList(list, runningName) {
   for (var i = 0; i < list.length; i++) {
     drawn.push(provListRow(list[i], runningName));
   }
-  // **THE CONTAINER IS ALREADY THE LIST** (2026-12-02): the page ships a <ul class="rowlist">, so the rows go into IT -
-  // a second rowlist inside it was a list of one item whose item was a list.
+  // **THE CONTAINER IS ALREADY THE LIST** (2026-12-02): the page ships a <ul class="blocklist">, so the rows go into IT -
+  // a second blocklist inside it was a list of one item whose item was a list.
   fillRowlist(box, drawn);
 }
 
@@ -5467,7 +5467,7 @@ if (LOOM_CAPS_DEVICES) {
     // story is that it used to do something.
     if (d.live) {
       // **THE PRESS IS THE ROW SLOT, NOT A STRIP INSIDE A STRIP** (owner, 2026-12-03): this built a
-      // rowacts div and handed it to Row, which wrapped it in a rowacts of its own. A fragment children
+      // blockacts div and handed it to Row, which wrapped it in a blockacts of its own. A fragment children
       // become the strip children, so the row own rule draws this press.
       acts = document.createDocumentFragment();
       // **PLAIN TEXT, LIKE EVERY OTHER ROW'S VERB ON THIS PAGE** (the owner, 2026-11-26): it was a hollow box, which
@@ -5517,8 +5517,8 @@ if (LOOM_CAPS_DEVICES) {
     if (!list) return;
     list.textContent = "";
     var rows = state.devices || [];
-    // **THE LIST IS A LIST** (2026-12-02): the container ships as a <ul class="rowlist"> and every row is an <li>,
-    // so a screen reader says how many devices there are. `rowlist` owns the bullets, the indent and the hairline.
+    // **THE LIST IS A LIST** (2026-12-02): the container ships as a <ul class="blocklist"> and every row is an <li>,
+    // so a screen reader says how many devices there are. `blocklist` owns the bullets, the indent and the hairline.
     fillRowlist(
       list,
       rows.map(function (d) {

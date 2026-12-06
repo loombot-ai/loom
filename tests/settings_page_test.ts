@@ -515,9 +515,9 @@ Deno.test("the model block: the rows are the list, the add row is a row, and the
   ) {
     const open = html.replace(/<!--[\s\S]*?-->/g, " ");
     assert(
-      // **THE LIST IS A LIST** (2026-12-02): the container is a <ul class="rowlist">, which is what makes the
+      // **THE LIST IS A LIST** (2026-12-02): the container is a <ul class="blocklist">, which is what makes the
       // rows a list a screen reader counts.
-      open.includes('<ul id="provlist" class="modellist rowlist"></ul>'),
+      open.includes('<ul id="provlist" class="modellist blocklist"></ul>'),
       home + " page has no model list",
     );
     // THE ADD ROW wears the row's own class: `add a model` is the last row of the list rather than a button under it,
@@ -612,7 +612,7 @@ Deno.test("one dialog: the card is built in exactly ONE place, and a page serves
   assertEquals(builders, ["../client/panel.js"], "the card is built in exactly one file");
   // **AND ONE SHELL, ONCE** (2026-12-05): the cover is still written in the builder. The card is not - it is
   // the product's `Block` with the class `dialogcard`, so what is asserted is that the builder names that
-  // class once and that `client/row.js` is the only file that draws a `.wsrow`.
+  // class once and that `client/row.js` is the only file that draws a `.block`.
   assertEquals(PANEL.split('className = "dialogcover"').length - 1, 1, "one cover, built once");
   assertEquals(PANEL.split('className: "dialogcard"').length - 1, 1, "one card, built once");
   // AND EVERY DESTRUCTIVE PRESS ON THIS PAGE ASKS IN IT (the owner, 2026-11-27): the model's delete, the value's

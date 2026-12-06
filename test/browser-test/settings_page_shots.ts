@@ -314,7 +314,7 @@ const READ = `(() => {
     })(),
     modelRows: [...document.querySelectorAll("#provlist .modelrow")].map((r) => {
       const e = r.querySelector(".modelact");
-      const a = r.querySelector(".rowacts");
+      const a = r.querySelector(".blockacts");
       const list = r.parentElement;
       const t = r.querySelector(".modeltext");
       const d = r.querySelector(".modeldel");

@@ -332,7 +332,7 @@ async function main(): Promise<void> {
         // section naming http:// is refused by name (measured: "relay.url: must be the relay's ws:// or
         // wss:// endpoint").
         ACCOUNT_ORIGIN: origin,
-        RELAY_ORIGIN: edge.replace(/^http/, "ws"),
+        RELAY_ORIGIN: edge.replace(/^http/, "blockmain"),
       },
       stdin: "piped",
       stdout: "piped",
@@ -537,10 +537,10 @@ async function main(): Promise<void> {
         window.confirm = function (t) { window.__rigAsked = String(t); return true; };
         const menu = document.getElementById("menu");
         if (menu && document.body.dataset.drawer !== "open") menu.click();
-        const rows = Array.prototype.slice.call(document.querySelectorAll("#wslist .wsrow"));
+        const rows = Array.prototype.slice.call(document.querySelectorAll("#wslist .block"));
         out.rows = rows.map(function (r) { return (r.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 40); });
         const find = function () {
-          return Array.prototype.slice.call(document.querySelectorAll("#wslist .wsrow"))
+          return Array.prototype.slice.call(document.querySelectorAll("#wslist .block"))
             .find(function (r) { return (r.textContent || "").indexOf(${
         JSON.stringify(SESSION_TEXT)
       }) === 0; });

@@ -127,9 +127,9 @@ Deno.test("web: a row the machine sent with no id is drawn, and it is not a link
   // AND THE ROW WITH AN ID IS UNTOUCHED, so the guard is what changed and not the row.
   const real = list.children.find((r) => textOf(r).includes("the parser"));
   assert(real, "the row with an id is still drawn");
-  // THE LINK IS THE `.ws` SLOT, NOT CHILD ZERO (2026-12-01): a row is a grid of slots - an optional state column
+  // THE LINK IS THE `.blockmain` SLOT, NOT CHILD ZERO (2026-12-01): a row is a grid of slots - an optional state column
   // first - so the address is read off the link rather than off a position.
-  const realLink = real.children.find((c) => c.className === "ws")!;
+  const realLink = real.children.find((c) => c.className === "blockmain")!;
   assertEquals(realLink.getAttribute("href"), "/session/api", "and its address is its own");
 });
 

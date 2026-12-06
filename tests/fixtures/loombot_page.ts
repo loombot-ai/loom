@@ -1600,8 +1600,8 @@ export function runPage(
  */
 export function panelRowEl(list: El, id: string): El | undefined {
   return list.children.find((r) => {
-    if (!r.className.split(" ").includes("wsrow")) return false;
-    const link = r.children.find((c) => c.className.split(" ").includes("ws"));
+    if (!r.className.split(" ").includes("block")) return false;
+    const link = r.children.find((c) => c.className.split(" ").includes("blockmain"));
     return link?.getAttribute("href") === "/session/" + id;
   });
 }
@@ -1613,7 +1613,7 @@ export function panelRowEl(list: El, id: string): El | undefined {
  */
 export function rowLink(list: El, id: string): El {
   const row = panelRowEl(list, id)!;
-  return row.children.find((c) => c.className.split(" ").includes("ws"))!;
+  return row.children.find((c) => c.className.split(" ").includes("blockmain"))!;
 }
 
 /** A button under an element, by its words -- what a person reads. */

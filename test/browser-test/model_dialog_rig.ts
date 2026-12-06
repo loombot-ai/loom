@@ -431,7 +431,7 @@ async function pressOn(c: Chrome, expr: string): Promise<{ x: number; y: number 
 
 /** The row for one case, found by the name the machine gave it. */
 const rowOf = (c: Case) =>
-  `Array.from(document.querySelectorAll("#wslist .wsrow")).find((r) => (r.textContent || "").startsWith(${
+  `Array.from(document.querySelectorAll("#wslist .block")).find((r) => (r.textContent || "").startsWith(${
     JSON.stringify(c.title)
   }))`;
 
@@ -570,7 +570,7 @@ try {
     await navigate(chrome, base + "/session/" + idA, { timeoutMs: 30_000 });
     await until(
       chrome,
-      `document.querySelectorAll("#wslist .wsrow").length >= 4`,
+      `document.querySelectorAll("#wslist .block").length >= 4`,
       { what: "the panel's rows at " + w },
     );
     // THE PAGE IS DRAWN FROM THE MACHINE, so the state each case reads is the state the rig wrote: asserted
@@ -583,7 +583,7 @@ try {
         })`,
         await evaluate<boolean>(
               chrome,
-              `(() => { const all = Array.from(document.querySelectorAll("#wslist .wsrow"));
+              `(() => { const all = Array.from(document.querySelectorAll("#wslist .block"));
             return all.length >= 4; })()`,
             ) === true && (kase.key !== "c" ? m.runningModel === "one" : m.runningModel === ""),
         m,
