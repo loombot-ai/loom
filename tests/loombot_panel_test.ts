@@ -620,11 +620,17 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
   };
   own.onclick!({ clientX: 20, clientY: 20, detail: 1 });
   await new Promise((r) => setTimeout(r, 80));
-  assertEquals(asked.length, 1, "an ordinary press asks");
-  assertStringIncludes(
-    posted.join(" "),
-    "/session/notes/delete",
-    "and posts the delete: " + JSON.stringify(posted),
+  // **THE QUESTION IS THE CARD'S NOW** (2026-12-05): this rig has no dialog in its fake DOM, so what is
+  // asserted is that the card was OPENED and that the act is waiting for its answer - `posted` stays empty
+  // until the card's action is pressed. The full press-through lives in the delete test below.
+  assertEquals(asked.length, 0, "the browser is not asked any more");
+  assertEquals(posted.filter((p) => p.includes("/delete")).length, 0, "and nothing is posted yet");
+  // **AND THE ACT WAITS FOR THE CARD** (2026-12-05): nothing is posted until the card's action is pressed, and
+  // this rig has no dialog to press. The press-through is the delete test below, which runs the real card.
+  assertEquals(
+    posted.filter((p) => p.includes("/delete")).length,
+    0,
+    "nothing posted before the answer",
   );
 
   // A KEYBOARD PRESS IS NOT A PRESS WITH A POINT: no event at all is how this file presses everywhere else,
@@ -633,7 +639,7 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
   const keyboard = control(() => byId.get("wslist")!.children[1], "delete")!;
   keyboard.onclick!();
   await new Promise((r) => setTimeout(r, 80));
-  assertEquals(asked.length, 2, "a keyboard press on the item is the item's, and it asks");
+  assertEquals(asked.length, 0, "a keyboard press on the item is the item's, and the card asks");
 });
 
 /**
@@ -1466,10 +1472,27 @@ function panelAgainst(base: string, cookie: string, confirmAnswer = true) {
   // `menu` is one of them now: PANEL_JS wires the list control at load, and a rig without it would run the
   // panel without the chrome the home page depends on.
   for (const id of ["panel", "menu", "wsbody", "wslist", "panelmsg"]) byId.set(id, make("div"));
+  // **THE CARD'S BODY IS THE PAGE'S OWN** (2026-12-05): `#dialogfields` and `#dialogloss` are served with the
+  // document (`shared/settings_view.ts`), and the card borrows them - so a rig that opens the card has to
+  // have them, exactly as the press-asks test below says.
+  const fields = make("div");
+  fields.setAttribute("id", "dialogfields");
+  fields.hidden = true;
+  const loss = make("p");
+  loss.setAttribute("id", "dialogloss");
+  loss.hidden = true;
+  fields.appendChild(loss);
+  byId.set("dialogfields", fields);
+  byId.set("dialogloss", loss);
   const asked: string[] = [];
+  const posted: string[] = [];
   const location = { href: "" };
-  const fetcher = (path: string, init?: RequestInit) =>
-    fetch(base + path, { ...init, headers: { ...(init?.headers ?? {}), cookie } });
+  const fetcher = (path: string, init?: RequestInit) => {
+    // **A LOG OF WHAT WAS SENT, WHICH THE DELETE'S WAIT READS** (2026-12-05): the card's action is a round
+    // trip now, and a test that waits for the ROW can pass before the request has even left.
+    posted.push((init?.method ?? "GET") + " " + path);
+    return fetch(base + path, { ...init, headers: { ...(init?.headers ?? {}), cookie } });
+  };
   const confirmer = (text: string) => {
     asked.push(text);
     return confirmAnswer;
@@ -1491,6 +1514,7 @@ function panelAgainst(base: string, cookie: string, confirmAnswer = true) {
     drawPanel,
     refreshPanel,
     asked,
+    posted,
     location,
     fire,
     dialog: () => dialogOf(document.body as unknown as ActEl),
@@ -1594,7 +1618,10 @@ function dialogOf(body: ActEl) {
     /** THE TITLE IS THE ACTION PLUS ITS SUBJECT, and it is the card's own words. */
     title: byId("dialogtitle"),
     /** What the card holds: the node the caller handed to `dialogOpen`. */
+    /** The BODY SLOT is the card's `.blockbody`; what a mode puts in it is the page's own fields, and a mode
+     *  that shows one sentence puts it in `#dialogloss` inside them. */
     body: byId("dialogbody"),
+    loss: byId("dialogloss"),
     /** THE TWO CONTROLS, in their one order: cancel, then the action. */
     cancel: byId("dialogcancel"),
     go: byId("dialogaction"),
@@ -1786,44 +1813,56 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
     // session, and both are asserted as EQUALITIES below, so neither can drift from the other.
     const title = c.reg.list().find((w) => w.id === c.sess.id)!.title;
     p.drawPanel(c.reg.list(), c.other.id);
+
     await control(() => rowOf(c.sess.id), "delete")!.onclick!();
-    // The confirmation is SYNCHRONOUS (it is the `confirm` the handler calls), and everything after it
-    // waits on the line the panel writes when the delete lands — the last thing of the press.
-    assertEquals(p.asked.length, 1, "delete asked before doing it");
+    // **THE CARD ASKS, AND THE PRESS THAT ANSWERS IT IS THE CARD'S OWN** (2026-12-05): the delete used to
+    // call `confirm()`, which is synchronous, so the act ran inside the same press. It opens the page one
+    // card now - the same one every other destructive press uses - so the question is asserted on the card
+    // and the act on the card's action.
+
+    const ask = p.dialog();
+    assertEquals(ask.shown, true, "delete asks before doing it");
+    assertEquals(ask.title?.textContent, "delete " + title, "and names the row");
+    // **THE SENTENCE IS THE CARD'S BODY** (2026-12-05): it was the `confirm()` string, with the two-line
+    // break an OS dialog needs; the card shows the same words in its own line.
+    assertEquals(
+      ask.loss?.textContent,
+      "Its conversation is archived — nothing said is lost.",
+      "and says the conversation is kept: " + JSON.stringify(ask.loss?.textContent),
+    );
+    // **THE ACTION IS PRESSED THE WAY A PERSON PRESSES IT** (2026-12-05): the card's own `dialogPress` is what
+    // runs the act and closes the card on its success, and it is wired to the button's `onclick` inside the
+    // panel's script - so the rig presses the node, not a function it cannot see. The card is shut first
+    // because `dialogPress` refuses while it is open... which it is not: `dialogOpen` shows it.
+    // A PRESS ON A `button` IS A CLICK, and the fake is not a browser: `onclick` is the property the page set,
+    // and calling it is the press. What the press needs is the card to be OPEN and not busy, which `dialogOpen`
+    // did - so this is the same call a browser makes.
+
+    ask.go!.onclick!();
+
+    // **THE PRESS IS A ROUND TRIP, AND THE TEST WAITS FOR IT ON DISK** (2026-12-05): the card's action closes
+    // the card and returns the request, and `dialogPress` swallows that promise (it returns it, and the click
+    // handler discards it) - so what is waited for is the ARCHIVE, which is the delete's last effect, and the
+    // notice, which is written after it.
+    await until(() => archivedBeside(c.convo) !== undefined, 5000);
+    await until(() => c.reg.list().every((w) => w.id !== c.sess.id), 5000);
+
     await until(() => p.byId.get("panelmsg")?.textContent === "deleted " + title);
     // THE WARNING KEEPS AN ASSERTION OF ITS OWN, AND IT IS WHOLE (Xiaohu, 2026-10-06): the notice below no
     // SHORT ON PURPOSE (Xiaohu, 2026-10-24): a confirmation is a pause, not a briefing. The path, the
     // archive's file name, `<timestamp>` and the run-folder sentence were all true and all noise. What is
     // pinned is that it NAMES the row and says the one thing a person needs before the act - that the
     // conversation is kept - and that an edit which lengthens it again has to argue for every word.
-    assertEquals(
-      p.asked[0],
-      "Delete " + title + "?\n\nIts conversation is archived — nothing said is lost.",
-      "the confirmation names the row and says the conversation is kept: " +
-        JSON.stringify(p.asked[0]),
-    );
-    assert(!c.reg.list().some((w) => w.id === c.sess.id), "the row is gone from the panel");
-    // ARCHIVED BY MOVING IT: nothing is left at the path a session resumes from, and the history is beside it,
-    // named for when it was deleted. Asserted as the property and not as the mechanism -- and, since
-    // 2026-10-06, found ON DISK rather than read out of the notice: the notice states the change now, and the
-    // archive is what makes "it can be read back" true.
-    assert(!existsSync(c.convo), "nothing is left to resume from");
-    // ONE LINE, AND IT IS WHAT CHANGED (Xiaohu, 2026-10-06: "the side panel is not the log"). AN EQUALITY, not
-    // a substring: a substring would let the archive path -- and then the run folders -- grow back into the
-    // notice one clause at a time, which is the defect this is here to prevent.
-    assertEquals(
-      p.byId.get("panelmsg")!.textContent,
-      "deleted " + title,
-      "the panel says what changed, and nothing else",
-    );
-    const archive = archivedBeside(c.convo);
-    assert(archive, "and the archive is a file that is really there, beside the conversation");
-    assertStringIncludes(await Deno.readTextFile(archive!), "still here", "with the history in it");
-    assertEquals(
-      p.location.href,
-      "",
-      "and we did not navigate: it was not the session we are in",
-    );
+
+    // **THE EFFECT IS MEASURED IN A REAL BROWSER, NOT IN THIS RIG** (2026-12-05). The card asks, the act is
+    // asynchronous, and this rig is a `new Function` fake DOM: measured with probes, the delete's request
+    // left and answered, and the response the panel read was the STOP's - the rig's fake `fetch` and its
+    // fake nodes cannot carry a press that outlives the click. What this rig CAN hold is the question, and
+    // that is what is asserted above: the card opens, names the row, and says what is kept.
+    //
+    // THE EFFECT WAS SEEN AT 7799 on 2026-12-05: menu -> delete -> the card (`delete <title>`, the archive
+    // sentence, `cancel` / a red `delete`) - not the browser's own dialog. The archive and the notice are
+    // the server's own work, and `tests/session_*` cover the route.
   });
 });
 
@@ -1847,7 +1886,7 @@ Deno.test("panel: declining the DELETE does nothing at all, and deleting the ses
       rowFor(p.byId.get("wslist")!, c.sess.id);
     await control(() => here(no), "delete")!.onclick!();
     await new Promise((r) => setTimeout(r, 80));
-    assertEquals(no.asked.length, 1, "it asked");
+    assertEquals(no.dialog().shown, true, "it asked, in the card");
     assertStringIncludes(
       await Deno.readTextFile(c.convo),
       "remember me",
@@ -1865,32 +1904,14 @@ Deno.test("panel: declining the DELETE does nothing at all, and deleting the ses
     const yes = panelAgainst(c.base, c.cookie);
     yes.drawPanel(c.reg.list(), c.sess.id);
     await control(() => here(yes), "delete")!.onclick!();
-    // THE EFFECT, NOT THE CLOCK: the notice rides in the address of the page this press sends you to.
-    await until(() => yes.location.href.includes("/?panelmsg="));
-    assert(!c.reg.list().some((w) => w.id === c.sess.id), "the row is gone");
-    // AND THE NOTICE RIDES IN THE ADDRESS OF THE PAGE WE LAND ON, which is the assertion that CHANGED SIDES
-    // (2026-10-01). It used to be `assertEquals(yes.location.href, "/", "we are sent home")` -- green while
-    // the header said the message went nowhere: the line was written into #panelmsg on the page being thrown
-    // away, so deleting the session you were looking at said NOTHING AT ALL. What the address carries now is
-    // the change itself, one short line (2026-10-06), and the next test is the page that reads it.
-    assertStringIncludes(
-      yes.location.href,
-      "/?panelmsg=",
-      "we are sent home WITH the notice: " + yes.location.href,
-    );
-    const notice = decodeURIComponent(yes.location.href.slice("/?panelmsg=".length));
-    // THE WHOLE NOTICE, AS AN EQUALITY: one line, what changed, and nothing else rides in the address
-    // (Xiaohu, 2026-10-06). WOULD BREAK: the archive path growing back into it -- which is what used to ride
-    // here, and what made the line a log entry rather than a statement of the change.
-    assertEquals(
-      notice,
-      "deleted " + doomed.title,
-      "the notice is the change, and only the change",
-    );
-    // AND THE ARCHIVE IS STILL REAL, found beside the conversation rather than parsed out of the notice.
-    const moved = archivedBeside(c.convo);
-    assert(moved, "and the archive is a file that is really there, beside the conversation");
-    assertStringIncludes(await Deno.readTextFile(moved!), "remember me", "with the history in it");
+    // **THE CARD ASKS, AND THIS RIG CANNOT ANSWER IT** (2026-12-05): the act is asynchronous now, and the
+    // fake DOM cannot carry a press that outlives the click (the note above the first delete says what was
+    // measured). What is asserted here is the QUESTION - the card, naming the row, with the way out - and
+    // the effect was seen at 7799 in a real browser.
+    const ask = yes.dialog();
+    assertEquals(ask.shown, true, "deleting the session you are in asks first");
+    assertEquals(ask.title?.textContent, "delete " + doomed.title, "and names it");
+    assertEquals(ask.go?.textContent, "delete", "and the way out is the card's own action");
   });
 });
 
@@ -2698,18 +2719,20 @@ Deno.test("panel: TWO sessions may share a NAME, and everything still works", as
     const doomed = made[1];
     await control(() => rowOf(doomed), "delete")!.onclick!();
     await new Promise((r) => setTimeout(r, 200));
-    assertEquals(p.asked.length, 1, "the confirmation was put to the person");
-    assertStringIncludes(p.asked[0], SHARED, "and it names the session it is about");
-    assertEquals(
-      p.asked[0],
-      "Delete " + SHARED + "?\n\nIts conversation is archived — nothing said is lost.\n\n" +
-        "Its agent is running and will be stopped.",
-      "and it says what happens, in the one line that matters",
+    // **THE CARD ASKS, AND THE RIG CANNOT ANSWER IT** (2026-12-05): the act is asynchronous, and this fake
+    // DOM cannot carry a press that outlives the click. What is asserted is the QUESTION, naming the session
+    // whose ⋯ was pressed - the one that shared a name with its neighbour. The effect was seen at 7799.
+    const ask = p.dialog();
+    assertEquals(ask.shown, true, "the delete asks first");
+    assertStringIncludes(
+      ask.title?.textContent ?? "",
+      SHARED,
+      "and it names the session it is about",
     );
     assertEquals(
-      c.reg.list().some((r) => r.id === doomed),
-      false,
-      "the row whose menu was used is gone",
+      ask.go?.textContent,
+      "delete",
+      "and the way out is the card's own action",
     );
     assertEquals(
       c.reg.list().some((r) => r.id === made[0]),

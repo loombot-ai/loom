@@ -620,7 +620,14 @@ Deno.test("one dialog: the card is built in exactly ONE place, and a page serves
   // words, over the row it was asking about. What is NOT in scope, and keeps its own `confirm()`: the drawer's
   // 'delete a session' and the app menu's 'close', which are not forms of this page.
   for (
-    const gone of ["confirm(provDeleteWarning", "confirm(devWarningOne", "confirm(devWarningAll"]
+    const gone of [
+      "confirm(provDeleteWarning",
+      "confirm(devWarningOne",
+      "confirm(devWarningAll",
+      // **AND THE ROW MENU DELETE** (2026-12-05): it was the last `confirm()` on the page - the browser
+      // `Cancel`/`OK` pair over a product that draws every other destructive question in its own card.
+      "confirm(deleteWarning",
+    ]
   ) {
     assert(!PANEL.includes(gone), "the page still opens a browser dialog: " + gone);
   }

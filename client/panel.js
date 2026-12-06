@@ -304,14 +304,16 @@ if (panelLandedWith) panelMsg(panelLandedWith, false);
  * warning that identified the row BY its name would be a warning about the wrong session: this one tells
  * you what the act will do, and the act itself is never ambiguous.
  */
-function deleteWarning(w) {
-  // SHORT ON PURPOSE (Xiaohu, 2026-10-24): a confirmation is a pause, not a briefing. The path, the archive's
-  // file name, `<timestamp>` and the run-folder sentence were all true and all noise - a person deciding whether
-  // to delete something needs to know it is kept, and that is the one clause worth the room.
-  return "Delete " + w.title + "?\n\nIts conversation is archived — nothing said is lost." +
+/** What a delete loses, in the one sentence the card shows. It was the body of a `confirm()` string; the
+ *  words are the same, and the two-line break the OS dialog needed is gone with it. */
+function deleteLoss(w) {
+  return "Its conversation is archived — nothing said is lost." +
     // SAID WHEN IT IS TRUE. A running agent is STOPPED by a delete, because the session it was the agent
     // of is gone; that is the half of the act a person cannot see from the warning.
-    (w.running ? "\n\nIts agent is running and will be stopped." : "");
+    (w.running ? " Its agent is running and will be stopped." : "");
+}
+function deleteWarning(w) {
+  return "Delete " + w.title + " - its conversation is archived, and nothing said is lost.";
 }
 async function runPanelVerb(verb, w) {
   // RENAME IS NOT A LIFE-CYCLE VERB, so it is handled here and goes no further: the DIALOG opens, and SAVING
@@ -377,7 +379,27 @@ async function runPanelVerb(verb, w) {
     drawPanel(panelRowsSeen, panelCurrentSeen);
     return;
   }
-  if (verb === "delete" && !confirm(deleteWarning(w))) return;
+  // **THE CARD ASKS, NOT THE BROWSER** (2026-12-05): `confirm()` was the one press on this page that opened
+  // an OS dialog - the browser type, the browser words, a `Cancel`/`OK` pair in blue - over a page whose
+  // every other destructive press asks in the page one card. It was left behind when the other four moved
+  // (2026-11-28) because this one is the ROW menu verb rather than a form submit, and nothing pointed at it.
+  if (verb === "delete") {
+    dialogConfirm({
+      title: "delete " + w.title,
+      loss: deleteLoss(w),
+      label: "delete",
+      // **THE CARD IS SHUT BY THE ACT, AND THE PRESS STILL SETTLES** (2026-12-05): `dialogPress` attaches
+      // its own `settle` to what this returns, and `settle` paints a card that is already shut without
+      // complaint. Closing first is what `confirm()` did and what a person expects: the answer is given,
+      // the question goes, and the work runs - and the panel redraws that rebuild every row happen under
+      // no card at all.
+      act: function () {
+        dialogClose();
+        return runPanelVerb("delete", w, true);
+      },
+    });
+    return;
+  }
   // STOPPING TAKES TIME -- an agent process has to be torn down -- so the control grays the moment it is
   // pressed, and is drawn from panelStopping so the three-second redraw keeps it grayed rather than resetting
   // it to a control that looks ready.
@@ -385,6 +407,7 @@ async function runPanelVerb(verb, w) {
     panelStopping = w.id;
     drawPanel(panelRowsSeen, panelCurrentSeen);
   }
+
   var res = await authedFetch("/session/" + encodeURIComponent(w.id) + "/" + verb, {
     method: "POST",
   });
@@ -2643,13 +2666,17 @@ export function panelFirstPaint(currentId) {
 // NO Z-INDEX ANYWHERE: the card is the LAST child of <body>, so document order paints it over #top, #app, #scrim,
 // #panel and the settings page, and tests/web_test.ts keeps pinning the zero.
 var dlgEls = null;
-// WHETHER THE CARD IS UP, IN WHICH MODE, AND WHETHER ITS ACTION IS OUT. A mode is a string the caller chose
-// (rename, pick, model, value, confirm); the card itself knows nothing about what the strings mean.
-var dlgShown = false;
-var dlgKind = null;
-var dlgBusy = false;
-var dlgRun = null;
-var dlgBack = null;
+// **THE CARD'S STATE IS ONE OBJECT, AND `dialogSet` IS THE ONLY WAY IT CHANGES** (2026-12-05). It was five
+// module-level variables, each assigned in its own place and each owing a `dialogPaint()` afterwards - so a
+// press that changed one and forgot the paint left the screen describing a card that was no longer there.
+//
+// `shown` whether it is up; `kind` which mode (a string the caller chose: rename, pick, model, value,
+// confirm - the card knows nothing about what the strings mean); `busy` whether its action is out; `run`
+// the action; `back` what cancel puts back.
+//
+// NOTHING OUTSIDE THIS FILE MAY ASSIGN IT: `dialogSet` is the door, and it paints. A reader is a plain
+// property read (`dlg.shown`), which is why the rest of the file still reads like it did.
+var dlg = { shown: false, kind: null, busy: false, run: null, back: null };
 // THE BODY NODE THE CARD HOLDS NOW, and where each borrowed body came from: the settings page serves its own
 // fields (#dialogfields, shared/settings_view.ts) and the card BORROWS them, so there is one element rather than
 // a copy per mode; a drawer dialog's body is built by this file and has no home to go back to.
@@ -2823,14 +2850,32 @@ function dialogBody(node) {
   dlgBody = node;
 }
 
+/**
+ * **THE ONE DOOR TO THE CARD'S STATE** (2026-12-05): patch it, and the card is painted to match before this
+ * function returns. Every mode goes through here, so "changed the state and forgot to paint" is no longer a
+ * mistake anyone can make - which is what the five separate variables allowed, and what a `confirm()` left
+ * behind when the other four destructive presses moved into the card.
+ *
+ * A PATCH IS MERGED, NOT REPLACED: a caller that only flips `busy` says `{ busy: true }` and nothing else
+ * moves, so a mode cannot be lost by a press that only meant to lock the controls.
+ */
+function dialogSet(patch) {
+  var k;
+  for (k in patch) {
+    if (Object.prototype.hasOwnProperty.call(patch, k)) dlg[k] = patch[k];
+  }
+  dialogPaint();
+}
+
 /** The card's state, in one place: whether it is on screen, which mode it is in, and whether its controls take a
- *  press. data-kind is what the rigs read to say WHICH card they are looking at. */
+ *  press. data-kind is what the rigs read to say WHICH card they are looking at. Called by `dialogSet` and by
+ *  nothing else - a paint without a state change is not a thing this page does. */
 function dialogPaint() {
   var els = dialogBuild();
-  els.cover.hidden = !dlgShown;
-  els.card.setAttribute("data-kind", dlgShown ? String(dlgKind) : "");
-  els.no.disabled = dlgBusy;
-  els.go.disabled = dlgBusy;
+  els.cover.hidden = !dlg.shown;
+  els.card.setAttribute("data-kind", dlg.shown ? String(dlg.kind) : "");
+  els.no.disabled = dlg.busy;
+  els.go.disabled = dlg.busy;
 }
 
 /** The first field a person could type in, or none: a hidden group's inputs are not it. */
@@ -2865,11 +2910,13 @@ function dialogFocus() {
  */
 function dialogOpen(o) {
   var els = dialogBuild();
-  dlgKind = o.kind || null;
-  dlgShown = true;
-  dlgBusy = false;
-  dlgRun = o.run || null;
-  dlgBack = o.cancel || null;
+  dialogSet({
+    kind: o.kind || null,
+    shown: true,
+    busy: false,
+    run: o.run || null,
+    back: o.cancel || null,
+  });
   els.title.textContent = o.title || "";
   els.go.textContent = o.label || "save";
   els.go.className = o.danger === true ? "commit danger" : "commit";
@@ -2884,30 +2931,25 @@ function dialogOpen(o) {
 /** SHUT IT, whichever way, and give the page back: the controls, the page's inertness, the viewport listener, and
  *  the settings page's own field groups (a no-op on a page that has none). */
 function dialogClose() {
-  if (!dlgShown) return;
-  dlgShown = false;
-  dlgKind = null;
-  dlgBusy = false;
-  dlgRun = null;
-  dlgBack = null;
+  if (!dlg.shown) return;
+  dialogSet({ shown: false, kind: null, busy: false, run: null, back: null });
   dialogUnwatch();
   dialogFields(null);
-  dialogPaint();
   dialogLock(false);
 }
 
 /** Whether the card is up -- and, given a mode, whether it is up in that one. */
 function dialogIs(kind) {
-  if (!dlgShown) return false;
-  return kind === undefined || dlgKind === kind;
+  if (!dlg.shown) return false;
+  return kind === undefined || dlg.kind === kind;
 }
 
 /** The way out that is not a press on a control -- Escape -- and that is what it is: a cancel. Nothing is sent, and it
  *  does nothing at all while the action is in flight. A press on the backdrop never arrives here: it arrives nowhere
  *  (dialogBuild wires no handler), because on a phone it is the press a thumb makes by accident. */
 function dialogCancel() {
-  if (!dlgShown || dlgBusy) return;
-  var back = dlgBack;
+  if (!dlg.shown || dlg.busy) return;
+  var back = dlg.back;
   dialogClose();
   if (back) back();
 }
@@ -2915,20 +2957,18 @@ function dialogCancel() {
 /** THE PRESS: the mode's action, once, with the card locked until it answers. The caller closes the card when its
  *  own write succeeded, so a refusal keeps it up with the server's sentence in it. */
 function dialogPress() {
-  if (!dlgShown || dlgBusy || !dlgRun) return null;
-  dlgBusy = true;
-  dialogPaint();
+  if (!dlg.shown || dlg.busy || !dlg.run) return null;
+
+  dialogSet({ busy: true });
   var done = null;
   try {
-    done = dlgRun();
+    done = dlg.run();
   } catch (e) {
-    dlgBusy = false;
-    dialogPaint();
+    dialogSet({ busy: false });
     throw e;
   }
   var settle = function () {
-    dlgBusy = false;
-    dialogPaint();
+    dialogSet({ busy: false });
   };
   if (done && done.then) done.then(settle, settle);
   else settle();
@@ -2969,7 +3009,9 @@ function dialogConfirm(o) {
     cancel: o.back || null,
   });
   dialogLoss(o.loss);
-  dialogPaint();
+  // NO PAINT HERE: `dialogOpen` already painted this state, and `dialogLoss` writes into the body the card is
+  // holding. A second paint would be a line that looks load-bearing and is not - and the one real paint is
+  // `dialogSet`, which is why that is the only place this file paints.
   dialogFocus();
 }
 
@@ -6082,7 +6124,7 @@ closesDrawer(document.getElementById("appmenu"));
 // (80, THE APP MENU, is registered from PAGE_JS with this same function: it exists on one of the two pages
 // that inline this script, and PAGE_JS is the file that knows about it. Ranks are global, not per file.)
 escLayer("dialog", 100, function () {
-  return dlgShown;
+  return dlg.shown;
 }, dialogCancel);
 escLayer("sessionmenu", 70, function () {
   return panelMenuFor !== null;
