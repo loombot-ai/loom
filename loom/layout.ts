@@ -40,6 +40,10 @@ import { join } from "@std/path";
 /** The file every agent's current transcript lives in, inside its own trace/ folder. */
 export const TRACE_FILE = "trace.jsonl";
 
+/** Every model call's tokens, one JSON line per call, inside the agent's own trace/ folder (`traces.ts`
+ * `UsageLog`). Beside `trace.jsonl` because it is the same kind of record: what this agent did, as it did it. */
+export const USAGE_FILE = "usage.jsonl";
+
 /** An agent's log file, RELATIVE to its folder: the sink is <agent>/log/handoff.log. */
 export const AGENT_LOG = join("log", "handoff.log");
 
