@@ -6,7 +6,9 @@
     ".loom",
     "workspaces",
     "dist",
-    "client/.*build.js"
+    "client/.*build.js",
+    "loom/library/reading-a-pdf/pdf.min.mjs",
+    "loom/library/reading-a-pdf/pdf.worker.min.mjs"
   ],
   "tasks": {
     "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno run -A tools/library_pin.ts --check && deno task probes && deno run -A tools/entry_file_gate.ts && deno run -A tools/description_gate.ts && deno run -A tools/system_library_gate.ts && deno run -A tools/seam_paths.ts --check && deno task test:all",
@@ -63,11 +65,11 @@
       "command": "deno run -A test/browser-test/role_gate.ts"
     },
     "session-names-rig": {
-      "description": "THE SIDEBAR ROW'S NAME, SEEN ON THE REAL PAGE (test/browser-test/session_name_rig.ts): eleven sessions on a real disk - the first request '..', '...', 'ok', '好的', '继续', a picture with no words, '继续 fix the sidebar', a conversation only loom spoke in, a name a person typed, a summarized one, and one whose last turn failed - each asserting what its row READS (six '(no name yet)', one '(unnamed)', and the names that are names) at 1280x900 and 390x844, with 4 PNGs into test/browser-test/evidence-session-names/ and report.json beside them. It stands up a real Registry + serveRegistry on port 0, writes the conversations with the real writers (appendSession, writeSession, renameSession, appendNotices), and compares every row the page draws with the row the registry holds. About 70 seconds. Needs a REAL CHROME (CHROME=/path overrides) and NO PORT, so it is not in deno task check. Read the file's header before changing a claim.",
+      "description": "THE SIDEBAR ROW'S NAME, SEEN ON THE REAL PAGE (test/browser-test/session_name_rig.ts): eleven sessions on a real disk - the first request '..', '...', 'ok', '\u597d\u7684', '\u7ee7\u7eed', a picture with no words, '\u7ee7\u7eed fix the sidebar', a conversation only loom spoke in, a name a person typed, a summarized one, and one whose last turn failed - each asserting what its row READS (six '(no name yet)', one '(unnamed)', and the names that are names) at 1280x900 and 390x844, with 4 PNGs into test/browser-test/evidence-session-names/ and report.json beside them. It stands up a real Registry + serveRegistry on port 0, writes the conversations with the real writers (appendSession, writeSession, renameSession, appendNotices), and compares every row the page draws with the row the registry holds. About 70 seconds. Needs a REAL CHROME (CHROME=/path overrides) and NO PORT, so it is not in deno task check. Read the file's header before changing a claim.",
       "command": "deno run -A test/browser-test/session_name_rig.ts"
     },
     "viewer-back-reload-rig": {
-      "description": "THE VIEWER'S GREY BACK, IN REAL CHROME (test/browser-test/viewer_back_reload.ts): sixteen claims over a framework of the real page bytes in a real panel frame, with a stub app behind it and no loombot — a landing (grey, and right to be), a move (on), a REAL location.reload() inside the frame, the walk it stands on afterwards (past/named/walkable, read with the page's own loomViewer.history()), and the browser's own Back from there (one open_path, the entry it walked onto still named — before the fix the press asked nothing and renamed it) — plus, since 2026-11-18, THE HISTORY TABLE'S NUMBERS: history.length taken over CDP (the page's own read of it LAGS in a subframe) after every write there is — a landing (+0), a move (+1), the same view twice (+0), a reload (+0), the browser's Back (+0) and a frame navigation (a new joint entry, taking the one ahead of the document with it). About 15 seconds, needs a REAL CHROME (CHROME=/path overrides), NO PORT — so it is not in deno task check. The BEFORE numbers are in its commit message; a PNG and report.json land in test/browser-test/evidence-viewer-reload/.",
+      "description": "THE VIEWER'S GREY BACK, IN REAL CHROME (test/browser-test/viewer_back_reload.ts): sixteen claims over a framework of the real page bytes in a real panel frame, with a stub app behind it and no loombot \u2014 a landing (grey, and right to be), a move (on), a REAL location.reload() inside the frame, the walk it stands on afterwards (past/named/walkable, read with the page's own loomViewer.history()), and the browser's own Back from there (one open_path, the entry it walked onto still named \u2014 before the fix the press asked nothing and renamed it) \u2014 plus, since 2026-11-18, THE HISTORY TABLE'S NUMBERS: history.length taken over CDP (the page's own read of it LAGS in a subframe) after every write there is \u2014 a landing (+0), a move (+1), the same view twice (+0), a reload (+0), the browser's Back (+0) and a frame navigation (a new joint entry, taking the one ahead of the document with it). About 15 seconds, needs a REAL CHROME (CHROME=/path overrides), NO PORT \u2014 so it is not in deno task check. The BEFORE numbers are in its commit message; a PNG and report.json land in test/browser-test/evidence-viewer-reload/.",
       "command": "deno run -A test/browser-test/viewer_back_reload.ts"
     },
     "viewer-rig": {
@@ -168,7 +170,9 @@
       "loom/library/terse-turns/",
       "loom/library/test-it-in-a-browser-you-can-see/",
       "loom/library/web-research/",
-      "loombot/vendor/preact.min.js"
+      "loombot/vendor/preact.min.js",
+      "loom/library/reading-a-pdf/pdf.min.mjs",
+      "loom/library/reading-a-pdf/pdf.worker.min.mjs"
     ]
   },
   "compilerOptions": {
