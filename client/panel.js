@@ -397,14 +397,13 @@ async function runPanelVerb(verb, w, asked) {
       // complaint. Closing first is what `confirm()` did and what a person expects: the answer is given,
       // the question goes, and the work runs - and the panel redraws that rebuild every row happen under
       // no card at all.
-      //
-      // **AND IT IS THE SAME CALL THE MENU MAKES** (2026-12-05, card 4cd0): this said
-      // `runPanelVerb("delete", w, true)` - a THIRD argument the function does not take, so the request was
-      // never sent and the card shut over a delete that did not happen. Measured in a browser: pressing the
-      // card's `delete` closed nothing and said nothing, because the act's promise never settled.
+      // **THE FLAG IS WHAT STOPS THE CARD RE-OPENING ITSELF** (2026-12-05): this branch OPENS the card, and
+      // the act below calls this function again to do the work - so the act MUST pass `asked`, or the card it
+      // has just closed is opened again in the same turn, for ever. Measured in a browser with the stack:
+      // `Object.act -> runPanelVerb -> dialogConfirm -> dialogOpen`, `dlg.shown` false and then true again.
       act: function () {
         dialogClose();
-        return runPanelVerb("delete", w);
+        return runPanelVerb("delete", w, true);
       },
     });
     return;
