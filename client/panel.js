@@ -315,7 +315,7 @@ function deleteLoss(w) {
 function deleteWarning(w) {
   return "Delete " + w.title + " - its conversation is archived, and nothing said is lost.";
 }
-async function runPanelVerb(verb, w) {
+async function runPanelVerb(verb, w, asked) {
   // RENAME IS NOT A LIFE-CYCLE VERB, so it is handled here and goes no further: the DIALOG opens, and SAVING
   // is the request. The menu closes on the way in -- otherwise it sits under the scrim, and a menu you can
   // see and cannot press is worse than no menu.
@@ -383,7 +383,11 @@ async function runPanelVerb(verb, w) {
   // an OS dialog - the browser type, the browser words, a `Cancel`/`OK` pair in blue - over a page whose
   // every other destructive press asks in the page one card. It was left behind when the other four moved
   // (2026-11-28) because this one is the ROW menu verb rather than a form submit, and nothing pointed at it.
-  if (verb === "delete") {
+  // **THE QUESTION IS PUT ONCE** (2026-12-05): this branch OPENS the card, and the card's own act calls
+  // this function again to do the work - so without `asked` the act re-opens the card it just closed, for
+  // ever. `confirm()` never needed the flag because it only ASKED; a card that is also the way back into
+  // this function does. The act passes `true`.
+  if (verb === "delete" && asked !== true) {
     dialogConfirm({
       title: "delete " + w.title,
       loss: deleteLoss(w),
