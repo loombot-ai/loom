@@ -320,7 +320,7 @@ function deleteLoss(w) {
 function deleteWarning(w) {
   return "Delete " + w.title + " - its conversation is archived, and nothing said is lost.";
 }
-async function runPanelVerb(verb, w) {
+function runPanelVerb(verb, w) {
   // RENAME IS NOT A LIFE-CYCLE VERB, so it is handled here and goes no further: the DIALOG opens, and SAVING
   // is the request. The menu closes on the way in -- otherwise it sits under the scrim, and a menu you can
   // see and cannot press is worse than no menu.
