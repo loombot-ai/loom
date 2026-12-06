@@ -339,6 +339,11 @@ export const RUNTIME_FILES: readonly string[] = [
   // bare specifier resolves only through the nearest config - which is this file, and why it is carried.
   "loom/library/mcp/deno.json",
   "loom/worker/compactor.md",
+  // **THE LICENCE TRAVELS WITH THE BYTES** (2026-12-05): AGPL-3.0 section 4 asks that a copy be given with
+  // the program, and `brew install` hands a person this tarball and nothing else. Measured before this line:
+  // the 0.3.11 tarball carried two vendored `*.LICENSE.txt` and no `LICENSE` and no `NOTICE` at all.
+  "LICENSE",
+  "NOTICE",
   CHILD_BUNDLE,
 ];
 
