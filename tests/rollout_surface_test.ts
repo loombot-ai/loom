@@ -173,6 +173,26 @@ Deno.test("value: an unserialisable return throws, naming WHERE and saying not t
   assertStringIncludes(seen, "do NOT re-run");
 });
 
+Deno.test("value: an undefined leaf and a Date are CONVERTED and named in [meta], not the value refused", async () => {
+  // The case that lost 136 of 166 values in real-use sessions: one `undefined` field, after the code ran.
+  const { result } = await run([
+    js("return {rows: [[1, undefined]], cursor: undefined, when: new Date(0)}"),
+    js("return {fn: () => 1}"),
+    { final: "done" },
+  ]);
+  const meta = metaText(result.transcript);
+  assertStringIncludes(meta, '{"rows":[[1,null]],"when":"1970-01-01T00:00:00.000Z"}');
+  assertStringIncludes(
+    meta,
+    '"coerced":"1 undefined -> null at value.rows[0][1]; 1 undefined -> omitted at value.cursor; ' +
+      '1 Date -> ISO string at value.when"',
+  );
+  // A function is still refused, by path, with the do-not-re-run sentence.
+  const seen = agentSaw(result.transcript);
+  assertStringIncludes(seen, "value.fn is a function");
+  assertStringIncludes(seen, "do NOT re-run");
+});
+
 Deno.test("value: a cycle is NAMED, not hung on and not stack-overflowed", async () => {
   // `check()` walks the value before `JSON.stringify` sees it, so it must carry its own seen-set. A
   // naive walk recurses forever; leaving it to `stringify` gives "Converting circular structure to
@@ -315,10 +335,10 @@ Deno.test("value: a PROMOTED value keeps its images, with the labels carrying th
   }
 });
 
-Deno.test("value: the image cap REFUSES a fifth attachment, naming the number", async () => {
-  // `--max-inline-imgs` is ONE budget for every model-bound payload, and the SENDER refuses past it.
-  // Delivering four and dropping the fifth would be an image the agent believes it sent — the class of
-  // bug the design exists to remove. The refusal is a VALUE error: the code ran, so it must not re-run.
+Deno.test("value: past the image cap the first four are SENT and the fifth is NAMED, not the value refused", async () => {
+  // `--max-inline-imgs` is ONE budget for every model-bound payload. Refusing the whole value past it
+  // cost 22 already-computed values in the benchmarks; dropping the fifth SILENTLY would be an image the
+  // agent believes it sent. So: four go, the fifth is a line where it sat, and [meta] counts it.
   const workdir = await scratchDir("loom-imgcap-");
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF+8wUGAAAAAElFTkSuQmCC";
@@ -358,16 +378,26 @@ Deno.test("value: the image cap REFUSES a fifth attachment, naming the number", 
       Array.isArray(m.content)
         ? m.content.filter((b: { type: string }) => b.type === "image").length
         : 0;
-    assertEquals(imagesIn(tools[0]), 0, "none of the five is delivered — not four of them");
-    const thrown = replText(res.transcript);
-    assertStringIncludes(thrown, "5 attachments", "it says how many there were");
+    assertEquals(imagesIn(tools[0]), 4, "the first four are delivered");
+    type Msg = { content: { type: string; text?: string }[]; meta?: unknown };
+    const textAndMeta = (m: Msg) =>
+      [
+        ...m.content.filter((b) => b.type === "text").map((b) => b.text),
+        JSON.stringify(m.meta ?? {}),
+      ]
+        .join("\n");
+    const said = textAndMeta(tools[0]);
+    assertStringIncludes(said, "[loom] attachment 5 (", "the fifth is named by its number");
+    assertStringIncludes(said, "e.png) was not sent", "and its path");
+    assertStringIncludes(said, "at most 4 (--max-inline-imgs 4)", "and the number and the flag");
+    assert(!said.includes("do NOT re-run"), "the value was not refused");
     assertStringIncludes(
-      thrown,
-      "at most 4 (--max-inline-imgs 4)",
-      "and names the number and the flag",
+      said,
+      '"coerced":"1 attachment(s) past --max-inline-imgs 4 -> named, not sent (5)"',
+      "and [meta] says so",
     );
-    assertStringIncludes(thrown, "do NOT re-run", "and that the code already ran");
     assertEquals(imagesIn(tools[1]), 4, "four fit");
+    assert(!textAndMeta(tools[1]).includes("coerced"), "exactly at the cap nothing is coerced");
   } finally {
     await rollout.close();
   }
