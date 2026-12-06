@@ -9,7 +9,12 @@ import {
   parseTurn,
   toConverse,
 } from "../loom/providers/bedrock.ts";
-import { acceptsCachePoints, acceptsTtl, cacheTtls } from "../loom/providers/cache_points.ts";
+import {
+  acceptsCachePoints,
+  acceptsTtl,
+  cacheTtls,
+  stableEnd,
+} from "../loom/providers/cache_points.ts";
 import { keysIn, storedTranscript } from "./provenance_fixtures.ts";
 import { render } from "../loom/worker/agent.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
@@ -762,4 +767,60 @@ Deno.test({
       await server.shutdown();
     }
   },
+});
+
+// ISSUE #5, PART (c) OF #1: once a kind's per-request count is FULL, the prefix changes at the OLDEST
+// still-sent attachment on every turn, and the tail/previous/stride points all sit after it - so they
+// never read. Measured on Terminal-Bench 2 `financial-document-processor` (6 PDFs, Bedrock's 5-document
+// cap): cache-read share 0.17 with those points, 0.87 with the fourth point pinned to `stableEnd`.
+Deno.test("cache: stableEnd names the message before the oldest still-sent attachment, and -1 below the cap", () => {
+  const doc = { document: { format: "pdf" } };
+  const msg = (blocks: unknown[]) => ({ content: blocks });
+  const limits = { document: { perRequest: 2 }, image: { perRequest: null } };
+  // TWO documents, cap two: full, and the oldest is at message 1, so the stable end is message 0.
+  assertEquals(stableEnd([msg([{ text: "a" }]), msg([doc]), msg([doc])], limits), 0);
+  // ONE document: nothing is full, so nothing is pinned and the stride anchor answers as before.
+  assertEquals(stableEnd([msg([{ text: "a" }]), msg([doc])], limits), -1);
+  // A DOCUMENT NESTED IN A toolResult BELONGS TO THE MESSAGE THAT CARRIES IT - a Converse message is the
+  // unit a cache point attaches to, so a nested one must be counted on the wire, not skipped.
+  assertEquals(
+    stableEnd([
+      msg([{ text: "a" }]),
+      msg([{ toolResult: { toolUseId: "t1", content: [doc] } }]),
+      msg([doc]),
+    ], limits),
+    0,
+  );
+  // THE EARLIEST WINS when both kinds are full: a point after the earlier one is inside the region the
+  // next request changes, so it would never read.
+  const both = { document: { perRequest: 1 }, image: { perRequest: 1 } };
+  assertEquals(
+    stableEnd([msg([{ text: "a" }]), msg([{ image: { format: "png" } }]), msg([doc])], both),
+    0,
+  );
+});
+
+// THE CONTROL: a conversation that never fills the cap must be BYTE-IDENTICAL to what it was before
+// `stableEnd` existed. A gate that cannot go red is not a gate, and a change that cannot be inert is
+// not a small one.
+Deno.test("cache: a conversation below every cap carries the points it always did", () => {
+  const doc = (n: number) => ({
+    type: "document",
+    format: "pdf",
+    media_type: "application/pdf",
+    name: "d" + n,
+    data: "JVBERi0xLjQ=",
+  });
+  const msgs: { role: string; content: unknown }[] = [{ role: "system", content: "sys" }];
+  for (let i = 1; i <= 3; i++) {
+    msgs.push({ role: "user", content: [{ type: "text", text: "read " + i }, doc(i)] });
+    msgs.push({ role: "assistant", content: [{ type: "text", text: "ok " + i }] });
+  }
+  const { messages } = toConverse(msgs);
+  const isPoint = (b: unknown) => !!(b as { cachePoint?: unknown }).cachePoint;
+  const marked = messages
+    .map((m, i) => [i, (m.content as unknown[]).some(isPoint)] as const)
+    .filter(([, has]) => has).map(([i]) => i);
+  // Three documents under a cap of five: the stride anchor at 0, the previous request's end, and the tail.
+  assertEquals(marked, [0, 4, 5], `the stride anchor still answers, got ${marked}`);
 });

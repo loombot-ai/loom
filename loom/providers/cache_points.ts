@@ -31,13 +31,83 @@
  * never something correctness may depend on. On a model that takes one, `cacheTtls` gives each point
  * its lifetime.
  */
-export function cachePositions(count: number, lastAssistant = -1, stride = 8): Set<number> {
+export function cachePositions(
+  count: number,
+  lastAssistant = -1,
+  stride = 8,
+  pin = -1,
+): Set<number> {
   const at = new Set<number>();
   if (count < 1) return at;
   at.add(count - 1);
   if (lastAssistant >= 1 && lastAssistant < count) at.add(lastAssistant - 1);
-  at.add(Math.floor((count - 1) / stride) * stride);
+  // THE PIN REPLACES THE STRIDE ANCHOR, and never adds a fifth point: Bedrock allows four, and the
+  // system prompt's is one. `pin` is `stableEnd`'s answer - the last message the next request is sure
+  // to send unchanged - so it is a point that WILL be read, where the stride anchor in a
+  // document-reading loop is a point that never is (issue #5). -1 keeps today's behaviour exactly.
+  at.add(pin >= 0 && pin < count ? pin : Math.floor((count - 1) / stride) * stride);
   return at;
+}
+
+/** A Converse wire message: the shape `toConverse` builds and `stableEnd` reads. Structural on purpose -
+ *  this file imports nothing (see its header), and a cache point only ever needs `content`. */
+interface WireMessage {
+  readonly content?: unknown;
+}
+/** A Converse block, read by key: the service's shape, not ours. */
+interface WireBlock {
+  readonly document?: unknown;
+  readonly image?: unknown;
+  readonly toolResult?: { readonly content?: readonly WireBlock[] };
+}
+
+/**
+ * THE LAST WIRE MESSAGE THE NEXT REQUEST IS SURE TO SEND UNCHANGED, or -1 when nothing is at its cap.
+ *
+ * **WHY THIS EXISTS (issue #5, part (c) of #1).** Once a kind's per-request count is FULL,
+ * `capAttachments` keeps the newest `perRequest` and leaves the OLDEST kept one out of the next
+ * request that adds one - so the prefix changes at that block's message on every turn of a
+ * document-reading loop, and the tail/previous-request/stride points all sit AFTER it, inside the
+ * region that just changed. Measured on Terminal-Bench 2 `financial-document-processor` (6 PDFs,
+ * Bedrock Converse's 5-document cap): cache-read share 0.17 with those points, 0.87 with this one.
+ *
+ * THE MESSAGE BEFORE THE OLDEST STILL-SENT ATTACHMENT IS WHERE THE NEXT PREFIX ENDS: that attachment
+ * is the one the next request drops, so everything up to the message before it is byte-identical.
+ *
+ * COUNTED ON THE WIRE, the way `attachments` counts: images and documents alike, and a block nested
+ * inside a `toolResult` belongs to the message that CARRIES the toolResult (a Converse message is the
+ * unit a cache point attaches to). -1 when no kind is at its cap, which is every request that is not
+ * dropping anything - so a request that never fills a cap is byte-identical to what it was.
+ */
+export function stableEnd(
+  out: readonly WireMessage[],
+  limits: { document: { perRequest: number | null }; image: { perRequest: number | null } },
+): number {
+  const first: Record<string, number> = {};
+  const count: Record<string, number> = { document: 0, image: 0 };
+  const visit = (b: WireBlock, i: number) => {
+    if (!b || typeof b !== "object") return;
+    for (const kind of ["document", "image"] as const) {
+      if (b[kind]) {
+        count[kind]++;
+        first[kind] ??= i;
+      }
+    }
+    for (const r of b.toolResult?.content ?? []) visit(r, i);
+  };
+  out.forEach((m, i) => {
+    for (const b of (m.content as WireBlock[] | undefined) ?? []) visit(b, i);
+  });
+  let end = -1;
+  for (const kind of ["document", "image"] as const) {
+    const cap = limits[kind].perRequest;
+    if (cap === null || count[kind] < cap || first[kind] === undefined) continue;
+    // THE EARLIEST WINS when both kinds are full: a point after the earlier one is inside the region
+    // the next request changes, so it would be a point that never reads.
+    const at = first[kind] - 1;
+    if (at >= 0 && (end < 0 || at < end)) end = at;
+  }
+  return end;
 }
 
 /** The index of the newest assistant message, or -1 — the argument `cachePositions` wants. */

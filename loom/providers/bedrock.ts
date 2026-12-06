@@ -23,6 +23,7 @@ import {
   cachePositions,
   cacheTtls,
   lastAssistantIndex,
+  stableEnd,
   ttlField,
 } from "./cache_points.ts";
 // Re-exported: its tests import it from here, and it was born here.
@@ -459,7 +460,11 @@ export function toConverse(
   if (system.length) {
     system.push({ cachePoint: { type: "default", ...ttlField(long ? "1h" : undefined) } });
   }
-  const ttls = cacheTtls(cachePositions(out.length, lastAssistantIndex(out)), out.length, long);
+  const ttls = cacheTtls(
+    cachePositions(out.length, lastAssistantIndex(out), 8, stableEnd(out, BEDROCK_LIMITS)),
+    out.length,
+    long,
+  );
   for (const [i, ttl] of ttls) {
     const content = out[i].content as Block[] | undefined;
     // A cache point must follow real content; a message whose blocks are empty cannot carry
