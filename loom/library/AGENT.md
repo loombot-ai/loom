@@ -52,13 +52,13 @@ had, in nine places: eight apps' built `src/app.js` and `assets/app.js`, and a `
 published tree did not have. The owner's decision (2026-11-11): the public repo is the ONE source of the
 ENTRIES, and this repo keeps what loom has to RUN.
 
-| folder                                                                                                                                                                                                             | source                           | why                                                                                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| the **16 entry folders** (`a-red-gate-is-a-question`, `loom-itself`, `software-engineering`, …)                                                                                                                    | **the pinned commit**            | prose, and nothing in them runs — so a build can embed them and a release needs no network                                                          |
-| the **7 folders that carry a PROGRAM**: `file-viewer`, `task-board`, `building-a-loom-app`, `mcp`, `browser-for-online-tasks`, and `writing-a-tool-module/example.ts` + `writing-payloads-in-repl-code/payload.ts` | **this repo**, shipped as source | an agent STARTS these with `deno run`, and a child process can open only real paths — an embedded copy would answer `Module not found` on a release |
-| the root's `README.md`, `AGENT.md`, `build_step.ts`                                                                                                                                                                | **this repo**                    | the first two are about THIS tree, and the third is the build four app folders import                                                               |
+| folder                                                                                                                                                                                                                                                                | source                           | why                                                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the **16 entry folders** (`a-red-gate-is-a-question`, `loom-itself`, `software-engineering`, …)                                                                                                                                                                       | **the pinned commit**            | prose, and nothing in them runs — so a build can embed them and a release needs no network                                                          |
+| the **folders that carry a PROGRAM**: `file-viewer`, `task-board`, `building-a-loom-app`, `mcp`, `browser-for-online-tasks`, `reading-a-pdf` (a vendored pdf.js the entry loads), and `writing-a-tool-module/example.ts` + `writing-payloads-in-repl-code/payload.ts` | **this repo**, shipped as source | an agent STARTS these with `deno run`, and a child process can open only real paths — an embedded copy would answer `Module not found` on a release |
+| the root's `README.md`, `AGENT.md`, `build_step.ts`                                                                                                                                                                                                                   | **this repo**                    | the first two are about THIS tree, and the third is the build four app folders import                                                               |
 
-- **`library.pin.json`** names the repo, the full commit, the 16 entries, and the 7 kept folders with a
+- **`library.pin.json`** names the repo, the full commit, the entries, and the kept folders with a
   reason each. A bump is a one-line diff there. `--check` refuses a folder in the pinned tree that is in
   NEITHER list, because such a folder would be in the pin, in nobody's list, and in NO bundle.
 - **`deno task library:sync`** fetches that commit ONCE into `~/.cache/loom/library/<commit>/`
@@ -112,7 +112,7 @@ refused and named, exit 2 is the flags.
 one file against that commit (`git -C <loom> show <commit>:loom/library/<folder>/<file> | diff -
 loom/<folder>/<file>`).
 
-**The 7 kept folders are published FROM THIS REPO and never from the pin.** At the pinned commit their copies in
+**The kept folders are published FROM THIS REPO and never from the pin.** At the pinned commit their copies in
 the public repo are STALE — the built apps still route on `/a/<id>/app/<id>` where this repo has
 `/session/<id>/app/<id>`, `mcp/deno.lock` is missing there, and the public `loom/AGENT.md` predates this
 change — so a publish that took them from the pin would re-publish exactly the drift the pin was introduced to

@@ -561,11 +561,29 @@ export function tooMany(
     const n = kinds.filter((k) => k === kind).length;
     const max = limits[kind].perRequest;
     if (max !== null && n > max) {
-      return `it carries ${n} ${kind}s, and ${limits.provider} takes at most ${max} per request`;
+      return `it carries ${n} ${kind}s, and ${limits.provider} takes at most ${max} per request` +
+        (kind === "document" ? `. ${DOCUMENTS_AS_TEXT}` : "");
     }
   }
   return null;
 }
+
+/**
+ * THE WAY OUT OF THE DOCUMENT CAP, said wherever loom refuses or drops a document (issue #6, follow-up to #2).
+ *
+ * **IT NAMES AN ENTRY THAT SHIPS, NOT A TOOL THE CONTAINER MAY NOT HAVE.** These sentences used to say
+ * `pdftotext`, and a container has no `pdftotext`: in the run that filed the issue the model's own first
+ * call was `which tesseract pdftotext python3`, and it found none of them — so the refusal named a way out
+ * that did not exist, and the run went on cycling through attachments until its turn budget was gone. The
+ * system library ships `reading-a-pdf`, whose module is pure Deno, so it works wherever loom does.
+ *
+ * ONE SPELLING, imported by the two notices (`providers/attachment_cap.ts`) and the refusal `repl.ts`
+ * `#overCap` makes, so the instruction a model reads cannot differ by which door it hit.
+ */
+export const DOCUMENTS_AS_TEXT =
+  "Read the files as TEXT instead of attaching them: the `reading-a-pdf` entry in the system library " +
+  '(`loadTools("pdf", "<library>/reading-a-pdf/pdf.ts")`, then `await tools.pdf.pdfText(path)`) is pure ' +
+  "Deno, needs nothing installed, and no per-request limit applies to text.";
 
 /**
  * The limits THIS repl child was started under — sent by the harness on the init line (`hello.limits`,

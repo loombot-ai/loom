@@ -14,8 +14,10 @@
  *
  *   the ENTRIES (16 folders: prose, the thing an agent reads)  <- `loombot-ai/library`, at the commit in
  *                                                                 `library.pin.json`
- *   what loom has to RUN (7 folders that carry `*_mcp.ts`, the two browser drivers, `example.ts`,
- *   `payload.ts`) and the root's own `README.md` / `AGENT.md` / `build_step.ts`
+ *   what loom has to RUN (the folders that carry a `*_mcp.ts`, the two browser drivers, `example.ts`,
+ *   `payload.ts`, and `reading-a-pdf`'s vendored engine) and the root's own `README.md` / `AGENT.md` /
+ *   `build_step.ts`. The counts are NOT written here: `library.pin.json` is the list, and a number in
+ *   prose went stale every time an entry was added (it said 7 kept folders while the pin held 8).
  *                                                              <- this repo, shipped as source
  *
  * `library.pin.json` names BOTH sets and says why each kept folder is kept. That is not bookkeeping: the

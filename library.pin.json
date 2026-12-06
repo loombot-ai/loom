@@ -40,6 +40,10 @@
       "why": "carries library_mcp.ts, share.ts and wire.ts: the MCP server behind the publish-to-the-library flow, run from the same tree"
     },
     {
+      "name": "reading-a-pdf",
+      "why": "carries pdf.ts and a vendored pdf.js build (pdf.min.mjs, pdf.worker.min.mjs, standard_fonts/) — the module an agent loads with loadTools to read a PDF as text where no pdftotext exists; it reads its engine and fonts from paths BESIDE ITSELF, and a child process can open only real paths, so it cannot come from an embedded copy"
+    },
+    {
       "name": "task-board",
       "why": "carries board_mcp.ts and the board's own page - the six verbs an agent calls on a task file, as a running program"
     },
