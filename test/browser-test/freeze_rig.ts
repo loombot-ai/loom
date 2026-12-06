@@ -97,7 +97,7 @@ const KEEP = Deno.args.includes("--keep");
 const ACCOUNT_AT = "http://127.0.0.1:1";
 /** WHERE THE RELAY WORKER LIVES: it left this repository on 2026-10-17 (`relay/peer/dev_check.ts`). */
 const RELAY_APP = Deno.env.get("LOOM_RELAY_APP") ??
-  "/Users/xxie/Workspace/loombot-ai/loom-hq/apps/loom-relay";
+  new URL("../../../loom-hq/apps/loom-relay", import.meta.url).pathname;
 
 /**
  * THE WORKER RUNS FROM A SCRATCH COPY OF THE APP'S `wrangler.toml` WITH `routes` TAKEN OUT (2026-11-08).

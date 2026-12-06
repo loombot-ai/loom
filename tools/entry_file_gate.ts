@@ -105,13 +105,9 @@ export interface ScanResult {
  */
 export const LOOM_SKIP: readonly Skip[] = [
   ...BASE_LOOM_SKIP,
-  {
-    path: "docs/blog/lit",
-    why:
-      "SOMEBODY ELSE'S TEXT: downloaded arXiv papers - a path of the form skills/<n> plus the old " +
-      "extension is Harness2's vocabulary (arXiv:2610.14224), not a name of ours, and rewriting a source " +
-      "document would falsify the citation it exists for",
-  },
+  // **`docs/blog/lit` WAS HERE AND IS GONE** (2026-12-05): the whole of `docs/` left the tree, so there is no
+  // downloaded paper left to exempt. The exemption went with the files rather than staying as a path nothing
+  // walks - an entry for a folder that is not there is a claim about a tree that no longer exists.
 ];
 
 /**

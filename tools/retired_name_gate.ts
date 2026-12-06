@@ -128,6 +128,19 @@ export const LOOM_SKIP: readonly Skip[] = [
       "CAPTURED RIG EVIDENCE: a real browser run's stderr log and JSON reports, ignored by git - what a " +
       "process printed on 2026-10-21 is a record of that run, not text this tree ships",
   },
+  {
+    path: "test/browser-test/evidence-*",
+    why:
+      "THE SAME, ONE FOLDER PER CARD (2026-12-05): 39 of them, 20 MB, each a capture of somebody's own " +
+      "machine. They left the tree with the rest of the rig's pictures, and a run writes them to " +
+      "--evidence instead",
+  },
+  {
+    path: "docs",
+    why:
+      "WORKING NOTES, NOT THE TREE (2026-12-05, owner: docs也可以先不开源): relay reviews, a blog plan, " +
+      "downloaded papers. They stay on the machine that wrote them, and the folder is ignored by git",
+  },
 ];
 
 /**

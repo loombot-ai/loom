@@ -44,7 +44,9 @@ import { evaluate, fill, launchChrome, navigate, pressSelector, screenshot, unti
 import { SEAM } from "../../relay/seam.generated.ts";
 
 const REPO = new URL("../..", import.meta.url).pathname;
-const LOOM_HQ = Deno.env.get("LOOM_HQ") ?? "/Users/xxie/Workspace/loombot-ai/loom-hq";
+// **A SIBLING CHECKOUT, SAID AS A RELATIVE PATH** (2026-12-05): the rig runs from this repository, so the
+// default is the checkout beside it. `LOOM_HQ` overrides it for a tree somewhere else.
+const LOOM_HQ = Deno.env.get("LOOM_HQ") ?? REPO + "../loom-hq";
 const RELAY_APP = LOOM_HQ + "/apps/loom-relay";
 // THE DEV D1 IS NAMED RATHER THAN LISTED: `wrangler d1 list` is unauthenticated on this machine, and the
 // stack's remembered-id fallback parses its complaint as JSON (library `dev-stack-d1-fallback-throws`).
@@ -166,10 +168,9 @@ async function shot(name: string, selector?: string): Promise<string> {
  * has, and the password is then ROTATED to the one this rig knows (the local D1 outlives a run).
  */
 async function ensureAccount(rig: string, email: string, password: string): Promise<void> {
-  const wrangler = Deno.env.get("WRANGLER") ??
-    (existsSync("/Users/xxie/.npm-global/bin/wrangler")
-      ? "/Users/xxie/.npm-global/bin/wrangler"
-      : "wrangler");
+  // **AND `wrangler` IS WHATEVER IS ON PATH** (2026-12-05): the absolute path was this machine npm prefix,
+  // which no reader has. `WRANGLER` still names one when a checkout needs a particular binary.
+  const wrangler = Deno.env.get("WRANGLER") ?? "wrangler";
   const config = Deno.env.get("HOME") + "/.loom/devstack/account/wrangler.toml";
   // THE THREE FLAGS THE STACK ITSELF GIVES `wrangler d1 execute` (`dev_stack.ts` `applySchema`), appended to
   // whatever the back office asked for: the generated config, and the state directory the account's own
@@ -230,15 +231,6 @@ async function relayOwnPort(): Promise<number> {
     await sleep(500);
   }
   throw new Error("the relay never said where it is listening (" + log + ")");
-}
-
-function existsSync(path: string): boolean {
-  try {
-    Deno.statSync(path);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 async function main(): Promise<void> {

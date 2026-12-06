@@ -58,3 +58,9 @@ loom/library/web-research/
 # absolute path under /Users, a test account's id. A run writes them to --evidence (the default is
 # /tmp/rig-evidence), and a run that has to be looked at again keeps them where it put them.
 test/browser-test/evidence-*/
+
+# **THE DESIGN NOTES ARE NOT IN THE PUBLIC TREE** (2026-12-05, owner: docs也可以先不开源，可以删).
+# Relay reviews, a blog plan, downloaded papers and a cost draft: they are working notes about a
+# deployment, and a reader who cloned this tree does not need them. They stay on the machine that wrote
+# them.
+/docs/
