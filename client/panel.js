@@ -393,9 +393,14 @@ async function runPanelVerb(verb, w) {
       // complaint. Closing first is what `confirm()` did and what a person expects: the answer is given,
       // the question goes, and the work runs - and the panel redraws that rebuild every row happen under
       // no card at all.
+      //
+      // **AND IT IS THE SAME CALL THE MENU MAKES** (2026-12-05, card 4cd0): this said
+      // `runPanelVerb("delete", w, true)` - a THIRD argument the function does not take, so the request was
+      // never sent and the card shut over a delete that did not happen. Measured in a browser: pressing the
+      // card's `delete` closed nothing and said nothing, because the act's promise never settled.
       act: function () {
         dialogClose();
-        return runPanelVerb("delete", w, true);
+        return runPanelVerb("delete", w);
       },
     });
     return;
@@ -2665,7 +2670,6 @@ export function panelFirstPaint(currentId) {
 //
 // NO Z-INDEX ANYWHERE: the card is the LAST child of <body>, so document order paints it over #top, #app, #scrim,
 // #panel and the settings page, and tests/web_test.ts keeps pinning the zero.
-var dlgEls = null;
 // **THE CARD'S STATE IS ONE OBJECT, AND `dialogSet` IS THE ONLY WAY IT CHANGES** (2026-12-05). It was five
 // module-level variables, each assigned in its own place and each owing a `dialogPaint()` afterwards - so a
 // press that changed one and forgot the paint left the screen describing a card that was no longer there.
@@ -2677,18 +2681,43 @@ var dlgEls = null;
 // NOTHING OUTSIDE THIS FILE MAY ASSIGN IT: `dialogSet` is the door, and it paints. A reader is a plain
 // property read (`dlg.shown`), which is why the rest of the file still reads like it did.
 var dlg = { shown: false, kind: null, busy: false, run: null, back: null };
-// THE BODY NODE THE CARD HOLDS NOW, and where each borrowed body came from: the settings page serves its own
-// fields (#dialogfields, shared/settings_view.ts) and the card BORROWS them, so there is one element rather than
-// a copy per mode; a drawer dialog's body is built by this file and has no home to go back to.
-var dlgBody = null;
-var dlgHomes = null;
-var dlgPark = null;
+/**
+ * **AND THE CARD'S DOM IS THE SECOND OBJECT, WITH THE SAME RULE** (2026-12-05, card 4cd0). These were six
+ * module-level variables beside `dlg`, each assigned wherever its bookkeeping happened:
+ *
+ *   els    what `dialogBuild` made - cover, card, title, body, the two controls - or null until the first card
+ *   body   the node the card is holding NOW, and the map of where each borrowed body goes back to (the settings
+ *          page serves its own fields, so the card BORROWS them rather than drawing a copy per mode)
+ *   homes  that map: body node -> { parent, hidden }, recorded the first time a body is borrowed
+ *   park   where a body with no home of its own waits while another caller has the card: OFF the document, so
+ *          nothing of it is on screen and nothing of it is inside the inert page either
+ *   view   the visualViewport the card is following, or null when it is not watching
+ *   inert  the page's own children, made inert while the card is up, so closing can hand them back
+ *
+ * `dialogDom(patch)` is the one door, exactly as `dialogSet` is for `dlg` - but it does NOT paint: none of
+ * these six is something the screen shows by itself, and a paint owed by a bookkeeping write would be a paint
+ * nobody asked for. What the card LOOKS like is still `dialogSet`'s alone.
+ */
+var dialogDom = {
+  els: null,
+  body: null,
+  homes: null,
+  park: null,
+  view: null,
+  inert: null,
+};
 
-/** Where a body with no home of its own waits while another caller has the card: off the document, so nothing of
- *  it is on screen and nothing of it is inside the inert page either. */
+/** THE ONE DOOR TO THE CARD'S DOM BOOKKEEPING: a patch is merged, and nothing is painted (`dialogDom` says why). */
+function dialogDomSet(patch) {
+  for (var k in patch) {
+    if (Object.prototype.hasOwnProperty.call(patch, k)) dialogDom[k] = patch[k];
+  }
+}
+
+/** Where a body with no home of its own waits while another caller has the card. */
 function dlgParkNode() {
-  if (!dlgPark) dlgPark = document.createElement("div");
-  return dlgPark;
+  if (!dialogDom.park) dialogDomSet({ park: document.createElement("div") });
+  return dialogDom.park;
 }
 
 /**
@@ -2696,7 +2725,7 @@ function dlgParkNode() {
  * first dialog of the page's life, and never anywhere else in this tree.
  */
 function dialogBuild() {
-  if (dlgEls) return dlgEls;
+  if (dialogDom.els) return dialogDom.els;
   // THE SHAPE IS `client/card.js` `card()` - the same cover, card and two controls a page that is not the panel
   // draws - and everything below is the panel's own: what the two controls DO, the scroll guard, and the map that
   // remembers where each mode's content came from.
@@ -2716,14 +2745,13 @@ function dialogBuild() {
   cover.onwheel = dialogScrollGuard;
   cover.ontouchmove = dialogScrollGuard;
   document.body.appendChild(cover);
-  dlgEls = els;
-  dlgHomes = new Map();
-  return dlgEls;
+  dialogDomSet({ els: els, homes: new Map() });
+  return dialogDom.els;
 }
 /** Whether a node is inside the card's body -- walked rather than by closest, because the test rigs' fake nodes
  *  have parentNode and no closest. */
 function dlgInBody(node) {
-  var stop = dlgEls && dlgEls.body;
+  var stop = dialogDom.els && dialogDom.els.body;
   while (node && stop) {
     if (node === stop) return true;
     node = node.parentNode;
@@ -2753,7 +2781,7 @@ function dialogScrollGuard(e) {
  * best a page can know, and the same card.
  */
 function dialogFit() {
-  var els = dlgEls;
+  var els = dialogDom.els;
   if (!els) return;
   // NO LAYOUT AT ALL in the test rigs' fake nodes, which is the one thing this function cannot work around: the
   // card is then placed by the stylesheet alone, exactly as it is on a browser without visualViewport.
@@ -2771,26 +2799,25 @@ function dialogFit() {
   els.cover.style.height = "auto";
 }
 
-var dlgView = null;
 /** FOLLOW THE VISIBLE AREA while the card is up: a keyboard opening, closing, or the page being scrolled behind it
  *  all arrive as this viewport's own events. */
 function dialogWatch() {
   var vv = typeof visualViewport === "undefined" ? null : visualViewport;
-  if (!vv || dlgView || typeof vv.addEventListener !== "function") return;
-  dlgView = vv;
+  if (!vv || dialogDom.view || typeof vv.addEventListener !== "function") return;
+  dialogDomSet({ view: vv });
   vv.addEventListener("resize", dialogFit);
   vv.addEventListener("scroll", dialogFit);
 }
 function dialogUnwatch() {
-  if (!dlgView) return;
-  if (typeof dlgView.removeEventListener === "function") {
-    dlgView.removeEventListener("resize", dialogFit);
-    dlgView.removeEventListener("scroll", dialogFit);
+  var view = dialogDom.view;
+  if (!view) return;
+  if (typeof view.removeEventListener === "function") {
+    view.removeEventListener("resize", dialogFit);
+    view.removeEventListener("scroll", dialogFit);
   }
-  dlgView = null;
+  dialogDomSet({ view: null });
 }
 
-var dlgInert = null;
 /**
  * THE PAGE BEHIND IS INERT WHILE THE CARD IS UP. inert is the platform's own, so a tab cannot reach a row and a
  * press cannot land on a delete: the card is modal because the page is not listening, not because a scrim is in
@@ -2803,21 +2830,23 @@ var dlgInert = null;
  */
 function dialogLock(on) {
   if (on) {
-    if (dlgInert) return;
+    if (dialogDom.inert) return;
     var kids = document.body.children || [];
-    dlgInert = [];
+    var locked = [];
     for (var i = 0; i < kids.length; i++) {
       var kid = kids[i];
-      if (!kid || kid === (dlgEls && dlgEls.cover)) continue;
-      dlgInert.push(kid);
+      if (!kid || kid === (dialogDom.els && dialogDom.els.cover)) continue;
+      locked.push(kid);
       kid.inert = true;
     }
+    dialogDomSet({ inert: locked });
     document.body.setAttribute("data-dialog", "on");
     return;
   }
-  if (dlgInert) {
-    for (var j = 0; j < dlgInert.length; j++) dlgInert[j].inert = false;
-    dlgInert = null;
+  var held = dialogDom.inert;
+  if (held) {
+    for (var j = 0; j < held.length; j++) held[j].inert = false;
+    dialogDomSet({ inert: null });
   }
   // AN EMPTY VALUE AND NOT removeAttribute: the attribute is the page's switch, and the rigs' fake body answers
   // setAttribute and has no removeAttribute at all.
@@ -2830,24 +2859,28 @@ function dialogLock(on) {
  */
 function dialogBody(node) {
   var els = dialogBuild();
-  if (!node || dlgBody === node) return;
-  if (dlgBody) {
-    var home = dlgHomes.get(dlgBody);
+  var held = dialogDom.body;
+  if (!node || held === node) return;
+  if (held) {
+    var home = dialogDom.homes.get(held);
     if (home) {
-      home.parent.appendChild(dlgBody);
-      dlgBody.hidden = home.hidden;
+      home.parent.appendChild(held);
+      held.hidden = home.hidden;
     } else {
-      dlgParkNode().appendChild(dlgBody);
+      dlgParkNode().appendChild(held);
     }
   }
-  if (!dlgHomes.has(node)) {
-    dlgHomes.set(node, { parent: node.parentNode || dlgParkNode(), hidden: node.hidden === true });
+  if (!dialogDom.homes.has(node)) {
+    dialogDom.homes.set(node, {
+      parent: node.parentNode || dlgParkNode(),
+      hidden: node.hidden === true,
+    });
   }
   els.body.appendChild(node);
   // THE PAGE SERVES ITS OWN FIELDS HIDDEN, so they take no room on the page; in the card they are the body, and
   // the caller shows the one field group its mode wants.
   node.hidden = false;
-  dlgBody = node;
+  dialogDomSet({ body: node });
 }
 
 /**
@@ -2897,7 +2930,7 @@ function dlgFirstField(node) {
  * is warning about. Found rather than passed, so no caller has to name its own first field.
  */
 function dialogFocus() {
-  var els = dlgEls;
+  var els = dialogDom.els;
   if (!els) return;
   var target = dlgFirstField(els.body) || els.no;
   if (target && target.focus) target.focus();
@@ -2910,6 +2943,16 @@ function dialogFocus() {
  */
 function dialogOpen(o) {
   var els = dialogBuild();
+  // **FILL IT, THEN PAINT IT** (2026-12-05, card 4cd0): `dialogSet` paints, so a `dialogSet` first left the paint
+  // running against the PREVIOUS mode's title, word and class - the card was drawn as the card it was about to
+  // stop being, and only the second paint (there was one) put it right. Everything that is WRITTEN goes first and
+  // the one door that paints goes last, which is the rule `dialogSet` exists to make true.
+  els.title.textContent = o.title || "";
+  els.go.textContent = o.label || "save";
+  els.go.className = o.danger === true ? "commit danger" : "commit";
+  if (o.body) dialogBody(o.body);
+  dialogLock(true);
+  dialogWatch();
   dialogSet({
     kind: o.kind || null,
     shown: true,
@@ -2917,13 +2960,6 @@ function dialogOpen(o) {
     run: o.run || null,
     back: o.cancel || null,
   });
-  els.title.textContent = o.title || "";
-  els.go.textContent = o.label || "save";
-  els.go.className = o.danger === true ? "commit danger" : "commit";
-  if (o.body) dialogBody(o.body);
-  dialogLock(true);
-  dialogWatch();
-  dialogPaint();
   dialogFit();
   dialogFocus();
 }
@@ -2998,7 +3034,11 @@ function dialogFields(kind) {
  * that promise's own success, so a refusal keeps it open with the server's sentence in it.
  */
 function dialogConfirm(o) {
+  // THE SENTENCE GOES IN BEFORE THE CARD IS OPENED, because `dialogOpen` paints: writing it afterwards left the
+  // card's first frame without the one line a confirm has (2026-12-05, card 4cd0 - the same order bug as its
+  // title and its word).
   dialogFields("confirm");
+  dialogLoss(o.loss);
   dialogOpen({
     kind: "confirm",
     title: o.title,
@@ -3008,11 +3048,6 @@ function dialogConfirm(o) {
     run: o.act,
     cancel: o.back || null,
   });
-  dialogLoss(o.loss);
-  // NO PAINT HERE: `dialogOpen` already painted this state, and `dialogLoss` writes into the body the card is
-  // holding. A second paint would be a line that looks load-bearing and is not - and the one real paint is
-  // `dialogSet`, which is why that is the only place this file paints.
-  dialogFocus();
 }
 
 /** One sentence for the confirm mode: what is lost, in the words of the thing it is lost from. */
