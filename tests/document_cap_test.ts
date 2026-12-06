@@ -275,6 +275,50 @@ Deno.test("capAttachments: images plus document PAGES stay under 100 — a 3-pag
   );
 });
 
+/**
+ * A CALL THAT PUSHES THE CONVERSATION PAST THE PER-REQUEST LIMIT SAYS SO IN ITS OWN RESULT (issue #2).
+ *
+ * The loop the issue measured: a task needs six documents, the model reads them one per turn, and each
+ * read pushes out the one it needs NEXT — so it never has all of them at once, and it re-reads the same
+ * six in a fixed cycle (one run wrote "Still need T0r6Ou8zvqTA." and kept cycling; 148 turns ran into the
+ * timeout). A generic repeated-call notice fired in every looping run and in 5 guarded loops the model
+ * never acted on it, so the notice has to say what THIS call did and what to do instead.
+ *
+ * Five documents already in the conversation, then one read: the result is DELIVERED (the door is not a
+ * wall) and it names the document it pushed out AND says to convert to text (`pdftotext`) or work in code.
+ *
+ * MUTANT, measured failing here: `leftOutNote` not saying what to do instead (the second assertion).
+ */
+Deno.test("the door: a read that pushes out a document says so, and says to convert it to text", async () => {
+  const dir = await Deno.realPath(await scratchDir("loom-doc-limit-"));
+  try {
+    const d = documents(dir, 5);
+    const resume: ChatMessage[] = [
+      human([{ type: "text", text: "three papers" }, d[0], d[1], d[2]]),
+      said("ok"),
+      human([{ type: "text", text: "two more" }, d[3], d[4]]),
+      said("ok"),
+    ];
+    const { result } = await run([
+      js(
+        "Deno.writeFileSync('sixth.pdf', new TextEncoder().encode('%PDF-1.4 << /Type /Page >>'));" +
+          " return ['ATTACHED', await read('sixth.pdf')]",
+      ),
+      { final: "ok" },
+    ], { resume });
+    const saw = agentSaw(result.transcript);
+    assertStringIncludes(saw, "this older attachment is left out", saw);
+    assertStringIncludes(
+      saw,
+      "pdftotext",
+      "the result says how to get the content without attaching",
+    );
+    assertStringIncludes(saw, "in code", "and that working in code is the other way");
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

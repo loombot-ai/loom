@@ -261,7 +261,16 @@ export function leftOutBy(
   return after.filter((a) => have.includes(a) && !before.has(a));
 }
 
-/** The door's line for `leftOutBy`'s answer, or null when nothing drops out. */
+/**
+ * The door's line for `leftOutBy`'s answer, or null when nothing drops out.
+ *
+ * **IT SAYS WHAT TO DO INSTEAD, because the loop it is part of is otherwise endless** (issue #2): a task
+ * that needs more documents than the limit has the model read them one per turn, each read pushing out the
+ * one it needs next, so it never holds all of them and re-reads the same set in a fixed cycle — 148 turns
+ * ran into the timeout. A generic repeated-call notice was tried and in 5 guarded loops the model never
+ * acted on it, so the sentence is in THIS call's result and names the way out: the content as text, or in
+ * code. Re-attaching is the one thing that cannot help, and it is what the old wording invited.
+ */
 export function leftOutNote(dropping: Attached[], limits: AttachmentLimits): string | null {
   if (!dropping.length) return null;
   const names = dropping.map((a) => a.name).join(", ");
@@ -272,7 +281,10 @@ export function leftOutNote(dropping: Attached[], limits: AttachmentLimits): str
       dropping.length === 1 ? "this older attachment is" : "these older attachments are"
     } ` +
     `left out, a note standing in for each: ${names}. Nothing is destroyed — the bytes stay in this ` +
-    `conversation’s history — and anything re-attached is sent again.`;
+    `conversation’s history. **Attaching it again will not help**: it pushes another, older attachment ` +
+    `out, so the conversation can never hold more than the limit at once. Read the content as text ` +
+    `instead — \`pdftotext <file> -\` for a PDF, \`deno eval\` or a script for anything else — or work ` +
+    `on the files in code, where no per-request limit applies.`;
 }
 
 function limitText(limits: AttachmentLimits): string {
