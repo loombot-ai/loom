@@ -94,7 +94,9 @@ Deno.test("capAttachments: six documents across four messages are sent as five, 
     const note = fake.bodies[0].messages[0].content[1] as { text: string };
     assertStringIncludes(note.text, "a document (doc-0-pdf, 0.25 MB) was left out of THIS request");
     assertStringIncludes(note.text, "Bedrock takes at most 5 documents per request");
-    assertStringIncludes(note.text, "this conversation holds 6");
+    // AND NO COUNT OF THE CONVERSATION: it used to say "this conversation holds 6", which changed every
+    // time another attachment arrived and moved the prompt prefix with it (issue #1).
+    assert(!/\bholds \d+/.test(note.text), "the note names no count: " + note.text);
     assertStringIncludes(note.text, join(dir, "doc-0.pdf"));
     assertEquals(
       attachmentsInTranscript(transcript).length,
@@ -138,11 +140,63 @@ Deno.test("capAttachments: a transcript within the cap is returned unchanged, sa
  */
 Deno.test("dropNote: a small document is named in bytes, not 0 MB", () => {
   const small: Attached = { kind: "document", name: "notes-txt", bytes: 45, index: 0, block: 1 };
-  assertStringIncludes(dropNote(small, BEDROCK_LIMITS, 6), "a document (notes-txt, 45 bytes)");
+  assertStringIncludes(dropNote(small, BEDROCK_LIMITS), "a document (notes-txt, 45 bytes)");
   assertStringIncludes(
-    dropNote({ ...small, bytes: 4_500_000 }, BEDROCK_LIMITS, 6),
+    dropNote({ ...small, bytes: 4_500_000 }, BEDROCK_LIMITS),
     "a document (notes-txt, 4.5 MB)",
   );
+});
+
+/**
+ * THE NOTE IS A FUNCTION OF THE ATTACHMENT AND THE LIMITS, AND OF NOTHING ELSE.
+ *
+ * It used to say how many attachments the conversation HELD ("... and this conversation holds 6"), which is
+ * a fact about the conversation at the moment of the request — so every new attachment rewrote every
+ * earlier note, the prompt prefix moved from the first dropped attachment onward on every turn, and a
+ * prompt cache (a byte prefix) could never reuse anything after it. Measured on Bedrock with six PDFs
+ * (issue #1): a cache-read share of 0.17 where a stable prefix reads 0.87.
+ *
+ * MUTANT, measured failing here: `dropNote` taking the conversation's counts again (the two notes differ,
+ * and the second assertion names the count).
+ */
+Deno.test("dropNote: the same attachment gets the same note however many the conversation holds", () => {
+  // REAL one-page PDFs, so each spends one page of the media budget and the DOCUMENT COUNT is what leaves
+  // the oldest out — the limit whose note used to name how many the conversation held.
+  const a: Attached = {
+    kind: "document",
+    name: "paper-pdf",
+    bytes: pagedPdf(1).length,
+    index: 0,
+    block: 1,
+    over: "count",
+  };
+  const papers = (n: number) =>
+    capAttachments(
+      [
+        human([
+          { type: "text", text: "x" },
+          ...Array.from({ length: n }, () => pdfBlock("paper-pdf", pagedPdf(1))),
+        ]),
+      ] as ChatMessage[],
+      BEDROCK_LIMITS,
+    ).messages[0].content as { text?: string }[];
+  const six = papers(6);
+  const seven = papers(7);
+  assertEquals(
+    six[1].text,
+    seven[1].text,
+    "the note for the same dropped attachment never changes",
+  );
+  assertEquals(six[1].text, dropNote(a, BEDROCK_LIMITS));
+  assert(
+    !/\bholds \d+/.test(six[1].text ?? ""),
+    "the note names no count of the conversation: " + six[1].text,
+  );
+  // AND IT DOES NOT INVITE THE LOOP IT MEASURES (issue #2): re-attaching pushes another, older attachment
+  // out, and the way back to the content is ordinary file code, not another attachment.
+  assertStringIncludes(six[1].text ?? "", "pushes another, older attachment out");
+  assertStringIncludes(six[1].text ?? "", "as text with ordinary file code");
+  assert(!(six[1].text ?? "").includes("Re-attach"), "no invitation to re-attach");
 });
 
 /**
@@ -258,6 +312,7 @@ Deno.test("capAttachments: images plus document PAGES stay under 100 — a 3-pag
     note?.text ?? "",
     "takes at most 100 images plus document pages per request",
   );
+  assert(!/\bholds \d+/.test(note?.text ?? ""), "and names no count of the conversation");
 
   // Uncounted: a PDF with no page objects to see is charged the budget, so it goes alone.
   const uncounted: ChatMessage[] = [
@@ -273,6 +328,70 @@ Deno.test("capAttachments: images plus document PAGES stay under 100 — a 3-pag
     { images: 0, pdfs: 1 },
     "an uncounted PDF spends the whole budget: the older image is left out",
   );
+});
+
+/**
+ * SIGNED REASONING AFTER A MOVED PREFIX IS NOT SENT (issue #1, part (b)).
+ *
+ * A thinking signature is bound to the content BEFORE it. When the cap drops an attachment, every assistant
+ * turn generated while that attachment was still sent has a prefix that no longer exists, and Bedrock
+ * refuses the whole request: "Invalid `signature` in `thinking` block ... first at
+ * `messages.6.content.1`". Measured in the issue's runs: 36-37 of 42 model calls were that error.
+ *
+ * So the reasoning of such a turn is left out of THIS request only (the transcript keeps it), and a turn
+ * whose prefix did not move keeps its reasoning — dropping it there would throw away the cache and the
+ * model's own thinking for nothing.
+ *
+ * MUTANT, measured failing here: `toConverse` sending `m.reasoning` unconditionally (the first assertion
+ * finds a reasoningContent block in the stale turn).
+ */
+Deno.test("toConverse: reasoning is left out after the cap moved the prefix, and kept where it did not", () => {
+  // A REAL one-page PDF: a document is charged its PAGES, and one whose pages cannot be counted is charged
+  // the whole media budget — which would leave every document but one out for a reason this is not about.
+  const doc = (name: string) => pdfBlock(name, pagedPdf(1));
+  const thinking = (sig: string) => ({ text: "", signature: sig });
+  // Four documents, a turn that reasoned while all four were sent, then two more: the cap now leaves the
+  // OLDEST out, so the reasoning of the middle turn sits after a prefix that changed — and the last turn's
+  // own reply was generated against a set that has moved since, so its signature is bound to a turn that no
+  // longer exists either.
+  const transcript: ChatMessage[] = [
+    human([
+      { type: "text", text: "four" },
+      doc("d0-pdf"),
+      doc("d1-pdf"),
+      doc("d2-pdf"),
+      doc("d3-pdf"),
+    ]),
+    { role: "assistant", from: "agent", content: "noted", reasoning: thinking("SIG-EARLY") },
+    human([{ type: "text", text: "two more" }, doc("d4-pdf"), doc("d5-pdf")]),
+    { role: "assistant", from: "agent", content: "noted", reasoning: thinking("SIG-LATE") },
+  ];
+  // deno-lint-ignore no-explicit-any
+  const wire = toConverse(transcript).messages as any[];
+  // deno-lint-ignore no-explicit-any
+  const sigs = wire.flatMap((m) => m.content as any[])
+    .filter((b) => b.reasoningContent)
+    // deno-lint-ignore no-explicit-any
+    .map((b: any) => b.reasoningContent.reasoningText.signature);
+  assertEquals(sigs, [], "no signature survives a prefix that moved under it");
+  assertEquals(
+    (transcript[1] as { reasoning?: unknown }).reasoning,
+    thinking("SIG-EARLY"),
+    "the TRANSCRIPT keeps it: the cap shapes the request, it destroys nothing",
+  );
+
+  // A conversation the cap never touched sends every signature it has — the request is byte-identical.
+  const under: ChatMessage[] = [
+    human([{ type: "text", text: "one" }, doc("only-pdf")]),
+    { role: "assistant", from: "agent", content: "noted", reasoning: thinking("SIG-1") },
+    human("and a word"),
+    { role: "assistant", from: "agent", content: "noted", reasoning: thinking("SIG-2") },
+  ];
+  // deno-lint-ignore no-explicit-any
+  const kept = (toConverse(under).messages as any[]).flatMap((m) => m.content as any[])
+    .filter((b) => b.reasoningContent)
+    .map((b) => b.reasoningContent.reasoningText.signature);
+  assertEquals(kept, ["SIG-1", "SIG-2"], "nothing moved, so nothing is dropped");
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be

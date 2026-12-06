@@ -41,6 +41,10 @@ export interface Attached {
   /** What it spends of the MEDIA budget (`AttachmentLimits.mediaPerRequest`): 1 for an image, a document's
    * PAGES (`mediaPages`). Absent is counted as that default — 1, or 0 for a document. */
   media?: number;
+  /** Which limit LEFT IT OUT, when `overCap` chose it: its own kind's count, or the shared media budget.
+   * A fact about this attachment and the limits — never about the conversation — so `dropNote` can name
+   * the real reason and stay byte-identical on every later request. */
+  over?: "count" | "media";
 }
 
 /**
@@ -143,16 +147,19 @@ function capOf(limits: AttachmentLimits, kind: AttachmentKind): number | null {
  * same three things `placeholder()` names for a quarantined block, and for the same reason: a model that
  * is told what went missing can ask for it back or read it, while a silent drop makes it answer about a
  * document it cannot see.
+ *
+ * **A FUNCTION OF THE ATTACHMENT AND THE LIMITS, AND OF NOTHING ELSE.** It used to say how many
+ * attachments the conversation HELD, which made every note change the moment another attachment arrived:
+ * the prompt prefix then moved from the first dropped attachment onward on EVERY turn, and a prompt cache —
+ * a byte prefix — could never reuse anything after it. Measured on Bedrock with six PDFs (issue #1): a
+ * cache-read share of 0.17 where a stable prefix reads 0.87. A count of the conversation is a fact about
+ * the request, so it has no business in text that is written once and re-sent for ever.
+ *
+ * **And it does not invite the loop it measures** (issue #2): re-attaching the file pushes another, older
+ * attachment out, so the way back to the content is ordinary file code — not another attachment.
  */
-export function dropNote(
-  a: Attached,
-  limits: AttachmentLimits,
-  held: number,
-  /** Images plus document pages the conversation holds — the reason, when the COUNT is not. */
-  media?: number,
-): string {
+export function dropNote(a: Attached, limits: AttachmentLimits): string {
   const max = capOf(limits, a.kind);
-  const byCount = max !== null && held > max;
   // BYTES under a tenth of a megabyte: `mb()` is the unit provider LIMITS are stated in, and it renders a
   // 45-byte note-worthy document as "0 MB" — measured live against Bedrock on 2026-09-25, where the model
   // quoted "(paper-0-txt, 0 MB)" back. A size the model reads has to be a size.
@@ -160,13 +167,15 @@ export function dropNote(
   const where = a.path
     ? `Nothing was destroyed: its bytes are unchanged in ${a.path}, and still in this conversation’s own history.`
     : "Nothing was destroyed: its bytes are still in this conversation’s own history, though not on disk anywhere else.";
-  const why = byCount || !limits.mediaPerRequest
-    ? `takes at most ${max} ${a.kind}s per request and this conversation holds ${held}`
-    : `takes at most ${limits.mediaPerRequest} images plus document pages per request and this ` +
-      `conversation holds ${media ?? "more than that"}`;
+  // WHICH LIMIT LEFT IT OUT, as `overCap` recorded it — a fact about this attachment, so the note is the
+  // same on every request. A kind with no count of its own (images) can only be over the shared budget.
+  const why = a.over === "count" && max !== null
+    ? `takes at most ${max} ${a.kind}s per request`
+    : `takes at most ${limits.mediaPerRequest} images plus document pages per request`;
   return `[loom] a ${a.kind} (${a.name}, ${size}) was left out of THIS request: ${limits.provider} ` +
     `${why}, so the oldest are ` +
-    `replaced by a note like this one and the newest kept. ${where} Re-attach it if you need it again.`;
+    `replaced by a note like this one and the newest kept. ${where} Attaching it again pushes another, ` +
+    `older attachment out; read it as text with ordinary file code instead.`;
 }
 
 /**
@@ -194,7 +203,11 @@ export function overCap(all: Attached[], limits: AttachmentLimits): Attached[] {
     if (fits) {
       kept[a.kind]++;
       media += cost;
-    } else out.push(a);
+    } else {
+      // WHICH limit said no, recorded on the attachment so its note can name it (`dropNote`) without
+      // knowing anything about the conversation.
+      out.push({ ...a, over: cap !== null && kept[a.kind] + 1 > cap ? "count" : "media" });
+    }
   }
   return out.reverse();
 }
@@ -230,19 +243,47 @@ export function capAttachments(
   const all = attachmentsInTranscript(messages, limits);
   const dropped = overCap(all, limits);
   if (!dropped.length) return { messages, dropped };
-  const held = (kind: AttachmentKind) => all.filter((a) => a.kind === kind).length;
   const out = messages.slice();
   for (const a of dropped) {
     const m = { ...out[a.index] };
     const content = (m.content as unknown[]).slice();
-    content[a.block] = {
-      type: "text",
-      text: dropNote(a, limits, held(a.kind), mediaOf(all)),
-    };
+    content[a.block] = { type: "text", text: dropNote(a, limits) };
     m.content = content;
     out[a.index] = m;
   }
   return { messages: out, dropped };
+}
+
+/**
+ * Which assistant turns' SIGNED REASONING may no longer be sent, because the prefix it was signed against
+ * has moved (issue #1, part (b)).
+ *
+ * A thinking signature is bound to the content BEFORE it, so when the cap replaces an attachment with a
+ * note, every assistant turn generated while that attachment was still sent now sits after a prefix that
+ * does not exist any more — and Bedrock refuses the whole request ("Invalid `signature` in `thinking`
+ * block. The block is bound to a different conversation ... first at `messages.6.content.1`"). Measured in
+ * the issue's runs: 36-37 of 42 model calls were that error.
+ *
+ * The set the cap left out when a turn was generated is `overCap` over the attachments BEFORE it — the
+ * cap drops the oldest, so that is exactly what was dropped then. A turn whose set is the set dropped NOW
+ * has an unchanged prefix and keeps its reasoning (dropping it would throw away the cache and the model's
+ * own thinking for nothing). Any other turn is stale — including one whose prefix is unchanged but whose
+ * OWN reply was generated against a set that has moved: Bedrock binds a signature to the content before
+ * the block AND to the turn it sits in, so a turn is only safe when both are what they were.
+ *
+ * The answer is a set of TRANSCRIPT indices, and the caller leaves those turns' reasoning out of the
+ * REQUEST only: the transcript keeps it, so a later turn — or a compaction — can still see what was thought.
+ */
+export function staleReasoning(messages: ChatMessage[], limits: AttachmentLimits): Set<number> {
+  const all = attachmentsInTranscript(messages, limits);
+  const now = new Set(overCap(all, limits));
+  const stale = new Set<number>();
+  for (let i = 0; i < messages.length; i++) {
+    if (messages[i]?.role !== "assistant" || !messages[i].reasoning) continue;
+    const then = new Set(overCap(all.filter((a) => a.index < i), limits));
+    if (then.size !== now.size || [...then].some((a) => !now.has(a))) stale.add(i);
+  }
+  return stale;
 }
 
 /**
@@ -256,9 +297,12 @@ export function leftOutBy(
   add: Attached[],
   limits: AttachmentLimits,
 ): Attached[] {
-  const before = new Set(overCap(have, limits));
-  const after = overCap([...have, ...add], limits);
-  return after.filter((a) => have.includes(a) && !before.has(a));
+  // BY POSITION, not by identity: `overCap` returns each left-out attachment with the limit that dropped
+  // it recorded on it (`Attached.over`), so the ones already in the conversation come back as copies.
+  const at = (a: Attached) => a.index + ":" + a.block;
+  const before = new Set(overCap(have, limits).map(at));
+  const mine = new Set(have.map(at));
+  return overCap([...have, ...add], limits).filter((a) => mine.has(at(a)) && !before.has(at(a)));
 }
 
 /** The door's line for `leftOutBy`'s answer, or null when nothing drops out. */

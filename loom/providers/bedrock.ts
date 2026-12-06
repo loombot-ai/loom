@@ -14,7 +14,7 @@ import {
 } from "@aws-sdk/client-bedrock-runtime";
 import { BEDROCK_DEFAULT_MAX_TOKENS } from "./bedrock_limits.ts";
 import { BEDROCK_LIMITS } from "./attachment_limits.ts";
-import { capAttachments } from "./attachment_cap.ts";
+import { capAttachments, staleReasoning } from "./attachment_cap.ts";
 import { metaLine } from "./tool_meta.ts";
 import { oldest, parseToolInput } from "./shared.ts";
 import {
@@ -345,6 +345,9 @@ export function toConverse(
   const out: Block[] = [];
   const paired = pairToolCalls(capAttachments(transcript, BEDROCK_LIMITS).messages);
   const messages = paired.messages;
+  // A turn generated before the cap moved the prefix keeps its reasoning in the TRANSCRIPT and not in this
+  // request: a signature is bound to the content before it, and Bedrock refuses the whole request otherwise.
+  const stale = staleReasoning(transcript, BEDROCK_LIMITS);
   const note = (o: object, c: Culprit | undefined) => {
     if (origins && c && c.index >= 0) origins.set(o, c);
   };
@@ -406,7 +409,7 @@ export function toConverse(
       // re-deriving it every turn. Dropping it is why loom spent 506 hidden tokens per turn against
       // claude-code's 139 — cc preserves the signature on every thinking block (171 of 171 in its traces).
       const at = paired.origin[i];
-      if (m.reasoning?.text || m.reasoning?.signature) {
+      if ((m.reasoning?.text || m.reasoning?.signature) && !stale.has(i)) {
         content.push({
           reasoningContent: {
             reasoningText: {
