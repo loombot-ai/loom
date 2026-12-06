@@ -2489,25 +2489,45 @@ export class AgentWorker extends Worker {
       // archive is the record and a missing one must not undo a repair that happened.
     }
     this.#quarantines = n;
-    // ONE SENTENCE, FOR A PERSON AND FOR THE MODEL. It says the two things that matter - how many
-    // attachments were set aside, and that the original is kept - and NOTHING that only makes sense to
-    // loom: no route, no status code, no block type id, no byte count. This line is re-sent with every
-    // request from here on, so everything in it is something a reader has to live with.
+    // ONE SENTENCE, FOR A PERSON AND FOR THE MODEL. It says the two things that matter - WHAT was set
+    // aside, and that the original is kept - and NOTHING that only makes sense to loom: no route, no
+    // status code, no block type id, no byte count. This line is re-sent with every request from here on,
+    // so everything in it is something a reader has to live with.
+    //
+    // **WHAT, not "attachment"** (issue #6, follow-up to #3). Every culprit used to be called an
+    // attachment, so a signature repair - which takes out the THINKING of earlier turns - told the model a
+    // file had been set aside, and the model repeated that to the person. `quarantine()` already names
+    // each thing it took ("an image", "the reasoning of an earlier turn"), so the sentence is built from
+    // those names; the attachment wording is only what is left when the names are all attachments, which
+    // is the case it was written for.
     const count = taken.length;
-    const text =
-      `[loom] ${count} ${
+    const names = [...new Set(taken.map((t) => t.what))];
+    const allAttachments = names.every((w) =>
+      /^(an? |the document )/.test(w) && !/reasoning/.test(w)
+    );
+    const what = names.length === 1 ? names[0] : `${count} things (${names.join("; ")})`;
+    const text = allAttachments
+      ? `[loom] ${count} ${
         count === 1 ? "attachment was" : "attachments were"
       } set aside because the ` +
-      `provider would not accept ${
-        count === 1 ? "it" : "them"
-      }; the original is kept in ${archive}, ` +
-      `and a note stands in its place so the conversation can carry on.`;
+        `provider would not accept ${
+          count === 1 ? "it" : "them"
+        }; the original is kept in ${archive}, ` +
+        `and a note stands in its place so the conversation can carry on.`
+      : `[loom] ${what} was left out of the next request because the provider would not accept ` +
+        `${count === 1 ? "it" : "them"}; the original is kept in ${archive}, and the ` +
+        `conversation carries on without ${count === 1 ? "it" : "them"}.`;
     // THE NOTICE IS THE NEXT TURN. It is appended to the transcript AND handed to the loop as the
     // message to send (`#taken`), because `#loop` sends a turn for any NON-NULL list and for nothing
     // else: a repair that only wrote into the transcript would sit there until someone spoke, and a
     // repair that sent `[]` would be the loop inventing a turn. One message, both jobs.
     // A QUEUE message, not a transcript one: `#taken` holds what the loop will APPEND, and the loop
     // appends it through `stored()` — so the transcript gets the same line the loop would have written.
+    //
+    // **A HARNESS NOTICE, NOT A PERSON SPEAKING** (issue #6, follow-up to #3). It was stored as a `user`
+    // message `from: "human"`, so every reader that asks who wrote it — the TUI's "you" lane, a session
+    // row's label, the count of a person's turns — read loom's own repair as something the person said.
+    // `about` says what it is about, which is the field `../provenance.ts` requires of loom's voice.
     const notice: Message = {
       kind: "input",
       from: "user",
@@ -2516,7 +2536,11 @@ export class AgentWorker extends Worker {
       text,
       seq: 0,
     };
-    this.transcript.push({ ...stored(notice), about: { kind: "quarantine" } });
+    this.transcript.push({
+      ...stored(notice),
+      from: "loom",
+      about: { kind: "quarantine" },
+    });
     this.#taken = [notice];
     const person = repairNotice(taken[0].what, e.fallback);
     this.output.notice(person + "\n");

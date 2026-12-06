@@ -200,6 +200,10 @@ export function repairNotice(
   what: string,
   fallback: { culprits: readonly Culprit[] } | undefined,
 ): string {
+  // A FALLBACK IS ABOUT ATTACHMENTS BY CONSTRUCTION (`allAttachments` is handed `attachmentCulprits`), so
+  // this word is the provider's own kind and not a guess. The thing `what` names is NOT: a signature
+  // refusal sets aside the reasoning of earlier turns, and calling that an attachment is the sentence
+  // issue #6 was filed for.
   const which = fallback
     ? ` (the provider named nothing, so all ${fallback.culprits.length} ` +
       `${fallback.culprits.length === 1 ? "attachment" : "attachments"} in it were set aside)`
