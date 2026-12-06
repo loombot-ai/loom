@@ -121,6 +121,8 @@
       "loom/library/building-a-loom-app/example/assets/",
       "loom/library/building-a-loom-app/example-ttt/assets/",
       "loom/library/file-viewer/vendor/codemirror.js",
+      "loom/library/reading-a-pdf/pdf.min.mjs",
+      "loom/library/reading-a-pdf/pdf.worker.min.mjs",
       "loombot/page_assets.json",
       "loombot/vendor/katex.min.js",
       "loom/library/a-module-imported-by-url-is-cached/",
