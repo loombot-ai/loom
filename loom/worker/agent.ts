@@ -133,6 +133,24 @@ function errorLine(error: string): string {
   return error.split("\n", 1)[0].trim();
 }
 
+/**
+ * WHAT A FAILED ATTEMPT ADDS TO ITS `usage.jsonl` LINE: `httpStatus` when the failure carried one,
+ * `error` (the class) and `reason` (its first line, cut short) always.
+ *
+ * Both, not either. A 400 from Bedrock arrives as a `ProviderRejection` whose `status` is the number, and a
+ * fired deadline arrives as a `TurnDeadlineError` with no number at all — a harness grouping errors by
+ * status alone would file every deadline under "no status", and one grouping by class alone could not tell
+ * a 400 from a 502. `reason` is cut because it is written once per attempt and re-read by a script: it is
+ * there to say WHAT happened, not to carry a stack.
+ */
+function usageFailure(e: unknown): { httpStatus?: number; error: string; reason: string } {
+  const status = (e as { status?: unknown })?.status;
+  const httpStatus = typeof status === "number" && Number.isFinite(status) ? status : undefined;
+  const error = e instanceof Error ? e.name : typeof e;
+  const reason = errorLine(e instanceof Error ? e.message : String(e)).slice(0, 200);
+  return { ...(httpStatus !== undefined ? { httpStatus } : {}), error, reason };
+}
+
 /** A handler's way to answer the call it was given — see `#replyFor`. */
 type Reply = (text: string, blocks?: ContentBlock[], meta?: Record<string, unknown>) => ChatMessage;
 
@@ -692,10 +710,18 @@ export class AgentWorker extends Worker {
   #trace!: TraceFile;
 
   /**
-   * My `trace/usage.jsonl`: one line per model call, appended as the call completes (`traces.ts`
-   * `UsageLog`). A record, never a reason to fail a turn that answered.
+   * My `trace/usage.jsonl`: one line per model call ATTEMPT, appended as the attempt ends — answered or
+   * failed (`traces.ts` `UsageLog`). A record, never a reason to fail a turn that answered.
    */
   #usageLog!: UsageLog;
+
+  /**
+   * Which attempt of THIS turn the next provider call is, 1-based: reset as each turn starts, incremented
+   * as each call is made. It is what `usage.jsonl`'s `attempt` / `retryOf` are counted from, and it is
+   * counted HERE rather than inside `withTurnDeadline` because only this loop knows a turn's boundary —
+   * the deadline wrapper sees one call and its own retries, and a repair's next turn is a new turn.
+   */
+  #attempts = 0;
 
   /** Whose `~/.loom/pii.json` this agent reads — `WorkerInit.home`, the run's (`../home.ts`). */
   #home: string | undefined;
@@ -1560,6 +1586,7 @@ export class AgentWorker extends Worker {
 
       let turn;
       const t0 = Date.now();
+      this.#attempts = 0;
       this.init.onProgress?.();
       const abort = new AbortController();
       this.#inFlight = abort;
@@ -1658,9 +1685,23 @@ export class AgentWorker extends Worker {
         // be the harness deciding; handing the turn back is the agent deciding, which is the point.
         // Anything else — a throttle, a refusal about no block at all — is thrown exactly as it always
         // was.
+        this.#attempts++;
         try {
           turn = await call();
         } catch (e) {
+          // AN ATTEMPT THAT FAILED IS A LINE TOO (issue #6, follow-up to #4). Written BEFORE the repair
+          // below, so the 400 that a quarantine then repairs is in the file: it was a call that was made,
+          // it was refused, and a harness reconciling spend against attempts needs to see it. The line
+          // carries no token fields, because a refused request reported no usage — `0` would be a claim.
+          this.#usageLog.add({
+            at: Date.now(),
+            agent: this.name,
+            ...(this.init.providerSpec ? { model: this.init.providerSpec } : {}),
+            status: "error",
+            attempt: this.#attempts,
+            ...(this.#attempts > 1 ? { retryOf: this.#attempts - 1 } : {}),
+            ...usageFailure(e),
+          });
           const q = this.#quarantine(e);
           if (!q) throw e;
           throw new RepairedRefusal(e as ProviderRejection);
@@ -1693,6 +1734,9 @@ export class AgentWorker extends Worker {
             at: Date.now(),
             agent: this.name,
             ...(this.init.providerSpec ? { model: this.init.providerSpec } : {}),
+            status: "ok",
+            attempt: this.#attempts,
+            ...(this.#attempts > 1 ? { retryOf: this.#attempts - 1 } : {}),
             input: turn.usage.input,
             cacheRead: turn.usage.cacheRead ?? 0,
             cacheWrite: turn.usage.cacheWrite ?? 0,

@@ -234,24 +234,58 @@ export class TraceFile {
  * An evaluation harness needs loom's tokens and cost per call, and until this existed it could only get
  * them by putting a relay between loom and the provider. `input` is what was billed at full price, so the
  * context a call read is `input + cacheRead + cacheWrite` — the same sum `AgentWorker` compacts against.
+ *
+ * **ONE LINE PER ATTEMPT, AND AN ATTEMPT THAT FAILED IS ONE OF THEM** (issue #6, follow-up to #4). The file
+ * used to carry answered calls only, so a harness could not reconcile what was spent against what was
+ * ATTEMPTED: a 400, a 502 or a fired deadline left nothing at all, and a run that spent six calls and got
+ * three answers read as a run of three. So a failed attempt writes a line too, and `status` says which
+ * kind it is. The shape is ADDITIVE: every field an earlier line carried is still there, under the same
+ * name, so a reader written against the old file keeps working — `status` is simply absent there, and
+ * absent reads as `ok` (the only thing the old file ever held).
  */
 export interface UsageLine {
-  /** When the call ANSWERED, ms since the epoch. */
+  /** When the call ANSWERED, or when the attempt FAILED, ms since the epoch. */
   at: number;
   /** The agent that made it — `root`, or a sub-agent's name. */
   agent: string;
   /** The provider spec the call went to (`providerSpec`): a sub-agent may run on another model. */
   model?: string;
-  input: number;
-  cacheRead: number;
-  cacheWrite: number;
+  /**
+   * `ok` for an answered call, `error` for an attempt that threw. ABSENT on a line written before this
+   * field existed, which is every line of an older run — so a reader must treat absent as `ok`.
+   */
+  status?: "ok" | "error";
+  /** The HTTP status the provider answered with, when the failure carried one (a 400, a 502). */
+  httpStatus?: number;
+  /** The error's CLASS (`ProviderRejection`, `TurnDeadlineError`, `AbortError`), for a failure with no status. */
+  error?: string;
+  /** The error's own first line, cut short: enough to group by, never a stack trace. */
+  reason?: string;
+  /**
+   * 1-based, within THIS turn: attempt 1 is the call the loop made, attempt 2 the call the loop made after
+   * the first failed, and so on. ALWAYS written — absent means a line from before this field existed, and
+   * reading that as 1 is the only thing it could mean.
+   */
+  attempt?: number;
+  /**
+   * The `attempt` this one retries, when it retries one. Present exactly when `attempt > 1`: a line that
+   * says it is a retry names the attempt it followed, so a harness counts retries without inferring them
+   * from order.
+   */
+  retryOf?: number;
+  // THE TOKEN FIELDS ARE ABSENT ON A FAILED ATTEMPT, not zero: a refused request reported no usage, and
+  // `input: 0` would be a claim that it read nothing rather than that nobody said.
+  input?: number;
+  cacheRead?: number;
+  cacheWrite?: number;
   /** The part of `cacheWrite` written under a 1-hour TTL, when the provider reported one. */
   cacheWrite1h?: number;
-  output: number;
+  output?: number;
 }
 
 /**
- * `<agent>/trace/usage.jsonl`: ONE LINE PER MODEL CALL, appended as the call completes.
+ * `<agent>/trace/usage.jsonl`: ONE LINE PER MODEL CALL ATTEMPT, appended as the attempt ends — answered
+ * or failed (`UsageLine.status`).
  *
  * **APPENDED, never written at close, and that is the whole point.** A harness that cancels a step on
  * timeout kills the process, and a run summary written at close is exactly what a kill never reaches —

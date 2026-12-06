@@ -42,6 +42,11 @@ export class ScriptedProvider implements Provider {
       return Promise.resolve({ text: "[scripted] end of script", toolCalls: [] });
     }
     const step = this.script[this.i++];
+    // A STEP THAT THROWS, which is how a test drives the FAILURE half of the agent loop — a 400, a 502, a
+    // fired deadline — without a fake endpoint per case. The object is thrown AS IT IS, so a step can
+    // throw anything a provider can: a `ProviderRejection` with its status, a `TurnDeadlineError`, a bare
+    // `Error`. Nothing here decides what a failure means; the agent does, and that is the code under test.
+    if ("throws" in step) throw step.throws;
     // `usage` in a step is passed straight through, which is how a test drives anything that
     // reacts to context size (compaction) without a real model.
     const usage = step.usage;
