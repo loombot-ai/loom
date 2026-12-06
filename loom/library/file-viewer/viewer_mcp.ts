@@ -92,25 +92,6 @@
  * (`loom/open-url`, client/conversation.js), which opens a tab of the real browser — the one destination a
  * sandboxed frame cannot reach for itself. So a url reaching THIS function is a page older than the rule,
  * and it is refused in one sentence instead of the paragraph it used to be.
----PATCH /Users/xxie/Workspace/loom/.loom/worktrees/viewer-links/loom/library/file-viewer/viewer_mcp.ts
----OLD
-  if (SCHEME.test(probe) || raw.startsWith("//")) {
-    throw new Refused(
-      raw +
-        " is a URL, not a file in this workspace. This viewer opens files in the workspace, so " +
-        "there is nothing here to open it with — and a press on it would take this frame away from " +
-        "the app, with no way back. The URL itself is in the file on show, which is where it can be " +
-        "copied from.",
-    );
-  }
----NEW
-  if (SCHEME.test(probe) || raw.startsWith("//")) {
-    // ONE SENTENCE, AND IT SAYS WHERE THE URL GOES. The paragraph this replaced explained, at length, a
-    // refusal a person could do nothing with — and the page had already promised them a link. A url is the
-    // page's own now (its anchor has an `href`; the panel opens the tab), so arriving here means a page
-    // older than this rule, and the sentence says the true thing rather than arguing for it.
-    throw new Refused(raw + " is a URL, not a file in this workspace — the page opens one in a new tab.");
-  }
  *
  * ## The agent is told when the human saves
  *
