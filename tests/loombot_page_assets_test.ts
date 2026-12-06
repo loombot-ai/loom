@@ -184,8 +184,19 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // asked for - a Block whose slots are all nodes, a List that owns the li, and a Title whose size is a
   // class - and `client/panel.js` draws its model picker through them. Measured on the rebuilt artifact:
   // 133,418 release bytes, +1,364. A CEILING and not a budget: this line exists to catch a LIBRARY arriving.
+  // 134,000 -> 136,000 (2026-12-06): **NOT A FEATURE - A TIDY-UP, and it is written down as one.** Three
+  // rounds of giving a thing one object and one door: the card's state behind `dialogSet` and its DOM
+  // behind `dialogDomSet` (17 variables off `panel.js`), the settings page's 17 behind `settingsSet` in
+  // `client/settings_state.js`, and `runPanelVerb` split into `askDelete` + `doPanelVerb` because a press
+  // that ASKS and an act that DOES are two functions. What it cost: 276 lines of code added against 215
+  // removed, and 78 lines of comment - net +61 lines, +3,042 release bytes. What it bought: `panel.js` is
+  // 61 module-level variables instead of 78, and the two shapes that caused a real defect (a card that
+  // re-opened itself, a dialog painted before its words were written) are now unrepresentable.
+  // THE BYTES THAT COME BACK ARE OTHER CARDS' WORK, and this line is not the place to hide that: `7974`
+  // (what browser-rendering makes deletable), `a5c3` (one component set instead of two), `b41e` (seven
+  // primitives built once). Measured on the rebuilt artifact: 135,386 release bytes.
   assert(
-    session.length < 134_000,
+    session.length < 136_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
