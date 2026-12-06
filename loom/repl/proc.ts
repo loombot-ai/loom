@@ -34,12 +34,17 @@ export type WireEvent =
    * thing: `background` names commands whose values will still arrive as messages of their own, while
    * `resources` names what is open and will never speak (a listener, a socket, a file handle). Both
    * absent when there are none, which is the usual case.
+   *
+   * `coerced` is what was CONVERTED to deliver `parts` rather than refused — an `undefined` leaf, a
+   * `Date` (`coercedSummary` in ./js/value.ts), and the harness appends the attachments past the cap —
+   * and it becomes the call's `[meta] coerced`. Absent when nothing was.
    */
   | {
     event: "result";
     id?: string;
     error?: string | null;
     parts?: Part[];
+    coerced?: string;
     background?: string[];
     resources?: string[];
   }

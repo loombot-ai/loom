@@ -47,7 +47,7 @@ import { TERMINAL_STATUSES, type WorkerInfo } from "../worker/types.ts";
 // they are bound into, their agent-facing specs, and the exec loop.
 import { call, connect, emit } from "./js/wire.ts";
 import { Attachment } from "./js/attachment.ts";
-import { encode, type Part, valueError } from "./js/value.ts";
+import { coercedSummary, type Coercion, encode, type Part, valueError } from "./js/value.ts";
 import { attachHelp, help, specHelp } from "./js/help.ts";
 import {
   buildTools,
@@ -747,7 +747,11 @@ function deliver(entry: Background, value: ShResult | undefined, error: unknown)
   }];
   if (error === undefined) {
     try {
-      parts.push(...encode(value));
+      const coerced: Coercion[] = [];
+      parts.push(...encode(value, coerced));
+      // No [meta] travels with a message, so the conversions are said in it, on the value's last line.
+      const said = coercedSummary(coerced);
+      if (said) parts.push({ type: "text", text: "\n[loom] coerced: " + said + "\n" });
     } catch (e) {
       // The value is undeliverable — the same refusal a RETURNED value gets, and for the same reason:
       // the code already ran, so re-running it is not an answer.
@@ -1940,6 +1944,8 @@ async function exec(id: string, code: string, literal?: string): Promise<void> {
   }
   let error: string | null = null;
   let parts: Part[] | undefined;
+  // What `encode` converted rather than refused (`js/value.ts`), for the call's `[meta] coerced`.
+  let coerced: string | undefined;
   try {
     // THE EXEC'S ASYNC SCOPE, and the only thing it is for: `sh` asks it which exec a call was made
     // under, so the work a body abandons is reported in the result of the call that started it and in
@@ -1953,7 +1959,9 @@ async function exec(id: string, code: string, literal?: string): Promise<void> {
     // THE PAYLOAD GOES IN AS AN ARGUMENT, here and nowhere else: one value, no escaping, byte-identical.
     const returned = await execScope.run(id, () => fn(literal));
     try {
-      parts = encode(returned);
+      const made: Coercion[] = [];
+      parts = encode(returned, made);
+      coerced = coercedSummary(made);
     } catch (e) {
       // The code SUCCEEDED and only its value is undeliverable, which the message has to say or the
       // agent will re-run work whose side effects already landed.
@@ -1981,6 +1989,7 @@ async function exec(id: string, code: string, literal?: string): Promise<void> {
     id,
     error,
     ...(parts?.length ? { parts } : {}),
+    ...(coerced ? { coerced } : {}),
     ...(left.background.length ? { background: left.background } : {}),
     ...(left.resources ? { resources: left.resources } : {}),
   });

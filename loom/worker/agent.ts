@@ -322,7 +322,7 @@ row shape it returns and what it skips are printed in your prompt, and \`help(se
 
 ASYNCHRONOUS: either the value is this call's result, or the code KEEPS GOING in the background and its value reaches you later as a \`[loom] repl:<name>\` message. Either way the value reaches you exactly once.
 
-A payload whose text is awkward inside \`code\` goes in \`literal\` — its own description says what it is for and what a missing one does.\n\nNothing is echoed: \`return\` a value or you see nothing. \`console.log\` goes to the repl's log file, never to you, and the result says how many lines went there. ONE value per call, delivered when the body ends: a string, number, boolean, null, a plain object/array, or a list of those — and an Attachment anywhere in it, which is what \`read(path)\` returns for a file whose bytes are an image (PNG/JPEG/GIF/WEBP) or a document (PDF, CSV, DOC/DOCX, XLS/XLSX, HTML, TXT, MD). An Attachment puts that file in front of YOU, or of a child; ![alt](path) in your reply puts it in front of the HUMAN, and putting a file on the HUMAN's screen to read or edit is the File Viewer's job, not \`read\`'s. Anything else throws, naming what it choked on.
+A payload whose text is awkward inside \`code\` goes in \`literal\` — its own description says what it is for and what a missing one does.\n\nNothing is echoed: \`return\` a value or you see nothing. \`console.log\` goes to the repl's log file, never to you, and the result says how many lines went there. ONE value per call, delivered when the body ends: a string, number, boolean, null, a plain object/array, or a list of those — and an Attachment anywhere in it, which is what \`read(path)\` returns for a file whose bytes are an image (PNG/JPEG/GIF/WEBP) or a document (PDF, CSV, DOC/DOCX, XLS/XLSX, HTML, TXT, MD). An Attachment puts that file in front of YOU, or of a child; ![alt](path) in your reply puts it in front of the HUMAN, and putting a file on the HUMAN's screen to read or edit is the File Viewer's job, not \`read\`'s. An \`undefined\` field is dropped (\`null\` in an array) and a Date becomes its ISO string, which \`[meta]\` reports as \`coerced\`; anything else throws, naming what it choked on.
 
 Large output is CAPPED, not refused: about 8 KB survives as a head+tail preview, with a marker naming the \
 lines and bytes dropped and the log file holding the rest.
@@ -2704,7 +2704,7 @@ export class AgentWorker extends Worker {
     // call already carries would be a second source of truth.
     // No coercion: `code` IS a string, because `#dispatch` parsed it before calling. It used to be
     // `String(code ?? "")`, a guard against the bare cast that is now a real check.
-    const { finished, error, logged, value, background, resources } = await repl.run(code, callId, {
+    const ran = await repl.run(code, callId, {
       // Hand the turn back when there is ANYTHING to hand it back for.
       //
       // This used to exclude my own repl's `output`, on the grounds that it would arrive with the
@@ -2727,6 +2727,7 @@ export class AgentWorker extends Worker {
       // the field, so a body without one gets no `literal` at all rather than an empty string).
       literal,
     });
+    const { finished, error, logged, value, coerced, background, resources } = ran;
     // THE CHILD NEVER CAME UP (`Repl.neverCameUp`): it died before it connected to its channel, so it
     // read no init line and ran no line of agent code. That is the second silent hole - a compiled loom
     // too broken to start a repl - and it gets the same treatment as a spawn that could not happen:
@@ -2774,6 +2775,9 @@ export class AgentWorker extends Worker {
       ...parkedMeta(this.procFree, this.parkedSlots),
     };
     if (logged) meta.logged = logged;
+    // What was CONVERTED so the value could be delivered rather than refused (`js/value.ts` `encode`,
+    // `Repl`'s attachment cap). One line, so a delivered value is never silently not what was returned.
+    if (coerced) meta.coerced = coerced;
     // What the harness did to me during this exec — an eviction, today. Drained so a second exec does
     // not repeat it, and a separate field rather than `meta.message` because that is an if/else chain:
     // folding this in would make an eviction during a still-running exec silently drop one of the two.

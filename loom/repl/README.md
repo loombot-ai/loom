@@ -35,11 +35,14 @@ and not _session_, which means a conversation here (`sessions.ts`) and a run (`S
   flag.
 - **What the body RETURNS is the only path to context**, and `encode` decides what a value may be: a
   string, a number, a boolean, `null`, a plain object or array, or a list of those. A top-level
-  array is a LIST joined with newlines; nested arrays are data. Anything else — a Map, a Set, a
-  class instance, a function — **throws**, and `check()` walks the value first so the error names
-  the offending PATH (`value.rows[0].meta is a Map`). The error's first sentence is that the body
+  array is a LIST joined with newlines; nested arrays are data. Two leaves whose meaning is not in
+  doubt are CONVERTED and reported in `[meta] coerced` with their paths: an `undefined` property is
+  omitted (`null` in an array) and a `Date` becomes its ISO string. Anything else — a Map, a Set, a
+  class instance, a function, a Promise — **throws**, and `plain()` walks the value first so the error
+  names the offending PATH (`value.rows[0].meta is a Map`). The error's first sentence is that the body
   RAN TO COMPLETION, because without it the obvious move is to re-run an exec that already installed
-  a package.
+  a package. Attachments past `--max-inline-imgs` do not refuse the value either: the first N are sent
+  and each one after is a line naming it (`Repl` `#capAttachments`).
 - **`read(path)` returns an `Attachment` for a file a model reads, a VALUE that is never text**
   (`js/attachment.ts`) — and LINES when the bytes are text, decided by `classify` in ONE place. `encode()`
   finds it by identity anywhere in the returned value and the wire carries PARTS — text, and the files

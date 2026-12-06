@@ -213,6 +213,9 @@ interface ExecOutcome {
   /** What the body RETURNED, already parsed into blocks — the tool result's payload. Absent when the
    * exec returned nothing, or when it was promoted (then the value arrives as a message instead). */
   value?: ContentBlock[];
+  /** What was CONVERTED so the value could be delivered rather than refused (an `undefined` leaf, a `Date`,
+   * attachments past the cap), already one line — the call's `[meta] coerced`. Absent when nothing was. */
+  coerced?: string;
   /**
    * Commands this exec started and left RUNNING, by the one line `ps` shows. Their values are not lost —
    * they arrive later as messages of their own (`js_repl.ts` `deliver`) — and naming them is what lets
@@ -235,6 +238,7 @@ interface ExecOutcome {
 interface Settled {
   finished: boolean;
   parts?: Part[];
+  coerced?: string;
   background?: string[];
   resources?: string[];
 }
@@ -703,12 +707,29 @@ export class Repl {
         ev = { ...ev, error: this.#fatal };
       }
     }
-    // Too many attachments is a refusal of the VALUE, delivered exactly like any other value error —
-    // decided here, before either delivery path, so a promoted exec and an answered one say the same.
+    // Past `--max-inline-imgs`, the first N are DELIVERED and the rest named where they sat (`#capAttachments`)
+    // — decided here, before either delivery path, so a promoted exec and an answered one say the same.
+    const capped = ev.parts ? this.#capAttachments(ev.parts) : null;
+    if (capped) {
+      ev = ev.event === "result"
+        ? {
+          ...ev,
+          parts: capped.parts,
+          coerced: ev.coerced ? ev.coerced + "; " + capped.said : capped.said,
+        }
+        : { ...ev, parts: capped.parts };
+    }
+    // A provider limit no payload can meet is still a refusal of the VALUE, like any other value error.
     const limit = ev.parts ? this.#overLimit(ev.parts) : null;
-    const over = ev.parts ? this.#overCap(ev.parts) ?? limit?.refused ?? null : null;
-    if (over) ev = { ...ev, error: over, parts: undefined };
-    // DELIVERED, and told what it pushes out: the request-side cap leaves the oldest out with a note, so
+    const over = limit?.refused ?? null;
+    if (over) {
+      ev = {
+        ...ev,
+        error: over,
+        parts: undefined,
+        ...(ev.event === "result" ? { coerced: undefined } : {}),
+      };
+    } // DELIVERED, and told what it pushes out: the request-side cap leaves the oldest out with a note, so
     // the payload is sendable and refusing it would only be a wall (`#overLimit`).
     else if (limit?.notice && ev.parts) {
       ev = { ...ev, parts: [...ev.parts, { type: "text", text: "\n" + limit.notice }] };
@@ -749,6 +770,10 @@ export class Repl {
       const blocks = ev.parts ? this.#payload(ev.parts) : [];
       if (blocks.length) { for (const b of blocks) this.#out.write(b); }
       else if (!this.#error) this.#out.write({ type: "text", text: "exec finished\n" });
+      // A message carries no [meta], so what was converted is said in it.
+      if (ev.coerced) {
+        this.#out.write({ type: "text", text: "[loom] coerced: " + ev.coerced + "\n" });
+      }
       // Charge the time nobody was waiting for — the REMAINDER, measured from when this exec was
       // promoted rather than from when it started. `run()` already charged everything up to the moment
       // it returned, so billing from the start would count the wait window twice.
@@ -773,6 +798,7 @@ export class Repl {
     settle?.({
       finished: true,
       parts: ev.parts,
+      coerced: ev.coerced,
       background: ev.background,
       resources: ev.resources,
     });
@@ -793,10 +819,11 @@ export class Repl {
    *
    * Three rules that look like details and are not:
    *
-   *  - **The image cap REFUSES the payload, naming the number** (`--max-inline-imgs`, one budget for
-   *    everything model-bound) — `#overCap`, applied in `#onEvent` before this is reached. Delivering
-   *    the first N and dropping the rest would be a silent failure the agent believes succeeded; the
-   *    refusal goes through `valueError`, because the code already ran and must not be re-run.
+   *  - **The image cap DELIVERS the first N and NAMES the rest** (`--max-inline-imgs`, one budget for
+   *    everything model-bound) — `#capAttachments`, applied in `#onEvent` before this is reached. Each
+   *    one past the cap becomes a line where it sat, naming its number and path, and `[meta] coerced`
+   *    counts them, so nothing is dropped silently. It used to refuse the whole value, which in the
+   *    benchmarks cost 22 values that had already been computed, to say "return fewer".
    *  - **The context budget applies to the TEXT, then the files are placed.** When the text fits it is
    *    delivered interleaved exactly as returned. When it does not, it is capped (head+tail, the log
    *    named — `OutputBuffer.one`) and every file follows it: an image cannot survive head/tail
@@ -805,20 +832,32 @@ export class Repl {
    *    has already refused every honest mistake at the call site, so a part it would not have made
    *    was written onto the wire by hand, and answering it would make it a channel.
    */
-  #overCap(parts: Part[]): string | null {
-    const n = parts.filter((p) => p.type === "attachment").length;
+  #capAttachments(parts: Part[]): { parts: Part[]; said: string } | null {
     const cap = this.opts.maxInlineImages ?? DEFAULT_MAX_INLINE_IMAGES;
-    if (n <= cap) return null;
-    return valueError(
-      `it carries ${n} attachments, and one payload takes at most ${cap} ` +
-        `(--max-inline-imgs ${cap}). Return at most ${cap}, and the rest in a later repl_run`,
-    );
+    let n = 0;
+    const left: number[] = [];
+    const kept = parts.map((p): Part => {
+      if (p.type !== "attachment" || ++n <= cap) return p;
+      left.push(n);
+      return {
+        type: "text",
+        text:
+          `\n[loom] attachment ${n} (${p.path}) was not sent: one payload takes at most ${cap} ` +
+          `(--max-inline-imgs ${cap}). Return it in a later repl_run\n`,
+      };
+    });
+    if (!left.length) return null;
+    const which = left.length === 1 ? `${left[0]}` : `${left[0]}-${left[left.length - 1]}`;
+    return {
+      parts: kept,
+      said:
+        `${left.length} attachment(s) past --max-inline-imgs ${cap} -> named, not sent (${which})`,
+    };
   }
 
   /**
    * An attachment past the PROVIDER's limits — an image's bytes or pixels, a document's bytes, or too many of
-   * either for one payload — REFUSES the payload (`refused`), naming the limit, the same way `#overCap` does
-   * and for the same reason: it can never be sent, and dropping it would be a silent failure the agent
+   * either for one payload — REFUSES the payload (`refused`), naming the limit, for this reason: it can never be sent, and dropping it would be a silent failure the agent
    * believes succeeded. `read()` refuses first, at the call site, for everything a child can see by itself;
    * this is for a file that grew after it.
    *
@@ -1083,6 +1122,7 @@ export class Repl {
       error: settled.finished ? this.#error : null,
       logged: this.#logged,
       ...(settled.parts ? { value: this.#payload(settled.parts) } : {}),
+      ...(settled.parts && settled.coerced ? { coerced: settled.coerced } : {}),
       ...(settled.background ? { background: settled.background } : {}),
       ...(settled.resources ? { resources: settled.resources } : {}),
     };
