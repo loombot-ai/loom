@@ -51,7 +51,7 @@ class RepairedRefusal extends ProviderRejection {
 }
 import { join, resolve } from "@std/path";
 import { AGENT_LOG, replLogDir, traceDirOf } from "../layout.ts";
-import { TraceFile } from "../traces.ts";
+import { TraceFile, UsageLog } from "../traces.ts";
 import { readScope, Repl } from "../repl/repl.ts";
 // The ONE error a tool call must not swallow: a repl that cannot be spawned at all is a fault of the
 // installation, not an answer to this call - see the rethrow in `repl_run` below.
@@ -691,6 +691,12 @@ export class AgentWorker extends Worker {
    */
   #trace!: TraceFile;
 
+  /**
+   * My `trace/usage.jsonl`: one line per model call, appended as the call completes (`traces.ts`
+   * `UsageLog`). A record, never a reason to fail a turn that answered.
+   */
+  #usageLog!: UsageLog;
+
   /** Whose `~/.loom/pii.json` this agent reads — `WorkerInit.home`, the run's (`../home.ts`). */
   #home: string | undefined;
 
@@ -1027,6 +1033,11 @@ export class AgentWorker extends Worker {
       this.logs.writeLine(
         "[loom] trace: could not save " + this.#trace.path + ": " +
           (e instanceof Error ? e.message : String(e)) + " — the next save rewrites it whole",
+      ));
+    this.#usageLog = new UsageLog(this.logDir, (e) =>
+      this.logs.writeLine(
+        "[loom] usage: could not append " + this.#usageLog.path + ": " +
+          (e instanceof Error ? e.message : String(e)),
       ));
     this.#provider = init.provider;
     // Whose `~/.loom/pii.json` this agent reads (`../pii.ts`), which is the RUN's home and the same for
@@ -1675,6 +1686,19 @@ export class AgentWorker extends Worker {
           // sum or it reads a few hundred tokens and never fires.
           this.#usage.lastInput = turn.usage.input + (turn.usage.cacheRead ?? 0) +
             (turn.usage.cacheWrite ?? 0);
+          // ONE LINE PER CALL, APPENDED NOW — not in a summary at close, which a kill never reaches. An
+          // evaluation harness reads loom's tokens and cost from this file, and a step cancelled on
+          // timeout is exactly the call a close-time summary would lose (issue #4).
+          this.#usageLog.add({
+            at: Date.now(),
+            agent: this.name,
+            ...(this.init.providerSpec ? { model: this.init.providerSpec } : {}),
+            input: turn.usage.input,
+            cacheRead: turn.usage.cacheRead ?? 0,
+            cacheWrite: turn.usage.cacheWrite ?? 0,
+            ...(turn.usage.cacheWrite1h ? { cacheWrite1h: turn.usage.cacheWrite1h } : {}),
+            output: turn.usage.output,
+          });
           this.#firstRequestTokens ??= this.#usage.lastInput;
           this.#staleSinceSwap = false;
         }

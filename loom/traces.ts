@@ -19,7 +19,7 @@
 // cannot know — meta.json and prompt/ — and flushes whatever the last turn left unsaved.
 import { join, relative } from "@std/path";
 import { appendWhole } from "./append.ts";
-import { AGENT_META, promptDirOf, sha8, TRACE_FILE, traceDirOf } from "./layout.ts";
+import { AGENT_META, promptDirOf, sha8, TRACE_FILE, traceDirOf, USAGE_FILE } from "./layout.ts";
 
 export interface AgentTrace {
   id: string;
@@ -223,6 +223,62 @@ export class TraceFile {
           this.#onError?.(e);
         } catch { /* a reporter that throws must not reach the turn either */ }
       }
+      return false;
+    }
+  }
+}
+
+/**
+ * ONE MODEL CALL'S TOKENS, as a line of `<agent>/trace/usage.jsonl` (issue #4).
+ *
+ * An evaluation harness needs loom's tokens and cost per call, and until this existed it could only get
+ * them by putting a relay between loom and the provider. `input` is what was billed at full price, so the
+ * context a call read is `input + cacheRead + cacheWrite` — the same sum `AgentWorker` compacts against.
+ */
+export interface UsageLine {
+  /** When the call ANSWERED, ms since the epoch. */
+  at: number;
+  /** The agent that made it — `root`, or a sub-agent's name. */
+  agent: string;
+  /** The provider spec the call went to (`providerSpec`): a sub-agent may run on another model. */
+  model?: string;
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+  /** The part of `cacheWrite` written under a 1-hour TTL, when the provider reported one. */
+  cacheWrite1h?: number;
+  output: number;
+}
+
+/**
+ * `<agent>/trace/usage.jsonl`: ONE LINE PER MODEL CALL, appended as the call completes.
+ *
+ * **APPENDED, never written at close, and that is the whole point.** A harness that cancels a step on
+ * timeout kills the process, and a run summary written at close is exactly what a kill never reaches —
+ * so the usage of the cancelled step would be the one thing missing from the file meant to explain it.
+ * `appendWhole` is the same append the transcript uses: a failed write is rolled back, so a reader never
+ * finds half a line.
+ *
+ * A write that fails is REPORTED and swallowed: a token count is not worth failing a turn that answered.
+ */
+export class UsageLog {
+  readonly path: string;
+  readonly #onError?: (e: unknown) => void;
+
+  constructor(agentDir: string, onError?: (e: unknown) => void) {
+    this.#onError = onError;
+    this.path = join(traceDirOf(agentDir), USAGE_FILE);
+  }
+
+  /** Append one call. True when it landed. */
+  add(line: UsageLine): boolean {
+    try {
+      appendWhole(this.path, JSON.stringify(line) + "\n");
+      return true;
+    } catch (e) {
+      try {
+        this.#onError?.(e);
+      } catch { /* a reporter that throws must not reach the turn either */ }
       return false;
     }
   }

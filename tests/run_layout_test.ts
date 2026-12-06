@@ -13,6 +13,7 @@ import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { TraceFile, writeTraces } from "../loom/traces.ts";
 import { sha8 } from "../loom/layout.ts";
+import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { js, RoutedProvider, ttlFloor } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 
@@ -81,6 +82,72 @@ async function layoutRun() {
   }, { provider: "scripted", workdir });
   return { rollout, runDir, workdir, result };
 }
+
+/**
+ * EVERY MODEL CALL'S TOKEN USAGE, ONE JSON LINE PER CALL, IN THE SESSION'S TRACE FOLDER (issue #4).
+ *
+ * An evaluation harness could not report loom's tokens or cost without putting a relay between loom and
+ * the provider, and a step cancelled on timeout left nothing behind to reconstruct it from. So each call's
+ * usage is APPENDED as it completes — not written at close, which a kill never reaches — under
+ * `<agent>/trace/usage.jsonl`, beside `trace.jsonl` and `quarantined-<n>.jsonl`.
+ *
+ * MUTANT, measured failing here: the line written only at `writeTraces` (the file does not exist while
+ * the run is going, which is exactly the timeout case the issue names).
+ */
+Deno.test("usage: every model call appends its tokens to <agent>/trace/usage.jsonl as it completes", async () => {
+  const workdir = await scratchDir("loom-usage-");
+  const runDir = join(workdir, "run-20261206T000000");
+  const rollout = new Rollout({
+    workdir,
+    logDir: runDir,
+    maxContext: DEFAULT_MAX_CONTEXT,
+    maxProcesses: 8,
+    replWaitMs: 30_000,
+    rolloutTtlSec: ttlFloor(60),
+    task: "ROOT: work",
+    // `ScriptedProvider`, not `RoutedProvider`: a step's `usage` is passed straight through by the
+    // former (`scripted.ts`), so these are the numbers the provider WOULD have reported and the file's
+    // job is to carry them unchanged.
+    provider: new ScriptedProvider([{
+      final: "done",
+      usage: { input: 11, output: 22, cacheRead: 333, cacheWrite: 444, cacheWrite1h: 55 },
+    }]),
+  });
+  try {
+    await rollout.run();
+    const file = join(runDir, "root", "trace", "usage.jsonl");
+    assert(existsSync(file), "the file exists WITHOUT the run being closed: " + file);
+    const rows = lines(file);
+    assertEquals(rows.length, 1, "one line per model call");
+    const [row] = rows;
+    for (const k of ["at", "agent", "model", "input", "cacheRead", "cacheWrite", "output"]) {
+      assert(k in row, "every line carries " + k + ": " + JSON.stringify(row));
+    }
+    // THE PROVIDER'S OWN NUMBERS, unchanged: this is what an evaluation harness bills against.
+    assertEquals(
+      {
+        input: row.input,
+        cacheRead: row.cacheRead,
+        cacheWrite: row.cacheWrite,
+        output: row.output,
+      },
+      { input: 11, cacheRead: 333, cacheWrite: 444, output: 22 },
+    );
+    assertEquals(
+      row.cacheWrite1h,
+      55,
+      "the 1-hour part of the write, when the provider reports one",
+    );
+    assertEquals(row.agent, "root");
+    assertEquals(typeof row.model, "string");
+    for (const k of ["input", "cacheRead", "cacheWrite", "output"]) {
+      assertEquals(typeof row[k], "number", k + " is a number");
+    }
+  } finally {
+    await rollout.close();
+    await Deno.remove(workdir, { recursive: true }).catch(() => {});
+  }
+});
 
 Deno.test("layout: a root, two sub-agents and a shell worker produce EXACTLY this tree", async () => {
   const { rollout, runDir, workdir } = await layoutRun();
@@ -370,7 +437,8 @@ Deno.test("layout: the compaction archive is the agent's own, and its POINTER re
     // the reason trace/ is a folder rather than a file.
     const root = join(runDir, "root");
     const traces = ls(join(root, "trace"));
-    assertEquals(traces, ["history-1.jsonl", "trace.jsonl"]);
+    // AND THE USAGE LOG, which every model call appends to as it completes (issue #4).
+    assertEquals(traces, ["history-1.jsonl", "trace.jsonl", "usage.jsonl"]);
     assertEquals(pointer, join(root, "trace", "history-1.jsonl"));
     // THE FORK'S OWN CONVERSATION IS THE FORK'S: a full agent folder under the parent's compact/,
     // numbered, NOT a file at the run root called history-w-2-compact-w-1-1.jsonl.
