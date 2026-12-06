@@ -610,9 +610,11 @@ Deno.test("one dialog: the card is built in exactly ONE place, and a page serves
     }
   }
   assertEquals(builders, ["../client/panel.js"], "the card is built in exactly one file");
-  // AND ONE SHELL, ONCE: the cover and the card are written in the builder and nowhere else in the script.
+  // **AND ONE SHELL, ONCE** (2026-12-05): the cover is still written in the builder. The card is not - it is
+  // the product's `Block` with the class `dialogcard`, so what is asserted is that the builder names that
+  // class once and that `client/row.js` is the only file that draws a `.wsrow`.
   assertEquals(PANEL.split('className = "dialogcover"').length - 1, 1, "one cover, built once");
-  assertEquals(PANEL.split('className = "dialogcard"').length - 1, 1, "one card, built once");
+  assertEquals(PANEL.split('className: "dialogcard"').length - 1, 1, "one card, built once");
   // AND EVERY DESTRUCTIVE PRESS ON THIS PAGE ASKS IN IT (the owner, 2026-11-27): the model's delete, the value's
   // delete, a device's revoke and 'revoke all' had a browser dialog each - "OK" and "Cancel" in the browser's
   // words, over the row it was asking about. What is NOT in scope, and keeps its own `confirm()`: the drawer's

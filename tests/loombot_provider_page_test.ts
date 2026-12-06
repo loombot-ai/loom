@@ -1069,7 +1069,8 @@ function card(rig: { document: { body: El } }) {
   const byId = (id: string) => inside.find((n) => n.getAttribute("id") === id);
   return {
     cover,
-    card: inside.find((n) => n.className === "dialogcard"),
+    // **THE CARD IS A BLOCK** (2026-12-05): `wsrow dialogcard`, so the match is on the class it was given.
+    card: inside.find((n) => n.className.split(" ").includes("dialogcard")),
     /** Shown or shut: hidden on the cover, which is what the script toggles (#dialog[hidden], SHEET_TEXT.panel). */
     shown: !!cover && cover.hidden !== true,
     /** THE TITLE IS THE ACTION PLUS ITS SUBJECT: add a model, edit sin, revoke this browser. */

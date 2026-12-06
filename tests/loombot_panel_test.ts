@@ -1577,7 +1577,9 @@ function dots(row: ActEl) {
 function dialogOf(body: ActEl) {
   const cover = under(body).find((n) => n.className.split(" ")[0] === "dialogcover");
   const inside = cover ? under(cover) : [];
-  const card = inside.find((n) => n.className === "dialogcard");
+  // **THE CARD IS A BLOCK** (2026-12-05): its class list is `wsrow dialogcard`, so the match is on the
+  // class it was given rather than on the whole string.
+  const card = inside.find((n) => n.className.split(" ").includes("dialogcard"));
   const byId = (id: string) => inside.find((n) => n.getAttribute("id") === id);
   return {
     cover,

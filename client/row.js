@@ -66,10 +66,21 @@ export function Block(props) {
   // with no `href` has no role, no keyboard focus and no Enter key, and every handler on a page that looks for a
   // block's link will take it for one. A block whose caller gave it no `href` is a block whose press is an
   // ACTION, and a button is what an action is drawn with.
-  const a = document.createElement(p.href === "" || p.href === undefined ? "button" : "a");
+  // **THE PRESS IS A LINK, A BUTTON, OR NOTHING** (owner, 2026-12-05: 没有href或onclick的时候就是plain). Three
+  // cases and no fourth: an `href` is a link, an `onclick` is a button, and neither is a block that is not a
+  // press at all - a dialog, whose body is a form and whose action line is where the presses are. A div has no
+  // role, no focus and no Enter key, which is exactly right for a surface nobody is meant to press.
+  // **THE PROPS ARE OURS, SO THEY ARE READ, NOT PROBED** (2026-12-05, card e2a8): `typeof p.onclick === "function"`
+  // was a capability check on our own surface - `tools/probe_gate.ts` calls that a tombstone, because the page,
+  // its bundle and the daemon ship together and no deployment can answer it false. `!== undefined` is the same
+  // question asked of a prop, which is a value this component was handed and not a member of a deployment.
+  const pressable = p.href !== undefined && p.href !== "";
+  const acts = p.onclick !== undefined;
+  const a = document.createElement(pressable ? "a" : acts ? "button" : "div");
   a.className = "ws";
-  if (p.href === "" || p.href === undefined) a.type = "button";
-  else a.href = p.href;
+  if (!pressable && acts) a.type = "button";
+  else if (pressable) a.href = p.href;
+  if (acts) a.onclick = p.onclick;
   if (p.current) a.setAttribute("aria-current", "true");
   // **THE CALLER'S ROLE, WHEN THE BLOCK IS ONE OF A SET** (owner, 2026-12-02: 能给row加一个可选的role吗？): a candidate
   // in a picker is a radio, and the two attributes a radio needs are the browser's own - the component only hands

@@ -2620,7 +2620,10 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 }
 /* THE TITLE IS THE ACTION PLUS ITS SUBJECT (delete sin, edit GLM-5.3-Flash), so it takes the page's label size and
    nothing louder: a heading here would be a second heading on a page that has one. */
-.dialogtitle {
+/* **THE CARD IS A BLOCK, SO ITS THREE PARTS ARE THE BLOCK'S** (2026-12-05, card e2a8): the title is the
+   block's `.name`, the body its `.rowfacts`, the controls its `.rowacts`. What is left here is only what a
+   DIALOG adds to that shape - the title's size, the body's scroll, the action line's rule. */
+.dialogcard .name {
   margin: 0;
   font-size: var(--type-label);
   line-height: var(--lh-label);
@@ -2629,7 +2632,7 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 /* THE BODY SCROLLS AND THE ACTION ROW DOES NOT. overscroll-behavior is what stops a body scrolled to its end from
    carrying the gesture into the page behind it - the other half of that guard is client/panel.js's wheel handler,
    which is what stops a wheel over the SCRIM from doing the same. */
-.dialogbody {
+.dialogcard .rowfacts {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
@@ -2639,13 +2642,25 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   padding: var(--sp-3) 0;
 }
 /* TWO CONTROLS, cancel THEN the action, at the right: the same pair in every mode, and nothing else in the row. */
-.dialogacts {
+/* **THE CARD'S ACTION LINE IS THE BLOCK'S, WITH THE DIALOG'S OWN SPACING** (2026-12-05): the block's
+   `.rowacts` pads `var(--gap-row) var(--sp-2) var(--sp-2)` for a row that sits in a list; a card has no
+   list around it, so the side padding and the rule above the controls are this rule's. The controls are
+   `.rowaction` and `.commit`, and `.rowaction` carries a negative margin for the row's own padding -
+   which is why the two were overlapping in the card until it was cancelled here. */
+.dialogcard .rowacts {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--sp-2);
   padding: var(--sp-2) 0 0;
   border-top: 1px solid var(--line);
+}
+/* **THE WORD AND THE BOX SIT ON ONE LINE** (2026-12-05): `.rowaction` is `align-self: stretch` for a row
+   whose action line is as tall as the row, and in a card that stretched it over the 44px box beside it.
+   `align-self: center` is what puts `cancel` on the box's own centre line. */
+.dialogcard .rowaction {
+  margin: 0;
+  align-self: center;
 }
 /* CANCEL IS A WORD AND THE ACTION IS THE PAGE'S ONE BOX -- the rule the owner gave for the whole page: a BOX means
    "this decides something", and it is the action row of a dialog and nothing else; INK means "this does something

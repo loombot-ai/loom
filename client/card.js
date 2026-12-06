@@ -5,6 +5,8 @@
 // the panel's own. What moves here is the SHAPE, which is the page's: the same cover, the same card, the same two
 // controls, wherever a card is drawn.
 //
+import { Block } from "./row.js";
+
 // THE TWO CONTROLS ARE THE VOCABULARY'S PAIR: `cancel` is a WORD (`.rowaction`) and the action is the page's one
 // BOX (`.commit`, red when the press takes something away). Built here rather than once per mode: a button whose
 // word changes is one button, and three pairs of them was a way of keeping a handler off a screen nobody could
@@ -26,22 +28,17 @@ export function card(state) {
   cover.hidden = true;
   const scrim = document.createElement("div");
   scrim.className = "dialogscrim";
-  const card = document.createElement("div");
-  card.className = "dialogcard";
-  // ANNOUNCED AS A DIALOG, AND NAMED BY ITS OWN TITLE: a reader that hears "dialog" and nothing else cannot say
-  // what it is asking for. The title is an element rather than an aria-label because it is READ too.
-  card.setAttribute("role", "dialog");
-  card.setAttribute("aria-modal", "true");
-  card.setAttribute("aria-labelledby", "dialogtitle");
-  const title = document.createElement("p");
-  title.className = "dialogtitle";
+  // **THE CARD IS THE PRODUCT'S BLOCK** (owner, 2026-12-05: 确认框自己是不是自己就应该套一个block在里面？). It
+  // was a title, a body and an action line drawn a second time here, with three classes of its own - a
+  // second drawing of the one shape this product has. `Block` draws it now, and the three classes are the
+  // block's: `.rowhead`/`.name` for the title, `.rowfacts` for the body, `.rowacts` for the two controls.
+  //
+  // NO `href` AND NO `onclick` IS WHY IT CAN: a dialog's whole surface is NOT one target - its body is a
+  // line is where the presses are - so the block is a div rather than a button.
+  const title = document.createElement("span");
   title.setAttribute("id", "dialogtitle");
   const body = document.createElement("div");
-  body.className = "dialogbody";
   body.setAttribute("id", "dialogbody");
-  const acts = document.createElement("div");
-  acts.className = "dialogacts";
-  acts.setAttribute("id", "dialogacts");
   const no = document.createElement("button");
   no.type = "button";
   no.className = "rowaction";
@@ -57,11 +54,25 @@ export function card(state) {
   go.onclick = function () {
     state.onAct();
   };
+  // **THE TWO CONTROL NODES ARE THE BLOCK'S ACTION LINE** (2026-12-05): `Block` wraps whatever it is given in
+  // its own `.rowacts`, so a wrapper here would be a second action line inside the first - and it was: the
+  // card's `display:flex` never applied, and `cancel` and the box stacked.
+  const acts = document.createDocumentFragment();
   acts.appendChild(no);
   acts.appendChild(go);
-  card.appendChild(title);
-  card.appendChild(body);
-  card.appendChild(acts);
+  const card = Block({
+    title: title,
+    titleL: null,
+    right: null,
+    body: body,
+    acts: acts,
+    className: "dialogcard",
+  });
+  // ANNOUNCED AS A DIALOG, AND NAMED BY ITS OWN TITLE: a reader that hears "dialog" and nothing else cannot
+  // say what it is asking for. The title is an element rather than an aria-label because it is READ too.
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-modal", "true");
+  card.setAttribute("aria-labelledby", "dialogtitle");
   cover.appendChild(scrim);
   cover.appendChild(card);
   return {

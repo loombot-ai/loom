@@ -761,13 +761,19 @@ function modelChoice(spec, name, meta) {
   // THE MODEL ROW IS A BLOCK (owner, 2026-12-04: the row pattern is the product block). Its title is the
   // model name at the row size, its right-hand slot is the check, and its body is the facts line. There is
   // no left-hand mark and no action line, which is what `titleL: null` and `acts: null` say.
+  // **THE PRESS IS THE BLOCK'S OWN `onclick`** (2026-12-05): the row's press is an ACTION, so the component
+  // draws a button and the handler goes in through the prop - no `href: ""` and no reaching for the child
+  // afterwards to hang a listener on it.
   var drawn = Block({
     title: Title({ size: "row", children: name }),
     titleL: null,
     right: marks.chosen ? String.fromCharCode(10003) : null,
     body: meta,
     acts: null,
-    href: "",
+    onclick: function () {
+      panelModelSpec = spec;
+      drawModelChoices();
+    },
     role: "radio",
     checked: marks.chosen,
     className: "modelopt" + (marks.chosen ? " chosen" : "") +
@@ -789,10 +795,6 @@ function modelChoice(spec, name, meta) {
   // THE KIND IS THE BLOCK CLASS (2026-12-04): passed as className.
   // THE PICK IS HELD OUT HERE, not read back off the DOM: the list is rebuilt to move the mark, and Save
   // reads the state rather than the node -- the rule the rename dialog field follows for the same reason.
-  press.onclick = function () {
-    panelModelSpec = spec;
-    drawModelChoices();
-  };
   return drawn;
 }
 /** THE CANDIDATES, redrawn whenever the answer arrives or the pick moves. */
