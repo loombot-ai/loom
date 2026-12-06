@@ -392,6 +392,16 @@ export interface Judgment {
 }
 
 export const LEDGER: Record<string, Judgment> = {
+  "duplicate: document, image": {
+    verdict: "distinct",
+    why:
+      "THE TWO ATTACHMENT KINDS `stableEnd` COUNTS, and they are a pair for a reason the cap does not " +
+      "share: `capAttachments` asks ONE question per kind (does this kind fit its own count), while " +
+      "`stableEnd` asks WHERE the next prefix ends, and the answer is the EARLIEST full kind - so its " +
+      "loop is over the kinds in an order that IS the tie-break. `AttachmentKind` in `repl/sendable.ts` " +
+      "is the same pair as a type; a third kind there would be a third kind the cap drops, and this " +
+      "function would have to be read again - which is the question the scanner is right to ask.",
+  },
   "duplicate: relay, account": {
     verdict: "distinct",
     why:
