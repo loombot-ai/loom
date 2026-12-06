@@ -320,7 +320,7 @@ function deleteLoss(w) {
 function deleteWarning(w) {
   return "Delete " + w.title + " - its conversation is archived, and nothing said is lost.";
 }
-async function runPanelVerb(verb, w, asked) {
+async function runPanelVerb(verb, w) {
   // RENAME IS NOT A LIFE-CYCLE VERB, so it is handled here and goes no further: the DIALOG opens, and SAVING
   // is the request. The menu closes on the way in -- otherwise it sits under the scrim, and a menu you can
   // see and cannot press is worse than no menu.
@@ -388,31 +388,35 @@ async function runPanelVerb(verb, w, asked) {
   // an OS dialog - the browser type, the browser words, a `Cancel`/`OK` pair in blue - over a page whose
   // every other destructive press asks in the page one card. It was left behind when the other four moved
   // (2026-11-28) because this one is the ROW menu verb rather than a form submit, and nothing pointed at it.
-  // **THE QUESTION IS PUT ONCE** (2026-12-05): this branch OPENS the card, and the card's own act calls
-  // this function again to do the work - so without `asked` the act re-opens the card it just closed, for
-  // ever. `confirm()` never needed the flag because it only ASKED; a card that is also the way back into
-  // this function does. The act passes `true`.
-  if (verb === "delete" && asked !== true) {
-    dialogConfirm({
-      title: "delete " + w.title,
-      loss: deleteLoss(w),
-      label: "delete",
-      // **THE CARD IS SHUT BY THE ACT, AND THE PRESS STILL SETTLES** (2026-12-05): `dialogPress` attaches
-      // its own `settle` to what this returns, and `settle` paints a card that is already shut without
-      // complaint. Closing first is what `confirm()` did and what a person expects: the answer is given,
-      // the question goes, and the work runs - and the panel redraws that rebuild every row happen under
-      // no card at all.
-      // **THE FLAG IS WHAT STOPS THE CARD RE-OPENING ITSELF** (2026-12-05): this branch OPENS the card, and
-      // the act below calls this function again to do the work - so the act MUST pass `asked`, or the card it
-      // has just closed is opened again in the same turn, for ever. Measured in a browser with the stack:
-      // `Object.act -> runPanelVerb -> dialogConfirm -> dialogOpen`, `dlg.shown` false and then true again.
-      act: function () {
-        dialogClose();
-        return runPanelVerb("delete", w, true);
-      },
-    });
+  // **ASKING AND DOING ARE TWO FUNCTIONS** (2026-12-05): this branch used to OPEN the card and then be
+  // called again by the card's own act to do the work, with a third `asked` argument to tell the two
+  // apart. That argument was the sign that one function was doing two jobs: a menu press ASKS, and the
+  // card's answer DOES. They are `askDelete` and `doPanelVerb` now, and the flag is gone.
+  if (verb === "delete") {
+    askDelete(w);
     return;
   }
+  return doPanelVerb(verb, w);
+}
+
+/** ASK, THEN DO: the card is the question and `doPanelVerb` is the answer, so the two are two functions
+ *  and nothing has to tell them apart (2026-12-05). */
+function askDelete(w) {
+  dialogConfirm({
+    title: "delete " + w.title,
+    loss: deleteLoss(w),
+    label: "delete",
+    act: function () {
+      dialogClose();
+      return doPanelVerb("delete", w);
+    },
+  });
+}
+
+/** THE DOING: one POST for a verb, and what the page says and does when it answers. The ASKING is
+ *  `askDelete` - a menu press asks, the card's answer does, and they are two functions because they are
+ *  two jobs (2026-12-05). */
+async function doPanelVerb(verb, w) {
   // STOPPING TAKES TIME -- an agent process has to be torn down -- so the control grays the moment it is
   // pressed, and is drawn from panelStopping so the three-second redraw keeps it grayed rather than resetting
   // it to a control that looks ready.
