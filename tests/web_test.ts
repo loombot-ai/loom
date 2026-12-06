@@ -1522,7 +1522,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
       by: [".dialogcover", "#dialog[hidden]"],
       about: ["#dialog[hidden]"],
       js: SESSION_SRC,
-      code: "els.cover.hidden = !dlgShown",
+      code: "els.cover.hidden = !dlg.shown",
     },
     {
       // THE MODEL FORM'S OWN GROUP: .fieldcol, hidden by the card's mode.
