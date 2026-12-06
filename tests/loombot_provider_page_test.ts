@@ -917,15 +917,19 @@ function runPanel(
     "confirm",
     "setInterval",
     js +
-      "; return { drawProvider: drawProvider, provState: function () { return provState; }, " +
-      "provProtocol: function () { return provProtocol; }, provName: function () { return provName; }, " +
+      // **THE THREE THE FORM'S DRAFT LIVES IN ARE THE SETTINGS PAGE'S OWN OBJECT NOW** (2026-12-05, card 4cd0):
+      // they were module-level `var`s in `client/panel.js` and they are `settingsState`'s fields, imported by
+      // that file from `client/settings_state.js`. The rig reads them the same way a reader does - a property.
+      "; return { drawProvider: drawProvider, provState: function () { return settingsState.provState; }, " +
+      "provProtocol: function () { return settingsState.provProtocol; }, " +
+      "provName: function () { return settingsState.provName; }, " +
       "provSave: provSave, provVerify: provVerify, " +
       // **THE SIGN-IN BLOCK, RESOLVED WITH `typeof`** (2026-11-06): a bare reference to a name the script
       // does not define is a ReferenceError while `new Function` BUILDS this - which would take every test
       // in this file down and turn a red about behaviour into a red about load order.
       "provCodexRefresh: (typeof provCodexRefresh === 'function' ? provCodexRefresh : null), " +
       "provCodexStart: (typeof provCodexStart === 'function' ? provCodexStart : null), " +
-      "provCodex: function () { return typeof provCodex === 'undefined' ? null : provCodex; } };",
+      "provCodex: function () { return settingsState.provCodex; } };",
   ) as (
     doc: unknown,
     w: number,

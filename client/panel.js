@@ -54,6 +54,11 @@ export { keepFocus };
 import { Block, Button, Title } from "./row.js";
 import { sheet as sheetOf } from "./sheet.js";
 import { card as cardOf } from "./card.js";
+// THE SETTINGS PAGE'S OWN STATE, OUT OF THIS FILE (2026-12-05, card 4cd0): the provider form's draft, the model
+// picker, the sensitive values, the devices and the consent switch. One object behind one setter, the same shape
+// as the card's `dlg`/`dialogSet` - `settingsSet` merges a patch and paints nothing, because none of it is
+// something the screen shows by itself. `client/settings_state.js` says why the element handles stayed here.
+import { settingsSet, settingsState } from "./settings_state.js";
 
 /** A line in the panel saying what just happened — an archive path, or why a verb did not work. */
 function panelMsg(text, bad) {
@@ -3077,25 +3082,20 @@ function dialogSaid(text, bad) {
 }
 
 // THE LAST ANSWER, so a press that needs a redraw has something to draw from.
-var provState = null;
 // THE CHOSEN PROTOCOL, held out here because the buttons are REBUILT on every draw (as the rows are) and a
 // press has to survive the redraw that follows it. It IS what a save writes: there is no second vocabulary.
-var provProtocol = null;
 // THE ENTRY THIS FORM WRITES TO, or null for a NEW one. A save addresses a NAME, and this is held here for
-// the same reason provProtocol is - the form is rebuilt on every answer, and a pick has to survive that.
-var provName = null;
+// the same reason settingsState.provProtocol is - the form is rebuilt on every answer, and a pick has to survive that.
 // WHETHER THE FORM IS UP. It is drawn rather than dialogued, and it is CLOSED ON ARRIVAL (Xiaohu,
 // 2026-10-05): the settings page leads with the list of configured models, and the form is opened by a VERB -
 // 'add model', or a row's own 'edit' - and closed by a save, by cancel (or Esc), or by deleting the entry it
 // addresses. The one state that opens it by itself is a machine with nothing configured, where a closed form
 // would be a dead end (see provApplyView). A form that is OPEN is somebody's draft, which is what stops a
 // draw from refilling it.
-var provFormOpen = false;
 // **AND WHETHER A PERSON HAS ALREADY PUT THE CARD AWAY** (2026-11-27), which is the one state the old inline form
 // did not need: a machine with nothing configured opens the card by itself, and without this flag the cancel that
 // closed it would be undone by the next draw - a dialog that cannot be shut on the one page that has nothing
 // else to show. Cleared by 'add a model' and by every opening from a row.
-var provEmptyDismissed = false;
 // **WHICH EDITOR OPENING THIS IS, AS ONE NUMBER** (card t20261021-011947-f271). A verification is a fact
 // about ONE entry's credentials, and it must die with the editor that asked for it - so every OPEN, every
 // CLOSE and every PRESS bumps this, and an answer whose number has moved on is DROPPED rather than drawn
@@ -3103,11 +3103,9 @@ var provEmptyDismissed = false;
 // is INSIDE the form and therefore goes when the form does (shared/settings_view.ts says the same thing
 // beside the element). Two presses in one opening are told apart by the same number, so a slow first one
 // cannot overwrite the answer to a second.
-var provCheckTick = 0;
 // **THE ENTRY THE LAST SAVE WROTE**, so the list can mark it on the ONE draw that follows: an editor that
 // closes and leaves the page looking exactly as it did before is the thing a person cannot tell from a save
 // that never happened. Cleared by the next draw (drawProvider), so the mark is a reply and not a status.
-var provJustSaved = null;
 
 /** A field's value, or '' when the page has no such element (the rigs build partial DOMs). */
 function provValue(id) {
@@ -3138,7 +3136,7 @@ function provNote(id, text, bad) {
  * asked from.
  */
 function provCheckReset() {
-  provCheckTick++;
+  settingsSet({ provCheckTick: settingsState.provCheckTick + 1 });
   provNote("provcheck", "", false);
 }
 /**
@@ -3160,7 +3158,8 @@ function provOnSettings() {
 }
 /** WHETHER THERE IS ANYTHING TO LIST: the entries the answer carries, which is what the list is drawn from. */
 function provListable() {
-  return !!(provState && provState.saved && provState.saved.length);
+  return !!(settingsState.provState && settingsState.provState.saved &&
+    settingsState.provState.saved.length);
 }
 /**
  * THE ENTRY NAME IN A SPEC: `NAME:MODEL[@URL]` -> NAME, and the same rule as `registry.modelLabel` (the name
@@ -3177,7 +3176,9 @@ function specEntryName(spec) {
 }
 /** The NAME of the entry a new session would run on - the row the list marks 'default' - or null. */
 function provRunningName() {
-  var spec = provState && provState.running ? provState.running.spec : null;
+  var spec = settingsState.provState && settingsState.provState.running
+    ? settingsState.provState.running.spec
+    : null;
   return spec ? specEntryName(spec) : null;
 }
 /**
@@ -3203,23 +3204,24 @@ function provApplyView() {
   // model block, so 'the form is up' and 'the card is up in the model mode' are one fact - which is why this is
   // the only place that opens it, and why the fields are shown by `dialogFields` and the two controls painted by
   // `dialogPaint`.
-  // `provEmptyDismissed` is what stops a dismissed empty machine re-opening the card on the next draw: a person
+  // `settingsState.provEmptyDismissed` is what stops a dismissed empty machine re-opening the card on the next draw: a person
   // who cancelled it has the `add a model` row to press, and a page that re-opened the dialog they just closed
   // is a dialog that will not stay shut.
-  var form = provFormOpen || (provState !== null && !listable && !provEmptyDismissed);
+  var form = settingsState.provFormOpen ||
+    (settingsState.provState !== null && !listable && !settingsState.provEmptyDismissed);
   // **AND THE AUTOMATIC OPEN IS THE PAGE'S, NOT THE DOCUMENT'S** (2026-11-27): the sheet is a body-level element
   // now, so a machine with nothing configured would otherwise have a dialog thrown over the SESSION view on every
   // load - a page nobody asked for, which is the thing the owner struck out when the first sheet was deleted. A
   // PRESS opens the card wherever the page is (a press can only come from the page, and a rig that drives these
   // verbs has no page to show); the empty machine's card comes up when the settings page does, and its own
-  // `add a model` row brings it back after a cancel. `provState` is required too: before the first answer there is
+  // `add a model` row brings it back after a cancel. `settingsState.provState` is required too: before the first answer there is
   // no 'nothing is configured' to know.
   var pageEl = document.getElementById("settingspage");
-  if (form && (provFormOpen || (pageEl && pageEl.hidden === false))) {
+  if (form && (settingsState.provFormOpen || (pageEl && pageEl.hidden === false))) {
     if (!dialogIs("model")) {
       dialogOpen({
         kind: "model",
-        title: provName === null ? "add a model" : "edit " + provName,
+        title: settingsState.provName === null ? "add a model" : "edit " + settingsState.provName,
         body: dialogFields("model"),
         label: "save",
         run: provSave,
@@ -3244,7 +3246,6 @@ function provApplyView() {
  * because all three belong to one protocol or one service. There is no key VALUE for a press to touch any more
  * (2026-10-05): the file holds a variable name and nothing else.
  */
-var provTouched = {};
 var PROV_PROTOCOL_FIELDS = ["provmodel", "provurl", "provenv"];
 /**
  * WHAT THE MODEL BOX SAYS WHEN IT IS EMPTY, per protocol - a HINT, never a value. A model id typed for one
@@ -3262,28 +3263,34 @@ var PROV_MODEL_HINT = {
  * loombot) - a case the page answers in WORDS rather than by inventing a number. Inventing one is the failure
  * mode this whole state field exists to prevent: the form would show a figure the session does not use. */
 function provWindowDefault() {
-  var d = provState && provState.defaults ? provState.defaults.maxContext : null;
+  var d = settingsState.provState && settingsState.provState.defaults
+    ? settingsState.provState.defaults.maxContext
+    : null;
   return d ? String(d) : "";
 }
 /** WHAT A PROTOCOL OWNS: the endpoint its adapter calls when the entry names none, and the variable it
  * reads a key from when the entry names none. Both come from the server, which takes them from the adapter -
  * so the page holds no table of its own and a protocol cannot mean two things in two places. */
 function provProtocolInfo(protocol) {
-  var all = provState && provState.protocolDefaults ? provState.protocolDefaults : {};
+  var all = settingsState.provState && settingsState.provState.protocolDefaults
+    ? settingsState.provState.protocolDefaults
+    : {};
   return all[protocol] || {};
 }
 /** THE SERVICES THE SERVER OFFERS FOR ONE PROTOCOL, as data: a label, an endpoint and the NAME of the key
  * variable that goes with it. The page holds no table of its own - the answer it was served IS the table -
  * and an empty list is what a protocol with no service of its own travels as (bedrock, scripted). */
 function provProtocolServices(protocol) {
-  var all = provState && provState.services ? provState.services : {};
+  var all = settingsState.provState && settingsState.provState.services
+    ? settingsState.provState.services
+    : {};
   return all[protocol] || [];
 }
 /**
  * **THE SUGGESTIONS ARE OUR OWN MENU NOW** (Xiaohu, 2026-10-05), and the whole reason is geometry: the native
  * datalist popup is drawn by the OS and NO CSS reaches it in any browser, so its width and its place were
  * never ours to correct - and his screenshot showed it covering the keyEnv field beside the box. What it did
- * well is kept: the same table from the served answer (provState.services<protocol>), one row per service, and
+ * well is kept: the same table from the served answer (settingsState.provState.services<protocol>), one row per service, and
  * a row is a LABEL plus THE KEY VARIABLE NAME it brings. WHAT IT NEVER DID IS ALSO KEPT - it SUGGESTS and
  * never restricts, so a typed endpoint that matches nothing is still what gets saved, and nothing here
  * validates the box.
@@ -3292,23 +3299,21 @@ function provProtocolServices(protocol) {
  * a box the press has just emptied would be offering the protocol we are no longer on.
  */
 function provDrawServices(protocol) {
-  provServices = provProtocolServices(protocol);
+  settingsSet({ provServices: provProtocolServices(protocol) });
   provMenuClose();
   provMenuDraw();
 }
 /** THE SERVICES OF THE PROTOCOL IN FORCE, as data: the menu draws from this and never asks again. */
-var provServices = [];
 /** WHICH ROW OF THE MENU IS HIGHLIGHTED, as an index into what is DRAWN; -1 is 'nothing highlighted', which
  *  is where every opening starts - the box's own text is what a person typed, and highlighting a suggestion
  *  they did not ask for is how a menu overwrites a value by accident. */
-var provMenuAt = -1;
 /** WHAT THE MENU OFFERS FOR WHAT IS TYPED: every service whose endpoint or whose row text mentions it. An
  *  empty box offers all of them, which is what a person who has just opened the form needs to see. */
 function provMenuMatch(typed) {
   var t = (typed || "").toLowerCase();
   var out = [];
-  for (var i = 0; i < provServices.length; i++) {
-    var s = provServices[i];
+  for (var i = 0; i < settingsState.provServices.length; i++) {
+    var s = settingsState.provServices[i];
     var text = s.label + " — key " + s.keyEnv;
     if (!t || s.baseUrl.toLowerCase().indexOf(t) >= 0 || text.toLowerCase().indexOf(t) >= 0) {
       out.push(s);
@@ -3340,7 +3345,7 @@ function provMenuDraw() {
     row.onclick = provServiceClicked(s.baseUrl);
     menu.appendChild(row);
   }
-  if (provMenuAt >= rows.length) provMenuAt = rows.length - 1;
+  if (settingsState.provMenuAt >= rows.length) settingsSet({ provMenuAt: rows.length - 1 });
   provMenuMark();
 }
 /** ONE ROW'S PRESS, bound to the endpoint it carries. A function of its own because a var loop would hand
@@ -3376,7 +3381,7 @@ function provMenuShow(shown) {
 /** OPEN IT FOR WHAT IS TYPED, and not at all when nothing is left to offer: an empty box over a field is a
  *  control that appears to do nothing. */
 function provMenuOpen() {
-  provMenuAt = -1;
+  settingsSet({ provMenuAt: -1 });
   provMenuDraw();
   var menu = document.getElementById("provservicemenu");
   provMenuShow(!!menu && menu.children.length > 0);
@@ -3384,7 +3389,7 @@ function provMenuOpen() {
 /** CLOSE IT: the whole of closing is the attribute and the input's aria-expanded, and the highlight is put
  *  back to 'nothing', which is where the next opening starts. */
 function provMenuClose() {
-  provMenuAt = -1;
+  settingsSet({ provMenuAt: -1 });
   provMenuShow(false);
 }
 /** THE HIGHLIGHT: aria-selected on the row the arrows are on and on nothing else - the ONLY thing that says
@@ -3393,10 +3398,13 @@ function provMenuMark() {
   var menu = document.getElementById("provservicemenu");
   if (!menu) return;
   for (var i = 0; i < menu.children.length; i++) {
-    menu.children[i].setAttribute("aria-selected", i === provMenuAt ? "true" : "false");
+    menu.children[i].setAttribute(
+      "aria-selected",
+      i === settingsState.provMenuAt ? "true" : "false",
+    );
   }
-  if (provMenuAt >= 0 && menu.children[provMenuAt].scrollIntoView) {
-    menu.children[provMenuAt].scrollIntoView({ block: "nearest" });
+  if (settingsState.provMenuAt >= 0 && menu.children[settingsState.provMenuAt].scrollIntoView) {
+    menu.children[settingsState.provMenuAt].scrollIntoView({ block: "nearest" });
   }
 }
 /** UP/DOWN: from 'nothing highlighted' the first press takes the first row (or the last, going up), and from
@@ -3404,7 +3412,11 @@ function provMenuMark() {
 function provMenuMove(step) {
   var n = provMenuRows().length;
   if (!n) return;
-  provMenuAt = provMenuAt < 0 ? (step > 0 ? 0 : n - 1) : (provMenuAt + step + n) % n;
+  settingsSet({
+    provMenuAt: settingsState.provMenuAt < 0
+      ? (step > 0 ? 0 : n - 1)
+      : (settingsState.provMenuAt + step + n) % n,
+  });
   provMenuMark();
 }
 function provMenuRows() {
@@ -3414,7 +3426,9 @@ function provMenuRows() {
 /** THE MENU'S OWN ROW UNDER THE CARET'S ROW, or null. */
 function provMenuRowAt() {
   var rows = provMenuRows();
-  return provMenuAt >= 0 && provMenuAt < rows.length ? rows[provMenuAt] : null;
+  return settingsState.provMenuAt >= 0 && settingsState.provMenuAt < rows.length
+    ? rows[settingsState.provMenuAt]
+    : null;
 }
 /**
  * THE ENDPOINT BOX'S OWN KEYBOARD: Down/Up open the menu and walk it, Enter takes the highlighted row.
@@ -3450,15 +3464,15 @@ function provUrlKey(e) {
  *
  * WHAT IS TYPED IS STILL WHAT COUNTS: a value that matches no suggestion changes nothing beyond the box,
  * and a match marks BOTH fields as the person's own - so a later protocol press cannot clear a choice that
- * was made deliberately (provTouched).
+ * was made deliberately (settingsState.provTouched).
  */
 function provServiceChosen() {
   var typed = provValue("provurl");
-  var services = provProtocolServices(provProtocol);
+  var services = provProtocolServices(settingsState.provProtocol);
   for (var i = 0; i < services.length; i++) {
     if (services[i].baseUrl !== typed) continue;
-    provTouched.provurl = true;
-    provTouched.provenv = true;
+    settingsState.provTouched.provurl = true;
+    settingsState.provTouched.provenv = true;
     provSet("provenv", services[i].keyEnv);
     return;
   }
@@ -3469,7 +3483,9 @@ function provServiceChosen() {
  * edit it, and saving must write back the protocol it read rather than converting somebody's entry.
  */
 function provProtocolNames(chosen) {
-  var names = provState && provState.protocols ? provState.protocols.slice() : [];
+  var names = settingsState.provState && settingsState.provState.protocols
+    ? settingsState.provState.protocols.slice()
+    : [];
   if (chosen && names.indexOf(chosen) === -1) names.push(chosen);
   return names;
 }
@@ -3526,9 +3542,9 @@ function provChangedProtocol(protocol) {
   // THE FIELDS THIS PRESS IS ABOUT TO CLEAR ARE THE ONES A CHECK STOOD FOR, so the answer goes with them:
   // a result about a protocol that is no longer on screen is the same wrong-row fact, one field smaller.
   provCheckReset();
-  if (!provTouched.provmodel) provSet("provmodel", "");
-  if (!provTouched.provurl) provSet("provurl", "");
-  if (!provTouched.provenv) provSet("provenv", "");
+  if (!settingsState.provTouched.provmodel) provSet("provmodel", "");
+  if (!settingsState.provTouched.provurl) provSet("provurl", "");
+  if (!settingsState.provTouched.provenv) provSet("provenv", "");
   provPlaceholders(protocol);
   provDrawServices(protocol);
 }
@@ -3537,7 +3553,7 @@ function provWatchField(id) {
   var el = document.getElementById(id);
   if (el) {
     el.oninput = function () {
-      provTouched[id] = true;
+      settingsState.provTouched[id] = true;
     };
   }
 }
@@ -3649,9 +3665,9 @@ function provListRow(entry, runningName) {
   // the id under it and with `edit`, and the check sits left of all three.
   // THE KIND IS THE BLOCK CLASS (2026-12-04): passed as className.
   drawn.setAttribute("data-name", entry.name);
-  // THE ROW THE LAST SAVE WROTE, for the one draw that follows it (provJustSaved): an ATTRIBUTE rather than another
+  // THE ROW THE LAST SAVE WROTE, for the one draw that follows it (settingsState.provJustSaved): an ATTRIBUTE rather than another
   // class, because the class says which entry RUNS and this says 'you have just saved this one'.
-  if (entry.name === provJustSaved) drawn.setAttribute("data-saved", "1");
+  if (entry.name === settingsState.provJustSaved) drawn.setAttribute("data-saved", "1");
   return drawn;
 }
 /** THE LIST, drawn from the answer: one row per saved entry, the running one marked. */
@@ -3698,7 +3714,9 @@ function provDrawList(list, runningName) {
  * endpoint, a variable name or the key, none of which this page has ever held.
  */
 async function provUse(name) {
-  var list = provState && provState.saved ? provState.saved : [];
+  var list = settingsState.provState && settingsState.provState.saved
+    ? settingsState.provState.saved
+    : [];
   var picked = null;
   for (var i = 0; i < list.length; i++) {
     if (list[i].name === name) picked = list[i];
@@ -3772,9 +3790,9 @@ async function provDelete(name) {
   }
   // A FORM ADDRESSED TO THE ENTRY THAT JUST WENT IS CLOSED, or saving it would put that entry back into
   // existence under a name somebody has just removed.
-  if (provName === name) {
-    provFormOpen = false;
-    provName = null;
+  if (settingsState.provName === name) {
+    settingsSet({ provFormOpen: false });
+    settingsSet({ provName: null });
     // AN EDITOR CLOSED BY THE ENTRY GOING AWAY SAID NOTHING THAT SURVIVES ITS ROW.
     provCheckReset();
   }
@@ -3807,33 +3825,35 @@ function provDeletePressed(name) {
  */
 function provEditPressed(name) {
   return function () {
-    var list = provState && provState.saved ? provState.saved : [];
+    var list = settingsState.provState && settingsState.provState.saved
+      ? settingsState.provState.saved
+      : [];
     var picked = null;
     for (var i = 0; i < list.length; i++) {
       if (list[i].name === name) picked = list[i];
     }
     if (!picked) return;
-    provFormOpen = true;
+    settingsSet({ provFormOpen: true });
     // A NEW OPENING IS A NEW EDITOR: whatever the LAST one was told is not this entry's fact.
     provCheckReset();
-    provName = picked.name;
+    settingsSet({ provName: picked.name });
     // A PICK IS A FRESH STATEMENT about the boxes: what was in them before is not 'typed since the form was
     // filled in', so a protocol button pressed after an edit may move them again.
-    provTouched = {};
+    settingsSet({ provTouched: {} });
     provSet("provname", picked.name);
     // **THE ENTRY'S OWN PROTOCOL IS KEPT, and the name box says the name it already has** - so a save that
     // changes nothing puts the entry back exactly as it was, and a save that changes the MODEL is still the
     // same entry (a save that changes the NAME is a rename: see provSave).
-    provProtocol = picked.protocol;
+    settingsSet({ provProtocol: picked.protocol });
     provSet("provmodel", picked.model || "");
     provSet("provurl", picked.baseUrl || "");
     provSet("provenv", picked.keyEnv || "");
     provSet("provmaxctx", picked.maxContext ? String(picked.maxContext) : "");
     provSet("provmaxtok", picked.maxTokens ? String(picked.maxTokens) : "");
-    provDrawProtocols(provProtocol);
-    provDrawServices(provProtocol);
+    provDrawProtocols(settingsState.provProtocol);
+    provDrawServices(settingsState.provProtocol);
     provProtocolBits();
-    provPlaceholders(provProtocol);
+    provPlaceholders(settingsState.provProtocol);
     provApplyView();
     // AND THE CARET IS THE CARD'S: 'edit' is a press that says 'here', and the card puts the caret in the first
     // field of the body it was handed -- one rule for every dialog, on this page and the drawer's (dialogFocus).
@@ -3845,15 +3865,15 @@ function provEditPressed(name) {
  *
  * A FORM THAT IS ALREADY A NEW ENTRY IS LEFT AS IT IS. This is also what the settings page shows when nothing
  * is configured, and neither door may throw away what somebody typed into a new entry they have not saved yet.
- * The test is provName being null, which is the same condition the name box follows the model box under.
+ * The test is settingsState.provName being null, which is the same condition the name box follows the model box under.
  */
 function provStartAdd() {
   // A PRESS ON 'ADD A MODEL' IS A PERSON ASKING FOR THE CARD, on a machine with nothing configured included -
   // so the 'it was dismissed' flag that keeps an empty page's dialog shut is cleared here.
-  provEmptyDismissed = false;
-  if (provName !== null) {
-    provName = null;
-    provTouched = {};
+  settingsSet({ provEmptyDismissed: false });
+  if (settingsState.provName !== null) {
+    settingsSet({ provName: null });
+    settingsSet({ provTouched: {} });
     provSet("provname", "");
     provSet("provmodel", "");
     provSet("provurl", "");
@@ -3862,9 +3882,9 @@ function provStartAdd() {
     // entry's - the same rule the endpoint and the variable name already follow here.
     provSet("provmaxctx", "");
     provSet("provmaxtok", "");
-    provChangedProtocol(provProtocol);
+    provChangedProtocol(settingsState.provProtocol);
   }
-  provFormOpen = true;
+  settingsSet({ provFormOpen: true });
   // THE SAME RULE AS 'edit': a new opening starts with nothing said about it.
   provCheckReset();
   provApplyView();
@@ -3889,23 +3909,23 @@ function provCancel() {
   // **IT ALWAYS ANSWERS, WHICH IS THE SHEET'S RULE AND NOT THE OLD FORM'S** (2026-11-27): the card has two
   // controls in every mode, so cancel is on the screen even on a machine with no list to go back to - and what it
   // returns to there is the empty state and the `add a model` row, which is a page a person can act on.
-  provFormOpen = false;
-  provEmptyDismissed = true;
-  provName = null;
-  provTouched = {};
+  settingsSet({ provFormOpen: false });
+  settingsSet({ provEmptyDismissed: true });
+  settingsSet({ provName: null });
+  settingsSet({ provTouched: {} });
   provCheckReset();
   dialogClose();
-  if (provState) drawProvider(provState);
+  if (settingsState.provState) drawProvider(settingsState.provState);
   else provApplyView();
 }
 /**
  * **THE NAME BOX FOLLOWS THE MODEL BOX**, and only while the form is NOT addressed to an entry that already
  * exists: the model id is the identity a person has in hand, so a second save of a second model cannot land
- * on the first entry. The box is editable and typing in it is final: the flag provTouched.provname is what
+ * on the first entry. The box is editable and typing in it is final: the flag settingsState.provTouched.provname is what
  * stops the model box from writing over a name somebody chose.
  */
 function provNameFromModel() {
-  if (provName !== null || provTouched.provname) return;
+  if (settingsState.provName !== null || settingsState.provTouched.provname) return;
   provSet("provname", provValue("provmodel"));
 }
 /**
@@ -3936,8 +3956,8 @@ function provProtocolPressed(protocol) {
   return function () {
     // A PRESS ON THE PROTOCOL THAT IS ALREADY ON CHANGES NOTHING: its defaults are already in force, and a
     // press under somebody's finger must not wipe the model box they were in the middle of filling in.
-    var same = protocol === provProtocol;
-    provProtocol = protocol;
+    var same = protocol === settingsState.provProtocol;
+    settingsSet({ provProtocol: protocol });
     provDrawProtocols(protocol);
     provProtocolBits();
     if (same) {
@@ -3955,12 +3975,12 @@ function provProtocolPressed(protocol) {
  * the network and a page load should not wait on that.
  */
 function provProtocolBits() {
-  var bedrock = provProtocol === "bedrock";
+  var bedrock = settingsState.provProtocol === "bedrock";
   // **THE ONE PROTOCOL THAT IS A SIGN-IN RATHER THAN A CREDENTIAL** (2026-11-06): `chatgpt` has no endpoint of
   // its own to name and no key variable at all - it reads the token Codex CLI wrote - so the two fields that
   // would ask for those give way to ONE block that says whether this machine is signed in and carries the one
   // press that fixes it. The model box stays: a model id is not a credential.
-  var chatgpt = provProtocol === "chatgpt";
+  var chatgpt = settingsState.provProtocol === "chatgpt";
   provShow("provurlrow", !chatgpt);
   provShow("provkeys", !bedrock && !chatgpt);
   provShow("provcodex", chatgpt);
@@ -3976,10 +3996,12 @@ function provProtocolBits() {
   // THE ENDPOINT IS THE POINT FOR ONE PROTOCOL: openai is 'aim at a server of your own', so the field it needs
   // is marked. bedrock's address comes from its region, and every other protocol has a default of its own.
   var url = document.getElementById("provurl");
-  if (url) url.className = "provfield" + (provProtocol === "openai" ? " point" : "");
+  if (url) url.className = "provfield" + (settingsState.provProtocol === "openai" ? " point" : "");
   var box = document.getElementById("provbedrock");
   if (!bedrock || !box) return;
-  var b = provState && provState.bedrock ? provState.bedrock : {};
+  var b = settingsState.provState && settingsState.provState.bedrock
+    ? settingsState.provState.bedrock
+    : {};
   var bits = [];
   bits.push(b.profile ? "profile " + b.profile : "profile (from the credential chain)");
   bits.push(b.region ? "region " + b.region : "region (resolved on this machine)");
@@ -4005,11 +4027,8 @@ function provProtocolBits() {
 // `signing-in` IS the press (a second one would start a second login, which the route refuses anyway).
 // ==================================================================================================
 /** The last answer `GET /apis/provider/codex` gave, or null before the first one arrives. */
-var provCodex = null;
 /** The re-read's timer, and how often: three seconds, a hundred and one times, which is the route's five
  *  minutes and then silence - the bound is the server's, and this only has to stop asking before it. */
-var provCodexTimer = 0;
-var provCodexTicks = 0;
 var PROV_CODEX_EVERY_MS = 3000;
 var PROV_CODEX_TICKS = 101;
 /**
@@ -4021,7 +4040,7 @@ var PROV_CODEX_TICKS = 101;
  * answers, and that is a fact about the five states, which live in `loombot/codex_signin.ts`.
  */
 function provCodexDraw() {
-  var bit = provCodex;
+  var bit = settingsState.provCodex;
   if (!bit) {
     // NOT A STATE, AND NOT AN ERROR: the first answer has not arrived yet, and a block that said "not signed
     // in" before anybody asked would be the page inventing a fact about a file it has never seen.
@@ -4041,9 +4060,9 @@ function provCodexDraw() {
 }
 /** Stop the re-read: the state moved on, the protocol did, or the five minutes ran out. */
 function provCodexUnwatch() {
-  if (!provCodexTimer) return;
-  clearInterval(provCodexTimer);
-  provCodexTimer = 0;
+  if (!settingsState.provCodexTimer) return;
+  clearInterval(settingsState.provCodexTimer);
+  settingsSet({ provCodexTimer: 0 });
 }
 /** Ask loombot again, and draw the answer for the protocol that is on screen - and only for that one. */
 async function provCodexRefresh() {
@@ -4057,34 +4076,38 @@ async function provCodexRefresh() {
   // A PROTOCOL PRESS WHILE THIS WAS IN FLIGHT: the answer is still honest, but it is about a block that is no
   // longer on screen, so it is kept and not drawn.
   if (!got) {
-    provCodex = null;
+    settingsSet({ provCodex: null });
   } else {
-    provCodex = got;
+    settingsSet({ provCodex: got });
     if (got.state === "signing-in") provCodexWatch();
   }
-  if (provProtocol === "chatgpt") provCodexDraw();
+  if (settingsState.provProtocol === "chatgpt") provCodexDraw();
 }
 /** Re-read while a sign-in runs: it ends when the state does, when the form stops showing chatgpt, or at the
  *  same five minutes the route kills the login at. */
 function provCodexWatch() {
-  if (provCodexTimer) return;
-  provCodexTicks = 0;
-  provCodexTimer = setInterval(function () {
-    provCodexTicks++;
-    if (provCodexTicks > PROV_CODEX_TICKS || !provCodex || provCodex.state !== "signing-in") {
+  if (settingsState.provCodexTimer) return;
+  settingsSet({ provCodexTicks: 0 });
+  var timer = setInterval(function () {
+    settingsSet({ provCodexTicks: settingsState.provCodexTicks + 1 });
+    if (
+      settingsState.provCodexTicks > PROV_CODEX_TICKS || !settingsState.provCodex ||
+      settingsState.provCodex.state !== "signing-in"
+    ) {
       provCodexUnwatch();
       return;
     }
-    // **THE PROTOCOL IS THE WHOLE GUARD, NOT `provFormOpen`** (measured 2026-11-06, in a real browser): the
-    // form on a machine with NOTHING configured is drawn open by `provApplyView` while `provFormOpen` stays
+    // **THE PROTOCOL IS THE WHOLE GUARD, NOT `settingsState.provFormOpen`** (measured 2026-11-06, in a real browser): the
+    // form on a machine with NOTHING configured is drawn open by `provApplyView` while `settingsState.provFormOpen` stays
     // false - it is the variable a press sets - so a tick guarded by it never fetched and a sign-in that landed
     // was never noticed. `chatgpt` being the protocol IS the block being on screen (`provProtocolBits`).
-    if (provProtocol !== "chatgpt") {
+    if (settingsState.provProtocol !== "chatgpt") {
       provCodexUnwatch();
       return;
     }
     void provCodexRefresh();
   }, PROV_CODEX_EVERY_MS);
+  settingsSet({ provCodexTimer: timer });
 }
 /**
  * **THE ONE PRESS: `sign in with Codex`.** It STARTS A PROCESS on the machine loombot runs on - `codex login`,
@@ -4093,7 +4116,7 @@ function provCodexWatch() {
  * the route is single-flight (`loombot/codex_signin.ts`) for the case where it is pressed anyway.
  */
 async function provCodexStart() {
-  if (provCodex && provCodex.state === "signing-in") return;
+  if (settingsState.provCodex && settingsState.provCodex.state === "signing-in") return;
   provNote("provcodexstate", "starting the sign-in…", false);
   provShow("provcodexgo", false);
   // NO BODY AND NO LINE OF ITS OWN: the route takes nothing, and this call's failures belong in the block.
@@ -4108,8 +4131,8 @@ async function provCodexStart() {
     provNote("provcodexstate", String(got.reason || "loombot refused it"), true);
     return;
   }
-  provCodex = got;
-  if (provProtocol === "chatgpt") provCodexDraw();
+  settingsSet({ provCodex: got });
+  if (settingsState.provProtocol === "chatgpt") provCodexDraw();
   if (got.state === "signing-in") provCodexWatch();
 }
 
@@ -4122,7 +4145,7 @@ async function provCodexStart() {
  */
 function drawProvider(state) {
   if (!state) return;
-  provState = state;
+  settingsSet({ provState: state });
   // **THE DRAWER'S ROW SAYS A PLACE, NOT A STATE** (the owner, 2026-11-24). It read `model: <name>` - or
   // `add model` - because the model chip WAS the model's door. It is `Settings ›` now, words in the markup that
   // this script never touches: a label the script owns is a label that says something untrue until the script runs,
@@ -4148,26 +4171,29 @@ function drawProvider(state) {
   // this' has just changed.
   provDrawList(state.saved || [], provRunningName());
   // THE MARK ON THE ROW A SAVE JUST WROTE IS A REPLY TO THAT PRESS, so it lasts exactly one draw.
-  provJustSaved = null;
+  settingsSet({ provJustSaved: null });
   // AND THE FORM, which is filled from the entry the answer NAMES - unless that form is OPEN, in which case it
   // is somebody's draft. That guard is what stops a REFUSED save's own answer from clearing the name and the
   // model the person is in the middle of correcting.
-  if (!provFormOpen) {
+  if (!settingsState.provFormOpen) {
     // THE NAME THIS FORM IS ADDRESSED TO: a name from the answer means an entry that EXISTS, and null means a
     // new one - which is the condition the name box follows the model box under (see provNameFromModel).
-    provName = e && e.name ? e.name : null;
+    settingsSet({ provName: e && e.name ? e.name : null });
     if (e && e.protocol) {
       // **AN ENTRY'S OWN PROTOCOL IS KEPT**: what is in the file is a fact, and a save from this form writes
       // THAT
       // back rather than quietly converting somebody's entry.
-      provProtocol = e.protocol;
-    } else if (!provProtocol || provProtocolNames(provProtocol).indexOf(provProtocol) === -1) {
+      settingsSet({ provProtocol: e.protocol });
+    } else if (
+      !settingsState.provProtocol ||
+      provProtocolNames(settingsState.provProtocol).indexOf(settingsState.provProtocol) === -1
+    ) {
       // KEEP THE CHOICE A PERSON MADE through a redraw that is not about the form, and otherwise land on the
       // first protocol the server offers.
-      provProtocol = provProtocolNames(null)[0] || null;
+      settingsSet({ provProtocol: provProtocolNames(null)[0] || null });
     }
-    provDrawProtocols(provProtocol);
-    provDrawServices(provProtocol);
+    provDrawProtocols(settingsState.provProtocol);
+    provDrawServices(settingsState.provProtocol);
     provSet("provname", e && e.name ? e.name : "");
     provSet("provmodel", e ? e.model : "");
     provSet("provurl", e && e.baseUrl ? e.baseUrl : "");
@@ -4194,8 +4220,8 @@ function drawProvider(state) {
   // A DRAW IS A FRESH FORM, unless the form is OPEN: what somebody has typed into an open form stays 'theirs',
   // so a protocol press after a draw still cannot move it. The placeholders that state each protocol's own
   // defaults are set from the state that just arrived either way.
-  if (!provFormOpen) provTouched = {};
-  provPlaceholders(provProtocol);
+  if (!settingsState.provFormOpen) settingsSet({ provTouched: {} });
+  provPlaceholders(settingsState.provProtocol);
   provProtocolBits();
   // THE MACHINE'S OWN BOX IS NOT DRAWN FROM HERE: it belongs to the daemon rather than to this form, and it
   // is filled once at load by the dev-only half of this script (daemonBind above). A release has neither.
@@ -4282,7 +4308,7 @@ async function provSave() {
   // that cannot run, and the person finds out at the next session instead - the worst place to learn it. The
   // suggestions make it one press, and nothing here fills it in for them: a URL in the file is a value
   // somebody chose. A protocol whose adapter calls its own URL needs nothing here.
-  if (provProtocol === "openai" && !provValue("provurl")) {
+  if (settingsState.provProtocol === "openai" && !provValue("provurl")) {
     provNote(
       "provcheck",
       "an endpoint is required: the openai protocol owns none, so this entry would have nothing to call - pick a suggestion or type your own",
@@ -4300,13 +4326,13 @@ async function provSave() {
   // moves when this save is ADDING (the form is not addressed to an entry that exists), or when it is
   // RENAMING the entry that IS running - where leaving it alone would leave the default naming a name the
   // rename is about to remove.
-  var adding = provName === null;
-  var renaming = provName !== null && provName !== name;
-  var movesDefault = adding || (renaming && provName === provRunningName());
+  var adding = settingsState.provName === null;
+  var renaming = settingsState.provName !== null && settingsState.provName !== name;
+  var movesDefault = adding || (renaming && settingsState.provName === provRunningName());
   provNote("provcheck", "saving…", false);
   var got = await provPost("/apis/provider", {
     name: name,
-    protocol: provProtocol,
+    protocol: settingsState.provProtocol,
     model: model,
     baseUrl: provValue("provurl"),
     keyEnv: provValue("provenv"),
@@ -4333,10 +4359,12 @@ async function provSave() {
   // afterwards.
   // **A RENAME IS A NEW ENTRY PLUS A REMOVAL OF THE OLD ONE, IN THAT ORDER**. The save above already wrote
   // the name in the box - and moved the file's default onto it - so what is left is the entry this form was
-  // OPENED from, held in provName. IN THIS ORDER because the two cannot be one request: the default already
+  // OPENED from, held in settingsState.provName. IN THIS ORDER because the two cannot be one request: the default already
   // names the new entry, so nothing dangles, and a failure down here leaves the old entry in place rather
   // than losing both. The answer says which of the two happened.
-  var renamed = provName !== null && provName !== name ? provName : null;
+  var renamed = settingsState.provName !== null && settingsState.provName !== name
+    ? settingsState.provName
+    : null;
   if (renamed) {
     var gone = await provPost("/apis/provider/delete", { name: renamed });
     if (!gone) return;
@@ -4355,13 +4383,13 @@ async function provSave() {
   // **A SAVE CLOSES THE FORM AND GOES BACK TO THE LIST**. The entry it wrote is IN that list, and WHICHEVER
   // entry runs is still marked - the save moved the default only if it was adding one (see movesDefault), so
   // an edit leaves the mark exactly where it was and this draw shows that.
-  provFormOpen = false;
+  settingsSet({ provFormOpen: false });
   // THE FORM'S LINE GOES WITH THE FORM, and the answer a save has to give is the LIST'S: what was written,
   // and what that left running. That is why #provmsg is outside the form (shared/settings_view.ts).
   provCheckReset();
   // AND THE ROW IT WROTE IS MARKED, on the one draw that follows. A save that closes the form and changes
   // nothing visible is a save nobody can tell from one that never happened.
-  provJustSaved = name;
+  settingsSet({ provJustSaved: name });
   if (got.state) drawProvider(got.state);
   else provApplyView();
   // **WHAT WAS SAVED IS NAMED FIRST, AND THE ANSWER SAYS WHOSE IT IS.** 'Did my press work' is the question
@@ -4411,20 +4439,20 @@ async function provVerify() {
   // of A can never be drawn in B's editor, which is the report this whole change exists for. The answer is
   // drawn into #provcheck, INSIDE the form: it goes when the form goes, without anybody having to remember to
   // clear it (shared/settings_view.ts says the same thing beside the element).
-  var tick = ++provCheckTick;
+  var tick = ++settingsState.provCheckTick;
   provNote("provcheck", "verifying…", false);
   // null says this call reports its OWN failures: 'loombot did not answer' is only true of the editor that is
   // still on screen, so it is said below, behind the guard, rather than inside provPost.
   var got = await provPost("/apis/provider/verify", {
     name: provValue("provname"),
-    protocol: provProtocol,
+    protocol: settingsState.provProtocol,
     model: provValue("provmodel"),
     baseUrl: provValue("provurl"),
     keyEnv: provValue("provenv"),
   }, null);
   // THE EDITOR THAT ASKED IS GONE (or somebody has pressed again since): this answer belongs to nobody, and
   // showing it is precisely the leak - so it is DROPPED here, before it can touch a single element.
-  if (tick !== provCheckTick) return;
+  if (tick !== settingsState.provCheckTick) return;
   if (!got) {
     provNote("provcheck", "loombot did not answer", true);
     return;
@@ -4565,7 +4593,7 @@ for (var provWatchIndex = 0; provWatchIndex < PROV_PROTOCOL_FIELDS.length; provW
 var provUrlBox = document.getElementById("provurl");
 if (provUrlBox) {
   provUrlBox.oninput = function () {
-    provTouched.provurl = true;
+    settingsState.provTouched.provurl = true;
     provServiceChosen();
     provMenuOpen();
   };
@@ -4594,14 +4622,14 @@ document.addEventListener("click", function (e) {
 var provModelBox = document.getElementById("provmodel");
 if (provModelBox) {
   provModelBox.oninput = function () {
-    provTouched.provmodel = true;
+    settingsState.provTouched.provmodel = true;
     provNameFromModel();
   };
 }
 var provNameBox = document.getElementById("provname");
 if (provNameBox) {
   provNameBox.oninput = function () {
-    provTouched.provname = true;
+    settingsState.provTouched.provname = true;
   };
 }
 // **THE CHATGPT BLOCK'S ONE PRESS** (2026-11-06), bound like every other verb in this form. It is bound ONCE
@@ -4708,8 +4736,8 @@ function settingsShow(on) {
   provApplyView();
   provRefresh();
   piiRefresh();
-  if (consentWhenOpen) consentWhenOpen();
-  if (devWhenOpen) devWhenOpen();
+  if (settingsState.consentWhenOpen) settingsState.consentWhenOpen();
+  if (settingsState.devWhenOpen) settingsState.devWhenOpen();
 }
 /** The bar's close control: back to the session view, and the address with it. */
 function settingsBack() {
@@ -5056,7 +5084,7 @@ document.addEventListener("submit", function (e) {
 // `#provempty` and the label). The one thing that asks again is OPENING THE VIEW, which is a press. What is
 // being avoided is card a6d0's shape: a form nobody looks at twice must not cost a Worker invocation an
 // hour, let alone a clock.
-if (!provState) {
+if (!settingsState.provState) {
   provNote(
     "provempty",
     "the model list lives on your machine, not on this relay: this page reads it from the machine " +
@@ -5101,7 +5129,7 @@ function clearSaid() {
 whenCarried(function (what) {
   // THE ANSWER WINS, ALWAYS: it is drawn by `drawProvider`, and a redraw of these words over it would be
   // this block arguing with the machine.
-  if (provState) return;
+  if (settingsState.provState) return;
   if (what && what.ok === false) {
     provNote(
       "provempty",
@@ -5135,7 +5163,6 @@ provApplyView();
 //
 // THE ROWS ARE DRAWN BY `textContent` AND NOT BY MARKUP, for the reason the model rows are: a name that somehow held
 // a `<` is a name, not an element.
-var piiSeen = [];
 /** The sensitive list's one line: a refusal from the server, a confirmation, or nothing. */
 function piiNote(text, bad) {
   // **WHERE THE TYPING IS** (2026-11-27): while the card holds the value form, a refusal belongs ABOVE ITS FIELDS -
@@ -5224,8 +5251,14 @@ function piiDraw() {
   if (!box) return;
   box.textContent = "";
   var drawn = [];
-  for (var i = 0; i < piiSeen.length; i++) {
-    drawn.push(piiRow(piiSeen[i].name, piiSeen[i].placeholder, piiSeen[i].shapes || []));
+  for (var i = 0; i < settingsState.piiSeen.length; i++) {
+    drawn.push(
+      piiRow(
+        settingsState.piiSeen[i].name,
+        settingsState.piiSeen[i].placeholder,
+        settingsState.piiSeen[i].shapes || [],
+      ),
+    );
   }
   fillRowlist(box, drawn);
 }
@@ -5242,7 +5275,7 @@ function piiDraw() {
 function piiAnswered(got) {
   if (!got) return;
   if (got.rows) {
-    piiSeen = got.rows;
+    settingsSet({ piiSeen: got.rows });
     piiDraw();
   }
   if (got.said) piiNote(got.said, got.ok === false);
@@ -5273,9 +5306,8 @@ async function piiRead() {
  * value would otherwise have to be typed again.
  */
 // **WHICH VALUE THE CARD IS EDITING, OR null FOR A NEW ONE** (the owner, 2026-11-27), held out here for the
-// reason provName is held out there: the form is redrawn and the press has to survive it. `null` and a name are
+// reason settingsState.provName is held out there: the form is redrawn and the press has to survive it. `null` and a name are
 // the two cases the save reads: null adds, and a name means the answer is an EDIT of that entry.
-var piiEditFrom = null;
 /**
  * **THE VALUE FORM, IN THE CARD** (the owner, 2026-11-27). `add a value` opens it empty; a row's `edit` opens it
  * with the NAME filled in and the VALUE BOX EMPTY, because a saved value is never drawn again - and an empty
@@ -5283,8 +5315,8 @@ var piiEditFrom = null;
  * person has to know, and it is said by the fields themselves: the name is there to correct, the value is not.
  */
 function piiFormOpen(from) {
-  piiEditFrom = from === undefined ? null : from;
-  provSet("piiname", piiEditFrom === null ? "" : piiEditFrom);
+  settingsSet({ piiEditFrom: from === undefined ? null : from });
+  provSet("piiname", settingsState.piiEditFrom === null ? "" : settingsState.piiEditFrom);
   provSet("piivalue", "");
   var said = document.getElementById("piiformsaid");
   if (said) {
@@ -5295,7 +5327,7 @@ function piiFormOpen(from) {
 }
 /** The value form's cancel: the draft goes, and the entry it was opened from is on disk exactly as it was. */
 function piiCancelValue() {
-  piiEditFrom = null;
+  settingsSet({ piiEditFrom: null });
   provSet("piiname", "");
   provSet("piivalue", "");
 }
@@ -5307,7 +5339,9 @@ function piiFormShow(open) {
   if (open) {
     dialogOpen({
       kind: "value",
-      title: piiEditFrom === null ? "add a value" : "edit " + piiEditFrom,
+      title: settingsState.piiEditFrom === null
+        ? "add a value"
+        : "edit " + settingsState.piiEditFrom,
       body: dialogFields("value"),
       label: "save",
       run: piiAdd,
@@ -5359,11 +5393,11 @@ function piiAdd() {
   // **AN EMPTY VALUE BOX IS A RENAME, AND NOT AN EMPTY VALUE** (the owner, 2026-11-27): a saved value is never
   // drawn again, so an edit arrives with that box empty - and empty can only mean 'leave it as it is'. A NEW
   // value has nothing to leave, so there the box is required.
-  if (!value && piiEditFrom === null) {
+  if (!value && settingsState.piiEditFrom === null) {
     piiNote("a value is required", true);
     return null;
   }
-  var from = piiEditFrom;
+  var from = settingsState.piiEditFrom;
   // THE BOX IS EMPTIED WHATEVER THE ANSWER IS: what is typed there is shown again to nobody, and a refusal that
   // left it full would leave it on the screen for the next person who looks at the page.
   provSet("piivalue", "");
@@ -5376,7 +5410,7 @@ function piiAdd() {
     // refusal keeps the card open with the server's own sentence above the fields - the value does not have to be
     // typed again.
     if (got && got.ok) {
-      piiEditFrom = null;
+      settingsSet({ piiEditFrom: null });
       provSet("piiname", "");
       dialogClose();
     }
@@ -5395,7 +5429,7 @@ if (piiGo) {
     // **THE ACTION IS A TOGGLE** (the owner, 2026-11-26): the press that opened the card closes it again, because a
     // phone has no Escape and a page must never offer a form with no way out. It only toggles when it would close
     // the ADD form: with `edit` open, the same press means "start a new one" and it opens that.
-    if (dialogIs("value") && piiEditFrom === null) dialogCancel();
+    if (dialogIs("value") && settingsState.piiEditFrom === null) dialogCancel();
     else piiFormOpen();
   };
 }
@@ -5452,7 +5486,6 @@ var devRevokeAll = null;
 // `devRefresh` on the machine. `settingsOpenNow` calls it on every open, which is the only thing that ever
 // asks for the devices - the list is in this document now, so its PRESENCE no longer says "you are on the
 // settings page" and a fetch at load would be a read nobody asked for on every session page.
-var devWhenOpen = null;
 if (LOOM_CAPS_DEVICES) {
   // THE DEVICE LIST AND TAKING ONE BACK ARE THE LOCAL BUILD'S, AND THIS IS HOW THEY ARE ABSENT FROM THE
   // OTHER ONE: a BUILD-TIME constant, so the bundler DELETES the branch and these lines are not in the
@@ -5783,7 +5816,7 @@ if (LOOM_CAPS_DEVICES) {
     if (!view || view.className.split(" ").indexOf("shut") >= 0) return;
     devRefresh();
   }
-  devWhenOpen = devRefresh;
+  settingsSet({ devWhenOpen: devRefresh });
   /**
    * ASK ONCE, and say so when the ask fails. A failure is NOT drawn as an empty list: 'this machine has never
    * paired with anything' and 'loombot did not answer' are different facts, and the first one is the version a
@@ -5839,7 +5872,6 @@ if (LOOM_CAPS_DEVICES) {
  * listening to must not look pressable. On the edge it stays disabled until an answer arrives, because until
  * then the page does not know what it would be changing (`data-consent` says which of those it is).
  */
-var consentWhenOpen = null;
 var consentBox = document.getElementById("consentbox");
 // **THE MARK IS THE PAGE'S, SO THE SCRIPT HAS TO MOVE IT** (2026-11-28): the checkbox paints nothing
 // (`shared/web_panel_css.ts`, .consentrow) and the ✓ in the reserved cell IS the state, so this is written in
@@ -5913,7 +5945,7 @@ function consentRefresh() {
     /* the served state stands */
   });
 }
-consentWhenOpen = consentRefresh;
+settingsSet({ consentWhenOpen: consentRefresh });
 /**
  * THE PRESS, AND THE ANSWER IS THE RECORD AS IT NOW STANDS - a revoke keeps the time uploads were turned on,
  * so the page redraws from what the machine says rather than from what was pressed. Nothing here guesses
