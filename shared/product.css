@@ -408,14 +408,16 @@ footer .rowaction {
   margin: 0;
   align-self: auto;
 }
-/* **A DESTRUCTIVE PRESS IS RED AND FLUSH RIGHT, IN EVERY SHEET THAT DRAWS A ROW** (owner, 2026-12-03, with the
-   model list beside the door: the two disagreed). This pair lived only in the account sheet, so the account page
-   and the door pushed a danger press to the right edge and the PANEL did not - one rule, three readers, and the
-   reader that did not have it was the one nobody looked at. It is stated HERE, beside the shape it belongs to,
-   because this file is the vocabulary every surface loads. */
+/* **A DESTRUCTIVE PRESS IS RED, IN EVERY SHEET THAT DRAWS A ROW** (owner, 2026-12-03, with the model list beside
+   the door: the two disagreed). This pair lived only in the account sheet, so the account page and the door drew a
+   danger press in one ink and the PANEL in another - one rule, three readers, and the reader that did not have it
+   was the one nobody looked at. It is stated HERE, beside the shape it belongs to, because this file is the
+   vocabulary every surface loads.
+   ITS `margin-left: auto` IS GONE (2026-12-05): it was how a danger press reached the right edge on a strip that
+   was space-between, and .blockacts is flex-end now - the strip places both presses itself, so the margin has
+   nothing left to do and would be a second answer to the same question. */
 .rowaction.danger {
   color: var(--danger-fg);
-  margin-left: auto;
 }
 /* **A PRESS A SAVE WILL NOT READ IS DRAWN AS DISABLED** (2026-12-03): the one state every press on every surface
    shares - the panel's stop control greyed out in name only until this existed. */
@@ -721,15 +723,14 @@ footer .rowaction {
      because the anchor's own padding used to sit between the two; the row is a grid now and nothing does, so the
      gap is stated here. */
   padding: var(--gap-row) var(--sp-2) var(--sp-2);
-  justify-content: space-between;
-}
-/* **TWO PRESSES SIT AT THE ROW'S TWO ENDS** (owner, 2026-12-03, with the model list beside the door): the strip
-   used to push everything right, so edit and delete sat together at the right edge on the panel and at the two
-   ends on the door - one rule, two drawings. The constructive press starts at the row's left edge and the
-   destructive one ends at its right, which is what the danger press auto margin does on a strip that has a
-   free end. A row with ONE press still puts it at the right, because space-between with one child is flex-start -
-   so the single-press case keeps its own rule below. */
-.blockacts:has(> :only-child) {
+  /* **BOTH PRESSES AT THE RIGHT, WHATEVER THE STRIP IS WIDE** (owner, 2026-12-05, with the model list on screen:
+     block action 的两个按钮也可以都在右边。两者之间至少加 sp-3 的间距。宽屏上好看，而且和 dialog 统一). The strip was
+     space-between from 2026-12-03, which unified the panel onto the DOOR's drawing - right in a narrow container
+     and wrong in a wide one: the dialog's card is narrow, so its pair looked fine, and a full-width row's pair
+     fell apart (measured at 1280: edit at x=198, delete at x=1031, 796px of nothing between them). flex-end is
+     ONE rule for one press and for two, which is why the :has(> :only-child) exception that space-between needed
+     is gone with it - and so is the danger press's auto margin, which was the same exception on the other side.
+     THE EMPTY LEFT SIDE IS NOT LOST: it is the row's own link, which is what the fill below is for. */
   justify-content: flex-end;
 }
 /* THE STRIP'S EMPTY LEFT SIDE IS PART OF THE ROW'S LINK. Xiaohu, twice: "If I clicked on the black space inside
