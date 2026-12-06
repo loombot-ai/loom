@@ -2646,19 +2646,37 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    `.blockacts` pads `var(--gap-row) var(--sp-2) var(--sp-2)` for a row that sits in a list; a card has no
    list around it, so the side padding and the rule above the controls are this rule's. The controls are
    `.rowaction` and `.commit`, and `.rowaction` carries a negative margin for the row's own padding -
-   which is why the two were overlapping in the card until it was cancelled here. */
+   which is why the two were overlapping in the card until it was cancelled here.
+   THE GAP IS `--sp-3` (owner, 2026-12-05): the card's two presses are the one pair a thumb has to choose
+   between, and 8px was close enough to hit the wrong one. It is the block's own gap, so a card and a row are
+   spaced by one number. */
 .dialogcard .blockacts {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   padding: var(--sp-2) 0 0;
   border-top: 1px solid var(--line);
 }
-/* **THE WORD AND THE BOX SIT ON ONE LINE** (2026-12-05): `.rowaction` is `align-self: stretch` for a row
-   whose action line is as tall as the row, and in a card that stretched it over the 44px box beside it.
-   `align-self: center` is what puts `cancel` on the box's own centre line. */
-.dialogcard .rowaction {
+/* **THE TWO CONTROLS ARE A PAIR, AND A PAIR IS ONE SIZE** (owner, 2026-12-05: both controls 14px, and a gap of
+   `--sp-3` between them so a thumb cannot hit the wrong one; rank is carried by INK, never by type size).
+   `cancel` used to be `.rowaction` - the vocabulary's ROW action, "plain text, one size, one weight, in the
+   row's right-hand column. NOT a box" at `--type-meta` (12px) - while the action is `.commit`, the form's
+   submit at `--type-body` (16px). Measured in Chrome: cancel 12px/18px tall, save 16px/44px, side by side in
+   one card. That was the WRONG COMPONENT for the slot rather than a component that failed to be reused: a
+   dialog's two controls are not inside any row.
+   SO BOTH TAKE `--type-label` (14px) HERE, and the two classes keep doing their own jobs: the action keeps the
+   box (`.commit`: 44px, its radius, its border) and cancel keeps the quiet ink (`.rowaction`: no box, no
+   underline). WHAT IS NOT STATED HERE is the height - the pair is as tall as the box beside it, which is what
+   makes them look like one control with two halves rather than a word next to a button.
+   `align-self: center` on the word is what puts it on the box's centre line: `.rowaction` is
+   `align-self: stretch` for a row whose action line is as tall as the row, and in a card that stretched it
+   over the 44px box. */
+.dialogcard .blockacts > .rowaction,
+.dialogcard .blockacts > .commit {
+  font-size: var(--type-label);
+}
+.dialogcard .blockacts > .rowaction {
   margin: 0;
   align-self: center;
 }
