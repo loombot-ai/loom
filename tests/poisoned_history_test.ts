@@ -723,6 +723,90 @@ Deno.test("poison: a refusal naming messages.N.content.M quarantines THAT transc
 });
 
 // ---------------------------------------------------------------------------------------------------
+// A SIGNED THINKING BLOCK BOUND TO A PREFIX THAT MOVED (issue #3).
+
+/**
+ * The signature refusal NAMES the turn it is about (`messages.N.content.M`), and the repair must take the
+ * reasoning of THAT turn out — in one pass, not one unrelated block per call.
+ *
+ * Measured in the issue's runs (Bedrock, Claude Sonnet 5.5, task mode): 36-37 of 42 model calls were this
+ * same error and the task never recovered, because the repair removed the block a `messages.N.content.M`
+ * path names — which here is the turn's TEXT — and the next request carried the stale signature again.
+ *
+ * MUTANT, measured failing here: `converseRejection` locating the path before the signature rule (the
+ * reasoning stays, and the second answer is the same refusal).
+ */
+Deno.test("poison: a signature refusal repairs the reasoning of the turn it names, and the run continues", async () => {
+  const refusal =
+    "The model returned the following errors: Invalid `signature` in `thinking` block: the block is " +
+    "bound to a different conversation or request. Content before this block differs from when it was " +
+    "created, first at `messages.3.content.1`";
+  await withConverse(
+    { refuse: (_b, n) => (n === 0 ? refusal : undefined) },
+    async (fake, dir) => {
+      // TWO reasoning turns, and only the first is stale: the path names wire message 3, the USER message
+      // after it ("Content before this block differs ... first at"). The second turn's signature is fine
+      // on its own — it is stale only because it sits after a prefix that moved, which is why a repair
+      // that stops at the turn the path names leaves it to be refused again on the next call.
+      const history = resumed(dir, [
+        human("go"),
+        {
+          role: "assistant",
+          from: "agent",
+          content: "thinking about it",
+          reasoning: {
+            text: "",
+            signature: "SIG-STALE",
+          },
+        },
+        human("carry on"),
+        {
+          role: "assistant",
+          from: "agent",
+          content: "done",
+          reasoning: {
+            text: "",
+            signature: "SIG-AFTER",
+          },
+        },
+        human("one more"),
+      ]);
+      const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+      assertEquals(fake.answers, [refusal, "ok"], "ONE repair, then the request is accepted");
+      // BY ROLE: the root's own system prompt is message 0, so the resumed history starts at 1.
+      const repaired = run.transcript.find((m, i) => i > 0 && m.role === "assistant") as {
+        reasoning?: unknown;
+        content?: unknown;
+      };
+      assertEquals(
+        repaired.reasoning,
+        undefined,
+        "the stale reasoning is gone from the transcript",
+      );
+      assertEquals(repaired.content, "thinking about it", "and the turn's own text is untouched");
+      const kept = JSON.parse(
+        Deno.readTextFileSync(join(run.logDir, "trace", "quarantined-1.jsonl")),
+      );
+      assertEquals(kept.taken[0].original, { text: "", signature: "SIG-STALE" });
+      // AND EVERY LATER ASSISTANT TURN'S, in the same pass: its prefix includes the same change, so its
+      // signature is stale for the same reason — and a second call that removed one more block per attempt
+      // is the loop this issue is about.
+      const later = run.transcript.filter((m, i) => i > 0 && m.role === "assistant");
+      assertEquals(
+        later.length,
+        3,
+        "both resumed assistant turns are still there, plus the repair notice's reply",
+      );
+      assertEquals(
+        later.map((m) => (m as { reasoning?: unknown }).reasoning),
+        [undefined, undefined, undefined],
+        "the turn named and the one after it both lost their reasoning",
+      );
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------------------------------
 // ONCE, and loudly after that.
 
 // ---------------------------------------------------------------------------------------------------

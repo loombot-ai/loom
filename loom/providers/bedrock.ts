@@ -40,6 +40,7 @@ import {
   isInvalidStatus,
   pairToolCalls,
   ProviderRejection,
+  staleSignature,
   wirePath,
 } from "./rejection.ts";
 import {
@@ -1229,7 +1230,7 @@ export function converseRejection(
     (err?.name === "ValidationException" ? 400 : undefined);
   if (!isInvalidStatus(status)) return undefined;
   const message = String(err?.message ?? e);
-  const named = locateInConverse(message, conv, origins);
+  const named = locateInConverse(message, conv, origins, request);
 
   const fallback = named ? undefined : allAttachments(attachmentCulprits(request));
   return new ProviderRejection(
@@ -1248,6 +1249,8 @@ function locateInConverse(
   message: string,
   conv: Block[],
   origins: WeakMap<object, Culprit>,
+  /** The request's own messages: what each wire message CAME FROM, and what role it is. */
+  request: readonly ChatMessage[],
 ): Culprit | undefined {
   const one = (xs: object[]) => (xs.length === 1 ? origins.get(xs[0]) : undefined);
   const real = (m: Block) => ((m?.content ?? []) as Block[]).filter((b) => !b.cachePoint);
@@ -1266,6 +1269,12 @@ function locateInConverse(
     );
     return one(real(conv[at]).filter((b) => b.toolResult && !asked.has(b.toolResult.toolUseId)));
   }
+  // A SIGNED THINKING BLOCK BOUND TO A PREFIX THAT MOVED, FIRST — its path names the turn's TEXT, and
+  // repairing that leaves the stale signature in place (issue #3). What goes is the reasoning of that turn
+  // and of every later assistant turn, in one pass.
+  const stale = staleSignature(message, (i) => origins.get(conv[i])?.index, request);
+
+  if (stale) return stale;
   const path = wirePath(message);
   if (path) {
     const m = conv[path.message];

@@ -2401,8 +2401,19 @@ export class AgentWorker extends Worker {
     if (!(e instanceof ProviderRejection)) return false;
     // EVERY culprit the refusal is about: the one it named, or — when it named nothing — all the
     // attachments in the request, which the adapter put in `fallback`.
-    const culprits = e.fallback?.culprits ?? (e.culprit ? [e.culprit] : []);
+    const culprits: Culprit[] = [...(e.fallback?.culprits ?? (e.culprit ? [e.culprit] : []))];
     if (!culprits.length) return false;
+    // A REFUSAL ABOUT A PREFIX (a signed thinking block bound to content that moved) is about that turn's
+    // reasoning AND every later assistant turn's, whose prefix includes the same change: one pass, so the
+    // next request is clean instead of one block cleaner per call (issue #3).
+    for (const c of [...culprits]) {
+      if (!c.andLater) continue;
+      for (let i = c.index + 1; i < this.transcript.length; i++) {
+        if (this.transcript[i].role === "assistant" && this.transcript[i].reasoning) {
+          culprits.push({ index: i, part: "reasoning" });
+        }
+      }
+    }
     const n = this.#quarantines + 1;
     const archive = resolve(traceDirOf(this.logDir), `quarantined-${n}.jsonl`);
     const before = culprits.map((c) => structuredClone(this.transcript[c.index]));
@@ -2429,8 +2440,10 @@ export class AgentWorker extends Worker {
     }
     for (const c of culprits) {
       const q = quarantine(this.transcript, c, (what) => placeholder(what, "", archive));
+
       if (q) taken.push({ culprit: c, what: q.what, original: q.original });
     }
+
     if (!taken.length) return false;
     // NOW the archive can hold what was actually taken: the originals, verbatim, beside the culprits.
     try {

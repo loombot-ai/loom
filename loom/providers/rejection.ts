@@ -32,12 +32,17 @@ import type { ChatMessage } from "./types.ts";
  *     part         "text" / "reasoning" of an assistant message
  *     toolCallId   one of an assistant message's tool calls
  *     (none)       the message's whole content
+ *
+ * `andLater` is for the one refusal that is about a PREFIX rather than a block: a signed thinking block
+ * bound to content that has moved (issue #3). Every later assistant turn's reasoning is stale for the same
+ * reason, so they are repaired together, in one pass.
  */
 export interface Culprit {
   index: number;
   block?: number;
   part?: "text" | "reasoning";
   toolCallId?: string;
+  andLater?: boolean;
 }
 
 export class ProviderRejection extends Error {
@@ -222,6 +227,44 @@ export function wirePath(text: string): { message: number; block?: number } | un
   const m = /messages\.?\[?(\d+)\]?(?:\.content\.?\[?(\d+)\]?)?/.exec(text);
   if (!m) return undefined;
   return { message: Number(m[1]), ...(m[2] !== undefined ? { block: Number(m[2]) } : {}) };
+}
+
+/**
+ * A signed thinking block the provider says is bound to content that has MOVED — or undefined when the
+ * refusal is about something else.
+ *
+ * **This refusal is about a PREFIX, not a block** (issue #3). Bedrock: "Invalid `signature` in `thinking`
+ * block. The block is bound to a different conversation ... Content before this block differs from when it
+ * was created, first at `messages.6.content.1`". The path names where the change was SEEN, which is the
+ * turn's own text — repairing that takes out the answer and leaves the stale signature, so the next request
+ * is refused identically. Measured in the issue's runs: 36-37 of 42 model calls were this same error and
+ * the task never recovered.
+ *
+ * So the reasoning is what goes: the reasoning of every assistant turn from the one the path names — or
+ * from the last assistant turn BEFORE it, since the path names where the change was first SEEN (the
+ * message after the turn whose signature is stale) — and of every later one (`andLater`). One pass, in the
+ * transcript, so every later request is clean rather than one block cleaner per call.
+ *
+ * `wireMessage` maps a wire index back to a transcript index, and `roles` says what each transcript message
+ * is — the fold is not one-to-one (the system message leaves the list, a run of tool results merges), so
+ * only the adapter can answer either.
+ */
+export function staleSignature(
+  message: string,
+  wireMessage: (i: number) => number | undefined,
+  roles: readonly { role?: string }[],
+): Culprit | undefined {
+  if (!/`signature` in `thinking` block|bound to a different conversation/i.test(message)) {
+    return undefined;
+  }
+  const path = wirePath(message);
+  const seen = path ? wireMessage(path.message) ?? 0 : 0;
+  // The path names where the change was first SEEN — the message AFTER the turn whose signature is stale
+  // (measured: `messages.3.content.1` for the assistant turn at transcript 2) — so the walk starts one
+  // message EARLIER and takes the last assistant turn at or before it.
+  let at = Math.max(0, seen - 1);
+  while (at > 0 && roles[at]?.role !== "assistant") at--;
+  return { index: at, part: "reasoning", andLater: true };
 }
 
 export const NO_RESULT = "[loom] no result was recorded for this call";
