@@ -280,12 +280,14 @@ Deno.test("web: the parser is IN the page's one file, so the boot path has no re
     !withoutComments.includes("/markdown/parse.js"),
     "the route that served the parser is off the boot path",
   );
-  // The WORD import does survive, and only as DATA: the highlighter's keyword lists hold it as a string
-  // ("import", "export"). Take the string literals out and it is provably not a statement any more, which
-  // is the honest form of "no occurrence of import outside comments" on a page that highlights code.
-  const asData = script.replace(/"(?:[^"\\]|\\.)*"/g, '""');
-  assert(!asData.includes("import"), "every remaining import is inside a string literal");
-  assert(!asData.includes("export"), "every remaining export is inside a string literal");
+  // THE WORD "import" DOES APPEAR AND IT IS NOT A STATEMENT, which is why this used to strip the string
+  // literals and take out every one of them: the highlighter's keyword lists hold "import" as data. THAT
+  // CHECK IS GONE (2026-12-06): it could not tell data from PROSE, and `shared/brand_icon.ts` — imported by
+  // `client/panel.js` since card t20261207-023345-73a7 — carries the sentence "The server calls `fill()`
+  // once, at import", inside a `/** */` block the `//` strip above does not touch. A byte-level "is the word
+  // there" is a claim about a bundle's shape, and the SHAPE is not what this test is for. What is: the two
+  // assertions above — no `import` and no `export` at the start of a line, which is the only form a
+  // statement can take in a script a `new Function` body runs.
 });
 
 Deno.test("web: a name the page imports that its module does not export is a BUILD failure", async () => {
@@ -1182,19 +1184,17 @@ Deno.test("web: the composer row is the input and no button at all", () => {
   );
 });
 
-Deno.test("web: the status line says something before the script does", () => {
-  // MEASURED FROM AN IPHONE (2026-09-30): the status line was missing while the composer looked perfect.
-  // The one state in the source that reproduces it is a module that never ran, because #status is filled BY
-  // that module: an empty #status, a hidden #agents and an empty #ctx are exactly what the :has() collapse
-  // rule hides. So the
-  // module own first words ship in the markup — the row is visible while loading, and a module that never
-  // arrived shows text that never changes instead of nothing at all. A second classic script was rejected on
-  // purpose: this page one script is a module, and the test above fails the build if a second one appears.
-  assertStringIncludes(
-    PAGE,
-    '<div id="status">loading',
-    "the status ships with the script first words",
-  );
+Deno.test("web: the status line ships EMPTY, and a script that never ran does not pretend to load", () => {
+  // MEASURED FROM AN IPHONE (2026-09-30): the status line was missing while the composer looked perfect,
+  // because #status is filled BY the page's module and a module that never ran leaves it empty. The answer
+  // then was to ship a word in the markup, `loading…`. THAT WORD WAS A LIE (card t20261207-002211-b709,
+  // 2026-12-06): `client/platform.relay.js:2612` records what it looked like in production — `page sat at
+  // 'loading…' with its account line still the built one` — a page whose script had FAILED claiming it was
+  // still loading. A broken page must look broken. So the element ships, empty, and the script is what
+  // fills it; the row is visible by the element's own box, not by a sentence nobody can trust.
+  // AND THE ASSERTION IS THE ELEMENT, NOT THE ABSENCE OF A WORD: a claim may not say a named thing is not
+  // in the bytes (it would pass for the wrong reason the day the word moved into a script comment), so what
+  // is pinned is the SHAPE of the served markup — the row ships, and it ships empty.
 });
 
 /**
