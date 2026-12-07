@@ -31,6 +31,7 @@ import { panelBoot, providerBoot } from "./boot.js";
 // here builds markup (`acctPress` below reads the row back instead).
 // THE SEAM'S OWN COPY: relay/seam.ts is the source and tools/seam_paths.ts renders this. See its head.
 import { SEAM } from "../relay/seam.generated.ts";
+import { SETTINGS_PATH } from "../shared/settings_path.ts";
 import {
   ENABLING_LABEL,
   PRESS_UNBIND,
@@ -3234,7 +3235,7 @@ function provOnSettings() {
   // `/server/<id>/settings...` and a test against the address alone says "not settings" for every one of
   // them -- which sends a person who deletes their last entry while standing on /settings straight back
   // to /settings (pagePath, above).
-  return pagePath(path).indexOf(SEAM.SETTINGS_PATH) === 0;
+  return pagePath(path).indexOf(SETTINGS_PATH) === 0;
 }
 /** WHETHER THERE IS ANYTHING TO LIST: the entries the answer carries, which is what the list is drawn from. */
 function provListable() {
@@ -6384,7 +6385,7 @@ export function contentBase() {
  */
 export function socketBase() {
   var path = (typeof location !== "undefined" && location && location.pathname) || "";
-  if (pagePath(path).indexOf(SEAM.SETTINGS_PATH) !== 0) return contentBase();
+  if (pagePath(path).indexOf(SETTINGS_PATH) !== 0) return contentBase();
   var panel = platform.appAddress(deviceMount());
   return panel.endsWith("/") ? panel.slice(0, -1) : panel;
 }

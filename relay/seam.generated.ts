@@ -14,7 +14,6 @@ export const SEAM = {
   SERVER_SEGMENT: "server",
   SERVER_MOUNT: "/server/",
   DEVICE_PATH: "/device",
-  SETTINGS_PATH: "/settings",
   CLIENT_PAGE_PATH: "/client/",
   CLIENT_PAGE_ASSET: "/client/index.html",
   CLIENT_TICKET_PATH: "/apis/client/ticket",

@@ -56,8 +56,9 @@ import {
   syncBarSpace,
 } from "./panel.js";
 import { sessionInPath } from "./platform.shared.js";
-// THE SEAM'S OWN COPY: relay/seam.ts is the source and tools/seam_paths.ts renders this.
-import { SEAM } from "../relay/seam.generated.ts";
+// **THIS FILE READS NO SEAM COPY SINCE 2026-12-07**: it had one reader - the settings address, to leave a press
+// on it to the browser - and the drawer's door carries `#settings` now, so the press is the `#provbtn` id and
+// nothing here needs a path (card t20261207-152717-c152).
 import * as platform from "./platform.js";
 import { BLANK_PIXEL, NL, shownUrl, textNodes } from "./markdown.js";
 // WHAT THE DRAFT KEEPS OF A PICTURE, and the four decisions a test can hold without a browser
@@ -3993,7 +3994,7 @@ document.addEventListener("click", function (e) {
   // address as the PICKER: a switch would replace the page with the new-session view instead of opening the servers
   // page. That is the defect the row's previous href (another origin) fixed by never reaching this handler at all, so
   // the row is named here instead, and a door out of this document is left to the browser.
-  if (a.id === "provbtn" || a.id === "acctgo" || path.indexOf(SEAM.SETTINGS_PATH) === 0) return;
+  if (a.id === "provbtn" || a.id === "acctgo") return;
   // **AND A DOOR TO ANOTHER ORIGIN IS A NAVIGATION, NOT A SWITCH** (the owner, 2026-11-27, from his own screenshot:
   // pressing the phone's account row "opens a new session page, not the account page"). That row wears `.open` for
   // its SHAPE - it is one of the drawer's three rows - so `closest(".ws, a.open")` took its press, read

@@ -21,6 +21,7 @@ import { ASSET_PREFIX, assetResponse, servedPage } from "./page_assets.ts";
 // it is served by a route of its own, so a page that adopts it adds one tag and no build.
 import { PREACT_URL, preactResponse } from "./preact_js.ts";
 import { themeResponse } from "../shared/theme.ts";
+import { SETTINGS_PATH } from "../shared/settings_path.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 // ONE PLACE THAT ENCODES A TEXT RESPONSE, whatever route produced it ('compress.ts').
 import { compressResponse, gzipText } from "./compress.ts";
@@ -131,7 +132,6 @@ import {
   type Transition,
 } from "./state.ts";
 import { encodeStateFrame } from "../relay/protocol.ts";
-import { SEAM } from "../relay/seam.generated.ts";
 
 /** The HTTP surface: an agent list, a page per agent, and a socket per agent. */
 
@@ -3478,8 +3478,8 @@ export function serveRegistry(
     // the sidebar to keep in step. THE FOUR ADDRESSES ARE ASSERTED TO BE ONE DOCUMENT, byte for byte, in
     // tests/loombot_routes_test.ts.
     if (
-      path === SEAM.SETTINGS_PATH || path === SEAM.SETTINGS_PATH + "/models" ||
-      path === SEAM.SETTINGS_PATH + "/devices"
+      path === SETTINGS_PATH || path === SETTINGS_PATH + "/models" ||
+      path === SETTINGS_PATH + "/devices"
     ) {
       return page();
     }
