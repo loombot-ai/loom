@@ -226,7 +226,7 @@ const CARRIERS: [role: string, sel: string][] = [
   // 7. ALIGNMENT: a row's text, and an action's own left edge (its box, not its word)
   ["row text", "#provlist .modeltext"],
   ["row text", "#piilist .piiname"],
-  ["row text", "#devlist .devrowname"],
+  ["row text", "#devlist .devblockname"],
   ["row text", "#panel .open .rowtext"],
   ["row text", "#panel .open .acctlabel"],
   ["row text", "#dialog .modeloptname"],
@@ -527,7 +527,7 @@ const COLUMNS: Record<
   { rowText: string[]; lead: string[]; edge: string[]; blockEdge?: string[] }
 > = {
   settings: {
-    rowText: ["#provlist .modeltext", "#piilist .piiname", "#devlist .devrowname"],
+    rowText: ["#provlist .modeltext", "#piilist .piiname", "#devlist .devblockname"],
     lead: ["#provlist .modelact:not(.modeldel)", "#piilist .piirowedit"],
     // **A ROW'S EDGE AND A BLOCK'S EDGE ARE TWO COLUMNS** (2026-11-29): these six were ONE list, and it was green
     // only because a row action's padding and a block action's happened to be the same 8px. They are different

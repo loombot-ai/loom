@@ -657,7 +657,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   // vocabulary's pair is what a role finds now - the same one the model, value and device rows wear.
   assertEquals(
     item()!.className,
-    "rowaction danger",
+    "blockaction danger",
     "and wears the page's destructive class, so a role can find it",
   );
   assertEquals(item()!.getAttribute("data-focus"), "loombot close", "and its focus key");
@@ -668,8 +668,8 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   // **AND IT IS TEXT, NOT A BOX** (the owner, 2026-11-26: the page has exactly ONE boxed control and it is the
   // form's submit). The FACT is pinned rather than the sentence: the vocabulary's press has no fill and no border,
   // and its danger ink is the theme's.
-  // **THE PRESS IS THE VOCABULARY** (2026-12-05): `.rowaction` is a product block, so it is in product.css.
-  const at = SHEET_TEXT.product.indexOf(".rowaction {");
+  // **THE PRESS IS THE VOCABULARY** (2026-12-05): `.blockaction` is a product block, so it is in product.css.
+  const at = SHEET_TEXT.product.indexOf(".blockaction {");
   const pressRule = SHEET_TEXT.product.slice(at, SHEET_TEXT.product.indexOf("}", at));
   // **A RULE IS ITS DECLARATIONS, NOT ONE SPELLING OF THE WHITESPACE** (2026-12-03): the sheet is a CSS FILE now.
   const flat = pressRule.replace(/\s+/g, "");
@@ -681,7 +681,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   );
   assertStringIncludes(
     SHEET_TEXT.product.replace(/\s+/g, ""),
-    ".rowaction.danger{color:var(--danger-fg)",
+    ".blockaction.danger{color:var(--danger-fg)",
     "in the theme danger ink",
   );
 
@@ -700,7 +700,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
     status: "idle",
   }], "api");
   // **THE STRIP IS `.blockacts` NOW** (2026-11-30): `client/row.js` draws a session row and names its parts
-  // `.rowname`, `.blockbody` and `.blockacts`, so this reads the class the component writes rather than the one the
+  // `.blockname`, `.blockbody` and `.blockacts`, so this reads the class the component writes rather than the one the
   // panel used to write inline.
   const acts = () =>
     byId.get("wslist")!.children[0].children.find((ch) =>

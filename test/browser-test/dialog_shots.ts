@@ -491,9 +491,9 @@ async function shape(name: string, kind: string, where: string): Promise<CardRea
   const noCls = c.controls[0]!.cls;
   holds(
     name + ": the action wears the card's box, and cancel wears a word",
-    goCls.split(" ")[0] === "commit" && noCls.split(" ")[0] === "rowaction",
+    goCls.split(" ")[0] === "commit" && noCls.split(" ")[0] === "blockaction",
     { action: goCls, cancel: noCls },
-    "commit / rowaction",
+    "commit / blockaction",
   );
   // IN VIEW: the whole card inside the VISIBLE band.
   holds(

@@ -3692,9 +3692,9 @@ function provListRow(entry, runningName) {
   // **THE STRIP IS Row'S** (2026-12-03): this built a blockacts div and handed it to Row, which wrapped it in a
   // blockacts of its own. A fragment's children become the strip's children, so the row's own rule draws them.
   var acts = document.createDocumentFragment();
-  // **THE PRESSES ARE THE PRODUCT'S `.rowaction`, NOT A CLASS THIS LIST MADE UP** (owner, 2026-12-03: the model list
+  // **THE PRESSES ARE THE PRODUCT'S `.blockaction`, NOT A CLASS THIS LIST MADE UP** (owner, 2026-12-03: the model list
   // and the door disagreed about where a destructive press sits). `.modelact` was a second name for the same
-  // control, so the vocabulary's `.rowaction.danger` - red, flush right - never reached this row. `Button` is the
+  // control, so the vocabulary's `.blockaction.danger` - red, flush right - never reached this row. `Button` is the
   // component that draws one, and `kind: "danger"` is what a delete is.
   var edit = Button({
     children: "edit",

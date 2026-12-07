@@ -383,7 +383,7 @@ code.inline {
 /* **A ROW'S ACTION**: plain text, one size, one weight, in the row's right-hand column. NOT a box - see
    shared/settings_view.ts for why the words are the drawing and an icon is not - and the PRESS IS THIS BOX, so a
    finger on the row's empty side cannot set it off. */
-.rowaction {
+.blockaction {
   flex: none;
   align-self: stretch;
   display: flex;
@@ -404,7 +404,7 @@ code.inline {
 /* **THE FOOTER PRESS HAS NO MARGIN OF ITS OWN** (moved here from the site sheet, 2026-12-05): the rule
    above gives every press a margin, and a footer link sits in a flex row that spaces itself. It is a
    vocabulary rule and not a site one, because what it overrides is the vocabulary. */
-footer .rowaction {
+footer .blockaction {
   margin: 0;
   align-self: auto;
 }
@@ -416,12 +416,12 @@ footer .rowaction {
    ITS `margin-left: auto` IS GONE (2026-12-05): it was how a danger press reached the right edge on a strip that
    was space-between, and .blockacts is flex-end now - the strip places both presses itself, so the margin has
    nothing left to do and would be a second answer to the same question. */
-.rowaction.danger {
+.blockaction.danger {
   color: var(--danger-fg);
 }
 /* **A PRESS A SAVE WILL NOT READ IS DRAWN AS DISABLED** (2026-12-03): the one state every press on every surface
    shares - the panel's stop control greyed out in name only until this existed. */
-.rowaction:disabled {
+.blockaction:disabled {
   opacity: .5;
   cursor: not-allowed;
 }
