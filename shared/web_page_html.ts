@@ -10,7 +10,7 @@ import { SEAM } from "../relay/seam.generated.ts";
 import { SHEET_HREF } from "../shared/sheets.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 import { GEAR_MARK, PLUS_MARK } from "./row_icons.ts";
-import { menuMark, navMark } from "../shared/brand_icon.ts";
+import { menuMark } from "../shared/brand_icon.ts";
 import { documentShell } from "../shared/document_shell.ts";
 import { SETTINGS_PAGE_SLOT } from "../shared/settings_view.ts";
 // KATEX IS NOT IN THIS DOCUMENT, and that is the change of 2026-10-14. It used to be interpolated into the
@@ -196,19 +196,20 @@ export const PAGE = documentShell({
      new session should go to the home page, and it should show the welcome message whether or not there are
      other sessions"). / on a machine and the edge's /client/ are ONE document with no session in it, so the
      greeting belongs where that document draws its new-session state and not in a second page — which is
-     where these three pieces came from (loombot/home_page.ts, deleted at 4ddf8db).
+     where these pieces came from (loombot/home_page.ts, deleted at 4ddf8db).
 
-     THE MARK, THE H1, THE LEDE, AND THE SESSIONS A PERSON CAN WALK BACK INTO (the last piece is
-     #welcomelist, card t20261123-213253-de24). #grant and #startmsg are gone on purpose (the workdir
-     sentence moved to GET /apis/server), and the greyed new-session row is gone because the list is live
-     now. navMark() and not the top row's control mark: this one is painted for a DOCUMENT, in currentColor,
-     so it takes the h1's colour and is visible in both themes.
+     WHAT A PERSON READS IN IT IS DRAWN, NOT SHIPPED (card t20261207-002211-b709, 2026-12-06): the mark, the
+     h1, the two sentences and the sessions a person can walk back into (#welcomelist, card
+     t20261123-213253-de24) are all drawn by the page script (client/panel.js drawWelcome). A document may carry what NEVER changes -
+     a container, an id, a label - and every word here changes with the state or is copy somebody will edit, so
+     the document carries the containers and the script carries the words. The ids and the nesting stay: a
+     stylesheet and a rig name them.
 
      #welcomelist SHIPS EMPTY AND IS FILLED BY THE PAGE SCRIPT, for the reason the greeting ships hidden:
-     the rows are the panel's own (client/panel.js drawWelcome), written from the rows the server already
-     inlined into this page (PANEL_BOOT, loombot/page_boot.ts), so nothing here is a second fetch and
-     nothing here is a second row. It is empty in the markup because the document is served to every page:
-     what may go in it is a fact about the rows, and a document cannot know them.
+     the rows are the panel's own, written from the rows the server already inlined into this page
+     (PANEL_BOOT, loombot/page_boot.ts), so nothing here is a second fetch and nothing here is a second row.
+     It is empty in the markup because the document is served to every page: what may go in it is a fact
+     about the rows, and a document cannot know them.
 
      HIDDEN IN THE MARKUP, AND THE PAGE SCRIPT IS WHAT SHOWS IT (client/conversation.js: one line,
      welcome.hidden = HERE !== "new"). It cannot be decided here, because the edge serves ONE file at /,
@@ -221,35 +222,41 @@ export const PAGE = documentShell({
      #welcome carries no author display rule, so the user agent's own [hidden] { display:none } is the whole
      of what hides it (tests/hidden_attribute_pages_test.ts says why that is worth a note). -->
 <div id="welcome" hidden><div class="inner"><section class="welcome">
-<h1><span class="mark">${navMark()}</span>welcome to loom</h1>
-<!-- **WHAT TO DO, IN TWO SENTENCES, AND NO MARKETING SENTENCE** (the owner read the old lede on a phone,
-     2026-11-24: "An intuitive, productive coding agent. Tools, memory, long-running jobs and browser use all
-     work the way you would expect." ran to four lines and told nobody what to do; refined the same day).
-     The page says what a person DOES, and the two sentences are FIXED SLOTS:
-       1. WHERE THE REST OF IT IS - settings, and the WHOLE list of sessions. **"ALL" IS LOAD-BEARING** (the
-          owner, 2026-11-24): the rows below are a shortcut of at most five, the sidebar's list is the
-          complete one, and the word is what tells a person those are not the same set. It is not a
-          contradiction of what the eye can see - it says where MORE is, which is what a shortcut leaves out.
-          **AND IT NAMES A PLACE AND A THING THE PAGE DRAWS.** It said "behind <the triangle>" for an hour, and
-          that mark is not the one this page draws: the top-left button draws menuMark() (shared/brand_icon.ts),
-          which is the mark in the h1 too, so it never spells a triangle. THE OWNER ASKED FOR "top right" and
-          the mark is at the TOP LEFT (measured: #menu sits at x 12..52 on a 390px screen) - the sentence ships
-          with the corner that is true.
-       2. WHAT TO DO - and this is the ONE line that changes with the page's state (client/panel.js
-          drawWelcome): with rows, "or continue a session below"; with none, "to start a session". The NOUN
-          and not "one", which points at nothing; "sessions" is already this paragraph's subject.
-     WHAT SHIPS HERE IS THE THIRD STATE (the owner, 2026-11-24): "loading…". Neither sentence is true yet at
-     the moment this document is read — the rows have not arrived, so "continue a session below" would point at
-     a list that is not there, and "to start a session" would be a lie on a machine with nine of them. The page
-     script replaces it with whichever sentence the rows make true, and this paragraph is the only thing that
-     can say so: it is what a person sees first, and what a script-less page keeps.
-     IT IS NOT A FLASH ON A FAST MACHINE, and it is not decoration on a slow one. Measured at 390x844 against a
-     loombot of its own, with the relay's shape reproduced (no PANEL_BOOT, so the rows come from the first
-     read): locally the swap happens at 45 ms, BEFORE the first contentful paint, so nobody sees it; under
-     slow-3G throttling it was on screen 0.47 s with the script cached and 2.5 s on a cold page. Nothing here is
-     on a timer — the rows arriving is the event that retires it. -->
-<p id="welcomewhere">Click the logo at the top left for settings and all sessions.</p>
-<p id="welcomewhat">loading…</p>
+<!-- **THE GREETING IS A CONTAINER, AND ITS WORDS ARE THE PAGE SCRIPT'S** (card t20261207-002211-b709,
+     2026-12-06). The mark, the h1 and the two sentences used to be written here; client/panel.js drawWelcome
+     writes them now, for the same reason it writes the list under them: this document is served to every page
+     (tools/client_build.ts - /, /client/ and /session/<id> are ONE file), and a document may carry only
+     what NEVER changes. A heading is not that: it is copy, and copy belongs where the rest of the page's copy
+     is. THE IDS AND THE NESTING STAY, because a stylesheet and a rig name them (#welcome, .inner,
+     .welcome, and the #welcomerecent card below).
+
+     WHAT THE SCRIPT WRITES, AND WHY EACH PIECE IS ITS:
+       * THE MARK AND THE H1 - navMark() (shared/brand_icon.ts) and "welcome to loom". navMark() and not the
+         top row's control mark: this one is painted for a DOCUMENT, in currentColor, so it takes the h1's
+         colour and is visible in both themes.
+       * #welcomewhere - WHERE THE REST OF IT IS: settings, and the WHOLE list of sessions. **"ALL" IS
+         LOAD-BEARING** (the owner, 2026-11-24): the rows below are a shortcut of at most five, the sidebar's
+         list is the complete one. It names a place and a thing the page draws, and the mark is at the TOP LEFT
+         (measured: #menu sits at x 12..52 on a 390px screen) - the sentence says the corner that is true.
+       * #welcomewhat - WHAT TO DO, the ONE line that changes with the page's state: with rows, "or continue a
+         session below"; with none, "to start a session".
+     NOTHING IS SHIPPED IN THEM, AND THAT IS THE CHANGE OF 2026-12-06: they arrive EMPTY, and a page whose
+     script never ran says nothing here rather than "loading…" - a word that hid the failure it was standing
+     in for (client/platform.relay.js records the production page that sat at "loading…" with its account
+     line still the built one).
+
+     THE GREETING IS THE PICKER'S - ALWAYS, NOT AN EMPTY STATE (Xiaohu, 2026-10-22: "Clicking new session
+     should go to the home page, and it should show the welcome message whether or not there are other
+     sessions"). HIDDEN IN THE MARKUP, AND THE PAGE SCRIPT IS WHAT SHOWS IT (client/conversation.js: one line,
+     welcome.hidden = HERE !== "new"), because the edge serves ONE file at /, /client/ and /session/<id> and so
+     cannot tell a picker request from a session's: the difference is the PATH. AND IT IS NOT AN EMPTY STATE -
+     whether it SHOWS is the path and never the row count, so it is here with zero rows and with twenty, and
+     tests/loombot_routes_test.ts asserts it at both counts so a later tidy-up cannot make it conditional.
+     #welcome carries no author display rule, so the user agent's own [hidden] { display:none } is the whole of
+     what hides it (tests/hidden_attribute_pages_test.ts says why that is worth a note). -->
+<h1><span class="mark"></span></h1>
+<p id="welcomewhere"></p>
+<p id="welcomewhat"></p>
 </section>
 <!-- **AND THE LIST IS A CARD OF ITS OWN** (the owner, 2026-11-24): the rows read as their own thing rather
      than as a footnote inside the greeting. Same width and the page's own gap between them (both are
@@ -268,17 +275,17 @@ export const PAGE = documentShell({
   <!-- THE STATUS ROW: the context reading, then the agent count. The count is a FOCUSABLE element carrying
        its card, so the card opens on hover AND on keyboard focus (Tab), the way the composer buttons do;
        a native title tooltip could not align the card's columns and truncates on some platforms. -->
-  <!-- THE STATUS LINE SAYS SO BEFORE THE SCRIPT DOES. #status ships with the text the page script would write
-       first anyway, and the module overwrites it on its first connection attempt (client/conversation.js). Two things
-       fall out of that, both measured against a real report (an iPhone, 2026-09-30, where the status line was
-       missing over a composer that worked perfectly): the row cannot COLLAPSE while the page is loading — an
-       empty #status plus a hidden #agents is exactly the state the :has() rule below hides — and a module
-       that never arrived is visible as text that never changes instead of as a page that says nothing about
-       why. THE WORD IS loading, NOT connecting: connecting is what the module writes once it IS running, so
-       text that never becomes connecting tells the two states apart, and loading is true either way. The
-       alternative, a second classic script watching for the module absence and saying so, was rejected:
-
-       page's ONE script is a module by design, and web_test.ts fails the build if a second one appears. -->
+  <!-- **#status SHIPS EMPTY, AND THE WORD IN IT IS THE SCRIPT'S** (card t20261207-002211-b709, 2026-12-06).
+       It used to ship "loading…", on the argument that a module which never arrived would then be visible as
+       text that never changes. MEASURED, THAT ARGUMENT FAILED: client/platform.relay.js records the
+       production page that sat at "loading…" with its account line still the built one - the word did not
+       mark the failure, it HID it, because it is the word a working page shows for a moment too. A page whose
+       script never ran should look broken, and an empty #status over a composer is what broken looks like.
+       THE SCRIPT WRITES IT ON ITS FIRST CONNECTION ATTEMPT (client/conversation.js: connecting…, or the
+       sentence the platform has already concluded). THE ROW STILL DOES NOT COLLAPSE: the :has() rule below
+       hides it only when #status, #agents AND #ctx are all empty, and the composer row is not this element.
+       A second classic script watching for the module's absence was rejected - the page's ONE script is a
+       module by design, and web_test.ts fails the build if a second one appears. -->
   <!-- THREE PARTS, ONE ORDER: what the root is doing, the agent count, the context reading (Xiaohu,
        2026-10-09: the count belongs BEFORE ctx). They are separate elements because the ORDER is a design
        decision and the separators between them are CSS, so a part with nothing to say leaves no dot behind.
@@ -286,7 +293,7 @@ export const PAGE = documentShell({
        it taken off the row on 2026-10-10 - there is no need for "4 refused" on the bar - and a refusal is
        read where it happens instead: one line on loombot's log per refusal (loombot/admissions.ts), while the
        count itself still crosses in the frame (routes.ts), which is where that number belongs. -->
-  <div id="statusrow"><div id="status">loading…</div><div id="agents" tabindex="0" aria-describedby="agentcard"
+  <div id="statusrow"><div id="status"></div><div id="agents" tabindex="0" aria-describedby="agentcard"
     hidden><span id="agentcount"></span><div id="agentcard" role="tooltip"></div></div><div id="ctx"></div></div>
   <!-- ATTACHMENT CHIPS: what a paste or a drop attached, each removable before send; and the composer own
        line for a refusal (not an image, too big, past --max-inline-imgs). Both drawn by the page script. -->
