@@ -163,8 +163,9 @@ function fillHead(facts) {
   all.textContent = "sign out everywhere";
   all.setAttribute("data-ask", "Sign out everywhere?");
   all.setAttribute("data-act", "sign out everywhere");
-  // THE SENTENCE, SPELLED HERE BECAUSE THIS FILE IS A BROWSER BUNDLE AND CANNOT IMPORT A .ts.
-  // `src/views.ts` `EVERYWHERE_COST` is the same words, and a test asserts they match.
+  // THE SENTENCE, SPELLED HERE BECAUSE THIS FILE IS A BROWSER BUNDLE AND CANNOT IMPORT A .ts. It is the only
+  // place it is written since 2026-12-06 (card t20261206-165357-c8e7): the Worker's copy, `src/views.ts`
+  // `EVERYWHERE_COST`, had one reader - the confirmation answer nothing fetched - and it went with that route.
   all.setAttribute(
     "data-said",
     "Ends the sessions on every other device, and every server has to pair again.",
