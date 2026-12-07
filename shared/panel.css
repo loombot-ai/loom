@@ -2676,6 +2676,16 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 .dialogcard .blockacts > .commit {
   font-size: var(--type-label);
 }
+/* **AND THE CARD'S PRESS KEEPS A RULE OF ITS OWN - MEASURED, NOT ASSUMED** (2026-12-06). The strip's shape
+   (`.blockacts > .blockaction`) reaches this card's action line too, because the card's two controls ARE a
+   blockacts; so the row's negative margin and its stretch would arrive here again and this line cancels them. A
+   card's action line is not a row: its padding is `var(--sp-2) 0 0` and not the row's
+   `var(--gap-row) var(--sp-2) var(--sp-2)`, so a press that gave that top padding back would hang over the rule
+   above the controls - the overlap card e356 fixed here the first time.
+   MEASURED in Chrome at 390 and 1280 on the panel's dialog before and after the shape moved to the strip: `cancel`
+   is 14px / 21px tall, margin 0, `align-self: center`, and its word is at the same y - identical, which is why this
+   rule survives the deletion of the press's margin. Take it away and `cancel` measures 68px tall with its word 23px
+   below the action's. */
 .dialogcard .blockacts > .blockaction {
   margin: 0;
   align-self: center;
