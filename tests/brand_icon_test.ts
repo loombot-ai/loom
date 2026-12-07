@@ -9,7 +9,6 @@ import {
   faviconSvg,
   faviconUrl,
   ICON_LINKS,
-  LOOMBOT_SVG,
   menuMark,
   navMark,
 } from "../shared/brand_icon.ts";
@@ -29,10 +28,14 @@ const SHAPE = [
 const read = (path: string) => Deno.readTextFile(new URL("../" + path, import.meta.url));
 
 Deno.test("the mark is the owner's, and both forms keep the drawing entire", () => {
+  // WHAT THE FUNCTIONS RETURN, AND NOT WHAT THE LITERAL SAYS (owner, 2026-12-06: 钉字面量的 test 应该删).
+  // `LOOMBOT_SVG` is an implementation - a `String.raw` literal whose comment had to move out of it so the
+  // page bundle could carry the mark (card t20261207-023345-73a7) - and an assertion about its bytes pins
+  // that shape rather than the drawing. The two FORMS are what a page and a tab actually receive, and they
+  // are what is asserted here.
   for (const part of SHAPE) {
-    assertStringIncludes(LOOMBOT_SVG, part, "the art as copied: " + part);
     assertStringIncludes(navMark(), part, "the top row's form: " + part);
-    assertStringIncludes(faviconSvg(), part, "the tab's form: " + part);
+    assertStringIncludes(faviconSvg, part, "the tab's form: " + part);
   }
   // The two forms are DERIVED from the one literal, so there is no second copy of the drawing to keep in step.
   assertEquals(
@@ -41,15 +44,15 @@ Deno.test("the mark is the owner's, and both forms keep the drawing entire", () 
     "the row's form still inherits its colour",
   );
   assertEquals(
-    faviconSvg().includes("currentColor"),
+    faviconSvg.includes("currentColor"),
     false,
     "the tab's form does not: it has nothing to inherit",
   );
-  assertEquals(faviconSvg(), faviconSvg(), "and the strip does not accumulate");
+  assertEquals(faviconSvg, faviconSvg, "and the strip does not accumulate");
 });
 
 Deno.test("a tab costs the page no request: the icon is a data: URI of the drawing", () => {
-  const url = faviconUrl();
+  const url = faviconUrl;
   assertStringIncludes(
     minified(url),
     "data:image/svg+xml;base64,",
@@ -57,7 +60,7 @@ Deno.test("a tab costs the page no request: the icon is a data: URI of the drawi
   );
   assertEquals(
     atob(url.slice("data:image/svg+xml;base64,".length)),
-    faviconSvg(),
+    faviconSvg,
     "the bytes in the URL ARE the drawing",
   );
   // Nothing here can end the href attribute or start a comment: the reason base64 was chosen over percent.
@@ -68,7 +71,7 @@ Deno.test("a tab costs the page no request: the icon is a data: URI of the drawi
 });
 
 Deno.test("the tab's icon has an ink of its own, and a second one for a dark strip", () => {
-  const svg = faviconSvg();
+  const svg = faviconSvg;
   assertStringIncludes(
     svg,
     'stroke="#141414"',
@@ -122,13 +125,9 @@ Deno.test("the tab's icon has an ink of its own, and a second one for a dark str
     "and no script, which a tab would refuse to run anyway",
   );
   // The row's form is the one that keeps the author's DRESS, because there the colour MUST follow the theme:
-  // the style is in the one copy of the art, and `navMark()` is what takes it off.
-  assertStringIncludes(
-    LOOMBOT_SVG,
-    "--loombot-icon-fg",
-    "the author's own colour is in the art as copied",
-  );
-  assertEquals(navMark().includes("--loombot-icon-fg"), false, "and off in the string a page gets");
+  // the style is in the one copy of the art, and `navMark()` is what takes it off. Asserted on the FORM a page
+  // gets - the literal's own bytes are an implementation, not the drawing (see the first test).
+  assertEquals(navMark().includes("--loombot-icon-fg"), false, "off in the string a page gets");
   assertEquals(navMark().includes(' style="'), false, "with the attribute, not the value alone");
   assertEquals(
     navMark().includes("prefers-color-scheme"),
@@ -137,21 +136,21 @@ Deno.test("the tab's icon has an ink of its own, and a second one for a dark str
   );
 });
 Deno.test("the encoding is the cheaper of the two, and this is what keeps it that way", () => {
-  const svg = faviconSvg();
+  const svg = faviconSvg;
   const percent = '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,' +
     svg.replace(/%/g, "%25").replace(/#/g, "%23").replace(/</g, "%3C").replace(/>/g, "%3E")
       .replace(/"/g, "%22").replace(/ /g, "%20") +
     '">';
   // Measured 2026-10-10: the drawing is 343 bytes -> 460 base64 -> 532 as a <link>, against 464 -> 536
   // percent-encoded. Base64's margin narrows to four bytes with the dark-strip rule in, and stays.
-  const link = '<link rel="icon" type="image/svg+xml" href="' + faviconUrl() + '">';
+  const link = '<link rel="icon" type="image/svg+xml" href="' + faviconUrl + '">';
   assert(
     link.length < percent.length,
     "base64 is the smaller <link>: " + link.length + " against " + percent.length,
   );
   assert(
-    faviconSvg().length < 400,
-    "the drawing plus the rule is 343 bytes: " + faviconSvg().length,
+    faviconSvg.length < 400,
+    "the drawing plus the rule is 343 bytes: " + faviconSvg.length,
   );
   assert(
     ICON_LINKS.length < 650,
@@ -179,7 +178,9 @@ Deno.test("the home-screen icon is the landing page's file, loombot declares no 
   );
   // No raster anywhere in what loombot ships: the source's own copy is asserted to have no base64 image in it, and
   // the artifact a PNG pipeline would need is asserted to be gone rather than merely unreferenced.
-  assert(!/iVBORw0KGgo|\/9j\//.test(LOOMBOT_SVG), "an SVG, not a raster");
+  for (const form of [navMark(), faviconSvg]) {
+    assert(!/iVBORw0KGgo|\/9j\//.test(form), "an SVG, not a raster");
+  }
   assert(!ICON_LINKS.includes("data:image/png"), "no PNG travels in a head");
   for (const gone of ["loombot/icon_pngs.json", "tools/icon_build.ts"]) {
     let there = true;

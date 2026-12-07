@@ -129,6 +129,13 @@ function fakeDom() {
      * `addEventListener` follows: a missing API must not be what makes a rig fail.
      */
     querySelector: (selector: string) => El | null;
+    /**
+     * THE ONE PLACE THE PAGE HANDS THE PARSER A STRING (`drawWelcomeWords` writes the greeting's mark with
+     * it, card t20261207-023345-73a7). A real element PARSES what is assigned here; this fake RECORDS it,
+     * because a fake has no parser - so a test reads back exactly the bytes the page would have parsed,
+     * which is the fact under test (the drawing, not the span it lands in).
+     */
+    innerHTML: string;
   };
   const make = (tag: string): El => {
     const attrs = new Map<string, string>();
@@ -153,6 +160,7 @@ function fakeDom() {
         el.children.length = 0;
       },
       title: "",
+      innerHTML: "",
       get href() {
         return hrefValue;
       },
@@ -214,15 +222,18 @@ function fakeDom() {
       // NOTHING HAPPENS by default: a fake form that submitted would navigate nothing, and the tests that
       // count a submit replace this with a counter of their own.
       submit: () => {},
-      // `.class` or `#id`, over this element and its children, first match in document order - the two shapes
-      // this page asks one element for. Anything else throws rather than answering null, which is how a fake
-      // stays honest about what it can read.
+      // `.class`, `#id` or a TAG NAME, over this element and its children, first match in document order -
+      // the shapes this page asks one element for. The tag is the greeting's (`drawWelcomeWords` finds the
+      // h1 from the paragraphs under it, card t20261207-023345-73a7), and a real element has always
+      // answered one. Anything else throws rather than answering null, which is how a fake stays honest
+      // about what it can read.
       querySelector(selector: string) {
         const want = selector.trim();
         const hits = (e: El): boolean => {
           if (want.startsWith(".")) return e.className.split(/\s+/).includes(want.slice(1));
           if (want.startsWith("#")) return e.getAttribute("id") === want.slice(1);
-          throw new Error("fake querySelector: a class or an id, not " + selector);
+          if (/^[a-z][a-z0-9]*$/i.test(want)) return e.tag.toLowerCase() === want.toLowerCase();
+          throw new Error("fake querySelector: a class, an id or a tag, not " + selector);
         };
         let found: El | null = null;
         const walk = (e: El): void => {
@@ -4299,6 +4310,80 @@ Deno.test("panel: the grey door does not stack, and a low row's menu hangs upwar
   );
 });
 
+/**
+ * **THE GREETING'S MARK IS THE DRAWING, NOT ITS SOURCE** (card t20261207-023345-73a7, 2026-12-06).
+ *
+ * WHAT b709 SHIPPED: `<span class="mark"></span>` in the document and `mark.textContent = navMark()` in the
+ * script, so the span held the SVG's TEXT - `<svg xmlns=...>` and all - and the browser drew nothing. The
+ * heading read "welcome to loom" with an empty box in front of it, which is the one thing a person notices on
+ * the first screen.
+ *
+ * WHY IT COULD NOT JUST IMPORT THE DRAWING: `shared/brand_icon.ts` `LOOMBOT_SVG` carried an XML comment
+ * inside its literal, and `tools/page_build.ts` `clientBundle` refuses a bundle containing an HTML comment
+ * opener or a script terminator - rightly, because either one breaks the `<script>` element the page's code
+ * is written into. That comment is a `//` note in that file now, and this module imports `navMark()`.
+ *
+ * WHAT IS ASSERTED: the span receives the DRAWING (an `<svg`, the two paths, the stroke widths) and not the
+ * same characters as text; the heading still says its words beside it; and the drawing is the shared one, not
+ * a copy written here. The rig records `innerHTML` rather than parsing it, so what is read back is exactly
+ * the bytes a browser would have parsed.
+ */
+Deno.test("panel: the greeting draws the shared mark, and does not spell it out as text", async () => {
+  const { navMark } = await import("../shared/brand_icon.ts");
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  byId.set("welcomelist", make("div"));
+  byId.set("welcomewhat", make("p"));
+  byId.set("welcomerecent", make("section"));
+  // THE GREETING AS THE DOCUMENT SHIPS IT: an h1 holding the mark's slot, and the two paragraphs under it
+  // (`shared/web_page_html.ts`). The script finds the h1 from the paragraphs, so that is the shape it needs.
+  const where = make("p");
+  byId.set("welcomewhere", where);
+  const section = make("section");
+  const h1 = make("h1");
+  const mark = make("span");
+  mark.className = "mark";
+  h1.appendChild(mark);
+  section.appendChild(h1);
+  section.appendChild(where);
+  section.appendChild(byId.get("welcomewhat")!);
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const { drawPanel } = run(document, 1280, { href: "/", pathname: "/", search: "", hash: "" });
+  drawPanel([], null);
+  // THE SLOT HOLDS THE DRAWING: the element, its two paths and the widths that are the small-size tuning -
+  // the same facts `tests/brand_icon_test.ts` pins on the form, asserted here on what the SPAN received.
+  for (
+    const part of [
+      "<svg",
+      'viewBox="0 0 128 128"',
+      'd="M18 64C28 44 40 84 52 64"',
+      'd="M62 34L106 64L62 94"',
+      'stroke-width="10"',
+      'stroke-width="14"',
+    ]
+  ) {
+    assertStringIncludes(mark.innerHTML, part, "the greeting draws " + part);
+  }
+  // AND IT IS THE SHARED DRAWING, BYTE FOR BYTE: a copy written into the panel would pass every assertion
+  // above and drift from the account page and the home page the first time the art changed.
+  assertEquals(mark.innerHTML, navMark(), "the span holds exactly what navMark() returns");
+  // NOT AS TEXT: the failure b709 shipped put the same characters in `textContent`, where a browser draws
+  // nothing. Both cannot be true at once, and this is the assertion that says which one happened.
+  assertEquals(
+    mark.textContent,
+    "",
+    "and nothing as text: an SVG source in textContent is not a drawing",
+  );
+  // THE HEADING IS UNCHANGED: the mark is drawn BESIDE the words, and the words are still the words.
+  // `text()` and not `textContent`: the fake's textContent is the element's OWN text, and the heading's
+  // words are a text node under it.
+  assertStringIncludes(h1.text(), "welcome to loom", "the heading still says what it says");
+});
 /**
  * **THE SLOT HAS TWO STATES AND THE DOCUMENT SHIPS NEITHER** (card t20261207-002211-b709, 2026-12-06).
  *

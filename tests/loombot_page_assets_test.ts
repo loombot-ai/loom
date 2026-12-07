@@ -195,8 +195,19 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   // THE BYTES THAT COME BACK ARE OTHER CARDS' WORK, and this line is not the place to hide that: `7974`
   // (what browser-rendering makes deletable), `a5c3` (one component set instead of two), `b41e` (seven
   // primitives built once). Measured on the rebuilt artifact: 135,386 release bytes.
+  // 136,000 -> 138,000 (2026-12-06, card t20261207-023345-73a7): **THE GREETING'S MARK, WHICH IS THE OWNER'S
+  // DRAWING ARRIVING - and it is written down as that rather than as a feature.** b709 shipped the heading
+  // with an empty span because `shared/brand_icon.ts` could not be bundled (`LOOMBOT_SVG` carried an XML
+  // comment, and `clientBundle` refuses a bundle carrying an HTML comment opener). The comment is a `//`
+  // note now, so `client/panel.js` imports `navMark()` - and what comes with it is the whole derivation: the
+  // 451-byte literal, `stripped()`, `faviconSvg()`, `faviconUrl()` and `ICON_LINKS` (1,176 bytes), because
+  // one module is one thing to a bundler. Measured on the rebuilt artifact: 137,615 release bytes, +1,762 on
+  // the 135,853 this branch started from. A CEILING and not a budget, as ever: KaTeX is 273,608 bytes on its
+  // own, and this line exists to catch a LIBRARY arriving - 451 bytes of a drawing a person SEES is not that.
+  // What would bring it back down is splitting the form the page needs out of the forms the server needs,
+  // which is a card of its own and not this one.
   assert(
-    session.length < 136_000,
+    session.length < 138_000,
     "the session script is the page's own code again: " + session.length + " bytes",
   );
 });
