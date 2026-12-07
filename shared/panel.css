@@ -1066,20 +1066,22 @@ and it comes back on its own when a page dials in again. */ .tab.gone {
 /* sp-keep: the 264px is that same panel-plus-gap column, the value #log reserves above. */
 main {
   padding: var(--sp-5) var(--sp-4) var(--sp-5) 264px;
-  /* *** AND IT MAY BE NARROWER THAN WHAT IT HOLDS, WHICH IS THE GRID'S DEFAULT IT REFUSES (2026-12-08). *** */
-  //
-  // `body` above is `display: grid`, so every row of it is a GRID ITEM - and a grid item's `min-width: auto`
-  // will not let it go below its content's MIN-CONTENT width. A row whose facts line is `nowrap`
-  // (`.blockmain .blockbody`) has a min-content of the WHOLE sentence, so ONE long line made `main` wider than
-  // the window: measured on the deployed door, 2026-12-08, at a 375px viewport - `main` 426, `#door` 394, and
-  // `body`'s `overflow: hidden` CLIPPED the right-hand 51px instead of letting anybody scroll to it. The owner
-  // saw it as a cut-off footer and a clipped email in the header, on a phone, with the account page - which
-  // loads no `panel.css` and so has no grid - rendering the same rows correctly.
-  //
-  // `min-width: 0` is the clamp, and it is the same fix the rows above already carry in the block axis
-  // (`min-height: 0`), for the same reason stated there.
+  /* *** AND IT MAY BE NARROWER THAN WHAT IT HOLDS, WHICH IS THE GRID'S DEFAULT IT REFUSES (2026-12-08). ***
+     `body` above is `display: grid`, so every row of it is a GRID ITEM - and a grid item's `min-width: auto` will
+     not let it go below its content's MIN-CONTENT width. A row whose facts line is `nowrap`
+     (`.blockmain .blockbody`) has a min-content of the WHOLE sentence, so ONE long line made `main` wider than
+     the window: measured on the deployed door, 2026-12-08, at a 375px viewport - `main` 426, `#door` 394, and
+     `body`'s `overflow: hidden` CLIPPED the right-hand 51px instead of letting anybody scroll to it. The owner
+     saw it as a cut-off footer and a clipped email in the header, on a phone, with the account page - which
+     loads no `panel.css` and so has no grid - rendering the same rows correctly.
+     `min-width: 0` is the clamp, and it is the same fix the rows above already carry in the block axis
+     (`min-height: 0`), for the same reason stated there.
+     AND A NOTE FOR THE NEXT EDITOR: this file is CSS, so its comments are the C-style pair and never the
+     double-slash one. A double-slash line here is not a comment at all - the minifier carries it into the sheet
+     as text and it eats the declaration that follows (measured on the deployed door the same day: the served
+     rule read `264px;//` and `min-width` was gone). */
   min-width: 0;
-}
+}}}
 /* THE HOME PAGE'S OWN BOTTOM ROOM: its input is the fixed #bar a session's composer uses (home_page.ts),
    so the last line of the page needs the space #log reserves for it above. */
 /* sp-keep: the composer's room again, this page's half of what #log reserves. */
