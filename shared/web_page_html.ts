@@ -6,7 +6,6 @@
 // web.ts on 2026-09-30. WHAT THIS FILE NO LONGER HOLDS (2026-10-15) is the page's SCRIPT: the client's code
 // is real modules under client/, and this document carries an empty `<script>` element that
 // `loombot/page_assets.ts` turns into a `<script src>`. web.ts re-exports what this file defines.
-import { SEAM } from "../relay/seam.generated.ts";
 import { SHEET_HREF } from "../shared/sheets.ts";
 import { ACCOUNT_SLOT, accountBlock } from "../shared/account_line.ts";
 import { GEAR_MARK, PLUS_MARK } from "./row_icons.ts";
@@ -63,10 +62,18 @@ import { SETTINGS_PAGE_SLOT } from "../shared/settings_view.ts";
  * AND THE MODEL'S DOOR IS NO LONGER ONE OF THEM (card t20261022-t20261023-024629-d583). It used to take a
  * third value, `"here"`, which drew the door greyed on `/settings` because that page was a document of its
  * own (Xiaohu, 2026-10-11: 同理，设置页面也可以保留按钮，只是变灰就好). There is no such page now: the
- * settings sheet is in THIS document, over this panel, and its door is one plain anchor to `#settings` on
- * every address the document answers - the client turns it into the fragment (`client/panel.js`), and a
- * script-less page still has a real `/settings` link. So the parameter that chose between the three is gone
+ * settings sheet is in THIS document, over this panel, and its door is one anchor to the `#settings`
+ * FRAGMENT on every address the document answers. So the parameter that chose between the three is gone
  * rather than left at its default.
+ *
+ * AND THE MARKUP DRAWS THAT FRAGMENT ITSELF SINCE 2026-12-07 (card t20261207-152717-c152). It used to draw
+ * `SEAM.SETTINGS_PATH` and `client/panel.js` overwrote it at load, which left the real `/settings` address
+ * with ONE reader: a page whose script never runs - a reader this product does not design for (the owner:
+ * `我现在只是在已有的 href 上加 hash tag，并没有一个 /settings 的 url 啊`). So the anchor names the fragment,
+ * and no host has to answer `/settings` for the drawer's row. THE MACHINE'S HOST STILL ANSWERS IT: `loombot`
+ * serves `/settings`, `/settings/models` and `/settings/devices` (`loombot/routes.ts`) for a person who types
+ * or pastes one. THE RELAY ANSWERS NONE OF THEM - its `index.ts` branch, its `run_worker_first` entry and its
+ * `routing.ts` re-export were DELETED rather than redirected (`apps/loom-relay/AGENT.md` has the argument).
  *
  * NO `data-open` AND NO BANNER: the phone's list is a DRAWER on `body[data-drawer="open"]` (SHELL_CSS), the
  * same attribute the conversation page's phone layout uses, so the panel carries no state of its own and
@@ -76,16 +83,18 @@ import { SETTINGS_PAGE_SLOT } from "../shared/settings_view.ts";
  * conversation page, because `#wsbody` is what the panel's own code clears and redraws.
  */
 export const panelHtml = (openLink: string) => {
-  // THE SETTINGS ROW, AND IT IS AN ANCHOR: /settings is a real address on both hosts, so the browser can
-  // follow it like any other link - no handler of its own, no target="_blank", and cmd-click, middle-click and
-  // 'copy link address' all work. The script points it at the `#settings` FRAGMENT, which is the same place
-  // without the navigation (`client/panel.js`), and a page whose script never runs still has a working link.
+  // THE SETTINGS ROW, AND IT IS AN ANCHOR: its `href` is the `#settings` FRAGMENT - the same attribute
+  // `client/panel.js` sets at load - so a press stays on this page, with no navigation and no socket dropped.
+  // THE MARKUP NAMES THE FRAGMENT ITSELF SINCE 2026-12-07 (card t20261207-152717-c152); before that it drew
+  // `/settings`, an address BOTH hosts answered for the benefit of a page whose script never runs. An anchor
+  // rather than a button, so cmd-click, middle-click and 'copy link address' still give a person something to
+  // paste.
   // It carries the same class the `new session…` link does, which is what makes the drawer's two controls one
   // shape at one width with one gap.
   // **THE ROW IS `Settings ›` AND ITS LABEL IS NOT THE STATE** (the owner, 2026-11-24). It was the model chip:
   // a label reading `model: claude-sonnet-5-5`, or `add model` until one resolved, which made the drawer's
   // first control say what it happened to hold rather than where it goes. It goes to the settings page, whose
-  // first block is the model - one press away, at the same address.
+  // first block is the model - one press away, on this page.
   //
   // NO TITLE AND NO ARIA-LABEL: the visible word IS the label, and a tooltip that repeats it - or explains it
   // - is the sentence the owner struck from every other row of this panel ("no sentence that explains a
@@ -109,8 +118,8 @@ export const panelHtml = (openLink: string) => {
   // same place, so the three words start at one x and the column reads as one column. The gear is `./row_icons.ts`'s,
   // the same box and stroke as the machine's phone and the plus below it, and it is `aria-hidden`: the word beside it
   // already says what the row is.
-  const settings = '<a id="provbtn" class="open" href="' + SEAM.SETTINGS_PATH +
-    '"><span class="rowtext">' + GEAR_MARK + "Settings</span></a>";
+  const settings = '<a id="provbtn" class="open" href="#settings">' +
+    '<span class="rowtext">' + GEAR_MARK + "Settings</span></a>";
   return `<div id="panel">
 <div id="panelroot">
 <!-- THE DRAWER'S OWN PAGE. The settings page is a SIBLING, not a sheet over it: pressing Settings

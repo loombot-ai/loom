@@ -167,8 +167,8 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     assertStringIncludes(page.body, NO_MODEL_YET);
     assertStringIncludes(
       page.body,
-      '<a id="provbtn" class="open" href="/settings"',
-      "the control is a link to the page the form lives on",
+      '<a id="provbtn" class="open" href="#settings"',
+      "the control is the drawer's link to the sheet's fragment",
     );
     // **AND IT READS `Settings`, NOT THE MODEL'S NAME** (the owner, 2026-11-24): the chip's label was the
     // state, which made the sidebar's first control say what it happened to hold rather than where it goes.
