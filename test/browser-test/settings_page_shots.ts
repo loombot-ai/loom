@@ -629,7 +629,7 @@ const READ = `(() => {
       };
       return {
         add: at("provadd", "#provlist .modelname"),
-        revokeAll: at("devrevokeall", "#devlist .devrowname"),
+        revokeAll: at("devrevokeall", "#devlist .devblockname"),
       };
     })(),
     // **THE TYPE SCALE, WALKED MECHANICALLY** (the owner, 2026-11-26): "it looks consistent" has failed four times

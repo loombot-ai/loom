@@ -4594,7 +4594,7 @@ Deno.test("panel: the press that takes remote access away ASKS first, in the pag
     "cancel first, then the action, and the action names what it does",
   );
   assertStringIncludes(d.go!.className, "danger", "the action is in the page's danger ink");
-  assert(!d.go!.className.includes("rowaction"), "and it is a box, not the word beside it");
+  assert(!d.go!.className.includes("blockaction"), "and it is a box, not the word beside it");
 
   // ③ CANCEL POSTS NOTHING AND CHANGES NOTHING: the row is exactly where it was.
   d.cancel!.onclick!();

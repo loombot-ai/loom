@@ -380,16 +380,20 @@ code.inline {
      the rule: almost all of it is prose, so almost all of it is proportional, and it sets that on its own body. */
   --type-face-prose: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
-/* **A ROW'S ACTION**: plain text, one size, one weight, in the row's right-hand column. NOT a box - see
-   shared/settings_view.ts for why the words are the drawing and an icon is not - and the PRESS IS THIS BOX, so a
-   finger on the row's empty side cannot set it off. */
-.rowaction {
+/* **A PRESS**: plain text, one size, one weight - see shared/settings_view.ts for why the words are the drawing
+   and an icon is not - and the PRESS IS THIS BOX, so a finger on the row's empty side cannot set it off. WHAT IS
+   STATED HERE IS ONLY WHAT A PRESS IS: its ink, its one size and its face, its cursor, its disabled state, and the
+   button reset that keeps a user agent's own face off it. Nothing here knows WHERE the press sits.
+   **THE ROW'S GEOMETRY IS NOT A PRESS'S** (owner, 2026-12-06: 所有 UI 统一，不是一个一个 override). This rule used to
+   carry `align-self: stretch`, `margin: calc(-1 * var(--sp-3)) 0` and the row's type as well - three facts that are
+   true only inside a row's action strip - and `Button()` emits this class for EVERY press that is not primary, so
+   the ROW's shape arrived in a footer, in a dialog and on an account form, and every one of those surfaces then
+   needed a rule of its own undoing it. The shape is the strip's now, one rule below. */
+.blockaction {
   flex: none;
-  align-self: stretch;
   display: flex;
   align-items: center;
   min-height: 0;
-  margin: calc(-1 * var(--sp-3)) 0;
   padding: 0 var(--sp-1);
   background: none;
   border: 0;
@@ -400,13 +404,16 @@ code.inline {
   cursor: pointer;
   text-decoration: none;
 }
-
-/* **THE FOOTER PRESS HAS NO MARGIN OF ITS OWN** (moved here from the site sheet, 2026-12-05): the rule
-   above gives every press a margin, and a footer link sits in a flex row that spaces itself. It is a
-   vocabulary rule and not a site one, because what it overrides is the vocabulary. */
-footer .rowaction {
-  margin: 0;
-  align-self: auto;
+/* **A PRESS IN A ROW'S ACTION STRIP IS THE ROW'S**: the strip pads `var(--gap-row) var(--sp-2) var(--sp-2)` for a
+   row that sits in a list, so the press gives the top padding back as a negative margin and stretches over the whole
+   44px row, which is what makes a thumb's target the row rather than the word. It is stated on the STRIP and not on
+   the press, so a press that is not in a row has no row's margin to cancel - and none has to say so.
+   `footer .blockaction { margin: 0; align-self: auto }` stood here until 2026-12-06 and is deleted with nothing
+   lost: what its margin cost in a footer is measured in apps/shared/page.css (2026-12-03 - a nav pulled 16px up
+   into the sentence under it). */
+.blockacts > .blockaction {
+  align-self: stretch;
+  margin: calc(-1 * var(--sp-3)) 0;
 }
 /* **A DESTRUCTIVE PRESS IS RED, IN EVERY SHEET THAT DRAWS A ROW** (owner, 2026-12-03, with the model list beside
    the door: the two disagreed). This pair lived only in the account sheet, so the account page and the door drew a
@@ -416,12 +423,12 @@ footer .rowaction {
    ITS `margin-left: auto` IS GONE (2026-12-05): it was how a danger press reached the right edge on a strip that
    was space-between, and .blockacts is flex-end now - the strip places both presses itself, so the margin has
    nothing left to do and would be a second answer to the same question. */
-.rowaction.danger {
+.blockaction.danger {
   color: var(--danger-fg);
 }
 /* **A PRESS A SAVE WILL NOT READ IS DRAWN AS DISABLED** (2026-12-03): the one state every press on every surface
    shares - the panel's stop control greyed out in name only until this existed. */
-.rowaction:disabled {
+.blockaction:disabled {
   opacity: .5;
   cursor: not-allowed;
 }

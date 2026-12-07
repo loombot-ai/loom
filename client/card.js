@@ -7,7 +7,7 @@
 //
 import { Block } from "./row.js";
 
-// THE TWO CONTROLS ARE THE VOCABULARY'S PAIR: `cancel` is a WORD (`.rowaction`) and the action is the page's one
+// THE TWO CONTROLS ARE THE VOCABULARY'S PAIR: `cancel` is a WORD (`.blockaction`) and the action is the page's one
 // BOX (`.commit`, red when the press takes something away). Built here rather than once per mode: a button whose
 // word changes is one button, and three pairs of them was a way of keeping a handler off a screen nobody could
 // press.
@@ -41,7 +41,7 @@ export function card(state) {
   body.setAttribute("id", "dialogbody");
   const no = document.createElement("button");
   no.type = "button";
-  no.className = "rowaction";
+  no.className = "blockaction";
   no.setAttribute("id", "dialogcancel");
   no.textContent = "cancel";
   no.onclick = function () {

@@ -1,7 +1,7 @@
 // **A CLASS IS DEFINED IN ONE SOURCE FILE** (owner, 2026-12-03: 同一个类名只能在一个源文件里定义).
 //
 // WHY: the same rule was written twice, in two sheets, and only one of them reached the page that needed it -
-// `.rowaction.danger` lived in the account's sheet, so the panel's model list drew a danger press that was neither
+// `.blockaction.danger` lived in the account's sheet, so the panel's model list drew a danger press that was neither
 // red nor flush right, and nobody saw it because the panel's list used a SECOND name for the same control
 // (`.modelact`). A name defined twice is a bug that waits for a page to load the wrong sheet.
 //
@@ -10,7 +10,7 @@
 // checked byte-for-byte by its own test, so it is not read twice here).
 //
 // WHAT IT SAYS: a class that appears as the SUBJECT of a rule in one file must not appear as a subject in another.
-// A class used in a SELECTOR's descendant (`html.acct .rowaction.danger`) is the same class; a class that only
+// A class used in a SELECTOR's descendant (`html.acct .blockaction.danger`) is the same class; a class that only
 // appears inside another rule's body (a `var()` name, a comment) is not a definition.
 //
 // IT IS RED-WARD: a false red makes somebody look, and a false green is a rule going quiet on a phone.
@@ -22,8 +22,8 @@ import PANEL_CSS_FILE from "../shared/panel.css" with { type: "text" };
 /**
  * The classes a sheet's selectors NAME, as the subjects of its rules - AND THE COMPOUND KIND, because that is
  * what a rule is about. `.dot.running` and `.modelopt.running` are two different states of two different things
- * that happen to share a word; `.rowaction` stated in two sheets is one thing stated twice. So the key is the
- * rule's WHOLE subject, sorted: `rowaction` and `rowaction.danger` are distinct, and so are the two runnings.
+ * that happen to share a word; `.blockaction` stated in two sheets is one thing stated twice. So the key is the
+ * rule's WHOLE subject, sorted: `blockaction` and `blockaction.danger` are distinct, and so are the two runnings.
  */
 function classesDefined(sheet: string): Set<string> {
   const out = new Set<string>();
@@ -32,7 +32,7 @@ function classesDefined(sheet: string): Set<string> {
       const compound = one.trim();
       // A descendant selector's LAST compound is the subject; the ones before it are the path.
       const last = compound.split(/\s+/).pop() ?? "";
-      // `a:not(.rowaction)` is not a definition of `.rowaction` - it is a rule about links that excludes it.
+      // `a:not(.blockaction)` is not a definition of `.blockaction` - it is a rule about links that excludes it.
       if (/:not\(/.test(last)) continue;
       // **THE SUBJECT IS THE CLASS THE RULE IS ABOUT, AND A SCOPED RULE IS ABOUT ITS OWN SCOPE** (2026-12-03):
       // `.site-head .mark` and `.mark` are two different things - one sizes the header's logo, the other sizes

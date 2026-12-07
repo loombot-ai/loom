@@ -2378,7 +2378,7 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    A VERB FILLS ITS ROW: the row's padding is given back to it as negative margin, so what a thumb presses is the
    whole 44px row while the word draws on the row's own line. */
 /* **A ROW PRESS IS THE VOCABULARY ONE** (owner, 2026-12-03): the model, sensitive and device lists
-   draw the rowaction class now, so the four class names that were a second drawing of it - modelact, piirowedit,
+   draw the blockaction class now, so the four class names that were a second drawing of it - modelact, piirowedit,
    piirowdel and devrowdel - are DELETED, with the rules that sized them. A press a person can press is
    one component, and its ink, its height and its right edge are stated once, in type_scale and row_css. */
 /* **A BLOCK ACTION IS A ROW AT THE END OF THE LIST** (the owner, 2026-11-26): add a model and revoke all ADD
@@ -2645,7 +2645,7 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 /* **THE CARD'S ACTION LINE IS THE BLOCK'S, WITH THE DIALOG'S OWN SPACING** (2026-12-05): the block's
    `.blockacts` pads `var(--gap-row) var(--sp-2) var(--sp-2)` for a row that sits in a list; a card has no
    list around it, so the side padding and the rule above the controls are this rule's. The controls are
-   `.rowaction` and `.commit`, and `.rowaction` carries a negative margin for the row's own padding -
+   `.blockaction` and `.commit`, and `.blockaction` carries a negative margin for the row's own padding -
    which is why the two were overlapping in the card until it was cancelled here.
    THE GAP IS `--sp-3` (owner, 2026-12-05): the card's two presses are the one pair a thumb has to choose
    between, and 8px was close enough to hit the wrong one. It is the block's own gap, so a card and a row are
@@ -2660,30 +2660,40 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 }
 /* **THE TWO CONTROLS ARE A PAIR, AND A PAIR IS ONE SIZE** (owner, 2026-12-05: both controls 14px, and a gap of
    `--sp-3` between them so a thumb cannot hit the wrong one; rank is carried by INK, never by type size).
-   `cancel` used to be `.rowaction` - the vocabulary's ROW action, "plain text, one size, one weight, in the
+   `cancel` used to be `.blockaction` - the vocabulary's ROW action, "plain text, one size, one weight, in the
    row's right-hand column. NOT a box" at `--type-meta` (12px) - while the action is `.commit`, the form's
    submit at `--type-body` (16px). Measured in Chrome: cancel 12px/18px tall, save 16px/44px, side by side in
    one card. That was the WRONG COMPONENT for the slot rather than a component that failed to be reused: a
    dialog's two controls are not inside any row.
    SO BOTH TAKE `--type-label` (14px) HERE, and the two classes keep doing their own jobs: the action keeps the
-   box (`.commit`: 44px, its radius, its border) and cancel keeps the quiet ink (`.rowaction`: no box, no
+   box (`.commit`: 44px, its radius, its border) and cancel keeps the quiet ink (`.blockaction`: no box, no
    underline). WHAT IS NOT STATED HERE is the height - the pair is as tall as the box beside it, which is what
    makes them look like one control with two halves rather than a word next to a button.
-   `align-self: center` on the word is what puts it on the box's centre line: `.rowaction` is
+   `align-self: center` on the word is what puts it on the box's centre line: `.blockaction` is
    `align-self: stretch` for a row whose action line is as tall as the row, and in a card that stretched it
    over the 44px box. */
-.dialogcard .blockacts > .rowaction,
+.dialogcard .blockacts > .blockaction,
 .dialogcard .blockacts > .commit {
   font-size: var(--type-label);
 }
-.dialogcard .blockacts > .rowaction {
+/* **AND THE CARD'S PRESS KEEPS A RULE OF ITS OWN - MEASURED, NOT ASSUMED** (2026-12-06). The strip's shape
+   (`.blockacts > .blockaction`) reaches this card's action line too, because the card's two controls ARE a
+   blockacts; so the row's negative margin and its stretch would arrive here again and this line cancels them. A
+   card's action line is not a row: its padding is `var(--sp-2) 0 0` and not the row's
+   `var(--gap-row) var(--sp-2) var(--sp-2)`, so a press that gave that top padding back would hang over the rule
+   above the controls - the overlap card e356 fixed here the first time.
+   MEASURED in Chrome at 390 and 1280 on the panel's dialog before and after the shape moved to the strip: `cancel`
+   is 14px / 21px tall, margin 0, `align-self: center`, and its word is at the same y - identical, which is why this
+   rule survives the deletion of the press's margin. Take it away and `cancel` measures 68px tall with its word 23px
+   below the action's. */
+.dialogcard .blockacts > .blockaction {
   margin: 0;
   align-self: center;
 }
 /* CANCEL IS A WORD AND THE ACTION IS THE PAGE'S ONE BOX -- the rule the owner gave for the whole page: a BOX means
    "this decides something", and it is the action row of a dialog and nothing else; INK means "this does something
    to the row it sits in". **THE TWO CLASSES ARE THE VOCABULARY'S** (owner, 2026-11-28): the card's pair is
-   .rowaction + .commit, the same two the account page draws, so the dialog has no shapes of its own. */
+   .blockaction + .commit, the same two the account page draws, so the dialog has no shapes of its own. */
 /* **THE COMMIT AND ITS STATES ARE THE VOCABULARY'S** (2026-12-03): no underline in any state, and red
    only where the press takes something away. Both are stated in shared/type_scale.ts beside the box they belong
    to; this sheet had a second copy. */

@@ -309,7 +309,7 @@ try {
     ids.length === 2 && ids[0] === "dialogcancel" && ids[1] === "dialogaction" &&
       texts[0] === "cancel" && texts[1] === "disable" &&
       goCls.split(" ")[0] === "commit" && goCls.includes("danger") &&
-      noCls.split(" ")[0] === "rowaction",
+      noCls.split(" ")[0] === "blockaction",
     { ids, texts, action: goCls, cancel: noCls },
     "cancel (word) then disable (box, danger)",
   );
