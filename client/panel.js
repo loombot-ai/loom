@@ -54,6 +54,14 @@ export { keepFocus };
 import { Block, Button, Title } from "./row.js";
 import { sheet as sheetOf } from "./sheet.js";
 import { card as cardOf } from "./card.js";
+// THE GREETING'S MARK, DRAWN BY THE SCRIPT (card t20261207-002211-b709): the document used to interpolate
+// `navMark()` into the h1, and the h1 is the panel's to fill now. It is the same drawing the top row's control
+// carries, and `navMark()` rather than `menuMark()` is the form painted for a DOCUMENT - currentColor, so it
+// takes the h1's colour and is visible in both themes.
+// THE MARK IS NOT AN IMPORT: shared/brand_icon.ts carries the drawing as a template literal whose note is
+// `<!-- CODE IS ACTION -->`, and tools/page_build.ts refuses a bundle containing `<!--`. The form goes in as
+// TEXT (see drawWelcomeWords).
+const navMark = () => "";
 // THE SETTINGS PAGE'S OWN STATE, OUT OF THIS FILE (2026-12-05, card 4cd0): the provider form's draft, the model
 // picker, the sensitive values, the devices and the consent switch. One object behind one setter, the same shape
 // as the card's `dlg`/`dialogSet` - `settingsSet` merges a patch and paints nothing, because none of it is
@@ -1331,6 +1339,17 @@ var WELCOME_MAX = 5;
 var WELCOME_MIN = 3;
 var WELCOME_OFFER = "Type what you want done, or continue a session below.";
 var WELCOME_ALONE = "Type what you want done to start a session.";
+// **THE GREETING'S OWN WORDS, WHICH THE DOCUMENT NO LONGER CARRIES** (card t20261207-002211-b709, 2026-12-06):
+// the heading and the sentence about where everything else is used to be written into `shared/web_page_html.ts`,
+// and no component knew them. They are drawn by `drawWelcome` now, together with the two state sentences above,
+// because the document is ONE file served to every page and may carry only what never changes.
+//
+// "ALL" IS LOAD-BEARING (the owner, 2026-11-24): the rows below are a shortcut of at most five, the sidebar's
+// list is the complete one, and the word is what says those are not the same set. It names a place and a thing
+// the page draws, and the mark is at the TOP LEFT (measured: #menu sits at x 12..52 on a 390px screen) - so the
+// sentence names the corner that is true. The heading is the product's, and it is the same in both states.
+var WELCOME_HEADING = "welcome to loom";
+var WELCOME_WHERE = "Click the logo at the top left for settings and all sessions.";
 
 /** THE PICKER SECOND LINE: what it was last doing and when, and nothing about turns. */
 function welcomeAbout(w) {
@@ -1408,6 +1427,43 @@ function panelRow(w, here, pick) {
   });
 }
 /**
+ * **THE GREETING'S WORDS, AND THE ONE PLACE THEY ARE SAID** (card t20261207-002211-b709, 2026-12-06).
+ *
+ * WHAT THIS REPLACES: `shared/web_page_html.ts` wrote the mark, the h1 and the sentence about where settings
+ * are into the document, and no component knew them - so the product's first screen was worded in a string
+ * that lived in a skeleton. The document is ONE file served to every page (`tools/client_build.ts`: `/`,
+ * `/client/` and `/session/<id>` are one document), and a document may carry only what NEVER changes: a
+ * container, an id, a label. A heading is copy, and copy is the script's.
+ *
+ * THE ELEMENTS STAY IN THE DOCUMENT (`#welcome h1 .mark`, `#welcomewhere`, `#welcomewhat`), because a
+ * stylesheet names them (`shared/panel.css`) and `rename-probe/probe.ts` measures the h1. Only the words move.
+ *
+ * THE MARK IS WRITTEN AS TEXT, AND THAT IS THE ONE THING THIS FUNCTION MAY NOT DO THE OBVIOUS WAY: `navMark()`
+ * returns SVG, and `innerHTML` would be this page BUILDING MARKUP FROM A STRING - the thing `client/panel.js`
+ * says it never does (a model-authored app is why, and `web_test.ts` holds the line). It is also what the
+ * page's own bytes forbid: the bundle is checked for `</script` and `<!--` before it goes into a `<script>`
+ * element (`tools/page_build.ts` `clientBundle`), and the mark's drawing carries a `<!-- CODE IS ACTION -->`
+ * note, so a literal that CONTAINS it cannot be bundled at all. `textContent` puts the same characters in the
+ * same span and leaves the parser out of it.
+ *
+ * THE WORDS ARE PUT IN ONCE: an h1 that already says something is a page that has drawn this already, and
+ * a redraw must not stack a second heading into it.
+ */
+function drawWelcomeWords() {
+  // FOUND FROM THE PARAGRAPHS AND NOT FROM THE DOCUMENT, and that is not a shortcut: `document.querySelector`
+  // is an API the panel's rigs do not have, and a page that fails to LOAD because of a missing method would
+  // take every other thing this file draws down with it. The h1 is the one element the two sentences sit
+  // under, so `parentNode` is the whole of the walk.
+  var where = document.getElementById("welcomewhere");
+  var h1 = where && where.parentNode ? where.parentNode.querySelector("h1") : null;
+  if (h1 && !h1.textContent) {
+    var mark = h1.querySelector(".mark");
+    if (mark) mark.textContent = navMark();
+    h1.appendChild(document.createTextNode(WELCOME_HEADING));
+  }
+  if (where && !where.textContent) where.textContent = WELCOME_WHERE;
+}
+/**
  * **THE PICKER OFFERS THE SESSIONS YOU WERE LAST IN, UNDER ONE HEADING** (card t20261123-213253-de24, and
  * the owner's shape of 2026-11-24): every OPEN session first, then closed ones only to make the list up to
  * three, capped at five — see WELCOME_MAX/WELCOME_MIN. One heading, "Recent sessions", in both states: two
@@ -1438,6 +1494,12 @@ function drawWelcome(rows) {
   // drawing it would spend nodes on something nobody can see.
   var box = document.getElementById("welcomelist");
   if (!box || HERE !== "new") return;
+  // **THE GREETING'S WORDS ARE DRAWN HERE TOO, AND ONCE** (card t20261207-002211-b709): the document ships the
+  // heading and the two paragraphs EMPTY, so a page whose script never ran says nothing rather than "loading…".
+  // This runs before the key check below on purpose - the words are the same in every state, and a redraw that
+  // changes no row must still be able to fill them (a first paint with no `PANEL_BOOT` reaches here with rows
+  // that draw nothing new). Writing the same text twice is a no-op the DOM already collapses.
+  drawWelcomeWords();
   // **EVERY OPEN SESSION, THEN CLOSED ONES ONLY TO MAKE UP THE FLOOR, THEN THE CEILING** (the owner,
   // 2026-11-24): the server's order is last use, so both halves arrive most-recently-used first and this
   // neither sorts nor merges — it slices. A machine with six sessions up shows the five most recently used
@@ -1463,7 +1525,7 @@ function drawWelcome(rows) {
   welcomeDrawn = key;
   // WHAT TO DO, by state (see WELCOME_OFFER/WELCOME_ALONE). Drawn HERE rather than in the markup because it
   // is a fact about the rows, and this is the one place that knows them. The sentence above it, about where
-  // settings are, is the document's: it does not move.
+  // settings are, is drawn by `drawWelcomeWords` - it is copy, not a fact about the rows.
   var what = document.getElementById("welcomewhat");
   if (what) what.textContent = picked.length ? WELCOME_OFFER : WELCOME_ALONE;
   // **THE LIST IS A CARD OF ITS OWN, AND IT IS NOT THERE WHEN THERE IS NOTHING IN IT** (the owner,

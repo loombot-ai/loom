@@ -4014,8 +4014,10 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   // the machine's own `/`, and "new" again at the edge's /client/.
   const { drawPanel } = run(document, 1280, { href: "/", pathname: "/", search: "", hash: "" });
   const box = byId.get("welcomelist")!;
-  // THE TWO SENTENCES ABOVE THE LIST (the owner's copy, 2026-11-24): where settings are, which the document
-  // says and nothing rewrites, and what to do, which is the one line that moves with the state.
+  // THE TWO SENTENCES ABOVE THE LIST (the owner's copy, 2026-11-24): where settings are, which does not move
+  // with the rows, and what to do, which is the one line that does. BOTH ARE THE SCRIPT'S since 2026-12-06
+  // (card t20261207-002211-b709) - the document ships the two paragraphs empty - so `where` is written here
+  // too, and what the test below holds is that the two do not say the same thing.
   byId.set("welcomewhat", make("p"));
   byId.set("welcomewhere", make("p"));
   byId.set("welcomerecent", make("section"));
@@ -4067,16 +4069,18 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
     !box.text().includes("turns"),
     "and nothing about how much conversation there is: " + box.text(),
   );
-  // **THE SCRIPT WRITES ONE SLOT AND NOT THE OTHER.** The second paragraph — what to do — is its sentence,
-  // and the first one — where everything else is — is the DOCUMENT'S, in either state.
+  // **THE SCRIPT WRITES BOTH SLOTS, AND THE STATE DECIDES ONLY THE SECOND** (card t20261207-002211-b709):
+  // the document used to carry the first sentence and the script the second. Both are the script's now,
+  // because the document is ONE file served to every page and may carry only what never changes.
   //
   // WHAT EACH SENTENCE SAYS IS NOT PINNED (the owner, 2026-11-24): the copy changed three times in one day,
   // and an assertion holding the words fights the next change rather than protecting anything. What is
-  // asserted is the BEHAVIOUR — something is written, the other slot is left alone, and the two states do not
-  // read the same.
+  // asserted is the BEHAVIOUR — something is written into each, the first does not move with the rows, and
+  // the two states of the second do not read the same.
   assert(what.textContent.length > 0, "the state's own sentence is written: " + what.textContent);
   const withRows = what.textContent;
-  assertEquals(where.textContent, "", "the settings sentence is not the script's to write");
+  assert(where.textContent.length > 0, "and so is the sentence about where everything else is");
+  const whereSaid = where.textContent;
   // THE LIST IS ITS OWN CARD, and it is on screen exactly while it has a row in it.
   assertEquals(recent.hidden, false, "with sessions, the list's card is there");
 
@@ -4135,7 +4139,11 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
     true,
     "and with nothing to offer there is NO second card, not an empty one",
   );
-  assertEquals(where.textContent, "", "and the settings sentence is still not the script's");
+  assertEquals(
+    where.textContent,
+    whereSaid,
+    "and the settings sentence did not move with the rows",
+  );
 });
 
 /**
@@ -4292,20 +4300,20 @@ Deno.test("panel: the grey door does not stack, and a low row's menu hangs upwar
 });
 
 /**
- * **THE SLOT HAS THREE STATES AND THE THIRD ONE IS THE DOCUMENT'S** (the owner, 2026-11-24: while the rows have
- * not arrived it says so, rather than promising a list that is not there yet).
+ * **THE SLOT HAS TWO STATES AND THE DOCUMENT SHIPS NEITHER** (card t20261207-002211-b709, 2026-12-06).
  *
- * WHY THIS IS THE HALF A UNIT TEST CAN HOLD: the loading state lives in the MARKUP (shared/web_page_html.ts),
- * because that is what a person sees first and what a script-less page keeps — and because `drawWelcome` cannot
- * be the one to show it: `panelShow` reads `rows.length` before it draws, so a page with no rows has simply not
- * drawn yet. So what can go wrong is the two halves disagreeing — a markup that keeps the no-sessions sentence,
- * or a script that draws one of them before the rows land — and that is what this asserts, in STATES rather
- * than in words: three strings, all different, and the card shown for one of them.
+ * IT USED TO HAVE THREE, and the third one was the document's: `#welcomewhat` shipped "loading…" so a page
+ * whose script never ran would say something rather than nothing. MEASURED, THAT WAS A LIE THAT HID A FAILURE:
+ * "loading…" is also the word a WORKING page shows for a moment, so `client/platform.relay.js` records the
+ * production page that sat at "loading…" with its account line still the built one. A page whose script failed
+ * should look broken. So the paragraph ships EMPTY, and the two sentences a page can mean are both the
+ * script's.
  *
- * The words themselves are the owner's and are not pinned here (the same rule as the press test above): this
- * test survives any rewording and fails the moment a state goes missing or two of them collapse into one.
+ * WHAT THIS ASSERTS, IN STATES RATHER THAN IN WORDS: the document ships nothing in the slot, the two states of
+ * the script's sentence differ, and the card is shown for exactly one of them. The words themselves are the
+ * owner's and are not pinned here (the same rule as the press test above), so this survives any rewording.
  */
-Deno.test("panel: the picker's third state is the document's, and the three states differ", () => {
+Deno.test("panel: the picker's slot ships empty, and the two states differ", () => {
   const shipped = PAGE.slice(PAGE.indexOf('<p id="welcomewhat">'));
   const markup = shipped.slice(shipped.indexOf(">") + 1, shipped.indexOf("</p>"));
   const { document, byId, make } = fakeDom();
@@ -4342,17 +4350,21 @@ Deno.test("panel: the picker's third state is the document's, and the three stat
   const without = what.textContent;
   const cardWithout = recent.hidden;
   assert(withRows !== without, "the sentence is a fact about the rows, so it changes when they do");
+  assertEquals(
+    markup,
+    "",
+    "the document ships NOTHING in the slot: an empty paragraph, not a word",
+  );
   assertNotEquals(
     markup,
     withRows,
-    "the document does not ship the with-rows sentence: it has no rows",
+    "so it does not ship the with-rows sentence: it has no rows",
   );
   assertNotEquals(
     markup,
     without,
     "nor the no-rows one: that would be a claim about a machine it has not asked",
   );
-  assertStringIncludes(markup.trim(), "…", "and it is drawn as something still happening");
   assertEquals(cardWithRows, false, "with rows the second card is there");
   assertEquals(cardWithout, true, "and with none it is not");
 });

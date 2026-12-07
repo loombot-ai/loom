@@ -848,9 +848,26 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
     // slice that stopped at the first one would quietly stop asserting the list.
     const block = html.slice(at, html.indexOf('<div id="log">', at));
     assert(block.length > 0, how + ": and the block is whole");
-    assertStringIncludes(block, "welcome to loom", how + ": the words it says");
-    assertStringIncludes(block, '<span class="mark">', how + ": with the mark in the heading");
-    assertStringIncludes(block, "<svg", how + ": which is a painted mark and not a second word");
+    // **THE GREETING'S WORDS ARE THE SCRIPT'S NOW** (card t20261207-002211-b709, 2026-12-06): the mark, the
+    // h1 and the two sentences used to be written here, and no component knew them. What the DOCUMENT owes is
+    // the containers - an h1 with the mark's slot, and the two paragraphs - and what it must NOT carry is a
+    // word: a page whose script never ran says nothing rather than "loading…" (`client/platform.relay.js`
+    // records the production page that sat at "loading…" with its account line still the built one).
+    assertStringIncludes(
+      block,
+      '<span class="mark"></span>',
+      how + ": the heading, with the mark's slot",
+    );
+    assertStringIncludes(block, "<h1>", how + ": which is a real heading, and not a div");
+    assert(
+      !block.includes("welcome to loom"),
+      how +
+        ": and it ships NO words - the page script draws them (client/panel.js drawWelcomeWords)",
+    );
+    assert(
+      !block.includes("<svg"),
+      how + ": nor the drawing: navMark() is the script's, so the document carries no painted mark",
+    );
     // **THE TWO SLOTS, AND NOT THEIR WORDS** (the owner, 2026-11-24). Copy changes — it changed three times
     // the day this was written — and an assertion holding a sentence VERBATIM then fights the next change
     // instead of protecting anything. What this document owes is the SHAPE: where everything else is, then
