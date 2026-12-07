@@ -4845,9 +4845,9 @@ addEventListener("hashchange", settingsFromAddress);
 // Back would land on `/settings` and leave the drawer's own page showing - an address that says one thing and a page
 // that shows another. `popstate` is also how `switchTo` hears a session move, so this joins a listener.
 addEventListener("popstate", settingsFromAddress);
-// THE DOOR'S ADDRESS, SET ONCE, AND ON BOTH HOMES: the markup draws `href="/settings"` (the address a person can
-// copy, and the one a script-less page still has), and here it becomes the FRAGMENT - a press stays on this page,
-// with no navigation and no socket dropped.
+// THE DOOR'S ADDRESS, SET ONCE, ON BOTH HOMES: the markup ITSELF draws the `#settings` FRAGMENT since 2026-12-07
+// (card t20261207-152717-c152), and this line sets the same attribute, so a build that has not caught up and a
+// script that has cannot disagree about it - a press stays on this page, with no navigation and no socket dropped.
 const settingsDoor = document.getElementById("provbtn");
 if (settingsDoor) settingsDoor.setAttribute("href", "#settings");
 // **THE WAY OUT IS THE BAR'S ACTION, NOT A CONTROL THIS PAGE DRAWS** (the owner, 2026-11-25): the close control

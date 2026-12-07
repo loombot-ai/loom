@@ -741,19 +741,20 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
       assert(!home.body.includes(gone), "the picker is gone, so nothing mentions " + gone);
     }
 
-    // TWO ADDRESSES, AND ONE OF THEM IS DELIBERATELY HARD TO FOLLOW (Xiaohu, 2026-10-11): the model door to
-    // /settings, which every page interpolates, and the new-session door -- the same row a conversation page
-    // carries, drawn DISABLED here because this IS the page it points at. He reported the vanishing row as
-    // confusing, so it stays: greyed, out of the tab order, and not a live link that would throw away a
-    // half-typed first message. Both halves are asserted, so it can neither disappear again nor come back
-    // live on the page it points at.
+    // THE DRAWER'S ROWS ARE THE PAGE'S REAL ADDRESSES, AND A FRAGMENT IS NOT ONE (2026-12-07, card
+    // t20261207-152717-c152): the settings door interpolated into every page used to be `<a href="/settings">`,
+    // and the markup draws the `#settings` FRAGMENT now - the same attribute `client/panel.js` sets at load -
+    // so this regex (`[^"#]+`, real addresses only) does not see it. The door that used to be in this list has
+    // become a press that stays on the page. What is left is the new-session door, drawn on `/` where it points
+    // (Xiaohu, 2026-10-11 reported the vanishing row as confusing, so it stays: not a live door that would
+    // throw away a half-typed first message).
     const homeLinks = [
       ...new Set([...home.body.matchAll(/<a\b[^>]*?\shref="([^"#]+)"/g)].map((m) => m[1])),
     ];
     // **THE ACCOUNT ROW'S DOOR IS GONE** (owner's decision, 2026-11-24): the sidebar's first row is ONE press
     // now, and the `loom` link to the account page went with the state words it stood beside. So the addresses
-    // on this page are the panel's own two doors and the traces link the settings page carries - and the
-    // absence of `https://loombot.ai/account` is the change, not an omission.
+    // on this page are the new-session door and the traces link the settings page carries - and the absence of
+    // `https://loombot.ai/account` is the change, not an omission.
     // **AND THE ORDER IS THE SIDEBAR'S ORDER, WHICH IS THE OWNER'S (2026-11-24)**: remote access FIRST, then
     // `Settings`, then the private-info page it opens onto, then the new-session door, and the traces link the
     // sheet's consent section carries. The account row moved above the list - it is the app's only entry point
@@ -762,7 +763,6 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     assertEquals(
       homeLinks,
       [
-        "/settings",
         "/",
         // **AND THE SETTINGS PAGE'S OWN, WHICH COME AFTER THE PANEL IN THE DOCUMENT**: the page is a view of the app,
         // so the one door it still carries is the account's traces link. `/pii` is NOT in this list any more, and its
@@ -770,9 +770,10 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
         // page now, so there is no address for it to be a door to.
         "https://loombot.ai/account/traces",
       ],
-      "the account row's own door, the settings door, the new-session door, and the account's traces link - " +
-        "which the settings page's traces block carries, and the absolute URL is absolute because the door is " +
-        "the ACCOUNT's, not this machine's - and nothing else: " + JSON.stringify(homeLinks),
+      "the new-session door and the account's traces link - which the settings page's traces block carries, " +
+        "and the absolute URL is absolute because the door is the ACCOUNT's, not this machine's - and nothing " +
+        "else (the settings door is a FRAGMENT, so it is no address at all): " +
+        JSON.stringify(homeLinks),
     );
     // AND THE NEW-SESSION DOOR IS THE LIVE ONE HERE, not a greyed copy: `/` is the same document every page
     // is, so a press on it is a refresh of what you are already looking at, and one markup serves both.
@@ -989,7 +990,7 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
     );
     assertStringIncludes(
       one.body,
-      'id="provbtn" class="open" href="/settings"',
+      'id="provbtn" class="open" href="#settings"',
       "the door is one anchor, on every address",
     );
     // **THE DAEMON'S NOTE AND BUTTON ARE IN A SECTION OF THEIR OWN, WHICH IS A WIDTH FIX AND NOT A TIDY-UP**

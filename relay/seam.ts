@@ -101,10 +101,10 @@ export const SEAM_PATHS = [
   },
   {
     name: "SETTINGS_PATH",
-    ends: ["loom", "relay"],
+    ends: ["loom"],
     value: "/settings",
     crosses:
-      "the settings page. One document, three addresses (`/settings`, `/settings/models`, `/settings/devices`), and every end has to agree on the first of them: the machine registers it (`loombot/routes.ts`); the edge answers it on its own host so the sidebar's anchor is not a 404 (`SETTINGS_PATH` in `apps/loom-relay/routing.ts`); the browser decides by it that the page is THE PANEL and not a conversation (`pagePath` in `client/panel.js` and `client/conversation.js`), which is what keeps a fresh install from printing 'this session was deleted'; and the markup draws the anchor at those bytes (`shared/web_page_html.ts`, both builds).",
+      "the settings page, on the MACHINE's host only since 2026-12-07 (card t20261207-152717-c152). One document, three addresses (`/settings`, `/settings/models`, `/settings/devices`), and every end has to agree on the first of them: the daemon registers all three (`loombot/routes.ts`), and the browser decides by it that the page is THE PANEL and not a conversation (`pagePath` in `client/panel.js` and `client/conversation.js`), which is what keeps a fresh install from printing 'this session was deleted'. THE RELAY IS NO LONGER AN END, and its copy of this entry went with the end: the markup draws the sidebar's door at the `#settings` FRAGMENT (`shared/web_page_html.ts`), which is what the client set it to at load anyway, so no host has to answer `/settings` for that row - and the edge's branch, its `run_worker_first` entry and its `routing.ts` re-export were DELETED rather than redirected.",
   },
   {
     name: "CLIENT_PAGE_PATH",

@@ -144,9 +144,11 @@ function rig(startHash: string, startPath = "/client/") {
     for (const fn of onWindow[name] ?? []) fn();
   };
   const where: Record<string, unknown> = {
-    // THE PATH IS A PARAMETER since card t20261020-020225-e8ee: this document is served at `/settings` too
-    // (`apps/loom-relay/routing.ts` `SETTINGS_PATH`), and the view's own rule reads the path as well as the
-    // fragment. It was hard-coded `/client/` while the fragment was the only spelling there was.
+    // THE PATH IS A PARAMETER since card t20261020-020225-e8ee: the MACHINE's host serves this document at
+    // `/settings` too (`loombot/routes.ts`, which also answers `/settings/models` and `/settings/devices`), and
+    // the view's own rule reads the path as well as the fragment. It was hard-coded `/client/` while the
+    // fragment was the only spelling there was. THE RELAY STOPPED ANSWERING `/settings` on 2026-12-07 (card
+    // t20261207-152717-c152): the markup draws the fragment now, so no edge address is needed for this row.
     pathname: startPath,
     href: "",
     search: "",
