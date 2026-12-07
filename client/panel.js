@@ -54,14 +54,20 @@ export { keepFocus };
 import { Block, Button, Title } from "./row.js";
 import { sheet as sheetOf } from "./sheet.js";
 import { card as cardOf } from "./card.js";
-// THE GREETING'S MARK, DRAWN BY THE SCRIPT (card t20261207-002211-b709): the document used to interpolate
-// `navMark()` into the h1, and the h1 is the panel's to fill now. It is the same drawing the top row's control
-// carries, and `navMark()` rather than `menuMark()` is the form painted for a DOCUMENT - currentColor, so it
-// takes the h1's colour and is visible in both themes.
-// THE MARK IS NOT AN IMPORT: shared/brand_icon.ts carries the drawing as a template literal whose note is
-// `<!-- CODE IS ACTION -->`, and tools/page_build.ts refuses a bundle containing `<!--`. The form goes in as
-// TEXT (see drawWelcomeWords).
-const navMark = () => "";
+// THE GREETING'S MARK IS THE SHARED DRAWING, IMPORTED (card t20261207-002211-b709 wrote the slot, and card
+// t20261207-023345-73a7 made it draw). The document no longer interpolates `navMark()` into the h1 - the h1 is
+// the panel's to fill - but the DRAWING is `shared/brand_icon.ts`'s and nothing here may hold a second copy of
+// it. `navMark()` rather than `menuMark()` is the form painted for a DOCUMENT: currentColor, so it takes the
+// h1's colour and is visible in both themes.
+//
+// IT IS AN IMPORT NOW, AND THAT IS THE WHOLE OF THIS CARD. b709 could not import it: `LOOMBOT_SVG`'s literal
+// carried an XML comment, and `tools/page_build.ts` `clientBundle` refuses a bundle carrying an HTML comment
+// opener or a script terminator (either one breaks the `<script>` element a page's code is written into), so
+// this module could not be bundled at all. The comment is a `//` note in that file now, and what is left here
+// is a drawing - which is why `drawWelcomeWords` may put it in with `innerHTML` (see there). Neither sequence
+// is spelled out in this file: the bundle KEEPS comments, so a comment that wrote one would be refused by
+// the same check.
+import { navMark } from "../shared/brand_icon.ts";
 // THE SETTINGS PAGE'S OWN STATE, OUT OF THIS FILE (2026-12-05, card 4cd0): the provider form's draft, the model
 // picker, the sensitive values, the devices and the consent switch. One object behind one setter, the same shape
 // as the card's `dlg`/`dialogSet` - `settingsSet` merges a patch and paints nothing, because none of it is
@@ -1438,13 +1444,19 @@ function panelRow(w, here, pick) {
  * THE ELEMENTS STAY IN THE DOCUMENT (`#welcome h1 .mark`, `#welcomewhere`, `#welcomewhat`), because a
  * stylesheet names them (`shared/panel.css`) and `rename-probe/probe.ts` measures the h1. Only the words move.
  *
- * THE MARK IS WRITTEN AS TEXT, AND THAT IS THE ONE THING THIS FUNCTION MAY NOT DO THE OBVIOUS WAY: `navMark()`
- * returns SVG, and `innerHTML` would be this page BUILDING MARKUP FROM A STRING - the thing `client/panel.js`
- * says it never does (a model-authored app is why, and `web_test.ts` holds the line). It is also what the
- * page's own bytes forbid: the bundle is checked for `</script` and `<!--` before it goes into a `<script>`
- * element (`tools/page_build.ts` `clientBundle`), and the mark's drawing carries a `<!-- CODE IS ACTION -->`
- * note, so a literal that CONTAINS it cannot be bundled at all. `textContent` puts the same characters in the
- * same span and leaves the parser out of it.
+ * THE MARK IS PUT IN AS A DRAWING, AND THIS IS THE ONE `innerHTML` IN THIS FILE - deliberately, and nowhere
+ * else may one be added. Everywhere else the rule stands: nothing here assembles markup out of a string, because
+ * the strings that reach a page include model-authored ones (`web_test.ts` holds that line, and the account
+ * row's writer reads the served row back rather than pasting it). `navMark()` is not one of those strings: it is
+ * a constant in `shared/brand_icon.ts`, the owner's drawing with nothing interpolated, and the alternative is
+ * what b709 shipped - `textContent`, which puts the SVG's SOURCE in the span as text and draws no mark at all.
+ * A browser does not parse markup out of `textContent`; it does out of `innerHTML`, which is the point.
+ *
+ * THE BUNDLE CHECK IS NOT WHAT THIS CIRCUMVENTS: `tools/page_build.ts` `clientBundle` refuses an HTML comment
+ * opener or a script terminator in the bytes of a script, and it is right to - either one puts the parser into
+ * a state the page never asked for. That is a fact about SOURCE, checked before the script reaches a `<script>`
+ * element. What `innerHTML` hands the parser is a RUNTIME string, and the drawing carries neither sequence
+ * (asserted by `tests/brand_icon_test.ts`), so nothing here can close the element it is written from.
  *
  * THE WORDS ARE PUT IN ONCE: an h1 that already says something is a page that has drawn this already, and
  * a redraw must not stack a second heading into it.
@@ -1458,7 +1470,9 @@ function drawWelcomeWords() {
   var h1 = where && where.parentNode ? where.parentNode.querySelector("h1") : null;
   if (h1 && !h1.textContent) {
     var mark = h1.querySelector(".mark");
-    if (mark) mark.textContent = navMark();
+    // THE ONE `innerHTML` IN THIS FILE - see the note above this function for why it is safe here and why
+    // nothing else may do it.
+    if (mark) mark.innerHTML = navMark();
     h1.appendChild(document.createTextNode(WELCOME_HEADING));
   }
   if (where && !where.textContent) where.textContent = WELCOME_WHERE;
