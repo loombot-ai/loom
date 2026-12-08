@@ -632,9 +632,6 @@ code.inline {
 .blockmain .blockbody {
   font-size: var(--fs-meta);
   color: var(--dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* **TWO TITLE SIZES, AND THEY ARE THE SCALE'S OWN** (owner, 2026-12-08: 抽屉里16有点太大，能不能换成14 …
@@ -644,6 +641,17 @@ code.inline {
    row's facts line is the meta size, which is what makes a card read as a card.
    `hero` (20px) is DELETED: no page passed it, and the two `:has(.block-hero)` rules that existed for it could
    never match anything. */
+/* **A TITLE IS ONE LINE AND ENDS IN AN ELLIPSIS; THE BLOCK'S CONTENT IS WHAT WRAPS** (owner, 2026-12-08:
+   标题不要wrap，block内容wrap). A title is a NAME - a session's, a server's, a card's - and a name broken across
+   two lines stops being recognisable at a glance; the facts under it are a sentence, and a sentence is cut where
+   it is written, not where the window ends. `min-width: 0` is the half that makes the ellipsis work: without it a
+   flex item refuses to go below its text's width and the whole head grows instead. */
+.blocktitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .blocktitle.block-row {
   font-size: var(--type-label);
 }
@@ -651,19 +659,14 @@ code.inline {
 .blocktitle.block-welcome {
   font-size: var(--type-body);
 }
-/* **A CARD'S BODY IS PROSE, SO IT WRAPS - AND THE SELECTOR THAT SAID SO NEVER MATCHED** (owner, 2026-12-08, with
-   a screenshot of the account page: 卡片的内容被截断了).
-   `.blockmain .blockbody` above is a ROW's facts line - one line, ellipsised - and it applies to every block, cards
-   included, so the account page's paragraphs were cut at the card's edge mid-word (`no end (`, `pays for`).
-   THE OLD RULE WAS `.block .blockbody:has(.block-card)`, and a `.blockbody` never contains the title: `Title()`
-   draws `span.blocktitle`, which `Block` puts in `blockhead`. So the rule could not match ANY block, and every
-   card has been drawing its prose at the meta size, on one line, clipped. It asks the BLOCK now, which is where
-   the title is a descendant rather than a child of the body. */
+/* **A CARD'S PROSE IS THE BODY SIZE, AND THAT IS ALL THE CARD CHANGES** (owner, 2026-12-08, with a screenshot of
+   the account page: 卡片的内容被截断了). The wrapping is `.blockmain .blockbody`'s now, for every block; what a card
+   adds is that its content is read as prose rather than as a row's facts, so it is set at the body size.
+   THE OLD RULE WAS `.block .blockbody:has(.block-card)` - a `.blockbody` never contains the title (`Title()` draws
+   `span.blocktitle`, which `Block` puts in `blockhead`), so it could not match ANY block, and every card drew its
+   prose at the meta size, on one line, clipped at the card's edge. It asks the BLOCK now. */
 .block:has(.blocktitle.block-card) .blockbody {
   font-size: var(--type-body);
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
 }
 .block .blockhead:has(.block-card) .blockright {
   font-size: var(--type-label);
