@@ -2657,6 +2657,12 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--sp-3) 0;
+  /* **THE BODY IS THE ONE THING THAT GIVES WAY, SO THE ACTION ROW CANNOT LEAVE THE CARD** (owner, 2026-12-08,
+     with a screenshot: 按钮直接出了弹出对话框的边框). A column flex container with a tall child and no basis
+     pushes everything after it out of the box - and the card has no `overflow: hidden` that would have caught it,
+     because a dialog's shadow has to reach past its own border. So the body takes the room that is left
+     (`1 1 auto`, and `min-height: 0` is already above) and the action row takes none. */
+  flex: 1 1 auto;
 }
 /* TWO CONTROLS, cancel THEN the action, at the right: the same pair in every mode, and nothing else in the row. */
 /* **THE CARD'S ACTION LINE IS THE BLOCK'S, WITH THE DIALOG'S OWN SPACING** (2026-12-05): the block's
@@ -2674,6 +2680,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   gap: var(--sp-3);
   padding: var(--sp-2) 0 0;
   border-top: 1px solid var(--line);
+  /* IT IS THE ROW THAT NEVER MOVES: the body above scrolls, this line stays at the card's edge. */
+  flex: none;
 }
 /* **THE TWO CONTROLS ARE A PAIR, AND A PAIR IS ONE SIZE** (owner, 2026-12-05: both controls 14px, and a gap of
    `--sp-3` between them so a thumb cannot hit the wrong one; rank is carried by INK, never by type size).

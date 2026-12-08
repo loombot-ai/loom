@@ -789,22 +789,6 @@ function modelMarks(spec) {
     running: !!running && !agree && spec !== "" && spec === running,
   };
 }
-/**
- * THE ONE LINE, and it exists exactly when there is something to explain: this session is on one model and
- * the pick is another.
- *
- * ABSENT in every other case, and the three absences are three different facts rather than one silence: not
- * running at all (nothing is on anything), the two agreeing (nothing will change), and a pick whose name the
- * page does not know yet (it cannot say what it would switch TO, so it says nothing rather than half a
- * sentence). Never guessed, in any of them.
- */
-function modelRunLine() {
-  var running = modelRunningName();
-  if (!running) return "";
-  var next = modelSpecName(panelModelSpec);
-  if (!next || next === running) return "";
-  return "Running " + running + " - switches to " + next + " at its next turn.";
-}
 /** ONE CANDIDATE, AS A ROW (owner, 2026-12-02: 模型选择器我觉得是不是也应该合并row？能给row加一个可选的role吗？). It was its own
  * button with a grid inside it; it is the product row now, and the two things a radio needs are the row's own
  * optional fields: `role` writes the ARIA role on the press, and `checked` writes `aria-checked`.
@@ -822,7 +806,11 @@ function modelChoice(spec, name, meta) {
   var drawn = Block({
     title: Title({ size: "row", children: name }),
     titleL: null,
-    right: marks.chosen ? String.fromCharCode(10003) : null,
+    // **BOTH FACTS ARE MARKED, AND EACH SAYS WHICH IT IS** (owner, 2026-12-08: 只要把当前的模型和选中模型都highlight出来,
+    // 可是只有选中模型有check). The check is the PICK; what the session is ON NOW was a dashed hairline nobody could
+    // read at a glance, so it is a word in the same slot - and when the two are one model, `modelMarks` already
+    // collapses them to one mark, so a row never says both.
+    right: marks.chosen ? String.fromCharCode(10003) : marks.running ? "in use" : null,
     body: meta,
     acts: null,
     onclick: function () {
@@ -856,7 +844,6 @@ function modelChoice(spec, name, meta) {
 function drawModelChoices() {
   if (!panelModelEls) return;
   panelModelEls.note.textContent = modelWords();
-  panelModelEls.run.textContent = modelRunLine();
   var box = panelModelEls.list;
   box.textContent = "";
   box.appendChild(modelChoice(
@@ -926,10 +913,9 @@ function modelBody() {
   who.className = "modelwho";
   var note = document.createElement("p");
   note.className = "modelnote";
-  // THE ONE LINE THAT EXPLAINS A DIFFERENCE (modelRunLine), under the list and empty unless there is one:
-  // .modelrun:empty takes no room, so a dialog with nothing to explain has no gap in it.
-  var run = document.createElement("p");
-  run.className = "modelrun";
+  // **THE LINE THAT EXPLAINED A DIFFERENCE IS DELETED** (owner, 2026-12-08: 我觉得下面不需要文字描述): `modelRunLine`
+  // said in a sentence what the two marks now say on the rows, and it was the longest thing in a card whose
+  // other words are a name and its facts.
   var list = document.createElement("div");
   list.className = "modellist";
   list.setAttribute("role", "radiogroup");
@@ -941,9 +927,8 @@ function modelBody() {
   body.appendChild(who);
   body.appendChild(note);
   body.appendChild(list);
-  body.appendChild(run);
   body.appendChild(msg);
-  return { body: body, list: list, note: note, run: run, who: who, msg: msg };
+  return { body: body, list: list, note: note, who: who, msg: msg };
 }
 /** Opens it on the row the state names, with the choice it already has and the promise it makes. */
 function openModelModal() {
