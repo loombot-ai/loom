@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.12 — 2026-12-08
 
 **THE LICENCE IS AGPL-3.0, AND THE BUSINESS MODEL IS SAID OUT LOUD.** The repository said Apache-2.0 in three
 places (`LICENSE`, `deno.json`, the README's licence section) and none of them had ever been published, so this is
@@ -9,6 +9,56 @@ free to read, run, change and learn from - including inside a company - and make
 makes on purpose, with us. `COMMERCIAL.md` is the way in, `CONTRIBUTING.md` says the one thing a contribution must
 carry (the copyright assignment, without which the commercial licence cannot exist), and `TRADEMARK.md` keeps the
 name out of a fork while leaving everything else in it.
+
+**THE CELL THAT WAS CUT OFF IS A GRID ITEM THAT COULD NOT BE NARROWER THAN ITS CONTENT.** The relay's
+servers page loaded the panel's shell, whose `body` is a three-row grid, and a grid item's
+`min-width: auto` refuses to go below its content's min-content width. One `nowrap` facts line made the
+page wider than a phone: measured at a 375px viewport, `main` 426 against 375, and `body`'s
+`overflow: hidden` clipped the right-hand 51px instead of letting anybody scroll to it. `main` now
+carries `min-width: 0`. The same session also found a `.blockbody` rule that could never match
+(`.blockbody:has(.block-card)` asks the body for the title, which is in the head) - so every card had
+been drawing its prose at the meta size, on one line, clipped at the card's edge.
+
+**TWO TITLE SIZES, AND A ROW'S IS THE SMALLER ONE.** `Title({size})` had three: `row` at 16, `card` at
+14, `hero` at 20 with no caller at all. A card is bigger than a row, so the two are now `row` (the label
+size, 14), `card` and `welcome` (the body size, 16) - and `hero` is deleted, with the two
+`:has(.block-hero)` rules that could never match anything. A title is one line and ends in an ellipsis;
+what wraps is the block's content, because a name broken across two lines stops being recognisable at a
+glance and a sentence should be cut where it is written.
+
+**THE SETTINGS DOOR DRAWS `#settings`, SO THE EDGE ANSWERS NO `/settings`.** The anchor shipped
+`href="/settings"` and the script rewrote it at load, which left the real address with exactly one
+reader: a page whose script never runs. That reader is not one this product designs for, so the markup
+names the fragment, the relay's branch and its `SETTINGS_PATH` are gone, and the address is the
+daemon's own (`shared/settings_path.ts`) - it left `relay/seam.ts`, whose own test refuses a string only
+one runtime reads. The push key moved with it: `/push/key` is `/apis/push/key`, beside
+`/apis/push/subscription`, and the old path is a 404 rather than a redirect.
+
+**`/account` DRAWS NO TRAIL, AND THE PAGES UNDER IT START AT `account`.** The crumb was
+`loombot.ai / your account` - a root naming the site over a step that repeated the h1 under it, and the
+header's mark goes home from every page already. The sessions trail is `account / your sessions` and
+then the session. The relay's door lost its crumb for the same reason and, because the crumb had been
+the only way back to the account from that host, the name in its header is now the link.
+
+**A RELEASE IS THREE SHEETS.** `apps/shared/page.css`, `apps/shared/product.css` and the generated
+`theme.css`, with the account's `html.acct` tail folded into the page sheet, `type_scale.css` deleted
+after measuring that its 57 declarations were already byte-identical copies of the vocabulary's, and the
+homepage's two copies turned into build output. Every surface loads the same vocabulary in the same
+order; 56,932 computed values were compared against the previous build across four surfaces at two
+widths and two themes, with no differences.
+
+**AND THE PANEL'S DOCUMENT CARRIES NO WORDS A PERSON READS.** `#status` and `#welcomewhat` ship empty
+and the greeting's heading is drawn by the script, so the served bytes hold no copy that a redraw would
+have to keep in step.
+
+**A RETURNED VALUE IS NOT LOST OVER ONE `undefined` FIELD, A `Date`, OR A FIFTH IMAGE.** The
+coercion that makes a repl's answer serialisable dropped images past the fourth, threw on a `Date`, and
+lost a reply carrying one `undefined`. Every conversion is now reported on the `[meta]` line.
+
+**A PAGE CHANGE SHIPS WITH ITS SHELL, NOT WITH THE WORKER.** `loombot.ai/account` is a Pages document
+whose script is built into the homepage's `dist`; deploying the account Worker changed nothing, and a
+`Current Version ID` is not evidence that a page changed. The bundles are content-hashed, so the check
+is the served `asset/app-<hash>.js` against the built one.
 
 ## 0.3.10 — 2026-11-21
 
