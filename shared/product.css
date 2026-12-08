@@ -651,11 +651,15 @@ code.inline {
 .blocktitle.block-welcome {
   font-size: var(--type-body);
 }
-/* **A CARD'S BODY IS PROSE, SO IT WRAPS** (owner, 2026-12-08, with a screenshot of the account page: 卡片的内容被截断了).
-   `.blockmain .blockbody` above is a ROW's facts line - one line, ellipsised - and it applies to every block,
-   cards included, so the account page's paragraphs were cut at the card's edge mid-word (`no end (`,
-   `pays for`). A card's body is a sentence, so it takes the body size and the sentence's own line breaking. */
-.block .blockbody:has(.block-card) {
+/* **A CARD'S BODY IS PROSE, SO IT WRAPS - AND THE SELECTOR THAT SAID SO NEVER MATCHED** (owner, 2026-12-08, with
+   a screenshot of the account page: 卡片的内容被截断了).
+   `.blockmain .blockbody` above is a ROW's facts line - one line, ellipsised - and it applies to every block, cards
+   included, so the account page's paragraphs were cut at the card's edge mid-word (`no end (`, `pays for`).
+   THE OLD RULE WAS `.block .blockbody:has(.block-card)`, and a `.blockbody` never contains the title: `Title()`
+   draws `span.blocktitle`, which `Block` puts in `blockhead`. So the rule could not match ANY block, and every
+   card has been drawing its prose at the meta size, on one line, clipped. It asks the BLOCK now, which is where
+   the title is a descendant rather than a child of the body. */
+.block:has(.blocktitle.block-card) .blockbody {
   font-size: var(--type-body);
   white-space: normal;
   overflow: visible;
