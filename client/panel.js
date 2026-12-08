@@ -1419,7 +1419,13 @@ function panelRow(w, here, pick) {
   return Block({
     // A ROW WITH NO NAME PUTS THE LAST THING SAID ON ITS FIRST LINE, and only the picker does that: the
     // sidebar always has a name to draw, and a nameless session is the one the welcome list offers.
-    title: Title({ size: "row", children: pick ? (w.title || w.last || "") : w.title }),
+    // **THE PICKER'S LIST IS THE ONE ROW AT 16** (owner, 2026-12-08: 除了new session页的列表). Every other panel
+    // row is the label size; this one is what a person reads when the page is otherwise empty, so it keeps the
+    // body size and says so through the component rather than through a rule of its own.
+    title: Title({
+      size: pick ? "welcome" : "row",
+      children: pick ? (w.title || w.last || "") : w.title,
+    }),
     titleL: pick ? null : dot,
     right: word || status.word || null,
     body: pick

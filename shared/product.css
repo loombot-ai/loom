@@ -637,37 +637,33 @@ code.inline {
   white-space: nowrap;
 }
 
-/* THE THREE TITLE SIZES, BESIDE THE SCALE THEY SPEND (owner, 2026-12-04: Title({ size })). A block is a list
-   row or a card, and what makes it one is the title a page passes - so the size is a class on the title, and
-   the block reads it for its body and its right-hand slot. No slot carries a number.
-     row   a list row: the body and the word are the meta size
-     card  a card: the title is the label size and the body is the body size
-     hero  a page heading: the title is the title size
-   A block with no size class (an old caller) keeps the row sizes, which is what every row drew before this. */
+/* **TWO TITLE SIZES, AND THEY ARE THE SCALE'S OWN** (owner, 2026-12-08: 抽屉里16有点太大，能不能换成14 …
+   面板都用14 … 账户页我觉得可以用16 … 除了new session页的列表).
+   A row's title is the LABEL size (14) and a card's is the BODY size (16); the picker's list is the one row kept
+   at 16, because it is what a person reads when the page is otherwise empty. A card's prose is the body size and a
+   row's facts line is the meta size, which is what makes a card read as a card.
+   `hero` (20px) is DELETED: no page passed it, and the two `:has(.block-hero)` rules that existed for it could
+   never match anything. */
 .blocktitle.block-row {
-  font-size: var(--type-body);
-}
-.blocktitle.block-card {
   font-size: var(--type-label);
 }
-.blocktitle.block-hero {
-  font-size: var(--type-title);
-  line-height: var(--lh-title);
-}
-.block .blockbody:has(.block-card),
-.block .blockbody:has(.block-hero) {
+.blocktitle.block-card,
+.blocktitle.block-welcome {
   font-size: var(--type-body);
 }
-.block .blockhead:has(.block-card) .blockright,
-.block .blockhead:has(.block-hero) .blockright {
+/* **A CARD'S BODY IS PROSE, SO IT WRAPS** (owner, 2026-12-08, with a screenshot of the account page: 卡片的内容被截断了).
+   `.blockmain .blockbody` above is a ROW's facts line - one line, ellipsised - and it applies to every block,
+   cards included, so the account page's paragraphs were cut at the card's edge mid-word (`no end (`,
+   `pays for`). A card's body is a sentence, so it takes the body size and the sentence's own line breaking. */
+.block .blockbody:has(.block-card) {
+  font-size: var(--type-body);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.block .blockhead:has(.block-card) .blockright {
   font-size: var(--type-label);
   color: var(--dim2);
-}
-.block .blockhead .blockright {
-  flex: 0 0 auto;
-  margin-left: auto;
-  font-size: var(--fs-meta);
-  color: var(--dim);
 }
 .dot {
   display: inline-block;

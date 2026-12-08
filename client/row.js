@@ -39,8 +39,9 @@
 // third name for `acts: null`.
 
 /**
- * ONE TITLE, AT ONE OF THE THREE SIZES THE TYPE SCALE HAS. A title is one thing and its size is a parameter,
- * so there is no `RowTitle` beside a `CardTitle` - there is `Title({ size })`.
+ * ONE TITLE, AT ONE OF TWO SIZES THE TYPE SCALE HAS - `row` (the label size, 14), `card` and `welcome` (the body
+ * size, 16). A title is one thing and its size is a parameter, so there is no `RowTitle` beside a `CardTitle` -
+ * there is `Title({ size })`. `hero` is gone: 20px had no caller.
  *
  * THE SIZE IS A CLASS, NOT A FONT SIZE: `.block-row`, `.block-card` and `.block-hero` are stated in
  * `shared/loom.css` beside the scale they spend, so a slot never carries a number and a page cannot drift.
@@ -48,7 +49,11 @@
 export function Title(props) {
   const el = document.createElement("span");
   el.className = "blocktitle " +
-    (props.size === "hero" ? "block-hero" : props.size === "card" ? "block-card" : "block-row");
+    (props.size === "card"
+      ? "block-card"
+      : props.size === "welcome"
+      ? "block-welcome"
+      : "block-row");
   if (typeof props.children === "string") el.textContent = props.children;
   else if (props.children) el.appendChild(props.children);
   return el;
