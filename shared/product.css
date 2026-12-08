@@ -672,6 +672,19 @@ code.inline {
   font-size: var(--type-label);
   color: var(--dim2);
 }
+/* **THE RIGHT-HAND WORD IS THE HEAD'S LAST SLOT, AT THE META SIZE, AND IT NEVER BREAKS** (owner, 2026-12-08, with a
+   screenshot: online 为什么拆成两行). This rule was DELETED by accident on the same day: the rewrite that changed
+   the title sizes replaced everything from `.blocktitle.block-row` to `.dot`, and this sat between them - so the
+   word lost `flex: 0 0 auto` and the meta size, grew to the body size, and was squeezed into `onli` / `ne` beside
+   an ellipsised title at a 375px viewport. Restored, with `white-space: nowrap`: a status word is one word, and the
+   title beside it is the one that gives way. */
+.block .blockhead .blockright {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--dim);
+  white-space: nowrap;
+}
 .dot {
   display: inline-block;
   flex: none;
