@@ -1082,8 +1082,6 @@ main {
      rule read `264px;//` and `min-width` was gone). */
   min-width: 0;
 }
-}
-}
 /* THE HOME PAGE'S OWN BOTTOM ROOM: its input is the fixed #bar a session's composer uses (home_page.ts),
    so the last line of the page needs the space #log reserves for it above. */
 /* sp-keep: the composer's room again, this page's half of what #log reserves. */

@@ -43,6 +43,31 @@ Deno.test("page assets: the committed artifact is the bytes the sources make, or
   );
 });
 
+Deno.test("page assets: each sheet's braces balance, because one stray one kills every rule after it", () => {
+  // **A CSS SYNTAX ERROR IS SILENT AND TOTAL** (measured 2026-12-08): a refactor of `shared/panel.css` left two
+  // extra `}` in it, and every rule after them stopped applying - the file viewer's buttons fell back to the
+  // user agent's boxes and its picker became an empty native box, on a page nobody had touched. NOTHING FAILED:
+  // the artifact was rebuilt, its hash was right, `web_test` was green - a stylesheet with a syntax error is
+  // simply truncated by the parser, and no assertion noticed.
+  // THIS IS THE CHEAP HALF OF NOTICING: a sheet's braces must balance. It cannot tell a misplaced rule from a
+  // correct one, and it does not try; what it catches is the whole sheet dying, which is what happened.
+  const sheets: Array<[string, { text: string }]> = [
+    ["product", committed.css.product as { text: string }],
+    ["panel", committed.css.panel as { text: string }],
+  ];
+  for (const [name, sheet] of sheets) {
+    const opens = (sheet.text.match(/\{/g) ?? []).length;
+    const closes = (sheet.text.match(/\}/g) ?? []).length;
+    assertEquals(
+      opens,
+      closes,
+      name + ".css has " + opens + " `{` and " + closes +
+        " `}`: a sheet that does not balance is truncated " +
+        "by the parser at the first stray one, and every rule after it is gone",
+    );
+  }
+});
+
 Deno.test("page assets: every file's URL carries the hash of its own bytes", async () => {
   const all = [
     // **BOTH SHEETS** (2026-12-05): each is its own file with its own hash in the URL.
