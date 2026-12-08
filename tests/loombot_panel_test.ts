@@ -1653,8 +1653,8 @@ function dialogOf(body: ActEl) {
     chosen: inside.filter((n) => n.className.split(" ").indexOf("chosen") >= 0),
     /** WHAT IT IS ON NOW: absent unless the machine says a session is running (`row.runningModel`). */
     running: inside.filter((n) => n.className.split(" ").indexOf("running") >= 0),
-    /** THE ONE LINE that explains a difference, and empty when there is nothing to explain. */
-    line: inside.find((n) => n.className.split(" ")[0] === "modelrun"),
+    /** **THERE IS NO LINE UNDER THE LIST ANY MORE** (owner, 2026-12-08: 我觉得下面不需要文字描述): the two marks
+     *  say it on the rows, and this accessor is deleted rather than left naming nothing. */
     /** What a refused save says, with the card still up. */
     msg: inside.find((n) => n.className.split(" ")[0] === "modelmsg"),
   };
@@ -3190,7 +3190,8 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     // AND NO RUNNING MARK, because this session has no agent: `registry.model(id)` would answer what a
     // RESTART would use, and a mark drawn from that is the guess the card forbids.
     assertEquals(d.running, [], "a session that is not running carries no running mark");
-    assertEquals(d.line!.textContent, "", "and nothing to explain");
+    // AND NO SENTENCE UNDER THE LIST: it is not drawn at all now, so what a reader lands on after the list is
+    // the refusal slot and nothing else.
 
     // THE WORDS, and they are the point of the card: WHEN it lands -- ONE sentence of it.
     assertEquals(
@@ -3259,7 +3260,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
   });
 });
 
-Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNING as two facts, and the difference in one line", async () => {
+Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNING as two facts, one word each", async () => {
   // THE BUG THIS CARD IS (t20261109-101443-b052). `in force` was written on the session's CHOSEN spec, so once
   // a change had landed the dialog said the NEW pick was in force while the agent still ran the old model --
   // the confusion the picker exists to prevent, manufactured by the picker.
@@ -3298,7 +3299,6 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
       "",
       "the entry the default names is not marked as a second fact",
     );
-    assertEquals(dialog().line!.textContent, "", "nothing to explain");
     assertEquals(
       markOf(dialog().chosen[0]!),
       "✓",
@@ -3318,8 +3318,8 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
     assertEquals(markOf(d.options.find((o) => o.getAttribute("data-spec") === "small")!), "✓");
     assertEquals(
       markOf(d.options.find((o) => o.getAttribute("data-spec") === "big")!),
-      "",
-      "and what is running carries no word of its own: the hairline and the line under the list say it",
+      "in use",
+      "what is running says which fact it is, in the same slot the pick's check sits in",
     );
     assertEquals(
       pressOf(d.options.find((o) => o.getAttribute("data-spec") === "small")!).getAttribute(
@@ -3334,11 +3334,6 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
       ),
       "false",
       "a running candidate that is not the pick is not the radio's state",
-    );
-    assertEquals(
-      d.line!.textContent,
-      "Running big - switches to small at its next turn.",
-      "ONE line, and it names both facts",
     );
 
     // SAVED: the machine holds the choice, and nothing running moved.
@@ -3372,7 +3367,6 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
     await until(() => dialog().options.length === 3);
     assertEquals(specs(dialog().chosen), ["small"]);
     assertEquals(specs(dialog().running), ["big"]);
-    assertEquals(dialog().line!.textContent, "Running big - switches to small at its next turn.");
   });
 });
 
@@ -3395,7 +3389,6 @@ Deno.test("panel: a running session whose choice IS what it runs carries one mar
     assertEquals(d.chosen.map((o) => o.getAttribute("data-spec")), ["big"]);
     assertEquals(d.running, [], "ONE mark: the pick and the running fact are one model");
     assertEquals(markOf(d.chosen[0]!), "✓");
-    assertEquals(d.line!.textContent, "", "and nothing to explain");
   });
 });
 
@@ -3421,7 +3414,6 @@ Deno.test("panel: a session with no worker has no running mark on any row, and t
     const d = dialog();
     assertEquals(d.chosen.map((o) => o.getAttribute("data-spec")), ["small"]);
     assertEquals(d.running, [], "no running mark on any row");
-    assertEquals(d.line!.textContent, "");
     assertEquals(
       d.note!.textContent,
       "Applies the next time this session starts.",
