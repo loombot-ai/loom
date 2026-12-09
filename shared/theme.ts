@@ -47,10 +47,29 @@ const DARK_END = LOOM_CSS.indexOf("}", DARK_AT) + 1;
 // **THE TWO BLOCKS ARE THE PALETTE, AND THEY ARE JOINED WITHOUT THE NEWLINE BETWEEN THEM** (2026-12-03):
 // the dark default and the light override are two boxes in one file, and an app that links /theme.css wants
 // both and nothing else. The join is `}` + `@media` with no space, which is what a stylesheet already is.
-export const THEME_CSS = LIGHT_AT < 0
-  ? LOOM_CSS.slice(DARK_AT, DARK_END)
-  : LOOM_CSS.slice(DARK_AT, DARK_END) + "\n" +
-    LOOM_CSS.slice(LIGHT_AT, LOOM_CSS.indexOf("}", LOOM_CSS.indexOf("}", LIGHT_AT) + 1) + 1);
+/**
+ * **AND THE CHROME AN APP PAGE DRAWS WITH LOOM'S OWN CLASSES** (2026-12-09). The palette alone was not
+ * enough: the file viewer's header is a native `<details class="loom-menu">` with a `.loom-menu-panel` in it,
+ * and the rules that hide the browser's disclosure triangle and position that card live in
+ * `shared/product.css` - which loom's own pages load and an APP PAGE CANNOT, because it is served at a
+ * content-hashed address the page has no way to name.
+ *
+ * MEASURED 2026-12-09 in Chrome at 375 on the registered viewer: the summary drew the disclosure triangle and
+ * the panel arrived unpositioned, on a page whose stylesheet and scripts had both loaded - a page that looks
+ * broken while every request it made answered 200.
+ *
+ * SO THE PUBLISHED SHEET PUBLISHES THE MENU. It is still ONE source: these bytes are cut from
+ * `shared/product.css` at its own rules, and no page gains a copy of its own (the page test says so, and it
+ * was right). An app that draws a `.loom-menu` is drawing loom's chrome, so loom's chrome is what it links.
+ */
+const MENU_AT = LOOM_CSS.indexOf(".loom-menu {");
+const MENU_END = LOOM_CSS.indexOf("\n}", LOOM_CSS.indexOf(".loom-menu-panel {", MENU_AT)) + 2;
+const MENU_CSS = MENU_AT < 0 ? "" : LOOM_CSS.slice(MENU_AT, MENU_END);
+
+export const THEME_CSS =
+  (LIGHT_AT < 0 ? LOOM_CSS.slice(DARK_AT, DARK_END) : LOOM_CSS.slice(DARK_AT, DARK_END) + "\n" +
+    LOOM_CSS.slice(LIGHT_AT, LOOM_CSS.indexOf("}", LOOM_CSS.indexOf("}", LIGHT_AT) + 1) + 1)) +
+  (MENU_CSS ? "\n" + MENU_CSS : "");
 
 /**
  * Every variable the palette defines, read out of the CSS itself so the list cannot drift from it.
