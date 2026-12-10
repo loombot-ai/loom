@@ -62,14 +62,22 @@ const DARK_END = LOOM_CSS.indexOf("}", DARK_AT) + 1;
  * `shared/product.css` at its own rules, and no page gains a copy of its own (the page test says so, and it
  * was right). An app that draws a `.loom-menu` is drawing loom's chrome, so loom's chrome is what it links.
  */
-const MENU_AT = LOOM_CSS.indexOf(".loom-icons {");
-const MENU_END = LOOM_CSS.indexOf("\n}", LOOM_CSS.indexOf(".loom-menu-panel {", MENU_AT)) + 2;
-const MENU_CSS = MENU_AT < 0 ? "" : LOOM_CSS.slice(MENU_AT, MENU_END);
+// **THE APP CHROME IS THE FENCED REGION, FOUND BY ITS MARKERS AND NOT BY A SELECTOR** (2026-12-09): see the
+// fence's own note in `shared/product.css`. A rule is published because it is inside the markers, and a test
+// refuses a `.loom-*` rule outside them.
+const CHROME_AT = LOOM_CSS.indexOf("================================ APP CHROME");
+const CHROME_END = LOOM_CSS.indexOf("= END APP CHROME");
+const CHROME_AT_LINE = CHROME_AT < 0 ? -1 : LOOM_CSS.lastIndexOf("/*", CHROME_AT);
+const CHROME_END_LINE = CHROME_END < 0 ? -1 : LOOM_CSS.indexOf("*/", CHROME_END) + 2;
+
+const CHROME_CSS = CHROME_AT_LINE < 0 || CHROME_END_LINE < 0
+  ? ""
+  : LOOM_CSS.slice(CHROME_AT_LINE, CHROME_END_LINE);
 
 export const THEME_CSS =
   (LIGHT_AT < 0 ? LOOM_CSS.slice(DARK_AT, DARK_END) : LOOM_CSS.slice(DARK_AT, DARK_END) + "\n" +
     LOOM_CSS.slice(LIGHT_AT, LOOM_CSS.indexOf("}", LOOM_CSS.indexOf("}", LIGHT_AT) + 1) + 1)) +
-  (MENU_CSS ? "\n" + MENU_CSS : "");
+  (CHROME_CSS ? "\n" + CHROME_CSS : "");
 
 /**
  * Every variable the palette defines, read out of the CSS itself so the list cannot drift from it.
