@@ -659,9 +659,13 @@ export function render(m: Message): ChatMessage {
   }
   // The sender's own status at flush time says everything the old "blocked" flag did,
   // and more: `parked` means its own children are still working, `idle` means nothing
-  // in its subtree will move without input from me.
-  const why = m.status === "idle" || m.status === "parked"
-    ? `${m.status}, waiting for input`
+  // in its subtree will move without input from me. The note SAYS that consequence: it read
+  // `idle, waiting for input` for both until 2026-12-10, and a parent took a child's "I'll start
+  // now" over that header and reported work as running that nothing was doing.
+  const why = m.status === "idle"
+    ? "idle: will not continue until you message it"
+    : m.status === "parked"
+    ? "parked: will continue when its own workers report"
     : `${m.status}${m.code === undefined ? "" : ` code=${m.code}`}`;
   // `agent:name` or `shell:name`, matching `repl:default` — one shape for every machine message, and
   // the kind is the REAL speaker. This was hard-coded `agent:` while an agent was the only thing that

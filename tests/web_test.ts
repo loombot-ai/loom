@@ -668,7 +668,7 @@ Deno.test("web: the delegation line REPLACES the raw worker chatter", () => {
       role: "user",
       from: "loom",
       about: { kind: "agent", name: "researcher" },
-      content: "[loom] agent:researcher idle, waiting for input (+1 lines)",
+      content: "[loom] agent:researcher idle: will not continue until you message it (+1 lines)",
     },
     { role: "assistant", content: "done" },
   ] as ChatMessage[]);
@@ -676,7 +676,7 @@ Deno.test("web: the delegation line REPLACES the raw worker chatter", () => {
   assertEquals(machine?.delegated, ["researcher"]);
   const text = (machine?.blocks ?? []).map((b) => b.kind === "text" ? b.text : "").join("");
   assert(
-    !text.includes("idle, waiting for input"),
+    !text.includes("idle: will not continue"),
     `the raw handoff line should be gone, got: ${text}`,
   );
 });
