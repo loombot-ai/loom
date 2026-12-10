@@ -294,713 +294,712 @@
   overscroll-behavior: contain;
 }
 
-  /* THE ROW, once, for a button and for a link: an app row in the switcher is a real <a> (cmd-click puts it in
-     its own tab), so the two are one face rather than two that agree by luck. A DESCENDANT combinator and not
-     ">": the switcher's app rows live in #tabs, a column the page script fills, and the wrapper is what keeps
-     "apps, then a rule, then the actions" one order in the document. The row draws NO border of its own -- the
-     panel has the one border -- and box-sizing, because width:100% on an <a> is content-box and would hang
-     1.2rem of padding out of the panel's right edge. */
-  .loom-menu-panel button,
-  .loom-menu-panel a {
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    width: 100%;
-    margin: 0;
-    padding: 0.35rem 0.6rem;
-    border: 0;
-    border-radius: 4px;
-    background: none;
-    color: var(--fg);
-    font: inherit;
-    text-align: left;
-    white-space: nowrap;
-    text-decoration: none;
-    cursor: pointer;
-  }
-  .loom-menu-panel button:hover,
-  .loom-menu-panel button:focus-visible,
-  .loom-menu-panel a:hover,
-  .loom-menu-panel a:focus-visible {
-    background: var(--line);
-    /* RESTATED, and not for tidiness: the page-wide a:hover underline is a later rule of the same weight, so
-       a row left to inherit it would put a line under the label the pointer is on. */
-    text-decoration: none;
-  }
-  /* AN ACTION THAT CANNOT BE TAKEN IS DISABLED, AND IT STAYS IN THE LIST: inside a closed menu nothing is
-     visible, so the absence of an item can no longer be the sentence -- the item is there, dimmed, and the
-     reason is the page's own line in the facts group (a file shown readonly says why it cannot be edited). */
-  .loom-menu-panel button:disabled {
-    color: var(--dim);
-    background: none;
-    cursor: default;
-  }
-  /* THE ENTRY YOU ARE ALREADY ON, marked ONE way for all three menus: the accent band the workspace panel and
-     the app switcher both already use for "this is the current one", on the attribute a screen reader reads
-     (markTabs sets aria-current on the app on screen; nothing has to keep a class in step with it). */
-  .loom-menu-panel [aria-current="true"] {
-    background: var(--you-bg);
-  }
-  /* THE DESTRUCTIVE ROW, and it is a COLOUR rather than a box, because that is what it is: information. The
-     team's warm red on the label, and the hover band the other rows have. */
-  .loom-menu-panel .danger {
-    color: var(--danger-fg);
-  }
-  /* THE RULE between "which one" and "what you can do to it" -- one number, so the switcher's separator and
-     any menu that grows later are the same line. */
-  .loom-menu-sep {
-    height: 1px;
-    margin: 0.25rem;
-    border: 0;
-    background: var(--line);
-  } /* ============================== END APP CHROME ============================== */
+/* THE ROW, once, for a button and for a link: an app row in the switcher is a real <a> (cmd-click puts it in
+   its own tab), so the two are one face rather than two that agree by luck. A DESCENDANT combinator and not
+   ">": the switcher's app rows live in #tabs, a column the page script fills, and the wrapper is what keeps
+   "apps, then a rule, then the actions" one order in the document. The row draws NO border of its own -- the
+   panel has the one border -- and box-sizing, because width:100% on an <a> is content-box and would hang
+   1.2rem of padding out of the panel's right edge. */
+.loom-menu-panel button,
+.loom-menu-panel a {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.loom-menu-panel button:hover,
+.loom-menu-panel button:focus-visible,
+.loom-menu-panel a:hover,
+.loom-menu-panel a:focus-visible {
+  background: var(--line);
+  /* RESTATED, and not for tidiness: the page-wide a:hover underline is a later rule of the same weight, so
+     a row left to inherit it would put a line under the label the pointer is on. */
+  text-decoration: none;
+}
+/* AN ACTION THAT CANNOT BE TAKEN IS DISABLED, AND IT STAYS IN THE LIST: inside a closed menu nothing is
+   visible, so the absence of an item can no longer be the sentence -- the item is there, dimmed, and the
+   reason is the page's own line in the facts group (a file shown readonly says why it cannot be edited). */
+.loom-menu-panel button:disabled {
+  color: var(--dim);
+  background: none;
+  cursor: default;
+}
+/* THE ENTRY YOU ARE ALREADY ON, marked ONE way for all three menus: the accent band the workspace panel and
+   the app switcher both already use for "this is the current one", on the attribute a screen reader reads
+   (markTabs sets aria-current on the app on screen; nothing has to keep a class in step with it). */
+.loom-menu-panel [aria-current="true"] {
+  background: var(--you-bg);
+}
+/* THE DESTRUCTIVE ROW, and it is a COLOUR rather than a box, because that is what it is: information. The
+   team's warm red on the label, and the hover band the other rows have. */
+.loom-menu-panel .danger {
+  color: var(--danger-fg);
+}
+/* THE RULE between "which one" and "what you can do to it" -- one number, so the switcher's separator and
+   any menu that grows later are the same line. */
+.loom-menu-sep {
+  height: 1px;
+  margin: 0.25rem;
+  border: 0;
+  background: var(--line);
+} /* ============================== END APP CHROME ============================== */
 
-  /* **A TABLE IN THE PANEL SCROLLS IN A CONTAINER OF ITS OWN, AND THIS IS THE ONE SHEET THAT SAYS SO**
-     No card id here, deliberately: this sheet is INSIDE the /pairing page's bytes, and that page's test refuses
-     any six-digit run in it -- a code has that shape (tests/loombot_pair_code_test.ts, its noCodeShapeIn). The
-    work
-     this answers: a table in the panel read bigger than the page and was cut off at its right edge, 2026-11-08.
-     A table is drawn at its natural width, so a wide one runs past the column
-     it sits in; a wrapper with overflow-x:auto is what turns that into something a person can read by
-     scrolling a row instead of losing its right-hand cells. The scrollbar MUST be on the wrapper and never
-     on the table: overflow-x on the table itself makes its rows an anonymous block box sized to the
-     block's width, so the columns compress and no scrollbar ever appears -- a fix that looks like one.
+/* **A TABLE IN THE PANEL SCROLLS IN A CONTAINER OF ITS OWN, AND THIS IS THE ONE SHEET THAT SAYS SO**
+   No card id here, deliberately: this sheet is INSIDE the /pairing page's bytes, and that page's test refuses
+   any six-digit run in it -- a code has that shape (tests/loombot_pair_code_test.ts, its noCodeShapeIn). The
+  work
+   this answers: a table in the panel read bigger than the page and was cut off at its right edge, 2026-11-08.
+   A table is drawn at its natural width, so a wide one runs past the column
+   it sits in; a wrapper with overflow-x:auto is what turns that into something a person can read by
+   scrolling a row instead of losing its right-hand cells. The scrollbar MUST be on the wrapper and never
+   on the table: overflow-x on the table itself makes its rows an anonymous block box sized to the
+   block's width, so the columns compress and no scrollbar ever appears -- a fix that looks like one.
 
-     WHY HERE AND NOT IN web_shell_css.ts, where it shipped first: this string is the ONE sheet every panel
-     document has. loombot's own session page interpolates it into SHELL_CSS, and an app page in the panel --
-     the file viewer, the board -- is its own document and links it at /theme.css. The rule shipped in the
-     session's sheet alone, so the panel's rendered markdown got no wrapper at all and a phone showed a
-     table whose cells ran past the panel's edge with nothing to scroll (measured, 390x844: a 620px table
-     in a 366px #view, every one of its right-hand cells off screen). ONE statement, spent by every
-     document, and not a second copy in each app's page -- a second copy is a second answer to whether a
-     table scrolls, which is exactly how the two came apart.
+   WHY HERE AND NOT IN web_shell_css.ts, where it shipped first: this string is the ONE sheet every panel
+   document has. loombot's own session page interpolates it into SHELL_CSS, and an app page in the panel --
+   the file viewer, the board -- is its own document and links it at /theme.css. The rule shipped in the
+   session's sheet alone, so the panel's rendered markdown got no wrapper at all and a phone showed a
+   table whose cells ran past the panel's edge with nothing to scroll (measured, 390x844: a 620px table
+   in a 366px #view, every one of its right-hand cells off screen). ONE statement, spent by every
+   document, and not a second copy in each app's page -- a second copy is a second answer to whether a
+   table scrolls, which is exactly how the two came apart.
 
-     SPENT AS RATIOS (0.75rem) rather than as a step of the spacing scale: an app page's document has no
-     --sp-* names are declared in web_shell_css.ts's :root and no app page loads that sheet. Same argument
-     the icon strip's --icon-gap carries above. At the body's 16px, 0.75rem IS 12px: the session page's
-     table margin does not move by this.
+   SPENT AS RATIOS (0.75rem) rather than as a step of the spacing scale: an app page's document has no
+   --sp-* names are declared in web_shell_css.ts's :root and no app page loads that sheet. Same argument
+   the icon strip's --icon-gap carries above. At the body's 16px, 0.75rem IS 12px: the session page's
+   table margin does not move by this.
 
-     The table's own geometry -- width:max-content so its columns ask for what they need, and the 768px
-     cap that makes a cell WRAP rather than scroll where there is room -- stays in web_shell_css.ts, because
-     that cap is a judgement about the session's 900px lane and a 248px panel would only scroll further
-     under it. */
-  .tablewrap {
-    margin: 0.75rem 0;
-    max-width: 100%;
-    overflow-x: auto;
-  }
-  /* **IOS SAFARI'S TEXT INFLATION IS OFF** (2026-11-08). The owner read a table in the panel on his phone
-     as the owner put it, bigger than the prose around it - and a table is exactly the block that triggers it: iOS
-     Safari inflates text by default when a block is wider than its viewport, which is what a wide table is.
-     Nothing here can reproduce it in headless Chrome, so the rule is stated rather than measured: 100% means
-     as authored, on every panel document, and it cannot make text smaller than the sheet says. */
-  html {
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
-  }
-  /* **AN INLINE CODE SPAN IS NEVER LARGER THAN THE PROSE IT SITS IN** (Xiaohu, 2026-11-08: a code fragment
-     should not be bigger than the body text it sits in). It is one rule for the panel's prose EVERYWHERE
-     rather than a fix inside a table cell, because the complaint is about the size a reader sees and not
-     about where it was seen: a code span set ABOVE the body's size drags the line box of the WHOLE line up
-     with it, so a Chinese cell beside one short token reads at the code's size. A ratio, so it cannot exceed
-     the prose whatever the prose is: 0.9em of the body is 14.4px beside 16px text, and 0.9em of anything
-     smaller stays smaller still. code.inline is the session's transcript span, .md code the file viewer's;
-     the board's card detail names its own (loom/library/task-board/src/board.css, 0.8125rem of a 14px
-     body) and is already under this. */
-  code.inline,
-  .md code {
-    font-size: 0.9em;
-  }
-  /* AN INLINE CODE SPAN IS A BOX, and it is the product one: the panel transcript, the file viewer and the
-     board card all draw it. It moved here from panel.css with the size rule beside it (2026-12-05). */
-  code.inline {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 3px;
-    padding: 0 var(--sp-1);
-  }
+   The table's own geometry -- width:max-content so its columns ask for what they need, and the 768px
+   cap that makes a cell WRAP rather than scroll where there is room -- stays in web_shell_css.ts, because
+   that cap is a judgement about the session's 900px lane and a 248px panel would only scroll further
+   under it. */
+.tablewrap {
+  margin: 0.75rem 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* **IOS SAFARI'S TEXT INFLATION IS OFF** (2026-11-08). The owner read a table in the panel on his phone
+   as the owner put it, bigger than the prose around it - and a table is exactly the block that triggers it: iOS
+   Safari inflates text by default when a block is wider than its viewport, which is what a wide table is.
+   Nothing here can reproduce it in headless Chrome, so the rule is stated rather than measured: 100% means
+   as authored, on every panel document, and it cannot make text smaller than the sheet says. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+/* **AN INLINE CODE SPAN IS NEVER LARGER THAN THE PROSE IT SITS IN** (Xiaohu, 2026-11-08: a code fragment
+   should not be bigger than the body text it sits in). It is one rule for the panel's prose EVERYWHERE
+   rather than a fix inside a table cell, because the complaint is about the size a reader sees and not
+   about where it was seen: a code span set ABOVE the body's size drags the line box of the WHOLE line up
+   with it, so a Chinese cell beside one short token reads at the code's size. A ratio, so it cannot exceed
+   the prose whatever the prose is: 0.9em of the body is 14.4px beside 16px text, and 0.9em of anything
+   smaller stays smaller still. code.inline is the session's transcript span, .md code the file viewer's;
+   the board's card detail names its own (loom/library/task-board/src/board.css, 0.8125rem of a 14px
+   body) and is already under this. */
+code.inline,
+.md code {
+  font-size: 0.9em;
+}
+/* AN INLINE CODE SPAN IS A BOX, and it is the product one: the panel transcript, the file viewer and the
+   board card all draw it. It moved here from panel.css with the size rule beside it (2026-12-05). */
+code.inline {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 var(--sp-1);
+}
 
-  :root {
-    --type-title: 20px;
-    --lh-title: 1.2;
-    --type-body: 16px;
-    --lh-body: 1.5;
-    --type-label: 14px;
-    --lh-label: 1.4;
-    --type-meta: 12px;
-    --lh-meta: 1.5;
-    /* **TWO FACES, AND THE LINE BETWEEN THEM IS WHO WROTE THE WORDS** (owner, 2026-11-28): monospace is for what a
-       MACHINE wrote - an identifier, a path, a model id, a count, a verb - and the proportional face is for what a
-       PERSON wrote, which on these pages is the prose under a block label. The page's body stays monospace (it is
-       mostly identifiers and controls); only the prose family switches. The home page is the exception that proves
-       the rule: almost all of it is prose, so almost all of it is proportional, and it sets that on its own body. */
-    --type-face-prose: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  }
-  /* **A PRESS**: plain text, one size, one weight - see shared/settings_view.ts for why the words are the drawing
-     and an icon is not - and the PRESS IS THIS BOX, so a finger on the row's empty side cannot set it off. WHAT IS
-     STATED HERE IS ONLY WHAT A PRESS IS: its ink, its one size and its face, its cursor, its disabled state, and the
-     button reset that keeps a user agent's own face off it. Nothing here knows WHERE the press sits.
-     **THE ROW'S GEOMETRY IS NOT A PRESS'S** (owner, 2026-12-06: 所有 UI 统一，不是一个一个 override). This rule used to
-     carry `align-self: stretch`, `margin: calc(-1 * var(--sp-3)) 0` and the row's type as well - three facts that are
-     true only inside a row's action strip - and `Button()` emits this class for EVERY press that is not primary, so
-     the ROW's shape arrived in a footer, in a dialog and on an account form, and every one of those surfaces then
-     needed a rule of its own undoing it. The shape is the strip's now, one rule below. */
-  .blockaction {
-    flex: none;
-    display: flex;
-    align-items: center;
-    min-height: 0;
-    padding: 0 var(--sp-1);
-    background: none;
-    border: 0;
-    color: var(--dim2);
-    font: inherit;
-    font-size: var(--type-meta);
-    line-height: var(--lh-meta);
-    cursor: pointer;
-    text-decoration: none;
-  }
-  /* **A PRESS IN A ROW'S ACTION STRIP IS THE ROW'S**: the strip pads `var(--gap-row) var(--sp-2) var(--sp-2)` for a
-     row that sits in a list, so the press gives the top padding back as a negative margin and stretches over the whole
-     44px row, which is what makes a thumb's target the row rather than the word. It is stated on the STRIP and not on
-     the press, so a press that is not in a row has no row's margin to cancel - and none has to say so.
-     `footer .blockaction { margin: 0; align-self: auto }` stood here until 2026-12-06 and is deleted with nothing
-     lost: what its margin cost in a footer is measured in apps/shared/page.css (2026-12-03 - a nav pulled 16px up
-     into the sentence under it). */
-  .blockacts > .blockaction {
-    align-self: stretch;
-    margin: calc(-1 * var(--sp-3)) 0;
-  }
-  /* **A DESTRUCTIVE PRESS IS RED, IN EVERY SHEET THAT DRAWS A ROW** (owner, 2026-12-03, with the model list beside
-     the door: the two disagreed). This pair lived only in the account sheet, so the account page and the door drew a
-     danger press in one ink and the PANEL in another - one rule, three readers, and the reader that did not have it
-     was the one nobody looked at. It is stated HERE, beside the shape it belongs to, because this file is the
-     vocabulary every surface loads.
-     ITS `margin-left: auto` IS GONE (2026-12-05): it was how a danger press reached the right edge on a strip that
-     was space-between, and .blockacts is flex-end now - the strip places both presses itself, so the margin has
-     nothing left to do and would be a second answer to the same question. */
-  .blockaction.danger {
-    color: var(--danger-fg);
-  }
-  /* **A PRESS A SAVE WILL NOT READ IS DRAWN AS DISABLED** (2026-12-03): the one state every press on every surface
-     shares - the panel's stop control greyed out in name only until this existed. */
-  .blockaction:disabled {
-    opacity: .5;
-    cursor: not-allowed;
-  }
-  /* **A DOT IS THE ROW'S** (2026-12-03): its size, its states and its ink are stated once, in
-     shared/row_css.ts, beside the row that draws it. A second dot rule here was a second answer for the same mark. */
-  /* **A LABEL**: a name over the thing it names, never a heading level of its own. */
-  .label {
-    margin: 0;
-    font-size: var(--type-label);
-    line-height: var(--lh-label);
-    color: var(--dim);
-  }
-  /* **A FIELD**: every input, button and select on the page takes this, which is what stops an input from falling back
-     to the user agent's own font - the defect this file was written for. */
-  .field {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    font-family: inherit;
-    font-size: var(--type-body);
-    line-height: var(--lh-body);
-    color: var(--fg);
-    background: var(--bg);
-    border: 1px solid var(--line-hover);
-    border-radius: 4px;
-    padding: var(--sp-1) var(--sp-2);
-  }
-  /* **A COMMIT**: the one boxed control per form, right aligned. Nothing else on the page wears a box. */
-  .commit {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    font-family: inherit;
-    font-size: var(--type-body);
-    line-height: var(--lh-body);
-    padding: var(--sp-1) var(--sp-3);
-    border-radius: 6px;
-    cursor: pointer;
-    /* **THE INK IS THE PAGE'S, NOT THE DIM ONE** (owner, 2026-11-30: a form's save was grey on grey, and it is
-       the one control a form has). The dim ink was chosen for a box that should not shout; a COMMIT is the box
-       that is the point of the form, so it takes the page ink and the hairline stays quiet. */
-    background: var(--bg);
-    color: var(--fg);
-    border: 1px solid var(--line);
-  }
-  /* **A BOXED CONTROL IS NEVER UNDERLINED, IN ANY STATE** (the owner, 2026-11-26: the save control came out of the card
-     with a line under it). On iOS a hover state STICKS after a tap, so an underline that arrives on hover can leave
-     a box looking like a link with no way to unlook. Stated for every state rather than argued out of whichever rule
-     happens to win. */
-  .commit,
-  .commit:hover,
-  .commit:active,
-  .commit:focus {
-    text-decoration: none;
-  }
-  /* **AND RED ONLY WHERE THE PRESS TAKES SOMETHING AWAY**: delete, revoke, and the whole list's revoke all. */
-  .commit.danger {
-    color: var(--danger-fg);
-    border-color: var(--danger-fg);
-  }
-  .commit.danger:hover {
-    color: var(--danger-fg);
-    border-color: var(--danger-fg);
-  }
+:root {
+  --type-title: 20px;
+  --lh-title: 1.2;
+  --type-body: 16px;
+  --lh-body: 1.5;
+  --type-label: 14px;
+  --lh-label: 1.4;
+  --type-meta: 12px;
+  --lh-meta: 1.5;
+  /* **TWO FACES, AND THE LINE BETWEEN THEM IS WHO WROTE THE WORDS** (owner, 2026-11-28): monospace is for what a
+     MACHINE wrote - an identifier, a path, a model id, a count, a verb - and the proportional face is for what a
+     PERSON wrote, which on these pages is the prose under a block label. The page's body stays monospace (it is
+     mostly identifiers and controls); only the prose family switches. The home page is the exception that proves
+     the rule: almost all of it is prose, so almost all of it is proportional, and it sets that on its own body. */
+  --type-face-prose: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+/* **A PRESS**: plain text, one size, one weight - see shared/settings_view.ts for why the words are the drawing
+   and an icon is not - and the PRESS IS THIS BOX, so a finger on the row's empty side cannot set it off. WHAT IS
+   STATED HERE IS ONLY WHAT A PRESS IS: its ink, its one size and its face, its cursor, its disabled state, and the
+   button reset that keeps a user agent's own face off it. Nothing here knows WHERE the press sits.
+   **THE ROW'S GEOMETRY IS NOT A PRESS'S** (owner, 2026-12-06: 所有 UI 统一，不是一个一个 override). This rule used to
+   carry `align-self: stretch`, `margin: calc(-1 * var(--sp-3)) 0` and the row's type as well - three facts that are
+   true only inside a row's action strip - and `Button()` emits this class for EVERY press that is not primary, so
+   the ROW's shape arrived in a footer, in a dialog and on an account form, and every one of those surfaces then
+   needed a rule of its own undoing it. The shape is the strip's now, one rule below. */
+.blockaction {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  padding: 0 var(--sp-1);
+  background: none;
+  border: 0;
+  color: var(--dim2);
+  font: inherit;
+  font-size: var(--type-meta);
+  line-height: var(--lh-meta);
+  cursor: pointer;
+  text-decoration: none;
+}
+/* **A PRESS IN A ROW'S ACTION STRIP IS THE ROW'S**: the strip pads `var(--gap-row) var(--sp-2) var(--sp-2)` for a
+   row that sits in a list, so the press gives the top padding back as a negative margin and stretches over the whole
+   44px row, which is what makes a thumb's target the row rather than the word. It is stated on the STRIP and not on
+   the press, so a press that is not in a row has no row's margin to cancel - and none has to say so.
+   `footer .blockaction { margin: 0; align-self: auto }` stood here until 2026-12-06 and is deleted with nothing
+   lost: what its margin cost in a footer is measured in apps/shared/page.css (2026-12-03 - a nav pulled 16px up
+   into the sentence under it). */
+.blockacts > .blockaction {
+  align-self: stretch;
+  margin: calc(-1 * var(--sp-3)) 0;
+}
+/* **A DESTRUCTIVE PRESS IS RED, IN EVERY SHEET THAT DRAWS A ROW** (owner, 2026-12-03, with the model list beside
+   the door: the two disagreed). This pair lived only in the account sheet, so the account page and the door drew a
+   danger press in one ink and the PANEL in another - one rule, three readers, and the reader that did not have it
+   was the one nobody looked at. It is stated HERE, beside the shape it belongs to, because this file is the
+   vocabulary every surface loads.
+   ITS `margin-left: auto` IS GONE (2026-12-05): it was how a danger press reached the right edge on a strip that
+   was space-between, and .blockacts is flex-end now - the strip places both presses itself, so the margin has
+   nothing left to do and would be a second answer to the same question. */
+.blockaction.danger {
+  color: var(--danger-fg);
+}
+/* **A PRESS A SAVE WILL NOT READ IS DRAWN AS DISABLED** (2026-12-03): the one state every press on every surface
+   shares - the panel's stop control greyed out in name only until this existed. */
+.blockaction:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+/* **A DOT IS THE ROW'S** (2026-12-03): its size, its states and its ink are stated once, in
+   shared/row_css.ts, beside the row that draws it. A second dot rule here was a second answer for the same mark. */
+/* **A LABEL**: a name over the thing it names, never a heading level of its own. */
+.label {
+  margin: 0;
+  font-size: var(--type-label);
+  line-height: var(--lh-label);
+  color: var(--dim);
+}
+/* **A FIELD**: every input, button and select on the page takes this, which is what stops an input from falling back
+   to the user agent's own font - the defect this file was written for. */
+.field {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  font-family: inherit;
+  font-size: var(--type-body);
+  line-height: var(--lh-body);
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line-hover);
+  border-radius: 4px;
+  padding: var(--sp-1) var(--sp-2);
+}
+/* **A COMMIT**: the one boxed control per form, right aligned. Nothing else on the page wears a box. */
+.commit {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: inherit;
+  font-size: var(--type-body);
+  line-height: var(--lh-body);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: 6px;
+  cursor: pointer;
+  /* **THE INK IS THE PAGE'S, NOT THE DIM ONE** (owner, 2026-11-30: a form's save was grey on grey, and it is
+     the one control a form has). The dim ink was chosen for a box that should not shout; a COMMIT is the box
+     that is the point of the form, so it takes the page ink and the hairline stays quiet. */
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+}
+/* **A BOXED CONTROL IS NEVER UNDERLINED, IN ANY STATE** (the owner, 2026-11-26: the save control came out of the card
+   with a line under it). On iOS a hover state STICKS after a tap, so an underline that arrives on hover can leave
+   a box looking like a link with no way to unlook. Stated for every state rather than argued out of whichever rule
+   happens to win. */
+.commit,
+.commit:hover,
+.commit:active,
+.commit:focus {
+  text-decoration: none;
+}
+/* **AND RED ONLY WHERE THE PRESS TAKES SOMETHING AWAY**: delete, revoke, and the whole list's revoke all. */
+.commit.danger {
+  color: var(--danger-fg);
+  border-color: var(--danger-fg);
+}
+.commit.danger:hover {
+  color: var(--danger-fg);
+  border-color: var(--danger-fg);
+}
 
-  /* THE ROW is a box holding a LINK and the row's actions as SIBLINGS — not buttons inside the link, which is
-     what this panel's ancestor did (deleted in 9e059ac) and paid for with an e.preventDefault() plus an
-     e.stopPropagation() on every handler, because a button inside an anchor navigates as well as acting. The
-     trap is designed out rather than worked around: nothing here is inside the link but the link's own text. */
-  /* THE PADDING BELONGS TO THE LINK, NOT TO THE ROW — the hit area is the whole button or the button is a lie.
-     Xiaohu, 2026-09-24: "to switch workspaces, i can only click the text of the item on the side bar. If I
-     clicked on the black space inside a workspace button on the side bar, it doesn't work." The row owned the
-     padding, the hover border and the 'here' background, while an anchor covers only its own content box — so
-     the 7px/8px ring lit up on hover and then hit nothing, which is worse than a control that looks inert.
+/* THE ROW is a box holding a LINK and the row's actions as SIBLINGS — not buttons inside the link, which is
+   what this panel's ancestor did (deleted in 9e059ac) and paid for with an e.preventDefault() plus an
+   e.stopPropagation() on every handler, because a button inside an anchor navigates as well as acting. The
+   trap is designed out rather than worked around: nothing here is inside the link but the link's own text. */
+/* THE PADDING BELONGS TO THE LINK, NOT TO THE ROW — the hit area is the whole button or the button is a lie.
+   Xiaohu, 2026-09-24: "to switch workspaces, i can only click the text of the item on the side bar. If I
+   clicked on the black space inside a workspace button on the side bar, it doesn't work." The row owned the
+   padding, the hover border and the 'here' background, while an anchor covers only its own content box — so
+   the 7px/8px ring lit up on hover and then hit nothing, which is worse than a control that looks inert.
 
-     The padding is SPLIT so the geometry is unchanged: the anchor takes the row's padding on every side - the
-     strip's old margin-top is folded into the anchor's bottom, which is what makes it clickable and keeps it
-     inside the same visible button - and .blockacts takes that padding back on its sides and its bottom, because the
-     strip's own padding is what the fill below has to cover. THE NUMBERS ARE THE SPACING SCALE'S (--sp-2, since
-     2026-10-05): a hand-invented 7 top / 8 sides / 6 bottom, now 8px all round - the same shape, a pixel or two
-     rounder. Putting the padding back on .block brings the reported bug straight
-     back, and moving .blockacts inside the anchor would make the row swallow the action clicks — both are pinned in
-     tests/loombot_panel_test.ts. */
-  /* **A GRID TRACK IS minmax(0, 1fr), NOT 1fr** (2026-12-01, measured in Chrome: the panel rows came out 223px wide in a 223px list while
-     their link and action strip were 341px and 361px, so both ran past the drawer edge and the list grew a scrollbar). 1fr is
-     minmax(auto, 1fr), and the AUTO floor is the widest thing in the column; a zero floor is what a column of rows wants, and the
-     name line own min-width:0 and ellipsis then decide how it narrows. */
-  /* **THE ROW IS A BOX ONLY WHEN THE CALLER ASKS FOR ONE** (owner, 2026-12-01: 外框默认不要、由调用方加 .boxed). The
-     panel's list is rows separated by a hairline and the door's is one box per server; the drawing is the same, so
-     the frame is a class rather than a second component. */
-  .block {
-    padding: 0;
-    margin-bottom: var(--sp-1);
-  }
-  /* **A LIST OF ROWS IS A LIST, AND IT IS ONE COMPONENT** (owner, 2026-12-02: 那不能把ul也写成一个组件吗？叫rowlist？). A page that draws
-     rows in a list marks the container blocklist, and this is the whole of what a <ul> would otherwise bring: the browser's
-     bullets, its indent, and its margin. The rows themselves are unchanged - a row does not know what it is in. */
-  .blocklist {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  /* THE HAIRLINE BETWEEN ROWS IS THE LIST'S, NOT EACH ROW'S (2026-12-02): the first row of a list has nothing above it, so
-     every list used to repeat the same first-child exception. A list says it once. */
-  .blocklist > li + li > .block {
-    border-top: 1px solid var(--line);
-  }
-  /* AND A BOXED LIST IS ONE BOX PER ROW, with the gap between them and no rule. */
-  .blocklist.boxed > li + li > .block {
-    border-top: 0;
-  }
-  .block.boxed {
-    border: 1px solid var(--line);
-    border-radius: 6px;
-  }
-  .block.boxed:hover {
-    border-color: var(--line-hover);
-  }
-  .block.current {
-    background: var(--you-bg);
-    border-color: var(--line-hover);
-  }
-  /* THE LINE between the running group and the closed group (drawPanel draws it only when both have rows). The
-     panel's own hairline colour and nothing louder: it separates, it does not announce. */
-  .wsgap {
-    border-top: 1px solid var(--line);
-    margin: var(--sp-2) var(--sp-2);
-  }
-  /* **THE ROW'S PRESS IS AN ANCHOR WHEN IT HAS AN ADDRESS AND A BUTTON WHEN IT DOES NOT** (owner, 2026-12-01: 难道没有href的时候
-     不应该用<a>？). The two are one drawing, so the button is reset to the anchor's shape rather than wearing the browser's
-     own button face: no background, no border, the page's font, and the text starting where the anchor's does. */
-  .blockmain {
-    display: block;
-    width: 100%;
-    box-sizing: border-box;
-    margin: 0;
-    padding: var(--sp-2) var(--sp-2);
-    background: none;
-    border: 0;
-    color: var(--fg);
-    font: inherit;
-    text-align: left;
-    text-decoration: none;
-  }
-  /* **THE ROW IS THREE LINES IN ONE COLUMN: THE HEAD, THE FACTS, THE PRESSES** (owner, 2026-12-01: 先做简单的吧，
-     对齐到点的左边缘). It was a grid of a status column and a content column, and an auto-width column is one that can be
-     widened by whatever a caller puts in it - measured on the relay's door, a row's name was pushed to zero width and
-     its two presses stacked. There is no column to widen here: nothing is sized by its content except the head's own
-     three parts, and the name is the only one of them that gives way. */
-  .block > .blockmain {
-    padding: var(--sp-2) var(--sp-2) var(--sp-2);
-  }
-  /* THE HEAD IS ONE FLEX LINE, SO A MARK SITS ON THE NAME'S CENTRE LINE - not on the top of a column, which is the
-     dot a person saw sitting high (owner, 2026-12-01, from a picture of the door). */
-  .block .blockhead {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    min-width: 0;
-  }
-  /* **THE STATE CELL IS AS WIDE AS WHAT THE CALLER PUT IN IT, AND NO WIDER** (owner, 2026-12-01: 或者就是不加缩进。那没选中的
-     model name前面也不用留白). It is a mark, not a gutter: a row with a dot pays the dot, a row with nothing pays nothing, and
-     every name starts at the row's own left edge. A list that needs ONE mark on ONE row puts it where a state WORD goes -
-     the head's right end - rather than reserving a column for it. Its contents are centred in it, so a dot and a check
-     are one position. */
-  .block .blockmark {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 0;
-  }
-  .block .blockhead .name {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-weight: 400;
-  }
-  .block.current .blockhead .name {
-    font-weight: 600;
-  }
-  .block .blockhead .status {
-    flex: 0 0 auto;
-    /* **A WORD ABOUT THE ROW ENDS AT THE ROW RIGHT-HAND EDGE** (owner, 2026-12-03, with the model list on screen: the
-       pick tick sat at the left of the chosen row and every other row mark sat at the right). The head is a flex line
-       of the status cell, the name and this word - the name takes the free space, so the word lands at the far end
-       without a margin, and a row with no word draws nothing there. */
-    margin-left: auto;
-    font-size: var(--fs-meta);
-    color: var(--dim);
-  }
-  /* **A MARK THAT IS THE ROW'S OWN ANSWER IS NOT A MUTED WORD** (owner, 2026-12-01: 勾用正文颜色和标题一样大): the model list's
-     check says which entry runs, so it wears the title's size and the page's ink rather than the meta size a status
-     word wears. */
-  .block .blockhead .status.strong {
-    font-size: var(--fs-body);
-    color: var(--fg);
-  }
-  .blockmain .blockbody {
-    font-size: var(--fs-meta);
-    color: var(--dim);
-  }
+   The padding is SPLIT so the geometry is unchanged: the anchor takes the row's padding on every side - the
+   strip's old margin-top is folded into the anchor's bottom, which is what makes it clickable and keeps it
+   inside the same visible button - and .blockacts takes that padding back on its sides and its bottom, because the
+   strip's own padding is what the fill below has to cover. THE NUMBERS ARE THE SPACING SCALE'S (--sp-2, since
+   2026-10-05): a hand-invented 7 top / 8 sides / 6 bottom, now 8px all round - the same shape, a pixel or two
+   rounder. Putting the padding back on .block brings the reported bug straight
+   back, and moving .blockacts inside the anchor would make the row swallow the action clicks — both are pinned in
+   tests/loombot_panel_test.ts. */
+/* **A GRID TRACK IS minmax(0, 1fr), NOT 1fr** (2026-12-01, measured in Chrome: the panel rows came out 223px wide in a 223px list while
+   their link and action strip were 341px and 361px, so both ran past the drawer edge and the list grew a scrollbar). 1fr is
+   minmax(auto, 1fr), and the AUTO floor is the widest thing in the column; a zero floor is what a column of rows wants, and the
+   name line own min-width:0 and ellipsis then decide how it narrows. */
+/* **THE ROW IS A BOX ONLY WHEN THE CALLER ASKS FOR ONE** (owner, 2026-12-01: 外框默认不要、由调用方加 .boxed). The
+   panel's list is rows separated by a hairline and the door's is one box per server; the drawing is the same, so
+   the frame is a class rather than a second component. */
+.block {
+  padding: 0;
+  margin-bottom: var(--sp-1);
+}
+/* **A LIST OF ROWS IS A LIST, AND IT IS ONE COMPONENT** (owner, 2026-12-02: 那不能把ul也写成一个组件吗？叫rowlist？). A page that draws
+   rows in a list marks the container blocklist, and this is the whole of what a <ul> would otherwise bring: the browser's
+   bullets, its indent, and its margin. The rows themselves are unchanged - a row does not know what it is in. */
+.blocklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* THE HAIRLINE BETWEEN ROWS IS THE LIST'S, NOT EACH ROW'S (2026-12-02): the first row of a list has nothing above it, so
+   every list used to repeat the same first-child exception. A list says it once. */
+.blocklist > li + li > .block {
+  border-top: 1px solid var(--line);
+}
+/* AND A BOXED LIST IS ONE BOX PER ROW, with the gap between them and no rule. */
+.blocklist.boxed > li + li > .block {
+  border-top: 0;
+}
+.block.boxed {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.block.boxed:hover {
+  border-color: var(--line-hover);
+}
+.block.current {
+  background: var(--you-bg);
+  border-color: var(--line-hover);
+}
+/* THE LINE between the running group and the closed group (drawPanel draws it only when both have rows). The
+   panel's own hairline colour and nothing louder: it separates, it does not announce. */
+.wsgap {
+  border-top: 1px solid var(--line);
+  margin: var(--sp-2) var(--sp-2);
+}
+/* **THE ROW'S PRESS IS AN ANCHOR WHEN IT HAS AN ADDRESS AND A BUTTON WHEN IT DOES NOT** (owner, 2026-12-01: 难道没有href的时候
+   不应该用<a>？). The two are one drawing, so the button is reset to the anchor's shape rather than wearing the browser's
+   own button face: no background, no border, the page's font, and the text starting where the anchor's does. */
+.blockmain {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-2);
+  background: none;
+  border: 0;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+/* **THE ROW IS THREE LINES IN ONE COLUMN: THE HEAD, THE FACTS, THE PRESSES** (owner, 2026-12-01: 先做简单的吧，
+   对齐到点的左边缘). It was a grid of a status column and a content column, and an auto-width column is one that can be
+   widened by whatever a caller puts in it - measured on the relay's door, a row's name was pushed to zero width and
+   its two presses stacked. There is no column to widen here: nothing is sized by its content except the head's own
+   three parts, and the name is the only one of them that gives way. */
+.block > .blockmain {
+  padding: var(--sp-2) var(--sp-2) var(--sp-2);
+}
+/* THE HEAD IS ONE FLEX LINE, SO A MARK SITS ON THE NAME'S CENTRE LINE - not on the top of a column, which is the
+   dot a person saw sitting high (owner, 2026-12-01, from a picture of the door). */
+.block .blockhead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+/* **THE STATE CELL IS AS WIDE AS WHAT THE CALLER PUT IN IT, AND NO WIDER** (owner, 2026-12-01: 或者就是不加缩进。那没选中的
+   model name前面也不用留白). It is a mark, not a gutter: a row with a dot pays the dot, a row with nothing pays nothing, and
+   every name starts at the row's own left edge. A list that needs ONE mark on ONE row puts it where a state WORD goes -
+   the head's right end - rather than reserving a column for it. Its contents are centred in it, so a dot and a check
+   are one position. */
+.block .blockmark {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.block .blockhead .name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.block.current .blockhead .name {
+  font-weight: 600;
+}
+.block .blockhead .status {
+  flex: 0 0 auto;
+  /* **A WORD ABOUT THE ROW ENDS AT THE ROW RIGHT-HAND EDGE** (owner, 2026-12-03, with the model list on screen: the
+     pick tick sat at the left of the chosen row and every other row mark sat at the right). The head is a flex line
+     of the status cell, the name and this word - the name takes the free space, so the word lands at the far end
+     without a margin, and a row with no word draws nothing there. */
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--dim);
+}
+/* **A MARK THAT IS THE ROW'S OWN ANSWER IS NOT A MUTED WORD** (owner, 2026-12-01: 勾用正文颜色和标题一样大): the model list's
+   check says which entry runs, so it wears the title's size and the page's ink rather than the meta size a status
+   word wears. */
+.block .blockhead .status.strong {
+  font-size: var(--fs-body);
+  color: var(--fg);
+}
+.blockmain .blockbody {
+  font-size: var(--fs-meta);
+  color: var(--dim);
+}
 
-  /* **TWO TITLE SIZES, AND THEY ARE THE SCALE'S OWN** (owner, 2026-12-08: 抽屉里16有点太大，能不能换成14 …
-     面板都用14 … 账户页我觉得可以用16 … 除了new session页的列表).
-     A row's title is the LABEL size (14) and a card's is the BODY size (16); the picker's list is the one row kept
-     at 16, because it is what a person reads when the page is otherwise empty. A card's prose is the body size and a
-     row's facts line is the meta size, which is what makes a card read as a card.
-     `hero` (20px) is DELETED: no page passed it, and the two `:has(.block-hero)` rules that existed for it could
-     never match anything. */
-  /* **A TITLE IS ONE LINE AND ENDS IN AN ELLIPSIS; THE BLOCK'S CONTENT IS WHAT WRAPS** (owner, 2026-12-08:
-     标题不要wrap，block内容wrap). A title is a NAME - a session's, a server's, a card's - and a name broken across
-     two lines stops being recognisable at a glance; the facts under it are a sentence, and a sentence is cut where
-     it is written, not where the window ends. `min-width: 0` is the half that makes the ellipsis work: without it a
-     flex item refuses to go below its text's width and the whole head grows instead. */
-  .blocktitle {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .blocktitle.block-row {
-    font-size: var(--type-label);
-  }
-  .blocktitle.block-card,
-  .blocktitle.block-welcome {
-    font-size: var(--type-body);
-  }
-  /* **A CARD'S PROSE IS THE BODY SIZE, AND THAT IS ALL THE CARD CHANGES** (owner, 2026-12-08, with a screenshot of
-     the account page: 卡片的内容被截断了). The wrapping is `.blockmain .blockbody`'s now, for every block; what a card
-     adds is that its content is read as prose rather than as a row's facts, so it is set at the body size.
-     THE OLD RULE WAS `.block .blockbody:has(.block-card)` - a `.blockbody` never contains the title (`Title()` draws
-     `span.blocktitle`, which `Block` puts in `blockhead`), so it could not match ANY block, and every card drew its
-     prose at the meta size, on one line, clipped at the card's edge. It asks the BLOCK now. */
-  .block:has(.blocktitle.block-card) .blockbody {
-    font-size: var(--type-body);
-  }
-  .block .blockhead:has(.block-card) .blockright {
-    font-size: var(--type-label);
-    color: var(--dim2);
-  }
-  /* **THE RIGHT-HAND WORD IS THE HEAD'S LAST SLOT, AT THE META SIZE, AND IT NEVER BREAKS** (owner, 2026-12-08, with a
-     screenshot: online 为什么拆成两行). This rule was DELETED by accident on the same day: the rewrite that changed
-     the title sizes replaced everything from `.blocktitle.block-row` to `.dot`, and this sat between them - so the
-     word lost `flex: 0 0 auto` and the meta size, grew to the body size, and was squeezed into `onli` / `ne` beside
-     an ellipsised title at a 375px viewport. Restored, with `white-space: nowrap`: a status word is one word, and the
-     title beside it is the one that gives way. */
-  .block .blockhead .blockright {
-    flex: 0 0 auto;
-    margin-left: auto;
-    font-size: var(--fs-meta);
-    color: var(--dim);
-    white-space: nowrap;
-  }
-  .dot {
-    display: inline-block;
-    flex: none;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    margin-right: var(--sp-1);
-    vertical-align: middle;
-  }
-  /* CLOSED is hollow, on purpose: a registered workspace with no process is not a state of the agent, it is
-     the absence of one, and a filled dot would read as a fourth kind of alive. */
-  .dot.closed {
-    background: transparent;
-    box-shadow: inset 0 0 0 1px var(--dim);
-  }
-  /* OPENING is a session being started by the press that is on it (client/panel.js panelWord): the ring of
-     CLOSED in the busy colour, because it is neither closed nor yet running, and the row's word says the same
-     thing. It lasts as long as the start does, and the row never wears it while it is running. */
-  .dot.opening {
-    background: transparent;
-    box-shadow: inset 0 0 0 1px var(--busy);
-  }
-  .dot.idle {
-    background: var(--ok);
-  }
-  .dot.parked {
-    background: var(--you);
-  }
-  .dot.thinking,
-  .dot.running {
-    background: var(--busy);
-  }
-  .dot.waiting {
-    background: var(--notice);
-  }
-  /* A LIVE agent parked by a failed turn — amber like 'waiting', not the green of 'idle': the row's word says
-     which of the two it is, and 'idle' was the lie this replaces (loombot/registry.ts stalled()). */
-  .dot.stalled {
-    background: var(--notice);
-  }
-  .dot.stopped,
-  .dot.failed {
-    background: var(--danger-fg);
-  }
-  /* THE LIFECYCLE CONTROLS, one strip per row. Small and dim on purpose: they are secondary to the row's own
-     job, which is getting you into the workspace. The destructive one is coloured as such — and it is the only
-     one that asks first. */
-  /* THE TRIGGER SITS ON THE RIGHT (Xiaohu asked for it there), which also puts it under the status word and
-     away from the label you are aiming for when you click the row to open it. */
-  /* **THE ACTION LINE IS ONE LINE, ALWAYS** (owner, 2026-12-01: 一旦我点了连接，整个显示都乱了 - two presses stacked).
-     It used to wrap because it was drawn in a grid cell a sibling had squeezed; now it is a line of its own, and
-     nowrap says so rather than leaving it to the width. */
-  .blockacts {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: var(--sp-3);
-    /* **AND IT HAS AIR ABOVE IT** (owner, 2026-12-03, with the model list on screen: the action line sat flush under
-       the name, so a press looked like part of the row's text rather than the row's actions). The top padding was 0
-       because the anchor's own padding used to sit between the two; the row is a grid now and nothing does, so the
-       gap is stated here. */
-    padding: var(--gap-row) var(--sp-2) var(--sp-2);
-    /* **BOTH PRESSES AT THE RIGHT, WHATEVER THE STRIP IS WIDE** (owner, 2026-12-05, with the model list on screen:
-       block action 的两个按钮也可以都在右边。两者之间至少加 sp-3 的间距。宽屏上好看，而且和 dialog 统一). The strip was
-       space-between from 2026-12-03, which unified the panel onto the DOOR's drawing - right in a narrow container
-       and wrong in a wide one: the dialog's card is narrow, so its pair looked fine, and a full-width row's pair
-       fell apart (measured at 1280: edit at x=198, delete at x=1031, 796px of nothing between them). flex-end is
-       ONE rule for one press and for two, which is why the :has(> :only-child) exception that space-between needed
-       is gone with it - and so is the danger press's auto margin, which was the same exception on the other side.
-       THE EMPTY LEFT SIDE IS NOT LOST: it is the row's own link, which is what the fill below is for. */
-    justify-content: flex-end;
-  }
-  /* THE STRIP'S EMPTY LEFT SIDE IS PART OF THE ROW'S LINK. Xiaohu, twice: "If I clicked on the black space inside
-     a workspace button on the side bar, it doesn't work" -- ac6469e moved the padding onto the anchor and left this
-     26px line out, deliberately, and he hit it again the moment he restarted.
+/* **TWO TITLE SIZES, AND THEY ARE THE SCALE'S OWN** (owner, 2026-12-08: 抽屉里16有点太大，能不能换成14 …
+   面板都用14 … 账户页我觉得可以用16 … 除了new session页的列表).
+   A row's title is the LABEL size (14) and a card's is the BODY size (16); the picker's list is the one row kept
+   at 16, because it is what a person reads when the page is otherwise empty. A card's prose is the body size and a
+   row's facts line is the meta size, which is what makes a card read as a card.
+   `hero` (20px) is DELETED: no page passed it, and the two `:has(.block-hero)` rules that existed for it could
+   never match anything. */
+/* **A TITLE IS ONE LINE AND ENDS IN AN ELLIPSIS; THE BLOCK'S CONTENT IS WHAT WRAPS** (owner, 2026-12-08:
+   标题不要wrap，block内容wrap). A title is a NAME - a session's, a server's, a card's - and a name broken across
+   two lines stops being recognisable at a glance; the facts under it are a sentence, and a sentence is cut where
+   it is written, not where the window ends. `min-width: 0` is the half that makes the ellipsis work: without it a
+   flex item refuses to go below its text's width and the whole head grows instead. */
+.blocktitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.blocktitle.block-row {
+  font-size: var(--type-label);
+}
+.blocktitle.block-card,
+.blocktitle.block-welcome {
+  font-size: var(--type-body);
+}
+/* **A CARD'S PROSE IS THE BODY SIZE, AND THAT IS ALL THE CARD CHANGES** (owner, 2026-12-08, with a screenshot of
+   the account page: 卡片的内容被截断了). The wrapping is `.blockmain .blockbody`'s now, for every block; what a card
+   adds is that its content is read as prose rather than as a row's facts, so it is set at the body size.
+   THE OLD RULE WAS `.block .blockbody:has(.block-card)` - a `.blockbody` never contains the title (`Title()` draws
+   `span.blocktitle`, which `Block` puts in `blockhead`), so it could not match ANY block, and every card drew its
+   prose at the meta size, on one line, clipped at the card's edge. It asks the BLOCK now. */
+.block:has(.blocktitle.block-card) .blockbody {
+  font-size: var(--type-body);
+}
+.block .blockhead:has(.block-card) .blockright {
+  font-size: var(--type-label);
+  color: var(--dim2);
+}
+/* **THE RIGHT-HAND WORD IS THE HEAD'S LAST SLOT, AT THE META SIZE, AND IT NEVER BREAKS** (owner, 2026-12-08, with a
+   screenshot: online 为什么拆成两行). This rule was DELETED by accident on the same day: the rewrite that changed
+   the title sizes replaced everything from `.blocktitle.block-row` to `.dot`, and this sat between them - so the
+   word lost `flex: 0 0 auto` and the meta size, grew to the body size, and was squeezed into `onli` / `ne` beside
+   an ellipsised title at a 375px viewport. Restored, with `white-space: nowrap`: a status word is one word, and the
+   title beside it is the one that gives way. */
+.block .blockhead .blockright {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: var(--sp-1);
+  vertical-align: middle;
+}
+/* CLOSED is hollow, on purpose: a registered workspace with no process is not a state of the agent, it is
+   the absence of one, and a filled dot would read as a fourth kind of alive. */
+.dot.closed {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--dim);
+}
+/* OPENING is a session being started by the press that is on it (client/panel.js panelWord): the ring of
+   CLOSED in the busy colour, because it is neither closed nor yet running, and the row's word says the same
+   thing. It lasts as long as the start does, and the row never wears it while it is running. */
+.dot.opening {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--busy);
+}
+.dot.idle {
+  background: var(--ok);
+}
+.dot.parked {
+  background: var(--you);
+}
+.dot.thinking,
+.dot.running {
+  background: var(--busy);
+}
+.dot.waiting {
+  background: var(--notice);
+}
+/* A LIVE agent parked by a failed turn — amber like 'waiting', not the green of 'idle': the row's word says
+   which of the two it is, and 'idle' was the lie this replaces (loombot/registry.ts stalled()). */
+.dot.stalled {
+  background: var(--notice);
+}
+.dot.stopped,
+.dot.failed {
+  background: var(--danger-fg);
+}
+/* THE LIFECYCLE CONTROLS, one strip per row. Small and dim on purpose: they are secondary to the row's own
+   job, which is getting you into the workspace. The destructive one is coloured as such — and it is the only
+   one that asks first. */
+/* THE TRIGGER SITS ON THE RIGHT (Xiaohu asked for it there), which also puts it under the status word and
+   away from the label you are aiming for when you click the row to open it. */
+/* **THE ACTION LINE IS ONE LINE, ALWAYS** (owner, 2026-12-01: 一旦我点了连接，整个显示都乱了 - two presses stacked).
+   It used to wrap because it was drawn in a grid cell a sibling had squeezed; now it is a line of its own, and
+   nowrap says so rather than leaving it to the width. */
+.blockacts {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--sp-3);
+  /* **AND IT HAS AIR ABOVE IT** (owner, 2026-12-03, with the model list on screen: the action line sat flush under
+     the name, so a press looked like part of the row's text rather than the row's actions). The top padding was 0
+     because the anchor's own padding used to sit between the two; the row is a grid now and nothing does, so the
+     gap is stated here. */
+  padding: var(--gap-row) var(--sp-2) var(--sp-2);
+  /* **BOTH PRESSES AT THE RIGHT, WHATEVER THE STRIP IS WIDE** (owner, 2026-12-05, with the model list on screen:
+     block action 的两个按钮也可以都在右边。两者之间至少加 sp-3 的间距。宽屏上好看，而且和 dialog 统一). The strip was
+     space-between from 2026-12-03, which unified the panel onto the DOOR's drawing - right in a narrow container
+     and wrong in a wide one: the dialog's card is narrow, so its pair looked fine, and a full-width row's pair
+     fell apart (measured at 1280: edit at x=198, delete at x=1031, 796px of nothing between them). flex-end is
+     ONE rule for one press and for two, which is why the :has(> :only-child) exception that space-between needed
+     is gone with it - and so is the danger press's auto margin, which was the same exception on the other side.
+     THE EMPTY LEFT SIDE IS NOT LOST: it is the row's own link, which is what the fill below is for. */
+  justify-content: flex-end;
+}
+/* THE STRIP'S EMPTY LEFT SIDE IS PART OF THE ROW'S LINK. Xiaohu, twice: "If I clicked on the black space inside
+   a workspace button on the side bar, it doesn't work" -- ac6469e moved the padding onto the anchor and left this
+   26px line out, deliberately, and he hit it again the moment he restarted.
 
-     AN IN-FLOW FLEX CHILD, not a stretched overlay, and the reason is the rule above: NO Z-INDEX EXISTS ON THIS
-     PAGE (tests/web_test.ts pins it). An absolutely positioned overlay would join the positioned layer, so a LATER
-     row's overlay would paint -- and hit-test -- over THIS row's open menu: the 2026-09-23 bug in a new disguise,
-     and invisible to a DOM test because nothing about the markup would look wrong. A flex child cannot reach out of
-     its own row. It grows into whatever the buttons leave and is the only thing between them and the row's edge.
-     THE NEGATIVE MARGINS ARE THE POINT, and a real browser is what found it: a flex child cannot cover its
-     PARENT'S padding, so with .blockacts keeping its 8px sides and 8px bottom, elementFromPoint 6px inside the strip
-     still answered div.blockacts -- the original bug, eight pixels wide. Pulling the fill out into that padding covers
-     it without moving the buttons, which .blockacts's own padding still positions.
+   AN IN-FLOW FLEX CHILD, not a stretched overlay, and the reason is the rule above: NO Z-INDEX EXISTS ON THIS
+   PAGE (tests/web_test.ts pins it). An absolutely positioned overlay would join the positioned layer, so a LATER
+   row's overlay would paint -- and hit-test -- over THIS row's open menu: the 2026-09-23 bug in a new disguise,
+   and invisible to a DOM test because nothing about the markup would look wrong. A flex child cannot reach out of
+   its own row. It grows into whatever the buttons leave and is the only thing between them and the row's edge.
+   THE NEGATIVE MARGINS ARE THE POINT, and a real browser is what found it: a flex child cannot cover its
+   PARENT'S padding, so with .blockacts keeping its 8px sides and 8px bottom, elementFromPoint 6px inside the strip
+   still answered div.blockacts -- the original bug, eight pixels wide. Pulling the fill out into that padding covers
+   it without moving the buttons, which .blockacts's own padding still positions.
 
-     AND THE PULL IS DERIVED, NOT TYPED: calc(-1 * var(--sp-2)) is that same padding NEGATED, so the day the
-     strip's padding changes the fill follows it - which is the drift the literal -7px/-8px could not survive.
-     (It was a hand-matched literal until 2026-10-05, when the scale rounded the strip's bottom from 7px to 8px
-     and the literal would have left a 1px strip of div.blockacts uncovered: the original bug, one pixel wide.) */
-  /* THE FILL IS THE PANEL OWN NOW, SO ITS NEGATIVE MARGINS HAVE TO REACH THE STRIP THROUGH ONE MORE BOX: the panel hands
-     row() a wrapper (.panelacts) and the strip is .blockacts, so the negated --sp-2 on the fill alone stopped at the
-     wrapper edge - measured in Chrome as a 12px band of strip that hit nothing. The wrapper takes no room of its own. */
-  .blockacts > .panelacts {
-    display: flex;
-    gap: var(--sp-2);
-    flex: 1 1 auto;
-    align-items: stretch;
-  }
-  .blockacts .fill {
-    flex: 1 1 auto;
-    align-self: stretch;
-    margin: 0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2));
-    text-decoration: none;
-  }
-  /* THE STRIP'S FACE STOPS AT THE STRIP: a CHILD combinator, not a descendant one (card
-     t20261021-063446-f637). These three buttons are the row's own, and the menu that opens from the same strip
-     is the THEME's (shared/theme.ts, .loom-menu-panel) -- its rows are plain rows with no box of their own. A
-     descendant selector reached INTO that menu and drew a bordered box round every item, which is the "every
-     item sits in its own box" this card was filed about; the fix is that the strip's rule cannot reach them at
-     all, rather than an override that has to win. */
-  /* ONE MORE LEVEL OF STRIP (2026-12-01): the panel hands its presses to row() inside a wrapper, so a child
-     combinator from .blockacts no longer reached them - the trigger came out in the browser own default button face,
-     39px tall, inside a 47px strip. Both levels are named; the menu items are still untouched, because neither
-     selector reaches into an open sheet. */
-  /* THE MENU, and the reason it is a menu rather than three buttons: three verbs open on every row are three
-     small targets per workspace, one of them destructive, in the narrowest column on the page. Behind one
-     trigger a misclick costs a menu rather than a conversation, and a row is a line shorter.
+   AND THE PULL IS DERIVED, NOT TYPED: calc(-1 * var(--sp-2)) is that same padding NEGATED, so the day the
+   strip's padding changes the fill follows it - which is the drift the literal -7px/-8px could not survive.
+   (It was a hand-matched literal until 2026-10-05, when the scale rounded the strip's bottom from 7px to 8px
+   and the literal would have left a 1px strip of div.blockacts uncovered: the original bug, one pixel wide.) */
+/* THE FILL IS THE PANEL OWN NOW, SO ITS NEGATIVE MARGINS HAVE TO REACH THE STRIP THROUGH ONE MORE BOX: the panel hands
+   row() a wrapper (.panelacts) and the strip is .blockacts, so the negated --sp-2 on the fill alone stopped at the
+   wrapper edge - measured in Chrome as a 12px band of strip that hit nothing. The wrapper takes no room of its own. */
+.blockacts > .panelacts {
+  display: flex;
+  gap: var(--sp-2);
+  flex: 1 1 auto;
+  align-items: stretch;
+}
+.blockacts .fill {
+  flex: 1 1 auto;
+  align-self: stretch;
+  margin: 0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2));
+  text-decoration: none;
+}
+/* THE STRIP'S FACE STOPS AT THE STRIP: a CHILD combinator, not a descendant one (card
+   t20261021-063446-f637). These three buttons are the row's own, and the menu that opens from the same strip
+   is the THEME's (shared/theme.ts, .loom-menu-panel) -- its rows are plain rows with no box of their own. A
+   descendant selector reached INTO that menu and drew a bordered box round every item, which is the "every
+   item sits in its own box" this card was filed about; the fix is that the strip's rule cannot reach them at
+   all, rather than an override that has to win. */
+/* ONE MORE LEVEL OF STRIP (2026-12-01): the panel hands its presses to row() inside a wrapper, so a child
+   combinator from .blockacts no longer reached them - the trigger came out in the browser own default button face,
+   39px tall, inside a 47px strip. Both levels are named; the menu items are still untouched, because neither
+   selector reaches into an open sheet. */
+/* THE MENU, and the reason it is a menu rather than three buttons: three verbs open on every row are three
+   small targets per workspace, one of them destructive, in the narrowest column on the page. Behind one
+   trigger a misclick costs a menu rather than a conversation, and a row is a line shorter.
 
-     NO Z-INDEX, deliberately. The sheet has to cover the rows below it, and it already does: an absolutely
-     positioned box paints in the positioned layer, above the in-flow content of later siblings, which is all a
-     row is. Adding one looked necessary and would have broken two other pieces of reasoning on this page -- the
-     phone bar painting over #panel, and the app panel winning because it is LAST in the body -- both of which
-     hold only while nothing here has a z-index. tests/web_test.ts keeps it that way. */
-  /* ONLY THE OPEN ROW IS A CONTAINING BLOCK (photographed 2026-09-23): positioned boxes paint in tree order, so a
-     .blockacts that is relative on EVERY row put the NEXT row trigger on top of this row open menu, over the word
-     clear. The class is set by the panel trigger, and it is not called open - #panel .open is the open-workspace
-     button and out-specifies .blockacts, which turned the strip into a big empty button in a real browser while
-     every DOM assertion still passed. tests/web_test.ts ties the script class name to this rule. */
-  /* **THE OPEN ROW IS THE CONTAINING BLOCK, AND THE CLASS IS ON THE BOX THE MENU IS HUNG FROM** (2026-12-01, the owner:
-     面板上我打不开下拉菜单，我点了…没有打开下拉菜单). The class used to sit on the action line, which is now the slot and not the strip - the
-     wrapper the panel builds is what holds the trigger and what the sheet is a child of, so relative on the line left the
-     menu positioned against the viewport's first positioned ancestor instead of against the row it belongs to. */
-  .blockacts > .panelacts.menuopen {
-    position: relative;
-  }
-  .blockacts > .dots,
-  .blockacts > .panelacts > .dots {
-    line-height: 1;
-    letter-spacing: 1px;
-    padding: var(--sp-1) var(--sp-2);
-  }
+   NO Z-INDEX, deliberately. The sheet has to cover the rows below it, and it already does: an absolutely
+   positioned box paints in the positioned layer, above the in-flow content of later siblings, which is all a
+   row is. Adding one looked necessary and would have broken two other pieces of reasoning on this page -- the
+   phone bar painting over #panel, and the app panel winning because it is LAST in the body -- both of which
+   hold only while nothing here has a z-index. tests/web_test.ts keeps it that way. */
+/* ONLY THE OPEN ROW IS A CONTAINING BLOCK (photographed 2026-09-23): positioned boxes paint in tree order, so a
+   .blockacts that is relative on EVERY row put the NEXT row trigger on top of this row open menu, over the word
+   clear. The class is set by the panel trigger, and it is not called open - #panel .open is the open-workspace
+   button and out-specifies .blockacts, which turned the strip into a big empty button in a real browser while
+   every DOM assertion still passed. tests/web_test.ts ties the script class name to this rule. */
+/* **THE OPEN ROW IS THE CONTAINING BLOCK, AND THE CLASS IS ON THE BOX THE MENU IS HUNG FROM** (2026-12-01, the owner:
+   面板上我打不开下拉菜单，我点了…没有打开下拉菜单). The class used to sit on the action line, which is now the slot and not the strip - the
+   wrapper the panel builds is what holds the trigger and what the sheet is a child of, so relative on the line left the
+   menu positioned against the viewport's first positioned ancestor instead of against the row it belongs to. */
+.blockacts > .panelacts.menuopen {
+  position: relative;
+}
+.blockacts > .dots,
+.blockacts > .panelacts > .dots {
+  line-height: 1;
+  letter-spacing: 1px;
+  padding: var(--sp-1) var(--sp-2);
+}
 
-  /* THREE SIZES, AND THEY ARE NAMED IN THIS FILE'S OWN PALETTE (shared/theme.ts: --fs-body, --fs-ui, --fs-meta).
-     Audited 2026-10-01, when the sheet had EIGHT (17/16/15/14/13/12/11/10) and a reviewer could not tell a
-     decision from a leftover: one size was a chip's multiply sign, one was the workspace name on a phone only.
-     Every declaration in this file and in web_panel_css.ts names one of the three, and web_test.ts fails if a
-     fourth size is typed anywhere.
+/* THREE SIZES, AND THEY ARE NAMED IN THIS FILE'S OWN PALETTE (shared/theme.ts: --fs-body, --fs-ui, --fs-meta).
+   Audited 2026-10-01, when the sheet had EIGHT (17/16/15/14/13/12/11/10) and a reviewer could not tell a
+   decision from a leftover: one size was a chip's multiply sign, one was the workspace name on a phone only.
+   Every declaration in this file and in web_panel_css.ts names one of the three, and web_test.ts fails if a
+   fourth size is typed anywhere.
 
-     SIXTEEN IS THE BODY — what you read and type: the transcript, markdown, code, the composer. It is the page's
-     own default for two reasons, and the first is measured: Safari on iOS zooms a focused form control whose
-     font-size is below 16px and does not restore the scale when focus leaves, so a 14px page made typing on a
-     phone zoom in and stay zoomed. The second is that 16px is the web's default of record — browsers default to
-     it, Bootstrap and Tailwind both default their body to it, Apple's body-text guidance is nearer 17pt — while
-     14px is the size of a dense DESKTOP tool.
+   SIXTEEN IS THE BODY — what you read and type: the transcript, markdown, code, the composer. It is the page's
+   own default for two reasons, and the first is measured: Safari on iOS zooms a focused form control whose
+   font-size is below 16px and does not restore the scale when focus leaves, so a 14px page made typing on a
+   phone zoom in and stay zoomed. The second is that 16px is the web's default of record — browsers default to
+   it, Bootstrap and Tailwind both default their body to it, Apple's body-text guidance is nearer 17pt — while
+   14px is the size of a dense DESKTOP tool.
 
-     FOURTEEN IS THE CHROME — what you operate: the top row and everything it carries, the workspace panel's rows
-     and verbs, the home page's controls. It was 12px in most of those places and 16px in the top row beside
-     them, which is the inconsistency this replaced: the row's controls sat two steps below the name they were
-     next to.
+   FOURTEEN IS THE CHROME — what you operate: the top row and everything it carries, the workspace panel's rows
+   and verbs, the home page's controls. It was 12px in most of those places and 16px in the top row beside
+   them, which is the inconsistency this replaced: the row's controls sat two steps below the name they were
+   next to.
 
-     TWELVE IS META — deliberately de-emphasised, and it survives as a tier rather than flattening into one size:
-     the machine lane (tool results and notices), the status row above the input and the agent count beside it,
-     a timestamp, a code block's language label, a tab's status word, the panel's section heading. The status row
-     was asked for BOTH ways -- 14 first, then 12 once the tiers had names -- and 12 is the one that leaves it a
-     hint rather than a control. Markdown headings stay em-based, so they scale with the BODY instead of needing
-     a fourth number.
+   TWELVE IS META — deliberately de-emphasised, and it survives as a tier rather than flattening into one size:
+   the machine lane (tool results and notices), the status row above the input and the agent count beside it,
+   a timestamp, a code block's language label, a tab's status word, the panel's section heading. The status row
+   was asked for BOTH ways -- 14 first, then 12 once the tiers had names -- and 12 is the one that leaves it a
+   hint rather than a control. Markdown headings stay em-based, so they scale with the BODY instead of needing
+   a fourth number.
 
-     A REAL SIZE IS NAMED, never computed inline from another size: that is the mistake this audit exists
-     for, so a size that is needed gets a name in theme.ts and an argument beside it here rather than an
-     inline calculation. Nothing here is named for a consumer that does not exist: a tier nothing spends is
-     not a tier. */
-  /* THE SPACING SCALE, named here for the same reason the three sizes are: a rhythm written as numbers invented
-     per rule is not a rhythm, it is a coincidence, and on 2026-10-05 it produced one a person could see -
-     maxTokens sitting FLUSH against the save/verify strip. The cause was not a missing margin: #provform is a
-     plain block inside a flex column, so the section's gap never reached the fields inside it, and each label
-     and control stacked with no space at all.
+   A REAL SIZE IS NAMED, never computed inline from another size: that is the mistake this audit exists
+   for, so a size that is needed gets a name in theme.ts and an argument beside it here rather than an
+   inline calculation. Nothing here is named for a consumer that does not exist: a tier nothing spends is
+   not a tier. */
+/* THE SPACING SCALE, named here for the same reason the three sizes are: a rhythm written as numbers invented
+   per rule is not a rhythm, it is a coincidence, and on 2026-10-05 it produced one a person could see -
+   maxTokens sitting FLUSH against the save/verify strip. The cause was not a missing margin: #provform is a
+   plain block inside a flex column, so the section's gap never reached the fields inside it, and each label
+   and control stacked with no space at all.
 
-     FIVE STEPS, chosen from THIS SHEET rather than from a framework (the counts are the spacing declarations
-     in this file and web_panel_css.ts, comments stripped, taken 2026-10-05): 0 is not a step, and the mass
-     lands on 8px (28), 6px (28), 10px (21), 4px (15), 2px (11). So:
+   FIVE STEPS, chosen from THIS SHEET rather than from a framework (the counts are the spacing declarations
+   in this file and web_panel_css.ts, comments stripped, taken 2026-10-05): 0 is not a step, and the mass
+   lands on 8px (28), 6px (28), 10px (21), 4px (15), 2px (11). So:
 
-       --sp-1  4px   the hairline: a chip's inset, the gap inside one row
-       --sp-2  8px   the default: what a gap, an inner padding or a small margin usually is
-       --sp-3 12px   a control's own room, and the space around a door in the sidebar
-       --sp-4 16px   the space between two FIELD ROWS, and a component's own padding
-       --sp-5 24px   between two things that are not one thing: two sections, the page's own edges
+     --sp-1  4px   the hairline: a chip's inset, the gap inside one row
+     --sp-2  8px   the default: what a gap, an inner padding or a small margin usually is
+     --sp-3 12px   a control's own room, and the space around a door in the sidebar
+     --sp-4 16px   the space between two FIELD ROWS, and a component's own padding
+     --sp-5 24px   between two things that are not one thing: two sections, the page's own edges
 
-     --sp-1 IS 4px AND NOT 2px: a 2px step would round away 47 declarations and buy a rhythm nobody can see.
-     A value that deliberately does not land on the scale says so with 'sp-keep' and the reason - a 264px
-     column offset, the log's 96px composer room, the negative margin that undoes a row's own padding - and
-     web_test.ts fails on any OTHER bare number, the same way it fails on a fourth font size. */
-  /* **TWO GAPS, AND THE ONE BETWEEN BLOCKS IS A RATIO** (the owner, 2026-11-28: "the blocks sit against each
-     other"). --gap-row is the step a row spends on each side of its content, and it IS --sp-3, the scale's own step,
-     so no new number is invented. --gap-block is 2.5 x it - 30px - and it is the air BETWEEN two blocks on the
-     settings page: spacing expresses grouping, so a boundary a person can see has to be bigger than the gap between
-     two rows, and a block gap that measures a row's gap measures nothing. The two names live beside the scale they
-     are made of, and both sheets spend the names rather than a number typed where it is used. */
-  :root {
-    /* THE SIXTH STEP IS THE SITE ONE (2026-12-05): the home page spaces its sections with it, and
-       the panel never asks for a gap that large. One ladder, six steps, so a page and the panel around it
-       cannot disagree about what a step is. */
-    --gap-row: var(--sp-3);
-    --gap-block: calc(2.5 * var(--gap-row));
-  }
+   --sp-1 IS 4px AND NOT 2px: a 2px step would round away 47 declarations and buy a rhythm nobody can see.
+   A value that deliberately does not land on the scale says so with 'sp-keep' and the reason - a 264px
+   column offset, the log's 96px composer room, the negative margin that undoes a row's own padding - and
+   web_test.ts fails on any OTHER bare number, the same way it fails on a fourth font size. */
+/* **TWO GAPS, AND THE ONE BETWEEN BLOCKS IS A RATIO** (the owner, 2026-11-28: "the blocks sit against each
+   other"). --gap-row is the step a row spends on each side of its content, and it IS --sp-3, the scale's own step,
+   so no new number is invented. --gap-block is 2.5 x it - 30px - and it is the air BETWEEN two blocks on the
+   settings page: spacing expresses grouping, so a boundary a person can see has to be bigger than the gap between
+   two rows, and a block gap that measures a row's gap measures nothing. The two names live beside the scale they
+   are made of, and both sheets spend the names rather than a number typed where it is used. */
+:root {
+  /* THE SIXTH STEP IS THE SITE ONE (2026-12-05): the home page spaces its sections with it, and
+     the panel never asks for a gap that large. One ladder, six steps, so a page and the panel around it
+     cannot disagree about what a step is. */
+  --gap-row: var(--sp-3);
+  --gap-block: calc(2.5 * var(--gap-row));
+}
 
-  /* **THE THREE PRIMITIVES**, in the one sheet every page already interpolates, so a field row on the settings
-     page, a door in the sidebar and a button in a dialog are the SAME shape rather than three that agree by
-     luck. They are shapes and not a framework: what was missing is a scale plus these, and a framework would
-     be a second build step, a vendored file, and an abstraction to argue with about a page this size.
+/* **THE THREE PRIMITIVES**, in the one sheet every page already interpolates, so a field row on the settings
+   page, a door in the sidebar and a button in a dialog are the SAME shape rather than three that agree by
+   luck. They are shapes and not a framework: what was missing is a scale plus these, and a framework would
+   be a second build step, a vendored file, and an abstraction to argue with about a page this size.
 
-     A FIELD ROW is a label and its control, in ONE vertical rhythm: the pair is a column with --sp-1 between
-     the label and the box, and the row BELOW it is --sp-4 away because the COLUMN that holds rows says so.
-     That is the whole bug in the screenshot: a field with no row, and a row with no column. */
-  .fieldrow {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-1);
-    min-width: 0;
-  }
-  /* THE COLUMN THAT HOLDS THEM: rows one --sp-4 apart, which is also the space above an action row. Anything
-     in the column that is not a field row - a message, a warning, the buttons - is spaced by the same rule
-     rather than by a margin one of them happens to carry. */
-  .fieldcol {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-4);
-  }
-  /* AN ACTION ROW: the verbs under a form or a list row. THE SPACE ABOVE IT IS PART OF THE PRIMITIVE, which
-     is the one thing a submit row must never lose - it is the space that was missing in the screenshot. */
-  /* AN ACTION ROW IN A COLUMN IS SPACED BY THE COLUMN: the margin above is for a strip that is NOT in one, and
-     stacking both would put 32px above the buttons where the column already promises --sp-4. */
-  /* A BUTTON: one class, its own vertical padding, and focus and disabled decided ONCE. A page keeps its own
-     colours on top of it - what a page must not reinvent is the height, the radius, the cursor, and what a keyboard
-     user or a disabled button sees. **AND THE SETTINGS PAGE TAKES THE BOX OFF EVERY ONE OF THEM BUT ITS FORM'S
-     SUBMIT** (web_panel_css.ts, #settingspage .btn): on that page a box means "this submits the form you are looking
-     at", and it has one. */
-  /* A CONTROL TAKES THE BODY'S SIZE (shared/type_scale.ts, the owner 2026-11-26): an input or a button left to the
-     user agent's own font is the defect that file exists for, and this primitive is what a page's controls wear. */
-  .btn {
-    font-family: inherit;
-    font-size: var(--type-body);
-    line-height: var(--lh-body);
-    padding: var(--sp-1) var(--sp-3);
-    border-radius: 6px;
-    cursor: pointer;
-    background: var(--bg);
-    color: var(--dim2);
-    border: 1px solid var(--line);
-  }
-  .btn:hover {
-    color: var(--fg);
-    border-color: var(--line-hover);
-  }
-  .btn:focus-visible {
-    outline: 1px solid var(--line-hover);
-    outline-offset: 1px;
-  }
-  .btn:disabled {
-    opacity: .5;
-    cursor: not-allowed;
-  }
-
+   A FIELD ROW is a label and its control, in ONE vertical rhythm: the pair is a column with --sp-1 between
+   the label and the box, and the row BELOW it is --sp-4 away because the COLUMN that holds rows says so.
+   That is the whole bug in the screenshot: a field with no row, and a row with no column. */
+.fieldrow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+/* THE COLUMN THAT HOLDS THEM: rows one --sp-4 apart, which is also the space above an action row. Anything
+   in the column that is not a field row - a message, a warning, the buttons - is spaced by the same rule
+   rather than by a margin one of them happens to carry. */
+.fieldcol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+/* AN ACTION ROW: the verbs under a form or a list row. THE SPACE ABOVE IT IS PART OF THE PRIMITIVE, which
+   is the one thing a submit row must never lose - it is the space that was missing in the screenshot. */
+/* AN ACTION ROW IN A COLUMN IS SPACED BY THE COLUMN: the margin above is for a strip that is NOT in one, and
+   stacking both would put 32px above the buttons where the column already promises --sp-4. */
+/* A BUTTON: one class, its own vertical padding, and focus and disabled decided ONCE. A page keeps its own
+   colours on top of it - what a page must not reinvent is the height, the radius, the cursor, and what a keyboard
+   user or a disabled button sees. **AND THE SETTINGS PAGE TAKES THE BOX OFF EVERY ONE OF THEM BUT ITS FORM'S
+   SUBMIT** (web_panel_css.ts, #settingspage .btn): on that page a box means "this submits the form you are looking
+   at", and it has one. */
+/* A CONTROL TAKES THE BODY'S SIZE (shared/type_scale.ts, the owner 2026-11-26): an input or a button left to the
+   user agent's own font is the defect that file exists for, and this primitive is what a page's controls wear. */
+.btn {
+  font-family: inherit;
+  font-size: var(--type-body);
+  line-height: var(--lh-body);
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: 6px;
+  cursor: pointer;
+  background: var(--bg);
+  color: var(--dim2);
+  border: 1px solid var(--line);
+}
+.btn:hover {
+  color: var(--fg);
+  border-color: var(--line-hover);
+}
+.btn:focus-visible {
+  outline: 1px solid var(--line-hover);
+  outline-offset: 1px;
+}
+.btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
