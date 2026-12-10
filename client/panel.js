@@ -2682,7 +2682,19 @@ export function setPanelTimer(handle) {
  * refreshPanel. One renderer either way: this is drawPanel, the same function refreshPanel calls.
  */
 export function panelFirstPaint(currentId) {
-  if (panelBoot) drawPanel(panelBoot, currentId);
+  // *** THE GREETING IS DRAWN EVEN WHEN THERE IS NOTHING TO LIST (owner, 2026-12-09, with a screenshot: an EMPTY
+  // welcome card while the page said `connecting…`). ***
+  //
+  // It used to run `drawPanel` only when the served page carried rows - so a machine with NO sessions, and any
+  // page arriving before its first frame, drew no card at all: `welcome to loom` and the two sentences that say
+  // what to do are COPY, not a fact about the rows, and they were moved out of the served bytes into
+  // `drawWelcomeWords` (2026-12-06). An empty box where the greeting belongs is that move's cost, and it is the
+  // rule this file keeps elsewhere: EMPTY MUST NEVER BE JUDGED GOOD.
+  //
+  // One renderer either way - `drawPanel` is what `refreshPanel` calls - and `[]` is its honest answer when the
+  // page was served no rows: `drawWelcome` draws the words first and then draws no list, which is what a machine
+  // nobody has used yet should say.
+  drawPanel(panelBoot ?? [], currentId);
 }
 /**
  * ==================================================================================================
