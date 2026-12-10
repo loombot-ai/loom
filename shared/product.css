@@ -196,6 +196,47 @@
    THE TRIGGER IS NOT THIS FILE'S: a label with a caret and an icon button mean different things on purpose
    ('these are the things this menu names' against 'these are the actions on this row'), and both are ordinary.
    The panel is the thing that must have one look. */
+/* *** THE ICON STRIP AND THE ICON BUTTON, AND THEY WERE DELETED WITH THE PALETTE'S TAIL (2026-12-09). *** */
+/*
+   THE OLD `shared/theme.ts` carried these beside the menu, and the refactor that cut that file down to the
+   palette (14faef9) moved the menu rules into this sheet and dropped these three, while BOTH APP PAGES KEPT
+   WRITING THE CLASS NAMES: `file-viewer/src/index.html` and `task-board/src/index.html` each have
+   `class="icons loom-icons"` and `<summary class="loom-icon">`, and `board.css` still says in a comment that
+   the rule is "in loombot/theme.ts (linked above)" - a comment pointing at a rule that no longer exists in any
+   file. So the menu button had no size, no face and no hit target, and the strip had no flex and no gap.
+   MEASURED 2026-12-09 in Chrome at 375 on the registered viewer: every request answered 200 and the button was
+   a bare svg.
+   THE NUMBERS ARE THE OLD ONES, unchanged: 40 x 40 is the hit target on a phone, 20 px of glyph inside, and
+   the board's 6px radius is kept because it is the page the viewer was asked to match. */
+.loom-icons {
+  display: flex;
+  gap: var(--icon-gap);
+}
+.loom-icon {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.loom-icon:hover {
+  border-color: var(--line-hover);
+}
+.loom-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
 .loom-menu {
   position: relative;
 }

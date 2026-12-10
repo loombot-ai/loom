@@ -62,7 +62,7 @@ const DARK_END = LOOM_CSS.indexOf("}", DARK_AT) + 1;
  * `shared/product.css` at its own rules, and no page gains a copy of its own (the page test says so, and it
  * was right). An app that draws a `.loom-menu` is drawing loom's chrome, so loom's chrome is what it links.
  */
-const MENU_AT = LOOM_CSS.indexOf(".loom-menu {");
+const MENU_AT = LOOM_CSS.indexOf(".loom-icons {");
 const MENU_END = LOOM_CSS.indexOf("\n}", LOOM_CSS.indexOf(".loom-menu-panel {", MENU_AT)) + 2;
 const MENU_CSS = MENU_AT < 0 ? "" : LOOM_CSS.slice(MENU_AT, MENU_END);
 
