@@ -48,11 +48,11 @@ import { SESSION_PREFIX, sessionInPath } from "./platform.shared.js";
 // file imports it. The DOM-free half of the panel is the part worth sharing; the rest is wired to panel state.
 import { began, instantAt, since } from "./words.js";
 // THE FOCUS RULE MOVED WITH THE ROW (2026-11-29): `client/focus.js` holds it, because a row drawn from
-// `client/row.js` needs the same one. Re-exported here so the four pages that import it from this module keep
+// `client/block.js` needs the same one. Re-exported here so the four pages that import it from this module keep
 // working.
 import { keepFocus } from "./focus.js";
 export { keepFocus };
-import { Block, Button, Title } from "./row.js";
+import { Block, Button, Title } from "./block.js";
 import { sheet as sheetOf } from "./sheet.js";
 import { card as cardOf } from "./card.js";
 // THE GREETING'S MARK IS THE SHARED DRAWING, IMPORTED (card t20261207-002211-b709 wrote the slot, and card
@@ -1320,7 +1320,7 @@ function daemonBind() {
  */
 /**
  * THE PANEL'S HALF OF A ROW: what the dots mean, which menu is open, and what a press does. The DRAWING is
- * `client/row.js` `row()` - the same function a page that is not the panel calls - and this FILLS ITS SLOTS:
+ * `client/block.js` `row()` - the same function a page that is not the panel calls - and this FILLS ITS SLOTS:
  * the state column, the content line and the action line (the fill, the trigger and the open sheet).
  *
  * THE SPLIT IS THE WHOLE POINT (owner, 2026-11-29): `panelMenuFor`, `panelTurn`, `panelWord` and `panelStatus`

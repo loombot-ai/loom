@@ -2,7 +2,7 @@
 // nothing about where each piece lives.
 //
 // WHY THIS EXISTS (owner, 2026-11-29: `面板的组件用到其他页面上`). The panel's builders were lifted into
-// `client/row.js`, `client/sheet.js` and `client/card.js`, and the words a span is said in into
+// `client/block.js`, `client/sheet.js` and `client/card.js`, and the words a span is said in into
 // `client/words.js`. Each is a plain ES module with no build of its own, and a page's script imports this one
 // file through the same bundler the panel already goes through (`tools/client_build.ts` `clientBundle`), which
 // is how `loom-hq`'s relay build has always reached the client (`import { remoteClient } from
@@ -10,7 +10,7 @@
 //
 // NOTHING HERE DRAWS ANYTHING: the exports are the builders themselves, and a caller supplies the state.
 
-export { Block, List, Title } from "./row.js";
+export { Block, List, Title } from "./block.js";
 export { Card } from "./card_box.js";
 export { Button } from "./button.js";
 export { Field, Form } from "./form.js";

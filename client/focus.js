@@ -4,7 +4,7 @@
  * on mousedown, while a click, a navigation and cmd/middle-click do not, so cancelling mousedown is what keeps
  * the caret where a person left it.
  *
- * Lifted out of `client/panel.js` (2026-11-29) because a row drawn from `client/row.js` needs the same rule and
+ * Lifted out of `client/panel.js` (2026-11-29) because a row drawn from `client/block.js` needs the same rule and
  * a second copy would be a second answer.
  */
 export function keepFocus(el) {

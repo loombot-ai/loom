@@ -3964,7 +3964,7 @@ document.addEventListener("click", function (e) {
   // to the browser, which followed the href. `.ws` is the class `panelRow` puts on its link
   // (client/panel.js), so this follows the row wherever a row is drawn, and a third surface needs no third
   // selector.
-  // **ONLY A LINK IS A NAVIGATION** (2026-12-01): a row with no address is drawn as a BUTTON (`client/row.js`), and
+  // **ONLY A LINK IS A NAVIGATION** (2026-12-01): a row with no address is drawn as a BUTTON (`client/block.js`), and
   // its press belongs to whoever put it there - the model list sets the default model. So this asks for the ANCHOR
   // and not for the class, which is what the sentence below already said a row without an address was not.
   var a = e.target && e.target.closest ? e.target.closest("a.blockmain, a.open") : null;

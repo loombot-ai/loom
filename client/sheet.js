@@ -1,4 +1,4 @@
-import { Button } from "./row.js";
+import { Button } from "./block.js";
 // THE ACTION MENU, DRAWN FROM A LIST OF VERBS - the second half of the row split (owner, 2026-11-29).
 //
 // `client/panel.js` used to build this inline, wired to `panelStopping`, `panelTurn`, `panelCurrentSeen` and

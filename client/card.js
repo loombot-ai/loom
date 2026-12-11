@@ -5,7 +5,7 @@
 // the panel's own. What moves here is the SHAPE, which is the page's: the same cover, the same card, the same two
 // controls, wherever a card is drawn.
 //
-import { Block } from "./row.js";
+import { Block } from "./block.js";
 
 // THE TWO CONTROLS ARE THE VOCABULARY'S PAIR: `cancel` is a WORD (`.blockaction`) and the action is the page's one
 // BOX (`.commit`, red when the press takes something away). Built here rather than once per mode: a button whose
