@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.14 — 2026-12-11
+
+**`client/row.js` IS `client/block.js`, AND THE RELAY PUBLISHES IT AS `/loom.js`.** The file has exported `Block`
+since 2026-12-05 and kept its old name, so one module had three names: the file, the asset a page imported, and
+the component it exported. What an app page imports is now `/loom.js` - the components loom draws its own pages
+with - and the file says which component it is about.
+
+**`/theme.css` IS THE BUILT SHEET ON EVERY ORIGIN.** The daemon served the authored string - 12,058 bytes with its
+comments - while the relay and the homepage both shipped `minifyStyle(THEME_CSS)`, 2,702. It is a build asset now
+(`page_assets.json` `theme`), every origin answers the same bytes, and two tests hold it there:
+`tests/app_theme_test.ts` pins the daemon's copy to the minifier, and
+`apps/loom-relay/tests/theme_parity_test.ts` pins the two edges to the pinned source.
+
 ## 0.3.13 — 2026-12-09
 
 **`/theme.css` IS A PUBLISHED SHEET, AND WHAT IT PUBLISHES IS FENCED.** An app page — a document an MCP
