@@ -125,7 +125,17 @@ export async function resolvePublicDir(root: string): Promise<string> {
   const tries = named !== "" ? [named] : ["../library", "../loombot-ai/library"];
   for (const t of tries) {
     const dir = t.startsWith("/") ? t : join(root, t);
-    const top = await git(TOP_ARGS, dir);
+    // **A CANDIDATE THAT IS NOT THERE IS SKIPPED, NOT FATAL** (2026-12-11, the first real run): `git()` spawns
+    // WITH the candidate as its cwd, so a path that does not exist fails to spawn - and `Deno.Command` throws
+    // rather than answering a status. Measured: `deno task library:mirror --dry` died with
+    // `Failed to spawn '/usr/local/bin/git': No such cwd '/Users/xxie/Workspace/library'` on a machine where the
+    // SECOND candidate is the checkout. A search that dies on its first miss is not a search.
+    let top: Run;
+    try {
+      top = await git(TOP_ARGS, dir);
+    } catch {
+      continue;
+    }
     if (top.code === 0) return top.out.trim();
   }
   throw new MirrorError(

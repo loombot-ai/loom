@@ -28,6 +28,7 @@ import {
   PROVENANCE,
   publish,
   README,
+  resolvePublicDir,
 } from "../tools/library_mirror.ts";
 
 async function git(args: string[], cwd: string): Promise<string> {
@@ -96,6 +97,30 @@ async function rig() {
 
 const commits = (dir: string) => git(["rev-list", "--count", "HEAD"], dir).then(Number);
 const head = (dir: string) => git(["rev-parse", "HEAD"], dir);
+
+/**
+ * **A CANDIDATE THAT IS NOT THERE IS SKIPPED, NOT FATAL** (2026-12-11). `resolvePublicDir` probes `../library` and
+ * then `../loombot-ai/library`, and it probes by SPAWNING git with the candidate as its cwd - so a path that does
+ * not exist makes `Deno.Command` THROW instead of answering a status, and the search died on its first miss:
+ * `deno task library:mirror --dry` refused with `Failed to spawn '/usr/local/bin/git': No such cwd
+ * '/Users/xxie/Workspace/library'` on the machine where the SECOND candidate is the checkout.
+ *
+ * The fixture is the same shape: a root whose sibling `library` is a plain directory and whose sibling
+ * `loombot-ai/library` is a repository.
+ */
+Deno.test("library mirror: a candidate that is not a checkout is skipped, not fatal", async () => {
+  const tmp = await scratchDir("mirror-resolve");
+  const root = join(tmp, "loom");
+  const plain = join(tmp, "library");
+  const real = join(tmp, "loombot-ai", "library");
+  for (const dir of [root, plain, real]) await Deno.mkdir(dir, { recursive: true });
+  await init(real, { "README.md": "seed\n" }, "seed");
+  assertEquals(
+    await resolvePublicDir(root),
+    Deno.realPathSync(real),
+    "the search must skip a sibling that is a directory and not a repository",
+  );
+});
 
 Deno.test("library mirror: a second run of an unchanged tree makes NO commit", async () => {
   const r = await rig();
