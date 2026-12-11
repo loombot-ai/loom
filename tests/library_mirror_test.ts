@@ -82,11 +82,12 @@ async function rig() {
   await git(["add", README], mirror);
   await git(["commit", "--quiet", "-m", "seed: the carried README"], mirror);
   const log: string[] = [];
-  const run = (): Promise<Plan> =>
+  const run = (adopt = false): Promise<Plan> =>
     publish({
       root: loom,
       publicDir: mirror,
       dry: false,
+      adopt,
       anyRemote: true,
       branch: "main",
       now: WHEN,
@@ -194,6 +195,79 @@ Deno.test("library mirror: a record from a commit that is not an ancestor of HEA
     from_loom: string;
   };
   assertEquals(record.from_loom, published, "the refusal rewrote the mirror's record");
+});
+
+/**
+ * **THE MIGRATION DOOR, AND IT IS BOUNDED ON PURPOSE** (2026-12-11, the first real run).
+ *
+ * `loombot-ai/library` carries a `PROVENANCE` written by the `deno task library:publish` this tool replaced:
+ * MARKDOWN (`# PROVENANCE` / `from loom <sha>, library as of <date>`). This tool's record is JSON, so the
+ * ancestor check cannot run and the FIRST publish can never happen - which is the correct refusal, because a
+ * record the tool cannot read must never be overwritten silently. The crossing is `--adopt`, once:
+ *
+ *   - WITHOUT the flag: refused, and the mirror is not written to at all (HEAD and commit count unchanged);
+ *   - WITH it: ONE ordinary commit on top of the published HEAD (a fast-forward - the count goes up by
+ *     exactly one), and the markdown record is REPLACED by this tool's JSON one naming this loom commit;
+ *   - WITH it AGAIN: refused, because there is now a record to judge against. A flag that could be used
+ *     twice would be a way to turn the ancestor check off for good, which is the one thing it must not be.
+ */
+Deno.test("library mirror: a markdown PROVENANCE refuses, and --adopt crosses it ONCE", async () => {
+  const r = await rig();
+  // THE PUBLISHED FORMAT: markdown, naming a loom commit no checkout here has (the real one names
+  // `b8c81ac6...`), so the ancestor check could never have run on it.
+  const markdown =
+    "# PROVENANCE\nfrom loom b8c81ac64a1b5f8450bc19058011769f7660cb07, library as of 2026-12-05\n";
+  await put(join(r.mirror, PROVENANCE), markdown);
+  await git(["add", PROVENANCE], r.mirror);
+  await git(["commit", "--quiet", "-m", "the published record, in the old format"], r.mirror);
+  const at = await head(r.mirror);
+  const n = await commits(r.mirror);
+
+  await assertRejects(
+    () => r.run(),
+    MirrorError,
+    "is not the record this tool writes",
+  );
+  assertEquals(await head(r.mirror), at, "the refusal wrote to the mirror");
+  assertEquals(
+    await Deno.readTextFile(join(r.mirror, PROVENANCE)),
+    markdown,
+    "the refusal touched the published record",
+  );
+
+  // AND THE DOOR, ONCE.
+  const plan = await r.run(true);
+  assert(plan.changes > 0, "the adopted run planned nothing");
+  assertEquals(
+    await commits(r.mirror),
+    n + 1,
+    "the adopted run did not make exactly one commit on top",
+  );
+  assertEquals(
+    await git(["rev-parse", "HEAD~1"], r.mirror),
+    at,
+    "the adopted commit is not on top of the published HEAD (history was rewritten)",
+  );
+  const record = JSON.parse(await Deno.readTextFile(join(r.mirror, PROVENANCE))) as {
+    from_loom: string;
+    files: unknown[];
+  };
+  assertEquals(
+    record.from_loom,
+    await head(r.loom),
+    "the adopted run did not write this loom commit",
+  );
+  assert(
+    Array.isArray(record.files) && record.files.length > 0,
+    "the adopted record has no file list",
+  );
+
+  // AND IT IS REFUSED THE SECOND TIME.
+  await assertRejects(
+    () => r.run(true),
+    MirrorError,
+    "already carries a record this tool reads",
+  );
 });
 
 // THE TEMP DIRS THIS FILE MADE, REMOVED AT ITS END: `tests/fixtures/scratch.ts`, one line per file.

@@ -68,6 +68,8 @@ export interface Options {
   readonly root: string;
   readonly publicDir: string;
   readonly dry: boolean;
+  /** THE MIGRATION DOOR: its meaning is bounded where the flag is parsed. */
+  readonly adopt: boolean;
   readonly anyRemote: boolean;
   readonly branch: string;
   readonly now: () => Date;
@@ -231,28 +233,63 @@ export interface Plan {
   readonly changes: number;
 }
 
-/** The mirror's own record, or null when it has never been published. */
-export async function readRecord(co: string): Promise<Record | null> {
+/**
+ * WHAT THE MIRROR'S ROOT SAYS ABOUT ITSELF - three states, because two would make the migration a guess.
+ *
+ *   "record"  this tool's record: a JSON `PROVENANCE` with `from_loom`, `digest` and a file list. Every run
+ *             after the first is judged against it.
+ *   "none"    nothing published yet (no `PROVENANCE`): there is nothing to order against.
+ *   "other"   A `PROVENANCE` THAT IS NOT IN THIS FORMAT. Measured on the real mirror (2026-12-11): the file
+ *             there is MARKDOWN - `# PROVENANCE` / `from loom <sha>, library as of <date>` - written by the
+ *             `deno task library:publish` this tool replaced. A record the tool cannot read is never
+ *             overwritten silently, so this state REFUSES - unless `--adopt` crosses it once.
+ */
+export type RecordState =
+  | { readonly kind: "none" }
+  | { readonly kind: "record"; readonly record: Record }
+  | { readonly kind: "other"; readonly first: string };
+
+/** The mirror's record, as one of the three states above. */
+export async function recordState(co: string): Promise<RecordState> {
   const text = await Deno.readTextFile(join(co, PROVENANCE)).then((t) => t, () => null);
-  if (text === null) return null;
+  if (text === null) return { kind: "none" };
+  const first = (text.split("\n")[0] ?? "").trim().slice(0, 120);
   let r: Record;
   try {
     r = JSON.parse(text) as Record;
   } catch {
-    throw new MirrorError(
-      "the mirror's " + PROVENANCE + " is not JSON, so it cannot say what it holds",
-    );
+    return { kind: "other", first };
   }
-  if (!/^[0-9a-f]{40}$/.test(String(r.from_loom ?? ""))) {
-    throw new MirrorError(
-      "the mirror's " + PROVENANCE + " does not name a loom commit (from_loom=" +
-        JSON.stringify(r.from_loom) + "), so nothing can order it against this checkout.",
-    );
+  if (
+    !/^[0-9a-f]{40}$/.test(String(r.from_loom ?? "")) || !Array.isArray(r.files) ||
+    typeof r.digest !== "string"
+  ) {
+    return { kind: "other", first };
   }
-  if (!Array.isArray(r.files)) {
-    throw new MirrorError("the mirror's " + PROVENANCE + " carries no file list");
-  }
-  return r;
+  return { kind: "record", record: r };
+}
+
+/**
+ * THE ONE REFUSAL THAT NAMES ITS DOOR. A mirror published before this tool existed carries a `PROVENANCE` in
+ * another format, so the ancestor check cannot run and no publish can ever happen - unless somebody crosses
+ * that boundary ONCE, deliberately. `--adopt` is that crossing, and this is the sentence that says so.
+ */
+function migrationRefusal(co: string, mirrorHead: string, first: string): string {
+  return "the mirror's " + PROVENANCE +
+    " is not the record this tool writes, so it cannot say what it " +
+    "holds:\n  " + first + "\n\n" +
+    "It is in the format of the publication this tool replaced: `deno task library:publish` wrote a " +
+    "MARKDOWN " + PROVENANCE +
+    " (`# PROVENANCE` / `from loom <sha>, library as of <date>`), and this " +
+    "tool's record is JSON with `from_loom`, `digest` and a file list.\n\n" +
+    "ONE PUBLISH HAS TO CROSS THAT BOUNDARY, and it is a decision rather than a guess: run this once with " +
+    "--adopt. It takes the mirror's current HEAD " + mirrorHead.slice(0, 12) + " (in " + co +
+    ") as the " +
+    "base, SKIPS the ancestor and record checks - because there is no record in this format to compare " +
+    "against - publishes ONE ordinary commit on top (a fast-forward; history is not rewritten) and writes " +
+    "this tool's JSON " + PROVENANCE + ".\n\n" +
+    "After that run --adopt REFUSES: the tool's own record is there, and every later publish is judged " +
+    "against it. A run without the flag still writes nothing.";
 }
 
 /** Every path where the mirror's bytes disagree with the record it carries. */
@@ -287,6 +324,24 @@ async function pruneEmptyDirs(dir: string): Promise<void> {
     const left = await Array.fromAsync(Deno.readDir(child));
     if (left.length === 0) await Deno.remove(child);
   }
+}
+
+/** THE COMMIT MESSAGE, built once so a dry run prints the one the real run would make. */
+export function commitText(
+  fromLoom: string,
+  asOf: string,
+  files: number,
+  folders: number,
+  digest: string,
+): string {
+  return [
+    "from loom " + fromLoom + ", library as of " + asOf,
+    "",
+    "The system library mirrored from xiao-hu/loom's loom/library: " + files + " file(s) over " +
+    folders + " folder(s), digest " + digest + ".",
+    "",
+    "GENERATED. Edits belong in " + EDIT_WHERE + ".",
+  ].join("\n");
 }
 
 /**
@@ -344,9 +399,28 @@ export async function publish(opts: Options): Promise<Plan> {
     throw new MirrorError("the system library at " + join(root, LIBRARY) + " holds no file.");
   }
 
-  // ---- 3. IT REFUSES TO GO BACKWARDS, before a byte is written.
-  const published = await readRecord(co);
-  if (published !== null) {
+  // ---- 3. IT REFUSES TO GO BACKWARDS, before a byte is written - and the ONE door across a mirror with no
+  // record in this format is `--adopt` (bounded where the flag is parsed, and again here).
+  const state = await recordState(co);
+  if (state.kind === "other") {
+    if (!opts.adopt) throw new MirrorError(migrationRefusal(co, mirrorHead, state.first));
+    log("  adopt:    " + PROVENANCE + " is not this tool's record (" + state.first + ")");
+    log(
+      "            the base is the mirror's HEAD " + mirrorHead.slice(0, 12) +
+        "; the ancestor and record checks are SKIPPED for this run",
+    );
+  } else if (state.kind === "record") {
+    if (opts.adopt) {
+      throw new MirrorError(
+        "the mirror already carries a record this tool reads (from loom " +
+          state.record.from_loom.slice(0, 12) +
+          "): --adopt is for the ONE migration from the markdown " +
+          PROVENANCE +
+          " the deleted `library:publish` wrote, and it is refused the moment there IS a " +
+          "record to judge against.",
+      );
+    }
+    const published = state.record;
     // (a) THE RECORD'S COMMIT MUST BE AN ANCESTOR OF HEAD.
     const known = await git(["cat-file", "-e", published.from_loom + "^{commit}"], root);
     if (known.code !== 0) {
@@ -430,10 +504,27 @@ export async function publish(opts: Options): Promise<Plan> {
   }
   if (dry) {
     log("dry run: " + changes + " change(s) would be written, and nothing was.");
+    log("  THE PLAN, one line per file - every write and every delete this run would make:");
     for (const w of writes) log("  write  " + w.path);
     for (const d of deletes) log("  delete " + d);
     if (readmeChanged) log("  write  " + README + "  (the mirror's notice)");
-    if (provenanceChanged) log("  write  " + PROVENANCE);
+    if (provenanceChanged) log("  write  " + PROVENANCE + "  (this tool's record)");
+    log(
+      "  counts:   " + want.length + " wanted, " + same + " already the same, " + writes.length +
+        " written, " + deletes.length + " deleted, " + changes + " changed in all",
+    );
+    log("  THE COMMIT it would make:");
+    for (
+      const line of commitText(
+        fromLoom,
+        asOf,
+        want.length,
+        (await foldersIn(join(root, LIBRARY))).length,
+        digest,
+      ).split("\n")
+    ) {
+      log("  | " + line);
+    }
     return plan;
   }
 
@@ -448,15 +539,13 @@ export async function publish(opts: Options): Promise<Plan> {
   if (provenanceChanged) await Deno.writeTextFile(join(co, PROVENANCE), provenanceText);
   await pruneEmptyDirs(co);
   await gitOrFail("stage the mirror's tree", ["add", "-A"], co);
-  const message = [
-    "from loom " + fromLoom + ", library as of " + asOf,
-    "",
-    "The system library mirrored from xiao-hu/loom's loom/library: " + want.length +
-    " file(s) over " +
-    (await foldersIn(join(root, LIBRARY))).length + " folder(s), digest " + digest + ".",
-    "",
-    "GENERATED. Edits belong in " + EDIT_WHERE + ".",
-  ].join("\n");
+  const message = commitText(
+    fromLoom,
+    asOf,
+    want.length,
+    (await foldersIn(join(root, LIBRARY))).length,
+    digest,
+  );
   await gitOrFail("commit the mirror", ["commit", "--quiet", "-m", message], co);
   const committed = await gitOrFail("read the new commit", HEAD_ARGS, co);
   log("  commit:   " + committed.slice(0, 12) + "  " + message.split("\n")[0]);
@@ -512,23 +601,40 @@ async function verifyPush(
 }
 
 const USAGE = [
-  "usage: deno run -A tools/library_mirror.ts [--dry] [--public <dir>] [--any-remote] [--branch <name>]",
+  "usage: deno run -A tools/library_mirror.ts [--dry] [--adopt] [--public <dir>] [--any-remote] [--branch <name>]",
   "",
   "  Publish loom/library to the mirror repo loombot-ai/library as ONE commit, then push and verify it.",
   "  --dry        plan only: what would be written, and nothing written.",
   "  --public     the mirror's checkout (default $LOOM_LIBRARY_PUBLIC, then ../library, ../loombot-ai/library).",
+  "  --adopt      THE ONE MIGRATION, once: a mirror whose PROVENANCE is in the old (markdown) format cannot",
+  "               be ordered against this loom, so this takes its HEAD as the base, SKIPS the ancestor and",
+  "               record checks, publishes one ordinary commit on top and writes this tool's JSON record.",
+  "               It REFUSES the moment the mirror already has a record this tool reads, so it can never",
+  "               be used to bypass the checks a second time.",
   "  --any-remote a rehearsal rig whose origin is not the mirror.",
   "  --branch     the mirror's branch (default: the checkout's own).",
 ].join("\n");
 
 if (import.meta.main) {
   let dry = false;
+  // **THE MIGRATION DOOR, AND WHY IT IS A FLAG RATHER THAN A HAND EDIT** (2026-12-11, the first real run).
+  // `loombot-ai/library` carries a `PROVENANCE` written by the `deno task library:publish` this tool
+  // replaced: MARKDOWN (`# PROVENANCE` / `from loom <sha>, library as of <date>`). This tool's record is
+  // JSON, so the ancestor check cannot run and the first publish is REFUSED - correctly, because a record
+  // the tool cannot read must never be overwritten silently. Editing the public repo by hand would work
+  // once and would be a lie about how the mirror got there, so the crossing is a FLAG whose meaning is
+  // BOUNDED: it is accepted only while the mirror has no record in this format (`recordState` "other"),
+  // it publishes ONE ordinary commit on top of the published HEAD - a fast-forward, history NOT rewritten -
+  // and it is refused the moment there is a record to judge against. Nothing else changes: the clean-tree,
+  // clean-mirror, branch and origin doors all still hold, and a run without the flag writes nothing.
+  let adopt = false;
   let publicDir = "";
   let anyRemote = false;
   let branch = "";
   for (let i = 0; i < Deno.args.length; i++) {
     const a = Deno.args[i];
     if (a === "--dry") dry = true;
+    else if (a === "--adopt") adopt = true;
     else if (a === "--public") publicDir = Deno.args[++i] ?? "";
     else if (a === "--any-remote") anyRemote = true;
     else if (a === "--branch") branch = Deno.args[++i] ?? "";
@@ -546,6 +652,7 @@ if (import.meta.main) {
       root: ROOT,
       publicDir: co,
       dry,
+      adopt,
       anyRemote,
       branch,
       now: () => new Date(),
