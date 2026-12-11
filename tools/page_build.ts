@@ -32,6 +32,7 @@ import * as esbuild from "esbuild";
 import { dirname, resolve } from "@std/path";
 import { PAGE } from "../shared/web_page_html.ts";
 import { SHEET_TEXT } from "../shared/sheet_text.ts";
+import { THEME_CSS } from "../shared/theme.ts";
 import { MACHINE_SETTINGS_PAGE, SETTINGS_PAGE_SLOT } from "../shared/settings_view.ts";
 import {
   type Asset,
@@ -570,6 +571,15 @@ export async function renderAssets(): Promise<PageAssets> {
       product: await asset(await minifyStyle(SHEET_TEXT.product)),
       panel: await asset(await minifyStyle(SHEET_TEXT.panel)),
     },
+    // *** AND THE SHEET AN APP PAGE LINKS, WHICH IS NOT ONE OF THE TWO ABOVE (2026-12-09, card e768). ***
+    // `/theme.css` is a FIXED name - an app page is bytes loom did not build, so it can never name a hash -
+    // and it is served RAW by `themeResponse()` until now: 12,058 bytes against the 2,702 the same sheet
+    // minifies to, on every app page load, while the relay and the homepage already shipped the minified
+    // form. Three origins, three byte counts, one stylesheet.
+    //
+    // It is NOT under `css`: that map is "the sheets a page LINKS", and the panel document's own link list is
+    // built by walking it - a third entry there would put a `theme.<hash>.css` in the document as well.
+    theme: await asset(await minifyStyle(THEME_CSS)),
     scripts: scripts as PageAssets["scripts"],
     // NOT RUN THROUGH THE MINIFIER, unlike everything else here: it is minified upstream already, esbuild
     // over it measured 500 bytes off 273,144 and would strip the line that names the version, and passing

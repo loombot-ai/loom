@@ -111,6 +111,16 @@ export interface PageAssets {
    * does not invalidate the other in a browser's cache. They used to be one file, inlined into the document.
    */
   css: Record<SheetName, Asset>;
+  /**
+   * **`/theme.css`: THE PALETTE PLUS THE CHROME AN APP PAGE DRAWS** (2026-12-09, card e768).
+   *
+   * The one sheet with a FIXED name, because the document that links it is an app page - bytes loom did not
+   * build, handed to a browser from loom's origin - so it can never name a content hash. It is built here
+   * anyway: the RELAY's asset layer and the homepage's snapshot both ship `minifyStyle(THEME_CSS)`, and the
+   * daemon served `THEME_CSS` raw until this field existed, so the same stylesheet was 12,058 bytes on one
+   * origin and 2,702 on the other two.
+   */
+  theme: Asset;
   scripts: Record<PageKind, { dev: Asset; release: Asset }>;
   /**
    * THE LIBRARIES A PAGE LOADS BESIDE ITS OWN SCRIPT, by name -- `BEFORE` below says which page wants
@@ -144,6 +154,9 @@ const ASSETS = ARTIFACT as PageAssets;
 const LIBS: Record<string, LibAsset> = ASSETS.libs ?? {};
 
 /** The inline scripts, by name: `INLINE.device` is what `auth.ts` writes into /pairing's document. */
+/** `/theme.css`, as the build minified it - the one sheet an app page links by a fixed name. */
+export const THEME: Asset = ASSETS.theme;
+
 export const INLINE: Record<string, string> = Object.fromEntries(
   Object.entries(ASSETS.inline ?? {}).map(([name, a]) => [name, a.text]),
 );

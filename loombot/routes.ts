@@ -16,11 +16,11 @@ import { VERSION } from "../loom/version.ts";
 // one path this file compares is the workdir the registry already resolved.
 import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
-import { ASSET_PREFIX, assetResponse, servedPage } from "./page_assets.ts";
+import { ASSET_PREFIX, assetResponse, servedPage, THEME } from "./page_assets.ts";
+import { themeResponse } from "../shared/theme.ts";
 // PREACT'S ONE PATH (`/ui/preact-<version>.js`), which is not a page asset: the version is its identity and
 // it is served by a route of its own, so a page that adopts it adds one tag and no build.
 import { PREACT_URL, preactResponse } from "./preact_js.ts";
-import { themeResponse } from "../shared/theme.ts";
 import { SETTINGS_PATH } from "../shared/settings_path.ts";
 import { CAPABILITIES, PROTOCOL } from "./version.ts";
 // ONE PLACE THAT ENCODES A TEXT RESPONSE, whatever route produced it ('compress.ts').
@@ -2040,7 +2040,7 @@ export function serveRegistry(
     // session is established, and a stylesheet that 401s would leave an app page looking broken in exactly
     // the state where a person is least able to tell why. shared/theme.ts has the rest of the argument.
     if (path === "/theme.css" && req.method === "GET") {
-      return compressResponse(req, themeResponse());
+      return compressResponse(req, themeResponse(THEME.text));
     }
 
     // **NO ICON, AND NO 401 EITHER.** Every page loombot serves now DECLARES its icon in the head, so a browser

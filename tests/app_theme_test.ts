@@ -55,6 +55,28 @@ Deno.test("app theme: a .loom-* rule outside the fence is never published, so it
   );
 });
 
+/**
+ * **ONE STYLESHEET, ONE FORM, ON ALL THREE ORIGINS** (2026-12-09, card e768).
+ *
+ * `/theme.css` is served by three deployments: this daemon, the relay's asset layer, and the homepage's
+ * snapshot. Measured before this: the daemon answered the AUTHORED string - 12,058 bytes with its comments -
+ * while the relay and the homepage both shipped `minifyStyle(THEME_CSS)`, 2,702. So an app page paid 4.5x the
+ * bytes for the same rules depending on which origin handed it the link, and nothing compared the three.
+ *
+ * THE ASSERTION IS AGAINST THE MINIFIER, not against a number: the build's `theme` asset is what the daemon
+ * serves, and this pins it to the bytes the other two derive from the same source with the same function.
+ */
+Deno.test("app theme: the daemon serves the built sheet, which is the minified one the edges ship", async () => {
+  const { THEME } = await import("../loombot/page_assets.ts");
+  const { minifyStyle } = await import("../tools/page_build.ts");
+  assertEquals(THEME.text, await minifyStyle(THEME_CSS));
+  assertEquals(
+    THEME.text.length < THEME_CSS.length,
+    true,
+    "the served sheet is smaller than the author's",
+  );
+});
+
 Deno.test("app theme: the palette is published and stays the two :root blocks", () => {
   // NO SECOND SOURCE: an app's colours and sizes come from these blocks and from nowhere else, so the published
   // sheet must not restate one as a literal.

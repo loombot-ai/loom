@@ -97,9 +97,14 @@ export const THEME_VARS: readonly string[] = [
  * no-store for the same reason an app's own assets are no-store (see the app route in serve.ts): the
  * bytes change under a page that is already open, and a browser serving a cached palette against a
  * restarted loombot is a bug nobody would think to look for.
+ *
+ * **THE BYTES ARE THE BUILT SHEET, NOT `THEME_CSS`** (2026-12-09, card e768): the caller passes
+ * `page_assets.ts` `THEME.text`, which is `minifyStyle(THEME_CSS)` - the same bytes the relay's asset layer
+ * and the homepage's snapshot ship. This function served the authored string until then, so one stylesheet
+ * was 12,058 bytes on the daemon and 2,702 on the two edges.
  */
-export function themeResponse(): Response {
-  return new Response(THEME_CSS, {
+export function themeResponse(sheet: string): Response {
+  return new Response(sheet, {
     headers: {
       "content-type": "text/css; charset=utf-8",
       "cache-control": "no-store",
