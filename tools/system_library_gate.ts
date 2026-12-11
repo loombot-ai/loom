@@ -46,7 +46,6 @@
 import { join } from "@std/path";
 import { ENTRY_FILE_SET } from "../loom/entry_files.ts";
 import { BUILTIN_DIR } from "../loom/library.ts";
-import { cacheDir, readManifest, readPin } from "./library_pin.ts";
 
 /** One kind of text the system library must never carry. */
 export interface Coordinate {
@@ -381,38 +380,18 @@ export function summary(result: ScanResult): string {
  * `readManifest` throws with the one command that fixes it.
  */
 export async function scanSystemSource(): Promise<ScanResult> {
-  const pin = await readPin();
-  const dir = cacheDir(pin);
-  const manifest = await readManifest(dir);
-  const repo = await scanLibrary(BUILTIN_DIR.replace(/\/+$/, ""), { skip: new Set(pin.entries) });
-  const pinned = await scanLibrary(join(dir, "entries"));
-  if (pinned.scanned.length === 0) {
+  // **ONE ROOT, BECAUSE THE PIN IS GONE** (2026-12-11, card 212f): `loom/library/` IS the system library -
+  // every entry folder is tracked here and `loombot-ai/library` is a mirror written from this tree, never
+  // read back. What stood here read a fetched cache of the pin AND skipped the materialised copy on disk,
+  // because that copy was a build's OUTPUT. It is source now, so the gate reads it and nothing else.
+  const root = BUILTIN_DIR.replace(/\/+$/, "");
+  const scanned = await scanLibrary(root);
+  if (scanned.scanned.length === 0) {
     throw new Error(
-      "the pin cache at " + dir +
-        " holds no readable text under entries/, so the entries were not judged." +
-        " Run `deno task library:sync`.",
+      "the system library at " + root + " holds no readable text, so nothing was judged.",
     );
   }
-  const missing = pin.entries.filter((name) => !pinned.entries.includes(name));
-  if (missing.length) {
-    throw new Error(
-      "the pin names entry folder(s) the cache did not yield: " + missing.join(", ") +
-        ". A green that cleared " + (pin.entries.length - missing.length) + " of " +
-        pin.entries.length +
-        " entries is not a green.",
-    );
-  }
-  return {
-    root: BUILTIN_DIR + " + the pinned entries at " + manifest.commit.slice(0, 12) + " (" + dir +
-      ")",
-    scanned: [...repo.scanned, ...pinned.scanned].sort(),
-    hits: [...repo.hits, ...pinned.hits],
-    entries: [...repo.entries, ...pinned.entries].sort(),
-    exempt: [...repo.exempt, ...pinned.exempt].sort((a, b) => (a.name < b.name ? -1 : 1)),
-    skippedDirs: [...new Set([...repo.skippedDirs, ...pinned.skippedDirs])].sort(),
-    binaries: repo.binaries + pinned.binaries,
-    large: repo.large + pinned.large,
-  };
+  return scanned;
 }
 
 if (import.meta.main) {

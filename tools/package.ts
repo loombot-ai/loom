@@ -74,14 +74,11 @@ import { dirname, fromFileUrl, join, resolve } from "@std/path";
 import { ENTRY_FILES } from "../loom/entry_files.ts";
 import {
   clean as libraryClean,
-  type Pin as LibraryPin,
-  PIN_FILE,
-  PIN_OUT,
-  readPin,
+  RECORD_OUT,
   type StagedLibrary,
-  stagePinnedLibrary,
-  verifyPinnedTree,
-} from "./library_pin.ts";
+  stageLibrary,
+  verifyLibraryTree,
+} from "./library_embed.ts";
 
 /** The repo root, from the URL of this file: the task works from any cwd. */
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
@@ -478,14 +475,13 @@ export async function stageBundles(out: string): Promise<Staged> {
     await Deno.mkdir(dirname(join(dir, path)), { recursive: true });
     await copy(join(ROOT, path), join(dir, path), { overwrite: true });
   }
-  // THE SYSTEM LIBRARY'S ENTRIES ARE EMBEDDED HERE, and this is the one place they enter a build. The copy
-  // of `loom/library` just above is whatever THIS CHECKOUT has - a dev tree, a materialised copy from
-  // before the last pin bump, a folder somebody edited in the ignored copy - so the pin's entry folders are
-  // removed from the stage and written again FROM THE CACHE, at the pinned commit. `loom/library/PIN.json`
-  // then records what went in, inside the tarball, and `verifyTarball` re-reads it from the unpacked
-  // bytes: a bundle that carries a stale library cannot pass its own build.
-  const libraryPin = await readPin(ROOT);
-  const library = await stagePinnedLibrary(dir, libraryPin, (line) => console.log(line));
+  // THE SYSTEM LIBRARY IS EMBEDDED HERE, and this is the one place it enters a build. The copy of
+  // `loom/library` just above is the tree THIS CHECKOUT holds - and since 2026-12-11 (card 212f) that tree
+  // IS the library: every entry folder is tracked, and the public repo is a mirror of it. So the stage's
+  // copy is replaced wholesale by the tree, `loom/library/TREE.json` records what went in inside the
+  // tarball, and `verifyTarball` re-reads it from the unpacked bytes: a bundle that carries a library
+  // nobody reviewed cannot pass its own build.
+  const library = await stageLibrary(dir, (line) => console.log(line));
   // The pin, read (and refused if it is not a version) before a copy of it can be shipped.
   denoPin();
   await copy(join(ROOT, DENO_PIN_FILE), join(dir, DENO_PIN_FILE), {
@@ -647,14 +643,13 @@ async function run(
  * listing come to disagree about a folder. Forty lines of walk, so a partial include is caught as well as
  * a missing one. */
 async function systemEntriesOnDisk(): Promise<number> {
-  // WHAT THE STAGE WILL CARRY, not what this checkout happens to have: the folders that stay here, plus
-  // every entry the pin names. A developer's tree may not have been synced yet (`deno task library:sync`),
-  // and comparing the tarball against THAT would fail a correct bundle for the state of one machine.
-  const pin = await readPin(ROOT);
-  const embedded = new Set(pin.entries);
+  // **EVERY FOLDER OF THE LIBRARY THAT CARRIES AN ENTRY FILE**, and the tree is the whole of it (2026-12-11,
+  // card 212f): the doctor's `--doctor` count is what this is compared against, so both sides have to agree
+  // about what an entry is. It used to be "the folders that stay here, plus every entry the pin names" -
+  // two sources counted as one list, which is the division this card deleted.
   let n = 0;
   for await (const e of Deno.readDir(join(ROOT, LIBRARY))) {
-    if (!e.isDirectory || embedded.has(e.name)) continue;
+    if (!e.isDirectory) continue;
     for (const file of ENTRY_FILES) {
       if (
         await Deno.stat(join(ROOT, LIBRARY, e.name, file)).then(() => true)
@@ -665,7 +660,7 @@ async function systemEntriesOnDisk(): Promise<number> {
       }
     }
   }
-  return n + pin.entries.length;
+  return n;
 }
 
 /**
@@ -1020,32 +1015,23 @@ async function verifyTarball(
     }
     notes.push("unpacked, bin/loom --version: " + v.out);
 
-    // 2a. THE LIBRARY THE TARBALL CARRIES IS THE PIN, by the record it carries ITSELF. `PIN_OUT` sits
-    // inside the tarball and names the commit, every entry file's sha256 and one digest over them; this
-    // recomputes all three from the UNPACKED BYTES, so a bundle cannot carry a library that has drifted from
-    // the commit it came from - and a machine that only has the tarball can ask the same question.
-    const shippedLibrary: LibraryPin = await readPin(ROOT);
-    const pinned = await verifyPinnedTree(join(root, LIBRARY));
-    if (pinned.commit !== shippedLibrary.commit) {
+    // 2a. THE LIBRARY THE TARBALL CARRIES IS THE TREE, by the record it carries ITSELF. `RECORD_OUT` sits
+    // inside the tarball and names every file's sha256 and one digest over them; this recomputes all of it
+    // from the UNPACKED BYTES, so a bundle cannot carry a library that has drifted from the tree it was
+    // staged from - and a machine that only has the tarball can ask the same question.
+    const tree = await verifyLibraryTree(join(root, LIBRARY));
+    if (!libraryClean(tree.drift) || tree.digest !== tree.record.digest) {
       throw new Error(
-        p.file + " carries a library pinned to " + JSON.stringify(pinned.commit) +
-          " and `library.pin.json` says " + shippedLibrary.commit +
-          ": the stage was not built from the pin, or it was built before a bump.",
-      );
-    }
-    if (!libraryClean(pinned.drift) || pinned.digest !== pinned.expected) {
-      throw new Error(
-        p.file + " carries a library that is not the bytes its own " + PIN_OUT + " claims (" +
-          JSON.stringify(pinned.drift).slice(0, 500) + "; digest " + pinned.digest.slice(0, 12) +
-          " vs recorded " + pinned.expected.slice(0, 12) +
-          "). A release whose entry text is not the" +
-          " pinned commit's text is a release nobody reviewed.",
+        p.file + " carries a library that is not the bytes its own " + RECORD_OUT + " claims (" +
+          JSON.stringify(tree.drift).slice(0, 500) + "; digest " + tree.digest.slice(0, 12) +
+          " vs recorded " + tree.record.digest.slice(0, 12) +
+          "). A release whose library text is not the tree's text is a release nobody reviewed.",
       );
     }
     notes.push(
-      PIN_OUT + ": " + pinned.commit.slice(0, 12) + ", " + pinned.entries.length +
-        " entries, digest " +
-        pinned.digest.slice(0, 12) + " recomputed from the unpacked bytes",
+      RECORD_OUT + ": " + tree.record.folders.length + " folder(s), " +
+        tree.record.files.length + " file(s), digest " + tree.digest.slice(0, 12) +
+        " recomputed from the unpacked bytes",
     );
 
     // 2b. the library it reads, and a repl that really runs: --doctor's RUNTIME row is one exec through
@@ -1211,11 +1197,9 @@ async function main(): Promise<number> {
       "  pin:      " + pin + " (" + DENO_PIN_FILE +
         ", the runtime this is built and run with)",
     );
-    const libraryPin = await readPin(ROOT);
     console.log(
-      "  library:  " + libraryPin.repo + " " + libraryPin.commit.slice(0, 12) +
-        "  (the " + libraryPin.entries.length + " entry folders, embedded at build time from " +
-        PIN_FILE + "; " + libraryPin.kept.length + " folder(s) kept here because loom runs them)",
+      "  library:  loom/library  (the system library itself: every entry folder and every program folder," +
+        " embedded at build time from the tree)",
     );
     console.log(
       "  stage:    " + join(opts.out, STAGE_DIR) + "  (bundled, then tarred)",
@@ -1262,9 +1246,9 @@ async function main(): Promise<number> {
   );
   if (staged.library) {
     console.log(
-      "  library:  " + staged.library.pin.commit.slice(0, 12) + "  " +
-        staged.library.pin.entries.length + " entr(ies) embedded from " + PIN_FILE + ", digest " +
-        staged.library.digest.slice(0, 12) + "  (" + PIN_OUT + " in the tarball)",
+      "  library:  " + staged.library.folders.length + " folder(s), " +
+        staged.library.files.length + " file(s), digest " +
+        staged.library.digest.slice(0, 12) + "  (" + RECORD_OUT + " in the tarball)",
     );
   }
 

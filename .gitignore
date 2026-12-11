@@ -10,8 +10,7 @@ sandbox-runs/
 # The library was tracked until 2026-09-15, on the argument that an entry is source and wants
 # history for a score change to be attributable to an edit. Xiaohu's call, and the simpler one:
 # what an agent writes about working here is a local note, not a reviewed artifact. What SHIPS is
-# `loom/library/` — whose PROGRAMS are tracked here, and whose entry folders are embedded from the pin
-# below (owner's decision, 2026-11-11).
+# `loom/library/` — the whole tree, tracked here since 2026-12-11 (card 212f).
 .loom/
 __pycache__/
 
@@ -26,32 +25,13 @@ jobs/
 # Release artifacts (`deno task package`): ~100MB per artifact, listed in `dist/SHA256SUMS`, and
 # embedded binaries are not something git should ever try to diff.
 dist/
-# THE SYSTEM LIBRARY'S ENTRY FOLDERS ARE NOT SOURCE HERE (owner's decision, 2026-11-11). Their one source is
-# the commit `library.pin.json` names in the public repo `loombot-ai/library`; `deno task library:sync`
-# fetches that commit once and writes its entry folders into `loom/library/`, which is the path a checkout,
-# `deno install` and a bundle all read (`loom/library.ts` `BUILTIN_DIR`). Ignored rather than tracked
-# because a tracked copy is a SECOND source: measured 2026-11-11, the two copies had already drifted in nine
-# places and no gate could see it. The folders that carry CODE loom RUNS are tracked above this line and stay.
-# Editing one of these? An entry is edited in `loombot-ai/library`, then the pin is bumped and re-synced -
-# `loom/library/AGENT.md` says so where someone changing the tree will look.
-loom/library/a-module-imported-by-url-is-cached/
-loom/library/a-raised-timeout-is-a-postponed-failure/
-loom/library/a-red-gate-is-a-question/
-loom/library/briefing-a-subagent/
-loom/library/drive/
-loom/library/driving-a-browser-over-webdriver/
-loom/library/forcing-compaction/
-loom/library/gmail/
-loom/library/loom-itself/
-loom/library/modes-in-loom/
-loom/library/parallel-agents-one-repo/
-loom/library/prompt-cache-cost-and-ttl/
-loom/library/reading-code/
-loom/library/repeated-work/
-loom/library/software-engineering/
-loom/library/terse-turns/
-loom/library/test-it-in-a-browser-you-can-see/
-loom/library/web-research/
+# **THE ENTRY FOLDERS ARE TRACKED AGAIN, AND THERE IS NO SECOND COPY** (owner's decision, 2026-12-11, card
+# 212f). The pin these lines used to describe is DELETED: `loom/library/` is the system library, all of it -
+# the entries (the text an agent reads) AND the folders that carry code loom runs - and `loombot-ai/library`
+# is a PUBLICATION MIRROR written by `deno task library:mirror` from this tree, never read back. Ignoring the
+# entries made the public repo their only source, and the copy in this tree a build's output; that is the
+# division `library.pin.json` implemented, and it is what let the two copies drift in nine files unnoticed.
+# Editing an entry is now an edit here, committed like any other source file.
 
 # **THE BROWSER RIG'S PICTURES AND REPORTS ARE NOT IN THE REPOSITORY** (2026-12-05). 39 folders and 327
 # files, 20 MB, and every one of them is a capture of somebody's own machine: a real session name, an
