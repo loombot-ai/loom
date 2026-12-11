@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.13 — 2026-12-09
+
+**`/theme.css` IS A PUBLISHED SHEET, AND WHAT IT PUBLISHES IS FENCED.** An app page — a document an MCP
+server hands to loom — links `/theme.css` and gets loom's palette plus the chrome it draws with loom's own
+class names (`.loom-icons`, `.loom-icon`, `.loom-menu`, `.loom-menu-panel`). The published region is marked
+by two comment fences rather than found by searching for `:root` and `.loom-menu {`: the search changed what
+it published whenever a rule was inserted above either anchor, and twice today the sheet a page linked had
+lost its menu rules while every request answered 200. `tests/app_theme_test.ts` fails if a `.loom-*` rule
+appears outside the fence, so the next piece of chrome cannot be published by accident or withheld by it.
+
+**THE PANEL'S FIRST PAINT IS NEVER AN EMPTY CARD.** `panelFirstPaint` called its renderer only when the
+served page carried rows — so a machine with no sessions, and any page arriving before its first frame, drew
+no greeting at all while the status line said `connecting…`. It renders with `[]` now: the words first, and
+no list, which is what a machine nobody has used yet should say.
+
+**AN IDLE CHILD'S NOTE STATES THE CONSEQUENCE: `idle: will not continue until you message it`.**
+`parked` keeps `waits for input`. A parent took a child's "I'll start on steps 1-2 now" over a header that
+read `idle, waiting for input` and told its user the work was running; `Registry.stalled` decides `parked`
+on "the last notice is the newest thing in the transcript", and a turn that expired or was quarantined
+continues for nobody.
+
+**A SHEET THAT DOES NOT BALANCE IS A GATE NOW.** Two stray braces in `shared/panel.css` had been truncating
+the sheet from that line on, which is why the file viewer's buttons fell back to the user agent's boxes on a
+page where every request answered 200. Each built sheet's braces are asserted, so a sheet that stops early
+fails the build rather than the page.
+
 ## 0.3.12 — 2026-12-08
 
 **THE LICENCE IS AGPL-3.0, AND THE BUSINESS MODEL IS SAID OUT LOUD.** The repository said Apache-2.0 in three
