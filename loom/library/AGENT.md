@@ -43,90 +43,31 @@ Two readers, two different rules, and they are not the same code — get them st
   depth: 1 })` returns two rows whose `lib.name` is `library`. Not a bug, and not an accident of this file: read the path. The
   `README.md` is the always-inlined guidance; this file is the contract for changing the tree.
 
-## Which folders live HERE, and which come from the pin (2026-11-11)
+## Which folders live here, and where an edit belongs (2026-12-11)
 
-**The tree has ONE source per folder, and `library.pin.json` at the repo root is the file that says which.**
-Before 2026-11-11 this repo kept a SECOND copy of every entry and the public repo `loombot-ai/library` was
-pushed by hand, so the two could drift with nothing to detect it — and by the commit now pinned they already
-had, in nine places: eight apps' built `src/app.js` and `assets/app.js`, and a `mcp/deno.lock` the
-published tree did not have. The owner's decision (2026-11-11): the public repo is the ONE source of the
-ENTRIES, and this repo keeps what loom has to RUN.
+**THE TREE IS THE LIBRARY, AND THERE IS NO SECOND COPY.** Until 2026-12-11 a committed pin
+(`library.pin.json`) made the public repo `loombot-ai/library` the one source of the ENTRY folders, fetched a
+commit of it into a cache, and wrote its folders into this tree - which held only the folders that carry code
+loom RUNS. The two copies had already drifted in nine files before the pin was written, and no gate could see
+it, because neither copy was checked against the other.
 
-| folder                                                                                                                                                                                                                                                                | source                           | why                                                                                                                                                 |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| the **entry folders that are prose** (`a-red-gate-is-a-question`, `loom-itself`, `software-engineering`, …)                                                                                                                                                           | **the pinned commit**            | prose, and nothing in them runs — so a build can embed them and a release needs no network                                                          |
-| the **folders that carry a PROGRAM**: `file-viewer`, `task-board`, `building-a-loom-app`, `mcp`, `browser-for-online-tasks`, `reading-a-pdf` (a vendored pdf.js the entry loads), and `writing-a-tool-module/example.ts` + `writing-payloads-in-repl-code/payload.ts` | **this repo**, shipped as source | an agent STARTS these with `deno run`, and a child process can open only real paths — an embedded copy would answer `Module not found` on a release |
-| the root's `README.md`, `AGENT.md`, `build_step.ts`                                                                                                                                                                                                                   | **this repo**                    | the first two are about THIS tree, and the third is the build four app folders import                                                               |
+Now: **edit an entry HERE**, in `loom/library/<entry>/`, and commit it. The public repo `loombot-ai/library`
+is a PUBLICATION MIRROR of this tree - written by `deno task library:mirror` (run by `deno task push` after a
+successful push), never read back - so a drift between the two cannot happen. Its README says so, and an edit
+made there is overwritten.
 
-- **`library.pin.json`** names the repo, the full commit, the entries, and the kept folders with a
-  reason each. **The COUNTS are not written down anywhere**, here or in the pin: they were ("16 entries",
-  "7 kept") and both went stale the moment an entry was added, so a number in prose is a claim no gate
-  reads. The pin IS the list; `deno run -A tools/library_pin.ts --check` prints the counts it found. A bump is
-  a one-line diff there. `--check` refuses a folder in the pinned tree that is in
-  NEITHER list, because such a folder would be in the pin, in nobody's list, and in NO bundle.
-- **`deno task library:sync`** fetches that commit ONCE into `~/.cache/loom/library/<commit>/`
-  (`LOOM_LIBRARY_CACHE` points it elsewhere) and writes the entry folders into `loom/library/` — the one path
-  a checkout, `deno install` and a bundle all read (`loom/library.ts` `BUILTIN_DIR`). **Those folders are
-  gitignored here**, because a tracked copy is exactly the second source this change deletes. A fresh clone
-  syncs once; every build after it is offline.
-- **`deno task package` embeds them FROM THE CACHE**, not from this tree: it removes the pinned folders from
-  the build's stage and writes them again at the pin's bytes, then puts `loom/library/PIN.json` inside the
-  tarball (the commit, every file's sha256, one digest) and re-reads it from the UNPACKED tarball before the
-  build passes. A bundle cannot carry a stale library and still verify.
-- **The gates**: `deno task library:check` (in `deno task check`) refuses a copy on disk that is not the
-  pin's, or a folder that is tracked here as well as pinned; `tests/library_pin_test.ts` exercises the
-  tampered-tree refusal and the overlay's replacement of a stale stage; `tools/system_library_gate.ts` now
-  judges the SOURCE — this repo's folders plus the pinned entries in the cache — rather than the copy.
-
-### Editing an entry, now
-
-1. Edit it in a checkout of `loombot-ai/library` (the folder there is `loom/<entry>/`), and push THAT repo:
-   it is the entry's source.
-2. Bump `commit` in `library.pin.json` to the new commit — a full 40-hex sha; a branch is refused, because a
-   branch would re-point the library without a diff anyone reviews.
-3. `deno task library:sync`, then `deno task library:check`. The copy on disk is the pin's again.
-4. Rebuild: `deno task package`. Its `PIN.json` now names the new commit, and the build refuses to ship a
-   tarball that disagrees with it.
-
-### Publishing the tree — `deno task library:publish`, and the two properties it is judged on
-
-The public repo is written by ONE command, from its two sources, and the dry run is what a lead makes first:
-
-    deno task library:publish --dry     what would move, the commit message, PROVENANCE — and NOTHING written
-    deno task library:publish           gate, stage, write provenance, commit, push, verify
-
-It refuses rather than guesses: a kept file or `library.pin.json` that is not committed (the published bytes
-would come from a tree no commit holds, and `PROVENANCE` names a commit), a folder under the public `loom/`
-that the pin classifies as neither an entry nor kept (a publish would DELETE it), a checkout on a detached HEAD,
-and a checkout whose `origin` is not the pin's repo. Exit 0 is published or nothing to publish, exit 1 is a step
-refused and named, exit 2 is the flags.
-
-- **A publish of an unchanged tree is a NO-OP.** Every wanted file's sha256 is compared with the checkout's, only
-  the differing bytes are written, and `PROVENANCE` is rewritten only when the tree it describes moved — so a
-  second publish writes nothing, commits nothing and exits 0 with
-  `nothing to publish: ... N file(s) compared, 0 changed`. That holds after loom's own code has moved on, because
-  `PROVENANCE` keeps naming the commit the published bytes came from.
-- **A publish after one entry changes moves EXACTLY that entry.** `tests/library_publish_test.ts` asserts the
-  second commit's file list is exactly `loom/alpha/README.md`, and that the untouched entry is the SAME git
-  object before and after — over a scratch `git init --bare` in `$TMPDIR`, never a real remote.
-
-`PROVENANCE` at the public root and the commit message's first line both read
-`from loom <40-hex>, library as of <date>`; the file also says which source each half came from and how to check
-one file against that commit (`git -C <loom> show <commit>:loom/library/<folder>/<file> | diff -
-loom/<folder>/<file>`).
-
-**The kept folders are published FROM THIS REPO and never from the pin.** At the pinned commit their copies in
-the public repo are STALE — the built apps still route on `/a/<id>/app/<id>` where this repo has
-`/session/<id>/app/<id>`, `mcp/deno.lock` is missing there, and the public `loom/AGENT.md` predates this
-change — so a publish that took them from the pin would re-publish exactly the drift the pin was introduced to
-end. `--dry` prints them one path at a time: measured 2026-11-17 against the pin, 10 paths differ, and they are
-those nine files plus `loom/AGENT.md`.
-
-**A local experiment needs none of that**: put the entry in the personal root `~/.loom/library`, which every
-run reads, which is writable, and which is never published. Editing the GITIGNORED copy in
-`loom/library/<entry>/` is a dead end by construction — `library:sync` refuses to overwrite a file that
-differs from both the pin and its own record, and names the files, so the edit is recoverable rather than
-silently destroyed (`--force` overwrites anyway).
+- **Every entry folder is tracked.** `.gitignore` named them until this change; a fresh clone has the whole
+  library, and needs no network, no cache and no first `sync`.
+- **The bundle stages THIS TREE** (`tools/library_embed.ts` `stageLibrary`) and carries its own record,
+  `loom/library/TREE.json` inside the tarball - every file's sha256 and one digest over them - which
+  `verifyLibraryTree` recomputes from the unpacked bytes. It names no commit: the bytes are the record.
+- **The public tree** is `loom/library/**` published as the mirror's `loom/**`, plus a generated `README.md`
+  notice and a `PROVENANCE` naming the loom commit, the file list and the digest. `deno task library:mirror
+  --dry` prints what would move; a publish of an unchanged tree writes nothing and exits 0; one commit per
+  run; history is never rewritten; and it REFUSES when the mirror's record names a loom commit that is not an
+  ancestor of HEAD, or when the mirror's bytes are not the ones its own record names.
+- **A local experiment needs no publish at all**: put the entry in the personal root `~/.loom/library`, which
+  every run reads and which is never published.
 
 ## Editing the root `README.md`
 
