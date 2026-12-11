@@ -37,13 +37,13 @@
  * ONE STAGE, ONE SHIPPED SHAPE: the shelf the tarball holds IS the stage, so a file left out of
  * RUNTIME_FILES is missing from the release rather than from one of two doors.
  *
- * THE SYSTEM LIBRARY'S ENTRIES COME FROM A PINNED COMMIT (owner's decision, 2026-11-11). The public repo
- * `loombot-ai/library` is the ONE source of the 16 entry folders - prose, the thing an agent reads - so the
- * build copies them into the stage from a local cache of `library.pin.json`'s commit (`tools/library_pin.ts`
- * `stagePinnedLibrary`), and NOTHING AT RUN TIME reaches the network. The seven folders that carry code loom
- * RUNS (the `*_mcp.ts` servers, the browser drivers, `build_step.ts`) stay in this repo and travel as
- * source, exactly as before. The tarball holds `loom/library/PIN.json`, and `verifyTarball` recomputes it
- * from the unpacked bytes: a bundle cannot silently carry a stale library.
+ * THE SYSTEM LIBRARY IS `loom/library`, AND THE BUNDLE CARRIES IT (owner's decision, 2026-12-11, card 212f).
+ * The pin is deleted: the 18 entry folders - prose, the thing an agent reads - are TRACKED beside the
+ * folders that carry code loom RUNS (the `*_mcp.ts` servers, the browser drivers, `build_step.ts`), so the
+ * build stages that one tree (`tools/library_embed.ts` `stageLibrary`) and NOTHING AT RUN TIME reaches the
+ * network. The tarball holds `loom/library/TREE.json`, the file list and one digest over it, and
+ * `verifyTarball` recomputes both from the unpacked bytes: a bundle cannot silently carry a stale library,
+ * and the record names no commit because the bytes ARE the record.
  *
  * THE VERSION comes from deno.json "version", the ONE place that declares it. loom/version.ts imports
  * that same field, so `loom --version` and the name of the file say the same number, and one test asserts

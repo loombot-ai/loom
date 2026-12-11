@@ -91,6 +91,15 @@ async function git(args: string[], cwd: string): Promise<Run> {
   return { code: r.code, out: dec.decode(r.stdout), err: dec.decode(r.stderr) };
 }
 
+/**
+ * THE THREE GIT ARGV LISTS, DECLARED ONCE. `tools/list_audit.ts`'s ledger has a row per list and each row
+ * names where the one declaration lives; two literals spelled here twice is exactly the re-copy a `derived`
+ * row exists to fail on - and it DID fail, on this file, the hour it was first written (2026-12-11).
+ */
+const HEAD_ARGS = ["rev-parse", "HEAD"];
+const STATUS_ARGS = ["status", "--porcelain", "--"];
+const TOP_ARGS = ["rev-parse", "--show-toplevel"];
+
 async function gitOrFail(step: string, args: string[], cwd: string): Promise<string> {
   const r = await git(args, cwd);
   if (r.code !== 0) {
@@ -116,7 +125,7 @@ export async function resolvePublicDir(root: string): Promise<string> {
   const tries = named !== "" ? [named] : ["../library", "../loombot-ai/library"];
   for (const t of tries) {
     const dir = t.startsWith("/") ? t : join(root, t);
-    const top = await git(["rev-parse", "--show-toplevel"], dir);
+    const top = await git(TOP_ARGS, dir);
     if (top.code === 0) return top.out.trim();
   }
   throw new MirrorError(
@@ -278,7 +287,7 @@ export async function publish(opts: Options): Promise<Plan> {
   const { root, publicDir, dry, log } = opts;
   // ---- 1. THE SOURCE IS COMMITTED: `PROVENANCE` names a loom commit, so bytes no commit holds are bytes
   // nobody reviewed.
-  const dirty = await gitOrFail("read this repo's status", ["status", "--porcelain", "--"], root);
+  const dirty = await gitOrFail("read this repo's status", STATUS_ARGS, root);
   if (dirty !== "") {
     throw new MirrorError(
       "the tree is dirty:\n" + dirty +
@@ -286,17 +295,17 @@ export async function publish(opts: Options): Promise<Plan> {
         " uncommitted change would publish bytes no commit holds. Commit them, then mirror.",
     );
   }
-  const fromLoom = await gitOrFail("read this repo's HEAD", ["rev-parse", "HEAD"], root);
+  const fromLoom = await gitOrFail("read this repo's HEAD", HEAD_ARGS, root);
   if (!/^[0-9a-f]{40}$/.test(fromLoom)) {
     throw new MirrorError("HEAD is " + JSON.stringify(fromLoom) + ", which is not a full commit");
   }
   // ---- 2. THE MIRROR IS A CHECKOUT OF THE MIRROR, on a branch, with nothing of its own in flight.
   const co = await gitOrFail(
     "find the mirror's checkout",
-    ["rev-parse", "--show-toplevel"],
+    TOP_ARGS,
     publicDir,
   );
-  const own = await gitOrFail("read the mirror's status", ["status", "--porcelain", "--"], co);
+  const own = await gitOrFail("read the mirror's status", STATUS_ARGS, co);
   if (own !== "") {
     throw new MirrorError(
       "the mirror's checkout has uncommitted changes, which would ride along in the publish's commit:\n" +
@@ -318,7 +327,7 @@ export async function publish(opts: Options): Promise<Plan> {
       );
     }
   }
-  const mirrorHead = await gitOrFail("read the mirror's HEAD", ["rev-parse", "HEAD"], co);
+  const mirrorHead = await gitOrFail("read the mirror's HEAD", HEAD_ARGS, co);
   const asOf = opts.now().toISOString().slice(0, 10);
   const want = await wanted(root);
   if (want.length === 0) {
@@ -439,7 +448,7 @@ export async function publish(opts: Options): Promise<Plan> {
     "GENERATED. Edits belong in " + EDIT_WHERE + ".",
   ].join("\n");
   await gitOrFail("commit the mirror", ["commit", "--quiet", "-m", message], co);
-  const committed = await gitOrFail("read the new commit", ["rev-parse", "HEAD"], co);
+  const committed = await gitOrFail("read the new commit", HEAD_ARGS, co);
   log("  commit:   " + committed.slice(0, 12) + "  " + message.split("\n")[0]);
   const push = await git(["push", "--quiet", "origin", branch], co);
   if (push.code !== 0) {

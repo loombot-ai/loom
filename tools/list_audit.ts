@@ -579,25 +579,30 @@ export const LEDGER: Record<string, Judgment> = {
   "duplicate: rev-parse, HEAD": {
     verdict: "derived",
     why:
-      "headOrFail (tools/library_publish.ts) is the one reader of HEAD, with the step's name passed in: " +
-      "publish reads THIS checkout's HEAD to name it in PROVENANCE and the public checkout's HEAD just " +
-      "after the commit (2026-11-17).",
+      "HEAD_ARGS (tools/library_mirror.ts) is the one reader of HEAD, with the step's name passed in: the " +
+      "mirror reads THIS checkout's HEAD to name it in the published PROVENANCE, the mirror checkout's " +
+      "HEAD for the plan, and the new commit's HEAD after it. It was `headOrFail` in " +
+      "tools/library_publish.ts until 2026-12-11 (card 212f, the pin's deletion) - and this row went RED " +
+      "the hour the new tool was first written, with three literals in it. The gate said so before a " +
+      "person did.",
   },
   "duplicate: status, --porcelain": {
     verdict: "derived",
     why:
-      "statusOf (tools/library_publish.ts) is the one clean-tree reading: before the write, so a publish " +
-      "cannot commit someone else's changes, and after the staging, so a plan that found changes and git " +
-      "that saw none refuse each other.",
+      "STATUS_ARGS (tools/library_mirror.ts) is the one clean-tree reading, and BOTH halves are why: this " +
+      "checkout's, so the mirror cannot publish bytes no commit holds, and the mirror checkout's, so it " +
+      "cannot commit someone else's changes. It was `statusOf` in tools/library_publish.ts until " +
+      "2026-12-11 (card 212f).",
   },
   "duplicate: rev-parse, --show-toplevel": {
     verdict: "distinct",
     why:
-      "TWO QUESTIONS ABOUT A PATH, and they want different answers: loom/doctor_library.ts:253 walks UP from " +
-      "a library root at run time, caches the answer per directory, and treats 'no top' as a root that is " +
-      "simply not in a repo; tools/library_publish.ts:323 asks it of the ONE path it was handed and REFUSES " +
-      "unless the answer is that path itself, because a --public that is a SUBDIRECTORY is where " +
-      "'git status' with a repo-relative path reports nothing and the run looks clean.",
+      "TWO QUESTIONS ABOUT A PATH, and they want different answers: loom/doctor_library.ts:253 walks UP " +
+      "from a library root at run time, caches the answer per directory, and treats 'no top' as a root that " +
+      "is simply not in a repo; tools/library_mirror.ts (TOP_ARGS) asks it of the ONE path it was handed - " +
+      "to find the mirror's checkout, and again to refuse a --public that is a SUBDIRECTORY of its own work " +
+      "tree, where 'git status' with a repo-relative path reports nothing and the run looks clean. The " +
+      "second question was tools/library_publish.ts:323 until 2026-12-11 (card 212f).",
   },
   // "duplicate: sign, verify" WAS HERE, and it is DELETED rather than reworded (2026-10-31): the pair
   // had two production places, the daemon's Web Push key (`loombot/push.ts`, self-hosted and deleted with

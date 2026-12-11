@@ -27,11 +27,13 @@
  * published and IS allowed to be internal. That is what the failure message says, because "the entry is
  * bad" is the wrong conclusion nine times in ten.
  *
- * WHAT IT READS, and this is the half that moved on 2026-11-11. The entry folders' ONE source is the commit
- * `library.pin.json` names in the public repo, fetched into a cache by `deno task library:sync`; this repo
- * keeps the folders that carry code loom RUNS. So `main` judges THE SOURCE (`scanSystemSource`: this
- * repo's folders + the pinned entries in the cache), not the materialised copy in `loom/library/`, which is
- * a build's output. `scanLibrary` still takes any root, which is what its tests use.
+ * WHAT IT READS, and this is the half that moved TWICE. Until 2026-12-11 the entry folders' source was a
+ * pinned commit of the public repo, fetched into a cache, and `loom/library/` held only the folders that
+ * carry code loom RUNS - so `main` judged the cache plus those folders and SKIPPED the copy on disk, which
+ * was a build's output. The pin is gone (card 212f): `loom/library/` IS the system library, every entry
+ * folder is tracked there, and the public repo is a mirror written from it. So `scanSystemSource` reads one
+ * root, and there is no cache for a machine to be missing. `scanLibrary` still takes any root, which is
+ * what its tests use.
  *
  * RUN IT: `deno run -A tools/system_library_gate.ts`, and it is in `deno task check`'s chain beside
  * `tools/entry_file_gate.ts` — this is the gate the owner approved on 2026-11-11, not a report.
@@ -367,17 +369,18 @@ export function summary(result: ScanResult): string {
 }
 
 /**
- * THE SOURCE, WHICH IS NOW TWO ROOTS THAT ARE ONE TREE.
+ * THE SOURCE, WHICH IS ONE ROOT AGAIN (2026-12-11, card 212f).
  *
- * Until 2026-11-11 this gate scanned `loom/library/` and that directory was the single copy. It is not any
- * more: the ENTRY folders' ONE source is the commit `library.pin.json` names, fetched into the cache by
- * `deno task library:sync`, and this repo keeps only the folders that carry code loom RUNS. So the gate
- * reads both - and SKIPS the pinned folders in this repo, because the copy on disk is a build's OUTPUT:
- * judging the output instead of the source is the bug this whole change is about.
+ * This gate has been on both sides of the same mistake. Until 2026-11-11 it scanned `loom/library/` and that
+ * was the single copy; then a pin made the public repo the entries' source, the copy on disk a build's
+ * OUTPUT, and this gate had to read two roots and skip the one it could see. That cost is what the pin was
+ * deleted for: `loom/library/` holds the entries beside the folders that carry code loom RUNS, the
+ * `.gitignore` that ignored them is gone, and `loombot-ai/library` is a mirror written FROM this tree. So the
+ * gate reads the tree, and no machine can be missing a cache because there is no cache.
  *
- * NO CACHE, NO GREEN. A machine that never fetched the pin has not read the text it is about to publish; a
- * green over 7 folders when the pin names 23 is exactly the silent pass this gate exists to refuse, so
- * `readManifest` throws with the one command that fixes it.
+ * IT IS NOT A LIGHTER CLAIM THAN THE PIN'S. `readManifest` threw when a machine had never fetched the text it
+ * was about to publish; the tree cannot be absent from a checkout that built it, and the count it reads
+ * (folders at depth 1) is printed, so a green over a short tree still says how short.
  */
 export async function scanSystemSource(): Promise<ScanResult> {
   // **ONE ROOT, BECAUSE THE PIN IS GONE** (2026-12-11, card 212f): `loom/library/` IS the system library -
