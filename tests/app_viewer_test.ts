@@ -37,7 +37,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Registry } from "../loombot/registry.ts";
-import { THEME_CSS, THEME_VARS } from "../shared/theme.ts";
+import { PALETTE_DARK, PALETTE_LIGHT, THEME_CSS, THEME_VARS } from "../shared/theme.ts";
 import { THEME } from "../loombot/page_assets.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { SESSION_SRC } from "./page_script.ts";
@@ -1028,12 +1028,18 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
       // **THE SLICE, NOT THE WHOLE SHEET** (2026-12-05): `product.css` now holds the vocabulary too, and its
       // FIRST `@media` is a media query on a rule - so the cut is taken on `THEME_CSS`, which is the palette
       // and nothing else, and that is what the route serves.
-      const cut = THEME_CSS.indexOf("@media");
+      // **THE TWO PALETTES, NAMED RATHER THAN CUT APART AT THE FIRST `@media`** (2026-12-11, card 89b0).
+      // The cut was an OFFSET, and it held only while nothing published past the palette declared a variable:
+      // publishing the block vocabulary made the sheet's light side gain five names, so the assertion reported a
+      // theming bug that did not exist. It is the same trap the published sheet's fences were introduced for -
+      // a rule belongs to a region because it is INSIDE it, not because of where an indexOf landed.
+      //
+      // What the assertion is actually about is unchanged: a name themed in one scheme and not the other.
       const names = (css: string) =>
         [...new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))].sort();
       assertEquals(
-        names(THEME_CSS.slice(0, cut)),
-        names(THEME_CSS.slice(cut)),
+        names(PALETTE_DARK),
+        names(PALETTE_LIGHT),
         "the dark default and the light override define the same variables, so no name is themed in " +
           "one scheme only",
       );
