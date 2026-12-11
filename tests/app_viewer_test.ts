@@ -37,7 +37,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Registry } from "../loombot/registry.ts";
-import { PALETTE_DARK, PALETTE_LIGHT, THEME_CSS, THEME_VARS } from "../shared/theme.ts";
+import { PALETTE_DARK, PALETTE_LIGHT, THEME_VARS } from "../shared/theme.ts";
 import { THEME } from "../loombot/page_assets.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { SESSION_SRC } from "./page_script.ts";
@@ -1067,10 +1067,15 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
         if (what === "door") {
           // **THE DOOR INLINES THE PALETTE, NOT THE WHOLE PRODUCT SHEET** (2026-12-05): it builds its own sheet
           // and appends `THEME_CSS` - the two `:root` blocks - so the published names are what it carries.
+          // **THE DOOR INLINES THE PUBLISHED SHEET, AS THE BUILD MINIFIED IT** (2026-12-05, and 2026-12-11 for
+          // the form): it builds its own sheet and appends the published one, so what it carries is that sheet's
+          // bytes. The form changed because the AUTHORED string carries card ids in its comments and this page's
+          // own test refuses any run of six digits on it - correctly, since a card id is exactly the shape a
+          // person could mistake for a pairing code.
           assertStringIncludes(
             html,
-            THEME_CSS,
-            what + " inlines the published palette rather than carrying a copy",
+            THEME.text,
+            what + " inlines the published sheet rather than carrying a copy",
           );
         }
         assertEquals(

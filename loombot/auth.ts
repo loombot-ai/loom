@@ -36,7 +36,7 @@ import { type Device, DeviceRepo, labelFromUserAgent } from "./devices.ts";
 import { type NonceTable, SESSION_TTL_MS, type SessionTable } from "./sessions.ts";
 import { verifyDeviceSignature } from "./device_auth.ts";
 import { INLINE } from "./page_assets.ts";
-import { THEME_CSS } from "../shared/theme.ts";
+import { THEME } from "./page_assets.ts";
 import { compressResponse } from "./compress.ts";
 import { head } from "../shared/document_shell.ts";
 
@@ -545,7 +545,11 @@ export function isLoopback(host: string): boolean {
  * **THE PATH IS `/pairing`** (`PAIRING_PREFIX`), the only name the door has: an alias would be a second route
  * the guard has to exempt, which is what the one-prefix rule exists to prevent.
  *
- * **Self-contained on purpose.** `THEME_CSS` is inlined, exactly as `serve.ts` and `web.ts` each inline their
+ * **Self-contained on purpose.** The published sheet is inlined - as THE BUILD MINIFIED IT, not as it was
+ * authored (2026-12-11): the authored string carries CARD IDS in its comments (`t20261021-063446-f637`), and this
+ * page's own test refuses any run of six digits on it, correctly, because a card id is exactly the shape a person
+ * could mistake for a pairing code. Inlining the built bytes keeps the property and the sheet is four times
+ * smaller. It is inlined rather than linked, exactly as `serve.ts` and `web.ts` each inline their
  * own, rather than pulled from a stylesheet route — a stylesheet this page loaded would have to be reachable
  * WITHOUT auth too, and one unauthenticated route is a smaller surface to reason about than two. There is
  * also no SUB-RESOURCE request on it, which is the property that keeps the page from telling a third party
@@ -610,7 +614,7 @@ function pairingPage(next: string, codeShown: boolean): string {
   // `//evil.com` passes.
   return head("loombot — pair this device") + `
 <style>
-${THEME_CSS}
+${THEME.text}
 /* THIS SHEET IS loombot's THIRD PAGE SHEET, AND IT IS NOT THE SHELL'S (2026-10-09). web_test.ts's spacing
    guard reads SHEET_TEXT.product and SHEET_TEXT.panel and NAMES them; this one is out of its scope deliberately, not by
    oversight, and the reason is structural: the scale is declared in the SHELL sheet's own :root

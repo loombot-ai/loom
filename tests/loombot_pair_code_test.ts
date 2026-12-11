@@ -74,8 +74,19 @@ const PROXY_HEADERS: Array<[string, string]> = [
  * mint): with nothing live, six digits in a response are either a code that leaked out of a store or a mint
  * that should not have happened. Where a code IS live, `noCodeIn` is the assertion, and it is the precise one.
  */
+/**
+ * **A CODE SHAPE IN WHAT A PERSON READS, NOT IN WHAT THE PAGE CARRIES** (2026-12-11, card 89b0).
+ *
+ * The scan is over the page's TEXT, so a `<style>` element is stripped first. It has to be: publishing the block
+ * vocabulary put `#000000` in the sheet a page links - measured, one run of six digits - and the scan reported
+ * it as a code shape on a page where nothing was minted. A hex colour inside a `<style>` is not something a
+ * person can mistake for six digits read out from a terminal; a number in the page's own markup is.
+ *
+ * The property is unchanged: nothing minted means nothing code-shaped is VISIBLE.
+ */
 function noCodeShapeIn(body: string): boolean {
-  return !/[0-9]{6}/.test(body);
+  const readable = body.replace(/<style[\s\S]*?<\/style>/gi, " ");
+  return !/[0-9]{6}/.test(readable);
 }
 
 /** The address a code line points at in these tests: the LINE is not what they are about. */
