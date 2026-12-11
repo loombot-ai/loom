@@ -665,7 +665,13 @@ export function render(m: Message): ChatMessage {
   const why = m.status === "idle"
     ? "idle: will not continue until you message it"
     : m.status === "parked"
-    ? "parked: will continue when its own workers report"
+    // **`parked` KEEPS `waits for input`** (owner, 2026-12-09: parked应该保留waits for input不动). The first
+    // draft of this line said "will continue when its own workers report", and that is a NEW false claim of
+    // exactly the kind this change exists to remove: `Registry.stalled` decides on "the last notice is the
+    // newest thing in the transcript" - a question, an interrupt, a TTL expiry, a quarantined turn, a failed
+    // compaction - and a turn that expired or was quarantined continues for nobody. `loombot/state.ts:97`
+    // already says it in the product's own words ("it waits for input"), so this note and that sentence agree.
+    ? "parked: waits for input"
     : `${m.status}${m.code === undefined ? "" : ` code=${m.code}`}`;
   // `agent:name` or `shell:name`, matching `repl:default` — one shape for every machine message, and
   // the kind is the REAL speaker. This was hard-coded `agent:` while an agent was the only thing that
