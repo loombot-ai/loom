@@ -38,6 +38,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Registry } from "../loombot/registry.ts";
 import { THEME_CSS, THEME_VARS } from "../shared/theme.ts";
+import { THEME } from "../loombot/page_assets.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { SESSION_SRC } from "./page_script.ts";
 import type { Session } from "../loom/session.ts";
@@ -988,14 +989,18 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
       // **THE ROUTE SERVES THE SLICE, NOT THE WHOLE SHEET** (2026-12-05): `/theme.css` answers `THEME_CSS`, which
       // `shared/theme.ts` cuts out of `product.css` - the two `:root` blocks and nothing else. The product
       // sheet also carries every rule a component emits, and an app that links this wants the palette only.
+      // **AND IT IS THE BUILT FORM SINCE 2026-12-09 (card e768)**: the route answered the AUTHORED string -
+      // 12,058 bytes with its comments - while the relay and the homepage both served `minifyStyle(THEME_CSS)`,
+      // 2,702, so one stylesheet was 4.5x the bytes depending on which origin handed a page its link. The
+      // assertion is against the build's own sheet now: the same rules, one form, on all three origins.
       assertEquals(
         await bare.text(),
-        THEME_CSS,
-        "what the route serves is the palette itself, not a copy of it",
+        THEME.text,
+        "what the route serves is the palette itself, as the build minified it - not a copy of it",
       );
       const withCookie = await authedFetch("http://" + r.host + "/theme.css", SCOPE);
       assertEquals(withCookie.status, 200, "and a logged-in browser gets the same route");
-      assertEquals(await withCookie.text(), THEME_CSS);
+      assertEquals(await withCookie.text(), THEME.text);
 
       // ── the NAMES the app spends are the names loombot defines ──
       // THE PAGE'S OWN RULES ARE THE SHEET IT LINKS (card t20261109-233649-9f35): the variables it spends are
