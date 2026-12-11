@@ -25,10 +25,15 @@ in the same neutral HOME is unaffected.
 
 ```sh
 git clone <this repository> fresh && cd fresh
+deno task library:sync   # the system library's entry folders are not tracked here (.gitignore)
 NEUTRAL=$(mktemp -d)
 env HOME="$NEUTRAL" PATH="<deno's dir>:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
   deno task test
 ```
+
+`library:sync` comes first: the entry folders are fetched from the commit `library.pin.json` names, and
+without them four tests that read a system entry fail (`web-research`, `software-engineering` not found;
+measured 2026-12-10 on a fresh worktree).
 
 `deno task test` is `deno task disk` (the disk gate) then `tools/run_tests.ts` — a door over `deno test`
 that turns a runner CRASH (measured: `deno test` died SIGSEGV 3 times in 6 runs; card `t20261024-074409-7785`)

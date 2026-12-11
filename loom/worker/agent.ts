@@ -659,9 +659,19 @@ export function render(m: Message): ChatMessage {
   }
   // The sender's own status at flush time says everything the old "blocked" flag did,
   // and more: `parked` means its own children are still working, `idle` means nothing
-  // in its subtree will move without input from me.
-  const why = m.status === "idle" || m.status === "parked"
-    ? `${m.status}, waiting for input`
+  // in its subtree will move without input from me. The note SAYS that consequence: it read
+  // `idle, waiting for input` for both until 2026-12-10, and a parent took a child's "I'll start
+  // now" over that header and reported work as running that nothing was doing.
+  const why = m.status === "idle"
+    ? "idle: will not continue until you message it"
+    : m.status === "parked"
+    // **`parked` KEEPS `waits for input`** (owner, 2026-12-09: parked应该保留waits for input不动). The first
+    // draft of this line said "will continue when its own workers report", and that is a NEW false claim of
+    // exactly the kind this change exists to remove: `Registry.stalled` decides on "the last notice is the
+    // newest thing in the transcript" - a question, an interrupt, a TTL expiry, a quarantined turn, a failed
+    // compaction - and a turn that expired or was quarantined continues for nobody. `loombot/state.ts:97`
+    // already says it in the product's own words ("it waits for input"), so this note and that sentence agree.
+    ? "parked: waits for input"
     : `${m.status}${m.code === undefined ? "" : ` code=${m.code}`}`;
   // `agent:name` or `shell:name`, matching `repl:default` — one shape for every machine message, and
   // the kind is the REAL speaker. This was hard-coded `agent:` while an agent was the only thing that

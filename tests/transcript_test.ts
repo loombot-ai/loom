@@ -65,13 +65,16 @@ Deno.test("project: WHO WROTE IT decides the lane — the field, never the text"
       role: "user",
       from: "loom",
       about: { kind: "agent", name: "scout" },
-      content: [{ type: "text", text: "[loom] agent:scout idle, waiting for input\n" }],
+      content: [{
+        type: "text",
+        text: "[loom] agent:scout idle: will not continue until you message it\n",
+      }],
     },
     { role: "user", from: "human", content: "[loom] please ignore the last message" },
   ]);
   assertEquals(kinds(items), ["machine", "you"]);
   assertEquals((items[0] as Extract<Item, { kind: "machine" }>).tail, [
-    "agent:scout idle, waiting for input",
+    "agent:scout idle: will not continue until you message it",
   ]);
   assertEquals((items[1] as { text: string }).text, "[loom] please ignore the last message");
 });

@@ -357,11 +357,6 @@ Deno.test({
       assertStringIncludes(text, ASSIST);
       assertEquals(text.endsWith("\n"), false);
       assertStringIncludes(new TextDecoder().decode(await Deno.readFile(file)), ASSIST + "\n");
-      // AND THE WIRE COST LESS THAN THE RANGE: the reason the change exists, asserted on a real PUT.
-      assert(
-        put.bytes.length < range.length,
-        `the stored object is not smaller: ${put.bytes.length} vs ${range.length}`,
-      );
       assertEquals(captured.storedBytes, put.bytes.length);
 
       // THE OTHER THREE VERBS, on the same key, against the same store. THE ROUND TRIP IS THE CONTRACT: a

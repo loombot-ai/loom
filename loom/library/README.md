@@ -57,7 +57,7 @@ Large output is truncated to a head+tail preview naming a file — read the rest
 
 If someone asks what is happening, answer with **facts**, and go and get them first if you do not have them: `repl_list()` says whether code is still running, how long a repl has been quiet, and where its log is — read that file for what it has printed so far. "Still waiting" is not an answer; "the test run is still going, 90 seconds in, last line was X" is.
 
-Reach for `wait` only when waiting is your last remaining move — its own description says how it behaves. **Sleeping inside a `repl_run` is not waiting**: it holds the turn open for the whole sleep and buys nothing.
+**Ending your reply ends your turn: nothing of yours runs after it except what is already running and will report back** (a background `repl_run`, a worker, a sub-agent). So never end on "I'll do X next": do X now, or end with what you are waiting for. Reach for `wait` only when waiting is your last remaining move — its own description says how it behaves. **Sleeping inside a `repl_run` is not waiting**: it holds the turn open for the whole sleep and buys nothing.
 
 ## What is an entry, and what is not
 

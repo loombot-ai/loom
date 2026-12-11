@@ -61,7 +61,7 @@ the state that follows. You send nothing else and wait for nothing else: your ne
 
 After a move has been accepted, call `wait()`. Do not end your turn.
 
-Ending a turn IS a handoff: it wakes your parent to read "idle, waiting for input" and decide nothing. A game of
+Ending a turn IS a handoff: it wakes your parent to read "idle: will not continue until you message it" and decide nothing. A game of
 forty moves would wake it forty times for no reason. `wait()` keeps your turn open and returns when the next
 question arrives, so the loop is: read the position, call `move` once (twice if the first was refused, and then
 only after reading the reason), `wait()`, repeat. It maxes out at 600 seconds; if it returns with nothing, call

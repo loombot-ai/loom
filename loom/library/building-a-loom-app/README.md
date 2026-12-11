@@ -156,7 +156,7 @@ the exact words it was given.
 ### The rule that brief exists to carry: a player PARKS, it does not hand off
 
 After sending its move, a player calls `wait()` instead of ending its turn. Ending a turn IS a handoff — it wakes
-the parent to read "idle, waiting for input" and decide nothing. Measured the first time this was played by a
+the parent to read "idle: will not continue until you message it" and decide nothing. Measured the first time this was played by a
 human: three moves, three pointless parent turns. At Gomoku's forty moves it would be forty. `wait()` holds the
 turn open and returns when the next question arrives, which is exactly what a player wants and costs the parent
 nothing.
