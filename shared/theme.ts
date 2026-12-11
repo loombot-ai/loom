@@ -95,9 +95,24 @@ export const PUBLISHED_REGIONS: readonly {
   return out;
 })();
 
-export const THEME_CSS =
-  (LIGHT_AT < 0 ? LOOM_CSS.slice(DARK_AT, DARK_END) : LOOM_CSS.slice(DARK_AT, DARK_END) + "\n" +
-    LOOM_CSS.slice(LIGHT_AT, LOOM_CSS.indexOf("}", LOOM_CSS.indexOf("}", LIGHT_AT) + 1) + 1)) +
+/** The dark default: exactly the block the sheet declares its palette in. */
+export const PALETTE_DARK = LOOM_CSS.slice(DARK_AT, DARK_END);
+/** The light override: the `@media` that restates that palette in the other scheme. */
+export const PALETTE_LIGHT = LIGHT_AT < 0 ? "" : LOOM_CSS.slice(
+  LIGHT_AT,
+  LOOM_CSS.indexOf("}", LOOM_CSS.indexOf("}", LIGHT_AT) + 1) + 1,
+);
+
+/**
+ * **THE TWO PALETTE BLOCKS ARE EXPORTED SO A TEST CAN COMPARE THEM WITHOUT AN OFFSET** (2026-12-11, card
+ * 89b0). `tests/app_viewer_test.ts` asserts that the dark default and the light override define the same
+ * names, and it did it by cutting `THEME_CSS` at its first `@media` - true while nothing published past the
+ * palette declared a name, and false the moment the block vocabulary arrived: that region opens at the type
+ * scale's `:root`, so the light side of the cut gained five names the dark side does not have. The CLAIM is
+ * right and the mechanism was an offset. These two exports are the blocks themselves, so a comparison of them
+ * cannot move when a fence is added.
+ */
+export const THEME_CSS = (PALETTE_LIGHT ? PALETTE_DARK + "\n" + PALETTE_LIGHT : PALETTE_DARK) +
   PUBLISHED_REGIONS.map((r) => "\n" + LOOM_CSS.slice(r.start, r.end)).join("");
 
 /**
