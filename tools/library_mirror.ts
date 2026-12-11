@@ -121,10 +121,35 @@ export function sameRepo(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
+/**
+ * THE REPOSITORY THIS WORKTREE BELONGS TO, which is where a SIBLING checkout of the mirror is.
+ *
+ * **A WORKTREE'S SIBLINGS ARE NOT THE REPOSITORY'S SIBLINGS** (2026-12-11, the first real run). The candidate
+ * list was `../library` / `../loombot-ai/library` from the repo root, which is right in the main checkout and
+ * WRONG in a worktree: from `/Users/xxie/Workspace/loom-wt/212f` the mirror is at
+ * `/Users/xxie/Workspace/loombot-ai/library`, two levels up and across. `git rev-parse --git-common-dir`
+ * answers the shared `.git`, whose parent is the MAIN checkout - so the search asks the repository where its
+ * siblings are, rather than the worktree it happens to be in.
+ */
+async function mainCheckoutOf(root: string): Promise<string> {
+  const common = await git(["rev-parse", "--git-common-dir"], root);
+  if (common.code !== 0) return root;
+  const dir = common.out.trim();
+  if (dir === "" || dir === ".git") return root;
+  const abs = dir.startsWith("/") ? dir : join(root, dir);
+  const top = await git(TOP_ARGS, abs); // a `.git` DIRECTORY is not a repo root; its parent is
+  return top.code === 0 ? top.out.trim() : Deno.realPathSync(join(abs, ".."));
+}
+
 /** The mirror's checkout: an explicit `--public`, the env var, or a sibling checkout of the mirror repo. */
 export async function resolvePublicDir(root: string): Promise<string> {
   const named = Deno.env.get(ENV_PUBLIC) ?? "";
-  const tries = named !== "" ? [named] : ["../library", "../loombot-ai/library"];
+  const bases = [...new Set([root, await mainCheckoutOf(root)])];
+  const tries = named !== ""
+    ? [named]
+    : bases.flatMap((base) =>
+      ["../library", "../loombot-ai/library"].map((rel) => join(base, rel))
+    );
   for (const t of tries) {
     const dir = t.startsWith("/") ? t : join(root, t);
     // **A CANDIDATE THAT IS NOT THERE IS SKIPPED, NOT FATAL** (2026-12-11, the first real run): `git()` spawns
@@ -142,7 +167,7 @@ export async function resolvePublicDir(root: string): Promise<string> {
   }
   throw new MirrorError(
     "no checkout of the mirror. Name one with --public <dir> or " + ENV_PUBLIC +
-      " (tried " + tries.join(", ") + " from " + root + ").",
+      " (tried " + tries.join(", ") + ").",
   );
 }
 

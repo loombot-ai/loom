@@ -198,6 +198,38 @@ Deno.test("library mirror: a record from a commit that is not an ancestor of HEA
 });
 
 /**
+ * **A WORKTREE'S SIBLINGS ARE NOT THE REPOSITORY'S SIBLINGS** (2026-12-11, the first real run).
+ *
+ * `resolvePublicDir` searched `../library` / `../loombot-ai/library` from the root it was given - right in the
+ * main checkout, and WRONG in a worktree: from `/Users/xxie/Workspace/loom-wt/212f` the real mirror is at
+ * `/Users/xxie/Workspace/loombot-ai/library`, two levels up and across, so `deno task library:mirror --dry`
+ * refused with "no checkout of the mirror" while the mirror sat there. It now asks the REPOSITORY
+ * (`git rev-parse --git-common-dir`, whose parent is the main checkout) where its siblings are.
+ *
+ * The fixture is a real `git worktree`: a repository with one commit, a worktree of it two levels over, a
+ * plain directory where the worktree's own `../library` would be, and the mirror where the REPOSITORY's
+ * sibling is.
+ */
+Deno.test("library mirror: a WORKTREE finds the mirror beside the repository, not beside itself", async () => {
+  const tmp = await scratchDir("mirror-worktree");
+  const main = join(tmp, "loom");
+  const wt = join(tmp, "loom-wt", "212f");
+  const plain = join(tmp, "loom-wt", "library");
+  const real = join(tmp, "loombot-ai", "library");
+  await init(main, { "README.md": "seed\n" }, "seed");
+  await git(["worktree", "add", "--quiet", wt, "-b", "wt"], main);
+  // A PLAIN DIRECTORY where the WORKTREE's own sibling would be, so a search that only looked there fails.
+  await Deno.mkdir(plain, { recursive: true });
+  await Deno.mkdir(join(tmp, "loombot-ai"), { recursive: true });
+  await init(real, { "README.md": "seed\n" }, "seed");
+  assertEquals(
+    await resolvePublicDir(wt),
+    Deno.realPathSync(real),
+    "a worktree must find the mirror beside the REPOSITORY it belongs to",
+  );
+});
+
+/**
  * **THE MIGRATION DOOR, AND IT IS BOUNDED ON PURPOSE** (2026-12-11, the first real run).
  *
  * `loombot-ai/library` carries a `PROVENANCE` written by the `deno task library:publish` this tool replaced:
