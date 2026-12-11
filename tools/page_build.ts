@@ -308,6 +308,39 @@ async function served(entry: string, devOnly: boolean): Promise<string> {
 }
 
 /**
+ * **`/loom.js`: LOOM'S COMPONENTS, AS THE MODULE AN APP PAGE IMPORTS** (2026-12-11, card 89b0).
+ *
+ * An app page is bytes loom did not build - an MCP server hands them over - so it can import only a FIXED
+ * name, never a hashed one, and it has to draw loom's own class names (`.block`, `.blocktitle`, `.loom-menu`)
+ * without carrying a second copy of the code that makes them. This is that copy, and there is ONE of it:
+ * `client/block.js`, the same file the panel imports.
+ *
+ * ESM, WITH THE EXPORTS KEPT - which is the one difference from `served()` below: a page script must leave no
+ * import or export statement behind, and this file's whole usefulness is `import { Block } from "/loom.js"`.
+ *
+ * IT IS NOT HASHED, for the reason `/theme.css` is not: the document that names it is not built with it.
+ */
+export async function loomModule(): Promise<string> {
+  const built = await esbuild.build({
+    entryPoints: [new URL("../client/block.js", import.meta.url).pathname],
+    bundle: true,
+    format: "esm",
+    write: false,
+    minify: true,
+    legalComments: "none",
+    charset: "utf8",
+  });
+  const text = built.outputFiles[0].text;
+  // AN EMPTY MODULE WOULD BE THE QUIETEST FAILURE: a page that imports nothing draws nothing, and the page
+  // that imports it is not loom's to check. The export is what makes the file worth serving at all.
+  if (!/\bBlock\b[^;]*/.test(text) || !/export/.test(text)) {
+    throw new Error("/loom.js came out without an export, so no page could use it");
+  }
+  esbuild.stop();
+  return text;
+}
+
+/**
  * THE ONE STYLE, MINIFIED, through the same minifier for both clients: the local build's pages call
  * this and so does the RELAY CLIENT's document (`tools/client_build.ts`) - one answer to what the
  * sheet is, and one place where a `</style` that survived the minifier is refused.
@@ -580,6 +613,7 @@ export async function renderAssets(): Promise<PageAssets> {
     // It is NOT under `css`: that map is "the sheets a page LINKS", and the panel document's own link list is
     // built by walking it - a third entry there would put a `theme.<hash>.css` in the document as well.
     theme: await asset(await minifyStyle(THEME_CSS)),
+    loom: await asset(await loomModule()),
     scripts: scripts as PageAssets["scripts"],
     // NOT RUN THROUGH THE MINIFIER, unlike everything else here: it is minified upstream already, esbuild
     // over it measured 500 bytes off 273,144 and would strip the line that names the version, and passing

@@ -16,7 +16,7 @@ import { VERSION } from "../loom/version.ts";
 // one path this file compares is the workdir the registry already resolved.
 import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
-import { ASSET_PREFIX, assetResponse, servedPage, THEME } from "./page_assets.ts";
+import { ASSET_PREFIX, assetResponse, LOOM, servedPage, THEME } from "./page_assets.ts";
 import { themeResponse } from "../shared/theme.ts";
 // PREACT'S ONE PATH (`/ui/preact-<version>.js`), which is not a page asset: the version is its identity and
 // it is served by a route of its own, so a page that adopts it adds one tag and no build.
@@ -2041,6 +2041,22 @@ export function serveRegistry(
     // the state where a person is least able to tell why. shared/theme.ts has the rest of the argument.
     if (path === "/theme.css" && req.method === "GET") {
       return compressResponse(req, themeResponse(THEME.text));
+    }
+    // **AND THE MODULE AN APP PAGE IMPORTS** (2026-12-11, card 89b0): `/loom.js` is loom's components - the same
+    // file the panel imports, bundled as ESM with its exports kept - at a fixed name for the reason `/theme.css`
+    // has one: an app page is bytes loom did not build, so it can never name a hash, and without this it had to
+    // carry its own copy of the code that draws `.block`. Same door as `/theme.css` (no session, no credential):
+    // a page needs it before it can draw anything.
+    if (path === "/loom.js" && req.method === "GET") {
+      return compressResponse(
+        req,
+        new Response(LOOM.text, {
+          headers: {
+            "content-type": "text/javascript; charset=utf-8",
+            "cache-control": "no-store",
+          },
+        }),
+      );
     }
 
     // **NO ICON, AND NO 401 EITHER.** Every page loombot serves now DECLARES its icon in the head, so a browser

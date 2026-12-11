@@ -121,6 +121,13 @@ export interface PageAssets {
    * origin and 2,702 on the other two.
    */
   theme: Asset;
+  /**
+   * **`/loom.js`, THE MODULE AN APP PAGE IMPORTS** (2026-12-11, card 89b0): loom's components, ESM with the
+   * exports kept, at a fixed name for the reason `theme` has one - the page that names it is bytes loom did
+   * not build. Measured before this field: neither app imported loom's components at all (file-viewer 0,
+   * task-board 0), so each drew `.block` with its own code.
+   */
+  loom: Asset;
   scripts: Record<PageKind, { dev: Asset; release: Asset }>;
   /**
    * THE LIBRARIES A PAGE LOADS BESIDE ITS OWN SCRIPT, by name -- `BEFORE` below says which page wants
@@ -156,6 +163,9 @@ const LIBS: Record<string, LibAsset> = ASSETS.libs ?? {};
 /** The inline scripts, by name: `INLINE.device` is what `auth.ts` writes into /pairing's document. */
 /** `/theme.css`, as the build minified it - the one sheet an app page links by a fixed name. */
 export const THEME: Asset = ASSETS.theme;
+
+/** `/loom.js`, as the build bundled it - loom's components, for an app page that draws loom's class names. */
+export const LOOM: Asset = ASSETS.loom;
 
 export const INLINE: Record<string, string> = Object.fromEntries(
   Object.entries(ASSETS.inline ?? {}).map(([name, a]) => [name, a.text]),

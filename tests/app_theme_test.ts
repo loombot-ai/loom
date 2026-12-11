@@ -66,6 +66,37 @@ Deno.test("app theme: a .loom-* rule outside the fence is never published, so it
  * THE ASSERTION IS AGAINST THE MINIFIER, not against a number: the build's `theme` asset is what the daemon
  * serves, and this pins it to the bytes the other two derive from the same source with the same function.
  */
+/**
+ * **`/loom.js` IS LOOM'S COMPONENTS, AND IT IS THE SAME FILE THE PANEL IMPORTS** (2026-12-11, card 89b0).
+ *
+ * An app page is bytes loom did not build: an MCP server hands the document over, loom serves it from its own
+ * origin, and the page may only name FIXED paths. Measured before this: neither app imported loom's components
+ * (`file-viewer` 0 references, `task-board` 0), so each page carried its own copy of the code that draws
+ * `.block` and a change to the block never reached them.
+ *
+ * The assertion is the one that matters to a page author: the bytes ARE a module, and the names it promises are
+ * in it. A 2,542-byte script with no export would be the quietest possible failure - a page imports nothing,
+ * draws nothing, and nothing in loom is looking at the page.
+ */
+Deno.test("app chrome: /loom.js is a module that exports the components a page names", async () => {
+  const { LOOM } = await import("../loombot/page_assets.ts");
+  for (const name of ["Block", "Title", "List", "Card", "Button"]) {
+    assertEquals(
+      LOOM.text.includes(name),
+      true,
+      "/loom.js does not name " + name + ", which is one of the components a page may import",
+    );
+  }
+  assertEquals(
+    /export/.test(LOOM.text),
+    true,
+    "/loom.js is not a module, so a page cannot import it",
+  );
+  // AND IT IS SMALLER THAN THE PAGE THAT IMPORTS IT WOULD BE WITHOUT IT: this is a component library, not a
+  // second copy of a page's script.
+  assertEquals(LOOM.text.length < 8000, true, "/loom.js grew past a component library");
+});
+
 Deno.test("app theme: the daemon serves the built sheet, which is the minified one the edges ship", async () => {
   const { THEME } = await import("../loombot/page_assets.ts");
   const { minifyStyle } = await import("../tools/page_build.ts");
