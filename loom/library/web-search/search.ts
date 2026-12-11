@@ -9,8 +9,9 @@
  * WHAT IT RETURNS: [{title, url, snippet}], at most limit, in the page's own order. Nothing is cached, nothing is
  * written, and the browser is closed before the answer is returned - a search cannot leave a process behind.
  */
-// A SIBLING ENTRY, reached by a relative path: this folder and `browser-for-online-tasks` are both entries under the
-// library root, so the same specifier holds in the checkout and in `loom/library/` after `library:sync`.
+// A SIBLING ENTRY, reached by a relative path: this folder and `browser-for-online-tasks` are both entries
+// under the library root, and since 2026-12-11 (card 212f) both are TRACKED in `loom/library/` - so the same
+// specifier holds in a checkout and in a bundle, with nothing fetched.
 import * as chrome from "../browser-for-online-tasks/chrome.ts";
 
 export interface Hit {

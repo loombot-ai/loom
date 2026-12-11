@@ -159,6 +159,11 @@ fi
 if [ "$check_rc" -eq 0 ]; then
   echo ""
   echo "loom pre-push: ok - deno task check passed on refs/heads/main; push to '$remote' allowed."
+  # THE LIBRARY MIRROR PUBLISHES AFTER THE PUSH, AND git HAS NO CLIENT-SIDE HOOK FOR THAT (2026-12-11, card
+  # 212f): pre-push runs before the transfer and cannot see its outcome. So the ordering lives in
+  # `deno task push`, which pushes and THEN mirrors. Said here because a silent difference between two ways
+  # to publish would be worse than either.
+  echo "loom pre-push: NOTE - the library mirror publishes AFTER the push: use 'deno task push'; a bare git push does not mirror."
   exit 0
 fi
 

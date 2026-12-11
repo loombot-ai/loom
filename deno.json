@@ -11,7 +11,7 @@
     "loom/library/reading-a-pdf/pdf.worker.min.mjs"
   ],
   "tasks": {
-    "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno run -A tools/library_pin.ts --check && deno task probes && deno run -A tools/entry_file_gate.ts && deno run -A tools/description_gate.ts && deno run -A tools/system_library_gate.ts && deno run -A tools/seam_paths.ts --check && deno task test:all",
+    "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task probes && deno run -A tools/entry_file_gate.ts && deno run -A tools/description_gate.ts && deno run -A tools/system_library_gate.ts && deno run -A tools/seam_paths.ts --check && deno task test:all",
     "typecheck": "deno run -A tools/check_tree.ts",
     "seam": "deno run -A tools/seam_paths.ts",
     "seam-check": "deno run -A tools/seam_paths.ts --check",
@@ -23,9 +23,8 @@
     "traces:segments": "deno run -A tools/trace_segments.ts",
     "traces:audit": "deno run -A tools/trace_segments.ts",
     "traces:upload": "deno run -A tools/trace_upload.ts",
-    "library:sync": "deno run -A tools/library_pin.ts --sync",
-    "library:check": "deno run -A tools/library_pin.ts --check",
-    "library:publish": "deno run -A tools/library_publish.ts",
+    "library:mirror": "deno run -A tools/library_mirror.ts",
+    "push": "deno run -A tools/push.ts",
     "library:inventory": "deno run -A tools/library_inventory.ts",
     "library:plan": "deno run -A tools/library_plan.ts",
     "library:tree": "deno run -A tools/library_tree.ts",

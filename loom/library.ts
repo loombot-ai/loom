@@ -132,10 +132,11 @@ const DEFAULT_USER_LIBRARY_NOTE = "~/.loom/library";
  * tree's PROGRAMS need beside it (`tools/package.ts` `RUNTIME_FILES`).
  *
  * NOTHING COPIES IT AT RUN TIME, and nothing writes beside it. The one copy a build makes happens AT BUILD
- * TIME: the entry folders (prose, the half a release can embed) are written into the stage from the commit
- * `library.pin.json` pins (`tools/library_pin.ts`, called by `stageBundles`), while the folders that carry a
- * program are carried as source. So this path holds the same entries in a checkout and in a tarball, and no
- * runtime - here or in a child those programs are started from - ever reaches the network.
+ * TIME, and since 2026-12-11 (card 212f) it is a copy of THIS TREE: `tools/library_embed.ts` `stageLibrary`
+ * writes every folder - the entries and the programs, with nothing fetched and no pin - into the stage, and
+ * the tarball carries `loom/library/TREE.json` (the file list and one digest) so a bundle can prove what it
+ * holds. So this path holds the same tree in a checkout and in a tarball, and no runtime - here or in a
+ * child those programs are started from - ever reaches the network.
  *
  * THAT IS THE WHOLE REQUIREMENT, and it is not a detail: the tree holds PROGRAMS — an agent starts
  * `loom/library/file-viewer/viewer_mcp.ts` with `deno run`, and the task board's and the app server's

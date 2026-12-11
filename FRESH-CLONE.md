@@ -25,15 +25,16 @@ in the same neutral HOME is unaffected.
 
 ```sh
 git clone <this repository> fresh && cd fresh
-deno task library:sync   # the system library's entry folders are not tracked here (.gitignore)
 NEUTRAL=$(mktemp -d)
 env HOME="$NEUTRAL" PATH="<deno's dir>:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
   deno task test
 ```
 
-`library:sync` comes first: the entry folders are fetched from the commit `library.pin.json` names, and
-without them four tests that read a system entry fail (`web-research`, `software-engineering` not found;
-measured 2026-12-10 on a fresh worktree).
+**There is nothing to fetch first** (2026-12-11, card 212f): the system library's 18 entry folders are
+TRACKED here now - `loom/library/` is the library, all of it - so a fresh clone has them and the four tests
+that read a system entry (`web-research`, `software-engineering`, ...) pass with no network and no setup step.
+The `library:sync` this file used to run first, and the pin it fetched, are deleted: `loombot-ai/library` is a
+mirror WRITTEN from this tree by `deno task library:mirror`, never read back.
 
 `deno task test` is `deno task disk` (the disk gate) then `tools/run_tests.ts` — a door over `deno test`
 that turns a runner CRASH (measured: `deno test` died SIGSEGV 3 times in 6 runs; card `t20261024-074409-7785`)
