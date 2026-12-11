@@ -187,7 +187,14 @@ Deno.test("pairing: GET /pairing is reachable without auth, and it is the only d
     assertStringIncludes(r.body, 'id="digits"', "the one input left: the six-digit code");
     // The CSS variables the other pages use, so this is the same product rather than a bare browser form.
     assertStringIncludes(r.body, "--bg:");
-    assertStringIncludes(r.body, "prefers-color-scheme: light");
+    // **THE LIGHT OVERRIDE, IN THE FORM A MINIFIER WRITES** (2026-12-11, card 89b0): the page inlines the BUILT
+    // sheet, so the media query arrives as `@media(prefers-color-scheme:light)` - no space after the colon and
+    // none inside the parenthesis. The assertion is about the declaration rather than its spacing, which is
+    // why it is a pattern: a page that lost the override would still fail it, and one that kept it passes.
+    assert(
+      /prefers-color-scheme:\s*light/.test(r.body),
+      "the page carries the light override, so it is not a dark-only door",
+    );
     // **THE PAGE MAKES ITS OWN KEY, SO IT CARRIES A SCRIPT** (2026-10-05). It used to have none, and that was
     // right while a code bought a session: a form that posts is the whole interaction. It cannot be right now —
     // the credential is a PRIVATE KEY that must never leave the device, so the page generates it and sends only
