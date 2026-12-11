@@ -48,11 +48,14 @@ const DARK_END = LOOM_CSS.indexOf("}", DARK_AT) + 1;
 // the dark default and the light override are two boxes in one file, and an app that links /theme.css wants
 // both and nothing else. The join is `}` + `@media` with no space, which is what a stylesheet already is.
 /**
- * **AND THE CHROME AN APP PAGE DRAWS WITH LOOM'S OWN CLASSES** (2026-12-09). The palette alone was not
- * enough: the file viewer's header is a native `<details class="loom-menu">` with a `.loom-menu-panel` in it,
- * and the rules that hide the browser's disclosure triangle and position that card live in
- * `shared/product.css` - which loom's own pages load and an APP PAGE CANNOT, because it is served at a
- * content-hashed address the page has no way to name.
+ * **AND THE CLASSES AN APP PAGE DRAWS LOOM'S OWN COMPONENTS WITH** (2026-12-09; the components 2026-12-11,
+ * card 89b0). The palette alone was not enough, twice over. First the chrome: the file viewer's header is a
+ * native `<details class="loom-menu">` with a `.loom-menu-panel` in it, and the rules that hide the
+ * browser's disclosure triangle and position that card live in `shared/product.css` - which loom's own pages
+ * load and an APP PAGE CANNOT, because it is served at a content-hashed address the page has no way to name.
+ * Then the components themselves: `/loom.js` exports `Block, Title, List, Card, Button`, a page imports them
+ * and gets MARKUP - and measured 2026-12-11 `/theme.css` carried zero `.block*` rules, so what it got was
+ * unstyled divs. Both halves are published the same way, by being inside a fence.
  *
  * MEASURED 2026-12-09 in Chrome at 375 on the registered viewer: the summary drew the disclosure triangle and
  * the panel arrived unpositioned, on a page whose stylesheet and scripts had both loaded - a page that looks
@@ -62,22 +65,40 @@ const DARK_END = LOOM_CSS.indexOf("}", DARK_AT) + 1;
  * `shared/product.css` at its own rules, and no page gains a copy of its own (the page test says so, and it
  * was right). An app that draws a `.loom-menu` is drawing loom's chrome, so loom's chrome is what it links.
  */
-// **THE APP CHROME IS THE FENCED REGION, FOUND BY ITS MARKERS AND NOT BY A SELECTOR** (2026-12-09): see the
-// fence's own note in `shared/product.css`. A rule is published because it is inside the markers, and a test
-// refuses a `.loom-*` rule outside them.
-const CHROME_AT = LOOM_CSS.indexOf("================================ APP CHROME");
-const CHROME_END = LOOM_CSS.indexOf("= END APP CHROME");
-const CHROME_AT_LINE = CHROME_AT < 0 ? -1 : LOOM_CSS.lastIndexOf("/*", CHROME_AT);
-const CHROME_END_LINE = CHROME_END < 0 ? -1 : LOOM_CSS.indexOf("*/", CHROME_END) + 2;
-
-const CHROME_CSS = CHROME_AT_LINE < 0 || CHROME_END_LINE < 0
-  ? ""
-  : LOOM_CSS.slice(CHROME_AT_LINE, CHROME_END_LINE);
+/**
+ * **EVERY FENCED REGION, FOUND BY ITS MARKERS AND IN FILE ORDER** (2026-12-09, and generalised 2026-12-11 by
+ * card 89b0). A fence is a pair of comment markers in `shared/product.css` - `NAME: PUBLISHED TO /theme.css`
+ * opens it and `END NAME` closes it - and a rule is published because it is INSIDE one, never because a
+ * selector looked like loom's chrome. The whole point is that a rule cannot be published by accident and
+ * cannot be left out by an offset that moved: `tests/app_theme_test.ts` refuses a `.loom-*` rule outside every
+ * fence AND a class `client/block.js` emits that the published sheet does not style.
+ *
+ * IT IS A SCAN AND NOT A LIST OF NAMES. A list is the thing that falls behind: the fence that publishes the
+ * block vocabulary was added in one commit, and a name list would have had to be edited in another file to
+ * make it take effect - with the failure being an app page that draws unstyled divs.
+ */
+export const PUBLISHED_REGIONS: readonly {
+  readonly name: string;
+  readonly start: number;
+  readonly end: number;
+}[] = (() => {
+  const out: { name: string; start: number; end: number }[] = [];
+  const opening = /\/\* =+ ([A-Z][A-Z0-9 ]+): PUBLISHED TO \/theme\.css =+ \*\//g;
+  for (const m of LOOM_CSS.matchAll(opening)) {
+    const start = m.index ?? 0;
+    const closeAt = LOOM_CSS.indexOf("= END " + m[1] + " =", start + m[0].length);
+    if (closeAt < 0) continue;
+    const end = LOOM_CSS.indexOf("*/", closeAt) + 2;
+    if (end < closeAt) continue;
+    out.push({ name: m[1], start, end });
+  }
+  return out;
+})();
 
 export const THEME_CSS =
   (LIGHT_AT < 0 ? LOOM_CSS.slice(DARK_AT, DARK_END) : LOOM_CSS.slice(DARK_AT, DARK_END) + "\n" +
     LOOM_CSS.slice(LIGHT_AT, LOOM_CSS.indexOf("}", LOOM_CSS.indexOf("}", LIGHT_AT) + 1) + 1)) +
-  (CHROME_CSS ? "\n" + CHROME_CSS : "");
+  PUBLISHED_REGIONS.map((r) => "\n" + LOOM_CSS.slice(r.start, r.end)).join("");
 
 /**
  * Every variable the palette defines, read out of the CSS itself so the list cannot drift from it.
