@@ -11,13 +11,63 @@
 // published slice by a refactor, and two app pages kept writing the class names. The sheet and the page
 // disagreed and nothing said so.
 import { assertEquals } from "@std/assert";
-import { THEME_CSS } from "../shared/theme.ts";
+import { PUBLISHED_REGIONS, THEME_CSS } from "../shared/theme.ts";
 
 const ROOT = new URL("../", import.meta.url);
 const PRODUCT = await Deno.readTextFile(new URL("shared/product.css", ROOT));
 
-const OPEN = "================================ APP CHROME";
-const CLOSE = "= END APP CHROME";
+/** Is this offset inside SOME published region? A rule is published by its FENCE, not by its selector. */
+function published(at: number): boolean {
+  return PUBLISHED_REGIONS.some((r) => at >= r.start && at <= r.end);
+}
+
+/** The sheet without its comments: a class named in one is not a class that has a rule. */
+const BARE_THEME = THEME_CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** Every class name a stylesheet actually SELECTS, read from the selectors and not from its prose. */
+function styledClasses(css: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of css.matchAll(/([^{}]+)\{/g)) {
+    for (const c of m[1].matchAll(/\.([a-zA-Z][\w-]*)/g)) out.add(c[1]);
+  }
+  return out;
+}
+
+/**
+ * **THE CLASSES A COMPONENT PUTS ON AN ELEMENT, DERIVED FROM ITS SOURCE** (2026-12-11, card 89b0).
+ *
+ * The derivation is the `className = ...` assignments, and the ONE thing that makes it honest is what it
+ * refuses to count: A LITERAL THAT IS COMPARED AGAINST IS NOT A CLASS. `props.size === "card"` picks a class,
+ * it is not one - so the comparisons (`=== "x"`, `!== "x"`) are stripped from the expression before its
+ * literals are read, and what is left is what the assignment can RETURN. Without that rule the scan reports
+ * `welcome` and `primary` as classes, and a gate with two false findings is a gate people route around.
+ */
+function emittedClasses(code: string): string[] {
+  const out = new Set<string>();
+  for (const m of code.matchAll(/\.className\s*=\s*([\s\S]*?);/g)) {
+    const value = m[1].replace(/[!=]==?\s*["'][^"']*["']/g, "");
+    for (const lit of value.matchAll(/"([^"]*)"|'([^']*)'/g)) {
+      for (const token of (lit[1] ?? lit[2] ?? "").split(/\s+/)) {
+        if (/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(token)) out.add(token);
+      }
+    }
+  }
+  return [...out].sort();
+}
+
+/**
+ * THE EMITTED CLASSES THAT DELIBERATELY HAVE NO RULE IN THIS SHEET, each with the reason, because the gate
+ * must be able to say "not this one, and here is why" without becoming a gate nobody can satisfy.
+ *
+ * `card` and `tight` are `Card()`'s, and they are a BOX WHOSE CHILDREN DRAW IT: measured 2026-12-11,
+ * `.card` has no rule in any stylesheet of this repository, and `Card`'s own comment states the design -
+ * "the border belongs to the block; a list of rows has none of its own". So an app page that draws a `Card`
+ * gets the blocks' rules and nothing else, which is exactly what a `Card` is.
+ */
+const DRAWN_BY_THEIR_CHILDREN: Record<string, string> = {
+  card: "Card() is a box its children draw: `.card` has no rule in this repository by design",
+  tight: "the tight tone of the same box: no rule anywhere, by the same design",
+};
 
 Deno.test("app theme: the published sheet carries every piece of chrome an app page can name", () => {
   for (const selector of [".loom-icons", ".loom-icon", ".loom-menu", ".loom-menu-panel"]) {
@@ -30,27 +80,25 @@ Deno.test("app theme: the published sheet carries every piece of chrome an app p
   }
 });
 
-Deno.test("app theme: a .loom-* rule outside the fence is never published, so it cannot be added there", () => {
-  const open = PRODUCT.indexOf(OPEN);
-  const close = PRODUCT.indexOf(CLOSE);
+Deno.test("app theme: every piece of chrome an app page can name is inside a published fence", () => {
+  // EVERY SELECTOR THAT BEGINS .loom- MUST BE INSIDE ONE OF THE FENCES. The sweep is over the FILE, not over a
+  // list of known names, because the next chrome rule is the one nobody listed.
   assertEquals(
-    open > 0 && close > open,
+    PUBLISHED_REGIONS.map((r) => r.name).includes("APP CHROME"),
     true,
     "the APP CHROME fence is gone from shared/product.css",
   );
-  // EVERY SELECTOR THAT BEGINS .loom- MUST BE INSIDE THE FENCE. The sweep is over the file, not over a list of
-  // known names, because the next chrome rule is the one nobody listed.
   const offenders: string[] = [];
   const rule = /(^|\})\s*([^{}/]*\.loom-[^{}]*)\{/g;
   for (const m of PRODUCT.matchAll(rule)) {
     const at = m.index ?? 0;
     if (m[2].includes("*/")) continue;
-    if (at < open || at > close) offenders.push(m[2].trim().split("\n")[0]);
+    if (!published(at)) offenders.push(m[2].trim().split("\n")[0]);
   }
   assertEquals(
     offenders,
     [],
-    "these rules name loom's chrome from OUTSIDE the published fence, so no app page gets them: " +
+    "these rules name loom's chrome from OUTSIDE every published fence, so no app page gets them: " +
       offenders.join(" | "),
   );
 });
@@ -116,5 +164,77 @@ Deno.test("app theme: the palette is published and stays the two :root blocks", 
     THEME_CSS.includes("@media"),
     true,
     "/theme.css lost the light override, which is the second half of the palette",
+  );
+});
+
+/**
+ * **EVERY CLASS `/loom.js` PUTS ON AN ELEMENT HAS A RULE IN `/theme.css`** (2026-12-11, card 89b0).
+ *
+ * THE DEFECT, MEASURED: `/loom.js` exports `Block, Title, List, Card, Button` and the two edges serve it, but
+ * `/theme.css` carried 27 `.loom-*` rules and ZERO `.block*` rules - so a page that imported `Block` got
+ * MARKUP with no look, which is indistinguishable from a page whose stylesheet failed to load. The classes it
+ * emits and the rules that draw them were one release apart and nothing compared them.
+ *
+ * SO THE LIST IS DERIVED FROM THE COMPONENTS AND COMPARED WITH THE SHEET. `client/block.js` re-exports
+ * `Button` from `client/button.js`, so a page importing from `/loom.js` gets both files' classes and both are
+ * read here. The classes that deliberately have no rule are NAMED, with the reason, in
+ * `DRAWN_BY_THEIR_CHILDREN` - a naming rather than a pass.
+ */
+Deno.test("app theme: every class a component emits is styled by /theme.css", async () => {
+  const sources = ["client/block.js", "client/button.js"];
+  const names = new Set<string>();
+  for (const file of sources) {
+    for (const name of emittedClasses(await Deno.readTextFile(new URL(file, ROOT)))) {
+      names.add(name);
+    }
+  }
+  // A SCANNER THAT STOPPED READING MUST NOT BE A GREEN: these are the two classes the whole card is about.
+  for (const known of ["block", "blockaction", "blocklist", "blocktitle"]) {
+    assertEquals(
+      names.has(known),
+      true,
+      "the scan did not find `" + known + "`, so it read nothing",
+    );
+  }
+  const styled = styledClasses(BARE_THEME);
+  const unstyled: string[] = [];
+  for (const name of [...names].sort()) {
+    if (styled.has(name)) continue;
+    if (name in DRAWN_BY_THEIR_CHILDREN) continue;
+    unstyled.push(name);
+  }
+  assertEquals(
+    unstyled,
+    [],
+    "these classes are emitted by loom's own components and /theme.css has no rule for them, so an app page " +
+      "draws them as browser defaults: " + unstyled.join(" ") +
+      "  (a class that is MEANT to be unstyled goes in DRAWN_BY_THEIR_CHILDREN, with its reason)",
+  );
+});
+
+/**
+ * **AND EVERY `var()` THE PUBLISHED SHEET SPENDS IS DECLARED BY IT, OR CARRIES A FALLBACK** - the same rule an
+ * app page lives under. A rule that spends a name nothing declares is an INVALID DECLARATION, not a fallback:
+ * the browser drops the declaration and the page gets its own font, its own gap, its own ink. Publishing rules
+ * without their names is how this card would have shipped a half-look, and the measurement that found it is
+ * the one below: the block rules spend 24 names and seven of them were outside the sheet before the fence
+ * moved.
+ */
+Deno.test("app theme: every var() the published sheet spends is declared by it or has a fallback", () => {
+  const declared = new Set(
+    [...BARE_THEME.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]),
+  );
+  const undeclared: string[] = [];
+  for (const m of BARE_THEME.matchAll(/var\(\s*(--[a-z0-9-]+)\s*([,)])/g)) {
+    // `var(--x, none)` is a DECLARATION THAT CANNOT FAIL - a page may set it, and the sheet says what it is
+    // when nobody does. Only the bare form is a name this sheet owes.
+    if (m[2] === "," || declared.has(m[1])) continue;
+    undeclared.push(m[1]);
+  }
+  assertEquals(
+    [...new Set(undeclared)].sort(),
+    [],
+    "the published sheet spends var names it does not declare, so those declarations are dropped by the " +
+      "browser: " + [...new Set(undeclared)].sort().join(" "),
   );
 });

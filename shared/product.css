@@ -421,6 +421,24 @@ code.inline {
   padding: 0 var(--sp-1);
 }
 
+/* ================================ BLOCK VOCABULARY: PUBLISHED TO /theme.css ================================ */
+/* **WHAT IS BETWEEN THESE TWO FENCES IS ALSO WHAT AN APP PAGE GETS** (2026-12-11, card 89b0). The chrome half
+   above was not enough: `/loom.js` is loom's components as a module an app page imports, and a component is
+   MARKUP whose look is this vocabulary. Measured when this fence was added - `/theme.css` carried 27 `.loom-*`
+   rules and ZERO `.block*` rules - so a page that imported `Block` drew unstyled divs: the classes arrived and
+   the rules did not.
+
+   IT STARTS AT THE TYPE SCALE'S `:root` BECAUSE THE RULES BELOW SPEND IT. A rule that spends a name the sheet
+   does not declare is an INVALID DECLARATION, not a fallback - the page gets the browser's own font and size -
+   and MEASURED when this was written the block rules spend 24 var names, seven of which were not in the
+   published sheet: `--type-body`, `--type-label`, `--type-meta`, `--lh-body`, `--lh-label`, `--lh-meta` (all
+   declared in the `:root` this fence opens at) and `--gap-row`, which has a fence of its own below.
+
+   **AND NO RULE IS MOVED, DELIBERATELY.** A fence around where a rule already lives publishes it WITHOUT
+   changing its position in this file, so a card about an app page cannot shift the panel's own cascade.
+   Everything here is the block vocabulary and the primitives a block is drawn beside (`.label`, `.field`,
+   `.commit`, `.dot`) - the panel's SHELL (the sidebar, the composer, the drawer, `main`, `#tabs`) is not in
+   here, and an app page does not have it. */
 :root {
   --type-title: 20px;
   --lh-title: 1.2;
@@ -882,7 +900,7 @@ code.inline {
   line-height: 1;
   letter-spacing: 1px;
   padding: var(--sp-1) var(--sp-2);
-}
+} /* ============================== END BLOCK VOCABULARY ============================== */
 
 /* THREE SIZES, AND THEY ARE NAMED IN THIS FILE'S OWN PALETTE (shared/theme.ts: --fs-body, --fs-ui, --fs-meta).
    Audited 2026-10-01, when the sheet had EIGHT (17/16/15/14/13/12/11/10) and a reviewer could not tell a
@@ -939,13 +957,18 @@ code.inline {
    settings page: spacing expresses grouping, so a boundary a person can see has to be bigger than the gap between
    two rows, and a block gap that measures a row's gap measures nothing. The two names live beside the scale they
    are made of, and both sheets spend the names rather than a number typed where it is used. */
+/* ================================ ROW GAP: PUBLISHED TO /theme.css ================================ */
+/* **TWO NAMES, AND THEY ARE PUBLISHED BECAUSE THE BLOCK RULES SPEND THEM** (2026-12-11, card 89b0). `.blocklist`
+   and the row's own geometry ask for `--gap-row`, and a page that receives the rules without the name receives
+   an invalid declaration where the gap should be. They live beside the scale they are made of, which is where
+   this fence is. */
 :root {
   /* THE SIXTH STEP IS THE SITE ONE (2026-12-05): the home page spaces its sections with it, and
      the panel never asks for a gap that large. One ladder, six steps, so a page and the panel around it
      cannot disagree about what a step is. */
   --gap-row: var(--sp-3);
   --gap-block: calc(2.5 * var(--gap-row));
-}
+} /* ============================== END ROW GAP ============================== */
 
 /* **THE THREE PRIMITIVES**, in the one sheet every page already interpolates, so a field row on the settings
    page, a door in the sidebar and a button in a dialog are the SAME shape rather than three that agree by
