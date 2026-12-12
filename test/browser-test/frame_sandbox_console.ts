@@ -104,7 +104,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen() {} }, (re
     });
   }
   if (path.startsWith("/assets/")) {
-    return assetResponse(path) ?? new Response("no such asset", { status: 404 });
+    return assetResponse(path, req) ?? new Response("no such asset", { status: 404 });
   }
   if (path === "/apis/sessions") return json(200, []);
   if (path === "/session/" + HERE + "/apps") {

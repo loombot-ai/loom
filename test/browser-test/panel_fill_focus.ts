@@ -101,7 +101,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, (req) => {
     return new Response(page(), { headers: { "content-type": "text/html; charset=utf-8" } });
   }
   if (path.startsWith("/assets/")) {
-    return assetResponse(path) ?? new Response("no such asset in this rig", { status: 404 });
+    return assetResponse(path, req) ?? new Response("no such asset in this rig", { status: 404 });
   }
   if (path === "/theme.css") {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
