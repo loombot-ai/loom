@@ -126,24 +126,3 @@ export const THEME_VARS: readonly string[] = [
     [...THEME_CSS.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]),
   ),
 ].sort();
-
-/**
- * GET /theme.css -- the palette as a stylesheet, for a page loombot does not itself render.
- *
- * no-store for the same reason an app's own assets are no-store (see the app route in serve.ts): the
- * bytes change under a page that is already open, and a browser serving a cached palette against a
- * restarted loombot is a bug nobody would think to look for.
- *
- * **THE BYTES ARE THE BUILT SHEET, NOT `THEME_CSS`** (2026-12-09, card e768): the caller passes
- * `page_assets.ts` `THEME.text`, which is `minifyStyle(THEME_CSS)` - the same bytes the relay's asset layer
- * and the homepage's snapshot ship. This function served the authored string until then, so one stylesheet
- * was 12,058 bytes on the daemon and 2,702 on the two edges.
- */
-export function themeResponse(sheet: string): Response {
-  return new Response(sheet, {
-    headers: {
-      "content-type": "text/css; charset=utf-8",
-      "cache-control": "no-store",
-    },
-  });
-}

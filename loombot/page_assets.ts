@@ -28,6 +28,7 @@
 // drops the comment markers `stripDevOnly` cuts at) and one with it kept.
 import ARTIFACT from "./page_assets.json" with { type: "json" };
 import { panelBootLine, providerBootLine } from "./page_boot.ts";
+import { noneMatch } from "./apps.ts";
 // THE ACCOUNT LINE, the one piece of MARKUP a request writes into a document (`ACCOUNT_SLOT`), and it comes
 // from its own small module for exactly the reason the line above comes from `page_boot.ts`: whatever is
 // imported here is in the daemon, and the pages' authored scripts are not.
@@ -191,43 +192,91 @@ const DOCUMENT: PageKind = "session";
 /** Where the files are served; the route in `routes.ts` and the URLs in the documents both come from here. */
 export const ASSET_PREFIX = "/assets/";
 
-function assetPath(name: string, asset: Asset, ext: "js" | "css"): string {
-  return ASSET_PREFIX + name + "." + asset.hash + "." + ext;
+function assetPath(name: string, ext: "js" | "css"): string {
+  return ASSET_PREFIX + name + "." + ext;
+}
+
+/**
+ * **THE ONE CACHE POLICY FOR EVERY ASSET** (2026-12-12, card `d2a8`, the owner's decision A).
+ *
+ * A stable name cannot be cached for a year - the bytes change under it - so every asset answers
+ * `must-revalidate` with the content hash AS ITS VALIDATOR, and a request that already holds that copy gets a
+ * 304 with no body. `apps.ts` `noneMatch` is the comparison, and the app route next door has used it for app
+ * files since long before this: the daemon was the one surface still shipping hashes in URLs while its own app
+ * pages revalidated.
+ *
+ * WHY NOT A HASH IN THE NAME - the question that cost this repository a week of designs. A hashed name is
+ * immutable and costs ZERO requests; a stable name costs ONE conditional request per navigation (measured: the
+ * panel's document names four assets). The cost of the hashed name is everything else: the document that names
+ * it must be built by the same build, so a page loom did not build cannot name one - and that single fact
+ * produced `?v=<hash>`, an import map, link rewriting and a transition door where two names answer. ONE
+ * MECHANISM IS WORTH ONE ROUND TRIP, and `must-revalidate` is what keeps it honest: a stable name plus a stale
+ * cache is a page with yesterday's bytes.
+ */
+export function cacheable(
+  body: string,
+  type: string,
+  hash: string,
+  req: Request,
+): Response {
+  const etag = '"' + hash + '"';
+  if (noneMatch(req.headers.get("if-none-match"), etag)) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        "cache-control": "public, max-age=0, must-revalidate",
+        "etag": etag,
+      },
+    });
+  }
+  return new Response(body, {
+    headers: {
+      "content-type": type,
+      "cache-control": "public, max-age=0, must-revalidate",
+      "etag": etag,
+      "x-content-type-options": "nosniff",
+    },
+  });
 }
 
 /** Every served file by its URL path, built once: a lookup is a Map hit, not a scan of the artifact. */
-const FILES = new Map<string, { type: string; text: string }>();
+const FILES = new Map<string, { type: string; text: string; hash: string }>();
 for (const [name, sheet] of Object.entries(ASSETS.css)) {
-  FILES.set(assetPath(name, sheet, "css"), {
+  FILES.set(assetPath(name, "css"), {
     type: "text/css; charset=utf-8",
     text: sheet.text,
+    hash: sheet.hash,
   });
 }
 for (const [kind, variants] of Object.entries(ASSETS.scripts)) {
   for (const asset of [variants.dev, variants.release]) {
-    FILES.set(assetPath(kind, asset, "js"), {
+    FILES.set(assetPath(kind, "js"), {
       type: "text/javascript; charset=utf-8",
       text: asset.text,
+      hash: asset.hash,
     });
   }
 }
 for (const [name, lib] of Object.entries(LIBS)) {
-  FILES.set(assetPath(name, lib.asset, "js"), {
+  FILES.set(assetPath(name, "js"), {
     type: "text/javascript; charset=utf-8",
     text: lib.asset.text,
+    hash: lib.asset.hash,
   });
 }
 // **AND THE TWO SHEETS AN APP PAGE NAMES, AT THEIR CONTENT-ADDRESSED URLS** (2026-12-11, card 5a4f):
 // `/assets/theme.<hash>.css` and `/assets/loom.<hash>.js`. They are served here like every other built file -
 // `immutable`, a year - while `/theme.css` and `/loom.js` stay as the FIXED NAMES the design is replacing,
 // because an app page served by an older loom still asks for those (the transition door in that card).
-FILES.set(assetPath("theme", ASSETS.theme, "css"), {
+FILES.set(assetPath("theme", "css"), {
   type: "text/css; charset=utf-8",
   text: ASSETS.theme.text,
+  hash: ASSETS.theme.hash,
 });
-FILES.set(assetPath("loom", ASSETS.loom, "js"), {
+FILES.set(assetPath("loom", "js"), {
   type: "text/javascript; charset=utf-8",
   text: ASSETS.loom.text,
+  hash: ASSETS.loom.hash,
 });
 
 /**
@@ -267,7 +316,7 @@ const PRE_SCRIPTS: PreScript[] = BEFORE.flatMap((name) => {
   if (lib === undefined) return [];
   return [{
     name,
-    url: assetPath(name, lib.asset, "js"),
+    url: assetPath(name, "js"),
     source: lib.source,
     text: lib.asset.text,
   }];
@@ -285,16 +334,10 @@ export function scriptsBefore(): PreScript[] {
  * a year without asking. An unknown hash is a 404 and not "the current file": serving other bytes under a
  * URL that promised these is exactly what `immutable` forbids.
  */
-export function assetResponse(path: string): Response | null {
+export function assetResponse(path: string, req: Request): Response | null {
   const file = FILES.get(path);
   if (file === undefined) return null;
-  return new Response(file.text, {
-    headers: {
-      "content-type": file.type,
-      "cache-control": "public, max-age=31536000, immutable",
-      "x-content-type-options": "nosniff",
-    },
-  });
+  return cacheable(file.text, file.type, file.hash, req);
 }
 
 /**
@@ -410,7 +453,6 @@ export function servedPage(o: ServeOptions): string {
   // bytes); this is a choice between two artifacts and never a cut made in these bytes. A published 0.3.2
   // made this choice wrong — it served the dev half, 116,480 bytes with the control in it, and the release
   // half sat unused in the same artifact (card t20261029-013212-1c76).
-  const script = ASSETS.scripts[DOCUMENT][o.closeable ? "dev" : "release"];
   const boot = panelBootLine(o.rows) + "\n" + providerBootLine(o.provider) + "\n";
   // THE SKETCH'S ONE HOLE: the account line (`ACCOUNT_SLOT`, `account_line.ts`), filled per request because
   // which account a machine holds is not a fact of the build. THE VALUE COMES FROM `pageSlots` ABOVE.
@@ -428,11 +470,9 @@ export function servedPage(o: ServeOptions): string {
     .replace(ACCOUNT_SLOT, () => slots.account);
   // **TWO LINKS, IN THE ORDER THE CASCADE NEEDS** (2026-12-05): the vocabulary first, the shell after it.
   const link = SHEET_ORDER
-    .map((name) =>
-      '<link rel="stylesheet" href="' + assetPath(name, ASSETS.css[name], "css") + '">'
-    )
+    .map((name) => '<link rel="stylesheet" href="' + assetPath(name, "css") + '">')
     .join("");
-  const src = ' src="' + assetPath(DOCUMENT, script, "js") + '" onerror="loomScriptFailed(this)">';
+  const src = ' src="' + assetPath(DOCUMENT, "js") + '" onerror="loomScriptFailed(this)">';
   // THE LIBRARIES, AHEAD OF THE PAGE'S SCRIPT (`BEFORE` above says which and why the order is load-bearing)
   // and with NO onerror of their own: SCRIPT_FAILED is a sentence for a page that does nothing and says
   // nothing, and a library that does not arrive is not that -- the math path draws the LaTeX source

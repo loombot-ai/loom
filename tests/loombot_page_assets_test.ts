@@ -88,21 +88,41 @@ Deno.test("page assets: every file's URL carries the hash of its own bytes", asy
     assertEquals(a.hash, hex);
     assert(!/<\/script|<\/style|<!--/i.test(a.text), "a file could end or reopen its element");
   }
-  const res = assetResponse(
-    ASSET_PREFIX + "session." + committed.scripts.session.release.hash + ".js",
+  // **THE NAME IS STABLE AND THE HASH IS THE VALIDATOR** (2026-12-12, card d2a8, the owner's decision A). This
+  // block asserted `public, max-age=31536000, immutable` on a name carrying the hash. What it asserts now is the
+  // one policy every asset on every surface follows, and the 304 is the part that has to be seen: a stable name
+  // with no validator would be a page with yesterday's bytes.
+  const url = ASSET_PREFIX + "session.js";
+  const first = assetResponse(url, new Request("http://x/"));
+  assertEquals(first?.status, 200);
+  assertEquals(first?.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+  assertStringIncludes(first?.headers.get("content-type") ?? "", "text/javascript");
+  const etag = first?.headers.get("etag") ?? "";
+  assertEquals(
+    etag,
+    '"' + committed.scripts.session.release.hash + '"',
+    "the validator is the content hash",
   );
-  assertEquals(res?.status, 200);
-  assertEquals(res?.headers.get("cache-control"), "public, max-age=31536000, immutable");
-  assertStringIncludes(res?.headers.get("content-type") ?? "", "text/javascript");
-  await res?.body?.cancel();
-  assertEquals(assetResponse(ASSET_PREFIX + "session.0000000000000000.js"), null);
+  await first?.body?.cancel();
+
+  const second = assetResponse(
+    url,
+    new Request("http://x/", { headers: { "if-none-match": etag } }),
+  );
+  assertEquals(second?.status, 304, "a copy the browser already holds costs a 304 and no body");
+  assertEquals(await second?.text(), "", "and the 304 carries no body");
+
+  const stale = assetResponse(
+    url,
+    new Request("http://x/", { headers: { "if-none-match": '"0000"' } }),
+  );
+  assertEquals(stale?.status, 200, "a validator that does not match is answered with the file");
+  await stale?.body?.cancel();
+
   // A FILE THIS BUILD NO LONGER MAKES: the settings page's own bundle, whose name a browser may still have in
   // a tab from before 2026-10-23. It must be a 404 rather than "the current file".
-  assertEquals(assetResponse(ASSET_PREFIX + "settings.0000000000000000.js"), null);
-  assertEquals(
-    assetResponse(ASSET_PREFIX + "shell." + committed.scripts.session.dev.hash + ".css"),
-    null,
-  );
+  assertEquals(assetResponse(ASSET_PREFIX + "settings.js", new Request("http://x/")), null);
+  assertEquals(assetResponse(ASSET_PREFIX + "nothing.png", new Request("http://x/")), null);
 });
 
 /**
@@ -282,8 +302,8 @@ Deno.test("page assets: a BUNDLE's document links the release file, and a checko
   const releaseFile = committed.scripts.session.release;
   // TWO FILES, or one hash would satisfy both assertions below.
   assert(devFile.hash !== releaseFile.hash, "the halves are two files");
-  assertStringIncludes(releaseDoc, ASSET_PREFIX + DOC + "." + releaseFile.hash + ".js");
-  assertStringIncludes(devDoc, ASSET_PREFIX + DOC + "." + devFile.hash + ".js");
+  assertStringIncludes(releaseDoc, ASSET_PREFIX + DOC + ".js");
+  assertStringIncludes(devDoc, ASSET_PREFIX + DOC + ".js");
   // AND THE BYTES EACH ONE LINKS, in both directions: "a release has no control" is also satisfied by a build
   // that LOST the feature, so the dev file is asserted to carry it.
   assertStringIncludes(devFile.text, "Stop loom", "a dev build's bytes carry the control");
@@ -293,21 +313,19 @@ Deno.test("page assets: a BUNDLE's document links the release file, and a checko
 Deno.test("page assets: a direct request links the files and the document stays small and uncached-as-immutable", () => {
   {
     const html = servedPage({ rows: [], provider: null, closeable: false });
-    const file = committed.scripts.session.release;
     assertStringIncludes(
       html,
-      'href="' + ASSET_PREFIX + "product." + committed.css.product.hash + '.css"',
+      'href="' + ASSET_PREFIX + "product.css",
     );
     assertStringIncludes(
       html,
-      'href="' + ASSET_PREFIX + "panel." + committed.css.panel.hash + '.css"',
+      'href="' + ASSET_PREFIX + "panel.css",
     );
-    assertStringIncludes(html, 'src="' + ASSET_PREFIX + "session." + file.hash + '.js"');
+    assertStringIncludes(html, 'src="' + ASSET_PREFIX + "session.js");
     // AND THE LIBRARY, ON THE ONE PAGE THAT NEEDS IT -- BEFORE its own script. The order is the whole
     // reason this is a tag and not an import: the page's script is a module and runs after the document is
     // parsed, and this is the file that defines the name `katex` it reads.
-    const lib = '<script src="' + ASSET_PREFIX + "katex." + committed.libs.katex.asset.hash +
-      '.js"></script>';
+    const lib = '<script src="' + ASSET_PREFIX + "katex.js" + '"></script>';
     assertEquals(html.includes(lib), true, "the document loads the library: " + html);
     assert(
       html.indexOf(lib) < html.indexOf('src="' + ASSET_PREFIX + "session"),
@@ -448,7 +466,7 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
       for (const f of files) {
         const res = await get(f);
         assertEquals(res.status, 200, f);
-        assertEquals(res.headers.get("cache-control"), "public, max-age=31536000, immutable");
+        assertEquals(res.headers.get("cache-control"), "public, max-age=0, must-revalidate");
         await res.body?.cancel();
       }
       const script = await servedScript(html, async (p) => await (await get(p)).text());
@@ -468,7 +486,7 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
     // transcripts, no files on disk. So an anonymous GET of a built file answers the file, and what must still
     // 401 is the document that names it - which is the assertion one line below this one, and the one that keeps
     // this trade honest.
-    const anon = await fetch(base + files0(committed));
+    const anon = await fetch(base + files0());
     assertEquals(
       anon.status,
       200,
@@ -483,8 +501,8 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
   }
 });
 
-function files0(a: PageAssets): string {
-  return ASSET_PREFIX + "session." + a.scripts.session.release.hash + ".js";
+function files0(): string {
+  return ASSET_PREFIX + "session.js";
 }
 
 Deno.test("page assets: the daemon's markup has every element the authored page has, and no unfilled slot", () => {

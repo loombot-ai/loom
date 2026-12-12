@@ -139,18 +139,19 @@ Deno.test("app theme: every piece of chrome an app page can name is inside a pub
  * the files the build wrote.
  */
 Deno.test("app chrome: /assets/ is reachable with no session, and holds only build outputs", async () => {
-  const { THEME } = await import("../loombot/page_assets.ts");
   // WHAT THE ARTIFACT CAN NAME: every entry is a `{hash, text}` the build produced, and the URL for each is
   // `/assets/<name>.<hash>.<ext>`. A path is answerable only if it is one of those names.
-  const named = "/assets/theme." + THEME.hash + ".css";
-  const page = await import("../loombot/page_assets.ts").then((m) => m.assetResponse(named));
+  const named = "/assets/theme.css";
+  const page = await import("../loombot/page_assets.ts").then((m) =>
+    m.assetResponse(named, new Request("http://x/"))
+  );
   assertEquals(
     page !== null,
     true,
     "the sheet's own hashed URL is not answerable from the artifact",
   );
   const nothing = await import("../loombot/page_assets.ts").then((m) =>
-    m.assetResponse("/assets/../loom/version.ts")
+    m.assetResponse("/assets/../loom/version.ts", new Request("http://x/"))
   );
   assertEquals(nothing, null, "a path that is not a built file answered something");
 });
@@ -175,8 +176,8 @@ Deno.test("app chrome: /loom.js is a module that exports the components a page n
 });
 
 Deno.test("app theme: the daemon serves the built sheet, which is the minified one the edges ship", async () => {
-  const { THEME } = await import("../loombot/page_assets.ts");
   const { minifyStyle } = await import("../tools/page_build.ts");
+  const { THEME } = await import("../loombot/page_assets.ts");
   assertEquals(THEME.text, await minifyStyle(THEME_CSS));
   assertEquals(
     THEME.text.length < THEME_CSS.length,

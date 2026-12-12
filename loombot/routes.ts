@@ -16,8 +16,7 @@ import { VERSION } from "../loom/version.ts";
 // one path this file compares is the workdir the registry already resolved.
 import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
-import { ASSET_PREFIX, assetResponse, LOOM, servedPage, THEME } from "./page_assets.ts";
-import { themeResponse } from "../shared/theme.ts";
+import { ASSET_PREFIX, assetResponse, cacheable, LOOM, servedPage, THEME } from "./page_assets.ts";
 // PREACT'S ONE PATH (`/ui/preact-<version>.js`), which is not a page asset: the version is its identity and
 // it is served by a route of its own, so a page that adopts it adds one tag and no build.
 import { PREACT_URL, preactResponse } from "./preact_js.ts";
@@ -2040,7 +2039,13 @@ export function serveRegistry(
     // session is established, and a stylesheet that 401s would leave an app page looking broken in exactly
     // the state where a person is least able to tell why. shared/theme.ts has the rest of the argument.
     if (path === "/theme.css" && req.method === "GET") {
-      return compressResponse(req, themeResponse(THEME.text));
+      // **THE SAME POLICY AS EVERY ASSET** (2026-12-12, card d2a8): this answered `no-store`, so a browser kept
+      // no copy at all and re-downloaded the sheet on every navigation, an app page inside the panel's frame
+      // included. A stable name with the content hash as its validator costs one 304 and nothing else.
+      return compressResponse(
+        req,
+        cacheable(THEME.text, "text/css; charset=utf-8", THEME.hash, req),
+      );
     }
     // **AND THE MODULE AN APP PAGE IMPORTS** (2026-12-11, card 89b0): `/loom.js` is loom's components - the same
     // file the panel imports, bundled as ESM with its exports kept - at a fixed name for the reason `/theme.css`
@@ -2048,14 +2053,11 @@ export function serveRegistry(
     // carry its own copy of the code that draws `.block`. Same door as `/theme.css` (no session, no credential):
     // a page needs it before it can draw anything.
     if (path === "/loom.js" && req.method === "GET") {
+      // The same policy, for the same reason: a stable name an app page imports, and `no-store` made every
+      // navigation fetch 2,542 bytes that had not changed (2026-12-12, card d2a8).
       return compressResponse(
         req,
-        new Response(LOOM.text, {
-          headers: {
-            "content-type": "text/javascript; charset=utf-8",
-            "cache-control": "no-store",
-          },
-        }),
+        cacheable(LOOM.text, "text/javascript; charset=utf-8", LOOM.hash, req),
       );
     }
 
@@ -2262,7 +2264,7 @@ export function serveRegistry(
       // cache handing the encoded copy to a client that cannot read it ('compress.ts').
       return compressResponse(
         req,
-        assetResponse(path) ?? new Response("not found", { status: 404 }),
+        assetResponse(path, req) ?? new Response("not found", { status: 404 }),
       );
     }
 
