@@ -195,7 +195,11 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loombot b
         const dev = artifact.scripts.session.dev;
         assert(dev.hash !== release.hash, "the two halves are two files");
         assertStringIncludes(dev.text, "Stop loom", "the dev half carries the control");
-        assertEquals(src, ASSET_PREFIX + "session." + release.hash + ".js");
+        assertEquals(
+          src,
+          ASSET_PREFIX + "session.js",
+          "the installed bundle links the stable release file",
+        );
         assertEquals(
           served,
           release.text,

@@ -300,10 +300,17 @@ Deno.test("page assets: a BUNDLE's document links the release file, and a checko
   const devDoc = servedPage({ rows: [], provider: null, closeable: closeableIn(false) });
   const devFile = committed.scripts.session.dev;
   const releaseFile = committed.scripts.session.release;
-  // TWO FILES, or one hash would satisfy both assertions below.
+  // **TWO NAMES, not two hashes** (2026-12-12): while the name was the content hash, "the halves are two files"
+  // was a fact about the URL. A stable name collapses the two onto one address unless something keeps them apart,
+  // and the release variant - written second - would win, so a checkout would serve a page with no close control
+  // (measured: `tests/loombot_close_test.ts` failed exactly there). The dev build's name carries `.dev`.
   assert(devFile.hash !== releaseFile.hash, "the halves are two files");
   assertStringIncludes(releaseDoc, ASSET_PREFIX + DOC + ".js");
-  assertStringIncludes(devDoc, ASSET_PREFIX + DOC + ".js");
+  assertStringIncludes(devDoc, ASSET_PREFIX + DOC + ".dev.js");
+  assert(
+    !releaseDoc.includes(ASSET_PREFIX + DOC + ".dev.js"),
+    "a release page must not link the dev build",
+  );
   // AND THE BYTES EACH ONE LINKS, in both directions: "a release has no control" is also satisfied by a build
   // that LOST the feature, so the dev file is asserted to carry it.
   assertStringIncludes(devFile.text, "Stop loom", "a dev build's bytes carry the control");

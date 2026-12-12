@@ -249,13 +249,18 @@ for (const [name, sheet] of Object.entries(ASSETS.css)) {
   });
 }
 for (const [kind, variants] of Object.entries(ASSETS.scripts)) {
-  for (const asset of [variants.dev, variants.release]) {
-    FILES.set(assetPath(kind, "js"), {
-      type: "text/javascript; charset=utf-8",
-      text: asset.text,
-      hash: asset.hash,
-    });
-  }
+  FILES.set(assetPath(kind, "js"), {
+    type: "text/javascript; charset=utf-8",
+    text: variants.release.text,
+    hash: variants.release.hash,
+  });
+  // AND THE DEV BUILD AT ITS OWN NAME, because the two files are not the same file: a dev page carries the close
+  // control and a release page does not. While the name was the content hash they were distinguished for free.
+  FILES.set(assetPath(kind + ".dev", "js"), {
+    type: "text/javascript; charset=utf-8",
+    text: variants.dev.text,
+    hash: variants.dev.hash,
+  });
 }
 for (const [name, lib] of Object.entries(LIBS)) {
   FILES.set(assetPath(name, "js"), {
@@ -472,7 +477,8 @@ export function servedPage(o: ServeOptions): string {
   const link = SHEET_ORDER
     .map((name) => '<link rel="stylesheet" href="' + assetPath(name, "css") + '">')
     .join("");
-  const src = ' src="' + assetPath(DOCUMENT, "js") + '" onerror="loomScriptFailed(this)">';
+  const src = ' src="' + assetPath(DOCUMENT + (o.closeable ? ".dev" : ""), "js") +
+    '" onerror="loomScriptFailed(this)">';
   // THE LIBRARIES, AHEAD OF THE PAGE'S SCRIPT (`BEFORE` above says which and why the order is load-bearing)
   // and with NO onerror of their own: SCRIPT_FAILED is a sentence for a page that does nothing and says
   // nothing, and a library that does not arrive is not that -- the math path draws the LaTeX source
