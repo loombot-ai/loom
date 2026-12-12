@@ -217,6 +217,18 @@ for (const [name, lib] of Object.entries(LIBS)) {
     text: lib.asset.text,
   });
 }
+// **AND THE TWO SHEETS AN APP PAGE NAMES, AT THEIR CONTENT-ADDRESSED URLS** (2026-12-11, card 5a4f):
+// `/assets/theme.<hash>.css` and `/assets/loom.<hash>.js`. They are served here like every other built file -
+// `immutable`, a year - while `/theme.css` and `/loom.js` stay as the FIXED NAMES the design is replacing,
+// because an app page served by an older loom still asks for those (the transition door in that card).
+FILES.set(assetPath("theme", ASSETS.theme, "css"), {
+  type: "text/css; charset=utf-8",
+  text: ASSETS.theme.text,
+});
+FILES.set(assetPath("loom", ASSETS.loom, "js"), {
+  type: "text/javascript; charset=utf-8",
+  text: ASSETS.loom.text,
+});
 
 /**
  * WHAT THE DOCUMENT LOADS BEFORE ITS OWN SCRIPT, by name.

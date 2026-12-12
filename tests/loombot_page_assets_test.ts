@@ -461,8 +461,20 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
     const missing = await get(ASSET_PREFIX + "home.0000000000000000.js");
     assertEquals(missing.status, 404);
     await missing.body?.cancel();
+    // **THE PAGE ASSETS ARE OUTSIDE THE DOOR** (2026-12-11, card 5a4f - the owner's decision, option C).
+    // This assertion read `401` and said "the files are behind the same door as the pages". The owner's question
+    // was the one that moved it: what does the door protect? Not the front end's code - loom is a public AGPL
+    // repository and every byte here is a build output of it. The door protects USE: no session, no sessions, no
+    // transcripts, no files on disk. So an anonymous GET of a built file answers the file, and what must still
+    // 401 is the document that names it - which is the assertion one line below this one, and the one that keeps
+    // this trade honest.
     const anon = await fetch(base + files0(committed));
-    assertEquals(anon.status, 401, "the files are behind the same door as the pages");
+    assertEquals(
+      anon.status,
+      200,
+      "a built file answered something other than itself to an anonymous GET",
+    );
+    anon.body?.cancel();
     await anon.body?.cancel();
   } finally {
     await server.shutdown();

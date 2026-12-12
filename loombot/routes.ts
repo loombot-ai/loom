@@ -2238,6 +2238,34 @@ export function serveRegistry(
     // THE LOCAL DOOR IS UNTOUCHED: a browser on this machine cannot carry the mark, so it meets exactly the
     // guard it always did. `check` still runs first and unconditionally, so a phone that ALSO holds a
     // session is a device being seen, as before.
+    // **THE PAGE ASSETS ARE OUTSIDE THE DOOR, AND THAT IS THE OWNER'S DECISION** (2026-12-11, card 5a4f).
+    //
+    // The door exists so that nobody USES this daemon without pairing; it was never how the front end's own code
+    // was kept secret, and it could not be: loom is a public AGPL repository and every byte under `/assets/` is a
+    // build output of it. What the exemption buys is UNIFORMITY - every page, including the one a person meets
+    // before having a session, links its sheets and its script the same way (`/assets/<name>.<hash>.<ext>`),
+    // instead of the pairing page inlining a `<style>` because it alone could not reach a file.
+    //
+    // WHAT IT COSTS, SAID PLAINLY: anyone who can reach this host can READ the panel's client code without
+    // pairing. They cannot DO anything with it - every route that touches a session, a file, a conversation or a
+    // machine is still behind the guard below, and this handler can answer only bytes out of the build artifact.
+    //
+    // THE LINE THIS MUST KEEP: a name under `ASSET_PREFIX` is ALWAYS a build output and NEVER data. There is no
+    // path from here to a session, a transcript or a file on disk: `assetResponse` is a Map lookup whose key is
+    // the request path, and no key is ever computed from anything a caller sends.
+
+    if (req.method === "GET" && path.startsWith(ASSET_PREFIX)) {
+      // THE PAGE'S SCRIPT AND STYLE, which are the largest things loombot sends - 81,625 characters of
+      // session script, and 273,596 more for the maths renderer, a file of its own since 2026-10-14.
+      // A file is cached for a year under a URL that carries a
+      // hash of its bytes, so this is paid once per browser, and the 'vary' that comes with it is what stops a
+      // cache handing the encoded copy to a client that cannot read it ('compress.ts').
+      return compressResponse(
+        req,
+        assetResponse(path) ?? new Response("not found", { status: 404 }),
+      );
+    }
+
     const paired = await check(req, cookie, { sessions, devices, now: Date.now(), ip: peer });
 
     if (!paired && !viaRelay(req, relay.tunnelMark)) {
@@ -3353,18 +3381,6 @@ export function serveRegistry(
     // bytes of file is 5,054 on the wire.
     if (req.method === "GET" && path === PREACT_URL) {
       return compressResponse(req, preactResponse());
-    }
-
-    if (req.method === "GET" && path.startsWith(ASSET_PREFIX)) {
-      // THE PAGE'S SCRIPT AND STYLE, which are the largest things loombot sends - 81,625 characters of
-      // session script, and 273,596 more for the maths renderer, a file of its own since 2026-10-14.
-      // A file is cached for a year under a URL that carries a
-      // hash of its bytes, so this is paid once per browser, and the 'vary' that comes with it is what stops a
-      // cache handing the encoded copy to a client that cannot read it ('compress.ts').
-      return compressResponse(
-        req,
-        assetResponse(path) ?? new Response("not found", { status: 404 }),
-      );
     }
 
     // **A DOCUMENT IS NEVER KEPT AT ALL, AND THAT IS A MEASUREMENT RATHER THAN A PREFERENCE.**

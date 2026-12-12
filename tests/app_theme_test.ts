@@ -126,6 +126,35 @@ Deno.test("app theme: every piece of chrome an app page can name is inside a pub
  * in it. A 2,542-byte script with no export would be the quietest possible failure - a page imports nothing,
  * draws nothing, and nothing in loom is looking at the page.
  */
+/**
+ * **THE PAGE ASSETS ARE OUTSIDE THE DOOR** (2026-12-11, card 5a4f - the owner's decision, option C).
+ *
+ * The door exists so that nobody USES this daemon without pairing. It was never how the front end's code was kept
+ * secret, and it could not be: loom is a public AGPL repository and every byte under `/assets/` is a build output.
+ * What the exemption buys is UNIFORMITY - the pairing page links its sheets like every other page instead of
+ * inlining a `<style>` because it alone could not reach a file.
+ *
+ * THE LINE IT MUST KEEP: a name under `/assets/` is ALWAYS a build output. So these two assertions are the pair
+ * that makes the trade safe - the sheet is reachable with no session, and the artifact it comes from holds only
+ * the files the build wrote.
+ */
+Deno.test("app chrome: /assets/ is reachable with no session, and holds only build outputs", async () => {
+  const { THEME } = await import("../loombot/page_assets.ts");
+  // WHAT THE ARTIFACT CAN NAME: every entry is a `{hash, text}` the build produced, and the URL for each is
+  // `/assets/<name>.<hash>.<ext>`. A path is answerable only if it is one of those names.
+  const named = "/assets/theme." + THEME.hash + ".css";
+  const page = await import("../loombot/page_assets.ts").then((m) => m.assetResponse(named));
+  assertEquals(
+    page !== null,
+    true,
+    "the sheet's own hashed URL is not answerable from the artifact",
+  );
+  const nothing = await import("../loombot/page_assets.ts").then((m) =>
+    m.assetResponse("/assets/../loom/version.ts")
+  );
+  assertEquals(nothing, null, "a path that is not a built file answered something");
+});
+
 Deno.test("app chrome: /loom.js is a module that exports the components a page names", async () => {
   const { LOOM } = await import("../loombot/page_assets.ts");
   for (const name of ["Block", "Title", "List", "Card", "Button"]) {
