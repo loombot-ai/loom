@@ -166,7 +166,6 @@ const LIBS: Record<string, LibAsset> = ASSETS.libs ?? {};
 export const THEME: Asset = ASSETS.theme;
 
 /** `/loom.js`, as the build bundled it - loom's components, for an app page that draws loom's class names. */
-export const LOOM: Asset = ASSETS.loom;
 
 export const INLINE: Record<string, string> = Object.fromEntries(
   Object.entries(ASSETS.inline ?? {}).map(([name, a]) => [name, a.text]),
@@ -277,11 +276,6 @@ FILES.set(assetPath("theme", "css"), {
   type: "text/css; charset=utf-8",
   text: ASSETS.theme.text,
   hash: ASSETS.theme.hash,
-});
-FILES.set(assetPath("loom", "js"), {
-  type: "text/javascript; charset=utf-8",
-  text: ASSETS.loom.text,
-  hash: ASSETS.loom.hash,
 });
 
 /**

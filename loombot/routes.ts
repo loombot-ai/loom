@@ -16,7 +16,7 @@ import { VERSION } from "../loom/version.ts";
 // one path this file compares is the workdir the registry already resolved.
 import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
-import { ASSET_PREFIX, assetResponse, cacheable, LOOM, servedPage, THEME } from "./page_assets.ts";
+import { ASSET_PREFIX, assetResponse, servedPage } from "./page_assets.ts";
 // PREACT'S ONE PATH (`/ui/preact-<version>.js`), which is not a page asset: the version is its identity and
 // it is served by a route of its own, so a page that adopts it adds one tag and no build.
 import { PREACT_URL, preactResponse } from "./preact_js.ts";
@@ -2038,28 +2038,12 @@ export function serveRegistry(
     // same string and is served to anyone who asks), it must arrive before first paint rather than after a
     // session is established, and a stylesheet that 401s would leave an app page looking broken in exactly
     // the state where a person is least able to tell why. shared/theme.ts has the rest of the argument.
-    if (path === "/theme.css" && req.method === "GET") {
-      // **THE SAME POLICY AS EVERY ASSET** (2026-12-12, card d2a8): this answered `no-store`, so a browser kept
-      // no copy at all and re-downloaded the sheet on every navigation, an app page inside the panel's frame
-      // included. A stable name with the content hash as its validator costs one 304 and nothing else.
-      return compressResponse(
-        req,
-        cacheable(THEME.text, "text/css; charset=utf-8", THEME.hash, req),
-      );
-    }
-    // **AND THE MODULE AN APP PAGE IMPORTS** (2026-12-11, card 89b0): `/loom.js` is loom's components - the same
-    // file the panel imports, bundled as ESM with its exports kept - at a fixed name for the reason `/theme.css`
-    // has one: an app page is bytes loom did not build, so it can never name a hash, and without this it had to
-    // carry its own copy of the code that draws `.block`. Same door as `/theme.css` (no session, no credential):
-    // a page needs it before it can draw anything.
-    if (path === "/loom.js" && req.method === "GET") {
-      // The same policy, for the same reason: a stable name an app page imports, and `no-store` made every
-      // navigation fetch 2,542 bytes that had not changed (2026-12-12, card d2a8).
-      return compressResponse(
-        req,
-        cacheable(LOOM.text, "text/javascript; charset=utf-8", LOOM.hash, req),
-      );
-    }
+    // **`/theme.css` AND `/loom.js` WERE DELETED HERE ON 2026-12-12** (the owner's rule, and card 89b0).
+    // `/theme.css` and `/assets/theme.css` answered the same 6,970 bytes with the same ETag - one file wearing
+    // two names, and the two apps linked the ROOT one. The asset path is the name now; app pages say
+    // `/assets/theme.css`. `/loom.js` had no importer at all: measured in both apps' `app.js`, `task-board` has
+    // no bare specifier and `file-viewer` imports only its own `./code.js` - they draw loom's chrome from class
+    // names and the sheet's rules. A published module nobody imports is a vocabulary nobody speaks.
 
     // **NO ICON, AND NO 401 EITHER.** Every page loombot serves now DECLARES its icon in the head, so a browser
     // with an icon to follow does not come here at all -- measured over CDP 2026-10-10: with `<link

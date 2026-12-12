@@ -156,24 +156,11 @@ Deno.test("app chrome: /assets/ is reachable with no session, and holds only bui
   assertEquals(nothing, null, "a path that is not a built file answered something");
 });
 
-Deno.test("app chrome: /loom.js is a module that exports the components a page names", async () => {
-  const { LOOM } = await import("../loombot/page_assets.ts");
-  for (const name of ["Block", "Title", "List", "Card", "Button"]) {
-    assertEquals(
-      LOOM.text.includes(name),
-      true,
-      "/loom.js does not name " + name + ", which is one of the components a page may import",
-    );
-  }
-  assertEquals(
-    /export/.test(LOOM.text),
-    true,
-    "/loom.js is not a module, so a page cannot import it",
-  );
-  // AND IT IS SMALLER THAN THE PAGE THAT IMPORTS IT WOULD BE WITHOUT IT: this is a component library, not a
-  // second copy of a page's script.
-  assertEquals(LOOM.text.length < 8000, true, "/loom.js grew past a component library");
-});
+// **DELETED WITH ITS SUBJECT** (2026-12-12): `/loom.js` was loom's components published for an app page to
+// import, and no app imports one - measured in both `app.js`, where `task-board` has no bare specifier and
+// `file-viewer` imports only its own `./code.js`. They draw loom's chrome from class names and the sheet's
+// rules, which is what the tests above and below still gate. The module is gone from `routes.ts` and from
+// `page_assets.ts`, so a test of it would have to invent it.
 
 Deno.test("app theme: the daemon serves the built sheet, which is the minified one the edges ship", async () => {
   const { minifyStyle } = await import("../tools/page_build.ts");
