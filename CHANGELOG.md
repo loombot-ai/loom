@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.15 — 2026-12-12
+
+**EVERY ASSET IS A STABLE NAME, REVALIDATED BY ITS OWN BYTES.** `product.<hash>.css`, `session.<hash>.js` and the
+rest become `product.css`, `session.js`: the name no longer moves, and the answer carries `ETag: "<content hash>"`
+with `cache-control: public, max-age=0, must-revalidate`, so a browser that already holds the file pays one 304
+and no bytes.
+
+WHY, in one sentence: a hashed name can only be written by a document built with it, and that single fact had
+produced a query-string hash on the website, an import map for a module an app page imports, a rewriting pass
+over every page loom serves, and a transition window where two names answered for one file. The cost of the
+change is measured rather than asserted - the panel's document names four assets, so a navigation costs four
+conditional requests, in parallel, which at 127.0.0.1 is nothing and over the relay is one round trip.
+
+`/theme.css` and `/loom.js` were `no-store`, which is worse than a 304: they are now served by the same helper as
+every other asset, and `themeResponse()` is gone - it answered a route that no longer needed it.
+
 ## 0.3.14 — 2026-12-11
 
 **`client/row.js` IS `client/block.js`, AND THE RELAY PUBLISHES IT AS `/loom.js`.** The file has exported `Block`
