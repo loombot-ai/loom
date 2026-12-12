@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.16 — 2026-12-13
+
+**ONE NAME PER ASSET.** `/theme.css` and `/loom.js` are gone; `/assets/theme.css` is the sheet an app page links,
+and there is no `/loom.js` at all.
+
+WHY: `/theme.css` and `/assets/theme.css` answered the same 6,970 bytes with the same ETag — one file wearing two
+names, and the two apps linked the OLD one, so the canonical name was the one nobody used. `/loom.js` was published
+for an app page to import loom's components, and measuring both apps found no importer: `task-board/src/app.js` has
+no bare specifier and `file-viewer/src/app.js` imports only its own `./code.js`. Both apps draw loom's chrome from
+class names and the sheet's rules, which is the arrangement that works.
+
+BREAKING for anything that still links `/theme.css`: the two app pages (their `index.html` in both `src/` and
+`assets/`), eight test files, and the library mirror were updated in the same change.
+
 ## 0.3.15 — 2026-12-12
 
 **EVERY ASSET IS A STABLE NAME, REVALIDATED BY ITS OWN BYTES.** `product.<hash>.css`, `session.<hash>.js` and the
