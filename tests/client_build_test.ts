@@ -78,17 +78,21 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   );
   assertStringIncludes(lib.text, "__domTree", "the library's own bytes are in that file");
 
-  // THE NAME IS THE HASH OF THE BYTES, WHICH IS WHAT MAKES THE URL A PROMISE.
+  // **THE NAME IS STABLE; THE HASH IS THE VALIDATOR** (2026-12-12, card d2a8). This asserted that the file's
+  // name carried the hash of its own bytes, which is what made `immutable` honest. Both facts moved: the name is
+  // `katex.js`, and the bytes are the ETag the edge sends with it - one mechanism for every asset on every
+  // surface, and the reason a document loom did not build can name this file at all.
   assertEquals(lib.url, CLIENT_ASSET_PREFIX + lib.asset, "the URL is the file, under the prefix");
+  assertEquals(lib.asset, "katex.js", "the relay client's library name is not the stable one");
   assertEquals(
-    lib.asset,
-    "katex." + (await hashOf(lib.text)) + ".js",
-    "the file's name does not carry the hash of its own bytes",
+    await hashOf(lib.text),
+    await hashOf(KATEX_JS),
+    "the relay client's library is not the bytes the build produces, so its validator would lie",
   );
   assertEquals(
     lib.asset,
-    "katex." + ARTIFACT.libs.katex.asset.hash + ".js",
-    "the two homes serve the same KaTeX under two different names -- they have drifted",
+    "katex.js",
+    "the two homes name the same stable file -- a hashed name here would be a second answer to what the file is",
   );
 
   // THE PLACE: after the document's own markup, before the page's script, which is a module -- so a classic
@@ -144,8 +148,8 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   );
   assertEquals(
     script.asset,
-    "session." + (await hashOf(script.text)) + ".js",
-    "the script's name does not carry the hash of its own bytes",
+    "session.js",
+    "the script's name is not the stable one every surface uses",
   );
   assertEquals(
     style.url,
@@ -155,8 +159,8 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   for (const [name, sheet] of Object.entries(built.files.style)) {
     assertEquals(
       sheet.asset,
-      name + "." + (await hashOf(sheet.text)) + ".css",
-      name + ": the sheet's name does not carry the hash of its own bytes",
+      name + ".css",
+      name + ": the sheet's name is not the stable one every surface uses",
     );
   }
   assertEquals(script.text, built.scripts.app, "the file is not the bundle this build made");
@@ -172,7 +176,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     );
     assertEquals(
       sheet.asset,
-      name + "." + ARTIFACT.css[name].hash + ".css",
+      name + ".css",
       name + ": the two homes name the same sheet two different ways -- they have drifted",
     );
   }
