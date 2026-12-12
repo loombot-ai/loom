@@ -14,7 +14,7 @@
 // that is ALL it does: the files are WRITTEN by the app that serves them (`loom-hq`
 // `apps/loom-relay/build.ts`, from a `remoteClient()` call), which is also where they are committed.
 import * as esbuild from "esbuild";
-import { clientBundle, hashOf, minifyStyle, splitDocument, withoutComments } from "./page_build.ts";
+import { clientBundle, minifyStyle, splitDocument, withoutComments } from "./page_build.ts";
 import { KATEX_JS, KATEX_PATH } from "../loombot/web_katex_js.ts";
 import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { denoBundle } from "../relay/peer/build.ts";
@@ -209,8 +209,8 @@ const MANIFEST_LINK = '<link rel="manifest" href="' + SEAM.MANIFEST_PATH + '">' 
 export const CLIENT_ASSET_PREFIX = SEAM.CLIENT_PAGE_PATH;
 
 /** One file, as the document and the edge each need it: a name hashed from its own bytes. */
-async function remoteFile(name: string, ext: string, text: string): Promise<RemoteFile> {
-  const asset = name + "." + (await hashOf(text)) + "." + ext;
+function remoteFile(name: string, ext: string, text: string): RemoteFile {
+  const asset = name + "." + ext;
   return { url: CLIENT_ASSET_PREFIX + asset, asset, text };
 }
 
