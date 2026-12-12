@@ -212,7 +212,9 @@ Deno.test("compress: a real loombot encodes its documents, its files and its own
 
     // THE THEME SHEET an app links, and THE DOOR'S OWN PAGE - the one document served before anything is
     // authenticated, and the one a phone waits on with nothing else on the screen.
-    const theme = await authedFetch("http://" + base + "/theme.css", scope, { headers: GZIP });
+    const theme = await authedFetch("http://" + base + "/assets/theme.css", scope, {
+      headers: GZIP,
+    });
     assertEquals(theme.headers.get("content-encoding"), "gzip");
     const door = await fetch("http://" + base + "/pairing", {
       headers: { accept: "text/html", ...GZIP },

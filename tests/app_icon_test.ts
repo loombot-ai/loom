@@ -45,7 +45,7 @@ Deno.test("theme: no app page carries its own copy of the icon button", async ()
     assertStringIncludes(page, 'class="loom-icon"', name + " must use the theme's class");
     assertStringIncludes(
       page,
-      'href="/theme.css"',
+      'href="/assets/theme.css"',
       name + " must link the sheet the class comes from",
     );
   }

@@ -523,7 +523,7 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
   const page = await Deno.readTextFile(LIB + "src/index.html");
   const app = await Deno.readTextFile(LIB + "src/app.js");
   const code = await Deno.readTextFile(LIB + "src/code.js");
-  assertStringIncludes(page, '<link rel="stylesheet" href="/theme.css" />');
+  assertStringIncludes(page, '<link rel="stylesheet" href="/assets/theme.css" />');
   for (const [name, s] of [["index.html", page], ["app.js", app], ["code.js", code]]) {
     assertEquals(
       s.match(/#[0-9a-fA-F]{3,8}\b(?![-\w])/g)?.filter((h) => !/^#(editor|edit)/.test(h)) ?? [],

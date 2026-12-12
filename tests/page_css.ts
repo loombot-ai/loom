@@ -55,7 +55,7 @@ export async function ownCss(url: URL | string): Promise<OwnCss> {
     if (href === undefined || !rel.includes("stylesheet")) continue;
     // THE DAEMON'S PALETTE IS NOT THIS PAGE'S CSS: /theme.css is served by loombot out of shared/theme.ts,
     // it is not a file beside the page, and it is the sheet this page is being compared AGAINST.
-    if (href === "/theme.css" || /^[a-z]+:\/\//i.test(href)) continue;
+    if (href === "/assets/theme.css" || /^[a-z]+:\/\//i.test(href)) continue;
     const path = join(dir, href);
     parts.push({
       text: await Deno.readTextFile(path).catch(() => {

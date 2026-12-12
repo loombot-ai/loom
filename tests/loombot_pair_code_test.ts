@@ -578,7 +578,7 @@ Deno.test("pair: EVERY response loombot serves WITHOUT a session — and its own
         303,
         await req(base, `/?code=${live.code}`, { headers: BROWSER }),
       ],
-      ["the stylesheet an app may link", 200, await req(base, "/theme.css")],
+      ["the stylesheet an app may link", 200, await req(base, "/assets/theme.css")],
       ["the server descriptor", 200, await req(base, "/apis/server")],
       // THE SHARPEST ONE: a request that CARRIES the code in its own body, answered by a route that does not
       // read it. `methodNotAllowed` returns a constant (`routes.ts:195`); this is what says it stays one.

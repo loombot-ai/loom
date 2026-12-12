@@ -968,7 +968,7 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
       const page = await (await r.asset("")).text();
       assertStringIncludes(
         page,
-        '<link rel="stylesheet" href="/theme.css"',
+        '<link rel="stylesheet" href="/assets/theme.css"',
         "the one line that opts an app into loombot's palette",
       );
       assert(
@@ -983,7 +983,7 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
       );
 
       // ── the route, reached the way the page reaches it: absolute, same origin, no credential ──
-      const bare = await fetch("http://" + r.host + "/theme.css");
+      const bare = await fetch("http://" + r.host + "/assets/theme.css");
       assertEquals(bare.status, 200, "a stylesheet needed before first paint cannot 401");
       assertStringIncludes(bare.headers.get("content-type") ?? "", "text/css");
       // **THE ROUTE SERVES THE SLICE, NOT THE WHOLE SHEET** (2026-12-05): `/theme.css` answers `THEME_CSS`, which
@@ -998,7 +998,7 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
         THEME.text,
         "what the route serves is the palette itself, as the build minified it - not a copy of it",
       );
-      const withCookie = await authedFetch("http://" + r.host + "/theme.css", SCOPE);
+      const withCookie = await authedFetch("http://" + r.host + "/assets/theme.css", SCOPE);
       assertEquals(withCookie.status, 200, "and a logged-in browser gets the same route");
       assertEquals(await withCookie.text(), THEME.text);
 
@@ -1603,7 +1603,7 @@ Deno.test("viewer page: a table's prose is the body's size, and its container is
   );
   assertStringIncludes(
     (await ownCss(join(LIB, "src", "index.html"))).html,
-    'href="/theme.css"',
+    'href="/assets/theme.css"',
     "and it links the sheet that carries both",
   );
 });

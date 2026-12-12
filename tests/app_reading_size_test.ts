@@ -63,7 +63,7 @@ Deno.test("the viewer's reading body is the theme's --fs-body, and spends the na
   const page = own.html;
   assertStringIncludes(
     page,
-    'href="/theme.css"',
+    'href="/assets/theme.css"',
     "the viewer must link the sheet its size name comes from",
   );
   const sheet = own.sheet;

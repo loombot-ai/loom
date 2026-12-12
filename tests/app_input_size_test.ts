@@ -70,7 +70,7 @@ Deno.test("app pages: a text entry is 16px, and it gets there by spending the th
     const lineAt = (at: number) => own.where(at);
     assertStringIncludes(
       page,
-      'href="/theme.css"',
+      'href="/assets/theme.css"',
       name + " must link the sheet its size name comes from",
     );
     assert(
