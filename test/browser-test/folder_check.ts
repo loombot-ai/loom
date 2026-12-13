@@ -491,7 +491,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     const app = url.searchParams.get("app") === "board" ? "board" : "viewer";
     return new Response(HARNESS(app), { headers: { "content-type": "text/html; charset=utf-8" } });
   }
-  if (url.pathname === "/theme.css") {
+  if (url.pathname === "/assets/theme.css") {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
   }
   const appDir = url.pathname.includes("/app/board/") ? BOARD : VIEWER;

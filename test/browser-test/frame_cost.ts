@@ -45,7 +45,7 @@ const REPO = decodeURIComponent(new URL("../../", import.meta.url).pathname);
 const APP_MCP = REPO + "loom/library/building-a-loom-app/app_mcp.ts";
 /**
  * THE APP UNDER TEST: the library's own task board, whose page is 18473 bytes with ONE `<style>` block, a
- * `<link rel="stylesheet" href="/theme.css">` before it, and `<script src="app.js" type="module">` at the
+ * `<link rel="stylesheet" href="/assets/theme.css">` before it, and `<script src="app.js" type="module">` at the
  * end. It is started the same way the rig app is (`startWorker.mcp` through the bridge) and differs from
  * it in exactly the ways this card is about: its own CSS is BIG, it LINKS a path, and it LOADS an external
  * module — three things the rig app (one small self-contained file) never did.
@@ -1261,7 +1261,7 @@ async function main(): Promise<void> {
       hasStyleBlock: text.indexOf("<style") >= 0,
       styleOpenAt: text.indexOf("<style"),
       styleCloseAt: text.indexOf("</style>"),
-      hasLinkTheme: text.indexOf("/theme.css") >= 0,
+      hasLinkTheme: text.indexOf("/assets/theme.css") >= 0,
       hasListElement: text.indexOf('id="list"') >= 0,
       hasAppScript: text.indexOf('src="app.js"') >= 0,
       firstBytes: text.slice(0, 80),
@@ -1450,7 +1450,7 @@ async function main(): Promise<void> {
         styleOpenAt: fileBody.indexOf("<style"),
         styleCloseAt: fileBody.indexOf("</style>"),
         hasAppScript: fileBody.indexOf('src="app.js"') >= 0,
-        hasThemeLink: fileBody.indexOf("/theme.css") >= 0,
+        hasThemeLink: fileBody.indexOf("/assets/theme.css") >= 0,
       },
       machine: {
         status: direct.status,

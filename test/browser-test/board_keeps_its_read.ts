@@ -132,7 +132,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       headers: { "content-type": "text/javascript; charset=utf-8" },
     });
   }
-  if (path === "/theme.css") {
+  if (path === "/assets/theme.css") {
     // loombot serves its palette here; this rig is about what the page DOES, so an empty sheet will do and the
     // page's own Canvas fallbacks keep it readable.
     return new Response("", { headers: { "content-type": "text/css" } });

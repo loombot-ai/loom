@@ -91,7 +91,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen() {} }, (re
   const u = new URL(req.url);
   const path = u.pathname;
   if (path === "/favicon.ico") return new Response(null, { status: 204 });
-  if (path === "/theme.css") {
+  if (path === "/assets/theme.css") {
     return new Response(":root{--bg:#0b0d12;--fg:#ddd}", {
       headers: { "content-type": "text/css" },
     });
