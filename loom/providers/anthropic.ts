@@ -55,6 +55,7 @@ import {
   ATTEMPTS,
   backoffMs,
   MidStreamError,
+  ReasoningOnlyTurn,
   retryAfterMs,
   StreamTruncatedError,
   withMidStreamRetry,
@@ -564,15 +565,27 @@ export function parseMessage(msg: Block, maxTokens?: number): AssistantTurn {
       d.explanation ?? undefined,
     );
   }
+  const u = msg.usage ?? {};
+  const usage = {
+    input: u.input_tokens ?? 0,
+    output: u.output_tokens ?? 0,
+    ...(u.cache_read_input_tokens ? { cacheRead: u.cache_read_input_tokens } : {}),
+    ...(u.cache_creation_input_tokens ? { cacheWrite: u.cache_creation_input_tokens } : {}),
+    ...(u.cache_creation?.ephemeral_1h_input_tokens
+      ? { cacheWrite1h: u.cache_creation.ephemeral_1h_input_tokens }
+      : {}),
+  };
   if (!text && !toolCalls.length) {
     const why = msg.stop_reason ?? "unknown";
-    throw new Error(
+    const message =
       `anthropic returned an empty turn (stop_reason: ${why}) — no text and no tool call` +
-        (thinking.length
-          ? `, only thinking (${msg.usage?.output_tokens ?? "?"} output tokens)`
-          : "") +
-        (why === "max_tokens" ? `; raise --max-tokens above ${maxTokens ?? "the default"}` : ""),
-    );
+      (thinking.length
+        ? `, only thinking (${msg.usage?.output_tokens ?? "?"} output tokens)`
+        : "") +
+      (why === "max_tokens" ? `; raise --max-tokens above ${maxTokens ?? "the default"}` : "");
+    // The thinking ran into the cap: a second draw can answer (`ReasoningOnlyTurn`, retried by the agent).
+    if (thinking.length && why === "max_tokens") throw new ReasoningOnlyTurn(message, usage);
+    throw new Error(message);
   }
   const first = thinking.find((b) => b.type === "thinking");
   const whole = thinking.map((b) =>
@@ -588,20 +601,11 @@ export function parseMessage(msg: Block, maxTokens?: number): AssistantTurn {
         ...(whole.length > 1 || !first ? { blocks: whole } : {}),
       }
       : undefined;
-  const u = msg.usage ?? {};
   return {
     text,
     toolCalls,
     ...(reasoning ? { reasoning } : {}),
-    usage: {
-      input: u.input_tokens ?? 0,
-      output: u.output_tokens ?? 0,
-      ...(u.cache_read_input_tokens ? { cacheRead: u.cache_read_input_tokens } : {}),
-      ...(u.cache_creation_input_tokens ? { cacheWrite: u.cache_creation_input_tokens } : {}),
-      ...(u.cache_creation?.ephemeral_1h_input_tokens
-        ? { cacheWrite1h: u.cache_creation.ephemeral_1h_input_tokens }
-        : {}),
-    },
+    usage,
   };
 }
 

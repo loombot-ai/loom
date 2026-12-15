@@ -5,7 +5,14 @@
 // input queue as `output` messages, and an exec's tool result carries only metadata.
 // So there is one buffer here, not two — the public one its parent drains at handoff.
 import type { ChatMessage, Provider, ToolCall, UnparsedArguments } from "../providers/types.ts";
-import { firstEventMs, NONSTREAM_TURN_MS, withTurnDeadline } from "../providers/retry.ts";
+import {
+  announceReasoningRetry,
+  firstEventMs,
+  NONSTREAM_TURN_MS,
+  REASONING_RETRIES,
+  ReasoningOnlyTurn,
+  withTurnDeadline,
+} from "../providers/retry.ts";
 import { makeProvider } from "../providers/factory.ts";
 import {
   ContentRefusal,
@@ -1695,27 +1702,74 @@ export class AgentWorker extends Worker {
         // be the harness deciding; handing the turn back is the agent deciding, which is the point.
         // Anything else — a throttle, a refusal about no block at all — is thrown exactly as it always
         // was.
-        this.#attempts++;
-        try {
-          turn = await call();
-        } catch (e) {
-          // AN ATTEMPT THAT FAILED IS A LINE TOO (issue #6, follow-up to #4). Written BEFORE the repair
-          // below, so the 400 that a quarantine then repairs is in the file: it was a call that was made,
-          // it was refused, and a harness reconciling spend against attempts needs to see it. The line
-          // carries no token fields, because a refused request reported no usage — `0` would be a claim.
-          this.#usageLog.add({
-            at: Date.now(),
-            agent: this.name,
-            ...(this.init.providerSpec ? { model: this.init.providerSpec } : {}),
-            status: "error",
-            attempt: this.#attempts,
-            ...(this.#attempts > 1 ? { retryOf: this.#attempts - 1 } : {}),
-            ...usageFailure(e),
-          });
-          const q = this.#quarantine(e);
-          if (!q) throw e;
-          throw new RepairedRefusal(e as ProviderRejection);
-          // eslint-disable-next-line no-unreachable
+        //
+        // ONE EXCEPTION IS RE-SENT, AND IT IS NOT A REFUSAL: a turn whose reasoning ran into the output cap
+        // with no answer (`ReasoningOnlyTurn`). Nothing in the request is wrong — how long a model thinks is
+        // sampled — so the SAME request goes again, unchanged and so still cached, at most
+        // `REASONING_RETRIES` times; a model that thinks past the cap every time still ends the turn, with
+        // the provider's own sentence and the number of attempts that all came back the same.
+        for (let redraws = 0;; redraws++) {
+          this.#attempts++;
+          try {
+            turn = await call();
+            break;
+          } catch (e) {
+            // What a reasoning-only turn was BILLED: the provider reported it, so unlike a refusal's line
+            // this one carries tokens, and they count toward the worker's totals (not toward `turns`).
+            const spent = e instanceof ReasoningOnlyTurn ? e.usage : undefined;
+            // AN ATTEMPT THAT FAILED IS A LINE TOO (issue #6, follow-up to #4). Written BEFORE the repair
+            // below, so the 400 that a quarantine then repairs is in the file: it was a call that was made,
+            // it was refused, and a harness reconciling spend against attempts needs to see it. The line
+            // carries no token fields, because a refused request reported no usage — `0` would be a claim —
+            // EXCEPT a reasoning-only turn's (`spent`), which is an answer the provider did report and bill.
+            this.#usageLog.add({
+              at: Date.now(),
+              agent: this.name,
+              ...(this.init.providerSpec ? { model: this.init.providerSpec } : {}),
+              status: "error",
+              attempt: this.#attempts,
+              ...(this.#attempts > 1 ? { retryOf: this.#attempts - 1 } : {}),
+              ...usageFailure(e),
+              ...(spent
+                ? {
+                  input: spent.input,
+                  cacheRead: spent.cacheRead ?? 0,
+                  cacheWrite: spent.cacheWrite ?? 0,
+                  ...(spent.cacheWrite1h ? { cacheWrite1h: spent.cacheWrite1h } : {}),
+                  output: spent.output,
+                }
+                : {}),
+            });
+            if (e instanceof ReasoningOnlyTurn) {
+              if (spent) {
+                this.#usage.input += spent.input;
+                this.#usage.output += spent.output;
+                this.#usage.cacheRead += spent.cacheRead ?? 0;
+                this.#usage.cacheWrite += spent.cacheWrite ?? 0;
+              }
+              // Never past an interrupt: an abort that landed as the answer did is a decision.
+              if (redraws < REASONING_RETRIES && !abort.signal.aborted) {
+                announceReasoningRetry("the model", redraws + 2, REASONING_RETRIES + 1);
+                this.logs.writeLine(
+                  `[loom] ${e.message}; sending the same request again (attempt ${redraws + 2}/${
+                    REASONING_RETRIES + 1
+                  })`,
+                );
+                continue;
+              }
+              if (redraws > 0) {
+                throw new ReasoningOnlyTurn(
+                  `${e.message} (the same on all ${redraws + 1} attempts)`,
+                  e.usage,
+                );
+              }
+              throw e;
+            }
+            const q = this.#quarantine(e);
+            if (!q) throw e;
+            throw new RepairedRefusal(e as ProviderRejection);
+            // eslint-disable-next-line no-unreachable
+          }
         }
         // Accumulated per worker, because "which agent burned the context" is the question
         // a sub-agent tree makes hard to answer after the fact.

@@ -22,7 +22,13 @@ import type {
   Provider,
   UnparsedArguments,
 } from "./types.ts";
-import { ATTEMPTS, MidStreamError, StreamTruncatedError, withMidStreamRetry } from "./retry.ts";
+import {
+  ATTEMPTS,
+  MidStreamError,
+  ReasoningOnlyTurn,
+  StreamTruncatedError,
+  withMidStreamRetry,
+} from "./retry.ts";
 import { metaLine, withMetaLine } from "./tool_meta.ts";
 import {
   allAttachments,
@@ -513,14 +519,31 @@ export function parseCompletion(res: Record<string, any>): AssistantTurn {
   // `content_filter` stays a `ContentRefusal`. Reasoning alone does not make a turn — nothing in it can be
   // acted on — so it is named, as Bedrock names it: the tokens were spent, just not on an answer.
   const reasoned = msg.reasoning_content ?? msg.reasoning;
+  const usage = {
+    // `input` is the UNCACHED part, the meaning it has for Anthropic and Bedrock, because
+    // `agent.ts` rebuilds the context as `input + cacheRead + cacheWrite`. OpenAI-style
+    // `prompt_tokens` INCLUDES the cached tokens (measured against SiliconFlow, 2026-09-29:
+    // `prompt_tokens` 3746 with `cached_tokens` 3072 for one 3746-token prompt), so passing it
+    // through counted every cached token twice: context read ~2x the real size, compaction fired
+    // early, and the cost view billed the cached share at the full price as well.
+    input: Math.max(0, (u?.prompt_tokens ?? 0) - (u?.prompt_tokens_details?.cached_tokens ?? 0)),
+    output: u?.completion_tokens ?? 0,
+    ...(u?.prompt_tokens_details?.cached_tokens
+      ? { cacheRead: u.prompt_tokens_details.cached_tokens }
+      : {}),
+  };
   if (!msg.content && !calls.length) {
-    throw new Error(
+    const message =
       `openai returned an empty turn (finish_reason: ${
         finish ?? "unknown"
       }) — no text and no tool call` +
-        (reasoned ? `, only reasoning (${u?.completion_tokens ?? "?"} output tokens)` : "") +
-        (finish === "length" ? "; the server's output-token limit was reached" : ""),
-    );
+      (reasoned ? `, only reasoning (${u?.completion_tokens ?? "?"} output tokens)` : "") +
+      (finish === "length" ? "; the server's output-token limit was reached" : "");
+    // The reasoning ran into the limit: a second draw can answer (`ReasoningOnlyTurn`, retried by the
+    if (reasoned && finish === "length") {
+      throw new ReasoningOnlyTurn(message, usage);
+    }
+    throw new Error(message);
   }
   return {
     text: msg.content ?? "",
@@ -528,19 +551,7 @@ export function parseCompletion(res: Record<string, any>): AssistantTurn {
     ...((msg.reasoning_content ?? msg.reasoning)
       ? { reasoning: { text: (msg.reasoning_content ?? msg.reasoning)! } }
       : {}),
-    usage: {
-      // `input` is the UNCACHED part, the meaning it has for Anthropic and Bedrock, because
-      // `agent.ts` rebuilds the context as `input + cacheRead + cacheWrite`. OpenAI-style
-      // `prompt_tokens` INCLUDES the cached tokens (measured against SiliconFlow, 2026-09-29:
-      // `prompt_tokens` 3746 with `cached_tokens` 3072 for one 3746-token prompt), so passing it
-      // through counted every cached token twice: context read ~2x the real size, compaction fired
-      // early, and the cost view billed the cached share at the full price as well.
-      input: Math.max(0, (u?.prompt_tokens ?? 0) - (u?.prompt_tokens_details?.cached_tokens ?? 0)),
-      output: u?.completion_tokens ?? 0,
-      ...(u?.prompt_tokens_details?.cached_tokens
-        ? { cacheRead: u.prompt_tokens_details.cached_tokens }
-        : {}),
-    },
+    usage,
   };
 }
 
