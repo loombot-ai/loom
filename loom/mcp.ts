@@ -21,6 +21,7 @@ import { descendants, killAll, type ProcScan } from "./proctree.ts";
 import { fromFileUrl, join } from "@std/path";
 import { inheritableEnv } from "./repl/proc.ts";
 import { StdioTransport } from "./mcp_stdio.ts";
+import { ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 
 /**
  * One server from the standard `mcpServers` config shape.
@@ -63,6 +64,25 @@ export interface McpServerSpec {
 export const HANDSHAKE_MS = 15_000;
 
 /**
+ * How long a TOOL CALL may go with neither an answer nor a progress notification from the server.
+ *
+ * The SDK's own default (`DEFAULT_REQUEST_TIMEOUT_MSEC`), kept: a server that says nothing for a minute
+ * still fails where it always did. What changed is that a `notifications/progress` restarts this clock,
+ * so a tool that runs for minutes and REPORTS that it is working is no longer cut off at 60s.
+ */
+export const CALL_IDLE_MS = 60_000;
+
+/**
+ * The hard ceiling on one tool call, progress or not.
+ *
+ * Needed because progress resets the idle clock without limit: a server stuck in a loop that keeps
+ * reporting progress would otherwise hold the call open forever. 30 minutes is far beyond any tool a
+ * person waits on in one turn (a build, a query, a model call), and short enough that a runaway one ends
+ * within the same sitting.
+ */
+export const CALL_TOTAL_MS = 30 * 60_000;
+
+/**
  * How a stdio server's process ENDED on its own — nobody called `close()`.
  *
  * `exited` is a zero exit code; anything else — a non-zero code, or a signal — is `failed`, the same split
@@ -73,6 +93,11 @@ export interface McpExit {
   status: "exited" | "failed";
   code: number;
   signal?: string;
+}
+
+/** A bound as a reader says it: `60s`, `30min`, `0.8s`. */
+function span(ms: number): string {
+  return ms >= 120_000 && ms % 60_000 === 0 ? `${ms / 60_000}min` : `${ms / 1000}s`;
 }
 
 /** What every MCP tool call returns, whatever the server sent — see `McpConnection.callTool`. */
@@ -169,6 +194,9 @@ export class McpConnection {
    * this too — the conflation a test paid for. See `mountMcpServer`'s `handshakeMs` and `listToolsMs`. */
   #listToolsMs: number;
 
+  /** The two bounds on a tool call — `CALL_IDLE_MS` and `CALL_TOTAL_MS` unless a test shortened them. */
+  #callLimits: { idleMs: number; totalMs: number };
+
   constructor(
     private client: Client,
     tmpDir?: string,
@@ -176,12 +204,17 @@ export class McpConnection {
     logDir?: string,
     remote = false,
     listToolsMs: number = HANDSHAKE_MS,
+    callLimits: { idleMs: number; totalMs: number } = {
+      idleMs: CALL_IDLE_MS,
+      totalMs: CALL_TOTAL_MS,
+    },
   ) {
     this.#remote = remote;
     this.#tmpDir = tmpDir;
     this.#pid = pid;
     this.logDir = logDir;
     this.#listToolsMs = listToolsMs;
+    this.#callLimits = callLimits;
   }
 
   // deno-lint-ignore no-explicit-any
@@ -235,10 +268,11 @@ export class McpConnection {
    */
   async callTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
     // DELIBERATELY NOT `HANDSHAKE_MS`. A handshake that is slow is broken; a TOOL that is slow may be
-    // working — a build, a query, a model call behind an MCP server. So this keeps the SDK's own 60s
-    // default rather than inheriting a bound written for a different question, and the reason is
-    // recorded here because the asymmetry looks like an oversight otherwise. If a tool ever needs
-    // longer, the option is per-request and belongs on the call that needs it, not on all of them.
+    // working — a build, a query, a model call behind an MCP server. So a call is bounded by SILENCE,
+    // not by duration: `CALL_IDLE_MS` (the SDK's own 60s) with no answer and no progress, restarted by
+    // every `notifications/progress`, under the `CALL_TOTAL_MS` ceiling. Until this, the SDK's bare 60s
+    // applied to the whole call and a server reporting progress could not extend it — no handler was
+    // passed, so no `progressToken` was sent and the server's progress reset nothing.
     //
     // A server whose process has ENDED answers with what happened, not the SDK's bare `Not connected` —
     // measured before this: that string was the only sign an agent got that its server had died.
@@ -252,7 +286,39 @@ export class McpConnection {
           `name does that for you.`,
       );
     }
-    const res = await this.client.callTool({ name, arguments: args });
+    const { idleMs, totalMs } = this.#callLimits;
+    // Aborted only when the CEILING fires, so the server hears `notifications/cancelled` AT ONCE, as it
+    // does on the idle limit. The SDK's own `maxTotalTimeout` path sends none; a cancel arrived only one
+    // idle period later, from an idle timer that path leaves running (SDK 1.30, `_resetTimeout`).
+    const stop = new AbortController();
+    let res;
+    try {
+      res = await this.client.callTool({ name, arguments: args }, undefined, {
+        timeout: idleMs,
+        resetTimeoutOnProgress: true,
+        maxTotalTimeout: totalMs,
+        // PASSING A HANDLER IS THE POINT: it is what makes the SDK attach a `progressToken`, and a server
+        // sends progress only for a request that carries one. The content is not read.
+        onprogress: () => {},
+        signal: stop.signal,
+      });
+    } catch (e) {
+      // The SDK's `McpError`, read by its CODE: either limit firing is `RequestTimeout` (-32001), and its
+      // `data` says which — `{ timeout }` for the idle limit, `{ maxTotalTimeout }` for the ceiling.
+      const err = e as { code?: unknown; message?: string; data?: { maxTotalTimeout?: number } };
+      if (!(e instanceof Error) || err.code !== ErrorCode.RequestTimeout) throw e;
+      const data = err.data;
+      const ceiling = data?.maxTotalTimeout !== undefined;
+      if (ceiling) stop.abort(e);
+      const who = `${this.name ? `mcp server "${this.name}"` : "this mcp server"}: tool "${name}"`;
+      throw new Error(
+        (ceiling
+          ? `${who} was still running after ${span(totalMs)}, loom's ceiling for one call`
+          : `${who} sent no answer and no progress for ${span(idleMs)}`) +
+          ` — loom stopped waiting, but the server may still be working (${err.message})`,
+        { cause: e },
+      );
+    }
     const text: string[] = [];
     const files: string[] = [];
     const keep = (bytes: Uint8Array, mimeType: string | undefined, what: string, uri?: string) => {
@@ -412,6 +478,10 @@ export async function mountMcpServer(
      * one number is how a test ends up red under load and green alone. Defaults to `HANDSHAKE_MS`: in
      * production both stages want the same 15s, and they are SEQUENTIAL, so nothing there races. */
     listToolsMs?: number;
+    /** Override `CALL_IDLE_MS` and `CALL_TOTAL_MS`, the two bounds on a tool call. TEST SEAMS, like the two
+     * above: an honest test of either limit otherwise costs a minute or half an hour of wall clock. */
+    callIdleMs?: number;
+    callTotalMs?: number;
     /**
      * This server's folder in the run tree — `<agent>/mcp/<server>/`, where its `stderr` goes.
      *
@@ -572,6 +642,7 @@ export async function mountMcpServer(
     opts.logDir,
     !!spec.url,
     opts.listToolsMs ?? HANDSHAKE_MS,
+    { idleMs: opts.callIdleMs ?? CALL_IDLE_MS, totalMs: opts.callTotalMs ?? CALL_TOTAL_MS },
   );
   conn.name = server;
   // Watched from HERE, after the connect and before `tools/list`: a server that dies during the listing
