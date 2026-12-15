@@ -16,6 +16,8 @@
 // diagnose, not easier) and an abort, which is a DECISION — verified for the AWS client, which
 // surfaces `AbortError` rather than retrying, so pressing Esc still stops a turn.
 
+import type { AssistantTurn } from "./types.ts";
+
 /** Enough to ride out a rate limit that lasts most of a minute, since losing the turn costs far more
  * than waiting for it. Capped delays keep the total bounded: with these numbers the waits are
  * 0.5s 1s 2s 4s 8s 8s 8s 8s 8s — about 48s of patience. */
@@ -847,4 +849,46 @@ export function isDeadHttp2Stream(error: unknown): boolean {
     /New streams cannot be created after receiving a GOAWAY/.test(msg) ||
     /HTTP\/2 stream is abnormally aborted/.test(msg) ||
     /Frame type id \d+ in stream id \d+ has failed/.test(msg);
+}
+
+/**
+ * A turn that STOPPED AT THE OUTPUT CAP HAVING WRITTEN ONLY REASONING — no text, no tool call. Thrown by the
+ * parsers (`bedrock.ts` `parseTurn`, `anthropic.ts` `parseMessage`, `openai.ts`'s `finish_reason:
+ * length`) instead of their plain empty-turn `Error`, with the same message, so `worker/agent.ts` can tell
+ * it from an empty turn that a second draw cannot fix.
+ *
+ * Why it is worth a second draw: how long a model thinks is SAMPLED, and the same request can come back
+ * with an answer. Seen on a long agentic puzzle task (Bedrock, a Sonnet-class model with adaptive
+ * reasoning, the 32768 default cap): one turn's reasoning consumed the whole cap, and the plain error ended
+ * the run after 273 s — a task another harness completed. Raising the cap for the retry is not something
+ * loom can do honestly: nothing in `providers/` records any model's real output limit, so the higher
+ * number would be a guess.
+ *
+ * `usage` rides along because those tokens were BILLED: the attempt is a line in `usage.jsonl` with them.
+ */
+export class ReasoningOnlyTurn extends Error {
+  override name = "ReasoningOnlyTurn";
+  constructor(
+    message: string,
+    /** What the provider reported for the attempt, in `AssistantTurn.usage`'s shape. */
+    readonly usage?: AssistantTurn["usage"],
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * How many times a {@link ReasoningOnlyTurn} is re-sent before the turn fails: ONE, so at most two
+ * attempts. Each costs a whole cap of output (~4.5 min and 32k tokens at the Bedrock default), so the
+ * bound is what stops a model that thinks past the cap EVERY time from paying for it indefinitely; one
+ * retry buys the case the evidence shows, a single over-long draw.
+ */
+export const REASONING_RETRIES = 1;
+
+/** The line a re-drawn {@link ReasoningOnlyTurn} gets on stderr — `announceTurnRetry`'s shape and colour. */
+export function announceReasoningRetry(label: string, next: number, of: number): void {
+  console.error(
+    `\x1b[2m[loom] ${label} spent its whole output cap on reasoning and wrote no answer; ` +
+      `sending the same request again (attempt ${next}/${of})\x1b[22m`,
+  );
 }

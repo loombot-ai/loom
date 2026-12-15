@@ -50,6 +50,7 @@ import {
   isDeadHttp2Stream,
   MidStreamError,
   NONSTREAM_TURN_MS,
+  ReasoningOnlyTurn,
   SILENCE_MS,
   StreamTruncatedError,
   withMidStreamRetry,
@@ -1100,20 +1101,29 @@ export function parseTurn(data: Record<string, any>, maxTokens?: number): Assist
   if (BEDROCK_REFUSALS.has(data.stopReason)) {
     throw new ContentRefusal("bedrock", "stopReason: " + data.stopReason);
   }
+  const u = data.usage ?? {};
+  const usage = {
+    input: u.inputTokens ?? 0,
+    output: u.outputTokens ?? 0,
+    ...(u.cacheReadInputTokens ? { cacheRead: u.cacheReadInputTokens } : {}),
+    ...(u.cacheWriteInputTokens ? { cacheWrite: u.cacheWriteInputTokens } : {}),
+    ...(hour(u.cacheDetails) ? { cacheWrite1h: hour(u.cacheDetails) } : {}),
+  };
   if (!text && !toolCalls.length) {
     const why = data.stopReason ?? "unknown";
     // Naming the reasoning is the difference between a baffling error and an obvious one:
     // the tokens were spent, just not on anything we can act on.
     const reasoned = content.some((b) => b.reasoningContent);
     const spent = data.usage?.outputTokens;
-    throw new Error(
+    const message =
       `bedrock returned an empty turn (stopReason: ${why}) — no text and no tool call` +
-        (reasoned ? `, only reasoning (${spent ?? "?"} output tokens)` : "") +
-        (why === "max_tokens" ? `; raise --max-tokens above ${maxTokens ?? "the default"}` : ""),
-    );
+      (reasoned ? `, only reasoning (${spent ?? "?"} output tokens)` : "") +
+      (why === "max_tokens" ? `; raise --max-tokens above ${maxTokens ?? "the default"}` : "");
+    // The reasoning ran into the cap: a second draw can answer (`ReasoningOnlyTurn`, retried by the agent).
+    if (reasoned && why === "max_tokens") throw new ReasoningOnlyTurn(message, usage);
+    throw new Error(message);
   }
   const reasoning = content.find((b) => b.reasoningContent)?.reasoningContent?.reasoningText;
-  const u = data.usage ?? {};
   return {
     text,
     toolCalls,
@@ -1130,13 +1140,7 @@ export function parseTurn(data: Record<string, any>, maxTokens?: number): Assist
         },
       }
       : {}),
-    usage: {
-      input: u.inputTokens ?? 0,
-      output: u.outputTokens ?? 0,
-      ...(u.cacheReadInputTokens ? { cacheRead: u.cacheReadInputTokens } : {}),
-      ...(u.cacheWriteInputTokens ? { cacheWrite: u.cacheWriteInputTokens } : {}),
-      ...(hour(u.cacheDetails) ? { cacheWrite1h: hour(u.cacheDetails) } : {}),
-    },
+    usage,
   };
 }
 
