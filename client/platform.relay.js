@@ -1862,6 +1862,52 @@ export function statusWord(said, failed) {
 
 /** The same question asked of THIS page's own state (`saidWhy` is set where a sentence is said, cleared on
  * `ready`), for the one caller outside this file: `client/conversation.js`'s status line. */
+/**
+ * WHAT THE STATUS LINE'S HOVER SAYS: the four facts that tell a stuck page WHICH stuck page it is.
+ *
+ * Xiaohu, 2026-12-14: "已经打开 relay 页面过一段时间会去看会卡在 connecting … 点击刷新就好了 … 很偶尔出现". The
+ * page already counts all of this (`__dial.resume`, `linkProbe`, `grace.asks`) because a person reading the live
+ * page must be able to count the questions and the misses - what was missing is a way to see it WITHOUT a console,
+ * which is what a `title` is for on this page (`drawAgents`: "the account's own sentence is the `title`").
+ *
+ * THE FOUR ANSWERS IT SEPARATES, and they are the four candidate causes of that report:
+ *   redials 0            the page never tried again - nothing is listening for the death
+ *   asks 10/10           the budget is spent and the page has given up asking
+ *   last: <refusal>      the relay or the account said no (a lease, a credential)
+ *   probe answered long ago while the link still says up - the socket is dead and nobody noticed
+ *
+ * A READ, NOT A RECORD: every field is written by the code that already owns it, and this only assembles them.
+ * One line each, because the tooltip wraps at the panel's width on a phone.
+ */
+export function linkDetail() {
+  const held = (() => {
+    try {
+      return globalThis.__dial ?? null;
+    } catch {
+      return null;
+    }
+  })();
+  const resume = held?.resume ?? {};
+  const probe = held?.probe ?? linkProbe ?? null;
+  const ago = (at) => {
+    if (!at) return "never";
+    const s = Math.max(0, Math.round((Date.now() - at) / 1000));
+    if (s < 60) return s + "s ago";
+    if (s < 3600) return Math.round(s / 60) + "m ago";
+    return Math.round(s / 3600) + "h ago";
+  };
+  const said = linkSaid();
+  const asks = (grace.asks || 0) + "/" + ABSENT_GIVE_UP_ASKS;
+  return [
+    "last  " + (said === "" ? "no sentence yet" : said),
+    "asks  " + asks + (grace.stopped === true ? " (gave up)" : "") +
+    " · redials " + (resume.redialed ?? 0) +
+    " · probes " + (resume.probed ?? 0) + ", " + (resume.missed ?? 0) + " missed",
+    "probe " +
+    (probe === null ? "never asked" : (probe.alive ? "answered " : "no answer ") + ago(probe.at)),
+  ].join("\n");
+}
+
 export function linkSaid() {
   // AND THE WINDOW IS ASKED TOO, because a stopped page has said its sentence AND stopped: `statusWord` above is
   // the one place that knows the difference, and `grace.stopped` is the one field that holds it.

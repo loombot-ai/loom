@@ -1294,7 +1294,19 @@ platform.onLinkUp(function () {
 // gate that accepted the relay's no-device close). So the word is asked for rather than assumed: the platform
 // answers `""` until the page has concluded something, and `not connected` once a sentence is on screen and
 // the link behind it was stopped (`client/platform.relay.js` `linkSaid`).
-status.textContent = platform.linkSaid() || "connecting…";
+/**
+ * THE WORD, AND THE HOVER THAT SAYS WHICH STUCK PAGE THIS IS (Xiaohu, 2026-12-14). The word alone cannot tell a
+ * page that never redialled from one that spent its budget and gave up; the `title` can, and it is the same place
+ * this page already puts a detail that must not take a row's room (`drawAgents`).
+ */
+function sayLink() {
+  status.textContent = platform.linkSaid() || "connecting…";
+  // ONLY WHILE THERE IS SOMETHING TO EXPLAIN: a `ready` page has no question to answer, and a tooltip on it
+  // would be a promise that hovering tells you something.
+  const detail = platform.linkSaid() === "" ? "" : platform.linkDetail();
+  if (status.title !== detail) status.title = detail;
+}
+sayLink();
 /**
  * AND IT ASKS AGAIN WHENEVER THE PAGE'S OWN ANSWER CHANGES (Xiaohu, 2026-10-29).
  *
@@ -1312,7 +1324,7 @@ status.textContent = platform.linkSaid() || "connecting…";
  * never has this state.
  */
 platform.onSaid(function () {
-  status.textContent = platform.linkSaid() || "connecting…";
+  sayLink();
 });
 // atBottom, and the scroll listener that keeps it current, are in PANEL_JS beside the composer whose height
 // they are about: the picker box grows into the same room, so the question is not the conversation own.
@@ -2083,7 +2095,7 @@ function onClose(e) {
   putTheFrameBack(sending);
   // AND THE SAME QUESTION WHERE A CLOSE IS RETRIED: a page whose link is settled says so, and a page that is
   // merely re-dialling still says `connecting…` (see the note at this file's first status word).
-  status.textContent = platform.linkSaid() || "connecting…";
+  sayLink();
   // **THE QUESTION IS ASKED THROUGH `authedFetch`, AND THAT IS THE FIX FOR THE OWNER'S THIRD CONSOLE LINE**
   // (card t20261106-181205-staletab). It was `platform.send` — a raw GET — so a browser whose cookie had
   // run out met it with the guard's 401, which is not 404, so the page RETRIED: one socket and one GET per
@@ -3831,7 +3843,7 @@ function resetConversation() {
   setComposerBusy(false);
   setTurnBusy(false);
   if (ctxEl) ctxEl.textContent = "";
-  status.textContent = platform.linkSaid() || "connecting…";
+  sayLink();
   status.title = "";
   backoff = 1000;
   syncBarSpace();
