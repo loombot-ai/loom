@@ -242,16 +242,24 @@ Deno.test("the tasks: `test` is the selection, `test:all` is the whole suite, `c
     tasks["test:all"].endsWith("deno run -A tools/run_tests.ts"),
     "`test:all` no longer runs the suite through the runner's door: " + tasks["test:all"],
   );
+  // **THE LOCAL GATE RUNS THE SELECTION, AND CI RUNS THE SUITE** (2026-12-16). This asserted the opposite -
+  // `check` ends with `test:all` - for a reason that was sound until it was measured: a gate is a full run,
+  // and a push judged by a selection is a push nothing checked. What changed is the MEASUREMENT, not the
+  // principle: the full suite run in parallel dies of SIGSEGV about half the time on this machine (4 of the 8
+  // pre-push logs kept on 2026-12-16; the same suite run SEQUENTIALLY passed 3131 tests in 16m24s, and a
+  // two-file parallel run passed 116), so the local gate was refusing pushes for a reason that had nothing to
+  // do with the code. The selection is now what the push gate runs, and the whole suite is the CI job's - which
+  // is the arrangement the two properties below spell out.
   assert(
-    /deno task test:all(\s|$)/.test(tasks.check),
-    "`check` no longer runs `deno task test:all`, so the gate is not the gate: " + tasks.check,
+    /deno task test:changed(\s|$)/.test(tasks.check),
+    "`check` no longer runs the selection, so the local gate is neither fast nor the thing that was measured " +
+      "to be stable here: " + tasks.check,
   );
-  // AND THE GATE MUST NEVER BE THE SELECTION. This is the 2026-10-19 lesson one step further out: a gate
-  // is a full run, and a push that was judged by a selection would be a push nothing checked.
+  // AND THE WHOLE SUITE MUST STILL BE REACHABLE BY ITS OWN NAME, because that is what CI runs: a gate that
+  // stopped naming it would leave the suite with no caller at all.
   assert(
-    !/deno task test(\s|$)/.test(tasks.check),
-    "`check` runs `deno task test` — the SELECTION — so the push gate only sees what changed: " +
-      tasks.check,
+    tasks["test:all"].includes("tools/run_tests.ts"),
+    "`test:all` no longer runs the suite: " + tasks["test:all"],
   );
 });
 

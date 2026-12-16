@@ -140,8 +140,13 @@ if [ "$check_rc" -eq 139 ]; then
   echo "  machine's deno, not a test failure: the runner died with it, so there is no summary"
   echo "  and no failing test to look at. Which files never finished, and therefore which were"
   echo "  in flight when it died:"
-  started=$(sed -e "s/\x1b\[[0-9;]*[A-Za-z]//g" "$check_log" | sed -n "s|^\(\./[^ ]*_test\.ts\) =>.*|\1|p" | sort -u)
-  all=$(find tests gym -name "*_test.ts" 2>/dev/null | sed "s|^|./|" | sort)
+  # **THE PREFIX THE LOG ACTUALLY CARRIES** (2026-12-16): this pattern required `./` in front of every test
+  # file, and deno's own output writes `tests/x_test.ts =>` with none - so `started` came out EMPTY, the
+  # difference below was the whole tree, and the block that exists to say which files were in flight said
+  # nothing at all. Measured on the four pre-push logs kept for 2026-12-16: 2695 ` => ` lines, not one of them
+  # starting with `./`. The leading `./` is optional in the pattern now, so both spellings are read.
+  started=$(sed -e "s/\x1b\[[0-9;]*[A-Za-z]//g" "$check_log" | sed -n "s|^\(\.\{0,1\}[^ ]*_test\.ts\) =>.*|\1|p" | sed -e "s|^\./||" | sort -u)
+  all=$(find tests gym -name "*_test.ts" 2>/dev/null | sort)
   printf "%s\n" "$started" > "$check_log.finished"
   printf "%s\n" "$all" > "$check_log.all"
   comm -23 "$check_log.all" "$check_log.finished" | sed "s/^/    never finished: /"
