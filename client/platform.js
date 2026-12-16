@@ -129,6 +129,23 @@ export function linkSaid() {
 }
 
 /**
+ * AND WHAT THE HOVER SAYS, WHICH ON THIS PAGE IS NOTHING TO SAY.
+ *
+ * The relay's home has four different failures that all read `connecting…`, so its `title` carries the counts
+ * (`client/platform.relay.js` `linkDetail`). Here the socket IS the link - it opens within a millisecond of
+ * loopback, and a socket that will not open is the machine the page is already about - so there is no second
+ * surface to explain, and `""` is the honest answer.
+ *
+ * IT EXISTS ON BOTH HOMES BECAUSE THE CALLER IS SHARED: `conversation.js` asks `platform.linkDetail()` whichever
+ * home it was built against, and a missing export is not an error a browser reports - it is `undefined`, and the
+ * tooltip silently says nothing. That is exactly what happened when this function was added to the relay alone
+ * (esbuild: "Import \"linkDetail\" will always be undefined"), which is why the local home spells it out.
+ */
+export function linkDetail() {
+  return "";
+}
+
+/**
  * ASK THE LINK WHETHER IT IS A LINK - AND THE ANSWER HERE IS YES, AT ONCE.
  *
  * This home's socket is the link, so there is nothing to ask: a page that was told "no answer" would send a
