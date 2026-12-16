@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.18 — 2026-12-16
+
+**THE STATUS LINE'S HOVER ACTUALLY WORKS, AND THE GATE RUNS ONCE.**
+
+- **`linkDetail` is exported by BOTH homes.** It was added to `client/platform.relay.js` only, and
+  `conversation.js` imports `./platform.js` - which resolves to the relay's file on a relay page and to the local
+  one everywhere else. esbuild said it plainly: `Import "linkDetail" will always be undefined because there is no
+  matching export`, so the hover built for four different stuck pages said nothing at all, on every page. The local
+  home now spells it out and returns `""`, because there the socket IS the link and there is no second surface to
+  explain.
+
+- **The pre-push gate runs `deno task check` ONCE.** It used to give a SIGSEGV one more run, on the theory that a
+  crash might be luck. With a death rate near one run in four, "crashed twice" refused pushes that had nothing
+  wrong with them, and the only way through was `--no-verify` - which skips the gate. One run, one verdict; a crash
+  is reported as a crash and names the files that were in flight, which is the measurement the retry was standing
+  in for.
+
+- **The fake HTTP/2 server closes its connections.** `close()` called `server.close()` and waited, but a client
+  that keeps its session alive (the AWS SDK reuses one) holds that callback open forever, so the file finished with
+  a live server and live sockets behind it. `closeAllConnections()` is called first now.
+
 ## 0.3.17 — 2026-12-16
 
 **THREE THINGS THAT ENDED A RUN OR A PAGE EARLY, AND ONE LINE THAT SAYS WHY.**
