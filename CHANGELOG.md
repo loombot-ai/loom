@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.17 — 2026-12-16
+
+**THREE THINGS THAT ENDED A RUN OR A PAGE EARLY, AND ONE LINE THAT SAYS WHY.**
+
+- **A turn whose reasoning ran into the output cap is sent again, once** (#10). Bedrock, Anthropic and OpenAI all
+  answered `stopReason: max_tokens` / `finish_reason: length` with a reasoning block and no text and no tool call,
+  which threw, and a task run treats any provider error as fatal - so one turn ended a 273 s run. The three parsers
+  now throw `ReasoningOnlyTurn` for exactly that shape, `worker/agent.ts` sends the SAME request once more (no
+  transcript change, so the prompt cache still hits), and the error after that says `(the same on all 2 attempts)`.
+  Every other empty turn is still a plain error.
+
+- **An MCP tool call is bounded by silence, not by duration** (#11). `callTool` passed no `RequestOptions`, so the
+  SDK's bare 60 s bounded the whole call and - with no `onprogress` handler - no `progressToken` was sent, so a
+  server reporting progress reset nothing. A call now carries `CALL_IDLE_MS` (60 s, the SDK's own default, restarted
+  by every `notifications/progress`) under a `CALL_TOTAL_MS` ceiling (30 min), and the ceiling sends
+  `notifications/cancelled` at once. A server that reports no progress behaves exactly as before. The timeout error
+  now names which limit fired and says the server may still be working.
+
+- **The status line's hover says which stuck page this is.** `#status` reads `connecting…` for four different
+  failures; its `title` now carries the last sentence the page said, the absent-ask budget (`asks 10/10`), the
+  redial and probe counts, and when the last probe was answered - all of them facts the page already kept in
+  `__dial`.
+
 ## 0.3.16 — 2026-12-13
 
 **ONE NAME PER ASSET.** `/theme.css` and `/loom.js` are gone; `/assets/theme.css` is the sheet an app page links,
