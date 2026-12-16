@@ -283,9 +283,18 @@ Deno.test("#status stops claiming it is connecting once the page has said why it
   // AND ITS ONE CALLER ASKS. `#status` belongs to `client/conversation.js` (it speaks for the SESSION socket),
   // and every place it starts over must ask the question rather than assume `connecting…`.
   const conversation = await source("conversation.js");
-  assertEquals(
-    conversation.split('platform.linkSaid() || "connecting…"').length - 1,
-    4,
+  // **COUNTED AS CALLS, NOT AS COPIES OF A LINE** (2026-12-16): this counted four literal copies of
+  // `platform.linkSaid() || "connecting…"` in the source. That is a count of a SPELLING, and it broke the moment
+  // the four places were given one name (`sayLink()`) - which is the change that made the fifth place (the
+  // subscription below) stop being a copy at all. What the assertion is FOR is that every place the status line
+  // starts over ASKS the page's own question, so the function that asks is what is checked: defined once, and
+  // called at least four times.
+  assert(
+    /function sayLink\(\) \{[\s\S]*?platform\.linkSaid\(\)/.test(conversation),
+    "nothing asks the page what it has concluded before writing the status line",
+  );
+  assert(
+    conversation.split("sayLink();").length - 1 >= 4,
     "the status line does not ask what the page has concluded at all four places it starts over",
   );
   // AND THE FOURTH IS THE SUBSCRIPTION THAT MAKES THE WORD CHANGE WITH NO SOCKET EVENT (Xiaohu, 2026-10-29): the
@@ -293,8 +302,7 @@ Deno.test("#status stops claiming it is connecting once the page has said why it
   // page in that state has no socket left to report anything. MUTANT: the subscription removed, and the word
   // goes on reading `connecting…` over a page that has given up - the lie this line exists to stop telling.
   assert(
-    /platform\.onSaid\(function \(\) \{\s*status\.textContent = platform\.linkSaid\(\) \|\| "connecting…";\s*\}\)/
-      .test(conversation),
+    /platform\.onSaid\(function \(\) \{\s*sayLink\(\);\s*\}\)/.test(conversation),
     "nothing repaints the status line when the page's own answer changes",
   );
   // AND THE THIRD ANSWER IS THE OWNER'S TWO WORDS, spelled out here because this is where the word is pinned:
