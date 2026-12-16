@@ -243,6 +243,13 @@ export async function fakeBedrockStream(
     close: async () => {
       release();
       for (const s of open) s.close();
+      // **THE CONNECTIONS TOO, NOT ONLY THE STREAMS** (2026-12-16). `server.close()` stops LISTENING and waits
+      // for every open connection to end by itself; a client that keeps its HTTP/2 session alive (the AWS SDK
+      // reuses one) holds the callback forever, so the await below never returned and the file finished with a
+      // live server and live sockets behind it. Measured: this file is where the suite's runner dies - "after
+      // ~2,000 of 2,554 tests inside ./tests/stream_differential_test.ts", three runs out of six, same 13
+      // native frames - and it passes alone in 636 ms, which is the shape of a leak that only bites under load.
+      (server as { closeAllConnections?: () => void }).closeAllConnections?.();
       await new Promise<void>((r) => server.close(() => r()));
     },
   };
