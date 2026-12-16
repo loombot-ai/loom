@@ -1,0 +1,66 @@
+# THE WHOLE SUITE, ON EVERY PUSH AND EVERY PR - because the local gate no longer runs it (2026-12-16).
+#
+# WHY THIS EXISTS. `deno task check` used to end with `deno task test:all`. It now ends with `deno task
+# test:changed`, and it had to: the full suite run IN PARALLEL dies of SIGSEGV about half the time on the
+# machine the push gate runs on - 4 of the 8 pre-push logs kept on 2026-12-16, every one `KERN_INVALID_ADDRESS
+# at 0x8` on a `tokio-runtime-worker` thread, with zero failing tests behind it. The same suite run
+# SEQUENTIALLY passed 3131 tests in 16m24s and a two-file parallel run passed 116, so the crash is the
+# macOS deno 2.9.7 runner and not the code. The gate was refusing pushes for a reason that had nothing to do
+# with what was being pushed, and the fix for that left the whole suite with NO caller on a push:
+# `deno-range.yml` runs `test:range` weekly and `release.yml` runs on tags, and neither runs `test:all`.
+# This is that caller. The local gate selects; this job is the one that runs everything.
+#
+# WHAT IT RUNS, AND WHY IT IS THE TASK AND NOT A `deno test` LINE. `deno task test:all` is exactly what a
+# person types locally for the whole suite: `deno task disk && deno run -A tools/run_tests.ts`. That second
+# step is a DOOR over `deno test`, not decoration - it turns a runner that died of a signal into a named red
+# gate instead of a run whose last lines are passing tests (see the header of tools/run_tests.ts), and it
+# prints the per-file timing table. A hand-assembled `deno test -A --parallel` here would be a second,
+# silently different definition of "the whole suite", and the first thing to drift.
+#
+# NO CI-ONLY FLAG, AND NO NETWORK SWITCH. The suite is hermetic by construction - its provider tests run
+# against canned servers, not real endpoints - so it needs no key and no `--allow-net` narrowing, and it
+# takes no flag for CI. The one knob that could bite is the disk gate's 4 GiB floor (`LOOM_TEST_MIN_FREE_MB`,
+# default 4096): a GitHub runner has ~14 GB free, so the default is cleared with room to spare and setting
+# the variable here would be a second convention for a problem this machine does not have. It is NOT set,
+# deliberately - and it must not be set for the whole job either, because `tests/disk_gate_test.ts` asserts
+# the default holds at import.
+#
+# WHAT A RED RUN MEANS. A failing test is a real failure and the job names it. A runner that died of a
+# signal is NOT a failing test: `tools/run_tests.ts` says so in its own words at the end of the log, and the
+# exit code is the signal's. The macOS crash above is a deno-on-macOS bug and is not expected on ubuntu -
+# the first runs of this job are the MEASUREMENT of that, so read the summary line (`ok | N passed | M
+# failed`) rather than the colour alone: a red run whose last words are passing tests is the runner, and a
+# red run with `FAILED` lines is the code.
+name: suite
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# One at a time per ref: a second run of the same commit can only say what the first one said. A new push
+# to the same branch cancels the old run, which is what makes this affordable on every push.
+concurrency:
+  group: suite-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    # The suite passed 3131 tests in 16m24s SEQUENTIALLY on a 2018-class Mac; in parallel on a runner it is
+    # minutes. 60 is the ceiling that stops a hung run from holding a runner all day, not an estimate - the
+    # same ceiling deno-range.yml uses.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # THE PIN IS READ, NOT RESTATED - the same step deno-range.yml and release.yml run, from the same file.
+      - name: the pinned Deno version, from DENO_VERSION
+        run: echo "DENO_VERSION=$(cat DENO_VERSION)" >> "$GITHUB_ENV"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v${{ env.DENO_VERSION }}
+      # THE WHOLE SUITE, by the name a person runs it by. No file list, no --parallel spelled out here: both
+      # live in tools/run_tests.ts, and a test asserts that `test:all` is the door and nothing smaller.
+      - name: the whole suite (deno task test:all)
+        run: deno task test:all
