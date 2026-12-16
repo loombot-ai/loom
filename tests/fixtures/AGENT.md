@@ -23,6 +23,7 @@ test, so no `import` edge exists and the test that uses one names it as a PATH:
 | `mini_mcp_server.ts`                             | `tests/mcp_test.ts:13`, `tests/run_layout_test.ts:251`                                          |
 | `half_mcp_server.ts`                             | `tests/mcp_test.ts:594`                                                                         |
 | `deaf_mcp_server.ts`                             | `tests/mcp_test.ts:513`                                                                         |
+| `progress_mcp_server.ts`                         | `tests/mcp_test.ts:2299`                                                                        |
 | `pushing_mcp_server.ts`                          | `tests/mcp_notify_test.ts:6`                                                                    |
 | `who_mcp_server.ts`                              | `tests/mcp_owner_test.ts:25`                                                                    |
 | `fake_slack_mcp.ts`                              | `tests/channel_mcp_test.ts:34`                                                                  |

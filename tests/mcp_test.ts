@@ -2,7 +2,13 @@
 // the worker bridge and out into agent code as workers.<server>.<tool>.
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
-import { HANDSHAKE_MS, McpConnection, mountMcpServer } from "../loom/mcp.ts";
+import {
+  CALL_IDLE_MS,
+  CALL_TOTAL_MS,
+  HANDSHAKE_MS,
+  McpConnection,
+  mountMcpServer,
+} from "../loom/mcp.ts";
 import type { ToolBridge } from "../loom/worker/bridge.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { Session } from "../loom/session.ts";
@@ -2283,6 +2289,110 @@ Deno.test("mcp: a spawned server inherits no LOOM_ variable from the harness, on
     assertStringIncludes(env, "PATH=", "and the rest of the environment is still inherited");
   } finally {
     await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+});
+
+// A TOOL CALL IS BOUNDED BY SILENCE, NOT BY DURATION (`mcp.ts`, `CALL_IDLE_MS` / `CALL_TOTAL_MS`). Before
+// this a call was cut at the SDK's bare 60s even while the server reported progress, because loom passed
+// no progress handler, so the request carried no `progressToken` and the progress reset nothing. These
+// run against a real stdio server with both limits shortened through their seams, so they take seconds.
+const PROGRESS = fromFileUrl(new URL("./fixtures/progress_mcp_server.ts", import.meta.url));
+
+/** Mount the progress fixture with shortened call limits; the caller closes the connection. */
+async function mountProgress(
+  limits: { callIdleMs?: number; callTotalMs?: number },
+  logDir?: string,
+) {
+  const bridge = { mount() {} } as unknown as ToolBridge;
+  return await mountMcpServer(bridge, "progress", {
+    command: "deno",
+    args: ["run", "-A", PROGRESS],
+  }, {
+    ...limits,
+    logDir,
+  });
+}
+
+/** The time a call took to settle, and how: its value, or the error it failed with. */
+async function timed<T>(p: Promise<T>): Promise<{ ms: number; value?: T; err?: Error }> {
+  const t0 = performance.now();
+  try {
+    const value = await p;
+    return { ms: performance.now() - t0, value };
+  } catch (e) {
+    return { ms: performance.now() - t0, err: e instanceof Error ? e : new Error(String(e)) };
+  }
+}
+
+Deno.test("mcp: a tool that reports PROGRESS outlives the idle limit and completes", async () => {
+  const IDLE = 1_000;
+  const conn = await mountProgress({ callIdleMs: IDLE, callTotalMs: 20_000 });
+  try {
+    // Answers at 2.5x the idle limit, with a progress notification every 100ms in between.
+    const r = await timed(conn.callTool("work", { tickMs: 100, answerAfterMs: 2.5 * IDLE }));
+    assert(!r.err, "a call that kept reporting progress was cut off: " + r.err?.message);
+    assert(r.ms > IDLE, `it answered in ${r.ms}ms, so it never tested the idle limit`);
+    const n = Number(r.value!.text.match(/done after (\d+) progress/)?.[1]);
+    assert(
+      n > 0,
+      "the server sent no progress, so the request carried no progressToken: " + r.value!.text,
+    );
+  } finally {
+    await conn.close();
+  }
+});
+
+Deno.test("mcp: a tool SILENT past the idle limit fails, saying which limit and that it may still run", async () => {
+  const IDLE = 1_000;
+  const conn = await mountProgress({ callIdleMs: IDLE, callTotalMs: 20_000 });
+  try {
+    const r = await timed(conn.callTool("work", { tickMs: 0, answerAfterMs: -1 }));
+    assert(r.err, "a silent call must fail");
+    assertStringIncludes(r.err.message, `tool "work" sent no answer and no progress for 1s`);
+    assertStringIncludes(r.err.message, "the server may still be working");
+    // The SDK's own error stays as the cause, and the bound it fired on is the one loom handed it.
+    assertEquals((r.err.cause as { data?: { timeout?: number } }).data?.timeout, IDLE);
+  } finally {
+    await conn.close();
+  }
+});
+
+Deno.test("mcp: progress FOREVER is stopped by the ceiling, and the server is told to cancel", async () => {
+  // The idle limit sits ABOVE the ceiling here on purpose: the SDK's ceiling path leaves its idle timer
+  // running, which sends a cancel one idle period late, and 10s keeps that late one outside the window
+  // below — so a cancel seen in it is loom's own.
+  const TOTAL = 2_500;
+  const logDir = await scratchDir("loom-mcp-ceiling-");
+  const conn = await mountProgress({ callIdleMs: 10_000, callTotalMs: TOTAL }, logDir);
+  try {
+    const r = await timed(conn.callTool("work", { tickMs: 100, answerAfterMs: -1 }));
+    assert(r.err, "a call that never answers must fail even while it reports progress");
+    assertStringIncludes(r.err.message, `tool "work" was still running after 2.5s, loom's ceiling`);
+    assertStringIncludes(r.err.message, "the server may still be working");
+    assert(r.ms >= TOTAL, `the ceiling fired at ${r.ms}ms, before ${TOTAL}ms`);
+    // The SDK sends `notifications/cancelled` on its idle timeout but not on the ceiling; loom does.
+    const stderr = join(logDir, "stderr");
+    let log = "";
+    for (let i = 0; i < 60 && !log.includes("cancelled"); i++) {
+      await new Promise((res) => setTimeout(res, 50));
+      log = await Deno.readTextFile(stderr).catch(() => "");
+    }
+    assertStringIncludes(log, "cancelled", "the server was never told the call was abandoned");
+  } finally {
+    await conn.close();
+  }
+});
+
+Deno.test("mcp: a FAST tool is unchanged, and the shipped idle limit is the SDK's own 60s", async () => {
+  // The shipped numbers, unshortened: a server that sends no progress still fails where it always did.
+  assertEquals(CALL_IDLE_MS, 60_000);
+  assert(CALL_TOTAL_MS > CALL_IDLE_MS, "the ceiling must sit above the idle limit");
+  const conn = await mountProgress({});
+  try {
+    const r = await timed(conn.callTool("add", { a: 2, b: 3 }));
+    assertEquals(r.value?.text, "5");
+  } finally {
+    await conn.close();
   }
 });
 
