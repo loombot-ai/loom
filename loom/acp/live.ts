@@ -1,10 +1,11 @@
-// A loom `Session` WATCHED from outside, the one thing `loom acp` and task mode share: the same `Session.open`, plus
+// A loom `Session` WATCHED from outside — the one owner of a session's lifecycle for both front ends. Task mode
+// (`main.ts`) opens it, runs `Session.run()` under it and closes it; `loom acp` (`./backend.ts`) opens it, runs
+// turns on it, cancels and closes it. What it adds to the Session:
 //   - LIVE PERSISTENCE: every agent's trace is saved as soon as its transcript grows (an assistant message whose
-//     call is still running included — loom itself saves only when the next input is taken), so a SIGKILL leaves it;
-//   - `loom-trajectory.json` (ATIF, `./atif.ts`), rewritten at once on a new tool call and every 2 s otherwise;
+//     call is still running included), so a SIGKILL leaves it;
+//   - `loom-trajectory.json` (`./atif.ts`), rewritten at once on a new tool call and every 2 s otherwise;
 //   - the MCP calls the agents' repl code makes (`ToolBridge.onToolCall`), recorded for that trajectory;
-//   - the projection of what the transcripts gained into ACP `session/update`s (`./protocol.ts` `project`), handed to
-//     `emit` — the ACP door sends them on the wire, task mode passes a sink.
+//   - the projection of what the transcripts gained into ACP `session/update`s (`./protocol.ts` `project`).
 // Nothing here changes what the agent does: the loop, prompt, repl, library and sub-agents are the Session's.
 import { join } from "@std/path";
 import { Session, type SessionOptions } from "../session.ts";
@@ -12,17 +13,18 @@ import type { Handoff } from "../session.ts";
 import type { ChatMessage } from "../providers/types.ts";
 import type { ToolCallEvent } from "../worker/bridge.ts";
 import type { RolloutResult } from "../worker/rollout.ts";
+import { quiesceGraceMs } from "../worker/worker.ts";
 import { type AgentLabel, callIdOf, modelValueOfSpec, project, type Update } from "./protocol.ts";
 import { MCP_CALLS_FILE, writeLoomTrajectory } from "./atif.ts";
 
-/** How often the transcripts are re-read while a turn runs. A sub-agent has no progress callback of its own (only the
- * root's is wired), so its calls are seen on this clock. */
-export const TICK_MS = 250;
-/** How often `loom-trajectory.json` is rewritten while something is changing — except that a NEW tool call (the thing
- * a kill would otherwise lose) writes it at once. */
+/** How often the transcripts are re-read while a turn runs (a sub-agent has no progress callback of its own). */
+const TICK_MS = 250;
+/** How often `loom-trajectory.json` is rewritten while something changes; a NEW tool call writes it at once. */
 const ATIF_EVERY_MS = 2_000;
 /** An MCP result's text is cut here on the wire and in the record. */
 const MCP_TEXT_CAP = 20_000;
+/** How long a cancelled turn is given to hand off before the cancelled prompt answers anyway. */
+const CANCEL_SETTLE_MS = 5_000;
 
 /** An MCP tool result as text: loom's repl-facing shape ({text, files}), then MCP's own ({content: [parts]}). */
 export function mcpText(result: unknown): string {
@@ -51,8 +53,6 @@ export interface LiveConfig {
   trajectory?: string;
   /** The session id the trajectory names. */
   sessionId?: string;
-  /** Project sub-agents' tool calls too (default true). */
-  subagentCalls?: boolean;
   version: string;
   log: (line: string) => void;
 }
@@ -60,13 +60,23 @@ export interface LiveConfig {
 // deno-lint-ignore no-explicit-any
 type AnyWorker = any;
 
-/** How one turn ended, read off the Session — what task mode maps to an exit code and `loom acp` to a stop reason. */
+/** How a turn ended, read off the Session — what task mode maps to an exit code and `loom acp` to a stop reason. */
 export type TurnEnd = "completed" | "refused" | "provider_error" | "timed_out";
 
 /** A provider error that outlived its retries, as the agent loop reports it (`worker/agent.ts`): a handoff notice. */
 export const PROVIDER_ERROR_NOTICE = "[loom] provider error:";
 /** A content refusal's notice (`providers/rejection.ts` `refusalNotice`). */
-export const REFUSAL_NOTICE = "[loom] the provider refused this content";
+const REFUSAL_NOTICE = "[loom] the provider refused this content";
+
+/** One `turn()`'s outcome. */
+export interface Turn {
+  cancelled: boolean;
+  end: TurnEnd;
+  notices: string[];
+  /** The root handed off PARKED (live children or execs) and the grace ran out waiting for more. */
+  leftRunning: boolean;
+  startedAt: number;
+}
 
 export class LiveSession {
   session!: Session;
@@ -77,9 +87,9 @@ export class LiveSession {
   /** Per worker id: wire ids of tool calls started and not yet answered, in order. */
   readonly open = new Map<string, string[]>();
   readonly handoffs: Handoff[] = [];
-  wake?: () => void;
-  progress?: () => void;
-  /** Where updates go: a prompt's emitter, or the buffer between prompts. */
+  #wake?: () => void;
+  #progress?: () => void;
+  /** Where updates go: a turn's emitter, or the buffer between turns. */
   emit: (u: Update) => void = (u) => this.buffered.push(u);
   buffered: Update[] = [];
   /** MCP calls seen and not yet projected, in order. */
@@ -93,10 +103,10 @@ export class LiveSession {
   #atifBusy?: Promise<void>;
   #atifTimer?: ReturnType<typeof setTimeout>;
   #urgent = false;
+  #cancel?: () => void;
+  /** A cancelled turn that had not handed off when its cancel was answered: the handoff count to wait past. */
+  #owed?: number;
   closed = false;
-  prompts = 0;
-  /** Set when a cancelled turn had not handed off by the time its cancel was answered: the handoff count to wait past. */
-  owed?: number;
 
   private constructor(readonly cfg: LiveConfig) {}
 
@@ -108,16 +118,15 @@ export class LiveSession {
       onHandoff: (h) => {
         live.handoffs.push(h);
         opts.onHandoff?.(h);
-        live.wake?.();
+        live.#wake?.();
       },
       onProgress: () => {
         opts.onProgress?.();
-        live.progress?.();
+        live.#progress?.();
       },
     });
     // THE MCP CALLS REPL CODE MAKES: queued, projected by `flush` after the transcript calls they are made inside,
-    // recorded for the trajectory when they end. The transcripts first, so the enclosing repl call is open; the
-    // parent is fixed at START, since by the end the repl call may have answered.
+    // recorded for the trajectory when they end. The parent is fixed at START: by the end it may have answered.
     live.session.rollout.bridge.onToolCall = (ev) => {
       live.flush();
       if (ev.phase === "start") live.mcpParent.set(ev.id, live.parentOf(ev.worker.id));
@@ -201,7 +210,6 @@ export class LiveSession {
         w.persistTrace?.();
       } catch { /* the next save will say so */ }
       this.#dirty = true;
-      if (!isRoot && this.cfg.subagentCalls === false) continue;
       const label = isRoot ? undefined : this.labels.get(w.id);
       for (const u of project(fresh, label)) {
         const open = this.open.get(w.id) ?? [];
@@ -224,7 +232,6 @@ export class LiveSession {
     for (const ev of this.mcp.splice(0)) {
       const parent = this.mcpParent.get(ev.id);
       const isRoot = ev.worker.id === root?.id;
-      if (!isRoot && this.cfg.subagentCalls === false) continue;
       const meta = {
         _meta: {
           loom: {
@@ -270,7 +277,7 @@ export class LiveSession {
   }
 
   /** Inner calls whose repl call never answered (cancelled, timed out) still get their end. */
-  releaseDeferred(): void {
+  #releaseDeferred(): void {
     for (const ds of this.deferred.values()) for (const d of ds) this.emit(d);
     this.deferred.clear();
   }
@@ -316,8 +323,8 @@ export class LiveSession {
     await this.#atifBusy;
   }
 
-  /** How the last turn ended, from the handoffs since `from` (an index into `handoffs`) and the root's state. */
-  turnEnd(from: number, timedOut: boolean): { end: TurnEnd; notices: string[] } {
+  /** How the turn ended, from the handoffs since `from` (an index into `handoffs`) and the root's state. */
+  #turnEnd(from: number, timedOut: boolean): { end: TurnEnd; notices: string[] } {
     const notices = this.handoffs.slice(from).flatMap((h) => h.notices ?? []);
     if (timedOut) return { end: "timed_out", notices };
     const root = this.session.rollout.root as AnyWorker;
@@ -332,30 +339,153 @@ export class LiveSession {
   }
 
   /**
-   * TASK MODE: the Session's own `run()` (its TTL, its ending, its result — so the exit code is unchanged), watched:
-   * live persistence and the trajectory on the tick, and once more at the end.
+   * Resolve at the first handoff past `seen` (its status), at `ms` ("timeout", when given) or on `cancel()`
+   * ("cancelled"). The ONE wait every turn, settle and catch-up below uses.
+   */
+  #handoffAfter(seen: number, ms?: number, cancellable = false): Promise<string> {
+    return new Promise((resolve) => {
+      const timer = ms === undefined
+        ? undefined
+        : setTimeout(() => done("timeout"), Math.max(0, ms));
+      const done = (s: string) => {
+        clearTimeout(timer);
+        this.#wake = undefined;
+        if (cancellable) this.#cancel = undefined;
+        resolve(s);
+      };
+      this.#wake = () => {
+        if (this.handoffs.length > seen) done(this.handoffs[this.handoffs.length - 1].status);
+      };
+      if (cancellable) this.#cancel = () => done("cancelled");
+      this.#wake();
+    });
+  }
+
+  /** Wait past `seen` while aborting every model call the turn starts, so a cancelled turn really ends. */
+  async #drain(seen: number, ms: number): Promise<boolean> {
+    const stopper = setInterval(() => this.session.interrupt(), 100);
+    try {
+      return (await this.#handoffAfter(seen, ms)) !== "timeout";
+    } finally {
+      clearInterval(stopper);
+    }
+  }
+
+  /**
+   * ONE INTERACTIVE TURN (`loom acp`'s prompt): `Session.send`, then the root's handoff. A PARKED handoff means
+   * something under it is still going (a sub-agent, a promoted exec), so its next one is awaited within the
+   * quiescence grace a task-mode root gets (`Worker.read`). `ttl.deadline` (epoch ms) is the time limit: the turn
+   * is ended and the session closed, with `ttl.notice` said.
+   */
+  async turn(
+    text: string,
+    emit: (u: Update) => void,
+    ttl?: { deadline: number; notice: string },
+  ): Promise<Turn> {
+    const deadline = ttl?.deadline;
+    if (this.#owed !== undefined) {
+      // the previous turn was cancelled and had not handed off: finish it first, silently
+      const owed = this.#owed;
+      this.#owed = undefined;
+      this.emit = () => {};
+      await this.#drain(
+        owed,
+        deadline === undefined ? CANCEL_SETTLE_MS * 6 : deadline - Date.now(),
+      );
+      this.flush();
+      this.buffered = [];
+    }
+    // What happened between turns (a child's late report waking the root) goes out first.
+    for (const u of this.buffered.splice(0)) emit(u);
+    this.emit = emit;
+    const startedAt = Date.now();
+    const before = this.handoffs.length;
+    const unwatch = this.#watch();
+    let seen = before;
+    let cancelled = false;
+    let timedOut = false;
+    let leftRunning = false;
+    try {
+      this.session.send(text);
+      for (;;) {
+        const parked = seen > before && this.handoffs[seen - 1]?.status === "parked";
+        const left = deadline === undefined ? undefined : deadline - Date.now();
+        const grace = parked ? quiesceGraceMs() : undefined;
+        const ms = left === undefined ? grace : grace === undefined ? left : Math.min(left, grace);
+        const status = await this.#handoffAfter(seen, ms, true);
+        if (status === "cancelled") cancelled = true;
+        else if (status === "timeout") {
+          if (left !== undefined && left <= (grace ?? Infinity)) timedOut = true;
+          else leftRunning = true;
+        } else seen = this.handoffs.length;
+        if (status !== "parked") break;
+      }
+      // A CANCELLED TURN IS STOPPED, NOT ABANDONED: any model call it starts is aborted until the root hands off,
+      // so its late answer cannot end the NEXT turn.
+      if (cancelled && !(await this.#drain(seen, CANCEL_SETTLE_MS))) this.#owed = seen;
+    } finally {
+      unwatch();
+    }
+    const { end, notices } = this.#turnEnd(before, timedOut);
+    if (timedOut) {
+      notices.push(ttl!.notice);
+      this.session.interrupt();
+      await this.close(this.session.rollout.result()).catch((err) =>
+        this.cfg.log(`[loom] close failed: ${(err as Error).message}`)
+      );
+      this.flush();
+    }
+    for (const n of notices) {
+      emit({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: n } });
+    }
+    this.emit = (u) => this.buffered.push(u);
+    return { cancelled, end, notices, leftRunning, startedAt };
+  }
+
+  /**
+   * ACP's cancel: stop the turn's model call AND its tool calls. `interrupt()` is the UI's Ctrl-C (it aborts the
+   * model call); a running repl call cannot be cancelled short of ending its process (`AgentWorker.interrupt`),
+   * so the root's busy repls are stopped through `stopRepl`, `repl_stop`'s own path — which costs that repl's
+   * variables. Sub-agents are not the turn and keep going.
+   */
+  cancel(): void {
+    this.session.interrupt();
+    const root = this.session.rollout.root as AnyWorker;
+    for (const r of root?.repls ?? []) if (r.running) void root.stopRepl(r.name).catch(() => {});
+    this.#cancel?.();
+  }
+
+  /**
+   * TASK MODE: the Session's own `run()` (its TTL, its ending, its result — so the exit code is unchanged), watched.
    */
   async runTask(): Promise<RolloutResult> {
     this.emit = () => {}; // no transport: nothing is projected anywhere
     this.buffered = [];
-    const tick = setInterval(() => this.flush(), TICK_MS);
-    this.progress = () => this.flush();
+    const unwatch = this.#watch();
     try {
       return await this.session.run();
     } finally {
-      clearInterval(tick);
-      this.progress = undefined;
-      this.flush();
-      this.releaseDeferred();
+      unwatch();
     }
   }
 
-  /** `Session.close(result)` — the result as given, as the CLI passes it — then the trajectory once more.
-   * Idempotent. */
+  /** Flush on the tick and on the root's progress while something runs; the returned stop flushes once more. */
+  #watch(): () => void {
+    const tick = setInterval(() => this.flush(), TICK_MS);
+    this.#progress = () => this.flush();
+    return () => {
+      clearInterval(tick);
+      this.#progress = undefined;
+      this.flush();
+      this.#releaseDeferred();
+    };
+  }
+
+  /**
+   * `Session.close(result)`, then the trajectory once more. The SAME promise to every caller: a second close (main's
+   * `finally` while a signal's close is writing) waits for the first, as `Session.close` makes it.
+   */
   close(result?: RolloutResult): Promise<void> {
-    // The SAME promise to every caller: a second close (main's `finally` while a signal's close is writing) must
-    // wait for the first, as `Session.close` makes it — returning early let the process exit 0 before the
-    // signal handler re-raised (tests/hang_backstop_test.ts "SIGINT flushes the transcript").
     this.#closing ??= this.#close(result);
     return this.#closing;
   }
@@ -365,9 +495,8 @@ export class LiveSession {
     this.closed = true;
     if (this.#atifTimer) clearTimeout(this.#atifTimer);
     this.flush(); // persists every grown transcript, the in-flight assistant message included
-    // A FAILED CLOSE IS RETHROWN, after the trajectory: `Session.#close` throws a trace that could not be written
-    // AFTER its teardown, and task mode's exit 1 for it (main.ts's outer catch, "harness fault") depends on it
-    // reaching main. `loom acp` closes with allSettled and logs it there.
+    // A FAILED CLOSE IS RETHROWN, after the trajectory: task mode's exit 1 for a trace that could not be written
+    // (main.ts's outer catch, "harness fault") depends on it reaching main.
     let failure: unknown;
     try {
       await this.session.close(result);

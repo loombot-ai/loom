@@ -8,6 +8,8 @@
 // (`js_actions.py`) and the MCP tap. Sub-agents are linked to the step whose code named them in
 // `startWorker.agent("<name>"...)`, else to the step that read their report.
 import { basename, join } from "@std/path";
+// `layout.ts`'s names; its `traceDirOf` is not used because it CREATES the folder, and this only reads.
+import { AGENT_META, PROMPT_DIR, TRACE_FILE, USAGE_FILE } from "../layout.ts";
 
 export const SCHEMA_VERSION = "ATIF-v1.7";
 /** The MCP calls repl code made, one JSON line each, written by `loom acp` (`backend.ts`) in the run folder. */
@@ -195,10 +197,10 @@ async function buildNode(
   path: string,
   kind: "agent" | "compactor",
 ): Promise<J> {
-  const meta = await json(join(dir, "meta.json"));
+  const meta = await json(join(dir, AGENT_META));
   const provider = meta.provider ?? ctx.provider;
   const model = modelOf(provider) ?? ctx.model;
-  const usageRows = await jsonl(join(dir, "trace", "usage.jsonl"));
+  const usageRows = await jsonl(join(join(dir, "trace"), USAGE_FILE));
   const pool = usageRows.length ? new UsagePool(usageRows) : undefined;
   const steps: J[] = [];
   const callStep = new Map<string, number>();
@@ -209,7 +211,7 @@ async function buildNode(
 
   const promptId = meta.prompt;
   if (promptId) {
-    const sp = join(ctx.runDir, "prompt", `system-${promptId}.md`);
+    const sp = join(ctx.runDir, PROMPT_DIR, `system-${promptId}.md`);
     try {
       steps.push({
         source: "system",
@@ -232,7 +234,7 @@ async function buildNode(
   for (const h of hist) {
     for (const m of await jsonl(join(tdir, h))) if (m.role) msgs.push([m, true]);
   }
-  for (const m of await jsonl(join(tdir, "trace.jsonl"))) if (m.role) msgs.push([m, false]);
+  for (const m of await jsonl(join(tdir, TRACE_FILE))) if (m.role) msgs.push([m, false]);
 
   for (const [m, archived] of msgs) {
     const ts = iso(m.at);
@@ -332,7 +334,7 @@ async function buildNode(
     names.sort();
     for (const name of names) {
       const cdir = join(base, name);
-      if (!(await exists(join(cdir, "trace", "trace.jsonl")))) continue;
+      if (!(await exists(join(join(cdir, "trace"), TRACE_FILE)))) continue;
       const cpath = `${path}/${sub}/${name}`;
       const ct = await buildNode(ctx, cdir, cpath, childKind);
       subs.push(ct, ...(ct._flat_subs ?? []));
@@ -437,7 +439,7 @@ async function buildNode(
     },
   };
   if (meta.tools) {
-    const td = await json(join(ctx.runDir, "prompt", `tools-${meta.tools}.json`));
+    const td = await json(join(ctx.runDir, PROMPT_DIR, `tools-${meta.tools}.json`));
     if (Array.isArray(td)) traj.agent.tool_definitions = td;
   }
   traj._flat_subs = subs;

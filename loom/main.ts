@@ -12,6 +12,7 @@
 // a harness fault (provider/bridge failure, --task-ttl, a throw from run or close). 3 is the
 // provider REFUSING the content (a safety filter; `ContentRefusal`) — neither an answer nor a fault.
 import { detectShell } from "./detect_shell.ts";
+import { flushOnSignal } from "./flush_on_signal.ts";
 import { agentOptions, checkFlagValues, type LoomArgs, parseFlags, UsageError } from "./flags.ts";
 import { type Handoff, Session } from "./session.ts";
 import { replChild } from "./repl/repl.ts";
@@ -231,81 +232,6 @@ export function sessionOptions(
     onHandoff: ctx.obs?.onHandoff,
     onProgress: ctx.obs?.onProgress,
   };
-}
-
-/**
- * Save the conversation when the process is killed.
- *
- * A kill must not take the conversation with it. Every transcript — the root's and every sub-agent's —
- * lives only in memory until a handoff (the session file) or `close()` (the traces), so a run killed
- * mid-turn lost the whole turn, the user's own message included. Four session folders from one day held
- * repl logs and no transcript for exactly that reason.
- *
- * Registered for BOTH modes: a task-mode gym trial is if anything more likely to be killed (a harness
- * timeout) than an interactive session, and the first version of this only covered the interactive
- * path — which is why the test caught nothing.
- *
- * Ctrl-C is MOSTLY not this path — but it is not never, which is what this used to get wrong. While
- * the TUI holds the terminal in raw mode Ctrl-C arrives as a byte and `cli/tui.tsx` handles it as the
- * interrupt (Esc lost that job; it dismisses what is on screen). Raw mode is released the moment the UI
- * unmounts, and deliberately again while SUSPENDED (Ctrl-Z) — and in those windows Ctrl-C is a real
- * SIGINT that lands HERE. Measured: a Deno signal listener suppresses the default action completely, so
- * two SIGINTs were caught and the process was still alive after 4s. The handler that exists to save a
- * transcript was, in that window, the reason the one key everyone presses to escape did nothing.
- *
- * So: flush, then get out of the way and let the signal do what it means. Removing the listeners and
- * re-raising is what makes that true, rather than `Deno.exit(130)` guessing at the right code for a
- * signal we did not identify — SIGTERM and SIGINT differ in what a shell reports, and `kill -TERM` on a
- * process that exits 130 looks like it was interrupted at a keyboard nobody touched.
- *
- * Returns a disposer, and the caller must use it: this was registered per SESSION inside the resume
- * loop with nothing ever removed, so every `/resume` stacked another handler holding a DEAD session.
- * Three switches meant one `kill` running three concurrent `close()` calls, two of them on sessions
- * already torn down.
- */
-function flushOnSignal(
-  session: Session,
-  close: () => Promise<void> = () => session.close(),
-): () => void {
-  const sigs = ["SIGTERM", "SIGHUP", "SIGINT"] as Deno.Signal[];
-  // Per-signal, so the re-raise below can be the signal that actually arrived.
-  const handlers = new Map<Deno.Signal, () => void>();
-  const remove = () => {
-    for (const [sig, h] of handlers) {
-      try {
-        Deno.removeSignalListener(sig, h);
-      } catch { /* never registered on this platform */ }
-    }
-    handlers.clear();
-  };
-  let flushing = false;
-  for (const sig of sigs) {
-    // GUARDED: a second Ctrl-C while the flush is still writing must not start a second one, and it
-    // must not be swallowed either — the re-raise at the end is what ends the process.
-    const h = () => {
-      if (flushing) return;
-      flushing = true;
-      void (async () => {
-        // AWAITED before re-raising, or the write loses the race with the process ending.
-        await close().catch(() => {});
-        remove();
-        // The default action, now that nothing is listening: the process dies with the status a shell
-        // expects for this signal.
-        try {
-          Deno.kill(Deno.pid, sig);
-        } catch {
-          Deno.exit(130); // no permission to signal ourselves; the old behaviour is the fallback
-        }
-      })();
-    };
-    handlers.set(sig, h);
-    try {
-      Deno.addSignalListener(sig, h);
-    } catch {
-      handlers.delete(sig); /* not available on this platform */
-    }
-  }
-  return remove;
 }
 
 /** INFERRED from the spec in `flags.ts`, so the helpers here cannot describe a flag set that does not exist. */
@@ -739,7 +665,7 @@ async function main(): Promise<number> {
     }
 
     // Removed in the `finally`, so a session switch does not leave a handler holding this session.
-    const unflush = flushOnSignal(session, watched ? () => watched.close() : undefined);
+    const unflush = flushOnSignal(watched ? () => watched.close() : () => session.close());
 
     let result;
     try {

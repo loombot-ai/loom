@@ -7,8 +7,8 @@
 //   LOOM_EXTRA_LIBRARY    more roots, `:`-separated (a task's skills folder, a benchmark's tools entry). Each
 //                         entry folder in them is added to the system library, so it is LISTED like one of
 //                         loom's own — the user root is only NAMED in the prompt, and an entry there is found
-//                         only by searching (measured on BrowseComp-Plus).
-//   LOOM_LIBRARY          the user library (`--library`), the one writable root.
+//                         only by searching.
+// The user library is `--library`, as for `loom`.
 //
 // With extras, the system library is COMPOSED into a fresh directory: the base's README and entries copied,
 // then each extra entry (a folder holding one of `FOLDER_ENTRY_FILES`: our two entry files, or another

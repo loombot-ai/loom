@@ -238,7 +238,6 @@ export interface Backend {
   newSession(p: { cwd: string; mcpServers: AcpMcpServer[] }): Promise<{
     sessionId: string;
     model: string;
-    models?: string[];
   }>;
   setModel(sessionId: string, value: string): Promise<void>;
   prompt(
@@ -277,7 +276,8 @@ type Msg = { jsonrpc?: string; id?: string | number | null; method?: string; par
 
 export class AcpServer {
   #sessions = new Set<string>();
-  #models = new Map<string, { current: string; models: string[] }>();
+  /** Per session: the model chosen now, and the one it started on (which stays selectable). */
+  #models = new Map<string, { current: string; start: string }>();
   #busy = new Set<string>();
 
   constructor(
@@ -354,12 +354,11 @@ export class AcpServer {
         const servers = Array.isArray(p.mcpServers) ? p.mcpServers as AcpMcpServer[] : [];
         const s = await this.backend.newSession({ cwd, mcpServers: servers });
         this.#sessions.add(s.sessionId);
-        // The start-up model stays in the list after a switch: `models` is what the option always offers.
-        const models = { current: s.model, models: [s.model, ...(s.models ?? [])] };
+        const models = { current: s.model, start: s.model };
         this.#models.set(s.sessionId, models);
         return {
           sessionId: s.sessionId,
-          configOptions: [modelConfigOption(models.current, models.models)],
+          configOptions: [modelConfigOption(models.current, [models.start])],
         };
       }
       case "session/set_config_option": {
@@ -371,7 +370,7 @@ export class AcpServer {
         await this.backend.setModel(id, specOfModelValue(value));
         const m = this.#models.get(id)!;
         m.current = value;
-        return { configOptions: [modelConfigOption(m.current, m.models)] };
+        return { configOptions: [modelConfigOption(m.current, [m.start])] };
       }
       case "session/set_model": {
         // The older, still-unstable name for the same thing (`session/set_model {modelId}`).

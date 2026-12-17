@@ -23,8 +23,7 @@ function rig(over: Partial<Backend> = {}) {
   const calls: string[] = [];
   let release: (() => void) | undefined;
   const backend: Backend = {
-    newSession: () =>
-      Promise.resolve({ sessionId: "s1", model: "bedrock/m1", models: ["bedrock/m2"] }),
+    newSession: () => Promise.resolve({ sessionId: "s1", model: "bedrock/m1" }),
     setModel: (_id, v) => {
       calls.push(`setModel ${v}`);
       return Promise.resolve();
@@ -82,7 +81,7 @@ Deno.test("session/new offers the model as a config option; setting bedrock/X re
   const opt = ((sent[0].result as Msg).configOptions as Msg[])[0];
   assertEquals(opt.category, "model");
   assertEquals(opt.currentValue, "bedrock/m1");
-  assertEquals((opt.options as Msg[]).map((o) => o.value), ["bedrock/m1", "bedrock/m2"]);
+  assertEquals((opt.options as Msg[]).map((o) => o.value), ["bedrock/m1"]);
   await req(2, "session/set_config_option", {
     sessionId: "s1",
     configId: "model",
@@ -90,7 +89,7 @@ Deno.test("session/new offers the model as a config option; setting bedrock/X re
   });
   assertEquals(calls, ["setModel bedrock:m2"]);
   assertEquals(((sent[1].result as Msg).configOptions as Msg[])[0].currentValue, "bedrock/m2");
-  // A value outside the advertised list is taken, and the START-UP default stays selectable beside it.
+  // Any value is taken, and the START-UP model stays selectable beside it.
   await req(3, "session/set_config_option", {
     sessionId: "s1",
     configId: "model",
@@ -101,7 +100,6 @@ Deno.test("session/new offers the model as a config option; setting bedrock/X re
   assertEquals((after.options as Msg[]).map((o) => o.value), [
     "bedrock/m3",
     "bedrock/m1",
-    "bedrock/m2",
   ]);
 });
 
