@@ -80,27 +80,49 @@ interface Entry {
 // deno-lint-ignore no-explicit-any
 type AnyWorker = any;
 
-function usageOf(session: Session): Usage {
+/**
+ * What every agent in the run billed between two instants, from loom's own per-call record: each agent's
+ * `trace/usage.jsonl` under the run folder, one row per model call attempt. Read from DISK rather than from
+ * the live workers' counters because a sub-agent that was stopped before the prompt ended (the usual shape:
+ * report, then `stopWorker`) leaves `rollout.workers` and takes its counters with it — measured: a run
+ * reported 66,127 input tokens, the root's alone, while its sub-agent had read 32,682 more.
+ */
+export async function usageBetween(runDir: string, from: number, to: number): Promise<Usage> {
   const u = { inputTokens: 0, outputTokens: 0, cachedReadTokens: 0, cachedWriteTokens: 0 };
-  for (const w of session.rollout.workers.values() as Iterable<AnyWorker>) {
-    const x = w?.usage;
-    if (!x || typeof x.input !== "number") continue;
-    // ACP's inputTokens is everything the model read; loom keeps uncached, cache-read and cache-write apart.
-    u.inputTokens += (x.input ?? 0) + (x.cacheRead ?? 0) + (x.cacheWrite ?? 0);
-    u.outputTokens += x.output ?? 0;
-    u.cachedReadTokens += x.cacheRead ?? 0;
-    u.cachedWriteTokens += x.cacheWrite ?? 0;
-  }
-  return u;
-}
-
-function minus(a: Usage, b: Usage): Usage {
-  return {
-    inputTokens: a.inputTokens - b.inputTokens,
-    outputTokens: a.outputTokens - b.outputTokens,
-    cachedReadTokens: a.cachedReadTokens - b.cachedReadTokens,
-    cachedWriteTokens: a.cachedWriteTokens - b.cachedWriteTokens,
+  const walk = async (dir: string): Promise<void> => {
+    let entries: Deno.DirEntry[] = [];
+    try {
+      entries = await Array.fromAsync(Deno.readDir(dir));
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const p = join(dir, e.name);
+      if (e.isDirectory && e.name !== "repl" && e.name !== "tmp") await walk(p);
+      else if (e.isFile && e.name === "usage.jsonl") {
+        const text = await Deno.readTextFile(p).catch(() => "");
+        for (const ln of text.split("\n")) {
+          if (!ln.trim()) continue;
+          let r: Record<string, unknown>;
+          try {
+            r = JSON.parse(ln);
+          } catch {
+            continue;
+          }
+          const at = Number(r.at ?? 0);
+          if ((r.status ?? "ok") !== "ok" || at < from || at > to) continue;
+          const n = (k: string) => Number(r[k] ?? 0) || 0;
+          // ACP's inputTokens is everything the model read; loom keeps uncached, cache read and write apart.
+          u.inputTokens += n("input") + n("cacheRead") + n("cacheWrite");
+          u.outputTokens += n("output");
+          u.cachedReadTokens += n("cacheRead");
+          u.cachedWriteTokens += n("cacheWrite");
+        }
+      }
+    }
   };
+  await walk(runDir);
+  return u;
 }
 
 export class LoomBackend implements Backend {
@@ -277,7 +299,7 @@ export class LoomBackend implements Backend {
     }
     const live = e.live;
     live.prompts++;
-    const before = usageOf(live.session);
+    const startedAt = Date.now();
     const handoffsBefore = live.handoffs.length;
     const tick = setInterval(() => this.#flush(live, emit), TICK_MS);
     live.progress = () => this.#flush(live, emit);
@@ -333,7 +355,7 @@ export class LoomBackend implements Backend {
     for (const n of notices) {
       emit({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: n } });
     }
-    const usage = minus(usageOf(live.session), before);
+    const usage = await usageBetween(live.session.runDir, startedAt, Date.now() + 1);
     const meta: Record<string, unknown> = {
       runDir: live.session.runDir,
       ...(notices.length ? { notices } : {}),
