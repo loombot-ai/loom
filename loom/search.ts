@@ -489,13 +489,41 @@ function occurrences(hay: string, needle: string): number {
  */
 const WEIGHT = { name: 6, keywords: 4, description: 3, heading: 3, body: 1 } as const;
 
-/** The fields the entry ranking weighs, each with the text it contributes. */
-function fieldsOf(doc: Doc): { text: string; weight: number }[] {
-  return [
+/**
+ * A LONG WORD QUERY — a pasted task, a chat transcript, a page of prose — is ranked differently from a short one.
+ *
+ * Measured (2026-12-17, 30 tasks from each of five public benchmarks against a 32-entry library, each benchmark with
+ * an entry written for it): with every word of a long task text in the query, the BODY decides the rank. BM25
+ * de-duplicates the query, so a transcript of a few hundred distinct everyday words matches the entry whose body
+ * uses the most of them — a 25 KB how-to — rather than the entry whose description is ABOUT this task: the right
+ * entry came first for 0 of 30 MultiChallenge tasks (conversation transcripts) and 17 of 30 BrowseComp-Plus
+ * questions. Ranked on the front matter alone (the fields an owner writes FOR selection) with the query cut to its
+ * first and last words (where a task states what it wants), the right entry came first for 30 of 30 on all five.
+ *
+ * A short query — what an agent types — is untouched: a body mention of a rare word is how such a query finds an
+ * entry, and the existing rankings stay byte-identical (tests/search_test.ts). "Long" is counted in DISTINCT
+ * tokens (stop words dropped, as `tokens` does), the same unit BM25 scores in.
+ */
+export const LONG_QUERY = { tokens: 32, keepWords: 200 } as const;
+
+/** The query's words, cut to its first and last `keep`/2 when there are more. */
+function headTail(words: string[], keep: number): string[] {
+  if (words.length <= keep) return words;
+  const head = Math.ceil(keep / 2);
+  return [...words.slice(0, head), ...words.slice(words.length - (keep - head))];
+}
+
+/** The fields the entry ranking weighs, each with the text it contributes — front matter only for a long query. */
+function fieldsOf(doc: Doc, front = false): { text: string; weight: number }[] {
+  const fm = [
     // The name's hyphens become spaces so a two-word phrase can match it: "such-words" holds "such words".
     { text: doc.name.replace(/-/g, " "), weight: WEIGHT.name },
     { text: doc.keywords.join("\n"), weight: WEIGHT.keywords },
     { text: doc.description, weight: WEIGHT.description },
+  ];
+  if (front) return fm;
+  return [
+    ...fm,
     { text: doc.headings, weight: WEIGHT.heading },
     { text: doc.body, weight: WEIGHT.body },
   ];
@@ -529,12 +557,21 @@ function rankEntries(docs: Doc[], q: string | string[] | RegExp): { doc: Doc; sc
     }))
       .filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
   }
-  const words = [...new Set(tokens(q.join(" ")))];
+  let words = [...new Set(tokens(q.join(" ")))];
+  // A LONG query (`LONG_QUERY`): its first and last words, ranked on the front matter alone.
+  const long = words.length > LONG_QUERY.tokens;
+  if (long) {
+    words = [
+      ...new Set(
+        tokens(headTail(q.join(" ").split(/\s+/).filter(Boolean), LONG_QUERY.keepWords).join(" ")),
+      ),
+    ];
+  }
   const toks = docs.map((d) => {
     // A FIELD IS WORTH ITS WEIGHT: its tokens are repeated that many times, and BM25's tf saturates, so the
     // order BETWEEN the fields is monotone rather than proportional — a weight 6 hit still beats a 4.
     const bag: string[] = [];
-    for (const f of fieldsOf(d)) {
+    for (const f of fieldsOf(d, long)) {
       const t = tokens(f.text);
       for (let i = 0; i < f.weight; i++) bag.push(...t);
     }

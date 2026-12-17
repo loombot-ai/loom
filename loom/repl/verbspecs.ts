@@ -271,7 +271,9 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "path; every other row follows in path order. `lib` is the front matter of a library ENTRY — a " +
         "README.md, README.md or AGENT.md WITH front matter wherever it lives, ranked on its `name` > its " +
         "`keywords` (the reader's own word for its subject, where the name does not say it) > its " +
-        "`description` and headings > its body — as { name, description, asOf }, and `null` for a file that is " +
+        "`description` and headings > its body (a word array of more than 32 distinct words — a pasted task — is " +
+        "cut to its first and last 100 words and ranked on name, keywords and description alone) — as " +
+        "{ name, description, asOf }, and `null` for a file that is " +
         "not one: that is how a row says which kind it is, and an entry's own matching lines come back " +
         "like any file's. A PIPE, git history, a repl log and another checkout are the SHELL's, not this " +
         "verb's. Skips .git, .loom/sessions, `_removed/` (the library's retirement folder - a retired " +
