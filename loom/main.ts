@@ -277,7 +277,10 @@ export function sessionOptions(
  * Three switches meant one `kill` running three concurrent `close()` calls, two of them on sessions
  * already torn down.
  */
-function flushOnSignal(session: Session): () => void {
+function flushOnSignal(
+  session: Session,
+  close: () => Promise<void> = () => session.close(),
+): () => void {
   const sigs = ["SIGTERM", "SIGHUP", "SIGINT"] as Deno.Signal[];
   // Per-signal, so the re-raise below can be the signal that actually arrived.
   const handlers = new Map<Deno.Signal, () => void>();
@@ -298,7 +301,7 @@ function flushOnSignal(session: Session): () => void {
       flushing = true;
       void (async () => {
         // AWAITED before re-raising, or the write loses the race with the process ending.
-        await session.close().catch(() => {});
+        await close().catch(() => {});
         remove();
         // The default action, now that nothing is listening: the process dies with the status a shell
         // expects for this signal.
@@ -662,7 +665,7 @@ async function main(): Promise<number> {
     // and exit 2; anything else is a fault, exit 1 with its stack. This used to catch everything and sort
     // it by matching the MESSAGE against `bad provider|No such file|not found`, so any fault that said
     // "not found" read as bad usage.
-    const session = await Session.open(sessionOptions(args, {
+    const opts = sessionOptions(args, {
       workdir,
       task: first ? task : "",
       sessionFile,
@@ -670,7 +673,20 @@ async function main(): Promise<number> {
       shell,
       obs,
       ...(first && seed ? { seed } : {}),
-    }, chosen.choice.entry));
+    }, chosen.choice.entry);
+    // TASK MODE IS A CLIENT OF THE SAME BACKEND `loom acp` IS (`acp/live.ts`): the same Session, watched — live
+    // trace persistence, the MCP-call record and, when LOOM_TRAJECTORY names a path, `loom-trajectory.json` —
+    // so the two differ only in transport (stdout and an exit code here, JSON-RPC there) and in how an ending
+    // is mapped (here `RolloutResult.exitCode`, unchanged). Interactive mode stays the plain Session.
+    const watched = mode === "task"
+      ? await (await import("./acp/live.ts")).LiveSession.open(opts, {
+        trajectory: Deno.env.get("LOOM_TRAJECTORY") || undefined,
+        sessionId: sessionId(sessionFile),
+        version: VERSION,
+        log: (l) => console.error(l),
+      })
+      : undefined;
+    const session = watched ? watched.session : await Session.open(opts);
     first = false;
     notes.toRunLog(join(rootAgentDir(session.runDir), AGENT_LOG));
 
@@ -737,12 +753,12 @@ async function main(): Promise<number> {
     }
 
     // Removed in the `finally`, so a session switch does not leave a handler holding this session.
-    const unflush = flushOnSignal(session);
+    const unflush = flushOnSignal(session, watched ? () => watched.close() : undefined);
 
     let result;
     try {
-      if (mode === "task") {
-        result = await session.run();
+      if (watched) {
+        result = await watched.runTask();
         const record = session.taskRecord();
         if (record) {
           console.error(
@@ -795,7 +811,8 @@ async function main(): Promise<number> {
       ui!.resetStore();
     } finally {
       unflush();
-      await session.close(result);
+      if (watched) await watched.close(result);
+      else await session.close(result);
     }
   }
 

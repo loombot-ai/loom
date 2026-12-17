@@ -9,7 +9,9 @@
  *     the conversation, the trace with the in-flight call, and `loom-trajectory.json` are written;
  *   - SIGTERM mid-call: the process exits and leaves the same three;
  *   - SIGKILL mid-call: nothing can run, and the trace and the trajectory are on disk anyway (live writes);
- *   - LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_SYSTEM_LIBRARY replaces it.
+ *   - LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_SYSTEM_LIBRARY replaces it;
+ *   - a provider error that outlived its retries ends the prompt as a JSON-RPC ERROR (ACP has no "error" stop
+ *     reason), its notice in the error's `_meta.loom.notices` — never a quiet `end_turn`; the next prompt works.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
@@ -248,6 +250,40 @@ Deno.test("LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_S
     !candidate.includes("reading-a-pdf"),
     "a replaced system root lists only the candidate's entries",
   );
+});
+
+Deno.test("a provider error that outlives its retries is the prompt's JSON-RPC error, not end_turn; the session goes on", async () => {
+  const r = await rig({}, [
+    { tool: "repl_run", args: { code: "return 'first';" } },
+    { throws: "upstream 503: the model is overloaded" },
+    { final: "recovered" },
+  ]);
+  try {
+    const sid = await r.open();
+    const res = await r.call(3, "session/prompt", {
+      sessionId: sid,
+      prompt: [{ type: "text", text: "go" }],
+    });
+    assertEquals(res.result, undefined, JSON.stringify(res));
+    const error = res.error as Msg;
+    assertEquals(error.code, -32001);
+    assertStringIncludes(String(error.message), "[loom] provider error: upstream 503");
+    const loom = ((error.data as Msg)._meta as Msg).loom as Msg;
+    assertEquals(loom.outcome, "provider_error");
+    assert(
+      (loom.notices as string[]).some((n) => n.includes("upstream 503")),
+      JSON.stringify(loom),
+    );
+    // An interactive session is not lost to it: the next prompt retries and answers.
+    const again = await r.call(4, "session/prompt", {
+      sessionId: sid,
+      prompt: [{ type: "text", text: "continue" }],
+    });
+    assertEquals((again.result as Msg).stopReason, "end_turn", JSON.stringify(again));
+  } finally {
+    r.child.kill("SIGTERM");
+    await r.finish();
+  }
 });
 
 removeScratchAtEnd();

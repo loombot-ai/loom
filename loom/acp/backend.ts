@@ -1,34 +1,26 @@
 // THE BACKEND `loom acp` DRIVES: one loom `Session` per ACP session — the same `Session.open` the CLI's
-// interactive mode uses, so the agent loop, the system prompt, the repl and its verbs, the library,
-// sub-agents, compaction and MCP workers are loom's own and nothing forks. What this file adds is the
-// translation: an ACP prompt is `Session.send`, the turn ends at the root's handoff, and what the
-// transcripts gained in between is projected into `session/update`s (`./protocol.ts` `project`), together
-// with the MCP calls the agents' repl code made (`ToolBridge.onToolCall`), which are in no transcript.
+// interactive mode uses, watched by the same `LiveSession` task mode runs under (`./live.ts`: live persistence,
+// `loom-trajectory.json`, MCP-call recording, the projection into `session/update`s), so the agent loop, the
+// system prompt, the repl and its verbs, the library, sub-agents, compaction and MCP workers are loom's own and
+// nothing forks. What this file adds is the ACP side: an ACP prompt is `Session.send`, the turn ends at the root's
+// handoff, and how it ended becomes a stop reason — or a JSON-RPC error, for a provider error that outlived its
+// retries (ACP has no "error" stop reason; task mode exits 1 for the same thing).
 //
 // THREE THINGS A CLIENT'S DEADLINE NEEDS, because Harbor sends no `session/cancel` and kills nothing
 // gracefully (measured: on its agent timeout the container is torn down and loom gets no signal at all):
 //   - a TTL of our own (`ttlSec`, `LOOM_ACP_TTL_SEC`), counted from process start, which ends the turn
 //     and closes the session — traces, conversation and `loom-trajectory.json` written — before the
 //     client's clock does;
-//   - LIVE persistence: every agent's trace is saved as soon as its transcript grows (so the assistant
-//     message whose call is still running is on disk), and `loom-trajectory.json` is rewritten on a short
-//     clock, so even a SIGKILL leaves both;
+//   - LIVE persistence (`LiveSession.flush`), so even a SIGKILL leaves the traces and the trajectory;
 //   - a signal / end-of-input path (`close`) that does the same once more, in full.
 import { join } from "@std/path";
-import { Session } from "../session.ts";
 import { agentOptions, type LoomArgs } from "../flags.ts";
 import { sessionPath } from "../sessions.ts";
-import type { Handoff } from "../session.ts";
-import type { ChatMessage } from "../providers/types.ts";
-import type { ToolCallEvent } from "../worker/bridge.ts";
 import { quiesceGraceMs } from "../worker/worker.ts";
 import {
   type AcpMcpServer,
-  type AgentLabel,
   type Backend,
-  callIdOf,
   modelValueOfSpec,
-  project,
   RPC,
   RpcError,
   type StopReason,
@@ -36,16 +28,12 @@ import {
   type Update,
   type Usage,
 } from "./protocol.ts";
-import { MCP_CALLS_FILE, writeLoomTrajectory } from "./atif.ts";
+import { LiveSession, TICK_MS } from "./live.ts";
 
-/** How often the transcripts are re-read while a prompt runs. A sub-agent has no progress callback of
- * its own (only the root's is wired), so its calls reach the wire on this clock. */
-const TICK_MS = 250;
-/** How often `loom-trajectory.json` is rewritten while something is changing — except that a NEW tool call
- * (the thing a kill would otherwise lose) writes it at once. */
-const ATIF_EVERY_MS = 2_000;
-/** An MCP result's text is cut here on the wire and in the record. */
-const MCP_TEXT_CAP = 20_000;
+export { mcpText } from "./live.ts";
+
+/** The JSON-RPC error code of a prompt that ended on a provider error (in the implementation-defined range). */
+export const PROVIDER_ERROR_CODE = -32001;
 
 export interface BackendConfig {
   args: LoomArgs;
@@ -75,50 +63,15 @@ export interface BackendConfig {
   log: (line: string) => void;
 }
 
-interface Live {
-  session: Session;
-  /** Per worker id: how much of its transcript is already on the wire. */
-  seen: Map<string, number>;
-  /** Per worker id: the label its updates carry (non-root). */
-  labels: Map<string, AgentLabel>;
-  /** Per worker id: wire ids of tool calls started and not yet answered, in order. */
-  open: Map<string, string[]>;
-  handoffs: Handoff[];
-  wake?: () => void;
-  progress?: () => void;
-  /** Where updates go: the prompt's emitter, or the buffer between prompts. */
-  emit: (u: Update) => void;
-  buffered: Update[];
-  /** MCP calls seen and not yet put on the wire, in order. */
-  mcp: ToolCallEvent[];
-  /** MCP call id -> the wire id of the call it was made inside (fixed when it started). */
-  mcpParent: Map<string, string | undefined>;
-  /** An MCP call's END, held until the call it ran inside answers (see `#flush`). */
-  deferred: Map<string, Update[]>;
-  /** Set when anything was written since the last trajectory write. */
-  dirty: boolean;
-  atifAt: number;
-  atifBusy?: Promise<void>;
-  /** A trailing write, armed when a change arrives inside the throttle window. */
-  atifTimer?: ReturnType<typeof setTimeout>;
-  /** Set by `#flush` when it put a new tool call on the wire. */
-  urgent: boolean;
-  closed: boolean;
-  prompts: number;
-}
-
 interface Entry {
   cwd: string;
   servers: AcpMcpServer[];
   spec?: string;
-  live?: Live;
+  live?: LiveSession;
   cancelled: boolean;
   wakeCancel?: () => void;
   mounted: string[];
 }
-
-// deno-lint-ignore no-explicit-any
-type AnyWorker = any;
 
 /**
  * What every agent in the run billed between two instants, from loom's own per-call record: each agent's
@@ -163,29 +116,6 @@ export async function usageBetween(runDir: string, from: number, to: number): Pr
   };
   await walk(runDir);
   return u;
-}
-
-/** An MCP tool result as text: its text parts joined, else its JSON. */
-export function mcpText(result: unknown): string {
-  const r = result as { content?: unknown; text?: unknown } | undefined;
-  let text: string;
-  // loom's repl-facing shape first ({text, files}), then MCP's own ({content: [parts]}).
-  if (r && typeof r.text === "string") text = r.text;
-  else if (r && Array.isArray(r.content)) {
-    text = r.content.map((p: Record<string, unknown>) =>
-      p?.type === "text" ? String(p.text ?? "") : `[${String(p?.type ?? "part")}]`
-    ).join("");
-  } else if (typeof result === "string") text = result;
-  else {
-    try {
-      text = JSON.stringify(result) ?? "";
-    } catch {
-      text = String(result);
-    }
-  }
-  return text.length > MCP_TEXT_CAP
-    ? text.slice(0, MCP_TEXT_CAP) + `… [${text.length} chars]`
-    : text;
 }
 
 export class LoomBackend implements Backend {
@@ -241,7 +171,7 @@ export class LoomBackend implements Backend {
     return (this.cfg.startedAt ?? Date.now()) + this.cfg.ttlSec * 1000 - Date.now();
   }
 
-  async #open(id: string, e: Entry): Promise<{ live: Live; note: string }> {
+  async #open(id: string, e: Entry): Promise<{ live: LiveSession; note: string }> {
     if (!e.spec) {
       throw new RpcError(
         RPC.INVALID_REQUEST,
@@ -253,24 +183,7 @@ export class LoomBackend implements Backend {
       ? join(this.cfg.traceDir, id, "conversation.jsonl")
       : sessionPath(undefined, e.cwd);
     if (this.cfg.traceDir) await Deno.mkdir(join(this.cfg.traceDir, id), { recursive: true });
-    const live: Live = {
-      session: undefined as unknown as Session,
-      seen: new Map(),
-      labels: new Map(),
-      open: new Map(),
-      handoffs: [],
-      emit: (u) => live.buffered.push(u),
-      buffered: [],
-      mcp: [],
-      mcpParent: new Map(),
-      deferred: new Map(),
-      dirty: false,
-      atifAt: 0,
-      urgent: false,
-      closed: false,
-      prompts: 0,
-    };
-    live.session = await Session.open({
+    const live = await LiveSession.open({
       ...agentOptions(this.cfg.args, entry, e.cwd),
       ...(this.cfg.systemLibraryDir ? { systemLibraryDir: this.cfg.systemLibraryDir } : {}),
       workdir: e.cwd,
@@ -279,23 +192,15 @@ export class LoomBackend implements Backend {
       sessionFile,
       mode: "interactive",
       shell: this.cfg.shell,
-      onHandoff: (h) => {
-        live.handoffs.push(h);
-        live.wake?.();
-      },
-      onProgress: () => live.progress?.(),
+    }, {
+      trajectory: this.cfg.traceDir && (this.cfg.atif ?? true)
+        ? join(this.cfg.traceDir, "loom-trajectory.json")
+        : undefined,
+      sessionId: id,
+      subagentCalls: this.cfg.subagentCalls,
+      version: this.cfg.version,
+      log: this.cfg.log,
     });
-    // THE MCP CALLS REPL CODE MAKES: queued here, put on the wire by `#flush` (after the transcript calls
-    // they are made inside), recorded for the ATIF when they end.
-    live.session.rollout.bridge.onToolCall = (ev) => {
-      // The transcripts first, so the repl call this one was made inside is open on the wire; its parent is
-      // fixed at START, since by the end the repl call may have answered.
-      this.#flush(live);
-      if (ev.phase === "start") live.mcpParent.set(ev.id, this.#parentOf(live, ev.worker.id));
-      live.mcp.push(ev);
-      if (ev.phase === "end") void this.#recordMcp(id, live, ev);
-      this.#flush(live);
-    };
     // THE CLIENT'S MCP SERVERS, mounted BEFORE the root exists: an ownerless mount at open is visible to
     // every agent (root and sub-agents) and charged to no budget (`Session.#ownerOf`). They are loom
     // workers like any `startWorker.mcp` would make: `workers.<name>.<tool>(...)` from repl code.
@@ -328,193 +233,6 @@ export class LoomBackend implements Backend {
     return { live, note };
   }
 
-  /** The open call an MCP call was made inside: the caller's newest unanswered call on the wire. */
-  #parentOf(live: Live, workerId: string): string | undefined {
-    const open = live.open.get(workerId);
-    return open?.length ? open[open.length - 1] : undefined;
-  }
-
-  async #recordMcp(_id: string, live: Live, ev: ToolCallEvent): Promise<void> {
-    const parent = live.mcpParent.get(ev.id);
-    const raw = parent && parent.startsWith(`${ev.worker.id}/`)
-      ? parent.slice(ev.worker.id.length + 1)
-      : parent;
-    const row = {
-      id: ev.id,
-      agentId: ev.worker.id,
-      agent: ev.worker.name,
-      parentToolCallId: raw,
-      server: ev.server,
-      tool: ev.name,
-      arguments: Object.keys(ev.kwargs).length || !ev.positional.length
-        ? ev.kwargs
-        : { args: ev.positional },
-      at: ev.at,
-      ms: ev.ms,
-      ok: ev.ok,
-      ...(ev.ok ? { text: mcpText(ev.result) } : { error: ev.error }),
-    };
-    try {
-      await Deno.writeTextFile(
-        join(live.session.runDir, MCP_CALLS_FILE),
-        JSON.stringify(row) + "\n",
-        {
-          append: true,
-        },
-      );
-    } catch { /* a record that cannot be written is not a reason to fail the call */ }
-    live.dirty = true;
-  }
-
-  /** Put on the wire whatever every agent's transcript gained since the last look, and the MCP calls. */
-  #flush(live: Live): void {
-    const rollout = live.session.rollout;
-    const root = rollout.root as AnyWorker;
-    for (const w of rollout.workers.values() as Iterable<AnyWorker>) {
-      const transcript = w?.transcript as ChatMessage[] | undefined;
-      if (!Array.isArray(transcript)) continue;
-      const isRoot = w === root;
-      let from = live.seen.get(w.id);
-      if (from === undefined) {
-        // Index 0 is the system prompt; a NEW agent's transcript is otherwise all news.
-        from = isRoot ? transcript.length : 1;
-        if (!isRoot) {
-          const parentId = w.parent?.id as string | undefined;
-          const pcall = parentId ? this.#parentOf(live, parentId) : undefined;
-          live.labels.set(w.id, {
-            id: String(w.id),
-            name: String(w.name ?? w.id),
-            ...(parentId ? { parentId: String(parentId) } : {}),
-            ...(pcall ? { parentToolCallId: pcall } : {}),
-          });
-        }
-      }
-      if (transcript.length < from) from = transcript.length; // compaction shortened it
-      if (transcript.length === from) {
-        live.seen.set(w.id, from);
-        continue;
-      }
-      const fresh = transcript.slice(from);
-      live.seen.set(w.id, transcript.length);
-      // LIVE PERSISTENCE: the transcript grew, so its trace goes to disk now — including an assistant
-      // message whose call is still running, which loom itself saves only when the next input is taken.
-      try {
-        w.persistTrace?.();
-      } catch { /* the next save will say so */ }
-      live.dirty = true;
-      if (!isRoot && this.cfg.subagentCalls === false) continue;
-      const label = isRoot ? undefined : live.labels.get(w.id);
-      for (const u of project(fresh, label)) {
-        const open = live.open.get(w.id) ?? [];
-        if (u.sessionUpdate === "tool_call") {
-          open.push(String(u.toolCallId));
-          live.urgent = true;
-        }
-        if (u.sessionUpdate === "tool_call_update") {
-          const i = open.indexOf(String(u.toolCallId));
-          if (i >= 0) open.splice(i, 1);
-          // The MCP calls made inside it finish FIRST on the wire, so a client that ends a step at the first
-          // completed call (Harbor's converter does) keeps the repl call and its inner calls in one step.
-          for (const d of live.deferred.get(String(u.toolCallId)) ?? []) live.emit(d);
-          live.deferred.delete(String(u.toolCallId));
-        }
-        live.open.set(w.id, open);
-        live.emit(u);
-      }
-    }
-    // MCP calls AFTER the transcripts, so the repl call they were made inside is already open on the wire.
-    for (const ev of live.mcp.splice(0)) {
-      const parent = live.mcpParent.get(ev.id);
-      const isRoot = ev.worker.id === root?.id;
-      if (!isRoot && this.cfg.subagentCalls === false) continue;
-      const meta = {
-        _meta: {
-          loom: {
-            via: "mcp",
-            server: ev.server,
-            tool: ev.name,
-            agent: ev.worker.name,
-            agentId: ev.worker.id,
-            ...(ev.worker.parent ? { parentAgentId: ev.worker.parent } : {}),
-            ...(parent ? { parentToolCallId: parent } : {}),
-          },
-        },
-      };
-      const toolCallId = callIdOf(ev.id, isRoot ? undefined : live.labels.get(ev.worker.id));
-      if (ev.phase === "start") {
-        live.emit({
-          sessionUpdate: "tool_call",
-          toolCallId,
-          title: `${isRoot ? "" : `${ev.worker.name}: `}workers.${ev.server}.${ev.name}`,
-          kind: "other",
-          status: "in_progress",
-          rawInput: Object.keys(ev.kwargs).length || !ev.positional.length
-            ? ev.kwargs
-            : { args: ev.positional },
-          ...meta,
-        });
-      } else {
-        const text = ev.ok ? mcpText(ev.result) : `error: ${ev.error}`;
-        const end: Update = {
-          sessionUpdate: "tool_call_update",
-          toolCallId,
-          status: ev.ok ? "completed" : "failed",
-          content: [{ type: "content", content: { type: "text", text } }],
-          rawOutput: { output: text, ms: ev.ms },
-          ...meta,
-        };
-        const stillOpen = parent && (live.open.get(ev.worker.id) ?? []).includes(parent);
-        if (stillOpen) live.deferred.set(parent, [...(live.deferred.get(parent) ?? []), end]);
-        else live.emit(end);
-      }
-    }
-    this.#maybeAtif(live);
-  }
-
-  /** The trajectory's write clock: at once for a new call, else at most every ATIF_EVERY_MS, trailing. */
-  #maybeAtif(live: Live): void {
-    if (!live.dirty || live.closed) return;
-    const wait = ATIF_EVERY_MS - (Date.now() - live.atifAt);
-    if (live.urgent || wait <= 0) {
-      if (live.atifBusy) {
-        // a write is running: one more after it, so the newest state lands
-        if (!live.atifTimer) live.atifTimer = setTimeout(() => this.#trailing(live), 50);
-        return;
-      }
-      live.urgent = false;
-      void this.#writeAtif(live);
-    } else if (!live.atifTimer) {
-      live.atifTimer = setTimeout(() => this.#trailing(live), wait);
-    }
-  }
-
-  #trailing(live: Live): void {
-    live.atifTimer = undefined;
-    this.#maybeAtif(live);
-  }
-
-  /** Rewrite `loom-trajectory.json` — at most one write at a time, the latest state wins. */
-  #writeAtif(live: Live, sessionId?: string): Promise<void> {
-    if (!(this.cfg.atif ?? !!this.cfg.traceDir) || !this.cfg.traceDir) return Promise.resolve();
-    if (live.atifBusy) return live.atifBusy;
-    live.dirty = false;
-    live.atifAt = Date.now();
-    const sid = sessionId ?? [...this.#entries.entries()].find(([, v]) => v.live === live)?.[0] ??
-      "";
-    live.atifBusy = writeLoomTrajectory(live.session.runDir, {
-      sessionId: sid,
-      version: this.cfg.version,
-      model: modelValueOfSpec(live.session.spec),
-      out: join(this.cfg.traceDir, "loom-trajectory.json"),
-    }).then(
-      () => {},
-      (err) =>
-        this.cfg.log(`[loom acp] loom-trajectory.json not written: ${(err as Error).message}`),
-    )
-      .finally(() => (live.atifBusy = undefined));
-    return live.atifBusy;
-  }
-
   async prompt(sessionId: string, text: string, emit: (u: Update) => void) {
     const e = this.#entry(sessionId);
     if (e.live?.closed) {
@@ -531,7 +249,7 @@ export class LoomBackend implements Backend {
       e.live = opened.live;
       note = opened.note;
       // The root's opening handoff (it parks at once, with nothing to do) happened inside `start()`.
-      this.#flush(e.live);
+      e.live.flush();
       e.live.buffered = [];
     }
     const live = e.live;
@@ -541,12 +259,11 @@ export class LoomBackend implements Backend {
     live.emit = emit;
     const startedAt = Date.now();
     const handoffsBefore = live.handoffs.length;
-    const tick = setInterval(() => this.#flush(live), TICK_MS);
-    live.progress = () => this.#flush(live);
+    const tick = setInterval(() => live.flush(), TICK_MS);
+    live.progress = () => live.flush();
     let stopReason: StopReason = "end_turn";
     let leftRunning = false;
     let timedOut = false;
-    const notices: string[] = [];
     try {
       live.session.send(note ? `${note}\n\n${text}` : text);
       let seen = handoffsBefore;
@@ -565,7 +282,6 @@ export class LoomBackend implements Backend {
           const check = () => {
             if (live.handoffs.length > seen) {
               const h = live.handoffs[live.handoffs.length - 1];
-              for (const x of live.handoffs.slice(seen)) notices.push(...(x.notices ?? []));
               seen = live.handoffs.length;
               done(h.status);
             }
@@ -597,11 +313,10 @@ export class LoomBackend implements Backend {
     } finally {
       clearInterval(tick);
       live.progress = undefined;
-      this.#flush(live);
-      // an inner call whose repl call never answered (cancelled, timed out) still gets its end
-      for (const ds of live.deferred.values()) for (const d of ds) live.emit(d);
-      live.deferred.clear();
+      live.flush();
+      live.releaseDeferred();
     }
+    const { end, notices } = live.turnEnd(handoffsBefore, timedOut);
     if (timedOut) {
       // THE TTL: stop the tree, then close — `Session.close` writes the traces and the conversation, and the
       // trajectory follows. The client still gets a well-formed answer, before its own deadline.
@@ -609,8 +324,8 @@ export class LoomBackend implements Backend {
         `[loom] LOOM_ACP_TTL_SEC (${this.cfg.ttlSec}s) exceeded — the turn was ended and the session closed`,
       );
       live.session.interrupt();
-      await this.#closeLive(sessionId, live);
-      this.#flush(live);
+      await live.close(live.session.rollout.result());
+      live.flush();
     }
     for (const n of notices) {
       emit({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: n } });
@@ -623,10 +338,21 @@ export class LoomBackend implements Backend {
       ...(leftRunning ? { leftRunning: true } : {}),
       ...(timedOut ? { timedOut: true } : {}),
     };
-    await live.atifBusy;
-    await this.#writeAtif(live, sessionId);
+    await live.writeTrajectory();
     if (this.cfg.traceDir && (this.cfg.atif ?? true)) {
       meta.trajectory = join(this.cfg.traceDir, "loom-trajectory.json");
+    }
+    // HOW THE TURN ENDED (the mapping task mode makes into an exit code, `worker/rollout.ts` `result`): a
+    // refusal is ACP's own "refusal"; a provider error that outlived its retries has no stop reason in ACP, so it
+    // is the prompt's JSON-RPC ERROR, carrying the same _meta (notices included) — never a quiet "end_turn".
+    if (stopReason === "end_turn" && end === "refused") stopReason = "refusal";
+    if (stopReason === "end_turn" && end === "provider_error") {
+      const last = notices.filter((n) => n.startsWith("[loom] provider error:")).at(-1) ??
+        "provider error";
+      throw new RpcError(PROVIDER_ERROR_CODE, last.trim(), {
+        _meta: { loom: { ...meta, outcome: "provider_error" } },
+        usage,
+      });
     }
     return { stopReason, usage, meta };
   }
@@ -640,27 +366,12 @@ export class LoomBackend implements Backend {
     e.wakeCancel?.();
   }
 
-  async #closeLive(sessionId: string, live: Live): Promise<void> {
-    if (live.closed) return;
-    live.closed = true;
-    if (live.atifTimer) clearTimeout(live.atifTimer);
-    this.#flush(live); // persists every grown transcript, the in-flight assistant message included
-    const s = live.session;
-    try {
-      await s.close(s.rollout.result());
-    } catch (err) {
-      this.cfg.log(`[loom acp] close failed: ${(err as Error).message}`);
-    }
-    await live.atifBusy;
-    await this.#writeAtif(live, sessionId);
-  }
-
   /** Close every session: traces and conversations are written by `Session.close`, as for the CLI, and
    * `loom-trajectory.json` once more after it. The signal and end-of-input path. */
   async close(): Promise<void> {
     await Promise.allSettled(
-      [...this.#entries.entries()].filter(([, e]) => e.live).map(([id, e]) =>
-        this.#closeLive(id, e.live!)
+      [...this.#entries.values()].filter((e) => e.live).map((e) =>
+        e.live!.close(e.live!.session.rollout.result())
       ),
     );
   }
