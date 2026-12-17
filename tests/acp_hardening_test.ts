@@ -405,4 +405,18 @@ Deno.test("the LOOM_EXTRA_LIBRARY composed copy is removed at end of input and o
   }
 });
 
+Deno.test("a signal ends loom acp with the shell's status for it: SIGHUP 129, SIGTERM 143", async () => {
+  for (const [sig, code] of [["SIGHUP", 129], ["SIGTERM", 143]] as const) {
+    const r = await rig({}, [{ final: "ok" }]);
+    try {
+      await r.open();
+      r.child.kill(sig);
+      const status = await r.child.status;
+      assertEquals(status.code, code, sig);
+    } finally {
+      await r.finish();
+    }
+  }
+});
+
 removeScratchAtEnd();

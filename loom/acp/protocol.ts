@@ -354,7 +354,8 @@ export class AcpServer {
         const servers = Array.isArray(p.mcpServers) ? p.mcpServers as AcpMcpServer[] : [];
         const s = await this.backend.newSession({ cwd, mcpServers: servers });
         this.#sessions.add(s.sessionId);
-        const models = { current: s.model, models: s.models ?? [] };
+        // The start-up model stays in the list after a switch: `models` is what the option always offers.
+        const models = { current: s.model, models: [s.model, ...(s.models ?? [])] };
         this.#models.set(s.sessionId, models);
         return {
           sessionId: s.sessionId,

@@ -38,7 +38,16 @@ ACP agent) spawns this and drives sessions over JSON-RPC. Every session is a
 full loom session in the client's cwd; nothing about the agent differs.
 
 Environment: LOOM_ACP_PROVIDER, LOOM_ACP_MODELS, LOOM_ACP_TRACE_DIR,
-LOOM_ACP_SUBAGENTS=off, and the provider's credentials.`;
+LOOM_ACP_SUBAGENTS=off, LOOM_ACP_QUIESCE_MS, LOOM_ACP_TTL_SEC (or LOOM_TASK_TTL,
+--task-ttl), LOOM_SYSTEM_LIBRARY, LOOM_EXTRA_LIBRARY, LOOM_LIBRARY, and the
+provider's credentials.`;
+
+/** The exit status a shell reports for a process ended by each signal: 128 + its number. */
+const SIGNAL_EXIT: Partial<Record<Deno.Signal, number>> = {
+  SIGHUP: 129,
+  SIGINT: 130,
+  SIGTERM: 143,
+};
 
 async function detectShell(): Promise<string | undefined> {
   try {
@@ -159,7 +168,8 @@ export async function acpCommand(argv: string[]): Promise<number> {
   for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"] as Deno.Signal[]) {
     try {
       Deno.addSignalListener(sig, () => {
-        void closeAll().finally(() => Deno.exit(sig === "SIGINT" ? 130 : 143));
+        // 128 + the signal's number, the status a shell reports for it.
+        void closeAll().finally(() => Deno.exit(SIGNAL_EXIT[sig] ?? 143));
       });
     } catch { /* not on this platform */ }
   }

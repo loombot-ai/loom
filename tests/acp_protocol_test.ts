@@ -90,6 +90,19 @@ Deno.test("session/new offers the model as a config option; setting bedrock/X re
   });
   assertEquals(calls, ["setModel bedrock:m2"]);
   assertEquals(((sent[1].result as Msg).configOptions as Msg[])[0].currentValue, "bedrock/m2");
+  // A value outside the advertised list is taken, and the START-UP default stays selectable beside it.
+  await req(3, "session/set_config_option", {
+    sessionId: "s1",
+    configId: "model",
+    value: "bedrock/m3",
+  });
+  const after = ((sent[2].result as Msg).configOptions as Msg[])[0];
+  assertEquals(after.currentValue, "bedrock/m3");
+  assertEquals((after.options as Msg[]).map((o) => o.value), [
+    "bedrock/m3",
+    "bedrock/m1",
+    "bedrock/m2",
+  ]);
 });
 
 Deno.test("session/new refuses a relative cwd", async () => {
