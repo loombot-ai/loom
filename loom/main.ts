@@ -394,6 +394,13 @@ async function main(): Promise<number> {
     const { piiCommand } = await import("./pii.ts");
     return piiCommand(Deno.args.slice(1));
   }
+  // `loom acp`: the Agent Client Protocol on stdio (`acp/mod.ts`). Dispatched before the parse, like
+  // `providers`, because its argv has no task and its stdout is the protocol. Loaded lazily: the task
+  // and interactive paths never resolve it.
+  if (Deno.args[0] === "acp") {
+    const { acpCommand } = await import("./acp/mod.ts");
+    return await acpCommand(Deno.args.slice(1));
+  }
   const args = parseFlags(Deno.args);
   if (args.help) {
     console.log(USAGE);
