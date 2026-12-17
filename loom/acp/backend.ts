@@ -167,6 +167,23 @@ export class LoomBackend implements Backend {
     return e;
   }
 
+  /** The session that writes the top-level `<traceDir>/loom-trajectory.json`: the FIRST one opened. */
+  #topSession?: string;
+
+  /**
+   * WHERE A SESSION'S `loom-trajectory.json` GOES — one file per session, so two sessions never overwrite each
+   * other. The first session opened writes `<traceDir>/loom-trajectory.json`, the path a single-session client
+   * (Harbor: one session per trial, `LOOM_ACP_TRACE_DIR` under its agent logs) finds without knowing the id; every
+   * later one writes `<traceDir>/<sessionId>/loom-trajectory.json`, beside its conversation.
+   */
+  #trajectoryOf(id: string): string | undefined {
+    if (!this.cfg.traceDir || !(this.cfg.atif ?? true)) return undefined;
+    this.#topSession ??= id;
+    return this.#topSession === id
+      ? join(this.cfg.traceDir, "loom-trajectory.json")
+      : join(this.cfg.traceDir, id, "loom-trajectory.json");
+  }
+
   /** Milliseconds left on the TTL, or undefined when there is none. */
   #left(): number | undefined {
     if (!this.cfg.ttlSec) return undefined;
@@ -195,9 +212,7 @@ export class LoomBackend implements Backend {
       mode: "interactive",
       shell: this.cfg.shell,
     }, {
-      trajectory: this.cfg.traceDir && (this.cfg.atif ?? true)
-        ? join(this.cfg.traceDir, "loom-trajectory.json")
-        : undefined,
+      trajectory: this.#trajectoryOf(id),
       sessionId: id,
       subagentCalls: this.cfg.subagentCalls,
       version: this.cfg.version,
@@ -357,9 +372,8 @@ export class LoomBackend implements Backend {
       ...(timedOut ? { timedOut: true } : {}),
     };
     await live.writeTrajectory();
-    if (this.cfg.traceDir && (this.cfg.atif ?? true)) {
-      meta.trajectory = join(this.cfg.traceDir, "loom-trajectory.json");
-    }
+    const trajectory = this.#trajectoryOf(sessionId);
+    if (trajectory) meta.trajectory = trajectory;
     // HOW THE TURN ENDED (the mapping task mode makes into an exit code, `worker/rollout.ts` `result`): a
     // refusal is ACP's own "refusal"; a provider error that outlived its retries has no stop reason in ACP, so it
     // is the prompt's JSON-RPC ERROR, carrying the same _meta (notices included) — never a quiet "end_turn".

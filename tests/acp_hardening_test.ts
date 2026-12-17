@@ -344,4 +344,37 @@ Deno.test("session/cancel during a running repl call stops that turn: the next p
   }
 });
 
+Deno.test("two sessions write two trajectories: the first at the top (where Harbor reads it), the next in its own folder", async () => {
+  const r = await rig({}, [{ tool: "repl_run", args: { code: "return 'x';" } }, { final: "ok" }]);
+  try {
+    const a = await r.open();
+    const sb = await r.call(5, "session/new", { cwd: r.ws, mcpServers: [] });
+    const b = (sb.result as Msg).sessionId as string;
+    const ra = await r.call(6, "session/prompt", {
+      sessionId: a,
+      prompt: [{ type: "text", text: "from A" }],
+    });
+    const rb = await r.call(7, "session/prompt", {
+      sessionId: b,
+      prompt: [{ type: "text", text: "from B" }],
+    });
+    const pathOf = (res: Msg) =>
+      (((res.result as Msg)._meta as Msg).loom as Msg).trajectory as string;
+    assertEquals(pathOf(ra), join(r.traces, "loom-trajectory.json"));
+    assertEquals(pathOf(rb), join(r.traces, b, "loom-trajectory.json"));
+    await r.finish();
+    const ta = JSON.parse(await Deno.readTextFile(pathOf(ra)));
+    const tb = JSON.parse(await Deno.readTextFile(pathOf(rb)));
+    assertEquals([ta.session_id, tb.session_id], [a, b]);
+    assertStringIncludes(JSON.stringify(ta), "from A");
+    assert(!JSON.stringify(ta).includes("from B"), "A's trajectory holds only A");
+    assertStringIncludes(JSON.stringify(tb), "from B");
+  } finally {
+    try {
+      r.child.kill("SIGTERM");
+    } catch { /* already ended at end of input */ }
+    await r.finish().catch(() => {});
+  }
+});
+
 removeScratchAtEnd();

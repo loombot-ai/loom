@@ -23,6 +23,14 @@ ends the turn (`_meta.loom.timedOut`) and closes the session; every agent's trac
 transcript grows, and `loom-trajectory.json` is rewritten at once on a new call and every 2 s otherwise, so a
 SIGKILL still leaves both; SIGTERM/SIGINT/SIGHUP and end of input close every session in full.
 
+## Where `loom-trajectory.json` goes
+
+One file per session, never shared. The first session opened writes `<LOOM_ACP_TRACE_DIR>/loom-trajectory.json`, the
+path a single-session client (Harbor: one session per trial) finds without knowing the id. Every later session
+writes `<LOOM_ACP_TRACE_DIR>/<sessionId>/loom-trajectory.json`, beside its conversation. Each prompt's
+`_meta.loom.trajectory` names its session's file. The file is replaced atomically (a temp file beside it, then a
+rename), so a kill mid-write leaves the previous version, never truncated JSON.
+
 ## MCP calls from repl code
 
 `ToolBridge.onToolCall` (`../worker/bridge.ts`) reports every MCP tool call routed through the bridge. They are

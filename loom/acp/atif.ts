@@ -506,6 +506,15 @@ export async function writeLoomTrajectory(
   if (!opts.out) return undefined;
   const outDir = join(opts.out, "..");
   const traj = await buildLoomTrajectory(runDir, { ...opts, outDir });
-  await Deno.writeTextFile(opts.out, JSON.stringify(traj, null, 2));
+  // REPLACED, never rewritten in place: this file is rewritten every couple of seconds while a session runs, and
+  // a kill mid-write would otherwise leave truncated JSON. A temp file beside it (same filesystem), then rename.
+  const tmp = `${opts.out}.${Deno.pid}.${crypto.randomUUID().slice(0, 8)}.tmp`;
+  try {
+    await Deno.writeTextFile(tmp, JSON.stringify(traj, null, 2));
+    await Deno.rename(tmp, opts.out);
+  } catch (err) {
+    await Deno.remove(tmp).catch(() => {});
+    throw err;
+  }
   return opts.out;
 }
