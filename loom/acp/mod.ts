@@ -148,8 +148,14 @@ export async function acpCommand(argv: string[]): Promise<number> {
 
   // A KILL MUST NOT TAKE THE TRACE WITH IT — the same rule as `main.ts` `flushOnSignal`: a client's timeout
   // (Harbor's) ends us with a signal, and `Session.close` is what writes the transcripts out.
+  // THE COMPOSED LIBRARY COPY (`LOOM_EXTRA_LIBRARY`) is a full copy of the base library in TMPDIR, so it goes
+  // when we do: after the sessions are closed (a session reads it until then), on both exit paths.
+  const removeScratch = () =>
+    composed.scratch
+      ? Deno.remove(composed.scratch, { recursive: true }).catch(() => {})
+      : Promise.resolve();
   let closing: Promise<void> | undefined;
-  const closeAll = () => (closing ??= backend.close());
+  const closeAll = () => (closing ??= backend.close().finally(removeScratch));
   for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"] as Deno.Signal[]) {
     try {
       Deno.addSignalListener(sig, () => {

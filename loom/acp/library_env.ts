@@ -61,6 +61,8 @@ export interface ComposedLibrary {
   added: string[];
   /** A sentence per extra entry that could not be added (a name already taken, no entry file). */
   skipped: string[];
+  /** The scratch directory the composed copy lives in, when there is one: the caller removes it at exit. */
+  scratch?: string;
 }
 
 export async function composeSystemLibrary(
@@ -124,5 +126,5 @@ export async function composeSystemLibrary(
       added.push(name);
     }
   }
-  return { systemLibraryDir: out, added, skipped };
+  return { systemLibraryDir: out, added, skipped, scratch: top };
 }

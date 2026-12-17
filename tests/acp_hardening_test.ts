@@ -377,4 +377,32 @@ Deno.test("two sessions write two trajectories: the first at the top (where Harb
   }
 });
 
+Deno.test("the LOOM_EXTRA_LIBRARY composed copy is removed at end of input and on SIGTERM", async () => {
+  const lib = await scratchDir("acp-lib-gone-");
+  await Deno.mkdir(join(lib, "skills", "one"), { recursive: true });
+  await Deno.writeTextFile(
+    join(lib, "skills", "one", "README.md"),
+    "---\nname: one\ndescription: Read when testing\nas_of: 2026-12-18\n---\nx\n",
+  );
+  const copies = (dir: string) =>
+    [...Deno.readDirSync(dir)].filter((e) => e.name.startsWith("loom-acp-library-")).map((e) =>
+      e.name
+    );
+  for (const end of ["eof", "SIGTERM"] as const) {
+    const tmp = await scratchDir("acp-tmp-");
+    const r = await rig({ LOOM_EXTRA_LIBRARY: join(lib, "skills"), TMPDIR: tmp }, [{
+      final: "ok",
+    }]);
+    try {
+      const sid = await r.open();
+      await r.call(3, "session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "hi" }] });
+      assertEquals(copies(tmp).length, 1, "the composed library is there while the agent runs");
+      if (end === "SIGTERM") r.child.kill("SIGTERM");
+    } finally {
+      await r.finish();
+    }
+    assertEquals(copies(tmp), [], `the composed library is removed (${end})`);
+  }
+});
+
 removeScratchAtEnd();
