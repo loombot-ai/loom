@@ -13,6 +13,8 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { childEnv } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+// What the test spawns, imported so `tools/test_changed.ts`'s graph connects this file to the code it drives.
+import "../loom/acp/mod.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 const mini = fromFileUrl(import.meta.resolve("./fixtures/mini_mcp_server.ts"));

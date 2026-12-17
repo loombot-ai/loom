@@ -617,6 +617,12 @@ export interface Plan {
    * `fast` EXIT 0 on a tree, and the same tree on main went red in 3.6 seconds with 663 type errors).
    */
   skipped: string[];
+  /**
+   * Every file the tests in `run` LOAD (value edges, forward). A changed source in here IS exercised, whatever
+   * `via` says: a changed TEST selects itself first, so the module only it imports never becomes anyone's `via`
+   * — which reported every module under a new feature's own new tests as UNREACHED (`loom/acp/*`, 2026-12-18).
+   */
+  loaded: Set<string>;
 }
 
 export function plan(changed: string[], graph: Graph, tests: string[]): Plan {
@@ -627,7 +633,7 @@ export function plan(changed: string[], graph: Graph, tests: string[]): Plan {
   const wanted = [...new Set([...changed, ...typesOnly])].sort();
   const check = wanted.filter((f) => !covered.has(f));
   const skipped = wanted.filter((f) => covered.has(f));
-  return { run, all, check, skipped };
+  return { run, all, check, skipped, loaded: reachable(graph, [...run.keys()], "value") };
 }
 
 /**
@@ -737,9 +743,10 @@ export function unreached(
   changed: string[],
   all: Map<string, string>,
   supportReached: Set<string> = new Set(),
+  loaded: Set<string> = new Set(),
 ): string[] {
   const reached = new Set(all.values());
-  return changed.filter((p) => !reached.has(p) && !supportReached.has(p)).sort();
+  return changed.filter((p) => !reached.has(p) && !supportReached.has(p) && !loaded.has(p)).sort();
 }
 
 /** The one line a reader gets AFTER the run: what exists, what ran, and what nothing reached. */
@@ -913,7 +920,7 @@ async function main(): Promise<number> {
 
   // THE DISPATCH, in one place (`plan`), because the two buckets are the thing worth asserting: TO RUN is
   // the walk over VALUE edges, TO CHECK is everything else the change can break.
-  const { run, all, check: planned, skipped } = plan(seed, graph, tests);
+  const { run, all, check: planned, skipped, loaded } = plan(seed, graph, tests);
   // A CHANGED PATH THAT IS GONE IS NOT A FILE TO TYPE-CHECK (2026-10-11, hit twice in one afternoon).
   // `git status` and the diff against origin/main both report a DELETED path, and `plan` is right to keep
   // it: the graph has to walk it to find the tests that still name it (`resolveSpecifier` resolves a
@@ -948,7 +955,7 @@ async function main(): Promise<number> {
 
   const toRun = [...run.keys()].sort();
   const typesOnly = [...all.keys()].filter((t) => !run.has(t));
-  const gaps = unreached(changed, all, supportReached);
+  const gaps = unreached(changed, all, supportReached, loaded);
   const gapSet = new Set(gaps);
 
   // THE SELECTION IS PRINTED BEFORE ANYTHING RUNS — the changed files, the tests chosen with the change that

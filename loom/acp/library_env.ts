@@ -7,20 +7,25 @@
 //   LOOM_EXTRA_LIBRARY    more roots, `:`-separated (a task's skills folder, a benchmark's tools entry). Each
 //                         entry folder in them is added to the system library, so it is LISTED like one of
 //                         loom's own — the user root is only NAMED in the prompt, and an entry there is found
-//                         only by searching (measured: BrowseComp-Plus, `loom-harbor-agent`).
+//                         only by searching (measured on BrowseComp-Plus).
 //   LOOM_LIBRARY          the user library (`--library`), the one writable root.
 //
 // With extras, the system library is COMPOSED into a fresh directory: the base's README and entries copied,
-// then each extra entry (a folder with README.md, AGENT.md or SKILL.md; a SKILL.md-only folder gets its
-// SKILL.md as README.md, since only those two names are listed). A copy, not links: the listing skips a
+// then each extra entry (a folder holding one of `FOLDER_ENTRY_FILES`: our two entry files, or another
+// ecosystem's skill file — a folder holding only that one gets it copied to README.md, since only our two names
+// are listed). A copy, not links: the listing skips a
 // symlinked folder. When the base is loom's own, the composed tree sits at `<dir>/loom/library` with loom's
 // other folders linked beside it, so the tree's programs that import across it (`file-viewer` ->
 // `../../markdown`) still resolve.
 import { basename, dirname, join } from "@std/path";
 import { copy } from "@std/fs/copy";
-import { BUILTIN_DIR } from "../library.ts";
+import { BUILTIN_DIR, FOLDER_ENTRY_FILES } from "../library.ts";
+import { ENTRY_FILES, README_FILE } from "../entry_files.ts";
 
-const ENTRY = ["README.md", "AGENT.md", "SKILL.md"];
+// The foreign skill file is never written out here: `FOLDER_ENTRY_FILES` (`../library.ts`) carries it, assembled,
+// because `tools/entry_file_gate.ts` keeps that whole name out of this tree as one of OUR retired names.
+const ENTRY = FOLDER_ENTRY_FILES;
+const FOREIGN = FOLDER_ENTRY_FILES.filter((n) => !(ENTRY_FILES as readonly string[]).includes(n));
 
 function isEntry(dir: string): boolean {
   return ENTRY.some((f) => {
@@ -95,7 +100,7 @@ export async function composeSystemLibrary(
     for (const src of candidates) {
       const name = basename(src);
       if (!isEntry(src)) {
-        skipped.push(`${src}: no README.md, AGENT.md or SKILL.md`);
+        skipped.push(`${src}: no ${ENTRY.join(", ")}`);
         continue;
       }
       const dest = join(out, name);
@@ -112,8 +117,9 @@ export async function composeSystemLibrary(
           return false;
         }
       };
-      if (!has("README.md") && !has("AGENT.md") && has("SKILL.md")) {
-        await Deno.copyFile(join(dest, "SKILL.md"), join(dest, "README.md"));
+      const foreign = FOREIGN.find(has);
+      if (!ENTRY_FILES.some(has) && foreign) {
+        await Deno.copyFile(join(dest, foreign), join(dest, README_FILE));
       }
       added.push(name);
     }

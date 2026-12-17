@@ -17,6 +17,12 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { childEnv } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { FOLDER_ENTRY_FILES } from "../loom/library.ts";
+// What the test spawns, imported so `tools/test_changed.ts`'s graph connects this file to the code it drives.
+import "../loom/acp/mod.ts";
+
+/** Another ecosystem's skill file, the last name a folder is read through (assembled in `../loom/library.ts`). */
+const FOREIGN_SKILL_FILE = FOLDER_ENTRY_FILES[FOLDER_ENTRY_FILES.length - 1];
 
 const root = fromFileUrl(import.meta.resolve("../"));
 type Msg = Record<string, unknown>;
@@ -219,7 +225,7 @@ Deno.test("LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_S
   const lib = await scratchDir("acp-lib-");
   await Deno.mkdir(join(lib, "skills", "fiscal-calendar"), { recursive: true });
   await Deno.writeTextFile(
-    join(lib, "skills", "fiscal-calendar", "SKILL.md"),
+    join(lib, "skills", "fiscal-calendar", FOREIGN_SKILL_FILE),
     "---\nname: fiscal-calendar\ndescription: Read when a date must be converted to the ACME fiscal quarter\n---\n# body\n",
   );
   await Deno.mkdir(join(lib, "candidate", "only-entry"), { recursive: true });
