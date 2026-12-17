@@ -11,6 +11,7 @@
 // wrong: an unknown flag, a refused value, no task). 1 is everything else that stops a run:
 // a harness fault (provider/bridge failure, --task-ttl, a throw from run or close). 3 is the
 // provider REFUSING the content (a safety filter; `ContentRefusal`) — neither an answer nor a fault.
+import { detectShell } from "./detect_shell.ts";
 import { agentOptions, checkFlagValues, type LoomArgs, parseFlags, UsageError } from "./flags.ts";
 import { type Handoff, Session } from "./session.ts";
 import { replChild } from "./repl/repl.ts";
@@ -139,21 +140,6 @@ async function askAtTerminal(question: string): Promise<string | undefined> {
     if (byte[0] !== 0x0d) typed.push(byte[0]);
   }
   return new TextDecoder().decode(new Uint8Array(typed));
-}
-
-async function detectShell(): Promise<string | undefined> {
-  try {
-    const out = await new Deno.Command("sh", {
-      args: ["-c", "echo ${BASH_VERSION:-}"],
-      stdin: "null",
-      stdout: "piped",
-      stderr: "null",
-    }).output();
-    const v = new TextDecoder().decode(out.stdout).trim();
-    return v ? `bash ${v.split("(")[0]}` : "POSIX sh, not bash";
-  } catch {
-    return undefined;
-  }
 }
 
 /**

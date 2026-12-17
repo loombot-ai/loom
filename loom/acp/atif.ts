@@ -319,7 +319,12 @@ async function buildNode(
 
   // Sub-agents and compactors, each its own trajectory, referenced from the step that started (or read) it.
   const subs: J[] = [];
-  for (const [childKind, sub] of [["agent", "agents"], ["compactor", "compact"]] as const) {
+  // Each kind of child run and the run-folder directory its runs live in (`agents/<name>/`, `compact/<n>/`).
+  const children = [{ kind: "agent", dir: "agents" }, {
+    kind: "compactor",
+    dir: "compact",
+  }] as const;
+  for (const { kind: childKind, dir: sub } of children) {
     const base = join(dir, sub);
     if (!(await isDir(base))) continue;
     const names: string[] = [];

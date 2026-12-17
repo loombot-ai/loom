@@ -21,6 +21,7 @@
 //                        the client's own deadline — Harbor sends no session/cancel and no signal
 //   LOOM_SYSTEM_LIBRARY / LOOM_EXTRA_LIBRARY / LOOM_LIBRARY   the library roots (`library_env.ts`)
 //   AWS_* / ANTHROPIC_API_KEY / OPENAI_API_KEY   the provider's credentials, as for `loom`
+import { detectShell } from "../detect_shell.ts";
 import { parseFlags, UsageError } from "../flags.ts";
 import { ensureUserLibrary, userLibrary } from "../library.ts";
 import { homeDir } from "../home.ts";
@@ -48,21 +49,6 @@ const SIGNAL_EXIT: Partial<Record<Deno.Signal, number>> = {
   SIGINT: 130,
   SIGTERM: 143,
 };
-
-async function detectShell(): Promise<string | undefined> {
-  try {
-    const out = await new Deno.Command("sh", {
-      args: ["-c", "echo ${BASH_VERSION:-}"],
-      stdin: "null",
-      stdout: "piped",
-      stderr: "null",
-    }).output();
-    const v = new TextDecoder().decode(out.stdout).trim();
-    return v ? `bash ${v.split("(")[0]}` : "POSIX sh, not bash";
-  } catch {
-    return undefined;
-  }
-}
 
 /** A writer that puts each message on stdout as ONE line, whole, in call order. */
 export function lineWriter(
