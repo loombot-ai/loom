@@ -95,6 +95,8 @@ export class LiveSession {
   #urgent = false;
   closed = false;
   prompts = 0;
+  /** Set when a cancelled turn had not handed off by the time its cancel was answered: the handoff count to wait past. */
+  owed?: number;
 
   private constructor(readonly cfg: LiveConfig) {}
 

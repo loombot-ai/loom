@@ -34,6 +34,8 @@ export { mcpText } from "./live.ts";
 
 /** The JSON-RPC error code of a prompt that ended on a provider error (in the implementation-defined range). */
 export const PROVIDER_ERROR_CODE = -32001;
+/** How long a cancelled turn is given to hand off before `session/cancel`'s prompt answers anyway. */
+const CANCEL_SETTLE_MS = 5_000;
 
 export interface BackendConfig {
   args: LoomArgs;
@@ -254,6 +256,17 @@ export class LoomBackend implements Backend {
     }
     const live = e.live;
     live.prompts++;
+    if (live.owed !== undefined) {
+      // a cancelled turn that had not handed off when its cancel was answered: finish it first, silently
+      const owed = live.owed;
+      live.owed = undefined;
+      live.emit = () => {};
+      const stopper = setInterval(() => live.session.interrupt(), 100);
+      await this.#handoffAfter(live, owed, Math.max(0, this.#left() ?? CANCEL_SETTLE_MS * 6));
+      clearInterval(stopper);
+      live.flush();
+      live.buffered = [];
+    }
     // What happened between prompts (a child's late report waking the root) goes out first.
     for (const u of live.buffered.splice(0)) emit(u);
     live.emit = emit;
@@ -264,9 +277,9 @@ export class LoomBackend implements Backend {
     let stopReason: StopReason = "end_turn";
     let leftRunning = false;
     let timedOut = false;
+    let seen = handoffsBefore;
     try {
       live.session.send(note ? `${note}\n\n${text}` : text);
-      let seen = handoffsBefore;
       // THE TURN ENDS AT THE ROOT'S HANDOFF — unless it handed off PARKED, which means something under it
       // is still going (a sub-agent, a promoted exec). Then its next handoff is awaited, within the same
       // quiescence grace a task-mode root gets (`Worker.read`), so a delegated answer is not cut off.
@@ -310,6 +323,9 @@ export class LoomBackend implements Backend {
         }
         if (status !== "parked") break;
       }
+      // A CANCELLED TURN IS STOPPED, NOT ABANDONED: its repl calls were killed (`cancel`) and any model call
+      // it starts is aborted until the root hands off, so its late answer cannot end the NEXT prompt.
+      if (stopReason === "cancelled" && !live.closed) seen = await this.#settle(live, seen);
     } finally {
       clearInterval(tick);
       live.progress = undefined;
@@ -363,9 +379,51 @@ export class LoomBackend implements Backend {
     const e = this.#entries.get(sessionId);
     if (!e?.live) return;
     e.cancelled = true;
-    // loom's own Ctrl-C: aborts the model call in flight (an exec running keeps running, as at a terminal).
+    // ACP's cancel stops the turn's model call AND its tool calls. loom's interrupt aborts the model call; a repl
+    // call cannot be cancelled short of ending its process (`AgentWorker.interrupt`), so the root's BUSY repls are
+    // stopped — `repl_stop`'s own path, which costs that repl's variables. Sub-agents are not the turn, and keep going.
     e.live.session.interrupt();
+    const root = e.live.session.rollout.root as unknown as {
+      repls?: { name: string; running: boolean }[];
+      stopRepl?: (name: string) => Promise<unknown>;
+    } | undefined;
+    for (const r of root?.repls ?? []) {
+      if (r.running) void root!.stopRepl?.(r.name).catch(() => {});
+    }
     e.wakeCancel?.();
+  }
+
+  /**
+   * Wait for the cancelled turn's own handoff (index > `seen`), aborting every model call it starts meanwhile, so
+   * the turn ends here and not inside the next prompt. Bounded by CANCEL_SETTLE_MS; past it, the next prompt
+   * waits the rest out first (`owed`) with its updates dropped. Returns the handoff count it consumed up to.
+   */
+  async #settle(live: LiveSession, seen: number): Promise<number> {
+    const stopper = setInterval(() => live.session.interrupt(), 100);
+    try {
+      const got = await this.#handoffAfter(live, seen, CANCEL_SETTLE_MS);
+      if (!got) live.owed = seen;
+      return live.handoffs.length;
+    } finally {
+      clearInterval(stopper);
+    }
+  }
+
+  /** Resolve true at the first handoff past `seen` that is not PARKED on live work, false after `ms`. */
+  #handoffAfter(live: LiveSession, seen: number, ms: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const done = (v: boolean) => {
+        clearTimeout(timer);
+        if (live.wake === check) live.wake = undefined;
+        resolve(v);
+      };
+      const check = () => {
+        if (live.handoffs.length > seen) done(true);
+      };
+      const timer = setTimeout(() => done(false), ms);
+      live.wake = check;
+      check();
+    });
   }
 
   /** Close every session: traces and conversations are written by `Session.close`, as for the CLI, and

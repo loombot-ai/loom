@@ -79,6 +79,8 @@ async function rig(env: Record<string, string>, script: unknown[]) {
     void w.write(enc.encode(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n"));
     return bounded(p, method);
   };
+  const notify = (method: string, params: unknown) =>
+    void w.write(enc.encode(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n"));
   const until = (pred: (m: Msg) => boolean, what: string) =>
     bounded(new Promise<Msg>((res) => waiters.push({ pred, res })), what);
   const open = async () => {
@@ -93,7 +95,7 @@ async function rig(env: Record<string, string>, script: unknown[]) {
     await errPump.catch(() => {});
     return status;
   };
-  return { dir, ws, traces, child, got, call, until, open, finish, err };
+  return { dir, ws, traces, child, got, call, notify, until, open, finish, err };
 }
 
 const SLEEPY = [
@@ -101,6 +103,11 @@ const SLEEPY = [
   { tool: "repl_sh", args: { cmd: "sleep 30" } },
   { final: "done" },
 ];
+
+const isCall = (title: string) => (m: Msg) =>
+  m.method === "session/update" &&
+  ((m.params as Msg).update as Msg).sessionUpdate === "tool_call" &&
+  ((m.params as Msg).update as Msg).title === title;
 
 const isSleepCall = (m: Msg) =>
   m.method === "session/update" &&
@@ -280,6 +287,51 @@ Deno.test("a provider error that outlives its retries is the prompt's JSON-RPC e
       prompt: [{ type: "text", text: "continue" }],
     });
     assertEquals((again.result as Msg).stopReason, "end_turn", JSON.stringify(again));
+  } finally {
+    r.child.kill("SIGTERM");
+    await r.finish();
+  }
+});
+
+Deno.test("session/cancel during a running repl call stops that turn: the next prompt gets its own reply", async () => {
+  const r = await rig({}, [
+    { tool: "repl_sh", args: { cmd: "sleep 6" } },
+    { final: "first-final" },
+    { final: "second-final" },
+    { final: "third-final" },
+  ]);
+  try {
+    const sid = await r.open();
+    const one = r.call(3, "session/prompt", {
+      sessionId: sid,
+      prompt: [{ type: "text", text: "one" }],
+    });
+    await r.until(isCall("repl_sh"), "the sleep call");
+    const t0 = Date.now();
+    r.notify("session/cancel", { sessionId: sid });
+    const res1 = await one;
+    assertEquals((res1.result as Msg).stopReason, "cancelled", JSON.stringify(res1));
+    assert(
+      Date.now() - t0 < 4_000,
+      `the cancel stopped the sleep rather than waiting it out: ${Date.now() - t0}ms`,
+    );
+    const from = r.got.length;
+    const two = await r.call(4, "session/prompt", {
+      sessionId: sid,
+      prompt: [{ type: "text", text: "two" }],
+    });
+    assertEquals((two.result as Msg).stopReason, "end_turn", JSON.stringify(two));
+    const window = r.got.slice(from);
+    const said = window.filter((m) => m.method === "session/update")
+      .map((m) => (m.params as Msg).update as Msg)
+      .filter((u) => u.sessionUpdate === "agent_message_chunk")
+      .map((u) => String((u.content as Msg).text));
+    assertEquals(said, ["second-final"], JSON.stringify(window));
+    const stale = window.filter((m) =>
+      m.method === "session/update" &&
+      ((m.params as Msg).update as Msg).sessionUpdate === "tool_call_update"
+    );
+    assertEquals(stale, [], "the cancelled turn's call result must not land in prompt two");
   } finally {
     r.child.kill("SIGTERM");
     await r.finish();
