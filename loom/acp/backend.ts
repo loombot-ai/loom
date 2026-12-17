@@ -93,6 +93,8 @@ interface Live {
   mcp: ToolCallEvent[];
   /** MCP call id -> the wire id of the call it was made inside (fixed when it started). */
   mcpParent: Map<string, string | undefined>;
+  /** An MCP call's END, held until the call it ran inside answers (see `#flush`). */
+  deferred: Map<string, Update[]>;
   /** Set when anything was written since the last trajectory write. */
   dirty: boolean;
   atifAt: number;
@@ -261,6 +263,7 @@ export class LoomBackend implements Backend {
       buffered: [],
       mcp: [],
       mcpParent: new Map(),
+      deferred: new Map(),
       dirty: false,
       atifAt: 0,
       urgent: false,
@@ -410,6 +413,10 @@ export class LoomBackend implements Backend {
         if (u.sessionUpdate === "tool_call_update") {
           const i = open.indexOf(String(u.toolCallId));
           if (i >= 0) open.splice(i, 1);
+          // The MCP calls made inside it finish FIRST on the wire, so a client that ends a step at the first
+          // completed call (Harbor's converter does) keeps the repl call and its inner calls in one step.
+          for (const d of live.deferred.get(String(u.toolCallId)) ?? []) live.emit(d);
+          live.deferred.delete(String(u.toolCallId));
         }
         live.open.set(w.id, open);
         live.emit(u);
@@ -448,14 +455,17 @@ export class LoomBackend implements Backend {
         });
       } else {
         const text = ev.ok ? mcpText(ev.result) : `error: ${ev.error}`;
-        live.emit({
+        const end: Update = {
           sessionUpdate: "tool_call_update",
           toolCallId,
           status: ev.ok ? "completed" : "failed",
           content: [{ type: "content", content: { type: "text", text } }],
           rawOutput: { output: text, ms: ev.ms },
           ...meta,
-        });
+        };
+        const stillOpen = parent && (live.open.get(ev.worker.id) ?? []).includes(parent);
+        if (stillOpen) live.deferred.set(parent, [...(live.deferred.get(parent) ?? []), end]);
+        else live.emit(end);
       }
     }
     this.#maybeAtif(live);
@@ -588,6 +598,9 @@ export class LoomBackend implements Backend {
       clearInterval(tick);
       live.progress = undefined;
       this.#flush(live);
+      // an inner call whose repl call never answered (cancelled, timed out) still gets its end
+      for (const ds of live.deferred.values()) for (const d of ds) live.emit(d);
+      live.deferred.clear();
     }
     if (timedOut) {
       // THE TTL: stop the tree, then close — `Session.close` writes the traces and the conversation, and the
