@@ -1,0 +1,253 @@
+/**
+ * `loom acp` UNDER A CLIENT'S DEADLINE, AND WITH A LIBRARY FROM THE ENVIRONMENT.
+ *
+ * Harbor sends no `session/cancel` and no signal on its agent timeout — the container is torn down — so
+ * loom has to end itself first, and whatever kills it must still find the trace on disk. Pinned here, each
+ * against the real CLI and a scripted provider whose second step is a `repl_sh sleep 30`:
+ *
+ *   - LOOM_ACP_TTL_SEC ends the turn (the prompt answers, `_meta.loom.timedOut`) and closes the session:
+ *     the conversation, the trace with the in-flight call, and `loom-trajectory.json` are written;
+ *   - SIGTERM mid-call: the process exits and leaves the same three;
+ *   - SIGKILL mid-call: nothing can run, and the trace and the trajectory are on disk anyway (live writes);
+ *   - LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_SYSTEM_LIBRARY replaces it.
+ */
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { fromFileUrl, join } from "@std/path";
+import { childEnv } from "./spawned.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+
+const root = fromFileUrl(import.meta.resolve("../"));
+type Msg = Record<string, unknown>;
+
+async function rig(env: Record<string, string>, script: unknown[]) {
+  const dir = await scratchDir("acp-hard-");
+  const ws = join(dir, "ws");
+  const traces = join(dir, "logs");
+  await Deno.mkdir(ws, { recursive: true });
+  const scriptPath = join(dir, "script.json");
+  await Deno.writeTextFile(scriptPath, JSON.stringify(script));
+  const child = new Deno.Command(Deno.execPath(), {
+    args: ["run", "-A", join(root, "loom/main.ts"), "acp", "--library", join(dir, "lib")],
+    cwd: ws,
+    env: childEnv({
+      LOOM_ACP_PROVIDER: `scripted:${scriptPath}`,
+      LOOM_ACP_TRACE_DIR: traces,
+      HOME: dir,
+      ...env,
+    }),
+    stdin: "piped",
+    stdout: "piped",
+    stderr: "piped",
+  }).spawn();
+  const w = child.stdin.getWriter();
+  const enc = new TextEncoder();
+  const got: Msg[] = [];
+  const answered = new Map<number, (m: Msg) => void>();
+  const waiters: { pred: (m: Msg) => boolean; res: (m: Msg) => void }[] = [];
+  const err: string[] = [];
+  const errPump = (async () => {
+    for await (const c of child.stderr.pipeThrough(new TextDecoderStream())) err.push(c);
+  })();
+  const reader = (async () => {
+    let buf = "";
+    for await (const chunk of child.stdout.pipeThrough(new TextDecoderStream())) {
+      buf += chunk;
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const m = JSON.parse(buf.slice(0, nl));
+        buf = buf.slice(nl + 1);
+        got.push(m);
+        if (typeof m.id === "number") answered.get(m.id)?.(m);
+        for (const x of [...waiters]) {
+          if (x.pred(m)) {
+            waiters.splice(waiters.indexOf(x), 1);
+            x.res(m);
+          }
+        }
+      }
+    }
+  })();
+  const bounded = <T>(p: Promise<T>, what: string, ms = 60_000) =>
+    Promise.race([
+      p,
+      new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${what}: none in ${ms}ms`)), ms)),
+    ]);
+  const call = (id: number, method: string, params: unknown) => {
+    const p = new Promise<Msg>((r) => answered.set(id, r));
+    void w.write(enc.encode(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n"));
+    return bounded(p, method);
+  };
+  const until = (pred: (m: Msg) => boolean, what: string) =>
+    bounded(new Promise<Msg>((res) => waiters.push({ pred, res })), what);
+  const open = async () => {
+    await call(1, "initialize", { protocolVersion: 1, clientCapabilities: {} });
+    const s = await call(2, "session/new", { cwd: ws, mcpServers: [] });
+    return (s.result as Msg).sessionId as string;
+  };
+  const finish = async () => {
+    await w.close().catch(() => {});
+    const status = await child.status;
+    await reader.catch(() => {});
+    await errPump.catch(() => {});
+    return status;
+  };
+  return { dir, ws, traces, child, got, call, until, open, finish, err };
+}
+
+const SLEEPY = [
+  { tool: "repl_run", args: { code: "return 'first';" } },
+  { tool: "repl_sh", args: { cmd: "sleep 30" } },
+  { final: "done" },
+];
+
+const isSleepCall = (m: Msg) =>
+  m.method === "session/update" &&
+  ((m.params as Msg).update as Msg).sessionUpdate === "tool_call" &&
+  ((m.params as Msg).update as Msg).title === "repl_sh";
+
+async function traceOf(traces: string, sid: string): Promise<string> {
+  const base = join(traces, sid);
+  for await (const e of Deno.readDir(base)) {
+    if (e.isDirectory && e.name.startsWith("run-")) {
+      return await Deno.readTextFile(join(base, e.name, "root", "trace", "trace.jsonl"));
+    }
+  }
+  return "";
+}
+
+async function trajectoryCalls(traces: string): Promise<string[]> {
+  const t = JSON.parse(await Deno.readTextFile(join(traces, "loom-trajectory.json")));
+  return t.steps.flatMap((s: Msg) =>
+    ((s.tool_calls as Msg[] | undefined) ?? []).map((c) => String(c.function_name))
+  );
+}
+
+Deno.test("LOOM_ACP_TTL_SEC ends the turn before the client's deadline, and the session's records are written", async () => {
+  const r = await rig({ LOOM_ACP_TTL_SEC: "4" }, SLEEPY);
+  try {
+    const sid = await r.open();
+    const t0 = Date.now();
+    const res = await r.call(3, "session/prompt", {
+      sessionId: sid,
+      prompt: [{ type: "text", text: "go" }],
+    });
+    const took = Date.now() - t0;
+    assert(
+      took < 20_000,
+      `the TTL is what ended this, so it is near 4s, not the 30s sleep: ${took}ms`,
+    );
+    const loomMeta = ((res.result as Msg)._meta as Msg).loom as Msg;
+    assertEquals(loomMeta.timedOut, true);
+    const thoughts = r.got.filter((m) =>
+      ((m.params as Msg | undefined)?.update as Msg | undefined)?.sessionUpdate ===
+        "agent_thought_chunk"
+    );
+    assertStringIncludes(JSON.stringify(thoughts), "LOOM_ACP_TTL_SEC");
+    // closed: the conversation file holds the in-flight call, and so do the trace and the trajectory
+    assertStringIncludes(
+      await Deno.readTextFile(join(r.traces, sid, "conversation.jsonl")),
+      "sleep 30",
+    );
+    assertStringIncludes(await traceOf(r.traces, sid), "sleep 30");
+    assertEquals((await trajectoryCalls(r.traces)).includes("repl_sh"), true);
+    // a second prompt on a closed session is refused, not hung
+    const again = await r.call(4, "session/prompt", {
+      sessionId: sid,
+      prompt: [{ type: "text", text: "more" }],
+    });
+    assert(again.error, "a prompt after the TTL is an error");
+  } finally {
+    const status = await r.finish();
+    assertEquals(status.code, 0, r.err.join("").slice(-2000));
+  }
+});
+
+Deno.test("SIGTERM mid-call: loom acp exits and leaves the trace, the in-flight call and loom-trajectory.json", async () => {
+  const r = await rig({}, SLEEPY);
+  try {
+    const sid = await r.open();
+    void r.call(3, "session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "go" }] })
+      .catch(() => {});
+    await r.until(isSleepCall, "the repl_sh tool_call");
+    r.child.kill("SIGTERM");
+    const status = await Promise.race([
+      r.child.status,
+      new Promise<Deno.CommandStatus>((_, rej) =>
+        setTimeout(() => rej(new Error("no exit 20s after SIGTERM")), 20_000)
+      ),
+    ]);
+    assert(!status.success, "a signalled run is not a success");
+    assertStringIncludes(await traceOf(r.traces, sid), "sleep 30");
+    assertEquals((await trajectoryCalls(r.traces)).includes("repl_sh"), true);
+    // close ran: the run folder has its meta.json
+    const runs = [...Deno.readDirSync(join(r.traces, sid))].filter((e) =>
+      e.name.startsWith("run-")
+    );
+    Deno.statSync(join(r.traces, sid, runs[0].name, "meta.json"));
+  } finally {
+    await r.finish();
+  }
+});
+
+Deno.test("SIGKILL mid-call: nothing runs, and the trace and the trajectory already hold the in-flight call", async () => {
+  const r = await rig({}, SLEEPY);
+  try {
+    const sid = await r.open();
+    void r.call(3, "session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "go" }] })
+      .catch(() => {});
+    await r.until(isSleepCall, "the repl_sh tool_call");
+    await new Promise((res) => setTimeout(res, 1_000));
+    r.child.kill("SIGKILL");
+    await r.child.status;
+    assertStringIncludes(await traceOf(r.traces, sid), "sleep 30");
+    assertEquals((await trajectoryCalls(r.traces)).includes("repl_sh"), true);
+  } finally {
+    await r.finish();
+  }
+});
+
+Deno.test("LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_SYSTEM_LIBRARY replaces the root", async () => {
+  const lib = await scratchDir("acp-lib-");
+  await Deno.mkdir(join(lib, "skills", "fiscal-calendar"), { recursive: true });
+  await Deno.writeTextFile(
+    join(lib, "skills", "fiscal-calendar", "SKILL.md"),
+    "---\nname: fiscal-calendar\ndescription: Read when a date must be converted to the ACME fiscal quarter\n---\n# body\n",
+  );
+  await Deno.mkdir(join(lib, "candidate", "only-entry"), { recursive: true });
+  await Deno.writeTextFile(
+    join(lib, "candidate", "README.md"),
+    "# CANDIDATE-ROOT-MARKER\nThe candidate library.\n",
+  );
+  await Deno.writeTextFile(
+    join(lib, "candidate", "only-entry", "README.md"),
+    "---\nname: only-entry\ndescription: Read when testing a candidate library root\nas_of: 2026-12-17\n---\nx\n",
+  );
+  const promptOf = async (env: Record<string, string>) => {
+    const r = await rig(env, [{ final: "ok" }]);
+    let sid = "";
+    try {
+      sid = await r.open();
+      await r.call(3, "session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "hi" }] });
+    } finally {
+      await r.finish(); // the prompt files are written when the session closes
+    }
+    const run =
+      [...Deno.readDirSync(join(r.traces, sid))].find((e) => e.name.startsWith("run-"))!.name;
+    const pdir = join(r.traces, sid, run, "prompt");
+    const f = [...Deno.readDirSync(pdir)].find((e) => e.name.startsWith("system-"))!.name;
+    return await Deno.readTextFile(join(pdir, f));
+  };
+  const withSkill = await promptOf({ LOOM_EXTRA_LIBRARY: join(lib, "skills") });
+  assertStringIncludes(withSkill, "fiscal-calendar");
+  assertStringIncludes(withSkill, "ACME fiscal quarter");
+  assertStringIncludes(withSkill, "reading-a-pdf", "loom's own entries are still listed beside it");
+  const candidate = await promptOf({ LOOM_SYSTEM_LIBRARY: join(lib, "candidate") });
+  assertStringIncludes(candidate, "CANDIDATE-ROOT-MARKER");
+  assertStringIncludes(candidate, "only-entry");
+  assert(
+    !candidate.includes("reading-a-pdf"),
+    "a replaced system root lists only the candidate's entries",
+  );
+});
+
+removeScratchAtEnd();

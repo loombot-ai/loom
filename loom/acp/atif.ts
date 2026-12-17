@@ -10,6 +10,8 @@
 import { basename, join } from "@std/path";
 
 export const SCHEMA_VERSION = "ATIF-v1.7";
+/** The MCP calls repl code made, one JSON line each, written by `loom acp` (`backend.ts`) in the run folder. */
+export const MCP_CALLS_FILE = "acp-mcp-calls.jsonl";
 const IMAGE_EXT: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -182,6 +184,9 @@ interface Ctx {
   provider?: string;
   images: Images;
   unlinked: string[];
+  /** MCP calls from repl code (`MCP_CALLS_FILE`), by agent id. */
+  mcp: Map<string, J[]>;
+  mcpLinked: number;
 }
 
 async function buildNode(
@@ -353,6 +358,40 @@ async function buildNode(
     }
   }
 
+  // MCP calls the agent's repl code made: each under the step whose call it was made inside, flagged as an
+  // inner action (`extra.loom_parent_call_id`), so a consumer counting MODEL tool calls can skip them.
+  const unlinkedMcp: J[] = [];
+  // By worker id from meta.json — which loom writes at CLOSE, so a live trajectory matches by agent name
+  // instead (the folder is named for the agent: root, agents/<name>).
+  const mine = meta.worker
+    ? ctx.mcp.get(String(meta.worker)) ?? []
+    : [...ctx.mcp.values()].flat().filter((r) =>
+      r.agent === (path === "root" ? "root" : basename(dir))
+    );
+  for (const row of mine) {
+    const i = row.parentToolCallId ? callStep.get(row.parentToolCallId) : undefined;
+    if (i === undefined) {
+      unlinkedMcp.push(row);
+      continue;
+    }
+    (steps[i].tool_calls ??= []).push({
+      tool_call_id: row.id,
+      function_name: `workers.${row.server}.${row.tool}`,
+      arguments: row.arguments ?? {},
+      extra: {
+        loom_parent_call_id: row.parentToolCallId,
+        derived: "bridge",
+        ms: row.ms,
+        started_at: iso(row.at),
+      },
+    });
+    (steps[i].observation ??= { results: [] }).results.push({
+      source_call_id: row.id,
+      content: row.ok ? (row.text ?? "") : `error: ${row.error ?? ""}`,
+    });
+    ctx.mcpLinked++;
+  }
+
   steps.forEach((s, i) => (s.step_id = i + 1));
   if (!steps.length) steps.push({ step_id: 1, source: "system", message: "(empty loom trace)" });
   const tot = { total_prompt_tokens: 0, total_completion_tokens: 0, total_cached_tokens: 0 };
@@ -388,6 +427,7 @@ async function buildNode(
         agent_turns_without_usage: unmatched,
         loom_usage_errors: pool?.errors ?? null,
         loom_usage_unmatched: pool?.unused() ?? null,
+        ...(unlinkedMcp.length ? { unlinked_mcp_calls: unlinkedMcp } : {}),
       },
     },
   };
@@ -414,7 +454,13 @@ export async function buildLoomTrajectory(
     provider: rj.provider,
     images: new Images(opts.outDir),
     unlinked: [],
+    mcp: new Map(),
+    mcpLinked: 0,
   };
+  for (const row of await jsonl(join(runDir, MCP_CALLS_FILE))) {
+    const k = String(row.agentId ?? "");
+    ctx.mcp.set(k, [...(ctx.mcp.get(k) ?? []), row]);
+  }
   const root = await buildNode(ctx, join(runDir, "root"), "root", "agent");
   const subs = root._flat_subs ?? [];
   delete root._flat_subs;
@@ -442,12 +488,14 @@ export async function buildLoomTrajectory(
   }
   root.extra = {
     loom_run: basename(runDir),
+    ...(ctx.mcpLinked ? { mcp_calls_from_repl: ctx.mcpLinked } : {}),
     ...(ctx.unlinked.length ? { unlinked_subagents: ctx.unlinked } : {}),
   };
   root.notes =
     "Written by loom (`loom acp`) from its own run folder. Tool calls are the model's repl_run / " +
-    "repl_sh calls with their results; verb calls inside a code block are not recorded by loom and are not " +
-    "listed. Sub-agents are subagent_trajectories; final_metrics totals are the whole tree.";
+    "repl_sh calls with their results, plus the MCP calls their code made (extra.loom_parent_call_id names " +
+    "the enclosing call; derived=bridge: real calls with arguments and results). Other verb calls inside a " +
+    "code block are not recorded. Sub-agents are subagent_trajectories; final_metrics totals are the tree.";
   return root;
 }
 

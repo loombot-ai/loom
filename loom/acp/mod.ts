@@ -16,6 +16,10 @@
 //   LOOM_ACP_TRACE_DIR   where each session's conversation and run folder go (default `<cwd>/.loom`); with
 //                        it set, `loom-trajectory.json` (ATIF) is written there after every prompt
 //   LOOM_ACP_SUBAGENTS   `off` to stream only the root's tool calls
+//   LOOM_ACP_TTL_SEC     wall clock for the whole process (alias LOOM_TASK_TTL, flag --task-ttl): when it runs
+//                        out the turn in flight ends and its session is closed, traces written. Set it below
+//                        the client's own deadline — Harbor sends no session/cancel and no signal
+//   LOOM_SYSTEM_LIBRARY / LOOM_EXTRA_LIBRARY / LOOM_LIBRARY   the library roots (`library_env.ts`)
 //   AWS_* / ANTHROPIC_API_KEY / OPENAI_API_KEY   the provider's credentials, as for `loom`
 import { parseFlags, UsageError } from "../flags.ts";
 import { ensureUserLibrary, userLibrary } from "../library.ts";
@@ -24,6 +28,7 @@ import { replChild } from "../repl/repl.ts";
 import { VERSION } from "../version.ts";
 import { AcpServer } from "./protocol.ts";
 import { LoomBackend } from "./backend.ts";
+import { composeSystemLibrary } from "./library_env.ts";
 
 export const ACP_USAGE =
   `usage: loom acp [--provider SPEC] [--model ID] [--library DIR] [--no-repl-sh] ...
@@ -63,6 +68,8 @@ export function lineWriter(
 }
 
 export async function acpCommand(argv: string[]): Promise<number> {
+  // The TTL is counted from here: the client's clock started when it spawned us.
+  const startedAt = Date.now();
   const args = parseFlags(argv);
   if (args.help) {
     console.error(ACP_USAGE);
@@ -94,13 +101,31 @@ export async function acpCommand(argv: string[]): Promise<number> {
     return { spec: r.choice.spec, entry: r.choice.entry };
   };
 
+  const env = (k: string) => Deno.env.get(k)?.trim() || undefined;
+  if (!args.library && env("LOOM_LIBRARY")) args.library = env("LOOM_LIBRARY");
+  const ttlRaw = args["task-ttl"] ?? env("LOOM_ACP_TTL_SEC") ?? env("LOOM_TASK_TTL");
+  const ttlSec = ttlRaw === undefined ? undefined : Number(ttlRaw);
+  if (ttlSec !== undefined && !(ttlSec > 0)) {
+    throw new UsageError(
+      `loom acp: the time limit must be a positive number of seconds, not ${ttlRaw}`,
+    );
+  }
+  const extras = (env("LOOM_EXTRA_LIBRARY") ?? "").split(":").map((s) => s.trim()).filter(Boolean);
+  const composed = await composeSystemLibrary(
+    env("LOOM_SYSTEM_LIBRARY"),
+    extras,
+    () => Deno.makeTempDir({ prefix: "loom-acp-library-" }),
+  );
+  if (composed.added.length) {
+    console.error(`[loom acp] system library + ${composed.added.join(", ")}`);
+  }
+  for (const s of composed.skipped) console.error(`[loom acp] extra library entry skipped: ${s}`);
   const lib = ensureUserLibrary(userLibrary(args.library, homeDir()));
   if (!lib.ok) {
     console.error("[loom acp] " + lib.message);
     return 1;
   }
   replChild();
-  const env = (k: string) => Deno.env.get(k)?.trim() || undefined;
   const backend = new LoomBackend({
     args,
     defaultSpec: args.provider ?? env("LOOM_ACP_PROVIDER"),
@@ -110,6 +135,9 @@ export async function acpCommand(argv: string[]): Promise<number> {
     traceDir: env("LOOM_ACP_TRACE_DIR"),
     subagentCalls: env("LOOM_ACP_SUBAGENTS") !== "off",
     quiesceMs: env("LOOM_ACP_QUIESCE_MS") ? Number(env("LOOM_ACP_QUIESCE_MS")) : undefined,
+    systemLibraryDir: composed.systemLibraryDir,
+    ttlSec,
+    startedAt,
     version: VERSION,
     log: (line) => console.error(line),
   });

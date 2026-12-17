@@ -98,6 +98,13 @@ export interface RolloutOptions {
    */
   libraryDir?: string;
   /**
+   * THE SYSTEM LIBRARY for this run — the tree whose README is preloaded and whose entries are LISTED in the
+   * prompt. Omitted: loom's own (`BUILTIN_DIR`), which is every caller but `loom acp` given
+   * `LOOM_SYSTEM_LIBRARY` (a candidate library under evaluation, or loom's own plus a task's skills). loom's
+   * own tree stays READABLE either way, since the programs in it import across it.
+   */
+  systemLibraryDir?: string;
+  /**
    * Whose home this run's personal library root is under (`HomeArg` in ../home.ts): omitted, this
    * process's HOME, which is every production caller; `null`, no personal root at all. Read ONCE, at
    * construction, like `serveRegistry`'s `home`: a run's prompt and its grants must name one root, and
@@ -711,10 +718,13 @@ export class Rollout {
    * is handed its parent's relative line and names a directory it does not have.
    */
   #lib?: { context: string; grant: string[]; roots: string[] };
+  get #systemLib(): string {
+    return this.opts.systemLibraryDir ?? BUILTIN_DIR;
+  }
   #library(): { context: string; grant: string[]; roots: string[] } {
     if (!this.#lib) {
       this.#lib = {
-        context: libraryContext(BUILTIN_DIR, this.#userLib, this.#userLibNamed),
+        context: libraryContext(this.#systemLib, this.#userLib, this.#userLibNamed),
         // The one folder the prompt names outside the workdir, both spellings (macOS `/var` is
         // `/private/var`). Nothing above it: the system tree is granted below from its own value.
         grant: this.#userLib === undefined
@@ -722,7 +732,7 @@ export class Rollout {
           : [...new Set([this.#userLib, realOr(this.#userLib)])],
         // The repl's `loom.libraries` (what `search(q, { in: loom.libraries })` searches): the same roots the
         // context above names, from the same arguments.
-        roots: libraryRoots(BUILTIN_DIR, this.#userLib),
+        roots: libraryRoots(this.#systemLib, this.#userLib),
       };
     }
     return this.#lib;
@@ -1120,6 +1130,7 @@ export class Rollout {
         // THE SYSTEM TREE, read where it lies and never moved by a flag: it is the read-only half, and
         // granting it from this same value is what keeps the prompt's path and the sandbox's grant equal.
         BUILTIN_DIR,
+        ...(this.opts.systemLibraryDir ? [this.opts.systemLibraryDir] : []),
         // THE USER LIBRARY, both spellings - the one writable root, and the one the prompt tells the
         // agent to keep what it learns in.
         ...lib.grant,
@@ -1377,6 +1388,7 @@ export class Rollout {
       readAlso: [
         join(this.opts.workdir, ".loom"),
         BUILTIN_DIR,
+        ...(this.opts.systemLibraryDir ? [this.opts.systemLibraryDir] : []),
         ...this.#library().grant,
         // Every extra package, because writing one you cannot read is not a tighter grant.
         ...(this.opts.addDirs ?? []),
