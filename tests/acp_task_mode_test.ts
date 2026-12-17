@@ -88,4 +88,17 @@ Deno.test("task mode: a provider error that outlived its retries is still exit 1
   assertStringIncludes(r.stdout, "[loom] provider error: upstream 503");
 });
 
+Deno.test("task mode: a trace that cannot be written at close is still exit 1 (a harness fault), as in v0.3.18", async () => {
+  // The task makes its own run folder read-only, so the traces written at close fail.
+  const r = await task([
+    { tool: "repl_sh", args: { cmd: 'chmod a-w "$(dirname "$TMPDIR")"' } },
+    { final: "done" },
+  ]);
+  // put the write bit back, or the scratch cleanup cannot remove it
+  await new Deno.Command("chmod", { args: ["-R", "u+w", r.dir] }).output();
+  assertEquals(r.code, 1, r.stderr);
+  assertEquals(r.stdout, "done\n");
+  assertStringIncludes(r.stderr, "harness fault");
+});
+
 removeScratchAtEnd();

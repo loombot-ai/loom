@@ -363,11 +363,16 @@ export class LiveSession {
     this.closed = true;
     if (this.#atifTimer) clearTimeout(this.#atifTimer);
     this.flush(); // persists every grown transcript, the in-flight assistant message included
+    // A FAILED CLOSE IS RETHROWN, after the trajectory: `Session.#close` throws a trace that could not be written
+    // AFTER its teardown, and task mode's exit 1 for it (main.ts's outer catch, "harness fault") depends on it
+    // reaching main. `loom acp` closes with allSettled and logs it there.
+    let failure: unknown;
     try {
       await this.session.close(result);
     } catch (err) {
-      this.cfg.log(`[loom] close failed: ${(err as Error).message}`);
+      failure = err;
     }
     await this.writeTrajectory();
+    if (failure !== undefined) throw failure;
   }
 }

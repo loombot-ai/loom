@@ -324,7 +324,9 @@ export class LoomBackend implements Backend {
         `[loom] LOOM_ACP_TTL_SEC (${this.cfg.ttlSec}s) exceeded — the turn was ended and the session closed`,
       );
       live.session.interrupt();
-      await live.close(live.session.rollout.result());
+      await live.close(live.session.rollout.result()).catch((err) =>
+        this.cfg.log(`[loom acp] close failed: ${(err as Error).message}`)
+      );
       live.flush();
     }
     for (const n of notices) {
@@ -369,10 +371,15 @@ export class LoomBackend implements Backend {
   /** Close every session: traces and conversations are written by `Session.close`, as for the CLI, and
    * `loom-trajectory.json` once more after it. The signal and end-of-input path. */
   async close(): Promise<void> {
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       [...this.#entries.values()].filter((e) => e.live).map((e) =>
         e.live!.close(e.live!.session.rollout.result())
       ),
     );
+    for (const r of results) {
+      if (r.status === "rejected") {
+        this.cfg.log(`[loom acp] close failed: ${(r.reason as Error)?.message ?? r.reason}`);
+      }
+    }
   }
 }
