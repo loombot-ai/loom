@@ -7,10 +7,9 @@
 import type { ChatMessage, Provider, ToolCall, UnparsedArguments } from "../providers/types.ts";
 import {
   announceReasoningRetry,
-  firstEventMs,
-  NONSTREAM_TURN_MS,
   REASONING_RETRIES,
   ReasoningOnlyTurn,
+  turnBoundMs,
   withTurnDeadline,
 } from "../providers/retry.ts";
 import { makeProvider } from "../providers/factory.ts";
@@ -1670,7 +1669,7 @@ export class AgentWorker extends Worker {
               // A PROVIDER THAT REPORTS NO EVENTS IS TIMED AS A WHOLE, so it needs the whole-call number
               // and not the first-event one. `withTurnDeadline` already behaves correctly here — with no
               // `onEvent` its `ms` bounds the entire call — but `FIRST_EVENT_MS` budgets prefill, not
-              // prefill PLUS generation, and would kill a healthy long turn (`NONSTREAM_TURN_MS`).
+              // prefill PLUS generation, and would kill a healthy long turn (`nonStreamTurnMs`).
               //
               // An explicit `firstEventMs` still wins: it is a test seam, and a test that shortens the
               // bound must keep shortening it. Read per turn because `streams` can flip mid-session, on
@@ -1679,10 +1678,9 @@ export class AgentWorker extends Worker {
               // THEN THE ENVIRONMENT, then the non-stream number: `LOOM_FIRST_EVENT_MS` is the door for a
               // proxy that BUFFERS the whole reply — it accepts the stream action, so `streams` stays
               // true and the 8-minute fallback below never applies, while nothing arrives until the
-              // generation is done (`retry.ts`, `firstEventMs`). The env is read through the function
+              // generation is done (`retry.ts`, `turnBoundMs`). The env is read through the function
               // rather than here so the default, the junk fallback and its one warning live in one place.
-              ms: this.init.firstEventMs ??
-                (this.#provider.streams === false ? NONSTREAM_TURN_MS : firstEventMs()),
+              ms: this.init.firstEventMs ?? turnBoundMs(this.#provider.streams),
               silenceMs: this.init.silenceMs,
               label: "the model",
               // DROP THE CLIENT WHEN THE DEADLINE FIRES. Without this the retry re-enters the same
@@ -1728,6 +1726,7 @@ export class AgentWorker extends Worker {
               ...(this.init.providerSpec ? { model: this.init.providerSpec } : {}),
               status: "error",
               attempt: this.#attempts,
+              ...(this.#provider.streams === false ? { streamed: false } : {}),
               ...(this.#attempts > 1 ? { retryOf: this.#attempts - 1 } : {}),
               ...usageFailure(e),
               ...(spent
@@ -1800,6 +1799,8 @@ export class AgentWorker extends Worker {
             ...(this.init.providerSpec ? { model: this.init.providerSpec } : {}),
             status: "ok",
             attempt: this.#attempts,
+            // WHICH PATH THE CALL TOOK, read after it: a stream refused mid-call has already fallen back.
+            ...(this.#provider.streams === false ? { streamed: false } : {}),
             ...(this.#attempts > 1 ? { retryOf: this.#attempts - 1 } : {}),
             input: turn.usage.input,
             cacheRead: turn.usage.cacheRead ?? 0,
