@@ -227,8 +227,12 @@ expensive as a cold one — and the write is the half that shows you a cache you
 never reading back. Both reach `meta.json`; the status row renders `cache 98% (wrote 12.4k)` and says
 nothing at all when there is no cache traffic.
 
-**Retries are patient by design.** Ten attempts with capped exponential backoff (≈48s total),
-because losing a turn costs far more than waiting for a rate limit to clear. In a conversation an
+**Retries are patient by design.** Fifteen attempts with exponential backoff capped at a minute and
+jittered even at the cap — about 7-10 minutes in all on Bedrock, 6.5-9 on Anthropic (it was ten attempts and
+≈48 s) — because losing a turn costs far more than waiting for a rate limit to clear. The first-event bound
+times each REQUEST, not the ladder: every retry loom schedules re-arms it (`backoffMs`), so minutes of
+throttling are not read as a stall. The OpenAI SDK keeps its own backoff and the earlier count
+(`OPENAI_RETRIES`, 10, as before), because its retries are invisible to that bound. In a conversation an
 exhausted budget still does not kill the session — see `worker/agent.ts`, which parks instead of
 failing when someone is there to retry.
 

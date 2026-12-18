@@ -22,6 +22,7 @@ import {
   refusalNotice,
 } from "../loom/providers/rejection.ts";
 import { ThrottlingException, ValidationException } from "@aws-sdk/client-bedrock-runtime";
+import { OPENAI_RETRIES } from "../loom/providers/retry.ts";
 import type { AssistantTurn, ChatMessage, Provider } from "../loom/providers/types.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { loadSession, readSession, writeSession } from "../loom/sessions.ts";
@@ -649,8 +650,8 @@ Deno.test("poison: a throttle is NOT poison, even one whose words name a message
     assert(!run.transcript.some((m) => JSON.stringify(m.content ?? "").includes("quarantined")));
     assertEquals(
       fake.answers.length,
-      11,
-      "the SDK's own ten retries, and no repair on top of them",
+      1 + OPENAI_RETRIES,
+      "the SDK's own retries (`OPENAI_RETRIES` of them), and no repair on top of them",
     );
   } finally {
     await fake.close();
