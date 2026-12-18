@@ -35,10 +35,6 @@ export const ATTEMPTS = 10;
 export const MAX_DELAY_MS = 8_000;
 const BASE_MS = 500;
 
-/** TEST SEAM: every backoff loom computes, and the cap on a server's `retry-after` (`RETRY_AFTER_MAX_MS`), is
- * multiplied by `scale`. A test sets it to replay minutes of throttling in a second; nothing else writes it. */
-export const backoffClock = { scale: 1 };
-
 /**
  * The longest server-directed wait loom will sit out: a `retry-after` (or `retry-after-ms`) is obeyed up
  * to a minute, the official clients' number, and a longer one waits the minute (`backoffMs`, for
@@ -1005,8 +1001,8 @@ export function backoffMs(attempt: number, label: string, retryAfter?: number): 
   // Capped at a minute (`RETRY_AFTER_MAX_MS`), so a server asking for an hour waits a minute.
   const told = retryAfter !== undefined && retryAfter > 0;
   const delay = told
-    ? Math.min(retryAfter, RETRY_AFTER_MAX_MS * backoffClock.scale)
-    : Math.min(BASE_MS * 2 ** attempt * (1 + Math.random()), MAX_DELAY_MS) * backoffClock.scale;
+    ? Math.min(retryAfter, RETRY_AFTER_MAX_MS)
+    : Math.min(BASE_MS * 2 ** attempt * (1 + Math.random()), MAX_DELAY_MS);
   console.error(
     `\x1b[2m[loom] ${label} failed — attempt ${attempt + 1}/${ATTEMPTS}, retrying in ${
       (delay / 1000).toFixed(1)

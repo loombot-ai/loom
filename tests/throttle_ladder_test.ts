@@ -17,13 +17,15 @@
  *   and a server's `retry-after` of a minute (`RETRY_AFTER_MAX_MS`) is obeyed, the first-event bound ending a round
  *   that waits longer than it.
  *
- * The backoff runs at test speed through `backoffClock.scale` (the OpenAI SDK's own schedule cannot be scaled, so
- * its ladder is shortened with the provider's `attempts` seam instead); attempt counts are the shipped ones.
+ * Every wait runs on a FAKE CLOCK (`FakeTime`, `fast`): the AWS SDK's retry sleep, the OpenAI SDK's, loom's own
+ * `backoffMs` waits, the watchdogs and the fake servers' pauses are all `setTimeout`s, so they run at the shipped
+ * lengths, `RATE` times faster than the wall clock; only the local network is real time. Attempt counts and
+ * waits are the shipped ones, the OpenAI SDK's own ladder included.
  */
 import { assert, assertEquals, assertInstanceOf, assertStringIncludes } from "@std/assert";
+import { FakeTime } from "@std/testing/time";
 import {
   ATTEMPTS,
-  backoffClock,
   FIRST_EVENT_MS,
   firstEventMs,
   MAX_DELAY_MS,
@@ -52,34 +54,47 @@ import {
 import { awsTarget } from "./fixtures/fake_rejecting_providers.ts";
 import http from "node:http";
 
-/** Test-speed first-event bound: a scaled ladder (~0.6 s) fits inside it with room to spare. */
-const FIRST = 3_000;
-/** 8 s -> 80 ms: one shipped Bedrock ladder (55-62 s) replays in about 0.6 s. */
-const SCALE = 0.01;
+/** The fake clock's speed: 100 fake ms a wall-clock ms, so one shipped Bedrock ladder (55-62 s) replays in about
+ * 0.6 s. */
+const RATE = 100;
+/** Test first-event bound, on the fake clock: 300 s, 3 s of wall clock at `RATE` — the room the real local I/O
+ * needs (the fake clock does not slow the network down, so a millisecond of it is `RATE` fake ones) — and a whole
+ * ladder (62 s) fits inside it with room to spare. */
+const FIRST = 3_000 * RATE;
 const ROUNDS = TURN_RETRIES + 1;
 
 const loose = { sanitizeOps: false, sanitizeResources: false };
 
-/** Run `fn` with the backoff at test speed and stderr captured. */
+/** Run `fn` on a fake clock running `rate` times the wall clock, stderr captured. `FakeTime` replaces `Date` and
+ * the timers, so every wait in a turn — the SDKs' retry sleeps, `backoffMs`'s, the watchdogs, the fake servers'
+ * pauses — runs at its shipped length on it, while the network stays real. `rate` 0 FREEZES the clock: no wait ends
+ * by itself. `took` is the fake time `fn` took. */
 async function fast<T>(
   fn: () => Promise<T>,
-  scale = SCALE,
-): Promise<{ value: T; lines: string[] }> {
-  const was = backoffClock.scale;
-  backoffClock.scale = scale;
+  rate = RATE,
+): Promise<{ value: T; lines: string[]; took: number }> {
   const lines: string[] = [];
   const orig = console.error;
   console.error = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
+  const time = rate > 0 ? new FakeTime(undefined, { advanceRate: rate }) : new FakeTime();
+  const t0 = Date.now();
   try {
-    return { value: await fn(), lines };
+    const value = await fn();
+    return { value, lines, took: Date.now() - t0 };
   } finally {
+    time.restore();
     console.error = orig;
-    backoffClock.scale = was;
   }
 }
 
 /** One turn as the agent runs it: the default rounds, the client dropped whenever a round ends. */
-function turn(p: Provider, counts: { discards: number }, signal?: AbortSignal, silenceMs = FIRST) {
+function turn(
+  p: Provider,
+  counts: { discards: number },
+  signal?: AbortSignal,
+  silenceMs = FIRST,
+  ms = FIRST,
+) {
   return withTurnDeadline(
     (s, onWire, onEvent, onRestart, onRefused) =>
       p.generate([{ role: "user", content: [{ type: "text", text: "hi" }] }], [], {
@@ -90,7 +105,7 @@ function turn(p: Provider, counts: { discards: number }, signal?: AbortSignal, s
         onRefused,
       }),
     {
-      ms: FIRST,
+      ms,
       silenceMs,
       label: "the model",
       signal,
@@ -190,12 +205,9 @@ const chunk = (delta: Record<string, unknown>, finish: string | null = null) => 
   choices: [{ index: 0, delta, finish_reason: finish }],
 });
 
-/** The OpenAI SDK's own backoff cannot be scaled, so its ladder is ONE retry here (`attempts`). */
-const OPENAI_TEST_RETRIES = 1;
-
 const openai: Kind = {
   name: "openai",
-  ladder: OPENAI_TEST_RETRIES + 1,
+  ladder: ATTEMPTS + 1, // the SDK's `maxRetries` is ATTEMPTS: a first request and ten retries
   serve: (script) =>
     fakeOpenAIStream((n) => {
       const s = script(n);
@@ -205,8 +217,7 @@ const openai: Kind = {
         ? { status: 503, message: "Service Unavailable" }
         : s;
     }),
-  // `attempts` is the SDK's `maxRetries` and the mid-stream budget: one retry, one mid-stream resend.
-  provider: (url) => new OpenAIProvider("m", url, "k", 0.7, { attempts: OPENAI_TEST_RETRIES }),
+  provider: (url) => new OpenAIProvider("m", url, "k", 0.7),
   answer: (text) => [
     chunk({ role: "assistant", content: "" }),
     chunk({ content: text }),
@@ -270,11 +281,10 @@ for (const k of [bedrock, openai, anthropic]) {
       const srv = await k.serve((i) => i < n ? "throttle" : k.answer("made it"));
       const counts = { discards: 0 };
       try {
-        const t0 = Date.now();
-        const { value, lines } = await fast(() => turn(k.provider(srv.url), counts));
+        const { value, lines, took } = await fast(() => turn(k.provider(srv.url), counts));
         assertEquals(value.text, "made it");
         assertEquals(srv.bodies.length, n + 1, "the ladder's own requests, and nothing more");
-        assert(Date.now() - t0 < FIRST, "inside one first-event window");
+        assert(took < FIRST, `inside one first-event window: ${took} ms`);
         assertEquals(rounds(lines), [], "no outer round");
         assertEquals(deadlines(lines), [], "no watchdog fired");
         assertEquals(counts.discards, 0);
@@ -367,7 +377,7 @@ for (const k of [bedrock, openai, anthropic]) {
       const counts = { discards: 0 };
       try {
         const { value, lines } = await fast(() =>
-          turn(k.provider(srv.url), counts, undefined, 300)
+          turn(k.provider(srv.url), counts, undefined, 300 * RATE)
         );
         assertEquals(value.text, "made it", "the turn is the RESENT request's answer");
         assertEquals(value.toolCalls, [], "nothing of the partial turn — its tool call — is in it");
@@ -513,8 +523,8 @@ async function withFirstEventMs<T>(ms: number, fn: () => Promise<T>): Promise<T>
 }
 
 /** OpenAI: the SDK runs the ladder inside ONE request of ours, so the first-event bound spans it. The SDK
- * sleeps the real 60 s (it cannot be scaled); a 300 ms bound stands for the 120 s one, which is likewise
- * shorter than the ladder of minute waits (10 x 60 s), and ends the round. */
+ * sleeps the 60 s (on the fake clock); a 30 s bound stands for the 120 s one, which is likewise shorter than
+ * the ladder of minute waits (10 x 60 s), and ends the round. */
 Deno.test({
   ...loose,
   name:
@@ -528,16 +538,14 @@ Deno.test({
         : { status: 429, message: "Rate limit reached", headers: { "retry-after": "60" } }
     );
     try {
-      const t0 = Date.now();
-      const { value, lines } = await withFirstEventMs(
-        300,
+      const { value, lines, took } = await withFirstEventMs(
+        30_000,
         () => fast(() => minuteTurn(openai.provider(srv.url), counts)),
       );
-      const took = Date.now() - t0;
       assertEquals(value.text, "made it");
       // MUTANT: the 8 s cap back (`capRetryAfter`) — the SDK retries at 80 ms and sends a third request.
       assertEquals(
-        lines.filter((l) => l.includes("no response within 300ms")).length,
+        lines.filter((l) => l.includes("no response within 30s")).length,
         1,
         lines.join("\n"),
       );
@@ -548,7 +556,10 @@ Deno.test({
         2,
         "one refused request (its 60 s wait cut), then the next round's answer",
       );
-      assert(took < 2_000, `the round ended at the 300 ms bound; the turn took ${took} ms`);
+      assert(
+        took < RETRY_AFTER_MAX_MS,
+        `the round ended at the 30 s bound, inside the minute's wait; the turn took ${took} ms`,
+      );
     } finally {
       await srv.close();
     }
@@ -557,7 +568,7 @@ Deno.test({
 
 /** Anthropic: `anthropic.ts` runs the ladder itself and RE-ARMS the first-event bound for each request
  * (`onRestart`), so a wait shorter than the bound never trips it — and a minute is shorter than 120 s. At
- * the shipped proportions (scale 0.002: 60 s -> 120 ms, 120 s -> 240 ms) every wait is obeyed, the ladder runs
+ * the shipped numbers (the fake clock at 500x: 60 s -> 120 ms, 120 s -> 240 ms) every wait is obeyed, the ladder runs
  * to its end (nine minute waits, about nine minutes in production), the round ends as a THROTTLE round, and the
  * next round succeeds. Bounded: five rounds of it at most (`TURN_RETRIES`). */
 Deno.test({
@@ -566,7 +577,6 @@ Deno.test({
     "anthropic: a 60 s retry-after on every 429 is obeyed for the whole ladder; the outer loop's next round succeeds",
   fn: async () => {
     assertEquals(RETRY_AFTER_MAX_MS, 60_000);
-    const scale = 0.002;
     const counts = { discards: 0 };
     const srv = await fakeAnthropicStream(() =>
       counts.discards > 0 ? anthropic.answer("made it") : {
@@ -578,14 +588,14 @@ Deno.test({
     );
     try {
       const { value, lines } = await withFirstEventMs(
-        FIRST_EVENT_MS * scale,
-        () => fast(() => minuteTurn(anthropic.provider(srv.url), counts), scale),
+        FIRST_EVENT_MS,
+        () => fast(() => minuteTurn(anthropic.provider(srv.url), counts), 500),
       );
       assertEquals(value.text, "made it");
       const waits = lines.filter((l) => l.includes("(the server's retry-after)"));
       // MUTANT: the 8 s cap back — "retrying in 0.0s" (16 ms), not the minute.
       assertEquals(waits.length, ATTEMPTS - 1, lines.join("\n"));
-      assert(waits.every((l) => l.includes("retrying in 0.1s")), waits.join("\n"));
+      assert(waits.every((l) => l.includes("retrying in 60.0s")), waits.join("\n"));
       assertEquals(rounds(lines).length, 1, "the ladder gave up: one throttle round");
       assertEquals(
         lines.filter((l) => l.includes("no response within")),
@@ -622,7 +632,7 @@ Deno.test({
 const slowAnswer: Step[] = [
   { messageStart: { role: "assistant" } },
   { contentBlockDelta: { contentBlockIndex: 0, delta: { text: "slow " } } },
-  { wait: 1_500 },
+  { wait: 1_500 * RATE },
   ...converse("answer").slice(1),
 ];
 const THROTTLE = {
@@ -777,7 +787,10 @@ Deno.test({
     let roundsSeen = 0;
     try {
       for (let call = 1; call <= 16; call++) {
-        const { value, lines } = await fast(() => turn(p, counts), 0.001);
+        const { value, lines } = await fast(
+          () => turn(p, counts, undefined, FIRST * 10, FIRST * 10),
+          10 * RATE,
+        );
         assertEquals(value.text, "ok", `call ${call}`);
         roundsSeen += rounds(lines).length;
       }
@@ -809,21 +822,13 @@ Deno.test("the shipped numbers: one ladder plus the slowest prefill fits the fir
 });
 
 /** Esc DURING A SCHEDULED WAIT ends the turn at once: the AWS SDK sleeps out a retry with a timer no signal
- * reaches. The abort stays an abort — not a deadline, not a throttle round. */
+ * reaches. The abort stays an abort — not a deadline, not a throttle round. The fake clock is FROZEN, so the
+ * first wait (and every watchdog) never ends by itself: only the abort, on a real 200 ms timer set before the
+ * clock is faked, can end the turn. */
 for (
-  const [name, serve, provider, scale] of [
-    [
-      "bedrock",
-      () => bedrock.serve(() => "throttle"),
-      bedrockProvider,
-      10, // step 1 (1-2 s) -> a first wait of 10-20 s
-    ],
-    [
-      "anthropic",
-      () => anthropic.serve(() => "throttle"),
-      anthropic.provider,
-      20, // step 0 (0.5-1 s) -> a first wait of 10-20 s
-    ],
+  const [name, serve, provider] of [
+    ["bedrock", () => bedrock.serve(() => "throttle"), bedrockProvider],
+    ["anthropic", () => anthropic.serve(() => "throttle"), anthropic.provider],
   ] as const
 ) {
   Deno.test({
@@ -838,7 +843,7 @@ for (
         const counts = { discards: 0 };
         const { value: err, lines } = await fast(
           () => turn(provider(srv.url), counts, ac.signal).then(() => null, (e) => e),
-          scale,
+          0,
         );
         const took = Date.now() - t0;
         assert(err instanceof Error && err.name === "AbortError", `an abort, not ${err}`);
