@@ -17,7 +17,7 @@ import {
   sealedScratchOffer,
   unsealedScratchOffer,
 } from "../loom/doctor_runs.ts";
-import { readRunText } from "../loom/run_gzip.ts";
+import { compressFinal, readRunText } from "../loom/run_gzip.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const DAY = 86_400_000;
@@ -265,6 +265,25 @@ Deno.test("doctor runs: final files a SEALED run left plain are offered for comp
     existsSync(join(folder, unsealed, "root", "repl", "default", "stdout")),
     "the unsealed run's is untouched",
   );
+  assertEquals((await runsReport(workdir)).plainFinal, []);
+});
+
+Deno.test("doctor runs: a FINISHED MERGE'S LEFTOVER (a crash after the .gz rename) is offered, deleted not re-merged, and reads once", async () => {
+  const { workdir, folder, sealed } = await fixture();
+  const dir = join(folder, sealed[2], "root", "trace");
+  const usage = join(dir, "usage.jsonl");
+  const rows = '{"at":1,"output":5,"status":"ok"}\n{"at":2,"output":7,"status":"ok"}\n';
+  Deno.writeTextFileSync(usage, rows);
+  await compressFinal(usage, { append: true });
+  Deno.writeTextFileSync(usage, '{"at":2,"output":7,"status":"ok"}\n'); // the merged tail, left by the crash
+  assertEquals(await readRunText(usage), rows, "read once before the doctor");
+  const rep = await runsReport(workdir);
+  assertEquals(rep.plainFinal.map((p) => p.path), [usage]);
+  const said = await compressOffered(rep);
+  assertStringIncludes(said, "compressed 0 files");
+  assertStringIncludes(said, "removed 1 leftover of a finished merge");
+  assert(!existsSync(usage) && existsSync(usage + ".gz"));
+  assertEquals(await readRunText(usage), rows, "and once after it");
   assertEquals((await runsReport(workdir)).plainFinal, []);
 });
 

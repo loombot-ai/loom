@@ -15,7 +15,13 @@
 import { join } from "@std/path";
 import { FOLDER_ENTRY_FILES, subEntries } from "../../library.ts";
 import { Attachment } from "./attachment.ts";
-import { gunzipBytes, GZIP_SUFFIX, isAppendStream, isGzipKey } from "../../run_gzip.ts";
+import {
+  appendedForm,
+  gunzipBytes,
+  GZIP_SUFFIX,
+  isAppendStream,
+  isGzipKey,
+} from "../../run_gzip.ts";
 import { isGzipBytes } from "../../trace_gzip.ts";
 import {
   childLimits,
@@ -254,10 +260,7 @@ export async function read(
       const older = await gunzipBytes(
         await Deno.readFile(realInScope(path + GZIP_SUFFIX, "read", "read")),
       );
-      const both = new Uint8Array(older.length + bytes.length);
-      both.set(older);
-      both.set(bytes, older.length);
-      bytes = both;
+      bytes = appendedForm(older, bytes); // a plain file that is a finished merge's leftover reads once
     } catch { /* no older form here, or one that does not gunzip: the plain bytes */ }
   }
   // GZIP, OPENED: the fallback above always, and a `.gz` named outright when what it holds is TEXT - a run

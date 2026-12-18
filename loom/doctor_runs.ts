@@ -451,9 +451,14 @@ export async function compressOffered(
     budgetMs: opts.budgetMs ?? 600_000,
   });
   const left = rep.plainFinal.length - done.length;
-  return "loom doctor: compressed " + plural(done.length, "file") + " (" + size(sum(done)) +
+  // A LEFTOVER (`run_gzip.ts` `isMergedLeftover`): a crash after a merge's rename left the plain file, whose
+  // bytes are already in the `.gz` — deleted, not compressed, and said apart.
+  const leftovers = done.filter((c) => c.leftover).length;
+  const zipped = done.filter((c) => !c.leftover);
+  return "loom doctor: compressed " + plural(zipped.length, "file") + " (" + size(sum(zipped)) +
     " -> " +
-    size(done.reduce((a, c) => a + c.storedBytes, 0)) + ")" +
+    size(zipped.reduce((a, c) => a + c.storedBytes, 0)) + ")" +
+    (leftovers ? "; removed " + plural(leftovers, "leftover") + " of a finished merge" : "") +
     (left ? "; " + left + " left plain (still readable)" : "") + ".";
 }
 

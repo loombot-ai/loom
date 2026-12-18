@@ -15,6 +15,8 @@ import {
   readRunText,
   storedFormOf,
 } from "../loom/run_gzip.ts";
+import { isMergedLeftover } from "../loom/run_gzip.ts";
+import { AGENT_FILES, AGENT_LOG } from "../loom/layout.ts";
 import { isGzipBytes } from "../loom/trace_gzip.ts";
 import { read } from "../loom/repl/js/fileverbs.ts";
 import { setChildLimits } from "../loom/repl/sendable.ts";
@@ -438,6 +440,142 @@ Deno.test("run_gzip: an MCP server's stderr sink is CLOSED by its close, so a la
   assertEquals(sink.droppedLines, 1, "dropped AND counted");
   assert(!existsSync(stderr), "a closed sink does not recreate the plain file");
   assertEquals(await readRunText(stderr), "before\n");
+});
+
+/**
+ * A CRASH BETWEEN THE RENAME AND THE DELETE: `compressFinal` has put the merged `.gz` in place and the
+ * process died before removing the plain file — so both forms are on disk and the plain file's bytes are
+ * the END of the gunzipped `.gz`. Made by hand: the merge, then the plain file written back as it was.
+ */
+async function crashAfterRename(path: string, late?: string): Promise<string> {
+  if (late !== undefined) {
+    await compressFinal(path, { append: true });
+    Deno.writeTextFileSync(path, late);
+  }
+  const plain = Deno.readFileSync(path);
+  await compressFinal(path, { append: true });
+  Deno.writeFileSync(path, plain);
+  return new TextDecoder().decode(await gunzipBytes(Deno.readFileSync(path + ".gz")));
+}
+
+Deno.test("run_gzip: a crash after an append stream's rename leaves both forms, and it is read ONCE (usage not double-counted)", async () => {
+  setChildLimits(BEDROCK_LIMITS);
+  const run = await mkRun("crash");
+  const usage = join(run, "root", "trace", "usage.jsonl");
+  const once = await usageBetween(run, 0, Number.MAX_SAFE_INTEGER);
+  assertEquals(once.outputTokens, 5);
+  // The first merge of a stream, and a SECOND merge (an older .gz, a late line, and the crash in that merge).
+  const merged = await crashAfterRename(usage);
+  assert(existsSync(usage) && existsSync(usage + ".gz"), "both forms, as the crash left them");
+  assertEquals(await readRunText(usage), merged, "readRunFile: the .gz alone");
+  assertEquals(await read(usage, { numbers: false }), merged, "read() agrees");
+  assertEquals(
+    await usageBetween(run, 0, Number.MAX_SAFE_INTEGER),
+    once,
+    "ACP usage counts it once",
+  );
+  const out = join(run, "root", "repl", "default", "stdout");
+  const twice = await crashAfterRename(out, "LATE\n");
+  assertEquals(twice, "hello from the repl\nLATE\n");
+  assertEquals(await readRunText(out), twice);
+  assertEquals(await read(out, { numbers: false }), twice);
+  // A WHOLE file after the same crash holds the same bytes in both forms; the plain one reads as that.
+  const trace = join(run, "root", "trace", "trace.jsonl");
+  const whole = Deno.readTextFileSync(trace);
+  await compressFinal(trace);
+  Deno.writeTextFileSync(trace, whole);
+  assertEquals(await readRunText(trace), whole);
+});
+
+Deno.test("run_gzip: a GENUINE late tail beside the .gz still reads after it - the rule is the bytes, not 'prefer the .gz'", async () => {
+  setChildLimits(BEDROCK_LIMITS);
+  const run = await mkRun("tail");
+  const usage = join(run, "root", "trace", "usage.jsonl");
+  const before = await readRunText(usage);
+  await compressFinal(usage, { append: true });
+  const late = JSON.stringify({ at: 1_700_000_000_600, input: 1, output: 7, status: "ok" }) + "\n";
+  Deno.writeTextFileSync(usage, late);
+  assertEquals(await readRunText(usage), before + late);
+  assertEquals(await read(usage, { numbers: false }), before + late);
+  assertEquals((await usageBetween(run, 0, Number.MAX_SAFE_INTEGER)).outputTokens, 5 + 7);
+  // The next release merges it, as before: one .gz holding both, no plain file.
+  const c = await compressFinal(usage, { append: true });
+  assertEquals(c?.leftover, undefined);
+  assert(!existsSync(usage));
+  assertEquals(await readRunText(usage), before + late);
+  // The byte rule itself: a tail is a leftover only when it is the .gz's END, exactly.
+  const enc2 = (s: string) => new TextEncoder().encode(s);
+  assert(isMergedLeftover(enc2("abcdef"), enc2("def")));
+  assert(isMergedLeftover(enc2("abc"), enc2("abc")));
+  assert(!isMergedLeftover(enc2("abcdef"), enc2("abc")), "a prefix is not the end");
+  assert(!isMergedLeftover(enc2("abc"), enc2("zabc")), "longer than the .gz");
+  assert(!isMergedLeftover(enc2("abc"), enc2("")), "an empty plain file is nothing to drop");
+});
+
+Deno.test("run_gzip: the NEXT RELEASE deletes a finished merge's leftover, and leaves the .gz as it was", async () => {
+  const run = await mkRun("leftover");
+  const out = join(run, "root", "repl", "default", "stdout");
+  const merged = await crashAfterRename(out, "LATE\n");
+  const gzBefore = Deno.readFileSync(out + ".gz");
+  const c = await compressFinal(out, { append: true });
+  assertEquals(c?.leftover, true);
+  assertEquals(c?.bytes, 0);
+  assert(!existsSync(out), "the leftover is gone");
+  assertEquals(Deno.readFileSync(out + ".gz"), gzBefore, "the .gz is not rewritten");
+  assertEquals(await readRunText(out), merged);
+  // A budget already past touches nothing: the leftover stays, and still reads once.
+  await crashAfterRename(join(run, "root", "mcp", "slack", "stderr"));
+  const err = join(run, "root", "mcp", "slack", "stderr");
+  assertEquals(await compressFinal(err, { append: true, deadline: Date.now() - 1 }), null);
+  assert(existsSync(err));
+  assertEquals(await readRunText(err), "server log\n");
+});
+
+Deno.test("layout: every file AGENT_FILES declares is either compressed when final or KEPT plain with a reason - and finalStreamsOf walks exactly that list", async () => {
+  const run = join(await scratchDir("loom-rungz-declared-"), "run-20261218T000000");
+  Deno.mkdirSync(run, { recursive: true });
+  Deno.writeTextFileSync(join(run, "run.json"), JSON.stringify({ pid: 1, startedAt: "x" }));
+  const root = join(run, "root");
+  // The whole declared tree, built from the declarations: "*" is one child folder, a pattern its example.
+  const expected: string[] = [];
+  for (const f of AGENT_FILES) {
+    const name = typeof f.name === "string" ? f.name : f.example;
+    assert(name !== undefined && (typeof f.name === "string" || f.name.test(name)), String(f.name));
+    const rel = join(".", ...f.dir.map((s) => (s === "*" ? "x" : s)), name);
+    Deno.mkdirSync(join(root, rel, ".."), { recursive: true });
+    Deno.writeTextFileSync(join(root, rel), "bytes of " + rel + "\n");
+    if (typeof f.final === "string") {
+      assert(f.final === "whole" || f.final === "append", rel);
+      expected.push(rel + (f.final === "append" ? " +" : ""));
+    } else {
+      assert(f.final.kept.length > 20, rel + " is kept plain, and says why");
+    }
+  }
+  const got = finalStreamsOf(root).map((s) =>
+    s.path.slice(root.length + 1) + (s.append ? " +" : "")
+  );
+  assertEquals(
+    got.toSorted(),
+    expected.toSorted(),
+    "compressed exactly what is declared, not kept",
+  );
+  const done = await compressAgentFolder(root);
+  assertEquals(done.length, expected.length);
+  for (const f of AGENT_FILES) {
+    if (typeof f.final === "string") continue;
+    const rel = join(".", ...f.dir, f.name as string);
+    assert(
+      existsSync(join(root, rel)) && !existsSync(join(root, rel + ".gz")),
+      rel + " stays plain",
+    );
+  }
+  assert(
+    AGENT_FILES.some((f) =>
+      typeof f.name === "string" && join(".", ...f.dir, f.name) === AGENT_LOG &&
+      typeof f.final !== "string"
+    ),
+    "handoff.log is declared, and kept",
+  );
 });
 
 removeScratchAtEnd();
