@@ -238,14 +238,23 @@ Deno.test("a fake-AWS window never leaves the endpoint UNSET, so a sibling's imp
     });
     let done = false;
     result.then(() => done = true, () => done = true);
-    sampler.postMessage({ ms: 1000 });
+    const stop = new SharedArrayBuffer(8);
+    sampler.postMessage({ stop });
+    // The sampler is READING before the first window opens: a cold Worker load could otherwise outlast all the
+    // windows, and the sample would cover none of them.
+    while (!done && Atomics.load(new Int32Array(stop), 1) === 0) {
+      await new Promise((r) => setTimeout(r, 1));
+    }
     let windows = 0;
-    // A window with an empty body is all synchronous work and microtasks, so the loop YIELDS a macrotask every
-    // 20 windows: otherwise the sampler's answer could never be delivered and the loop would never end.
-    while (!done) {
+    // A second AND a count of windows, not the second alone: in the full suite a sibling Bedrock file can hold the
+    // window lock for most of a minute, and a one-second sample then saw ONE window here (3,108,481 reads, 1
+    // window). The loop YIELDS a macrotask every 20 windows so a failed sampler (`done`) is noticed.
+    const until = Date.now() + 1000;
+    while (!done && (windows < 200 || Date.now() < until)) {
       await withFakeAws("http://127.0.0.1:9", async () => {});
       if (++windows % 20 === 0) await new Promise((r) => setTimeout(r, 0));
     }
+    Atomics.store(new Int32Array(stop), 0, 1);
     const { reads, unset } = await result;
     assert(
       reads > 1000 && windows > 50,
