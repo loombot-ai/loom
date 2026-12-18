@@ -1,0 +1,428 @@
+// THE ACP WIRE, and nothing else: JSON-RPC 2.0 over newline-delimited stdio, the Agent Client Protocol's
+// methods mapped onto a `Backend`, and the projection of a loom transcript into `session/update`s.
+//
+// PURE ON PURPOSE. Nothing here imports the harness: the agent loop, the prompt, the repl, the tools, the
+// library, sub-agents and compaction are loom's own, reached through `Backend` (`./backend.ts`, which is a
+// `Session` like the CLI's). So the protocol is testable with a fake backend (`tests/acp_protocol_test.ts`),
+// and nothing about the agent forks for ACP — this file only says what crossed the wire.
+//
+// Spec: https://agentclientprotocol.com (protocol version 1). Shapes checked against the Python SDK
+// `agent-client-protocol` 1.1.0, which is what Harbor's `acp_runner.py` speaks.
+import type { ChatMessage } from "../providers/types.ts";
+
+export const PROTOCOL_VERSION = 1;
+
+/** JSON-RPC error codes the spec uses. */
+export const RPC = {
+  PARSE: -32700,
+  INVALID_REQUEST: -32600,
+  METHOD_NOT_FOUND: -32601,
+  INVALID_PARAMS: -32602,
+  INTERNAL: -32603,
+} as const;
+
+export class RpcError extends Error {
+  constructor(readonly code: number, message: string, readonly data?: unknown) {
+    super(message);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// MCP servers: ACP's shape -> loom's `McpServerSpec` (`../mcp.ts`)
+
+export interface AcpMcpServer {
+  type?: "http" | "sse" | "stdio";
+  name: string;
+  command?: string;
+  args?: string[];
+  env?: { name: string; value: string }[];
+  url?: string;
+  headers?: { name: string; value: string }[];
+}
+
+export interface LoomMcpSpec {
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  url?: string;
+  headers?: Record<string, string>;
+}
+
+/**
+ * One ACP server as loom mounts it — or the reason it cannot be. loom speaks stdio and Streamable HTTP;
+ * the deprecated HTTP+SSE transport was deleted from loom (`mcp.ts`), so an `sse` server is refused by
+ * name rather than mounted as something it is not, and `initialize` advertises `sse: false`.
+ */
+export function toLoomSpec(
+  s: AcpMcpServer,
+): { name: string; spec: LoomMcpSpec } | { name: string; refused: string } {
+  const name = String(s?.name ?? "").trim();
+  if (!name) return { name: "", refused: "an MCP server needs a name" };
+  const pairs = (xs?: { name: string; value: string }[]) =>
+    Object.fromEntries((xs ?? []).map((p) => [String(p.name), String(p.value)]));
+  if (s.type === "sse") {
+    return { name, refused: "the SSE transport is not spoken by loom (Streamable HTTP is)" };
+  }
+  if (s.type === "http" || (s.url && !s.command)) {
+    if (!s.url) return { name, refused: "an http server needs a url" };
+    const headers = pairs(s.headers);
+    return { name, spec: { url: s.url, ...(Object.keys(headers).length ? { headers } : {}) } };
+  }
+  if (!s.command) return { name, refused: "a stdio server needs a command" };
+  const env = pairs(s.env);
+  return {
+    name,
+    spec: { command: s.command, args: s.args ?? [], ...(Object.keys(env).length ? { env } : {}) },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Models: ACP clients (and Harbor) name a model `provider/model`; loom's one-off spec is `provider:model`.
+
+const KINDS = ["bedrock", "anthropic", "openai", "chatgpt", "scripted"];
+
+/** `bedrock/us.anthropic.claude-sonnet-5-5` -> `bedrock:us.anthropic.claude-sonnet-5-5`; a loom spec or a
+ * config entry name passes through unchanged. */
+export function specOfModelValue(value: string): string {
+  const v = value.trim();
+  const slash = v.indexOf("/");
+  if (!v.includes(":") && slash > 0 && KINDS.includes(v.slice(0, slash))) {
+    return `${v.slice(0, slash)}:${v.slice(slash + 1)}`;
+  }
+  return v;
+}
+
+/** The inverse, for the value a config option ADVERTISES: Harbor matches `-m bedrock/X` against it. */
+export function modelValueOfSpec(spec: string): string {
+  const colon = spec.indexOf(":");
+  if (colon > 0 && KINDS.includes(spec.slice(0, colon)) && !spec.includes("@")) {
+    return `${spec.slice(0, colon)}/${spec.slice(colon + 1)}`;
+  }
+  return spec;
+}
+
+export function modelConfigOption(current: string, extra: string[] = []) {
+  const values = [...new Set([current, ...extra].filter(Boolean))];
+  return {
+    id: "model",
+    name: "Model",
+    category: "model",
+    type: "select",
+    currentValue: current,
+    options: values.map((v) => ({ value: v, name: v })),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The projection: what a loom transcript gained -> ACP session updates
+
+export type Update = Record<string, unknown> & { sessionUpdate: string };
+
+/** Who an update is about, when it is not the root: a sub-agent's calls carry it in `_meta.loom`. */
+export interface AgentLabel {
+  id: string;
+  name: string;
+  parentId?: string;
+  /** The PARENT's tool call that was open when this agent was first seen — inferred, not recorded. */
+  parentToolCallId?: string;
+}
+
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((p) => {
+      if (typeof p === "string") return p;
+      if (p && typeof p === "object") {
+        const o = p as Record<string, unknown>;
+        if (o.type === "text" && typeof o.text === "string") return o.text;
+        if (o.type === "image") return `[image ${o.path ?? o.media_type ?? ""}]`.replace(" ]", "]");
+        if (o.type === "document") return `[document ${o.name ?? ""}]`;
+      }
+      return "";
+    }).join("");
+  }
+  return "";
+}
+
+function parseArgs(fn: Record<string, unknown> | undefined): unknown {
+  const a = fn?.arguments;
+  if (typeof a !== "string") return a ?? {};
+  try {
+    return JSON.parse(a);
+  } catch {
+    return { raw: a };
+  }
+}
+
+/** A loom tool call id, made unique across agents: two agents both number their calls `c1_0`. */
+export function callIdOf(id: string, agent?: AgentLabel): string {
+  return agent ? `${agent.id}/${id}` : id;
+}
+
+/**
+ * The updates one batch of NEW transcript messages stands for. The root's prose is `agent_message_chunk`;
+ * every `repl_run` / `repl_sh` (any tool) is a `tool_call` when the model asks for it and a
+ * `tool_call_update` with its result when the result lands. A SUB-AGENT's calls are the same two updates
+ * with `_meta.loom.agent` saying whose they are (a client that knows nothing of `_meta` still sees a
+ * well-formed call); its prose is not sent, since a client would fold it into the root's reply.
+ *
+ * Messages a model reads but did not write — the user's prompt, a repl's promoted output, a child's
+ * handoff — are not tool calls and are not projected.
+ */
+export function project(messages: ChatMessage[], agent?: AgentLabel): Update[] {
+  const out: Update[] = [];
+  const meta = agent
+    ? {
+      _meta: {
+        loom: {
+          agent: agent.name,
+          agentId: agent.id,
+          ...(agent.parentId ? { parentAgentId: agent.parentId } : {}),
+          ...(agent.parentToolCallId ? { parentToolCallId: agent.parentToolCallId } : {}),
+        },
+      },
+    }
+    : {};
+  for (const m of messages) {
+    if (!m || typeof m !== "object") continue;
+    if (m.role === "assistant") {
+      const text = textOf(m.content);
+      if (text && !agent) {
+        out.push({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+      }
+      for (const tc of (m.tool_calls ?? []) as Record<string, unknown>[]) {
+        const fn = tc.function as Record<string, unknown> | undefined;
+        const name = String(fn?.name ?? tc.name ?? "tool");
+        out.push({
+          sessionUpdate: "tool_call",
+          toolCallId: callIdOf(String(tc.id), agent),
+          // `kind: "other"` so a client names the call by its TITLE — Harbor's converter takes the
+          // function name from `kind` unless it is "other", and "execute" would hide repl_run vs repl_sh.
+          title: agent ? `${agent.name}: ${name}` : name,
+          kind: "other",
+          status: "in_progress",
+          rawInput: parseArgs(fn),
+          ...meta,
+        });
+      }
+    } else if (m.role === "tool") {
+      const text = textOf(m.content);
+      const failed =
+        !!(m.meta && typeof m.meta === "object" && (m.meta as Record<string, unknown>).error);
+      out.push({
+        sessionUpdate: "tool_call_update",
+        toolCallId: callIdOf(String(m.tool_call_id), agent),
+        status: failed ? "failed" : "completed",
+        content: [{ type: "content", content: { type: "text", text } }],
+        rawOutput: { output: text, ...(m.meta ? { meta: m.meta } : {}) },
+        ...meta,
+      });
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The backend the server drives — `./backend.ts` is the real one, the tests carry a fake.
+
+export interface Usage {
+  inputTokens: number;
+  outputTokens: number;
+  cachedReadTokens: number;
+  cachedWriteTokens: number;
+}
+
+export type StopReason = "end_turn" | "cancelled" | "refusal" | "max_tokens" | "max_turn_requests";
+
+export interface Backend {
+  newSession(p: { cwd: string; mcpServers: AcpMcpServer[] }): Promise<{
+    sessionId: string;
+    model: string;
+  }>;
+  setModel(sessionId: string, value: string): Promise<void>;
+  prompt(
+    sessionId: string,
+    text: string,
+    emit: (u: Update) => void,
+  ): Promise<{ stopReason: StopReason; usage?: Usage; meta?: Record<string, unknown> }>;
+  cancel(sessionId: string): void;
+  close(): Promise<void>;
+}
+
+export interface AgentInfo {
+  name: string;
+  version: string;
+}
+
+/** The ACP text of a prompt: text blocks verbatim, a resource as its text or its uri. */
+export function promptText(blocks: unknown): string {
+  if (!Array.isArray(blocks)) return "";
+  return blocks.map((b) => {
+    const o = (b ?? {}) as Record<string, unknown>;
+    if (o.type === "text") return String(o.text ?? "");
+    if (o.type === "resource_link") return `[${o.name ?? "resource"}](${o.uri ?? ""})`;
+    if (o.type === "resource") {
+      const r = (o.resource ?? {}) as Record<string, unknown>;
+      return typeof r.text === "string" ? `${r.uri ?? ""}\n${r.text}` : String(r.uri ?? "");
+    }
+    return "";
+  }).filter(Boolean).join("\n\n");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The server
+
+type Msg = { jsonrpc?: string; id?: string | number | null; method?: string; params?: unknown };
+
+export class AcpServer {
+  #sessions = new Set<string>();
+  /** Per session: the model chosen now, and the one it started on (which stays selectable). */
+  #models = new Map<string, { current: string; start: string }>();
+  #busy = new Set<string>();
+
+  constructor(
+    private readonly send: (msg: Record<string, unknown>) => void,
+    private readonly backend: Backend,
+    private readonly info: AgentInfo,
+  ) {}
+
+  /** One line off the wire. Never throws: every failure is a JSON-RPC error on the wire, or ignored for a
+   * notification (which has no id to answer). Returns when the request it carried is ANSWERED — callers
+   * must not await it before reading the next line, or a `session/cancel` could never overtake a prompt. */
+  async line(text: string): Promise<void> {
+    if (!text.trim()) return;
+    let msg: Msg;
+    try {
+      msg = JSON.parse(text);
+    } catch {
+      this.send({ jsonrpc: "2.0", id: null, error: { code: RPC.PARSE, message: "parse error" } });
+      return;
+    }
+    if (!msg || typeof msg !== "object" || typeof msg.method !== "string") {
+      // A RESPONSE to something we asked (we ask nothing in this version) or junk: answer junk only.
+      if (msg && typeof msg === "object" && ("result" in msg || "error" in msg)) return;
+      this.send({
+        jsonrpc: "2.0",
+        id: (msg as Msg)?.id ?? null,
+        error: { code: RPC.INVALID_REQUEST, message: "invalid request" },
+      });
+      return;
+    }
+    const isRequest = msg.id !== undefined && msg.id !== null;
+    try {
+      const result = await this.#dispatch(
+        msg.method,
+        (msg.params ?? {}) as Record<string, unknown>,
+      );
+      if (isRequest) this.send({ jsonrpc: "2.0", id: msg.id, result: result ?? {} });
+    } catch (e) {
+      if (!isRequest) return;
+      const err = e instanceof RpcError
+        ? { code: e.code, message: e.message, ...(e.data !== undefined ? { data: e.data } : {}) }
+        : { code: RPC.INTERNAL, message: e instanceof Error ? e.message : String(e) };
+      this.send({ jsonrpc: "2.0", id: msg.id, error: err });
+    }
+  }
+
+  #session(p: Record<string, unknown>): string {
+    const id = String(p.sessionId ?? "");
+    if (!this.#sessions.has(id)) throw new RpcError(RPC.INVALID_PARAMS, `unknown session: ${id}`);
+    return id;
+  }
+
+  async #dispatch(method: string, p: Record<string, unknown>): Promise<unknown> {
+    switch (method) {
+      case "initialize":
+        return {
+          protocolVersion: PROTOCOL_VERSION,
+          agentCapabilities: {
+            loadSession: false,
+            promptCapabilities: { image: false, audio: false, embeddedContext: true },
+            mcpCapabilities: { http: true, sse: false },
+          },
+          authMethods: [],
+          agentInfo: { name: this.info.name, title: "loom", version: this.info.version },
+        };
+      case "authenticate":
+        // No auth methods are advertised: credentials come from the environment, as for `loom` itself.
+        return {};
+      case "session/new": {
+        const cwd = String(p.cwd ?? "");
+        if (!cwd.startsWith("/")) {
+          throw new RpcError(RPC.INVALID_PARAMS, "session/new: cwd must be an absolute path");
+        }
+        const servers = Array.isArray(p.mcpServers) ? p.mcpServers as AcpMcpServer[] : [];
+        const s = await this.backend.newSession({ cwd, mcpServers: servers });
+        this.#sessions.add(s.sessionId);
+        const models = { current: s.model, start: s.model };
+        this.#models.set(s.sessionId, models);
+        return {
+          sessionId: s.sessionId,
+          configOptions: [modelConfigOption(models.current, [models.start])],
+        };
+      }
+      case "session/set_config_option": {
+        const id = this.#session(p);
+        if (p.configId !== "model") {
+          throw new RpcError(RPC.INVALID_PARAMS, `unknown config option: ${String(p.configId)}`);
+        }
+        const value = String(p.value ?? "");
+        await this.backend.setModel(id, specOfModelValue(value));
+        const m = this.#models.get(id)!;
+        m.current = value;
+        return { configOptions: [modelConfigOption(m.current, [m.start])] };
+      }
+      case "session/set_model": {
+        // The older, still-unstable name for the same thing (`session/set_model {modelId}`).
+        const id = this.#session(p);
+        const value = String(p.modelId ?? "");
+        await this.backend.setModel(id, specOfModelValue(value));
+        this.#models.get(id)!.current = value;
+        return {};
+      }
+      case "session/prompt": {
+        const id = this.#session(p);
+        if (this.#busy.has(id)) {
+          throw new RpcError(RPC.INVALID_REQUEST, "a prompt is already running in this session");
+        }
+        this.#busy.add(id);
+        try {
+          const r = await this.backend.prompt(
+            id,
+            promptText(p.prompt),
+            (update) =>
+              this.send({
+                jsonrpc: "2.0",
+                method: "session/update",
+                params: { sessionId: id, update },
+              }),
+          );
+          return {
+            stopReason: r.stopReason,
+            ...(r.usage
+              ? {
+                usage: {
+                  totalTokens: r.usage.inputTokens + r.usage.outputTokens,
+                  inputTokens: r.usage.inputTokens,
+                  outputTokens: r.usage.outputTokens,
+                  cachedReadTokens: r.usage.cachedReadTokens,
+                  cachedWriteTokens: r.usage.cachedWriteTokens,
+                },
+              }
+              : {}),
+            ...(r.meta ? { _meta: { loom: r.meta } } : {}),
+          };
+        } finally {
+          this.#busy.delete(id);
+        }
+      }
+      case "session/cancel": {
+        const id = String(p.sessionId ?? "");
+        if (this.#sessions.has(id)) this.backend.cancel(id);
+        return undefined;
+      }
+      default:
+        throw new RpcError(RPC.METHOD_NOT_FOUND, `method not found: ${method}`);
+    }
+  }
+}

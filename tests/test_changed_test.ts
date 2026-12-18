@@ -36,6 +36,7 @@ import {
   testFiles,
   unreached,
 } from "../tools/test_changed.ts";
+import type { Graph } from "../tools/test_changed.ts";
 
 const NL = String.fromCharCode(10);
 const ROOT = repoRoot();
@@ -497,6 +498,22 @@ Deno.test("an unreachable changed source is REPORTED, not silently dropped", () 
   assertEquals(unreached([support], all, new Set([support])), []);
   // Same file, no map hit: then it IS a gap, and it is reported as one.
   assertEquals(unreached([support], all), [support]);
+});
+
+Deno.test("a changed module only a CHANGED test loads is exercised, not UNREACHED", () => {
+  // The shape of a new feature: its module and its test arrive together, and nothing else imports the module.
+  // The changed test selects itself first, so the module is nobody's `via` — and was reported as a gap
+  // although the run loads it (`loom/acp/*` under `tests/acp_*`, 2026-12-18).
+  const graph: Graph = new Map([
+    ["tests/new_test.ts", [{ to: "loom/new/mod.ts", kind: "value" }]],
+    ["loom/new/mod.ts", [{ to: "loom/new/types.ts", kind: "type" }]],
+    ["loom/new/types.ts", []],
+  ]);
+  const changed = ["loom/new/mod.ts", "loom/new/types.ts", "tests/new_test.ts"];
+  const p = plan(changed, graph, ["tests/new_test.ts"]);
+  assertEquals([...p.run.keys()], ["tests/new_test.ts"]);
+  // loaded by the run: not a gap. Reached only through a TYPE edge: never loaded, so still named.
+  assertEquals(unreached(changed, p.all, new Set(), p.loaded), ["loom/new/types.ts"]);
 });
 
 Deno.test("the fallback is NAMED: a path outside the known roots, and the selection's own machinery", () => {

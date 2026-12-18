@@ -44,6 +44,29 @@ export interface MountedTool extends ToolSpec {
   fn: ToolFn;
 }
 
+/**
+ * One MCP tool call made from repl code, as the bridge saw it — what `ToolBridge.onToolCall` is told, once
+ * when the call starts and once when it ends. These calls happen INSIDE a `repl_run` and so are in no
+ * transcript; a front end that wants them (`loom acp` streams them and records them in its ATIF) has only
+ * this. Observation only: the call is made the same way whether anyone listens.
+ */
+export interface ToolCallEvent {
+  phase: "start" | "end";
+  /** Unique per bridge, the same in both phases. */
+  id: string;
+  worker: { id: string; name: string; parent?: string };
+  server: string;
+  name: string;
+  kwargs: Record<string, unknown>;
+  positional: unknown[];
+  at: number;
+  /** End only. */
+  ms?: number;
+  ok?: boolean;
+  result?: unknown;
+  error?: string;
+}
+
 export interface SpawnRequest {
   name?: string;
   dir?: string;
@@ -133,6 +156,17 @@ export class ToolBridge {
   readonly repls = new ReplChannels();
 
   constructor(private host: BridgeHost) {}
+
+  /** An OBSERVER of every MCP tool call routed here (see `ToolCallEvent`). A throw in it is ignored: watching a
+   * call must never be what fails it. */
+  onToolCall?: (e: ToolCallEvent) => void;
+  #calls = 0;
+
+  #tell(e: ToolCallEvent): void {
+    try {
+      this.onToolCall?.(e);
+    } catch { /* an observer cannot fail the call */ }
+  }
 
   start(): this {
     this.#server = Deno.serve(
@@ -458,8 +492,36 @@ export class ToolBridge {
     if (!tool) return { ok: false, error: `no such tool: ${server}.${name}` };
     const kwargs = (body.kwargs ?? {}) as Record<string, unknown>;
     const positional = (body.args ?? []) as unknown[];
-    const result = await tool.fn(kwargs, positional);
-    return { ok: true, result };
+    if (!this.onToolCall) return { ok: true, result: await tool.fn(kwargs, positional) };
+    const base = {
+      id: `mcp-${++this.#calls}`,
+      worker: {
+        id: caller.id,
+        name: caller.name,
+        ...(caller.parent ? { parent: caller.parent.id } : {}),
+      },
+      server,
+      name,
+      kwargs,
+      positional,
+    };
+    const at = Date.now();
+    this.#tell({ ...base, phase: "start", at });
+    try {
+      const result = await tool.fn(kwargs, positional);
+      this.#tell({ ...base, phase: "end", at, ms: Date.now() - at, ok: true, result });
+      return { ok: true, result };
+    } catch (e) {
+      this.#tell({
+        ...base,
+        phase: "end",
+        at,
+        ms: Date.now() - at,
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      });
+      throw e;
+    }
   }
 
   /**

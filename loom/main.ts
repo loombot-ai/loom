@@ -11,6 +11,8 @@
 // wrong: an unknown flag, a refused value, no task). 1 is everything else that stops a run:
 // a harness fault (provider/bridge failure, --task-ttl, a throw from run or close). 3 is the
 // provider REFUSING the content (a safety filter; `ContentRefusal`) — neither an answer nor a fault.
+import { detectShell } from "./detect_shell.ts";
+import { flushOnSignal } from "./flush_on_signal.ts";
 import { agentOptions, checkFlagValues, type LoomArgs, parseFlags, UsageError } from "./flags.ts";
 import { type Handoff, Session } from "./session.ts";
 import { replChild } from "./repl/repl.ts";
@@ -141,21 +143,6 @@ async function askAtTerminal(question: string): Promise<string | undefined> {
   return new TextDecoder().decode(new Uint8Array(typed));
 }
 
-async function detectShell(): Promise<string | undefined> {
-  try {
-    const out = await new Deno.Command("sh", {
-      args: ["-c", "echo ${BASH_VERSION:-}"],
-      stdin: "null",
-      stdout: "piped",
-      stderr: "null",
-    }).output();
-    const v = new TextDecoder().decode(out.stdout).trim();
-    return v ? `bash ${v.split("(")[0]}` : "POSIX sh, not bash";
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * WHAT to do and HOW to read it: the task, and whether this is a conversation.
  *
@@ -247,78 +234,6 @@ export function sessionOptions(
   };
 }
 
-/**
- * Save the conversation when the process is killed.
- *
- * A kill must not take the conversation with it. Every transcript — the root's and every sub-agent's —
- * lives only in memory until a handoff (the session file) or `close()` (the traces), so a run killed
- * mid-turn lost the whole turn, the user's own message included. Four session folders from one day held
- * repl logs and no transcript for exactly that reason.
- *
- * Registered for BOTH modes: a task-mode gym trial is if anything more likely to be killed (a harness
- * timeout) than an interactive session, and the first version of this only covered the interactive
- * path — which is why the test caught nothing.
- *
- * Ctrl-C is MOSTLY not this path — but it is not never, which is what this used to get wrong. While
- * the TUI holds the terminal in raw mode Ctrl-C arrives as a byte and `cli/tui.tsx` handles it as the
- * interrupt (Esc lost that job; it dismisses what is on screen). Raw mode is released the moment the UI
- * unmounts, and deliberately again while SUSPENDED (Ctrl-Z) — and in those windows Ctrl-C is a real
- * SIGINT that lands HERE. Measured: a Deno signal listener suppresses the default action completely, so
- * two SIGINTs were caught and the process was still alive after 4s. The handler that exists to save a
- * transcript was, in that window, the reason the one key everyone presses to escape did nothing.
- *
- * So: flush, then get out of the way and let the signal do what it means. Removing the listeners and
- * re-raising is what makes that true, rather than `Deno.exit(130)` guessing at the right code for a
- * signal we did not identify — SIGTERM and SIGINT differ in what a shell reports, and `kill -TERM` on a
- * process that exits 130 looks like it was interrupted at a keyboard nobody touched.
- *
- * Returns a disposer, and the caller must use it: this was registered per SESSION inside the resume
- * loop with nothing ever removed, so every `/resume` stacked another handler holding a DEAD session.
- * Three switches meant one `kill` running three concurrent `close()` calls, two of them on sessions
- * already torn down.
- */
-function flushOnSignal(session: Session): () => void {
-  const sigs = ["SIGTERM", "SIGHUP", "SIGINT"] as Deno.Signal[];
-  // Per-signal, so the re-raise below can be the signal that actually arrived.
-  const handlers = new Map<Deno.Signal, () => void>();
-  const remove = () => {
-    for (const [sig, h] of handlers) {
-      try {
-        Deno.removeSignalListener(sig, h);
-      } catch { /* never registered on this platform */ }
-    }
-    handlers.clear();
-  };
-  let flushing = false;
-  for (const sig of sigs) {
-    // GUARDED: a second Ctrl-C while the flush is still writing must not start a second one, and it
-    // must not be swallowed either — the re-raise at the end is what ends the process.
-    const h = () => {
-      if (flushing) return;
-      flushing = true;
-      void (async () => {
-        // AWAITED before re-raising, or the write loses the race with the process ending.
-        await session.close().catch(() => {});
-        remove();
-        // The default action, now that nothing is listening: the process dies with the status a shell
-        // expects for this signal.
-        try {
-          Deno.kill(Deno.pid, sig);
-        } catch {
-          Deno.exit(130); // no permission to signal ourselves; the old behaviour is the fallback
-        }
-      })();
-    };
-    handlers.set(sig, h);
-    try {
-      Deno.addSignalListener(sig, h);
-    } catch {
-      handlers.delete(sig); /* not available on this platform */
-    }
-  }
-  return remove;
-}
-
 /** INFERRED from the spec in `flags.ts`, so the helpers here cannot describe a flag set that does not exist. */
 type Args = LoomArgs;
 
@@ -393,6 +308,13 @@ async function main(): Promise<number> {
   ) {
     const { piiCommand } = await import("./pii.ts");
     return piiCommand(Deno.args.slice(1));
+  }
+  // `loom acp`: the Agent Client Protocol on stdio (`acp/mod.ts`). Dispatched before the parse, like
+  // `providers`, because its argv has no task and its stdout is the protocol. Loaded lazily: the task
+  // and interactive paths never resolve it.
+  if (Deno.args[0] === "acp") {
+    const { acpCommand } = await import("./acp/mod.ts");
+    return await acpCommand(Deno.args.slice(1));
   }
   const args = parseFlags(Deno.args);
   if (args.help) {
@@ -655,7 +577,7 @@ async function main(): Promise<number> {
     // and exit 2; anything else is a fault, exit 1 with its stack. This used to catch everything and sort
     // it by matching the MESSAGE against `bad provider|No such file|not found`, so any fault that said
     // "not found" read as bad usage.
-    const session = await Session.open(sessionOptions(args, {
+    const opts = sessionOptions(args, {
       workdir,
       task: first ? task : "",
       sessionFile,
@@ -663,7 +585,20 @@ async function main(): Promise<number> {
       shell,
       obs,
       ...(first && seed ? { seed } : {}),
-    }, chosen.choice.entry));
+    }, chosen.choice.entry);
+    // TASK MODE IS A CLIENT OF THE SAME BACKEND `loom acp` IS (`acp/live.ts`): the same Session, watched — live
+    // trace persistence, the MCP-call record and, when LOOM_TRAJECTORY names a path, `loom-trajectory.json` —
+    // so the two differ only in transport (stdout and an exit code here, JSON-RPC there) and in how an ending
+    // is mapped (here `RolloutResult.exitCode`, unchanged). Interactive mode stays the plain Session.
+    const watched = mode === "task"
+      ? await (await import("./acp/live.ts")).LiveSession.open(opts, {
+        trajectory: Deno.env.get("LOOM_TRAJECTORY") || undefined,
+        sessionId: sessionId(sessionFile),
+        version: VERSION,
+        log: (l) => console.error(l),
+      })
+      : undefined;
+    const session = watched ? watched.session : await Session.open(opts);
     first = false;
     notes.toRunLog(join(rootAgentDir(session.runDir), AGENT_LOG));
 
@@ -730,12 +665,12 @@ async function main(): Promise<number> {
     }
 
     // Removed in the `finally`, so a session switch does not leave a handler holding this session.
-    const unflush = flushOnSignal(session);
+    const unflush = flushOnSignal(watched ? () => watched.close() : () => session.close());
 
     let result;
     try {
-      if (mode === "task") {
-        result = await session.run();
+      if (watched) {
+        result = await watched.runTask();
         const record = session.taskRecord();
         if (record) {
           console.error(
@@ -788,7 +723,8 @@ async function main(): Promise<number> {
       ui!.resetStore();
     } finally {
       unflush();
-      await session.close(result);
+      if (watched) await watched.close(result);
+      else await session.close(result);
     }
   }
 

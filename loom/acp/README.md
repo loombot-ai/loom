@@ -1,0 +1,73 @@
+# `loom/acp/` — `loom acp`, the Agent Client Protocol on stdio
+
+`loom acp` makes loom an [ACP](https://agentclientprotocol.com) agent: a client (an editor, Harbor's `acp` agent)
+spawns it and drives sessions over newline-delimited JSON-RPC on stdin/stdout. It is a MODE of the one harness:
+every ACP session is a `Session` opened as the CLI's interactive mode opens one, so the agent loop, prompt,
+repl, library, sub-agents, compaction and MCP workers are unchanged.
+
+- `protocol.ts` — **the wire, pure**: `AcpServer` over a `Backend` interface, and `project`, a transcript slice ->
+  `session/update`s (root prose as `agent_message_chunk`, every tool call as `tool_call` + `tool_call_update`, a
+  sub-agent's calls labelled with `_meta.loom`). No harness import, so its test drives it with a fake backend.
+- `live.ts` — **`LiveSession`, the session lifecycle both front ends share**: `Session.open` plus live trace
+  persistence, the MCP-call record, `loom-trajectory.json` and the projection; one turn (`turn`), cancel, and
+  close. Task mode (`main.ts`) runs `Session.run()` under it.
+- `backend.ts` — **`LoomBackend`**: one `LiveSession` per ACP session, opened at the first prompt (so the model
+  can be chosen first), the client's `mcpServers` mounted through `startWorker.mcp`'s layer, a prompt's usage
+  from `usage.jsonl`, and how a turn ended as a stop reason.
+- `atif.ts` — **loom's own ATIF export**: the run folder -> `loom-trajectory.json` (ATIF-v1.7), sub-agents as
+  `subagent_trajectories`.
+- `library_env.ts` — `LOOM_SYSTEM_LIBRARY` and `LOOM_EXTRA_LIBRARY`, composed into one system root.
+- `mod.ts` — **`acpCommand`**: flags and environment, stdout reserved for the protocol, signals through the CLI's
+  own `flushOnSignal`.
+
+## Environment
+
+| Variable              | Why a flag does not do                                                        |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `LOOM_ACP_PROVIDER`   | the model and its endpoint differ per run; `--provider` wins when given       |
+| `LOOM_ACP_TRACE_DIR`  | where the client collects logs; also turns on `loom-trajectory.json`          |
+| `LOOM_ACP_TTL_SEC`    | the time limit, computed per task by the client; `--task-ttl` wins when given |
+| `LOOM_SYSTEM_LIBRARY` | a candidate system library, per job                                           |
+| `LOOM_EXTRA_LIBRARY`  | `:`-separated entry folders added to it, per benchmark                        |
+
+Everything else is a flag `loom` already takes (`--library`, `--model`, `--no-repl-sh`), or loom's own
+environment (`LOOM_QUIESCE_GRACE_MS`, the provider's credentials).
+
+## Under a client's deadline
+
+Harbor sends no `session/cancel` and no signal on its agent timeout (the container is torn down). So the time
+limit counts from process start and, when it runs out, ends the turn (`_meta.loom.timedOut`) and closes the
+session. Every agent's trace is saved as soon as its transcript grows, and `loom-trajectory.json` is rewritten at
+once on a new call and every 2 s otherwise, so a SIGKILL still leaves both. SIGTERM, SIGINT, SIGHUP and end of
+input close every session in full.
+
+## Where `loom-trajectory.json` goes
+
+One file per session. The first session opened writes `<LOOM_ACP_TRACE_DIR>/loom-trajectory.json`, the path a
+single-session client (Harbor: one session per trial) finds without knowing the id; every later session writes
+`<LOOM_ACP_TRACE_DIR>/<sessionId>/loom-trajectory.json`. `_meta.loom.trajectory` names each prompt's file. It is
+replaced atomically (temp file, then rename). Task mode writes it when `LOOM_TRAJECTORY=<path>` is set.
+
+## MCP calls from repl code
+
+`ToolBridge.onToolCall` (`../worker/bridge.ts`) reports every MCP tool call routed through the bridge. They are
+streamed as `tool_call` / `tool_call_update` titled `workers.<server>.<tool>` with `_meta.loom.via = "mcp"` and
+`parentToolCallId` = the repl call they ran inside, appended to `<run>/acp-mcp-calls.jsonl`, and listed in
+`loom-trajectory.json` under that call's step.
+
+## How a turn ends
+
+| Ending                                | Task mode | `loom acp`                                                      |
+| ------------------------------------- | --------- | --------------------------------------------------------------- |
+| completed                             | exit 0    | `stopReason: "end_turn"`                                        |
+| the provider refused the content      | exit 3    | `stopReason: "refusal"`                                         |
+| a provider error outlived its retries | exit 1    | JSON-RPC error `-32001` on `session/prompt`, notices in `data`  |
+| the time limit                        | exit 1    | `stopReason: "end_turn"`, `_meta.loom.timedOut`, session closed |
+| `session/cancel`                      | —         | `stopReason: "cancelled"`                                       |
+
+ACP has no "error" stop reason, hence the JSON-RPC error. An ACP session is interactive, so the error does not
+end it: the next prompt retries from the same transcript.
+
+Cancel is the UI's interrupt (`Session.interrupt`, the model call) plus `repl_stop`'s `stopRepl` for the root's
+busy repls (a running repl call cannot be cancelled short of ending its process, which costs its variables), and
+the prompt answers `cancelled` once the turn has handed off (at most 5 s).
