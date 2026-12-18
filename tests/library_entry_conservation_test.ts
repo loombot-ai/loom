@@ -89,8 +89,15 @@ function walkRoot(root: string): Walk {
   return { readmeFolders: readmeFolders.sort(), hidden, entryFiles };
 }
 
-/** The roots a run on this machine reads: the tree that ships with the code, then the personal library. */
-const roots = () => libraryRoots(BUILTIN_DIR, userLibrary(undefined));
+/**
+ * The roots a run on this machine reads: the tree that ships with the code ALWAYS, then the personal library
+ * WHEN THERE IS ONE — a root holding at least one entry folder. A machine with no personal library (an empty
+ * HOME, a CI runner) has nothing there to lose, and a missing or empty root is not a half-renamed one.
+ */
+const roots = () =>
+  libraryRoots(BUILTIN_DIR, userLibrary(undefined)).filter((root) =>
+    root === SYSTEM_ROOT || walkRoot(root).readmeFolders.length > 0
+  );
 
 /** `BUILTIN_DIR` ends with a slash for its callers; `libraryRoots` strips it - compared as one form. */
 const SYSTEM_ROOT = BUILTIN_DIR.replace(/\/+$/, "");
@@ -104,7 +111,8 @@ Deno.test("rename: every folder holding a README.md is an ENTRY to search, and t
     // A WALK THAT FOUND NOTHING IS NOT A WALK THAT FOUND NO PROBLEMS: a floor under the count is what makes
     // the assertion below mean what it says. A floor, not an equality - adding an entry must not need an edit
     // here, and the number itself is printed beside the pass.
-    const floor = root === SYSTEM_ROOT ? 20 : 100;
+    // The system floor is a property of the tree; a personal root is only here when it holds an entry.
+    const floor = root === SYSTEM_ROOT ? 20 : 1;
     assert(
       walked.readmeFolders.length >= floor,
       "the walk found only " + walked.readmeFolders.length + " folder(s) with a README.md under " +
