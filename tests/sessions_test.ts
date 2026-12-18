@@ -3,6 +3,7 @@
 // Pure — no rollout, no processes. The one piece of real logic here is `trim`, which exists
 // because a session saved by a CRASHED process can stop between an assistant's tool_calls
 // and its results, and a provider rejects a call that has no result.
+import { runTextSync } from "./fixtures/run_text.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { fileUnder, until } from "./poll.ts";
@@ -737,7 +738,7 @@ Deno.test("session: a run killed mid-turn keeps its transcript", async () => {
               "trace.jsonl",
             );
             try {
-              traces.push(Deno.readTextFileSync(f));
+              traces.push(runTextSync(f)); // either stored form (loom/run_gzip.ts)
             } catch { /* not this dir */ }
           }
         }

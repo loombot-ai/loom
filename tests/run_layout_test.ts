@@ -6,6 +6,7 @@
 // folder rather than the presence of the files they care about. An extra artefact at the run root is
 // exactly the confusion this layout removes, so a test that only looked for what it expected would
 // pass with `main.jsonl` sitting right beside it.
+import { runTextSync } from "./fixtures/run_text.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { existsSync } from "@std/fs";
 import { fromFileUrl, isAbsolute, join } from "@std/path";
@@ -30,8 +31,9 @@ async function settled(root: { status: string; lastHandoff?: unknown }) {
     await new Promise((r) => setTimeout(r, 20));
   }
 }
+// Either stored form: a session's run keeps a finished file gzipped (`loom/run_gzip.ts`).
 const lines = (path: string) =>
-  Deno.readTextFileSync(path).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  runTextSync(path).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
 
 /**
  * A run with a ROOT, two sub-agents SHARING A NAME, and a shell worker — then its traces, written the
@@ -522,8 +524,10 @@ Deno.test("layout: the compaction archive is the agent's own, and its POINTER re
     // the reason trace/ is a folder rather than a file.
     const root = join(runDir, "root");
     const traces = ls(join(root, "trace"));
-    // AND THE USAGE LOG, which every model call appends to as it completes (issue #4).
-    assertEquals(traces, ["history-1.jsonl", "trace.jsonl", "usage.jsonl"]);
+    // AND THE USAGE LOG, which every model call appends to as it completes (issue #4). All three are FINAL
+    // once the run has closed, so a session's run keeps them gzipped under the same names + `.gz`
+    // (`loom/run_gzip.ts`) - and the pointer below still names the plain one, which `lines` opens.
+    assertEquals(traces, ["history-1.jsonl.gz", "trace.jsonl.gz", "usage.jsonl.gz"]);
     assertEquals(pointer, join(root, "trace", "history-1.jsonl"));
     // THE FORK'S OWN CONVERSATION IS THE FORK'S: a full agent folder under the parent's compact/,
     // numbered, NOT a file at the run root called history-w-2-compact-w-1-1.jsonl.

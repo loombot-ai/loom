@@ -72,6 +72,7 @@ import type { ContentBlock, Message, Progress, ToolSpec, WorkerInfo } from "./ty
 import type { Author } from "../provenance.ts";
 import { applyCompaction, fitSummary, safeCut, summaryCap, tailCut } from "../compact.ts";
 import { captureSegment, captureSessionName, type Sink } from "../trace_upload.ts";
+import { compressFinal, inRunFolder } from "../run_gzip.ts";
 import { runFolderOf } from "../segments.ts";
 import { type CompactorWorker, runCompaction, type SpawnCompactor } from "./compactor.ts";
 import { z } from "zod";
@@ -2363,6 +2364,13 @@ export class AgentWorker extends Worker {
     // transcript the compaction is about to REPLACE, so sending it here would put a version in the account
     // that is superseded by the very act of sending it.
     await this.#upload(path);
+    // AND THE ARCHIVE IS KEPT GZIPPED FROM HERE (`../run_gzip.ts`): finished, offered to the store, and read
+    // from now on through `readRunFile`, which opens `history-<n>.jsonl` as either form. Never fatal.
+    if (this.compressFinal && inRunFolder(path)) {
+      try {
+        await compressFinal(path);
+      } catch { /* left plain: every reader still opens it */ }
+    }
   }
 
   /**

@@ -11,6 +11,7 @@ import { join } from "@std/path";
 import { agentOptions, type LoomArgs } from "../flags.ts";
 import { sessionPath } from "../sessions.ts";
 import { USAGE_FILE } from "../layout.ts";
+import { GZIP_SUFFIX, readRunText } from "../run_gzip.ts";
 import type { UsageLine } from "../traces.ts";
 import {
   type AcpMcpServer,
@@ -67,8 +68,10 @@ export async function usageBetween(runDir: string, from: number, to: number): Pr
     for (const e of entries) {
       const p = join(dir, e.name);
       if (e.isDirectory && e.name !== "repl" && e.name !== "tmp") await walk(p);
-      else if (e.isFile && e.name === USAGE_FILE) {
-        for (const ln of (await Deno.readTextFile(p).catch(() => "")).split("\n")) {
+      // EITHER FORM (`../run_gzip.ts`): a sub-agent that ended has its `usage.jsonl` kept as `usage.jsonl.gz`,
+      // and both are counted when both are there - a plain one beside it is a later writer's new lines.
+      else if (e.isFile && (e.name === USAGE_FILE || e.name === USAGE_FILE + GZIP_SUFFIX)) {
+        for (const ln of (await readRunText(p).catch(() => "")).split("\n")) {
           let r: UsageLine;
           try {
             r = JSON.parse(ln);

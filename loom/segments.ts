@@ -33,6 +33,7 @@
 // a 900-byte file of blank lines is not. Size cannot tell those apart.
 import { dirname, join, relative } from "@std/path";
 import { PROMPT_DIR, TRACE_FILE } from "./layout.ts";
+import { GZIP_SUFFIX, isGzipKey, readRunFile, storedFormOf } from "./run_gzip.ts";
 
 /**
  * `history-<n>.jsonl`: what compaction n removed from this agent's transcript, in order.
@@ -140,7 +141,11 @@ async function collectAgent(run: string, agentRel: string, out: SegmentRef[]): P
   for (const name of await dirNames(join(run, agentRel))) {
     if (name !== "trace") continue;
     for (const file of await fileNames(join(run, agentRel, name))) {
-      const rel = agentRel + "/" + name + "/" + file;
+      // A SEGMENT KEPT GZIPPED (`./run_gzip.ts`) IS THE SAME SEGMENT: its rel - and so its object key - is the
+      // plain name, and `readSegment` opens either form. Both forms on disk are one segment, counted once.
+      const plain = isGzipKey(file) ? file.slice(0, -GZIP_SUFFIX.length) : file;
+      const rel = agentRel + "/" + name + "/" + plain;
+      if (out.some((s) => s.run === run && s.rel === rel)) continue;
       const parsed = parseSegmentPath(rel);
       if (parsed) out.push({ run, rel, ...parsed });
     }
@@ -374,8 +379,8 @@ export async function sha256(bytes: Uint8Array): Promise<string> {
 /** Read one segment and account for it. This is the only reader of trace bytes in this file. */
 export async function readSegment(ref: SegmentRef, consent: Consent): Promise<Ledger> {
   const path = join(ref.run, ref.rel);
-  const bytes = await Deno.readFile(path);
-  const st = await Deno.stat(path);
+  const bytes = await readRunFile(path);
+  const st = await Deno.stat((await storedFormOf(path))?.path ?? path);
   const t = tally(bytes);
   const decision = decideSegment(t, consent);
   return {
@@ -604,7 +609,7 @@ export async function verifyAccount(account: Account): Promise<Verified> {
       const path = join(account.root, run.run, l.rel);
       let bytes: Uint8Array;
       try {
-        bytes = await Deno.readFile(path);
+        bytes = await readRunFile(path);
       } catch (e) {
         v.bad.push({ rel: l.rel, run: run.run, why: "unreadable: " + String(e).split("\n")[0] });
         continue;
@@ -644,7 +649,7 @@ export async function gzipOf(account: Account): Promise<number> {
     for (const run of account.runs) {
       for (const l of run.segments) {
         if (!l.decision.store) continue;
-        const bytes = await Deno.readFile(join(account.root, run.run, l.rel));
+        const bytes = await readRunFile(join(account.root, run.run, l.rel));
         await writer.write(bytes.subarray(l.start, Math.min(l.end, bytes.length)));
       }
     }
@@ -709,10 +714,10 @@ export async function overlaps(account: Account): Promise<Overlap[]> {
       const live = segs.find((s) => s.kind === "live");
       const parents = (byAgent.get(fork[1]) ?? []).filter((p) => p.kind === "archive");
       if (!live || !parents.length) continue;
-      const mine = await Deno.readFile(join(account.root, run.run, live.rel));
+      const mine = await readRunFile(join(account.root, run.run, live.rel));
       const a = mine.subarray(live.start, live.end);
       for (const p of parents) {
-        const theirs = await Deno.readFile(join(account.root, run.run, p.rel));
+        const theirs = await readRunFile(join(account.root, run.run, p.rel));
         const n = commonPrefix(a, theirs.subarray(p.start, p.end));
         if (n >= OVERLAP_FLOOR) out.push({ run: run.run, rel: live.rel, of: p.rel, bytes: n });
       }

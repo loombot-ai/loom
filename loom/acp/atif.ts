@@ -10,6 +10,7 @@
 import { basename, join } from "@std/path";
 // `layout.ts`'s names; its `traceDirOf` is not used because it CREATES the folder, and this only reads.
 import { AGENT_META, PROMPT_DIR, TRACE_FILE, USAGE_FILE } from "../layout.ts";
+import { readRunText, storedFormOf } from "../run_gzip.ts";
 
 export const SCHEMA_VERSION = "ATIF-v1.7";
 /** The MCP calls repl code made, one JSON line each, written by `loom acp` (`backend.ts`) in the run folder. */
@@ -32,7 +33,8 @@ function iso(ms: unknown): string | undefined {
 async function jsonl(path: string): Promise<J[]> {
   let text: string;
   try {
-    text = await Deno.readTextFile(path);
+    // EITHER FORM (`../run_gzip.ts`): a finished agent's trace and usage are kept as `<name>.gz`.
+    text = await readRunText(path);
   } catch {
     return [];
   }
@@ -64,12 +66,7 @@ async function isDir(p: string): Promise<boolean> {
 }
 
 async function exists(p: string): Promise<boolean> {
-  try {
-    await Deno.stat(p);
-    return true;
-  } catch {
-    return false;
-  }
+  return (await storedFormOf(p)) !== null;
 }
 
 function modelOf(provider: unknown): string | undefined {
@@ -226,7 +223,9 @@ async function buildNode(
   const hist: string[] = [];
   try {
     for await (const e of Deno.readDir(tdir)) {
-      if (/^history-\d+\.jsonl$/.test(e.name)) hist.push(e.name);
+      // A compressed archive is listed under its plain name; `jsonl` opens either form.
+      const m = /^(history-\d+\.jsonl)(\.gz)?$/.exec(e.name);
+      if (m && !hist.includes(m[1])) hist.push(m[1]);
     }
   } catch { /* no trace dir */ }
   hist.sort((a, b) => Number(a.replace(/\D/g, "")) - Number(b.replace(/\D/g, "")));

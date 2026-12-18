@@ -54,6 +54,8 @@ import type { Message, Progress, WorkerInfo, WorkerStatus } from "./types.ts";
 
 export interface RolloutOptions {
   workdir: string;
+  /** Every worker of this run keeps its final files gzipped (`WorkerInit.compressFinal`). A Session sets it. */
+  compressFinal?: boolean;
   /**
    * WHERE THIS RUN'S COMPACTED SEGMENTS GO (`../trace_sink.ts`), when the workdir has consented to uploads.
    *
@@ -116,7 +118,7 @@ export interface RolloutOptions {
    * run starts as `TMPDIR`, and where an MCP image is written (see `tmpDir` below).
    *
    * A Session passes `<runDir>/tmp`, made before this Rollout exists (2026-10-01): a run's scratch is
-   * then swept WITH the run, by the same `prune_runs` that deletes its traces and logs. Omitted — a bare
+   * then removed at this run's clean exit, and a killed run's is offered by `loom --doctor`. Omitted — a bare
    * Rollout, which is every test and `child_snapshot.ts` — keeps `makeRunTmpDir()`, a `loom-run-…`
    * folder under the OS temp root with this pid written inside it, which the next start sweeps
    * (`loom/tmpdir.ts`). The CALLER creates it; a path named here that does not exist is an agent with no
@@ -1105,6 +1107,7 @@ export class Rollout {
     const lib = this.#library();
     return {
       loomDir,
+      compressFinal: this.opts.compressFinal === true,
       // The RUN's home, so every agent of the run reads the same `~/.loom/pii.json` (`../pii.ts`) - the
       // list of values that must not leave the machine is this person's, not this workdir's.
       home: this.#home,
@@ -1367,6 +1370,7 @@ export class Rollout {
       resume: this.opts.resume,
       bridgeUrl: this.bridge.url,
       logDir: rootLogDir,
+      compressFinal: this.opts.compressFinal === true,
       // THE RUN'S TRACE SINK, resolved from this workdir's own consent record and credential.
       traceSink: this.#traceSink(),
       // CONSENT IS THE RUN'S, and for the root that is the same folder — named anyway, because the two must
@@ -1710,9 +1714,9 @@ export class Rollout {
    * is `workers` opening, then `temp dir` opening, on a fast machine and a loaded one alike.
    *
    * WHAT SWEEPS WHAT IS LEFT DEPENDS ON WHICH HOME IT HAD. A `loom-run-…` folder under the OS temp root is
-   * swept by the next START (`sweepStaleRunDirs`), where nobody is waiting. A session's `<runDir>/tmp` is
-   * swept with its run, by the next stop's `prune_runs` — and until then it is inside the run folder, which
-   * is where a person goes looking for what a dead run left rather than a bare name in the temp root. A
+   * swept by the next START (`sweepStaleRunDirs`), where nobody is waiting. A session's `<runDir>/tmp` that
+   * this could not finish stays inside the run folder, which is where a person goes looking for what a dead
+   * run left rather than a bare name in the temp root — and `loom --doctor` reports it and offers to remove it. A
    * tree a handoff started and a Ctrl-C killed is a PARTIAL one, and both sweeps finish it where it stands.
    */
   async #removeTmpDir(record?: ShutdownRecorder): Promise<void> {

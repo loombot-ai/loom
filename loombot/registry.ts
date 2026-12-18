@@ -92,10 +92,9 @@ const NAMELESS = "(no name yet)";
 /**
  * How long DELETE may spend sweeping the runs of the session it just archived.
 
- * Ten times a stop's `STOP_PRUNE_BUDGET_MS`, and the difference is the reason the number exists: a stop
- * that runs out of time continues at the next one, and a deleted session has no next one, so a budget that
- * cut it short would leave those runs on disk for good. Two seconds is a ceiling, not a delay — an archived
- * session's folders are usually empty of runs by the time the close before this has pruned them.
+ * A deleted session has no next time, so a budget that cut it short would leave those runs on disk for good
+ * (`loom --doctor` would still offer them). Two seconds is a ceiling, not a delay: the worst real prune
+ * measured was 21 runs in 136 ms.
  */
 const DELETE_PRUNE_BUDGET_MS = 2000;
 
@@ -932,8 +931,8 @@ export class Registry {
     let archived: string | undefined;
     try {
       await closing;
-      // AFTER the close, deliberately: the stop's own prune of the live conversation has run by then, and no
-      // handoff is left to land a save over the file being archived.
+      // AFTER the close, deliberately: the close SEALED this session's run (`prune_runs.ts` `sealRun`), which
+      // is what lets the prune below take it, and no handoff is left to land a save over the file being archived.
       archived = archiveSession(this.conversationFile(sess), "deleted");
       // THE HARNESS NOTICES GO WITH IT: they are anchored to the transcript this just archived, so a
       // notices file left behind would describe a conversation that is no longer there — and nothing would
@@ -948,11 +947,9 @@ export class Registry {
   }
 
   /**
-   * Sweep an ARCHIVED session's run folders — the same `prune_runs` a stop uses, on a folder whose
-   * conversation is an archive (`prune_runs.ts`: only a live run is kept).
-   *
-   * ITS OWN BUDGET, longer than a stop's. A stop that runs out of time continues at the next one; a deleted
-   * session has no next one, so being cut short here would leave the runs on disk for good.
+   * Sweep an ARCHIVED session's run folders — `prune_runs` on a folder whose conversation is an archive, so
+   * only an UNSEALED run is kept (one its writer never closed: a TUI still holding the session, or a killed
+   * run, which `loom --doctor` reports). A person pressed delete, so this is the one prune loom runs itself.
    *
    * Nothing throws out of here: the archive is already written by the time this runs, and it is the part
    * worth keeping.

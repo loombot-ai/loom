@@ -30,14 +30,19 @@ run's traces can be uploaded at all:
 - **A repl's `TMPDIR` is `<its own run>/tmp`**, so a file under `Deno.makeTempDir()` inside a repl - and
   inside a `deno test` an agent runs - is normally inside a run. "There is no `run.json` above this" is
   false there; give a fixture its own `run.json` (nearest ancestor wins), or don't assert the absence.
-- **A run's scratch has two doors and a different lifetime from its records**: `Session.close` prunes
-  `<run>/tmp` (`SCRATCH_STOP_BUDGET_MS` 1000) and `Session.open` sweeps it (`SCRATCH_START_BUDGET_MS` 300),
-  neither under the keep rules - those are for RECORDS. Measured on this machine: a run's scratch was
-  1.02 GB / 13,016 files against 9.5 MB / 26 record files.
-- **The keep rules are `KEEP_NEWEST` 10, `KEEP_DAYS` 14, the root's last compaction archive, and a live pid
-  in `run.json`**; a pruned run is a folder holding only its `root/trace/history-*.jsonl` (and
-  `compacted-*.jsonl`, the same archive under the name loom wrote before 2026-11-08). A run whose
-  `run.json` cannot be read is NEVER touched - "a live run is not moved a byte" outranks reclaiming.
+- **NOTHING DELETES ANOTHER RUN ON ITS OWN, AND NOTHING ASKS WHETHER A PROCESS IS ALIVE (2026-12-18).** A
+  run removes its OWN `<run>/tmp` at a clean exit (`Rollout.close`); its final files are gzipped by their
+  writers (`run_gzip.ts`: archives after their compaction, every agent stream at `Worker.release`); its
+  close SEALS it (`run.json` `sealedAt`, `prune_runs.ts` `sealRun`). Old runs and a killed run's scratch are
+  REPORTED by `loom --doctor` (`doctor_runs.ts`) and removed only on its prompt, default no. The pid / `ps`
+  start-time liveness rule is gone - do not bring one back to "help" a sweep: a sealed run is over by its
+  writer's word, and an unsealed one is never a candidate.
+- **The keep rules are `KEEP_NEWEST` 10, `KEEP_DAYS` 14, the root's last compaction archive, and SEALED**;
+  a pruned run is a folder holding only its `root/trace/history-*.jsonl` and `quarantined-*.jsonl`, plain or
+  `.gz`. loombot's DELETE of a session is the one prune loom runs itself (a person asked for it).
+- **A run file may be `<name>.gz`**, and every reader opens `<name>` as either form (`run_gzip.ts`
+  `readRunFile`; `read()`, `search`, the file viewer, `segments.ts`, `acp/`). A new reader of run files
+  that calls `Deno.readFile` directly reads a finished run as missing - use `readRunFile`.
 - **`loom/tmpdir.ts` is a different scratch**: a bare `Rollout` (every test) and the repl child's module
   snapshot (`child_snapshot.ts`) live under the OS temp root as `loom-run-*`, `TMP_REMOVE_MS` 1000 at quit
   — DERIVED from `TMP_REMOVE_ENTRIES` / `REMOVE_ENTRIES_PER_S`, the measured 2,164-2,678 entries/s for the
@@ -348,7 +353,8 @@ afterwards. No test file calls `Deno.chdir` any more.
 - The first message after a compaction is ONE template literal in `loom/compact.ts`
   `summaryMessage(text, archivePath)`, and its ORDER is part of it (Xiaohu, 2026-11-08, card
   t20261108-011917-9397): `[loom] Summary of what happened:` + the summary, and the pointer
-  (`The full text is in <archive> — read any of it with code if you need a detail this summary omits.`)
+  (`The full text is in <archive> — read any of it with code if you need a detail this summary omits
+  (read() opens it by this name once it is kept gzipped, as .gz beside it).`)
   as the LAST line. The summary first because a reader reads what happened and only then wants the
   originals; the pointer last because that is the moment they may want it. There is NO `Nothing was
   lost:` - it reassured about a loss nobody feared. `tests/compact_test.ts` pins both halves (the order

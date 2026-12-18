@@ -55,6 +55,15 @@ import { forgetSpawn, pruneSpawnFile, readRecords, type SpawnRecord } from "./sp
 // THE PORT READING IS THE RIGS' OWN (`loom/devserver.ts`): "this port refuses a connection" has one
 // meaning on this machine, and the transcript below is allowed to be silent but not to invent one.
 import { portFreeWithin } from "./devserver.ts";
+import {
+  pruneOffer,
+  pruneOffered,
+  removeScratch,
+  renderRuns,
+  runsFacts,
+  runsReport,
+  scratchOffer,
+} from "./doctor_runs.ts";
 
 /** One `ps` line, parsed. `rssKb` is resident size, which is what makes the cost of a leak sayable. */
 export interface Proc {
@@ -701,6 +710,11 @@ export function render(
     provider?: ProviderFact;
     /** `.loom/doctor/report.json`, when it could NOT be written - the other row a good run never prints. */
     machine?: string;
+    /**
+     * The RUNS and SCRATCH rows (`./doctor_runs.ts` `renderRuns`): facts about this workdir's disk, so they sit
+     * with the other facts, BEFORE the process rows - the page still ends with LIVE.
+     */
+    runs?: string[];
   },
 ): string {
   const out: string[] = [];
@@ -738,6 +752,7 @@ export function render(
   // ONE ROW, AND ONLY WHEN IT WENT WRONG: the machine-readable file is written on every run, and a run
   // that could not leave one says so rather than printing a clean page over nothing.
   if (opts.machine !== undefined) out.push("MACHINE   " + opts.machine);
+  if (opts.runs) out.push(...opts.runs);
 
   const cost = orphans.reduce((a, f) => a + f.rssKb, 0);
   const procs = orphans.reduce((a, f) => a + 1 + f.tree.length, 0);
@@ -923,6 +938,9 @@ export async function doctorCommand(argv: string[]): Promise<number> {
   const libEntries = loadEntries(roots);
   const shown = findings.filter((f) => !f.inTree);
   const verdicts = (v: Finding["verdict"]) => shown.filter((f) => f.verdict === v).length;
+  // THIS WORKDIR'S OLD RUNS AND LEFTOVER SCRATCH (`./doctor_runs.ts`): read off the disk, sized within a
+  // budget, nothing deleted here. No process is asked anything: a run is a candidate because it SEALED.
+  const runs = await runsReport(workdir);
   let notWritten: string | undefined;
   try {
     // THE REPORT WRITER MAKES ITS OWN FOLDER. The child makes it too, for its evidence - but this file must
@@ -947,6 +965,7 @@ export async function doctorCommand(argv: string[]): Promise<number> {
             writable: writable.ok,
             report: writable.ok ? "writable" : writable.message,
           },
+          runs: runsFacts(runs),
           processes: {
             scanned: procs.length,
             orphaned: verdicts("orphan"),
@@ -971,6 +990,7 @@ export async function doctorCommand(argv: string[]): Promise<number> {
       library: writable.ok ? undefined : writable.message,
       provider,
       machine: notWritten,
+      runs: renderRuns(runs),
     }),
   );
 
@@ -998,6 +1018,25 @@ export async function doctorCommand(argv: string[]): Promise<number> {
           " alone. Nothing was killed; the command beside each one clears it.",
       );
     }
+  }
+  // THE RUNS AND THE SCRATCH, ASKED THE SAME WAY (Xiaohu, 2026-12-18: report the old runs and OFFER to prune
+  // them, default no): a terminal on both streams, one question each, and anything but `y` leaves them.
+  const tty = Deno.stdin.isTerminal() && Deno.stdout.isTerminal();
+  const pruneQ = pruneOffer(runs, { tty });
+  if (pruneQ !== null) {
+    console.log(
+      (await askOnce(pruneQ)).toLowerCase() === "y"
+        ? await pruneOffered(runs)
+        : "loom doctor: pruned nothing; the runs are where they were.",
+    );
+  }
+  const scratchQ = scratchOffer(runs, { tty });
+  if (scratchQ !== null) {
+    console.log(
+      (await askOnce(scratchQ)).toLowerCase() === "y"
+        ? await removeScratch(runs)
+        : "loom doctor: removed no scratch.",
+    );
   }
   // THE EXIT CODE IS THE RUNTIME ROW'S ALONE (Xiaohu, 2026-10-05). A report that exited nonzero for an
   // orphan it merely FOUND would turn the release gate red on the build machine for a reason that has

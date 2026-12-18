@@ -12,9 +12,9 @@
  * `root/` traces. `$TMPDIR` inside a loom run IS that folder, so anything that writes temp files — the
  * test suite included — grows it.
  *
- * AND NOTHING SWEEPS IT PROMPTLY: `loom/prune_runs.ts` prunes a conversation's `run-*` folders only when
- * a session over that conversation STOPS cleanly (a crash is caught up by the next clean stop), it
- * spends at most 250 ms, and its rules KEEP a run that is among the 10 newest or younger than 14 days,
+ * AND NOTHING SWEEPS IT PROMPTLY: a run removes its own `tmp/` at a clean exit, a killed run's stays until
+ * `loom --doctor` is asked, and old run folders are pruned only on that prompt (`loom/prune_runs.ts`), whose
+ * rules KEEP a run that is among the 10 newest or younger than 14 days,
  * plus the run holding the root's last compaction archive. So 44 run folders and 3.2 GB were live here
  * the day this was written. The number below is a floor, not a budget: it is the point at which the
  * suite is more likely to fail on the disk than on the code.

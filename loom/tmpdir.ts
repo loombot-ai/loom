@@ -7,7 +7,8 @@
  *
  * WHAT STILL LIVES HERE, AND WHAT DOES NOT (corrected 2026-10-11). A SESSION stopped using this on
  * 2026-10-01: a session run's scratch is `<workdir>/.loom/sessions/<name>/run-<stamp>/tmp` (`session.ts`), and
- * `prune_runs.ts` sweeps it with the run folder. What is still made HERE is the scratch of a BARE `Rollout`
+ * it goes at that run's own clean exit (`Rollout.close`), or on `loom --doctor`'s prompt after a killed run
+ * (`doctor_runs.ts`). What is still made HERE is the scratch of a BARE `Rollout`
  * (every test — which is why this module has its own sweep at all) and of `child_snapshot`, the module graph
  * a repl child runs from. That second one is worth knowing before deleting anything here: a live worker
  * HOLDS THE PATH to its child's snapshot, so removing that directory under it makes every new repl in that
@@ -173,8 +174,8 @@ const RM_CANDIDATES = ["/bin/rm", "/usr/bin/rm", "rm"];
  * where a leftover goes anyway.
  *
  * WHAT IT DOES NOT SURVIVE: a Ctrl-C, which signals the whole foreground process GROUP and so reaches `rm`
- * too. Partial progress then stays on disk and the next start finishes it (`sweepStaleRunDirs`,
- * `prune_runs` pass 2).
+ * too. Partial progress then stays on disk: under the OS temp root the next start finishes it
+ * (`sweepStaleRunDirs`); inside a session's run, `loom --doctor` reports it and offers to remove it.
  *
  * `false` when no `rm` could be started — a Windows host, a sandbox that refuses to exec — and the caller
  * then reports the path the way it used to.

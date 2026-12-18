@@ -81,6 +81,8 @@ import {
 } from "@std/path";
 
 import { frontMatter, frontMatterList } from "./front_matter.ts";
+import { gunzipBytes, GZIP_SUFFIX, isGzipKey } from "./run_gzip.ts";
+import { isGzipBytes } from "./trace_gzip.ts";
 
 type Pattern = string | string[] | RegExp | undefined | null;
 interface SearchOpts {
@@ -386,7 +388,17 @@ async function textOf(p: string): Promise<string | undefined> {
       if (r === null) break;
       n += r;
     }
-    const bytes = buf.subarray(0, n);
+    let bytes: Uint8Array = buf.subarray(0, n);
+    // A RUN FILE KEPT GZIPPED (`./run_gzip.ts`) is searched as the text it holds, under its own `.gz` name -
+    // which `read()` opens too. Past the cap once unpacked, or not gzip after all: skipped, like any binary.
+    if (isGzipKey(p) && isGzipBytes(bytes)) {
+      try {
+        bytes = await gunzipBytes(bytes);
+      } catch {
+        return undefined;
+      }
+      if (bytes.length > SIZE_CAP) return undefined;
+    }
     // Binary: a NUL in the first 8 KB, git's own test.
     if (bytes.subarray(0, 8192).includes(0)) return undefined;
     return new TextDecoder().decode(bytes);
@@ -697,7 +709,25 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       let real: string;
       try {
         real = await Deno.realPath(resolve(dir, i));
-      } catch (e) {
+      } catch (e0) {
+        // ONE FILE KEPT GZIPPED: `in` names `.../history-3.jsonl`, the name a compaction summary quotes, and the
+        // file on disk is `history-3.jsonl.gz` (`./run_gzip.ts`). That file is what is searched.
+        let e = e0;
+        if (e instanceof Deno.errors.NotFound && !isGzipKey(i)) {
+          try {
+            real = await Deno.realPath(resolve(dir, i + GZIP_SUFFIX));
+            if (!granted(real)) throw e;
+            if (!reals.has(real)) {
+              reals.add(real);
+              roots.push(resolve(dir, i + GZIP_SUFFIX));
+            }
+            continue;
+          } catch (e2) {
+            e = e2 instanceof Deno.errors.NotCapable || e2 instanceof Deno.errors.PermissionDenied
+              ? e2
+              : e;
+          }
+        }
         // Resolving needs read access too, so a path outside the grants fails HERE, not at the check below.
         if (e instanceof Deno.errors.NotCapable || e instanceof Deno.errors.PermissionDenied) {
           throw new Error(

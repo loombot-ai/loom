@@ -5,7 +5,7 @@
 // own logs, and a folder per kind of child it can have.
 //
 //     run-<ts>/
-//       run.json                      written at START: pid, startedAt, provider (prune_runs.ts, rule 4),
+//       run.json                      written at START: pid, startedAt, provider; sealedAt at close (prune_runs.ts),
 //                                     frontEnd (session.ts: the resume notice across front ends)
 //       meta.json                     the run summary — the entry point, unchanged in shape
 //       prompt/
@@ -22,6 +22,10 @@
 //         compact/1/                  a compaction fork — a fork is an agent, so it is one of these
 //         worker/<name>/{stdout,stderr}   a shell worker: no transcript, just its streams
 //         agents/<name>/              sub-agents, same shape, recursively
+//
+// **A FINISHED FILE IS KEPT AS `<name>.gz`** in a session's run (`run_gzip.ts`): an archive once its compaction
+// is over, every stream of an agent folder when its worker is released. Every reader opens `<name>` as either
+// form (`run_gzip.ts` `readRunFile`), so the names above are still the names a reader uses.
 //
 // **There is no main.jsonl, and no <id>-<name>.jsonl.** The old layout was recursive on one side and
 // flat on the other: logs nested by agent while traces sat at the run root with the hierarchy encoded
@@ -49,8 +53,8 @@ export const AGENT_LOG = join("log", "handoff.log");
 
 /**
  * Written into the run folder at START (the rest of the run's metadata is written at close, so a crash
- * loses it): the pid and start time are how a later stop tells another live process's run from a dead
- * one (`prune_runs.ts`, rule 4).
+ * loses it), and given `sealedAt` by the run's own close (`prune_runs.ts` `sealRun`): a SEALED run is the
+ * only kind `loom --doctor` offers to prune.
  */
 export const RUN_START_FILE = "run.json";
 

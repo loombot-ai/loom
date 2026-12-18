@@ -15,6 +15,8 @@
 import { join } from "@std/path";
 import { FOLDER_ENTRY_FILES, subEntries } from "../../library.ts";
 import { Attachment } from "./attachment.ts";
+import { gunzipBytes, GZIP_SUFFIX, isGzipKey } from "../../run_gzip.ts";
+import { isGzipBytes } from "../../trace_gzip.ts";
 import {
   childLimits,
   classify,
@@ -216,11 +218,23 @@ export async function read(
   // names the path the caller asked for.
   let abs: string;
   let info: Deno.FileInfo;
+  // A RUN FILE KEPT GZIPPED (`../../run_gzip.ts`): a compaction summary names `.../history-3.jsonl`, and once
+  // that archive is final it is `history-3.jsonl.gz` on disk. The name the summary quotes is the one an agent
+  // follows, so a missing `path` is read as `path.gz` when THAT is there - the same scope check, on its real
+  // path - and the bytes below are the gunzipped ones.
+  let gz = false;
   try {
     abs = realInScope(path, "read", "read");
     info = await Deno.stat(abs);
   } catch (e) {
-    throw cannotRead(path, e);
+    if (!(e instanceof Deno.errors.NotFound) || isGzipKey(path)) throw cannotRead(path, e);
+    try {
+      abs = realInScope(path + GZIP_SUFFIX, "read", "read");
+      info = await Deno.stat(abs);
+      gz = true;
+    } catch {
+      throw cannotRead(path, e);
+    }
   }
   // A FOLDER IS A LIBRARY ENTRY, AND A FILE IS A FILE: two kinds of path, two behaviours, no flag. Reading
   // a FILE never comes through `readFolder`, which is the property the split buys - pinned byte for byte in
@@ -231,6 +245,27 @@ export async function read(
     bytes = await Deno.readFile(abs);
   } catch (e) {
     throw cannotRead(path, e);
+  }
+  // GZIP, OPENED: the fallback above always, and a `.gz` named outright when what it holds is TEXT - a run
+  // folder's listing shows `trace.jsonl.gz`, and that name must read as the transcript it is. A `.gz` of
+  // anything else (a tarball) stays the bytes it is, and `classify` answers for them as before.
+  if (gz || (isGzipKey(abs) && isGzipBytes(bytes))) {
+    let plain: Uint8Array;
+    try {
+      plain = await gunzipBytes(bytes);
+    } catch (e) {
+      throw cannotRead(path, e);
+    }
+    if (gz || textOfBytes(plain) !== null) {
+      if (textOfBytes(plain) === null) {
+        throw new Error(
+          `read(${
+            JSON.stringify(path)
+          }): it is stored gzipped as ${abs}, and what it holds is not text`,
+        );
+      }
+      bytes = plain;
+    }
   }
 
   // WHAT THE FILE IS, from the ONE place that answers it. Everything below reads this answer rather than
