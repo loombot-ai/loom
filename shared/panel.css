@@ -2660,6 +2660,10 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   flex-direction: column;
   box-sizing: border-box;
   min-height: 0;
+  /* THE BOX IS THE BOUNDARY (2026-12-18): a child with a content height larger than the space left keeps its own
+     height unless the container clips, and the actions then land outside the card - measured at 375x560, acts at
+     676-729 against a card ending at 546. */
+  overflow: hidden;
   width: 100%;
   max-width: 32rem;
   max-height: 100%;
