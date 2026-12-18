@@ -2656,8 +2656,11 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 }
 .dialogcard {
   position: relative;
-  display: flex;
-  flex-direction: column;
+  /* THE CARD IS A GRID OF THREE ROWS - title, body, actions - AND ONLY THE BODY GIVES WAY (2026-12-18). It was a
+     column flex box, and measured three times on the deployed edge at 375x560 the body kept its content height
+     (617) inside a 536-tall card, so the action row was drawn at 676-729, below the card's own border. */
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   box-sizing: border-box;
   min-height: 0;
   /* THE BOX IS THE BOUNDARY (2026-12-18): a child with a content height larger than the space left keeps its own
@@ -2699,6 +2702,9 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--sp-3) 0;
+  /* THE ROW THAT GIVES WAY: `minmax(0, 1fr)` above bounds it, and this is what makes the overflow scroll inside
+     that bound rather than grow it. */
+  min-height: 0;
   /* **THE BODY IS THE ONE THING THAT GIVES WAY, SO THE ACTION ROW CANNOT LEAVE THE CARD** (owner, 2026-12-08,
      with a screenshot: 按钮直接出了弹出对话框的边框). A column flex container with a tall child and no basis
      pushes everything after it out of the box - and the card has no `overflow: hidden` that would have caught it,
