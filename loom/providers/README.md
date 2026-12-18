@@ -2,7 +2,7 @@
 
 A **Provider** turns the running transcript + tool schemas into the next assistant turn (text and/or
 tool calls). Swap providers without touching the agent loop. A spec string selects one via
-`factory.ts`: `scripted:PATH.json` | `openai:MODEL@URL` | `bedrock:MODEL_ID[@URL[#http=1.1]]` | `anthropic:MODEL[@URL]` |
+`factory.ts`: `scripted:PATH.json` | `openai:MODEL@URL` | `bedrock:MODEL_ID[@URL[#http=1.1][&stream=off]]` | `anthropic:MODEL[@URL]` |
 `chatgpt:MODEL[@URL]`. **No spec is
 defaulted**, and `openai:` additionally needs an endpoint, after the `@` (`anthropic:` names one service, so its `@URL`
 is optional and only for a proxy). A model name and an endpoint are independent facts
@@ -20,6 +20,13 @@ variable and no entry field for it, and the failure a 1.1-only endpoint gives wi
 the fragment: `this endpoint did not answer HTTP/2; if it speaks HTTP/1.1 only, write
 bedrock:MODEL@URL#http=1.1` (`bedrock.ts` `httpProtocolError`). `bedrock_http1_endpoint_test.ts` pins
 all three cases against real `node:http2` and `node:http` stubs.
+
+**`#stream=off` STARTS BEDROCK ON THE NON-STREAMED `Converse`** (`/model/<id>/converse`), for a proxy that
+serves that and 404s `/converse-stream`; `#http=1.1&stream=off` sets both (`factory.ts` `takeSpecFragment`).
+The runtime fallback (below) fires only on the IAM refusal of the stream action, never on a 404, so this
+fragment is the only way to such a proxy. The call is then bounded as a whole (`nonStreamTurnMs`: 480 s, or
+`LOOM_FIRST_EVENT_MS` when larger — the whole reply is the first event here), and its `usage.jsonl` line
+carries `streamed: false`. Pinned by `tests/bedrock_stream_off_test.ts`.
 
 **WHO BUILDS THAT SPEC** is `config.ts`'s job, and since 2026-10-05 there are exactly two ways in
 (`resolveProvider`): `--provider NAME` **SELECTS** an entry in `~/.loom/config.json` — its protocol, model,

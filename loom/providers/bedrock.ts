@@ -49,7 +49,7 @@ import {
   backoffMs,
   isDeadHttp2Stream,
   MidStreamError,
-  NONSTREAM_TURN_MS,
+  nonStreamTurnMs,
   ReasoningOnlyTurn,
   SILENCE_MS,
   StreamTruncatedError,
@@ -664,8 +664,8 @@ export class BedrockProvider implements Provider {
    * Said ONCE per process, on the turn the fallback engages.
    *
    * It is a warning and not an info line because what follows is genuinely degraded: with no events
-   * there is no `SILENCE_MS`, so a dead connection mid-answer is noticed at `NONSTREAM_TURN_MS` (8 min)
-   * instead of 30 s. Anyone reading a slow rollout's stderr needs to know that bound moved, and the one
+   * there is no `SILENCE_MS`, so a dead connection mid-answer is noticed at
+   * `nonStreamTurnMs()` (8 min, or a larger `LOOM_FIRST_EVENT_MS`) instead of 30 s. Anyone reading a slow rollout's stderr needs to know that bound moved, and the one
    * action that restores it is naming the IAM action, so the line names it too.
    */
   #warnedNoStream = false;
@@ -676,7 +676,7 @@ export class BedrockProvider implements Provider {
       `bedrock: streaming refused (${why}) — falling back to the non-streamed Converse for the rest of ` +
         `this process. The turn is IDENTICAL (assembleConverse builds exactly this body), but hang ` +
         `detection is weaker: no per-event silence bound, so a dead connection is noticed in ` +
-        `${Math.round(NONSTREAM_TURN_MS / 60_000)}m instead of ${
+        `${Math.round(nonStreamTurnMs() / 60_000)}m instead of ${
           Math.round(SILENCE_MS / 1000)
         }s. ` +
         `To restore it, grant this role bedrock:InvokeModelWithResponseStream.`,
@@ -830,7 +830,7 @@ export class BedrockProvider implements Provider {
    * caller's watchdog to `SILENCE_MS` and claim liveness this transport cannot observe — a watchdog that
    * lies is worse than a loose one. Reporting none is what makes `withTurnDeadline`'s `ms` bound the
    * whole call, which is the honest shape, and `Provider.streams` is how the caller knows to widen it to
-   * `NONSTREAM_TURN_MS`.
+   * `nonStreamTurnMs()`.
    *
    * `onWire` still fires, via the same pre-wire probe: reaching the wire is a property of the request,
    * not of the response framing, so `PREWIRE_MS` keeps working unchanged.

@@ -152,15 +152,30 @@ export const FIRST_EVENT_MS = 120_000;
  * one layer up. One line naming the variable and the value ignored is what makes it fixable.
  */
 export function firstEventMs(): number {
+  return envBoundMs(FIRST_EVENT_MS, "first-event bound");
+}
+
+/**
+ * `LOOM_FIRST_EVENT_MS` read for a caller whose own default is `fallback`: the number when it is a
+ * positive finite one, else `fallback` — and the warning names `fallback`, the bound actually in force,
+ * because the non-streamed path's is 480 s and not 120 s. Said ONCE for each value and bound: the agent
+ * reads this every turn, and the same line every turn is noise.
+ */
+let warnedFor = "";
+function envBoundMs(fallback: number, what: string): number {
   const raw = Deno.env.get("LOOM_FIRST_EVENT_MS");
-  if (raw === undefined || raw === "") return FIRST_EVENT_MS;
+  if (raw === undefined || raw === "") return fallback;
   const n = Number(raw);
   if (Number.isFinite(n) && n > 0) return n;
-  console.error(
-    `\x1b[2m[loom] LOOM_FIRST_EVENT_MS=${JSON.stringify(raw)} is not a positive number of ms; ` +
-      `ignored, using the ${fmtMs(FIRST_EVENT_MS)} first-event bound\x1b[22m`,
-  );
-  return FIRST_EVENT_MS;
+  const key = `${raw}\0${what}`;
+  if (warnedFor !== key) {
+    warnedFor = key;
+    console.error(
+      `\x1b[2m[loom] LOOM_FIRST_EVENT_MS=${JSON.stringify(raw)} is not a positive number of ms; ` +
+        `ignored, using the ${fmtMs(fallback)} ${what}\x1b[22m`,
+    );
+  }
+  return fallback;
 }
 
 /**
@@ -200,6 +215,27 @@ export const SILENCE_MS = 30_000;
  * wire is bounded in 10 s either way, because that probe counts bytes sent, not events received.
  */
 export const NONSTREAM_TURN_MS = 480_000;
+
+/**
+ * The non-streamed whole-call bound IN FORCE: `NONSTREAM_TURN_MS`, or `LOOM_FIRST_EVENT_MS` when that is set
+ * and LARGER. On this path the whole reply IS the first event, so the variable that already says "the reply
+ * may take this long to start arriving" (`firstEventMs`, the buffering-proxy door) is the one to honour —
+ * a second variable for the same fact would be two numbers a person must keep in step. Only ever RAISED:
+ * the default 120 s first-event bound, or a small test value, must not shrink a bound that has to contain
+ * the whole generation. Read at call time, like `firstEventMs`; a junk value warns naming THIS bound.
+ */
+export function nonStreamTurnMs(): number {
+  return Math.max(NONSTREAM_TURN_MS, envBoundMs(NONSTREAM_TURN_MS, "non-streamed bound"));
+}
+
+/**
+ * The per-request bound the agent loop arms (`agent.ts`, `withTurnDeadline`'s `ms`): the whole-call
+ * `nonStreamTurnMs()` for a provider that reports no events (`Provider.streams === false`), else the
+ * first-event `firstEventMs()`. `undefined` is "streams", like the interface's own default.
+ */
+export function turnBoundMs(streams: boolean | undefined): number {
+  return streams === false ? nonStreamTurnMs() : firstEventMs();
+}
 
 /**
  * How long a provider call may take to REACH THE WIRE, and the answer to "can we detect the stall

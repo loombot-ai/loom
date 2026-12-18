@@ -159,7 +159,7 @@ export interface Provider {
   /**
    * Whether this provider's next call will REPORT EVENTS — i.e. whether `GenerateOptions.onEvent` can
    * be expected to fire, and so whether the caller's watchdog gets a silence bound or only a whole-call
-   * one (`NONSTREAM_TURN_MS`).
+   * one (`nonStreamTurnMs()`).
    *
    * OPTIONAL, and `undefined` means "streams", so every existing provider and test double is unchanged.
    * Only a provider that can find itself UNABLE to stream needs to answer: `bedrock.ts` sets it `false`
