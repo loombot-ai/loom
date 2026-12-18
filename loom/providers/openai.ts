@@ -290,8 +290,6 @@ export class OpenAIProvider implements Provider {
   readonly attachmentLimits = OPENAI_LIMITS;
 
   #client: OpenAI;
-  /** Requests a stream that keeps failing MID-ANSWER gets, in all — the SDK's budget (`withMidStreamRetry`). */
-  #midStreamTries: number;
 
   constructor(
     private model: string,
@@ -300,8 +298,6 @@ export class OpenAIProvider implements Provider {
      * ONLY (`OPENAI_KEY_VAR`), as the Anthropic key is: a provider is given its key, never looks for it. */
     apiKey: string | undefined,
     private temperature = 0.7,
-    /** A test seam: `attempts`, the SDK's retry count. */
-    opts: { attempts?: number } = {},
   ) {
     if (!baseUrl?.trim()) {
       throw new Error(
@@ -311,11 +307,10 @@ export class OpenAIProvider implements Provider {
           "There is no default: a model name does not say where it is served.",
       );
     }
-    this.#midStreamTries = Math.max(1, opts.attempts ?? ATTEMPTS);
     this.#client = new OpenAI({
       apiKey: apiKey || NO_KEY,
       baseURL: baseUrl.replace(/\/+$/, ""),
-      maxRetries: opts.attempts ?? ATTEMPTS,
+      maxRetries: ATTEMPTS,
       // NO `timeout`. It was `OPENAI_STALL_MS` (600 s, a judgement) while the call was not streamed and
       // this was the only clock on it. The client's `timeout` ends at the response HEADERS (it is
       // cleared in `fetchWithTimeout`'s `finally`, openai 6.49.0), so on a stream it never saw the body
@@ -397,7 +392,8 @@ export class OpenAIProvider implements Provider {
     const res = await withMidStreamRetry(once, {
       label: "openai",
       signal: opts.signal,
-      tries: this.#midStreamTries,
+      // A stream that keeps failing MID-ANSWER gets the SDK's own budget, in all (`ATTEMPTS`).
+      tries: ATTEMPTS,
       onRestart: opts.onRestart,
     });
     return parseCompletion(res);

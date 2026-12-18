@@ -17,7 +17,9 @@
 import { assert, assertEquals, assertInstanceOf, assertStringIncludes } from "@std/assert";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { ttlFloor } from "./rollout_fixtures.ts";
+import { FakeTime } from "@std/testing/time";
 import {
+  ATTEMPTS,
   MidStreamError,
   StreamSilenceError,
   TurnDeadlineError,
@@ -72,8 +74,13 @@ interface Kind {
   /** A stream whose HTTP response starts but whose first event never comes. */
   silentStart(): Step[];
   serve(script: (n: number) => Step[]): StreamServer | Promise<StreamServer>;
-  /** `tries`: requests a stream failing mid-answer gets in all (the providers' test seams). */
+  /** `tries`: requests a stream failing mid-answer gets in all (the providers' test seams). A kind with a
+   * `ladder` has no such seam and ignores it. */
   provider(url: string, tries?: number): Provider;
+  /** Set when the provider takes no mid-stream budget: OpenAI's is the SDK's own, `ATTEMPTS`, always. The
+   * cases whose claim IS the budget then run that shipped ladder on a fake clock (`onLadder`) and expect
+   * this many requests where the other kinds expect the `tries` they were given. */
+  ladder?: number;
   /** What a TRANSIENT mid-stream failure looks like on this wire, each measured or codec-encoded. */
   transient: Record<string, Step[]>;
   /** A mid-stream REFUSAL of the request, locating `messages.0.content.0`. */
@@ -180,8 +187,9 @@ const openai: Kind = {
   },
   silentStart: () => [{ hang: true }],
   serve: (script) => fakeOpenAIStream((n) => script(n)),
-  // `attempts: 0`: the SDK's own retries are not what is under test.
-  provider: (url, tries) => new OpenAIProvider("m", url, "k", 0.7, { attempts: tries ?? 0 }),
+  // No budget to give: the SDK's `maxRetries` and the mid-stream tries are both `ATTEMPTS`, as shipped.
+  provider: (url) => new OpenAIProvider("m", url, "k", 0.7),
+  ladder: ATTEMPTS,
   // An SSE `event: error` frame and a `data: {"error": ...}` chunk (both thrown by the client as an
   // APIError with no status — measured), a dropped body read, and a stream closed with no finish_reason.
   transient: {
@@ -253,7 +261,13 @@ const anthropic: Kind = {
 };
 
 /** One turn through the agent's own wrapper, with test-speed bounds. */
-function turn(p: Provider, signal?: AbortSignal, retries?: number, ms = FIRST) {
+function turn(
+  p: Provider,
+  signal?: AbortSignal,
+  retries?: number,
+  ms = FIRST,
+  silenceMs = SILENCE,
+) {
   return withTurnDeadline(
     (s, onWire, onEvent, onRestart, onRefused) =>
       p.generate([{ role: "user", content: [{ type: "text", text: "hi" }] }], [], {
@@ -265,7 +279,7 @@ function turn(p: Provider, signal?: AbortSignal, retries?: number, ms = FIRST) {
       }),
     {
       ms,
-      silenceMs: SILENCE,
+      silenceMs,
       label: "the model",
       signal,
       ...(retries !== undefined ? { retries } : {}),
@@ -449,22 +463,52 @@ Deno.test({
 /** Test-speed first-event bound for the retry cases: room for a backoff (0.5-1 s) plus a slow start. */
 const FIRST_R = 3_000;
 
+/** The fake clock's speed for a kind that runs its whole shipped ladder (`Kind.ladder`): 100 fake ms a
+ * wall-clock ms, so ten requests and their backoffs (about a minute) replay in under a second, as in
+ * `throttle_ladder_test.ts`. */
+const RATE = 100;
+
+/** Run a case with `x`, the factor its bounds are written in: 1 on the wall clock, or `RATE` under a
+ * `FakeTime` advancing at `RATE` when the kind has a `ladder`. Every bound the case chooses (the ceiling,
+ * first-event, silence) is multiplied by `x`, so it keeps its wall-clock room; what is compressed is the
+ * ladder's backoff, a `setTimeout` like every other wait on the path. The local network stays real time. */
+async function onLadder<T>(k: Kind, fn: (x: number) => Promise<T>): Promise<T> {
+  if (!k.ladder) return await fn(1);
+  const time = new FakeTime(undefined, { advanceRate: RATE });
+  try {
+    return await fn(RATE);
+  } finally {
+    time.restore();
+  }
+}
+
 for (const k of [bedrock, openai, anthropic]) {
   // Every transient shape, classified through the REAL SDK. `tries: 1` so the classification surfaces
-  // without a backoff: a transient one is a MidStreamError, and it names what the SDK threw.
+  // without a backoff: a transient one is a MidStreamError, and it names what the SDK threw. A kind with
+  // a `ladder` cannot be given one try, so it runs the shipped ladder on the fake clock: a transient
+  // failure is then retried every time, and the turn still ends in the MidStreamError, after them all.
   for (const [what, tail] of Object.entries(k.transient)) {
     Deno.test({
       ...loose,
       name: `${k.name} mid-stream: ${what} is TRANSIENT`,
       fn: () =>
-        withKind(k, () => [...k.answer(["half "], 0, "open"), ...tail], async (srv, p) => {
-          const err = await within(5_000, what, turn(p, undefined, 0, FIRST_R)).then(
-            () => null,
-            (e) => e,
-          );
-          assertInstanceOf(err, MidStreamError, String(err));
-          assertEquals(srv.bodies.length, 1);
-        }, 1),
+        onLadder(
+          k,
+          (x) =>
+            withKind(k, () => [...k.answer(["half "], 0, "open"), ...tail], async (srv, p) => {
+              const err = await within(
+                5_000 * x,
+                what,
+                turn(p, undefined, 0, FIRST_R * x, SILENCE * x),
+              ).then(
+                () => null,
+                (e) => e,
+              );
+              assertInstanceOf(err, MidStreamError, String(err));
+              assertEquals(err.tries, k.ladder ?? 1);
+              assertEquals(srv.bodies.length, k.ladder ?? 1);
+            }, 1),
+        ),
     });
   }
 
@@ -542,18 +586,24 @@ for (const k of [bedrock, openai, anthropic]) {
     name:
       `${k.name} mid-stream: the budget is finite — every request failing ends the turn after its tries`,
     fn: () =>
-      withKind(
-        k,
-        () => [...k.answer(["x "], 0, "open"), ...Object.values(k.transient)[0]],
-        async (srv, p) => {
-          const err = await within(10_000, "an exhausted budget", turn(p, undefined, 0, FIRST_R))
-            .then(() => null, (e) => e);
-          assertInstanceOf(err, MidStreamError);
-          assertEquals(err.tries, 2);
-          assertEquals(srv.bodies.length, 2, "two requests, and no third");
-        },
-        2,
-      ),
+      onLadder(k, (x) =>
+        withKind(
+          k,
+          () => [...k.answer(["x "], 0, "open"), ...Object.values(k.transient)[0]],
+          async (srv, p) => {
+            const err = await within(
+              10_000 * x,
+              "an exhausted budget",
+              turn(p, undefined, 0, FIRST_R * x, SILENCE * x),
+            ).then(() => null, (e) => e);
+            // The budget given (2), or for a kind with a `ladder` the shipped one, run in full.
+            const budget = k.ladder ?? 2;
+            assertInstanceOf(err, MidStreamError);
+            assertEquals(err.tries, budget);
+            assertEquals(srv.bodies.length, budget, budget + " requests, and no more");
+          },
+          2,
+        )),
   });
 
   Deno.test({

@@ -1743,7 +1743,7 @@ Deno.test("a fired turn deadline says the request WAS sent when it was, and neve
 Deno.test("openai wire: the provider REPORTS reaching the wire, so its deadline message is true", async () => {
   const srv = lateOpenAI(-1);
   try {
-    const p = new OpenAIProvider("m", srv.url, "k", 0.7, { attempts: 0 });
+    const p = new OpenAIProvider("m", srv.url, "k", 0.7);
     const err = await withTurnDeadline(
       (signal, onWire) => p.generate([{ role: "user", content: "hi" }], [], { signal, onWire }),
       { ms: 300, label: "the model", retries: 0 },
