@@ -12,41 +12,93 @@
  * THE INJECTION IS A `ps` EARLIER ON `PATH`, the same instrument the doctor's fix was proved with, and the
  * reason it needs no seam in the code under test is measured: `new Deno.Command("ps", …)` resolves a bare
  * name through the PATH of the process that spawns it, so a shell script called `ps` in a directory put
- * first on PATH is what the code runs. Each case is restored in a `finally`.
+ * first on PATH is what the code runs. It goes on the PATH of a CHILD that runs the code (`inFakePs`), never
+ * on this process's.
  *
  * ASSERTED BY PID IDENTITY, never by a count or a grep: `pidAlive` is `Deno.kill(pid, 0)`, and the two
  * pids under the shell are asked about one at a time.
  */
 import { assert, assertEquals } from "@std/assert";
-import { psSpawn, walkDescendants } from "../loom/proctree.ts";
-import { pidAlive, reapTree, unusedSleepSeconds, withSpawned } from "./spawned.ts";
-import { killTree as sweepTree, main as orphansMain, orphanRows, sweep } from "../tools/orphans.ts";
+import { pidAlive, reapTree, unusedSleepSeconds } from "./spawned.ts";
 import { until } from "./poll.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
- * A `ps` earlier on PATH for the life of `body` — on the PATH of the `ps` the code under test SPAWNS
- * (`psSpawn`, `loom/proctree.ts`), never the process's, restored whatever happens.
+ * THE CODE UNDER TEST, RUN IN A CHILD PROCESS whose `PATH` starts with a `ps` that runs `script`
+ * (`fixtures/fake_ps_child.ts` holds the cases). Returns the child's result and what it printed.
  *
- * THE WHOLE FILE'S INSTRUMENT, and why it is not `Deno.env.set("PATH", …)` any more: the process env is shared
- * by every file `deno test --parallel` runs in this process, so the fake `ps` was found by their `ps` too, and
- * repl_subprocess_leak / mcp_owner / provider_config failed with "ps exited 127" whenever they overlapped this
- * file (measured: 3 of 3 runs together, 0 of 3 without it). `psSpawn` is module state, so per isolate.
+ * THE WHOLE FILE'S INSTRUMENT, and why the fake goes on a CHILD's `PATH`: `PATH` is process state, and
+ * `deno test --parallel` runs every test file in one process, so a fake `ps` put on this process's `PATH`
+ * (`Deno.env.set`) was found by every other file's `ps` too — repl_subprocess_leak / mcp_owner /
+ * provider_config failed with "ps exited 127" whenever they overlapped this file (measured: 3 of 3 runs
+ * together, 0 of 3 without it). A child's environment reaches the code that child runs and nothing else,
+ * so the production modules need no hook for the injection: `new Deno.Command("ps", …)` resolves the bare
+ * name through the PATH of the process that spawns it.
  */
-async function withFakePs<T>(script: string, body: () => Promise<T>): Promise<T> {
+/** What a child case returns: JSON, shaped by the case it ran, asserted on field by field. */
+// deno-lint-ignore no-explicit-any
+type ChildValue = any;
+
+async function inFakePs(
+  script: string,
+  which: string,
+  args: Record<string, unknown> = {},
+): Promise<{
+  ok: boolean;
+  value?: ChildValue;
+  error?: { name?: string; message: string };
+  stdout: string;
+  stderr: string;
+}> {
   const dir = await scratchDir("fake-ps-");
   const file = dir + "/ps";
   await Deno.writeTextFile(file, "#!/bin/sh\n" + script + "\n");
   await Deno.chmod(file, 0o755);
+  const resultFile = dir + "/result.json";
   const had = Deno.env.get("PATH");
-  const before = psSpawn.env;
-  psSpawn.env = { PATH: dir + (had ? ":" + had : "") };
   try {
-    return await body();
+    const out = await new Deno.Command(Deno.execPath(), {
+      args: [
+        "run",
+        "-A",
+        "--quiet",
+        new URL("./fixtures/fake_ps_child.ts", import.meta.url).pathname,
+        which,
+        JSON.stringify(args),
+        resultFile,
+      ],
+      env: { PATH: dir + (had ? ":" + had : "") },
+      stdin: "null",
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const stdout = new TextDecoder().decode(out.stdout);
+    const stderr = new TextDecoder().decode(out.stderr);
+    let result: { ok: boolean; value?: unknown; error?: { name?: string; message: string } };
+    try {
+      result = JSON.parse(await Deno.readTextFile(resultFile));
+    } catch {
+      throw new Error(
+        "the fake-ps child wrote no result (exit " + out.code + "):\n" + stdout + stderr,
+      );
+    }
+    return { ...result, stdout, stderr };
   } finally {
-    psSpawn.env = before;
     await Deno.remove(dir, { recursive: true });
   }
+}
+
+/** `inFakePs` for a case that must RETURN: its value, or the child's error with what it printed. */
+async function valueIn(
+  script: string,
+  which: string,
+  args: Record<string, unknown> = {},
+): Promise<ChildValue> {
+  const r = await inFakePs(script, which, args);
+  if (!r.ok) {
+    throw new Error(which + " threw in the fake-ps child: " + r.error?.message + "\n" + r.stderr);
+  }
+  return r.value;
 }
 
 /**
@@ -123,7 +175,7 @@ Deno.test("walkDescendants: every way a ps can fail to answer is `unreadable`, n
     ["prints a plausible table AND exits 1", "printf '  1     0\n  2     1\n'\nexit 1", /exited 1/],
   ];
   for (const [what, script, why] of cases) {
-    const walk = await withFakePs(script, () => walkDescendants(Deno.pid));
+    const walk = await valueIn(script, "walkDescendants", { pid: Deno.pid });
     assertEquals(
       walk.read,
       "unreadable",
@@ -158,7 +210,7 @@ Deno.test("reapTree: a tree it cannot READ is killed at the ROOT ALONE, and the 
       () => "no child under pid " + root,
       20_000,
     );
-    const out = await withFakePs("exit 1", () => reapTree(root));
+    const out = await valueIn("exit 1", "reapTree", { pid: root });
     assertEquals(out.root, root);
     assertEquals(
       out.walk.read,
@@ -190,17 +242,8 @@ Deno.test("reapTree: a tree it cannot READ is killed at the ROOT ALONE, and the 
  */
 Deno.test("withSpawned: a teardown that could not enumerate FAILS with a sentence (and still leaves the orphan)", async () => {
   const secs = await unusedSleepSeconds(37_000, 9_000);
-  let caught: unknown;
-  try {
-    await withFakePs("exit 1", () =>
-      withSpawned(
-        "sh",
-        { args: ["-c", "sleep " + secs + "; :"], stdout: "null", stderr: "null" },
-        () => Promise.resolve("the body ran"),
-      ));
-  } catch (e) {
-    caught = e;
-  }
+  const r = await inFakePs("exit 1", "withSpawned", { script: "sleep " + secs + "; :" });
+  const caught: unknown = r.ok ? r.value : new Error(r.error?.message);
   const orphans = await sleepOrphans(secs);
   try {
     assert(
@@ -230,26 +273,12 @@ Deno.test("withSpawned: a teardown that could not enumerate FAILS with a sentenc
  */
 Deno.test("withSpawned: the body's own error survives a teardown that could not enumerate", async () => {
   const secs = await unusedSleepSeconds(37_000, 9_000);
-  const said: string[] = [];
-  const real = console.error;
-  console.error = (...args: unknown[]) => {
-    said.push(args.join(" "));
-  };
-  let caught: unknown;
-  try {
-    await withFakePs("exit 1", () =>
-      withSpawned(
-        "sh",
-        { args: ["-c", "sleep " + secs + "; :"], stdout: "null", stderr: "null" },
-        () => {
-          throw new Error("the body's own failure");
-        },
-      ));
-  } catch (e) {
-    caught = e;
-  } finally {
-    console.error = real;
-  }
+  const r = await inFakePs("exit 1", "withSpawned", {
+    script: "sleep " + secs + "; :",
+    bodyThrows: "the body's own failure",
+  });
+  const caught: unknown = r.ok ? r.value : new Error(r.error?.message);
+  const said = [r.stderr];
   const orphans = await sleepOrphans(secs);
   try {
     assert(caught instanceof Error, "the body's error must come out: " + String(caught));
@@ -273,18 +302,10 @@ Deno.test("withSpawned: the body's own error survives a teardown that could not 
  * clean sweep.
  */
 Deno.test("orphans --kill: an unreadable machine is a NAMED refusal, not a clean sweep", async () => {
-  const said: string[] = [];
-  const real = console.log;
-  console.log = (...args: unknown[]) => {
-    said.push(args.join(" "));
-  };
-  let code = 0;
-  try {
-    code = await withFakePs("exit 1", () => orphansMain(["--kill"]));
-  } finally {
-    console.log = real;
-  }
-  const text = said.join("\n");
+  const r = await inFakePs("exit 1", "orphansMain", { argv: ["--kill"] });
+  assert(r.ok, "orphans' main threw: " + r.error?.message + "\n" + r.stderr);
+  const code = r.value;
+  const text = r.stdout;
   assertEquals(code, 1, "the tool must not exit as if it had swept: " + text);
   assert(text.includes("COULD NOT READ THE MACHINE"), text);
   assert(
@@ -308,7 +329,7 @@ Deno.test("orphanRows: no ps, no header, and a header with no parseable row are 
     ["printf '  PID  PPID      ELAPSED COMMAND\nnot a row\n'", /no process line that parses/],
   ];
   for (const [script, why] of cases) {
-    const reading = await withFakePs(script, () => orphanRows());
+    const reading = await valueIn(script, "orphanRows");
     assertEquals(
       reading.read,
       "unreadable",
@@ -337,23 +358,14 @@ Deno.test("orphans --kill: a matched process it cannot enumerate is killed ALONE
       () => "no child under pid " + root,
       20_000,
     );
-    const said: string[] = [];
-    const real = console.log;
-    console.log = (...args: unknown[]) => {
-      said.push(args.join(" "));
-    };
-    let counts: { killed: number; alone: number };
-    try {
-      // `age` is what `oldEnough` reads, and this row stands for a matched leftover: the tool's own
-      // ten-minute rule is unchanged, and it is the ROW that pretends to be old, never a spawned process.
-      counts = await withFakePs(
-        "exit 1",
-        () =>
-          sweep([{ pid: root, ppid: 1, age: 9999, command: "while :; do :; done # card sweep" }]),
-      );
-    } finally {
-      console.log = real;
-    }
+    // `age` is what `oldEnough` reads, and this row stands for a matched leftover: the tool's own
+    // ten-minute rule is unchanged, and it is the ROW that pretends to be old, never a spawned process.
+    const r = await inFakePs("exit 1", "sweep", {
+      rows: [{ pid: root, ppid: 1, age: 9999, command: "while :; do :; done # card sweep" }],
+    });
+    assert(r.ok, "sweep threw: " + r.error?.message + "\n" + r.stderr);
+    const counts: { killed: number; alone: number } = r.value;
+    const said = [r.stdout];
     assertEquals(counts.alone, 1, "a blind kill must be counted apart: " + JSON.stringify(counts));
     assertEquals(counts.killed, 1, "the root WAS killed: " + JSON.stringify(counts));
     assert(said.join("\n").includes("THE ROOT ALONE"), said.join("\n"));
@@ -384,7 +396,7 @@ Deno.test("orphans.killTree: the walk's answer is part of the result, for a youn
       () => "no child under pid " + root,
       20_000,
     );
-    const out = await withFakePs("exit 1", () => sweepTree(root));
+    const out = await valueIn("exit 1", "killTree", { pid: root });
     assertEquals(out.root, root);
     assertEquals(out.walk.read, "unreadable");
     assertEquals(

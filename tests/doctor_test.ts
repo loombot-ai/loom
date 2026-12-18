@@ -10,10 +10,10 @@ import {
   recordSpawn,
   render,
   snapshot,
+  snapshotOrNull,
   sweepDeadRuns,
 } from "../loom/doctor.ts";
 import { descendants } from "../loom/proctree.ts";
-import { pidIsThere } from "../loom/prune_runs.ts";
 import {
   assertTreeWalked,
   pidAlive,
@@ -103,12 +103,24 @@ async function orphan(marker: string): Promise<number> {
 }
 
 /**
- * IS THE PID THERE, asked OF THE PID (`kill(pid, 0)`, `pidIsThere`), not of the process table. A `ps` that fails
- * under the suite's load answers an empty table, and "not in the table" then read as "killed": the doctor tests
- * failed "a piped report killed pid N" / "an answer that is not `y` must kill nothing" with the pid alive.
- * Async so its callers stay as they were.
+ * IS THE PID IN THE PROCESS TABLE — the table the doctor itself reads, which is what these assertions are about.
+ *
+ * AN UNREADABLE TABLE IS NOT AN ANSWER. A `ps` that fails under the suite's load prints nothing, `snapshot()`
+ * turns that into `[]`, and "not in the table" then read as "killed": the doctor tests failed "a piped report
+ * killed pid N" / "an answer that is not `y` must kill nothing" with the pid alive. So the table is read with
+ * `snapshotOrNull`, which says `undefined` for "could not ask", and asked again until it answers; a pid absent
+ * from a table that DID answer is gone.
  */
-const alive = (pid: number) => Promise.resolve(pidIsThere(pid) !== false);
+async function alive(pid: number): Promise<boolean> {
+  let procs: Proc[] | undefined;
+  await until(
+    "a readable process table",
+    async () => (procs = await snapshotOrNull()) !== undefined,
+    () => "ps never answered with a table",
+    { timeoutMs: 20_000, everyMs: 50 },
+  );
+  return procs!.some((p) => p.pid === pid);
+}
 
 const find = (fs: ReturnType<typeof classify>, pid: number) => fs.find((f) => f.proc.pid === pid);
 

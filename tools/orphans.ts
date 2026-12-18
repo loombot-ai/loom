@@ -51,7 +51,7 @@
 // descendants-first, then itself: the same walk and the same order `loom/proctree.ts` exists for, and the
 // same defect this tool was handed to sweep.
 
-import { killAll, psSpawn, type ReapOutcome, walkDescendants } from "../loom/proctree.ts";
+import { killAll, type ReapOutcome, walkDescendants } from "../loom/proctree.ts";
 
 /** The commands OUR tooling runs. Matched against argv — a process NAME matches everything and nothing. */
 const MARKED = [
@@ -169,7 +169,6 @@ export async function orphanRows(): Promise<OrphanRows> {
     const out = await new Deno.Command("ps", {
       args: ["-eo", "pid,ppid,etime,command"],
       stdin: "null",
-      ...(psSpawn.env ? { env: psSpawn.env } : {}),
     }).output();
     code = out.code;
     text = new TextDecoder().decode(out.stdout);
