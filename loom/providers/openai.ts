@@ -24,7 +24,6 @@ import type {
 } from "./types.ts";
 import {
   ATTEMPTS,
-  capRetryAfter,
   MidStreamError,
   ReasoningOnlyTurn,
   StreamTruncatedError,
@@ -341,8 +340,7 @@ export class OpenAIProvider implements Provider {
     const client = this.#client.withOptions({
       fetch: async (input: string | URL | Request, init?: RequestInit) => {
         onWire?.();
-        // `capRetryAfter`: the SDK sleeps out a `retry-after` of any length, so a long one is cut to loom's cap.
-        return await withReadableError(capRetryAfter(await fetch(input, init)));
+        return await withReadableError(await fetch(input, init));
       },
     });
     // ONE request; `withMidStreamRetry` below sends it again when the stream fails MID-ANSWER in a way

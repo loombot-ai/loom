@@ -14,7 +14,8 @@
  *   (e) a 503 / `ServiceUnavailableException` gets two rounds, not five (`UNAVAILABLE_RETRIES`);
  *   and, Bedrock only, the SDK's per-client retry quota, once drained, costs one fast round and not the turn;
  *   a refusal the server said not to retry (`x-should-retry: false`, `insufficient_quota`) gets no round;
- *   and a server's `retry-after` is obeyed only up to the 8 s cap (`RETRY_AFTER_MAX_MS`).
+ *   and a server's `retry-after` of a minute (`RETRY_AFTER_MAX_MS`) is obeyed, the first-event bound ending a round
+ *   that waits longer than it.
  *
  * The backoff runs at test speed through `backoffClock.scale` (the OpenAI SDK's own schedule cannot be scaled, so
  * its ladder is shortened with the provider's `attempts` seam instead); attempt counts are the shipped ones.
@@ -24,6 +25,7 @@ import {
   ATTEMPTS,
   backoffClock,
   FIRST_EVENT_MS,
+  firstEventMs,
   MAX_DELAY_MS,
   MidStreamError,
   RETRY_AFTER_MAX_MS,
@@ -476,60 +478,126 @@ Deno.test({
   },
 });
 
-/** A server asking for a LONG wait (`retry-after: 5`, past the 8 s cap at test scale) waits only the cap. */
-for (
-  const [name, serve, provider] of [
-    [
-      "openai",
-      () =>
-        fakeOpenAIStream((n) =>
-          n === 0
-            ? { status: 429, message: "Rate limit reached", headers: { "retry-after": "5" } }
-            : openai.answer("made it")
-        ),
-      openai.provider,
-    ],
-    [
-      "anthropic",
-      () =>
-        fakeAnthropicStream((n) =>
-          n === 0
-            ? {
-              status: 429,
-              type: "rate_limit_error",
-              message: "slow down",
-              headers: { "retry-after": "5" },
-            }
-            : anthropic.answer("made it")
-        ),
-      anthropic.provider,
-    ],
-  ] as const
-) {
-  Deno.test({
-    ...loose,
-    name:
-      `${name}: a server's retry-after is obeyed only up to loom's 8 s cap (RETRY_AFTER_MAX_MS)`,
-    fn: async () => {
-      assertEquals(RETRY_AFTER_MAX_MS, MAX_DELAY_MS);
-      const srv = await serve();
-      try {
-        const t0 = Date.now();
-        const { value } = await fast(() => turn(provider(srv.url), { discards: 0 }));
-        const took = Date.now() - t0;
-        assertEquals(value.text, "made it");
-        assertEquals(srv.bodies.length, 2);
-        // The cap at test scale is 80 ms. MUTANT: the cap removed — the 5 s wait is slept, and this fails.
-        assert(
-          took < 2_000,
-          `a 5 s retry-after, capped at ${MAX_DELAY_MS * SCALE} ms, took ${took} ms`,
-        );
-      } finally {
-        await srv.close();
-      }
+/** A server that asks for a MINUTE on every 429 (`retry-after: 60`, the cap, `RETRY_AFTER_MAX_MS`), until a
+ * round has ended. The wait is obeyed, so a ladder is no longer about a minute, and what ends the round
+ * differs by who runs the ladder; either way the outer loop takes over and the next round succeeds. */
+function minuteTurn(p: Provider, counts: { discards: number }) {
+  return withTurnDeadline(
+    (s, onWire, onEvent, onRestart, onRefused) =>
+      p.generate([{ role: "user", content: [{ type: "text", text: "hi" }] }], [], {
+        signal: s,
+        onWire,
+        onEvent,
+        onRestart,
+        onRefused,
+      }),
+    {
+      // The bound the agent passes (`worker/agent.ts`), here from the environment.
+      ms: firstEventMs(),
+      silenceMs: FIRST,
+      label: "the model",
+      onDeadline: () => void counts.discards++,
     },
-  });
+  );
 }
+
+async function withFirstEventMs<T>(ms: number, fn: () => Promise<T>): Promise<T> {
+  const was = Deno.env.get("LOOM_FIRST_EVENT_MS");
+  Deno.env.set("LOOM_FIRST_EVENT_MS", String(ms));
+  try {
+    return await fn();
+  } finally {
+    if (was === undefined) Deno.env.delete("LOOM_FIRST_EVENT_MS");
+    else Deno.env.set("LOOM_FIRST_EVENT_MS", was);
+  }
+}
+
+/** OpenAI: the SDK runs the ladder inside ONE request of ours, so the first-event bound spans it. The SDK
+ * sleeps the real 60 s (it cannot be scaled); a 300 ms bound stands for the 120 s one, which is likewise
+ * shorter than the ladder of minute waits (10 x 60 s), and ends the round. */
+Deno.test({
+  ...loose,
+  name:
+    "openai: a 60 s retry-after on every 429 is obeyed; the first-event bound ends the round and the next one succeeds",
+  fn: async () => {
+    assertEquals(RETRY_AFTER_MAX_MS, 60_000);
+    const counts = { discards: 0 };
+    const srv = await fakeOpenAIStream(() =>
+      counts.discards > 0
+        ? openai.answer("made it")
+        : { status: 429, message: "Rate limit reached", headers: { "retry-after": "60" } }
+    );
+    try {
+      const t0 = Date.now();
+      const { value, lines } = await withFirstEventMs(
+        300,
+        () => fast(() => minuteTurn(openai.provider(srv.url), counts)),
+      );
+      const took = Date.now() - t0;
+      assertEquals(value.text, "made it");
+      // MUTANT: the 8 s cap back (`capRetryAfter`) — the SDK retries at 80 ms and sends a third request.
+      assertEquals(
+        lines.filter((l) => l.includes("no response within 300ms")).length,
+        1,
+        lines.join("\n"),
+      );
+      assertEquals(rounds(lines), [], "a deadline round, not a throttle round");
+      assertEquals(counts.discards, 1);
+      assertEquals(
+        srv.bodies.length,
+        2,
+        "one refused request (its 60 s wait cut), then the next round's answer",
+      );
+      assert(took < 2_000, `the round ended at the 300 ms bound; the turn took ${took} ms`);
+    } finally {
+      await srv.close();
+    }
+  },
+});
+
+/** Anthropic: `anthropic.ts` runs the ladder itself and RE-ARMS the first-event bound for each request
+ * (`onRestart`), so a wait shorter than the bound never trips it — and a minute is shorter than 120 s. At
+ * the shipped proportions (scale 0.002: 60 s -> 120 ms, 120 s -> 240 ms) every wait is obeyed, the ladder runs
+ * to its end (nine minute waits, about nine minutes in production), the round ends as a THROTTLE round, and the
+ * next round succeeds. Bounded: five rounds of it at most (`TURN_RETRIES`). */
+Deno.test({
+  ...loose,
+  name:
+    "anthropic: a 60 s retry-after on every 429 is obeyed for the whole ladder; the outer loop's next round succeeds",
+  fn: async () => {
+    assertEquals(RETRY_AFTER_MAX_MS, 60_000);
+    const scale = 0.002;
+    const counts = { discards: 0 };
+    const srv = await fakeAnthropicStream(() =>
+      counts.discards > 0 ? anthropic.answer("made it") : {
+        status: 429,
+        type: "rate_limit_error",
+        message: "slow down",
+        headers: { "retry-after": "60" },
+      }
+    );
+    try {
+      const { value, lines } = await withFirstEventMs(
+        FIRST_EVENT_MS * scale,
+        () => fast(() => minuteTurn(anthropic.provider(srv.url), counts), scale),
+      );
+      assertEquals(value.text, "made it");
+      const waits = lines.filter((l) => l.includes("(the server's retry-after)"));
+      // MUTANT: the 8 s cap back — "retrying in 0.0s" (16 ms), not the minute.
+      assertEquals(waits.length, ATTEMPTS - 1, lines.join("\n"));
+      assert(waits.every((l) => l.includes("retrying in 0.1s")), waits.join("\n"));
+      assertEquals(rounds(lines).length, 1, "the ladder gave up: one throttle round");
+      assertEquals(
+        lines.filter((l) => l.includes("no response within")),
+        [],
+        "the bound never fired",
+      );
+      assertEquals(srv.bodies.length, ATTEMPTS + 1);
+    } finally {
+      await srv.close();
+    }
+  },
+});
 
 Deno.test({
   ...loose,

@@ -948,7 +948,7 @@ export class ChatgptProvider implements Provider {
   /**
    * One POST, retried until a 200 arrives — `anthropic.ts`'s `#send`, with no SDK and no client.
    * 408/409/429/5xx and a network failure are retried, `ATTEMPTS` requests in all, `backoffMs` between them
-   * (`retry.ts` announces each on stderr), or the response's `retry-after` when it names one (capped, `RETRY_AFTER_MAX_MS`). A 200
+   * (`retry.ts` announces each on stderr), or the response's `retry-after` when it names one (capped at 60 s, `RETRY_AFTER_MAX_MS`). A 200
    * hands its body back unread: from there a failure is MID-STREAM and `withMidStreamRetry`'s.
    */
   async #send(body: string, auth: CodexAuth, opts: GenerateOptions): Promise<Response> {

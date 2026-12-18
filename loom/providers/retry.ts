@@ -27,7 +27,7 @@ import type { AssistantTurn } from "./types.ts";
  *   - Anthropic (loom's loop, steps 0-8): 0.5-1, 1-2, 2-4, 4-8, then 8 s five times = 47.5-55 s;
  *   - OpenAI (the SDK's own schedule, `maxRetries` 10): 0.5 s doubling to 8 s, jittered down to 75%,
  *     = 41.6-55.5 s.
- * A server's `retry-after` is capped at the same 8 s (`RETRY_AFTER_MAX_MS`), so it cannot stretch a ladder.
+ * A server's `retry-after` is obeyed up to a minute (`RETRY_AFTER_MAX_MS`), so it can lengthen a ladder.
  * A throttle that outlasts one ladder is not the end of the turn: `withTurnDeadline` runs the whole ladder
  * again (on a fresh client, for Bedrock), `TURN_RETRIES` times — about five minutes of patience in all; a
  * 503, `UNAVAILABLE_RETRIES` times. */
@@ -35,36 +35,22 @@ export const ATTEMPTS = 10;
 export const MAX_DELAY_MS = 8_000;
 const BASE_MS = 500;
 
-/** TEST SEAM: every backoff loom computes, and the cap on a server's `retry-after` (`capRetryAfter`), is
+/** TEST SEAM: every backoff loom computes, and the cap on a server's `retry-after` (`RETRY_AFTER_MAX_MS`), is
  * multiplied by `scale`. A test sets it to replay minutes of throttling in a second; nothing else writes it. */
 export const backoffClock = { scale: 1 };
 
 /**
  * The longest server-directed wait loom will sit out: a `retry-after` (or `retry-after-ms`) is obeyed up
- * to `MAX_DELAY_MS`, loom's own backoff cap, and a longer one waits the cap. **8 s since 2026-12-17,
- * Xiaohu's call** (it was a minute, the official clients' number): a ladder is sized to be about a minute
- * (`ATTEMPTS`), and nine server waits of up to a minute each would make one ladder nine minutes — past
- * `FIRST_EVENT_MS`, and past the five rounds' five minutes. Capped, a ladder is at most as long as loom's own
- * on every provider. `anthropic.ts` and `chatgpt.ts` apply it in `backoffMs`; the OpenAI SDK sleeps a
- * `retry-after` of ANY length (openai 6.49.0, `retryRequest`), so its fetch rewrites the header
- * (`capRetryAfter`).
+ * to a minute, the official clients' number, and a longer one waits the minute (`backoffMs`, for
+ * `anthropic.ts` and `chatgpt.ts`; the OpenAI SDK sleeps whatever it is sent, openai 6.49.0
+ * `retryRequest`). The server knows when its window reopens. A ladder is about a minute unless the server
+ * asks for longer; then what ends the round is either the first-event bound (`FIRST_EVENT_MS`) — for
+ * the OpenAI SDK, whose ladder runs inside one bounded request — or, for `anthropic.ts` and
+ * `chatgpt.ts`, which re-arm the bound for each request (`onRestart`), the end of their own ladder (nine
+ * waits of at most a minute). Either way the outer loop (`withTurnDeadline`: five rounds, a 503 two) takes
+ * over, so nothing waits without end.
  */
-export const RETRY_AFTER_MAX_MS = MAX_DELAY_MS;
-
-/**
- * A response whose `retry-after` / `retry-after-ms` asks for more than `RETRY_AFTER_MAX_MS`, rewritten
- * to ask for exactly that (as `retry-after-ms`, the header the OpenAI SDK reads first) — or the same response
- * when it asks for nothing or for less. For an SDK that sleeps whatever the header says.
- */
-export function capRetryAfter(res: Response): Response {
-  const asked = retryAfterMs(res.headers);
-  const cap = RETRY_AFTER_MAX_MS * backoffClock.scale;
-  if (asked === undefined || asked <= cap) return res;
-  const headers = new Headers(res.headers);
-  headers.delete("retry-after");
-  headers.set("retry-after-ms", String(cap));
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
-}
+export const RETRY_AFTER_MAX_MS = 60_000;
 
 /**
  * The wait a response ASKS for, in ms, or undefined when it names none: `retry-after-ms` (Anthropic sends
@@ -1016,7 +1002,7 @@ export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
 export function backoffMs(attempt: number, label: string, retryAfter?: number): number {
   // A SERVER-DIRECTED wait wins when it is one we are willing to honour (`retryAfterMs`): the server
   // knows when its rate window reopens, and retrying before it only spends an attempt on a second 429.
-  // Capped (`RETRY_AFTER_MAX_MS`), so a server asking for minutes cannot stretch one ladder past a minute.
+  // Capped at a minute (`RETRY_AFTER_MAX_MS`), so a server asking for an hour waits a minute.
   const told = retryAfter !== undefined && retryAfter > 0;
   const delay = told
     ? Math.min(retryAfter, RETRY_AFTER_MAX_MS * backoffClock.scale)

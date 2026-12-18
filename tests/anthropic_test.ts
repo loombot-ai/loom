@@ -862,7 +862,7 @@ Deno.test("factory: anthropic:MODEL needs ANTHROPIC_API_KEY before any request; 
 
 // ── retries before the stream ────────────────────────────────────────────────────────────────────
 
-Deno.test("retry: 529, 429 and 500 before the stream are retried; retry-after is honoured EXACTLY up to the 8 s cap; each is a new request to the watchdog", async () => {
+Deno.test("retry: 529, 429 and 500 before the stream are retried; retry-after is honoured EXACTLY up to the 60 s cap; each is a new request to the watchdog", async () => {
   const script = (n: number): Step[] | ReturnType<typeof refuse> =>
     n === 0
       ? refuse(529, "overloaded_error", "Overloaded", { "retry-after": "3" })
@@ -886,7 +886,7 @@ Deno.test("retry: 529, 429 and 500 before the stream are retried; retry-after is
     assertEquals(slept[1], 1500);
     assert(slept[2] >= 500 && slept[2] <= 8000, `backoff ${slept[2]}`);
     // Past RETRY_AFTER_MAX_MS: the cap, not ten minutes of silence. MUTANT: the cap removed — 600000.
-    assertEquals(slept[3], 8000, `a 600 s retry-after waited ${slept[3]}`);
+    assertEquals(slept[3], 60_000, `a 600 s retry-after waited ${slept[3]}`);
     assertEquals(restarts, 4);
   });
 });
@@ -933,7 +933,7 @@ Deno.test("retry: a connection that cannot be made is retried, then said, naming
   assertEquals(slept.length, 1, "retried once, then said");
 });
 
-Deno.test("retry-after: seconds, milliseconds and an HTTP date; the cap is loom's backoff cap, 8 s", () => {
+Deno.test("retry-after: seconds, milliseconds and an HTTP date; the cap is a minute", () => {
   assertEquals(retryAfterMs(new Headers({ "retry-after": "2" })), 2000);
   assertEquals(retryAfterMs(new Headers({ "retry-after-ms": "250", "retry-after": "9" })), 250);
   assertEquals(
@@ -942,7 +942,7 @@ Deno.test("retry-after: seconds, milliseconds and an HTTP date; the cap is loom'
   );
   assertEquals(retryAfterMs(new Headers({ "retry-after": "soon" })), undefined);
   assertEquals(retryAfterMs(new Headers()), undefined);
-  assertEquals(RETRY_AFTER_MAX_MS, 8_000);
+  assertEquals(RETRY_AFTER_MAX_MS, 60_000);
 });
 
 Deno.test("stream: a 200 with no events is said and not retried — a server that does not stream", async () => {

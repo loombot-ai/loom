@@ -240,15 +240,21 @@ to clear. Two layers, both configuration rather than code of their own:
 - **One ladder, about a minute** (`ATTEMPTS` 10, exponential from 0.5 s capped at 8 s): Bedrock's SDK
   55-62 s, `anthropic.ts`'s own loop 47.5-55 s, the OpenAI SDK's own schedule (`maxRetries` 10)
   41.6-55.5 s. It sits inside the 120 s first-event bound with room for the slowest prefill measured
-  (42.3 s at 893k tokens), so a throttled start is never mistaken for a stall. A server's `retry-after`
-  (or `retry-after-ms`) is obeyed only up to the same 8 s (`RETRY_AFTER_MAX_MS`): `backoffMs` caps it
-  for `anthropic.ts` and `chatgpt.ts`, and the OpenAI SDK, which sleeps any `retry-after` it is sent,
-  gets the header rewritten by its fetch (`capRetryAfter`) — so a server cannot stretch one ladder.
+  (42.3 s at 893k tokens), so a throttled start is never mistaken for a stall. **A server's
+  `retry-after`** (or `retry-after-ms`) **is obeyed up to a minute** (`RETRY_AFTER_MAX_MS`, the official
+  clients' number; longer waits the minute in loom's own loops, while the OpenAI SDK sleeps whatever it
+  is sent): the server knows when its window reopens. So a ladder is
+  about a minute unless the server asks for longer, and then the round ends one of two ways: the OpenAI
+  SDK's ladder runs inside one request of ours, so the 120 s first-event bound ends that round;
+  `anthropic.ts` and `chatgpt.ts` re-arm the bound for each request, so each obeyed wait (at most a
+  minute) fits it and the round ends when their own ladder does (nine waits, at most about nine
+  minutes). Either way the outer loop below takes over, so nothing waits without end.
 - **Five rounds of it** (`withTurnDeadline`, `TURN_RETRIES` 4): a throttle or overload the ladder gave
   up on (429 / 503 / 529, `ThrottlingException`, `ServiceUnavailableException`; `throttled` in
   `retry.ts`) is sent again at once — a fresh client (Bedrock), a fresh request elsewhere — with no extra
   backoff, the ladder already waited, exactly as a fired deadline is. Total tolerance ≈ 5 × ~60 s, about
-  five minutes; then the turn fails with a `ThrottledError` that says so. **A 503 /
+  five minutes when the server names no longer wait; then the turn fails with a `ThrottledError` that
+  says so. **A 503 /
   `ServiceUnavailableException` gets at most two rounds** (`UNAVAILABLE_RETRIES` 1): a quota clears with
   patience, an outage a whole ladder did not clear is better reported in two minutes than in five. A
   refusal the server said not to retry (`x-should-retry: false`, OpenAI's `insufficient_quota`) gets no
