@@ -320,7 +320,9 @@ Deno.test("#status stops claiming it is connecting once the page has said why it
     "nothing assembles the status row's hover from its two sources",
   );
   assert(
-    /linkTitle = platform\.linkSaid\(\) === "" \? "" : platform\.linkDetail\(\)/.test(conversation),
+    // AND IT IS ASKED FOR IN EVERY LINK STATE (2026-12-18): `connecting…` is the one that owes an explanation, and
+    // this line used to blank the title for exactly that state.
+    /linkTitle = platform\.linkDetail\(\)/.test(conversation),
     "the link's counts no longer reach the hover",
   );
   assert(

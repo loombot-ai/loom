@@ -1303,7 +1303,10 @@ function sayLink() {
   status.textContent = platform.linkSaid() || "connecting…";
   // ONLY WHILE THERE IS SOMETHING TO EXPLAIN: a `ready` page has no question to answer, and a tooltip on it
   // would be a promise that hovering tells you something.
-  linkTitle = platform.linkSaid() === "" ? "" : platform.linkDetail();
+  // ALWAYS, AND NOT ONLY WHEN THE LINK HAS A SENTENCE: `connecting…` is the state a person waits in, so it is the
+  // one that owes an explanation. `linkDetail()` says `last no sentence yet` on a ready page, which is true and
+  // harmless - and on a page that is stuck it says how many asks, redials and probes have happened.
+  linkTitle = platform.linkDetail();
   applyStatusTitle();
 }
 
