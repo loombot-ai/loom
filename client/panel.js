@@ -2888,7 +2888,10 @@ function dialogFit() {
   var layout = typeof innerHeight === "number" ? innerHeight : vv.offsetTop + vv.height;
   els.cover.style.top = Math.round(vv.offsetTop) + "px";
   els.cover.style.bottom = Math.round(layout - (vv.offsetTop + vv.height)) + "px";
-  els.cover.style.height = "auto";
+  // THE HEIGHT IS THE VISIBLE AREA ITSELF, and it is what makes the card's `max-height: 100%` mean anything: with
+  // `auto` the cover is sized by its content, so the card is never forced to shrink and its actions are drawn past
+  // the border (measured 2026-12-18: acts bottom 706, card bottom 614).
+  els.cover.style.height = Math.round(vv.height) + "px";
 }
 
 /** FOLLOW THE VISIBLE AREA while the card is up: a keyboard opening, closing, or the page being scrolled behind it
