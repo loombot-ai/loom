@@ -22,6 +22,7 @@ import {
   refusalNotice,
 } from "../loom/providers/rejection.ts";
 import { ThrottlingException, ValidationException } from "@aws-sdk/client-bedrock-runtime";
+import { TURN_RETRIES } from "../loom/providers/retry.ts";
 import type { AssistantTurn, ChatMessage, Provider } from "../loom/providers/types.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { loadSession, readSession, writeSession } from "../loom/sessions.ts";
@@ -640,7 +641,9 @@ Deno.test("poison: a throttle is NOT poison, even one whose words name a message
     const before = JSON.stringify(history);
     const run = await runTask(new OpenAIProvider("m", fake.url, undefined), history, dir);
     assertEquals(run.status, "failed");
-    assertStringIncludes(run.handoff, "provider error: 429");
+    // Throttled through every round (`TURN_RETRIES`), and said so, with the status.
+    assertStringIncludes(run.handoff, "provider error: the model was still throttled after");
+    assertStringIncludes(run.handoff, "HTTP 429");
     assertEquals(
       JSON.stringify(run.transcript.slice(1, 3)),
       before,
@@ -649,8 +652,8 @@ Deno.test("poison: a throttle is NOT poison, even one whose words name a message
     assert(!run.transcript.some((m) => JSON.stringify(m.content ?? "").includes("quarantined")));
     assertEquals(
       fake.answers.length,
-      11,
-      "the SDK's own ten retries, and no repair on top of them",
+      (TURN_RETRIES + 1) * 11,
+      "the SDK's own ten retries in each of the rounds, and no repair on top of them",
     );
   } finally {
     await fake.close();

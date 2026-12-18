@@ -862,7 +862,7 @@ Deno.test("factory: anthropic:MODEL needs ANTHROPIC_API_KEY before any request; 
 
 // ── retries before the stream ────────────────────────────────────────────────────────────────────
 
-Deno.test("retry: 529, 429 and 500 before the stream are retried; retry-after is honoured EXACTLY; each is a new request to the watchdog", async () => {
+Deno.test("retry: 529, 429 and 500 before the stream are retried; retry-after is honoured EXACTLY up to the 60 s cap; each is a new request to the watchdog", async () => {
   const script = (n: number): Step[] | ReturnType<typeof refuse> =>
     n === 0
       ? refuse(529, "overloaded_error", "Overloaded", { "retry-after": "3" })
@@ -885,8 +885,8 @@ Deno.test("retry: 529, 429 and 500 before the stream are retried; retry-after is
     assertEquals(slept[0], 3000);
     assertEquals(slept[1], 1500);
     assert(slept[2] >= 500 && slept[2] <= 8000, `backoff ${slept[2]}`);
-    // Past RETRY_AFTER_MAX_MS: loom's own backoff, not ten minutes of silence.
-    assert(slept[3] <= 8000, `a 600 s retry-after waited ${slept[3]}`);
+    // Past RETRY_AFTER_MAX_MS: the cap, not ten minutes of silence. MUTANT: the cap removed — 600000.
+    assertEquals(slept[3], 60_000, `a 600 s retry-after waited ${slept[3]}`);
     assertEquals(restarts, 4);
   });
 });

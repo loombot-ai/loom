@@ -560,8 +560,8 @@ export async function mountMcpServer(
   // happened instead of a bare "aborted"), and always clears its timer, which a pending one would
   // otherwise keep the process alive on.
   //
-  // NO RETRY (`retries: 0`), unlike a model turn. `withTurnDeadline` retries a fired deadline once
-  // because an unattended rollout would otherwise lose a trial to a pre-wire wedge; a handshake has
+  // NO RETRY (`retries: 0`), unlike a model turn. `withTurnDeadline` retries a fired deadline (up to
+  // `TURN_RETRIES` times) because an unattended rollout would otherwise lose a trial to a pre-wire wedge; a handshake has
   // the opposite economics. There is a human at the CLI watching a mount, the failure is reported and
   // recoverable by mounting again, and a silent second 15s wait would read as loom being slower than
   // it was.

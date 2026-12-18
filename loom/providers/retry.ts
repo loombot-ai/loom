@@ -8,6 +8,8 @@
 // classified statuses, backed off, and rebuilt drained response bodies. Both SDKs retry, and theirs
 // know more than ours did: the AWS one classifies throttling separately from server errors and shares
 // a retry quota across calls, so a rate-limited fleet does not each independently hammer the endpoint.
+// (That quota is per CLIENT, and a throttle that outlasts the ladder replaces the Bedrock client —
+// `withTurnDeadline`'s `onDeadline` — so the most it can cost is one fast round; see `TURN_RETRIES`.)
 // What is left is the three numbers loom has an opinion about, and the reasons it has one — none of
 // which an SDK default can know, because they come from incidents in THIS harness.
 //
@@ -18,18 +20,31 @@
 
 import type { AssistantTurn } from "./types.ts";
 
-/** Enough to ride out a rate limit that lasts most of a minute, since losing the turn costs far more
- * than waiting for it. Capped delays keep the total bounded: with these numbers the waits are
- * 0.5s 1s 2s 4s 8s 8s 8s 8s 8s — about 48s of patience. */
+/** ONE LADDER: the requests an SDK (or `anthropic.ts`'s own loop) sends for one call before it gives up,
+ * sized so the whole ladder is about A MINUTE and fits inside `FIRST_EVENT_MS` with room for the slowest
+ * prefill measured (42.3 s). The waits are exponential from 0.5 s, jittered up to 2x, capped at 8 s:
+ *   - Bedrock (the SDK hands the delay hook steps 1-9): 1-2, 2-4, 4-8, then 8 s six times = 55-62 s;
+ *   - Anthropic (loom's loop, steps 0-8): 0.5-1, 1-2, 2-4, 4-8, then 8 s five times = 47.5-55 s;
+ *   - OpenAI (the SDK's own schedule, `maxRetries` 10): 0.5 s doubling to 8 s, jittered down to 75%,
+ *     = 41.6-55.5 s.
+ * A server's `retry-after` is obeyed up to a minute (`RETRY_AFTER_MAX_MS`), so it can lengthen a ladder.
+ * A throttle that outlasts one ladder is not the end of the turn: `withTurnDeadline` runs the whole ladder
+ * again (on a fresh client, for Bedrock), `TURN_RETRIES` times — about five minutes of patience in all; a
+ * 503, `UNAVAILABLE_RETRIES` times. */
 export const ATTEMPTS = 10;
 export const MAX_DELAY_MS = 8_000;
 const BASE_MS = 500;
 
 /**
- * The longest server-directed wait loom will honour: `retry-after` up to a minute is obeyed exactly, and
- * a larger (or absent, or unparseable) one falls back to loom's own backoff. The same rule, and the same
- * number, as the official Anthropic and OpenAI clients — a server asking for five minutes is better
- * answered by an attempt that fails fast than by a turn that sits silent for five minutes.
+ * The longest server-directed wait loom will sit out: a `retry-after` (or `retry-after-ms`) is obeyed up
+ * to a minute, the official clients' number, and a longer one waits the minute (`backoffMs`, for
+ * `anthropic.ts` and `chatgpt.ts`; the OpenAI SDK sleeps whatever it is sent, openai 6.49.0
+ * `retryRequest`). The server knows when its window reopens. A ladder is about a minute unless the server
+ * asks for longer; then what ends the round is either the first-event bound (`FIRST_EVENT_MS`) — for
+ * the OpenAI SDK, whose ladder runs inside one bounded request — or, for `anthropic.ts` and
+ * `chatgpt.ts`, which re-arm the bound for each request (`onRestart`), the end of their own ladder (nine
+ * waits of at most a minute). Either way the outer loop (`withTurnDeadline`: five rounds, a 503 two) takes
+ * over, so nothing waits without end.
  */
 export const RETRY_AFTER_MAX_MS = 60_000;
 
@@ -98,7 +113,8 @@ export function retryAfterMs(headers: Headers, now = Date.now()): number | undef
  * is 616k tokens. It is deliberately not tighter, for two reasons that are both measurements: prefill grows
  * with context (a 1M-token context extrapolates to ~48 s), and this clock also contains the SDK's own
  * pre-response retries — a 429 or a 5xx before the stream starts is still retried inside the SDK, whose
- * ladder is ~48 s (`ATTEMPTS`) — so 42 s of prefill plus the ladder (~90 s) still fits.
+ * ladder is at most ~62 s (`ATTEMPTS`) — so 42 s of prefill plus the ladder (~104 s) still fits.
+ * (`anthropic.ts` re-arms this bound per request, `onRestart`, so its ladder is not inside it at all.)
  *
  * An OpenAI-compatible server (vLLM) was NOT measured — none is reachable from this machine — and gets
  * the same bound: its first event is also prefill (+ queueing), and it streams reasoning and, with a tool
@@ -126,15 +142,30 @@ export const FIRST_EVENT_MS = 120_000;
  * one layer up. One line naming the variable and the value ignored is what makes it fixable.
  */
 export function firstEventMs(): number {
+  return envBoundMs(FIRST_EVENT_MS, "first-event bound");
+}
+
+/**
+ * `LOOM_FIRST_EVENT_MS` read for a caller whose own default is `fallback`: the number when it is a
+ * positive finite one, else `fallback` — and the warning names `fallback`, the bound actually in force,
+ * because the non-streamed path's is 480 s and not 120 s. Said ONCE for each value and bound: the agent
+ * reads this every turn, and the same line every turn is noise.
+ */
+let warnedFor = "";
+function envBoundMs(fallback: number, what: string): number {
   const raw = Deno.env.get("LOOM_FIRST_EVENT_MS");
-  if (raw === undefined || raw === "") return FIRST_EVENT_MS;
+  if (raw === undefined || raw === "") return fallback;
   const n = Number(raw);
   if (Number.isFinite(n) && n > 0) return n;
-  console.error(
-    `\x1b[2m[loom] LOOM_FIRST_EVENT_MS=${JSON.stringify(raw)} is not a positive number of ms; ` +
-      `ignored, using the ${fmtMs(FIRST_EVENT_MS)} first-event bound\x1b[22m`,
-  );
-  return FIRST_EVENT_MS;
+  const key = `${raw}\0${what}`;
+  if (warnedFor !== key) {
+    warnedFor = key;
+    console.error(
+      `\x1b[2m[loom] LOOM_FIRST_EVENT_MS=${JSON.stringify(raw)} is not a positive number of ms; ` +
+        `ignored, using the ${fmtMs(fallback)} ${what}\x1b[22m`,
+    );
+  }
+  return fallback;
 }
 
 /**
@@ -174,6 +205,27 @@ export const SILENCE_MS = 30_000;
  * wire is bounded in 10 s either way, because that probe counts bytes sent, not events received.
  */
 export const NONSTREAM_TURN_MS = 480_000;
+
+/**
+ * The non-streamed whole-call bound IN FORCE: `NONSTREAM_TURN_MS`, or `LOOM_FIRST_EVENT_MS` when that is set
+ * and LARGER. On this path the whole reply IS the first event, so the variable that already says "the reply
+ * may take this long to start arriving" (`firstEventMs`, the buffering-proxy door) is the one to honour —
+ * a second variable for the same fact would be two numbers a person must keep in step. Only ever RAISED:
+ * the default 120 s first-event bound, or a small test value, must not shrink a bound that has to contain
+ * the whole generation. Read at call time, like `firstEventMs`; a junk value warns naming THIS bound.
+ */
+export function nonStreamTurnMs(): number {
+  return Math.max(NONSTREAM_TURN_MS, envBoundMs(NONSTREAM_TURN_MS, "non-streamed bound"));
+}
+
+/**
+ * The per-request bound the agent loop arms (`agent.ts`, `withTurnDeadline`'s `ms`): the whole-call
+ * `nonStreamTurnMs()` for a provider that reports no events (`Provider.streams === false`), else the
+ * first-event `firstEventMs()`. `undefined` is "streams", like the interface's own default.
+ */
+export function turnBoundMs(streams: boolean | undefined): number {
+  return streams === false ? nonStreamTurnMs() : firstEventMs();
+}
 
 /**
  * How long a provider call may take to REACH THE WIRE, and the answer to "can we detect the stall
@@ -400,12 +452,15 @@ async function oneBoundedAttempt<T>(
   // to attempt 2 would make the retry fail instantly without a request ever leaving — a retry that
   // cannot succeed, which is worse than none because it doubles nothing but the log.
   const inner = new AbortController();
-  // A caller's own interrupt (Ctrl-C) must still reach the request through our controller.
-  const relay = () => inner.abort(outer?.reason);
-  if (outer) {
-    if (outer.aborted) relay();
-    else outer.addEventListener("abort", relay, { once: true });
-  }
+  // A caller's own interrupt (Ctrl-C) must still reach the request through our controller — and must END
+  // the attempt at once, whatever the call is doing: the AWS SDK sleeps out a scheduled retry (up to 8 s)
+  // with a plain timer that no signal reaches. So the race is REJECTED with the caller's own reason first,
+  // then the request cancelled. It stays an abort: `withTurnDeadline` never retries one.
+  const relay = () => {
+    const r = outer?.reason;
+    fail(r instanceof Error ? r : new DOMException("aborted", "AbortError"));
+    inner.abort(r);
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let settled = false;
   // Set by the call when its request goes out, so a fired deadline can say which of the two it was.
@@ -453,6 +508,10 @@ async function oneBoundedAttempt<T>(
       fail = reject;
       timer = setTimeout(fire, ms);
     });
+    if (outer) {
+      if (outer.aborted) relay();
+      else outer.addEventListener("abort", relay, { once: true });
+    }
     return await Promise.race([
       call(inner.signal, () => reachedWire = true, onEvent, onRestart, (why) => {
         if (settled) return;
@@ -469,17 +528,139 @@ async function oneBoundedAttempt<T>(
 }
 
 /**
- * How many times a fired deadline is retried, by default. **TWO since 2026-09-22, Xiaohu's call** on
- * being shown the pre-wire evidence: "the stall, fix now, two retries is good."
+ * How many times `withTurnDeadline` retries a turn, by default: a fired deadline, or a THROTTLE the
+ * provider's own ladder gave up on (`throttled`). **FOUR since 2026-12-17, Xiaohu's call** (it was two,
+ * for deadlines only, from 2026-09-22): batch runs under one shared quota were throttled for minutes, and
+ * one ladder (`ATTEMPTS`, about a minute) ended them mid-task. Five rounds of the ladder is about five
+ * minutes of throttling tolerated (5 x 55-62 s on Bedrock), each round on a fresh client (Bedrock) or a fresh
+ * request (elsewhere). A 503 gets fewer (`UNAVAILABLE_RETRIES`).
+ *
+ * No backoff between rounds, and no jitter: a round only starts after the SDK's own ladder backed off
+ * (and jittered) for a minute, so another wait would only lengthen the turn.
+ *
+ * WHY THE RETRY QUOTA CANNOT END A TURN EARLY. The AWS SDK's `StandardRetryStrategy` keeps a token bucket
+ * per client (500 tokens; a retry costs 5, or 10 for a transient error; a success refunds the last retry's
+ * cost), and it has no setting to turn it off. Within one round it cannot bite: a full ladder is 9 retries,
+ * at most 90 tokens, and every round starts on a NEW client (`onDeadline`), so a new bucket. Across turns
+ * the client is reused, and a run of throttled-then-answered calls can drain it (a full ladder of 429s nets
+ * 40 tokens, of 503s 80: six to twelve such calls); then the next throttle is thrown at once instead of retried — which is a throttle the
+ * ladder gave up on, so this loop replaces the client and the next round has a full bucket. The most it
+ * costs is one round of the five, spent in one request rather than a minute (`throttle_ladder_test.ts`).
  */
-export const TURN_RETRIES = 2;
+export const TURN_RETRIES = 4;
+
+/**
+ * The retries an UNAVAILABLE turn gets instead (`unavailable`: 503, `ServiceUnavailableException`): ONE, so
+ * at most two rounds, about two minutes. **Xiaohu's call, 2026-12-17**: a throttle (429 / 529) is the shared
+ * quota saying "later", which minutes of patience outlast; a 503 that a whole ladder did not clear is more
+ * likely an outage, and five minutes of silence before saying so costs more than it buys. A turn whose LAST
+ * refusal is a 503 stops after the second round, however the earlier rounds ended.
+ */
+export const UNAVAILABLE_RETRIES = 1;
+
+/** HTTP statuses that mean "too busy, try again later": a throttle (429), unavailable (503), Anthropic's
+ * "overloaded" (529). */
+const THROTTLE_STATUS = new Set([429, 503, 529]);
+/** The same, as the AWS SDK names them when an error carries no status. */
+const THROTTLE_NAMES = new Set(["ThrottlingException", "ServiceUnavailableException"]);
+
+/** The server said NOT to retry: Anthropic's (and OpenAI's) `x-should-retry: false` — `AnthropicError.shouldRetry`,
+ * or the header on an OpenAI `APIError` — or OpenAI's `insufficient_quota`, a 429 that is a billing state,
+ * not a rate window, and that no amount of waiting clears. */
+function toldNotToRetry(err: unknown): boolean {
+  // deno-lint-ignore no-explicit-any
+  const e = err as any;
+  if (e?.shouldRetry === false) return true;
+  if (typeof e?.headers?.get === "function" && e.headers.get("x-should-retry") === "false") {
+    return true;
+  }
+  return e?.code === "insufficient_quota" || e?.error?.code === "insufficient_quota" ||
+    e?.type === "insufficient_quota";
+}
+
+/**
+ * Is this a THROTTLE OR OVERLOAD the provider's own ladder gave up on, before any answer streamed — the one
+ * provider error `withTurnDeadline` retries? From what each provider throws once its ladder is exhausted:
+ *   - Bedrock: the SDK's `ThrottlingException` / `ServiceUnavailableException` (`$metadata.httpStatusCode`
+ *     429 / 503);
+ *   - OpenAI-compatible: the SDK's `APIError` with `status` 429 / 503;
+ *   - Anthropic: `anthropic.ts` wraps its `AnthropicError` (`status` 429 / 529 / 503) as the `cause`.
+ *
+ * **Not a `MidStreamError`** (a throttle that arrived inside a 200 stream, whose `cause` may well be a
+ * `ThrottlingException`): that has had `withMidStreamRetry`'s own budget of resends — each one discarding the
+ * partial answer, which is safe because a provider returns only a whole `AssistantTurn` and the agent runs
+ * tools from nothing else — and propagates as it always did.
+ * **Not a refusal the server said not to retry** (`x-should-retry: false`, OpenAI's `insufficient_quota`):
+ * the server knows the next request fails the same way.
+ * An abort, a refusal (`ProviderRejection`, a 4xx) and anything unrecognised are not throttles either.
+ */
+export function throttled(e: unknown): boolean {
+  if (e instanceof MidStreamError || e instanceof TurnDeadlineError) return false;
+  // deno-lint-ignore no-explicit-any
+  const err = e as any;
+  if (toldNotToRetry(err) || toldNotToRetry(err?.cause)) return false;
+  const status = err?.status ?? err?.$metadata?.httpStatusCode;
+  if (typeof status === "number") return THROTTLE_STATUS.has(status);
+  if (THROTTLE_NAMES.has(err?.name)) return true;
+  // One level of `cause`, for `anthropic.ts`'s wrapper — and only one with a status of its own.
+  const cause = err?.cause;
+  if (cause === undefined || cause === e || cause instanceof MidStreamError) return false;
+  const inner = cause?.status ?? cause?.$metadata?.httpStatusCode;
+  return typeof inner === "number" && THROTTLE_STATUS.has(inner);
+}
+
+/** Is this throttle an UNAVAILABLE one (503, `ServiceUnavailableException`), which gets
+ * `UNAVAILABLE_RETRIES` rather than `TURN_RETRIES`? */
+export function unavailable(e: unknown): boolean {
+  // deno-lint-ignore no-explicit-any
+  const err = e as any;
+  const status = err?.status ?? err?.$metadata?.httpStatusCode ?? err?.cause?.status ??
+    err?.cause?.$metadata?.httpStatusCode;
+  return status === 503 || err?.name === "ServiceUnavailableException";
+}
+
+/**
+ * The turn's error once every round was throttled: says how many rounds and how long, and carries the last
+ * refusal as `cause` and its `status` (so `usage.jsonl` still files it under 429).
+ */
+export class ThrottledError extends Error {
+  readonly status?: number;
+  constructor(label: string, rounds: number, ms: number, override readonly cause: unknown) {
+    super(
+      label + " was still throttled after " + rounds + " rounds of retries over " + fmtMs(ms) +
+        " (last: " + throttleName(cause) +
+        '), so the turn was abandoned. Say "continue" to retry it.',
+      { cause },
+    );
+    this.name = "ThrottledError";
+    // deno-lint-ignore no-explicit-any
+    const c = cause as any;
+    const s = c?.status ?? c?.$metadata?.httpStatusCode ?? c?.cause?.status;
+    if (typeof s === "number") this.status = s;
+  }
+}
+
+/** `ThrottlingException, HTTP 429: Too many tokens` — enough of the refusal to recognise it. */
+function throttleName(e: unknown): string {
+  // deno-lint-ignore no-explicit-any
+  const err = e as any;
+  const status = err?.status ?? err?.$metadata?.httpStatusCode ?? err?.cause?.status;
+  const ctor = err?.constructor?.name;
+  const name = err?.name && err.name !== "Error"
+    ? err.name
+    : ctor && ctor !== "Error" && ctor !== "Object"
+    ? ctor
+    : "error";
+  const msg = String(err?.message ?? e).split("\n", 1)[0].slice(0, 120);
+  return name + (typeof status === "number" ? ", HTTP " + status : "") + ": " + msg;
+}
 
 /**
  * Bound a provider call and RETRY A FIRED DEADLINE with a fresh request, a fresh controller and — this
  * is the part that was missing — a fresh CLIENT.
  *
  * **Why retry at all, when the SDK already made ten attempts.** By the time this deadline fires the
- * SDK's own ladder (`ATTEMPTS` = 10, ~48s of backoff) was either
+ * SDK's own ladder (`ATTEMPTS` = 10, about a minute of backoff) was either
  * exhausted or — the measured case — never entered at all. The wedge that motivated this bound sat at
  * 34 minutes with no outbound socket and no CPU: the time went BEFORE the first byte, in
  * credential/region resolution and signing, which is upstream of everything `requestTimeout` and the
@@ -495,7 +676,7 @@ export const TURN_RETRIES = 2;
  * path keeps its memoisation — this is drop-on-failure, not never-cache, because re-walking the chain
  * (and, for an SSO profile, re-reading the token cache) every turn is a real cost.
  *
- * **TWICE, not once — and the reason the old argument was wrong.** What stood here was: the failure is
+ * **MORE THAN ONCE — and the reason the old argument was wrong.** What stood here was: the failure is
  * "either transient or structural", so one retry buys the transient case and further attempts only
  * postpone a structural diagnosis. That reasoning assumed each attempt is the SAME experiment. It no
  * longer is. Attempt 2 now runs a NEW credential resolution in a new client, which for the mechanism
@@ -503,12 +684,20 @@ export const TURN_RETRIES = 2;
  * independent draw rather than a re-await of the same wedged child, so the odds it succeeds are not
  * the odds the first attempt had. And the cost of being wrong collapsed: a pre-wire stall is now
  * detected in `PREWIRE_MS` (10s), not `ms` (then 180s), so three attempts of a pre-wire wedge cost ~30s
- * where one used to cost three minutes. Two retries is the value Xiaohu chose on that evidence; the
- * worst case for a stream that never starts is 3 x `ms`, and for one that keeps dying mid-answer
- * 3 x (`ms` + the answer so far + `silenceMs`) — each attempt restarts the answer from the top.
+ * where one used to cost three minutes. Two retries was the value Xiaohu chose on that evidence, and four
+ * (`TURN_RETRIES`) since the throttle rounds below share the count; the worst case for a stream that never
+ * starts is 5 x `ms`, and for one that keeps going silent mid-answer 5 x (`ms` + the answer so far +
+ * `silenceMs`) — each attempt restarts the answer from the top.
  *
- * **An interrupt is never retried.** Retrying only on `TurnDeadlineError` is what guarantees it: a
- * caller's abort surfaces as the SDK's `AbortError` (or, if it lands before the call, as the relayed
+ * **A THROTTLE THE PROVIDER'S LADDER GAVE UP ON is retried the same way** (`throttled`): the SDK already
+ * backed off for about a minute (`ATTEMPTS`), so the next round starts at once — a fresh client on Bedrock
+ * (`onDeadline` is called for it too), a fresh request elsewhere — and gets a whole new ladder. After the
+ * last round (the fifth; the second for a 503, `UNAVAILABLE_RETRIES`) the turn fails with a `ThrottledError`
+ * naming the rounds, the time and the last refusal. A `MidStreamError` is not one of these: it has had
+ * `withMidStreamRetry`'s resends (`throttled`); nor is a refusal the server said not to retry.
+ *
+ * **An interrupt is never retried.** Retrying only on `TurnDeadlineError` and a recognised throttle is
+ * what guarantees it: a caller's abort surfaces as the SDK's `AbortError` (or, if it lands before the call, as the relayed
  * reason), never as our own class, so Ctrl-C propagates on the spot. Checked explicitly by
  * `hang_backstop_test.ts`, because it is the property most easily lost by widening the catch — and
  * belt-and-braces, the caller's signal is re-tested before the next attempt starts, so an abort that
@@ -535,8 +724,9 @@ export async function withTurnDeadline<T>(
     signal?: AbortSignal;
     label?: string;
     retries?: number;
-    /** Called every time OUR deadline fires, so the caller can throw away whatever might be wedged —
-     * for `bedrock.ts`, its cached client. Deliberately a callback rather than a `Provider` argument:
+    /** Called every time OUR deadline fires, or a throttle round ends (`throttled`), so the caller can
+     * throw away whatever might be wedged — for `bedrock.ts`, its cached client (and with it the SDK's
+     * retry quota). Deliberately a callback rather than a `Provider` argument:
      * `retry.ts` is the policy and must not learn what a provider is. */
     onDeadline?: () => void;
   } = {},
@@ -545,13 +735,16 @@ export async function withTurnDeadline<T>(
   const silenceMs = opts.silenceMs ?? SILENCE_MS;
   const label = opts.label ?? "provider";
   const retries = opts.retries ?? TURN_RETRIES;
+  const t0 = Date.now();
   for (let attempt = 0;; attempt++) {
     try {
       return await oneBoundedAttempt(call, ms, silenceMs, label, opts.signal);
     } catch (e) {
-      // ONLY our own fired deadline is retryable. Anything else — an abort (a DECISION), a 4xx, a
-      // provider error the SDK already gave up on — propagates untouched.
-      if (!(e instanceof TurnDeadlineError)) throw e;
+      // ONLY our own fired deadline and a throttle the provider's ladder gave up on are retryable.
+      // Anything else — an abort (a DECISION), a 4xx, a `MidStreamError` that already had
+      // `withMidStreamRetry`'s resends — propagates untouched. `retries: 0` leaves a throttle untouched too.
+      const throttle = retries > 0 && !(e instanceof TurnDeadlineError) && throttled(e);
+      if (!(e instanceof TurnDeadlineError) && !throttle) throw e;
       // DROP WHATEVER MIGHT BE WEDGED, before deciding whether to retry — and unconditionally, not
       // only when a retry follows. The state this exists to discard (a memoised credential resolution
       // that never completes) outlives the call, so leaving it in place would hand the NEXT turn the
@@ -573,12 +766,16 @@ export async function withTurnDeadline<T>(
       if (opts.signal?.aborted) {
         throw opts.signal.reason ?? new DOMException("aborted", "AbortError");
       }
-      if (attempt >= retries) throw e;
+      // A 503 gets fewer rounds than a throttle (`UNAVAILABLE_RETRIES`), decided by THIS refusal.
+      const limit = throttle && unavailable(e) ? Math.min(retries, UNAVAILABLE_RETRIES) : retries;
+      if (attempt >= limit) {
+        throw throttle ? new ThrottledError(label, attempt + 1, Date.now() - t0, e) : e;
+      }
       // `attempt` is 0-based, so the NEXT attempt is human-numbered `attempt + 2` of `retries + 1`.
       // Computed at the call site, where the loop variable's base is visible, rather than inside the
       // reporter — the printed retry and the retry that happens must not be able to disagree, which is
       // the same reason `backoffMs` prints and sleeps in one function.
-      announceTurnRetry(label, e, attempt + 2, retries + 1);
+      announceTurnRetry(label, e, attempt + 2, limit + 1);
     }
   }
 }
@@ -660,10 +857,19 @@ export async function withPreWireDeadline<T>(
  */
 function announceTurnRetry(
   label: string,
-  why: TurnDeadlineError,
+  why: unknown,
   next: number,
   of: number,
 ): void {
+  if (!(why instanceof TurnDeadlineError)) {
+    console.error(
+      `\x1b[2m[loom] ${label} was throttled through the provider's own retries (${
+        throttleName(why)
+      }); ` +
+        `sending it again (attempt ${next}/${of})\x1b[22m`,
+    );
+    return;
+  }
   // THE BOUND THAT FIRED COMES FROM THE ERROR, not from the caller's `ms`. A pre-wire stall is
   // detected at `PREWIRE_MS` while `ms` is the outer deadline, so reporting `ms` here would tell
   // someone loom waited 120s when it waited 10 — and the whole point of this line is that the wait
@@ -792,9 +998,10 @@ export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
 export function backoffMs(attempt: number, label: string, retryAfter?: number): number {
   // A SERVER-DIRECTED wait wins when it is one we are willing to honour (`retryAfterMs`): the server
   // knows when its rate window reopens, and retrying before it only spends an attempt on a second 429.
-  const told = retryAfter !== undefined && retryAfter > 0 && retryAfter <= RETRY_AFTER_MAX_MS;
+  // Capped at a minute (`RETRY_AFTER_MAX_MS`), so a server asking for an hour waits a minute.
+  const told = retryAfter !== undefined && retryAfter > 0;
   const delay = told
-    ? retryAfter
+    ? Math.min(retryAfter, RETRY_AFTER_MAX_MS)
     : Math.min(BASE_MS * 2 ** attempt * (1 + Math.random()), MAX_DELAY_MS);
   console.error(
     `\x1b[2m[loom] ${label} failed — attempt ${attempt + 1}/${ATTEMPTS}, retrying in ${

@@ -49,7 +49,7 @@ import {
   backoffMs,
   isDeadHttp2Stream,
   MidStreamError,
-  NONSTREAM_TURN_MS,
+  nonStreamTurnMs,
   ReasoningOnlyTurn,
   SILENCE_MS,
   StreamTruncatedError,
@@ -69,7 +69,8 @@ import {
  * where the decision is actually made (`StandardRetryStrategy`) and `errorType` is a plain field on
  * the argument — so the override is three lines and inherits every other rule, including the retry
  * token capacity that stops a retry storm. A `retryDecider` is the pre-SRA hook and is deprecated in
- * this version.
+ * this version. That capacity is per client and cannot be configured off; why it cannot end a turn early
+ * (a throttle the ladder gave up on gets a new client, so a new bucket) is under `TURN_RETRIES`.
  */
 class H2AwareRetryStrategy extends ConfiguredRetryStrategy {
   /**
@@ -614,15 +615,39 @@ export class BedrockProvider implements Provider {
    *
    * DROP ON FAILURE, NOT NEVER-CACHE. The memoisation above exists for a measured reason — an SSO
    * profile re-reads its token cache on every resolution — so the healthy path must keep it. This is
-   * called only from the deadline path (`onDeadline` in `agent.ts`), which is why it is a method rather
-   * than an expiry: nothing needs to guess when the cache went bad, because the deadline firing IS the
-   * evidence that it did.
+   * called only from the deadline path (`onDeadline` in `agent.ts`: a fired deadline, or a throttle round),
+   * which is why it is a method rather than an expiry: nothing needs to guess when the cache went bad,
+   * because the deadline firing IS the evidence that it did.
    *
    * Idempotent, and safe to call between turns: the next `#bedrock()` rebuilds lazily, so calling this
    * when nothing is in flight costs one client construction (measured at 1.3 ms) and nothing else.
    */
   discardClient(): void {
+    const old = this.#client;
     this.#client = undefined;
+    if (!old) return;
+    // CLOSED, not just dropped: a dropped client keeps its HTTP/2 session (and its sockets) open until it
+    // idles out, one per round of a throttled turn. But NOT WHILE ANOTHER REQUEST IS ON IT: one provider
+    // serves every agent of a session on its spec (`rollout.ts` `#providerFor`, and a sub-agent that names
+    // no provider shares its parent's), so the turn that ends a round is not the only one holding this
+    // client — destroying it would kill a sibling's healthy stream. Closed now if idle, else by the last
+    // request to settle (`#release`). A request whose send never settles keeps it open, as before.
+    if ((this.#inFlight.get(old) ?? 0) === 0) old.destroy();
+    else this.#retired.add(old);
+  }
+
+  /** Requests in flight on each client, so `discardClient` closes one only when nothing holds it. */
+  #inFlight = new Map<BedrockRuntimeClient, number>();
+  /** Clients already discarded, waiting for their last request to settle before they are closed. */
+  #retired = new Set<BedrockRuntimeClient>();
+  #hold(c: BedrockRuntimeClient): void {
+    this.#inFlight.set(c, (this.#inFlight.get(c) ?? 0) + 1);
+  }
+  #release(c: BedrockRuntimeClient): void {
+    const n = (this.#inFlight.get(c) ?? 1) - 1;
+    if (n > 0) return void this.#inFlight.set(c, n);
+    this.#inFlight.delete(c);
+    if (this.#retired.delete(c)) c.destroy();
   }
 
   /**
@@ -643,8 +668,8 @@ export class BedrockProvider implements Provider {
    * Said ONCE per process, on the turn the fallback engages.
    *
    * It is a warning and not an info line because what follows is genuinely degraded: with no events
-   * there is no `SILENCE_MS`, so a dead connection mid-answer is noticed at `NONSTREAM_TURN_MS` (8 min)
-   * instead of 30 s. Anyone reading a slow rollout's stderr needs to know that bound moved, and the one
+   * there is no `SILENCE_MS`, so a dead connection mid-answer is noticed at
+   * `nonStreamTurnMs()` (8 min, or a larger `LOOM_FIRST_EVENT_MS`) instead of 30 s. Anyone reading a slow rollout's stderr needs to know that bound moved, and the one
    * action that restores it is naming the IAM action, so the line names it too.
    */
   #warnedNoStream = false;
@@ -655,7 +680,7 @@ export class BedrockProvider implements Provider {
       `bedrock: streaming refused (${why}) — falling back to the non-streamed Converse for the rest of ` +
         `this process. The turn is IDENTICAL (assembleConverse builds exactly this body), but hang ` +
         `detection is weaker: no per-event silence bound, so a dead connection is noticed in ` +
-        `${Math.round(NONSTREAM_TURN_MS / 60_000)}m instead of ${
+        `${Math.round(nonStreamTurnMs() / 60_000)}m instead of ${
           Math.round(SILENCE_MS / 1000)
         }s. ` +
         `To restore it, grant this role bedrock:InvokeModelWithResponseStream.`,
@@ -721,6 +746,7 @@ export class BedrockProvider implements Provider {
           // INSIDE the bound deliberately: `#bedrock()` resolves the region (a `~/.aws/config` read) and
           // constructs the client, and both are pre-wire stages a wedge can sit in.
           client = await this.#bedrock();
+          this.#hold(client);
           // ALREADY KNOWN not to stream — either told so, or refused on an earlier turn. Same client,
           // same body, same pre-wire probe; the only difference is the command and that no event is
           // reported, which is precisely what `Provider.streams` tells the caller's watchdog.
@@ -785,6 +811,8 @@ export class BedrockProvider implements Provider {
           if (protocol) throw protocol;
           if (streaming && midStreamTransient(e)) throw new MidStreamError("bedrock", e);
           throw e;
+        } finally {
+          if (client) this.#release(client);
         }
       }, { ms: this.preWireMs, label: "bedrock", signal: opts.signal });
     const out = await withMidStreamRetry(once, {
@@ -809,7 +837,7 @@ export class BedrockProvider implements Provider {
    * caller's watchdog to `SILENCE_MS` and claim liveness this transport cannot observe — a watchdog that
    * lies is worse than a loose one. Reporting none is what makes `withTurnDeadline`'s `ms` bound the
    * whole call, which is the honest shape, and `Provider.streams` is how the caller knows to widen it to
-   * `NONSTREAM_TURN_MS`.
+   * `nonStreamTurnMs()`.
    *
    * `onWire` still fires, via the same pre-wire probe: reaching the wire is a property of the request,
    * not of the response framing, so `PREWIRE_MS` keeps working unchanged.

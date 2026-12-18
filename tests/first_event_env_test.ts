@@ -16,7 +16,7 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
-import { FIRST_EVENT_MS, firstEventMs } from "../loom/providers/retry.ts";
+import { FIRST_EVENT_MS, firstEventMs, TURN_RETRIES } from "../loom/providers/retry.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
 import { testProvider, ttlFloor } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
@@ -151,7 +151,7 @@ Deno.test("LOOM_FIRST_EVENT_MS moves the deadline the AGENT LOOP arms, not just 
       const ms = Date.now() - t0;
       const text = JSON.stringify(root.lastHandoff ?? {});
       assert(root.terminal, `the turn never ended; the env bound did not reach the loop (${ms}ms)`);
-      // Each attempt is bounded at 1.5 s and `TURN_RETRIES` is 2, so a task-mode turn is three attempts.
+      // Each attempt is bounded at 1.5 s and `TURN_RETRIES` is 4, so a task-mode turn is five attempts (7.5 s).
       // Anything near the shipped 120 s is the failure this test exists to catch, and the ceiling is set
       // well under it so a mutant HANGS into a failure rather than passing on a slow machine.
       assert(ms < 20_000, `the turn took ${ms}ms — the env bound did not reach withTurnDeadline`);
@@ -159,7 +159,11 @@ Deno.test("LOOM_FIRST_EVENT_MS moves the deadline the AGENT LOOP arms, not just 
       // `fmtMs` renders sub-second deadlines in ms and everything else in rounded seconds, so 1500
       // reads "2s" — the point is that it is the ENV number and not the shipped "120s".
       assertStringIncludes(text, "did not respond within 2s");
-      assertEquals(p.calls, 3, "three bounded attempts: the env bound, retried exactly twice");
+      assertEquals(
+        p.calls,
+        TURN_RETRIES + 1,
+        "every attempt bounded by the env bound, retried TURN_RETRIES times",
+      );
     } finally {
       await rollout.close();
     }

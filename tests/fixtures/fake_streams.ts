@@ -258,10 +258,21 @@ export async function fakeBedrockStream(
 /**
  * An OpenAI-compatible `/chat/completions`. A streamed request (`stream: true`) is answered with the
  * script as SSE, `[DONE]` appended; a non-streamed one with `collapse(steps)` as JSON. A refusal is
- * `{status, message, param?}`, sent as OpenAI's error body.
+ * `{status, message, param?, code?, headers?}`, sent as OpenAI's error body with those headers.
  */
 export function fakeOpenAIStream(
-  script: (n: number, body: Json) => Step[] | { status: number; message: string; param?: string },
+  script: (
+    n: number,
+    body: Json,
+  ) =>
+    | Step[]
+    | {
+      status: number;
+      message: string;
+      param?: string;
+      code?: string;
+      headers?: Record<string, string>;
+    },
   collapse?: (steps: Step[]) => Json,
 ): StreamServer {
   const bodies: Json[] = [];
@@ -285,9 +296,9 @@ export function fakeOpenAIStream(
           message: answer.message,
           type: "invalid_request_error",
           param: answer.param ?? null,
-          code: null,
+          code: answer.code ?? null,
         },
-      }, { status: answer.status });
+      }, { status: answer.status, headers: answer.headers });
     }
     if (!body.stream) {
       if (!collapse) return new Response("no non-streamed route in this fake", { status: 404 });

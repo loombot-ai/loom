@@ -158,47 +158,48 @@ Deno.test("pre-wire: an interrupt is an interrupt, not a stall", async () => {
   assert(!(err instanceof PreWireStallError), "an interrupt must never be reported as a stall");
 });
 
-Deno.test("pre-wire: a stall is retried with a FRESH client, twice", async () => {
+Deno.test("pre-wire: a stall is retried with a FRESH client, every time (TURN_RETRIES)", async () => {
   const p = new PreWireWedgedProvider();
   const err = await withTurnDeadline((signal) => p.generate([], [], { signal }), {
     ms: 10_000, // the OUTER bound never fires here: the pre-wire bound gets there first, in 40ms
     label: "the model",
     onDeadline: () => p.discardClient(),
   }).then(() => null, (e: Error) => e);
-  // THREE ATTEMPTS, THREE CLIENTS. `built === 1` would mean every retry re-entered the same memoised
+  // FIVE ATTEMPTS, FIVE CLIENTS. `built === 1` would mean every retry re-entered the same memoised
   // (and wedged) credential resolution, which is what `bedrock.ts` did until this change and what made
   // `withTurnDeadline`'s own comment untrue.
-  assertEquals(p.calls, 3, "the original attempt plus two retries");
-  assertEquals(p.built, 3, "each attempt must build its own client");
-  assertEquals(p.discards, 3, "every fired deadline drops the client, including the last");
+  assertEquals(p.calls, 5, "the original attempt plus four retries");
+  assertEquals(p.built, 5, "each attempt must build its own client");
+  assertEquals(p.discards, 5, "every fired deadline drops the client, including the last");
   assert(err instanceof PreWireStallError, `the stall must still be reported, got ${err}`);
 });
 
 Deno.test("pre-wire: WITHOUT the discard hook the retries reuse the same wedged client", async () => {
   // Not a test of a feature: a test that the witness above can tell the two worlds apart. With
-  // `onDeadline` unset, the provider keeps its client and `built` stays at 1 — so `built === 3` in the
+  // `onDeadline` unset, the provider keeps its client and `built` stays at 1 — so `built === 5` in the
   // previous case is evidence about the discard and not an artefact of how the fake counts.
   const p = new PreWireWedgedProvider();
   await withTurnDeadline((signal) => p.generate([], [], { signal }), {
     ms: 10_000,
     label: "the model",
   }).catch(() => {});
-  assertEquals(p.calls, 3, "the retries still happen");
+  assertEquals(p.calls, 5, "the retries still happen");
   assertEquals(p.built, 1, "and without the hook they all share one wedged client");
   assertEquals(p.discards, 0);
 });
 
-Deno.test("withTurnDeadline: the default is TWO retries — three attempts, and no fourth", async () => {
-  // Xiaohu, 2026-09-22, on the pre-wire evidence: "the stall, fix now, two retries is good." The count
-  // is the only observable that distinguishes one retry from two — the rejection is identical — so it
-  // is what is asserted, at both the constant and the behaviour.
-  assertEquals(TURN_RETRIES, 2);
+Deno.test("withTurnDeadline: the default is FOUR retries — five attempts, and no sixth", async () => {
+  // Xiaohu, 2026-09-22, on the pre-wire evidence: "the stall, fix now, two retries is good"; four since
+  // 2026-12-17, when the same rounds began to carry throttles too (`TURN_RETRIES`). The count is the only
+  // observable that distinguishes one retry from another — the rejection is identical — so it is what is
+  // asserted, at both the constant and the behaviour.
+  assertEquals(TURN_RETRIES, 4);
   let calls = 0;
   const err = await withTurnDeadline(() => {
     calls++;
     return new Promise<never>(() => {});
   }, { ms: 40, label: "the model" }).then(() => null, (e: Error) => e);
-  assertEquals(calls, 3, "one original attempt and exactly two retries");
+  assertEquals(calls, 5, "one original attempt and exactly four retries");
   assert(err instanceof TurnDeadlineError);
 });
 
@@ -307,11 +308,11 @@ Deno.test("the agent loop drops the provider's client on every fired deadline", 
         `with ${p.calls} calls and ${p.discards} discards so far`,
     );
     assertStringIncludes(JSON.stringify(root.lastHandoff ?? {}), "never reached the wire");
-    // One task turn, three attempts, three discards — and three CLIENTS, which is the point: without
-    // the discard the second and third attempts would re-await the same wedged resolution.
-    assertEquals(p.calls, 3, "one turn, three attempts");
-    assertEquals(p.discards, 3, "the loop must drop the client on every fired deadline");
-    assertEquals(p.built, 3, "so each attempt resolves credentials afresh");
+    // One task turn, five attempts, five discards — and five CLIENTS, which is the point: without
+    // the discard every later attempt would re-await the same wedged resolution.
+    assertEquals(p.calls, 5, "one turn, five attempts");
+    assertEquals(p.discards, 5, "the loop must drop the client on every fired deadline");
+    assertEquals(p.built, 5, "so each attempt resolves credentials afresh");
   } finally {
     await rollout.close();
   }

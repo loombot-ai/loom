@@ -273,6 +273,12 @@ export interface UsageLine {
    * from order.
    */
   retryOf?: number;
+  /**
+   * `false` when the call went out NON-STREAMED (`Converse`, not `ConverseStream`): a spec's `#stream=off`,
+   * or bedrock's fallback after the stream action was refused. ABSENT means streamed, which is every other
+   * call and every line written before this field existed.
+   */
+  streamed?: false;
   // THE TOKEN FIELDS ARE ABSENT ON A FAILED ATTEMPT, not zero: a refused request reported no usage, and
   // `input: 0` would be a claim that it read nothing rather than that nobody said.
   input?: number;
