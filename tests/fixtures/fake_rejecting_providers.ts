@@ -370,7 +370,8 @@ async function withFakeAwsNow<T>(
     // wall OVER this window's url: measured with two isolates looping these exact steps, 1198 clobbers in
     // 123,014 windows with the delete, 0 in 149,997 without it. In the suite it was prewire_stall's memoised-client
     // test reaching 127.0.0.1:1 inside its own url window and riding the whole ladder at real speed (8m28s,
-    // the other Bedrock files queued behind its lock).
+    // the other Bedrock files queued behind its lock). `tests/env_isolation_test.ts` ("never leaves the endpoint
+    // UNSET") pins this: a sibling isolate samples the variable across a thousand windows.
     for (const k of keys) if (k !== "AWS_ENDPOINT_URL_BEDROCK_RUNTIME") Deno.env.delete(k);
     // `null` is NOT "no endpoint": it is the WALL, so that a client built in this window cannot reach a
     // service either. The chain still fails first if the caller removed the credentials, which is what the

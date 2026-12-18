@@ -216,3 +216,47 @@ Deno.test("withFakeAws serialises windows ACROSS isolates, not merely within one
       "(a promise chain in its module cannot; the lock has to live in the file system):\n" + text,
   );
 });
+
+Deno.test("a fake-AWS window never leaves the endpoint UNSET, so a sibling's import cannot overwrite it", async () => {
+  // THE GAP THIS PINS (afcf210). `fake_rejecting_providers.ts` installs the wall at IMPORT, in whichever isolate
+  // loads it next, whenever the endpoint is unset - and that install takes no lock. A window that DELETED the
+  // endpoint before setting its own url left a moment in which a sibling's import wrote the wall over it: one
+  // test reached 127.0.0.1:1 inside its own window and rode the whole retry ladder (8m28s). So the window must
+  // OVERWRITE the endpoint, never delete it. A sibling isolate samples the variable while windows open and
+  // close here; it must never read it unset. Measured with the delete put back: unset reads in every run.
+  const { withFakeAws } = await import("./fixtures/fake_rejecting_providers.ts");
+  const sampler = new Worker(new URL("./fixtures/aws_endpoint_sampler.ts", import.meta.url).href, {
+    type: "module",
+  });
+  try {
+    const result = new Promise<{ reads: number; unset: number }>((resolve, reject) => {
+      sampler.onmessage = (e) => resolve(e.data);
+      sampler.onerror = (e) => {
+        e.preventDefault();
+        reject(new Error("the sampler isolate failed: " + e.message));
+      };
+    });
+    let done = false;
+    result.then(() => done = true, () => done = true);
+    sampler.postMessage({ ms: 1000 });
+    let windows = 0;
+    // A window with an empty body is all synchronous work and microtasks, so the loop YIELDS a macrotask every
+    // 20 windows: otherwise the sampler's answer could never be delivered and the loop would never end.
+    while (!done) {
+      await withFakeAws("http://127.0.0.1:9", async () => {});
+      if (++windows % 20 === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+    const { reads, unset } = await result;
+    assert(
+      reads > 1000 && windows > 50,
+      `the sampler and the windows must both have run: ${reads} reads, ${windows} windows`,
+    );
+    assertEquals(
+      unset,
+      0,
+      `the endpoint was UNSET for ${unset} of ${reads} reads across ${windows} windows`,
+    );
+  } finally {
+    sampler.terminate();
+  }
+});
