@@ -760,11 +760,20 @@ async function orphanListening(marker: string, port: number): Promise<number> {
   }).output();
   const pid = Number(new TextDecoder().decode(out.stdout).trim());
   assert(Number.isInteger(pid) && pid > 0, "the spawner must report a pid");
-  for (let i = 0; i < 60; i++) {
-    const p = (await snapshot()).find((x) => x.pid === pid);
-    if (p && p.ppid <= 1) return pid;
-    await new Promise((r) => setTimeout(r, 50));
-  }
+  // THE REPARENTING IS AWAITED AS A FACT, as in `orphan()`: this loop gave up after 3 s and handed the pid back
+  // anyway, so a process that was not an orphan YET on a loaded machine became "the question was never asked"
+  // a hundred lines later.
+  await until(
+    "pid " + pid + " to be parentless (ppid <= 1)",
+    async () => {
+      const p = (await snapshot()).find((x) => x.pid === pid);
+      return !!p && p.ppid <= 1;
+    },
+    async () =>
+      "ps shows pid " + pid + " as " +
+      JSON.stringify((await snapshot()).find((x) => x.pid === pid) ?? "(absent)"),
+    { timeoutMs: 20_000, everyMs: 25 },
+  );
   return pid;
 }
 
@@ -819,8 +828,13 @@ async function doctorOnATerminal(
   ]).catch(() => {});
   const writer = child.stdin.getWriter();
   // A FACT ON THE SCREEN, not an elapsed time: the ceiling is a hang detector, and only a real hang pays
-  // it — the poll returns the instant the question is there.
-  const asked = await happensWithin(() => out.includes("[y/N]"), 120 * 1000);
+  // it — the poll returns the instant the question is there, OR THE INSTANT THE DOCTOR HAS EXITED without
+  // asking (a report with nothing to ask about). That second fact used to be waited out: a run that never
+  // asked held the test for the whole 120 s and then failed without the screen that said why.
+  let exited = false;
+  child.status.then(() => exited = true, () => exited = true);
+  await happensWithin(() => out.includes("[y/N]") || exited, 120 * 1000);
+  const asked = out.includes("[y/N]");
   if (asked) await writer.write(new TextEncoder().encode(answer + "\n")).catch(() => {});
   // THE TRANSCRIPT IS THE PROOF THE ANSWER WAS HEARD, and it is what stdin waits for. Both answers print
   // one of these two lines, so "the doctor said nothing at all" is the only state `heard` is false in.
@@ -1041,7 +1055,12 @@ Deno.test("loom --doctor on a terminal: any other answer leaves them alone, and 
   const pid = await orphanListening(fakeRun() + "/cdp-arch", port);
   try {
     const r = await doctorOnATerminal("n");
-    assertEquals(r.asked, true, "the question is asked whatever the answer will be");
+    assertEquals(
+      r.asked,
+      true,
+      "the question is asked whatever the answer will be: " + r.out.slice(-1200) +
+        r.err.slice(-400),
+    );
     // THE SAME FACT, and here it is what stops this test passing vacuously: an answer nobody heard also
     // ends in "Nothing was killed", so without `heard` a lost `n` is indistinguishable from a heard one.
     assertEquals(

@@ -13,6 +13,12 @@ Deno.test("a promoted exec charges the time after promotion", async () => {
   //   after   execMs 25217   (the real duration)
   const dir = await scratchDir("promoted-");
   let charged = 0;
+  // THE CHARGE IS AN EVENT, and the test waits for IT. It polled for 6 s after the promotion, which is the
+  // repl child's boot plus the 900 ms body: under the parallel suite the boot alone ran past that, and the
+  // test failed "not charged: 0ms" about a charge that had not happened YET (2026-12-19, one of three full
+  // runs). How long the body took is what is asserted; when the charge lands is not the subject.
+  let chargedNow: (ms: number) => void = () => {};
+  const charge = new Promise<number>((r) => chargedNow = r);
   const repl = new Repl({
     name: "t",
     workdir: dir,
@@ -24,6 +30,7 @@ Deno.test("a promoted exec charges the time after promotion", async () => {
     onOutput: () => {},
     onPromotedMs: (ms) => {
       charged += ms;
+      chargedNow(charged);
     },
   });
   try {
@@ -37,8 +44,13 @@ Deno.test("a promoted exec charges the time after promotion", async () => {
       !outcome.finished,
       "the exec should have been PROMOTED, not finished — otherwise this tests nothing",
     );
-    // Wait for the body to actually finish, which is when the charge happens.
-    for (let i = 0; i < 60 && charged === 0; i++) await new Promise((r) => setTimeout(r, 100));
+    // Wait for the body to actually finish, which is when the charge happens. The race is a HANG guard
+    // only - a body that never ends must fail rather than hold the suite - not a budget for a slow start.
+    let guard: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      charge,
+      new Promise((r) => guard = setTimeout(r, 120_000)),
+    ]).finally(() => clearTimeout(guard));
     assert(
       charged >= 500,
       `promoted time was not charged: ${charged}ms — the wait window was 50ms, the body 900ms`,
