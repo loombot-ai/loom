@@ -4,7 +4,7 @@
  * `BedrockProvider` used to call `resolveRegion()` and `awsCredentials()` itself, which made the PROCESS
  * the only lever over it. That was the odd one out in this repo: `OpenAIProvider` takes `baseUrl` and
  * `apiKey` as arguments and states the rule in its own comment — "a provider is given its key, never looks
- * for it" — and `AnthropicProvider` takes a `url`. The gap showed up verbatim in `stream_stall_test.ts`,
+ * for it" — and `AnthropicProvider` takes a `url`. The gap showed up verbatim in the stream-stall tests (`fixtures/stream_stall_cases.ts`),
  * where the two adapters sit in the same structure:
  *
  *     provider: (url,  tries) => new OpenAIProvider("m", url, "k", ...)   // the url goes in
