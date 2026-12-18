@@ -13,6 +13,7 @@ import {
   sweepDeadRuns,
 } from "../loom/doctor.ts";
 import { descendants } from "../loom/proctree.ts";
+import { pidIsThere } from "../loom/prune_runs.ts";
 import {
   assertTreeWalked,
   pidAlive,
@@ -101,7 +102,13 @@ async function orphan(marker: string): Promise<number> {
   return pid;
 }
 
-const alive = async (pid: number) => (await snapshot()).some((p) => p.pid === pid);
+/**
+ * IS THE PID THERE, asked OF THE PID (`kill(pid, 0)`, `pidIsThere`), not of the process table. A `ps` that fails
+ * under the suite's load answers an empty table, and "not in the table" then read as "killed": the doctor tests
+ * failed "a piped report killed pid N" / "an answer that is not `y` must kill nothing" with the pid alive.
+ * Async so its callers stay as they were.
+ */
+const alive = (pid: number) => Promise.resolve(pidIsThere(pid) !== false);
 
 const find = (fs: ReturnType<typeof classify>, pid: number) => fs.find((f) => f.proc.pid === pid);
 
