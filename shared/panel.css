@@ -2577,6 +2577,9 @@ card's rule (below, THE SHEET) is where the drawing lives. */
    `min-width: 0` is the half that makes it work: a flex item's automatic minimum is its content's, so without it
    the box is as wide as the shape and there is nothing to scroll. */
 .piiscroll {
+  /* A BOX, NOT A SPAN: `overflow` does not apply to a non-replaced inline element, so on `display: inline` this
+     whole rule was inert (measured 2026-12-18: display inline, overflowX auto, clientWidth 0). */
+  display: block;
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
@@ -2588,7 +2591,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 .piiplace,
 .piishapes {
   min-width: 0;
-  overflow-wrap: anywhere;
+  /* NO `overflow-wrap` HERE (2026-12-18): it wrapped a shape's own text, and a shape cut across lines is a shape
+     a person cannot read back. What makes a long shape fit is the box that scrolls, not a rule that breaks it. */
 }
 .piilist,
 .piilist > li,
