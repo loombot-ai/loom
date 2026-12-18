@@ -15,6 +15,7 @@
 
 import { converseFrame, sseFrame } from "./fake_streams.ts";
 import { takeEnvWindow } from "./env_window.ts";
+import { backoffClock } from "../../loom/providers/retry.ts";
 
 // deno-lint-ignore no-explicit-any -- decoded JSON request bodies.
 type Json = any;
@@ -377,7 +378,16 @@ async function withFakeAwsNow<T>(
     for (const [k, v] of Object.entries(extra)) {
       v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
     }
-    return await fn(set);
+    // A WALL WINDOW RIDES THE LADDER AT TEST SPEED. Nothing there can answer, so every call that reaches
+    // the wall is retried to the end of `ATTEMPTS` — minutes of real backoff since the ladder was
+    // lengthened, all of it holding this window's lock. The ladder is not what these tests are about.
+    const scale = backoffClock.scale;
+    if (url === null) backoffClock.scale = 0.001;
+    try {
+      return await fn(set);
+    } finally {
+      backoffClock.scale = scale;
+    }
   } finally {
     try {
       // `saved`, not `keys`: `set` may have added entries, and those must be restored too.

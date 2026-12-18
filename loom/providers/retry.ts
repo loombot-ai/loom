@@ -12,18 +12,44 @@
 // which an SDK default can know, because they come from incidents in THIS harness.
 //
 // Retried by both SDKs: 408 / 429 / 5xx and network errors. NOT retried: other 4xx (a bad request or
-// bad credentials fails identically next time, and hiding that behind ten attempts makes it harder to
+// bad credentials fails identically next time, and hiding that behind fifteen attempts makes it harder to
 // diagnose, not easier) and an abort, which is a DECISION — verified for the AWS client, which
 // surfaces `AbortError` rather than retrying, so pressing Esc still stops a turn.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { AssistantTurn } from "./types.ts";
 
-/** Enough to ride out a rate limit that lasts most of a minute, since losing the turn costs far more
- * than waiting for it. Capped delays keep the total bounded: with these numbers the waits are
- * 0.5s 1s 2s 4s 8s 8s 8s 8s 8s — about 48s of patience. */
-export const ATTEMPTS = 10;
-export const MAX_DELAY_MS = 8_000;
+/** Enough to ride out a rate limit that lasts SEVERAL MINUTES, since losing the turn costs far more than
+ * waiting for it: a batch of runs under one shared quota is throttled for minutes at a time, and with the
+ * old ladder (10 attempts, delays capped at 8 s: about 48 s of patience) those runs ended mid-task. The
+ * waits are exponential from 0.5 s, jittered, and capped at a minute — 0.5-1 s, 1-2, 2-4, 4-8, 8-16, 16-32,
+ * 32-60, then 45-60 s for each of the rest — about 6.5 to 9 minutes over 14 retries where loom counts from step
+ * 0 (Anthropic, the mid-stream retry), and about 7 to 10 minutes on Bedrock, whose SDK hands the delay hook
+ * steps 1 to 14. A capped
+ * wait is jittered too (`backoffMs`), so a throttled fleet does not retry in lockstep. */
+export const ATTEMPTS = 15;
+/**
+ * The OpenAI SDK's own retry count, kept at what it was before the ladder was lengthened (10 retries, 11
+ * requests). That SDK backs off on its own schedule (from 0.5 s, capped at 8 s) and reports none of it to the
+ * watchdog, so its retries all sit inside ONE first-event bound: ten of them (~55.5 s) plus the slowest prefill
+ * measured (42.3 s) still fit in `FIRST_EVENT_MS`, and fifteen (~95.5 s) would not (`hang_backstop_test.ts`
+ * computes it).
+ */
+export const OPENAI_RETRIES = 10;
+export const MAX_DELAY_MS = 60_000;
 const BASE_MS = 500;
+
+/** TEST SEAM: every backoff loom computes is multiplied by `scale` (a server's `retry-after` is not). A
+ * test sets it to replay a multi-minute throttle in a second; nothing else writes it. */
+export const backoffClock = { scale: 1 };
+
+/**
+ * The attempt in flight, for the one hook that must reach it from inside an SDK: `backoffMs` re-arms the
+ * attempt's first-event bound when a retry is SCHEDULED (`oneBoundedAttempt`), so the bound times one
+ * request, not the ladder. An AsyncLocalStorage rather than a callback, because the AWS SDK calls the delay
+ * function from inside its own retry loop, on a client shared by every call.
+ */
+const attemptScope = new AsyncLocalStorage<{ retryIn: (delayMs: number) => void }>();
 
 /**
  * The longest server-directed wait loom will honour: `retry-after` up to a minute is obeyed exactly, and
@@ -93,12 +119,12 @@ export function retryAfterMs(headers: Headers, now = Date.now()): number | undef
  */
 
 /**
- * Time from the START of a call to its FIRST stream event. **120 s**: 2.8x the slowest first event
+ * Time from the START of a REQUEST to its FIRST stream event. **120 s**: 2.8x the slowest first event
  * measured (42.3 s, an 893k-token context sent cold), where the largest context in this machine's turn logs
- * is 616k tokens. It is deliberately not tighter, for two reasons that are both measurements: prefill grows
- * with context (a 1M-token context extrapolates to ~48 s), and this clock also contains the SDK's own
- * pre-response retries — a 429 or a 5xx before the stream starts is still retried inside the SDK, whose
- * ladder is ~48 s (`ATTEMPTS`) — so 42 s of prefill plus the ladder (~90 s) still fits.
+ * is 616k tokens; prefill grows with context (a 1M-token context extrapolates to ~48 s). It bounds ONE
+ * request, not the retry ladder: a 429 or a 5xx before the stream starts is retried inside the provider, and
+ * each scheduled retry re-arms the bound for its wait plus this much (`backoffMs`), so minutes of throttling
+ * are never read as a stall while a dead attempt is still cut here.
  *
  * An OpenAI-compatible server (vLLM) was NOT measured — none is reachable from this machine — and gets
  * the same bound: its first event is also prefill (+ queueing), and it streams reasoning and, with a tool
@@ -400,12 +426,15 @@ async function oneBoundedAttempt<T>(
   // to attempt 2 would make the retry fail instantly without a request ever leaving — a retry that
   // cannot succeed, which is worse than none because it doubles nothing but the log.
   const inner = new AbortController();
-  // A caller's own interrupt (Ctrl-C) must still reach the request through our controller.
-  const relay = () => inner.abort(outer?.reason);
-  if (outer) {
-    if (outer.aborted) relay();
-    else outer.addEventListener("abort", relay, { once: true });
-  }
+  // A caller's own interrupt (Ctrl-C) must still reach the request through our controller — and must END
+  // the attempt at once, whatever the call is doing: the AWS SDK sleeps out a scheduled retry (up to a minute)
+  // with a plain timer that no signal reaches. So the race is REJECTED with the caller's own reason first,
+  // then the request cancelled. It stays an abort: `withTurnDeadline` retries only `TurnDeadlineError`.
+  const relay = () => {
+    const r = outer?.reason;
+    fail(r instanceof Error ? r : new DOMException("aborted", "AbortError"));
+    inner.abort(r);
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let settled = false;
   // Set by the call when its request goes out, so a fired deadline can say which of the two it was.
@@ -448,17 +477,34 @@ async function oneBoundedAttempt<T>(
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(fire, ms);
   };
+  // A RETRY WAS SCHEDULED (`backoffMs`, from inside the SDK's ladder or a provider's own): the bound is per
+  // request, so it is re-armed for the wait plus a fresh first-event bound. A dead connection is still cut
+  // `ms` after its request starts.
+  const retryIn = (delayMs: number) => {
+    if (settled) return;
+    events = 0;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(fire, delayMs + ms);
+  };
   try {
     const clock = new Promise<never>((_, reject) => {
       fail = reject;
       timer = setTimeout(fire, ms);
     });
+    if (outer) {
+      if (outer.aborted) relay();
+      else outer.addEventListener("abort", relay, { once: true });
+    }
     return await Promise.race([
-      call(inner.signal, () => reachedWire = true, onEvent, onRestart, (why) => {
-        if (settled) return;
-        refusals++;
-        lastRefusal = why;
-      }),
+      attemptScope.run(
+        { retryIn },
+        () =>
+          call(inner.signal, () => reachedWire = true, onEvent, onRestart, (why) => {
+            if (settled) return;
+            refusals++;
+            lastRefusal = why;
+          }),
+      ),
       clock,
     ]);
   } finally {
@@ -478,12 +524,12 @@ export const TURN_RETRIES = 2;
  * Bound a provider call and RETRY A FIRED DEADLINE with a fresh request, a fresh controller and — this
  * is the part that was missing — a fresh CLIENT.
  *
- * **Why retry at all, when the SDK already made ten attempts.** By the time this deadline fires the
- * SDK's own ladder (`ATTEMPTS` = 10, ~48s of backoff) was either
+ * **Why retry at all, when the SDK already made its attempts.** By the time this deadline fires the
+ * SDK's own ladder (`ATTEMPTS`) was either
  * exhausted or — the measured case — never entered at all. The wedge that motivated this bound sat at
  * 34 minutes with no outbound socket and no CPU: the time went BEFORE the first byte, in
  * credential/region resolution and signing, which is upstream of everything `requestTimeout` and the
- * retry strategy can see. The SDK cannot retry a request it never started, so its ten attempts are not
+ * retry strategy can see. The SDK cannot retry a request it never started, so its attempts are not
  * evidence that a retry is pointless here; they were never tried.
  *
  * **`onDeadline` is what makes the next attempt genuinely fresh, and until 2026-09-22 it did not
@@ -778,7 +824,7 @@ export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
  *
  * Exponential with jitter, because a 429 usually means several rollouts hit the same endpoint at once
  * and lockstep retries would just collide again. The cap is applied AFTER jitter, so the ceiling is a
- * real guarantee rather than an average.
+ * real guarantee rather than an average, and a capped wait is jittered within its top quarter.
  *
  * Logging and sleeping used to be separate, and the printed delay came from a different formula than
  * the sleep. They are one function now, so a retry cannot be reported as something other than what
@@ -793,9 +839,13 @@ export function backoffMs(attempt: number, label: string, retryAfter?: number): 
   // A SERVER-DIRECTED wait wins when it is one we are willing to honour (`retryAfterMs`): the server
   // knows when its rate window reopens, and retrying before it only spends an attempt on a second 429.
   const told = retryAfter !== undefined && retryAfter > 0 && retryAfter <= RETRY_AFTER_MAX_MS;
-  const delay = told
-    ? retryAfter
-    : Math.min(BASE_MS * 2 ** attempt * (1 + Math.random()), MAX_DELAY_MS);
+  // Jittered at the cap as well as below it: a capped wait lands anywhere in its top quarter, so a fleet
+  // throttled together does not come back at the same second.
+  const raw = BASE_MS * 2 ** attempt * (1 + Math.random());
+  const own = raw < MAX_DELAY_MS ? raw : MAX_DELAY_MS * (0.75 + 0.25 * Math.random());
+  const delay = told ? retryAfter : own * backoffClock.scale;
+  // The attempt's first-event bound now times the NEXT request (`attemptScope`).
+  attemptScope.getStore()?.retryIn(delay);
   console.error(
     `\x1b[2m[loom] ${label} failed — attempt ${attempt + 1}/${ATTEMPTS}, retrying in ${
       (delay / 1000).toFixed(1)

@@ -23,18 +23,18 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { ContentRefusal } from "../loom/providers/rejection.ts";
 import { DRAIN_GRACE_MS } from "../loom/worker/shell.ts";
 import {
-  ATTEMPTS,
   FIRST_EVENT_MS,
-  MAX_DELAY_MS,
+  OPENAI_RETRIES,
   SILENCE_MS,
   withTurnDeadline,
 } from "../loom/providers/retry.ts";
+
+/** The OpenAI SDK's own backoff (openai-node: `initialRetryDelay` 0.5 s, `maxRetryDelay` 8 s), mirrored here
+ * because it is that SDK's, not loom's. */
+const OPENAI_SDK_BASE_MS = 500;
+const OPENAI_SDK_MAX_DELAY_MS = 8_000;
 import { OpenAIProvider } from "../loom/providers/openai.ts";
 
-/** `BASE_MS` is private to retry.ts, so it is mirrored here rather than exported for a test — and if
- * the two ever disagree the assertion below gets LOOSER, never wrong, since a bigger real ladder only
- * strengthens the inequality being pinned. */
-const BASE_MS_FOR_TEST = 500;
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
 import { TEST_LIMITS, testProvider, ttlFloor } from "./rollout_fixtures.ts";
 import { fileUnder, happensWithin, until } from "./poll.ts";
@@ -101,15 +101,16 @@ Deno.test("FIRST_EVENT_MS and SILENCE_MS keep real headroom over what was measur
     FIRST_EVENT_MS >= 2 * SLOWEST_FIRST_EVENT_MS,
     `the first-event bound (${FIRST_EVENT_MS}ms) must sit well past the slowest measured start`,
   );
-  // The first-event clock also contains the SDK's own pre-response retries: a throttled start rides the
-  // ladder INSIDE this bound, so prefill plus the ladder must still fit. Computed, not quoted.
-  let ladderMs = 0;
-  for (let i = 0; i < ATTEMPTS - 1; i++) {
-    ladderMs += Math.min(BASE_MS_FOR_TEST * 2 ** i, MAX_DELAY_MS);
+  // loom's own ladder is NOT inside this bound: every retry loom schedules re-arms it (`backoffMs`;
+  // tests/throttle_ladder_test.ts). The OpenAI SDK's is: it backs off on its own schedule (from 0.5 s, capped at
+  // 8 s) and tells the watchdog nothing, so prefill plus THAT ladder must still fit. Computed, not quoted.
+  let openaiLadderMs = 0;
+  for (let i = 0; i < OPENAI_RETRIES; i++) {
+    openaiLadderMs += Math.min(OPENAI_SDK_BASE_MS * 2 ** i, OPENAI_SDK_MAX_DELAY_MS);
   }
   assert(
-    FIRST_EVENT_MS > SLOWEST_FIRST_EVENT_MS + ladderMs,
-    `the slowest start (${SLOWEST_FIRST_EVENT_MS}ms) plus the ${ladderMs}ms retry ladder must fit`,
+    FIRST_EVENT_MS > SLOWEST_FIRST_EVENT_MS + openaiLadderMs,
+    `the slowest start (${SLOWEST_FIRST_EVENT_MS}ms) plus the OpenAI SDK's ${openaiLadderMs}ms retry ladder must fit`,
   );
   assert(
     SILENCE_MS >= 3 * LONGEST_GAP_MS,

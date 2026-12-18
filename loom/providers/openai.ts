@@ -25,6 +25,7 @@ import type {
 import {
   ATTEMPTS,
   MidStreamError,
+  OPENAI_RETRIES,
   ReasoningOnlyTurn,
   StreamTruncatedError,
   withMidStreamRetry,
@@ -315,7 +316,9 @@ export class OpenAIProvider implements Provider {
     this.#client = new OpenAI({
       apiKey: apiKey || NO_KEY,
       baseURL: baseUrl.replace(/\/+$/, ""),
-      maxRetries: opts.attempts ?? ATTEMPTS,
+      // The earlier ladder's count, not `ATTEMPTS`: this SDK's retries are invisible to the watchdog
+      // (`OPENAI_RETRIES`).
+      maxRetries: opts.attempts ?? OPENAI_RETRIES,
       // NO `timeout`. It was `OPENAI_STALL_MS` (600 s, a judgement) while the call was not streamed and
       // this was the only clock on it. The client's `timeout` ends at the response HEADERS (it is
       // cleared in `fetchWithTimeout`'s `finally`, openai 6.49.0), so on a stream it never saw the body
