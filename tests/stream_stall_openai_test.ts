@@ -19,8 +19,9 @@ import {
   streamCases,
 } from "./fixtures/stream_stall_cases.ts";
 
-streamCases(openai);
-midStreamCases(openai);
+// Registered HERE, so the suite's per-file timing files these cases under this file (`Register`).
+streamCases(openai, (t) => Deno.test(t));
+midStreamCases(openai, (t) => Deno.test(t));
 
 /**
  * THE WIRING, through the real agent loop. `agent.ts` is where `onEvent` is handed from the watchdog to

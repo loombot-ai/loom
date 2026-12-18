@@ -32,8 +32,9 @@ async function onFastClock<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-streamCases(bedrock);
-midStreamCases(bedrock);
+// Registered HERE, so the suite's per-file timing files these cases under this file (`Register`).
+streamCases(bedrock, (t) => Deno.test(t));
+midStreamCases(bedrock, (t) => Deno.test(t));
 
 Deno.test({
   ...loose,

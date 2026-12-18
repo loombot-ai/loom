@@ -49,7 +49,17 @@ Deno.test("a promoted exec charges the time after promotion", async () => {
     let guard: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
       charge,
-      new Promise((r) => guard = setTimeout(r, 120_000)),
+      new Promise((_, reject) =>
+        guard = setTimeout(
+          () =>
+            reject(
+              new Error(
+                "no promoted charge within 120 s (hang): the 900 ms body never reported its time",
+              ),
+            ),
+          120_000,
+        )
+      ),
     ]).finally(() => clearTimeout(guard));
     assert(
       charged >= 500,

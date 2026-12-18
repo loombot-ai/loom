@@ -310,9 +310,17 @@ export const loose = { sanitizeOps: false, sanitizeResources: false };
 /** Test-speed first-event bound for the retry cases: room for a backoff (0.5-1 s) plus a slow start. */
 export const FIRST_R = 3_000;
 
+/**
+ * WHO REGISTERS A CASE. Each case is handed to `test` - the CALLING test file's `(t) => Deno.test(t)` - not
+ * registered here: `deno test` files a case under the module whose `Deno.test` call declared it, so cases
+ * declared in this fixture were all timed as `tests/fixtures/stream_stall_cases.ts` (48 tests, a file that runs
+ * nothing on its own) in the suite's per-file table, and the provider files showed only their own few.
+ */
+export type Register = (t: Deno.TestDefinition) => void;
+
 /** The stream cases every provider runs: steady, silent, no start, Esc. */
-export function streamCases(k: Kind): void {
-  Deno.test({
+export function streamCases(k: Kind, test: Register): void {
+  test({
     ...loose,
     name:
       `${k.name} stream: a slow but STEADY answer longer than the first-event bound is not killed`,
@@ -331,7 +339,7 @@ export function streamCases(k: Kind): void {
       }),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} stream: SILENCE mid-answer is a StreamSilenceError after the silence bound`,
     fn: () =>
@@ -350,7 +358,7 @@ export function streamCases(k: Kind): void {
       }),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} stream: a stream gone silent is RETRIED, and the retry's answer is the turn`,
     fn: () =>
@@ -365,7 +373,7 @@ export function streamCases(k: Kind): void {
       ),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} stream: a first event that never comes is caught by the FIRST-event bound`,
     fn: () =>
@@ -386,7 +394,7 @@ export function streamCases(k: Kind): void {
       }),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} stream: Esc mid-stream aborts at once and is not retried`,
     // THE STREAM IS LONGER THAN THE CEILING, deliberately: 400 events 100 ms apart is 40 s of answer,
@@ -439,13 +447,13 @@ async function onLadder<T>(k: Kind, fn: (x: number) => Promise<T>): Promise<T> {
 }
 
 /** The mid-stream cases every provider runs. */
-export function midStreamCases(k: Kind): void {
+export function midStreamCases(k: Kind, test: Register): void {
   // Every transient shape, classified through the REAL SDK. `tries: 1` so the classification surfaces
   // without a backoff: a transient one is a MidStreamError, and it names what the SDK threw. A kind with
   // a `ladder` cannot be given one try, so it runs the shipped ladder on the fake clock: a transient
   // failure is then retried every time, and the turn still ends in the MidStreamError, after them all.
   for (const [what, tail] of Object.entries(k.transient)) {
-    Deno.test({
+    test({
       ...loose,
       name: `${k.name} mid-stream: ${what} is TRANSIENT`,
       fn: () =>
@@ -469,7 +477,7 @@ export function midStreamCases(k: Kind): void {
     });
   }
 
-  Deno.test({
+  test({
     ...loose,
     name:
       `${k.name} mid-stream: a transient failure is RETRIED with backoff, the partial answer discarded`,
@@ -493,7 +501,7 @@ export function midStreamCases(k: Kind): void {
     },
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} mid-stream: a DROPPED connection is retried too`,
     fn: () =>
@@ -516,7 +524,7 @@ export function midStreamCases(k: Kind): void {
       ),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name:
       `${k.name} mid-stream: the retry is timed by the FIRST-event bound again, not the silence one`,
@@ -538,7 +546,7 @@ export function midStreamCases(k: Kind): void {
       ),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name:
       `${k.name} mid-stream: the budget is finite — every request failing ends the turn after its tries`,
@@ -563,7 +571,7 @@ export function midStreamCases(k: Kind): void {
         )),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} mid-stream: a REFUSAL goes to the rejection path, located, and is not retried`,
     fn: () =>
@@ -576,7 +584,7 @@ export function midStreamCases(k: Kind): void {
       }, 10),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name:
       `${k.name} mid-stream: Esc during the retry's backoff stops at once, and sends nothing more`,
