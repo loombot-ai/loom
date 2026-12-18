@@ -364,7 +364,14 @@ async function withFakeAwsNow<T>(
     value === undefined ? Deno.env.delete(key) : Deno.env.set(key, value);
   };
   try {
-    for (const k of keys) Deno.env.delete(k);
+    // THE ENDPOINT IS OVERWRITTEN, NEVER DELETED. The install above runs at IMPORT, in whichever isolate loads
+    // this file next, and it writes the wall when the variable is UNSET - without this lock, because it is not
+    // a window. A delete-then-set here opened a gap in which a sibling file's import saw "unset" and wrote the
+    // wall OVER this window's url: measured with two isolates looping these exact steps, 1198 clobbers in
+    // 123,014 windows with the delete, 0 in 149,997 without it. In the suite it was prewire_stall's memoised-client
+    // test reaching 127.0.0.1:1 inside its own url window and riding the whole ladder at real speed (8m28s,
+    // the other Bedrock files queued behind its lock).
+    for (const k of keys) if (k !== "AWS_ENDPOINT_URL_BEDROCK_RUNTIME") Deno.env.delete(k);
     // `null` is NOT "no endpoint": it is the WALL, so that a client built in this window cannot reach a
     // service either. The chain still fails first if the caller removed the credentials, which is what the
     // two `null` windows want; what has gone is the accident where the one thing left to reach was AWS.
