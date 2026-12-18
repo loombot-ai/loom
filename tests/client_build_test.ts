@@ -40,7 +40,7 @@
  * one hash function, one set of bytes, and a hash in the name on both sides.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { CLIENT_ASSET_PREFIX, remoteClient } from "../tools/client_build.ts";
+import { CLIENT_ASSET_PREFIX, remoteClient, SHARED_ASSET_PREFIX } from "../tools/client_build.ts";
 import { hashOf, withoutComments } from "../tools/page_build.ts";
 import { MODEL_SECTION } from "../shared/settings_view.ts";
 import { KATEX_JS, KATEX_PATH } from "../loombot/web_katex_js.ts";
@@ -153,7 +153,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   );
   assertEquals(
     style.url,
-    CLIENT_ASSET_PREFIX + style.asset,
+    SHARED_ASSET_PREFIX + style.asset,
     "the URL is the file, under the prefix",
   );
   for (const [name, sheet] of Object.entries(built.files.style)) {

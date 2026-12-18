@@ -13,8 +13,12 @@
 export const SHEET_ORDER = ["product", "panel"] as const;
 export type SheetName = typeof SHEET_ORDER[number];
 
-/** The URL a page names, which is where the build writes the file. */
+/**
+ * The URL a page names, which is where the build writes the file - and it is the DAEMON's prefix
+ * (`loombot/page_assets.ts` `ASSET_PREFIX`), the one directory every page on every origin names. `/asset/` was a
+ * second spelling of the same directory and it is gone (2026-12-18).
+ */
 export const SHEET_HREF: Record<SheetName, string> = {
-  product: "/asset/product.css",
-  panel: "/asset/panel.css",
+  product: "/assets/product.css",
+  panel: "/assets/panel.css",
 };

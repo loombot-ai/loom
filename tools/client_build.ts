@@ -208,10 +208,24 @@ const MANIFEST_LINK = '<link rel="manifest" href="' + SEAM.MANIFEST_PATH + '">' 
 
 export const CLIENT_ASSET_PREFIX = SEAM.CLIENT_PAGE_PATH;
 
-/** One file, as the document and the edge each need it: a name hashed from its own bytes. */
-function remoteFile(name: string, ext: string, text: string): RemoteFile {
+/**
+ * **THE PREFIX A SHARED SHEET IS NAMED BY** (owner, 2026-12-18). A sheet the daemon also serves must have ONE
+ * address on this host, and `/assets/` is the daemon's own (`loombot/page_assets.ts` `ASSET_PREFIX`) and the
+ * directory `e85bbcb` reserved for build outputs - readable without a session, and nothing but build output.
+ * The relay's own files (`session.js`, `katex.js`) keep `CLIENT_ASSET_PREFIX`: no other page on this host names
+ * them, so a second address for them would be a second name for nothing.
+ */
+export const SHARED_ASSET_PREFIX = "/assets/";
+
+/** One file, as the document and the edge each need it: a stable name, and its bytes. */
+function remoteFile(
+  name: string,
+  ext: string,
+  text: string,
+  prefix: string = CLIENT_ASSET_PREFIX,
+): RemoteFile {
   const asset = name + "." + ext;
-  return { url: CLIENT_ASSET_PREFIX + asset, asset, text };
+  return { url: prefix + asset, asset, text };
 }
 
 /** One library: a `RemoteFile` that also remembers where its bytes came from. */
@@ -377,8 +391,18 @@ export async function remoteClient(
   const files = {
     script: await remoteFile("session", "js", script),
     style: {
-      product: await remoteFile("product", "css", await minifyStyle(SHEET_TEXT.product)),
-      panel: await remoteFile("panel", "css", await minifyStyle(SHEET_TEXT.panel)),
+      product: await remoteFile(
+        "product",
+        "css",
+        await minifyStyle(SHEET_TEXT.product),
+        SHARED_ASSET_PREFIX,
+      ),
+      panel: await remoteFile(
+        "panel",
+        "css",
+        await minifyStyle(SHEET_TEXT.panel),
+        SHARED_ASSET_PREFIX,
+      ),
     },
   };
   const libs = { katex: await remoteLib("katex", KATEX_PATH, KATEX_JS) };
