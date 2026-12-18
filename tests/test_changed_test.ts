@@ -32,6 +32,7 @@ import {
   repoRoot,
   selectTests,
   SUPPORT_MAP,
+  SUPPORT_TREES,
   supportStarts,
   testFiles,
   unreached,
@@ -555,6 +556,53 @@ Deno.test("no git, or no baseline, falls back to the whole suite rather than sel
   assert(
     noBaseline.reason !== null && /baseline/.test(noBaseline.reason),
     "no-baseline reason: " + noBaseline.reason,
+  );
+});
+
+Deno.test("a library README edit selects the tests that READ the library, and a library .ts keeps its edges", async () => {
+  // THE CASE THAT SELECTED NOTHING (measured 2026-12-19: a sentence appended to
+  // `loom/library/repeated-work/README.md` gave "0 of N test files"), while the gates that read every entry's
+  // front matter and description could go red on it.
+  const readme = "loom/library/repeated-work/README.md";
+  assert(
+    (await Deno.stat(join(ROOT, readme))).isFile,
+    readme + " is gone - pick another shipped entry",
+  );
+  assertEquals(
+    selectTests([readme], GRAPH, TESTS),
+    [],
+    "a README has no import edge, so the tree entry is what selects",
+  );
+  const tree = SUPPORT_TREES.find((s) => s.pattern.test(readme));
+  assert(tree, readme + " matches no support tree");
+  for (const u of tree.readers) {
+    assert(
+      TESTS.includes(u),
+      "the library tree names " + u + ", which is not a test file in the tree",
+    );
+  }
+  const started = supportStarts([readme]).map((h) => h.start).sort();
+  assertEquals(
+    started,
+    [...tree.readers].sort(),
+    "a README edit does not expand to the library's readers",
+  );
+  for (
+    const gate of ["tests/library_front_matter_guard_test.ts", "tests/description_gate_test.ts"]
+  ) {
+    assert(
+      selectTests(started, GRAPH, TESTS).includes(gate),
+      gate + " is not selected by a README edit",
+    );
+  }
+  // CODE UNDER THE LIBRARY IS NOT A SUPPORT FILE: it has import edges, and a pattern that matched it would
+  // add every library reader to every app edit.
+  const code = [...GRAPH.keys()].find((p) => p.startsWith("loom/library/") && p.endsWith(".ts"));
+  assert(code, "no .ts under loom/library in the graph - the check below would prove nothing");
+  assertEquals(
+    supportStarts([code]),
+    [],
+    code + " is code, and must be selected by its edges only",
   );
 });
 

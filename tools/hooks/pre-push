@@ -2,11 +2,13 @@
 # loom pre-push gate: the full check, paid once per push, and only for main.
 #
 # WHAT IT RUNS, and only when this push carries refs/heads/main:
-#   deno task check   =   deno fmt --check && deno lint && deno task test
-# One command on purpose: it is the same thing CI will run later, so the push is
-# judged locally and in the cloud by one rule instead of two vocabularies.
+#   deno task check   =   deno fmt --check && deno lint && tools/check_tree.ts
+#                         && the library gates && deno task test:changed
+# It ENDS WITH THE SELECTION (test:changed), not the whole suite: the tests the
+# pushed change can reach. The whole suite (deno task test:all) is CI's job.
 #
-# WHY A PUSH-ONLY GATE. The full suite is minutes, and it is minutes on the back
+# WHY A PUSH-ONLY GATE. The gate can be minutes (a change near the middle of the
+# import graph selects most of the suite), and it is minutes on the back
 # of the pre-commit hook next to this one, which is seconds: fmt and lint over
 # the files in that commit. A check you meet several times an hour has to be
 # cheap or it gets `git commit --no-verify`; the push is the act that makes work
@@ -94,8 +96,8 @@ if ! command -v deno >/dev/null 2>&1; then
 fi
 
 echo "loom pre-push: this push carries refs/heads/main, so the full gate runs against '$remote':"
-echo "  deno task check   (= deno fmt --check && deno lint && deno task test)"
-echo "  this is MINUTES, not seconds - it is the same command CI will run."
+echo "  deno task check   (= fmt, lint, the tree type check, the library gates, then deno task test:changed)"
+echo "  it ends with the tests this change can reach; the whole suite (deno task test:all) is CI's."
 echo "  streaming below; nothing is captured or summarised."
 echo ""
 
