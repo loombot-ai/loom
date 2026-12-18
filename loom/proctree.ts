@@ -225,11 +225,23 @@ export async function descendants(pid: number, scan?: ProcScan): Promise<number[
  * here and the equivalent is NO ROW AT ALL. pid 1 exists on every POSIX box, so a table with no rows is
  * never the truth about a machine — it is the truth about the reading, word for word the doctor's argument.
  */
+/**
+ * TEST SEAM: the environment the `ps` of this module (and of `tools/orphans.ts`) is spawned with — `undefined`
+ * is the process's own. A test injects a failing `ps` by putting it first on THIS `PATH` (the child's `PATH` is
+ * what a bare command name is resolved through). It is per ISOLATE, which the process `PATH` is not:
+ * `deno test --parallel` runs every test file in one process, and a fake `ps` put on the process `PATH` was
+ * found by every other file's `ps` too (`tests/reap_unreadable_test.ts`).
+ */
+export const psSpawn: { env?: Record<string, string> } = {};
+
 async function scanProcTree(): Promise<TreeReading> {
   let code: number, bytes: Uint8Array;
   try {
-    const out = await new Deno.Command("ps", { args: ["-Ao", "pid=,ppid="], stdin: "null" })
-      .output();
+    const out = await new Deno.Command("ps", {
+      args: ["-Ao", "pid=,ppid="],
+      stdin: "null",
+      ...(psSpawn.env ? { env: psSpawn.env } : {}),
+    }).output();
     code = out.code;
     bytes = out.stdout;
   } catch (e) {

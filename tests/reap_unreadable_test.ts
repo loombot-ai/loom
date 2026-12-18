@@ -18,17 +18,20 @@
  * pids under the shell are asked about one at a time.
  */
 import { assert, assertEquals } from "@std/assert";
-import { walkDescendants } from "../loom/proctree.ts";
+import { psSpawn, walkDescendants } from "../loom/proctree.ts";
 import { pidAlive, reapTree, unusedSleepSeconds, withSpawned } from "./spawned.ts";
 import { killTree as sweepTree, main as orphansMain, orphanRows, sweep } from "../tools/orphans.ts";
 import { until } from "./poll.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
- * A `ps` earlier on PATH for the life of `body`, restored whatever happens.
+ * A `ps` earlier on PATH for the life of `body` — on the PATH of the `ps` the code under test SPAWNS
+ * (`psSpawn`, `loom/proctree.ts`), never the process's, restored whatever happens.
  *
- * THE WHOLE FILE'S INSTRUMENT. `Deno.env.set("PATH", …)` is process state, which is why it is a `finally`
- * and why the tests here run one at a time (deno test is serial within a file).
+ * THE WHOLE FILE'S INSTRUMENT, and why it is not `Deno.env.set("PATH", …)` any more: the process env is shared
+ * by every file `deno test --parallel` runs in this process, so the fake `ps` was found by their `ps` too, and
+ * repl_subprocess_leak / mcp_owner / provider_config failed with "ps exited 127" whenever they overlapped this
+ * file (measured: 3 of 3 runs together, 0 of 3 without it). `psSpawn` is module state, so per isolate.
  */
 async function withFakePs<T>(script: string, body: () => Promise<T>): Promise<T> {
   const dir = await scratchDir("fake-ps-");
@@ -36,12 +39,12 @@ async function withFakePs<T>(script: string, body: () => Promise<T>): Promise<T>
   await Deno.writeTextFile(file, "#!/bin/sh\n" + script + "\n");
   await Deno.chmod(file, 0o755);
   const had = Deno.env.get("PATH");
-  Deno.env.set("PATH", dir + (had ? ":" + had : ""));
+  const before = psSpawn.env;
+  psSpawn.env = { PATH: dir + (had ? ":" + had : "") };
   try {
     return await body();
   } finally {
-    if (had === undefined) Deno.env.delete("PATH");
-    else Deno.env.set("PATH", had);
+    psSpawn.env = before;
     await Deno.remove(dir, { recursive: true });
   }
 }
