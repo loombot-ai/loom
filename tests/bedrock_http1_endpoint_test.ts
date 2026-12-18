@@ -33,6 +33,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { BedrockProvider } from "../loom/providers/bedrock.ts";
 import { makeProvider } from "../loom/providers/factory.ts";
 import { converseFrame } from "./fixtures/fake_streams.ts";
+import { withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
 
 /** The events a real ConverseStream sends, as the SDK's own event-stream framing. */
 function frames(): Uint8Array[] {
@@ -118,8 +119,12 @@ const MSGS = [{ role: "user" as const, content: "hi" }];
 Deno.test("default: bedrock:MODEL@URL speaks HTTP/2, so an H2 stub completes the stream", async () => {
   const srv = await h2Stub();
   try {
-    const provider = await makeProvider(`bedrock:test-model@${srv.url}`);
-    const turn = await provider.generate(MSGS, []);
+    // A spec resolves its credentials from the process chain, so the call runs in a fake-AWS window: test
+    // credentials, no real account reachable. The endpoint is the spec's own.
+    const turn = await withFakeAws(
+      srv.url,
+      async () => await (await makeProvider(`bedrock:test-model@${srv.url}`)).generate(MSGS, []),
+    );
     assertEquals(turn.text, "ok");
     assertEquals(srv.paths.length, 1, "the request reached the H2 stub, once");
     assertEquals(srv.paths[0], "/model/test-model/converse-stream");
@@ -131,8 +136,11 @@ Deno.test("default: bedrock:MODEL@URL speaks HTTP/2, so an H2 stub completes the
 Deno.test("#http=1.1: bedrock:MODEL@URL#http=1.1 speaks HTTP/1.1, so an H1-only stub is reached", async () => {
   const srv = await h1Stub();
   try {
-    const provider = await makeProvider(`bedrock:test-model@${srv.url}#http=1.1`);
-    const turn = await provider.generate(MSGS, []);
+    const turn = await withFakeAws(
+      srv.url,
+      async () =>
+        await (await makeProvider(`bedrock:test-model@${srv.url}#http=1.1`)).generate(MSGS, []),
+    );
     assertEquals(turn.text, "ok");
     assertEquals(srv.paths.length, 1, "the request reached the 1.1-only stub, once");
     // The fragment is loom's, not the URL's: it must not be sent as part of the path.

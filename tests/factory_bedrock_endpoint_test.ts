@@ -262,11 +262,13 @@ Deno.test("#http=1.1 on an ENTRY's spec reaches the entry's endpoint as 1.1", as
   // baseUrl is what the spec's URL REPLACES, so the two are spelled together the way a person would.
   const srv = await h1Stub();
   try {
-    const provider = await makeProviderFrom(
-      { name: "awsbox", protocol: "bedrock", baseUrl: "http://127.0.0.1:1" },
-      `awsbox:test-model@${srv.url}#http=1.1`,
-    );
-    assertEquals((await provider.generate(MSGS, [])).text, "ok");
+    // Credentials from the process chain: a fake-AWS window, so no real account is needed or reachable.
+    const turn = await withFakeAws(srv.url, async () =>
+      await (await makeProviderFrom(
+        { name: "awsbox", protocol: "bedrock", baseUrl: "http://127.0.0.1:1" },
+        `awsbox:test-model@${srv.url}#http=1.1`,
+      )).generate(MSGS, []));
+    assertEquals(turn.text, "ok");
     assertEquals(srv.paths[0], "/model/test-model/converse-stream");
   } finally {
     await srv.close();
@@ -278,11 +280,11 @@ Deno.test("an entry reached WITHOUT the fragment keeps HTTP/2, so an H1-only stu
   // baseUrl is an endpoint like any other, and HTTP/2 is what it gets. The failure names the fragment.
   const srv = await h1Stub();
   try {
-    const provider = await makeProviderFrom(
-      { name: "awsbox", protocol: "bedrock", baseUrl: srv.url },
-      "awsbox:test-model",
-    );
-    const err = await provider.generate(MSGS, []).then(() => undefined, (e) => e as Error);
+    const err = await withFakeAws(srv.url, async () =>
+      await (await makeProviderFrom(
+        { name: "awsbox", protocol: "bedrock", baseUrl: srv.url },
+        "awsbox:test-model",
+      )).generate(MSGS, []).then(() => undefined, (e) => e as Error));
     assertStringIncludes(String(err?.message), "#http=1.1");
     assertEquals(srv.paths.length, 0, "an HTTP/2 request never became an HTTP/1.1 one");
   } finally {
