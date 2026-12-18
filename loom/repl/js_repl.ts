@@ -938,8 +938,13 @@ async function runSh(
   // Worse than the leak: the orphans inherit the PIPED stdout/stderr, so `.output()` never sees EOF
   // and never resolves — the kill is never reported and the exec hangs forever, which is what the
   // 900s `deno task check` report was. So: spawn, and on the deadline collect the subtree BEFORE
-  // killing anything (`../proctree.ts`, the same helper `Proc.kill()` uses — deepest-first, and it
-  // explains there why a process group is not available to us), then the shell, then the subtree.
+  // killing anything (`../proctree.ts` — deepest-first), then the shell, then the subtree.
+  //
+  // NOT `detached`, ON PURPOSE, though loom's own children are (`../proctree.ts`): this shell must stay in
+  // the REPL's process group, because the repl's teardown (`Proc.kill()`) is one `kill(-<repl pid>)` and
+  // that is what reaps an unawaited `sh()`. A group of its own would make the deadline a one-signal kill and
+  // make every `sh()` escape the repl's teardown — so the deadline, which must take this subtree and NOT
+  // the repl, keeps the walk.
   //
   // stdin is NULL. fd 0 of this process is at EOF anyway (its only line was the credentials), so this is
   // belt and braces rather than the guard it was when fd 0 was the request pipe (tracking:repl-sh-inherits-request-pipe).
@@ -949,9 +954,9 @@ async function runSh(
     stdout: "piped",
     stderr: "piped",
   }).spawn();
-  // THE RECORD — a DIFFERENT net from the walk above, and neither replaces the other. What gets to RUN an
+  // THE RECORD — a DIFFERENT net from the kills above, and neither replaces the other. What gets to RUN an
   // instruction is already covered there: `Proc.kill()` (`../repl/proc.ts`, called by `Repl.close()`)
-  // collects every descendant of this repl and kills them BEFORE its own SIGKILL, so a `repl_stop`, a
+  // kills this repl's whole process group, this shell and everything under it included, so a `repl_stop`, a
   // replaced child and a clean quit leave nothing behind. What runs NO code at all — a SIGKILL from
   // outside, a crash, a `kill -9` on this process — can only be reclaimed by a LATER process reading
   // this record: `sweepDeadRuns` at the next loom start, and `loom --doctor` when somebody asks it.

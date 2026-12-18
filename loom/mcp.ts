@@ -17,7 +17,7 @@ import type { ToolBridge } from "./worker/bridge.ts";
 import { LogSink } from "./worker/output.ts";
 import { TurnDeadlineError, withTurnDeadline } from "./providers/retry.ts";
 import { decodeBase64 } from "@std/encoding/base64";
-import { descendants, killAll, type ProcScan } from "./proctree.ts";
+import type { OwnedGroup } from "./proctree.ts";
 import { fromFileUrl, join } from "@std/path";
 import { inheritableEnv } from "./repl/proc.ts";
 import { StdioTransport } from "./mcp_stdio.ts";
@@ -153,10 +153,10 @@ export class McpConnection {
   readonly #tmpDir?: string;
 
   /**
-   * The pid the stdio transport SPAWNED, when there was one — unset for a remote server, which has no
-   * process at all. Held only so `close()` can walk below it; nothing else asks.
+   * The process group the stdio transport SPAWNED, when there was one — unset for a remote server, which
+   * has no process at all. Held so `close()` can kill it, through `OwnedGroup`'s guard against a reused id.
    */
-  readonly #pid?: number;
+  readonly #group?: OwnedGroup;
 
   /**
    * Where this server's stderr goes, when the caller gave it a folder.
@@ -169,7 +169,7 @@ export class McpConnection {
 
   /** The spawned pid, for the shutdown record — which has to name what it is killing (`shutdown.ts`). */
   get pid(): number | undefined {
-    return this.#pid;
+    return this.#group?.pgid;
   }
 
   /** A REMOTE server: its `file://` links name someone else's filesystem, so they stay text. */
@@ -200,7 +200,7 @@ export class McpConnection {
   constructor(
     private client: Client,
     tmpDir?: string,
-    pid?: number,
+    group?: OwnedGroup,
     logDir?: string,
     remote = false,
     listToolsMs: number = HANDSHAKE_MS,
@@ -211,7 +211,7 @@ export class McpConnection {
   ) {
     this.#remote = remote;
     this.#tmpDir = tmpDir;
-    this.#pid = pid;
+    this.#group = group;
     this.logDir = logDir;
     this.#listToolsMs = listToolsMs;
     this.#callLimits = callLimits;
@@ -400,25 +400,26 @@ export class McpConnection {
    * init rather than killed. Measured in a library entry: `slack-mcp` execs `aim`, which spawns the
    * real node server, and nine orphans accumulated across three tool versions in one session.
    *
-   * This is the THIRD kill path in the repo and the last one without the walk; the other two are a
-   * repl's subprocess (`repl/proc.ts`) and a shell worker (`worker/shell.ts`). `proctree.ts` exists
-   * so they cannot get subtly different versions of it, and its own docstring says so.
+   * This was the THIRD kill path to get a `ps` walk; it now kills by PROCESS GROUP like the other two (a
+   * repl, `repl/proc.ts`, and a shell worker, `worker/shell.ts`): the transport spawns the server as the
+   * leader of a group of its own (`mcp_stdio.ts`), its ladder sends the SIGTERM to the whole group, and
+   * the group SIGKILL here takes whatever outlived it — a helper that ignored SIGTERM, or one whose wrapper
+   * exited on stdin EOF and left it running. No `ps`, and a helper reparented to init is still in the
+   * group, so it is still found. `proctree.ts` says why one that LEFT the group is the doctor's.
    *
-   * Descendants are collected BEFORE the close and killed deepest-first, for the reason the other two
-   * paths state: once the spawned process is gone the parent links are rewritten to init and the tree
-   * that identifies its children no longer exists. Deepest-first so a supervisor cannot notice a child
-   * dying and restart it.
+   * Returns whether the group was alive when the close began — the shutdown record's "killed" vs
+   * "already gone", read with a signal 0 before stdin is closed (after it, a server that exits on EOF is
+   * gone, and "already gone" would be wrong about a close that worked).
    */
-  async close(scan?: ProcScan): Promise<number[]> {
+  async close(): Promise<boolean> {
     this.#closing = true;
-    const doomed = this.#pid === undefined ? [] : await descendants(this.#pid, scan);
+    const alive = this.#group?.alive() ?? false;
     try {
       await this.client.close();
-    } catch { /* already gone; the walk below is what the transport could not do */ }
-    killAll(doomed);
-    // The pids, RETURNED, for the shutdown record: "+2 procs" beside a server's own pid is only knowable
-    // here. Observability only — the killing is unchanged.
-    return doomed;
+    } catch { /* already gone; the group kill below is what the transport could not do */ }
+    // Nothing is sent when the server exited on its own: its group was swept then (`OwnedGroup`).
+    this.#group?.kill("SIGKILL");
+    return alive;
   }
 
   /**
@@ -557,9 +558,9 @@ export async function mountMcpServer(
       label: `mcp server "${server}"`,
       retries: 0,
     });
-  // The spawned pid, for `McpConnection.close()`'s descendant walk. Only the stdio branch has one, and
-  // only AFTER `connect` — building the transport spawns nothing.
-  let pid: number | undefined;
+  // The spawned process group, for `McpConnection.close()`'s group kill. Only the stdio branch has one,
+  // and only AFTER `connect` — building the transport spawns nothing.
+  let group: OwnedGroup | undefined;
   // The stdio transport, for `McpConnection.watchExit`. Stdio only: a remote server has no process of
   // ours to end, and a dropped HTTP connection is not an exit — see `onExit` above.
   let stdio: StdioTransport | undefined;
@@ -630,7 +631,7 @@ export async function mountMcpServer(
       await transport.close().catch(() => {}); // the connect error is the one worth reporting
       throw e;
     }
-    pid = transport.pid;
+    group = transport.group;
   } else {
     throw new Error(`mcp server "${server}": needs either a command or a url`);
   }
@@ -638,7 +639,7 @@ export async function mountMcpServer(
   const conn = new McpConnection(
     client,
     opts.tmpDir,
-    pid,
+    group,
     opts.logDir,
     !!spec.url,
     opts.listToolsMs ?? HANDSHAKE_MS,

@@ -64,6 +64,7 @@ import {
   type SpecChoice,
 } from "../loom/providers/config.ts";
 import { UsageError } from "../loom/usage_error.ts";
+import { flushOnSignal } from "../loom/flush_on_signal.ts";
 import type { SessionOptions } from "../loom/session.ts";
 import {
   announceShutdown,
@@ -1232,7 +1233,7 @@ export async function main(argv: string[]): Promise<number> {
   // Ctrl-C leaks whatever each open agent spawned, which is the orphan problem the Slack channel just
   // taught us to take seriously.
   //
-  // **ONE TEARDOWN, TWO CALLERS.** This function is what the SIGINT/SIGTERM listener below runs AND what
+  // **ONE TEARDOWN, TWO CALLERS.** This function is what the signal listener below runs AND what
   // the dev-only `POST /apis/close` runs: it is handed to `serveRegistry` as `opts.close` above, and the route
   // calls it (`routes.ts`). Two teardowns is the thing that must not exist here -- the flush is the whole
   // reason a close is a close and not a kill, and a second copy would drift from this one. Declared as a
@@ -1260,11 +1261,14 @@ export async function main(argv: string[]): Promise<number> {
     });
     Deno.exit(0);
   }
-  for (const sig of ["SIGINT", "SIGTERM"] as const) {
-    try {
-      Deno.addSignalListener(sig, () => void shutdown());
-    } catch { /* not available on this platform */ }
-  }
+  // SIGINT, SIGTERM AND SIGHUP, through the CLI's own listener (`loom/flush_on_signal.ts`). SIGHUP was
+  // missing here: loom's children lead process groups of their own and have no controlling terminal
+  // (`loom/proctree.ts`), so a closed terminal hangs up loombot ALONE, and without a listener its default
+  // action ended loombot with no teardown — the repls, shell workers and MCP servers were reparented to init
+  // and kept running (tests/loombot_hangup_pty_test.ts). The shared listener also starts the teardown only
+  // once: a second Ctrl-C while it runs is not a second `closeAll`. `shutdown` ends in `Deno.exit(0)`, so
+  // the re-raise after it is never reached and the exit code stays the one it always was.
+  flushOnSignal(shutdown);
 
   await server.finished;
   return 0;

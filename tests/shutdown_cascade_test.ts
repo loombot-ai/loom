@@ -8,9 +8,9 @@
  * down through `Rollout.close()`, and then asks the OS whether the report told the truth.
  *
  * THREE PROPERTIES BEYOND THE TEXT:
- * - ONE `ps` for the whole cascade (`scan.scans === 1`). The report must cost no scans of its own; a quit
- *   is 31 ms for 12 workers and a `ps` is ~40 ms of that, so a per-line `ps` would be the slowest thing in
- *   a shutdown. `ProcScan.sawPid` exists to read the snapshot that is already there.
+ * - NO `ps` for the whole cascade (`scan.scans === 0`). It was ONE — a shared snapshot for every walk,
+ *   31 ms for 12 workers of which a `ps` was ~40 ms — until the kill sites killed by PROCESS GROUP
+ *   (`loom/proctree.ts`); now nothing walks, and the report must not add a scan of its own either.
  * - A pid the report calls KILLED is dead, checked with a signal rather than believed.
  * - A closed stdout does not break the shutdown, in a child process with genuinely cancelled pipes —
  *   which is what a detached loombot is, and the only case here that cannot be simulated in-process.
@@ -142,8 +142,8 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
     });
     await giveItARepl(root);
     const replPid = root.pid;
-    // `sleep & sleep & wait`: the shell does NOT exec, so there are two grandchildren to kill, and the
-    // "(+2 procs)" on the line below is a claim about them.
+    // `sleep & sleep & wait`: the shell does NOT exec, so there are two grandchildren to kill, and "and
+    // its process group" on the line below is a claim about them — checked against the OS further down.
     const shell = new ShellWorker({
       id: "w-3",
       name: "tail",
@@ -188,20 +188,22 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
       "run api — closed in T",
       "  agent root — closed in T",
       "    agent scout — closed in T",
-      "      shell worker tail — pid N (+2 procs) killed in T",
-      "    repl default — pid N killed in T",
+      "      shell worker tail — pid N and its process group killed in T",
+      "    repl default — pid N and its process group killed in T",
     ], lines.join("\n"));
     // THE PIDS ARE THE REAL ONES. A line with a plausible pid belonging to something else would be worse
     // than no line at all: this output is read by someone hunting a process.
     assertStringIncludes(lines[3], "pid " + shellPid + " ");
     assertStringIncludes(lines[4], "pid " + replPid + " ");
-    // Four processes: the repl, the shell, and the shell's two children.
+    // Two processes COUNTED: the repl and the shell, the leaders of the two groups. The shell's two children
+    // died with its group and are not counted — counting them is the `ps` the group kill exists to skip —
+    // and the loop below proves they are dead instead.
     assertStringIncludes(
       report.summary(),
-      "stopped 1 run, 2 agents, 1 repl, 1 shell worker, 0 MCP servers — 4 processes killed",
+      "stopped 1 run, 2 agents, 1 repl, 1 shell worker, 0 MCP servers — 2 processes killed",
     );
-    // ONE ps for the whole cascade: the record must not cost a scan of its own.
-    assertEquals(scan.scans, 1, "the shutdown report added a ps to the teardown");
+    // NO ps for the whole cascade: every kill was a group kill, and the record costs no scan of its own.
+    assertEquals(scan.scans, 0, "the teardown took a ps snapshot: some kill site walked a tree");
     // And the claim is true: ask the OS, do not believe the report.
     for (const pid of sleeps) {
       assertEquals(alive(pid), false, "pid " + pid + " was reported killed and is alive");

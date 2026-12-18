@@ -7,10 +7,12 @@
 // rename does not make a field documented). Owning the child makes `exited` vs `failed (code 3)` loom's
 // own fact. Serialising and parsing are the SDK's (`serializeMessage`, `deserializeMessage`, from its
 // exported `shared/stdio`), so the wire is what its transport spoke; what is re-implemented is spawn, the pipes and
-// the close ladder below — the descendant walk stays in `McpConnection.close`, on `pid`.
+// the close ladder below, which signals the server's PROCESS GROUP (`../proctree.ts`) so a wrapper's helpers
+// hear the SIGTERM too; `McpConnection.close` sends the final group SIGKILL, on `pid`.
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { deserializeMessage, serializeMessage } from "@modelcontextprotocol/sdk/shared/stdio.js";
+import { OWN_GROUP, OwnedGroup } from "./proctree.ts";
 
 interface StdioSpec {
   command: string;
@@ -34,6 +36,8 @@ export class StdioTransport implements Transport {
 
   #child?: Deno.ChildProcess;
   #stdin?: WritableStreamDefaultWriter<Uint8Array>;
+  /** The group the server leads: swept when the server exits on its own, never signalled after that. */
+  #group?: OwnedGroup;
   /** Resolves when the child has exited AND both of its output pipes are drained. */
   #done?: Promise<unknown>;
 
@@ -42,9 +46,14 @@ export class StdioTransport implements Transport {
 
   constructor(private spec: StdioSpec) {}
 
-  /** The spawned pid, for the descendant walk in `McpConnection.close`. */
+  /** The spawned pid — which is also its process group. */
   get pid(): number | undefined {
     return this.#child?.pid;
+  }
+
+  /** The server's process group, for the group kill in `McpConnection.close` (`OwnedGroup` guards it). */
+  get group(): OwnedGroup | undefined {
+    return this.#group;
   }
 
   start(): Promise<void> {
@@ -59,8 +68,13 @@ export class StdioTransport implements Transport {
       stdin: "piped",
       stdout: "piped",
       stderr: s.onStderr ? "piped" : "null",
+      // A GROUP OF ITS OWN: a real server is often a shell wrapper whose helpers are its DESCENDANTS, and
+      // the group is how one signal reaches all of them (`McpConnection.close`).
+      ...OWN_GROUP,
     }).spawn();
     this.#child = child;
+    // BEFORE the exit handler below, so the group is swept and marked by the time `exit` is set.
+    this.#group = new OwnedGroup(child);
     this.#stdin = child.stdin.getWriter();
     const reading = this.#read(child.stdout);
     const draining = s.onStderr ? this.#drain(child.stderr, s.onStderr) : Promise.resolve();
@@ -117,7 +131,10 @@ export class StdioTransport implements Transport {
     await this.#stdin.write(new TextEncoder().encode(serializeMessage(message)));
   }
 
-  /** End stdin, then SIGTERM, then SIGKILL, a rung every `CLOSE_STEP_MS` — the SDK transport's ladder. */
+  /**
+   * End stdin, then SIGTERM, then SIGKILL, a rung every `CLOSE_STEP_MS` — the SDK transport's ladder, sent
+   * to the PROCESS GROUP: a wrapper's helper gets the SIGTERM too, instead of only the SIGKILL after it.
+   */
   async close(): Promise<void> {
     const child = this.#child;
     if (!child) return;
@@ -125,9 +142,9 @@ export class StdioTransport implements Transport {
     this.#stdin = undefined;
     await w?.close().catch(() => {});
     for (const sig of [undefined, "SIGTERM", "SIGKILL"] as const) {
-      if (sig && this.exit === undefined) {
+      if (sig && this.exit === undefined && !this.#group?.kill(sig)) {
         try {
-          child.kill(sig);
+          child.kill(sig); // no group (it is gone, or swept at the leader's exit): the leader alone
         } catch { /* already gone */ }
       }
       let timer: ReturnType<typeof setTimeout> | undefined;

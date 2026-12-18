@@ -68,6 +68,12 @@ interface Done {
   pid?: number;
   /** Descendants SIGKILLed with it — a COUNT, because 40 pids is not 40 lines of terminal. */
   procs?: number;
+  /**
+   * Killed by PROCESS GROUP (`loom/proctree.ts` `killGroup`): everything still in the pid's group went with
+   * it. There is no count, deliberately — counting the members is the `ps` the group kill exists to skip —
+   * so the line says "and its process group" and the totals count the leader alone.
+   */
+  group?: boolean;
   note?: string;
 }
 
@@ -238,8 +244,9 @@ function took(ms: number): string {
 }
 
 /**
- * How something ended, from the two facts a kill site has: did it have a pid, and was that pid in the
- * shared `ps` snapshot just before we signalled it.
+ * How something ended, from the two facts a kill site has: did it have a pid, and was it alive just before
+ * we signalled it — a signal 0 to its process group, at the kill sites that kill by group (a repl, a shell
+ * worker, an MCP server), or the shared `ps` snapshot where something still walks.
  *
  * `sawAlive === undefined` is "there is no snapshot", which happens when nothing in the teardown needed a
  * descendant walk. It reports `signalled` — we sent SIGKILL, and cannot claim it was alive to receive it.
@@ -259,6 +266,7 @@ interface Entry extends EntryInit {
   ms?: number;
   phases?: Phase[];
   procs: number;
+  group?: boolean;
   note?: string;
 }
 
@@ -336,6 +344,7 @@ export class ShutdownReport {
         entry.ms = this.now() - entry.startedAt;
         if (d.pid !== undefined) entry.pid = d.pid;
         if (d.procs !== undefined) entry.procs = d.procs;
+        if (d.group) entry.group = true;
         if (d.note !== undefined) entry.note = d.note;
       },
     };
@@ -463,7 +472,8 @@ export class ShutdownReport {
     }
     switch (e.ending) {
       case "killed":
-        return head + " —" + pid + " killed in " + took(e.ms ?? 0);
+        return head + " —" + pid + (e.group ? " and its process group" : "") + " killed in " +
+          took(e.ms ?? 0);
       case "already gone":
         return head + " —" + pid + " already gone before the kill — nothing to do";
       case "no process":

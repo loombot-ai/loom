@@ -1,34 +1,162 @@
 /**
- * Every process descended from `pid`, deepest FIRST.
+ * Killing what loom started: by PROCESS GROUP for loom's own children, by `ps` walk for everything else.
  *
- * ONE implementation, because there are two kill paths and only one of them used to have this. A
- * subprocess started by REPL code and still running at quit survived loom entirely: `Proc.kill()`
- * SIGKILLed the repl's `deno` child and reaped it, and nothing walked that child's descendants, so
- * `sh("sleep 3671")` without an await was reparented to init and outlived the session. Reproduced by pid
- * identity — pid 16708 alive before the quit and after, `ppid 1`, `etime 00:53` with loom gone.
- * `ShellWorker.dispose()` had the walk; the repl path had no equivalent. Extracted here rather than
- * copied, so the next path to need it cannot get a subtly different version.
+ * TWO MECHANISMS, and which one a kill site uses is decided by WHO SPAWNED the process.
  *
- * `ps -Ao pid=,ppid=` is the portable way to ask — POSIX, and identical on macOS and Linux, where
- * `pgrep -P` needs a loop anyway and `--ppid` is GNU-only. Deepest first so a parent cannot notice a
- * child dying and react (a supervisor restarting it, a shell reporting Terminated) before it is killed
- * itself.
+ * **1. loom's own long-lived children lead a group of their own, and are killed with ONE `kill(-pgid)`.**
+ * A repl (`repl/proc.ts`), a shell worker (`worker/shell.ts`) and an MCP server (`mcp_stdio.ts`) are
+ * spawned with `OWN_GROUP` (`detached: true`). Measured 2026-12-18 on macOS with Deno 2.9.9: the child
+ * comes back as a SESSION leader — `ps -o pid,pgid,sess,tt,stat` showed `pgid == pid`, `tt ??`, `stat Ss`,
+ * i.e. Deno calls `setsid()` — every process it forks inherits that group, and `Deno.kill(-pid, "SIGKILL")`
+ * took the shell and both of its `sleep`s. This header used to say the opposite ("`Deno.Command` has no
+ * `setpgid`, macOS ships no `setsid(1)`", 2026-11-09); `detached` is the option it was missing.
  *
- * A process group would be the neat fix — one `kill(-pgid)` — and **`Deno.kill(-pgid)` does work**: measured
- * 2026-11-09 on this macOS box, a child in its own group (`pgid == pid`) has `Deno.kill(-pgid, 0)` accepted
- * and `Deno.kill(-pgid, "SIGKILL")` took the whole group. What is missing is a way to PUT a child in its own
- * group: `Deno.Command` has no `setpgid`, and macOS ships no `setsid(1)` (`/usr/bin/setsid` does not exist;
- * `/usr/local/bin/python3` and `/usr/bin/perl` both can). So the tidy kill is one spawn-wrapper away rather
- * than impossible, and until a spawn can name its own group the walk below is the only way — which is why
- * a walk that CANNOT READ is the subject of `walkDescendants`.
+ * What the group buys over the walk below:
+ *   - NO `ps` ON A NORMAL TEARDOWN. The walk was the whole cost of a quit (12 shell workers and 10 repls:
+ *     560-597 ms serial, almost all of it `ps`; 31-34 ms once the walks shared one snapshot). A group kill
+ *     is a syscall.
+ *   - NO ENUMERATE-THEN-KILL RACE. A walk misses whatever forks between the `ps` and the kill; the kernel
+ *     signals a group atomically with respect to fork, so a process born during the teardown dies with it.
+ *   - IT STILL WORKS AFTER THE LEADER IS GONE — but only while the group does. A group outlives its leader
+ *     while any member is alive, and POSIX does not hand out a pid that is still in use as a process
+ *     GROUP id, so while a member lives `kill(-pid)` can only reach that group; the walk, by then, found
+ *     an empty tree (the children were already `ppid 1`). Once the last member is gone the id is free
+ *     again, and a pid that wraps to a NEW group leader would take a `kill(-pid)` sent from a stale
+ *     handle. So the kill is not sent from a stale handle: `OwnedGroup` (below) sweeps the group the
+ *     moment its leader's exit is seen — while it is still reserved, if anything is left in it — and
+ *     every later teardown of that child skips the group kill.
  *
- * **The `ps` is the expensive part, so a caller tearing many things down at once should share one.**
- * Measured 2026-09-23 on this machine at ~800 live processes: a bare `ps -Ao` costs 39-43 ms and one of
- * these walks 23-31 ms, and a quit with 12 shell workers and 10 repls spent 560-597 ms of which 22 `ps`
- * calls were essentially all of it. Pass a
- * `ProcScan` (below) and every caller in that teardown reads ONE snapshot — see `tracking:serial-shutdown-teardown`.
+ * WHAT A GROUP DOES NOT CATCH: a descendant that LEAVES it — calls `setsid`/`setpgid` itself (a daemon,
+ * `ssh -f`, a nested loom whose own children are detached in turn). The teardown does NOT walk for them,
+ * deliberately: such a process is almost always a double-forking daemon whose parent has already exited, so
+ * it is `ppid 1` before the teardown starts and the walk never saw it either; the one shape the walk did
+ * catch (a `setsid` that stays under a live parent) is not worth a `ps` on every quit. Both shapes are
+ * orphans with a marker afterwards, which is `loom --doctor`'s and `sweepDeadRuns`' subject — pinned by
+ * `tests/process_group_test.ts`.
+ *
+ * NOT ON WINDOWS: there is no negative-pid kill there, so `killGroup` fails and every site falls back to
+ * killing the leader alone.
+ *
+ * SIDE EFFECTS OF `detached`, each checked: the child has NO CONTROLLING TERMINAL, so a Ctrl-C, a Ctrl-Z or
+ * a terminal hangup reaches loom only and never the child directly — loom does not rely on that delivery,
+ * because `flush_on_signal.ts` turns SIGINT/SIGHUP/SIGTERM into `close()`, which is the teardown here (and
+ * in raw mode Ctrl-C/Ctrl-Z are bytes anyway). A child that opens `/dev/tty` gets ENXIO. Pipes are
+ * unaffected, and so is exit: `detached` is not `unref`, so a pending `status` keeps the event loop alive
+ * exactly as before. What it changes is a KILL FROM OUTSIDE aimed at loom's group (`kill -- -<pgid>`):
+ * that used to take the children too and now takes loom alone, so an outside SIGKILL of the group leaves
+ * them to the same doctor/sweep path an outside `kill -9 <loom>` always did.
+ *
+ * **2. Everything else keeps the walk.** A process spawned INSIDE one of those children — `sh()` in a repl,
+ * a browser started by repl code, an app's build — stays in its parent's group ON PURPOSE, so the parent's
+ * group kill takes it. Detaching it would make it escape exactly that kill. But its own mid-life kill (a
+ * `killAfterSec` deadline, a cancelled build) must take ITS subtree without the parent, and inside one
+ * group that needs the tree: `descendants()` + `killAll()` below. The doctor, `tools/orphans.ts` and the
+ * test helpers walk too: they judge processes that are NOT our children (orphans, a spawned loom whose own
+ * children are in groups of their own), where only `ps` can say what is there.
+ *
+ * The walk: `ps -Ao pid=,ppid=` is the portable way to ask — POSIX, identical on macOS and Linux. Deepest
+ * first so a parent cannot notice a child dying and react (a supervisor restarting it, a shell reporting
+ * Terminated) before it is killed itself. Measured 2026-09-23 at ~800 live processes: a bare `ps -Ao` costs
+ * 39-43 ms and one walk 23-31 ms — pass a `ProcScan` (below) when several walks share a moment.
  */
 import type { ShutdownRecorder } from "./shutdown.ts";
+
+/**
+ * The spawn option that puts a child in a process group (and session) of its own, so `killGroup` can end it
+ * and everything it forks in one call. ONLY for loom's own long-lived children — see the header for why a
+ * process spawned inside one of them must NOT use it.
+ */
+export const OWN_GROUP = { detached: true } as const;
+
+/**
+ * Signal the process group `pgid` leads — the child and every descendant still in its group.
+ *
+ * `true` when the group existed and was signalled, `false` when there is no such group (everything in it
+ * is gone, or the pid was never spawned with `OWN_GROUP`). REFUSES pgid <= 1 and our own pid: `kill(-1)`
+ * is every process we may signal and `kill(-0)` is our own group, so a bad pid must never get this far.
+ */
+export function killGroup(pgid: number | undefined, sig: Deno.Signal = "SIGKILL"): boolean {
+  if (pgid === undefined || !Number.isInteger(pgid) || pgid <= 1 || pgid === Deno.pid) return false;
+  try {
+    Deno.kill(-pgid, sig);
+    return true;
+  } catch {
+    return false; // ESRCH: no such group; EPERM: not ours — either way nothing of ours was signalled
+  }
+}
+
+/**
+ * Is anything still alive in the group `pgid` leads? Signal 0 — a permission and existence check, no `ps`.
+ * Asked BEFORE a teardown's kill, so the shutdown record can say "killed" rather than "signalled".
+ */
+export function groupAlive(pgid: number | undefined): boolean {
+  if (pgid === undefined || !Number.isInteger(pgid) || pgid <= 1 || pgid === Deno.pid) return false;
+  try {
+    Deno.kill(-pgid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * THE GROUP ONE OF LOOM'S OWN CHILDREN LEADS, and the guard that keeps a kill aimed at it from reaching a
+ * stranger's group after the pid is reused.
+ *
+ * THE HAZARD: a teardown that runs long after the leader exited and was reaped — a shell worker whose
+ * command finished an hour ago, an MCP server that crashed at mount — used to send `kill(-pid, SIGKILL)`
+ * anyway. If every member had gone too, the id was free, and a pid that had wrapped round to a new group
+ * leader (any `setsid` on the machine: a terminal tab, another loom's repl) was killed with its group.
+ *
+ * THE FIX, in two halves, both decided by the leader's `status`:
+ *   - WHEN THE LEADER ENDS ON ITS OWN, ITS GROUP IS SWEPT AT ONCE. Whatever it left running is still in the
+ *     group, so the group id is still reserved and the SIGKILL can only reach what loom started. This is
+ *     also a change in WHEN those stragglers die: at the leader's exit, not at the later stop.
+ *   - FROM THEN ON, `kill` SENDS NOTHING TO THE GROUP and `alive` says false, so `Proc.kill`,
+ *     `ShellWorker.dispose`, `McpConnection.close` and the stdio transport's ladder fall back to the leader
+ *     alone — a reaped child, so that is a no-op.
+ * A group loom SIGKILLed itself is not swept again when the leader's exit arrives: it is already dead, and
+ * a second signal could only ever land on a reused id. The one window left is the instant between Deno
+ * reaping the leader and the sweep running, and only when nothing was left in the group to reserve it.
+ */
+export class OwnedGroup {
+  /** The group id, which is the leader's pid (`OWN_GROUP` makes the child a session leader). */
+  readonly pgid: number;
+  #leaderGone = false;
+  #killed = false;
+  /** Settles once the leader has been reaped AND its group swept — for a test, and for anyone who must
+   * know the sweep has happened. Never rejects. */
+  readonly settled: Promise<void>;
+
+  constructor(child: Deno.ChildProcess) {
+    this.pgid = child.pid;
+    const done = () => {
+      // The sweep BEFORE the mark: `kill` refuses once the leader is gone, and this is the one signal that
+      // must still be sent.
+      if (!this.#killed) killGroup(this.pgid, "SIGKILL");
+      this.#leaderGone = true;
+    };
+    this.settled = child.status.then(done, done);
+  }
+
+  /** Has the leader's exit been seen? After it, nothing is sent to the group id again. */
+  get leaderGone(): boolean {
+    return this.#leaderGone;
+  }
+
+  /** `killGroup` while the leader is unreaped; `false` without a signal once it is gone. */
+  kill(sig: Deno.Signal = "SIGKILL"): boolean {
+    if (this.#leaderGone) return false;
+    const sent = killGroup(this.pgid, sig);
+    if (sent && sig === "SIGKILL") this.#killed = true;
+    return sent;
+  }
+
+  /** `groupAlive` while the leader is unreaped; `false` once it is gone — its group was swept then. */
+  alive(): boolean {
+    return !this.#leaderGone && groupAlive(this.pgid);
+  }
+}
 
 /**
  * WHAT ONE WALK COULD SEE — and the two answers that must never be the same value.
@@ -79,9 +207,9 @@ export async function walkDescendants(pid: number, scan?: ProcScan): Promise<Tre
 /**
  * The LOSSY form: `[]` whether the pid has no children or the machine could not be asked.
  *
- * It survives because the production teardowns (`loom/mcp.ts`, `loom/worker/shell.ts`, `loom/repl/proc.ts`,
- * `loom/repl/js_repl.ts`, `loom/doctor.ts`) kill the tree they can see and carry on, and none of them has a
- * channel to report an unread one from inside a `stop()`. **Anything that ASSERTS about a tree, and every
+ * It survives for the kill sites that walk and cannot report an unread tree from where they stand — `sh()`'s
+ * `killAfterSec` in `loom/repl/js_repl.ts`, an app's cancelled build, `loom/doctor.ts` — and which kill the
+ * tree they can see and carry on. (loom's own teardowns no longer walk at all: they kill a group.) **Anything that ASSERTS about a tree, and every
  * sweep that reports, uses `walkDescendants` and looks at the answer** — `reapTree` and `tools/orphans.ts`
  * do, and `loom/doctor.ts` gets it through `snapshotOrNull`.
  */
@@ -162,6 +290,11 @@ export function descendantsIn(tree: ProcTree, pid: number): number[] {
  *
  * A scan is per-cascade, never global: `Worker.stop()` makes one if its caller did not, so a single
  * `stopWorker()` behaves exactly as it did before.
+ *
+ * **SINCE THE GROUP KILL (2026-12-18) A loom TEARDOWN TAKES NO SNAPSHOT AT ALL**: a repl, a shell worker and
+ * an MCP server are killed by group, so nothing in the cascade calls `reading()` and `scans` stays 0 — which
+ * `tests/shutdown_cascade_test.ts` pins. The scan still rides down the cascade because it carries `report`,
+ * and it is still the shared reading for anything that walks.
  */
 export class ProcScan {
   #reading?: Promise<TreeReading>;

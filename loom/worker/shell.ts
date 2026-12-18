@@ -17,7 +17,7 @@
 //  - **A sandbox of its own.** It inherits, exactly like `sh`, and is gated by the same `allowSh`. A
 //    `cmd`/`args` split would exist only to build a confined argv, and there is no confined spawn path
 //    to build one for.
-import { descendants, killAll, type ProcScan } from "../proctree.ts";
+import { OWN_GROUP, OwnedGroup, type ProcScan } from "../proctree.ts";
 import { endingFor } from "../shutdown.ts";
 import { join } from "@std/path";
 import { LogSink } from "./output.ts";
@@ -77,6 +77,8 @@ export class ShellWorker extends Worker {
   readonly kind = "shell" as const;
   #cmd: string;
   #child?: Deno.ChildProcess;
+  /** The group the shell leads: swept when the shell exits on its own, never signalled after that. */
+  #group?: OwnedGroup;
   #stdin?: WritableStreamDefaultWriter<Uint8Array>;
   /** Real stderr, in its OWN file, so one stream can be read without the other. A shared log with a
    * `[stderr]`-shaped prefix cannot be told apart from a program's own line that looks like one, and
@@ -185,7 +187,12 @@ export class ShellWorker extends Worker {
       stdin: "piped",
       stdout: "piped",
       stderr: "piped",
+      // A GROUP OF ITS OWN, so `dispose()` ends the shell and everything it starts with one signal.
+      ...OWN_GROUP,
     }).spawn();
+    // Registered BEFORE the status is awaited below, so the sweep at the shell's own exit runs first: what
+    // the command left in the group dies then, and the pipes it held close with it.
+    this.#group = new OwnedGroup(this.#child);
     this.#stdin = this.#child.stdin.getWriter();
 
     // Read both streams concurrently so a chatty program cannot deadlock on a full stderr pipe.
@@ -205,7 +212,9 @@ export class ShellWorker extends Worker {
     // `drained` resolves when both pipes hit EOF, and EOF is the last writer closing, not this child
     // exiting. Anything the command backgrounded inherited these fds and keeps them open, so awaiting
     // `drained` unconditionally makes a worker whose command finished in 27ms report `running`
-    // until the straggler dies (see `DRAIN_GRACE_MS` for the measurement).
+    // until the straggler dies (see `DRAIN_GRACE_MS` for the measurement). A straggler still in the
+    // shell's group is SIGKILLed at this exit (`OwnedGroup`), so the timer is left deciding one that left
+    // the group (`setsid`, a daemon).
     //
     // Racing is what keeps both properties: the drain is still awaited, so the ordinary case — a
     // command whose output is mid-flight when it exits — delivers every line before the handoff, and
@@ -330,10 +339,11 @@ export class ShellWorker extends Worker {
    * `sleep 400 & sleep 401` left 2 of 3 processes alive after `stopWorker()`, and a session that spawned one
    * MCP server per call accumulated 9 orphans across three tool versions.
    *
-   * A process group would be the neat fix — one `kill(-pgid)` — but Deno cannot `setsid` a child, and
-   * `Deno.kill(-pid, …)` throws `NotFound` because the child shares OUR group, so killing the group
-   * would kill loom. Hence the explicit walk — `descendants()` + `killAll()` in `../proctree.ts`, which
-   * owns it for BOTH kill paths since `bfb4275` so this one and the repl's cannot drift apart.
+   * So the shell is spawned as the leader of its OWN process group (`OWN_GROUP`), everything it starts
+   * inherits that group, and one `kill(-pid, SIGKILL)` takes them all — no `ps`, and nothing forked during
+   * the teardown is missed. This was a `ps` walk (`descendants()` + `killAll()`) until Deno's `detached`
+   * was found to `setsid` the child; `../proctree.ts` has the measurement, and why a descendant that
+   * leaves the group is left to the doctor rather than walked for here.
    */
   protected async dispose(scan?: ProcScan): Promise<void> {
     // RECORDED, never printed: teardown is parallel across siblings, so a line from in here would
@@ -350,20 +360,23 @@ export class ShellWorker extends Worker {
       this.#stdin?.close();
     } catch { /* already closed */ }
     const pid = this.#child?.pid;
-    // Collected BEFORE the shell dies: once it is gone the parent links are rewritten to init and the
-    // tree that identifies its descendants no longer exists.
-    const doomed = pid === undefined ? [] : await descendants(pid, scan);
-    try {
-      this.#child?.kill("SIGKILL");
-    } catch { /* already dead */ }
-    killAll(doomed);
-    // AFTER the kill, so `sawPid` reads the snapshot `descendants()` has already taken: free, and the
-    // difference between "killed" and "already gone" is exactly what someone hunting a leftover process
-    // needs to be able to believe.
+    // BEFORE the kill, and a signal 0 rather than a scan: the difference between "killed" and "already
+    // gone" is exactly what someone hunting a leftover process needs to be able to believe.
+    const alive = this.#group?.alive() ?? false;
+    if (!this.#group?.kill("SIGKILL")) {
+      // No group left to signal, or the shell exited first and its group was swept then (`OwnedGroup`: a
+      // late `kill(-pid)` could reach a reused id); the leader alone, in case it is a zombie not yet reaped.
+      try {
+        this.#child?.kill("SIGKILL");
+      } catch { /* already dead */ }
+    }
+    // Reaped before the record says so — the walk's `ps` used to be this method's only await, so the stop
+    // returned with the shell not yet collected; a SIGKILLed leader's status settles at once.
+    await this.#child?.status.catch(() => {});
     record?.done({
-      ending: endingFor(pid, pid === undefined ? undefined : scan?.sawPid(pid)),
+      ending: endingFor(pid, pid === undefined ? undefined : alive),
       pid,
-      procs: doomed.length,
+      group: true,
     });
     this.logs.close();
     this.stderrLog.close();
