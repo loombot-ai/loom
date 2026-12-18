@@ -2667,6 +2667,9 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   width: 100%;
   max-width: 32rem;
   max-height: 100%;
+  /* THE HEIGHT IS THE ONE `dialogFit` MEASURES, and it is set inline per open. `100%` is the fallback for a browser
+     with no `visualViewport` (that function returns early there): the cover is then the layout viewport. */
+  height: 100%;
   padding: var(--sp-3);
   background: var(--bg);
   color: var(--fg);

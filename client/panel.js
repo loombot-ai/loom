@@ -2892,6 +2892,15 @@ function dialogFit() {
   // `auto` the cover is sized by its content, so the card is never forced to shrink and its actions are drawn past
   // the border (measured 2026-12-18: acts bottom 706, card bottom 614).
   els.cover.style.height = Math.round(vv.height) + "px";
+  // AND THE CARD IS THE VISIBLE AREA MINUS THE COVER'S OWN PADDING, so its body has a definite height to share.
+  var card = els.card;
+  if (card && card.style) {
+    // THE COVER'S OWN PADDING, read from the stylesheet rather than assumed: `--sp-3` on both sides.
+    var pad = 2 * (parseFloat(
+      getComputedStyle(cover).paddingTop || "0",
+    ) || 0);
+    card.style.height = Math.max(0, Math.round(vv.height) - pad) + "px";
+  }
 }
 
 /** FOLLOW THE VISIBLE AREA while the card is up: a keyboard opening, closing, or the page being scrolled behind it
