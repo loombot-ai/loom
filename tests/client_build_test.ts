@@ -40,7 +40,7 @@
  * one hash function, one set of bytes, and a hash in the name on both sides.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { CLIENT_ASSET_PREFIX, remoteClient, SHARED_ASSET_PREFIX } from "../tools/client_build.ts";
+import { remoteClient, SHARED_ASSET_PREFIX } from "../tools/client_build.ts";
 import { hashOf, withoutComments } from "../tools/page_build.ts";
 import { MODEL_SECTION } from "../shared/settings_view.ts";
 import { KATEX_JS, KATEX_PATH } from "../loombot/web_katex_js.ts";
@@ -82,7 +82,8 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   // name carried the hash of its own bytes, which is what made `immutable` honest. Both facts moved: the name is
   // `katex.js`, and the bytes are the ETag the edge sends with it - one mechanism for every asset on every
   // surface, and the reason a document loom did not build can name this file at all.
-  assertEquals(lib.url, CLIENT_ASSET_PREFIX + lib.asset, "the URL is the file, under the prefix");
+  // THE LIBRARY IS UNDER `/assets/` NOW (2026-12-18): the daemon serves the same `katex.js` at the same URL.
+  assertEquals(lib.url, SHARED_ASSET_PREFIX + lib.asset, "the URL is the file, under the prefix");
   assertEquals(lib.asset, "katex.js", "the relay client's library name is not the stable one");
   assertEquals(
     await hashOf(lib.text),
@@ -141,14 +142,17 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   // `assets/_headers` is the rule that serves them that way). THE TWO HOMES AGREE ABOUT THE SHEET, byte for
   // byte and hash for hash, exactly as they do about KaTeX: one source (`shared/web_page_html.ts`), one
   // minifier (`page_build.ts` `minifyStyle`), one hash function.
+  // THE PANEL SCRIPT IS `/assets/panel.js` NOW (2026-12-18): the same URL the daemon serves its own build at.
   assertEquals(
     script.url,
-    CLIENT_ASSET_PREFIX + script.asset,
+    SHARED_ASSET_PREFIX + script.asset,
     "the URL is the file, under the prefix",
   );
+  // `/assets/panel.js` IS THE STABLE NAME NOW (2026-12-18): the daemon serves its own build of the same source at
+  // the same URL, so the two origins name one thing one way.
   assertEquals(
     script.asset,
-    "session.js",
+    "panel.js",
     "the script's name is not the stable one every surface uses",
   );
   assertEquals(

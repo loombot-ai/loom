@@ -229,8 +229,13 @@ function remoteFile(
 }
 
 /** One library: a `RemoteFile` that also remembers where its bytes came from. */
-async function remoteLib(name: string, source: string, text: string): Promise<RemoteLib> {
-  return { source, ...(await remoteFile(name, "js", text)) };
+async function remoteLib(
+  name: string,
+  source: string,
+  text: string,
+  prefix: string = CLIENT_ASSET_PREFIX,
+): Promise<RemoteLib> {
+  return { source, ...(await remoteFile(name, "js", text, prefix)) };
 }
 
 /**
@@ -389,7 +394,9 @@ export async function remoteClient(
   // with, and the panel shell. Each is its own hashed file, so the edge and the daemon can be compared
   // file for file and a change to one does not invalidate the other.
   const files = {
-    script: await remoteFile("session", "js", script),
+    // THE PANEL SCRIPT, NAMED FOR WHAT IT IS: `/assets/panel.js`, the same URL the daemon serves its own
+    // (capability-cut) build of `client/panel.js` at.
+    script: await remoteFile("panel", "js", script, SHARED_ASSET_PREFIX),
     style: {
       product: await remoteFile(
         "product",
@@ -405,7 +412,7 @@ export async function remoteClient(
       ),
     },
   };
-  const libs = { katex: await remoteLib("katex", KATEX_PATH, KATEX_JS) };
+  const libs = { katex: await remoteLib("katex", KATEX_PATH, KATEX_JS, SHARED_ASSET_PREFIX) };
   // THE ACCOUNT, AS A LINE IN THE DOCUMENT AND NOT A BYTE OF THE BUNDLE (`relay/peer/account_origin.ts`
   // carries the argument): the script is a hashed file a browser may keep for a year, so it cannot hold a
   // fact that belongs to the deployment. This line is what a deployment standing beside another account
