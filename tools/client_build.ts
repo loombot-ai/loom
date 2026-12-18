@@ -424,9 +424,13 @@ export async function remoteClient(
   // needs it. It is HERE and not in the shell both homes share because the machine's own document is served at
   // whatever address that machine has - an address that is nobody's stable app. The file it names is written by
   // the relay's build beside `404.html` (`apps/loom-relay/build.ts`), and both names are the seam's.
-  const session = withoutComments(parts.head) + MANIFEST_LINK +
-    '<link rel="stylesheet" href="' + files.style.product.url + '">' +
-    '<link rel="stylesheet" href="' + files.style.panel.url + '">' + origin +
+  // THE SHEETS THIS DOCUMENT DOES NOT ALREADY NAME. `document_shell` writes them from `SHEET_HREF`; the day both
+  // spellings became `/assets/`, these two insertions became exact duplicates of them (four link tags, two URLs).
+  const head0 = withoutComments(parts.head);
+  const needs = (url: string) =>
+    head0.includes('href="' + url + '"') ? "" : '<link rel="stylesheet" href="' + url + '">';
+  const session = head0 + MANIFEST_LINK +
+    needs(files.style.product.url) + needs(files.style.panel.url) + origin +
     between + "<script>\n" + before + open + "</script>" +
     withoutComments(parts.tail);
   // WHAT THIS DOCUMENT MUST NOT DO, checked here rather than assumed: CARRY the code it names. A document
