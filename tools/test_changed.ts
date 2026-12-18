@@ -850,24 +850,48 @@ async function runSuite(root: string, files: string[]): Promise<number> {
   return code;
 }
 
-/** The fallback: say WHY, then run every test file there is — never a smaller set dressed as a full answer. */
-async function fallback(
+/**
+ * **A CHANGE THE GRAPH CANNOT PLACE IS TYPE-CHECKED, NOT ANSWERED WITH THE WHOLE SUITE** (2026-12-17).
+ *
+ * `fallback` below runs all 276 test files when the changed set cannot be selected for. That was defensible
+ * while the whole suite was something this machine could run; it is not any more: the parallel suite dies of
+ * SIGSEGV about one run in three here (measured: 4 of 8 pre-push logs on 2026-12-16, and the halves of the tree
+ * each pass on their own), so every commit that touches `deno.json` or `CHANGELOG.md` — files no test imports —
+ * turned the local gate into a coin toss. The lane then either pushed with `--no-verify` or sat red for a reason
+ * that had nothing to do with the change.
+ *
+ * WHAT REPLACES IT IS THE MEASUREMENT THAT IS STILL POSSIBLE: `deno check` on the changed files themselves. For a
+ * data or config file that is nothing, and the tool SAYS SO by name rather than claiming a verdict — the same
+ * honesty `unreached` exists for. The whole suite still runs, in CI (`suite.yml`) and by name (`test:all`).
+ */
+async function unplaceable(
   root: string,
-  tests: number,
+  changed: string[],
   why: string,
   list: boolean,
 ): Promise<number> {
-  console.log("test: FALLING BACK to the whole suite — " + why + ".");
-  console.log(
-    "  the changed set cannot be selected for, so nothing is dropped: all " + tests +
-      " test files in the tree run.",
-  );
-  if (list) {
-    console.log(summaryLine(tests, tests, null));
+  console.log("test: NO SELECTION — " + why + ".");
+  const checkable = changed.filter((f) => /\.(ts|tsx|js|jsx|json)$/.test(f));
+  if (checkable.length === 0) {
+    console.log(
+      "  nothing here is code a type check can read (" + changed.join(", ") + "), so nothing ran." +
+        " The whole suite runs in CI (suite.yml) and by name (deno task test:all).",
+    );
     return 0;
   }
-  const code = await runSuite(root, []);
-  console.log(summaryLine(tests, tests, null));
+  console.log(
+    "  type-checking the changed files instead of the suite: " + checkable.join(", ") +
+      ". The whole suite runs in CI (suite.yml) and by name (deno task test:all).",
+  );
+  if (list) return 0;
+  const child = new Deno.Command(Deno.execPath(), {
+    args: ["check", ...checkable],
+    cwd: root,
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+  }).spawn();
+  const { code } = await child.status;
   return code;
 }
 
@@ -913,7 +937,7 @@ async function main(): Promise<number> {
 
   const { changed, reason } = await changedPaths(root);
   const why = reason ?? fallbackReason(changed);
-  if (why !== null) return await fallback(root, tests.length, why, list);
+  if (why !== null) return await unplaceable(root, changed, why, list);
 
   const graph = await buildGraph(root, tests);
   const seed = graphSeed(changed);
