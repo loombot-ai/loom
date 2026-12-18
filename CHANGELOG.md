@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.19 — 2026-12-17
+
+**TWO THINGS A PHONE SHOWED THAT NO TEST WAS ASKING ABOUT.**
+
+- **The status row's hover works again.** `#status.title` had TWO writers - `sayLink`, for the link's own counts,
+  and `drawStatusRow`, for a stalled agent's sentence - and `drawStatusRow` runs on every frame, so a frame with
+  nothing stalled set the title to `""` and erased the link's text in the same tick. The hover was never visible on
+  any page. There is one writer now (`applyStatusTitle`), a stalled agent's sentence wins over the link's counts,
+  and a session switch clears through the same door. A test pins the count of `status.title =` to one.
+
+- **A long PII shape wraps instead of widening the page.** `.piishape` is `white-space: pre` on purpose (the spaces
+  in a shape are part of it), which also means "never break" - so a sixty-character run of `#` was one word wider
+  than the phone and the whole page scrolled sideways. `overflow-wrap: anywhere` breaks it only where nothing else
+  can. The block's content line gets the same guard, so a URL or a token in a row's facts cannot widen a page
+  either.
+
 ## 0.3.18 — 2026-12-16
 
 **THE STATUS LINE'S HOVER ACTUALLY WORKS, AND THE GATE RUNS ONCE.**
