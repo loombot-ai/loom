@@ -25,6 +25,12 @@ description that is merely a title selects nothing, so write the trigger, not th
 carries `as_of`, the date its maintainer last checked it and still agreed with it, so a dated claim can be
 re-read on evidence rather than trusted on faith.
 
+## A turn is advanced by an ACTION, and the actions in one step run together
+
+**A reply that carries no action ends the turn.** Prose alone is not a step: the harness has nothing to run, so the loop stops and the person is left with a promise and no work behind it. Measured 2026-12-18: an agent answered "这条我在做，不需要你再确认" as a plain reply, the turn ended there, and the measurement it announced never ran — the owner had to state the rule afterwards (`你说"这条我在做"的时候不能只是 response only。必须带上 actions，agent loop 才会继续`).
+
+**Several actions in ONE step run concurrently**, not one after another. So: independent work belongs in one step (three reads, two greps and a command cost one round trip), and anything that depends on a value must wait for the NEXT step, because order within a step is not implied. A long action keeps running after the reply is sent and reports later — "start it and answer" is fine, "say you will start it" is not. The entry `the-agent-loop-and-what-a-turn-carries` carries the same rule with the case that proved it.
+
 ## One `repl_run` can do many things
 
 A round trip costs the same whether it carries one thing or five: a fixed latency plus a fresh round of reasoning, whether the code did one thing or ten. So reading three files, running two greps and a test is **one** `repl_run`, not five. Keep a step on its own only when what you do next genuinely depends on seeing its result.
