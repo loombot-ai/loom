@@ -378,7 +378,9 @@ export function splitModelSpec(
  *                   `/converse-stream` cannot be reached any other way: the runtime fallback in
  *                   `bedrock.ts` fires only on the IAM refusal of the stream action, never on a 404.
  *
- * Both together: `#http=1.1&stream=off`, or `#http=1.1#stream=off`.
+ * Both together, in ONE fragment: `#http=1.1&stream=off` (either order). One `#` part is the whole of what loom
+ * owns - a second `#` starts the URL's own fragment, and walking back past it is how a URL's fragment gets
+ * eaten (2026-12-18).
  *
  * **A FRAGMENT, not a query parameter, because the URL's own query must survive.** `http://proxy:4000/v1?x=1`
  * is a URL somebody meant, so `?http=1.1` would be a parameter the endpoint itself receives — and a proxy
@@ -396,15 +398,15 @@ export function splitModelSpec(
 export function takeSpecFragment(
   url: string,
 ): { baseUrl: string; http1?: true; nonStream?: true } {
-  const out: { baseUrl: string; http1?: true; nonStream?: true } = { baseUrl: url };
-  for (let hash = url.lastIndexOf("#"); hash !== -1; hash = url.lastIndexOf("#")) {
-    const tokens = url.slice(hash + 1).split("&");
-    if (!tokens.every((t) => t === "http=1.1" || t === "stream=off")) break;
-    if (tokens.includes("http=1.1")) out.http1 = true;
-    if (tokens.includes("stream=off")) out.nonStream = true;
-    url = url.slice(0, hash);
-  }
-  out.baseUrl = url;
+  // THE LAST `#` PART, AND ONLY IT. Every token in it has to be one loom owns, or the whole part belongs to the
+  // URL and nothing is taken - not half-consumed.
+  const hash = url.lastIndexOf("#");
+  if (hash === -1) return { baseUrl: url };
+  const tokens = url.slice(hash + 1).split("&");
+  if (!tokens.every((t) => t === "http=1.1" || t === "stream=off")) return { baseUrl: url };
+  const out: { baseUrl: string; http1?: true; nonStream?: true } = { baseUrl: url.slice(0, hash) };
+  if (tokens.includes("http=1.1")) out.http1 = true;
+  if (tokens.includes("stream=off")) out.nonStream = true;
   return out;
 }
 

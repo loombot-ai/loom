@@ -89,7 +89,7 @@ Deno.test("#stream=off on an ENTRY's spec reaches the same path", async () => {
   registerProviders({ providers: { awsbox: { protocol: "bedrock", region: "eu-west-3" } } });
   try {
     await withFakeAws(null, async () => {
-      const provider = await makeProvider(`awsbox:test-model@${srv.url}#stream=off#http=1.1`);
+      const provider = await makeProvider(`awsbox:test-model@${srv.url}#http=1.1&stream=off`);
       assertEquals((await provider.generate(MSGS, [])).text, "ok");
       assertEquals(srv.paths, ["/model/test-model/converse"]);
     });
@@ -123,7 +123,7 @@ Deno.test("parsing: #stream=off alone, with #http=1.1 either way round, and near
     baseUrl: u,
     nonStream: true,
   });
-  for (const frag of ["#http=1.1&stream=off", "#stream=off&http=1.1", "#http=1.1#stream=off"]) {
+  for (const frag of ["#http=1.1&stream=off", "#stream=off&http=1.1"]) {
     assertEquals(
       splitModelSpec(`m@${u}${frag}`, "s", form),
       { model: "m", baseUrl: u, http1: true, nonStream: true },
@@ -138,9 +138,10 @@ Deno.test("parsing: #stream=off alone, with #http=1.1 either way round, and near
   });
   // READ FROM THE LAST '#': loom's trailing fragments come off, a fragment of the URL's own before them stays.
   assertEquals(takeSpecFragment(`${u}#section#http=1.1`), { baseUrl: `${u}#section`, http1: true });
+  // AND ONE FRAGMENT IS THE WHOLE OF WHAT LOOM OWNS (2026-12-18): the part before the last `#` is the URL's, even
+  // when it spells a flag loom knows - walking back past the last `#` is how a URL's own fragment gets eaten.
   assertEquals(takeSpecFragment(`${u}#section#http=1.1#stream=off`), {
-    baseUrl: `${u}#section`,
-    http1: true,
+    baseUrl: `${u}#section#http=1.1`,
     nonStream: true,
   });
   // A '#' part holding anything loom does not own is the URL's, WHOLE — not half-consumed.
