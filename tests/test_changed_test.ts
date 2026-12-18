@@ -30,6 +30,7 @@ import {
   plan,
   reachable,
   repoRoot,
+  scannedTrees,
   selectTests,
   SUPPORT_MAP,
   SUPPORT_TREES,
@@ -604,6 +605,64 @@ Deno.test("a library README edit selects the tests that READ the library, and a 
     [],
     code + " is code, and must be selected by its edges only",
   );
+});
+
+Deno.test("the library's readers cannot rot: a NEW test that reads the library is found by the scan, a comment is not", async () => {
+  // THE WAY THE MEASURED LIST ROTS is a reader added after the measurement. The tree's `scan` is what catches
+  // it: here a test file nobody listed, which reads an entry through `BUILTIN_DIR`, becomes a reader with no
+  // edit to tools/test_changed.ts - and one that only MENTIONS the library in a comment does not.
+  const sources: Record<string, string> = {
+    "tests/new_reader_test.ts": 'import { BUILTIN_DIR } from "../loom/library.ts";\n' +
+      'Deno.test("x", () => Deno.readTextFileSync(BUILTIN_DIR + "repeated-work/README.md"));\n',
+    "tests/by_path_test.ts": 'Deno.readTextFileSync("loom/library/task-board/README.md");\n',
+    "tests/mentions_only_test.ts":
+      "// see BUILTIN_DIR and loom/library/repeated-work/README.md\nDeno.test('y', () => {});\n",
+  };
+  const [tree] = await scannedTrees(
+    ROOT,
+    Object.keys(sources),
+    SUPPORT_TREES,
+    (p) => Promise.resolve(sources[p]),
+  );
+  assert(
+    tree.readers.includes("tests/new_reader_test.ts"),
+    "a BUILTIN_DIR reader is not found: " + tree.readers,
+  );
+  assert(
+    tree.readers.includes("tests/by_path_test.ts"),
+    "a library .md path is not found: " + tree.readers,
+  );
+  assert(!tree.readers.includes("tests/mentions_only_test.ts"), "a comment made a reader");
+  // The measured readers stay: they are what the scan cannot see.
+  for (const r of SUPPORT_TREES[0].readers) assert(tree.readers.includes(r), r + " was dropped");
+  // AND ON THIS TREE: a README edit selects the measured list PLUS what the scan finds - every one a test file.
+  const [real] = await scannedTrees(ROOT, TESTS);
+  for (const r of real.readers) assert(TESTS.includes(r), r + " is not a test file in the tree");
+  const started = supportStarts(["loom/library/repeated-work/README.md"], SUPPORT_MAP, [real]).map((
+    h,
+  ) => h.start);
+  assertEquals(started.sort(), [...real.readers].sort());
+  assert(
+    started.includes("tests/search_test.ts"),
+    "the scan found nothing beyond the measured list",
+  );
+});
+
+Deno.test("measure_library_readers reads the failing FILES out of a deno test report", async () => {
+  const { failingFiles } = await import("../tools/measure_library_readers.ts");
+  const report = [
+    "./tests/a_test.ts => one ... ok (1ms)",
+    " ERRORS ",
+    "one => ./tests/b_test.ts:10:6",
+    "error: NotCapable: Requires read access",
+    " FAILURES ",
+    "one => ./tests/b_test.ts:10:6",
+    "two => ./tests/b_test.ts:20:6",
+    "\x1b[31mthree\x1b[0m => ./tests/c_test.ts:5:6",
+    "FAILED | 1 passed | 3 failed",
+  ].join("\n");
+  assertEquals(failingFiles(report), ["tests/b_test.ts", "tests/c_test.ts"]);
+  assertEquals(failingFiles("ok | 3 passed | 0 failed"), []);
 });
 
 Deno.test("the support map is SHORT, and every name in it is real", async () => {

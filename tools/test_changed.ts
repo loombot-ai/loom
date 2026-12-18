@@ -705,14 +705,22 @@ export const SUPPORT_MAP: Record<string, string[]> = {
  * quote an entry — so no import edge reaches it, and a README-only edit used to select NOTHING ("0 of N
  * test files", measured 2026-12-19) while the gate that reads it could go red.
  *
- * THE READERS ARE MEASURED, NOT GUESSED: the whole suite run with every `.md` under `loom/library/` denied
- * (`deno test -A --deny-read=<those files> --parallel tests/`, 2026-12-19) failed in exactly these files and
- * no others. `tests/test_changed_test.ts` asserts that every reader is a test file in the tree and that a
- * README edit selects them; re-run that measurement when a new test starts reading the library.
+ * THE READERS ARE FOUND TWO WAYS, so the list cannot quietly rot:
+ *   - `scan`, DERIVED on every run: a test file whose code (comments stripped) names the library the way a
+ *     reader does - `BUILTIN_DIR`, `libraryRoots(`, or a `loom/library/<path>.md` literal - is a reader. A new test
+ *     that reads the library this way is selected from the day it exists, with no edit here.
+ *   - `readers`, MEASURED: the whole suite run with every `.md` under `loom/library/` denied failed in exactly
+ *     these files (2026-12-19). It is what the scan cannot see: a README reached through a relative URL
+ *     (`app_tally_page`), or through a tool that walks the whole tree (`entry_file_gate`). The measurement is
+ *     `tools/measure_library_readers.ts`, and it exits non-zero when it finds a reader that neither the scan nor
+ *     this list names - run it when a test starts reading the library some new way.
+ * `tests/test_changed_test.ts` asserts that every listed reader is a test file, that the scan finds a new one,
+ * and that a README edit selects both.
  */
-export const SUPPORT_TREES: { pattern: RegExp; readers: string[] }[] = [
+export const SUPPORT_TREES: { pattern: RegExp; scan?: RegExp; readers: string[] }[] = [
   {
     pattern: /^loom\/library\/.+\.md$/,
+    scan: /BUILTIN_DIR|libraryRoots\(|loom\/library\/[\w./-]*\.md/,
     readers: [
       "tests/app_opponent_brief_test.ts",
       "tests/app_tally_page_test.ts",
@@ -731,6 +739,30 @@ export const SUPPORT_TREES: { pattern: RegExp; readers: string[] }[] = [
     ],
   },
 ];
+
+/**
+ * `trees` with each `scan` applied: its readers plus every test file whose code matches it. Read from disk
+ * once per run - the same files the import graph already read.
+ */
+export async function scannedTrees(
+  root: string,
+  tests: string[],
+  trees = SUPPORT_TREES,
+  read: (path: string) => Promise<string> = (p) => Deno.readTextFile(join(root, p)),
+): Promise<{ pattern: RegExp; readers: string[] }[]> {
+  const sources = new Map<string, string>();
+  const source = async (t: string) => {
+    if (!sources.has(t)) sources.set(t, stripComments(await read(t).catch(() => "")));
+    return sources.get(t)!;
+  };
+  const out = [];
+  for (const tree of trees) {
+    const readers = new Set(tree.readers);
+    if (tree.scan) { for (const t of tests) if (tree.scan.test(await source(t))) readers.add(t); }
+    out.push({ pattern: tree.pattern, readers: [...readers].sort() });
+  }
+  return out;
+}
 
 /** One support file, and the path a walk should START from to find the tests that use it. */
 export interface SupportHit {
@@ -1013,7 +1045,7 @@ async function main(): Promise<number> {
   // same two buckets, so everything downstream — printing, counting, the summary — has one answer.
   const supportReached = new Set<string>();
   const testSet = new Set(tests);
-  for (const hit of supportStarts(changed)) {
+  for (const hit of supportStarts(changed, SUPPORT_MAP, await scannedTrees(root, tests))) {
     const walk = impact([hit.start], graph, tests);
     let reached = false;
     for (const [file, via] of walk) {
