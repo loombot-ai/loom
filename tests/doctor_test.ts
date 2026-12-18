@@ -968,7 +968,7 @@ Deno.test("the advice under an orphan is a command that WORKS — by pid, and ne
     }
     assertEquals(free, true, "port " + port + " still answers after the printed command");
   } finally {
-    if (await alive(pid)) await reapTree(pid);
+    await reapTree(pid);
   }
 });
 
@@ -996,7 +996,7 @@ Deno.test("loom --doctor with no terminal asks NOTHING, kills NOTHING, and ends 
     // AND NOTHING DIES.
     assertEquals(await alive(pid), true, "a piped report killed pid " + pid);
   } finally {
-    if (await alive(pid)) await reapTree(pid);
+    await reapTree(pid);
   }
 });
 
@@ -1058,7 +1058,7 @@ Deno.test("loom --doctor on a terminal: `y` kills what it named, and says what e
     assertEquals(again.out.includes(String(pid)), false, "a killed finding must be gone: " + pid);
     assertEquals(again.out.includes("[y/N]"), false, "and a clean report must not ask anything");
   } finally {
-    if (await alive(pid)) await reapTree(pid);
+    await reapTree(pid);
   }
 });
 
@@ -1084,7 +1084,7 @@ Deno.test("loom --doctor on a terminal: any other answer leaves them alone, and 
     assertEquals(await alive(pid), true, "an answer that is not `y` must kill nothing: pid " + pid);
     assertEquals(r.out.includes("killed pid " + pid), false, "and must not claim it did");
   } finally {
-    if (await alive(pid)) await reapTree(pid);
+    await reapTree(pid);
   }
 });
 
