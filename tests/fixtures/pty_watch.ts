@@ -11,11 +11,10 @@
  * the five ORPHANED entries `loom --doctor` reported had been accumulating for fourteen days.
  *
  * WHY NOT A PROCESS GROUP, which is the neat fix and the one this repo wanted. `kill(-pgid)` reaps a
- * group in one call, but Deno cannot `setsid` a child (`Deno.Command` has no such option) and `deno
- * kill(-pid)` throws `NotFound` because the child shares OUR group - killing it would kill the test
- * runner. macOS ships no `setsid(1)` either (MEASURED: `/bin/sh: setsid: command not found`), so the
- * group would have to be made by a helper anyway. A group also still needs somebody ALIVE to send the
- * signal, so it answers the crash case only in combination with something like this file.
+ * group in one call, and `Deno.Command`'s `detached: true` DOES make one (it `setsid`s the child —
+ * written here as impossible until 2026-12-18; `loom/proctree.ts` has the measurement). But a group
+ * still needs somebody ALIVE to send the signal, so it answers the crash case only in combination with
+ * something like this file.
  *
  * WHY IT CANNOT MISS THE CRASH, which is the property that made it worth a process. Its stdin is a
  * pipe whose ONLY writer is the test process (`Pty.open` spawns this with `stdin: "piped"` and never

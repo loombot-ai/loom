@@ -449,12 +449,17 @@ suite, after a change of this kind:
 
 ## The two nets that reclaim a process a run spawned
 
-- **The tree walk at the kill site** covers everything that gets to RUN an instruction: `Proc.kill()`
-  (`repl/proc.ts`, from `Repl.close()`) collects `descendants(child.pid)` BEFORE its SIGKILL, and
-  `ShellWorker.dispose()` does the same for a shell worker. A `repl_stop`, an evicted child and a clean
-  quit are all covered there.
+- **The process-group kill at the kill site** covers everything that gets to RUN an instruction: a repl
+  (`repl/proc.ts`), a shell worker (`worker/shell.ts`) and an MCP server (`mcp_stdio.ts`) are spawned
+  `detached` - the leader of a group (and session) of their own - and `Proc.kill()`, `ShellWorker.dispose()`
+  and `McpConnection.close()` end that group with `killGroup` (`proctree.ts`). No `ps`; a descendant already
+  reparented to init is still in the group. A `repl_stop`, an evicted child and a clean quit are all covered
+  there. **Do not `detach` what is spawned INSIDE one of those** (`sh()`, an app build, a browser): it must
+  stay in its parent's group to die with it, which is why `sh()`'s `killAfterSec` still walks. A descendant
+  that LEAVES the group (`setsid`, a nested loom) is not walked for at teardown - it is the next net's.
 - **The spawn record** covers everything that runs NO code: a SIGKILL, a crash, a `kill -9` on the
-  harness. `spawns.ts` `recordSpawn(pid, {workdir, marker})` appends to `~/.loom/state/spawns/<owner>.pids`,
+  harness - and, since the group kill, an outside `kill -- -<loom's pgid>`, which no longer reaches the
+  children. `spawns.ts` `recordSpawn(pid, {workdir, marker})` appends to `~/.loom/state/spawns/<owner>.pids`,
   and the next loom start's `doctor.ts` `sweepDeadRuns` kills a finding whose owner is gone AND whose own
   command line still contains the marker. Neither net replaces the other.
 - **The writer is the REPL CHILD**, so that directory is in its `--allow-write` list (only when `allowSh`

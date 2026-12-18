@@ -1076,9 +1076,9 @@ export class Session {
     const mine = this.#clients.get(key);
     if (!mine) return;
     this.#clients.delete(key);
-    // TOGETHER, for the reason `Worker.stop()` states: `McpConnection.close()` walks the server's subtree
-    // with a `ps` (a real server is often a shell wrapper whose helpers would be orphaned), so a serial
-    // loop cost ~26 ms per server — five of them were 129 ms of a 204 ms quit. Each pairing of close +
+    // TOGETHER, for the reason `Worker.stop()` states: each `McpConnection.close()` waits on its own server
+    // (stdin EOF, then the transport's ladder), and a serial loop paid those waits end to end — when it still
+    // walked the subtree with a `ps`, five servers were 129 ms of a 204 ms quit. Each pairing of close +
     // unmount stays together inside its own task, so a server is never unmounted before it is closed.
     await settleAll(
       "closing the MCP servers of " + key,
@@ -1095,11 +1095,11 @@ export class Session {
           pid,
         });
         const ended = conn.ended;
-        const doomed = await conn.close(scan);
+        const alive = await conn.close();
         record?.done({
-          ending: endingFor(pid, pid === undefined ? undefined : scan?.sawPid(pid)),
+          ending: endingFor(pid, pid === undefined ? undefined : alive),
           pid,
-          procs: doomed.length,
+          group: true,
         });
         if (!ended) await this.#serverGone(key, name); // an ended one gave these back at its exit
         this.rollout.bridge.unmount(name, key);
@@ -1437,10 +1437,10 @@ export class Session {
     // Whatever is LEFT. A worker's own servers went with it (`Worker.release`), so this is the unowned
     // bucket plus the root's, which has no `stop()` before this point.
     //
-    // ONE `ps` SNAPSHOT FOR THE WHOLE QUIT, created here because this is the top of it: every
-    // `descendants()` walk below — each MCP server, each repl, each shell worker — reads it instead of
-    // taking its own at ~25 ms a piece (`tracking:serial-shutdown-teardown`). Lazy, so a quit with
-    // nothing holding a process still costs no `ps` at all.
+    // ONE `ps` SNAPSHOT FOR THE WHOLE QUIT, created here because this is the top of it, for anything below
+    // that still walks (`tracking:serial-shutdown-teardown`). Lazy — and since the MCP servers, the repls
+    // and the shell workers are killed by PROCESS GROUP (`loom/proctree.ts`) nothing in a normal quit reads
+    // it, so a quit costs no `ps` at all.
     //
     // The SHUTDOWN RECORD rides on it (`loom/shutdown.ts`): the scan is already handed to every kill site
     // in the cascade, so nothing below gains a parameter and no call order changes. Absent — the terminal's

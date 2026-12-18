@@ -1651,8 +1651,8 @@ export class Rollout {
    * would rest the deepest-first invariant on two mechanisms in other files. One wave per depth says it
    * here.
    *
-   * ONE `ps` for the whole thing: the scan is created by the caller (`Session.close()`) or here, and every
-   * `descendants()` walk in every wave reads it.
+   * The scan is created by the caller (`Session.close()`) or here and carries the shutdown record; the kill
+   * sites kill by PROCESS GROUP (`proctree.ts`), so no wave reads a `ps` from it.
    */
   async close(scan: ProcScan = new ProcScan()): Promise<void> {
     // TIMED AS A PHASE, so a slow quit says WHERE it was slow — the run line becomes

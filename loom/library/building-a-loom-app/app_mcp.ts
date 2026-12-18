@@ -934,7 +934,9 @@ async function runBuild(cmd: string): Promise<{ code: number; tail: string[]; ms
  *
  * Signalling `sh` alone was the bug: `sh -c "sleep 37 && true"` SIGTERMed left `sleep 37` running with
  * ppid 1 (measured 2026-09-25), so any compound build — `npm run build`, `a && b`, a pipe — outlived the
- * app. Deno has no setpgid, so there is no group to kill; the tree is walked instead.
+ * app. The tree is walked, NOT killed as a group: this server is itself one of loom's MCP children and so
+ * leads a process group loom kills in one signal at teardown (`../../proctree.ts`); a build in a group of its
+ * own would escape that kill, so it stays in ours, and killing it alone means walking it.
  *
  * ORDER IS THE FIX: the tree is read BEFORE `sh` dies, because the moment it does its children are
  * re-parented to init and no walk can find them again. Then top-down — `sh` first, so it cannot react to

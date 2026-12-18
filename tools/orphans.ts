@@ -24,7 +24,9 @@
 // group whose leader is gone" is the tidy-sounding half of the same card, and it catches NONE of them. All
 // eleven leftover `sleep`s had `pgid 36520`, and 36520 was ALIVE — it is the loombot daemon, because loom's
 // repl children are spawned into the daemon's process group rather than one of their own. A rule written on
-// the process group would have reported "none" on a machine holding eleven.
+// the process group would have reported "none" on a machine holding eleven. (Since 2026-12-18 they are not:
+// loom spawns each repl, shell worker and MCP server as the leader of its own group — `loom/proctree.ts` — so
+// a leftover's pgid now names the repl it came from. The rule here is unchanged; it judges what `ps` shows.)
 //
 // WHY A BARE `sleep` CANNOT BE SOMETHING A PERSON STARTED. Three things have to hold at once:
 //   - THE WHOLE ARGV IS `sleep <n>` (see `PLAIN_SLEEP`). Matching is on the command LINE, never on the process

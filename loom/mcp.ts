@@ -17,7 +17,7 @@ import type { ToolBridge } from "./worker/bridge.ts";
 import { LogSink } from "./worker/output.ts";
 import { TurnDeadlineError, withTurnDeadline } from "./providers/retry.ts";
 import { decodeBase64 } from "@std/encoding/base64";
-import { descendants, killAll, type ProcScan } from "./proctree.ts";
+import { groupAlive, killGroup } from "./proctree.ts";
 import { fromFileUrl, join } from "@std/path";
 import { inheritableEnv } from "./repl/proc.ts";
 import { StdioTransport } from "./mcp_stdio.ts";
@@ -400,25 +400,25 @@ export class McpConnection {
    * init rather than killed. Measured in a library entry: `slack-mcp` execs `aim`, which spawns the
    * real node server, and nine orphans accumulated across three tool versions in one session.
    *
-   * This is the THIRD kill path in the repo and the last one without the walk; the other two are a
-   * repl's subprocess (`repl/proc.ts`) and a shell worker (`worker/shell.ts`). `proctree.ts` exists
-   * so they cannot get subtly different versions of it, and its own docstring says so.
+   * This was the THIRD kill path to get a `ps` walk; it now kills by PROCESS GROUP like the other two (a
+   * repl, `repl/proc.ts`, and a shell worker, `worker/shell.ts`): the transport spawns the server as the
+   * leader of a group of its own (`mcp_stdio.ts`), its ladder sends the SIGTERM to the whole group, and
+   * the group SIGKILL here takes whatever outlived it — a helper that ignored SIGTERM, or one whose wrapper
+   * exited on stdin EOF and left it running. No `ps`, and a helper reparented to init is still in the
+   * group, so it is still found. `proctree.ts` says why one that LEFT the group is the doctor's.
    *
-   * Descendants are collected BEFORE the close and killed deepest-first, for the reason the other two
-   * paths state: once the spawned process is gone the parent links are rewritten to init and the tree
-   * that identifies its children no longer exists. Deepest-first so a supervisor cannot notice a child
-   * dying and restart it.
+   * Returns whether the group was alive when the close began — the shutdown record's "killed" vs
+   * "already gone", read with a signal 0 before stdin is closed (after it, a server that exits on EOF is
+   * gone, and "already gone" would be wrong about a close that worked).
    */
-  async close(scan?: ProcScan): Promise<number[]> {
+  async close(): Promise<boolean> {
     this.#closing = true;
-    const doomed = this.#pid === undefined ? [] : await descendants(this.#pid, scan);
+    const alive = groupAlive(this.#pid);
     try {
       await this.client.close();
-    } catch { /* already gone; the walk below is what the transport could not do */ }
-    killAll(doomed);
-    // The pids, RETURNED, for the shutdown record: "+2 procs" beside a server's own pid is only knowable
-    // here. Observability only — the killing is unchanged.
-    return doomed;
+    } catch { /* already gone; the group kill below is what the transport could not do */ }
+    killGroup(this.#pid, "SIGKILL");
+    return alive;
   }
 
   /**

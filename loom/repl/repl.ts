@@ -1129,7 +1129,8 @@ export class Repl {
   }
 
   /** `scan` is a shared `ps` snapshot for a teardown that is closing many repls at once — see
-   * `ProcScan`. Absent (a `repl_stop`, an eviction) the kill takes its own, as it always did. */
+   * `ProcScan`; what it carries for this method is the shutdown `report`, since the kill is by process
+   * group and reads no snapshot. Absent (a `repl_stop`, an eviction) nothing is recorded. */
   async close(scan?: ProcScan): Promise<void> {
     this.#closed = true;
     // A caller blocked on this exec must not wait out the timeout for a repl we just killed —
@@ -1153,11 +1154,12 @@ export class Repl {
       parent: this.opts.workerId,
       pid,
     });
-    const doomed = await this.#proc.kill(scan);
+    // By process GROUP (`Proc.kill`), so no `ps`: `alive` is a signal 0 sent just before the kill.
+    const alive = await this.#proc.kill();
     record?.done({
-      ending: endingFor(pid, pid === undefined ? undefined : scan?.sawPid(pid)),
+      ending: endingFor(pid, pid === undefined ? undefined : alive),
       pid,
-      procs: doomed.length,
+      group: true,
     });
     await this.#ownChannels?.close();
     this.logs.close();

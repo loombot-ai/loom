@@ -172,8 +172,9 @@ inside it — five such entries, twelve processes, the oldest fourteen days old,
 was reporting. So `Pty.open` now starts `pty_watch.ts`: a separate process whose stdin is a pipe with
 exactly one writer (the test process) and which kills the wrapper's tree when that pipe ends. The end of a
 pipe is the kernel closing a dead process's descriptors, so it covers SIGKILL, a timeout kill and a crash;
-a process group would be the neater fix and is unavailable (`Deno.Command` cannot `setsid`, macOS has no
-`setsid(1)`, and the child shares our group, so `kill(-pid)` would kill the test runner).
+a process group alone would not do it: `detached: true` does give a child a group of its own (it was
+believed impossible until 2026-12-18, see `loom/proctree.ts`), but a group still needs somebody ALIVE to
+send the signal, and the case here is the sender being dead.
 `tests/pty_reap_test.ts` holds it, and it finds the supervisor's pid by ARGV, never by name.
 
 ## Where the long form is

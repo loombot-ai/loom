@@ -239,11 +239,9 @@ type Watch = {
  * TWO MECHANISMS WERE CONSIDERED, and this is the one that cannot miss the crash:
  *
  *   - A PROCESS GROUP, `kill(-pgid)`, is the neat fix and this repo's own notes wanted it
- *     (`loom/proctree.ts`). It is not available: `Deno.Command` cannot `setsid` a child, so the
- *     child shares our group and `Deno.kill(-pid)` throws `NotFound` — signalling the group would
- *     signal the test runner. macOS has no `setsid(1)` (MEASURED: `command not found`). And a group
- *     still needs somebody ALIVE to send the signal, so it answers the SIGKILL case only together with
- *     a process that outlives the runner.
+ *     (`loom/proctree.ts`). It IS available — `detached: true` gives the child a group of its own (this
+ *     said otherwise until 2026-12-18) — but a group still needs somebody ALIVE to send the signal, so
+ *     it answers the SIGKILL case only together with a process that outlives the runner.
  *   - A SEPARATE SUPERVISOR whose lifetime is tied to this process BY THE KERNEL, which is this. Its
  *     stdin is a pipe with exactly one writer — the process that opened the pty — and nothing is ever
  *     written to it. When that process ends, by whatever route, the kernel closes its descriptors and

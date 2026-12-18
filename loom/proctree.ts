@@ -1,34 +1,95 @@
 /**
- * Every process descended from `pid`, deepest FIRST.
+ * Killing what loom started: by PROCESS GROUP for loom's own children, by `ps` walk for everything else.
  *
- * ONE implementation, because there are two kill paths and only one of them used to have this. A
- * subprocess started by REPL code and still running at quit survived loom entirely: `Proc.kill()`
- * SIGKILLed the repl's `deno` child and reaped it, and nothing walked that child's descendants, so
- * `sh("sleep 3671")` without an await was reparented to init and outlived the session. Reproduced by pid
- * identity — pid 16708 alive before the quit and after, `ppid 1`, `etime 00:53` with loom gone.
- * `ShellWorker.dispose()` had the walk; the repl path had no equivalent. Extracted here rather than
- * copied, so the next path to need it cannot get a subtly different version.
+ * TWO MECHANISMS, and which one a kill site uses is decided by WHO SPAWNED the process.
  *
- * `ps -Ao pid=,ppid=` is the portable way to ask — POSIX, and identical on macOS and Linux, where
- * `pgrep -P` needs a loop anyway and `--ppid` is GNU-only. Deepest first so a parent cannot notice a
- * child dying and react (a supervisor restarting it, a shell reporting Terminated) before it is killed
- * itself.
+ * **1. loom's own long-lived children lead a group of their own, and are killed with ONE `kill(-pgid)`.**
+ * A repl (`repl/proc.ts`), a shell worker (`worker/shell.ts`) and an MCP server (`mcp_stdio.ts`) are
+ * spawned with `OWN_GROUP` (`detached: true`). Measured 2026-12-18 on macOS with Deno 2.9.9: the child
+ * comes back as a SESSION leader — `ps -o pid,pgid,sess,tt,stat` showed `pgid == pid`, `tt ??`, `stat Ss`,
+ * i.e. Deno calls `setsid()` — every process it forks inherits that group, and `Deno.kill(-pid, "SIGKILL")`
+ * took the shell and both of its `sleep`s. This header used to say the opposite ("`Deno.Command` has no
+ * `setpgid`, macOS ships no `setsid(1)`", 2026-11-09); `detached` is the option it was missing.
  *
- * A process group would be the neat fix — one `kill(-pgid)` — and **`Deno.kill(-pgid)` does work**: measured
- * 2026-11-09 on this macOS box, a child in its own group (`pgid == pid`) has `Deno.kill(-pgid, 0)` accepted
- * and `Deno.kill(-pgid, "SIGKILL")` took the whole group. What is missing is a way to PUT a child in its own
- * group: `Deno.Command` has no `setpgid`, and macOS ships no `setsid(1)` (`/usr/bin/setsid` does not exist;
- * `/usr/local/bin/python3` and `/usr/bin/perl` both can). So the tidy kill is one spawn-wrapper away rather
- * than impossible, and until a spawn can name its own group the walk below is the only way — which is why
- * a walk that CANNOT READ is the subject of `walkDescendants`.
+ * What the group buys over the walk below:
+ *   - NO `ps` ON A NORMAL TEARDOWN. The walk was the whole cost of a quit (12 shell workers and 10 repls:
+ *     560-597 ms serial, almost all of it `ps`; 31-34 ms once the walks shared one snapshot). A group kill
+ *     is a syscall.
+ *   - NO ENUMERATE-THEN-KILL RACE. A walk misses whatever forks between the `ps` and the kill; the kernel
+ *     signals a group atomically with respect to fork, so a process born during the teardown dies with it.
+ *   - IT STILL WORKS AFTER THE LEADER IS GONE. A group outlives its leader while any member is alive, and
+ *     POSIX does not reuse a pid while a group of that id exists — so a repl that crashed leaves a group
+ *     `kill(-pid)` still finds, where the walk found an empty tree (its children were already `ppid 1`).
  *
- * **The `ps` is the expensive part, so a caller tearing many things down at once should share one.**
- * Measured 2026-09-23 on this machine at ~800 live processes: a bare `ps -Ao` costs 39-43 ms and one of
- * these walks 23-31 ms, and a quit with 12 shell workers and 10 repls spent 560-597 ms of which 22 `ps`
- * calls were essentially all of it. Pass a
- * `ProcScan` (below) and every caller in that teardown reads ONE snapshot — see `tracking:serial-shutdown-teardown`.
+ * WHAT A GROUP DOES NOT CATCH: a descendant that LEAVES it — calls `setsid`/`setpgid` itself (a daemon,
+ * `ssh -f`, a nested loom whose own children are detached in turn). The teardown does NOT walk for them,
+ * deliberately: such a process is almost always a double-forking daemon whose parent has already exited, so
+ * it is `ppid 1` before the teardown starts and the walk never saw it either; the one shape the walk did
+ * catch (a `setsid` that stays under a live parent) is not worth a `ps` on every quit. Both shapes are
+ * orphans with a marker afterwards, which is `loom --doctor`'s and `sweepDeadRuns`' subject — pinned by
+ * `tests/process_group_test.ts`.
+ *
+ * SIDE EFFECTS OF `detached`, each checked: the child has NO CONTROLLING TERMINAL, so a Ctrl-C, a Ctrl-Z or
+ * a terminal hangup reaches loom only and never the child directly — loom does not rely on that delivery,
+ * because `flush_on_signal.ts` turns SIGINT/SIGHUP/SIGTERM into `close()`, which is the teardown here (and
+ * in raw mode Ctrl-C/Ctrl-Z are bytes anyway). A child that opens `/dev/tty` gets ENXIO. Pipes are
+ * unaffected, and so is exit: `detached` is not `unref`, so a pending `status` keeps the event loop alive
+ * exactly as before. What it changes is a KILL FROM OUTSIDE aimed at loom's group (`kill -- -<pgid>`):
+ * that used to take the children too and now takes loom alone, so an outside SIGKILL of the group leaves
+ * them to the same doctor/sweep path an outside `kill -9 <loom>` always did.
+ *
+ * **2. Everything else keeps the walk.** A process spawned INSIDE one of those children — `sh()` in a repl,
+ * a browser started by repl code, an app's build — stays in its parent's group ON PURPOSE, so the parent's
+ * group kill takes it. Detaching it would make it escape exactly that kill. But its own mid-life kill (a
+ * `killAfterSec` deadline, a cancelled build) must take ITS subtree without the parent, and inside one
+ * group that needs the tree: `descendants()` + `killAll()` below. The doctor, `tools/orphans.ts` and the
+ * test helpers walk too: they judge processes that are NOT our children (orphans, a spawned loom whose own
+ * children are in groups of their own), where only `ps` can say what is there.
+ *
+ * The walk: `ps -Ao pid=,ppid=` is the portable way to ask — POSIX, identical on macOS and Linux. Deepest
+ * first so a parent cannot notice a child dying and react (a supervisor restarting it, a shell reporting
+ * Terminated) before it is killed itself. Measured 2026-09-23 at ~800 live processes: a bare `ps -Ao` costs
+ * 39-43 ms and one walk 23-31 ms — pass a `ProcScan` (below) when several walks share a moment.
  */
 import type { ShutdownRecorder } from "./shutdown.ts";
+
+/**
+ * The spawn option that puts a child in a process group (and session) of its own, so `killGroup` can end it
+ * and everything it forks in one call. ONLY for loom's own long-lived children — see the header for why a
+ * process spawned inside one of them must NOT use it.
+ */
+export const OWN_GROUP = { detached: true } as const;
+
+/**
+ * Signal the process group `pgid` leads — the child and every descendant still in its group.
+ *
+ * `true` when the group existed and was signalled, `false` when there is no such group (everything in it
+ * is gone, or the pid was never spawned with `OWN_GROUP`). REFUSES pgid <= 1 and our own pid: `kill(-1)`
+ * is every process we may signal and `kill(-0)` is our own group, so a bad pid must never get this far.
+ */
+export function killGroup(pgid: number | undefined, sig: Deno.Signal = "SIGKILL"): boolean {
+  if (pgid === undefined || !Number.isInteger(pgid) || pgid <= 1 || pgid === Deno.pid) return false;
+  try {
+    Deno.kill(-pgid, sig);
+    return true;
+  } catch {
+    return false; // ESRCH: no such group; EPERM: not ours — either way nothing of ours was signalled
+  }
+}
+
+/**
+ * Is anything still alive in the group `pgid` leads? Signal 0 — a permission and existence check, no `ps`.
+ * Asked BEFORE a teardown's kill, so the shutdown record can say "killed" rather than "signalled".
+ */
+export function groupAlive(pgid: number | undefined): boolean {
+  if (pgid === undefined || !Number.isInteger(pgid) || pgid <= 1 || pgid === Deno.pid) return false;
+  try {
+    Deno.kill(-pgid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * WHAT ONE WALK COULD SEE — and the two answers that must never be the same value.
@@ -79,9 +140,9 @@ export async function walkDescendants(pid: number, scan?: ProcScan): Promise<Tre
 /**
  * The LOSSY form: `[]` whether the pid has no children or the machine could not be asked.
  *
- * It survives because the production teardowns (`loom/mcp.ts`, `loom/worker/shell.ts`, `loom/repl/proc.ts`,
- * `loom/repl/js_repl.ts`, `loom/doctor.ts`) kill the tree they can see and carry on, and none of them has a
- * channel to report an unread one from inside a `stop()`. **Anything that ASSERTS about a tree, and every
+ * It survives for the kill sites that walk and cannot report an unread tree from where they stand — `sh()`'s
+ * `killAfterSec` in `loom/repl/js_repl.ts`, an app's cancelled build, `loom/doctor.ts` — and which kill the
+ * tree they can see and carry on. (loom's own teardowns no longer walk at all: they kill a group.) **Anything that ASSERTS about a tree, and every
  * sweep that reports, uses `walkDescendants` and looks at the answer** — `reapTree` and `tools/orphans.ts`
  * do, and `loom/doctor.ts` gets it through `snapshotOrNull`.
  */
@@ -162,6 +223,11 @@ export function descendantsIn(tree: ProcTree, pid: number): number[] {
  *
  * A scan is per-cascade, never global: `Worker.stop()` makes one if its caller did not, so a single
  * `stopWorker()` behaves exactly as it did before.
+ *
+ * **SINCE THE GROUP KILL (2026-12-18) A loom TEARDOWN TAKES NO SNAPSHOT AT ALL**: a repl, a shell worker and
+ * an MCP server are killed by group, so nothing in the cascade calls `reading()` and `scans` stays 0 — which
+ * `tests/shutdown_cascade_test.ts` pins. The scan still rides down the cascade because it carries `report`,
+ * and it is still the shared reading for anything that walks.
  */
 export class ProcScan {
   #reading?: Promise<TreeReading>;

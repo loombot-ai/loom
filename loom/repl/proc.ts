@@ -1,5 +1,5 @@
 import { mustScrub } from "../providers/keyvars.ts";
-import { descendants, killAll, type ProcScan } from "../proctree.ts";
+import { groupAlive, killGroup, OWN_GROUP } from "../proctree.ts";
 // Proc — one repl child and its protocol channel. A dumb transport: spawn, send a request, push every
 // event to a handler, kill.
 //
@@ -115,6 +115,9 @@ export class Proc {
       stdin: "piped",
       stdout: "piped",
       stderr: "piped",
+      // ITS OWN PROCESS GROUP, which everything the repl's code starts inherits — `sh()`, a browser, a
+      // server left running — so `kill()` below ends the lot with one signal (`../proctree.ts`).
+      ...OWN_GROUP,
     }).spawn();
     this.#hello();
     this.#readOutput();
@@ -190,30 +193,40 @@ export class Proc {
   send(req: unknown): void {
     this.opts.link.send(req);
   }
-  async kill(scan?: ProcScan): Promise<number[]> {
-    // Descendants FIRST, and collected BEFORE the kill: once the repl's `deno` is gone the parent links
-    // are rewritten to init and the tree that identifies its children no longer exists.
-    //
-    // This is the whole of the leaked-repl-subprocess-trees fix. A subprocess started by repl code and
-    // still running at quit used to SURVIVE loom: this killed the `deno` child and reaped it, and nothing
-    // walked below it, so `sh("sleep 3671")` without an await was reparented to init and outlived the
-    // session. `ShellWorker.dispose()` had this walk for exactly the same reason; the repl path did not.
-    const doomed = await descendants(this.#child.pid, scan);
+  /**
+   * Kill the repl AND everything its code started, by process GROUP — no `ps`.
+   *
+   * This is where the leaked-repl-subprocess-trees fix lives: a subprocess started by repl code and still
+   * running at quit used to SURVIVE loom (this killed the `deno` child and nothing below it, so
+   * `sh("sleep 3671")` without an await was reparented to init and outlived the session). It was fixed with
+   * a `ps` walk collected before the kill; the child now leads its own group (`OWN_GROUP` above), and
+   * every descendant that has not left the group dies with one `kill(-pid)` — including one forked during
+   * the teardown, and one already reparented because the repl itself died first. A descendant that called
+   * `setsid` is the doctor's (`../proctree.ts` says why the teardown does not walk for it).
+   *
+   * Returns whether the group was ALIVE just before the kill, for the shutdown record's "killed" vs
+   * "already gone"; it costs a signal 0, not a scan.
+   */
+  kill(): Promise<boolean> {
+    const pid = this.#child.pid;
+    const alive = groupAlive(pid);
     // The socket BEFORE the SIGKILL. The other order — kill, then close a socket whose peer is already
     // dead — left Deno busy ~15 s after close() returned: a harness that did not call `Deno.exit` sat
     // there (measured 15.2 s; closing first, 0.37 s). tests/hang_backstop_test.ts holds it.
     this.opts.link.abandon();
-    try {
-      this.#child.kill("SIGKILL");
-    } catch { /* already dead */ }
-    killAll(doomed);
-    try {
-      await this.#child.status;
-    } catch { /* a rejected status still means the process is over, which is all this waits for */ }
-    // A grandchild outside the tree (a daemon) may still hold stdout open; stop reading it.
-    this.#out?.cancel().catch(() => {});
-    // The pids, RETURNED: the shutdown record wants "+2 procs" beside the repl's own pid and this is the
-    // only place that knows them. Observability only — nothing about the killing changed.
-    return doomed;
+    if (!killGroup(pid, "SIGKILL")) {
+      // No group to signal: everything in it is gone already. The leader alone, in case it is a zombie
+      // Deno has not reaped yet — a no-op otherwise.
+      try {
+        this.#child.kill("SIGKILL");
+      } catch { /* already dead */ }
+    }
+    return this.#child.status.then(
+      () => alive,
+      () => alive, // a rejected status still means the process is over, which is all this waits for
+    ).finally(() => {
+      // A process that LEFT the group (a daemon) may still hold stdout open; stop reading it.
+      this.#out?.cancel().catch(() => {});
+    });
   }
 }

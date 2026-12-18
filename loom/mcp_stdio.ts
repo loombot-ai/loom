@@ -7,10 +7,12 @@
 // rename does not make a field documented). Owning the child makes `exited` vs `failed (code 3)` loom's
 // own fact. Serialising and parsing are the SDK's (`serializeMessage`, `deserializeMessage`, from its
 // exported `shared/stdio`), so the wire is what its transport spoke; what is re-implemented is spawn, the pipes and
-// the close ladder below — the descendant walk stays in `McpConnection.close`, on `pid`.
+// the close ladder below, which signals the server's PROCESS GROUP (`../proctree.ts`) so a wrapper's helpers
+// hear the SIGTERM too; `McpConnection.close` sends the final group SIGKILL, on `pid`.
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { deserializeMessage, serializeMessage } from "@modelcontextprotocol/sdk/shared/stdio.js";
+import { killGroup, OWN_GROUP } from "./proctree.ts";
 
 interface StdioSpec {
   command: string;
@@ -42,7 +44,7 @@ export class StdioTransport implements Transport {
 
   constructor(private spec: StdioSpec) {}
 
-  /** The spawned pid, for the descendant walk in `McpConnection.close`. */
+  /** The spawned pid — which is also its process group, for the group kill in `McpConnection.close`. */
   get pid(): number | undefined {
     return this.#child?.pid;
   }
@@ -59,6 +61,9 @@ export class StdioTransport implements Transport {
       stdin: "piped",
       stdout: "piped",
       stderr: s.onStderr ? "piped" : "null",
+      // A GROUP OF ITS OWN: a real server is often a shell wrapper whose helpers are its DESCENDANTS, and
+      // the group is how one signal reaches all of them (`McpConnection.close`).
+      ...OWN_GROUP,
     }).spawn();
     this.#child = child;
     this.#stdin = child.stdin.getWriter();
@@ -117,7 +122,10 @@ export class StdioTransport implements Transport {
     await this.#stdin.write(new TextEncoder().encode(serializeMessage(message)));
   }
 
-  /** End stdin, then SIGTERM, then SIGKILL, a rung every `CLOSE_STEP_MS` — the SDK transport's ladder. */
+  /**
+   * End stdin, then SIGTERM, then SIGKILL, a rung every `CLOSE_STEP_MS` — the SDK transport's ladder, sent
+   * to the PROCESS GROUP: a wrapper's helper gets the SIGTERM too, instead of only the SIGKILL after it.
+   */
   async close(): Promise<void> {
     const child = this.#child;
     if (!child) return;
@@ -125,9 +133,9 @@ export class StdioTransport implements Transport {
     this.#stdin = undefined;
     await w?.close().catch(() => {});
     for (const sig of [undefined, "SIGTERM", "SIGKILL"] as const) {
-      if (sig && this.exit === undefined) {
+      if (sig && this.exit === undefined && !killGroup(child.pid, sig)) {
         try {
-          child.kill(sig);
+          child.kill(sig); // no group (it is gone): the leader alone, which is what this always sent
         } catch { /* already gone */ }
       }
       let timer: ReturnType<typeof setTimeout> | undefined;
