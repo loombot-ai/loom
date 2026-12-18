@@ -2660,6 +2660,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
      column flex box, and measured three times on the deployed edge at 375x560 the body kept its content height
      (617) inside a 536-tall card, so the action row was drawn at 676-729, below the card's own border. */
   display: grid;
+  /* THE THREE ROWS ARE THE CARD'S OWN CHILDREN: `.blockmain` (the title and the body), and `.blockacts`. The middle
+     row is the one that gives way, and `.blockmain`'s `min-height: 0` is what lets it. */
   grid-template-rows: auto minmax(0, 1fr) auto;
   box-sizing: border-box;
   min-height: 0;
@@ -2694,6 +2696,14 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 /* THE BODY SCROLLS AND THE ACTION ROW DOES NOT. overscroll-behavior is what stops a body scrolled to its end from
    carrying the gesture into the page behind it - the other half of that guard is client/panel.js's wheel handler,
    which is what stops a wheel over the SCRIM from doing the same. */
+.dialogcard .blockmain {
+  /* THE ROW THAT GIVES WAY, and it is `.blockmain` rather than the body: the body is inside it. */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
 .dialogcard .blockbody {
   display: flex;
   flex-direction: column;
