@@ -1,26 +1,30 @@
-// The two helpers `bedrock.ts` and `anthropic.ts` had as COPIES (round-2 D5) — one identical, one drifted.
-// Only these two: they say nothing about either wire format. The wire-shaped helpers (`attachments`,
+// Helpers more than one adapter needs (round-2 D5 began it: `bedrock.ts` and `anthropic.ts` had COPIES,
+// one of which drifted). Only these: they say nothing about either wire format. The wire-shaped helpers (`attachments`,
 // `nonBlank`, `toBlocks`, `bedrockDocumentName`) stay per provider, for the reason `bedrock.ts` gives
 // for `bedrockDocumentName`: each follows its own API's rules, and a shared copy would couple them.
-// Import-free but for a type, so `anthropic.ts` still does not load the AWS SDK.
-
-import type { Culprit } from "./rejection.ts";
+// Import-free, so `anthropic.ts` still does not load the AWS SDK.
 
 /**
- * The first of `blocks` that came from the transcript. Several candidates are fine here: a count refusal
- * is about the REQUEST holding too many, and the oldest is the deterministic choice, not a guess. A block
- * with no origin (a placeholder, a synthesised one) is skipped rather than refused, because dropping it
- * would repair nothing.
+ * A tool-call NAME as the wire may carry it back: `[A-Za-z0-9_-]`, at most 64 characters.
+ *
+ * The transcript keeps the name the model emitted, and the model can emit one no API will accept back:
+ * the WebArena runs called `workers.playwright.submit_final_answer` as a direct tool, loom answered
+ * "unknown tool" (correctly), and every later request was refused — Converse checks every `toolUse.name`
+ * in the HISTORY against `[a-zA-Z0-9_-]+` (measured 2026-12-19: `ValidationException ... toolUse.name
+ * failed to satisfy constraint`), 5,347 refusals in one rollout. The same request with the name rewritten
+ * to `workers_playwright_submit_final_answer` — a name not in `toolConfig` — was ACCEPTED (measured; the `invalid_` prefix below keeps it inside the same pattern). The
+ * Messages API and OpenAI declare the same pattern for tool names (not measured for names in history), so
+ * all three adapters send this. A legal name comes back unchanged, so the common request is byte-identical.
+ *
+ * **An illegal name gets the prefix `invalid_`**, so it can never become a DECLARED tool's name: `repl.run`
+ * mapped to plain `repl_run` would put a `repl_run` call in the history answered "unknown tool
+ * repl.run", which teaches the model that `repl_run` is unknown. loom only ever answers such a call as
+ * an unknown tool, so no reverse mapping is needed; the transcript keeps the real name.
  */
-export function oldest(
-  blocks: readonly object[],
-  origins: WeakMap<object, Culprit>,
-): Culprit | undefined {
-  for (const b of blocks) {
-    const c = origins.get(b);
-    if (c) return c;
-  }
-  return undefined;
+export function wireToolName(name: string): string {
+  const s = String(name ?? "");
+  if (/^[A-Za-z0-9_-]{1,64}$/.test(s)) return s;
+  return ("invalid_" + s.replace(/[^A-Za-z0-9_-]/g, "_")).slice(0, 64);
 }
 
 /**

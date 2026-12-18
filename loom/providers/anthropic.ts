@@ -40,16 +40,7 @@ import {
   lastAssistantIndex,
   ttlField,
 } from "./cache_points.ts";
-import {
-  allAttachments,
-  attachmentCulprits,
-  ContentRefusal,
-  type Culprit,
-  isInvalidStatus,
-  pairToolCalls,
-  ProviderRejection,
-  wirePath,
-} from "./rejection.ts";
+import { ContentRefusal, isInvalidStatus, pairToolCalls, ProviderRejection } from "./rejection.ts";
 import {
   abortableSleep,
   ATTEMPTS,
@@ -61,7 +52,7 @@ import {
   withMidStreamRetry,
 } from "./retry.ts";
 import { metaLine } from "./tool_meta.ts";
-import { oldest, parseToolInput } from "./shared.ts";
+import { parseToolInput, wireToolName } from "./shared.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions, Provider } from "./types.ts";
 
 // `ANTHROPIC_URL` is IMPORTED (see the import at the top of this file): one literal, on the side of the
@@ -181,8 +172,7 @@ function cacheable(b: Block): boolean {
 
 /**
  * loom transcript -> Messages `{system, messages}`. The same fold as `bedrock.ts` `toConverse`, block for
- * block, and the same `origins` map from each wire message/block back to the transcript, so a refusal that
- * names `messages.4.content.1` can be quarantined: attachments capped per request first (`capAttachments`,
+ * block: attachments capped per request first (`capAttachments`,
  * under `ANTHROPIC_LIMITS`), tool calls paired (`pairToolCalls`), the system message lifted out, a run of
  * tool results folded into one user message, blank text guarded.
  *
@@ -192,7 +182,6 @@ function cacheable(b: Block): boolean {
  */
 export function toAnthropic(
   transcript: ChatMessage[],
-  origins?: WeakMap<object, Culprit>,
   /** Give the marks lifetimes (`cacheTtls`), as `toConverse` does: only where `acceptsTtl`. */
   long = false,
 ): { system: Block[]; messages: Block[] } {
@@ -200,14 +189,6 @@ export function toAnthropic(
   const out: Block[] = [];
   const paired = pairToolCalls(capAttachments(transcript, ANTHROPIC_LIMITS).messages);
   const messages = paired.messages;
-  const note = (o: object, c: Culprit | undefined) => {
-    if (origins && c && c.index >= 0) origins.set(o, c);
-  };
-  const blockOrigin = (i: number, j: number): Culprit => {
-    const at = paired.origin[i];
-    const whole = paired.rewritten.has(i) || typeof messages[i].content === "string";
-    return whole ? { index: at } : { index: at, block: j };
-  };
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i];
     if (m.role === "system") {
@@ -216,48 +197,29 @@ export function toAnthropic(
         : toBlocks(m.content).filter((b) => b.type === "text").map((b) => b.text).join("\n");
       if (text.trim()) system.push({ type: "text", text });
     } else if (m.role === "user") {
-      const blocks = toBlocks(m.content);
-      blocks.forEach((b, j) => note(b, blockOrigin(i, j)));
-      const msg = { role: "user", content: nonBlank(blocks, "user") };
-      note(msg, { index: paired.origin[i] });
-      out.push(msg);
+      out.push({ role: "user", content: nonBlank(toBlocks(m.content), "user") });
     } else if (m.role === "tool") {
       // Every tool_result answering one assistant turn in ONE user message, as Converse requires too.
       const results: Block[] = [];
-      const from: number[] = [];
       while (i < messages.length && messages[i].role === "tool") {
         const t = messages[i];
         const inner = toBlocks(t.content);
-        inner.forEach((b, j) => note(b, blockOrigin(i, j)));
         // A "" text block is refused inside a tool_result too; an EMPTY result ([]) is not.
         const content = inner.filter((b) => !(b.type === "text" && b.text === ""));
         // The metadata line, after the value, newline-led — `bedrock.ts` says why (`./tool_meta.ts`).
         const line = metaLine(t.meta);
         if (line) content.push({ type: "text", text: (content.length ? "\n" : "") + line });
-        const block = { type: "tool_result", tool_use_id: t.tool_call_id, content };
-        note(block, { index: paired.origin[i] });
-        results.push(block);
-        from.push(paired.origin[i]);
+        results.push({ type: "tool_result", tool_use_id: t.tool_call_id, content });
         i++;
       }
       i--;
-      const msg = { role: "user", content: results };
-      if (from.length === 1) note(msg, { index: from[0] });
-      out.push(msg);
+      out.push({ role: "user", content: results });
     } else if (m.role === "assistant") {
-      const at = paired.origin[i];
-      const content: Block[] = [];
-      for (const t of thinkingBlocks(m.reasoning)) {
-        content.push(t);
-        note(t, { index: at, part: "reasoning" });
-      }
+      const content: Block[] = [...thinkingBlocks(m.reasoning)];
       const text = typeof m.content === "string"
         ? m.content
         : toBlocks(m.content).filter((b) => b.type === "text").map((b) => b.text).join("");
-      if (text) {
-        content.push({ type: "text", text });
-        note(content[content.length - 1], { index: at, part: "text" });
-      }
+      if (text) content.push({ type: "text", text });
       // The transcript stores calls in OpenAI shape ({id, function: {name, arguments: "<json>"}}); Messages
       // wants a name and an OBJECT.
       for (const c of m.tool_calls ?? []) {
@@ -277,12 +239,9 @@ export function toAnthropic(
           }
         }
         if (!input || typeof input !== "object" || Array.isArray(input)) input = {};
-        content.push({ type: "tool_use", id: c.id, name, input });
-        note(content[content.length - 1], { index: at, toolCallId: c.id });
+        content.push({ type: "tool_use", id: c.id, name: wireToolName(name), input });
       }
-      const msg = { role: "assistant", content: nonBlank(content, "assistant") };
-      note(msg, { index: at });
-      out.push(msg);
+      out.push({ role: "assistant", content: nonBlank(content, "assistant") });
     }
   }
   // Messages wants the conversation to OPEN with the user. Converse was measured to accept an assistant
@@ -621,114 +580,14 @@ export function midStreamTransient(e: unknown): boolean {
 /**
  * An API error as a `ProviderRejection`, or undefined when it is not a refusal of the REQUEST. Classified
  * by STATUS (the HTTP status, or the error type's when it came mid-stream) — never by the words, so a
- * throttle is never read as poison — then LOCATED from the words against the request that was sent:
- *
- *     "messages.N.content.M...: ..." (a path)                  that block (or message)
- *     "`tool_use` ids were found without `tool_result`..."     the call, by id — when exactly one
- *     "unexpected `tool_use_id` found in `tool_result`..."     the result, by id — when exactly one
- *     "text content blocks must contain non-whitespace text"   the all-whitespace message, if only one
- *     "Could not process image"                                the image, if only one
- *     "Too much media: N document pages + M images > L"        the OLDEST attachment spending the budget
- *     "... more than / maximum of N images|PDF pages ..."      the OLDEST image / PDF
- *     "prompt is too long: N tokens > M maximum"               NOTHING — no block is wrong, the history
- *                                                              is long; quarantining one would delete
- *                                                              content to fix nothing
+ * throttle is never read as poison. Nothing is located: the agent rewrites what the refused request added
+ * (`../refused_turn.ts`); "prompt is too long" is read off the words by `ProviderRejection.tooLong`.
  */
-export function anthropicRejection(
-  e: unknown,
-  wire: Block[],
-  origins: WeakMap<object, Culprit>,
-  /** The request's own messages, for the fallback's oldest-first walk. Optional: without it, a refusal
-   * that names nothing is left unrepaired, exactly as before. */
-  request: readonly ChatMessage[] = [],
-): ProviderRejection | undefined {
+export function anthropicRejection(e: unknown): ProviderRejection | undefined {
   if (!(e instanceof AnthropicError)) return undefined;
   const status = statusOf(e);
   if (!isInvalidStatus(status)) return undefined;
-  const named = locate(e.message, wire, origins);
-
-  const tooLong = /prompt is too long/i.test(e.message);
-  const fallback = named || tooLong ? undefined : allAttachments(attachmentCulprits(request));
-  return new ProviderRejection(e.message, "anthropic", status!, named ?? fallback?.[0], {
-    cause: e,
-    ...(fallback ? { fallback: { culprits: fallback } } : {}),
-  });
-}
-
-function locate(
-  message: string,
-  wire: Block[],
-  origins: WeakMap<object, Culprit>,
-): Culprit | undefined {
-  const one = (xs: object[]) => (xs.length === 1 ? origins.get(xs[0]) : undefined);
-  const all = wire.flatMap((m) => (m.content ?? []) as Block[]);
-  if (/prompt is too long/i.test(message)) return undefined;
-  const unanswered = /ids were found without `tool_result` blocks immediately after: (.+?)\. Each/
-    .exec(message);
-  if (unanswered) {
-    const ids = unanswered[1].split(/,\s*/);
-    return ids.length === 1
-      ? one(all.filter((b) => b.type === "tool_use" && b.id === ids[0]))
-      : undefined;
-  }
-  const unasked = /unexpected `tool_use_id` found in `tool_result` blocks: (.+?)\. Each/.exec(
-    message,
-  );
-  if (unasked) {
-    const ids = unasked[1].split(/,\s*/);
-    return ids.length === 1
-      ? one(all.filter((b) => b.type === "tool_result" && b.tool_use_id === ids[0]))
-      : undefined;
-  }
-  // THE COUNT REFUSALS first: they may carry a path too ("messages.0.content: ..."), and the path would
-  // name a message when the culprit is the oldest attachment.
-  const media = /Too much media: (\d+) document pages \+ (\d+) images > (\d+)/.exec(message);
-  if (media) {
-    const [pages, images, max] = media.slice(1).map(Number);
-    const pdfs = attachments(wire, "pdf");
-    const candidates = pages > max
-      ? pdfs
-      : images > max
-      ? attachments(wire, "image")
-      : [...(images ? attachments(wire, "image") : []), ...(pages ? pdfs : [])];
-    return oldest(attachments(wire, "any").filter((b) => candidates.includes(b)), origins);
-  }
-  if (
-    /(?:more than|maximum of|maximum number of images is) \d+ (?:images|PDF pages)|Too many images/i
-      .test(message)
-  ) {
-    return oldest(attachments(wire, /PDF/.test(message) ? "pdf" : "image"), origins);
-  }
-  const path = wirePath(message);
-  if (path) {
-    const m = wire[path.message];
-    if (!m) return undefined;
-    if (path.block === undefined) return origins.get(m);
-    const b = (m.content as Block[])[path.block];
-    return b ? origins.get(b) : undefined;
-  }
-  if (/text content blocks must contain non-whitespace text/.test(message)) {
-    return one(
-      wire.filter((m) =>
-        (m.content as Block[]).every((b) => b.type === "text" && !String(b.text).trim())
-      ),
-    );
-  }
-  if (/Could not process image/.test(message)) return one(attachments(wire, "image"));
-  return undefined;
-}
-
-/** Every image / PDF (`any`: every image or document) in the request, oldest first, inside tool results too. */
-function attachments(wire: Block[], kind: "image" | "pdf" | "any"): Block[] {
-  const is = (b: Block) =>
-    kind === "image"
-      ? b.type === "image"
-      : kind === "pdf"
-      ? b.type === "document" && b.source?.media_type === "application/pdf"
-      : b.type === "image" || b.type === "document";
-  return wire.flatMap((m) => (m.content ?? []) as Block[]).flatMap((b) =>
-    b.type === "tool_result" ? ((b.content ?? []) as Block[]).filter(is) : is(b) ? [b] : []
-  );
+  return new ProviderRejection(e.message, "anthropic", status!, { cause: e });
 }
 
 /** A refused key, named as what to fix. Not retried: a bad key fails identically next time. */
@@ -806,12 +665,7 @@ export class AnthropicProvider implements Provider {
     tools: unknown[],
     opts: GenerateOptions = {},
   ): Promise<AssistantTurn> {
-    const origins = new WeakMap<object, Culprit>();
-    const { system, messages: wire } = toAnthropic(
-      messages,
-      origins,
-      acceptsTtl(this.model),
-    );
+    const { system, messages: wire } = toAnthropic(messages, acceptsTtl(this.model));
     const body = JSON.stringify(requestBody(this.model, system, wire, tools, this.#maxTokens));
     const once = async () => {
       let streaming = false;
@@ -824,7 +678,7 @@ export class AnthropicProvider implements Provider {
         return msg;
       } catch (e) {
         if (opts.signal?.aborted) throw opts.signal.reason ?? e;
-        const rejected = anthropicRejection(e, wire, origins, messages);
+        const rejected = anthropicRejection(e);
         if (rejected) throw rejected;
         if (e instanceof AnthropicError) {
           const s = statusOf(e);

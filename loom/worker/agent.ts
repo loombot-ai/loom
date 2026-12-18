@@ -13,15 +13,9 @@ import {
   withTurnDeadline,
 } from "../providers/retry.ts";
 import { makeProvider } from "../providers/factory.ts";
-import {
-  ContentRefusal,
-  type Culprit,
-  ProviderRejection,
-  refusalNotice,
-  repairNotice,
-} from "../providers/rejection.ts";
+import { ContentRefusal, ProviderRejection, refusalNotice } from "../providers/rejection.ts";
 import { attachmentsInTranscript } from "../providers/attachment_cap.ts";
-import { placeholder, quarantine } from "../quarantine.ts";
+import { describeLoss, quoteProvider, rewrites, sinceAccepted } from "../refused_turn.ts";
 import { estimateTokens } from "../estimate.ts";
 // THE MASK ON THE WAY OUT: what a person registered in `~/.loom/pii.json` never reaches a provider.
 import { piiMask } from "../pii.ts";
@@ -35,26 +29,18 @@ import { homeOf } from "../home.ts";
  */
 const PROGRESS_TICK_MS = 1000;
 /**
- * A refusal that has ALREADY BEEN REPAIRED: the refused content is set aside in the transcript, and this
- * ends the turn so the agent's next turn starts from a history holding the placeholders.
+ * How many COMPACTIONS for requests refused as too long, in a row (`AgentWorker.#repair`), before the turn
+ * fails with the provider's own words. Counted apart from the REWRITES, which are bounded by what they are:
+ * one of what the refused request added, one of the whole history, each at most once in a row. A
+ * compaction must not use up a rewrite: a too-long refusal followed by one about an old picture needs the
+ * compaction AND the whole-history rewrite. Two, because a second compaction is what a summary that came
+ * out too long needs; a third would cut a history that two cuts did not bring under the limit. Reset
+ * whenever a request is accepted.
  *
- * It is a `ProviderRejection` so every reader that already understands one — a task run's outcome, the
- * provider-error notice, a parent reading a handoff — keeps working. What it adds is that the repair is
- * DONE: nothing is retried, and the message a person and the model read is the one `#quarantine` wrote,
- * not the provider's raw sentence (which is in the archive, where it cannot be re-sent).
+ * Measured without any cap (two benchmark runs, 2026-12): 5,347 and 5,309 refusals in 1,800 s each, every
+ * one "repaired".
  */
-class RepairedRefusal extends ProviderRejection {
-  override name = "RepairedRefusal";
-  get marker() {
-    return "REPAIRED-MARKER";
-  }
-  constructor(readonly refusal: ProviderRejection) {
-    super(refusal.message, refusal.provider, refusal.status, refusal.culprit, {
-      cause: refusal,
-      ...(refusal.fallback ? { fallback: refusal.fallback } : {}),
-    });
-  }
-}
+const MAX_COMPACTIONS = 2;
 import { join, resolve } from "@std/path";
 import { AGENT_LOG, replLogDir, traceDirOf } from "../layout.ts";
 import { TraceFile, UsageLog } from "../traces.ts";
@@ -974,12 +960,22 @@ export class AgentWorker extends Worker {
     return this.#swaps;
   }
   #quarantines = 0;
+  /** Compactions for a request refused as too long since the last ACCEPTED one (`#repair`, at most
+   * `MAX_COMPACTIONS`). */
+  #compactedForLength = 0;
+  /** Repairs of any kind since the last ACCEPTED request — only for the failure's own words (`#unrepaired`). */
+  #repairs = 0;
+  /** Rewrites since the last ACCEPTED request: none, what the refused request added ("delta"), then the
+   * whole history ("whole"). Each at most once in a row; after "whole" there is no further rewrite. */
+  #rewrote: "none" | "delta" | "whole" = "none";
+  /** The compaction in flight, so a request refused as too long can wait for it (`#compactNow`). */
+  #compactRun?: Promise<void>;
   /** The content refusal my LAST model call ended in, if it did — see the loop's catch. */
   #refusal?: ContentRefusal;
   get refusal(): ContentRefusal | undefined {
     return this.#refusal;
   }
-  /** Blocks quarantined out of this transcript. Like `compactions`, a change the session file can only
+  /** Refused requests rewritten in this transcript (`#rewrite`). Like `compactions`, a change the session file can only
    * follow by a REWRITE: an earlier message changed in place, and an append would miss it. */
   get quarantines(): number {
     return this.#quarantines;
@@ -1691,33 +1687,40 @@ export class AgentWorker extends Worker {
               onDeadline: () => this.#provider.discardClient?.(),
             },
           );
-        // THE REPAIR PATH for a poisoned history: set the refused content aside, then END THE TURN.
+        // THE REPAIR PATH for a poisoned history (`#repair`): a request refused as INVALID would be refused
+        // again on every later turn, because the history is re-sent. So the history is changed and the
+        // request sent again AT ONCE, in this turn: what the refused request ADDED is rewritten as text
+        // (`../refused_turn.ts`), then — if that did not cure it — the whole history; a request refused
+        // for its LENGTH is compacted instead (at most `MAX_COMPACTIONS` in a row, counted apart from the
+        // rewrites, of which there are at most two). A repair that changes nothing is no repair: then the
+        // turn fails with the provider's own words, ONCE. The model's next
+        // answer is to the rewritten history, which tells it what it tried and why it was refused, so it
+        // carries on from there — the same "add the error and let the agent continue" as before, without
+        // the harness ever having to know which block the provider meant.
         //
-        // **No retry, and that is the design.** A request refused as INVALID because of a block would be
-        // refused again on every later turn (the block is re-sent), so the block is taken out — every
-        // block the refusal is about, in one pass (`#quarantine`). Then the turn ends with a refusal that
-        // CARRIES that repair, and the agent's next turn starts from a history holding the placeholders
-        // and decides what to do: convert the file, ask for another, or go on without it. A retry would
-        // be the harness deciding; handing the turn back is the agent deciding, which is the point.
-        // Anything else — a throttle, a refusal about no block at all — is thrown exactly as it always
-        // was.
+        // It used to end the turn after one repair and send its notice as the next turn. Nothing bounded
+        // that across turns, and a repair that swapped a placeholder for a placeholder counted as done:
+        // 5,347 refusals in one 30-minute rollout (WebArena, 2026-12). Anything else — a throttle, an
+        // interrupt — is thrown exactly as it always was.
         //
         // ONE EXCEPTION IS RE-SENT, AND IT IS NOT A REFUSAL: a turn whose reasoning ran into the output cap
         // with no answer (`ReasoningOnlyTurn`). Nothing in the request is wrong — how long a model thinks is
         // sampled — so the SAME request goes again, unchanged and so still cached, at most
         // `REASONING_RETRIES` times; a model that thinks past the cap every time still ends the turn, with
         // the provider's own sentence and the number of attempts that all came back the same.
-        for (let redraws = 0;; redraws++) {
+        for (let redraws = 0;;) {
           this.#attempts++;
           try {
             turn = await call();
+            this.#compactedForLength = 0;
+            this.#rewrote = "none";
             break;
           } catch (e) {
             // What a reasoning-only turn was BILLED: the provider reported it, so unlike a refusal's line
             // this one carries tokens, and they count toward the worker's totals (not toward `turns`).
             const spent = e instanceof ReasoningOnlyTurn ? e.usage : undefined;
             // AN ATTEMPT THAT FAILED IS A LINE TOO (issue #6, follow-up to #4). Written BEFORE the repair
-            // below, so the 400 that a quarantine then repairs is in the file: it was a call that was made,
+            // below, so the 400 that a repair then cures is in the file: it was a call that was made,
             // it was refused, and a harness reconciling spend against attempts needs to see it. The line
             // carries no token fields, because a refused request reported no usage — `0` would be a claim —
             // EXCEPT a reasoning-only turn's (`spent`), which is an answer the provider did report and bill.
@@ -1755,6 +1758,7 @@ export class AgentWorker extends Worker {
                     REASONING_RETRIES + 1
                   })`,
                 );
+                redraws++;
                 continue;
               }
               if (redraws > 0) {
@@ -1765,10 +1769,9 @@ export class AgentWorker extends Worker {
               }
               throw e;
             }
-            const q = this.#quarantine(e);
-            if (!q) throw e;
-            throw new RepairedRefusal(e as ProviderRejection);
-            // eslint-disable-next-line no-unreachable
+            if (!(e instanceof ProviderRejection) || abort.signal.aborted) throw e;
+            if (await this.#repair(e)) continue;
+            throw this.#unrepaired(e);
           }
         }
         // Accumulated per worker, because "which agent burned the context" is the question
@@ -1897,22 +1900,6 @@ export class AgentWorker extends Worker {
         // the provider's refusal and why "continue" will not help, and `refusal` is what a task run's
         // outcome (`RolloutResult.outcome`) and a compaction's fallback read.
         this.#refusal = e instanceof ContentRefusal ? e : undefined;
-        // A REPAIRED REFUSAL IS NOT A PROVIDER ERROR: the content is already set aside, `#quarantine`
-        // has told the model and the person, and the notice below would repeat the provider's raw
-        // sentence — which is the one thing a repair must not put back into the conversation. The turn
-        // ends here so the next one starts from the placeholders.
-        if (e instanceof RepairedRefusal) {
-          // NO SPECIAL CASE, and no invented turn. `#quarantine` appended its notice to the transcript
-          // AND left that same message in `#taken`, which is what the loop sends next — so a plain
-          // `continue` is the whole of it, and it is ONE behaviour in both modes: `#taken` is a list,
-          // and `#loop` sends a turn for any non-null list.
-          //
-          // The alternative — reading here and sending `[]` when the queue is empty — was measured dead
-          // (2026-11-29): `read()` returns `null` in a task run with `phase=running, terminal=false`, so
-          // either `break` ended the run one turn early or `[]` was the loop making up a turn. A notice
-          // already in `#taken` needs neither.
-          continue;
-        }
         this.output.notice(
           (e instanceof ContentRefusal
             ? refusalNotice(e)
@@ -2143,17 +2130,7 @@ export class AgentWorker extends Worker {
     // path nothing awaits it, and an unhandled rejection ends the Deno process — in loombot, the process holding
     // EVERY workspace. `#compact` catches its own failures; this is the backstop for one it does not (a throw
     // in the cut arithmetic), and it logs rather than failing the turn: the transcript is untouched.
-    this.#compaction = { is: "running" };
-    const run = this.#compact()
-      .catch((e) => {
-        const why = e instanceof Error ? e.message : String(e);
-        this.logs.writeLine(
-          `[loom] compaction failed before it started (${why}); nothing replaced`,
-        );
-      })
-      .finally(() => {
-        if (this.#compaction.is === "running") this.#compaction = { is: "idle" };
-      });
+    const run = this.#startCompaction();
     // Soft: let it run behind us. Hard: we are close enough to the limit that another full turn
     // might not fit, so wait.
     if (hard) {
@@ -2163,6 +2140,37 @@ export class AgentWorker extends Worker {
       // its summary and then sent all 83 messages (380k chars) anyway.
       this.#applyPending();
     }
+  }
+
+  #startCompaction(): Promise<void> {
+    this.#compaction = { is: "running" };
+    this.#compactRun = this.#compact()
+      .catch((e) => {
+        const why = e instanceof Error ? e.message : String(e);
+        this.logs.writeLine(
+          `[loom] compaction failed before it started (${why}); nothing replaced`,
+        );
+      })
+      .finally(() => {
+        if (this.#compaction.is === "running") this.#compaction = { is: "idle" };
+      });
+    return this.#compactRun;
+  }
+
+  /**
+   * Compact NOW, whatever the numbers say, and splice the result in: true when the transcript was
+   * replaced. For a request the provider refused as too LONG — the one refusal a rewrite cannot cure, and
+   * which `#maybeCompact`'s marks did not foresee (they are an estimate; the provider counted). A summary
+   * that cannot be had falls back to truncation behind an archive pointer (`#compact`), so this shortens
+   * the request either way; it returns false only when there was nothing to cut. Never for a compactor.
+   */
+  async #compactNow(): Promise<boolean> {
+    if (this.init.purpose === "compaction") return false;
+    const swaps = this.#swaps;
+    if (this.#compaction.is === "idle") this.#startCompaction();
+    if (this.#compaction.is === "running") await this.#compactRun;
+    this.#applyPending();
+    return this.#swaps > swaps;
   }
 
   /** Splice a finished summary (or its truncation fallback) into the transcript, if one is waiting. */
@@ -2523,70 +2531,85 @@ export class AgentWorker extends Worker {
    * message, drained right after this returns.
    */
   /**
-   * Quarantine EVERY block a `ProviderRejection` is about, keep the originals on disk, tell the model and
-   * the person. True when the transcript was changed; false changes NOTHING.
+   * REPAIR A REQUEST REFUSED AS INVALID, so it can be sent again at once: true when the transcript changed.
    *
-   * **ONE PASS, THEN THE TURN ENDS.** A refusal that NAMES a block is about that block, and a refusal that
-   * names nothing is about every attachment the request carried (`providers/rejection.ts`
-   * `allAttachments`) — so all of them are set aside here, together, and the caller throws a refusal that
-   * carries this repair. The turn ends; the agent next turn starts from a history holding the
-   * placeholders and decides what to do (convert the file, ask for another, go on without it). The rule is
-   * to add the error and let the agent continue — a silent retry would be the harness deciding instead.
+   *     too long                      compact now (`#compactNow`) — a rewrite keeps the text, so the
+   *                                   retry would be just as long
+   *     the first refusal of a run    rewrite what the refused request ADDED as text (`sinceAccepted`)
+   *     a refusal after a rewrite,    rewrite the WHOLE history — the refusal is about older content:
+   *     or nothing new to rewrite     a signature whose prefix moved, a resumed session, a provider that
+   *                                   tightened a rule, or a provider or model switched mid-session (the
+   *                                   earlier turns were accepted by a different one). Text alone breaks
+   *                                   no rule about history shape, so if that is still refused the
+   *                                   refusal is not about history at all
    *
-   * Order is what makes it lossless: the message is snapshotted, the block replaced, and the archive
-   * (`<agent>/trace/quarantined-<n>.jsonl`, beside compaction) written — and if the write fails the
-   * message is put back and the refusal fails as it would have. The placeholder and the model notice
-   * both name the archive by absolute path, so the model can `read` what was taken out.
+   * False — and the turn fails with the provider's words — after `MAX_COMPACTIONS` compactions in a row,
+   * after the whole-history rewrite, or when the repair would change nothing. A compaction never uses up a
+   * rewrite, nor a rewrite a compaction. Nothing here asks WHICH block the provider meant.
    */
-  #quarantine(e: unknown): boolean {
-    if (!(e instanceof ProviderRejection)) return false;
-    // EVERY culprit the refusal is about: the one it named, or — when it named nothing — all the
-    // attachments in the request, which the adapter put in `fallback`.
-    const culprits: Culprit[] = [...(e.fallback?.culprits ?? (e.culprit ? [e.culprit] : []))];
-    if (!culprits.length) return false;
-    // A REFUSAL ABOUT A PREFIX (a signed thinking block bound to content that moved) is about that turn's
-    // reasoning AND every later assistant turn's, whose prefix includes the same change: one pass, so the
-    // next request is clean instead of one block cleaner per call (issue #3).
-    for (const c of [...culprits]) {
-      if (!c.andLater) continue;
-      for (let i = c.index + 1; i < this.transcript.length; i++) {
-        if (this.transcript[i].role === "assistant" && this.transcript[i].reasoning) {
-          culprits.push({ index: i, part: "reasoning" });
-        }
+  async #repair(e: ProviderRejection): Promise<boolean> {
+    let changed: boolean;
+    if (e.tooLong) {
+      if (this.#compactedForLength >= MAX_COMPACTIONS) return false;
+      changed = await this.#compactNow();
+      if (changed) {
+        this.#compactedForLength++;
+        const line =
+          "[loom] the request was too long for the model, so the conversation was compacted " +
+          "and sent again.";
+        this.output.notice(line + "\n");
+        this.logs.writeLine(`${line} The provider said: ${e.message}`);
+      }
+    } else {
+      if (this.#rewrote === "whole") return false;
+      const delta = this.#rewrote === "none" ? sinceAccepted(this.transcript) : 1;
+      if (delta > 1 && this.#rewrite(e, delta)) {
+        this.#rewrote = "delta";
+        changed = true;
+      } else {
+        changed = this.#rewrite(e, 1);
+        if (changed) this.#rewrote = "whole";
       }
     }
+    if (changed) this.#repairs++;
+    return changed;
+  }
+
+  /**
+   * The refusal a repair could not cure, as the error the turn fails with: the provider's own words in
+   * full, and — when repairs were tried — how many, so a reader does not mistake it for a first refusal.
+   * Resets the count: a person's next message in a conversation is a new attempt, bounded the same way.
+   */
+  #unrepaired(e: ProviderRejection): ProviderRejection {
+    const n = this.#repairs;
+    this.#repairs = 0;
+    this.#compactedForLength = 0;
+    this.#rewrote = "none";
+    if (!n) return e;
+    return new ProviderRejection(
+      `${e.message} (refused again after loom ${
+        n === 1 ? "repaired the request once" : `repaired the request ${n} times`
+      }; not sent again)`,
+      e.provider,
+      e.status,
+      { cause: e },
+    );
+  }
+
+  /**
+   * Rewrite every message from `from` on as TEXT (`../refused_turn.ts`), keep the originals on disk, and
+   * tell the model and the person. True when the transcript changed; false changes NOTHING.
+   *
+   * The archive (`<agent>/trace/quarantined-<n>.jsonl`, beside compaction) is written FIRST: the rewrite
+   * replaces messages in place, so a write that failed after it would leave nothing to put back. The
+   * model's notice names the archive by absolute path, so it can `read` what was rewritten, and carries
+   * the provider's sentence — what the model needs to not do the same thing again.
+   */
+  #rewrite(e: ProviderRejection, from: number): boolean {
+    const changes = rewrites(this.transcript, from);
+    if (!changes.length) return false;
     const n = this.#quarantines + 1;
     const archive = resolve(traceDirOf(this.logDir), `quarantined-${n}.jsonl`);
-    const before = culprits.map((c) => structuredClone(this.transcript[c.index]));
-    const taken: { culprit: Culprit; what: string; original: unknown }[] = [];
-    // WRITE THE ARCHIVE FIRST, THEN REPLACE THE BLOCKS. The other order cannot be undone: `quarantine`
-    // swaps the block for a placeholder IN PLACE, so the original is gone from the transcript by the time
-    // a failed write is noticed — and the restore below would put back a message that already holds the
-    // placeholder. Measured the hard way: an archive write that threw left the transcript repaired and
-    // the archive missing, and the caller (correctly) treated the repair as undone.
-    try {
-      Deno.writeTextFileSync(
-        `${archive}.part`,
-        JSON.stringify({
-          at: Date.now(),
-          provider: e.provider,
-          status: e.status,
-          rejection: e.message,
-          culprits,
-          message: before,
-        }) + "\n",
-      );
-    } catch {
-      return false;
-    }
-    for (const c of culprits) {
-      const q = quarantine(this.transcript, c, (what) => placeholder(what, "", archive));
-
-      if (q) taken.push({ culprit: c, what: q.what, original: q.original });
-    }
-
-    if (!taken.length) return false;
-    // NOW the archive can hold what was actually taken: the originals, verbatim, beside the culprits.
     try {
       Deno.writeTextFileSync(
         archive,
@@ -2595,74 +2618,46 @@ export class AgentWorker extends Worker {
           provider: e.provider,
           status: e.status,
           rejection: e.message,
-          culprits,
-          taken,
-          message: before,
+          from,
+          originals: changes.map(([i]) => ({ index: i, message: this.transcript[i] })),
         }) + "\n",
       );
-      Deno.removeSync(`${archive}.part`);
     } catch {
-      // The transcript is already repaired and the originals are in the .part file: keep going, the
-      // archive is the record and a missing one must not undo a repair that happened.
+      return false;
     }
+    const originals: Record<number, ChatMessage> = {};
+    for (const [i] of changes) originals[i] = this.transcript[i];
+    for (const [i, m] of changes) this.transcript[i] = m;
     this.#quarantines = n;
-    // ONE SENTENCE, FOR A PERSON AND FOR THE MODEL. It says the two things that matter - WHAT was set
-    // aside, and that the original is kept - and NOTHING that only makes sense to loom: no route, no
-    // status code, no block type id, no byte count. This line is re-sent with every request from here on,
-    // so everything in it is something a reader has to live with.
-    //
-    // **WHAT, not "attachment"** (issue #6, follow-up to #3). Every culprit used to be called an
-    // attachment, so a signature repair - which takes out the THINKING of earlier turns - told the model a
-    // file had been set aside, and the model repeated that to the person. `quarantine()` already names
-    // each thing it took ("an image", "the reasoning of an earlier turn"), so the sentence is built from
-    // those names; the attachment wording is only what is left when the names are all attachments, which
-    // is the case it was written for.
-    const count = taken.length;
-    const names = [...new Set(taken.map((t) => t.what))];
-    const allAttachments = names.every((w) =>
-      /^(an? |the document )/.test(w) && !/reasoning/.test(w)
-    );
-    const what = names.length === 1 ? names[0] : `${count} things (${names.join("; ")})`;
-    const text = allAttachments
-      ? `[loom] ${count} ${
-        count === 1 ? "attachment was" : "attachments were"
-      } set aside because the ` +
-        `provider would not accept ${
-          count === 1 ? "it" : "them"
-        }; the original is kept in ${archive}, ` +
-        `and a note stands in its place so the conversation can carry on.`
-      : `[loom] ${what} was left out of the next request because the provider would not accept ` +
-        `${count === 1 ? "it" : "them"}; the original is kept in ${archive}, and the ` +
-        `conversation carries on without ${count === 1 ? "it" : "them"}.`;
-    // THE NOTICE IS THE NEXT TURN. It is appended to the transcript AND handed to the loop as the
-    // message to send (`#taken`), because `#loop` sends a turn for any NON-NULL list and for nothing
-    // else: a repair that only wrote into the transcript would sit there until someone spoke, and a
-    // repair that sent `[]` would be the loop inventing a turn. One message, both jobs.
-    // A QUEUE message, not a transcript one: `#taken` holds what the loop will APPEND, and the loop
-    // appends it through `stored()` — so the transcript gets the same line the loop would have written.
-    //
-    // **A HARNESS NOTICE, NOT A PERSON SPEAKING** (issue #6, follow-up to #3). It was stored as a `user`
-    // message `from: "human"`, so every reader that asks who wrote it — the TUI's "you" lane, a session
-    // row's label, the count of a person's turns — read loom's own repair as something the person said.
-    // `about` says what it is about, which is the field `../provenance.ts` requires of loom's voice.
-    const notice: Message = {
-      kind: "input",
-      from: "user",
-      name: "loom",
-      at: Date.now(),
-      text,
-      seq: 0,
-    };
+    const whole = from <= 1;
+    // What the model can no longer see as itself. The bytes are in the archive, but the MODEL sees words
+    // where a picture, a document or a structured tool call was, for the rest of the session — so neither
+    // notice may say "nothing was lost".
+    const lost = describeLoss(changes.map(([i]) => originals[i]));
+    // FOR THE MODEL: what happened, where the originals are, and the provider's own words — the record of
+    // what it tried and why it was refused, which is what lets it carry on rather than repeat it. The
+    // provider's words are QUOTED and capped (`quoteProvider`): this notice is re-sent with every later
+    // request, and an OpenAI-compatible proxy can echo long request fragments in its error; the full text
+    // is in the archive.
+    const text =
+      `[loom] The provider refused the last request as invalid, so ${
+        whole ? "the conversation above" : "your last turn and what came after it"
+      } was rewritten as plain text: tool calls, tool results and attachments are recorded in words. ` +
+      `The originals are kept in ${archive}; from now on you see ${lost}. ` +
+      `The provider said: ${quoteProvider(e.message)}`;
     this.transcript.push({
-      ...stored(notice),
+      role: "user",
       from: "loom",
-      about: { kind: "quarantine" },
+      about: { kind: "refused-turn" },
+      at: Date.now(),
+      content: text,
     });
-    this.#taken = [notice];
-    const person = repairNotice(taken[0].what, e.fallback);
+    // FOR A PERSON: one sentence, nothing they cannot act on (no path, no status, no block index).
+    const person = `[loom] the provider would not accept ${
+      whole ? "the conversation as it was" : "the last turn as it was"
+    }, so loom rewrote it as plain text and sent it again. The originals are archived; the model now sees ${lost}.`;
     this.output.notice(person + "\n");
     this.logs.writeLine(text);
-    this.logs.writeLine(person);
     // Persist now: the file must stop holding the poison even if the turn never returns.
     this.persistTrace();
     this.init.onTurn?.();

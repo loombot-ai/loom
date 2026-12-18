@@ -9,10 +9,10 @@
  * 5 documents in a request" on every turn, the agent parking each time. The per-block checks
  * (`imageBlock`, `read()`) cannot prevent it: each block was individually fine.
  *
- * **The shape of the fix is the quarantine path’s** (`../quarantine.ts`): nothing is destroyed and the
+ * **The shape of the fix is the refusal repair’s** (`../refused_turn.ts`): nothing is destroyed and the
  * model is TOLD. The OLDEST attachments over the cap are replaced, in the REQUEST only, by a text note
  * naming the attachment, its size and where its bytes are; the newest survive, because they are the ones
- * being worked on. Unlike quarantine this touches no transcript — the caller gets a copy — so there is
+ * being worked on. Unlike that repair this touches no transcript — the caller gets a copy — so there is
  * nothing to archive: the bytes are still in the transcript (and on disk at `path`, which the note names,
  * so the model can read them back with ordinary file code).
  *
@@ -249,9 +249,7 @@ export function tooMuchMedia(items: Attached[], limits: AttachmentLimits): strin
  * message and block that did not change, and the input array ITSELF when nothing was over the cap (so the
  * common case costs one scan and the request is byte-identical to what it was).
  *
- * **Message and block INDICES are preserved**, which is what lets an adapter keep mapping a refusal back
- * to a transcript block (`origins` in `toConverse`): a dropped attachment becomes a text block in the same
- * slot, so `messages.4.content.1` still names transcript block 1 of message 4.
+ * Message and block indices are preserved: a dropped attachment becomes a text block in the same slot.
  */
 export function capAttachments(
   messages: ChatMessage[],

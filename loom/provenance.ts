@@ -29,14 +29,19 @@ export type WorkerKind = "agent" | "shell";
  * What a harness notice is about — the part `[loom] agent:scout …` encodes for the model.
  *
  * A worker (`agent`/`shell`) handing off, one of my own things speaking (`repl`/`shell`/`mcp`, the
- * `Output.source`s), a `compaction` summary standing in for the messages it replaced, or a `quarantine`
- * notice saying a refused block was replaced.
+ * `Output.source`s), a `compaction` summary standing in for the messages it replaced, or a `refused-turn`
+ * notice saying a request the provider refused was rewritten as text.
+ *
+ * NOT A CLOSED SET ON DISK: a stored notice is opened whatever its kind (`isAuthored` asks only that `about` is
+ * there), and every reader that branches on a kind falls through to a plain notice for one it does not know.
+ * That is how a file from an older loom - whose refusal notices say `quarantine`, the name this kind had
+ * before - still opens and renders; the old name is deliberately NOT in this union.
  */
 type About =
   | { kind: WorkerKind | "repl" | "mcp"; name: string }
   | { kind: "compaction" }
-  // The harness replaced a block a provider refused (`quarantine.ts`) and says so.
-  | { kind: "quarantine" }
+  // The harness rewrote a request a provider refused (`refused_turn.ts`) and says so.
+  | { kind: "refused-turn" }
   // A conversation reopened through a different front end than it was last open in (`frontEndNotice`).
   | { kind: "front-end" }
   // A SAVE of the conversation file that FAILED (`Session`): the messages around this notice are in

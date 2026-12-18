@@ -30,16 +30,8 @@ import {
   withMidStreamRetry,
 } from "./retry.ts";
 import { metaLine, withMetaLine } from "./tool_meta.ts";
-import {
-  allAttachments,
-  attachmentCulprits,
-  ContentRefusal,
-  type Culprit,
-  isInvalidStatus,
-  pairToolCalls,
-  ProviderRejection,
-  wirePath,
-} from "./rejection.ts";
+import { ContentRefusal, isInvalidStatus, pairToolCalls, ProviderRejection } from "./rejection.ts";
+import { wireToolName } from "./shared.ts";
 
 // deno-lint-ignore no-explicit-any -- the OpenAI message union is large; `toMessages` builds it.
 type Wire = Record<string, any>;
@@ -113,19 +105,10 @@ type Wire = Record<string, any>;
  */
 export function toMessages(
   transcript: ChatMessage[],
-  /** Filled with where each wire message and part came from — see `toConverse`'s, the same idea. */
-  origins?: WeakMap<object, Culprit>,
 ): Wire[] {
   const out: Wire[] = [];
   // Paired first: OpenAI refuses an unanswered call exactly as Converse does (`rejection.ts`).
-  const paired = pairToolCalls(transcript);
-  const messages = paired.messages;
-  const note = (o: object, c: Culprit | undefined) => {
-    if (origins && c && c.index >= 0) origins.set(o, c);
-  };
-  /** The message being translated, so `parts` can say which transcript block a part came from. */
-  let at = -1;
-  let whole = true;
+  const messages = pairToolCalls(transcript).messages;
 
   /** An image block as a data URI, which is what every OpenAI-compatible VL endpoint accepts. */
   const imageUrl = (b: Wire) => ({
@@ -167,15 +150,8 @@ export function toMessages(
   const parts = (content: unknown): { text: string; images: Wire[] } => {
     if (typeof content === "string") return { text: content, images: [] };
     const blocks = (content as Wire[]) ?? [];
-    // Each part remembers its transcript block. The text parts are JOINED into one, so a refusal
-    // naming the text can only be traced to the message, not to one of its blocks.
     const traced = (type: string, make: (b: Wire) => Wire) =>
-      blocks.flatMap((b, j) => {
-        if (b.type !== type || !b.data) return [];
-        const part = make(b);
-        note(part, whole ? { index: at } : { index: at, block: j });
-        return [part];
-      });
+      blocks.flatMap((b) => (b.type !== type || !b.data ? [] : [make(b)]));
     // A document becomes a NOTE that rides in the text (`documentNote`): this wire has no part for it,
     // and a statement about the message's content is text. Appended AFTER the message's own words, so
     // no value has anything spliced into the middle of it.
@@ -211,11 +187,7 @@ export function toMessages(
 
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i];
-    at = paired.origin[i];
-    whole = paired.rewritten.has(i) || typeof m.content === "string";
     if (m.role === "system") {
-      // NO origin: the system prompt is rebuilt by loom on every run, and quarantining it would
-      // take away the model's instructions to fix a refusal that cannot be about them.
       out.push({ role: "system", content: m.content });
       continue;
     }
@@ -230,8 +202,9 @@ export function toMessages(
         // the template reads (`message.reasoning_content`); the response field name is the server's
         // choice and does not have to match.
         ...(m.reasoning?.text ? { reasoning_content: m.reasoning.text } : {}),
-        // Untouched — `agent.ts` already builds OpenAI's exact shape. See the header.
-        ...(m.tool_calls?.length ? { tool_calls: m.tool_calls } : {}),
+        // `agent.ts` already builds OpenAI's exact shape (see the header); only a NAME no API takes back
+        // is rewritten (`shared.ts` `wireToolName`), so a legal call goes byte-identical.
+        ...(m.tool_calls?.length ? { tool_calls: m.tool_calls.map(legalName) } : {}),
       });
       continue;
     }
@@ -244,7 +217,6 @@ export function toMessages(
   return out;
 
   function pushed(w: Wire) {
-    note(w, { index: at });
     out.push(w);
   }
 }
@@ -324,8 +296,7 @@ export class OpenAIProvider implements Provider {
     tools: unknown[],
     opts: GenerateOptions = {},
   ): Promise<AssistantTurn> {
-    const origins = new WeakMap<object, Culprit>();
-    const wire = toMessages(messages, origins);
+    const wire = toMessages(messages);
     // The wire report, when a caller asked for one: a fetch that says so as the request leaves. A
     // per-call client (`withOptions` is a shallow copy) rather than a shared hook, so two concurrent
     // calls on one provider cannot report each other.
@@ -383,7 +354,7 @@ export class OpenAIProvider implements Provider {
           throw new ContentRefusal("openai", "error.code: content_filter", e.message);
         }
         // A refusal of the REQUEST leaves as a `ProviderRejection` — at stream start or mid-stream.
-        const rejected = openAIRejection(e, wire, origins, messages);
+        const rejected = openAIRejection(e);
         if (rejected) throw rejected;
         if (streaming && midStreamTransient(e)) throw new MidStreamError("openai", e);
         throw e;
@@ -738,115 +709,23 @@ export function midStreamTransient(e: unknown): boolean {
  * request. Classified from `APIError.status` — the HTTP status the SDK received — never from the words:
  * a 429 stays a throttle whatever its message says, and the SDK has already spent its ten retries on it.
  *
- * Located from, in order: the tool-pairing message (by call id), then the error's `param`
- * (`messages.[N].content.[M]`), then a path in the message, then — the fallback this file gained on
- * 2026-10-03 — the part TYPES the refusal says it accepts (`unlistedPart` below, measured on
- * SiliconFlow, which names no field at all). The first two map what OpenAI documents (`param` names
- * the offending field on `invalid_request_error`); a vLLM 400 usually carries `param: null` and prose,
- * and prose naming neither a field nor a type locates nothing, so nothing is touched.
+ * Nothing is located. This file used to read `param` (`messages.[N].content.[M]`), a path in the prose,
+ * and the part TYPES a refusal says it accepts (SiliconFlow's `Only text and image_url are supported.`,
+ * measured 2026-10-03, `param: null`) — and, naming nothing, to set aside every attachment. Every one of
+ * those is a refusal of something the refused request ADDED, which the agent now rewrites as text
+ * (`../refused_turn.ts`) without knowing which part it was.
  */
-export function openAIRejection(
-  e: unknown,
-  wire: Wire[],
-  origins: WeakMap<object, Culprit>,
-  /** The request's own messages, for the fallback's oldest-first walk (`unlocated`). Optional because a
-   * caller that has only the wire still gets every branch that NAMES a block; without it a refusal that
-   * names nothing is left unrepaired, exactly as before. */
-  request: readonly ChatMessage[] = [],
-): ProviderRejection | undefined {
+export function openAIRejection(e: unknown): ProviderRejection | undefined {
   if (!(e instanceof OpenAI.APIError)) return undefined;
   const status = e.status ?? midStreamStatus(e);
   if (!isInvalidStatus(status)) return undefined;
-  const message = e.message;
+  return new ProviderRejection(e.message, "openai", status as number, { cause: e });
+}
 
-  /**
-   * THE PART THE ENDPOINT WILL NOT TAKE, when its refusal names the part TYPES it accepts instead of a
-   * field — the one refusal shape prose has to carry.
-   *
-   * MEASURED live 2026-10-03 against SiliconFlow (an `openai`-protocol entry aimed at its endpoint), four
-   * requests: a
-   * text-only message 200; a message carrying a `file` part 400; the same part inside a `tool` message
-   * 400; an `image_url` part inside a `tool` message 200. The refusal is the whole body, verbatim, with
-   * `param: null` and no path in it:
-   *
-   *     {"code":20029,"message":"Only text and image_url are supported.","data":null}
-   *
-   * So nothing above located it and the session was UNRECOVERABLE — the document block is re-sent with
-   * every request, so the message asking for this fix was refused too. The types come out of the
-   * refusal's own words because that is where the endpoint put them, and a part whose type is not among
-   * them is one only THIS adapter could have built. `parts()` emits text and image_url — no `file` part
-   * exists since 2026-10-05 (`documentNote`) — so what this still catches is the other end of the same
-   * measurement: an endpoint whose line takes TEXT ONLY refuses an `image_url` part in exactly these
-   * words (`Only text is supported.`), and with this the image is quarantined instead of killing the run.
-   *
-   * A BLOCK, or nothing. A message-level culprit would take out a tool result's whole content, its value
-   * with it, and where no part is the thing at fault nothing may be touched.
-   */
-  const unlistedPart = (): Culprit | undefined => {
-    const named = /only\s+(.+?)\s+(?:are|is)\s+supported/i.exec(message)?.[1];
-    const supported = new Set(
-      (named?.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []).filter((t) => t !== "and" && t !== "or"),
-    );
-    if (!supported.size) return undefined;
-    for (const w of wire) {
-      if (!Array.isArray(w.content)) continue;
-      for (const part of w.content as Wire[]) {
-        if (typeof part?.type !== "string" || supported.has(part.type)) continue;
-        const at = origins.get(part);
-        return at && at.block !== undefined ? at : undefined;
-      }
-    }
-    return undefined;
-  };
-
-  const find = (): Culprit | undefined => {
-    const ids = /did not have response messages: (.+)$/.exec(message)?.[1]?.split(/,\s*/);
-    if (ids) {
-      if (ids.length !== 1) return undefined;
-      const owner = wire.find((w) => (w.tool_calls ?? []).some((c: Wire) => c.id === ids[0]));
-      const o = owner && origins.get(owner);
-      return o ? { index: o.index, toolCallId: ids[0] } : undefined;
-    }
-    const path = wirePath(typeof e.param === "string" ? e.param : "") ?? wirePath(message);
-    if (!path) return unlistedPart();
-    const w = wire[path.message];
-    if (!w) return undefined;
-    if (path.block !== undefined && Array.isArray(w.content)) {
-      const part = w.content[path.block];
-      return part ? origins.get(part) ?? origins.get(w) : undefined;
-    }
-    return origins.get(w);
-  };
-
-  /**
-   * THE FALLBACK: a 400 that names no field, no path and no part type, on a request that carries an
-   * attachment (`rejection.ts` `allAttachments` says why every attachment is set aside at once).
-   *
-   * MEASURED 2026-11-29, DeepSeek 4.1 Flash through SiliconFlow, a real phone photo:
-   *
-   *     400 The declared image MIME type (image/jpeg) does not match the actual image format (mpo);
-   *         the image_url data URL must declare the real image format.
-   *
-   * No `param`, no `messages[i].content[j]` in the words, no part types — so every branch above returned
-   * nothing and the session was dead: the picture rides in the history, so the message asking for the fix
-   * was refused too. (The SENDER half is fixed — a multi-picture JPEG goes as its first frame — which
-   * stops that sentence, not the class: an endpoint that refuses an attachment for a reason it does not
-   * locate is the same fatal shape.)
-   *
-   * Read off the REQUEST, oldest first, and NOT off the wire: a culprit is an index into the array the
-   * agent will quarantine, and the wire is a different list (the system message leaves it, tool results
-   * merge, a text-only message becomes a string) — `rejection.ts` `attachmentCulprits` says what that cost.
-   */
-  const unlocated = (): Culprit[] => {
-    // A document block has no part on this wire (`documentNote`): it travels as a note in the text, so
-    // the only attachment an OpenAI refusal can be about is an image. Nothing here is guessed past that.
-    return allAttachments(attachmentCulprits(request));
-  };
-
-  const named = find();
-  const fallback = named ? undefined : unlocated();
-  return new ProviderRejection(message, "openai", status as number, named ?? fallback?.[0], {
-    cause: e,
-    ...(fallback ? { fallback: { culprits: fallback } } : {}),
-  });
+/** A transcript tool call with a name the wire takes back (`shared.ts` `wireToolName`). */
+// deno-lint-ignore no-explicit-any
+function legalName(c: any): any {
+  const name = c?.function?.name;
+  if (typeof name !== "string" || wireToolName(name) === name) return c;
+  return { ...c, function: { ...c.function, name: wireToolName(name) } };
 }

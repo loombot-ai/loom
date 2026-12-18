@@ -457,7 +457,7 @@ function alternating(n: number): ChatMessage[] {
 Deno.test("ttl: the stride point and the system prompt are 1h, the tail and the previous tail 5m", () => {
   // 21 messages: tail 20, previous tail 18 (before the newest assistant, 19), stride point 16.
   // MUTANT: every point 1h (cacheTtls ignoring the anchor) — the moving points come out 1h and this fails.
-  assertEquals(ttlsOf(toConverse(alternating(21), undefined, true)), [
+  assertEquals(ttlsOf(toConverse(alternating(21), true)), [
     [-1, "1h"],
     [16, "1h"],
     [18, "5m"],
@@ -469,7 +469,7 @@ Deno.test("ttl: a tail ON a stride message is 5m; the NEXT request puts the 1h m
   // 17 messages: the tail IS the new stride point 16. It is written at 5m, as a tail (Xiaohu, 2026-09-27:
   // no all-1h request); nothing before it is 1h, so the order holds.
   // MUTANT: the approved-then-dropped special case (a tail on a stride makes the request all 1h) — fails.
-  assertEquals(ttlsOf(toConverse(alternating(17), undefined, true)), [
+  assertEquals(ttlsOf(toConverse(alternating(17), true)), [
     [-1, "1h"],
     [14, "5m"],
     [16, "5m"],
@@ -477,13 +477,13 @@ Deno.test("ttl: a tail ON a stride message is 5m; the NEXT request puts the 1h m
   // 19 messages: the next request. Its previous tail is 16, the stride point: 1h, AT the cache hit, so
   // it bills no 1h write (B - A = 0) and writes a 1-hour entry there (a breakpoint writes its entry).
   // MUTANT: the stride point 5m whenever it is also the previous tail — [16, "5m"] and this fails.
-  assertEquals(ttlsOf(toConverse(alternating(19), undefined, true)), [
+  assertEquals(ttlsOf(toConverse(alternating(19), true)), [
     [-1, "1h"],
     [16, "1h"],
     [18, "5m"],
   ]);
   // A one-message conversation: its only point is the tail (stride point 0), so 5m.
-  assertEquals(ttlsOf(toConverse(alternating(1), undefined, true)), [[-1, "1h"], [0, "5m"]]);
+  assertEquals(ttlsOf(toConverse(alternating(1), true)), [[-1, "1h"], [0, "5m"]]);
 });
 
 Deno.test("ttl: a request that CROSSES a stride with its tail past it keeps the order — the old tail is 1h", () => {
@@ -505,7 +505,7 @@ Deno.test("ttl: over a long run, 5m never precedes 1h, the tail is 5m, and every
   const marked = new Set<number>(); // stride points that some request carried as 1h
   let onStride = 0, crossed = 0;
   for (let turn = 0; turn < 80; turn++) {
-    const wire = toConverse(t, undefined, true);
+    const wire = toConverse(t, true);
     const pts = ttlsOf(wire);
     const n = wire.messages.length;
     const anchor = Math.floor((n - 1) / 8) * 8;
@@ -589,7 +589,7 @@ Deno.test("ttl: without it the request is today's, byte for byte", () => {
     const t = alternating(n);
     // MUTANT: ttlField always writing a ttl ("5m" for none) — the bytes differ and this fails.
     assertEquals(
-      JSON.stringify(toConverse(t, undefined, false)),
+      JSON.stringify(toConverse(t, false)),
       JSON.stringify(toConverse(t)),
     );
     assert(!JSON.stringify(toConverse(t)).includes('"ttl"'), n + ": a ttl with long off");

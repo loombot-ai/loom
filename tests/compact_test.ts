@@ -577,7 +577,7 @@ Deno.test("summaryMessage: says where the full text is, and is [loom]-prefixed",
   assertStringIncludes(text, "did stuff");
   // AND WHEN, because two readers need that moment: the page places this message among the others and the
   // notices by time, and it uses that time as the floor under the notices it may still draw
-  // (`loombot/web_items.ts`). Its sibling `quarantine` message has carried this stamp all along.
+  // (`loombot/web_items.ts`). Its sibling `refused-turn` message has carried this stamp all along.
   assert(typeof m.at === "number" && m.at > 0, "the compaction carries the moment it happened");
 });
 /**

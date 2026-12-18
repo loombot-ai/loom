@@ -51,7 +51,7 @@ function shape(t: AssistantTurn) {
 
 async function nonStreamed(messages: ChatMessage[]): Promise<AssistantTurn> {
   // The body `BedrockProvider.generate` sends, built by the same functions.
-  const { system, messages: conv } = toConverse(messages, new WeakMap());
+  const { system, messages: conv } = toConverse(messages);
   // deno-lint-ignore no-explicit-any
   const body: Record<string, any> = {
     modelId: model,

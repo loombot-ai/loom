@@ -16,7 +16,7 @@ import { BEDROCK_DEFAULT_MAX_TOKENS } from "./bedrock_limits.ts";
 import { BEDROCK_LIMITS } from "./attachment_limits.ts";
 import { capAttachments, staleReasoning } from "./attachment_cap.ts";
 import { metaLine } from "./tool_meta.ts";
-import { oldest, parseToolInput } from "./shared.ts";
+import { parseToolInput, wireToolName } from "./shared.ts";
 import {
   acceptsCachePoints,
   acceptsTtl,
@@ -33,17 +33,7 @@ import type { AssistantTurn, ChatMessage, GenerateOptions, Provider } from "./ty
 import { awsCredentials, type AwsTarget, resolveRegion } from "./aws_creds.ts";
 import { ConfiguredRetryStrategy } from "@smithy/util-retry";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
-import {
-  allAttachments,
-  attachmentCulprits,
-  ContentRefusal,
-  type Culprit,
-  isInvalidStatus,
-  pairToolCalls,
-  ProviderRejection,
-  staleSignature,
-  wirePath,
-} from "./rejection.ts";
+import { ContentRefusal, isInvalidStatus, pairToolCalls, ProviderRejection } from "./rejection.ts";
 import {
   ATTEMPTS,
   backoffMs,
@@ -318,13 +308,6 @@ export function bedrockDocumentName(name: string): string {
 /**
  * loom transcript -> Bedrock Converse {system, messages}.
  *
- * `origins`, when given, is filled with where each wire message and block CAME FROM in `transcript` —
- * the only way back from a refusal that names `messages.4.content.1` to a transcript block, because
- * the fold is not one-to-one: the system message leaves the list, a run of tool results becomes one
- * message, a document may gain a text block in front of it. Keyed by object identity, so it adds
- * nothing to the request itself. A block with no entry (a placeholder, a synthesised result) came from
- * nowhere in the transcript, and a refusal naming it cannot be repaired by quarantine.
- *
  * Tool calls and results are PAIRED first (`pairToolCalls`), because Converse refuses an unanswered
  * call or an unasked result and the transcript can hold either.
  *
@@ -332,12 +315,10 @@ export function bedrockDocumentName(name: string): string {
  * and a request re-sends the whole transcript: measured 2026-09-25, six documents spread over four
  * messages is refused exactly as six in one message is, and every later request repeats it. The oldest
  * over the cap become a text note here, in the REQUEST only — the transcript keeps them, so nothing is
- * destroyed, and the note tells the model what it can no longer see. Indices are preserved, so `origins`
- * still maps a refusal back to a transcript block.
+ * destroyed, and the note tells the model what it can no longer see.
  */
 export function toConverse(
   transcript: ChatMessage[],
-  origins?: WeakMap<object, Culprit>,
   /** Give the points lifetimes (`cacheTtls`): only for a model that takes `ttl` (`acceptsTtl`). */
   long = false,
   /** Put the prompt-cache points in at all: only for a model that takes them (`acceptsCachePoints`).
@@ -352,58 +333,36 @@ export function toConverse(
   // A turn generated before the cap moved the prefix keeps its reasoning in the TRANSCRIPT and not in this
   // request: a signature is bound to the content before it, and Bedrock refuses the whole request otherwise.
   const stale = staleReasoning(transcript, BEDROCK_LIMITS);
-  const note = (o: object, c: Culprit | undefined) => {
-    if (origins && c && c.index >= 0) origins.set(o, c);
-  };
-  /** Where block `j` of wire-side message `i` came from: that transcript block, when it still is one. */
-  const blockOrigin = (i: number, j: number): Culprit => {
-    const at = paired.origin[i];
-    const whole = paired.rewritten.has(i) || typeof messages[i].content === "string";
-    return whole ? { index: at } : { index: at, block: j };
-  };
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i];
     if (m.role === "system") {
       system.push({ text: m.content });
     } else if (m.role === "user") {
-      const blocks = toBlocks(m.content);
-      blocks.forEach((b, j) => note(b, blockOrigin(i, j)));
-      const msg = {
+      out.push({
         role: "user",
-        content: nonBlank(withTextForDocuments(blocks), "user"),
-      };
-      note(msg, { index: paired.origin[i] });
-      out.push(msg);
+        content: nonBlank(withTextForDocuments(toBlocks(m.content)), "user"),
+      });
     } else if (m.role === "tool") {
       // EVERY toolResult for one assistant turn must sit in ONE user message. A run of
       // `tool` messages is exactly what parallel tool calls produce — two repls in a
       // turn, say — and splitting them earns
       // "Expected toolResult blocks at messages.N.content for the following Ids: ...".
       const results: Block[] = [];
-      const from: number[] = [];
       while (i < messages.length && messages[i].role === "tool") {
         const t = messages[i];
         const inner = toBlocks(t.content);
-        inner.forEach((b, j) => note(b, blockOrigin(i, j)));
         // The METADATA, as its own text block after the value's blocks (`./tool_meta.ts`). Opening with a
         // newline when a block precedes it, because Converse concatenates adjacent tool-result blocks with
         // no separator before the model sees them (measured there) — so the block boundary alone would
-        // glue `...}` to `[meta] {` again. Not noted in `origins`: it is not a transcript block, and a
-        // refusal naming it has nothing to quarantine. A `{json}` block was measured too and reaches the
+        // glue `...}` to `[meta] {` again. A `{json}` block was measured too and reaches the
         // model as bare JSON glued to the value, so it would have been structure the model never sees.
         const line = metaLine(t.meta);
         if (line) inner.push({ text: (inner.length ? "\n" : "") + line });
-        const block = { toolResult: { toolUseId: t.tool_call_id, content: inner } };
-        note(block, { index: paired.origin[i] });
-        results.push(block);
-        from.push(paired.origin[i]);
+        results.push({ toolResult: { toolUseId: t.tool_call_id, content: inner } });
         i++;
       }
       i--; // the for-loop increment consumes the non-tool message we stopped on
-      const msg = { role: "user", content: results };
-      // The merged message names ONE transcript message only when it holds one result.
-      if (from.length === 1) note(msg, { index: from[0] });
-      out.push(msg);
+      out.push({ role: "user", content: results });
     } else if (m.role === "assistant") {
       const content: Block[] = [];
       // FIRST, before the text: Anthropic requires the thinking block to lead the turn it belongs to,
@@ -412,7 +371,6 @@ export function toConverse(
       // server decodes it, so returning it lets the model build on what it already worked out instead of
       // re-deriving it every turn. Dropping it is why loom spent 506 hidden tokens per turn against
       // claude-code's 139 — cc preserves the signature on every thinking block (171 of 171 in its traces).
-      const at = paired.origin[i];
       if ((m.reasoning?.text || m.reasoning?.signature) && !stale.has(i)) {
         content.push({
           reasoningContent: {
@@ -422,11 +380,9 @@ export function toConverse(
             },
           },
         });
-        note(content[content.length - 1], { index: at, part: "reasoning" });
       }
       if (m.content) {
         content.push({ text: m.content });
-        note(content[content.length - 1], { index: at, part: "text" });
       }
       // The transcript stores tool calls in OpenAI shape: {id, function:{name,
       // arguments}} where arguments is a JSON *string*. Bedrock wants a name and an
@@ -447,12 +403,9 @@ export function toConverse(
             input = {};
           }
         }
-        content.push({ toolUse: { toolUseId: c.id, name, input } });
-        note(content[content.length - 1], { index: at, toolCallId: c.id });
+        content.push({ toolUse: { toolUseId: c.id, name: wireToolName(name), input } });
       }
-      const msg = { role: "assistant", content: nonBlank(content, "assistant") };
-      note(msg, { index: at });
-      out.push(msg);
+      out.push({ role: "assistant", content: nonBlank(content, "assistant") });
     }
   }
   // The prompt cache, ALWAYS where the model has one (no switch: round-2 D3; `acceptsCachePoints`
@@ -692,10 +645,8 @@ export class BedrockProvider implements Provider {
     tools: unknown[],
     opts: GenerateOptions = {},
   ): Promise<AssistantTurn> {
-    const origins = new WeakMap<object, Culprit>();
     const { system, messages: conv } = toConverse(
       messages,
-      origins,
       acceptsTtl(this.modelId),
       acceptsCachePoints(this.modelId),
     );
@@ -799,9 +750,8 @@ export class BedrockProvider implements Provider {
             this.#warnFallback(errMessage(e));
             return await this.#converseOnce(client, body, signal, reachedWire, opts);
           }
-          // A refusal of the REQUEST leaves as a `ProviderRejection` naming its block, when one can be
-          // named — at stream start or mid-stream. See `converseRejection`.
-          const rejected = converseRejection(e, conv, origins, messages);
+          // A refusal of the REQUEST leaves as a `ProviderRejection` — at stream start or mid-stream.
+          const rejected = converseRejection(e);
           if (rejected) throw rejected;
           // A PROTOCOL-LEVEL FAILURE NAMES THE SPELLING THAT FIXES IT, and it is checked BEFORE the
           // mid-stream retry: an endpoint that speaks HTTP/1.1 only will refuse the H2 preface on every
@@ -1217,47 +1167,12 @@ export function midStreamTransient(e: unknown): boolean {
  *
  * Classified from what the SDK hands us: `$metadata.httpStatusCode` (400 for `ValidationException`,
  * 429 for `ThrottlingException`, none at all for a timeout or an abort) — never from the words, so a
- * throttle is never read as poison whatever its message says.
- *
- * Then LOCATED, from the words, against the request that was actually sent. What each measured refusal
- * (2026-09-25, claude-haiku-4-5) maps to:
- *
- *     "...at messages.N.content.M is blank"               that block
- *     "...image.source.bytes: image exceeds 5 MB..."       that block (messages.N.content.M)
- *     "...image dimensions exceed max allowed size..."     that block
- *     "The content field ... at messages.N is empty"       that message
- *     "`tool_use` ids were found without `tool_result`"    the call, by id — when exactly one
- *     "number of toolResult blocks at messages.N ..."      the one result no call asked for, if one
- *     "text content blocks must contain non-whitespace"    NO path: the message whose text is all
- *                                                          whitespace, only if exactly one is
- *     "Could not process image"                            NO path: the image, only if exactly one
- *     "The document file name can only contain..."         NOT located: no path, and send-time
- *                                                          sanitising means the name on the wire is
- *                                                          not the transcript's anyway
- *     "You can’t include more than 5 documents in a        the OLDEST document in the request
- *      request..."
- *     "Too much media: N document pages + M images > 100"   the OLDEST attachment of the kinds that
- *                                                          spend the budget (a PDF over another
- *                                                          document) — only the kind ALONE past the
- *                                                          limit, when one is
- *
- * The last two are the COUNT refusals, and they are different in kind: no block is WRONG, the request
- * simply holds too many, and nothing in the message names one. The culprit is the OLDEST — the newest
- * attachments are the ones being worked on, which is the same rule `capAttachments` drops by. They are
- * PREVENTED (`./attachment_cap.ts`) as well as located, because prevention cannot help a history that
- * is already past the cap: this is the mapping that heals tonight's conversation.
- *
- * A candidate that is not exactly one is NOT guessed at: the culprit is left undefined, and the agent
- * fails exactly as before rather than deleting the wrong thing.
+ * throttle is never read as poison whatever its message says. Nothing is LOCATED: the agent rewrites what
+ * the refused request added (`../refused_turn.ts`), so which block a sentence names is not needed — and
+ * reading it was the bug (Converse's `messages.N.member.content.M` is 1-based, its
+ * `messages.N.content.M` 0-based, and the first was read as the second).
  */
-export function converseRejection(
-  e: unknown,
-  conv: Block[],
-  origins: WeakMap<object, Culprit>,
-  /** The request's own messages, for the fallback's oldest-first walk. Optional: without it, a refusal
-   * that names nothing is left unrepaired, exactly as before. */
-  request: readonly ChatMessage[] = [],
-): ProviderRejection | undefined {
+export function converseRejection(e: unknown): ProviderRejection | undefined {
   // deno-lint-ignore no-explicit-any
   const err = e as any;
   // MID-STREAM a refusal carries no HTTP status — it is an exception EVENT inside a 200 response, and the
@@ -1266,105 +1181,5 @@ export function converseRejection(
   const status = err?.$metadata?.httpStatusCode ??
     (err?.name === "ValidationException" ? 400 : undefined);
   if (!isInvalidStatus(status)) return undefined;
-  const message = String(err?.message ?? e);
-  const named = locateInConverse(message, conv, origins, request);
-
-  const fallback = named ? undefined : allAttachments(attachmentCulprits(request));
-  return new ProviderRejection(
-    message,
-    "bedrock",
-    status,
-    named ?? fallback?.[0],
-    {
-      cause: e,
-      ...(fallback ? { fallback: { culprits: fallback } } : {}),
-    },
-  );
-}
-
-function locateInConverse(
-  message: string,
-  conv: Block[],
-  origins: WeakMap<object, Culprit>,
-  /** The request's own messages: what each wire message CAME FROM, and what role it is. */
-  request: readonly ChatMessage[],
-): Culprit | undefined {
-  const one = (xs: object[]) => (xs.length === 1 ? origins.get(xs[0]) : undefined);
-  const real = (m: Block) => ((m?.content ?? []) as Block[]).filter((b) => !b.cachePoint);
-
-  const unanswered = /ids were found without `tool_result` blocks immediately after: (.+?)\. Each/
-    .exec(message);
-  if (unanswered) {
-    const ids = unanswered[1].split(/,\s*/);
-    if (ids.length !== 1) return undefined;
-    return one(conv.flatMap(real).filter((b) => b.toolUse?.toolUseId === ids[0]));
-  }
-  if (/number of toolResult blocks at messages\.\d+/.test(message)) {
-    const at = wirePath(message)!.message;
-    const asked = new Set(
-      real(conv[at - 1]).filter((b) => b.toolUse).map((b) => b.toolUse.toolUseId),
-    );
-    return one(real(conv[at]).filter((b) => b.toolResult && !asked.has(b.toolResult.toolUseId)));
-  }
-  // A SIGNED THINKING BLOCK BOUND TO A PREFIX THAT MOVED, FIRST — its path names the turn's TEXT, and
-  // repairing that leaves the stale signature in place (issue #3). What goes is the reasoning of that turn
-  // and of every later assistant turn, in one pass.
-  const stale = staleSignature(message, (i) => origins.get(conv[i])?.index, request);
-
-  if (stale) return stale;
-  const path = wirePath(message);
-  if (path) {
-    const m = conv[path.message];
-    if (!m) return undefined;
-    if (path.block === undefined) return origins.get(m);
-    const b = (m.content as Block[])[path.block];
-    return b ? origins.get(b) : undefined;
-  }
-  if (/text content blocks must contain non-whitespace text/.test(message)) {
-    return one(
-      conv.filter((m) => real(m).every((b) => typeof b.text === "string" && !b.text.trim())),
-    );
-  }
-  if (/Could not process image/.test(message)) {
-    return one(attachments(conv, "image"));
-  }
-  // THE COUNT REFUSALS. The apostrophe in "can’t" is the service's own U+2019, so it is matched around
-  // rather than spelled — a regex with a plain "'" misses the message entirely.
-  if (/include more than \d+ documents in a request/.test(message)) {
-    return oldest(attachments(conv, "document"), origins);
-  }
-  const media = /Too much media: (\d+) document pages \+ (\d+) images > (\d+)/.exec(message);
-  if (media) {
-    // ONE budget, two kinds spending it, and the numbers say which kind a quarantine can help with. A
-    // kind that is ALONE past the limit is the only one worth taking from: "140 document pages + 1 images
-    // > 100" is not repaired by the image, and taking it cost the image and the one retry for nothing.
-    // Otherwise the OLDEST of the kinds that spend — not images first, which took the image the person
-    // had just attached over a PDF from hours ago. A document spends only if it has PAGES: a PDF does, a
-    // txt document measured 0 (`attachment_limits.ts`), so documents that are PDFs are preferred.
-    const [pages, images, max] = media.slice(1).map(Number);
-    const docs = attachments(conv, "document");
-    const paged = docs.filter((b) => b.document?.format === "pdf");
-    const spending = paged.length ? paged : docs;
-    const candidates = pages > max
-      ? spending
-      : images > max
-      ? attachments(conv, "image")
-      : [...(images ? attachments(conv, "image") : []), ...(pages ? spending : [])];
-    const inOrder = attachments(conv, "any").filter((b) => candidates.includes(b));
-    return oldest(inOrder, origins);
-  }
-  if (/Too much media/.test(message)) {
-    return oldest(attachments(conv, "image"), origins) ??
-      oldest(attachments(conv, "document"), origins);
-  }
-  return undefined;
-}
-
-/** Every `image` or `document` block in the request (`any`: both), oldest first — inside a toolResult too. */
-function attachments(conv: Block[], kind: "image" | "document" | "any"): Block[] {
-  const real = (m: Block) => ((m?.content ?? []) as Block[]).filter((b) => !b.cachePoint);
-  const is = (x: Block) => kind === "any" ? Boolean(x.image || x.document) : Boolean(x[kind]);
-  return conv.flatMap(real).flatMap((b) =>
-    b.toolResult ? (b.toolResult.content as Block[]).filter(is) : is(b) ? [b] : []
-  );
+  return new ProviderRejection(String(err?.message ?? e), "bedrock", status, { cause: e });
 }
