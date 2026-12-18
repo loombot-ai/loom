@@ -8,6 +8,7 @@ import type { ContentBlock, McpLayer, Message, WorkerId, WorkerStatus } from "./
 import type { SendScope } from "../blocks.ts";
 import { ProcScan } from "../proctree.ts";
 import { settleAll } from "../teardown.ts";
+import { compressAgentFolder } from "../run_gzip.ts";
 import type { HomeArg } from "../home.ts";
 import type { WorkerKind } from "../provenance.ts";
 
@@ -212,6 +213,12 @@ export interface WorkerInit {
    * parent's own — handed down at spawn time exactly as `logDir` is. Omitted: `<workdir>/.loom`.
    */
   loomDir?: string;
+  /**
+   * KEEP MY FINAL FILES GZIPPED (`../run_gzip.ts`): set by a SESSION's rollout, whose folders are a run that
+   * every reader opens in either form. A bare `Rollout` (every test, a tool) leaves its files plain, so what
+   * a test reads back does not depend on whether a loom run happens to sit above its temp dir.
+   */
+  compressFinal?: boolean;
 }
 
 /** What a worker's turns cost. Named, because the rollout sums these across the tree. */
@@ -250,6 +257,8 @@ export abstract class Worker {
   /** MY FOLDER: everything I wrote, my conversation, and my children's folders inside it. See
    * `loom/layout.ts` for the tree. */
   readonly logDir: string;
+  /** `WorkerInit.compressFinal`: whether my release, and my compactions, keep my final files gzipped. */
+  readonly compressFinal: boolean;
   /** `WorkerInit.loomDir`, resolved: always absolute, so a child can inherit it as it stands. */
   readonly loomDir: string;
   readonly logs: LogSink;
@@ -303,6 +312,7 @@ export abstract class Worker {
     this.procBudget = Math.max(1, Math.floor(init.procBudget ?? 1));
     this.mcp = init.mcp;
     this.logDir = init.logDir;
+    this.compressFinal = init.compressFinal === true;
     this.loomDir = resolve(init.loomDir ?? join(init.workdir, ".loom"));
     this.logs = new LogSink(join(init.logDir, logFile));
     this.output = new OutputBuffer(this.logs, init.maxInlineBytes, init.maxInlineImages);
@@ -761,6 +771,11 @@ export abstract class Worker {
       } catch { /* the end is not the upload's to lose */ }
       await this.dispose(scan);
       await this.mcp?.closeAll(this, scan);
+      // AND NOW EVERY STREAM IN MY FOLDER IS FINAL: the trace had its last write in `endOfRun`, the repl that
+      // wrote `stdout` died in `dispose`, and my servers' `stderr` closed with them. So this is where they are
+      // kept gzipped (`../run_gzip.ts` has the rule, and every reader opens either form). Never throws, and
+      // only inside a run folder.
+      if (this.compressFinal) await compressAgentFolder(this.logDir);
     })().catch(() => {}); // `releasing` promises the attempt is OVER, not that it succeeded
   }
 

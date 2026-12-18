@@ -1,6 +1,7 @@
 // Session-review loader: every file loom wrote under every sessions root on this machine, and every
 // message in them, deduplicated. A library for mine.ts; see README.md in this folder.
 import { walk } from "@std/fs";
+import { readRunText } from "../../loom/run_gzip.ts";
 
 export const HOME = Deno.env.get("HOME") ?? "";
 
@@ -84,7 +85,7 @@ export async function loadMessages(files: FileRec[]): Promise<Msg[]> {
   for (const f of files.filter((f) => f.kind === "jsonl")) {
     let txt: string;
     try {
-      txt = await Deno.readTextFile(f.path);
+      txt = await readRunText(f.path); // a `.jsonl.gz` is a run file kept gzipped (loom/run_gzip.ts)
     } catch {
       continue;
     }

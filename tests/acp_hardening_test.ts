@@ -16,6 +16,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { childEnv } from "./spawned.ts";
+import { readRunText } from "../loom/run_gzip.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { FOLDER_ENTRY_FILES } from "../loom/library.ts";
 // What the test spawns, imported so `tools/test_changed.ts`'s graph connects this file to the code it drives.
@@ -124,7 +125,8 @@ async function traceOf(traces: string, sid: string): Promise<string> {
   const base = join(traces, sid);
   for await (const e of Deno.readDir(base)) {
     if (e.isDirectory && e.name.startsWith("run-")) {
-      return await Deno.readTextFile(join(base, e.name, "root", "trace", "trace.jsonl"));
+      // Either stored form: a finished run keeps its trace gzipped (`loom/run_gzip.ts`).
+      return await readRunText(join(base, e.name, "root", "trace", "trace.jsonl"));
     }
   }
   return "";

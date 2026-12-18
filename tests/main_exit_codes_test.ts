@@ -8,6 +8,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join, toFileUrl } from "@std/path";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
+import { runTextSync } from "./fixtures/run_text.ts";
 import { PROVIDER_PROTOCOLS } from "../loom/providers/config.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -346,9 +347,10 @@ Deno.test("cli: a .jsonl --task-file seeds the FIRST request — its messages, t
           const m = find(workdir, (p) => /run-[^/]+\/meta\.json$/.test(p));
           assert(m, "no run meta.json under " + workdir);
           meta = JSON.parse(Deno.readTextFileSync(m));
-          const t = find(workdir, (p) => p.endsWith(join("root", "trace", "trace.jsonl")));
+          // Either stored form: the run keeps its root trace gzipped once it ends (`loom/run_gzip.ts`).
+          const t = find(workdir, (p) => /root\/trace\/trace\.jsonl(\.gz)?$/.test(p));
           assert(t, "no root trace under " + workdir);
-          trace = Deno.readTextFileSync(t).trim().split("\n").map((l) => JSON.parse(l));
+          trace = runTextSync(t.replace(/\.gz$/, "")).trim().split("\n").map((l) => JSON.parse(l));
           const c = find(
             join(workdir, ".loom", "sessions"),
             (p) => p.endsWith("conversation.jsonl"),

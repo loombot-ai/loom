@@ -28,6 +28,7 @@ import { loadSession, writeSession } from "../loom/sessions.ts";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
+import { readRunText } from "../loom/run_gzip.ts";
 import { sendAndSettle, testProvider } from "./rollout_fixtures.ts";
 import { until } from "./poll.ts";
 
@@ -703,9 +704,11 @@ Deno.test("compaction rewrites the session file, so a resume loads the compacted
     // Line 0 is the summary — the file holds NON-system messages, and the summary is transcript[1].
     assertEquals(saved.length, root.transcript.length - 1, "the file mirrors the transcript");
 
-    // Nothing was lost: the head is on disk, verbatim, where the summary says it is.
+    // Nothing was lost: the head is on disk, verbatim, where the summary says it is - by THAT name, which a
+    // session's run keeps gzipped once the compaction is over (`loom/run_gzip.ts`), so it is read the way
+    // every reader of a run file reads one.
     const path = summary.match(/(\S+history-[^\s]+\.jsonl)/)![1];
-    const archived = (await Deno.readTextFile(path)).trim().split("\n").map((l) => JSON.parse(l));
+    const archived = (await readRunText(path)).trim().split("\n").map((l) => JSON.parse(l));
     assert(
       JSON.stringify(archived).includes("remember this first request"),
       "the archive should hold the message the session file dropped",

@@ -5,7 +5,7 @@
 // own logs, and a folder per kind of child it can have.
 //
 //     run-<ts>/
-//       run.json                      written at START: pid, startedAt, provider (prune_runs.ts, rule 4),
+//       run.json                      written at START: pid, startedAt, provider; sealedAt at close (prune_runs.ts),
 //                                     frontEnd (session.ts: the resume notice across front ends)
 //       meta.json                     the run summary — the entry point, unchanged in shape
 //       prompt/
@@ -16,12 +16,18 @@
 //         trace/
 //           trace.jsonl               its CURRENT transcript, system message removed
 //           history-1.jsonl             what its 1st compaction removed, in order
+//           quarantined-1.jsonl         attachments a refusal set aside (AgentWorker #quarantine)
+//           usage.jsonl               every model call's tokens, one line per call
 //         log/handoff.log             what it said upward
 //         repl/default/{stdout,stderr}
 //         mcp/<server>/stderr
 //         compact/1/                  a compaction fork — a fork is an agent, so it is one of these
 //         worker/<name>/{stdout,stderr}   a shell worker: no transcript, just its streams
 //         agents/<name>/              sub-agents, same shape, recursively
+//
+// **A FINISHED FILE IS KEPT AS `<name>.gz`** in a session's run (`run_gzip.ts`): an archive once its compaction
+// is over, every stream of an agent folder when its worker is released. Every reader opens `<name>` as either
+// form (`run_gzip.ts` `readRunFile`), so the names above are still the names a reader uses.
 //
 // **There is no main.jsonl, and no <id>-<name>.jsonl.** The old layout was recursive on one side and
 // flat on the other: logs nested by agent while traces sat at the run root with the hierarchy encoded
@@ -45,17 +51,72 @@ export const TRACE_FILE = "trace.jsonl";
 export const USAGE_FILE = "usage.jsonl";
 
 /** An agent's log file, RELATIVE to its folder: the sink is <agent>/log/handoff.log. */
-export const AGENT_LOG = join("log", "handoff.log");
+export const AGENT_LOG = join("log", "handoff.log"); // declared as an AgentFile below
 
 /**
  * Written into the run folder at START (the rest of the run's metadata is written at close, so a crash
- * loses it): the pid and start time are how a later stop tells another live process's run from a dead
- * one (`prune_runs.ts`, rule 4).
+ * loses it), and given `sealedAt` by the run's own close (`prune_runs.ts` `sealRun`): a SEALED run is the
+ * only kind `loom --doctor` offers to prune.
  */
 export const RUN_START_FILE = "run.json";
 
 /** Per-agent meta: the prompt hash it used and the worker id that ran it. */
 export const AGENT_META = "meta.json";
+
+/**
+ * WHAT A FILE'S WRITER DOES WHEN IT IS FINISHED WITH IT, which is what `run_gzip.ts` needs to know to keep it
+ * gzipped: a WHOLE file is written whole (a later writer replaces it), an APPEND stream only ever grows (a
+ * later writer adds to it), and `{ kept }` is a file that stays plain, with the reason.
+ */
+export type AgentFileFinal = "whole" | "append" | { kept: string };
+
+/** One file of an agent folder: the folder it sits in, its name, and what happens to it when final. */
+export interface AgentFile {
+  /** Path segments below the agent folder; `"*"` is one child folder per name (a repl, a server). */
+  dir: readonly string[];
+  /** The file name, or the pattern a numbered name matches. */
+  name: string | RegExp;
+  /** A name the pattern matches, for a test that builds the tree from this list. */
+  example?: string;
+  final: AgentFileFinal;
+}
+
+/** A repl's folder, one per name: `<agent>/repl/<name>/` (`replLogDir`), holding a process's two streams. */
+const REPL_FOLDER = ["repl", "*"] as const;
+
+/**
+ * THE TREE ABOVE, AS DATA: every file an agent folder holds of its own (its children's folders —
+ * `agents/`, `compact/`, `worker/` — are agent folders of their own and hold the same list). A shell
+ * worker's folder is the same shape with only its two streams. `run_gzip.ts` `finalStreamsOf` walks THIS,
+ * so a new stream declared here is compressed when its worker is released, and `tests/run_gzip_test.ts`
+ * fails for one that is neither compressed nor `kept` with a reason.
+ */
+export const AGENT_FILES: readonly AgentFile[] = [
+  { dir: ["trace"], name: /^history-\d+\.jsonl$/, example: "history-1.jsonl", final: "whole" },
+  {
+    dir: ["trace"],
+    name: /^quarantined-\d+\.jsonl$/,
+    example: "quarantined-1.jsonl",
+    final: "whole",
+  },
+  { dir: ["trace"], name: TRACE_FILE, final: "whole" },
+  { dir: ["trace"], name: USAGE_FILE, final: "append" },
+  { dir: REPL_FOLDER, name: "stdout", final: "append" },
+  { dir: REPL_FOLDER, name: "stderr", final: "append" },
+  { dir: ["mcp", "*"], name: "stderr", final: "append" },
+  // A shell worker's folder (`shellWorkerDir`): its two streams and nothing else.
+  { dir: [], name: "stdout", final: "append" },
+  { dir: [], name: "stderr", final: "append" },
+  {
+    dir: ["log"],
+    name: "handoff.log",
+    final: {
+      kept: "takes late lines after a stop (a compaction failure logged after stop(), " +
+        "worker/output.ts LogSink.writeLine), so its writer never declares it final",
+    },
+  },
+  { dir: [], name: AGENT_META, final: { kept: "kilobytes, written at the session's close" } },
+];
 
 /**
  * Folders under an agent that belong to SOMEBODY ELSE or are not log output.

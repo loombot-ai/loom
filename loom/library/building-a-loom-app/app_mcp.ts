@@ -254,7 +254,7 @@ const DURABLE = Deno.args.includes("--durable");
  * Anthropic's channel-state guarantee is one line — survives a page reload, dies with the session — and both
  * halves are now a property of the filesystem rather than a promise about a variable: `TMPDIR` is the RUN's
  * own scratch directory (`<runDir>/tmp`, `loom/session.ts`), so state written there outlives every page
- * reload, dies with the session, and is swept with the run by `prune_runs`. `LOOM_APP_STATE_DIR` was the old
+ * reload, and dies with the session (removed at its clean exit; `loom --doctor` offers a killed run's). `LOOM_APP_STATE_DIR` was the old
  * spelling of this and is GONE: a per-run directory needs no name of its own when the standard one is already
  * pointed somewhere private, and if state must outlive the run then it was never per-run state — see
  * `LOOM_APP_DATA_DIR` below.

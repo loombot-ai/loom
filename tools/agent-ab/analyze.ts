@@ -8,6 +8,7 @@
 // - file tasks: pass = the file checks (grade.ts); clobbered = a read()-numbered line no fixture held.
 // deno-lint-ignore-file no-explicit-any
 import { join } from "@std/path";
+import { readRunText } from "../../loom/run_gzip.ts";
 import { ENTRY_FILES } from "../../loom/entry_files.ts";
 import { gradeAnswer, gradeFiles } from "./grade.ts";
 import { cell, measureOf } from "./measures.ts";
@@ -129,7 +130,7 @@ export async function analyzeTrial(spec: Spec, out: string, dir: string) {
   const run = await findRun(dir);
   if (!run) return { ...res, error: "no run folder" };
   const meta = JSON.parse(await Deno.readTextFile(join(run, "meta.json")));
-  const trace = (await Deno.readTextFile(join(run, "root", "trace", "trace.jsonl"))).split("\n")
+  const trace = (await readRunText(join(run, "root", "trace", "trace.jsonl"))).split("\n")
     .filter(Boolean).map((l) => JSON.parse(l));
   const calls = callsOf(trace);
   const answer: string = meta.final_text ?? "";

@@ -64,7 +64,10 @@ Deno.test("task mode: the contract is unchanged, and no trajectory is written un
   assertEquals(r.stdout, "the answer is 5\n");
   assert(!r.files.some((f) => f.endsWith("loom-trajectory.json")), r.files.join("\n"));
   assert(!r.files.some((f) => f.endsWith("acp-mcp-calls.jsonl")), r.files.join("\n"));
-  assert(r.files.some((f) => /run-[^/]+\/root\/trace\/trace\.jsonl$/.test(f)), r.files.join("\n"));
+  assert(
+    r.files.some((f) => /run-[^/]+\/root\/trace\/trace\.jsonl(\.gz)?$/.test(f)),
+    r.files.join("\n"),
+  );
 });
 
 Deno.test("task mode: LOOM_TRAJECTORY writes the loom acp trajectory, with every call", async () => {

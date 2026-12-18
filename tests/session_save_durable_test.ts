@@ -9,6 +9,7 @@
 // EVERY TEST HERE WALKS THE FAILURE PATH. The disk is made to fail at the write itself — half the buffer
 // lands and then ENOSPC — so a torn last line is really produced, and the assertions are about BYTES on
 // disk, exit codes, and what a resume reads. Nothing here greps the source for a string.
+import { runTextSync } from "./fixtures/run_text.ts";
 import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { walk } from "@std/fs";
 import { fromFileUrl, join } from "@std/path";
@@ -383,12 +384,14 @@ Deno.test("loom: a full disk during a run does not exit the process", async () =
     );
     assert(disk.some((m) => m.content === "done"), "and the work of the run is in it");
     // AND THE RUN IS STILL RECORDED — the fact that makes this a RECORD failure and not a work failure.
-    const trace = await findUnder(join(workdir, ".loom"), "trace.jsonl");
+    // Either stored form: the run keeps its root trace gzipped once it ends (`loom/run_gzip.ts`).
+    const trace = await findUnder(join(workdir, ".loom"), "trace.jsonl") ??
+      (await findUnder(join(workdir, ".loom"), "trace.jsonl.gz"))?.replace(/\.gz$/, "");
     assert(
       trace,
       "the run own trace is where the record lives when the conversation cannot be written",
     );
-    assertStringIncludes(await Deno.readTextFile(trace), '"2"');
+    assertStringIncludes(runTextSync(trace), '"2"');
   } finally {
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }

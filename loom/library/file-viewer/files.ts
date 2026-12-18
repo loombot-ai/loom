@@ -115,6 +115,10 @@ export const IMAGE_MIME: Record<string, string> = {
 
 const enc = new TextEncoder();
 
+/** The suffix of a file stored gzipped: `loom/trace_gzip.ts` `GZIP_SUFFIX`, spelled here because this app imports
+ * nothing outside its own folder. */
+const GZIP_SUFFIX = ".gz";
+
 export async function sha256(bytes: Uint8Array): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>);
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -140,6 +144,11 @@ export async function resolveInWorkspace(
   try {
     abs = await Deno.realPath(guess);
   } catch {
+    // A RUN FILE KEPT GZIPPED: loom keeps a finished run file as `<name>.gz` (`loom/run_gzip.ts`), and a
+    // compaction summary or a link still names `<name>`. That is the file, so it is the one shown.
+    abs = await Deno.realPath(guess + GZIP_SUFFIX).catch(() => "");
+  }
+  if (!abs) {
     // TWO VOICES, because a click on a broken markdown LINK lands here too: the human cannot run `ls`.
     throw new Refused(
       "no such file: " + asked + " does not exist under " + root +
@@ -232,6 +241,34 @@ export async function readForShow(abs: string, max = MAX_FILE_BYTES): Promise<Te
   }
   // A FILE THAT GREW PAST THE CAP BETWEEN THE STAT AND THIS READ: the same answer, and no text at all.
   if (raw.byteLength > max) throw tooBig(raw.byteLength);
+  // GZIP IS SHOWN AS WHAT IT HOLDS, READ-ONLY: a saved edit would write plain text over a `.gz` name, and
+  // loom's readers take a `.gz` name to hold gzip (`loom/trace_gzip.ts`). Unpacked past the cap: too big.
+  if (abs.endsWith(GZIP_SUFFIX) && raw[0] === 0x1f && raw[1] === 0x8b) {
+    let plain: Uint8Array;
+    try {
+      plain = new Uint8Array(
+        await new Response(
+          new Blob([raw as unknown as BlobPart]).stream().pipeThrough(
+            new DecompressionStream("gzip"),
+          ),
+        ).arrayBuffer(),
+      );
+    } catch {
+      plain = raw;
+    }
+    if (plain !== raw) {
+      if (plain.byteLength > max) throw tooBig(plain.byteLength);
+      const text = new TextDecoder().decode(plain);
+      return {
+        abs,
+        text,
+        hash: "",
+        bytes: plain.byteLength,
+        lines: lineCount(text),
+        noEdit: "not editable: the file is stored gzipped, and this page shows what it holds.",
+      };
+    }
+  }
   if (raw.subarray(0, BINARY_PROBE).includes(0)) {
     throw new Undisplayable(
       "not text: a NUL byte in the first " + kib(BINARY_PROBE) +

@@ -24,6 +24,7 @@ import { until } from "./poll.ts";
 import { existsSync } from "@std/fs";
 import { readRetiredFile, Registry, retiredPath, sessionFolders } from "../loombot/registry.ts";
 import { Session } from "../loom/session.ts";
+import { readRunText, storedFormOf } from "../loom/run_gzip.ts";
 import { appendSession, listSessions, sessionPath, stamp } from "../loom/sessions.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { FRONT_END_LINE } from "../loom/worker/system_prompt.ts";
@@ -1122,9 +1123,12 @@ Deno.test("registry: closing a session WRITES its traces — on a stop and at sh
       else await reg.closeAll();
       const trace = join(run, "root", "trace", "trace.jsonl");
       assert(existsSync(join(run, "meta.json")), how + ": the run meta.json is written");
-      assert(existsSync(trace), how + ": the root trace is written");
+      assert(
+        await storedFormOf(trace),
+        how + ": the root trace is written (kept gzipped: run_gzip.ts)",
+      );
       assertStringIncludes(
-        await Deno.readTextFile(trace),
+        await readRunText(trace),
         "said-in-" + name,
         how + ": and holds the turn",
       );

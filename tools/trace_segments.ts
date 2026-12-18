@@ -22,6 +22,7 @@
 // re-reads the raw trace at exactly those offsets. The account is a file, so it can be checked tomorrow.
 import { parseArgs } from "@std/cli/parse-args";
 import { join } from "@std/path";
+import { readRunFile } from "../loom/run_gzip.ts";
 import { consentOf, workdirOf } from "../loom/trace_upload.ts";
 import { consentPathOf, readConsentSection } from "../loom/providers/config.ts";
 import {
@@ -125,7 +126,7 @@ async function dumpAt(a: Account, rel: string): Promise<boolean> {
   }
   const { run, s } = hits[0];
   const path = join(a.root, run, s.rel);
-  const bytes = await Deno.readFile(path);
+  const bytes = await readRunFile(path); // either form: a finished run keeps it gzipped (loom/run_gzip.ts)
   const slice = bytes.subarray(s.start, s.end);
   const recomputed = await sha256(slice);
   console.log(path);
@@ -169,10 +170,10 @@ async function countSkipped(
           await walk(p);
         } else if (
           e.isFile &&
-          (e.name === "trace.jsonl" || /^history-\d+\.jsonl$/.test(e.name))
+          /^(trace\.jsonl|history-\d+\.jsonl)(\.gz)?$/.test(e.name)
         ) {
           named++;
-          if (!mine.has(p)) {
+          if (!mine.has(p.replace(/\.gz$/, ""))) {
             skipped++;
             try {
               bytes += (await Deno.stat(p)).size;

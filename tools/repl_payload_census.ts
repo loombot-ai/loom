@@ -670,7 +670,11 @@ async function* traceLines(path: string): AsyncGenerator<string> {
   const file = await Deno.open(path, { read: true });
   let parts: string[] = [];
   try {
-    for await (const chunk of file.readable.pipeThrough(new TextDecoderStream())) {
+    // A trace kept gzipped (`loom/run_gzip.ts`) streams through the platform's own gunzip first.
+    const raw = path.endsWith(".gz")
+      ? file.readable.pipeThrough(new DecompressionStream("gzip"))
+      : file.readable;
+    for await (const chunk of raw.pipeThrough(new TextDecoderStream())) {
       let start = 0;
       for (;;) {
         const idx = chunk.indexOf("\n", start);
@@ -753,7 +757,7 @@ export async function findSessionsRoots(root: string, maxDepth = 6): Promise<str
  * and the real conversations alone without it. */
 export async function* traceFiles(sessions: string): AsyncGenerator<string> {
   for await (const e of walkFiles(sessions, 8, (p) => p.endsWith("/tmp"))) {
-    if (e.isFile && e.name.endsWith(".jsonl") && /\/trace\/[^/]*\.jsonl$/.test(e.path)) {
+    if (/\/trace\/[^/]*\.jsonl(\.gz)?$/.test(e.path) && e.isFile) {
       yield e.path;
     }
   }

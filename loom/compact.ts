@@ -195,7 +195,8 @@ export function summaryMessage(text: string, archivePath: string): ChatMessage {
       // (Xiaohu, 2026-11-08) and is gone; what is left is the one sentence with a use, at the end.
       text: `[loom] Summary of what happened:\n${text}\n\n` +
         `The full text is in ${archivePath} — read any of it with ` +
-        `code if you need a detail this summary omits.`,
+        `code if you need a detail this summary omits (read() opens it by this name once it is kept ` +
+        `gzipped, as .gz beside it).`,
     }],
   };
 }

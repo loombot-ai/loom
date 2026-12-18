@@ -56,6 +56,7 @@ import { basename, dirname, join, relative, resolve } from "@std/path";
 // imports nothing from here (two repositories), so the SUFFIX is the contract and this is the copy of it that
 // writes. `tests/trace_gzip_test.ts` pins the two spellings to the same string.
 import { gzipForStore } from "./trace_gzip.ts";
+import { GZIP_SUFFIX, isGzipKey, readRunFile } from "./run_gzip.ts";
 import { consentPathOf, readConsentSection } from "./providers/config.ts";
 // THE TWO HALVES OF THE ONE NAMING RULE, IMPORTED RATHER THAN RESTATED: `sessions.ts` `deriveName` and
 // `provenance.ts` `firstRequest` are the functions the panel's own answer is made of (`sessions.ts` `nameFor`),
@@ -491,7 +492,10 @@ async function capture(o: CaptureOptions): Promise<CaptureResult> {
       because: o.file + " is not inside a run folder",
     };
   }
-  const rel = relative(run, o.file);
+  // A SEGMENT KEPT GZIPPED is named by its PLAIN rel (`./run_gzip.ts`), so a re-upload of a finished run
+  // stores under the key the first upload used.
+  const file = isGzipKey(o.file) ? o.file.slice(0, -GZIP_SUFFIX.length) : o.file;
+  const rel = relative(run, file);
   const parsed = parseSegmentPath(rel);
   if (!parsed) {
     return {
@@ -515,7 +519,7 @@ async function capture(o: CaptureOptions): Promise<CaptureResult> {
   }
   // Read AFTER the ledger was taken, and sliced at the RECORDED offsets: an object is the range, so a file
   // that has grown since (a live transcript being appended to) still yields exactly the accounted bytes.
-  const bytes = await Deno.readFile(o.file);
+  const bytes = await readRunFile(file);
   const slice = bytes.subarray(ledger.start, Math.min(ledger.end, bytes.length));
   if (slice.length !== ledger.bytes || await sha256(slice) !== ledger.sha256) {
     return {

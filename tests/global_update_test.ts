@@ -24,6 +24,7 @@ import { walk } from "@std/fs";
 import { fromFileUrl, join } from "@std/path";
 import { agentSaw, flat, js, run, textOf } from "./rollout_fixtures.ts";
 import { childEnv, scriptedProvider } from "./spawned.ts";
+import { readRunText } from "../loom/run_gzip.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
@@ -99,12 +100,13 @@ async function viaCli(home: string, flags: string[]): Promise<Door> {
   assertEquals(code, 0, "the CLI run must succeed: " + new TextDecoder().decode(stderr));
   let trace = "", prompt = "";
   for await (const e of walk(join(workdir, ".loom"), { includeDirs: false })) {
-    if (e.name === "trace.jsonl") trace = e.path;
+    // Either stored form: the run keeps its root trace gzipped once it ends (`loom/run_gzip.ts`).
+    if (e.name === "trace.jsonl" || e.name === "trace.jsonl.gz") trace = e.path;
     if (e.name.startsWith("system-") && e.name.endsWith(".md")) prompt = e.path;
   }
   assert(trace, "the CLI run must leave a root trace to read the prompt from");
   assert(prompt, "the CLI run must leave prompt/system-<sha8>.md, which holds the prompt");
-  const transcript = (await Deno.readTextFile(trace)).trim().split("\n").map((l) => JSON.parse(l));
+  const transcript = (await readRunText(trace)).trim().split("\n").map((l) => JSON.parse(l));
   return {
     system: await Deno.readTextFile(prompt),
     saw: agentSaw(transcript),
