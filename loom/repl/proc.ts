@@ -1,5 +1,5 @@
 import { mustScrub } from "../providers/keyvars.ts";
-import { groupAlive, killGroup, OWN_GROUP } from "../proctree.ts";
+import { OWN_GROUP, OwnedGroup } from "../proctree.ts";
 // Proc — one repl child and its protocol channel. A dumb transport: spawn, send a request, push every
 // event to a handler, kill.
 //
@@ -101,6 +101,8 @@ export function inheritableEnv(): Record<string, string> {
 
 export class Proc {
   #child: Deno.ChildProcess;
+  /** The group the child leads — swept when the repl exits on its own, and never signalled after that. */
+  #group: OwnedGroup;
   #out?: ReadableStreamDefaultReader<Uint8Array>;
   #exitCode: number | null = null;
 
@@ -119,6 +121,7 @@ export class Proc {
       // server left running — so `kill()` below ends the lot with one signal (`../proctree.ts`).
       ...OWN_GROUP,
     }).spawn();
+    this.#group = new OwnedGroup(this.#child);
     this.#hello();
     this.#readOutput();
     this.#watch();
@@ -201,22 +204,23 @@ export class Proc {
    * `sh("sleep 3671")` without an await was reparented to init and outlived the session). It was fixed with
    * a `ps` walk collected before the kill; the child now leads its own group (`OWN_GROUP` above), and
    * every descendant that has not left the group dies with one `kill(-pid)` — including one forked during
-   * the teardown, and one already reparented because the repl itself died first. A descendant that called
+   * the teardown. One left behind by a repl that died FIRST was already killed when it died (`OwnedGroup`
+   * sweeps the group on the leader's own exit), so this sends nothing to the group then. A descendant that called
    * `setsid` is the doctor's (`../proctree.ts` says why the teardown does not walk for it).
    *
    * Returns whether the group was ALIVE just before the kill, for the shutdown record's "killed" vs
    * "already gone"; it costs a signal 0, not a scan.
    */
   kill(): Promise<boolean> {
-    const pid = this.#child.pid;
-    const alive = groupAlive(pid);
+    const alive = this.#group.alive();
     // The socket BEFORE the SIGKILL. The other order — kill, then close a socket whose peer is already
     // dead — left Deno busy ~15 s after close() returned: a harness that did not call `Deno.exit` sat
     // there (measured 15.2 s; closing first, 0.37 s). tests/hang_backstop_test.ts holds it.
     this.opts.link.abandon();
-    if (!killGroup(pid, "SIGKILL")) {
-      // No group to signal: everything in it is gone already. The leader alone, in case it is a zombie
-      // Deno has not reaped yet — a no-op otherwise.
+    if (!this.#group.kill("SIGKILL")) {
+      // No group to signal: everything in it is gone already, or the repl exited first and its group was
+      // swept then (`OwnedGroup` — a second `kill(-pid)` could reach a reused id). The leader alone, in
+      // case it is a zombie Deno has not reaped yet — a no-op otherwise.
       try {
         this.#child.kill("SIGKILL");
       } catch { /* already dead */ }

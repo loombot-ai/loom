@@ -12,7 +12,7 @@
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 import { deserializeMessage, serializeMessage } from "@modelcontextprotocol/sdk/shared/stdio.js";
-import { killGroup, OWN_GROUP } from "./proctree.ts";
+import { OWN_GROUP, OwnedGroup } from "./proctree.ts";
 
 interface StdioSpec {
   command: string;
@@ -36,6 +36,8 @@ export class StdioTransport implements Transport {
 
   #child?: Deno.ChildProcess;
   #stdin?: WritableStreamDefaultWriter<Uint8Array>;
+  /** The group the server leads: swept when the server exits on its own, never signalled after that. */
+  #group?: OwnedGroup;
   /** Resolves when the child has exited AND both of its output pipes are drained. */
   #done?: Promise<unknown>;
 
@@ -44,9 +46,14 @@ export class StdioTransport implements Transport {
 
   constructor(private spec: StdioSpec) {}
 
-  /** The spawned pid — which is also its process group, for the group kill in `McpConnection.close`. */
+  /** The spawned pid — which is also its process group. */
   get pid(): number | undefined {
     return this.#child?.pid;
+  }
+
+  /** The server's process group, for the group kill in `McpConnection.close` (`OwnedGroup` guards it). */
+  get group(): OwnedGroup | undefined {
+    return this.#group;
   }
 
   start(): Promise<void> {
@@ -66,6 +73,8 @@ export class StdioTransport implements Transport {
       ...OWN_GROUP,
     }).spawn();
     this.#child = child;
+    // BEFORE the exit handler below, so the group is swept and marked by the time `exit` is set.
+    this.#group = new OwnedGroup(child);
     this.#stdin = child.stdin.getWriter();
     const reading = this.#read(child.stdout);
     const draining = s.onStderr ? this.#drain(child.stderr, s.onStderr) : Promise.resolve();
@@ -133,9 +142,9 @@ export class StdioTransport implements Transport {
     this.#stdin = undefined;
     await w?.close().catch(() => {});
     for (const sig of [undefined, "SIGTERM", "SIGKILL"] as const) {
-      if (sig && this.exit === undefined && !killGroup(child.pid, sig)) {
+      if (sig && this.exit === undefined && !this.#group?.kill(sig)) {
         try {
-          child.kill(sig); // no group (it is gone): the leader alone, which is what this always sent
+          child.kill(sig); // no group (it is gone, or swept at the leader's exit): the leader alone
         } catch { /* already gone */ }
       }
       let timer: ReturnType<typeof setTimeout> | undefined;

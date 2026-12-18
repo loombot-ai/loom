@@ -19,11 +19,17 @@
  * (`setsid`, here a `detached` spawn — the shape of a nested loom) survives the teardown, and is then an
  * orphan carrying its marker, which `loom --doctor`'s `classify` names as OURS. The teardown deliberately
  * does not walk for it (`loom/proctree.ts` says why).
+ *
+ * AND THE STALE HANDLE: a leader that exits ON ITS OWN has its group swept right then, while what it left
+ * running still reserves the group id, and a later teardown sends nothing to that id — after the last
+ * member is gone the id can be reused by an unrelated group leader (`OwnedGroup` in `loom/proctree.ts`).
  */
 import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { classify, snapshot } from "../loom/doctor.ts";
 import { ShellWorker } from "../loom/worker/shell.ts";
+import { Repl } from "../loom/repl/repl.ts";
+import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { pidAlive, reapTree, unusedSleepSeconds } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { until } from "./poll.ts";
@@ -202,6 +208,68 @@ Deno.test("process group: a descendant that LEAVES the group survives the teardo
     if (escapee) await reapTree(escapee);
     await w.stop().catch(() => {});
   }
+});
+
+Deno.test("process group: a repl that dies on its own has its group swept THEN, and a later close sends no group kill", async () => {
+  const dir = await scratchDir("loom-pgroup-reuse-");
+  const secs = await unusedSleepSeconds(38_000, 9_000);
+  const pidFile = join(dir, "member.pid");
+  const repl = new Repl({
+    name: "default",
+    workdir: dir,
+    logDir: dir,
+    bridgeUrl: "http://127.0.0.1:1",
+    token: "t",
+    workerId: "w-1",
+    attachmentLimits: TEST_LIMITS,
+    onOutput: () => {},
+    onPromotedMs: () => {},
+  });
+  const realKill = Deno.kill;
+  const sent: [number, Parameters<typeof Deno.kill>[1]][] = [];
+  let member = 0;
+  let leader = 0;
+  try {
+    // A member in the repl's group, then the repl EXITS ON ITS OWN a moment later — nobody closes it. The
+    // Repl object lives on, as it does in a session until `repl_stop` or the quit, which can be hours.
+    const out = await repl.run(
+      "await sh(" +
+        JSON.stringify("sleep " + secs + " >/dev/null 2>&1 & echo $! > '" + pidFile + "'") +
+        "); setTimeout(() => Deno.exit(3), 300); return 'up';",
+      "e1",
+      { waitMs: 15_000, wake: () => false },
+    );
+    assert(out.finished, "the exec did not finish: " + JSON.stringify(out));
+    leader = repl.pid;
+    member = Number((await Deno.readTextFile(pidFile)).trim());
+    assert(
+      member > 0 && pidAlive(member),
+      "the member is not running, so 'swept' would prove nothing",
+    );
+    // THE SWEEP, with no close issued: the repl's own exit is what takes the member.
+    await until(
+      "the repl to exit and its member to be swept",
+      () => !pidAlive(leader) && !pidAlive(member),
+      () => "leader alive: " + pidAlive(leader) + ", member alive: " + pidAlive(member),
+      { timeoutMs: 20_000, everyMs: 20 },
+    );
+    // THE LATER TEARDOWN, watched: every signal it sends is recorded, and none may be aimed at a group —
+    // with the group empty its id is free, and a reused one is somebody else's.
+    Deno.kill = (pid: number, sig?: Parameters<typeof Deno.kill>[1]) => {
+      sent.push([pid, sig]);
+      return realKill(pid, sig);
+    };
+    await repl.close();
+  } finally {
+    Deno.kill = realKill;
+    if (member && pidAlive(member)) await reapTree(member);
+    await repl.close().catch(() => {});
+  }
+  assertEquals(
+    sent.filter(([pid]) => pid < 0),
+    [],
+    "a close after the repl's own exit sent a group kill (leader " + leader + ")",
+  );
 });
 
 removeScratchAtEnd();

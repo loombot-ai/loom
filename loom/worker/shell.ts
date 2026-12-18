@@ -17,7 +17,7 @@
 //  - **A sandbox of its own.** It inherits, exactly like `sh`, and is gated by the same `allowSh`. A
 //    `cmd`/`args` split would exist only to build a confined argv, and there is no confined spawn path
 //    to build one for.
-import { groupAlive, killGroup, OWN_GROUP, type ProcScan } from "../proctree.ts";
+import { OWN_GROUP, OwnedGroup, type ProcScan } from "../proctree.ts";
 import { endingFor } from "../shutdown.ts";
 import { join } from "@std/path";
 import { LogSink } from "./output.ts";
@@ -77,6 +77,8 @@ export class ShellWorker extends Worker {
   readonly kind = "shell" as const;
   #cmd: string;
   #child?: Deno.ChildProcess;
+  /** The group the shell leads: swept when the shell exits on its own, never signalled after that. */
+  #group?: OwnedGroup;
   #stdin?: WritableStreamDefaultWriter<Uint8Array>;
   /** Real stderr, in its OWN file, so one stream can be read without the other. A shared log with a
    * `[stderr]`-shaped prefix cannot be told apart from a program's own line that looks like one, and
@@ -188,6 +190,9 @@ export class ShellWorker extends Worker {
       // A GROUP OF ITS OWN, so `dispose()` ends the shell and everything it starts with one signal.
       ...OWN_GROUP,
     }).spawn();
+    // Registered BEFORE the status is awaited below, so the sweep at the shell's own exit runs first: what
+    // the command left in the group dies then, and the pipes it held close with it.
+    this.#group = new OwnedGroup(this.#child);
     this.#stdin = this.#child.stdin.getWriter();
 
     // Read both streams concurrently so a chatty program cannot deadlock on a full stderr pipe.
@@ -207,7 +212,9 @@ export class ShellWorker extends Worker {
     // `drained` resolves when both pipes hit EOF, and EOF is the last writer closing, not this child
     // exiting. Anything the command backgrounded inherited these fds and keeps them open, so awaiting
     // `drained` unconditionally makes a worker whose command finished in 27ms report `running`
-    // until the straggler dies (see `DRAIN_GRACE_MS` for the measurement).
+    // until the straggler dies (see `DRAIN_GRACE_MS` for the measurement). A straggler still in the
+    // shell's group is SIGKILLed at this exit (`OwnedGroup`), so the timer is left deciding one that left
+    // the group (`setsid`, a daemon).
     //
     // Racing is what keeps both properties: the drain is still awaited, so the ordinary case — a
     // command whose output is mid-flight when it exits — delivers every line before the handoff, and
@@ -355,9 +362,10 @@ export class ShellWorker extends Worker {
     const pid = this.#child?.pid;
     // BEFORE the kill, and a signal 0 rather than a scan: the difference between "killed" and "already
     // gone" is exactly what someone hunting a leftover process needs to be able to believe.
-    const alive = groupAlive(pid);
-    if (!killGroup(pid, "SIGKILL")) {
-      // No group left to signal; the leader alone, in case it is a zombie not yet reaped.
+    const alive = this.#group?.alive() ?? false;
+    if (!this.#group?.kill("SIGKILL")) {
+      // No group left to signal, or the shell exited first and its group was swept then (`OwnedGroup`: a
+      // late `kill(-pid)` could reach a reused id); the leader alone, in case it is a zombie not yet reaped.
       try {
         this.#child?.kill("SIGKILL");
       } catch { /* already dead */ }

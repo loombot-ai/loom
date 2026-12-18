@@ -452,8 +452,10 @@ suite, after a change of this kind:
 - **The process-group kill at the kill site** covers everything that gets to RUN an instruction: a repl
   (`repl/proc.ts`), a shell worker (`worker/shell.ts`) and an MCP server (`mcp_stdio.ts`) are spawned
   `detached` - the leader of a group (and session) of their own - and `Proc.kill()`, `ShellWorker.dispose()`
-  and `McpConnection.close()` end that group with `killGroup` (`proctree.ts`). No `ps`; a descendant already
-  reparented to init is still in the group. A `repl_stop`, an evicted child and a clean quit are all covered
+  and `McpConnection.close()` end that group through `OwnedGroup` (`proctree.ts`). No `ps`; a descendant
+  already reparented to init is still in the group. **Never `killGroup` a child's pid from a stale handle**:
+  once the leader is reaped and its group empty, the id can be reused by an unrelated group leader, so
+  `OwnedGroup` sweeps the group at the leader's own exit and sends nothing to that id afterwards. A `repl_stop`, an evicted child and a clean quit are all covered
   there. **Do not `detach` what is spawned INSIDE one of those** (`sh()`, an app build, a browser): it must
   stay in its parent's group to die with it, which is why `sh()`'s `killAfterSec` still walks. A descendant
   that LEAVES the group (`setsid`, a nested loom) is not walked for at teardown - it is the next net's.

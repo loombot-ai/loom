@@ -17,9 +17,14 @@
  *     is a syscall.
  *   - NO ENUMERATE-THEN-KILL RACE. A walk misses whatever forks between the `ps` and the kill; the kernel
  *     signals a group atomically with respect to fork, so a process born during the teardown dies with it.
- *   - IT STILL WORKS AFTER THE LEADER IS GONE. A group outlives its leader while any member is alive, and
- *     POSIX does not reuse a pid while a group of that id exists — so a repl that crashed leaves a group
- *     `kill(-pid)` still finds, where the walk found an empty tree (its children were already `ppid 1`).
+ *   - IT STILL WORKS AFTER THE LEADER IS GONE — but only while the group does. A group outlives its leader
+ *     while any member is alive, and POSIX does not hand out a pid that is still in use as a process
+ *     GROUP id, so while a member lives `kill(-pid)` can only reach that group; the walk, by then, found
+ *     an empty tree (the children were already `ppid 1`). Once the last member is gone the id is free
+ *     again, and a pid that wraps to a NEW group leader would take a `kill(-pid)` sent from a stale
+ *     handle. So the kill is not sent from a stale handle: `OwnedGroup` (below) sweeps the group the
+ *     moment its leader's exit is seen — while it is still reserved, if anything is left in it — and
+ *     every later teardown of that child skips the group kill.
  *
  * WHAT A GROUP DOES NOT CATCH: a descendant that LEAVES it — calls `setsid`/`setpgid` itself (a daemon,
  * `ssh -f`, a nested loom whose own children are detached in turn). The teardown does NOT walk for them,
@@ -28,6 +33,9 @@
  * catch (a `setsid` that stays under a live parent) is not worth a `ps` on every quit. Both shapes are
  * orphans with a marker afterwards, which is `loom --doctor`'s and `sweepDeadRuns`' subject — pinned by
  * `tests/process_group_test.ts`.
+ *
+ * NOT ON WINDOWS: there is no negative-pid kill there, so `killGroup` fails and every site falls back to
+ * killing the leader alone.
  *
  * SIDE EFFECTS OF `detached`, each checked: the child has NO CONTROLLING TERMINAL, so a Ctrl-C, a Ctrl-Z or
  * a terminal hangup reaches loom only and never the child directly — loom does not rely on that delivery,
@@ -88,6 +96,65 @@ export function groupAlive(pgid: number | undefined): boolean {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * THE GROUP ONE OF LOOM'S OWN CHILDREN LEADS, and the guard that keeps a kill aimed at it from reaching a
+ * stranger's group after the pid is reused.
+ *
+ * THE HAZARD: a teardown that runs long after the leader exited and was reaped — a shell worker whose
+ * command finished an hour ago, an MCP server that crashed at mount — used to send `kill(-pid, SIGKILL)`
+ * anyway. If every member had gone too, the id was free, and a pid that had wrapped round to a new group
+ * leader (any `setsid` on the machine: a terminal tab, another loom's repl) was killed with its group.
+ *
+ * THE FIX, in two halves, both decided by the leader's `status`:
+ *   - WHEN THE LEADER ENDS ON ITS OWN, ITS GROUP IS SWEPT AT ONCE. Whatever it left running is still in the
+ *     group, so the group id is still reserved and the SIGKILL can only reach what loom started. This is
+ *     also a change in WHEN those stragglers die: at the leader's exit, not at the later stop.
+ *   - FROM THEN ON, `kill` SENDS NOTHING TO THE GROUP and `alive` says false, so `Proc.kill`,
+ *     `ShellWorker.dispose`, `McpConnection.close` and the stdio transport's ladder fall back to the leader
+ *     alone — a reaped child, so that is a no-op.
+ * A group loom SIGKILLed itself is not swept again when the leader's exit arrives: it is already dead, and
+ * a second signal could only ever land on a reused id. The one window left is the instant between Deno
+ * reaping the leader and the sweep running, and only when nothing was left in the group to reserve it.
+ */
+export class OwnedGroup {
+  /** The group id, which is the leader's pid (`OWN_GROUP` makes the child a session leader). */
+  readonly pgid: number;
+  #leaderGone = false;
+  #killed = false;
+  /** Settles once the leader has been reaped AND its group swept — for a test, and for anyone who must
+   * know the sweep has happened. Never rejects. */
+  readonly settled: Promise<void>;
+
+  constructor(child: Deno.ChildProcess) {
+    this.pgid = child.pid;
+    const done = () => {
+      // The sweep BEFORE the mark: `kill` refuses once the leader is gone, and this is the one signal that
+      // must still be sent.
+      if (!this.#killed) killGroup(this.pgid, "SIGKILL");
+      this.#leaderGone = true;
+    };
+    this.settled = child.status.then(done, done);
+  }
+
+  /** Has the leader's exit been seen? After it, nothing is sent to the group id again. */
+  get leaderGone(): boolean {
+    return this.#leaderGone;
+  }
+
+  /** `killGroup` while the leader is unreaped; `false` without a signal once it is gone. */
+  kill(sig: Deno.Signal = "SIGKILL"): boolean {
+    if (this.#leaderGone) return false;
+    const sent = killGroup(this.pgid, sig);
+    if (sent && sig === "SIGKILL") this.#killed = true;
+    return sent;
+  }
+
+  /** `groupAlive` while the leader is unreaped; `false` once it is gone — its group was swept then. */
+  alive(): boolean {
+    return !this.#leaderGone && groupAlive(this.pgid);
   }
 }
 
