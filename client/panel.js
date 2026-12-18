@@ -5125,28 +5125,26 @@ document.addEventListener("submit", function (e) {
   // CORS-open to this page's origin with the browser's own cookie. The first ask is one small request and it is the one
   // that will start answering the day that origin serves the route; the second is what keeps the address on screen
   // until then. NOTHING ELSE CHANGES: the machine's answer still wins above, and the word is still the last word.
-  var bases = [location.origin];
+  // **ONE BASE, AND IT IS THE ACCOUNT'S** (2026-12-18, the owner's `1`). This asked `location.origin` first and fell
+  // through to the account, on the theory that this origin might one day serve the route. It will not: the relay
+  // DELETED `/apis/*` and proxies nothing (`apps/loom-relay/wrangler.toml`), so the first ask was a request to a
+  // path this origin refuses - one 404 per page load in the browser's console, measured, and nothing else. The
+  // account's answer is the only one that exists, so it is the only one asked.
   var at = platform.accountOrigin();
-  if (at !== "" && at.replace(/\/+$/, "") !== location.origin) bases.push(at);
-  (function ask(i) {
-    if (i >= bases.length) return; // nothing answered, and the word in the cell is the honest answer
-    var base = bases[i];
-    var same = base === location.origin;
-    fetch(base.replace(/\/+$/, "") + "/apis/servers", same ? undefined : { credentials: "include" })
+  if (at !== "" && at.replace(/\/+$/, "") !== location.origin) {
+    fetch(at.replace(/\/+$/, "") + "/apis/servers", { credentials: "include" })
       .then(function (answer) {
         return answer.ok ? answer.json() : null;
       })
       .then(function (rows) {
         var to = rows && typeof rows.account_email === "string" ? rows.account_email.trim() : "";
         if (to !== "") say(to);
-        else ask(i + 1);
       })
       .catch(function () {
         // NOTHING IS SAID ABOUT A FAILURE: the word in the cell is already the honest answer, and a row reporting a
         // network failure would be telling a person about something they can do nothing with.
-        ask(i + 1);
       });
-  })(0);
+  }
 })();
 
 // **AND NOTHING IS SAID HERE ABOUT A MACHINE THIS PAGE HAS NOT HEARD FROM** (card t20261020-020225-e8ee).
