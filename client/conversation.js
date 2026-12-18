@@ -1303,8 +1303,25 @@ function sayLink() {
   status.textContent = platform.linkSaid() || "connecting…";
   // ONLY WHILE THERE IS SOMETHING TO EXPLAIN: a `ready` page has no question to answer, and a tooltip on it
   // would be a promise that hovering tells you something.
-  const detail = platform.linkSaid() === "" ? "" : platform.linkDetail();
-  if (status.title !== detail) status.title = detail;
+  linkTitle = platform.linkSaid() === "" ? "" : platform.linkDetail();
+  applyStatusTitle();
+}
+
+/**
+ * **THE ROW HAS ONE HOVER AND TWO THINGS THAT WANT TO PUT SOMETHING IN IT** (measured 2026-12-17, from a phone:
+ * `connecting…` with no tooltip at all). This file wrote `#status.title` in two places - `sayLink`, for the link's
+ * own counts, and `drawStatusRow`, for a stalled agent's sentence - and `drawStatusRow` runs on EVERY frame, so a
+ * frame with nothing stalled set the title to `""` and erased the link's text within the same tick. The hover was
+ * never visible, on any page, and nothing failed: `title` is not something a test reads unless it is asked to.
+ *
+ * THE ORDER IS THE ANSWER'S: a stalled agent is what the person has to act on, so its sentence wins; the link's
+ * counts are what explains a row that is merely stuck, and they are the only thing there when nothing is stalled.
+ */
+let linkTitle = "";
+let stalledTitle = "";
+function applyStatusTitle() {
+  const title = stalledTitle || linkTitle;
+  if (status.title !== title) status.title = title;
 }
 sayLink();
 /**
@@ -1899,8 +1916,8 @@ function drawStatusRow(msg) {
   // in the log a few lines above — but a reader hovering the status row should not have to hunt.
   const stCls = at !== null && at.state === "parked" ? "stalled" : "";
   if (status.className !== stCls) status.className = stCls;
-  const stTitle = msg.stalled ? noticeText(msg.stalled.text) : "";
-  if (status.title !== stTitle) status.title = stTitle;
+  stalledTitle = msg.stalled ? noticeText(msg.stalled.text) : "";
+  applyStatusTitle();
   if (status.textContent !== word) {
     status.textContent = word;
     // Showing or hiding the line changes the bar's height, so the log's reservation changes too.
@@ -3843,8 +3860,10 @@ function resetConversation() {
   setComposerBusy(false);
   setTurnBusy(false);
   if (ctxEl) ctxEl.textContent = "";
+  // THE HOVER IS CLEARED THROUGH ITS ONE WRITER, not by writing the element here: a session switch has no
+  // stalled agent behind it any more, and `sayLink` is what puts the link's own counts back (2026-12-17).
+  stalledTitle = "";
   sayLink();
-  status.title = "";
   backoff = 1000;
   syncBarSpace();
 }

@@ -305,6 +305,28 @@ Deno.test("#status stops claiming it is connecting once the page has said why it
     /platform\.onSaid\(function \(\) \{\s*sayLink\(\);\s*\}\)/.test(conversation),
     "nothing repaints the status line when the page's own answer changes",
   );
+  // **ONE WRITER FOR THE HOVER, OR THE HOVER IS ERASED** (measured 2026-12-17, from a phone: `connecting…` with no
+  // tooltip at all). This file wrote `#status.title` in two places - `sayLink`, for the link's counts, and
+  // `drawStatusRow`, for a stalled agent's sentence - and `drawStatusRow` runs on EVERY frame, so a frame with
+  // nothing stalled set it to "" and erased the link's text in the same tick. The assertion is that the title is
+  // written in exactly ONE place, and that both callers go through it.
+  assertEquals(
+    conversation.split("status.title =").length - 1,
+    1,
+    "the status row's hover is written in more than one place, so one writer erases the other",
+  );
+  assert(
+    /function applyStatusTitle\(\) \{[\s\S]*?status\.title = title/.test(conversation),
+    "nothing assembles the status row's hover from its two sources",
+  );
+  assert(
+    /linkTitle = platform\.linkSaid\(\) === "" \? "" : platform\.linkDetail\(\)/.test(conversation),
+    "the link's counts no longer reach the hover",
+  );
+  assert(
+    /stalledTitle = msg\.stalled \? noticeText\(msg\.stalled\.text\) : ""/.test(conversation),
+    "a stalled agent's sentence no longer reaches the hover",
+  );
   // AND THE THIRD ANSWER IS THE OWNER'S TWO WORDS, spelled out here because this is where the word is pinned:
   // `connecting…` while the page has concluded nothing, `not connected` while it is still asking, and
   // `failed to connect` once it has stopped. MUTANT: `statusWord` ignoring `failed`, which leaves a stopped page

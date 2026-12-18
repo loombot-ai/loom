@@ -707,6 +707,12 @@ code.inline {
 .blockmain .blockbody {
   font-size: var(--fs-meta);
   color: var(--dim);
+  /* **A LONG UNBREAKABLE STRING WRAPS INSTEAD OF WIDENING THE PAGE** (owner, 2026-12-17: 太长了的话应该横向滚动，
+     不应该把页面撑大). The title already has `min-width: 0` for the same reason; the content line did not, so a
+     URL, a token or a row of `#` in a row's facts pushed the whole page wider than the phone. `anywhere` is the
+     narrowest rule that does it: it breaks only where nothing else can. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* **TWO TITLE SIZES, AND THEY ARE THE SCALE'S OWN** (owner, 2026-12-08: 抽屉里16有点太大，能不能换成14 …

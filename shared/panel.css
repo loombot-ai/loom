@@ -2568,6 +2568,12 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 }
 .piishape {
   white-space: pre;
+  /* **A SHAPE IS ONE LONG UNBREAKABLE RUN, AND IT WAS WIDENING THE PAGE** (owner, 2026-12-17, from a phone: a PII
+     row's shapes ran past the screen and the whole page scrolled sideways). `pre` is deliberate - the spaces in a
+     shape are part of it - but `pre` also means "never break", so a 60-character row of `#` was one word wider
+     than the phone. `anywhere` breaks ONLY when there is nowhere else to break, which leaves a short shape alone
+     and makes a long one wrap. */
+  overflow-wrap: anywhere;
 }
 /* and its delete is the page's one row action: plain text, danger ink, the same right edge as the model's */
 
