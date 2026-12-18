@@ -2666,7 +2666,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   display: grid;
   /* THE THREE ROWS ARE THE CARD'S OWN CHILDREN: `.blockmain` (the title and the body), and `.blockacts`. The middle
      row is the one that gives way, and `.blockmain`'s `min-height: 0` is what lets it. */
-  grid-template-rows: auto minmax(0, 1fr) max-content;
+  /* TWO ROWS: the main block (title + body) gives way, the action row takes its content height. */
+  grid-template-rows: minmax(0, 1fr) max-content;
   box-sizing: border-box;
   min-height: 0;
   /* THE BOX IS THE BOUNDARY (2026-12-18): a child with a content height larger than the space left keeps its own
