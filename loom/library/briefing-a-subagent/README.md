@@ -1,7 +1,7 @@
 ---
 name: briefing-a-subagent
-description: "Read before handing work to a sub-agent — what a brief must contain to come back verified rather than plausible, and when delegating costs more than doing it yourself"
-as_of: "2026-11-06"
+description: "Read before handing work to a sub-agent - what a brief must contain to come back verified rather than plausible, the BUDGET a brief must carry (an unbounded 'read the diff' brief spun for 1,261 turns on a 500k-token context and never answered), how to check a sub-agent's status instead of waiting on it, and when delegating costs more than doing it yourself."
+as_of: 2026-12-18
 ---
 
 # Briefing a sub-agent
@@ -152,3 +152,45 @@ agent's success criterion IS its brief**, so a dropped round is invisible from i
 AND WHEN THE WORK IS SMALL, DO NOT DELEGATE: one or two copy deletions cost more in brief, wait,
 audit and fix than the edit itself. Delegation pays for work with its own gates - a check run, a
 browser rig, a deploy.
+
+
+# Briefing a sub-agent
+
+## The brief has four parts, and a missing one is the failure
+
+1. **THE JOB, as a judgement rather than a task.** "Judge whether X is a hack or over-design" comes back as a
+   verdict you can act on; "look at X" comes back as a summary.
+2. **THE BUDGET.** How many files, how many lines, how many tool calls, and what to do when it runs out. **This is
+   the part people leave out, and it is the one that costs a session.**
+3. **WHAT NOT TO DO.** The actions that are never its call: run the suite, merge, push, comment on a PR.
+4. **THE ANSWER'S SHAPE.** Three lines per item, a verdict first. A brief that does not say what an answer looks
+   like gets an essay.
+
+## The budget is not politeness - measured, 2026-12-18
+
+A brief said "read `gh pr diff` for three PRs and judge them". The diffs were 1,200+ lines together. The sub-agent
+ran **1,261 turns**, its context reached **509,033 tokens**, and it emitted **135 tokens per turn** - it was
+re-reading what it had already read, and it never answered. Stopped by hand.
+
+The same brief with `gh pr diff <n> | head -400`, "at most 12 tool calls", and "when the budget is spent, answer
+with what you have" produced a verdict.
+
+**So: a brief that names a SOURCE without a LIMIT is a brief that can run forever.** Say the source and the limit
+in the same sentence.
+
+## Check the status; do not wait on it
+
+A sub-agent reports on its own when it finishes - so polling is wasted. But "not reported yet" is not "working":
+`workers.<name>.status()` says `thinking`, and its log folder says whether the thinking is going anywhere:
+
+    tail -c 3000 <log folder>/log/handoff.log
+
+**A healthy run's `context` grows and its `out` is substantial. A spinning one shows `out 135` turn after turn
+and a context that climbs by a few hundred tokens each time** - that is the signature measured above. Kill it and
+re-brief rather than waiting longer.
+
+## When delegating costs more than doing it
+
+**Delegate when the work is parallel and independent** (three PRs, three files, three measurements). **Do it
+yourself when the answer changes what you do next** - a sub-agent that comes back with a verdict you then have to
+verify has cost two round trips for one answer.
