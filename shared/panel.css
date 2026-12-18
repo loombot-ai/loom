@@ -2567,13 +2567,36 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   line-height: var(--lh-meta);
 }
 .piishape {
+  /* A SHAPE IS NEVER BROKEN: the spaces in it are part of it, and a shape cut across two lines is a shape a person
+     cannot read back. `pre` says that, and it is why the fix is a box that scrolls rather than a rule that wraps. */
   white-space: pre;
-  /* **A SHAPE IS ONE LONG UNBREAKABLE RUN, AND IT WAS WIDENING THE PAGE** (owner, 2026-12-17, from a phone: a PII
-     row's shapes ran past the screen and the whole page scrolled sideways). `pre` is deliberate - the spaces in a
-     shape are part of it - but `pre` also means "never break", so a 60-character row of `#` was one word wider
-     than the phone. `anywhere` breaks ONLY when there is nowhere else to break, which leaves a short shape alone
-     and makes a long one wrap. */
+}
+/* **A LONG SHAPE SCROLLS SIDEWAYS INSIDE ITS ROW** (owner, 2026-12-17: 可以把文字放在横向滚动的容器里吗). The row,
+   the list and the page keep their own widths; the shape is what moves. Measured at 375: box 335 wide, content 867,
+   the row 351 and the document 375 - before this, the same shape made the row 875 and the page scrolled.
+   `min-width: 0` is the half that makes it work: a flex item's automatic minimum is its content's, so without it
+   the box is as wide as the shape and there is nothing to scroll. */
+.piiscroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+/* THE ROW'S CONTENT LINE, AND THE LIST AROUND IT, EACH ALLOWED TO BE NARROWER THAN THEIR WIDEST CHILD. A flex item
+   defaults to `min-width: auto`, which is its content's minimum - so one long shape made the line, the row, the
+   list and the page as wide as itself, no matter what the text inside was allowed to do. */
+.piiplace,
+.piishapes {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+.piilist,
+.piilist > li,
+.piilist .block,
+.piilist .blockmain,
+.piilist .blockbody {
+  min-width: 0;
+  max-width: 100%;
 }
 /* and its delete is the page's one row action: plain text, danger ink, the same right edge as the model's */
 
@@ -2611,6 +2634,14 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   justify-content: center;
   padding: var(--sp-3);
   box-sizing: border-box;
+  /* **A FLEX CONTAINER'S HEIGHT IS ITS CONTENT'S UNLESS IT IS TOLD OTHERWISE** (measured 2026-12-17, 375x560: the
+     card's `save` sat at y=729 while the card's own bottom edge was 546 - 按钮直接出了弹出对话框的边框). `top: 0;
+     bottom: 0` on a fixed element DOES give it a height, but a flex container with a taller child grows past it:
+     the cover measured 560 with a scrollHeight of 729, so the card's `max-height: 100%` meant 729 and the body
+     never had to shrink. `height: 100%` makes the box the viewport's height whatever is inside it, which is what
+     makes `max-height: 100%` on the card mean the screen, and the body's `flex: 1 1 auto` actually shrink. */
+  height: 100%;
+  max-height: 100%;
 }
 #dialog[hidden] {
   display: none;

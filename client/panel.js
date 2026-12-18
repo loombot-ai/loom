@@ -5268,9 +5268,17 @@ function piiRow(name, placeholder, shapes) {
   // spell one of its own and be subtly wrong about the brackets. It leads the content line, and the shapes follow it.
   var about = document.createElement("span");
   about.appendChild(provBit("piiplace", placeholder));
-  for (var i = 0; i < shapes.length; i++) {
-    about.appendChild(document.createTextNode(" "));
-    about.appendChild(provBit("piishape", shapes[i]));
+  // **THE SHAPES GO IN A BOX THAT SCROLLS SIDEWAYS** (owner, 2026-12-17). A shape is one long unbreakable run - a
+  // value's own marker, sixty `#` - and drawn straight into the row it made the row, the list and the page as wide
+  // as itself. The box keeps the row's width and moves the shape; `.piiscroll` in `shared/panel.css` says why.
+  if (shapes.length > 0) {
+    var strip = document.createElement("span");
+    strip.className = "piiscroll";
+    for (var i = 0; i < shapes.length; i++) {
+      strip.appendChild(document.createTextNode(i === 0 ? " " : " "));
+      strip.appendChild(provBit("piishape", shapes[i]));
+    }
+    about.appendChild(strip);
   }
   // **THE ROW CARRIES edit AND delete, THE SAME LEFT/RIGHT PAIR A MODEL ROW DOES** (the owner, 2026-11-27): a value is
   // edited in the card - its name, or the value itself - and until now the only way to correct one was to delete it and
