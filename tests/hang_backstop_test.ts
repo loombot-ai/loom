@@ -23,18 +23,18 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { ContentRefusal } from "../loom/providers/rejection.ts";
 import { DRAIN_GRACE_MS } from "../loom/worker/shell.ts";
 import {
+  ATTEMPTS,
   FIRST_EVENT_MS,
-  OPENAI_RETRIES,
+  MAX_DELAY_MS,
   SILENCE_MS,
   withTurnDeadline,
 } from "../loom/providers/retry.ts";
-
-/** The OpenAI SDK's own backoff (openai-node: `initialRetryDelay` 0.5 s, `maxRetryDelay` 8 s), mirrored here
- * because it is that SDK's, not loom's. */
-const OPENAI_SDK_BASE_MS = 500;
-const OPENAI_SDK_MAX_DELAY_MS = 8_000;
 import { OpenAIProvider } from "../loom/providers/openai.ts";
 
+/** `BASE_MS` is private to retry.ts, so it is mirrored here rather than exported for a test — and if
+ * the two ever disagree the assertion below gets LOOSER, never wrong, since a bigger real ladder only
+ * strengthens the inequality being pinned. */
+const BASE_MS_FOR_TEST = 500;
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
 import { TEST_LIMITS, testProvider, ttlFloor } from "./rollout_fixtures.ts";
 import { fileUnder, happensWithin, until } from "./poll.ts";
@@ -101,16 +101,15 @@ Deno.test("FIRST_EVENT_MS and SILENCE_MS keep real headroom over what was measur
     FIRST_EVENT_MS >= 2 * SLOWEST_FIRST_EVENT_MS,
     `the first-event bound (${FIRST_EVENT_MS}ms) must sit well past the slowest measured start`,
   );
-  // loom's own ladder is NOT inside this bound: every retry loom schedules re-arms it (`backoffMs`;
-  // tests/throttle_ladder_test.ts). The OpenAI SDK's is: it backs off on its own schedule (from 0.5 s, capped at
-  // 8 s) and tells the watchdog nothing, so prefill plus THAT ladder must still fit. Computed, not quoted.
-  let openaiLadderMs = 0;
-  for (let i = 0; i < OPENAI_RETRIES; i++) {
-    openaiLadderMs += Math.min(OPENAI_SDK_BASE_MS * 2 ** i, OPENAI_SDK_MAX_DELAY_MS);
+  // The first-event clock also contains the SDK's own pre-response retries: a throttled start rides the
+  // ladder INSIDE this bound, so prefill plus the ladder must still fit. Computed, not quoted.
+  let ladderMs = 0;
+  for (let i = 0; i < ATTEMPTS - 1; i++) {
+    ladderMs += Math.min(BASE_MS_FOR_TEST * 2 ** i, MAX_DELAY_MS);
   }
   assert(
-    FIRST_EVENT_MS > SLOWEST_FIRST_EVENT_MS + openaiLadderMs,
-    `the slowest start (${SLOWEST_FIRST_EVENT_MS}ms) plus the OpenAI SDK's ${openaiLadderMs}ms retry ladder must fit`,
+    FIRST_EVENT_MS > SLOWEST_FIRST_EVENT_MS + ladderMs,
+    `the slowest start (${SLOWEST_FIRST_EVENT_MS}ms) plus the ${ladderMs}ms retry ladder must fit`,
   );
   assert(
     SILENCE_MS >= 3 * LONGEST_GAP_MS,
@@ -129,22 +128,22 @@ Deno.test("FIRST_EVENT_MS and SILENCE_MS keep real headroom over what was measur
  * mutants would survive. Every test below therefore asserts `p.calls`, the number of times the
  * provider was actually entered, which is the only observable that distinguishes the two versions.
  */
-Deno.test("withTurnDeadline: a fired deadline is retried EXACTLY twice, then gives up", async () => {
+Deno.test("withTurnDeadline: a fired deadline is retried EXACTLY four times, then gives up", async () => {
   const p = new WedgedProvider();
   const err = await withTurnDeadline((signal) => p.generate([], [], { signal }), {
     ms: 60,
     label: "the model",
   }).then(() => null, (e: Error) => e);
-  // THREE calls: the original and two retries — `TURN_RETRIES` became 2 on 2026-09-22 (Xiaohu: "the
+  // FIVE calls: the original and four retries — `TURN_RETRIES` became 2 on 2026-09-22 (Xiaohu: "the
   // stall, fix now, two retries is good"), because a retry now drops the provider's client and so
-  // re-resolves credentials instead of re-awaiting the same wedged resolution. 1 means the retry is
-  // missing; 4+ means it is a loop, which would multiply an unattended run's wedge by however many
-  // attempts instead of bounding it at three.
-  assertEquals(p.calls, 3, "exactly two retries — the original attempt plus two more");
+  // re-resolves credentials instead of re-awaiting the same wedged resolution, and 4 on 2026-12-17, when
+  // the same rounds began to carry throttles too. 1 means the retry is missing; 6+ means it is a loop,
+  // which would multiply an unattended run's wedge by however many attempts instead of bounding it at five.
+  assertEquals(p.calls, 5, "exactly four retries — the original attempt plus four more");
   // Each attempt gets a FRESH controller and each is cancelled, so nothing is left in flight: a retry
-  // that reused the aborted signal would show 3 calls and fewer aborts, and its later requests would
+  // that reused the aborted signal would show 5 calls and fewer aborts, and its later requests would
   // never have reached the wire.
-  assertEquals(p.aborts, 3, "every attempt is cancelled, so none is left running detached");
+  assertEquals(p.aborts, 5, "every attempt is cancelled, so none is left running detached");
   assert(err, "after the retry also stalls, the deadline must still be reported");
   assertStringIncludes(err.message, "did not respond within");
   assertStringIncludes(err.message, 'Say "continue" to retry it.');
@@ -181,19 +180,19 @@ Deno.test("withTurnDeadline: each retry is ANNOUNCED on stderr, dim, once", asyn
       label: "the model",
     })
       .catch(() => {});
-    assertEquals(p.calls, 3, "precondition: both retries happened, or this asserts nothing");
+    assertEquals(p.calls, 5, "precondition: every retry happened, or this asserts nothing");
   } finally {
     console.error = real;
   }
-  assertEquals(lines.length, 2, `one notice per retry, got: ${JSON.stringify(lines)}`);
+  assertEquals(lines.length, 4, `one notice per retry, got: ${JSON.stringify(lines)}`);
   assertStringIncludes(lines[0], "the model");
   assertStringIncludes(lines[0], "60ms"); // the bound that fired, readable at test scale — not "0s"
   // The NUMBERING, pinned: the notice announces the attempt about to start, out of the total. The loop
   // variable is 0-based and the total is `retries + 1`, so both are adjusted at the call site — an
   // off-by-one here would print "attempt 1/1" while a second request was in flight, which is a notice
   // that actively misinforms rather than merely being terse.
-  assertStringIncludes(lines[0], "attempt 2/3");
-  assertStringIncludes(lines[1], "attempt 3/3");
+  assertStringIncludes(lines[0], "attempt 2/5");
+  assertStringIncludes(lines[3], "attempt 5/5");
   assertStringIncludes(lines[0], "\x1b[2m"); // grey: machinery, not an error
 });
 
@@ -338,17 +337,17 @@ for (const mode of ["task", "interactive"] as const) {
     // caller interrupt) the retry would silently vanish or double, and the handoff text above would be
     // identical either way.
     //
-    // TURNS x 3, and the turn count differs by mode — measured, not assumed. Task mode attempts the task
-    // turn and then FAILS, so 1 x 3 = 3. Interactive attempts the task turn, parks, and attempts the
-    // "go" send too, so 2 x 3 = 6. The factor of three is the claim (`TURN_RETRIES` = 2, so three
+    // TURNS x 5, and the turn count differs by mode — measured, not assumed. Task mode attempts the task
+    // turn and then FAILS, so 1 x 5 = 5. Interactive attempts the task turn, parks, and attempts the
+    // "go" send too, so 2 x 5 = 10. The factor of five is the claim (`TURN_RETRIES` = 4, so five
     // attempts per turn); the multiplicand is just how many turns each mode gets to, and writing 3 for
     // both is how this assertion would have passed vacuously in one mode while hiding a doubled retry
     // in the other.
     const turnsAttempted = mode === "interactive" ? 2 : 1;
     assertEquals(
       p.calls,
-      turnsAttempted * 3,
-      "each wedged turn is retried exactly twice through withTurnDeadline",
+      turnsAttempted * 5,
+      "each wedged turn is retried exactly four times through withTurnDeadline",
     );
     await rollout.close();
   });

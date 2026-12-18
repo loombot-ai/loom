@@ -19,7 +19,7 @@
  *     thinking adaptive/summarized, Opus 5  the same field, same models
  *     ValidationException -> rejection      400/413/422 (invalid_request_error...) -> `ProviderRejection`
  *     SDK retries before the stream         this file's `#send`: 408/409/429/5xx/529 and the network,
- *                                           `ATTEMPTS` of them, honouring retry-after
+ *                                           `ATTEMPTS` of them, honouring retry-after (to 8 s)
  *     exception events mid-stream           SSE `error` events: overloaded / api / rate_limit / timeout
  *     no messageStop = truncated            no message_stop = truncated
  *
@@ -849,7 +849,7 @@ export class AnthropicProvider implements Provider {
    * One POST, retried until a 200 arrives: what the SDK's retry strategy is for Bedrock, done here because
    * there is no SDK. 408/409/429/5xx/529 and a network failure are retried — `ATTEMPTS` requests in all,
    * `backoffMs` between them (announced on stderr), or exactly the response's `retry-after` when it names
-   * one under `RETRY_AFTER_MAX_MS`. `x-should-retry` overrides the status rule, as in the official client.
+   * one, capped at `RETRY_AFTER_MAX_MS` (8 s). `x-should-retry` overrides the status rule, as in the official client.
    * Every request is a new one to the stall watchdog (`onRestart`). A 200 hands its body back unread:
    * from there a failure is MID-STREAM and `withMidStreamRetry`'s.
    */

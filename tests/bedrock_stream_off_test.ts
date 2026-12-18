@@ -213,16 +213,17 @@ class NonStreaming extends ScriptedProvider {
   readonly streams = false;
 }
 
-/** Non-streaming, and its FIRST call fails as a 503 would; later calls are the script's. */
+/** Non-streaming, and its FIRST call fails as a 500 would (not a 503: that is a throttle round,
+ * `throttled`, retried by `withTurnDeadline`); later calls are the script's. */
 class NonStreamingFailsOnce extends NonStreaming {
   #failed = false;
   override generate(...a: Parameters<ScriptedProvider["generate"]>) {
     if (this.#failed) return super.generate(...a);
     this.#failed = true;
     return Promise.reject(
-      Object.assign(new Error("Service Unavailable"), {
-        name: "ServiceUnavailableException",
-        $metadata: { httpStatusCode: 503 },
+      Object.assign(new Error("Internal Server Error"), {
+        name: "InternalServerException",
+        $metadata: { httpStatusCode: 500 },
       }),
     );
   }

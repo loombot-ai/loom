@@ -211,7 +211,7 @@ that never answers is caught three ways now:
     PREWIRE_MS     = 10_000    nothing reached the HTTP handler — credentials, region or signing
     FIRST_EVENT_MS = 120_000   the answer STREAMS: no first event (prefill is 42s at 893k tokens)
     SILENCE_MS     = 30_000    no event since the last one — the dead connection mid-answer
-    TURN_RETRIES   = 2         each fired bound is retried twice, with the client dropped
+    TURN_RETRIES   = 4         each fired bound is retried four times, with the client dropped
 
 The argument that used to be here — "an interactive run has somebody there to press `Esc`, and an
 unattended one is bounded by `rolloutTtlSec`" — was answered by measurement: **22 stalls in 3,292
@@ -234,14 +234,33 @@ expensive as a cold one — and the write is the half that shows you a cache you
 never reading back. Both reach `meta.json`; the status row renders `cache 98% (wrote 12.4k)` and says
 nothing at all when there is no cache traffic.
 
-**Retries are patient by design.** Fifteen attempts with exponential backoff capped at a minute and
-jittered even at the cap — about 7-10 minutes in all on Bedrock, 6.5-9 on Anthropic (it was ten attempts and
-≈48 s) — because losing a turn costs far more than waiting for a rate limit to clear. The first-event bound
-times each REQUEST, not the ladder: every retry loom schedules re-arms it (`backoffMs`), so minutes of
-throttling are not read as a stall. The OpenAI SDK keeps its own backoff and the earlier count
-(`OPENAI_RETRIES`, 10, as before), because its retries are invisible to that bound. In a conversation an
-exhausted budget still does not kill the session — see `worker/agent.ts`, which parks instead of
-failing when someone is there to retry.
+**Retries are patient by design**, because losing a turn costs far more than waiting for a rate limit
+to clear. Two layers, both configuration rather than code of their own:
+
+- **One ladder, about a minute** (`ATTEMPTS` 10, exponential from 0.5 s capped at 8 s): Bedrock's SDK
+  55-62 s, `anthropic.ts`'s own loop 47.5-55 s, the OpenAI SDK's own schedule (`maxRetries` 10)
+  41.6-55.5 s. It sits inside the 120 s first-event bound with room for the slowest prefill measured
+  (42.3 s at 893k tokens), so a throttled start is never mistaken for a stall. A server's `retry-after`
+  (or `retry-after-ms`) is obeyed only up to the same 8 s (`RETRY_AFTER_MAX_MS`): `backoffMs` caps it
+  for `anthropic.ts` and `chatgpt.ts`, and the OpenAI SDK, which sleeps any `retry-after` it is sent,
+  gets the header rewritten by its fetch (`capRetryAfter`) — so a server cannot stretch one ladder.
+- **Five rounds of it** (`withTurnDeadline`, `TURN_RETRIES` 4): a throttle or overload the ladder gave
+  up on (429 / 503 / 529, `ThrottlingException`, `ServiceUnavailableException`; `throttled` in
+  `retry.ts`) is sent again at once — a fresh client (Bedrock), a fresh request elsewhere — with no extra
+  backoff, the ladder already waited, exactly as a fired deadline is. Total tolerance ≈ 5 × ~60 s, about
+  five minutes; then the turn fails with a `ThrottledError` that says so. **A 503 /
+  `ServiceUnavailableException` gets at most two rounds** (`UNAVAILABLE_RETRIES` 1): a quota clears with
+  patience, an outage a whole ladder did not clear is better reported in two minutes than in five. A
+  refusal the server said not to retry (`x-should-retry: false`, OpenAI's `insufficient_quota`) gets no
+  round at all. A
+  stream that goes silent mid-answer is a deadline round too (`StreamSilenceError`), resent from the top
+  with the partial answer discarded — a provider returns only a whole turn, so nothing of the partial one
+  was ever executed; a `MidStreamError` keeps `withMidStreamRetry`'s own resends, as before. The AWS SDK's
+  per-client retry quota cannot end a turn early: each Bedrock round has a new client, so a new bucket (the
+  reasoning is under `TURN_RETRIES`).
+
+In a conversation an exhausted budget still does not kill the session — see `worker/agent.ts`, which
+parks instead of failing when someone is there to retry.
 
 The retrying is the SDKs'; the numbers are loom's, passed in. For Bedrock that goes through
 `ConfiguredRetryStrategy`, which takes a delay FUNCTION — chosen over a bare `maxAttempts` to keep the

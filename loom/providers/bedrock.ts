@@ -31,7 +31,7 @@ export { cachePositions };
 import { decodeBase64 } from "@std/encoding/base64";
 import type { AssistantTurn, ChatMessage, GenerateOptions, Provider } from "./types.ts";
 import { awsCredentials, type AwsTarget, resolveRegion } from "./aws_creds.ts";
-import type { RetryErrorInfo, RetryStrategyV2, RetryToken } from "@smithy/types";
+import { ConfiguredRetryStrategy } from "@smithy/util-retry";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
 import {
   allAttachments,
@@ -58,64 +58,38 @@ import {
 } from "./retry.ts";
 
 /**
- * BEDROCK'S RETRY POLICY: Smithy's public `RetryStrategyV2` interface, implemented by loom, holding no state
- * but the last failure's label.
+ * `ConfiguredRetryStrategy`, plus the one classification Smithy gets wrong for us.
  *
- * WHAT IT DECIDES, the SDK's own rule with loom's numbers: a THROTTLING or TRANSIENT error is retried
- * until `maxAttempts` requests have been sent (`ATTEMPTS`), any other is not. The wait is `backoffMs`, which
- * prints the "retrying in 2.3s" line and re-arms the attempt's first-event bound (`attemptScope`). A
- * `Retry-After` the server sent goes through `backoffMs`'s own rule for honouring one. The SDK's retry
- * middleware sleeps `getRetryDelay()` before the next request.
+ * A dead H2 stream (`isDeadHttp2Stream`) arrives classified `CLIENT_ERROR`, because the transport
+ * threw a bare `Error` with nothing to key on — so the SDK gives up immediately and a GOAWAY costs a
+ * whole turn. Re-labelling it `TRANSIENT` before the base class decides puts it back under the
+ * ordinary retry budget: same ten attempts, same backoff, same "retrying in 2.3s" line.
  *
- * ONE CLASSIFICATION SMITHY GETS WRONG FOR US: a dead H2 stream (`isDeadHttp2Stream`) arrives as
- * `CLIENT_ERROR`, because the transport threw a bare `Error` with nothing to key on, and a GOAWAY would
- * cost a whole turn. It is retried as TRANSIENT, on the same ladder.
- *
- * NO RETRY QUOTA. `StandardRetryStrategy` (what `ConfiguredRetryStrategy` extends) keeps one token bucket per
- * client: 500 tokens, a retry costs 5 (10 for a timeout), a success refunds one retry's cost. So consecutive
- * calls that each ride out a throttle drain it, and measured with a fake endpoint, the fourth call refused
- * 14 times before answering got 11 retries and failed (`tests/throttle_ladder_test.ts`). The bucket exists
- * to stop a retry storm. loom's ladder is already bounded per call (`ATTEMPTS`, jittered delays up to a
- * minute), so this strategy has no bucket at all.
+ * Done by SUBCLASSING rather than by a custom `retryDecider`, because `refreshRetryTokenForRetry` is
+ * where the decision is actually made (`StandardRetryStrategy`) and `errorType` is a plain field on
+ * the argument — so the override is three lines and inherits every other rule, including the retry
+ * token capacity that stops a retry storm. A `retryDecider` is the pre-SRA hook and is deprecated in
+ * this version. That capacity is per client and cannot be configured off; why it cannot end a turn early
+ * (a throttle the ladder gave up on gets a new client, so a new bucket) is under `TURN_RETRIES`.
  */
-export class H2AwareRetryStrategy implements RetryStrategyV2 {
+class H2AwareRetryStrategy extends ConfiguredRetryStrategy {
   /**
-   * What the attempt about to be retried FAILED WITH (`retryFailureLabel`), named on the retry line: it used
-   * to say only "bedrock failed", and the 503s of 2026-09-28 were retried ten times a turn with nothing on
-   * screen to say it was the service refusing.
+   * What the attempt about to be retried FAILED WITH (`retryFailureLabel`), read by the backoff line.
+   * Set here, synchronously, because the base class computes the delay inside the call below: the
+   * retry line used to say only "bedrock failed", and the apex 503s of 2026-09-28 were retried ten
+   * times a turn with nothing on screen to say it was the service refusing.
    */
   lastFailure = "";
-  readonly maxAttempts: number;
-  constructor(maxAttempts: number) {
-    this.maxAttempts = maxAttempts;
-  }
-  acquireInitialRetryToken(_scope: string): Promise<RetryToken> {
-    return Promise.resolve(retryToken(0, 0));
-  }
-  refreshRetryTokenForRetry(token: RetryToken, errorInfo: RetryErrorInfo): Promise<RetryToken> {
-    const deadStream = errorInfo.errorType === "CLIENT_ERROR" && isDeadHttp2Stream(errorInfo.error);
-    const type = deadStream ? "TRANSIENT" : errorInfo.errorType;
-    const retries = token.getRetryCount() + 1;
-    if ((type !== "THROTTLING" && type !== "TRANSIENT") || retries >= this.maxAttempts) {
-      // The middleware rethrows the request's own error on any refusal; this message is never shown.
-      return Promise.reject(new Error("not retried: " + type + ", attempt " + retries));
+  override refreshRetryTokenForRetry(
+    token: Parameters<ConfiguredRetryStrategy["refreshRetryTokenForRetry"]>[0],
+    errorInfo: Parameters<ConfiguredRetryStrategy["refreshRetryTokenForRetry"]>[1],
+  ) {
+    if (errorInfo.errorType === "CLIENT_ERROR" && isDeadHttp2Stream(errorInfo.error)) {
+      errorInfo = { ...errorInfo, errorType: "TRANSIENT" };
     }
     this.lastFailure = retryFailureLabel(errorInfo.error);
-    const hint = errorInfo.retryAfterHint?.getTime();
-    const label = "bedrock" + (this.lastFailure ? ` (${this.lastFailure})` : "");
-    return Promise.resolve(
-      retryToken(
-        retries,
-        backoffMs(retries, label, hint === undefined ? undefined : hint - Date.now()),
-      ),
-    );
+    return super.refreshRetryTokenForRetry(token, errorInfo);
   }
-  recordSuccess(_token: RetryToken): void {}
-}
-
-/** A retry token is two numbers: the retries so far, and the wait before the next request. */
-function retryToken(count: number, delay: number): RetryToken {
-  return { getRetryCount: () => count, getRetryDelay: () => delay };
 }
 
 /** `ServiceUnavailableException, HTTP 503` — an error's name (when it has a real one) and its HTTP status. */
@@ -181,7 +155,7 @@ function preWireProbe(reachedWire: () => void): any {
  * model error or a reset from here on is loom's to retry (`withMidStreamRetry`). Not the resolution of
  * `send()`: measured, an HTTP/2 RST right after the first frames rejects `send()` itself, with the
  * response already begun. Not any response either: a 429 or a 503 is a response too, and the SDK has
- * already spent its `ATTEMPTS` on it — retrying it again here would multiply them.
+ * already spent its ten attempts on it — retrying it again here would be a hundred.
  *
  * A separate middleware from `preWireProbe`, which must stay transparent and add no microtask; this one
  * observes the handler's RESULT, so it has to wait for it.
@@ -568,9 +542,10 @@ export class BedrockProvider implements Provider {
    * provider's memoisation lives on it — a fresh client per turn would re-walk the chain (and, for an
    * SSO profile, re-read the token cache) on every single call.
    *
-   * The retry policy is loom's (`H2AwareRetryStrategy`, through the SDK's public `RetryStrategyV2`), which is
-   * what keeps the one thing a bare `maxAttempts` would have cost: the **"retrying in 2.3s" line on
-   * stderr**, without which a long rollout riding out a rate limit looks identical to one that has hung.
+   * The retry policy is the SDK's, driven by loom's numbers. `ConfiguredRetryStrategy` takes a delay
+   * function, which is what keeps the one thing a bare `maxAttempts` would have cost: the **"retrying
+   * in 2.3s" line on stderr**, without which a long rollout riding out a rate limit looks identical to
+   * one that has hung. Verified that the hook fires (3 attempts produce 2 delays).
    *
    * NO `requestTimeout`, which until 2026-09-25 was `STALL_MS` (90 s) and was this provider's dead-
    * connection detector. The answer STREAMS now, and a dead connection is SILENCE, which the stall
@@ -580,7 +555,12 @@ export class BedrockProvider implements Provider {
   #client?: BedrockRuntimeClient;
   async #bedrock(): Promise<BedrockRuntimeClient> {
     if (this.#client) return this.#client;
-    const strategy = new H2AwareRetryStrategy(ATTEMPTS);
+    // The retry line names what failed (`lastFailure`), so the delay callback reads the strategy it belongs to.
+    const strategy: H2AwareRetryStrategy = new H2AwareRetryStrategy(
+      ATTEMPTS,
+      (i: number) =>
+        backoffMs(i, "bedrock" + (strategy.lastFailure ? ` (${strategy.lastFailure})` : "")),
+    );
     // Each field: what the caller gave, else what the process says. `resolveRegion()` is not even
     // CALLED when a region was given — it reads `~/.aws/config`, and a caller that knows its region
     // should not pay a file read, nor be affected by a profile it is not using.
@@ -635,15 +615,39 @@ export class BedrockProvider implements Provider {
    *
    * DROP ON FAILURE, NOT NEVER-CACHE. The memoisation above exists for a measured reason — an SSO
    * profile re-reads its token cache on every resolution — so the healthy path must keep it. This is
-   * called only from the deadline path (`onDeadline` in `agent.ts`), which is why it is a method rather
-   * than an expiry: nothing needs to guess when the cache went bad, because the deadline firing IS the
-   * evidence that it did.
+   * called only from the deadline path (`onDeadline` in `agent.ts`: a fired deadline, or a throttle round),
+   * which is why it is a method rather than an expiry: nothing needs to guess when the cache went bad,
+   * because the deadline firing IS the evidence that it did.
    *
    * Idempotent, and safe to call between turns: the next `#bedrock()` rebuilds lazily, so calling this
    * when nothing is in flight costs one client construction (measured at 1.3 ms) and nothing else.
    */
   discardClient(): void {
+    const old = this.#client;
     this.#client = undefined;
+    if (!old) return;
+    // CLOSED, not just dropped: a dropped client keeps its HTTP/2 session (and its sockets) open until it
+    // idles out, one per round of a throttled turn. But NOT WHILE ANOTHER REQUEST IS ON IT: one provider
+    // serves every agent of a session on its spec (`rollout.ts` `#providerFor`, and a sub-agent that names
+    // no provider shares its parent's), so the turn that ends a round is not the only one holding this
+    // client — destroying it would kill a sibling's healthy stream. Closed now if idle, else by the last
+    // request to settle (`#release`). A request whose send never settles keeps it open, as before.
+    if ((this.#inFlight.get(old) ?? 0) === 0) old.destroy();
+    else this.#retired.add(old);
+  }
+
+  /** Requests in flight on each client, so `discardClient` closes one only when nothing holds it. */
+  #inFlight = new Map<BedrockRuntimeClient, number>();
+  /** Clients already discarded, waiting for their last request to settle before they are closed. */
+  #retired = new Set<BedrockRuntimeClient>();
+  #hold(c: BedrockRuntimeClient): void {
+    this.#inFlight.set(c, (this.#inFlight.get(c) ?? 0) + 1);
+  }
+  #release(c: BedrockRuntimeClient): void {
+    const n = (this.#inFlight.get(c) ?? 1) - 1;
+    if (n > 0) return void this.#inFlight.set(c, n);
+    this.#inFlight.delete(c);
+    if (this.#retired.delete(c)) c.destroy();
   }
 
   /**
@@ -742,6 +746,7 @@ export class BedrockProvider implements Provider {
           // INSIDE the bound deliberately: `#bedrock()` resolves the region (a `~/.aws/config` read) and
           // constructs the client, and both are pre-wire stages a wedge can sit in.
           client = await this.#bedrock();
+          this.#hold(client);
           // ALREADY KNOWN not to stream — either told so, or refused on an earlier turn. Same client,
           // same body, same pre-wire probe; the only difference is the command and that no event is
           // reported, which is precisely what `Provider.streams` tells the caller's watchdog.
@@ -800,12 +805,14 @@ export class BedrockProvider implements Provider {
           if (rejected) throw rejected;
           // A PROTOCOL-LEVEL FAILURE NAMES THE SPELLING THAT FIXES IT, and it is checked BEFORE the
           // mid-stream retry: an endpoint that speaks HTTP/1.1 only will refuse the H2 preface on every
-          // attempt, so re-sending it is a whole ladder spent learning the same thing. See
+          // attempt, so re-sending it is ten attempts spent learning the same thing. See
           // `httpProtocolError`.
           const protocol = httpProtocolError(e, this.aws.http1 === true);
           if (protocol) throw protocol;
           if (streaming && midStreamTransient(e)) throw new MidStreamError("bedrock", e);
           throw e;
+        } finally {
+          if (client) this.#release(client);
         }
       }, { ms: this.preWireMs, label: "bedrock", signal: opts.signal });
     const out = await withMidStreamRetry(once, {

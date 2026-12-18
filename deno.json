@@ -105,7 +105,6 @@
     "@smithy/core": "npm:@smithy/core@^3",
     "@smithy/node-http-handler": "npm:@smithy/node-http-handler@^4",
     "@smithy/shared-ini-file-loader": "npm:@smithy/shared-ini-file-loader@^4",
-    "@smithy/types": "npm:@smithy/types@^4",
     "@smithy/util-retry": "npm:@smithy/util-retry@^4",
     "openai": "npm:openai@^6",
     "@modelcontextprotocol/sdk": "npm:@modelcontextprotocol/sdk@^1",

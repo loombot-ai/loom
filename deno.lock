@@ -31,7 +31,6 @@
     "npm:@smithy/core@3": "3.34.1",
     "npm:@smithy/node-http-handler@4": "4.12.1",
     "npm:@smithy/shared-ini-file-loader@4": "4.7.2",
-    "npm:@smithy/types@4": "4.18.0",
     "npm:@smithy/util-retry@4": "4.6.2",
     "npm:@types/react@^19.2.0": "19.3.0",
     "npm:@xterm/headless@6": "6.0.0",
@@ -524,7 +523,8 @@
       "dependencies": [
         "@smithy/types",
         "tslib"
-      ]
+      ],
+      "deprecated": true
     },
     "@smithy/credential-provider-imds@4.5.2": {
       "integrity": "sha512-A9uSdn72ozbRUSit0eib0TW7nXuNPlaeM0zcGkJ+nE6tFcSDbnmtwoxbTCFBukVQcszDAyvsd7+rTduPTXpygg==",
@@ -1345,7 +1345,6 @@
       "npm:@smithy/core@3",
       "npm:@smithy/node-http-handler@4",
       "npm:@smithy/shared-ini-file-loader@4",
-      "npm:@smithy/types@4",
       "npm:@smithy/util-retry@4",
       "npm:@types/react@^19.2.0",
       "npm:@xterm/headless@6",

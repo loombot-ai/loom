@@ -78,8 +78,19 @@ Deno.test("retry: the strategy RETRIES a dead H2 stream that Smithy would have g
   // written (and added a duplicate lockfile entry, the visible symptom). `no-import-prefix` is the
   // lint rule that says so, and it is right.
   const { ConfiguredRetryStrategy } = await import("@smithy/util-retry");
-  // THE STRATEGY bedrock.ts installs, constructed directly: no Bedrock client, so no region or credentials.
-  const { H2AwareRetryStrategy } = await import("../loom/providers/bedrock.ts");
+  const { isDeadHttp2Stream } = await import("../loom/providers/retry.ts");
+
+  // The same override bedrock.ts installs, re-declared here so the test exercises the MECHANISM
+  // without constructing a Bedrock client (which would resolve a region and credentials).
+  class H2Aware extends ConfiguredRetryStrategy {
+    // deno-lint-ignore no-explicit-any
+    override refreshRetryTokenForRetry(token: any, errorInfo: any) {
+      if (errorInfo.errorType === "CLIENT_ERROR" && isDeadHttp2Stream(errorInfo.error)) {
+        errorInfo = { ...errorInfo, errorType: "TRANSIENT" };
+      }
+      return super.refreshRetryTokenForRetry(token, errorInfo);
+    }
+  }
 
   // Cast because `RetryErrorInfo.error` is typed `SdkError` (`$metadata`, `$response`, ...) while the
   // H2 transport throws a PLAIN Error with none of it — which is precisely why Smithy cannot classify
@@ -103,7 +114,7 @@ Deno.test("retry: the strategy RETRIES a dead H2 stream that Smithy would have g
   assert(plainRefused, "premise: stock Smithy refuses to retry this error");
 
   // AND THE FIX: the same error, the same classification, now retried.
-  const ours = new H2AwareRetryStrategy(10);
+  const ours = new H2Aware(10, () => 1);
   const token = await ours.refreshRetryTokenForRetry(
     await ours.acquireInitialRetryToken(scope),
     { error: goaway, errorType: "CLIENT_ERROR" },
@@ -127,8 +138,8 @@ Deno.test("retry: the strategy RETRIES a dead H2 stream that Smithy would have g
 
 Deno.test("retry: bedrock.ts is actually WIRED to the H2-aware strategy", async () => {
   // The mutant this exists for: reverting bedrock.ts to a stock `ConfiguredRetryStrategy` left every
-  // other test in this file green, because they used to re-declare the strategy locally and never touched
-  // the wiring. A fix unreachable from production is not a fix.
+  // other test in this file green, because they re-declare the subclass locally and never touch the
+  // wiring. A fix unreachable from production is not a fix.
   //
   // A SOURCE assertion, which needs justifying. The client is built inside a private method
   // (`#bedrock`), its config resolves region and credentials, and `BedrockProvider` takes no injected
@@ -146,8 +157,8 @@ Deno.test("retry: bedrock.ts is actually WIRED to the H2-aware strategy", async 
     "bedrock.ts no longer installs H2AwareRetryStrategy — a dead H2 stream is fatal again",
   );
   assert(
-    /class H2AwareRetryStrategy implements RetryStrategyV2/.test(src),
-    "H2AwareRetryStrategy must implement Smithy's public RetryStrategyV2",
+    /class H2AwareRetryStrategy extends ConfiguredRetryStrategy/.test(src),
+    "H2AwareRetryStrategy must still extend ConfiguredRetryStrategy, or it loses loom's backoff",
   );
   assert(
     /isDeadHttp2Stream\(errorInfo\.error\)/.test(src),
