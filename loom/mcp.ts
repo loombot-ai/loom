@@ -167,6 +167,16 @@ export class McpConnection {
    */
   readonly logDir?: string;
 
+  /**
+   * THE SINK THIS SERVER'S STDERR IS DRAINED INTO (`<logDir>/stderr`), CLOSED BY `close()`. It used to be
+   * left open, and the transport's close gives up after its SIGKILL step without waiting for stderr to drain
+   * (a grandchild — npx → node — can hold the pipe). The owner's release then compressed `stderr` with the
+   * sink still writing: a dying server's last lines went into a deleted file and `droppedLines` stayed 0.
+   * Closed, a late line takes `LogSink`'s closed path: appended if the plain file is still there, else
+   * dropped AND counted.
+   */
+  stderrLog?: LogSink;
+
   /** The spawned pid, for the shutdown record — which has to name what it is killing (`shutdown.ts`). */
   get pid(): number | undefined {
     return this.#group?.pgid;
@@ -419,6 +429,9 @@ export class McpConnection {
     } catch { /* already gone; the group kill below is what the transport could not do */ }
     // Nothing is sent when the server exited on its own: its group was swept then (`OwnedGroup`).
     this.#group?.kill("SIGKILL");
+    // BEFORE the owner compresses `stderr` (`worker/worker.ts` `release` → `closeAll`, then
+    // `run_gzip.ts`): from here a late line is counted, never written into a file about to be deleted.
+    this.stderrLog?.close();
     return alive;
   }
 
@@ -564,6 +577,8 @@ export async function mountMcpServer(
   // The stdio transport, for `McpConnection.watchExit`. Stdio only: a remote server has no process of
   // ours to end, and a dropped HTTP connection is not an exit — see `onExit` above.
   let stdio: StdioTransport | undefined;
+  /** The stdio branch's stderr sink, handed to the connection so its `close()` closes it. */
+  let stderrLog: LogSink | undefined;
   if (spec.url) {
     const url = new URL(spec.url);
     const requestInit = spec.headers ? { headers: spec.headers } : undefined;
@@ -600,6 +615,7 @@ export async function mountMcpServer(
     // LOOM'S OWN transport (`mcp_stdio.ts`), not the SDK's `StdioClientTransport`: it is the only way to
     // know how the child EXITED through documented surface — see that file.
     const log = opts.logDir ? new LogSink(join(opts.logDir, "stderr")) : undefined;
+    stderrLog = log;
     stdio = new StdioTransport({
       command: spec.command,
       args: spec.args ?? [],
@@ -629,6 +645,7 @@ export async function mountMcpServer(
       await shake(() => client.connect(transport));
     } catch (e) {
       await transport.close().catch(() => {}); // the connect error is the one worth reporting
+      log?.close();
       throw e;
     }
     group = transport.group;
@@ -646,6 +663,7 @@ export async function mountMcpServer(
     { idleMs: opts.callIdleMs ?? CALL_IDLE_MS, totalMs: opts.callTotalMs ?? CALL_TOTAL_MS },
   );
   conn.name = server;
+  conn.stderrLog = stderrLog;
   // Watched from HERE, after the connect and before `tools/list`: a server that dies during the listing
   // makes the mount throw, and the `close()` in that catch sets `#closing` — so no notice is sent for a
   // mount the caller was told failed.

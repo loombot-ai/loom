@@ -27,6 +27,10 @@ import { usageBetween } from "../loom/acp/backend.ts";
 import { Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { fromFileUrl } from "@std/path";
+import { mountMcpServer } from "../loom/mcp.ts";
+import type { ToolBridge } from "../loom/worker/bridge.ts";
+import { gzipBytes } from "../loom/run_gzip.ts";
 
 const enc = new TextEncoder();
 const line = (o: unknown) => JSON.stringify(o) + "\n";
@@ -313,6 +317,127 @@ Deno.test("trigger: an archive is gzipped when its compaction is over, the agent
   const bare = await compactingRun(false);
   assert(existsSync(join(bare.run, "root", "trace", "trace.jsonl")));
   assert(!existsSync(join(bare.run, "root", "trace", "trace.jsonl.gz")));
+});
+
+Deno.test("run_gzip: DURABLE before the delete - the gzip is fsynced, renamed, the directory fsynced, THEN the plain file goes", async () => {
+  const run = await mkRun("fsync");
+  const p = join(run, "root", "trace", "trace.jsonl");
+  const events: string[] = [];
+  const proto = Deno.FsFile.prototype;
+  const realSync = proto.syncSync;
+  const realRename = Deno.rename;
+  const realRemove = Deno.remove;
+  proto.syncSync = function (this: Deno.FsFile) {
+    events.push(this.statSync().isDirectory ? "sync dir" : "sync file");
+    return realSync.call(this);
+  };
+  // deno-lint-ignore no-explicit-any
+  const D = Deno as any;
+  D.rename = (a: string, b: string) => {
+    events.push("rename " + (b === p + ".gz" ? "into place" : b));
+    return realRename(a, b);
+  };
+  D.remove = (a: string, o?: Deno.RemoveOptions) => {
+    events.push("remove " + (a === p ? "plain" : a));
+    return realRemove(a, o);
+  };
+  try {
+    assert(await compressFinal(p));
+  } finally {
+    proto.syncSync = realSync;
+    D.rename = realRename;
+    D.remove = realRemove;
+  }
+  assertEquals(events, ["sync file", "rename into place", "sync dir", "remove plain"]);
+  assertEquals(await readRunText(p), msgs);
+});
+
+Deno.test("run_gzip: an append stream's older .gz that will NOT gunzip is kept as <name>.corrupt-<stamp>.gz, never dropped", async () => {
+  const run = await mkRun("corrupt");
+  const out = join(run, "root", "repl", "default", "stdout");
+  const whole = (await gzipBytes(enc.encode("OLD-1\nOLD-2\n")))!;
+  const truncated = whole.slice(0, Math.floor(whole.length / 2));
+  Deno.writeFileSync(out + ".gz", truncated);
+  Deno.writeTextFileSync(out, "NEW\n");
+  const c = await compressFinal(out, { append: true });
+  assert(c?.corrupt, "the result names where the unreadable one went");
+  assert(/\/stdout\.corrupt-\d{8}T\d{6}\.gz$/.test(c.corrupt), c.corrupt);
+  assertEquals(Deno.readFileSync(c.corrupt), truncated, "byte for byte what was there");
+  assertEquals(await readRunText(out), "NEW\n", "the new .gz holds the new bytes");
+  assert(!existsSync(out));
+});
+
+Deno.test("run_gzip: BOTH forms of an APPEND stream read as the .gz THEN the plain file; a WHOLE file reads as the plain one", async () => {
+  setChildLimits(BEDROCK_LIMITS);
+  const run = await mkRun("both");
+  // A late line, or a worker restarted under the same name, recreated the plain file beside the .gz.
+  const out = join(run, "root", "repl", "default", "stdout");
+  await compressFinal(out, { append: true });
+  Deno.writeTextFileSync(out, "LATE\n");
+  assertEquals(await readRunText(out), "hello from the repl\nLATE\n", "readRunFile: older first");
+  assertEquals(
+    await read(out, { numbers: false }),
+    "hello from the repl\nLATE\n",
+    "and read() agrees",
+  );
+  const usage = join(run, "root", "trace", "usage.jsonl");
+  const before = await readRunText(usage);
+  await compressFinal(usage, { append: true });
+  Deno.writeTextFileSync(usage, '{"late":1}\n');
+  assertEquals(await readRunText(usage), before + '{"late":1}\n');
+  // A whole file is not an append stream: the plain one is the newer whole.
+  const trace = join(run, "root", "trace", "trace.jsonl");
+  await compressFinal(trace);
+  Deno.writeTextFileSync(trace, "the new transcript\n");
+  assertEquals(await readRunText(trace), "the new transcript\n");
+  assertEquals(await read(trace, { numbers: false }), "the new transcript\n");
+});
+
+Deno.test("run_gzip: STREAMED within a budget - a deadline already past leaves the file plain and no temp file", async () => {
+  const run = await mkRun("budget");
+  const big = join(run, "root", "trace", "trace.jsonl");
+  // 24 MB, so a whole-file read would show; the streamed pass round-trips it exactly.
+  const chunk = msgs.repeat(Math.ceil(24e6 / msgs.length / 64));
+  Deno.writeTextFileSync(big, chunk.repeat(64));
+  const n = Deno.statSync(big).size;
+  assertEquals(
+    await compressFinal(big, { deadline: Date.now() - 1 }),
+    null,
+    "out of budget: nothing done",
+  );
+  assert(existsSync(big) && !existsSync(big + ".gz"), "the plain file is as it was");
+  const tmps = () =>
+    [...Deno.readDirSync(join(run, "root", "trace"))].filter((e) => e.name.endsWith(".tmp"));
+  assertEquals(tmps(), []);
+  // A folder whose budget is spent compresses nothing: every final stream stays plain and readable.
+  assertEquals(await compressAgentFolder(join(run, "root"), { budgetMs: -1 }), []);
+  assert(existsSync(join(run, "root", "repl", "default", "stdout")));
+  // And within budget the same file streams through whole.
+  const c = await compressFinal(big);
+  assertEquals(c?.bytes, n);
+  assertEquals((await readRunFile(big)).length, n);
+  assertEquals(tmps(), []);
+});
+
+Deno.test("run_gzip: an MCP server's stderr sink is CLOSED by its close, so a late line after compression is counted, not lost", async () => {
+  const logDir = join(await scratchDir("loom-rungz-mcp-"), "mcp", "progress");
+  const bridge = { mount() {} } as unknown as ToolBridge;
+  const conn = await mountMcpServer(bridge, "progress", {
+    command: "deno",
+    args: ["run", "-A", fromFileUrl(new URL("./fixtures/progress_mcp_server.ts", import.meta.url))],
+  }, { logDir });
+  const sink = conn.stderrLog!;
+  assert(sink, "the connection holds the sink its stderr drains into");
+  sink.writeLine("before");
+  await conn.close();
+  // What `Worker.release` does after `closeAll`.
+  const stderr = join(logDir, "stderr");
+  assert(await compressFinal(stderr, { append: true }));
+  // A dying server's last words, arriving after the release compressed the file.
+  sink.writeLine("late");
+  assertEquals(sink.droppedLines, 1, "dropped AND counted");
+  assert(!existsSync(stderr), "a closed sink does not recreate the plain file");
+  assertEquals(await readRunText(stderr), "before\n");
 });
 
 removeScratchAtEnd();

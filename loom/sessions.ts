@@ -81,15 +81,41 @@ export function sessionPath(spec: string | undefined, workdir: string): string {
 }
 
 /**
- * Where THIS run's artifacts go: `<session>/<run-id>/` with `logs/` under it.
+ * Where THIS run's artifacts go: `<session>/<run-id>/` with `logs/` under it — MADE here, exclusively
+ * (`claimRunDir`), so no two runs ever share one.
  *
  * Per run, not per session, because they have different lifetimes — a session spans every
  * resume and `/restart`, while traces and logs describe one process. Sharing one directory
  * across runs is what made each run overwrite the last one's traces.
  */
 export function runDir(sessionFile: string | undefined, workdir: string): string {
-  const id = `run-${stamp()}`;
-  if (!sessionFile) return join(workdir, ".loom", "runs", id);
+  return claimRunDir(runParent(sessionFile, workdir), `run-${stamp()}`);
+}
+
+/**
+ * MAKE THE RUN FOLDER, EXCLUSIVELY, and return it. A run folder is named by the SECOND, so two processes on
+ * one session — or a `/restart` that closes and reopens within one second — asked for the same name, and
+ * shared it: the first one's release compressed the second's live `trace.jsonl`, and the first one's seal
+ * (`prune_runs.ts` `sealRun`) marked the second's live run prunable. So the name is CLAIMED with a
+ * non-recursive `mkdir`, which fails for whoever comes second, and a name already taken gets a suffix the
+ * way `newId` does (`run-<stamp>-<4 hex>`) — still a `run-<stamp>` prefix, which is all `runTime` reads.
+ */
+function claimRunDir(parent: string, id: string): string {
+  Deno.mkdirSync(parent, { recursive: true });
+  for (let i = 0;; i++) {
+    const path = join(parent, i === 0 ? id : `${id}-${crypto.randomUUID().slice(0, 4)}`);
+    try {
+      Deno.mkdirSync(path);
+      return path;
+    } catch (e) {
+      if (!(e instanceof Deno.errors.AlreadyExists) || i >= 20) throw e;
+    }
+  }
+}
+
+/** The folder a run of `sessionFile` goes in (`runDir`). */
+function runParent(sessionFile: string | undefined, workdir: string): string {
+  if (!sessionFile) return join(workdir, ".loom", "runs");
   // The session's OWN folder, whatever spelling named it. This used to key on the FILENAME matching
   // `conversation.jsonl`, so `--session ./notes.jsonl` threw its traces and logs into `.loom/runs`
   // while a normal session kept them beside the conversation — "where are the logs" having the two
@@ -104,8 +130,8 @@ export function runDir(sessionFile: string | undefined, workdir: string): string
   // this exception exists to prevent, and a run folder whose key nothing can upload (`trace_upload.ts`
   // `keyOf` names `sessions/<session>/<run>`, and `.loom/sessions/run-<stamp>` is neither that nor a run
   // with no session). MEASURED 2026-10-19 with `keyOf`/`routeKeyOf`: that spelling's key was REFUSED.
-  if (resolve(folder) === resolve(join(workdir, DIR))) return join(workdir, ".loom", "runs", id);
-  return join(folder, id);
+  if (resolve(folder) === resolve(join(workdir, DIR))) return join(workdir, ".loom", "runs");
+  return folder;
 }
 
 /**

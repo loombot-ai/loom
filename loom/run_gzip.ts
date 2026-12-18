@@ -27,11 +27,12 @@
 // knows the rule.
 //
 // EVERY READER OPENS EITHER FORM: `readRunFile(path)` reads `path`, and when it is not there, `path.gz`
-// gunzipped. The PLAIN file wins when both exist — a writer that came back to a name it had finished
-// (a sub-agent restarted under the same name) is writing the newer bytes. A compaction summary keeps
+// gunzipped. When BOTH exist, an APPEND stream (`isAppendStream`: usage, stdout, stderr) is the `.gz` THEN
+// the plain file — the plain one is a late line or a restarted writer's continuation — and a WHOLE file
+// (a trace, an archive) is the plain one, which is the newer whole that its writer is replacing it with. A compaction summary keeps
 // naming `.../root/trace/history-3.jsonl`, so a reader that follows it must use this, and `read()`,
 // `search`, the file viewer, `segments.ts`, `acp/atif.ts` and `acp/backend.ts` do.
-import { dirname, join } from "@std/path";
+import { basename, dirname, join } from "@std/path";
 import { TRACE_FILE, USAGE_FILE } from "./layout.ts";
 import { GZIP_SUFFIX, isGzipBytes, isGzipKey } from "./trace_gzip.ts";
 
@@ -63,25 +64,122 @@ export interface Compressed {
   bytes: number;
   storedBytes: number;
   ms: number;
+  /** Where an earlier `.gz` that would not gunzip was kept (`<name>.corrupt-<stamp>.gz`), when there was one. */
+  corrupt?: string;
 }
+
+/** A pass that ran past its deadline: abandoned, its temp file removed, and the plain file left as it was. */
+class OutOfBudget extends Error {}
+
+/** The earlier `.gz` of an append stream would not gunzip to its end: kept aside, never dropped. */
+class OlderUnreadable extends Error {}
+
+/** `chunk`, all of it: `write` may take less than it was given. */
+async function writeAll(f: Deno.FsFile, chunk: Uint8Array): Promise<void> {
+  let off = 0;
+  while (off < chunk.length) off += await f.write(chunk.subarray(off));
+}
+
+/**
+ * FSYNC A DIRECTORY, so a rename in it survives a power loss and not only a process crash. Best effort: a
+ * platform that cannot open a directory for syncing (Windows) still has the rename, which is atomic.
+ */
+function syncDir(dir: string): void {
+  try {
+    const d = Deno.openSync(dir, { read: true });
+    try {
+      d.syncSync();
+    } finally {
+      d.close();
+    }
+  } catch { /* cannot sync a directory here */ }
+}
+
+/** Each source's chunks in turn (a `.gz` gunzipped), counting the plain ones; `gzipInto`'s throws. */
+async function* chunksOf(
+  sources: { path: string; gunzip: boolean }[],
+  deadline: number | undefined,
+  count: { plain: number },
+): AsyncGenerator<Uint8Array<ArrayBuffer>> {
+  for (const s of sources) {
+    const file = await Deno.open(s.path, { read: true });
+    const stream: ReadableStream<Uint8Array> = s.gunzip
+      ? file.readable.pipeThrough(new DecompressionStream("gzip"))
+      : file.readable;
+    try {
+      for await (const c of stream) {
+        if (deadline !== undefined && Date.now() > deadline) throw new OutOfBudget();
+        if (!s.gunzip) count.plain += c.length;
+        yield c as Uint8Array<ArrayBuffer>;
+      }
+    } catch (e) {
+      if (s.gunzip && !(e instanceof OutOfBudget)) throw new OlderUnreadable(String(e));
+      throw e;
+    }
+  }
+}
+
+/**
+ * ONE STREAMING PASS: each source in turn (a `.gz` gunzipped on the way) → `CompressionStream` → `tmp`, which
+ * is fsynced and closed before this returns. Nothing is held whole in memory: a chunk at a time, so a 500 MB
+ * trace costs what one chunk costs. Throws `OutOfBudget` past `deadline`, `OlderUnreadable` when a gunzipped
+ * source fails.
+ */
+async function gzipInto(
+  tmp: string,
+  sources: { path: string; gunzip: boolean }[],
+  deadline: number | undefined,
+): Promise<{ plain: number; stored: number }> {
+  let stored = 0;
+  const count = { plain: 0 };
+  const f = await Deno.open(tmp, { write: true, createNew: true });
+  try {
+    const gz = ReadableStream.from(chunksOf(sources, deadline, count)).pipeThrough(
+      new CompressionStream("gzip"),
+    );
+    for await (const c of gz) {
+      await writeAll(f, c);
+      stored += c.length;
+    }
+    f.syncSync();
+  } finally {
+    f.close();
+  }
+  return { plain: count.plain, stored };
+}
+
+/** The compact stamp (`sessions.ts` `stamp`), spelled here so this module imports nothing of the session. */
+const nowStamp = () => new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
 
 /**
  * COMPRESS ONE FINAL FILE: `path` becomes `path.gz`, and `path` is removed. Null when there was nothing to
  * do — no such file, not a regular file, an empty one (twenty bytes of gzip header for zero bytes of data
- * buys nothing), a name that already ends `.gz`, or a platform without `CompressionStream`.
+ * buys nothing), a name that already ends `.gz`, or a platform without `CompressionStream` — and null when
+ * `deadline` passed mid-file: the temp file is removed and the plain file stays, readable, for the next
+ * release of that name or `loom --doctor` to compress.
  *
- * ATOMIC FOR A READER: the gzip is written to a temp name and RENAMED into place before the plain file is
- * removed, so at every instant one of the two forms is whole on disk.
+ * STREAMED (file → `CompressionStream` → temp file), never read whole: one chunk in memory at a time.
+ *
+ * DURABLE BEFORE ANYTHING IS DELETED: the gzip is written to a temp name, fsynced and closed, RENAMED into
+ * place, and the directory fsynced — and only then is the plain file removed. So a process crash at any
+ * point leaves one whole form on disk, and so does a power loss (on a filesystem that honours fsync).
  *
  * `append`: when `path.gz` is already there — the same name finished before, by a writer that then came back
  * to it — an APPEND stream (a log, `usage.jsonl`) keeps both: the new `.gz` holds the old bytes, then the
  * new. A WHOLE file (`trace.jsonl`, an archive) is replaced, which is what its writer did to it on disk.
+ * An earlier `.gz` that will NOT gunzip is never dropped: it is renamed `<name>.corrupt-<stamp>.gz` beside it
+ * (`corrupt` in the result), and the new `.gz` holds the new bytes.
+ *
+ * NOT GUARDED: a writer still holding the plain file OPEN. Every writer this is called for has closed its
+ * file (`Worker.release` runs it after `dispose` and after the MCP sinks closed); a line a CLOSED `LogSink`
+ * gets later finds no plain file and is counted in `droppedLines`.
  */
 export async function compressFinal(
   path: string,
-  opts: { append?: boolean } = {},
+  opts: { append?: boolean; deadline?: number } = {},
 ): Promise<Compressed | null> {
   if (isGzipKey(path)) return null;
+  if (typeof CompressionStream === "undefined") return null;
   const t0 = performance.now();
   let st: Deno.FileInfo;
   try {
@@ -90,38 +188,69 @@ export async function compressFinal(
     return null;
   }
   if (!st.isFile || st.size === 0) return null;
-  let bytes = await Deno.readFile(path);
-  const plainBytes = bytes.length;
+  const dir = dirname(path);
   const to = path + GZIP_SUFFIX;
-  if (opts.append) {
+  const older = opts.append === true && await Deno.lstat(to).then((s) => s.isFile, () => false);
+  const pass = async (withOlder: boolean) => {
+    const tmp = join(dir, "." + crypto.randomUUID().slice(0, 8) + ".gz.tmp");
+    const sources = [
+      ...(withOlder ? [{ path: to, gunzip: true }] : []),
+      { path, gunzip: false },
+    ];
     try {
-      const before = await gunzipBytes(await Deno.readFile(to));
-      const both = new Uint8Array(before.length + bytes.length);
-      both.set(before);
-      both.set(bytes, before.length);
-      bytes = both;
-    } catch { /* no earlier form, or one that does not gunzip: the new bytes alone */ }
-  }
-  const gz = await gzipBytes(bytes);
-  if (gz === null) return null;
-  const tmp = join(dirname(path), "." + crypto.randomUUID().slice(0, 8) + ".gz.tmp");
+      return { tmp, ...(await gzipInto(tmp, sources, opts.deadline)) };
+    } catch (e) {
+      await Deno.remove(tmp).catch(() => {});
+      throw e;
+    }
+  };
+  let corrupt: string | undefined;
+  let r: { tmp: string; plain: number; stored: number };
   try {
-    await Deno.writeFile(tmp, gz);
-    await Deno.rename(tmp, to);
-  } catch (e) {
     try {
-      await Deno.remove(tmp);
-    } catch { /* never written */ }
+      r = await pass(older);
+    } catch (e) {
+      if (!(e instanceof OlderUnreadable)) throw e;
+      // KEPT ASIDE, NOT DROPPED: whatever of the old history is still recoverable is in this file.
+      corrupt = join(dir, basename(path) + ".corrupt-" + nowStamp() + GZIP_SUFFIX);
+      if (await Deno.lstat(corrupt).then(() => true, () => false)) {
+        corrupt = corrupt.slice(0, -GZIP_SUFFIX.length) + "-" + crypto.randomUUID().slice(0, 4) +
+          GZIP_SUFFIX;
+      }
+      await Deno.rename(to, corrupt);
+      syncDir(dir);
+      r = await pass(false);
+    }
+  } catch (e) {
+    if (e instanceof OutOfBudget) return null;
     throw e;
   }
+  try {
+    await Deno.rename(r.tmp, to);
+  } catch (e) {
+    await Deno.remove(r.tmp).catch(() => {});
+    throw e;
+  }
+  syncDir(dir);
   await Deno.remove(path);
   return {
     from: path,
     to,
-    bytes: plainBytes,
-    storedBytes: gz.length,
+    bytes: r.plain,
+    storedBytes: r.stored,
     ms: Math.round(performance.now() - t0),
+    ...(corrupt ? { corrupt } : {}),
   };
+}
+
+/**
+ * AN APPEND STREAM, by its name: `usage.jsonl` and a process's `stdout`/`stderr` (`finalStreamsOf` has
+ * where they sit). When both forms of one are on disk — a late line, or a worker restarted under the same
+ * name, recreated the plain file beside the `.gz` — its content is the `.gz` THEN the plain file.
+ */
+export function isAppendStream(path: string): boolean {
+  const name = basename(path);
+  return name === USAGE_FILE || (STREAMS as readonly string[]).includes(name);
 }
 
 /** Which form of a run file is on disk: the plain path when it is there, else `path.gz`; null for neither. */
@@ -135,14 +264,27 @@ export async function storedFormOf(path: string): Promise<{ path: string; gz: bo
 }
 
 /**
- * A RUN FILE'S BYTES, whichever form it is in: `path`, else `path.gz` gunzipped. A path that is itself a
+ * A RUN FILE'S BYTES, whichever form it is in: `path`, else `path.gz` gunzipped — and for an append stream
+ * with both forms on disk, the `.gz` then `path` (`isAppendStream`). A path that is itself a
  * `.gz` holding gzip is gunzipped too, so a listing's name can be read as well as the name a summary quotes.
  * Throws `Deno.errors.NotFound` naming `path` when neither form is there.
  */
 export async function readRunFile(path: string): Promise<Uint8Array<ArrayBuffer>> {
   try {
     const bytes = await Deno.readFile(path);
-    return isGzipKey(path) && isGzipBytes(bytes) ? await gunzipBytes(bytes) : bytes;
+    if (isGzipKey(path)) return isGzipBytes(bytes) ? await gunzipBytes(bytes) : bytes;
+    // BOTH FORMS OF AN APPEND STREAM: the older bytes are in the `.gz`, so they come first. One that will
+    // not gunzip is left out rather than hiding the plain bytes too.
+    if (isAppendStream(path)) {
+      const older = await Deno.readFile(path + GZIP_SUFFIX).then(gunzipBytes, () => null);
+      if (older) {
+        const both = new Uint8Array(older.length + bytes.length);
+        both.set(older);
+        both.set(bytes, older.length);
+        return both;
+      }
+    }
+    return bytes;
   } catch (e) {
     if (!(e instanceof Deno.errors.NotFound) || isGzipKey(path)) throw e;
   }
@@ -218,16 +360,38 @@ export function inRunFolder(path: string): boolean {
 }
 
 /**
- * COMPRESS EVERY FINAL STREAM OF ONE AGENT FOLDER (`finalStreamsOf`), one at a time — a quit compresses the
- * root's, and one file in memory at a time is the bound on what that costs. Never throws: a file that could
- * not be compressed stays as it was, which every reader can still open.
+ * HOW LONG ONE RELEASE MAY SPEND COMPRESSING. Measured at ~49 MB/s, so this is ~250 MB: every ordinary
+ * folder finishes far inside it (the largest root folder measured, 20 MB, took 0.5 s), and a pathological
+ * one cannot hold a quit open for minutes. What it did not reach stays plain and readable.
  */
-export async function compressAgentFolder(agentDir: string): Promise<Compressed[]> {
+export const COMPRESS_BUDGET_MS = 5_000;
+
+/**
+ * COMPRESS EVERY FINAL STREAM OF ONE AGENT FOLDER (`finalStreamsOf`), one at a time, streamed — a quit
+ * compresses the root's. Within `budgetMs` (default `COMPRESS_BUDGET_MS`): a file the budget runs out in is
+ * abandoned whole (its temp file removed) and every file after it is not started, so they all stay PLAIN, for
+ * the next release of that name or `loom --doctor` (which offers to compress what a sealed run left plain).
+ * Never throws: a file that could not be compressed stays as it was, which every reader can still open.
+ */
+export async function compressAgentFolder(
+  agentDir: string,
+  opts: { budgetMs?: number } = {},
+): Promise<Compressed[]> {
   if (!inRunFolder(agentDir)) return [];
+  return await compressAll(finalStreamsOf(agentDir), opts);
+}
+
+/** `compressFinal` over `streams` in order, within one budget; what it compressed. Never throws. */
+export async function compressAll(
+  streams: { path: string; append: boolean }[],
+  opts: { budgetMs?: number } = {},
+): Promise<Compressed[]> {
+  const deadline = Date.now() + (opts.budgetMs ?? COMPRESS_BUDGET_MS);
   const done: Compressed[] = [];
-  for (const s of finalStreamsOf(agentDir)) {
+  for (const s of streams) {
+    if (Date.now() > deadline) break;
     try {
-      const c = await compressFinal(s.path, { append: s.append });
+      const c = await compressFinal(s.path, { append: s.append, deadline });
       if (c) done.push(c);
     } catch { /* left plain: still readable */ }
   }

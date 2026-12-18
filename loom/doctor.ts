@@ -56,13 +56,16 @@ import { forgetSpawn, pruneSpawnFile, readRecords, type SpawnRecord } from "./sp
 // meaning on this machine, and the transcript below is allowed to be silent but not to invent one.
 import { portFreeWithin } from "./devserver.ts";
 import {
+  compressOffer,
+  compressOffered,
   pruneOffer,
   pruneOffered,
   removeScratch,
   renderRuns,
   runsFacts,
   runsReport,
-  scratchOffer,
+  sealedScratchOffer,
+  unsealedScratchOffer,
 } from "./doctor_runs.ts";
 
 /** One `ps` line, parsed. `rssKb` is resident size, which is what makes the cost of a leak sayable. */
@@ -1019,8 +1022,9 @@ export async function doctorCommand(argv: string[]): Promise<number> {
       );
     }
   }
-  // THE RUNS AND THE SCRATCH, ASKED THE SAME WAY (Xiaohu, 2026-12-18: report the old runs and OFFER to prune
-  // them, default no): a terminal on both streams, one question each, and anything but `y` leaves them.
+  // THE RUNS, THE SCRATCH AND THE PLAIN FILES, ASKED THE SAME WAY (Xiaohu, 2026-12-18: report the old runs and
+  // OFFER to prune them, default no): a terminal on both streams, one question each, and anything but `y`
+  // leaves them.
   const tty = Deno.stdin.isTerminal() && Deno.stdout.isTerminal();
   const pruneQ = pruneOffer(runs, { tty });
   if (pruneQ !== null) {
@@ -1030,12 +1034,23 @@ export async function doctorCommand(argv: string[]): Promise<number> {
         : "loom doctor: pruned nothing; the runs are where they were.",
     );
   }
-  const scratchQ = scratchOffer(runs, { tty });
-  if (scratchQ !== null) {
+  // SCRATCH IS TWO QUESTIONS (Xiaohu, 2026-12-18): a sealed run's is over by its writer's word, an unsealed
+  // run's may be live — so one `y` can never take both, and the run this doctor runs in is in neither.
+  for (const sealed of [true, false]) {
+    const q = (sealed ? sealedScratchOffer : unsealedScratchOffer)(runs, { tty });
+    if (q === null) continue;
     console.log(
-      (await askOnce(scratchQ)).toLowerCase() === "y"
-        ? await removeScratch(runs)
-        : "loom doctor: removed no scratch.",
+      (await askOnce(q)).toLowerCase() === "y"
+        ? await removeScratch(runs, { sealed })
+        : "loom doctor: removed no scratch of " + (sealed ? "sealed" : "unsealed") + " runs.",
+    );
+  }
+  const compressQ = compressOffer(runs, { tty });
+  if (compressQ !== null) {
+    console.log(
+      (await askOnce(compressQ)).toLowerCase() === "y"
+        ? await compressOffered(runs)
+        : "loom doctor: compressed nothing; the files are plain and readable.",
     );
   }
   // THE EXIT CODE IS THE RUNTIME ROW'S ALONE (Xiaohu, 2026-10-05). A report that exited nonzero for an

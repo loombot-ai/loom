@@ -36,6 +36,7 @@ import {
 import { accountOf, decideSegment, parseSegmentPath, segmentRefsOf } from "../loom/segments.ts";
 import { FakeStore } from "../tools/fake_store.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { compressFinal } from "../loom/run_gzip.ts";
 
 const USER = '{"role":"user","content":"do the thing"}';
 const ASSIST = '{"role":"assistant","content":"done","tool_calls":[]}';
@@ -523,4 +524,28 @@ Deno.test("segments: a run, a session and a sessions root all resolve to the sam
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+Deno.test("capture: a segment named by its .gz path is the PLAIN rel's segment - same key, same bytes", async () => {
+  // A finished run keeps `history-1.jsonl` as `history-1.jsonl.gz` (`loom/run_gzip.ts`), and a listing names
+  // the `.gz`. `capture` strips the suffix, so a re-upload stores under the key the first upload used.
+  const { workdir, run, file } = await fixture();
+  setConsent(consentPathOf(workdir), true, new Date("2026-10-19T02:11:03.842Z"));
+  const first = await captureSegment({ workdir, file, run, sink: await store() });
+  assertEquals(first.outcome, "stored");
+  const bucket = await store();
+  assert(await compressFinal(file), "the archive is kept gzipped now");
+  const again = await captureSegment({ workdir, file: file + GZIP_SUFFIX, run, sink: bucket });
+  assertEquals(again.outcome, "stored", again.because);
+  assertEquals(again.key, first.key);
+  assertEquals(
+    again.key,
+    keyOf(workdir, run, REL) + GZIP_SUFFIX,
+    "the PLAIN rel, gzip-suffixed once",
+  );
+  assertEquals(
+    new TextDecoder().decode(await original(await bucket.get(again.key!))),
+    USER + "\n" + ASSIST,
+    "the recorded range, read through the .gz",
+  );
+});
+
 removeScratchAtEnd();

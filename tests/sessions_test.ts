@@ -281,7 +281,8 @@ Deno.test("runDir: per run, and beside the conversation when there is one", asyn
 
   const a = runDir(convo, ws);
   assertEquals(join(a, ".."), join(ws, ".loom", "sessions", "work"), "beside the conversation");
-  assert(/run-\d{8}T\d{6}$/.test(a), a);
+  assert(/run-\d{8}T\d{6}(-[0-9a-f]{4})?$/.test(a), a);
+  assert(Deno.statSync(a).isDirectory, "and it is made, as it is named");
 
   // No session: still needs somewhere to put traces and logs.
   const none = runDir(undefined, ws);
@@ -289,6 +290,33 @@ Deno.test("runDir: per run, and beside the conversation when there is one", asyn
 
   // A conversation file directly in .loom/sessions has no folder of its own, so its runs go to .loom/runs.
   assertEquals(join(runDir(join(ws, ".loom/sessions/old.jsonl"), ws), ".."), join(none, ".."));
+});
+
+Deno.test("runDir: the run folder is CREATED exclusively - a name another run holds gets a suffix, never shared", async () => {
+  // Two processes on one session, or a /restart inside one second, used to get the same `run-<stamp>` and
+  // share it: one's release compressed the other's live trace, and one's seal marked the other prunable.
+  const ws = await scratchDir("loom-rundir-excl-");
+  const convo = sessionPath(join(ws, ".loom", "sessions", "work", CONVO), ws);
+  const folder = join(ws, ".loom", "sessions", "work");
+  // ANOTHER RUN ALREADY HOLDS THIS SECOND'S NAME, and the next second's (so a tick in between cannot make
+  // this pass without the claim being tested).
+  const now = Date.now();
+  const held = [now, now + 1000].map((t) =>
+    "run-" + new Date(t).toISOString().replace(/[-:]/g, "").replace(/\..*/, "")
+  );
+  for (const h of held) Deno.mkdirSync(join(folder, h), { recursive: true });
+  const a = runDir(convo, ws);
+  const b = runDir(convo, ws);
+  assert(a !== b, "two runs in one second got one folder: " + a);
+  for (const r of [a, b]) {
+    assert(Deno.statSync(r).isDirectory, "made by runDir: " + r);
+    assert(!held.includes(r.split("/").pop()!), "a held name was handed out again: " + r);
+    assert(/\/run-\d{8}T\d{6}(-[0-9a-f]{4})?$/.test(r), r);
+  }
+  assert(
+    held.some((h) => a.split("/").pop()!.startsWith(h + "-")),
+    "the suffix is on the held name: " + a,
+  );
 });
 
 // ---- THE NAME: a label both front ends share (loom-hq/docs/session-naming.md) --------------------------------

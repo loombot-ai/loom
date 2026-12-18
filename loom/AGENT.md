@@ -42,7 +42,14 @@ run's traces can be uploaded at all:
   `.gz`. loombot's DELETE of a session is the one prune loom runs itself (a person asked for it).
 - **A run file may be `<name>.gz`**, and every reader opens `<name>` as either form (`run_gzip.ts`
   `readRunFile`; `read()`, `search`, the file viewer, `segments.ts`, `acp/`). A new reader of run files
-  that calls `Deno.readFile` directly reads a finished run as missing - use `readRunFile`.
+  that calls `Deno.readFile` directly reads a finished run as missing - use `readRunFile`. With BOTH forms on
+  disk, an append stream (`usage.jsonl`, `stdout`, `stderr`) is the `.gz` THEN the plain file, and a whole
+  file is the plain one. `compressFinal` streams (never a whole file in memory), fsyncs the temp file and the
+  directory before it deletes the plain file, keeps an unreadable older `.gz` as `<name>.corrupt-<stamp>.gz`,
+  and stops at a budget (`COMPRESS_BUDGET_MS`), leaving the rest plain for `loom --doctor` to offer.
+- **A run folder is CLAIMED, not just named** (`sessions.ts` `runDir`: a non-recursive `mkdir`, a suffix if
+  taken). Two runs sharing one folder means one's release compresses the other's live trace and one's seal
+  marks the other prunable.
 - **`loom/tmpdir.ts` is a different scratch**: a bare `Rollout` (every test) and the repl child's module
   snapshot (`child_snapshot.ts`) live under the OS temp root as `loom-run-*`, `TMP_REMOVE_MS` 1000 at quit
   — DERIVED from `TMP_REMOVE_ENTRIES` / `REMOVE_ENTRIES_PER_S`, the measured 2,164-2,678 entries/s for the

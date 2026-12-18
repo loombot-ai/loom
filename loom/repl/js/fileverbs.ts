@@ -15,7 +15,7 @@
 import { join } from "@std/path";
 import { FOLDER_ENTRY_FILES, subEntries } from "../../library.ts";
 import { Attachment } from "./attachment.ts";
-import { gunzipBytes, GZIP_SUFFIX, isGzipKey } from "../../run_gzip.ts";
+import { gunzipBytes, GZIP_SUFFIX, isAppendStream, isGzipKey } from "../../run_gzip.ts";
 import { isGzipBytes } from "../../trace_gzip.ts";
 import {
   childLimits,
@@ -245,6 +245,20 @@ export async function read(
     bytes = await Deno.readFile(abs);
   } catch (e) {
     throw cannotRead(path, e);
+  }
+  // BOTH FORMS OF AN APPEND STREAM (`../../run_gzip.ts` `isAppendStream`): a late line or a restarted worker
+  // recreated `stdout` beside `stdout.gz`, and the older bytes are in the `.gz` - so they come first, as
+  // `readRunFile` reads them. Same scope check on the `.gz`'s real path; one that will not gunzip is left out.
+  if (!gz && !isGzipKey(abs) && isAppendStream(abs)) {
+    try {
+      const older = await gunzipBytes(
+        await Deno.readFile(realInScope(path + GZIP_SUFFIX, "read", "read")),
+      );
+      const both = new Uint8Array(older.length + bytes.length);
+      both.set(older);
+      both.set(bytes, older.length);
+      bytes = both;
+    } catch { /* no older form here, or one that does not gunzip: the plain bytes */ }
   }
   // GZIP, OPENED: the fallback above always, and a `.gz` named outright when what it holds is TEXT - a run
   // folder's listing shows `trace.jsonl.gz`, and that name must read as the transcript it is. A `.gz` of
