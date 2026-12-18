@@ -1,0 +1,154 @@
+// A CLOSED TERMINAL IS A SHUTDOWN, not a kill: loombot run in a real pty, the pty hung up, and every process
+// loom spawned for it asserted GONE afterwards.
+//
+// WHY THIS IS ITS OWN TEST. loom's long-lived children (a repl, a shell worker, an MCP server) lead process
+// groups of their own and have NO controlling terminal (`loom/proctree.ts`, `OWN_GROUP`), so the SIGHUP a
+// closing terminal sends reaches loombot alone. Before loombot listened for SIGHUP, its default action ended
+// loombot on the spot — no `closeAll`, no group kill — and the children were reparented to init and kept
+// running. Measured on this file before the fix: loombot gone, the repl and both `sleep`s still alive.
+//
+// WHAT "CLOSE THE TERMINAL" IS HERE: `Pty.close()` kills `script`, which owns the pty master, so the pty's
+// session gets the hangup — the same event as a terminal window being closed. It then waits up to 15 s for
+// the session to leave before it escalates (`tests/fixtures/tui_pty.ts`), which is longer than the teardown
+// needs, so a pass is loombot's own shutdown and not that escalation.
+import { assert, assertEquals } from "@std/assert";
+import { existsSync } from "@std/fs";
+import { join } from "@std/path";
+import { enrollDeviceAt, signIn } from "./authed.ts";
+import { until } from "./poll.ts";
+import { pidAlive, scriptedProvider } from "./spawned.ts";
+import { Pty, ptySupport } from "./fixtures/tui_pty.ts";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+
+const missing = await ptySupport();
+if (missing) console.log("loombot hangup pty test SKIPPED: " + missing);
+
+function freePort(): number {
+  const probe = Deno.listen({ port: 0 });
+  const port = (probe.addr as Deno.NetAddr).port;
+  probe.close();
+  return port;
+}
+
+/** The pid a scripted turn wrote into the workdir, once it is there. */
+async function pidIn(file: string, said: () => Promise<string>): Promise<number> {
+  await until("the turn to write " + file, () => existsSync(file), said, { timeoutMs: 30_000 });
+  const pid = Number((await Deno.readTextFile(file)).trim());
+  assert(pid > 0, file + " holds no pid");
+  return pid;
+}
+
+Deno.test({
+  name:
+    "loombot: a terminal hangup (SIGHUP) runs the teardown, and loom's detached children go with it",
+  ignore: missing !== null,
+  sanitizeResources: false,
+  fn: async () => {
+    const root = await scratchDir("loombot-hangup-");
+    const home = join(root, "home");
+    const scope = join(root, "scope");
+    const script = join(root, "script.json");
+    await Deno.mkdir(home, { recursive: true });
+    await Deno.mkdir(scope, { recursive: true });
+    // ONE TURN, TWO DETACHED CHILDREN: the repl the code runs in (it writes its own pid) with a `sleep` in its
+    // group, and a shell worker whose shell `exec`s into a `sleep` of its own. The code returns at once, so
+    // all of them are still running when the terminal closes.
+    await Deno.writeTextFile(
+      script,
+      JSON.stringify([{
+        tool: "repl_run",
+        args: {
+          code: [
+            "await Deno.writeTextFile('repl.pid', String(Deno.pid));",
+            "new Deno.Command('sh', { args: ['-c', 'echo $$ > sleep.pid; exec sleep 300'] }).spawn();",
+            "await startWorker.shell('hup', 'echo $$ > shell.pid; exec sleep 301');",
+            "return 'spawned';",
+          ].join("\n"),
+        },
+      }]),
+    );
+    const deviceId = await enrollDeviceAt(scope);
+    scriptedProvider(home, script);
+    const port = freePort();
+    const pty = await Pty.open({
+      cwd: scope,
+      cols: 120,
+      rows: 40,
+      argv: [
+        Deno.execPath(),
+        "run",
+        "-A",
+        new URL("../loombot/main.ts", import.meta.url).pathname,
+        "--port",
+        String(port),
+      ],
+      env: { HOME: home, LOOM_PROD: "" },
+    });
+    let closed = false;
+    const pids: Record<string, number> = {};
+    try {
+      const base = "http://127.0.0.1:" + port;
+      const said = async () => (await pty.rows()).join("\n");
+      let cookie = "";
+      await until(
+        "loombot to answer a signed-in request",
+        async () => {
+          try {
+            cookie = await signIn(base, deviceId);
+            return (await fetch(base + "/apis/sessions", { headers: { cookie } }).then(
+              async (r) => {
+                await r.body?.cancel();
+                return r.status;
+              },
+            )) === 200;
+          } catch {
+            return false;
+          }
+        },
+        said,
+        { timeoutMs: 30_000 },
+      );
+      const made = await fetch(base + "/apis/sessions", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json" },
+        body: JSON.stringify({ text: "leave processes running" }),
+      });
+      assertEquals(made.status, 200, "the session did not start: " + await made.text());
+      await made.body?.cancel().catch(() => {});
+      for (const name of ["repl", "sleep", "shell"]) {
+        pids[name] = await pidIn(join(scope, name + ".pid"), said);
+        assert(
+          pidAlive(pids[name]),
+          name + " is not running, so 'gone after the hangup' would prove nothing",
+        );
+      }
+
+      // THE HANGUP.
+      await pty.close();
+      closed = true;
+      await until(
+        "every process loom spawned to be gone after the hangup",
+        () => Object.values(pids).every((p) => !pidAlive(p)),
+        () =>
+          "still alive: " +
+          JSON.stringify(Object.fromEntries(Object.entries(pids).filter(([, p]) => pidAlive(p)))),
+        { timeoutMs: 10_000 },
+      );
+      // AND IT WAS THE TEARDOWN, not the escalation: only `shutdown()` writes this file.
+      assert(
+        existsSync(join(scope, ".loom", "loombot", "shutdown.log")),
+        "no shutdown log — loombot ended without running its teardown",
+      );
+    } finally {
+      if (!closed) await pty.close().catch(() => {});
+      for (const p of Object.values(pids)) {
+        try {
+          Deno.kill(p, "SIGKILL");
+        } catch { /* gone, which is the point */ }
+      }
+      await Deno.remove(root, { recursive: true }).catch(() => {});
+    }
+  },
+});
+
+removeScratchAtEnd();
