@@ -480,8 +480,11 @@ Deno.test("pii: an exec's environment is that exec's alone - two in flight do no
   });
   const said = (v: unknown) =>
     (v as Array<{ text?: string }> | undefined)?.map((b) => b.text ?? "").join("") ?? "";
+  // `get`, `has` AND `toObject` AGREE about the exec's own value: the overlay is on all three (`js_repl.ts`),
+  // so a body that asks `has` first is not told there is nothing while `get` hands it a value.
   const read = 'return JSON.stringify([Deno.env.get("CF_token") ?? null, ' +
-    'Deno.env.get("SILICONFLOW_API_KEY") ?? null])';
+    'Deno.env.get("SILICONFLOW_API_KEY") ?? null, Deno.env.has("CF_token"), ' +
+    'Object.keys(Deno.env.toObject()).includes("CF_token")])';
   try {
     // TWO EXECS AT ONCE, each naming a DIFFERENT value: the one that reads LAST (300 ms) must still see only
     // its own - a process-global `Deno.env` would have handed it the other's.
@@ -499,13 +502,21 @@ Deno.test("pii: an exec's environment is that exec's alone - two in flight do no
         env: { SILICONFLOW_API_KEY: "bbbbbbbbbbbbbbbb" },
       }),
     ]);
-    assertEquals(JSON.parse(said(a.value)), ["aaaaaaaaaaaaaaaa", null], "exec A saw B's value");
-    assertEquals(JSON.parse(said(b.value)), [null, "bbbbbbbbbbbbbbbb"], "exec B saw A's value");
+    assertEquals(
+      JSON.parse(said(a.value)),
+      ["aaaaaaaaaaaaaaaa", null, true, true],
+      "exec A saw B's value, or has/toObject disagreed with get",
+    );
+    assertEquals(
+      JSON.parse(said(b.value)),
+      [null, "bbbbbbbbbbbbbbbb", false, false],
+      "exec B saw A's value",
+    );
     // AND NOTHING OUTLIVES THE CALL: an exec that names no value sees neither.
     const c = await repl.run(read, "e3", { waitMs: 250, maxWaitMs: 30_000, wake: () => false });
     assertEquals(
       JSON.parse(said(c.value)),
-      [null, null],
+      [null, null, false, false],
       "a value survived into an exec that named none",
     );
   } finally {
