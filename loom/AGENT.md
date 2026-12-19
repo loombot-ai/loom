@@ -472,15 +472,24 @@ suite, after a change of this kind:
   and `McpConnection.close()` end that group through `OwnedGroup` (`proctree.ts`). No `ps`; a descendant
   already reparented to init is still in the group. **Never `killGroup` a child's pid from a stale handle**:
   once the leader is reaped and its group empty, the id can be reused by an unrelated group leader, so
-  `OwnedGroup` sweeps the group at the leader's own exit and sends nothing to that id afterwards. A `repl_stop`, an evicted child and a clean quit are all covered
-  there. **Do not `detach` what is spawned INSIDE one of those** (`sh()`, an app build, a browser): it must
-  stay in its parent's group to die with it, which is why `sh()`'s `killAfterSec` still walks. A descendant
-  that LEAVES the group (`setsid`, a nested loom) is not walked for at teardown - it is the next net's.
+  `OwnedGroup` sweeps the group at the leader's own exit and sends nothing to that id afterwards. A
+  `repl_stop`, an evicted child and a clean quit are all covered there. **A plain `sh()` stays in its
+  repl's group** and dies with it. **A BOUNDED command leads a group of its own while it runs** -
+  `sh(cmd, {killAfterSec})` and an app's build (`library/building-a-loom-app/app_mcp.ts`) - and owns what it
+  starts: the deadline is one `kill(-pgid)`, and whatever is left when the call ends is swept. **Such a group
+  does not die with its parent's, so the parent LISTS it while it runs**: the repl appends it to ONE FILE
+  (`cmdgroups.ts`) in the same synchronous step as the spawn - not a socket frame, which a repl stuck in sync
+  code never sent - `Proc#watch` kills what it lists on every death of the repl, and the repl kills its own
+  list when the socket closes (a SIGKILLed harness). An app build is listed by nobody: a crashed app server
+  leaves it to finish. A descendant that LEAVES the group (`setsid`, a nested loom) is the next net's.
+  Nothing loom spawned is walked with `ps`: the walk is the doctor's and `tools/orphans.ts`'s.
+
 - **The spawn record** covers everything that runs NO code: a SIGKILL, a crash, a `kill -9` on the
   harness - and, since the group kill, an outside `kill -- -<loom's pgid>`, which no longer reaches the
   children. `spawns.ts` `recordSpawn(pid, {workdir, marker})` appends to `~/.loom/state/spawns/<owner>.pids`,
   and the next loom start's `doctor.ts` `sweepDeadRuns` kills a finding whose owner is gone AND whose own
-  command line still contains the marker. Neither net replaces the other.
+  command line still contains the marker, and the group it leads (a bounded `sh()` shell's). Neither net
+  replaces the other.
 - **The writer is the REPL CHILD**, so that directory is in its `--allow-write` list (only when `allowSh`
   is on), and `recordSpawn` swallows every error - a missing grant is invisible.
 - **The marker must be a SUBSTRING of what `ps` shows.** For `sh -c <cmd>` that is a run of the command

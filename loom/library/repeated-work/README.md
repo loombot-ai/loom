@@ -2,7 +2,7 @@
 name: repeated-work
 description: "Read when something has to be waited on, polled, or done more than once — which shape to use, and why waiting is usually the WRONG move when other work is pending"
 keywords: heartbeat, liveness, 心跳, 存活, 轮询
-as_of: "2026-11-06"
+as_of: "2026-12-18"
 ---
 
 # Work that repeats, and waiting for work that has not finished
@@ -93,7 +93,7 @@ Give it its own repl — call `repl_run` with `name: "watch"` and `create: true`
 
 ## A side effect on a schedule — a background process, no wake at all
 
-If the repeating work does not need to TELL you anything — refreshing a credential, rotating a file, keeping a cache warm — background it and forget it. A process started with `&` outlives the `repl_run` that started it:
+If the repeating work does not need to TELL you anything — refreshing a credential, rotating a file, keeping a cache warm — background it and forget it. A process started with `&` outlives the `repl_run` that started it — though not the REPL: it stays in the repl's process group, so `repl_stop` and the end of the run end it:
 
 ```js
 await sh("nohup sh -c 'while :; do refresh-creds; sleep 3000; done' >/dev/null 2>&1 &");
@@ -104,7 +104,9 @@ Measured: it keeps running across later turns and later `repl_run` calls. It cos
 
 **The redirect is not decoration: `&` ALONE DOES NOT BACKGROUND.** `sh` reads the command's stdout to end-of-file, and a backgrounded child inherits that pipe, so the read does not finish until the child does. Measured: `sh('sleep 3 &')` returned after **3022ms** — it waited out the whole sleep — while `sh('sleep 3 >/dev/null 2>&1 &')` returned in **11ms**. Redirect both streams, every time, or you have written a slow synchronous call that looks asynchronous.
 
-**Keep the PID if you might want to stop it**, because loom cannot see this process: it is absent from `help(workers)`, `repl_stop` will not touch it, and nothing kills it when the run ends.
+**NOT WITH `killAfterSec`. A bounded call owns everything it starts: when the call ends, so does its tree.** `sh(cmd, { killAfterSec })` runs in a process group of its own, and when the shell exits — on time or not — whatever it left running is killed. So `sh("server >log 2>&1 &", { killAfterSec: 30 })` returns with the server already dead. A plain `sh()` may leave things running until the repl stops; for a server or watcher that has to LAST, use `startWorker.shell`.
+
+**Keep the PID if you might want to stop it**, because loom does not list this process: it is absent from `help(workers)`, and the only thing that ends it is the repl ending (`repl_stop`, the run's end).
 
 ```js
 const r = await sh("sleep 300 >/dev/null 2>&1 & echo $!");

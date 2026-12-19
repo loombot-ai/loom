@@ -179,6 +179,8 @@ export async function connect(
   onRequest: (req: Record<string, unknown>) => void,
   // deno-lint-ignore no-explicit-any
   onHello: (hello: any) => void = () => {},
+  // Run on the socket closing, just before the exit — synchronous, since nothing after it is awaited.
+  onClose: () => void = () => {},
 ): Promise<void> {
   const hello = JSON.parse(await new Response(Deno.stdin.readable).text());
   onHello(hello);
@@ -206,7 +208,13 @@ export async function connect(
       onRequest(JSON.parse(String(e.data)));
     } catch { /* a request that is not JSON is dropped */ }
   };
-  ws.onclose = () => Deno.exit(0);
+  ws.onclose = () => {
+    try {
+      onClose();
+    } finally {
+      Deno.exit(0);
+    }
+  };
 }
 
 // ── output ────────────────────────────────────────────────────────────────────

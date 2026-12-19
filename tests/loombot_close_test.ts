@@ -41,6 +41,8 @@ import { minified } from "./css_rules.ts";
 
 /** The file the scripted turn writes its child's pid into, inside the session's workdir. */
 const PID_FILE = "child.pid";
+/** And the pid of a BOUNDED `sh()` still in flight, in a process group of its own. */
+const JOB_FILE = "job.pid";
 
 /** A port the OS picks and releases: loombot TAKES a port rather than choosing one. */
 function freePort(): number {
@@ -209,15 +211,14 @@ async function exitWithin(child: Deno.ChildProcess, ms: number): Promise<number 
   }
 }
 
-/** Is this pid still a process? `ps`, because Deno has no signal-0 probe and a zombie shows here too. */
-async function alive(pid: number): Promise<boolean> {
-  // THE KERNEL ANSWERS ABOUT ONE PID; `ps` ASKS A TABLE THAT CAN FAIL (2026-11-09: this assertion red inside
-  // the suite - "the child the turn spawned is not running" - while the child was running, because `ps`
-  // printed nothing under the suite's own concurrency. Same class as `prune_runs.ts`, which now asks the pid
-  // itself; here the pid is all that is needed).
-  if (pidAlive(pid)) return true;
-  const out = await new Deno.Command("ps", { args: ["-p", String(pid), "-o", "pid="] }).output();
-  return new TextDecoder().decode(out.stdout).trim() !== "";
+/**
+ * Is this pid still a process? THE KERNEL ANSWERS ABOUT ONE PID (signal 0, which a zombie answers too); `ps`
+ * asks a table that can fail (2026-11-09: this assertion red inside the suite - "the child the turn spawned
+ * is not running" - while the child was running, because `ps` printed nothing under the suite's own
+ * concurrency). The `ps` fallback that used to follow could only turn a dead pid into "alive", so it went.
+ */
+function alive(pid: number): Promise<boolean> {
+  return Promise.resolve(pidAlive(pid)); // a promise, so the call sites keep their shape
 }
 
 /** The run directory inside a session's folder: `<workdir>/.loom/sessions/<id>/run-<stamp>/`
@@ -254,11 +255,17 @@ Deno.test("close: POST /apis/close ends the daemon through the Ctrl-C teardown â
       tool: "repl_run",
       args: {
         code: "const c = new Deno.Command('sh', { args: ['-c', 'echo $$ > " + PID_FILE +
-          "; exec sleep 300'] }).spawn(); return 'spawned ' + c.pid;",
+          "; exec sleep 300'] }).spawn(); " +
+          // AND a BOUNDED `sh()` still in flight: it leads a group of its OWN, which the repl's group kill
+          // does not reach (`loom/proctree.ts`, section 2) â€” the close must take it from the repl's group file.
+          "sh('echo $$ > " + JOB_FILE +
+          "; exec sleep 304 >/dev/null 2>&1', { killAfterSec: 600 }); " +
+          "return 'spawned ' + c.pid;",
       },
     }]),
   );
   const daemon = await startDaemon(rig);
+  let job = 0;
   try {
     assert(
       daemon.child.pid !== Deno.pid,
@@ -303,6 +310,20 @@ Deno.test("close: POST /apis/close ends the daemon through the Ctrl-C teardown â
     assert(
       pid > 0 && await alive(pid),
       "the child the turn spawned is not running, so 'gone after the close' would prove nothing",
+    );
+    const jobFile = join(daemon.scope, JOB_FILE);
+    await until(
+      "the bounded sh() to write its pid",
+      () => existsSync(jobFile),
+      () => daemon.said(),
+      {
+        timeoutMs: 30_000,
+      },
+    );
+    job = Number((await Deno.readTextFile(jobFile)).trim());
+    assert(
+      job > 0 && pidAlive(job),
+      "the bounded sh() is not running, so 'gone' would prove nothing",
     );
 
     const run = await runDirOf(daemon.scope, id);
@@ -360,12 +381,19 @@ Deno.test("close: POST /apis/close ends the daemon through the Ctrl-C teardown â
       () => "pid " + pid + " is still alive after the close:" + daemon.said(),
       { timeoutMs: 20_000 },
     );
+    await until(
+      "the bounded sh() to be gone",
+      () => !pidAlive(job),
+      () => "pid " + job + " (a bounded sh() in its own group) is still alive after the close",
+      { timeoutMs: 20_000 },
+    );
     // AND THE TEARDOWN SAID SO, in the file a detached loombot keeps when its stderr is a closed pipe.
     assert(
       existsSync(join(daemon.scope, ".loom", "loombot", "shutdown.log")),
       "the teardown wrote no shutdown log",
     );
   } finally {
+    if (job && pidAlive(job)) Deno.kill(job, "SIGKILL");
     await daemon.stop();
     await Deno.remove(rig.root, { recursive: true }).catch(() => {});
   }

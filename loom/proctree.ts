@@ -46,13 +46,27 @@
  * that used to take the children too and now takes loom alone, so an outside SIGKILL of the group leaves
  * them to the same doctor/sweep path an outside `kill -9 <loom>` always did.
  *
- * **2. Everything else keeps the walk.** A process spawned INSIDE one of those children — `sh()` in a repl,
- * a browser started by repl code, an app's build — stays in its parent's group ON PURPOSE, so the parent's
- * group kill takes it. Detaching it would make it escape exactly that kill. But its own mid-life kill (a
- * `killAfterSec` deadline, a cancelled build) must take ITS subtree without the parent, and inside one
- * group that needs the tree: `descendants()` + `killAll()` below. The doctor, `tools/orphans.ts` and the
- * test helpers walk too: they judge processes that are NOT our children (orphans, a spawned loom whose own
- * children are in groups of their own), where only `ps` can say what is there.
+ * **2. A BOUNDED command loom starts INSIDE one of those children leads a group of its own while it runs** —
+ * an `sh(cmd, { killAfterSec })` in a repl (`repl/js_repl.ts`) and an app's build
+ * (`library/building-a-loom-app/app_mcp.ts`). The rule: A BOUNDED COMMAND OWNS EVERYTHING IT STARTS, AND WHEN
+ * THE CALL ENDS, SO DOES ITS TREE. Its deadline or cancel is one `kill(-pgid)` that takes its whole tree and
+ * NOT the parent — including a `sleep 999 &` already reparented to init, which the walk this replaced could
+ * not find, so it escaped (`tests/process_group_test.ts`) — and when the leader exits, on time or not,
+ * whatever is left in the group is swept (`OwnedGroup`, below).
+ *
+ * A PLAIN `sh(cmd)` IS NOT DETACHED: it stays in the repl's group, dies with it, and what it backgrounds lives
+ * until the repl stops — the behaviour every agent already relies on (`sh("server &")`). A bounded command no
+ * longer dies with its parent's group, so the parent LISTS it while it is in flight, in a FILE
+ * (`cmdgroups.ts`): the repl appends the group as it spawns it and drops it after the leftover sweep, and the
+ * harness kills whatever is still listed once the repl is dead, however it died — `Proc.kill()` on a
+ * `repl_stop`, a quit, a SIGHUP, a loombot close, or the repl dying on its own (`repl/proc.ts` `#watch`);
+ * a repl whose harness was SIGKILLed kills its list itself when the socket closes (`repl/js/wire.ts`).
+ * An app's build is killed by the app's own teardown (stdin closed or SIGTERM, the first two rungs of the
+ * MCP close ladder); an app server that crashes mid-build leaves the build to finish on its own.
+ *
+ * **3. The walk is left only where only `ps` can answer**: the doctor, `tools/orphans.ts` and the test
+ * helpers judge processes that are NOT our children (orphans, a spawned loom whose own children are in
+ * groups of their own).
  *
  * The walk: `ps -Ao pid=,ppid=` is the portable way to ask — POSIX, identical on macOS and Linux. Deepest
  * first so a parent cannot notice a child dying and react (a supervisor restarting it, a shell reporting
@@ -63,8 +77,9 @@ import type { ShutdownRecorder } from "./shutdown.ts";
 
 /**
  * The spawn option that puts a child in a process group (and session) of its own, so `killGroup` can end it
- * and everything it forks in one call. ONLY for loom's own long-lived children — see the header for why a
- * process spawned inside one of them must NOT use it.
+ * and everything it forks in one call. For loom's own children, and for a BOUNDED command one of them starts
+ * — which must then be on its parent's list while it runs (the header's section 2), because it no longer
+ * dies with the parent's group.
  */
 export const OWN_GROUP = { detached: true } as const;
 
@@ -207,9 +222,8 @@ export async function walkDescendants(pid: number, scan?: ProcScan): Promise<Tre
 /**
  * The LOSSY form: `[]` whether the pid has no children or the machine could not be asked.
  *
- * It survives for the kill sites that walk and cannot report an unread tree from where they stand — `sh()`'s
- * `killAfterSec` in `loom/repl/js_repl.ts`, an app's cancelled build, `loom/doctor.ts` — and which kill the
- * tree they can see and carry on. (loom's own teardowns no longer walk at all: they kill a group.) **Anything that ASSERTS about a tree, and every
+ * It survives for `loom/doctor.ts`, which kills the tree it can see and carries on. (Nothing loom spawned
+ * is walked any more: its children, and the commands they run, are killed by group.) **Anything that ASSERTS about a tree, and every
  * sweep that reports, uses `walkDescendants` and looks at the answer** — `reapTree` and `tools/orphans.ts`
  * do, and `loom/doctor.ts` gets it through `snapshotOrNull`.
  */
