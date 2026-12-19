@@ -623,8 +623,13 @@ try {
     enabling.label === ENABLING_LABEL && enabling.disabled === true &&
       enabling.state === "enable" && enabling.ink === enabling.grey &&
       enabling.pressed === "false",
-    { label: enabling.label, disabled: enabling.disabled, ink: enabling.ink },
-    { label: ENABLING_LABEL, disabled: true, ink: "grey" },
+    {
+      label: enabling.label,
+      disabled: enabling.disabled,
+      ink: enabling.ink,
+      pressed: enabling.pressed,
+    },
+    { label: ENABLING_LABEL, disabled: true, ink: "grey", pressed: "false" },
   );
   holds(
     "3-enabling: nothing is animating, and the row still has no sentence",

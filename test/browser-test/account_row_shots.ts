@@ -16,17 +16,18 @@
  * phone at 390 with `Emulation.setDeviceMetricsOverride` (macOS clamps a real window at 500), light and dark with
  * `Emulation.setEmulatedMedia`.
  *
- * FOUR STATES, and they are the four a person can be in:
+ * **SINCE 2026-11-24/28 THE ROW IS ONE BUTTON, `Remote access` IN EVERY STATE, AND THE STATE IS THE PHONE'S INK PLUS
+ * `aria-pressed`** - the state words, the dot and the door described above are gone, and `EXPECT` below says what
+ * replaced them. FOUR LINK STATES, the four a relay box can answer:
  *
- *   unbound       no credential: `loombot offline`, the door, and the press
- *   after-press   bound and the link is up: `loombot online` - THE LINE THAT SAYS WHAT THE
- *                 PRESS CHANGED, and the reason the press can be pressed at all
- *   reconnecting  bound and the link is trying: "reconnecting since <time>"
- *   link-down     bound and the link is off: `loombot offline`
+ *   unbound       no credential: grey, `bind`, and the unsigned machine's one sentence under it
+ *   after-press   bound and the link is up: GREEN, pressed, `unbind` (which asks first)
+ *   reconnecting  bound and the link is trying: grey, `dial`
+ *   link-down     bound and the link is off: grey, `dial` - the same row as reconnecting, by design
  *
  * EACH AT 390x844 AND 1280x900, IN LIGHT AND IN DARK: 16 PNGs into `test/browser-test/evidence-account-row/`,
- * with `report.json` beside them. The rig HAS the pictures and refuses if any two are identical (a screenshot of
- * the wrong part of the page is the trap `a-screenshot-of-the-wrong-part-of-the-page` records).
+ * with `report.json` beside them. The pictures must split into exactly the three drawings (reconnecting and
+ * link-down are one), in every mode - a screenshot of the wrong part of the page photographs one state many times.
  *
  * HOW IT IS RUN: `deno task account-row-rig` from the tree root, about 40 seconds. It needs a REAL CHROME
  * (`CHROME=/path` overrides) and NO PORT - the server binds `port: 0` and `cdp.ts` asks the kernel for Chrome's -
@@ -54,14 +55,13 @@ type LinkNow = {
   readonly since: number;
 };
 import { DEFAULT_ACCOUNT_ORIGIN, writeAccount } from "../../loombot/account.ts";
+import { ROW_LABEL, UNSIGNED_LINE } from "../../shared/account_line.ts";
 
 const OUT = new URL("./evidence-account-row/", import.meta.url).pathname;
 await Deno.mkdir(OUT, { recursive: true });
 
 const ACCOUNT = "u_2effbade1a2b3c4d";
 const DEVICE_ID = "9f".repeat(16);
-/** WHAT THE PRESS SAYS, and what the account page's empty sentence names. Kept here as ONE string. */
-const PRESS = "Use from another device";
 
 const claims: { ok: boolean; claim: string; saw?: unknown; want?: unknown }[] = [];
 function holds(claim: string, ok: boolean, saw?: unknown, want?: unknown): void {
@@ -157,46 +157,67 @@ const STATES = [
 ] as const;
 
 /**
- * WHAT EACH STATE MUST SAY AND WHAT IT MUST OFFER (the owner's three, plus the instant case), as ONE table:
- * the rig used to carry the answers inline and they went stale the day the row's words changed, which is what
- * a table read from one place does not.
+ * WHAT EACH STATE MUST DRAW, as ONE table (the rig used to carry the answers inline and they went stale the day the
+ * row's words changed, which is what a table read from one place does not).
  *
- * THE THREE STATES ARE THE OWNER'S OF 2026-11-24: an INVITATION on a machine with no account (`on your phone`,
- * no dot, the account page's own `Use from another device`), `online` with `Remote access`, and
- * `offline` with the press that TURNS IT BACK ON - which is what a reconnecting and a switched-off link both
- * get, because both read `offline` and the instant lives in the tooltip.
+ * **THE DESIGN THIS TABLE WAS WRITTEN FOR IS GONE, AND THIS IS THE ONE THAT REPLACED IT** (rewritten 2026-12-20).
+ * Until 2026-11-24 the row was a STATE IN WORDS (`loombot online` / `offline` / `on your phone`) with a live dot and
+ * a door to the account page, over a press that said `Use from another device`. The owner replaced all of that
+ * (2026-11-24, commit 718cf8c6 "loses the dot"; 2026-11-28, a3238282 "the row names the thing"): ONE button,
+ * `Remote access` in EVERY state, and the state is the phone's INK - `--ok` green while the machine works, `--dim`
+ * grey while it does not - PLUS `aria-pressed`, the same fact for a reader who never sees a colour. So every claim
+ * about state words, the dot, the door and the word count has no element left to be about; they are RETIRED, and
+ * what this rig still measures that no other rig does is the LINK: four answers of a real relay box, at two widths
+ * and two themes. `remote_row_shots.ts` measures the press's own life (enabling, failed) on the same row.
+ *
+ *   unbound       no credential            bind   (a navigation to the account page), grey, the unsigned sentence
+ *   after-press   bound, link connected    unbind (asks first), GREEN, pressed
+ *   reconnecting  bound, link trying       dial   (/apis/account/relay), grey - "not working" is the one question
+ *   link-down     bound, link off          dial, grey - the SAME ROW as reconnecting, by design (account_line.ts
+ *                                          `working`: connected, or not)
  */
 const EXPECT: Record<
   string,
-  { words: string; dot: string | null; press: string; action: string; rowWords: number }
+  {
+    action: string;
+    act: string;
+    state: string;
+    ink: "ok" | "dim";
+    pressed: string;
+    sentence: boolean;
+  }
 > = {
   unbound: {
-    words: "on your phone",
-    dot: null,
-    press: "Use from another device",
     action: "/apis/account/bind",
-    rowWords: 4,
+    act: "bind",
+    state: "enable",
+    ink: "dim",
+    pressed: "false",
+    sentence: true,
   },
   "after-press": {
-    words: "online",
-    dot: "dot idle",
-    press: "Remote access",
     action: "/apis/account/unbind",
-    rowWords: 2,
+    act: "unbind",
+    state: "working",
+    ink: "ok",
+    pressed: "true",
+    sentence: false,
   },
   reconnecting: {
-    words: "offline",
-    dot: "dot opening",
-    press: "Remote access",
     action: "/apis/account/relay",
-    rowWords: 2,
+    act: "dial",
+    state: "enable",
+    ink: "dim",
+    pressed: "false",
+    sentence: false,
   },
   "link-down": {
-    words: "offline",
-    dot: "dot closed",
-    press: "Remote access",
     action: "/apis/account/relay",
-    rowWords: 2,
+    act: "dial",
+    state: "enable",
+    ink: "dim",
+    pressed: "false",
+    sentence: false,
   },
 };
 
@@ -206,41 +227,28 @@ const READ = `(() => {
   const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect();
     return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
              right: Math.round(r.right) }; };
-  const words = (s) => (s || "").trim().split(/\\s+/).filter((w) => w !== "").length;
-  const state = row ? row.querySelector(".acctstate") : null;
-  const dot = row ? row.querySelector(".dot") : null;
-  const door = row ? row.querySelector(".acctlink") : null;
-  const press = document.querySelector("#account button");
-  const phone = press ? press.querySelector("svg.phone") : null;
+  const press = document.getElementById("acctbtn");
+  const icon = press ? press.querySelector(".accticon") : null;
+  const label = press ? press.querySelector(".acctlabel") : null;
+  const why = document.getElementById("acctwhy");
+  // THE THEME'S TWO INKS, resolved by the browser on a probe, so "green" is the theme's green in light AND in dark.
+  const ink = (v) => { const p = document.createElement("span"); p.style.color = v; document.body.appendChild(p);
+    const c = getComputedStyle(p).color; p.remove(); return c; };
   return {
     rowText: row ? (row.textContent || "").trim() : null,
-    // THE PARTS, SEPARATELY: textContent joins two spans with no space between them, so "device" + "account"
-    // would count as one word - which is a count of the markup, not of what a person reads.
-    rowWords: state && door ? words(state.textContent) + words(door.textContent) : null,
     rowHTML: row ? row.outerHTML : null,
-    rowBox: box(row),
-    stateText: state ? (state.textContent || "").trim() : null,
-    dotClass: dot ? dot.className : null,
-    dotHidden: dot ? dot.getAttribute("aria-hidden") : null,
-    doorBox: box(door),
-    doorHref: door ? door.getAttribute("href") : null,
     pressText: press ? (press.textContent || "").trim() : null,
-    // AND THE ONE SENTENCE ABOVE THE PRESS ON A MACHINE WITH NO ACCOUNT (2026-11-24).
-    getText: (() => { const g = document.querySelector("#account .acctget"); return g ? g.textContent : null; })(),
-    // AND THE ONE SENTENCE ABOVE THE PRESS ON A MACHINE WITH NO ACCOUNT (2026-11-24).
-    getText: (() => { const g = document.querySelector("#account .acctget"); return g ? g.textContent : null; })(),
-    pressHTML: press ? press.outerHTML : null,
-    // WHICH ACT THE PRESS IS, read off the form it belongs to: the three states offer three different ones.
-    pressAction: press ? press.form.getAttribute("action") : null,
-    pressWords: press ? words(press.textContent) : null,
-    phoneBox: box(phone),
-    title: row ? row.getAttribute("title") : null,
-    rowVisible: !!(row && row.getClientRects().length > 0),
-    // NOTHING CLIPPED: an ellipsis here would cut the end of the sentence off, which is the half that says what
-    // the machine is (a one-line row did exactly that before the row learned to wrap).
-    stateClipped: !!state && state.scrollWidth > state.clientWidth + 1,
-    drawer: document.body.getAttribute("data-drawer"),
-    side: document.body.getAttribute("data-side"),
+    pressAction: row ? row.getAttribute("action") : null,
+    pressAct: row ? row.getAttribute("data-press") : null,
+    pressState: press ? press.getAttribute("data-state") : null,
+    pressed: press ? press.getAttribute("aria-pressed") : null,
+    pressBox: box(press),
+    iconInk: icon ? getComputedStyle(icon).color : null,
+    iconHidden: icon ? icon.getAttribute("aria-hidden") : null,
+    iconBox: box(icon),
+    labelClipped: !!label && label.scrollWidth > label.clientWidth + 1,
+    why: why && why.getClientRects().length > 0 ? (why.textContent || "").trim() : null,
+    inks: { ok: ink("var(--ok)"), dim: ink("var(--dim)") },
     viewport: { w: window.innerWidth, h: window.innerHeight },
   };
 })()`;
@@ -265,6 +273,8 @@ await setCookie(chrome, {
   secure: false,
 });
 const shots: Record<string, string> = {};
+/** Each state's row markup, per mode: reconnecting and link-down must be the same bytes. */
+const rows: Record<string, string> = {};
 try {
   for (const state of STATES) {
     await setBound(state.bound);
@@ -301,120 +311,119 @@ try {
       await screenshot(chrome, png);
       shots[name] = png;
 
-      // WHAT THE ROW SAYS, what its dot is, and the ONE press it offers - from the table, so a state and its
-      // words cannot come apart again.
+      // WHAT THE ROW DRAWS IN THIS STATE - from the table, so a state and its drawing cannot come apart again.
       const want = EXPECT[state.name];
+      const inks = read.inks as { ok: string; dim: string };
       holds(
-        name + ": the row says " + JSON.stringify(want.words),
-        read.stateText === want.words,
-        read.stateText,
-        want.words,
-      );
-      if (want.dot === null) {
-        // **AN INVITATION HAS NO DOT** (2026-11-24): a dot is this page's idiom for a LINK, and a machine that
-        // has never been bound has none - a hollow one beside an invitation reads as a fault.
-        holds(
-          name + ": no dot, because there is no link to colour",
-          read.dotClass === null,
-          read.dotClass,
-          null,
-        );
-      } else {
-        holds(
-          name + ": the dot is " + want.dot + ", and it is decoration",
-          read.dotClass === want.dot && read.dotHidden === "true",
-          { dot: read.dotClass, hidden: read.dotHidden },
-          { dot: want.dot, hidden: "true" },
-        );
-      }
-      // AND THE PRESS IS THE ONE THIS STATE CAN USE: on a machine that cannot be reached that is the press
-      // that turns remote access back ON, which is the whole of the 2026-11-24 fix.
-      holds(
-        name + ": the press says " + JSON.stringify(want.press) + " and posts to " + want.action,
-        read.pressText === want.press && read.pressAction === want.action,
-        { text: read.pressText, action: read.pressAction },
-        { text: want.press, action: want.action },
+        name + ": the row says " + JSON.stringify(ROW_LABEL) + " - one name in every state",
+        read.pressText === ROW_LABEL,
+        read.pressText,
+        ROW_LABEL,
       );
       holds(
-        name + ": the row is " + want.rowWords + " words",
-        read.rowWords === want.rowWords,
-        read.rowWords,
-        want.rowWords,
+        name + ": the press is `" + want.act + "`, posting to " + want.action + ", data-state " +
+          want.state,
+        read.pressAction === want.action && read.pressAct === want.act &&
+          read.pressState === want.state,
+        { action: read.pressAction, act: read.pressAct, state: read.pressState },
+        { action: want.action, act: want.act, state: want.state },
       );
-      // THE MACHINE'S NAME AND ANY ID IT WOULD PRINT ARE NOWHERE ON THE ROW.
+      holds(
+        name + ": the phone is the theme's " + (want.ink === "ok" ? "GREEN" : "grey") +
+          ", and it is decoration",
+        read.iconInk === inks[want.ink] &&
+          read.iconInk !== inks[want.ink === "ok" ? "dim" : "ok"] &&
+          read.iconHidden === "true",
+        { ink: read.iconInk, hidden: read.iconHidden },
+        { ink: inks[want.ink], hidden: "true" },
+      );
+      // **THE STATE FOR A READER WHO CANNOT SEE THE INK** (the owner, 2026-11-28, a3238282: "plus `aria-pressed`,
+      // which the served bytes carry").
+      holds(
+        name + ": aria-pressed says the same thing the ink does",
+        read.pressed === want.pressed,
+        read.pressed,
+        want.pressed,
+      );
+      holds(
+        name + ": the phone is drawn, and at the text's size",
+        read.iconBox !== null && (read.iconBox as { w: number }).w >= 10 &&
+          (read.iconBox as { w: number }).w <= 16,
+        read.iconBox,
+        "10..16 px wide",
+      );
+      holds(
+        name +
+          (want.sentence
+            ? ": the unsigned machine's one sentence is under the row"
+            : ": and no sentence under it"),
+        want.sentence ? read.why === UNSIGNED_LINE : read.why === null,
+        read.why,
+        want.sentence ? UNSIGNED_LINE : null,
+      );
+      // THE MACHINE'S NAME AND ANY ID IT WOULD PRINT ARE NOWHERE ON THE ROW (the 2026-11-09 claim, still the rule).
       holds(
         name + ": no machine name and no hex id on the row",
         !String(read.rowHTML || "").includes("accthost") &&
           !String(read.rowHTML || "").includes(Deno.hostname()) &&
           !/[0-9a-f]{12}/.test(String(read.rowText || "")),
         read.rowText,
-        "the state, a dot and the door",
+        "the label alone",
       );
-      // THE DOT IS DECORATION NOW, WHERE THERE IS ONE: the word beside it is the statement (an invitation
-      // has none, and that state's own claim above says so).
-      // (an invitation has none: that state's own claim above says so)
-      if (want.dot !== null) {
-        holds(name + ": the dot is aria-hidden", read.dotHidden === "true", read.dotHidden, "true");
-      }
-      // THE DOOR IS STILL INSIDE THE COLUMN AT 390 - the row is one line and the link never shrinks.
       holds(
-        name + ": the state is not clipped and the door is inside the column",
-        read.stateClipped === false && read.doorBox !== null &&
-          (read.doorBox as { right: number }).right <= (read.viewport as { w: number }).w,
-        { clipped: read.stateClipped, door: read.doorBox, viewport: read.viewport },
+        name + ": the label is not clipped and the press is inside the column",
+        read.labelClipped === false && read.pressBox !== null &&
+          (read.pressBox as { right: number }).right <= (read.viewport as { w: number }).w,
+        { clipped: read.labelClipped, press: read.pressBox, viewport: read.viewport },
         "no ellipsis, right <= viewport width",
       );
-      if (state.name === "unbound") {
-        // **THE INVITATION'S SENTENCE** (2026-11-24): what a person GETS, above the press - the app's only entry
-        // point into an account, and the one place a sentence about the benefit belongs.
-        holds(
-          name + ": the invitation says what a person gets",
-          String(read.getText || "").trim() === "Reach this machine from your phone.",
-          read.getText,
-          "Reach this machine from your phone.",
-        );
-        // THE PRESS: the phrase, the phone, and the phone drawn at the text's own size.
-        holds(
-          name + ": the press says " + JSON.stringify(PRESS) + " with a phone",
-          read.pressText === PRESS && String(read.pressHTML || "").includes('svg class="phone"'),
-          read.pressText,
-          PRESS,
-        );
-        holds(
-          name + ": the phone is drawn, and at the text's size",
-          read.phoneBox !== null && (read.phoneBox as { w: number }).w >= 10 &&
-            (read.phoneBox as { w: number }).w <= 16,
-          read.phoneBox,
-          "10..16 px wide",
-        );
-      }
-      console.log(
-        "  " + name + ": row " + JSON.stringify(read.rowText) + " (" + read.rowWords + " words)" +
-          (read.pressText === null
-            ? ""
-            : ", press " + JSON.stringify(read.pressText) + " (" + read.pressWords + " words)"),
-      );
+      rows[name] = String(read.rowHTML || "");
     }
   }
+  console.log(
+    "  RETIRED: the state words, the dot, the door and the word counts of the 2026-11-09 row -- the " +
+      "2026-11-24/28 decisions replaced them with one name and the phone's ink (see EXPECT)",
+  );
 
-  // AND NO TWO PICTURES ARE THE SAME: a rig that photographed one state four times would pass every claim above.
+  // RECONNECTING AND LINK-DOWN ARE ONE ROW BY DESIGN, AND EVERYTHING ELSE IS A DIFFERENT ROW. The markup says it
+  // exactly; the pictures say it for the eye - a rig that photographed one state four times would pass every claim
+  // above, so the pictures must split into exactly the three drawings the table names, in every mode.
+  for (const mode of MODES) {
+    const tag = "-" + mode.width + "-" + mode.scheme;
+    holds(
+      "reconnecting" + tag + " and link-down" + tag + " draw the SAME row (both are `not working`)",
+      rows["reconnecting" + tag] !== undefined &&
+        rows["reconnecting" + tag] === rows["link-down" + tag],
+      { reconnecting: rows["reconnecting" + tag], linkDown: rows["link-down" + tag] },
+      "byte-identical markup",
+    );
+  }
   const hashes = new Map<string, string>();
   for (const [name, path] of Object.entries(shots)) {
     const bytes = await Deno.readFile(path);
     const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
       .slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
-    if (hashes.has(digest)) {
+    const seen = hashes.get(digest);
+    const sameRowByDesign = seen !== undefined &&
+      seen.replace(/^(reconnecting|link-down)/, "") ===
+        name.replace(/^(reconnecting|link-down)/, "") &&
+      /^(reconnecting|link-down)/.test(seen) && /^(reconnecting|link-down)/.test(name);
+    if (seen !== undefined && !sameRowByDesign) {
       holds(
-        "no two pictures are the same",
+        "no two pictures of DIFFERENT drawings are the same",
         false,
-        name + " == " + hashes.get(digest),
+        name + " == " + seen,
         "different states",
       );
-    } else {
-      hashes.set(digest, name);
     }
+    if (seen === undefined) hashes.set(digest, name);
   }
-  holds("16 pictures, every one of a different state", hashes.size === 16, hashes.size, 16);
+  holds(
+    "16 pictures, and 12 different ones: three drawings in each of four modes",
+    hashes.size === 12,
+    hashes.size,
+    12,
+  );
 } finally {
   try {
     await chrome.stop();
