@@ -833,7 +833,9 @@ export async function driveOverlay(
         "--provider",
         "scripted:" + scriptFile,
       ],
-      env: { TERM: "xterm-256color", NO_COLOR: "1" },
+      // CI SET, ON EVERY MACHINE: a runner exports it, and ink reads it (see `chat` in loom/cli/tui.tsx).
+      // Pinned, so a laptop measures what the runner measures.
+      env: { TERM: "xterm-256color", NO_COLOR: "1", CI: "true" },
     });
     try {
       await pty.waitFor(

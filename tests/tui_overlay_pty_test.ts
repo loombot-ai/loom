@@ -25,14 +25,6 @@ import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 const missing = await ptySupport();
 if (missing) console.log("tui pty tests SKIPPED: " + missing);
 
-/** THE LINUX RUNNER: after `fg` it does not repaint the live frame (measured 2026-12-19 - the log rows
- * are back and the prompt/overlay is not), and after `q` the held answer stays in the live region. Both
- * are macOS-measured claims about ink; the claims stay, the RUN is macOS-only until a Linux terminal
- * shows the same screen. */
-const notMac = Deno.build.os === "darwin"
-  ? null
-  : "the suspend/overlay pty claims are measured on macOS - the Linux runner does not repaint after fg";
-
 const ANSWER = "The first answer, long enough to hold a row of the log.";
 
 Deno.test({
@@ -80,7 +72,7 @@ Deno.test({
 
 Deno.test({
   name: "tui: output that arrived while an overlay was up reaches the log after `q`",
-  ignore: missing !== null || notMac !== null,
+  ignore: missing !== null,
   sanitizeResources: false,
   fn: async () => {
     // `<Static>` writes each item to stdout exactly ONCE, and stdout is the alternate buffer while

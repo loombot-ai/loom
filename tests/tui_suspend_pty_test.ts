@@ -40,21 +40,13 @@ async function missingTools(): Promise<string | null> {
 const missing = await missingTools();
 if (missing) console.log("tui suspend pty tests SKIPPED: " + missing);
 
-/** THE LINUX RUNNER: after `fg` it does not repaint the live frame (measured 2026-12-19 - the log rows
- * are back and the prompt/overlay is not), and after `q` the held answer stays in the live region. Both
- * are macOS-measured claims about ink; the claims stay, the RUN is macOS-only until a Linux terminal
- * shows the same screen. */
-const notMac = Deno.build.os === "darwin"
-  ? null
-  : "the suspend/overlay pty claims are measured on macOS - the Linux runner does not repaint after fg";
-
 /** The conversation rows on a screen: the questions and the answers, in order. */
 const convo = (l: { text: string[] }) =>
   l.text.filter((r) => /^» hello \d$|answer number \d/.test(r.trim()));
 
 Deno.test({
   name: "tui: Ctrl-Z then `fg` with a tall live region leaves every conversation row on screen",
-  ignore: missing !== null || notMac !== null,
+  ignore: missing !== null,
   sanitizeResources: false,
   fn: async () => {
     const r: SuspendReport = await driveSuspend("one|two|three|four");
@@ -75,7 +67,7 @@ Deno.test({
 Deno.test({
   name:
     "tui: Ctrl-Z inside an overlay returns to the overlay, and `q` still gives the conversation back",
-  ignore: missing !== null || notMac !== null,
+  ignore: missing !== null,
   sanitizeResources: false,
   fn: async () => {
     const r: SuspendReport = await driveSuspend("", "/jobs");

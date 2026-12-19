@@ -63,6 +63,9 @@ export async function driveSuspend(
         NO_COLOR: "1",
         PS1: "$ ",
         BASH_SILENCE_DEPRECATION_WARNING: "1",
+        // CI SET, ON EVERY MACHINE: a runner exports it, and ink reads it (see `chat` in loom/cli/tui.tsx).
+        // Pinned, so a laptop measures what the runner measures.
+        CI: "true",
       },
     });
     try {
