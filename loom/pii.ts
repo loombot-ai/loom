@@ -727,3 +727,20 @@ export function piiEnv(
   }
   return { vars };
 }
+
+/**
+ * THE NAMES THE AGENT MAY NAME: every entry whose `agent` flag is on, in file order.
+ *
+ * This is what a repl's environment carries as `PII_KEYS` - the answer to "which values may I ask for?" before
+ * the agent has asked for any. A name is not a secret (`piiRows` draws every one on the private-info page);
+ * the literal never leaves this file except through `piiEnv`, and only after the same flag said yes. A list
+ * that cannot be read is an EMPTY list here - a repl still starts, and `piiEnv` is where a malformed file is
+ * loud.
+ */
+export function piiAgentNames(path: string): string[] {
+  try {
+    return piiRead(path).filter((e) => e.agent === true).map((e) => e.name);
+  } catch {
+    return [];
+  }
+}

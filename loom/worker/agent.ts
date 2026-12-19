@@ -18,7 +18,7 @@ import { attachmentsInTranscript } from "../providers/attachment_cap.ts";
 import { describeLoss, quoteProvider, rewrites, sinceAccepted } from "../refused_turn.ts";
 import { estimateTokens } from "../estimate.ts";
 // THE MASK ON THE WAY OUT: what a person registered in `~/.loom/pii.json` never reaches a provider.
-import { piiEnv, piiMask, piiPath } from "../pii.ts";
+import { piiAgentNames, piiEnv, piiMask, piiPath } from "../pii.ts";
 import { homeOf } from "../home.ts";
 
 /**
@@ -1514,18 +1514,20 @@ export class AgentWorker extends Worker {
     // THE NAMES THE AGENT ASKED FOR, resolved once here: an unknown name, one whose `agent` flag is off,
     // or one that is not a shell variable name is a REFUSAL that names the entry - never an empty variable.
     let pii: Record<string, string> | undefined;
+    const listPath = piiPath(this.#home);
     if (piiNames.length) {
-      const path = piiPath(this.#home);
-      if (path === undefined) {
+      if (listPath === undefined) {
         throw new Error("pii: there is no home on this machine to read the list from");
       }
-      const got = piiEnv(piiNames, path);
+      const got = piiEnv(piiNames, listPath);
       if (got.refused) throw new Error(got.refused);
       pii = got.vars;
     }
     const repl = new Repl({
       name,
       pii,
+      // WHICH VALUES IT MAY NAME, in the child's env as `PII_KEYS` - read before any is asked for.
+      piiKeys: listPath === undefined ? [] : piiAgentNames(listPath),
       workdir: this.workdir,
       // MY folder, not the run's: `<my dir>/repl/<name>/`. This is the callsite that produced
       // `w-2-default.log` — a file beside the one `describe()` advertised.

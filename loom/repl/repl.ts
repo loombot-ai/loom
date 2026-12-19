@@ -155,6 +155,12 @@ interface ReplOptions {
    * no method of its own - and `PII_ENV_VARS` lists the names that are set. Absent: none.
    */
   pii?: Record<string, string>;
+  /**
+   * THE NAMES THE AGENT MAY NAME (`../pii.ts` `piiAgentNames`): every entry a person flagged `agent: true`.
+   * In the child's environment as `PII_KEYS`, so the agent reads which values it may ask for instead of
+   * guessing one. Names only - the literal arrives only through `pii` above, after the agent named it.
+   */
+  piiKeys?: string[];
   /** The agent's library roots: the child's `loom.libraries` (what its prompt says to pass as `search`'s `in`). A value, not a grant. */
   library?: string[];
   /** Paths outside the workdir the repl may WRITE — the personal library root, and a root a caller NAMED. */
@@ -650,10 +656,12 @@ export class Repl {
           // truth and the surface cannot disagree with a flag we also had to remember to pass.
           // Unix honours TMPDIR, so makeTempFile lands inside the grant above.
           ...(this.opts.tmpDir ? { TMPDIR: this.opts.tmpDir } : {}),
-          // THE NAMES THAT ARE SET, so the agent reads them instead of guessing: a comma-separated list,
-          // and a NAME cannot hold a comma (`pii.ts` NAME).
-          ...(this.opts.pii && Object.keys(this.opts.pii).length
-            ? { PII_ENV_VARS: Object.keys(this.opts.pii).join(",") }
+          // WHICH VALUES THE AGENT MAY NAME: every entry a person flagged `agent: true`, comma-separated
+          // (a NAME cannot hold a comma, `pii.ts` NAME). What is SET in this repl is what the agent asked
+          // for - it named them its own self, so a second variable saying so would be the agent reading back
+          // its own argument.
+          ...(this.opts.piiKeys && this.opts.piiKeys.length
+            ? { PII_KEYS: this.opts.piiKeys.join(",") }
             : {}),
         },
         // THE VALUES THEMSELVES, after `mustScrub` - a PII value named here may be an `_API_KEY`, and the

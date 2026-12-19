@@ -8,6 +8,7 @@ import {
   addPii,
   editPii,
   formsOf,
+  piiAgentNames,
   type PiiEntry,
   piiEnv,
   piiForms,
@@ -325,6 +326,8 @@ Deno.test("pii: a value reaches a repl's environment only when its agent flag is
   assertStringIncludes(String(piiEnv(["missing"], path).refused), "no value registered");
   // NOT A SHELL VARIABLE NAME: `$Wanru-SIN` in sh is not a variable. Never renamed to fit.
   assertStringIncludes(String(piiEnv(["Wanru-SIN"], path).refused), "not a shell variable name");
+  // THE LIST THE AGENT READS BEFORE ASKING: only the flagged ones, never the value.
+  assertEquals(piiAgentNames(path), ["CF_token", "Wanru-SIN"]);
   // A VARIABLE THE CHILD ITSELF NEEDS is refused rather than injected: a value named PATH would replace the
   // path its own `sh` resolves by.
   assertEquals(addPii("PATH", "abcdefgh12345678", path, [], true).code, 0);
@@ -344,6 +347,7 @@ Deno.test("pii: a repl started with pii has the value in `sh` and in the body, p
     workerId: "w-1",
     attachmentLimits: TEST_LIMITS,
     pii: { ANTHROPIC_API_KEY: "sk-abcdefgh12345678" },
+    piiKeys: ["ANTHROPIC_API_KEY"],
     onOutput: () => {},
     onPromotedMs: () => {},
   });
@@ -351,7 +355,7 @@ Deno.test("pii: a repl started with pii has the value in `sh` and in the body, p
     const ran = await repl.run(
       'const sh1 = await sh("echo $ANTHROPIC_API_KEY"); ' +
         'return JSON.stringify([Deno.env.get("ANTHROPIC_API_KEY"), sh1.stdout.trim(), ' +
-        'Deno.env.get("PII_ENV_VARS")]);',
+        'Deno.env.get("PII_KEYS")]);',
       "e1",
       { waitMs: 250, maxWaitMs: 30_000, wake: () => false },
     );
@@ -362,7 +366,7 @@ Deno.test("pii: a repl started with pii has the value in `sh` and in the body, p
     const [body, shOut, list] = JSON.parse(said(ran.value)) as [unknown, unknown, unknown];
     assertEquals(body, "sk-abcdefgh12345678", "Deno.env.get in the body");
     assertEquals(shOut, "sk-abcdefgh12345678", "the same name from sh's own environment");
-    assertEquals(list, "ANTHROPIC_API_KEY", "PII_ENV_VARS names what is set");
+    assertEquals(list, "ANTHROPIC_API_KEY", "PII_KEYS names what the agent may ask for");
   } finally {
     await repl.close();
   }
