@@ -111,3 +111,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: deno task release:r2 --version "$GITHUB_REF_NAME"
+      # **AND THE TAP'S TWO LINES, FROM THE BYTES** (2026-12-19): `brew_version` downloads the artifact this
+      # job just published to the bucket, hashes THOSE bytes and writes the formula's url, version and sha256
+      # (a 404 stops it and it writes nothing). The tap is a SEPARATE repository: this clones it with
+      # TAP_TOKEN - a fine-grained PAT with contents:write on loombot-ai/homebrew-tap only, because deploy
+      # keys are disabled on this org's repositories - and pushes one commit. The tap's own CI is what runs
+      # the real `brew install`; this step only moves the formula to the bytes that were just published.
+      - name: update the Homebrew tap formula, from the bytes
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          git clone --depth 1 "https://x-access-token:$TAP_TOKEN@github.com/loombot-ai/homebrew-tap.git" tap
+          deno run -A tools/brew_version.ts "${GITHUB_REF_NAME#v}" tap
+          cd tap
+          if git diff --quiet; then echo "the tap already names these bytes"; exit 0; fi
+          git -c user.name="loom release" -c user.email="release@loombot.dev" commit -am "loom ${GITHUB_REF_NAME#v}"
+          git push
