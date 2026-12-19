@@ -416,7 +416,7 @@ Deno.test("web: the status row and the agent card say PARKED, not idle, when the
   assertStringIncludes(nodes.ctx.textContent, "ctx ", "and it keeps saying the rest");
   assertEquals(nodes.status.className, "stalled", "in the notice colour");
   assert(!nodes.status.textContent.includes("[loom]"), nodes.status.textContent);
-  assertEquals(nodes.status.title, said, "with the whole notice one hover away");
+  assertEquals(nodes.statuscard.textContent, said, "with the whole notice one hover away");
   // THE CARD: the root's row, and the WORD is the state's - the reason is the HOVER, because a paragraph in
   // a table cell is what Xiaohu asked to have removed (2026-10-24): at the panel width it wrapped to ten
   // lines and buried the one word a person scans for. The colour says something is wrong; the sentence is

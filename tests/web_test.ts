@@ -867,7 +867,7 @@ Deno.test("the composer is a row of the shell, so the transcript reserves no roo
   // still about call sites; it is the FORMATTING that moved.
   assertEquals(
     (script.match(/^\s*syncBarSpace\(\);$/gm) ?? []).length,
-    11,
+    10,
     "called from autoGrow, from the two writes into the status row (the word and the context reading — " +
       "separate elements, 2026-10-09; the refusal count's own write went with the part, 2026-10-10), from " +
       "the agent count showing or hiding, from the chip row, from the composer's refusal line, and from the " +
