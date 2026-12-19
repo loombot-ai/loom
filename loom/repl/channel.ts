@@ -73,6 +73,12 @@ export class ReplChannels {
     return this.#live.size;
   }
 
+  /** How many credentials were minted and never presented — zero after a repl that refused to start
+   *  abandoned the one it took (`Repl`'s constructor). A test's view of "the credential was let go". */
+  get pending(): number {
+    return this.#pending.size;
+  }
+
   close(): void {
     for (const ep of [...this.#live, ...this.#pending.values()]) ep.abandon();
   }

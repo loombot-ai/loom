@@ -2,19 +2,25 @@
 // literal becomes, the boundary that keeps a value INSIDE a longer number, idempotence, the two refusals
 // `loom pii add` makes, and the attachment nothing touches. The DISPATCH POINT is its own file
 // (`pii_dispatch_test.ts`): a real agent, and the message array its provider was actually handed.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import {
   addPii,
   editPii,
   formsOf,
+  piiAgentNames,
   type PiiEntry,
+  piiEnv,
   piiForms,
   piiMask,
   piiRead,
+  piiRows,
   redactText,
   redactTranscript,
 } from "../loom/pii.ts";
+import { publishChannels, ReplChannels, withdrawChannels } from "../loom/repl/channel.ts";
+import { Repl } from "../loom/repl/repl.ts";
+import { run, TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { childEnv } from "./spawned.ts";
 
@@ -282,6 +288,199 @@ Deno.test("pii: the verb is reachable as \`loom pii add\`, and its output carrie
   const help = await run(["pii"]);
   assertEquals(help.code, 0);
   assertStringIncludes(help.out, "loom pii add <name> <literal>");
+});
+
+// ── THE `agent` FLAG, AND THE ENVIRONMENT A REPL IS GIVEN FROM IT ────────────────────────────────────────────
+
+Deno.test("pii: the agent flag is stored, listed, and survives an edit that leaves it alone", async () => {
+  const dir = await scratchDir("loom-pii-flag-");
+  const path = join(dir, "pii.json");
+  assertEquals(addPii("cf", "abcdefgh12345678", path, [], true).code, 0);
+  assertEquals(addPii("nid", "123-456-7890", path).code, 0);
+  const entries = piiRead(path);
+  assertEquals(entries.find((e) => e.name === "cf")?.agent, true);
+  assertEquals(entries.find((e) => e.name === "nid")?.agent, undefined);
+  assertEquals(piiRows(entries).map((r) => [r.name, r.agent]), [["cf", true], ["nid", false]]);
+  // A rename with no `agent` argument keeps the flag: an edit is not an un-flag.
+  assertEquals(editPii("cf", "cf2", "", path).code, 0);
+  assertEquals(piiRead(path).find((e) => e.name === "cf2")?.agent, true);
+  // And `false` clears it.
+  assertEquals(editPii("cf2", "cf2", "", path, [], false).code, 0);
+  assertEquals(piiRead(path).find((e) => e.name === "cf2")?.agent, undefined);
+});
+
+Deno.test("pii: a value reaches a repl's environment only when its agent flag is on", async () => {
+  const dir = await scratchDir("loom-pii-env-");
+  const path = join(dir, "pii.json");
+  assertEquals(addPii("CF_token", "abcdefgh12345678", path, [], true).code, 0);
+  assertEquals(addPii("sin", "123-456-7890", path).code, 0);
+  assertEquals(addPii("Some-ID", "123456789012", path, [], true).code, 0);
+
+  const ok = piiEnv(["CF_token"], path);
+  assertEquals(ok.refused, undefined);
+  assertEquals(ok.vars, { CF_token: "abcdefgh12345678" });
+
+  // NOT FLAGGED: the person who stored it did not say the agent may use it.
+  assertStringIncludes(String(piiEnv(["sin"], path).refused), "not marked as usable by the agent");
+  assertEquals(piiEnv(["sin"], path).vars, {});
+  // UNKNOWN: a typo is not an empty variable.
+  assertStringIncludes(String(piiEnv(["missing"], path).refused), "no value registered");
+  // NOT A SHELL VARIABLE NAME: `$Some-ID` in sh is not a variable. Never renamed to fit.
+  assertStringIncludes(String(piiEnv(["Some-ID"], path).refused), "not a shell variable name");
+  // THE LIST THE AGENT READS BEFORE ASKING: only the flagged ones, never the value.
+  assertEquals(piiAgentNames(path), ["CF_token", "Some-ID"]);
+  // A NAME THAT WOULD OVERWRITE THE CHILD'S OWN ENVIRONMENT is refused where the environment is built
+  // (`loom/repl/proc.ts`), and the message says which variable it was.
+  assertEquals(addPii("PATH", "abcdefgh12345678", path, [], true).code, 0);
+  assertEquals(piiEnv(["PATH"], path).vars, { PATH: "abcdefgh12345678" });
+});
+
+Deno.test("pii: a repl started with pii has the value in `sh` and in the body, past mustScrub", async () => {
+  const dir = await scratchDir("loom-pii-repl-env-");
+  // A KEY-shaped name on purpose: `mustScrub` strips every `_API_KEY` from a child's environment, and a
+  // value a person NAMED is the one door through that rule (`loom/repl/proc.ts` `namedEnv`).
+  const repl = new Repl({
+    name: "pii-env",
+    workdir: dir,
+    logDir: dir,
+    bridgeUrl: "http://127.0.0.1:1",
+    token: "t",
+    workerId: "w-1",
+    attachmentLimits: TEST_LIMITS,
+    pii: { ANTHROPIC_API_KEY: "sk-abcdefgh12345678" },
+    piiKeys: ["ANTHROPIC_API_KEY"],
+    onOutput: () => {},
+    onPromotedMs: () => {},
+  });
+  try {
+    const ran = await repl.run(
+      'const sh1 = await sh("echo $ANTHROPIC_API_KEY"); ' +
+        'return JSON.stringify([Deno.env.get("ANTHROPIC_API_KEY"), sh1.stdout.trim(), ' +
+        'Deno.env.get("PII_KEYS")]);',
+      "e1",
+      { waitMs: 250, maxWaitMs: 30_000, wake: () => false },
+    );
+    // THE THREE HALVES SEPARATELY: the body's own env, the shell's env, and the list - a single substring
+    // over the whole JSON would pass on the body alone with `sh` broken.
+    const said = (v: unknown) =>
+      (v as Array<{ text?: string }> | undefined)?.map((b) => b.text ?? "").join("") ?? "";
+    const [body, shOut, list] = JSON.parse(said(ran.value)) as [unknown, unknown, unknown];
+    assertEquals(body, "sk-abcdefgh12345678", "Deno.env.get in the body");
+    assertEquals(shOut, "sk-abcdefgh12345678", "the same name from sh's own environment");
+    assertEquals(list, "ANTHROPIC_API_KEY", "PII_KEYS names what the agent may ask for");
+  } finally {
+    await repl.close();
+  }
+});
+
+Deno.test("pii: a name the repl's own environment already has is refused, not overwritten", async () => {
+  const dir = await scratchDir("loom-pii-clash-");
+  assertThrows(
+    () =>
+      new Repl({
+        name: "clash",
+        workdir: dir,
+        logDir: dir,
+        bridgeUrl: "http://127.0.0.1:1",
+        token: "t",
+        workerId: "w-1",
+        attachmentLimits: TEST_LIMITS,
+        pii: { PATH: "/nowhere" },
+        onOutput: () => {},
+        onPromotedMs: () => {},
+      }),
+    Error,
+    "already a variable of the repl's own environment",
+  );
+});
+
+// ── THE MODEL-FACING PATH: `repl_run({ pii })` THROUGH A REAL AgentWorker TURN ──────────────────────────────
+//
+// The unit tests above call `piiEnv` and `Repl` directly. This is the one that goes the way the AGENT goes:
+// the tool's own arguments in, the tool's own result out - so the refusal on a repl that is already running,
+// and a refused name reaching the model as the tool result, are the code's and not the test's.
+
+Deno.test("pii: repl_run hands a named value to a NEW repl, and refuses pii on one that is running", async () => {
+  const home = await scratchDir("loom-pii-turn-");
+  const path = join(home, ".loom", "pii.json");
+  assertEquals(addPii("CF_token", "abcdefgh12345678", path, [], true).code, 0);
+  assertEquals(addPii("sin", "123-456-7890", path).code, 0);
+
+  const { result } = await run([
+    {
+      tools: [
+        // 1. THE DEFAULT REPL EXISTS (no `create`), and it can already READ THE LIST of names it may ask for.
+        { name: "repl_run", args: { code: 'return Deno.env.get("PII_KEYS")' } },
+        // 2. NAMING A VALUE FOR A REPL THAT IS ALREADY RUNNING: refused, and the refusal is the RESULT the
+        //    model reads - a repl's environment is fixed when its process starts.
+        { name: "repl_run", args: { code: "return 1", pii: ["CF_token"] } },
+        // 3. A NEW REPL WITH THE NAME: the value is in the child, not in the answer.
+        {
+          name: "repl_run",
+          args: {
+            code: 'return "seen:" + (Deno.env.get("CF_token") ? "yes" : "no")',
+            name: "use",
+            create: true,
+            pii: ["CF_token"],
+          },
+        },
+        // 4. A NAME THE PERSON DID NOT FLAG: refused, with the reason in the result.
+        {
+          name: "repl_run",
+          args: { code: "return 2", name: "noflag", create: true, pii: ["sin"] },
+        },
+        // 5. A NAME NOTHING WAS REGISTERED UNDER.
+        {
+          name: "repl_run",
+          args: { code: "return 3", name: "typo", create: true, pii: ["missing"] },
+        },
+      ],
+    },
+    { final: "done" },
+  ], { rollout: { home } });
+
+  const tools = (result.transcript as Array<{ role: string; content: Array<{ text?: string }> }>)
+    .filter((m) => m.role === "tool")
+    .map((m) => (m.content ?? []).map((b) => b.text ?? "").join(""));
+  assertEquals(tools.length, 5, "one result per call: " + JSON.stringify(tools));
+  assertEquals(tools[0].trim(), "CF_token", "PII_KEYS lists the one value the person flagged");
+  assertStringIncludes(tools[1], "already running");
+  assertStringIncludes(tools[2], "seen:yes");
+  assert(!tools[2].includes("abcdefgh12345678"), "the VALUE was echoed back into the transcript");
+  assertStringIncludes(tools[3], "not marked as usable by the agent");
+  assertStringIncludes(tools[4], "no value registered");
+});
+
+Deno.test("pii: a repl refused its environment lets go of the channel credential it had taken", async () => {
+  const dir = await scratchDir("loom-pii-cred-");
+  const channels = new ReplChannels();
+  const url = "http://127.0.0.1:1";
+  publishChannels(url, channels);
+  try {
+    assertThrows(
+      () =>
+        new Repl({
+          name: "cred",
+          workdir: dir,
+          logDir: dir,
+          bridgeUrl: url,
+          token: "t",
+          workerId: "w-1",
+          attachmentLimits: TEST_LIMITS,
+          pii: { PATH: "/nowhere" },
+          onOutput: () => {},
+          onPromotedMs: () => {},
+        }),
+      Error,
+      "already a variable of the repl",
+    );
+    // THE CREDENTIAL THIS REPL MINTED ON THE SHARED BRIDGE IS GONE: left in `#pending` it would be a live
+    // token for a repl that does not exist, for the length of the run.
+    assertEquals(channels.pending, 0, "the refused repl left its credential in the bridge");
+  } finally {
+    withdrawChannels(url);
+    channels.close();
+  }
 });
 
 removeScratchAtEnd();

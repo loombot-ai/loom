@@ -5426,6 +5426,18 @@ function piiFormOpen(from) {
   settingsSet({ piiEditFrom: from === undefined ? null : from });
   provSet("piiname", settingsState.piiEditFrom === null ? "" : settingsState.piiEditFrom);
   provSet("piivalue", "");
+  var box = document.getElementById("piiagent");
+  if (box) {
+    var seen = null;
+    if (settingsState.piiEditFrom !== null) {
+      for (var i = 0; i < settingsState.piiSeen.length; i++) {
+        if (settingsState.piiSeen[i].name === settingsState.piiEditFrom) {
+          seen = settingsState.piiSeen[i];
+        }
+      }
+    }
+    box.checked = seen !== null && seen.agent === true;
+  }
   var said = document.getElementById("piiformsaid");
   if (said) {
     said.textContent = "";
@@ -5438,6 +5450,8 @@ function piiCancelValue() {
   settingsSet({ piiEditFrom: null });
   provSet("piiname", "");
   provSet("piivalue", "");
+  var box = document.getElementById("piiagent");
+  if (box) box.checked = false;
 }
 /**
  * OPEN OR CLOSE THE VALUE FORM, and the aria on the action that opened it. The card is what is drawn now, so
@@ -5509,9 +5523,11 @@ function piiAdd() {
   // THE BOX IS EMPTIED WHATEVER THE ANSWER IS: what is typed there is shown again to nobody, and a refusal that
   // left it full would leave it on the screen for the next person who looks at the page.
   provSet("piivalue", "");
+  var box = document.getElementById("piiagent");
+  var agent = box !== null && box.checked === true;
   var body = from === null
-    ? { what: "add", name: name, value: value }
-    : { what: "edit", name: from, to: name, value: value };
+    ? { what: "add", name: name, value: value, agent: agent }
+    : { what: "edit", name: from, to: name, value: value, agent: agent };
   return piiWrite(body).then(function (got) {
     // **THE ROW IS THE CONFIRMATION, so a save that worked closes the card it was typed in** (the owner,
     // 2026-11-26, and unchanged by the card): the row appears, or the row changes, in the list behind it. A

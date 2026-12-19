@@ -3062,7 +3062,7 @@ Deno.test("panel: the sensitive ROW edits and deletes IN THE CARD, and the page 
   const edited = calls.find((c) => c.url === "/apis/pii" && c.body?.includes('"edit"'));
   assertEquals(
     edited ? JSON.parse(edited.body!) : null,
-    { what: "edit", name: "sin", to: "sin-bc", value: "" },
+    { what: "edit", name: "sin", to: "sin-bc", value: "", agent: false },
     "the rename is one request, and the empty box travels as an empty string",
   );
   // (C) DELETE: the card asks first, says what is lost, and only the press in it sends anything. THE ROW IS THE
@@ -3165,7 +3165,7 @@ Deno.test(
     await settle();
     assertEquals(
       sent(),
-      [{ what: "add", name: "sin", value: "123456789" }],
+      [{ what: "add", name: "sin", value: "123456789", agent: false }],
       "the submit is ONE save, addressed the way the server reads it: " + JSON.stringify(calls),
     );
     assertEquals(card(rig).shown, false, "and the new row is the confirmation, so the card closes");
@@ -3180,7 +3180,7 @@ Deno.test(
     await settle();
     assertEquals(
       sent(),
-      [{ what: "add", name: "pin", value: "987654321" }],
+      [{ what: "add", name: "pin", value: "987654321", agent: false }],
       "the Enter is one save too: " + JSON.stringify(calls),
     );
     assertEquals(

@@ -71,7 +71,7 @@ export async function piiApi(req: Request, at: string | undefined): Promise<Resp
   if (req.method !== "POST") {
     return Response.json({ ok: false, rows: [], said: "That did not work." }, { status: 405 });
   }
-  let body: { what?: unknown; name?: unknown; to?: unknown; value?: unknown };
+  let body: { what?: unknown; name?: unknown; to?: unknown; value?: unknown; agent?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -81,13 +81,17 @@ export async function piiApi(req: Request, at: string | undefined): Promise<Resp
   const name = String(body.name ?? "");
   if (at === undefined) return Response.json(rowsNow(at), { status: 200 });
   if (what === "add") {
-    return Response.json(afterWrite(at, addPii(name, String(body.value ?? ""), at)));
+    // `agent: true` is the page's checkbox: the person who stored the value says the agent may use it.
+    return Response.json(
+      afterWrite(at, addPii(name, String(body.value ?? ""), at, [], body.agent === true)),
+    );
   }
   if (what === "edit") {
     // `to` absent means the name is not being changed, which is the replacement-only case.
     const to = String(body.to ?? name);
     const value = typeof body.value === "string" ? body.value : undefined;
-    return Response.json(afterWrite(at, editPii(name, to, value, at)));
+    const agent = typeof body.agent === "boolean" ? body.agent : undefined;
+    return Response.json(afterWrite(at, editPii(name, to, value, at, [], agent)));
   }
   if (what === "delete") {
     return Response.json(afterWrite(at, removePii(name, at)));

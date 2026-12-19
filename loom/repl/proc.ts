@@ -63,6 +63,16 @@ export type WireEvent =
 interface ProcOptions {
   cwd: string;
   env?: Record<string, string>;
+  /**
+   * ENVIRONMENT THE CALLER NAMED, applied AFTER `mustScrub` - the one door through that rule.
+   *
+   * `mustScrub` keeps every `_API_KEY`, every `LOOM_*` and the provider's own variables out of a process
+   * the agent chooses (`inheritableEnv`), because configuration is not supposed to arrive as an environment
+   * variable. A PII value a person flagged `agent: true` and the agent asked for by name IS that
+   * configuration arriving as one, on purpose: this is where the caller says so. The names are still
+   * checked - they were validated against `PII_VAR_NAME` before they got here.
+   */
+  namedEnv?: Record<string, string>;
   /** The channel the frames travel on, already minted for this child. */
   link: ReplLink;
   /**
@@ -119,6 +129,20 @@ export class Proc {
   constructor(cmd: string, args: string[], private opts: ProcOptions) {
     const env = { ...inheritableEnv(), ...(opts.env ?? {}) };
     for (const k of Object.keys(env)) if (mustScrub(k)) delete env[k];
+    // AND A NAME THE CHILD ALREADY HAS IS REFUSED, not overwritten: `PATH`, `HOME`, `TMPDIR` - or a name the
+    // harness's own shell exported - would replace what the repl's own `sh` resolves by. What is checked is
+    // the env AS BUILT ABOVE, after `mustScrub`, so the names it just removed (`*_API_KEY`) are not in it
+    // any more and those still get through: that is the one door this field is for. A name nothing had set
+    // (`LD_PRELOAD`, `DYLD_*` on a shell that never set one) is not refused by this rule; it is simply set.
+    for (const k of Object.keys(opts.namedEnv ?? {})) {
+      if (Object.prototype.hasOwnProperty.call(env, k)) {
+        throw new Error(
+          "pii: " + JSON.stringify(k) + " is already a variable of the repl's own environment" +
+            " (" + k + "=" + "…) — a value cannot replace it",
+        );
+      }
+    }
+    for (const [k, v] of Object.entries(opts.namedEnv ?? {})) env[k] = v;
     this.#child = new Deno.Command(cmd, {
       args,
       cwd: opts.cwd,
