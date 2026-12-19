@@ -335,6 +335,35 @@ password, and a gate that depended on those would be red on every other machine 
 production from CI). What the gate covers is that the files compile and are formatted — which is the part
 that would otherwise rot silently. `run.sh` is the only thing that runs it.
 
+## Every rig at once, and what keeps them from going stale: `deno task browser-rigs`
+
+**Compiling is not running.** On 2026-12-20 the rigs were run together for the first time in weeks: of 36 local
+ones, 16 were red on main, and most for no reason in the product - every row had become the product's Block
+(`client/block.js`, 2026-12-02..05) and the rigs still asked for `.modelact`, `.piirowdel`, `.dialogtitle`,
+`a.ws`. `role_gate.ts` judged five roles over ZERO elements. Nothing said so, because nothing ran them. Two
+things now do:
+
+    deno task browser-rigs                      every LOCAL rig, one at a time, one row each (about 40 minutes)
+    deno task browser-rigs -- --only role_gate  one rig; --list for the inventory; --jobs N, --long, --all
+    deno test -A tests/browser_rigs_markup_test.ts   no browser: in the normal gate
+
+- `tools/browser_rigs.ts` `RIGS` is the INVENTORY: every `.ts` here, with its kind - `local` (Chrome and this
+  tree), `long` (an hour), `account` (the deployed account service and the test account), `edge` (a local relay
+  edge from the relay's own repository), `helper` (imported, never run) - and the arguments it is run with. A row
+  is `held` (exit 0), `failed` (exit non-zero), `crash` (an uncaught error or the timeout: it never reached its
+  verdict), `skipped` (a kind not asked for, or exit 3 with `PRECONDITION:`), or `ran` - a rig marked `measures`,
+  which writes numbers and asserts nothing, so its exit 0 is not a pass.
+- `tests/browser_rigs_markup_test.ts` fails the gate when a file here has no `RIGS` row, and when a rig asks the
+  page for an `#id` or `.class` the product no longer draws (`tools/rig_selectors.ts` reads the rig's strings,
+  comments stripped, against the built bundle and the page sources). An absence claim, or a name the rig draws
+  itself, goes in `NOT_THE_PRODUCTS` with its reason. It cannot see a class that still exists but now marks
+  something else (`.block` was the settings SECTION before it was every row) - running the rig is the only
+  answer to that.
+- **A RIG EXITS NON-ZERO WHEN A CLAIM FAILS, and says it with `Deno.exit(1)` (or `Deno.exitCode = 1` before a
+  teardown) rather than an uncaught throw**, which the runner reads as a crash. A claim a LATER DECISION removed
+  the premise of is not deleted and not loosened: it is printed as `RETIRED` with the commit that changed the
+  design, and restated at the same strength against the new rule (`settings_page_shots.ts`, `model_dialog_rig.ts`).
+
 ## The file viewer's and the board's rig: `deno task viewer-rig`
 
 `folder_check.ts` is the OTHER rig in this folder and it is not this one: it stands up a stand-in loombot
