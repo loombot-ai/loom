@@ -574,8 +574,8 @@ button:disabled {
 }
 /* A SIBLING, NOT A CHILD: `drawWord` assigns `#status.textContent` on every state frame, and that removes every
    child node - a card inside it was deleted on the first frame after it was drawn. */
-#status:hover + #statuscard,
-#status:focus-within + #statuscard {
+#status:hover + #statuscard[data-has-detail],
+#status:focus-within + #statuscard[data-has-detail] {
   display: block;
   /* WHICH WAY IT OPENS IS MEASURED, not written here: `client/status_row.js` `place()` sets `top` or `bottom` from
      the room above the row, because a fixed direction put the card above the window (measured: top -78). */
