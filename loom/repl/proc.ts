@@ -129,6 +129,18 @@ export class Proc {
   constructor(cmd: string, args: string[], private opts: ProcOptions) {
     const env = { ...inheritableEnv(), ...(opts.env ?? {}) };
     for (const k of Object.keys(env)) if (mustScrub(k)) delete env[k];
+    // AND A NAME THE CHILD ALREADY HAS IS REFUSED, not overwritten: a value registered as `PATH` (or
+    // `HOME`, `TMPDIR`, `DYLD_*`, `DENO_*`) would replace what the repl's own `sh` resolves by. The names
+    // `mustScrub` just removed (`*_API_KEY`) are NOT in `env` any more, so those still get through - that
+    // is the one door this field is for.
+    for (const k of Object.keys(opts.namedEnv ?? {})) {
+      if (k in env) {
+        throw new Error(
+          "pii: " + JSON.stringify(k) + " is already a variable of the repl's own environment" +
+            " (" + k + "=" + "…) — a value cannot replace it",
+        );
+      }
+    }
     for (const [k, v] of Object.entries(opts.namedEnv ?? {})) env[k] = v;
     this.#child = new Deno.Command(cmd, {
       args,

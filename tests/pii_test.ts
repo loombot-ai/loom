@@ -2,7 +2,7 @@
 // literal becomes, the boundary that keeps a value INSIDE a longer number, idempotence, the two refusals
 // `loom pii add` makes, and the attachment nothing touches. The DISPATCH POINT is its own file
 // (`pii_dispatch_test.ts`): a real agent, and the message array its provider was actually handed.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import {
   addPii,
@@ -313,7 +313,7 @@ Deno.test("pii: a value reaches a repl's environment only when its agent flag is
   const path = join(dir, "pii.json");
   assertEquals(addPii("CF_token", "abcdefgh12345678", path, [], true).code, 0);
   assertEquals(addPii("sin", "123-456-7890", path).code, 0);
-  assertEquals(addPii("Wanru-SIN", "123456789012", path, [], true).code, 0);
+  assertEquals(addPii("Some-ID", "123456789012", path, [], true).code, 0);
 
   const ok = piiEnv(["CF_token"], path);
   assertEquals(ok.refused, undefined);
@@ -324,14 +324,14 @@ Deno.test("pii: a value reaches a repl's environment only when its agent flag is
   assertEquals(piiEnv(["sin"], path).vars, {});
   // UNKNOWN: a typo is not an empty variable.
   assertStringIncludes(String(piiEnv(["missing"], path).refused), "no value registered");
-  // NOT A SHELL VARIABLE NAME: `$Wanru-SIN` in sh is not a variable. Never renamed to fit.
-  assertStringIncludes(String(piiEnv(["Wanru-SIN"], path).refused), "not a shell variable name");
+  // NOT A SHELL VARIABLE NAME: `$Some-ID` in sh is not a variable. Never renamed to fit.
+  assertStringIncludes(String(piiEnv(["Some-ID"], path).refused), "not a shell variable name");
   // THE LIST THE AGENT READS BEFORE ASKING: only the flagged ones, never the value.
-  assertEquals(piiAgentNames(path), ["CF_token", "Wanru-SIN"]);
-  // A VARIABLE THE CHILD ITSELF NEEDS is refused rather than injected: a value named PATH would replace the
-  // path its own `sh` resolves by.
+  assertEquals(piiAgentNames(path), ["CF_token", "Some-ID"]);
+  // A NAME THAT WOULD OVERWRITE THE CHILD'S OWN ENVIRONMENT is refused where the environment is built
+  // (`loom/repl/proc.ts`), and the message says which variable it was.
   assertEquals(addPii("PATH", "abcdefgh12345678", path, [], true).code, 0);
-  assertStringIncludes(String(piiEnv(["PATH"], path).refused), "the repl itself needs");
+  assertEquals(piiEnv(["PATH"], path).vars, { PATH: "abcdefgh12345678" });
 });
 
 Deno.test("pii: a repl started with pii has the value in `sh` and in the body, past mustScrub", async () => {
@@ -370,6 +370,27 @@ Deno.test("pii: a repl started with pii has the value in `sh` and in the body, p
   } finally {
     await repl.close();
   }
+});
+
+Deno.test("pii: a name the repl's own environment already has is refused, not overwritten", async () => {
+  const dir = await scratchDir("loom-pii-clash-");
+  assertThrows(
+    () =>
+      new Repl({
+        name: "clash",
+        workdir: dir,
+        logDir: dir,
+        bridgeUrl: "http://127.0.0.1:1",
+        token: "t",
+        workerId: "w-1",
+        attachmentLimits: TEST_LIMITS,
+        pii: { PATH: "/nowhere" },
+        onOutput: () => {},
+        onPromotedMs: () => {},
+      }),
+    Error,
+    "already a variable of the repl's own environment",
+  );
 });
 
 removeScratchAtEnd();

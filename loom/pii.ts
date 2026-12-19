@@ -671,19 +671,20 @@ function describe(value: unknown): string {
  * THE NAMES A REPL MAY HAVE, AS ENVIRONMENT VARIABLES - or the sentence that says why it may not.
  *
  * Three refusals, and each is a decision rather than a defence:
- *   - THE NAME MUST BE A SHELL VARIABLE (`[A-Za-z_][A-Za-z0-9_]*`): `$Wanru-SIN` is not a variable in `sh`,
+ *   - THE NAME MUST BE A SHELL VARIABLE (`[A-Za-z_][A-Za-z0-9_]*`): `$Some-ID` is not a variable in `sh`,
  *     so injecting it would put a value where nothing can name it. The value is NOT renamed to fit.
  *   - IT MUST BE REGISTERED: a name nobody registered is a typo, not an empty variable.
  *   - IT MUST BE FLAGGED `agent: true` - the person who stored the value said the agent may use it.
  *
- * NOTHING HERE IS A DEFENCE AGAINST THE MACHINE: `sh` can read the file. This is the door a person opens.
+ * NOTHING HERE IS A DEFENCE AGAINST THE MACHINE: `sh` can read the file, and `fetch` can carry out what
+ * `Deno.env.get` returns. THIS IS A CONSENT RECORD, NOT A BOUNDARY: `agent: true` says "code may use this
+ * value", and a value that is printed, returned or logged is written in the clear to the repl's stdout /
+ * stderr log and to `trace.jsonl` (which is uploaded when the person has consented to it) - masking is on
+ * the way to the PROVIDER only. A shell worker, an MCP server and a sub-agent do NOT inherit these
+ * variables: each repl gets its own from its own creating call. A run with `sh` off is not spared either -
+ * the body still reads the variable and `fetch` is allowed.
  */
 export const PII_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-/** THE VARIABLES A CHILD NEEDS TO BE A PROCESS: a value registered under one of these names would replace
- * what the repl's own `sh` and path resolution read. Refused rather than injected - a person naming a
- * secret `PATH` is not asking for the repl to stop being able to run commands. */
-const PII_VAR_RESERVED = ["PATH", "HOME", "TMPDIR", "PWD", "IFS", "SHELL"];
 
 export function piiEnv(
   names: readonly string[],
@@ -703,13 +704,6 @@ export function piiEnv(
         refused: "pii: " + JSON.stringify(name) +
           " is not a shell variable name (letters, digits and _ only," +
           " not starting with a digit) — it cannot be handed to a repl as an environment variable",
-      };
-    }
-    if (PII_VAR_RESERVED.includes(name)) {
-      return {
-        vars: {},
-        refused: "pii: " + JSON.stringify(name) +
-          " is a variable the repl itself needs, so it cannot carry a value",
       };
     }
     const entry = entries.find((e) => e.name === name);

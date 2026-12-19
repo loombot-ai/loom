@@ -69,7 +69,7 @@ async function withServer(fn: (c: Ctx) => Promise<void>): Promise<void> {
 interface Answer {
   status: number;
   ok: boolean;
-  rows: { name: string; placeholder: string; shapes: string[] }[];
+  rows: { name: string; placeholder: string; shapes: string[]; agent: boolean }[];
   said?: string;
   /** The raw body, for the one assertion a parsed answer cannot make: that a value is in no byte of it. */
   raw: string;
@@ -81,7 +81,7 @@ async function read(base: string): Promise<Answer> {
   return { status: res.status, ...JSON.parse(raw), raw };
 }
 
-async function write(base: string, body: Record<string, string>): Promise<Answer> {
+async function write(base: string, body: Record<string, string | boolean>): Promise<Answer> {
   const res = await fetch("http://" + base + "/apis/pii", {
     method: "POST",
     headers: { ...HEAD, "content-type": "application/json" },
@@ -235,6 +235,35 @@ Deno.test("sensitive info: `edit` renames, replaces, or both - and refuses a nam
     assertStringIncludes(short.said ?? "", "fewer than 8");
     // AND EVERY ANSWER CARRIES THE LIST, refusals included.
     assertEquals(short.rows.length, 2);
+  });
+});
+
+Deno.test("sensitive info: the agent flag rides add and edit, and an edit without it leaves it alone", async () => {
+  await withServer(async (c) => {
+    const added = await write(c.base, {
+      what: "add",
+      name: "cf",
+      value: "abcdefgh12345678",
+      agent: true,
+    });
+    assertEquals(added.ok, true, "the add was refused: " + added.said);
+    assertEquals(added.rows[0].agent, true, "the row the page draws must say the agent may use it");
+    // AN EDIT WITH NO `agent` KEEPS IT (the page sends the checkbox's state, but a caller that omits it is
+    // not clearing it).
+    const renamed = await write(c.base, { what: "edit", name: "cf", to: "cf2", value: "" });
+    assertEquals(renamed.ok, true, "the edit was refused: " + renamed.said);
+    assertEquals(renamed.rows[0].name, "cf2");
+    assertEquals(renamed.rows[0].agent, true);
+    // AND `agent: false` CLEARS IT.
+    const off = await write(c.base, {
+      what: "edit",
+      name: "cf2",
+      to: "cf2",
+      value: "",
+      agent: false,
+    });
+    assertEquals(off.ok, true, "the edit was refused: " + off.said);
+    assertEquals(off.rows[0].agent, false);
   });
 });
 
