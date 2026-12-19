@@ -105,6 +105,11 @@ jobs:
       # It needs `gh` (the runner has it) with GH_TOKEN, the Cloudflare credentials (repo secrets) and a
       # wrangler (`npx` on the runner). A tag is the only thing that starts this job, so a release still
       # begins with a person pushing a tag.
+      # **A WRANGLER THE STEPS CAN RUN** (2026-12-19, v0.3.21's first run): the runner ships npx and no
+      # wrangler, and `npx wrangler` there exited with "npm error could not determine executable to run".
+      # A global install puts `wrangler` on the PATH for both the artifacts and the `current` pointer.
+      - name: wrangler
+        run: npm install -g wrangler@4
       - name: publish to the download bucket (R2), then verify from the public host
         env:
           GH_TOKEN: ${{ github.token }}

@@ -177,12 +177,27 @@ console.log(
 // machine uploaded the same bytes - sometimes on the second or third try for the 109 MB one. So: prefer the
 // installed binary over npx, and retry, because one silent failure here used to mean a release that is
 // published on GitHub and NOT on the bucket install.sh reads.
-async function putObject(bucketPath: string, file: string, attempts = 5): Promise<void> {
+async function putObject(
+  bucketPath: string,
+  file: string,
+  extra: string[] = [],
+  attempts = 5,
+): Promise<void> {
   const commands = [["wrangler"], ["npx", "wrangler"]];
   let last = "";
   for (let i = 1; i <= attempts; i++) {
     for (const [command] of commands) {
-      const argv = [command, "r2", "object", "put", bucketPath, "--file", file, "--remote"];
+      const argv = [
+        command,
+        "r2",
+        "object",
+        "put",
+        bucketPath,
+        "--file",
+        file,
+        ...extra,
+        "--remote",
+      ];
       // NOT `must`: it prints FAILED and calls Deno.exit, so a retry loop around it can never run
       // (measured 2026-10-15 - the first version of this function retried a call that exits).
       const r = await run(argv);
@@ -206,18 +221,13 @@ if (!args.check) {
   const pointer = staging + "/.current";
   await Deno.writeTextFile(pointer, args.version + "\n");
   console.log("  put current -> " + args.version + "   (LAST, on purpose)");
-  await must([
-    "npx",
-    "wrangler",
-    "r2",
-    "object",
-    "put",
-    args.bucket + "/current",
-    "--file",
-    pointer,
+  // THE SAME LIST THE ARTIFACTS USE: `wrangler` when one is on the PATH and `npx wrangler` otherwise. This
+  // used to name npx directly, and on a CI runner npx could not pick the package's executable at all
+  // ("npm error could not determine executable to run") - a release that stopped after the artifacts were up
+  // and before the pointer, measured 2026-12-19 on v0.3.21.
+  await putObject(args.bucket + "/current", pointer, [
     "--content-type",
     "text/plain; charset=utf-8",
-    "--remote",
   ]);
 }
 
