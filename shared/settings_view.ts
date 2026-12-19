@@ -70,7 +70,7 @@ export const SENSITIVE_SECTION = `<section id="settingssensitive" class="setting
      fills, so a form that existed only under a script would be a form no census could find. A shut form is not on
      the screen, which is what the owner is asking for. -->
 <div class="actionrow">
-<button id="piiaddgo" class="blockact" type="button" aria-expanded="false" aria-controls="piiadd">add a value</button>
+<button id="piiaddgo" class="blockaction blockact" type="button" aria-expanded="false" aria-controls="piiadd">add a value</button>
 </div>
 
 </section>`;
@@ -100,7 +100,7 @@ export const MODEL_SECTION = `<section id="settingsmodel" class="settingsblock">
      none here to leak. -->
 <ul id="provlist" class="modellist blocklist"></ul>
 <div class="actionrow">
-<button id="provadd" class="blockact" type="button">add a model</button>
+<button id="provadd" class="blockaction blockact" type="button">add a model</button>
 </div>
 <!-- **THE LIST'S OWN LINE, AND IT IS OUTSIDE THE FORM ON PURPOSE.** What it says is about the ENTRIES - saved,
      renamed, removed, and which one new sessions run on - so it has to outlive the editor CLOSING, which is
@@ -188,7 +188,7 @@ export const DEVICE_SECTION = `<section id="settingsdevices" class="settingsbloc
      DISABLED IN THE BYTES and enabled by the answer that counts the live devices: a control whose answer is not in
      yet must not look pressable, and with no script at all this page cannot revoke anything anyway. -->
 <div class="actionrow">
-<button id="devrevokeall" class="blockact devrevokeall" type="button" disabled>revoke all</button>
+<button id="devrevokeall" class="blockaction blockact devrevokeall" type="button" disabled>revoke all</button>
 </div>
 </div>
 <!-- **THE SENTENCE UNDER THE LIST IS DELETED, AND THAT IS THE RULE RATHER THAN A TIDY-UP** (the owner,
@@ -504,7 +504,7 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
 <!-- BEDROCK HAS NOTHING TO TYPE: this line stands where the key fields were, and Verify asks the
      credential chain itself whether it resolves. -->
 <p id="provbedrock" class="provnote" hidden></p>
-<div class="verifyme"><button id="provverify" class="blockact" type="button">verify</button></div>
+<div class="verifyme"><button id="provverify" class="blockaction blockact" type="button">verify</button></div>
 <!-- **THE ANSWER SITS UNDER THE PRESS THAT ASKED** (owner, 2026-11-28): verify is the last thing in the fields,
      and its sentence used to be drawn at the TOP of the card (provcheck, above the first field), so pressing a button
      at the bottom made a line appear far above it and the result read as unrelated to the press. The line is here now,

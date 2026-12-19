@@ -476,7 +476,7 @@ Deno.test("devices: the panel is a page under /settings, and the words about wha
     // words are unchanged; what moved is the drawing.
     assertStringIncludes(
       page.body,
-      'id="devrevokeall" class="blockact devrevokeall" type="button" disabled',
+      'id="devrevokeall" class="blockaction blockact devrevokeall" type="button" disabled',
       "revoke all starts disabled, and wears the list's own last row",
     );
     // **AND WHAT A REVOCATION IS NOT IS NO LONGER A SENTENCE UNDER THE LIST** (the owner, 2026-11-26: a label

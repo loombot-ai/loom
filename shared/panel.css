@@ -2067,6 +2067,16 @@ main h2 {
   line-height: var(--lh-label);
   cursor: pointer;
 }
+/* **THE FIRST ROW OF A BLOCK GIVES ITS TOP PADDING BACK** (measured 2026-11-29, restored 2026-12-20): .consentrow
+   is the first thing under its block's label and spends --sp-3 above its words as the row's own air, so the step
+   from the label to the words was the block's gap PLUS that padding - 24px, where the model, sensitive info and
+   devices blocks all step 12. A MARGIN and not a smaller padding, so the 44px target keeps its shape and the
+   block's gap is the one number again. This rule landed in 6010ac7b and was dropped by the merge 8408af1a
+   (2026-11-27), which kept the side without it; test/browser-test/settings_page_shots.ts claim 5 measures all
+   four blocks. */
+#settingsconsent .consentrow {
+  margin-top: calc(-1 * var(--sp-3));
+}
 .consentbox {
   grid-column: 1;
   grid-row: 1;
@@ -2470,28 +2480,15 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 .actionrow[hidden] {
   display: none;
 }
-.blockact {
-  flex: none;
-  display: flex;
-  align-items: center;
+/* **A BLOCK ACTION IS THE VOCABULARY PRESS, AND ONLY ITS PLACE IS ITS OWN** (2026-12-20). `.blockact` used to
+   restate the whole press - its face, its size, its cursor, its disabled state - and its ink was `--fg` where the
+   press's is `--dim2`, so `revoke all` and `delete` sat on one page in two colours while the comment above says
+   the block actions' words are muted. The four block actions wear `.blockaction` now (shared/settings_view.ts),
+   so the ink, the type and the disabled state are shared/product.css's one definition; what is left here is the
+   only thing that is the ROW's - the 44px it stretches over and the padding it gives back. */
+.blockaction.blockact {
   min-height: 44px;
   margin: calc(-1 * var(--sp-3)) 0;
-  padding: 0 var(--sp-1);
-  background: none;
-  border: 0;
-  color: var(--fg);
-  font-family: inherit;
-  font-size: var(--type-meta);
-  line-height: var(--lh-meta);
-  text-decoration: none;
-  cursor: pointer;
-}
-.blockact:hover {
-  color: var(--fg);
-}
-.blockact:disabled {
-  opacity: .5;
-  cursor: not-allowed;
 }
 /* **STOP LOOM IS THE VOCABULARY PRESS** (2026-12-03): it was a blockdel, a fourth name for a destructive
    press. It is a Button in danger ink now, so its shape, its ink and its disabled state are the ones every page

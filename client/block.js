@@ -43,6 +43,9 @@
  * size, 16). A title is one thing and its size is a parameter, so there is no `RowTitle` beside a `CardTitle` -
  * there is `Title({ size })`. `hero` is gone: 20px had no caller.
  *
+ * `wrap: true` is the one exception to a title's single line: a title a person CHOOSES BETWEEN (a model row) is
+ * drawn whole and wraps, because an ellipsis there hides the half the choice is about.
+ *
  * THE SIZE IS A CLASS, NOT A FONT SIZE: `.block-row`, `.block-card` and `.block-hero` are stated in
  * `shared/loom.css` beside the scale they spend, so a slot never carries a number and a page cannot drift.
  */
@@ -53,7 +56,9 @@ export function Title(props) {
       ? "block-card"
       : props.size === "welcome"
       ? "block-welcome"
-      : "block-row");
+      : "block-row") +
+    // A TITLE A PERSON CHOOSES BETWEEN WRAPS rather than ending in an ellipsis (shared/product.css `.block-wrap`).
+    (props.wrap === true ? " block-wrap" : "");
   if (typeof props.children === "string") el.textContent = props.children;
   else if (props.children) el.appendChild(props.children);
   return el;

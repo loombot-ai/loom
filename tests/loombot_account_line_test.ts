@@ -68,6 +68,18 @@ Deno.test("account row: not working is ONE row, and its words name the facility"
   assertEquals(html.split("<a ").length - 1, 0, "and no door beside it: " + html);
 });
 
+Deno.test("account row: the button carries no line height of its own, in any state", () => {
+  // `#panel .open` sets the drawer rows' one line; an inline `line-height:inherit` took the body's 1.5 and made
+  // this row 39px against Settings' 37.6 (6010ac7b fixed it, the merge 8408af1a brought it back).
+  for (
+    const view of [ENABLE_SIGNED_OUT, ENABLE_SIGNED_IN, { ...ENABLE_SIGNED_IN, relayLink: UP }]
+  ) {
+    const html = accountLine(view);
+    assert(!/line-height/.test(html), "the row sets a line height inline: " + html);
+  }
+  assertStringIncludes(minified(SHEET_TEXT.panel), "line-height:var(--lh-label)");
+});
+
 Deno.test("account row: the two enables are the same row, and only the server knows which", () => {
   // **THE CLAIM THIS CHANGE IS** (2026-11-24): a person pressing `Enable remote access` gets whatever their
   // machine needs - an account, or a redial - and never learns which. If the two rows differed by a word, a
