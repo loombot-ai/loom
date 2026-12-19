@@ -138,7 +138,7 @@ const QUEUED_NOTE = "  queued — read at the agent's next turn";
 export interface Terminal {
   stdout?: RenderOptions["stdout"];
   stdin?: RenderOptions["stdin"];
-  /** ink's own: without it ink decides from `isTTY` and the CI environment. */
+  /** ink's own: without it, whether the stream is a TTY - and never the CI environment (see `chat`). */
   interactive?: boolean;
   /** What Ctrl-Z ends in, once the terminal has been handed back. Default: SIGTSTP to this process. */
   stop?: () => void;
@@ -158,7 +158,13 @@ export function chat(session: Session, term: Terminal = {}): Promise<ChatOutcome
     // Only what was given: a key present as `undefined` would replace ink's default stream with nothing.
     ...(term.stdout ? { stdout: term.stdout } : {}),
     ...(term.stdin ? { stdin: term.stdin } : {}),
-    ...(term.interactive !== undefined ? { interactive: term.interactive } : {}),
+    // INTERACTIVE IS DECIDED BY THE TERMINAL, NOT BY `CI`. Left to itself ink asks `is-in-ci` first, and
+    // with `CI` set it runs NON-interactive even on a TTY: no erase, no cursor moves, frames only at
+    // unmount. That is a TUI that does not repaint - after `fg` no prompt and no overlay, and an answer
+    // held for the primary screen left in the live region. Measured: the pty tests fail exactly so with
+    // CI=true on macOS and on Linux, and pass on both without it. So the stream ink draws on decides.
+    interactive: term.interactive ??
+      (term.stdout ? Boolean(term.stdout.isTTY) : Deno.stdout.isTerminal()),
   });
   ctl.clear = app.clear;
   return app.waitUntilExit().then(() => outcome);
