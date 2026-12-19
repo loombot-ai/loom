@@ -330,6 +330,34 @@ const REAL_CODEX = await (async () => {
     "no real `codex` on this machine's PATH: the oracle would be a fake talking to itself",
   );
 })();
+// **AND IT HAS TO BE THE CLI ITSELF** (2026-12-20): a `codex` on PATH that is a WRAPPER around the CLI can run
+// `--version` and still answer `login status` with an error of its own; the block faithfully draws that error,
+// and the rig then timed out on "not signed in" as if the page were wrong. So the oracle is asked the question it
+// is here to answer, on an empty CODEX_HOME, and must give the CLI's own "not logged in". Anything else is a
+// machine without the oracle, said as such with exit 3 - which `deno task browser-rigs` reports as a
+// precondition, not as a failed claim.
+{
+  const empty = await Deno.makeTempDir({ prefix: "codex-oracle-" });
+  const probe = await new Deno.Command(REAL_CODEX, {
+    args: ["login", "status"],
+    env: { CODEX_HOME: empty },
+    stdout: "piped",
+    stderr: "piped",
+  }).output().catch(() => null);
+  await Deno.remove(empty, { recursive: true }).catch(() => {});
+  const said = probe
+    ? new TextDecoder().decode(probe.stdout) + new TextDecoder().decode(probe.stderr)
+    : "";
+  if (!/not logged in/i.test(said)) {
+    console.error(
+      "PRECONDITION: the codex on PATH (" + REAL_CODEX +
+        ") does not answer `login status` as the Codex CLI " +
+        "does (said " + JSON.stringify(said.trim().slice(0, 120)) +
+        "); this rig needs the CLI itself as its oracle",
+    );
+    Deno.exit(3);
+  }
+}
 const FAKE_CODEX = [
   "#!/bin/sh",
   'if [ "$1" = "login" ] && [ "$2" = "status" ]; then exec ' + REAL_CODEX + ' "$@"; fi',

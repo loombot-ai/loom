@@ -350,7 +350,9 @@ async function main(): Promise<void> {
     report.failures = failures;
     await Deno.writeTextFile(join(evidence, "report.json"), JSON.stringify(report, null, 2));
     if (failures.length && expect !== "report") {
-      throw new Error(failures.length + " claim(s) false:\n  " + failures.join("\n  "));
+      // A VERDICT, NOT A CRASH: exit 1 once the finally below has torn the browser down (a throw read as a crash).
+      console.error(failures.length + " claim(s) false:\n  " + failures.join("\n  "));
+      Deno.exitCode = 1;
     }
     console.log("[viewer-links] " + claims.length + " claims, " + failures.length + " false");
   } finally {
