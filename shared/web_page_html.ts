@@ -302,8 +302,8 @@ export const PAGE = documentShell({
        it taken off the row on 2026-10-10 - there is no need for "4 refused" on the bar - and a refusal is
        read where it happens instead: one line on loombot's log per refusal (loombot/admissions.ts), while the
        count itself still crosses in the frame (routes.ts), which is where that number belongs. -->
-  <div id="statusrow"><div id="status" tabindex="0" aria-describedby="statuscard"><div id="statuscard"
-    role="tooltip"></div></div><div id="agents" tabindex="0" aria-describedby="agentcard"
+  <div id="statusrow"><div id="status" tabindex="0" aria-describedby="statuscard"></div><div id="statuscard"
+    role="tooltip"></div><div id="agents" tabindex="0" aria-describedby="agentcard"
     hidden><span id="agentcount"></span><div id="agentcard" role="tooltip"></div></div><div id="ctx"></div></div>
   <!-- ATTACHMENT CHIPS: what a paste or a drop attached, each removable before send; and the composer own
        line for a refusal (not an image, too big, past --max-inline-imgs). Both drawn by the page script. -->

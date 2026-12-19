@@ -572,8 +572,10 @@ button:disabled {
   overflow-x: auto;
   z-index: 1;
 }
-#status:hover #statuscard,
-#status:focus-within #statuscard {
+/* A SIBLING, NOT A CHILD: `drawWord` assigns `#status.textContent` on every state frame, and that removes every
+   child node - a card inside it was deleted on the first frame after it was drawn. */
+#status:hover + #statuscard,
+#status:focus-within + #statuscard {
   display: block;
 }
 #status {
