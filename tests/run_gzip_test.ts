@@ -31,7 +31,7 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { fromFileUrl } from "@std/path";
 import { mountMcpServer } from "../loom/mcp.ts";
-import type { ToolBridge } from "../loom/worker/bridge.ts";
+import { type ToolBridge, UNOWNED } from "../loom/worker/bridge.ts";
 import { gzipBytes } from "../loom/run_gzip.ts";
 
 const enc = new TextEncoder();
@@ -427,7 +427,7 @@ Deno.test("run_gzip: an MCP server's stderr sink is CLOSED by its close, so a la
   const conn = await mountMcpServer(bridge, "progress", {
     command: "deno",
     args: ["run", "-A", fromFileUrl(new URL("./fixtures/progress_mcp_server.ts", import.meta.url))],
-  }, { logDir });
+  }, { owner: UNOWNED, logDir });
   const sink = conn.stderrLog!;
   assert(sink, "the connection holds the sink its stderr drains into");
   sink.writeLine("before");

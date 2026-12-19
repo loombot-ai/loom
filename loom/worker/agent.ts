@@ -423,6 +423,9 @@ interface AgentWorkerInit extends WorkerInit {
   task: string;
   /** Attachments that ride with `task`, already built by the bridge from the SPAWNER's grants. */
   taskBlocks?: ContentBlock[];
+  /** My FIRST read is `read(true)`, as after an interrupt: a push before the user's first message waits for it.
+   * Set by `Rollout.start` for a root with no task, so an ACP mount window's push starts no turn. */
+  firstReadAwaitsUser?: boolean;
   /** MY provider — the root's, or the one my spawn named (`Rollout.#childModel`). FIXED FOR MY LIFE EXCEPT AT A
    * TURN BOUNDARY (Xiaohu, 2026-10-11): `setPendingModel` lets my owner hand me a different model, and I adopt
    * it at the top of my next turn, where nothing is in flight. So a window and a cache CAN change under my
@@ -884,6 +887,8 @@ export class AgentWorker extends Worker {
   #inFlightSince?: number;
   /** Set by `interrupt()`, read by the loop's catch to tell an abort from a real failure. */
   #interrupted = false;
+  /** `AgentWorkerInit.firstReadAwaitsUser`, read once, by the loop's first `read`. */
+  readonly #firstReadAwaitsUser: boolean;
 
   /** Set for the duration of a `wait` call, so the display can say "waiting" rather than "running" —
    * the agent is deliberately idle, which is not the same as working. */
@@ -1120,6 +1125,7 @@ export class AgentWorker extends Worker {
     // The initial task is just the first input message. An interactive run may
     // start with none — don't enqueue a blank turn for the model to answer.
     if (init.task || init.taskBlocks?.length) this.send(init.task, "user", "user", init.taskBlocks);
+    this.#firstReadAwaitsUser = init.firstReadAwaitsUser === true;
   }
 
   /** My repls' read roots — the grants that proved any file I attach — plus the cap and my log. */
@@ -1571,7 +1577,8 @@ export class AgentWorker extends Worker {
   }
 
   async #loop(): Promise<void> {
-    let msgs = this.#take(await this.read()); // the initial task
+    // The initial task — or, for a root with none, the user's first message (`firstReadAwaitsUser`).
+    let msgs = this.#take(await this.read(this.#firstReadAwaitsUser));
     // Not once `read()` has said the run is over: see the same guard at the bottom of the loop.
     if (msgs !== null) await this.#maybeCompact();
     while (msgs !== null) {

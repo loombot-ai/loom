@@ -13,7 +13,7 @@
 // use — see `callTool`.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { type ToolBridge, UNOWNED } from "./worker/bridge.ts";
+import type { ToolBridge } from "./worker/bridge.ts";
 import { LogSink } from "./worker/output.ts";
 import { TurnDeadlineError, withTurnDeadline } from "./providers/retry.ts";
 import { decodeBase64 } from "@std/encoding/base64";
@@ -505,13 +505,14 @@ export async function mountMcpServer(
      */
     logDir?: string;
     /**
-     * Whose registry this server's tools go into — a `WorkerId`, or `UNOWNED` when nothing said (a test
-     * that calls this directly; `Session` always names the agent).
+     * Whose registry this server's tools go into — a `WorkerId`. REQUIRED, so a caller that forgets it is a
+     * type error rather than a server nobody owns: `Session` names the agent, and only a test fixture with
+     * no agent behind it passes `UNOWNED` (`worker/bridge.ts`), saying so.
      *
-     * Passed through rather than resolved here, because who owns a mount is a `Session` decision (an
-     * ownerless mount is the root's) and this function is the mechanism, not the policy.
+     * Passed through rather than resolved here, because who owns a mount is a `Session` decision and this
+     * function is the mechanism, not the policy.
      */
-    owner?: string;
+    owner: string;
     /**
      * An unsolicited message from the server, for whoever mounted it to deliver.
      *
@@ -532,7 +533,7 @@ export async function mountMcpServer(
      * hears it. Reporting a remote "exit" would mean inventing one from a timeout. Never awaited.
      */
     onExit?: (e: McpExit) => void;
-  } = {},
+  },
 ): Promise<McpConnection> {
   const client = new Client({ name: "loom", version: "0.0.1" });
   // BEFORE `connect`, because a server may push while the handshake is still settling and a handler
@@ -684,10 +685,7 @@ export async function mountMcpServer(
         returns: TOOL_RETURNS,
         fn: (kwargs: Record<string, unknown>) => conn.callTool(t.name, kwargs),
       })),
-      // AN ABSENT OWNER IS A TEST MOUNTING THIS DIRECTLY (`mcp_test.ts`), never a `Session` - `#mountServer`
-      // always names the agent. The `UNOWNED` key is what such a mount lands on, and it is written out here
-      // rather than defaulted on `bridge.mount`, so forgetting the argument in production cannot land there.
-      opts.owner ?? UNOWNED,
+      opts.owner,
     );
   } catch (e) {
     await conn.close();

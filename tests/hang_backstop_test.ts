@@ -1492,6 +1492,12 @@ Deno.test("interrupt: a queue of only HANDOFFS still parks, so Ctrl-C can reach 
       false,
       "a handoff alone must NOT restart the turn, or Ctrl-C cannot reach the prompt with a live child",
     );
+    // Nor BUSY (`Session.busy`) once its own exec is gone, or Ctrl-D would wait out a quit grace for no turn.
+    await root.stopRepl();
+    assert(
+      root.status !== "running" && root.status !== "thinking",
+      `busy on handoffs alone: ${root.status}`,
+    );
     // And the user still gets through immediately afterwards.
     root.send("NOW THE USER SPEAKS");
     await until(

@@ -457,8 +457,9 @@ suite, after a change of this kind:
   root had called `startWorker.mcp` (`acp/backend.ts`): in parallel, counted against the root's budget,
   stoppable and restartable by it, and a server that fails (the budget included) is a "Not mounted:" line with
   its reason in the first request, never a failed session. A sub-agent does not see them; a child that needs
-  one starts its own. A server's push or exit notice to a root that has no task and no user message yet is
-  held until the first message (`Session.#held`), so ACP's mount window starts no turn. `UNOWNED` survives
+  one starts its own. A server's push or exit notice to a root that has no task and no user message yet stays
+  in its queue until the first message: such a root's first `read` is `read(true)` (`firstReadAwaitsUser`, set
+  by `Rollout.start`), so ACP's mount window starts no turn. `UNOWNED` survives
   only for test fixtures that `bridge.mount` tools with no process. **A mount whose owner went terminal during
   the connect is closed, not registered** (the `who.terminal` check right before `#clients.set`): `closeAll`
   reads `#clients` only, so keep that check and the `set` in one synchronous step.
