@@ -100,6 +100,7 @@ function fakeDom() {
     /** Attributes, because the collapse is one attribute on the panel and aria-expanded is another. */
     setAttribute: (k: string, v: string) => void;
     getAttribute: (k: string) => string | null;
+    removeAttribute: (k: string) => void;
     /** On <body>: where the list's drawer and column state live (`client/panel.js`), as in the real DOM. */
     dataset: Record<string, string>;
     /**
@@ -202,6 +203,11 @@ function fakeDom() {
         if (k === "id") el.id = v;
       },
       getAttribute: (k: string) => attrs.get(k) ?? null,
+      // THE OTHER HALF OF THE SAME STORE (2026-12-18): `client/status_row.js` takes its hint away with
+      // `removeAttribute`, and this fake had only the setter and the getter.
+      removeAttribute(k: string) {
+        attrs.delete(k);
+      },
       // A REAL ELEMENT ALWAYS HAS ONE, and the sheet's shut reads it (it takes the press mark off the
       // settings door). Backed by `className` so the two cannot disagree, as in a DOM.
       classList: {
