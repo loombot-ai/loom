@@ -578,8 +578,16 @@ button:disabled {
 #status:focus-within + #statuscard {
   display: block;
 }
+/* THE SAME HINT `#agents` WEARS, AND FOR THE SAME REASON: the dotted underline is how this product says "there is
+   more under this word" (`#agents` above). Without it the card opens from a word that looks like plain text. */
 #status {
   position: relative;
+  cursor: default;
+  border-bottom: 1px dotted var(--dim2);
+}
+#status:focus-visible {
+  outline: 1px solid var(--line-hover);
+  outline-offset: 1px;
 }
 #agentcard {
   display: none;
