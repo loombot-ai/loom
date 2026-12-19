@@ -43,14 +43,15 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { join } from "@std/path";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import { writeConfig } from "../../loom/providers/config.ts";
 
-const OUT = new URL("./evidence-dialog/", import.meta.url).pathname;
+const OUT = (await evidence("dialog")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 
 const claims: { ok: boolean; claim: string; saw?: unknown; want?: unknown }[] = [];
@@ -198,7 +199,8 @@ const VERIFY = `(() => {
   const wcs = wrap ? getComputedStyle(wrap) : null;
   // THE PAGE'S OTHER TEXT ACTIONS, for comparison: verify is meant to be THEIR drawing, so its radius is compared
   // with a row action's rather than with a number someone typed here.
-  const peer = document.querySelector("#provlist .modelact");
+  // A row's action is the Block's .blockaction (client/block.js); .modelact was the model row's own class before it.
+  const peer = document.querySelector("#provlist .blockaction");
   const pcs = peer ? getComputedStyle(peer) : null;
   const vv = window.visualViewport;
   const top = vv ? Math.round(vv.offsetTop) : 0;

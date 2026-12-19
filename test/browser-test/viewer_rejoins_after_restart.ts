@@ -53,14 +53,13 @@
  *
  * Exits non-zero if a claim is false. Chrome, like the rest of this directory, so it is NOT `deno test`.
  */
-import { evaluate, launchChrome, navigate, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, screenshot, until } from "./lib/cdp.ts";
+import { evidence } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
-const args = Deno.args;
-const evAt = args.indexOf("--evidence");
-const EVIDENCE = evAt >= 0 ? args[evAt + 1] : "test/browser-test/evidence-viewer-rejoin";
+const EVIDENCE = await evidence("viewer-rejoin");
 const VIEWER = new URL("../../loom/library/file-viewer/assets/", import.meta.url).pathname;
 const ROOT = "/rig/loom";
 await Deno.mkdir(EVIDENCE, { recursive: true });

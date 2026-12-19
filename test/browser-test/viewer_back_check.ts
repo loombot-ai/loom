@@ -37,9 +37,14 @@ import {
   pressSelector,
   screenshot,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, gone } from "./lib/rig.ts";
 
 const DENO = Deno.execPath();
+/** THE APPS MENU IS OPEN: not `hidden` (client/conversation.js setAppMenu), with an app's tab painted in it. */
+const APPS_MENU_OPEN =
+  "(() => { const m = document.getElementById('appmenu'); const t = m && m.querySelector('.tab');" +
+  " return !!t && !m.hidden && t.getBoundingClientRect().width > 0; })()";
 const REPO = decodeURIComponent(new URL("../..", import.meta.url).pathname);
 const VIEWER_MCP = REPO + "loom/library/file-viewer/viewer_mcp.ts";
 
@@ -58,9 +63,7 @@ const RIG = arg("--rig") ?? await Deno.makeTempDir({ prefix: "viewer-back-" });
 const WORK = RIG + "/work";
 const HOME = RIG + "/home";
 const WS = RIG + "/ws/loom";
-const EVRAW = arg("--evidence") ??
-  decodeURIComponent(new URL("./evidence-menu-back/", import.meta.url).pathname);
-const EVIDENCE = EVRAW.endsWith("/") ? EVRAW : EVRAW + "/";
+const EVIDENCE = (await evidence("back-check")) + "/";
 const PORT = Number(arg("--port") ?? freePort());
 const BASE = "http://127.0.0.1:" + PORT;
 
@@ -824,11 +827,13 @@ async function listing(
   const read = await w.inDoc<Record<string, unknown>>(
     "const c = d.getElementById('crumb');" +
       " const segs = c ? [...c.querySelectorAll('button, span.here')].map((e) => e.textContent.trim()) : [];" +
-      " const head = d.getElementById('listdir');" +
+      " const head = d.querySelector('" + gone("#listdir") + "');" +
       " const rows = [...d.querySelectorAll('#list li.row')];" +
       " const list = d.getElementById('list');" +
       " return { crumb: segs, pathLine: d.getElementById('path').textContent," +
       " listDirHead: head ? head.textContent : null," +
+      " outside: (() => { const b = d.body.cloneNode(true); const k = b.querySelector('#crumb'); if (k) k.remove();" +
+      " return b.textContent.replace(/\\s+/g, ' '); })()," +
       " upRows: rows.filter((r) => r.getAttribute('data-up') === '1').length," +
       " rowNames: rows.map((r) => r.getAttribute('data-name'))," +
       " listText: list.innerText," +
@@ -845,7 +850,7 @@ async function listing(
     "const c = d.getElementById('crumb');" +
       " const segs = c ? [...c.querySelectorAll('button, span.here')].map((e) => e.textContent.trim()) : [];" +
       " const rows = [...d.querySelectorAll('#list li.row')];" +
-      " const head = d.getElementById('listdir');" +
+      " const head = d.querySelector('" + gone("#listdir") + "');" +
       " return { crumb: segs, rows: rows.length," +
       " upRows: rows.filter((r) => r.getAttribute('data-up') === '1').length," +
       " listDirHead: head ? head.textContent : null," +
@@ -1046,9 +1051,21 @@ async function staleEntry(
     theSentence: after.status.slice(0, 240),
     titleBefore: before.title,
     titleAfter: after.title,
+    drawsBefore: before.draws,
+    drawsAfter: after.draws,
+    // **THE ENTRY IS LEFT AS IT STANDS** — restated 2026-12-17. This claim used to be `after.state ===
+    // before.state`: the page renamed the stale entry to the view on screen with replaceState. 5ca22cae
+    // (2026-11-18, src/app.js `walked`) removed that write ON PURPOSE — it destroyed the only
+    // record of a view this app life had drawn — so the same claim against the current design is: the entry
+    // still names what it was pushed with, AND nothing on the screen moved (title, crumb, rows, the page's
+    // own stack and draw count), AND nothing was asked or said.
+    entryKept: after.state === stale,
     ok: (hooked.fetch === true || hooked.loomApp === true) && opened.length === 0 &&
-      !/refused/i.test(after.status) && after.state === before.state && after.status === "" &&
-      after.title === before.title,
+      !/refused/i.test(after.status) && after.state === stale && after.status === "" &&
+      after.title === before.title &&
+      JSON.stringify(after.crumb) === JSON.stringify(before.crumb) &&
+      after.rows === before.rows && after.draws === before.draws &&
+      JSON.stringify(after.past) === JSON.stringify(before.past),
   };
 }
 
@@ -1249,14 +1266,23 @@ try {
       view,
       BASE + "/session/" + encodeURIComponent(sid) + "?r=" + Date.now().toString(36),
     );
-    await until(view, "!!document.getElementById('appmenubtn')", {
-      what: "the panel",
-      timeoutMs: 30_000,
-    });
-    // THE APPS MENU, WITH ONE RETRY: a press that lands a pixel off the button opens nothing.
+    // THE PANEL IS LIVE, not merely drawn: `#appmenubtn` is in the server's HTML before the module script
+    // wires it, and the app's tab inside `#appmenu` is drawn by that script — so its tab is the sign a press
+    // will be heard.
+    await until(
+      view,
+      "!!document.getElementById('appmenubtn') && !!document.querySelector('#appmenu .tab')",
+      {
+        what: "the panel, with the app's tab in its apps menu",
+        timeoutMs: 30_000,
+      },
+    );
+    // THE APPS MENU, WITH ONE RETRY: a press that lands a pixel off the button opens nothing. OPEN is the
+    // menu not `hidden` with its tab on screen: the tab is in the document while the menu is shut too, so
+    // "a .tab exists" was true before any press and the press on it below landed on a 0x0 box.
     for (let attempt = 0; attempt < 2; attempt++) {
       await pressSelector(view, "#appmenubtn");
-      const opened = await until<boolean>(view, "!!document.querySelector('#appmenu .tab')", {
+      const opened = await until<boolean>(view, APPS_MENU_OPEN, {
         what: "the apps menu",
         timeoutMs: 6_000,
       }).catch(() => false);
@@ -1366,8 +1392,16 @@ try {
       const got = await listing(view, false, "top-" + w);
       const crumbPath = (got.crumb as string[]).join("/");
       const head = got.listDirHead === null ? "" : String(got.listDirHead);
-      const dup = head !== "" &&
-        (crumbPath.endsWith(head) || String(got.listText ?? "").includes(head));
+      // **THE SECOND COPY WAS `#listdir`, AND 56940b00 (2026-11-08) REMOVED THE ELEMENT** — so "is the head a
+      // copy of the crumb" is judged over nothing now and can never fail. Restated against the current page:
+      // the folder's path, in any of the shapes it was ever printed in (the chain under the root with "/" or
+      // " / ", the absolute folder), appears NOWHERE in the document outside `#crumb`.
+      const segs = got.crumb as string[];
+      const outside = String(got.outside ?? "");
+      const copies = [segs.slice(1).join("/"), segs.join("/"), segs.join(" / "), WS + "/loom/cli"]
+        .filter((s) => s !== "" && outside.includes(s));
+      const dup = segs.length < 3 || copies.length > 0 ||
+        (head !== "" && (crumbPath.endsWith(head) || String(got.listText ?? "").includes(head)));
       const empty = got.empty as Record<string, unknown>;
       cell(
         "D" + w,
@@ -1376,7 +1410,7 @@ try {
         dup === false && got.upRows === 0 && String(got.pathLine ?? "") === "" &&
           Number(got.scrollW ?? 0) <= Number(got.innerW ?? 0) &&
           Number(empty.rows) === 0 && Number(empty.upRows) === 0 && empty.listDirHead === null,
-        got,
+        { ...got, copies, outside: outside.slice(0, 200) },
       );
     }
   }
@@ -1411,7 +1445,7 @@ try {
       for (let i = 0; i < 4; i++) {
         if (!(await evaluate<boolean>(view, "!!document.querySelector('iframe')"))) return true;
         await pressSelector(view, "#appmenubtn").catch(() => {});
-        const has = await until<boolean>(view, "!!document.querySelector('#appmenu .tab')", {
+        const has = await until<boolean>(view, APPS_MENU_OPEN, {
           what: "the apps menu",
           timeoutMs: 4_000,
         }).catch(() => false);
@@ -1584,6 +1618,11 @@ console.log(
     " cells ok; evidence in " +
     EVIDENCE,
 );
+// A RUN THAT JUDGED NO CELL HELD NOTHING: zero cells is a failure, not a pass.
+if (CELLS.length === 0) {
+  console.error("[back-check] FAILED: no cell was measured");
+  Deno.exit(1);
+}
 if (failed.length > 0) {
   console.error("[back-check] FAILED: " + failed.map((c) => c.n).join(", "));
   Deno.exit(1);

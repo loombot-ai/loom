@@ -36,7 +36,7 @@ import {
   navigate,
   screenshot,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {

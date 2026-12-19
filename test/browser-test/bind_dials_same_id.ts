@@ -2,8 +2,10 @@
  * **THE OWNER'S PRESS, IN A REAL CHROME, AGAINST A REAL LOOMBOT** (2026-11-11, card t20261110-214539-c416).
  *
  * WHAT IT IS FOR. `tests/loombot_bind_dials_same_id_test.ts` pins the three ids to each other in-process;
- * this rig answers the question a test cannot: DOES THE PANEL A PERSON LOOKS AT COME BACK TO `online` AFTER
- * THE ONE PRESS IT OFFERS? The lead's complaint on 2026-11-10 was `你没有用真浏览器测吗`, and it was earned - a
+ * this rig answers the question a test cannot: DOES THE PANEL A PERSON LOOKS AT COME BACK TO WORKING AFTER
+ * THE PRESSES IT OFFERS? (Since 2026-11-24/28 the row has no `online` word: WORKING is `data-state="working"`
+ * and the phone's green ink - `shared/account_line.ts`. The rig follows whatever press the row offers, and
+ * records the sequence, rather than assuming the 2026-11-11 one of unbind-then-bind.) The lead's complaint on 2026-11-10 was `你没有用真浏览器测吗`, and it was earned - a
  * page was believed for hours on the strength of a rig nobody opened.
  *
  * THE STATE IT REPRODUCES IS THE OWNER'S, and it is the state every machine bound before the port became part
@@ -36,7 +38,8 @@ import {
   screenshot,
   setCookie,
   until as untilPage,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence } from "./lib/rig.ts";
 import { cookieName } from "../../loombot/auth.ts";
 import { readAccount, serverId } from "../../loombot/account.ts";
 import { readRelaySection, relayPathOf, writeRelaySection } from "../../loom/providers/config.ts";
@@ -48,7 +51,7 @@ import { enrollDeviceAt, signIn } from "../../tests/authed.ts";
 import { until } from "../../tests/poll.ts";
 import { join } from "@std/path";
 
-const OUT = new URL("./evidence-bind-dials/", import.meta.url).pathname;
+const OUT = (await evidence("bind-dials")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 const ROOT = await Deno.makeTempDir({ prefix: "loombot-bind-dials-rig-" });
 const SCOPE = join(ROOT, "scope");
@@ -103,7 +106,7 @@ async function accountService() {
           "<body style='font:16px system-ui;padding:2rem'>" +
           "<h1>Approve this server</h1>" +
           "<p id=claim>" + (svc.claimed ?? "") + "</p>" +
-          "<form method=post action='/device/approve'><button id=approve type=submit>Approve</button></form>" +
+          "<form method=post action='/device/approve'><button id=rig-approve type=submit>Approve</button></form>" +
           "</body>",
         { headers: { "content-type": "text/html; charset=utf-8" } },
       );
@@ -112,7 +115,7 @@ async function accountService() {
       svc.approved = true;
       return new Response(
         "<!doctype html><meta charset=utf-8><title>approved</title>" +
-          "<body style='font:16px system-ui;padding:2rem'><h1 id=done>Approved</h1>" +
+          "<body style='font:16px system-ui;padding:2rem'><h1 id=rig-done>Approved</h1>" +
           "<p>You can go back to the panel.</p></body>",
         { headers: { "content-type": "text/html; charset=utf-8" } },
       );
@@ -127,10 +130,10 @@ async function accountService() {
         account: ACCOUNT,
       });
     }
-    if (/^\/apis\/devices\/[0-9a-f]{32}\/revoke$/.test(path)) {
-      // THE ONE REVOCATION SWITCH (the deployed service takes a machine's OWN device session here): a press of
+    if (/^\/apis\/servers\/[0-9a-f]{32}\/revoke$/.test(path)) {
+      // THE ONE REVOCATION SWITCH, at loombot's path (`ACCOUNT_REVOKE_PATH`, loombot/account.ts): a press of
       // `Remote access` on this machine must be able to tell this account it is leaving, or the rig
-      // would be reproducing a machine whose Unbind is refused instead of the owner's one press.
+      // would be reproducing a machine whose Unbind is refused instead of a one-press unbind.
       return Response.json({ device_id: path.split("/")[3], revoked: true });
     }
     if (path === "/apis/lease") {
@@ -259,90 +262,104 @@ try {
   // ---- BEFORE: bound, and the link is down because the address names another server ----
   await navigate(page, base + "/");
   await openDrawer(page);
-  const before = await evaluate<{ text: string; cls: string; press: string | null }>(
-    page,
-    "(() => { const r = document.getElementById('acctline');" +
-      "const b = document.querySelector('#acctline ~ form button, .acctrow ~ form button');" +
-      "return { text: r ? r.innerText.replace(/\\s+/g, ' ').trim() : ''," +
-      "cls: r ? r.className : '', press: b ? b.innerText.trim() : null }; })()",
-  );
+  /** THE ROW AS THE SERVER DREW IT: which press it is, and whether the machine works. */
+  const readRow = (): Promise<
+    { text: string; action: string | null; act: string | null; state: string | null }
+  > =>
+    evaluate(
+      page!,
+      "(() => { const f = document.getElementById('acctline'); const b = document.getElementById('acctbtn');" +
+        "return { text: f ? f.innerText.replace(/\\s+/g, ' ').trim() : ''," +
+        "action: f ? f.getAttribute('action') : null, act: f ? f.getAttribute('data-press') : null," +
+        "state: b ? b.getAttribute('data-state') : null }; })()",
+    );
+  const before = await readRow();
   report.before = before;
   shots.before = OUT + "row-before-press.png";
   await screenshot(page, OUT + "row-before-press.png");
-  // ---- THE PRESS THE PANEL REALLY OFFERS ON A BOUND MACHINE, AND THE ONE IT OFFERS AFTER ----
+  holds(
+    "before: the panel calls the machine NOT working, and does not offer the dial loombot refuses for a stale id",
+    // A DIAL IS THE ONE PRESS THAT CANNOT REPAIR THIS STATE: loombot refuses it ("relay.url names device X"), so
+    // the press the row offers must be the repair itself (bind, which writes this server's id into the address).
+    before.state === "enable" && before.act !== null && before.act !== "dial",
+    before,
+    "data-state enable, and a press that repairs (not dial)",
+  );
+  // ---- THE PRESSES THE PANEL REALLY OFFERS, FOLLOWED UNTIL IT WORKS ----
   //
-  // `Remote access` FIRST, and that is a finding rather than a workaround: the press under the status
-  // line is `shared/account_line.ts`'s ONE press, and a machine the panel calls bound is offered the UNBIND
-  // one. So the owner's own repair is two presses and not one - and the second press is the bind, which is
-  // where this card's repair happens: the address on file still names the old server, and `relaySectionFor`
-  // is what puts this server's id in it before the claim goes out.
-  const unpressed = await pressSelector(page, "form[action='/apis/account/unbind'] button");
-  report.unbindPressed = unpressed;
-  await untilPage(
-    page,
-    "[...document.forms].some((f) => f.getAttribute('action') === '/apis/account/bind')",
-    {
-      what: "the panel to offer the bind press again",
-      timeoutMs: 20_000,
-    },
-  );
-  await navigate(page, base + "/");
-  await openDrawer(page);
-  report.unbound = await evaluate<string>(
-    page,
-    "document.getElementById('acctline')?.innerText.trim() ?? '(none)'",
-  );
-  shots.beforeBind = OUT + "row-unbound.png";
-  await screenshot(page, OUT + "row-unbound.png");
-  report.bindPressed = await pressSelector(page, "form[action='/apis/account/bind'] button");
-  await untilPage(page, "document.getElementById('approve') !== null", {
-    what: "the account's approve page, after the press",
-    timeoutMs: 15_000,
-  });
-  report.approvePage = await evaluate<string>(page, "location.href");
-  await pressSelector(page, "#approve");
-  await untilPage(
-    page,
-    "document.getElementById('done')?.innerText === 'Approved'",
-    { what: "the approval to be taken", timeoutMs: 15_000 },
-  );
-  // BACK TO THE PANEL, as a person goes back, and the row is watched until it says the link is up.
-  await navigate(page, base + "/");
-  await openDrawer(page);
-  // THE PAGE IS DRIVEN THROUGH `page` FROM HERE ON, and the narrowing is spelled once because a closure cannot
-  // carry it: `page` is a `let` for the finally block's sake.
-  //
-  // RELOADED RATHER THAN POLLED: the row is drawn into the document the server sends (`shared/account_line.ts`
-  // is rendered by loombot's own page builder), so a DOM that never changes is a page nobody asked again - and
-  // waiting on it would time out on a link that is already up.
-  const deadline = Date.now() + 40_000;
-  let rowText = "";
-  for (;;) {
-    await navigate(page, base + "/");
-    await openDrawer(page);
-    rowText = await evaluate<string>(
-      page,
-      "document.getElementById('acctline')?.innerText ?? '(none)'",
-    );
-    if (rowText.includes("online")) break;
-    if (Date.now() > deadline) {
-      throw new Error(
-        "the row still says " + JSON.stringify(rowText.replace(/\s+/g, " ").trim()) +
-          " / account.json: " +
-          JSON.stringify(await readAccount({ scope: SCOPE, origin: svc.base })) +
-          " / loombot: " + JSON.stringify(log.slice(-8)),
-      );
+  // **WHAT CHANGED SINCE 2026-11-11** (rewritten 2026-12-20): the rig pressed `form[action='/apis/account/unbind']`
+  // because a bound machine was then offered UNBIND, so the repair was two presses - unbind, then bind,
+  // which is where `relaySectionFor` puts this server's id in the address. Since 2026-11-24 a bound machine whose
+  // link is down is offered DIAL (`/apis/account/relay`), and unbind only while it works. So the rig no longer
+  // names a press: it presses WHATEVER THE ROW OFFERS - dial, the unbind's confirm, the bind and its approve page
+  // - and records the sequence. The claim is unchanged: the panel comes back to working, on THIS server's id, and
+  // in at most the two presses the repair always took (unbind, then bind), none of them the same press twice.
+  const presses: string[] = [];
+  const deadline = Date.now() + 60_000;
+  let row = before;
+  while (row.state !== "working" && Date.now() < deadline && presses.length < 6) {
+    presses.push(row.act ?? "(none)");
+    if (row.act === "bind") {
+      shots.beforeBind = OUT + "row-unbound.png";
+      await screenshot(page, OUT + "row-unbound.png");
+      report.bindPressed = await pressSelector(page, "#acctbtn");
+      await untilPage(page, "document.getElementById('rig-approve') !== null", {
+        what: "the account's approve page, after the press",
+        timeoutMs: 15_000,
+      });
+      report.approvePage = await evaluate<string>(page, "location.href");
+      await pressSelector(page, "#rig-approve");
+      await untilPage(page, "document.getElementById('rig-done')?.innerText === 'Approved'", {
+        what: "the approval to be taken",
+        timeoutMs: 15_000,
+      });
+    } else if (row.act === "unbind") {
+      // THE UNBIND ASKS FIRST (2026-11-28): the page's one card, whose action is the press that acts.
+      await pressSelector(page, "#acctbtn");
+      await untilPage(page, "document.getElementById('dialog')?.hidden === false", {
+        what: "the unbind's confirm",
+        timeoutMs: 10_000,
+      });
+      await pressSelector(page, "#dialogaction");
+    } else if (row.act === "dial") {
+      await pressSelector(page, "#acctbtn");
+    } else {
+      break;
     }
-    await new Promise((r) => setTimeout(r, 1_500));
+    // RELOADED RATHER THAN POLLED: the row is drawn into the document the server sends (`shared/account_line.ts`
+    // is rendered by loombot's own page builder), so a DOM that never changes is a page nobody asked again.
+    const settle = Date.now() + 20_000;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 1_500));
+      await navigate(page, base + "/");
+      await openDrawer(page);
+      const now = await readRow();
+      if (now.state === "working" || now.act !== row.act || Date.now() > settle) {
+        row = now;
+        break;
+      }
+    }
   }
-  report.rowAfterWait = rowText;
-  const after = await evaluate<{ text: string; pressed: string | null }>(
-    page,
-    "(() => { const r = document.getElementById('acctline');" +
-      "const b = document.querySelector('.acctstate');" +
-      "return { text: r ? r.innerText.replace(/\\s+/g, ' ').trim() : ''," +
-      "pressed: b ? b.innerText.trim() : null }; })()",
+  report.presses = presses;
+  report.rowAfterWait = row;
+  holds(
+    "the repair takes at most two presses, and no press twice",
+    presses.length <= 2 && new Set(presses).size === presses.length,
+    presses,
+    "at most 2, all different (e.g. unbind, bind)",
   );
+  holds(
+    "the panel comes back to WORKING through the presses it offers",
+    row.state === "working",
+    {
+      presses,
+      row,
+      account: await readAccount({ scope: SCOPE, origin: svc.base }),
+      loombot: log.slice(-8),
+    },
+    "data-state working",
+  );
+  const after = await readRow();
   report.after = after;
   shots.after = OUT + "row-after-press.png";
   await screenshot(page, OUT + "row-after-press.png");
@@ -370,17 +387,19 @@ try {
   report.loombotLog = log.join("\n");
 
   // ---- THE CLAIMS, EACH ONE ABOVE ----
+  // `online`/`offline` WERE WORDS ON THE ROW UNTIL 2026-11-24; the same two facts are now data-state and the ink.
   holds(
-    "the panel says the link is up after the one press",
-    after.text.includes("online"),
-    after.text,
+    "the panel says the machine works after the presses (data-state working, the unbind press)",
+    after.state === "working" && after.act === "unbind",
+    after,
+    { state: "working", act: "unbind" },
   );
   holds(
-    "and it said offline before it, on a machine the panel calls bound",
-    before.text.includes("offline"),
+    "the row is the account press, one name",
+    before.text === "Remote access",
     before.text,
+    "Remote access",
   );
-  holds("the press on the page is the account door", before.press !== null, before.press);
   holds("the claim names this server", svc.claimed === mineId, svc.claimed, mineId);
   holds(
     "the credential holds the claimed id",

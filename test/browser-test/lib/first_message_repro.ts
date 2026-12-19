@@ -163,7 +163,6 @@ const READ = `(() => {
   }
   const box = document.getElementById("in");
   const msg = document.getElementById("composermsg");
-  const start = document.getElementById("startmsg");
   const wire = (window.__wire || []).map((f) => ({ dir: f.dir, t: f.t, bytes: f.bytes, text: f.text }));
   return {
     path: location.pathname,
@@ -171,7 +170,8 @@ const READ = `(() => {
     store: store,
     box: box ? { value: box.value, disabled: !!box.disabled } : null,
     msg: msg && !msg.hidden ? msg.textContent : "",
-    start: start && !start.hidden ? start.textContent : "",
+    // #startmsg WENT ON 2026-10-22 (6e8e5e36: the root IS the session document): the composer's line is the only line.
+    start: "",
     reqs: window.__reqs || [],
     out: wire.filter((f) => f.dir === "out"),
     outBytes: wire.filter((f) => f.dir === "out").reduce((n, f) => n + f.bytes, 0),
@@ -192,8 +192,7 @@ const HAS_CHIP = `(() => {
 const LANDED = `(() => {
   if (location.pathname.indexOf("/session/") >= 0) return { kind: "session", path: location.pathname };
   const m = document.getElementById("composermsg");
-  const s = document.getElementById("startmsg");
-  const said = m && !m.hidden && m.textContent ? m.textContent : (s && !s.hidden ? s.textContent : "");
+  const said = m && !m.hidden && m.textContent ? m.textContent : "";
   // "starting a session..." IS WHAT THE PRESS SAYS AT ONCE AND IS NOT AN ANSWER: read as one, it would report
   // every press as finished before the request that decides it was even made.
   if (said && said.indexOf("starting a session") !== 0) {

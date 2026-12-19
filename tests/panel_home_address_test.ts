@@ -11,7 +11,7 @@
 // fix, and cannot see the bug at all. The relay's build is where `/` is wrong, and the only way to that
 // build is the bundle the edge serves: `remoteClient()` is the same builder the relay's `build.ts` runs. So
 // the RULE - the page's own home comes from the platform, never from a literal - is pinned on both bundles,
-// and the browser half (the address a real delete lands on) is `test/browser-test/delete_session.ts`.
+// and the browser half (the address a real delete lands on) is `test/browser-test/lib/delete_session.ts`.
 import { assert, assertStringIncludes } from "@std/assert";
 import { remoteClient } from "../tools/client_build.ts";
 import { PANEL_JS } from "./page_script.ts";

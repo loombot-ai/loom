@@ -24,7 +24,7 @@ import {
   press,
   screenshot,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
 import { SHEET_TEXT } from "../../shared/sheet_text.ts";
 import { PREACT_JS, PREACT_URL } from "../../loombot/preact_js.ts";
 

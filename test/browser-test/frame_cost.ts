@@ -31,11 +31,21 @@
  * first request with ONE tool call (`startWorker.mcp` on the library's `app_mcp.ts`) and every request after
  * it with a sentence. Real loombot, real relay, real Chrome, real app frame; a puppet where the model would be.
  */
-import { evaluate, fill, navigate, pressSelector, screenshot, setCookie, until } from "./cdp.ts";
-import { type Chrome2, launch as launchChrome } from "./cdp_events.ts";
+import {
+  evaluate,
+  fill,
+  navigate,
+  pressSelector,
+  screenshot,
+  setCookie,
+  until,
+} from "./lib/cdp.ts";
+import { type Chrome2, launch as launchChrome } from "./lib/cdp_events.ts";
 // THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`), never by spelling the mount here.
 import { storedDeviceId } from "../../relay/device_url.ts";
-import { TEST_IDENTITY } from "./test_account.ts";
+import { needsTestAccount, TEST_IDENTITY } from "./lib/test_account.ts";
+
+if (import.meta.main) needsTestAccount();
 
 const DENO = Deno.execPath();
 /** `test/browser-test/` and the repository root, both as plain paths: `script` and `Deno.Command` want one. */

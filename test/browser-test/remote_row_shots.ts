@@ -54,7 +54,8 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, gone } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
@@ -68,7 +69,7 @@ import {
   ROW_LABEL,
 } from "../../shared/account_line.ts";
 
-const OUT = new URL("./evidence-remote-row/", import.meta.url).pathname;
+const OUT = (await evidence("remote-row")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 
 const ACCOUNT = "u_2effbade1a2b3c4d";
@@ -263,10 +264,10 @@ const READ = `(() => {
         btn.getBoundingClientRect().left + (parseFloat(getComputedStyle(btn).paddingLeft) || 0),
       )
       : null,
-    chevrons: acct ? acct.querySelectorAll(".chev").length : null,
+    chevrons: acct ? acct.querySelectorAll("${gone(".chev")}").length : null,
     settingsChevrons: (() => {
       const s = document.getElementById("provbtn");
-      return s ? s.querySelectorAll(".chev").length : null;
+      return s ? s.querySelectorAll("${gone(".chev")}").length : null;
     })(),
     rowBox: box(acct),
     drawer: document.body.getAttribute("data-drawer"),
@@ -623,8 +624,13 @@ try {
     enabling.label === ENABLING_LABEL && enabling.disabled === true &&
       enabling.state === "enable" && enabling.ink === enabling.grey &&
       enabling.pressed === "false",
-    { label: enabling.label, disabled: enabling.disabled, ink: enabling.ink },
-    { label: ENABLING_LABEL, disabled: true, ink: "grey" },
+    {
+      label: enabling.label,
+      disabled: enabling.disabled,
+      ink: enabling.ink,
+      pressed: enabling.pressed,
+    },
+    { label: ENABLING_LABEL, disabled: true, ink: "grey", pressed: "false" },
   );
   holds(
     "3-enabling: nothing is animating, and the row still has no sentence",

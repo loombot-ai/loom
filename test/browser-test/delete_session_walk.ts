@@ -28,7 +28,7 @@
  *
  * So the TUNNEL half of this walk needs a machine where a `wrangler dev` Durable Object keeps a websocket
  * for more than a second, and the browser half of the same report is measured without one:
- * `test/browser-test/delete_session.ts` (the delete press on the relay's session page, at 390) is wired into
+ * `test/browser-test/lib/delete_session.ts` (the delete press on the relay's session page, at 390) is wired into
  * `rig.ts` as `--delete-session`, and the pages themselves are the ones in that report.
  *
  * TWO THINGS THIS RIG FOUND AND KEEPS, because they are true of the stack rather than of this bug:
@@ -39,7 +39,16 @@
  *     account has nobody to sign in as - the back office makes one, through a `wrangler` that is pointed at
  *     the stack's own generated config.
  */
-import { evaluate, fill, launchChrome, navigate, pressSelector, screenshot, until } from "./cdp.ts";
+import {
+  evaluate,
+  fill,
+  launchChrome,
+  navigate,
+  pressSelector,
+  screenshot,
+  until,
+} from "./lib/cdp.ts";
+import { evidence, exists, onPath, precondition } from "./lib/rig.ts";
 // THE PANEL'S MOUNT COMES FROM THE SEAM (`SEAM.SERVER_MOUNT`), never from a literal this rig spells.
 import { SEAM } from "../../relay/seam.generated.ts";
 
@@ -48,6 +57,12 @@ const REPO = new URL("../..", import.meta.url).pathname;
 // default is the checkout beside it. `LOOM_HQ` overrides it for a tree somewhere else.
 const LOOM_HQ = Deno.env.get("LOOM_HQ") ?? REPO + "../loom-hq";
 const RELAY_APP = LOOM_HQ + "/apps/loom-relay";
+if (!exists(RELAY_APP)) {
+  precondition("no relay app at " + RELAY_APP + " (LOOM_HQ names a checkout of it)");
+}
+if (!onPath(Deno.env.get("WRANGLER") ?? "wrangler")) {
+  precondition("no wrangler on PATH (WRANGLER names one)");
+}
 // THE DEV D1 IS NAMED RATHER THAN LISTED: `wrangler d1 list` is unauthenticated on this machine, and the
 // stack's remembered-id fallback parses its complaint as JSON (library `dev-stack-d1-fallback-throws`).
 const DEV_D1_ID = Deno.env.get("DEV_D1_ID") ?? "78bf9776-32bb-48cf-8d15-212b6312372d";
@@ -58,7 +73,7 @@ const argOf = (name: string, fallback: string): string => {
   return v === undefined || v.startsWith("--") ? fallback : v;
 };
 const LABEL = argOf("label", "before");
-const EVIDENCE = REPO + "test/browser-test/evidence-delete-session";
+const EVIDENCE = await evidence("delete-session");
 const SESSION_TEXT = "delete walk alpha";
 /**
  * THE ACCOUNT THIS WALK SIGNS IN AS, and it is a THROWAWAY on the stack's own local database. The account

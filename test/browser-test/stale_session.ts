@@ -29,7 +29,15 @@
  *
  *   test/browser-test/stale_session.ts [--keep] [--width 390] [--evidence <dir>]
  */
-import { evaluate, fill, freePort, launchChrome, navigate, pressSelector, until } from "./cdp.ts";
+import {
+  evaluate,
+  fill,
+  freePort,
+  launchChrome,
+  navigate,
+  pressSelector,
+  until,
+} from "./lib/cdp.ts";
 
 const REPO = decodeURIComponent(new URL("../../", import.meta.url).pathname);
 const DENO = Deno.execPath();

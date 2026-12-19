@@ -25,7 +25,7 @@
  * separate change from moving a number.
  */
 
-import { MAX_CLIENT_SOCKETS_PER_DEVICE } from "../../relay/protocol.ts";
+import { MAX_CLIENT_SOCKETS_PER_DEVICE } from "../../../relay/protocol.ts";
 
 export interface ThirdTabDeps {
   chrome: {

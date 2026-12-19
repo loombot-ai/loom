@@ -52,11 +52,13 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
 // THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`): `storedDeviceId` reads the id under
 // WHATEVER mount an address wears, which is what a credential file needs and what a named mount does not.
 import { storedDeviceId } from "../../relay/device_url.ts";
-import { TEST_IDENTITY } from "./test_account.ts";
+import { needsTestAccount, TEST_IDENTITY } from "./lib/test_account.ts";
+
+if (import.meta.main) needsTestAccount();
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {
@@ -581,7 +583,7 @@ try {
   // the browser already holds is never requested, so it is never intercepted).
   let servedTree: { url: string; bytes: number; served: () => number } | null = null;
   if (has("--serve-tree")) {
-    const mod = await import("file://" + HERE + "first_message_repro.ts") as {
+    const mod = await import("file://" + HERE + "lib/first_message_repro.ts") as {
       serveClientFromTree: (
         c: Chrome,
         tree: string,

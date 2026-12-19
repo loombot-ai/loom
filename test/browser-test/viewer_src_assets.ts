@@ -23,16 +23,13 @@
  *     deno run -A test/browser-test/viewer_src_assets.ts [--evidence <dir>]
  * Exits non-zero if any claim is false. NOT part of `deno test`: it needs Chrome.
  */
-import { evaluate, launchChrome, navigate, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, screenshot, until } from "./lib/cdp.ts";
+import { evidence } from "./lib/rig.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 import { fromFileUrl, join } from "@std/path";
 
 const APP = fromFileUrl(new URL("../../loom/library/file-viewer/", import.meta.url));
-const at = Deno.args.indexOf("--evidence");
-const OUT = at >= 0
-  ? Deno.args[at + 1]
-  : fromFileUrl(new URL("./evidence-src-assets/", import.meta.url));
-await Deno.mkdir(OUT, { recursive: true });
+const OUT = await evidence("src-assets");
 
 /** WHAT A BROWSER GETS: `assets/`, and every byte of it is what `deno task build` wrote. */
 const BUILT: Record<string, string> = {

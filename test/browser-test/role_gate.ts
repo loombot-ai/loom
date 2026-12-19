@@ -76,14 +76,15 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, gone } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { join } from "@std/path";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import { writeConfig } from "../../loom/providers/config.ts";
 
-const OUT = new URL("./evidence-role-gate/", import.meta.url).pathname;
+const OUT = (await evidence("role-gate")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 
 /** The page's four tokens (`shared/type_scale.ts`), as the browser reports them. */
@@ -210,31 +211,36 @@ const CARRIERS: [role: string, sel: string][] = [
   ["prose", "#modelhint"],
   ["prose", "#piisaid"],
   // 5. A ROW'S SECOND LINE
-  ["row second line", "#wslist .block .about"],
-  ["row second line", "#piilist .piishapes"],
-  ["row second line", "#devlist .devrowmeta"],
-  ["row second line", "#dialog .modeloptmeta"],
+  // EVERY ROW IS THE PRODUCT'S Block since 2026-12-02..05 (client/block.js): its second line is .blockbody, its
+  // name .blockhead .name, its presses .blockacts .blockaction (.danger for the ones that take something away). The
+  // per-list classes these carriers named (.about, .piishapes, .devrowmeta, .modeloptmeta, .modelact, .modeldel,
+  // .piirowedit, .piirowdel, .devrowdel, .modeltext, .piiname, .devblockname, .modeloptname, .modelpick) are gone,
+  // and a carrier that matches nothing is a role judged over zero elements.
+  ["row second line", "#wslist .block .blockbody"],
+  ["row second line", "#piilist .block .blockbody"],
+  ["row second line", "#devlist .block .blockbody"],
+  ["row second line", "#dialog .modelopt .blockbody"],
   // 6. A ROW'S ACTION - and which of them takes something away is the page's own class, not a guess
-  ["row action", "#provlist .modelact:not(.modeldel)"],
-  ["row action", "#piilist .piirowedit"],
+  ["row action", "#provlist .blockaction:not(.danger)"],
+  ["row action", "#piilist .blockaction:not(.danger)"],
   ["row action", "#provadd"],
   ["row action", "#piiaddgo"],
   ["row action", "#devrevokeall"],
-  ["row action destructive", "#provlist .modeldel"],
-  ["row action destructive", "#piilist .piirowdel"],
-  ["row action destructive", "#devlist .devrowdel"],
+  ["row action destructive", "#provlist .blockaction.danger"],
+  ["row action destructive", "#piilist .blockaction.danger"],
+  ["row action destructive", "#devlist .blockaction.danger"],
   // 7. ALIGNMENT: a row's text, and an action's own left edge (its box, not its word)
-  ["row text", "#provlist .modeltext"],
-  ["row text", "#piilist .piiname"],
-  ["row text", "#devlist .devblockname"],
+  ["row text", "#provlist .block .blockhead .name"],
+  ["row text", "#piilist .block .blockhead .name"],
+  ["row text", "#devlist .block .blockhead .name"],
   ["row text", "#panel .open .rowtext"],
   ["row text", "#panel .open .acctlabel"],
-  ["row text", "#dialog .modeloptname"],
-  ["row lead action", "#provlist .modelact:not(.modeldel)"],
-  ["row lead action", "#piilist .piirowedit"],
-  ["row action edge", "#provlist .modeldel"],
-  ["row action edge", "#piilist .piirowdel"],
-  ["row action edge", "#devlist .devrowdel"],
+  ["row text", "#dialog .modelopt .blockhead .name"],
+  ["row lead action", "#provlist .blockaction:not(.danger)"],
+  ["row lead action", "#piilist .blockaction:not(.danger)"],
+  ["row action edge", "#provlist .blockaction.danger"],
+  ["row action edge", "#piilist .blockaction.danger"],
+  ["row action edge", "#devlist .blockaction.danger"],
   ["row action edge", "#provadd"],
   ["row action edge", "#piiaddgo"],
   ["row action edge", "#devrevokeall"],
@@ -247,7 +253,8 @@ const CARRIERS: [role: string, sel: string][] = [
   ["dialog cancel", "#dialog #dialogcancel"],
   ["dialog action", "#dialog #dialogaction"],
   ["dialog row", "#dialog .modellist > *"],
-  ["dialog mark", "#dialog .modeloptuse, #dialog .modelpick"],
+  // THE MARK IS THE BLOCK'S OWN CELL: .blockright (the ✓ on the picked row), or .blockmark where a row leads with one.
+  ["dialog mark", "#dialog .modelopt .blockright, #dialog .modelopt .blockmark"],
 ];
 
 /** The one evaluate that takes every reading for one scene, so nothing can move between two of them. */
@@ -311,7 +318,7 @@ const DIALOG_READ = `(() => {
       colour: s.borderTopColor, padding: s.paddingTop + " " + s.paddingRight + " " +
         s.paddingBottom + " " + s.paddingLeft },
     controls: btns.map(look),
-    marks: Array.from(card.querySelectorAll(".modeloptuse, .modelpick")).map((m) => ({
+    marks: Array.from(card.querySelectorAll(".modelopt .blockright, .modelopt .blockmark")).map((m) => ({
       cls: String(m.className), text: (m.textContent || "").trim(),
     })),
   };
@@ -430,7 +437,7 @@ const GAPS_READ = `(() => {
   const inner = page ? page.querySelector(".settingsinner") : null;
   if (shown(page) && inner) {
     const blocks = Array.from(inner.children).filter((el) =>
-      el.classList.contains("block") && shown(el));
+      el.classList.contains("settingsblock") && shown(el));
     out.blocks = blocks.map((b, i) => ({
       id: b.id,
       toNext: blocks[i + 1] ? round(R(blocks[i + 1]).top - R(b).bottom) : null,
@@ -451,18 +458,15 @@ const GAPS_READ = `(() => {
         under: sib ? sib.tagName.toLowerCase() + "." + String(sib.className || "") : null,
         top: s ? s.borderTopWidth + " " + s.borderTopStyle : null,
         labelBottom: ls ? ls.borderBottomWidth + " " + ls.borderBottomStyle : null,
-        rules: b.querySelectorAll(".blockrule").length,
+        rules: b.querySelectorAll("${gone(".blockrule")}").length,
       };
     });
     // THE ROW'S OWN STEP: the token a row spends above its content, which is the one the block gap is 2.5 of. It is
     // read as the TOKEN and not off a row's box, because a list's first and last row HAND THEIR PADDING BACK
     // (.modelrow:first-child/:last-child) - two rows on the page are two ends, so geometry here measures 0. The
-    // geometry is the fallback for a browser that leaves the custom property unsubstituted.
+    // geometry fallback read .rowcontent, which no row has drawn since the Block, so a missing token is a null.
     const token = round(parseFloat(getComputedStyle(inner).getPropertyValue("--gap-row")));
-    const stepEl = inner.querySelector(".rowcontent");
-    out.rowStep = !isNaN(token) ? token : (stepEl
-      ? round(parseFloat(getComputedStyle(stepEl).paddingTop))
-      : null);
+    out.rowStep = !isNaN(token) ? token : null;
   }
   // **THE DRAWER'S THREE GAPS** (the owner, 2026-11-28). The two control rows are PEERS, and the account row's group
   // is the row plus the one line the unsigned machine writes under it ("Use loom from your phone.") - so the peer gap
@@ -530,15 +534,24 @@ const COLUMNS: Record<
   { rowText: string[]; lead: string[]; edge: string[]; blockEdge?: string[] }
 > = {
   settings: {
-    rowText: ["#provlist .modeltext", "#piilist .piiname", "#devlist .devblockname"],
-    lead: ["#provlist .modelact:not(.modeldel)", "#piilist .piirowedit"],
+    // THE ROWS ARE Blocks (client/block.js): a row's text is its .blockhead .name, its presses .blockaction.
+    rowText: [
+      "#provlist .block .blockhead .name",
+      "#piilist .block .blockhead .name",
+      "#devlist .block .blockhead .name",
+    ],
+    lead: ["#provlist .blockaction:not(.danger)", "#piilist .blockaction:not(.danger)"],
     // **A ROW'S EDGE AND A BLOCK'S EDGE ARE TWO COLUMNS** (2026-11-29): these six were ONE list, and it was green
     // only because a row action's padding and a block action's happened to be the same 8px. They are different
     // drawings - a verb at the end of a row, and the block's own action line - so a claim that they share an x
     // was a claim about a coincidence, and the first change to either padding made it red without anything being
     // wrong. Each column now says what it means: the rows agree with each other, and the block actions agree with
     // each other.
-    edge: ["#provlist .modeldel", "#piilist .piirowdel", "#devlist .devrowdel"],
+    edge: [
+      "#provlist .blockaction.danger",
+      "#piilist .blockaction.danger",
+      "#devlist .blockaction.danger",
+    ],
     blockEdge: ["#provadd", "#piiaddgo", "#devrevokeall"],
   },
   drawer: {
@@ -551,7 +564,7 @@ const COLUMNS: Record<
     edge: [],
   },
   "session-model": {
-    rowText: ["#dialog .modeloptname"],
+    rowText: ["#dialog .modelopt .blockhead .name"],
     lead: [],
     edge: [],
   },
@@ -863,17 +876,23 @@ async function report(): Promise<void> {
     "one word each",
   );
   const dialogRows = carriers("dialog row", ["session-model"]);
+  // **THE HAIRLINE IS BETWEEN ROWS, NOT ON EVERY ROW** (the design moved 2026-12-02: "the hairline between rows is
+  // the list's, not each row's: the first row of a list has nothing above it", shared/product.css .blocklist, and
+  // .modelopt:first-child { border-top: 0 } in shared/panel.css). This claim said "one hairline on top" of EVERY
+  // row, which the first candidate has not carried since; it now says what the page says: no box, no radius, no
+  // padding of its own, nothing above the first row and one 1px hairline above every row after it.
   holds(
-    "dialog: a row inside the card is the page's ROW - no box, one hairline on top",
-    dialogRows.length > 0 &&
-      dialogRows.every((r) =>
+    "dialog: a row inside the card is the page's ROW - no box, a hairline between rows",
+    dialogRows.length > 1 &&
+      dialogRows.every((r, i) =>
         r.radius === "0px" && r.borderLeft === "0px" && r.borderRight === "0px" &&
-        r.borderBottom === "0px" && r.borderTop === "1px solid" && r.padLeft === "0px"
+        r.borderBottom === "0px" && r.padLeft === "0px" &&
+        (i === 0 ? r.borderTop.startsWith("0px") : r.borderTop === "1px solid")
       ),
     dialogRows.map((r) =>
       (r.id || r.cls) + " r=" + r.radius + " b=" + r.borderTop + "/" + r.borderLeft
     ),
-    "radius 0, a 1px hairline on top and no other border, no padding of its own",
+    "radius 0, no padding of its own, no border but a 1px hairline above every row after the first",
   );
   const marks = carriers("dialog mark", ["session-model"]);
   holds(
@@ -896,7 +915,7 @@ async function report(): Promise<void> {
     rules.length > 0 && rules.every((r) => !drawn(r.top) && !drawn(r.labelBottom) && r.rules === 0),
     rules.map((r) =>
       r.label + " -> " + r.under + " top=" + r.top + " labelBottom=" + r.labelBottom +
-      " .blockrule=" + r.rules
+      " " + gone(".blockrule") + "=" + r.rules
     ),
     "the body straight under the label, no hairline between",
   );
@@ -1080,7 +1099,7 @@ async function shotBoundary(name: string): Promise<void> {
     const page = document.getElementById("settingspage");
     if (!inner || !page) return false;
     const blocks = Array.from(inner.children).filter((el) =>
-      el.classList.contains("block") && el.getClientRects().length > 0);
+      el.classList.contains("settingsblock") && el.getClientRects().length > 0);
     if (blocks.length < 2) return false;
     const seam = (blocks[0].getBoundingClientRect().bottom +
       blocks[1].getBoundingClientRect().top) / 2;
@@ -1189,7 +1208,7 @@ try {
   await cancel();
 
   // ── DELETE A VALUE: the destructive confirm on a row's own verb ───────────────────────────────────────────
-  await click(`document.querySelector("#piilist .piientry .piirowdel")`);
+  await click(`document.querySelector("#piilist .piientry .blockaction.danger")`);
   await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the delete confirm",
     timeoutMs: 10_000,
@@ -1198,7 +1217,7 @@ try {
   await cancel();
 
   // ── REVOKE A DEVICE: the same card, another subject and another verb ──────────────────────────────────────
-  await click(`document.querySelector("#devlist .devrow .devrowdel")`);
+  await click(`document.querySelector("#devlist .devrow .blockaction.danger")`);
   await until(chrome, `document.getElementById("dialog").hidden === false`, {
     what: "the revoke confirm",
     timeoutMs: 10_000,

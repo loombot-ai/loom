@@ -30,8 +30,9 @@
  *      presses left the page on \`walk-c.md\`, because a previous FILE was not a path the app would open.
  *   D  THE BROWSER'S OWN BACK IS THE SAME MOVE: a real \`Page.navigateToHistoryEntry\` to the entry behind the
  *      current one lands on the same file, because the page's history IS the browser's.
- *   E  THE SAME TWO FACTS INSIDE LOOMBOT'S OWN PANEL FRAME (420px wide, sandboxed): the panel's rect, every row
- *      topmost, and Back from a file landing on the previous file.
+ *   E  A's FACT INSIDE LOOMBOT'S OWN PANEL FRAME (420px wide, sandboxed), on the long file scrolled to the
+ *      bottom: the panel's rect inside the frame and every row topmost. (Back inside the frame is NOT measured
+ *      here: C and D measure it on the page itself.)
  *
  * The traps this file was built through, kept because they cost the time: a rect taken in the SAME TURN as a
  * scroll is the rect from before it (a press at y = -5.5, and a page that looks unresponsive); a CDP
@@ -50,7 +51,8 @@ import {
   pressSelector,
   screenshot,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence } from "./lib/rig.ts";
 
 const DENO = Deno.execPath();
 const REPO = decodeURIComponent(new URL("../../", import.meta.url).pathname);
@@ -67,8 +69,7 @@ const RIG = arg("--rig") ?? await Deno.makeTempDir({ prefix: "viewer-menu-check-
 const WORK = RIG + "/work";
 const HOME = RIG + "/home";
 const WS = RIG + "/ws";
-const EVIDENCE = arg("--evidence") ??
-  decodeURIComponent(new URL("./evidence-menu-back/", import.meta.url).pathname);
+const EVIDENCE = await evidence("menu-check");
 const PORT = Number(arg("--port") ?? freePort());
 const BASE = "http://127.0.0.1:" + PORT;
 
@@ -502,7 +503,7 @@ try {
       rows: Array<{ id: string; atop: boolean }>;
     }>(
       view,
-      "(() => { const panel = document.querySelector('.loom-menu-panel'); const pr = panel.getBoundingClientRect(); const vw = innerWidth, vh = innerHeight; const rows = [...panel.querySelectorAll('button')].map((b) => { const r = b.getBoundingClientRect(); const x = Math.min(Math.max(r.left + r.width/2, 0), vw - 1), y = Math.min(Math.max(r.top + r.height/2, 0), vh - 1); const hit = document.elementFromPoint(x, y); return { id: b.id, atop: !!(hit && panel.contains(hit)) }; }); return { vw, vh, panel: { y: +pr.top.toFixed(1), bottom: +pr.bottom.toFixed(1), h: +pr.height.toFixed(1) }, room: panel.style.getPropertyValue('--loom-menu-room'), inside: pr.top >= 0 && pr.left >= 0 && pr.right <= vw && pr.bottom <= vh, everyRowOnTop: rows.every(r => r.atop), scrollable: panel.scrollHeight > panel.clientHeight, rows }; })()",
+      "(() => { const panel = document.querySelector('.loom-menu-panel'); const pr = panel.getBoundingClientRect(); const vw = innerWidth, vh = innerHeight; const rows = [...panel.querySelectorAll('button')].map((b) => { const r = b.getBoundingClientRect(); const x = Math.min(Math.max(r.left + r.width/2, 0), vw - 1), y = Math.min(Math.max(r.top + r.height/2, 0), vh - 1); const hit = document.elementFromPoint(x, y); return { id: b.id, atop: !!(hit && panel.contains(hit)) }; }); return { vw, vh, panel: { y: +pr.top.toFixed(1), bottom: +pr.bottom.toFixed(1), h: +pr.height.toFixed(1) }, room: panel.style.getPropertyValue('--loom-menu-room'), inside: pr.top >= 0 && pr.left >= 0 && pr.right <= vw && pr.bottom <= vh, everyRowOnTop: rows.length > 0 && rows.every(r => r.atop), scrollable: panel.scrollHeight > panel.clientHeight, rows }; })()",
     );
     await shot("menu-" + w + "x" + h + "-" + scheme + ".png");
     const short = h < 260;
@@ -510,7 +511,8 @@ try {
       short ? "B" : "A",
       "the menu's panel is inside the viewport at " + w + "x" + h + " " + scheme +
         (short ? " (capped, scrolling)" : ", every row on top"),
-      m.inside && (short ? true : m.everyRowOnTop),
+      // B's claim is "capped AND scrolls": a short box whose panel fits by being cut is not the fix.
+      m.inside && m.rows.length > 0 && (short ? m.scrollable : m.everyRowOnTop),
       {
         panel: m.panel,
         viewport: [m.vw, m.vh],
@@ -628,10 +630,17 @@ try {
   // ── E: THE SAME TWO FACTS IN LOOMBOT'S OWN PANEL FRAME ──────────────────────────────────────────
   await viewport(1280, 800, "light");
   await navigate(view, BASE + "/session/" + encodeURIComponent(id));
-  await until(view, "!!document.getElementById('appmenubtn')", {
-    what: "the panel",
-    timeoutMs: 30_000,
-  });
+  // THE PANEL IS LIVE, not merely drawn: `#appmenubtn` is in the server's HTML before the module script wires
+  // it, so a press as soon as the button EXISTS can land on a button with no handler yet. The app's own
+  // tab inside `#appmenu` is drawn by that script (refreshTabs) — once it is there, the press is heard.
+  await until(
+    view,
+    "!!document.getElementById('appmenubtn') && !!document.querySelector('#appmenu .tab')",
+    {
+      what: "the panel, with the viewer's tab in its apps menu",
+      timeoutMs: 30_000,
+    },
+  );
   await pressSelector(view, "#appmenubtn");
   await until(
     view,
@@ -659,7 +668,10 @@ try {
   const frameCrumb = await inFrame<{ x: number; y: number } | null>(
     "const c = d.querySelector('#crumb button'); if (!c) return null; const r = c.getBoundingClientRect(); return { x: r.left + r.width/2, y: r.top + r.height/2 };",
   );
-  if (frameCrumb) {
+  // NOT OPTIONAL: E's claim is measured on the LONG file scrolled to the bottom, as A's is; a frame with no
+  // crumb to walk back by would measure whatever the frame happened to show.
+  if (!frameCrumb) throw new Error("the frame has no crumb to reach its listing by");
+  {
     await press(view, origin.x + frameCrumb.x, origin.y + frameCrumb.y);
     await until(
       view,
@@ -693,7 +705,7 @@ try {
       viewport: Record<string, number>;
     }
   >(
-    "const panel = d.querySelector('.loom-menu-panel'); const pr = panel.getBoundingClientRect(); const vw = d.defaultView.innerWidth, vh = d.defaultView.innerHeight; const rows = [...panel.querySelectorAll('button')].map((b) => { const r = b.getBoundingClientRect(); const x = Math.min(Math.max(r.left + r.width/2, 0), vw - 1), y = Math.min(Math.max(r.top + r.height/2, 0), vh - 1); const hit = d.elementFromPoint(x, y); return !!(hit && panel.contains(hit)); }); return { panel: { y: +pr.top.toFixed(1), bottom: +pr.bottom.toFixed(1), h: +pr.height.toFixed(1) }, viewport: { w: vw, h: vh }, inside: pr.top >= 0 && pr.left >= 0 && pr.right <= vw && pr.bottom <= vh, everyRowOnTop: rows.every(Boolean) };",
+    "const panel = d.querySelector('.loom-menu-panel'); const pr = panel.getBoundingClientRect(); const vw = d.defaultView.innerWidth, vh = d.defaultView.innerHeight; const rows = [...panel.querySelectorAll('button')].map((b) => { const r = b.getBoundingClientRect(); const x = Math.min(Math.max(r.left + r.width/2, 0), vw - 1), y = Math.min(Math.max(r.top + r.height/2, 0), vh - 1); const hit = d.elementFromPoint(x, y); return !!(hit && panel.contains(hit)); }); return { panel: { y: +pr.top.toFixed(1), bottom: +pr.bottom.toFixed(1), h: +pr.height.toFixed(1) }, viewport: { w: vw, h: vh }, inside: pr.top >= 0 && pr.left >= 0 && pr.right <= vw && pr.bottom <= vh, rows: rows.length, everyRowOnTop: rows.length > 0 && rows.every(Boolean) };",
   );
   await shot("panel-frame-menu.png");
   cell(
@@ -717,7 +729,7 @@ try {
   try {
     where = await evaluate<Record<string, unknown>>(
       chrome!,
-      "(() => ({ url: location.href, title: document.title, rows: document.querySelectorAll('#list li.row').length, text: document.body.innerText.slice(0, 240) }))()",
+      "(() => ({ url: location.href, title: document.title, rows: document.querySelectorAll('#list li.row').length, appmenu: (() => { const m = document.getElementById('appmenu'); const b = document.getElementById('appmenubtn'); return m ? { hidden: m.hidden, expanded: b && b.getAttribute('aria-expanded'), html: m.outerHTML.slice(0, 600) } : null; })(), text: document.body.innerText.slice(0, 240) }))()",
     );
     await screenshot(chrome!, EVIDENCE + "failure.png");
   } catch { /* no browser left */ }
@@ -749,6 +761,11 @@ console.log(
   "[menu-check] " + (CELLS.length - failed.length) + "/" + CELLS.length +
     " cells ok; evidence in " + EVIDENCE,
 );
+// A RUN THAT JUDGED NO CELL HELD NOTHING: zero cells is a failure, not a pass.
+if (CELLS.length === 0) {
+  console.error("[menu-check] FAILED: no cell was measured");
+  Deno.exit(1);
+}
 if (failed.length > 0) {
   console.error("[menu-check] FAILED: " + failed.map((c) => c.n).join(", "));
   Deno.exit(1);

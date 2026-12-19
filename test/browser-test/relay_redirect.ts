@@ -42,7 +42,8 @@
  * run of this file against a worktree did, silently, until the four old rows "passed". `LOOM_HQ` must name a
  * loom-hq whose `apps/loom-relay/deno.json` maps `loom/` at the tree you are changing.
  */
-import { evaluate, launchChrome, navigate } from "./cdp.ts";
+import { evaluate, launchChrome, navigate } from "./lib/cdp.ts";
+import { onPath, precondition } from "./lib/rig.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../../relay/admission.ts";
 import { signLease } from "../../relay/lease_issue.ts";
 // THE ADDRESS IS DERIVED (`relayUrlFor`), never spelled here: a rig that builds `/d/<id>/device` by hand is a
@@ -70,11 +71,12 @@ const UNREACHABLE = "could not reach the machine just now";
 
 const LOOM_HQ = Deno.env.get("LOOM_HQ") ?? "";
 if (LOOM_HQ === "") {
-  throw new Error(
+  precondition(
     "LOOM_HQ is unset - this rig measures a page built through loom-hq's `loom/` mapping, so name a" +
       " checkout of loom-hq whose apps/loom-relay/deno.json maps loom/ at the tree being changed",
   );
 }
+if (!onPath("wrangler")) precondition("no wrangler on PATH");
 const RELAY_APP = LOOM_HQ + "/apps/loom-relay";
 
 const devStack = await import(

@@ -13,10 +13,15 @@
 // frame is drawn, and settled - the picture's bytes arrive AFTER the rows in this page (the block carries a
 // key, /shown/<key> is fetched afterwards), so "settled" is the second step of the card's two-step layout.
 //
-// deno run -A --config <worktree>/deno.json switch_edge_rig.ts <worktree> <out.json>
+// deno run -A --config <tree>/deno.json switch_edge_rig.ts [<tree> [<out.json>]]
 
-const wt = Deno.args[0].replace(/\/$/, "");
-const outPath = Deno.args[1];
+// Both default: this tree, and a report in a fresh temporary directory.
+const wt = (Deno.args[0] ?? decodeURIComponent(new URL("../..", import.meta.url).pathname)).replace(
+  /\/$/,
+  "",
+);
+const outPath = Deno.args[1] ??
+  (await Deno.makeTempDir({ prefix: "rig-switch-edge-" })) + "/out.json";
 
 const { PAGE } = await import("file://" + wt + "/shared/web_page_html.ts");
 const { SESSION_JS } = await import("file://" + wt + "/tests/page_script.ts");

@@ -37,37 +37,39 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
 // THE IMAGE-ACROSS-A-REFRESH SCENARIO (card t20261022-030939-c6a3) lives in its own file, because it is a
 // MEASUREMENT rather than a step of the app-panel run: it pastes, refreshes, and records. `--upload` runs it.
-import { uploadAcrossRefresh } from "./upload_repro.ts";
+import { uploadAcrossRefresh } from "./lib/upload_repro.ts";
 // A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE (card t20261022-043219-09eb): the one page
 // in this system that exists only at the edge, and the only place an upload has no session id to be made under.
-import { firstMessageOnPicker, serveClientFromTree } from "./first_message_repro.ts";
+import { firstMessageOnPicker, serveClientFromTree } from "./lib/first_message_repro.ts";
 // THE SETTINGS CLOSE, ON THE RELAY'S OWN SESSION PAGE (card t20261024-110104-aa28): the scroll, the
 // transcript's top node and the settings control, read off the deployed page - or this tree's bundle in
 // its place. `--settings-probe` runs it.
-import { settingsCloseOnRelay } from "./settings_relay.ts";
+import { settingsCloseOnRelay } from "./lib/settings_relay.ts";
 // THE PAGE AFTER A SESSION IS DELETED (the owner, 2026-11-06): the row's own dots and delete on the relay's
 // session page, and the address and the document recorded before and after. `--delete-session` runs it, and
 // `--delete-session-tree` serves THIS TREE's bundle in place of the deployed one (owner's report).
-import { deleteSessionOnRelay } from "./delete_session.ts";
+import { deleteSessionOnRelay } from "./lib/delete_session.ts";
 // A VISIT BEGINS ON THE CONVERSATION (card t20261025-022128-31f0): every door a person opens a session by,
 // on BOTH homes, plus the app's own durable memory and its own document. `--frame-visit` runs it.
-import { frameVisitOnBothHomes } from "./frame_visit.ts";
+import { frameVisitOnBothHomes } from "./lib/frame_visit.ts";
 // THE TAB THAT WAS ALREADY OPEN (card t20261029-022715-5649): hidden, its machine killed inside the absence,
 // brought back without a reload. `--tab-comes-back` runs it.
-import { tabComesBack } from "./tab_comes_back.ts";
-import { thirdTab } from "./third_tab.ts";
+import { tabComesBack } from "./lib/tab_comes_back.ts";
+import { thirdTab } from "./lib/third_tab.ts";
 // THE TAB THAT WAS LOCKED AWAY (the owner, 2026-10-29): a lock longer than the client lease, with both sockets
 // and the panel's staleness measured. `--lock-comes-back` runs it.
-import { lockComesBack } from "./lock_comes_back.ts";
+import { lockComesBack } from "./lib/lock_comes_back.ts";
 // THE REAL MODULE CACHE, so the rig's loombot does not build a second copy of it (see `DENO_CACHE` below).
 import { denoCacheDir } from "../../tests/spawned.ts";
 // THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`): a rig that spells the mount
 // itself is a rig that lies about the machine after the next rename.
 import { storedDeviceId } from "../../relay/device_url.ts";
-import { TEST_IDENTITY } from "./test_account.ts";
+import { needsTestAccount, TEST_IDENTITY } from "./lib/test_account.ts";
+
+if (import.meta.main) needsTestAccount();
 
 const DENO = Deno.execPath();
 /**
@@ -1112,7 +1114,7 @@ async function main(): Promise<void> {
         // THE APP'S OWN WORDS, CASE-INSENSITIVE: the page says "RIG APP" in its tag line, and an exact
         // comparison against "rig app" reported "the frame never loaded" about a frame that was showing it.
         if (text.toLowerCase().indexOf("rig app") < 0) return null;
-        const t = d.getElementById("token");
+        const t = d.getElementById("rig-token");
         const resources = performance.getEntriesByType("resource")
           .map((e) => e.name).filter((n) => n.indexOf("/app/") >= 0);
         return { src: f.src, text: text.slice(0, 160), token: t ? t.textContent : "", resources };

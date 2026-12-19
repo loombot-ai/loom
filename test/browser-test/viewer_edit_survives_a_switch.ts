@@ -49,7 +49,8 @@
  * directory with the two states photographed. Needs a REAL CHROME (`CHROME=/path` overrides) and NO PORT of
  * its own - the stand-in loombot binds 0. Exits non-zero when a claim is false.
  */
-import { evaluate, launchChrome, navigate, press, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, press, screenshot, until } from "./lib/cdp.ts";
+import { evidence } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
@@ -57,9 +58,7 @@ import { THEME_CSS } from "../../shared/theme.ts";
 // page at the machine's address and under whatever mount the seam spells now.
 import { pathBelowDevice } from "../../relay/device_url.ts";
 
-const args = Deno.args;
-const evAt = args.indexOf("--evidence");
-const EVIDENCE = evAt >= 0 ? args[evAt + 1] : "test/browser-test/evidence-viewer-edit";
+const EVIDENCE = await evidence("viewer-edit");
 /** The app's BUILT page — what loombot hands a browser (`viewer_mcp.ts` `PAGE_DIR`), not `src/`. */
 const PAGE = new URL("../../loom/library/file-viewer/assets/", import.meta.url).pathname;
 const ROOT = "/rig/loom";

@@ -30,7 +30,7 @@ import {
   pressSelector,
   screenshot,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {
@@ -189,7 +189,7 @@ const READ = `(() => {
     if (k.indexOf("loom.chips.") === 0) store[k] = localStorage.getItem(k);
   }
   const box = document.getElementById("in");
-  const msg = document.getElementById("composermsg") || document.getElementById("startmsg");
+  const msg = document.getElementById("composermsg");
   return {
     path: location.pathname,
     scripts: [...document.scripts].map((s) => s.src.split("/").pop() || "(inline)"),
@@ -227,7 +227,7 @@ async function enter(chrome: Chrome): Promise<void> {
 
 const LANDED = `(() => {
   if (location.pathname.indexOf("/session/") >= 0) return { kind: "session", path: location.pathname };
-  const m = document.getElementById("composermsg") || document.getElementById("startmsg");
+  const m = document.getElementById("composermsg");
   const said = m && !m.hidden && m.textContent ? m.textContent : "";
   if (said) return { kind: "said", msg: said, path: location.pathname };
   return null;

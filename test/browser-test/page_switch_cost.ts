@@ -40,10 +40,12 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
 // THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`), never by spelling the mount here.
 import { storedDeviceId } from "../../relay/device_url.ts";
-import { TEST_IDENTITY } from "./test_account.ts";
+import { needsTestAccount, TEST_IDENTITY } from "./lib/test_account.ts";
+
+if (import.meta.main) needsTestAccount();
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {
@@ -706,7 +708,7 @@ try {
   // ── 7. THIS TREE'S OWN CLIENT, IF ASKED FOR: the document stays the edge's, only the script's bytes are
   // this checkout's (first_message_repro.ts `serveClientFromTree`, and the cache trap it documents).
   if (has("--serve-tree")) {
-    const mod = await import("file://" + HERE + "first_message_repro.ts") as {
+    const mod = await import("file://" + HERE + "lib/first_message_repro.ts") as {
       serveClientFromTree: (
         c: Chrome,
         tree: string,
@@ -996,7 +998,7 @@ try {
     "NAVIGATION /session/<a> -> /session/<b>   (n=" + navB.length + "): " +
       fmt(med("navigationSessionToSession")),
   );
-  say("IN-PAGE #settings press       (n=" + inPage.length + "): " + fmt(med("inPageSheet")));
+  say("IN-PAGE settings press        (n=" + inPage.length + "): " + fmt(med("inPageSheet")));
   say("IN-PAGE row press, COLD (n=" + inRowCold.length + "): " + fmt(med("inPageRowCold")));
   say("IN-PAGE row press, WARM (n=" + inRow.length + "): " + fmt(med("inPageRow")));
   say(

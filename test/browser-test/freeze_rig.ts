@@ -23,7 +23,7 @@
  * signs the browser's client lease itself, which it seeds into the page's own storage. That is the same trust
  * boundary `relay/peer/dev_check.ts` already stands in for, extended to the page.
  *
- * THE MEASUREMENT ITSELF IS NOT HERE: `test/browser-test/lock_comes_back.ts` runs it - the recorder installed
+ * THE MEASUREMENT ITSELF IS NOT HERE: `test/browser-test/lib/lock_comes_back.ts` runs it - the recorder installed
  * before the page's script, the sockets, the beats, the sends, the staleness - and this file supplies the stack
  * and the deps. One measurement, two homes: the production one needs the account, this one does not.
  *
@@ -77,8 +77,9 @@
  * So a run that answers NOT_ENTITLED where a lease is seeded, or opens a 101, is measuring the page; a run
  * that answers FOREIGN_ORIGIN is measuring this config mistake again and nothing else.
  */
-import { launchChrome, navigate } from "../../test/browser-test/cdp.ts";
-import { lockComesBack } from "../../test/browser-test/lock_comes_back.ts";
+import { launchChrome, navigate } from "./lib/cdp.ts";
+import { exists, onPath, precondition } from "./lib/rig.ts";
+import { lockComesBack } from "./lib/lock_comes_back.ts";
 import { remoteClient } from "../../tools/client_build.ts";
 import { deviceIdOfKey } from "../../relay/admission.ts";
 // THE PANEL'S MOUNT COMES FROM THE SEAM, not from this rig's memory of it.
@@ -98,6 +99,10 @@ const ACCOUNT_AT = "http://127.0.0.1:1";
 /** WHERE THE RELAY WORKER LIVES: it left this repository on 2026-10-17 (`relay/peer/dev_check.ts`). */
 const RELAY_APP = Deno.env.get("LOOM_RELAY_APP") ??
   new URL("../../../loom-hq/apps/loom-relay", import.meta.url).pathname;
+if (!exists(RELAY_APP + "/wrangler.toml")) {
+  precondition("no relay app at " + RELAY_APP + " (LOOM_RELAY_APP names one)");
+}
+if (!onPath("wrangler")) precondition("no wrangler on PATH");
 
 /**
  * THE WORKER RUNS FROM A SCRATCH COPY OF THE APP'S `wrangler.toml` WITH `routes` TAKEN OUT (2026-11-08).
@@ -391,7 +396,7 @@ try {
   const code = codeLine.match(/code (\d{6})/)?.[1];
   if (!code) throw new Error("no six digits in: " + codeLine);
   // THE BOX APPEARS ONLY AFTER THE PAGE'S OWN SIGN-IN FAILS, so wait for a real box before typing at it.
-  const { until, fill, pressSelector } = await import("../../test/browser-test/cdp.ts");
+  const { until, fill, pressSelector } = await import("./lib/cdp.ts");
   await until(
     chrome,
     `(() => { const g = document.getElementById("go");

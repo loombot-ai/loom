@@ -44,14 +44,15 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, gone, retired } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import { remoteClient } from "../../tools/client_build.ts";
 import { writeConfig } from "../../loom/providers/config.ts";
 
-const OUT = new URL("./evidence-relay-drawer/", import.meta.url).pathname;
+const OUT = (await evidence("relay-drawer")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 
 const PHONE = { width: 390, height: 844 } as const;
@@ -155,17 +156,19 @@ for (const f of Object.values(built.libs)) assets.set(f.url.split("?")[0], f.tex
  * destination. All the rig needs of it is that it is a DIFFERENT DOCUMENT from the phone's, at `/`, on this origin.
  */
 const SERVERS_PAGE = '<!doctype html><html lang="en" class="acct"><head><meta charset="utf-8">' +
-  '<title>Your servers - loom</title></head><body><h1 id="accountpage">Your servers</h1></body></html>';
+  '<title>Your servers - loom</title></head><body><h1 id="rig-accountpage">Your servers</h1></body></html>';
 /** THE PHONE'S DOCUMENT'S OWN ADDRESS, in the shape the relay serves it: `/server/<id>/`. */
 const DOC_PATH = "/server/stub-machine/";
 /**
  * **WHAT THIS ORIGIN ANSWERS AT `/apis/servers`, AND IT IS 404 UNLESS A CLAIM ASKS OTHERWISE** (2026-11-27). Production
  * answers 404 there today - measured: `https://relay.loombot.ai/apis/servers` is the relay's own `404 - loom relay` -
- * so the row's ask goes SAME-ORIGIN first, hears nothing, and the account's answer is what fills the cell. That is the
- * default here, because a rig that only ever served the route would prove nothing about the page people are using.
- * The one claim that turns it on is the one that says the same-origin answer is the PREFERRED one.
+ * and since 657e53ab (2026-12-18) the row does not ask it at all: the account's answer is what fills the cell. 404 is
+ * the default here, because a rig that only ever served the route would prove nothing about the page people are using.
+ * The one claim that turns it on is the one that says this origin is still never asked.
  */
 let sameOriginMail: string | null = null;
+/** How many times the page asked THIS origin for `/apis/servers` (657e53ab: it must not). */
+let sameOriginAsks = 0;
 const edge = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   const url = new URL(req.url);
   if (url.pathname === "/") {
@@ -187,12 +190,13 @@ const edge = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
   // THIS RIG'S OWN SWITCH, AND NEVER A PAGE'S (the account stub's `__mode` is the same idea): on, this origin answers
   // `/apis/servers` with an address; off, it 404s the way production does.
   if (url.pathname === "/__sameorigin") {
-    sameOriginMail = url.searchParams.get("email") === "off" ? null : "same@origin.test";
+    sameOriginMail = url.searchParams.get("email") === "off" ? null : SAME_ORIGIN_EMAIL;
     return new Response("ok");
   }
   // **AND THE ADDRESS ASKED SAME-ORIGIN, WHEN THIS ORIGIN HAS ONE TO GIVE** (2026-11-27). NO CORS HEADERS: the page is
   // on this origin, so there is nothing to allow - which is the whole argument for asking here first.
   if (url.pathname === "/apis/servers") {
+    sameOriginAsks++;
     if (sameOriginMail === null) {
       return new Response("not on this origin", { status: 404 });
     }
@@ -267,7 +271,7 @@ const READ = `(() => {
       })(),
       box: box(el),
       align: el ? getComputedStyle(el).textAlign : null,
-      chevrons: el ? el.querySelectorAll(".chev").length : null,
+      chevrons: el ? el.querySelectorAll("${gone(".chev")}").length : null,
     };
   });
   const mail = document.getElementById("acctmail");
@@ -289,8 +293,8 @@ const READ = `(() => {
 
       const round = (x) => Math.round(x * 10) / 10;
       return {
-        glyphSpans: a ? a.querySelectorAll(".rowglyph").length : null,
-        dot: !!document.getElementById("acctdot"),
+        glyphSpans: a ? a.querySelectorAll("${gone(".rowglyph")}").length : null,
+        dot: !!document.querySelector("${gone("#acctdot")}"),
         columns: cs ? cs.gridTemplateColumns : null,
         paddingLeft: cs ? cs.paddingLeft : null,
         borderLeft: cs ? cs.borderLeftWidth : null,
@@ -310,7 +314,7 @@ const READ = `(() => {
       const l = document.getElementById("piilist");
       return l ? [...l.querySelectorAll(".piientry")].map((e) => (e.textContent || "").trim()) : null;
     })(),
-    models: [...document.querySelectorAll("#provlist .modeltext")].map((t) => t.textContent),
+    models: [...document.querySelectorAll("#provlist .block .blockhead .name")].map((t) => t.textContent),
     settingsRow: (() => { const a = document.getElementById("provbtn"); return a ? a.textContent.trim() : null; })(),
   };
 })()`;
@@ -475,7 +479,7 @@ try {
   >(
     chrome,
     `({ href: location.href, title: document.title, path: location.pathname, origin: location.origin,
-        page: !!document.getElementById("accountpage"),
+        page: !!document.getElementById("rig-accountpage"),
         inDocument: !!document.getElementById("acctgo") })`,
   );
   extra.landed = landed;
@@ -526,22 +530,33 @@ try {
   );
   await shot("1-drawer-address");
 
-  // **AND THE SAME-ORIGIN ANSWER IS THE PREFERRED ONE** (the owner, 2026-11-27: the row's press now goes to this
-  // origin's root, so the address is asked here first). Both services answer, WITH DIFFERENT ADDRESSES, so what the
-  // cell shows says which one won - a claim that could not pass by both of them handing back the same string.
+  // **THE ACCOUNT IS THE ONE BASE ASKED** (657e53ab, 2026-12-18). This claim was "same-origin first" (the owner,
+  // 2026-11-27); the relay deleted `/apis/*` by design, so the page stopped asking this origin. Restated at the same
+  // strength: BOTH services answer, WITH DIFFERENT ADDRESSES, and the cell must show the account's while this origin
+  // is asked nothing at all - a claim that could not pass by both of them handing back the same string.
   await fetch(base + "/__sameorigin?email=on");
+  const asksBefore = sameOriginAsks;
   await openDrawer();
   let preferred = "";
   for (let i = 0; i < 40; i++) {
     preferred = await evaluate<string>(chrome, mailText);
-    if (preferred === SAME_ORIGIN_EMAIL) break;
+    if (preferred === EMAIL) break;
     await new Promise((r) => setTimeout(r, 250));
   }
-  holds(
+  // The same chance to ask as the absence wait below gives the page, after the address is on screen.
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  preferred = await evaluate<string>(chrome, mailText);
+  retired(
     "1-drawer: when THIS ORIGIN answers /apis/servers, its address is the one shown - same-origin first, no CORS",
-    preferred === SAME_ORIGIN_EMAIL,
+    "657e53ab",
+    "the row asks the account once: this origin refuses /apis/servers by design (2026-12-18)",
     preferred,
-    SAME_ORIGIN_EMAIL + " (the account service still answers " + EMAIL + ")",
+  );
+  holds(
+    "1-drawer: even when THIS ORIGIN would answer /apis/servers, the account's address is shown and this origin is never asked",
+    preferred === EMAIL && sameOriginAsks === asksBefore,
+    { shown: preferred, sameOriginAsks: sameOriginAsks - asksBefore },
+    { shown: EMAIL, sameOriginAsks: 0 },
   );
   await shot("1b-address-same-origin");
   await fetch(base + "/__sameorigin?email=off");
@@ -734,5 +749,6 @@ try {
 const failed = claims.filter((c) => !c.ok);
 console.log("=== " + (claims.length - failed.length) + " of " + claims.length + " claims held");
 if (failed.length) {
-  throw new Error(failed.length + " claim(s) did not hold - the pictures are in " + OUT);
+  console.error("FAILED: " + failed.length + " claim(s) did not hold - the pictures are in " + OUT);
+  Deno.exit(1);
 }

@@ -16,7 +16,7 @@
  *
  *     deno run -A test/browser-test/viewer_links_repro.ts --expect before|after --evidence <dir>
  *
- * `--expect before` passes only if the defect is there (both links drawn as plain text, the external one
+ * `--expect after` is the default. `--expect before` passes only if the defect is there (both links drawn as plain text, the external one
  * refused, no new target); `--expect after` passes only if it is not. Exits non-zero when a claim is false,
  * and always writes `report.json` plus one PNG per step.
  */
@@ -34,15 +34,17 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence as evidenceDir } from "./lib/rig.ts";
 
 const args = Deno.args;
 const flag = (name: string): string | undefined => {
   const at = args.indexOf(name);
   return at < 0 ? undefined : args[at + 1];
 };
-const evidence = flag("--evidence") ?? "test/browser-test/evidence-viewer-links";
-const expect = flag("--expect") ?? "report";
+const evidence = await evidenceDir("viewer-links");
+// THE FIX IS IN, so a bare run claims it (`after`); `before` is for a tree from before it, `report` only reads.
+const expect = flag("--expect") ?? "after";
 const APP = "viewer";
 /** One fixed scope: the session cookie's NAME carries a hash of it. */
 const SCOPE = "/viewer-links-repro";
@@ -350,7 +352,9 @@ async function main(): Promise<void> {
     report.failures = failures;
     await Deno.writeTextFile(join(evidence, "report.json"), JSON.stringify(report, null, 2));
     if (failures.length && expect !== "report") {
-      throw new Error(failures.length + " claim(s) false:\n  " + failures.join("\n  "));
+      // A VERDICT, NOT A CRASH: exit 1 once the finally below has torn the browser down (a throw read as a crash).
+      console.error(failures.length + " claim(s) false:\n  " + failures.join("\n  "));
+      Deno.exitCode = 1;
     }
     console.log("[viewer-links] " + claims.length + " claims, " + failures.length + " false");
   } finally {

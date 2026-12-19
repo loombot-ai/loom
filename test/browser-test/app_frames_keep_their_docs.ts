@@ -50,16 +50,15 @@
  * Exits non-zero if any claim is false. It is NOT part of `deno test`: it needs Chrome, like the rest of
  * this directory.
  */
-import { evaluate, launchChrome, navigate, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, screenshot, until } from "./lib/cdp.ts";
+import { evidence as evidenceDir } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 // THE LINE LOOMBOT SPLICES into every app page it serves — the page's whole half of the app contract
 // (pointerdown -> panel-dismiss, and the panel's postMessage turned into a loom/app-changed DOCUMENT
 // event). The rig serves the real one, so the page under test is under the real contract.
 import { appPageSnippet } from "../../loombot/routes.ts";
 
-const args = Deno.args;
-const evidenceAt = args.indexOf("--evidence");
-const evidence = evidenceAt >= 0 ? args[evidenceAt + 1] : "test/browser-test/evidence-app-frames";
+const evidence = await evidenceDir("app-frames");
 const BOARD_PAGE = new URL("../../loom/library/task-board/assets/", import.meta.url).pathname;
 
 /** The rows `rules.ts` `rowOf` sends — the same six `board_keeps_its_read.ts` stands the board up with. */
@@ -139,20 +138,20 @@ const stampLine = (name: string, gen: number) =>
 /** The tiny app: a stamp, a read on open, a re-read on loom/app-changed, and what it thinks it is. */
 function tinyPage(stamp: string, gen: number): string {
   return `<!doctype html><meta charset="utf-8"><head>` + stampLine(stamp, gen) + `</head><body>
-<p id="at"></p><p id="reads">0</p><p id="vis"></p>
+<p id="rig-at"></p><p id="rig-reads">0</p><p id="rig-vis"></p>
 <script>
-document.getElementById('at').textContent = window.__stamp;
+document.getElementById('rig-at').textContent = window.__stamp;
 var READS = 0;
 function read() {
   fetch(location.pathname.replace(/\\/+$/, '') + '/__event', { method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ event: 'read', data: {} }) }).then(function () {
-    READS++; document.getElementById('reads').textContent = String(READS);
+    READS++; document.getElementById('rig-reads').textContent = String(READS);
   });
 }
 document.addEventListener('loom/app-changed', read);
 read();
-document.getElementById('vis').textContent = document.visibilityState;
+document.getElementById('rig-vis').textContent = document.visibilityState;
 <\/script></body>`;
 }
 

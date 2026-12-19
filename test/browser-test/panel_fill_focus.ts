@@ -50,13 +50,12 @@ import {
   pressSelector,
   screenshot,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
-const args = Deno.args;
-const evAt = args.indexOf("--evidence");
-const EVIDENCE = evAt >= 0 ? args[evAt + 1] : "test/browser-test/evidence-aria-hidden";
+const EVIDENCE = await evidence("aria-hidden");
 await Deno.mkdir(EVIDENCE, { recursive: true });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -127,7 +126,9 @@ const origin = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
 
 const chrome: Chrome = await launchChrome({ width: 1280, height: 900 });
 let failure = "";
+let checks = 0;
 function check(step: string, saw: Record<string, unknown>, want: Record<string, unknown>) {
+  checks += Object.keys(want).length;
   const bad = Object.entries(want).filter(([k, v]) => JSON.stringify(saw[k]) !== JSON.stringify(v));
   if (bad.length) {
     failure += "\n" + step + ": " +
@@ -181,7 +182,8 @@ const SNAP = `(() => {
   const active = document.activeElement;
   const h = hiddenFor(active);
   const fill = document.querySelector('#wslist .block .blockacts .fill');
-  const link = document.querySelector('#wslist .block a.ws');
+  // THE ROW'S OWN LINK IS THE BLOCK'S a.blockmain (99d25ce7 renamed a.ws; this line was missed, so linkCls read null).
+  const link = document.querySelector('#wslist .block a.blockmain');
   const audit = [];
   for (const n of document.querySelectorAll('[aria-hidden="true"]')) {
     const inside = Array.from(n.querySelectorAll(FOCUSABLE)).map(name);
@@ -287,16 +289,20 @@ try {
   await until(chrome, `!!document.querySelector('#wslist .block .blockacts .fill')`, {
     timeoutMs: 10000,
   });
-  const AT_POINT = `(() => {
+  // ONE EVALUATE PER READING, AND THE SAME ELEMENT IN IT (2026-12-20): the list can be redrawn between two
+  // evaluates (a status frame repaints the rows), and then `inert` was set on a row that was no longer the one
+  // measured - the reading said "inert does not take the press" about an element that was never inert.
+  const AT_POINT = (inert: boolean) =>
+    `(() => {
     const f = document.querySelector('#wslist .block .blockacts .fill');
+    f.inert = ${inert};
     const r = f.getBoundingClientRect();
     const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    f.inert = false;
     return e ? e.tagName + (e.className ? '.' + String(e.className).split(' ').join('.') : '') : null;
   })()`;
-  await evaluate(chrome, `document.querySelector('#wslist .block .blockacts .fill').inert = true`);
-  const inertAt = await evaluate<string | null>(chrome, AT_POINT);
-  await evaluate(chrome, `document.querySelector('#wslist .block .blockacts .fill').inert = false`);
-  const plainAt = await evaluate<string | null>(chrome, AT_POINT);
+  const inertAt = await evaluate<string | null>(chrome, AT_POINT(true));
+  const plainAt = await evaluate<string | null>(chrome, AT_POINT(false));
   await evaluate(chrome, `window.__hold = true; window.__fillClicks = 0`);
   await pressSelector(chrome, "#wslist .block .blockacts .fill");
   await sleep(300);

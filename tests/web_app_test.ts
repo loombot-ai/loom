@@ -597,7 +597,7 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
  * to x"); the arriving strip treated as a reveal (`drewStrip = false` dropped in `switchTo` — test 2 at
  * "y lands folded", whose app carries the count it was started with); the surface record written down
  * (`visitApp` persisted — every `store` assertion). The durable half and the app's own document are
- * measured in a browser (`test/browser-test/frame_visit.ts`): the board still opens on the card it
+ * measured in a browser (`test/browser-test/lib/frame_visit.ts`): the board still opens on the card it
  * remembered, after all of this.
  */
 const appOf = (name: string, extra: Record<string, unknown> = {}) => ({

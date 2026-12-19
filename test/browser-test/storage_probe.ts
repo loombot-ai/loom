@@ -10,9 +10,15 @@
  * accepts up to `uploadCap(limits)` per file (`loombot/uploads.ts`: 3,750,000 for an image on the default
  * provider) — so the base64 the page would have to hold is a third larger than the file.
  */
-import { evaluate, launchChrome, navigate } from "./cdp.ts";
+import { evaluate, launchChrome, navigate } from "./lib/cdp.ts";
+import { precondition } from "./lib/rig.ts";
 
 const ORIGIN = "https://relay.loombot.ai";
+// THE DEPLOYED RELAY IS THE PRECONDITION: no answer from it in 15 s, and there is nothing here to measure.
+await fetch(ORIGIN + "/client/", { signal: AbortSignal.timeout(15_000) }).then((r) =>
+  r.body?.cancel()
+)
+  .catch((e) => precondition("the deployed relay " + ORIGIN + " did not answer (" + e + ")"));
 const chrome = await launchChrome();
 const out: Record<string, unknown> = {};
 try {
