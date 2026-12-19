@@ -3143,11 +3143,11 @@ export class AgentWorker extends Worker {
   }
 
   /**
-   * **REPLS TOGETHER, ONE `ps` BETWEEN THEM.** This was `for (const r of ...) await r.close()`, and a
-   * repl close is not the 1-3 ms the first profile of it claimed: `Repl.close()` goes through
-   * `Proc.kill()`, which walks the repl's subtree with its own `ps`, so it measured 25-31 ms each and 10
-   * repls cost 251-299 ms of a quit (`tracking:serial-shutdown-teardown`). Repls are independent of one
-   * another, so they close together, sharing the cascade's snapshot.
+   * **REPLS TOGETHER.** This was `for (const r of ...) await r.close()`, and a repl close was not the
+   * 1-3 ms the first profile of it claimed: `Proc.kill()` walked the repl's subtree with its own `ps` then,
+   * so it measured 25-31 ms each and 10 repls cost 251-299 ms of a quit
+   * (`tracking:serial-shutdown-teardown`). It is a group kill now, with no `ps`; repls are independent of
+   * one another, so they still close together.
    *
    * `settleAll`, so one repl whose kill throws cannot leave the rest of them — and my own log — open.
    */

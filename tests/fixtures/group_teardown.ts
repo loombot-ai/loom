@@ -169,11 +169,7 @@ if (mode === "repl_stop") {
     mode: "interactive",
   });
   for (const x of [root, w]) rollout.workers.set(x.id, x);
-  const scan = new ProcScan();
-  teardown = async () => {
-    await rollout.close(scan);
-    if (scan.scans !== 0) throw new Error("the quit took " + scan.scans + " ps snapshot(s)");
-  };
+  teardown = () => rollout.close(new ProcScan());
 } else if (mode === "control") {
   // THE POSITIVE CONTROL: a walk, so the test can prove the recording `ps` is the one a walk reaches.
   want = 0;

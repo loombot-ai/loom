@@ -7,10 +7,8 @@
  * agent with a real repl, a sub-agent, a shell worker whose shell has two children of its own — tears it
  * down through `Rollout.close()`, and then asks the OS whether the report told the truth.
  *
- * THREE PROPERTIES BEYOND THE TEXT:
- * - NO `ps` for the whole cascade (`scan.scans === 0`). It was ONE — a shared snapshot for every walk,
- *   31 ms for 12 workers of which a `ps` was ~40 ms — until the kill sites killed by PROCESS GROUP
- *   (`loom/proctree.ts`); now nothing walks, and the report must not add a scan of its own either.
+ * TWO PROPERTIES BEYOND THE TEXT (that the cascade runs NO `ps` is `tests/process_group_test.ts`'s, with a
+ * `ps` on PATH that records every call — the shared-snapshot counter that used to pin it here is gone):
  * - A pid the report calls KILLED is dead, checked with a signal rather than believed.
  * - A closed stdout does not break the shutdown, in a child process with genuinely cancelled pipes —
  *   which is what a detached loombot is, and the only case here that cannot be simulated in-process.
@@ -160,7 +158,7 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
       replPid && shellPid,
       "the test needs both processes running: " + replPid + ", " + shellPid,
     );
-    const sleeps = await descendants(shellPid!, new ProcScan());
+    const sleeps = await descendants(shellPid!);
     assertEquals(
       sleeps.length,
       2,
@@ -202,8 +200,6 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
       report.summary(),
       "stopped 1 run, 2 agents, 1 repl, 1 shell worker, 0 MCP servers — 2 processes killed",
     );
-    // NO ps for the whole cascade: every kill was a group kill, and the record costs no scan of its own.
-    assertEquals(scan.scans, 0, "the teardown took a ps snapshot: some kill site walked a tree");
     // And the claim is true: ask the OS, do not believe the report.
     for (const pid of sleeps) {
       assertEquals(alive(pid), false, "pid " + pid + " was reported killed and is alive");

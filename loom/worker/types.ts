@@ -81,8 +81,8 @@ export interface McpLayer {
    * `stopped` then, since a record is dropped only by a stop. Optional for the same reason `logDir` is.
    */
   status?(name: string, owner?: Worker): "running" | "exited" | "failed" | undefined;
-  /** Close every server this worker mounted — a server dies with its owner. `scan` is the teardown's
-   * shared `ps` snapshot when there is one (`loom/proctree.ts`); without it each close takes its own. */
+  /** Close every server this worker mounted — a server dies with its owner. `scan` carries the
+   * teardown's shutdown record when there is one (`loom/proctree.ts` `ProcScan`). */
   closeAll(owner: Worker, scan?: ProcScan): Promise<void>;
 }
 
