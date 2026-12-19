@@ -804,7 +804,8 @@ function modelChoice(spec, name, meta) {
   // draws a button and the handler goes in through the prop - no `href: ""` and no reaching for the child
   // afterwards to hang a listener on it.
   var drawn = Block({
-    title: Title({ size: "row", children: name }),
+    // A MODEL'S NAME IS WHAT A PERSON IS CHOOSING BETWEEN, so it wraps rather than being cut (owner, 2026-11-26).
+    title: Title({ size: "row", wrap: true, children: name }),
     titleL: null,
     // **BOTH FACTS ARE MARKED, AND EACH SAYS WHICH IT IS** (owner, 2026-12-08: 只要把当前的模型和选中模型都highlight出来,
     // 可是只有选中模型有check). The check is the PICK; what the session is ON NOW was a dashed hairline nobody could
@@ -3738,7 +3739,8 @@ function provListRow(entry, runningName) {
   acts.appendChild(del);
   // THE PROVIDER ROW IS A BLOCK: its right-hand slot is the check when this entry is the one in use.
   var drawn = Block({
-    title: Title({ size: "row", children: entry.name }),
+    // BOTH LINES WRAP (owner, 2026-11-26): the profile name is what he chose, and a cut hides it.
+    title: Title({ size: "row", wrap: true, children: entry.name }),
     titleL: null,
     right: inUse ? String.fromCharCode(10003) : null,
     body: entry.model ? entry.model : null,

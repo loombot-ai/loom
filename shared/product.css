@@ -733,6 +733,18 @@ code.inline {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* **A TITLE A PERSON CHOOSES BETWEEN IS NOT CUT** (owner, 2026-11-26, the model list: "both lines wrap"). The
+   one-line title above is the rule for a NAME read at a glance - a session, a server, a card. A model row's title
+   is the half a person is choosing between, and a cut hides exactly that half, so `Title({ wrap: true })` draws
+   it whole and lets it wrap. The head's `.name` cell carries the same nowrap, so it is released here too, by the
+   title it holds - one rule, read off the one component. */
+.blocktitle.block-wrap,
+.block .blockhead .name:has(> .blocktitle.block-wrap) {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .blocktitle.block-row {
   font-size: var(--type-label);
 }

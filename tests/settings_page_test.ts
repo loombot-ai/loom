@@ -524,11 +524,15 @@ Deno.test("the model block: the rows are the list, the add row is a row, and the
     );
     // THE ADD ROW wears the row's own class: `add a model` is the last row of the list rather than a button under it,
     // which is what makes "a row says one fact" true of the whole block.
+    // **THE ADD ROW IS THE VOCABULARY PRESS IN A BLOCK-ACTION ROW** (2026-12-20: `.blockaction` for its ink and
+    // type, `.blockact` for the row's 44px only).
     // **THE ADD ROW WEARS `.blockact`, THE PAGE'S ONE BLOCK-ACTION DRAWING** (the owner, 2026-11-26): `add a model`
     // and the devices block's `revoke all` are the SAME row - the list's hairline, its 44px, and the list's own left
     // edge - because both ADD or CLEAR rows. It was `.modeladd` while the model block had the idea to itself.
     assert(
-      open.includes('<button id="provadd" class="blockact" type="button">add a model</button>'),
+      open.includes(
+        '<button id="provadd" class="blockaction blockact" type="button">add a model</button>',
+      ),
       home + " page's `add a model` is not a block-action row",
     );
     for (const gone of ["provlistwrap", "configured models"]) {
@@ -740,6 +744,13 @@ Deno.test("the traces block is prose lines and ONE row - no fold, and the page d
   assert(at > 0, "the switch's checkbox has no rule of its own");
   assertStringIncludes(minified(box), "appearance:none", "the browser still draws the checkbox");
   assertStringIncludes(minified(box), "opacity:0", "the checkbox paints something of its own");
+  // **THE SWITCH GIVES ITS TOP PADDING BACK** (6010ac7b, dropped by the merge 8408af1a): without it the traces
+  // block steps 24px from its label where every other block steps 12 (settings_page_shots.ts claim 5).
+  assertStringIncludes(
+    minified(SHEET_TEXT.panel),
+    "#settingsconsent.consentrow{margin-top:calc(-1*var(--sp-3));}",
+    "the traces block's first row spends a second gap under its label again",
+  );
   // AND THE STATE LINES ARE THE BLOCK'S PROSE, not the toggled state line's type: prose is the label's size,
   // `.provnote` is the meta line, and the two being DIFFERENT is what stops one block holding two prose sizes.
   for (const id of ["consentdir", "consentsay", "consentat"]) {

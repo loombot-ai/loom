@@ -208,6 +208,10 @@ function phoneIcon(ink: string): string {
  * That is the progressive half of the confirm - the token ADDS a question in front of the POST and takes nothing
  * away from the load that has no script at all.
  *
+ * **AND THE BUTTON CARRIES NO LINE HEIGHT OF ITS OWN** (6010ac7b, dropped by the merge 8408af1a, restored 2026-12-20):
+ * `#panel .open` sets the drawer rows' one line (`--lh-label`). An inline `line-height:inherit` took the FORM's,
+ * the body's 1.5, and the row measured 39px against Settings' 37.6 (14px/21px against 14px/19.6px).
+ *
  * `data-state` IS THE FACT THE SCRIPT READS BACK: it never guesses whether the machine works, it asks the
  * server for this row again and looks (`client/panel.js` `acctPress`).
  */
@@ -221,7 +225,7 @@ function press(
   return '<form id="acctline" class="acctpress" method="post" action="' + action + '"' +
     ' data-press="' + act + '"' +
     ' style="width:100%;margin:0"><button id="acctbtn" class="open acctbtn" type="submit" data-state="' +
-    state + '" style="line-height:inherit"><span class="rowtext">' + phoneIcon(ink) +
+    state + '"><span class="rowtext">' + phoneIcon(ink) +
     '<span class="acctlabel">' + label + "</span></span></button></form>";
 }
 
