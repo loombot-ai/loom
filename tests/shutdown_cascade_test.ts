@@ -345,9 +345,10 @@ Deno.test("shutdown: a CLOSED stdout does not break the shutdown, and the file k
  * injected clock, in `tests/shutdown_report_test.ts`.
  */
 Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it while it runs", async () => {
-  // 8,000 files removed in 139 ms on the Linux runner (measured 2026-12-19, the 200 ms floor below failed there
-  // while macOS took ~800 ms) - so the count is what carries the removal past the floor on a fast machine.
-  const FILES = 24000;
+  // THE COUNT IS WHAT CARRIES THE REMOVAL PAST THE FLOOR, and the runner is ~10x faster per file than a laptop:
+  // measured 2026-12-19, 8,000 files -> 139 ms and 24,000 -> 190 ms on the Linux runner, against ~800 ms for
+  // 8,000 on macOS. 40,000 is 1.7x the floor's worth at the slower of those two rates.
+  const FILES = 40000;
   // Kept, and NOT load-bearing any more: a machine slow enough still prints the interim tree, which is
   // worth exercising, but nothing below asserts on it — every assertion is the phase boundary, which
   // fires by construction whatever the clock does.
@@ -525,10 +526,11 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
  * not exec): `tmpHandOff: false` is that host. What a real quit does with a tree this big — hand it to a
  * child that finishes it — is the test below (`t20261021-003316`).
  */ Deno.test("shutdown: a huge temp dir is ABANDONED at its budget, and the report says where it is", async () => {
-  // 2,000 files measured 189ms of removal on this machine (~34,000 files/s; `rm -rf` no faster), 10x the
-  // budget below. The margin is what makes claim 1 structural rather than a race, and it is kept small
-  // because this file is in the fast lane: the bug needs 3.86M files, the PROPERTY needs one budget's worth.
-  const FILES = 2000;
+  // 2,000 files measured 189 ms of removal on a laptop (~34,000 files/s; `rm -rf` no faster), 10x the budget
+  // below. ON THE LINUX RUNNER THEY ARE ~13 ms (measured 2026-12-19) - the tree finished inside the budget and
+  // the phase never gave up. 20,000 files is ~160-350 ms there and ~1.6 s on a laptop: 8x the budget at the
+  // slower of the runner's two measured rates.
+  const FILES = 20000;
   const BUDGET_MS = 20;
   const dir = await scratchDir("loom-shutdown-bound-");
   let tmpDir = "";
@@ -615,7 +617,9 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
  * handoff's own proof, that a child outlives the process that started it, is in `tests/tmpdir_test.ts`.
  */
 Deno.test("shutdown: a tree too big for the budget is HANDED OFF to a background rm", async () => {
-  const FILES = 2000;
+  // 20,000 for the reason the test above states: 2,000 remove in ~13 ms on the Linux runner, inside the budget,
+  // so nothing is handed off at all.
+  const FILES = 20000;
   const BUDGET_MS = 20;
   const dir = await scratchDir("loom-shutdown-handoff-");
   let tmpDir = "";
