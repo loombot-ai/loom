@@ -198,7 +198,8 @@ const VERIFY = `(() => {
   const wcs = wrap ? getComputedStyle(wrap) : null;
   // THE PAGE'S OTHER TEXT ACTIONS, for comparison: verify is meant to be THEIR drawing, so its radius is compared
   // with a row action's rather than with a number someone typed here.
-  const peer = document.querySelector("#provlist .modelact");
+  // A row's action is the Block's .blockaction (client/block.js); .modelact was the model row's own class before it.
+  const peer = document.querySelector("#provlist .blockaction");
   const pcs = peer ? getComputedStyle(peer) : null;
   const vv = window.visualViewport;
   const top = vv ? Math.round(vv.offsetTop) : 0;

@@ -310,7 +310,7 @@ const READ = `(() => {
       const l = document.getElementById("piilist");
       return l ? [...l.querySelectorAll(".piientry")].map((e) => (e.textContent || "").trim()) : null;
     })(),
-    models: [...document.querySelectorAll("#provlist .modeltext")].map((t) => t.textContent),
+    models: [...document.querySelectorAll("#provlist .block .blockhead .name")].map((t) => t.textContent),
     settingsRow: (() => { const a = document.getElementById("provbtn"); return a ? a.textContent.trim() : null; })(),
   };
 })()`;

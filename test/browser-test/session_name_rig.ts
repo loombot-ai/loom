@@ -348,12 +348,15 @@ const READ_ROW = (id: string) =>
     .find((r) => r.getAttribute("data-id") === ${JSON.stringify(id)});
   if (!row) return null;
   const name = row.querySelector(".name");
-  const st = row.querySelector(".st");
+  // THE ROW IS THE PRODUCT'S Block (client/block.js, 99d25ce7): the state word is its .blockright, the activity
+  // line its .blockbody, and the dot sits in the .blockmark cell before the name. .st, .about and .name .dot were
+  // the row's classes before it, and each read "" - which a claim on the word or the turns cannot tell from silence.
+  const st = row.querySelector(".blockhead .blockright");
   return {
     name: (name ? name.textContent : "").trim(),
     word: (st ? st.textContent : "").trim(),
-    about: (row.querySelector(".about") || {}).textContent || "",
-    dot: ((row.querySelector(".name .dot") || {}).className) || "",
+    about: (row.querySelector(".blockbody") || {}).textContent || "",
+    dot: ((row.querySelector(".blockmark .dot") || {}).className) || "",
     tip: name ? name.getAttribute("title") : null,
     visible: (() => { const r = row.getBoundingClientRect();
       return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })(),

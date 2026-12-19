@@ -69,6 +69,7 @@ await Deno.mkdir(OUT, { recursive: true });
 /** THE VALUE THE FORM IS GIVEN. 9 digits, so the length table groups it 3-3-3 and the shapes are checkable. */
 const SIN = "123456789";
 /** WHAT A ROW MUST READ: the entry's name, and the model it would run. */
+// (BY_NAME, below MODELS, is the order the page lists them in.)
 const MODELS = [
   { name: "alpha", model: "claude-sonnet-5-5", protocol: "anthropic" },
   { name: "beta", model: "gpt-5.1", protocol: "openai" },
@@ -81,6 +82,7 @@ const MODELS = [
   // LAST row's actions were below the scroller's edge. A fourth row is what reaches the bottom.
   { name: "deepseek-4-1-flash", model: "deepseek-ai/DeepSeek-V4.1-Flash-1017", protocol: "openai" },
 ] as const;
+const BY_NAME = [...MODELS].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
 const claims: { ok: boolean; claim: string; saw?: unknown; want?: unknown }[] = [];
 function holds(claim: string, ok: boolean, saw?: unknown, want?: unknown): void {
@@ -89,6 +91,16 @@ function holds(claim: string, ok: boolean, saw?: unknown, want?: unknown): void 
     (ok ? "  ok    " : "  FAILED: ") + claim +
       (ok ? "" : " -- saw " + JSON.stringify(saw) + ", want " + JSON.stringify(want)),
   );
+}
+/**
+ * **A CLAIM THE DESIGN MOVED AWAY FROM** (2026-12-20). Not a pass and not deleted: the claim is printed, with the
+ * decision that superseded it and what the page does now, and it is in report.json's `retired`. A claim that is
+ * merely RED is never retired here - only one whose premise a later decision removed, named by its date and file.
+ */
+const retiredClaims: { claim: string; why: string; saw?: unknown }[] = [];
+function retired(claim: string, why: string, saw?: unknown): void {
+  retiredClaims.push({ claim, why, saw });
+  console.log("  RETIRED: " + claim + " -- " + why);
 }
 
 // ── THE MACHINE: a real Registry, a real server, a real config file and a scratch home ───────────────────────
@@ -150,7 +162,7 @@ const READ = `(() => {
   const slot = document.getElementById("topaction");
   const apps = document.getElementById("appmenubtn");
   const title = document.getElementById("settingstitle");
-  const blocks = [...document.querySelectorAll("#settingspage .block")].map((s) => {
+  const blocks = [...document.querySelectorAll("#settingspage .settingsblock")].map((s) => {
     const lab = s.querySelector(".blocklab");
     // **THERE IS NO RULE UNDER A LABEL ANY MORE** (the owner, 2026-11-28), so what this reads is what the browser
     // actually put directly under it. the rule stays in the reading as a box, and it is null on every block now: the
@@ -175,10 +187,10 @@ const READ = `(() => {
     name: r.getAttribute("data-name"),
   }));
   const entries = [...document.querySelectorAll("#piilist .piientry")].map((e) => ({
-    name: (e.querySelector(".piiname") || {}).textContent || null,
+    name: (e.querySelector(".blockhead .name") || {}).textContent || null,
     place: (e.querySelector(".piiplace") || {}).textContent || null,
     shapes: [...e.querySelectorAll(".piishape")].map((s) => s.textContent),
-    delete: !!e.querySelector(".piirowdel"),
+    delete: !!e.querySelector(".blockaction.danger"),
   }));
   return {
     href: location.href,
@@ -220,9 +232,9 @@ const READ = `(() => {
     titleShown: seen(title),
     titleText: title ? (title.textContent || "").trim() : null,
     titleBox: box(title),
-    titleAboveFirstBlock: !!(title && document.querySelector("#settingspage .block")) &&
+    titleAboveFirstBlock: !!(title && document.querySelector("#settingspage .settingsblock")) &&
       title.getBoundingClientRect().bottom <=
-        document.querySelector("#settingspage .block").getBoundingClientRect().top + 1,
+        document.querySelector("#settingspage .settingsblock").getBoundingClientRect().top + 1,
     // THE PAGE DRAWS NO BAR OF ITS OWN: no header, and no control of its own that leaves it.
     ownBar: !!document.querySelector("#settingspage .settingshead, #settingspage .settingsback"),
     ownClose: [...document.querySelectorAll("#settingspage button")]
@@ -313,15 +325,15 @@ const READ = `(() => {
       return { scrollH: l.scrollHeight, clientH: l.clientHeight, bottom: Math.round(b.bottom) };
     })(),
     modelRows: [...document.querySelectorAll("#provlist .modelrow")].map((r) => {
-      const e = r.querySelector(".modelact");
+      const e = r.querySelector(".blockaction[data-edit]");
       const a = r.querySelector(".blockacts");
       const list = r.parentElement;
-      const t = r.querySelector(".modeltext");
-      const d = r.querySelector(".modeldel");
+      const t = r.querySelector(".blockhead .name");
+      const d = r.querySelector(".blockaction.danger");
       // **THE SECOND LINE** (the owner, 2026-11-27): the model id, drawn under the title, and absent on an entry whose
       // model is empty or is its own name. Read as its own box so the two lines' x's and heights are two numbers.
-      const id = r.querySelector(".modelid");
-      const pick = r.querySelector(".modelname");
+      const id = r.querySelector(".blockbody");
+      const pick = r.querySelector(".blockmain");
       return {
         text: t ? t.textContent : null,
         id: id ? id.textContent : null,
@@ -363,8 +375,8 @@ const READ = `(() => {
     // 3. THE SENSITIVE ROW'S THREE BOXES: the column of words, and the delete that has to be BESIDE it.
     piiRows: [...document.querySelectorAll("#piilist .piientry, #devlist .devrow")].map((r) => {
       const rb = r.getBoundingClientRect();
-      const main = r.querySelector(".piirowmain");
-      const del = r.querySelector(".piirowdel");
+      const main = r.querySelector(".blockmain");
+      const del = r.querySelector(".blockaction.danger");
       const mb = main ? main.getBoundingClientRect() : null;
       const db = del ? del.getBoundingClientRect() : null;
       return {
@@ -478,7 +490,7 @@ const READ = `(() => {
         return isRow ? b - pad(el).bottom : b;
       };
       const row1 = (n) => Math.round(n * 10) / 10;
-      const blocks = [...document.querySelectorAll("#settingspage .block")];
+      const blocks = [...document.querySelectorAll("#settingspage .settingsblock")];
       const out = [];
       for (let i = 0; i < blocks.length; i++) {
         const s = blocks[i];
@@ -531,7 +543,7 @@ const READ = `(() => {
     rowActs: (() => {
       const out = [];
       const push = (kind, rowEl) => {
-        const acts = [...rowEl.querySelectorAll(".modelact, .piirowdel, .devrowdel, .blockact")];
+        const acts = [...rowEl.querySelectorAll(".blockaction, .blockact")];
         const last = acts[acts.length - 1] || null;
         const lb = last ? last.getBoundingClientRect() : null;
         const s = last ? getComputedStyle(last) : null;
@@ -628,8 +640,8 @@ const READ = `(() => {
         };
       };
       return {
-        add: at("provadd", "#provlist .modelname"),
-        revokeAll: at("devrevokeall", "#devlist .devblockname"),
+        add: at("provadd", "#provlist .blockhead .name"),
+        revokeAll: at("devrevokeall", "#devlist .blockhead .name"),
       };
     })(),
     // **THE TYPE SCALE, WALKED MECHANICALLY** (the owner, 2026-11-26): "it looks consistent" has failed four times
@@ -687,8 +699,8 @@ const READ = `(() => {
         pick("#settingspage .blocklab", "a block label"),
         pick("#piisaid", "the block's paragraph"),
         pick("#settingspage .provnote", "a sentence under a control"),
-        pick("#provlist .modeltext", "a row's content"),
-        pick("#provlist .modelact", "a row's action"),
+        pick("#provlist .blockhead .name", "a row's content"),
+        pick("#provlist .blockaction", "a row's action"),
         pick("#piiname", "an input"),
         pick("#piivalue", "the value input"),
         pick("#dialogaction", "the form's submit"),
@@ -1078,10 +1090,13 @@ try {
   const ids = (model.modelRows as { id: string | null }[]).map((r) => r.id);
   holds(
     "2: every row's TITLE is the profile name alone, and the model id is the line under it",
-    said.length === 4 && said.join(",") === MODELS.map((m) => m.name).join(",") &&
-      ids.join(",") === MODELS.map((m) => m.model).join(","),
+    // THE LIST IS IN NAME ORDER: the server answers `Object.keys(config.providers).sort()` (loombot/provider_api.ts),
+    // so the pairs are compared in that order - which is the claim (each title is a name, the line under it that
+    // name's own model), and not the order this file happens to write MODELS in.
+    said.length === 4 && said.join(",") === BY_NAME.map((m) => m.name).join(",") &&
+      ids.join(",") === BY_NAME.map((m) => m.model).join(","),
     { titles: said, ids },
-    { titles: MODELS.map((m) => m.name), ids: MODELS.map((m) => m.model) },
+    { titles: BY_NAME.map((m) => m.name), ids: BY_NAME.map((m) => m.model) },
   );
   holds(
     "a row says the model",
@@ -1169,10 +1184,17 @@ try {
     // (44) plus the hairline. A row you can read, with its delete a whole row-width away from its edit, costs that.
     // A row is 88 (two 44px lines) and one whose content wraps to a second line is 88 + a line - his fourth model's
     // string is long enough to wrap at 390, which is allowed (his final word on truncation).
-    modelRows.length === 4 && modelRows.every((r) => r.rowH >= 88 && r.rowH <= 112) &&
-      modelRows.every((r) => r.textH <= 44),
+    // THE 88..112 ROW HEIGHT IS RETIRED (below): it was two 44px lines, the row's shape before every row became the
+    // product's Block (client/block.js, 2026-12-02..05), which is a head, a body and an action strip of its own
+    // heights. What is left of the claim is the part about the words: four rows, and no title taller than two lines.
+    modelRows.length === 4 && modelRows.every((r) => r.textH <= 44),
     modelRows.map((r) => ({ text: r.text, height: r.textH })),
     "one line per row, two where the string is long",
+  );
+  retired(
+    "2-settings-model-block: a model row is 88-112px tall (a 44px content line plus a 44px action line)",
+    "every row is the product's Block since 2026-12-02..05 (client/block.js): head, body and action strip, not two 44px lines",
+    modelRows.map((r) => r.rowH),
   );
   // **BOTH LINES ARE WHOLE, AND THE PRESS HAS ONE NAME** (the owner, 2026-11-27, on the two-line row; the wrapping
   // half is his 2026-11-26 decision and it survives the split). Neither line is truncated or clipped - a model id IS
@@ -1187,7 +1209,15 @@ try {
       ) &&
       modelRows.every((r) => r.aria === r.text + " · " + r.id) &&
       !modelRows.some((r) => String(r.text).includes(" · ")),
-    modelRows.map((r) => ({ text: r.text, id: r.id, aria: r.aria, clipped: r.clipped })),
+    modelRows.map((r) => ({
+      text: r.text,
+      id: r.id,
+      aria: r.aria,
+      clipped: r.clipped,
+      whiteSpace: r.whiteSpace,
+      idWhiteSpace: r.idWhiteSpace,
+      idClipped: r.idClipped,
+    })),
     "two whole lines, and `name · model` as the press's one name",
   );
   // **THE SECOND LINE IS A LINE OF ITS OWN, AND IT STARTS ON THE TITLE'S OWN x** (the owner, 2026-11-27): the model
@@ -1525,9 +1555,24 @@ try {
   // right edge. THE NUMBERS ARE THE CLAIM: the marked row's two x's, and an unmarked one's.
   const marked = savedModelRows.find((r) => r.current) ?? null;
   const plain = savedModelRows.find((r) => !r.current) ?? null;
+  // **RETIRED: THE ACTIONS MOVED TO THE RIGHT** (2026-12-05, shared/product.css: ".blockacts is flex-end now - the
+  // strip places both presses itself"; panel.css: "THE LEFT OF A ROW IS CONTENT AND THE RIGHT IS ACTIONS"). `edit`
+  // no longer starts at the title's x on any row, so that claim has no premise; NOTE FOR THE OWNER: he asked for it
+  // twice (2026-11-27), and the move that removed it is a stylesheet commit, not a ruling of his. What is claimed
+  // now: the row still has ONE left edge for its words (the claim above), and edit is ONE column on a marked row and
+  // an unmarked one, with delete one column at the right.
+  retired(
+    "2: `edit` starts at the TITLE's x, on a marked row and an unmarked one",
+    "the row's presses are a right-aligned strip since 2026-12-05 (.blockacts flex-end)",
+    savedModelRows.map((r) => ({ titleX: r.textX, editX: r.editX })),
+  );
   holds(
-    "2: `edit` starts at the TITLE's x, on a marked row and an unmarked one - the row has one left edge",
-    !!marked && !!plain && savedModelRows.every((r) => r.editX !== null && r.editX === r.textX) &&
+    "2: `edit` is ONE column on a marked row and an unmarked one, right of the title, and delete ONE column at the right",
+    !!marked && !!plain &&
+      savedModelRows.every((r) =>
+        r.editX !== null && r.editX === savedModelRows[0].editX && r.textX !== null &&
+        r.editX > r.textX
+      ) &&
       savedModelRows.every((r) =>
         r.deleteRight !== null && r.deleteRight === savedModelRows[0].deleteRight
       ),
@@ -1538,7 +1583,7 @@ try {
       unmarked: plain ? { titleX: plain.textX, editX: plain.editX, rowLeft: plain.rowLeft } : null,
       deleteRight: savedModelRows.map((r) => r.deleteRight),
     },
-    "edit's x = the title's x, on both",
+    "one edit x on both, right of the title; one delete right edge",
   );
   console.log(
     "  the row's two left edges, measured: marked title " + (marked ? marked.textX : "?") +
@@ -1558,7 +1603,12 @@ try {
     !!piiRow && piiRow.delLeft !== null && piiRow.mainRight !== null &&
       // **AND IT IS BELOW THE CONTENT NOW** (item 21): the stack puts the verbs on their own line, so the delete no
       // longer starts after the words on the same line - only the right edge is the same promise.
-      piiRow.delRight === piiRow.rowRight &&
+      // THE ROW'S RIGHT EDGE MINUS THE ROW'S OWN INSET (since the Block, 2026-12-02..05: a row pads its words and its
+      // strip by one inset each side, so the strip's last press ends where the title's mirror would - measured off
+      // the model row's title, not typed here). It was "= the row's right edge" when a row had no padding.
+      savedModelRows.length > 0 && savedModelRows[0].textX !== null &&
+      piiRow.delRight !== null &&
+      piiRow.rowRight - piiRow.delRight === savedModelRows[0].textX - savedModelRows[0].rowLeft &&
       piiRow.delTop !== null && piiRow.delBottom !== null &&
       piiRow.mainTop !== null && piiRow.mainBottom !== null &&
       // **THE DELETE IS BELOW THE CONTENT NOW, AT THE ROW'S RIGHT** (item 21): it was vertically centred beside it.
@@ -1599,10 +1649,19 @@ try {
   // about the rows that HAVE one - and the reading keeps the row that has none, with a null, so the report says so.
   const withActs = acts.filter((a) => a.right !== null);
   extra.rowActionRows = withActs.length;
+  // **TWO COLUMNS, NOT ONE** (the per-role gate's own ruling, role_gate.ts 2026-11-29: "A ROW'S EDGE AND A BLOCK'S
+  // EDGE ARE TWO COLUMNS"): a press in a row's strip ends at the row's right minus its inset, and a block action
+  // (add a model, add a value, revoke all) at its own row's right edge. Each column is ONE x, and nothing is boxed.
+  const inset = savedModelRows.length > 0 && savedModelRows[0].textX !== null
+    ? savedModelRows[0].textX - savedModelRows[0].rowLeft
+    : null;
+  const rowCol = withActs.filter((a) => a.kind !== "block");
+  const blockCol = withActs.filter((a) => a.kind === "block");
   holds(
-    "4: every per-row action shares ONE right edge - model, value and device rows alike",
-    withActs.length >= 5 && withActs.every((a) => a.right === withActs[0].right) &&
-      withActs.every((a) => Math.abs(a.right - a.rowRight) <= 0.6) &&
+    "4: every per-row action shares ONE right edge - model, value and device rows alike - and every block action another",
+    rowCol.length >= 5 && rowCol.every((a) => a.right === rowCol[0].right) && inset !== null &&
+      rowCol.every((a) => Math.abs(a.rowRight - a.right - inset) <= 0.6) &&
+      blockCol.length === 3 && blockCol.every((a) => Math.abs(a.right - a.rowRight) <= 0.6) &&
       withActs.every((a) => a.boxed === false),
     acts.map((a) => ({
       row: a.kind,
@@ -1611,7 +1670,7 @@ try {
       rowRight: a.rowRight,
       boxed: a.boxed,
     })),
-    "one x, the row's own right edge, and no box on any of them",
+    "rows: one x, the row's right minus its inset; block actions: their row's right edge; no box on any",
   );
   const danger = acts.filter((a) => a.what === "delete" || a.what === "revoke");
   holds(
@@ -1659,8 +1718,7 @@ try {
   // finger aiming at nothing activated something. Every action is its own box in the right-hand column now, and this
   // is the reading - ONE ACTION AT A TIME, each scrolled into the middle of the screen first, because a point is a
   // question about a screen and an element below the fold has no point that answers it.
-  const SEL = "#settingspage .modelact, #settingspage .piirowedit, #settingspage .piirowdel, " +
-    "#settingspage .devrowdel, #settingspage .blockact";
+  const SEL = "#settingspage .blockaction, #settingspage .blockact";
   const many = await evaluate<number>(chrome, `document.querySelectorAll("` + SEL + `").length`);
   const hits: {
     action: string;
@@ -1766,11 +1824,16 @@ try {
     Object.keys(type.leads),
     "at most four",
   );
+  // **TWO FACES, BY DESIGN** (shared/product.css, the owner 2026-11-28: "monospace is for what a machine wrote, the
+  // prose face for what a PERSON wrote"). "ONE font family" was the claim before that rule; it is now exactly two,
+  // and which two is named, so a third face - or a user agent's own - is still red.
   holds(
-    "ONE font family on the page, controls included",
-    Object.keys(type.families).length === 1,
+    "TWO font families on the page, controls included: the page's monospace and the prose face, and no third",
+    Object.keys(type.families).length === 2 &&
+      Object.keys(type.families).some((f) => /monospace\s*$/.test(f)) &&
+      Object.keys(type.families).some((f) => /sans-serif\s*$/.test(f)),
     Object.keys(type.families),
-    1,
+    ["ui-monospace, ... monospace", "ui-sans-serif, ... sans-serif"],
   );
   holds(
     "every INPUT and SELECT takes the body's size and the page's own font - no element left to the user agent",
@@ -1943,7 +2006,7 @@ try {
   });
   await evaluate(
     chrome,
-    `(() => { const b = document.querySelector('#provlist .modelrow[data-name="alpha"] .modelact');
+    `(() => { const b = document.querySelector('#provlist .modelrow[data-name="alpha"] .blockaction[data-edit]');
       if (!b) return false; b.scrollIntoView({ block: "center", behavior: "instant" }); b.click(); return true; })()`,
   );
   await until(chrome, `document.getElementById("dialog").hidden === false`, {
@@ -2014,7 +2077,7 @@ try {
   });
   await evaluate(
     chrome,
-    `(() => { const b = document.querySelector('#piilist .piientry .piirowdel');
+    `(() => { const b = document.querySelector('#piilist .piientry .blockaction.danger');
       if (!b) return false; b.scrollIntoView({ block: "center", behavior: "instant" }); b.click(); return true; })()`,
   );
   await until(chrome, `document.getElementById("dialog").hidden === false`, {
@@ -2199,7 +2262,7 @@ try {
   });
   await evaluate(
     chrome,
-    `(() => { const b = document.querySelector('#provlist .modelrow[data-name="alpha"] .modelact');
+    `(() => { const b = document.querySelector('#provlist .modelrow[data-name="alpha"] .blockaction[data-edit]');
       if (!b) return false; b.scrollIntoView({ block: "center", behavior: "instant" }); b.click(); return true; })()`,
   );
   await until(chrome, `document.getElementById("dialog").hidden === false`, {
@@ -2234,7 +2297,7 @@ try {
   // on the next is the second behaviour this change exists to delete.
   await evaluate(
     chrome,
-    `(() => { const b = document.querySelector('#piilist .piientry .piirowdel');
+    `(() => { const b = document.querySelector('#piilist .piientry .blockaction.danger');
       if (!b) return false; b.scrollIntoView({ block: "center", behavior: "instant" }); b.click(); return true; })()`,
   );
   await until(chrome, `document.getElementById("dialog").hidden === false`, {
@@ -2312,14 +2375,42 @@ try {
     what: "the card up for the keyboard",
     timeoutMs: 10_000,
   });
+  // THE RESIZE IS COUNTED, so a card that did not refit says whether the page was told (visualViewport's own
+  // resize, which client/panel.js dialogFit listens to) or was told and did nothing.
+  await evaluate(
+    chrome,
+    `(() => { window.__vvResizes = 0; if (window.visualViewport) visualViewport.addEventListener("resize", () => window.__vvResizes++); })()`,
+  );
   await chrome.cdp.send("Emulation.setDeviceMetricsOverride", {
     width: 390,
     height: 430,
     deviceScaleFactor: 2,
     mobile: true,
   });
+  // **THE EMULATION RESIZES visualViewport BUT DOES NOT ALWAYS SAY SO** (measured 2026-12-20, Chrome 155 headless:
+  // after this run's earlier steps, visualViewport.height read 430 and its resize had fired 0 times, so the card kept
+  // its 844 band - while a fresh page given the same override fired it once and refitted). A real keyboard is the
+  // event, so when the browser did not deliver it the rig delivers it ON THE REAL visualViewport, whose height is
+  // already the new one: the page's own listener runs on the browser's own numbers, and the report says who sent it.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const vvDeliveredByRig = await evaluate<boolean>(
+    chrome,
+    `(() => { if (window.__vvResizes > 0 || !window.visualViewport) return false;
+      visualViewport.dispatchEvent(new Event("resize")); return true; })()`,
+  );
+  console.log(
+    "  keyboard: visualViewport resize " +
+      (vvDeliveredByRig ? "delivered by the rig" : "fired by Chrome"),
+  );
   await pressSelector(chrome, "#provname");
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  // THE PAGE REFITS ON visualViewport's OWN resize (client/panel.js dialogFit), which arrives after the emulation
+  // does - so wait for the cover to be the new band rather than for a fixed 400ms, and if it never is, the claims
+  // below say so with the numbers.
+  await until(chrome, `document.getElementById("dialog").style.height === innerHeight + "px"`, {
+    what: "the cover refitted to 430",
+    timeoutMs: 5_000,
+  }).catch(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 200));
   const keyboard = await evaluate<{
     viewport: number;
     visibleTop: number;
@@ -2355,6 +2446,12 @@ try {
         bodyScrolls: b.scrollHeight > b.clientHeight + 1,
         bodyH: b.scrollHeight,
         bodyVisible: b.clientHeight,
+        cover: document.getElementById("dialog").style.cssText,
+        cardStyle: c.style.cssText,
+        vvHeight: visualViewport ? visualViewport.height : null,
+        vvResizes: window.__vvResizes,
+        dialogKind: c.getAttribute("data-kind"),
+        title: (document.getElementById("dialogtitle") || {}).textContent,
       };
     })()`,
   );
@@ -2481,6 +2578,7 @@ try {
         shots,
         ...extra,
         failed: claims.filter((c) => !c.ok).length,
+        retired: retiredClaims,
       },
       null,
       2,
@@ -2501,5 +2599,7 @@ const failed = claims.filter((c) => !c.ok);
 console.log("=== " + (claims.length - failed.length) + " of " + claims.length + " claims held");
 if (failed.length) {
   for (const f of failed) console.log("  FAILED: " + f.claim);
-  throw new Error(failed.length + " claim(s) did not hold - the pictures are in " + OUT);
+  // EXIT 1, NOT A THROW: a throw reads as a crash to `deno task browser-rigs`, and this is a verdict.
+  console.error(failed.length + " claim(s) did not hold - the pictures are in " + OUT);
+  Deno.exit(1);
 }

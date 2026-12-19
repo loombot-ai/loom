@@ -181,7 +181,8 @@ const SNAP = `(() => {
   const active = document.activeElement;
   const h = hiddenFor(active);
   const fill = document.querySelector('#wslist .block .blockacts .fill');
-  const link = document.querySelector('#wslist .block a.ws');
+  // THE ROW'S OWN LINK IS THE BLOCK'S a.blockmain (99d25ce7 renamed a.ws; this line was missed, so linkCls read null).
+  const link = document.querySelector('#wslist .block a.blockmain');
   const audit = [];
   for (const n of document.querySelectorAll('[aria-hidden="true"]')) {
     const inside = Array.from(n.querySelectorAll(FOCUSABLE)).map(name);

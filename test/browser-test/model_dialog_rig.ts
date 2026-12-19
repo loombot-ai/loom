@@ -70,6 +70,12 @@ const claims: Claim[] = [];
 function holds(claim: string, ok: boolean, saw?: unknown, want?: unknown): void {
   claims.push({ ok, claim, saw, want });
 }
+/** A CLAIM A LATER DECISION REMOVED THE PREMISE OF: printed with that decision, never counted as held. */
+const retiredClaims: { claim: string; why: string }[] = [];
+function retired(claim: string, why: string): void {
+  retiredClaims.push({ claim, why });
+  console.log("RETIRED " + claim + " -- " + why);
+}
 
 /**
  * THE PREFLIGHT: WHAT THIS RIG NEEDS, ASKED BEFORE IT SPENDS A MINUTE.
@@ -252,7 +258,8 @@ cases.push(
     title: titleOf("b"),
     id: idB,
     note: NOTE_RUNNING,
-    line: "Running one - switches to two at its next turn.",
+    // THE LINE IS GONE since 60ae8cdf (2026-12-08); `in use` on the running row carries it.
+    line: "",
     chosen: 1,
     running: 1,
   },
@@ -299,7 +306,10 @@ function expectedWords(c: Case): number {
   const words = (s: string) => s.split(/\s+/).filter((w) => w !== "" && w !== "·").length;
   const marks: Record<string, string> = {};
   if (c.key === "a") marks["one"] = "\u2713";
-  if (c.key === "b") marks["two"] = "\u2713";
+  if (c.key === "b") {
+    marks["two"] = "\u2713";
+    marks["one"] = "in use";
+  }
   if (c.key === "c") marks["two"] = "\u2713";
   if (c.key === "d") marks[""] = "\u2713";
   // A CANDIDATE'S THREE PARTS CONCATENATE WITH NO SEPARATOR - name, meta and mark are three SPANS inside one
@@ -332,11 +342,16 @@ const READ_DIALOG = `(() => {
   // card, and a candidate wears the settings page's model row - one glyph, one cell, the picked name in the
   // heavier weight. What is RUNNING has no glyph at all; it is the row's dashed hairline, and the one line under
   // the list says it in words in exactly the case where the two are different models.
-  const wordOf = (b) => { const c = b.querySelector(".modelpick"); return c ? c.textContent : ""; };
-  const nameOf = (b) => { const n = b.querySelector(".modeloptname"); return n ? n.textContent : ""; };
-  const metaOf = (b) => { const m = b.querySelector(".modeloptmeta"); return m ? m.textContent : ""; };
+  // A CANDIDATE IS THE PRODUCT'S Block (client/block.js, 2026-12-02): its mark is the head's .blockright cell, its
+  // name the head's .name, its facts the .blockbody. .modelpick/.modeloptname/.modeloptmeta were its own classes
+  // before, and read "" on every row - which "no word, one glyph" cannot tell from a row with nothing in it.
+  const wordOf = (b) => { const c = b.querySelector(".blockhead .blockright"); return c ? c.textContent : ""; };
+  const nameOf = (b) => { const n = b.querySelector(".blockhead .name"); return n ? n.textContent : ""; };
+  const metaOf = (b) => { const m = b.querySelector(".blockbody"); return m ? m.textContent : ""; };
   const words = (s) => String(s).split(/\\s+/).filter((w) => w !== "" && w !== "·").length;
-  const parts = [".dialogtitle", ".modelnote", ".modelrun"]
+  // THE TITLE IS #dialogtitle, inside the block's .blockhead > .name (client/card.js: the card is the product's
+  // Block since 2026-12-05). .dialogtitle was the class of the card before it, and querySelector found nothing.
+  const parts = ["#dialogtitle", ".modelnote", ".modelrun"]
     .map((s) => card.querySelector(s)).filter((n) => !!n);
   Array.from(card.querySelectorAll("button")).forEach((b) => parts.push(b));
   const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect();
@@ -347,11 +362,13 @@ const READ_DIALOG = `(() => {
   const line = card.querySelector(".modelrun");
   const list = card.querySelector(".modellist");
   const opt = (b) => ({ spec: b.getAttribute("data-spec"), name: nameOf(b), meta: metaOf(b),
-    mark: wordOf(b), ariaChecked: b.getAttribute("aria-checked"), look: look(b), rect: rect(b) });
+    mark: wordOf(b),
+    // aria-checked IS ON THE CANDIDATE'S PRESS, the Block's button.blockmain[role=radio], not on the row around it.
+    ariaChecked: (b.querySelector('[role="radio"]') || b).getAttribute("aria-checked"), look: look(b), rect: rect(b) });
   const root = getComputedStyle(document.documentElement);
   return {
     words: parts.reduce((n, el) => n + words(el.textContent), 0),
-    title: card.querySelector(".dialogtitle").textContent,
+    title: card.querySelector("#dialogtitle").textContent,
     who: card.querySelector(".modelwho").textContent,
     note: card.querySelector(".modelnote").textContent,
     line: line ? line.textContent : "",
@@ -365,7 +382,7 @@ const READ_DIALOG = `(() => {
     looks: {
       line: line ? look(line) : null,
       note: card.querySelector(".modelnote") ? look(card.querySelector(".modelnote")) : null,
-      name: opts.length ? look(opts[0].querySelector(".modeloptname")) : null,
+      name: opts.length ? look(opts[0].querySelector(".blockhead .name")) : null,
     },
     listRect: rect(list),
     listScroll: list ? { client: list.clientHeight, scroll: list.scrollHeight } : null,
@@ -441,7 +458,9 @@ const rowOf = (c: Case) =>
  * thrown selector.
  */
 const sheetItem = (kase: Case) =>
-  `Array.from(((${rowOf(kase)}) || { querySelectorAll: () => [] }).querySelectorAll(".sheet .act"))
+  `Array.from(((${
+    rowOf(kase)
+  }) || { querySelectorAll: () => [] }).querySelectorAll(".sheet .blockaction"))
     .find((b) => b.getAttribute("data-focus") === ${JSON.stringify(kase.id + " model")})`;
 
 /** TRUE WHEN THE ROW'S `dots` IS ON SCREEN: the one condition that says the panel is reachable with a press. */
@@ -612,12 +631,22 @@ try {
           view.chosen.map((o) => ({ spec: o.spec, mark: o.mark })),
           { count: 1, mark: "\u2713" },
         );
+        // **THE RUNNING ROW SAYS `in use` NOW** (60ae8cdf, 2026-12-08: "the running model says in use, the sentence
+        // under the list goes"). Until then what ran had no mark of its own - a dashed hairline, and one sentence
+        // under the list in case (b) - so this claim was "no other candidate carries anything". It is now exactly
+        // as strict about the new rule: the pick carries the glyph, a running row that is NOT the pick carries the
+        // two words `in use` and nothing else, and every other cell is empty.
+        const inUse = (o: { spec: string }) =>
+          kase.running === 1 && view.chosen.length === 1 && o.spec !== view.chosen[0].spec &&
+          view.running.some((r) => r.spec === o.spec);
         holds(
-          `${tag}: and NO other candidate carries a glyph - the cell is reserved, and empty`,
+          `${tag}: every other cell holds only its fact - \`in use\` on a running row that is not the pick, else empty`,
           view.chosen.length === 1 &&
-            view.options.every((o) => o.mark === (o.spec === view.chosen[0].spec ? "\u2713" : "")),
+            view.options.every((o) =>
+              o.mark === (o.spec === view.chosen[0].spec ? "\u2713" : inUse(o) ? "in use" : "")
+            ),
           view.options.map((o) => ({ spec: o.spec, mark: o.mark })),
-          "one glyph, on the pick",
+          "the glyph on the pick, `in use` on the running row when it differs, nothing else",
         );
         holds(
           `${tag}: the chosen candidate is the spec the machine says this session's next start uses`,
@@ -634,9 +663,12 @@ try {
         );
         holds(
           `${tag}: ONE glyph in the whole list, never two marks for one row`,
-          view.marks.length === 1 && view.marks[0] === "\u2713",
+          view.marks.filter((w) => w === "\u2713").length === 1 &&
+            view.marks.length === 1 + kase.running && view.marks.every((w) =>
+              w === "\u2713" || w === "in use"
+            ),
           view.marks,
-          ["\u2713"],
+          kase.running === 1 ? ["\u2713", "in use"] : ["\u2713"],
         );
         if (kase.running === 1) {
           holds(
@@ -652,38 +684,27 @@ try {
             m.runningModel,
           );
         }
-        // 3. THE ONE LINE: drawn once, and only in case (b).
+        // 3. THE ONE LINE IS GONE (60ae8cdf, 2026-12-08): `in use` on the running row says what it said. So the claims
+        // that it read "Running one - switches to two at its next turn.", was ONE sentence and was drawn at a name's
+        // weight are RETIRED, and what is left is the claim that matters once it is gone: in no case does a line,
+        // or the room for one, come back.
+        if (kase.key === "b") {
+          retired(
+            'the difference line is "Running one - switches to two at its next turn.", one sentence, at a name\'s weight',
+            "60ae8cdf (2026-12-08): the running row says `in use` and the sentence under the list goes",
+          );
+        }
         holds(
-          `${tag}: the difference line is ${JSON.stringify(kase.line)}`,
-          view.line === kase.line,
+          `${tag}: no difference line is drawn`,
+          view.line === "",
           view.line,
-          kase.line,
+          "",
         );
         holds(
           `${tag}: the line takes no room when there is nothing to explain`,
           kase.line !== "" || view.lineShown === false,
           { lineShown: view.lineShown, height: view.lineRect?.h ?? null },
           { lineShown: false },
-        );
-        holds(
-          `${tag}: the line is ONE sentence`,
-          (view.line.match(/[.!?]/g) ?? []).length === (kase.line === "" ? 0 : 1),
-          view.line,
-          { sentences: kase.line === "" ? 0 : 1 },
-        );
-        // 3b. AND THE LINE IS DRAWN AS THE DIALOG'S STATEMENT, not as a footnote: the same size and colour as
-        // a candidate's own NAME, and a size off the boilerplate sentence above the list. This is what the
-        // browser showed and the fake DOM could not - the line was 12px --dim2, the quietest thing in the card.
-        holds(
-          `${tag}: the one line is drawn at a candidate name's weight, not the note's`,
-          kase.line === ""
-            ? view.lineShown === false
-            : view.looks.line !== null && view.looks.name !== null && view.looks.note !== null &&
-              view.looks.line.fontSize === view.looks.name.fontSize &&
-              view.looks.line.color === view.looks.name.color &&
-              view.looks.line.fontSize !== view.looks.note.fontSize,
-          view.looks,
-          { sameAsAName: true, differsFromTheNote: true },
         );
 
         // 4. THE ONE SENTENCE UNDER THE TITLE, and it is one sentence.
@@ -797,7 +818,11 @@ for (const c of claims) {
 if (failure) console.log("FAIL the run itself\n       " + failure);
 await Deno.writeTextFile(
   OUT + "report.json",
-  JSON.stringify({ at: new Date().toISOString(), failure, claims, shots, readings }, null, 2) +
+  JSON.stringify(
+    { at: new Date().toISOString(), failure, claims, retired: retiredClaims, shots, readings },
+    null,
+    2,
+  ) +
     "\n",
 );
 const words = cases.map((c) => ({ case: c.key, words: expectedWords(c) }));
