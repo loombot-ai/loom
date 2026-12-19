@@ -628,46 +628,54 @@ export class Repl {
     void link.opened.then((yes) => {
       if (yes) this.#cameUp = true;
     });
-    // A `Proc` THAT REFUSES ITS ENVIRONMENT (a pii name the child already has) throws before this repl
-    // exists: the channel server this constructor just opened would otherwise outlive the failed repl for
-    // the rest of the process, with no handle left to close it.
-    this.#proc = new Proc(
-      denoCmd,
-      args,
-      {
-        cwd: real,
-        // NO bridge URL or token in here: every process the agent spawns inherits this environment,
-        // and the token is the credential for `call` — spawn, purge, every tool
-        // (tracking:repl-protocol-shares-stdio). They travel in `hello`, the first line of stdin.
-        env: {
-          // No LOOM_ variable at all (`proc.ts` scrubs every one): configuration travels in `hello` below.
-          // No LOOM_ALLOW_SH either: `js_repl` asks
-          // `Deno.permissions.querySync({name: "run"})` instead, so the permission IS the source of
-          // truth and the surface cannot disagree with a flag we also had to remember to pass.
-          // Unix honours TMPDIR, so makeTempFile lands inside the grant above.
-          ...(this.opts.tmpDir ? { TMPDIR: this.opts.tmpDir } : {}),
+    // A `Proc` THAT CANNOT SPAWN (`.spawn()` throws) would otherwise leave this constructor's channel
+    // server, and the credential it minted, alive for the rest of the process with no handle to close them.
+    let proc: Proc;
+    try {
+      proc = new Proc(
+        denoCmd,
+        args,
+        {
+          cwd: real,
+          // NO bridge URL or token in here: every process the agent spawns inherits this environment,
+          // and the token is the credential for `call` — spawn, purge, every tool
+          // (tracking:repl-protocol-shares-stdio). They travel in `hello`, the first line of stdin.
+          env: {
+            // No LOOM_ variable at all (`proc.ts` scrubs every one): configuration travels in `hello` below.
+            // No LOOM_ALLOW_SH either: `js_repl` asks
+            // `Deno.permissions.querySync({name: "run"})` instead, so the permission IS the source of
+            // truth and the surface cannot disagree with a flag we also had to remember to pass.
+            // Unix honours TMPDIR, so makeTempFile lands inside the grant above.
+            ...(this.opts.tmpDir ? { TMPDIR: this.opts.tmpDir } : {}),
+          },
+          link,
+          groupFile,
+          // THE ONE CHANNEL for a child's configuration: the bridge, its credential, the channel, and the
+          // provider's attachment limits `read()` refuses past at the call site (`setChildLimits`).
+          hello: {
+            bridgeUrl,
+            token,
+            channelUrl,
+            limits: this.opts.attachmentLimits,
+            library: this.opts.library ?? [],
+            // `loom.workdir` in the child: the harness's spelling, absolute.
+            workdir: resolve(workdir),
+            // `loom.tmpdir`: the SAME directory as the child's `TMPDIR` above, said out loud. Not
+            // speculative — it is the only place outside the workdir that `read()` reads a file back
+            // from, it is swept with the run, and it MOVES between sessions: an agent that wrote one down
+            // was still reading that path after a restart, and nothing in `loom` said a tmpdir is per-run.
+            ...(this.opts.tmpDir ? { tmpdir: this.opts.tmpDir } : {}),
+          },
+          onEvent: (ev) => this.#onEvent(ev),
         },
-        link,
-        groupFile,
-        // THE ONE CHANNEL for a child's configuration: the bridge, its credential, the channel, and the
-        // provider's attachment limits `read()` refuses past at the call site (`setChildLimits`).
-        hello: {
-          bridgeUrl,
-          token,
-          channelUrl,
-          limits: this.opts.attachmentLimits,
-          library: this.opts.library ?? [],
-          // `loom.workdir` in the child: the harness's spelling, absolute.
-          workdir: resolve(workdir),
-          // `loom.tmpdir`: the SAME directory as the child's `TMPDIR` above, said out loud. Not
-          // speculative — it is the only place outside the workdir that `read()` reads a file back
-          // from, it is swept with the run, and it MOVES between sessions: an agent that wrote one down
-          // was still reading that path after a restart, and nothing in `loom` said a tmpdir is per-run.
-          ...(this.opts.tmpDir ? { tmpdir: this.opts.tmpDir } : {}),
-        },
-        onEvent: (ev) => this.#onEvent(ev),
-      },
-    );
+      );
+    } catch (e) {
+      link.abandon();
+      void this.#ownChannels?.close();
+      this.#ownChannels = undefined;
+      throw e;
+    }
+    this.#proc = proc;
     this.#drainStderr();
     // EITHER half is reason to push: an agent whose only app is a shell one has an empty catalogue, and
     // testing only `#catalogue.length` left its brand-new repl with no way to name a worker it owns.

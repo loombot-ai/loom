@@ -465,4 +465,52 @@ Deno.test("pii: repl_run hands a named value to ANY repl, and a refusal is the t
   assertStringIncludes(tools[4], "no value registered");
 });
 
+Deno.test("pii: an exec's environment is that exec's alone - two in flight do not cross, and it ends with the call", async () => {
+  const dir = await scratchDir("loom-pii-scope-");
+  const repl = new Repl({
+    name: "scope",
+    workdir: dir,
+    logDir: dir,
+    bridgeUrl: "http://127.0.0.1:1",
+    token: "t",
+    workerId: "w-1",
+    attachmentLimits: TEST_LIMITS,
+    onOutput: () => {},
+    onPromotedMs: () => {},
+  });
+  const said = (v: unknown) =>
+    (v as Array<{ text?: string }> | undefined)?.map((b) => b.text ?? "").join("") ?? "";
+  const read = 'return JSON.stringify([Deno.env.get("CF_token") ?? null, ' +
+    'Deno.env.get("SILICONFLOW_API_KEY") ?? null])';
+  try {
+    // TWO EXECS AT ONCE, each naming a DIFFERENT value: the one that reads LAST (300 ms) must still see only
+    // its own - a process-global `Deno.env` would have handed it the other's.
+    const [a, b] = await Promise.all([
+      repl.run("await new Promise((r) => setTimeout(r, 300)); " + read, "e1", {
+        waitMs: 250,
+        maxWaitMs: 30_000,
+        wake: () => false,
+        env: { CF_token: "aaaaaaaaaaaaaaaa" },
+      }),
+      repl.run("await new Promise((r) => setTimeout(r, 50)); " + read, "e2", {
+        waitMs: 250,
+        maxWaitMs: 30_000,
+        wake: () => false,
+        env: { SILICONFLOW_API_KEY: "bbbbbbbbbbbbbbbb" },
+      }),
+    ]);
+    assertEquals(JSON.parse(said(a.value)), ["aaaaaaaaaaaaaaaa", null], "exec A saw B's value");
+    assertEquals(JSON.parse(said(b.value)), [null, "bbbbbbbbbbbbbbbb"], "exec B saw A's value");
+    // AND NOTHING OUTLIVES THE CALL: an exec that names no value sees neither.
+    const c = await repl.run(read, "e3", { waitMs: 250, maxWaitMs: 30_000, wake: () => false });
+    assertEquals(
+      JSON.parse(said(c.value)),
+      [null, null],
+      "a value survived into an exec that named none",
+    );
+  } finally {
+    await repl.close();
+  }
+});
+
 removeScratchAtEnd();
