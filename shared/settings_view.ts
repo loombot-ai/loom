@@ -294,11 +294,9 @@ export function consentState(v: ConsentView): string {
       `since when", which deleting it would destroy.`;
   const warn = v.state === "unreadable" ? (v.error ?? "the record could not be read") : "";
   return `<div id="consentstate" class="fieldcol" data-consent="${v.state}">
-<label id="consentrow" class="consentrow"><input class="consentbox" type="checkbox" id="consentbox"${
+<label id="consentrow" class="consentrow"><input type="checkbox" id="consentbox"${
     v.state === "on" ? " checked" : ""
-  } disabled><span id="consentpick" class="consentpick" aria-hidden="true">${
-    v.state === "on" ? "✓" : ""
-  }</span><span class="blocksaid">Upload traces from this workdir.</span></label>
+  } disabled><span class="blocksaid">Upload traces from this workdir.</span></label>
 ${dir}
 <p id="consentsay" class="blocksaid">${say}</p>
 <p id="consentat" class="blocksaid"${turnedOn ? "" : " hidden"}>${turnedOn}</p>
@@ -525,7 +523,7 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
 <input id="piivalue" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the value itself">
 </div>
 <div class="fieldrow">
-<label class="consentrow"><input class="consentbox" type="checkbox" id="piiagent"><span class="blocksaid">the agent may use this value in a repl</span></label>
+<label class="consentrow"><input type="checkbox" id="piiagent"><span class="blocksaid">the agent may use this value in a repl</span></label>
 </div>
 </form>
 </div>`;

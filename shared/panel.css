@@ -2049,14 +2049,14 @@ main h2 {
    NO DISPLAY IS SET ON .provnote OR ON ANY ID HERE, on purpose: the family rule is that a script hides those
    with [hidden] and nothing else (tests/web_test.ts holds it), and a display rule would be the trap that
    test exists for. A <details> opens and closes its own content with no display of ours at all. */
-/* **THE TRACES SWITCH ROW: ONE ROW, ONE MARK, ONE SENTENCE.** A grid of two columns - the mark's cell and the
-   sentence - so the check mark and the checkbox occupy the SAME cell and only one is ever seen. The checkbox is real (it
-   carries the state, the label's target and what a screen reader announces) and invisible; .consentpick draws the
-   page's own glyph in its place. These five rules were LOST in a merge (9642cda, 2026-12-02) and restored here: the
-   switch had no grid, so the glyph and the box sat on top of each other and the sentence had no column. */
+/* **THE SWITCH ROW: THE BROWSER'S OWN CHECKBOX AND ONE SENTENCE** (owner, 2026-12-19: "你不用改 check box的style，用浏览器
+   默认的就可以"). A grid of two columns - the box and the sentence - and no restyling of the control at all: the
+   old drawing made the real checkbox `appearance: none` + `opacity: 0` and put a `.consentpick` glyph in its cell,
+   which left a checkbox INVISIBLE wherever the glyph was not drawn with it - the private-info form's row was
+   exactly that. The browser draws the box and the check; the row only says where the sentence starts. */
 .consentrow {
   display: grid;
-  grid-template-columns: 1em minmax(0,1fr);
+  grid-template-columns: auto minmax(0,1fr);
   column-gap: var(--sp-1);
   align-items: baseline;
   width: 100%;
@@ -2077,45 +2077,9 @@ main h2 {
 #settingsconsent .consentrow {
   margin-top: calc(-1 * var(--sp-3));
 }
-.consentbox {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: center;
-  width: 1em;
-  height: 1em;
-  margin: 0;
-  padding: 0;
-  appearance: none;
-  -webkit-appearance: none;
-  background: none;
-  border: 0;
-  border-radius: 0;
-  opacity: 0;
-}
-/* **AN OFF SWITCH IS STILL A SWITCH** (owner, 2026-12-02, from a phone: check box没选中的话基本看不见). The real checkbox is
-   invisible by design and this glyph is what a person sees, so an empty glyph left the row with NO mark at all - the
-   sentence looked like it had lost its indent and the switch looked like a sentence. The empty state is a hollow box,
-   the same drawing the closed dot uses for the same reason: a ring says "this is a control, and it is off". */
-.consentpick {
-  grid-column: 1;
-  grid-row: 1;
-  display: block;
-  width: 1em;
-  height: 1em;
-  color: var(--fg);
-  box-shadow: inset 0 0 0 1px var(--dim);
-  border-radius: 2px;
-}
-.consentbox:checked + .consentpick {
-  box-shadow: none;
-}
 .consentrow > .blocksaid {
   grid-column: 2;
   grid-row: 1;
-}
-.consentbox:focus-visible + .consentpick {
-  outline: 2px solid var(--fg);
-  outline-offset: 2px;
 }
 /* THE LABEL IS THE CONFIG KEY, so it is written the way the file writes it - lowercase, exactly - in the
    label voice: small and dim, because the field under it is what a person is reading. */

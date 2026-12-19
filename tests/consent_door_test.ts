@@ -197,11 +197,14 @@ Deno.test("consent: the sheet's FIRST PICTURE states the record, with no script 
     assertStringIncludes(on, "2026-10-23T04:26:40.255Z");
     // THE FOUR THINGS THE SECTION MUST SAY, on every one of them.
     for (const html of [fresh, on]) {
-      // **THE SWITCH'S MARK IS THE PAGE'S** (2026-11-28): the checkbox paints nothing (`shared/web_panel_css.ts`,
-      // .consentbox) and a glyph in a reserved cell is the state - the page's own mark, as on a model row. A
-      // browser-drawn checkbox was one blue square of user-agent ink on a page whose every other mark is the
-      // theme's, and it is the one thing the per-role gate's census cannot see (the box is not words).
-      assertStringIncludes(html, '<span id="consentpick" class="consentpick" aria-hidden="true">');
+      // **THE BROWSER DRAWS THE CHECKBOX** (owner, 2026-12-19): the page drew it with a `.consentpick` glyph and
+      // an invisible box until that left the private-info row with a checkbox nobody could see.
+      assertStringIncludes(html, '<input type="checkbox" id="consentbox"');
+      assertEquals(
+        html.includes("consentpick"),
+        false,
+        "the page's own glyph is back beside the checkbox",
+      );
       // AND THE STATE BLOCK'S LINES ARE THE BLOCK'S PROSE, not the toggled state line's: `.provnote` keeps the
       // meta size for what a server says about a state, and these three say what this workdir IS.
       for (const id of ["consentdir", "consentsay", "consentat"]) {

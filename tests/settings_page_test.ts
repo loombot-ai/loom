@@ -729,9 +729,14 @@ Deno.test("the traces block is prose lines and ONE row - no fold, and the page d
   const open = withoutComments(MACHINE_SETTINGS_PAGE);
   assertEquals(open.includes("<details"), false, "the traces block has a fold in it again");
   assertEquals(open.includes("settingsabout"), false, "the block's disclosure is back");
-  // ONE ROW, whose mark is the page's own glyph in a reserved cell - the same drawing as a model row's.
+  // ONE ROW, AND THE BROWSER DRAWS ITS CHECKBOX (owner, 2026-12-19) - no glyph of ours beside it.
   assertStringIncludes(open, '<label id="consentrow" class="consentrow">');
-  assertStringIncludes(open, '<span id="consentpick" class="consentpick" aria-hidden="true">');
+  assertStringIncludes(open, '<input type="checkbox" id="consentbox"');
+  assertEquals(
+    open.includes("consentpick"),
+    false,
+    "the page's own glyph is back beside the checkbox",
+  );
   // **A CLASS A COMPONENT EMITS IS A CLASS THE SHEET ANSWERS FOR** - so what is pinned is that the ROW is drawn as a
   // switch row somewhere in the sheet, not that a rule exists under the exact class name (the layout moved to the
   // vocabulary's switch row when the mark became the page's own glyph, 2026-11-27).
@@ -739,11 +744,13 @@ Deno.test("the traces block is prose lines and ONE row - no fold, and the page d
     /\.consentrow\b|\.switchrow\b/.test(SHEET_TEXT.panel),
     "the traces switch row has no rule in the sheet",
   );
-  const at = SHEET_TEXT.panel.indexOf(".consentbox {");
-  const box = SHEET_TEXT.panel.slice(at, SHEET_TEXT.panel.indexOf("}", at));
-  assert(at > 0, "the switch's checkbox has no rule of its own");
-  assertStringIncludes(minified(box), "appearance:none", "the browser still draws the checkbox");
-  assertStringIncludes(minified(box), "opacity:0", "the checkbox paints something of its own");
+  // AND THE SHEET DOES NOT TOUCH THE CONTROL: no `appearance` of ours, no invisible box, no glyph.
+  assertEquals(
+    SHEET_TEXT.panel.includes(".consentbox {"),
+    false,
+    "the checkbox has a rule of its own again",
+  );
+  assertEquals(SHEET_TEXT.panel.includes(".consentpick {"), false, "the glyph rule is back");
   // **THE SWITCH GIVES ITS TOP PADDING BACK** (6010ac7b, dropped by the merge 8408af1a): without it the traces
   // block steps 24px from its label where every other block steps 12 (settings_page_shots.ts claim 5).
   assertStringIncludes(
