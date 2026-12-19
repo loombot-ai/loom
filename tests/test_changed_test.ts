@@ -16,6 +16,7 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
+import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import {
   buildGraph,
   changedPaths,
@@ -560,6 +561,67 @@ Deno.test("no git, or no baseline, falls back to the whole suite rather than sel
   );
 });
 
+Deno.test("the changed set is this worktree's own: a baseline moved by ANOTHER worktree's fetch adds nothing", async () => {
+  // THE SHAPE THAT WENT RED (2026-12-20): worktrees share one `.git`, so `refs/remotes/origin/main` is SHARED,
+  // and a fetch in any of them moves it under all the others. The diff was taken against that tip, so every file
+  // main gained since this branch forked arrived as "changed" — as a DELETION, because it is not in this tree —
+  // and `deno check` was handed paths that do not exist (TS2307). Two worktrees in a scratch repo, no network.
+  const dir = await scratchDir("test_changed_worktrees_");
+  const sh = async (cwd: string, ...args: string[]) => {
+    const out = await new Deno.Command("git", {
+      args,
+      cwd,
+      stdin: "null",
+      stdout: "piped",
+      stderr: "piped",
+      env: {
+        GIT_AUTHOR_NAME: "t",
+        GIT_AUTHOR_EMAIL: "t@example.com",
+        GIT_COMMITTER_NAME: "t",
+        GIT_COMMITTER_EMAIL: "t@example.com",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
+      },
+    }).output();
+    assert(out.success, "git " + args.join(" ") + ": " + new TextDecoder().decode(out.stderr));
+  };
+  const origin = join(dir, "origin.git");
+  const repo = join(dir, "repo");
+  const mine = join(dir, "mine");
+  const other = join(dir, "other");
+  await sh(dir, "init", "--bare", "-b", "main", origin);
+  await sh(dir, "clone", origin, repo);
+  await sh(repo, "checkout", "-b", "main");
+  await Deno.writeTextFile(join(repo, "shared.ts"), "export const a = 1;\n");
+  await sh(repo, "add", "shared.ts");
+  await sh(repo, "commit", "-m", "base");
+  await sh(repo, "push", "origin", "main");
+
+  // THIS worktree's branch: one committed change, one uncommitted, one untracked.
+  await sh(repo, "worktree", "add", "-b", "mine", mine, "origin/main");
+  await Deno.writeTextFile(join(mine, "mine_committed.ts"), "export const m = 1;\n");
+  await sh(mine, "add", "mine_committed.ts");
+  await sh(mine, "commit", "-m", "mine");
+  await Deno.writeTextFile(join(mine, "shared.ts"), "export const a = 2;\n");
+  await Deno.writeTextFile(join(mine, "mine_untracked.ts"), "export const u = 1;\n");
+
+  // ANOTHER worktree lands work on main and fetches: the shared origin/main moves.
+  await sh(repo, "worktree", "add", "-b", "other", other, "origin/main");
+  await Deno.writeTextFile(join(other, "theirs.ts"), "export const t = 1;\n");
+  await sh(other, "add", "theirs.ts");
+  await sh(other, "commit", "-m", "theirs");
+  await sh(other, "push", "origin", "other:main");
+  await sh(other, "fetch", "origin");
+
+  const set = await changedPaths(mine);
+  assertEquals(set.reason, null);
+  assertEquals(
+    set.changed,
+    ["mine_committed.ts", "mine_untracked.ts", "shared.ts"],
+    "only this worktree's own changes since its merge base, and every one of them",
+  );
+});
+
 Deno.test("a library README edit selects the tests that READ the library, and a library .ts keeps its edges", async () => {
   // THE CASE THAT SELECTED NOTHING (measured 2026-12-19: a sentence appended to
   // `loom/library/repeated-work/README.md` gave "0 of N test files"), while the gates that read every entry's
@@ -691,3 +753,5 @@ Deno.test("the support map is SHORT, and every name in it is real", async () => 
     }
   }
 });
+
+removeScratchAtEnd();

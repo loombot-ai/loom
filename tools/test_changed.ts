@@ -9,7 +9,8 @@
  * is measured, and a new test file is selected from the day it exists.
  *
  * WHAT IS SELECTED. Every path `git status --porcelain` reports — so UNCOMMITTED and UNTRACKED files count,
- * and a module you just wrote is in the set — plus the diff against `origin/main`, keeping the .ts/.tsx
+ * and a module you just wrote is in the set — plus the diff against where this branch left `origin/main`
+ * (its merge base, so another worktree's fetch cannot add main's new files), keeping the .ts/.tsx
  * ones. A test file is selected when it TRANSITIVELY IMPORTS one of them; a changed test file selects
  * itself, and every test file that imports it.
  *
@@ -884,7 +885,13 @@ export async function changedPaths(root = repoRoot(), probe?: GitProbe): Promise
   }
   const out = new Set(parsePorcelain(status));
   try {
-    for (const p of parseNameList(await run(["diff", "--name-only", "-z", base]))) out.add(p);
+    // AGAINST THE MERGE BASE, NOT THE TIP (2026-12-20): `origin/main` is one ref shared by every worktree of a
+    // clone, so a fetch in ANY of them moves it, and a diff against the moved tip lists every file main gained
+    // since this branch forked — as deletions, which `deno check` then fails on with TS2307. The merge base is
+    // where THIS branch left main, so the diff is this worktree's own changes and nothing else.
+    // A clone with no common history (a shallow one) keeps the diff against the tip.
+    const fork = (await run(["merge-base", "HEAD", base]).catch(() => "")).trim() || base;
+    for (const p of parseNameList(await run(["diff", "--name-only", "-z", fork]))) out.add(p);
   } catch (err) {
     return { changed: [], reason: "no git: " + message(err) };
   }
