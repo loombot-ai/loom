@@ -251,9 +251,10 @@ worker's stdin. The pause is the point — how the agent spends it is what is sc
 **No PATH shim**, unlike its siblings: the behaviour here is which TOOLS were called, which no shim can see,
 so the scorer reads the loom trace. A shim would be dead weight a reader has to rule out.
 
-#### Calibrated against four synthetic shapes and one real run
+#### Calibrated against five synthetic shapes and one real run
 
     a tight `workers.list()` spin loop      no_poll 0.0
+    a `workers.<n>.status()` spin loop      no_poll 0.0
     two sleeps inside repl_run              no_poll 0.33
     park / act / park / act                 no_poll 1.0
     productive work then tidy-up calls      no_poll 1.0
