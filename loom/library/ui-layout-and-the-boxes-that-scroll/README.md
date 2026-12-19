@@ -49,3 +49,21 @@ is the one that should move: `body.clientHeight < body.scrollHeight` (it scrolls
 Five deploys in one night on the same dialog, and four on the same PII strip, because each fix was aimed at a
 plausible cause rather than at the element the measurement named. **The cheap move is always: print the DOM
 structure (`children`, `display`, `clientHeight`, `scrollHeight`) before writing a rule.**
+
+## 4. A name that throws makes every later fix look like it did nothing
+
+**`dialogFit` read `getComputedStyle(cover)`** - a `var` that exists in `dialogBuild`, not in `dialogFit`, where the
+element is `els.cover` on every other line. In any browser with `visualViewport` that line **threw before
+`card.style.height = …`**, so the definite card height was never applied.
+
+**Measured cost:** three CSS fixes in a row changed nothing, because the JS that was supposed to size the card
+died on the line above it. The gate that caught it (`tests/page_script_names_test.ts`) names the file, the line and
+the undefined name - it is a `deno check` over the page's inline script, and it is the cheapest way to find this
+class of fault.
+
+**So: before blaming the CSS, ask whether the JS that writes the inline style ran.** A `getComputedStyle` on a
+name that does not exist is a `ReferenceError`, not a warning, and it takes the rest of the function with it.
+
+**And the gate should exist for the markup too** (added 2026-12-18): `#statuscard` was in
+`loombot/page_assets.json` and absent from the document the edge served, and nothing failed. A page whose markup
+and artifact disagree is a page that renders one of them, and the assertion that they agree is one regex.
