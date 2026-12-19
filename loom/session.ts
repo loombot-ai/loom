@@ -24,7 +24,6 @@ import type {
   Progress,
   TerminalStatus,
   ToolSpec,
-  Unstamped,
 } from "./worker/types.ts";
 import type { ChatMessage } from "./providers/types.ts";
 import type { AttachmentLimits } from "./repl/sendable.ts";
@@ -816,7 +815,7 @@ export class Session {
             unknown
           >;
           const body = typeof p.data === "string" ? p.data : JSON.stringify(p);
-          this.#deliver(to, {
+          to.inputQueue.push({
             from: name,
             name,
             at: Date.now(),
@@ -1005,7 +1004,7 @@ export class Session {
     // its servers are being closed with it anyway, so there is nobody to tell.
     const to = this.rollout.workers.get(key) as AgentWorker | undefined;
     if (!to || to.terminal) return;
-    this.#deliver(to, {
+    to.inputQueue.push({
       from: name,
       name,
       at: Date.now(),
@@ -1184,23 +1183,7 @@ export class Session {
   /** Conversation: start the root and return immediately. Nobody awaits a worker. */
   start(): AgentWorker {
     this.#root = this.rollout.start();
-    if (!this.opts.task) this.#held = [];
     return this.#root;
-  }
-
-  /**
-   * What a server sends a root that has NOTHING TO DO yet — no task, and no message from the user — is held
-   * here and delivered ahead of that first message (`send`), so both arrive in one turn. Without it an ACP
-   * session, whose client's servers are mounted for the root before the client's first prompt, could be
-   * woken by a push or an exit notice into a turn nobody asked for. Undefined from then on, and from the
-   * start for a root given a task.
-   */
-  #held?: Unstamped[];
-
-  /** Every message a server sends its owner goes through here — see `#held`. */
-  #deliver(to: Worker, m: Unstamped): void {
-    if (this.#held && to === this.#root) this.#held.push(m);
-    else to.inputQueue.push(m);
   }
 
   /**
@@ -1259,10 +1242,7 @@ export class Session {
    * (loombot's composer), already built through `imageBlock`: they ride the SAME input message as the text.
    */
   send(text: string, blocks: ContentBlock[] = []): void {
-    const root = this.#root ?? this.start();
-    for (const m of this.#held ?? []) root.inputQueue.push(m);
-    this.#held = undefined;
-    root.send(text, "user", "user", blocks);
+    (this.#root ?? this.start()).send(text, "user", "user", blocks);
   }
 
   /**

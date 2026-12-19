@@ -295,6 +295,8 @@ export abstract class Worker {
   readonly #quiesceGrace?: number;
   /** Set while parked, so stop()/reaping can release a blocked read(). */
   #wake?: () => void;
+  /** The last `read()`'s `awaitUser`: in `read(true)` only my principal's message wakes me (`#queuedWakesMe`). */
+  #awaitingPrincipal = false;
 
   /** `logFile` is RELATIVE to my folder — `log/handoff.log` for an agent (`layout.AGENT_LOG`),
    * `stdout` for a shell worker, which holds its two streams and nothing else. Relative and never
@@ -332,7 +334,7 @@ export abstract class Worker {
     // handed off, but nothing is being computed either, and reporting "running" there is what made a
     // long delegation look like a hang. Below the terminal `#phase`: a stopped worker is not waiting.
     if (this.waiting) return "waiting";
-    if (!this.#handedOff || this.inputQueue.length > 0) {
+    if (!this.#handedOff || this.#queuedWakesMe()) {
       // `thinking` is a NARROWER running, not a peer of it: the only thing outstanding is the model.
       // It was an `activity` field beside this enum, which is what let the row and describe() disagree
       // about one worker 18 ways; a caller asking "can this progress without me" gets one answer now.
@@ -373,6 +375,17 @@ export abstract class Worker {
    */
   protected get hasLiveWork(): boolean {
     return false;
+  }
+
+  /**
+   * Is something queued that my park will wake on? Anything at all, normally; only my principal's message
+   * while I am parked in `read(true)` — the queued push that park is ignoring must not make me read
+   * `running`, or a driver would wait out a "turn in flight" (`Session.end`) that never started.
+   */
+  #queuedWakesMe(): boolean {
+    return this.#awaitingPrincipal
+      ? this.inputQueue.peek().some((m) => this.#fromPrincipal(m))
+      : this.inputQueue.length > 0;
   }
 
   /** Every child of mine has stopped progressing — the CHILD half of `#quiet()`, and a getter of its
@@ -563,8 +576,7 @@ export abstract class Worker {
    * stopped while parked — either way the caller stops looping.
    */
   async read(awaitUser = false): Promise<Message[] | null> {
-    // `awaitUser` says WHO has to speak, not WHEN. One caller passes it — the loop resuming from an
-    // interrupt — because Ctrl-C means "come back to me".
+    // `awaitUser` says WHO has to speak, not WHEN: after an interrupt, and a no-task root's first read.
     //
     // The mechanism is a REFILL RATE, not a static property, and an earlier version of this comment said
     // "always has handoffs in its queue", which overstates it. What is true: a child hands off every time
@@ -578,6 +590,7 @@ export abstract class Worker {
     // also skipped what the user had typed before pressing Ctrl-C, stranding it until something newer
     // arrived. Asking who spoke has no ordering to get wrong. Nothing is dropped either way — the
     // queue holds it and the drain below takes everything once we do wake.
+    this.#awaitingPrincipal = awaitUser; // before `emitHandoff`, so the handoff and `status` agree
     const ready = awaitUser ? [] : this.inputQueue.drain();
     if (ready.length) {
       this.#resume();

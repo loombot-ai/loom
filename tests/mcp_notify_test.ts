@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl } from "@std/path";
 import { Session } from "../loom/session.ts";
+import { happensWithin, until } from "./poll.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -60,6 +61,49 @@ Deno.test("mcp: an unsolicited notification reaches the agent", async () => {
     // (`fallbackNotificationHandler`) rather than a logging-only hook.
     assert(seen.includes("CUSTOM-PUSH-2"), "a custom method must arrive too: " + seen);
     assert(seen.includes("notifications/probe/inbound"), "with its own method name: " + seen);
+  } finally {
+    await session.close();
+  }
+});
+
+/**
+ * A no-task root's first turn is the user's (`firstReadAwaitsUser`): a push before the first message is not
+ * busy, starts no turn, and arrives WITH that message. One scripted step: a turn of its own would spend it.
+ */
+Deno.test("mcp: a push before a no-task root's first message waits for it, in one turn", async () => {
+  const workdir = await scratchDir("loom-mcp-push-first-");
+  const session = await Session.open({
+    maxContext: DEFAULT_MAX_CONTEXT,
+    task: "",
+    workdir,
+    provider: "scripted:" + await scriptFile(workdir, [{ final: "answered" }]),
+    mode: "interactive",
+    frontEnd: "web",
+  });
+  try {
+    const root = session.start();
+    await session.rollout.bridge.mcp!.mount("probe", {
+      command: "deno",
+      args: ["run", "-A", PUSHER],
+    });
+    const assistant = () => root.transcript.filter((m) => m.role === "assistant");
+    await until("both pushes queued", () => root.inputQueue.length >= 2);
+    // A push the park ignores is not a turn in flight, or `end()` would wait out a quit grace for it.
+    assertEquals(session.busy, false, `busy with nothing in flight: ${root.status}`);
+    // An absence, so the window IS the assertion (`poll.ts`).
+    assertEquals(
+      await happensWithin(() => assistant().length > 0, 1_000),
+      false,
+      "no turn before the user",
+    );
+    session.send("hello");
+    await until("the user's turn", () => assistant().length > 0 && !session.busy);
+    const seen = JSON.stringify(root.transcript);
+    assert(
+      seen.includes("LOG-PUSH-1") && seen.includes("CUSTOM-PUSH-2") && seen.includes("hello"),
+      seen,
+    );
+    assertEquals(assistant().length, 1, "one turn: " + seen);
   } finally {
     await session.close();
   }

@@ -1360,6 +1360,8 @@ export class Rollout {
       workdir: this.opts.workdir,
       token: crypto.randomUUID().replaceAll("-", ""),
       task: this.opts.task,
+      // No task: nothing is mine to do until the user speaks, so my first wait is for them.
+      firstReadAwaitsUser: !this.opts.task,
       provider: this.opts.provider,
       providerSpec: this.#rootSpec,
       system: this.opts.system,

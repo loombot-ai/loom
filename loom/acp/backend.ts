@@ -191,9 +191,9 @@ export class LoomBackend implements Backend {
     // "Not mounted" and the session goes on: the client's user cannot fix the call, so it must not end it.
     //
     // All at once, since each can take ~30 s (connect + list); the budget still holds, because a connecting
-    // mount counts as spent. What a server pushes, or an exit it reports, while they connect is HELD by the
-    // session until the client's first prompt and arrives with it (`Session.#deliver`), so the root runs no
-    // turn the client did not ask for.
+    // mount counts as spent. What a server pushes, or an exit it reports, while they connect waits in the
+    // root's queue until the client's first prompt and arrives with it: a root with no task parks its first
+    // wait for the USER (`firstReadAwaitsUser`), so it runs no turn the client did not ask for.
     const root = live.session.start();
     const refused: string[] = [];
     const specs: [string, unknown][] = [];

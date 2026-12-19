@@ -22,6 +22,7 @@ import { ShellWorker } from "../../loom/worker/shell.ts";
 import { AgentWorker } from "../../loom/worker/agent.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../../loom/worker/rollout.ts";
 import { mountMcpServer } from "../../loom/mcp.ts";
+import { UNOWNED } from "../../loom/worker/bridge.ts";
 import { descendants, ProcScan } from "../../loom/proctree.ts";
 import type { Provider } from "../../loom/providers/types.ts";
 import { TEST_LIMITS } from "../rollout_fixtures.ts";
@@ -129,7 +130,9 @@ if (mode === "repl_stop") {
     workdir: dir,
     provider,
   });
-  const conn = await mountMcpServer(rollout.bridge, "wrapped", { command: "sh", args: [wrapper] });
+  const conn = await mountMcpServer(rollout.bridge, "wrapped", { command: "sh", args: [wrapper] }, {
+    owner: UNOWNED,
+  });
   teardown = async () => {
     await conn.close();
     await rollout.close();

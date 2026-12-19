@@ -9,7 +9,7 @@ import {
   McpConnection,
   mountMcpServer,
 } from "../loom/mcp.ts";
-import type { ToolBridge } from "../loom/worker/bridge.ts";
+import { type ToolBridge, UNOWNED } from "../loom/worker/bridge.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { Session } from "../loom/session.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
@@ -78,7 +78,7 @@ Deno.test("mcp: a mounted server is callable and inspectable from agent code", a
   const client = await mountMcpServer(rollout.bridge, "mini", {
     command: "deno",
     args: ["run", "-A", SERVER],
-  });
+  }, { owner: UNOWNED });
   try {
     const res = await rollout.run();
     const seen = agentSaw(res.transcript);
@@ -148,7 +148,7 @@ Deno.test("mcp: a structured result arrives as data, not as JSON text", async ()
   const client = await mountMcpServer(rollout.bridge, "mini", {
     command: "deno",
     args: ["run", "-A", SERVER],
-  });
+  }, { owner: UNOWNED });
   try {
     const seen = agentSaw((await rollout.run()).transcript);
     assertStringIncludes(seen, "rows=2 ids=a,b big=1");
@@ -191,7 +191,7 @@ Deno.test("mcp: a tool error surfaces to the agent as a catchable exception", as
   const client = await mountMcpServer(rollout.bridge, "mini", {
     command: "deno",
     args: ["run", "-A", SERVER],
-  });
+  }, { owner: UNOWNED });
   try {
     const res = await rollout.run();
     assertStringIncludes(agentSaw(res.transcript), "CAUGHT:");
@@ -237,9 +237,7 @@ Deno.test("mcp: an image result is SAVED and named in files — read()able in th
   const client = await mountMcpServer(rollout.bridge, "mini", {
     command: "deno",
     args: ["run", "-A", SERVER],
-  }, {
-    tmpDir: rollout.tmpDir,
-  });
+  }, { owner: UNOWNED, tmpDir: rollout.tmpDir });
   try {
     const t = (await rollout.run()).transcript;
     const seen = agentSaw(t);
@@ -290,9 +288,7 @@ Deno.test("mcp: embedded resources become files, and a web link stays text", asy
   const client = await mountMcpServer(rollout.bridge, "mini", {
     command: "deno",
     args: ["run", "-A", SERVER],
-  }, {
-    tmpDir: rollout.tmpDir,
-  });
+  }, { owner: UNOWNED, tmpDir: rollout.tmpDir });
   try {
     const t = (await rollout.run()).transcript;
     const seen = agentSaw(t);
@@ -342,9 +338,7 @@ Deno.test("mcp: a path returned by a server is readable when TMPDIR is the run's
   const client = await mountMcpServer(rollout.bridge, "mini", {
     command: "deno",
     args: ["run", "-A", SERVER],
-  }, {
-    env: { TMPDIR: rollout.tmpDir },
-  });
+  }, { owner: UNOWNED, env: { TMPDIR: rollout.tmpDir } });
   try {
     assertStringIncludes(agentSaw((await rollout.run()).transcript), "-> 70 bytes");
   } finally {
@@ -381,9 +375,7 @@ Deno.test("mcp: ...and NOT readable when the server writes outside the grants", 
   const client = await mountMcpServer(rollout.bridge, "mini", {
     command: "deno",
     args: ["run", "-A", SERVER],
-  }, {
-    env: { TMPDIR: outside },
-  });
+  }, { owner: UNOWNED, env: { TMPDIR: outside } });
   try {
     const seen = agentSaw((await rollout.run()).transcript);
     assertStringIncludes(seen, "refused: NotCapable");
@@ -551,7 +543,7 @@ Deno.test("mcp: a server that handshakes then goes SILENT is bounded, not left f
       mountMcpServer(rollout.bridge, "deaf", {
         command: "deno",
         args: ["run", "-A", deaf],
-      }, { listToolsMs: SEAM_MS }).then(
+      }, { owner: UNOWNED, listToolsMs: SEAM_MS }).then(
         (): Outcome => ({ kind: "mounted" }),
         (e: unknown): Outcome => ({
           kind: "failed",
@@ -639,7 +631,9 @@ Deno.test("mcp: a mount that fails AFTER connecting does not leak the child", as
     const half = fromFileUrl(new URL("./fixtures/half_mcp_server.ts", import.meta.url));
     let threw = false;
     try {
-      await mountMcpServer(rollout.bridge, "half", { command: "deno", args: ["run", "-A", half] });
+      await mountMcpServer(rollout.bridge, "half", { command: "deno", args: ["run", "-A", half] }, {
+        owner: UNOWNED,
+      });
     } catch {
       threw = true;
     }
@@ -694,7 +688,9 @@ Deno.test("mcp: a REMOTE server mounts over Streamable HTTP and its tool is call
     rolloutTtlSec: ttlFloor(30),
   });
   try {
-    const conn = await mountMcpServer(rollout.bridge, "remote", { url: remote.url });
+    const conn = await mountMcpServer(rollout.bridge, "remote", { url: remote.url }, {
+      owner: UNOWNED,
+    });
     const result = await rollout.run();
     const saw = agentSaw(result.transcript);
     assertStringIncludes(saw, "HI THERE", "the remote tool ran and its value came back");
@@ -723,7 +719,7 @@ Deno.test("mcp: a server entry with neither command nor url is refused by NAME",
     rolloutTtlSec: ttlFloor(30),
   });
   try {
-    await mountMcpServer(rollout.bridge, "typo", {});
+    await mountMcpServer(rollout.bridge, "typo", {}, { owner: UNOWNED });
     throw new Error("an empty spec must be refused");
   } catch (e) {
     assertStringIncludes(String(e), "typo");
@@ -1346,6 +1342,7 @@ Deno.test("mcp: the handshake is bounded, and a failed mount leaves no child", a
   await assertRejects(
     () =>
       mountMcpServer(bridge, "mute", { command: "sh", args: ["-c", `exec sleep ${secs}`] }, {
+        owner: UNOWNED,
         handshakeMs: 700,
       }),
     Error,
@@ -1379,7 +1376,7 @@ Deno.test("mcp: a good server still mounts immediately", async () => {
   const conn = await mountMcpServer(bridge, "good", {
     command: "deno",
     args: ["run", "-A", SERVER],
-  }, { handshakeMs: 10_000 });
+  }, { owner: UNOWNED, handshakeMs: 10_000 });
   try {
     assert((await conn.listTools()).length > 0, "a real server must hand over its tools");
   } finally {
@@ -1415,7 +1412,7 @@ Deno.test("mcp: a url that REFUSES the handshake is reported, with no second tra
   try {
     const t0 = Date.now();
     const err = await assertRejects(
-      () => mountMcpServer(bridge, "refuser", { url }, { handshakeMs: 2_000 }),
+      () => mountMcpServer(bridge, "refuser", { url }, { owner: UNOWNED, handshakeMs: 2_000 }),
       Error,
       "the Streamable HTTP handshake was refused",
     );
@@ -1658,15 +1655,13 @@ Deno.test("mcp: loom's OWN close is not an exit — onExit fires for a server th
   const live = await mountMcpServer(bridge, "live", {
     command: "deno",
     args: ["run", "-A", SERVER],
-  }, {
-    onExit,
-  });
+  }, { owner: UNOWNED, onExit });
   await live.close();
   const dying = await mountMcpServer(
     bridge,
     "dying",
     { command: "deno", args: ["run", "-A", SERVER, "--exit-after-list", "7"] },
-    { onExit },
+    { owner: UNOWNED, onExit },
   );
   try {
     for (let i = 0; i < 40 && !exits.length; i++) await new Promise((r) => setTimeout(r, 50));
@@ -1717,7 +1712,9 @@ Deno.test("mcp: closing a server kills its whole process TREE, not just the pid 
     provider: new ScriptedProvider([{ final: "done" }]),
     rolloutTtlSec: ttlFloor(30),
   });
-  const conn = await mountMcpServer(rollout.bridge, "wrapped", { command: "sh", args: [wrapper] });
+  const conn = await mountMcpServer(rollout.bridge, "wrapped", { command: "sh", args: [wrapper] }, {
+    owner: UNOWNED,
+  });
   let helper = 0;
   try {
     // The wrapper writes the pid before it execs, so the handshake already implies the file — bounded
@@ -2273,7 +2270,7 @@ Deno.test("mcp: a spawned server inherits no LOOM_ variable from the harness, on
     "const bridge = { mount() {} };",
     'const c = await mountMcpServer(bridge, "envdump", { command: "sh", args: ["-c", ' +
     JSON.stringify("env > " + dump + "; exec deno run -A " + SERVER) +
-    '] }, { env: { LOOM_BRIDGE_TOKEN: "given" } });',
+    "] }, { owner: " + JSON.stringify(UNOWNED) + ', env: { LOOM_BRIDGE_TOKEN: "given" } });',
     "await c.close();",
   ].join("\n");
   try {
@@ -2310,10 +2307,7 @@ async function mountProgress(
   return await mountMcpServer(bridge, "progress", {
     command: "deno",
     args: ["run", "-A", PROGRESS],
-  }, {
-    ...limits,
-    logDir,
-  });
+  }, { owner: UNOWNED, ...limits, logDir });
 }
 
 /** The time a call took to settle, and how: its value, or the error it failed with. */
