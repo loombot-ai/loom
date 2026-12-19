@@ -92,6 +92,7 @@ Deno.test("repl_sh declares create, so a new named repl is reachable", async () 
     "create",
     "killAfterSec",
     "name",
+    "pii",
   ]);
 });
 

@@ -358,6 +358,10 @@ A body can be one line, and that is the whole of it: \`return await read("src/da
     cmd: z.string().describe(SH_CMD),
 
     name: NAME_ARG,
+    // THE SAME `pii` AS `repl_run`: `repl_sh` can create a repl too, and hands the call to `repl_run`.
+    pii: z.array(z.string()).optional().describe(
+      "PII value names this NEW repl may read as environment variables - the same as `repl_run`'s `pii`.",
+    ),
     create: z.boolean().optional().describe(
       "Start a NEW repl under this name — same rule as `repl_run`, since it is the same repl.",
     ),
@@ -2798,7 +2802,7 @@ export class AgentWorker extends Worker {
    * is the version a human would paste.
    */
   private repl_sh(
-    { cmd, name: named, create, killAfterSec }: Args<"repl_sh">,
+    { cmd, name: named, create, killAfterSec, pii }: Args<"repl_sh">,
     reply: Reply,
     callId: string,
   ): Promise<ChatMessage> {
@@ -2827,7 +2831,7 @@ export class AgentWorker extends Worker {
       `if (r.timedOut) return out + \`\\n[killed after ${secs}s]\`;`,
       "return r.code === 0 ? out : out + `\\n[exit ${r.code}]`;",
     ].join("\n");
-    return this.repl_run({ code, name: named, create }, reply, callId);
+    return this.repl_run({ code, name: named, create, pii }, reply, callId);
   }
   /**
    * `file_write` WAS HERE, and its absence is deliberate (2026-10-19, Xiaohu: "删掉 file_write").

@@ -247,6 +247,7 @@ Deno.test("native: the wire schemas are the Zod declarations, with nothing resta
   assertEquals(Object.keys(byName.repl_sh.parameters.properties), [
     "cmd",
     "name",
+    "pii",
     "create",
     "killAfterSec",
   ]);
@@ -256,6 +257,7 @@ Deno.test("native: the wire schemas are the Zod declarations, with nothing resta
     "code",
     "literal",
     "name",
+    "pii",
     "create",
   ]);
   assertEquals(byName.repl_run.parameters.properties.create.type, "boolean");
