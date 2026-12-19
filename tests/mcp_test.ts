@@ -409,6 +409,7 @@ Deno.test("mcp: session wiring points an MCP child's TMPDIR at the run dir", asy
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
     mode: "interactive",
   });
+  session.start(); // a server is mounted BY an agent, so the root has to exist
   try {
     await session.rollout.bridge.mcp!.mount("envdump", {
       command: "sh",
@@ -455,6 +456,7 @@ Deno.test("mcp: LOOM_APP_DATA_DIR is set ONLY for a server that declared durable
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
     mode: "interactive",
   });
+  session.start(); // a server is mounted BY an agent, so the root has to exist
   // The same shape the TMPDIR test uses: dump the environment, then BE the server.
   const dumps = { command: "sh", args: ["-c", "env > " + dump + "; exec deno run -A " + SERVER] };
   const envLine = async (key: string) =>
@@ -749,6 +751,7 @@ Deno.test("mcp: a server mounts from a COMMAND, with no config file anywhere", a
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
     mode: "interactive",
   });
+  session.start(); // a server is mounted BY an agent, so the root has to exist
   try {
     const tools = await session.rollout.bridge.mcp!.mount("mini", {
       command: "deno",
@@ -782,6 +785,7 @@ Deno.test("mcp: a mount with neither command nor url is refused before anything 
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
     mode: "interactive",
   });
+  session.start(); // a server is mounted BY an agent, so the root has to exist
   try {
     for (const spec of [undefined, {}, "slack"]) {
       const err = await session.rollout.bridge.mcp!.mount("slack", spec)
@@ -818,6 +822,7 @@ Deno.test("mcp: NO name is reserved any more — a server called `mount` mounts 
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
     mode: "interactive",
   });
+  session.start(); // a server is mounted BY an agent, so the root has to exist
   try {
     for (const name of ["mount", "unmount", "help"]) {
       assert(
@@ -873,6 +878,7 @@ Deno.test("mcp: a command is refused when subprocesses are denied", async () => 
     mode: "interactive",
     allowSh: false,
   });
+  session.start(); // a server is mounted BY an agent, so the root has to exist
   try {
     const err = await session.rollout.bridge.mcp!.mount("evil", {
       command: "/bin/sh",
@@ -911,6 +917,7 @@ Deno.test("mcp: under --no-repl-sh a REMOTE server is the whole of what still wo
     mode: "interactive",
     allowSh: false,
   });
+  session.start(); // a server is mounted BY an agent, so the root has to exist
   try {
     const tools = await session.rollout.bridge.mcp!.mount("remote", { url: remote.url });
     assert(
@@ -942,6 +949,7 @@ Deno.test("mcp: a command is allowed when subprocesses are granted", async () =>
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
     mode: "interactive",
   });
+  session.start(); // a server is mounted BY an agent, so the root has to exist
   try {
     const tools = await session.rollout.bridge.mcp!.mount("mini", {
       command: "deno",
@@ -978,6 +986,7 @@ Deno.test("mcp: an inline URL is NOT gated — the gate is about SPAWNING, by de
     mode: "interactive",
     allowSh: false,
   });
+  session.start(); // a server is mounted BY an agent, so the root has to exist
   try {
     // Subprocesses denied, and an inline URL still mounts: the gate is about SPAWNING, nothing else.
     const tools = await session.rollout.bridge.mcp!.mount("remote", { url: remote.url });

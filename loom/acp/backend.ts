@@ -184,25 +184,37 @@ export class LoomBackend implements Backend {
       version: this.cfg.version,
       log: this.cfg.log,
     });
-    // THE CLIENT'S MCP SERVERS, mounted through `startWorker.mcp`'s own layer before the root exists: ownerless,
-    // so visible to every agent and charged to no budget (`Session.#ownerOf`).
-    const lines: string[] = [];
+    // THE CLIENT'S MCP SERVERS are the ROOT's, exactly as if the root had called `startWorker.mcp` for each:
+    // mounted through that layer after `start()` and before the first prompt, each costs the root one slot,
+    // the root can stop and restart it, and its exit notice and its pushes reach the root. A sub-agent does
+    // NOT see them: a child that needs one starts its own. A refusal — the budget included — is a line under
+    // "Not mounted" and the session goes on: the client's user cannot fix the call, so it must not end it.
+    //
+    // All at once, since each can take ~30 s (connect + list); the budget still holds, because a connecting
+    // mount counts as spent. What a server pushes, or an exit it reports, while they connect is HELD by the
+    // session until the client's first prompt and arrives with it (`Session.#deliver`), so the root runs no
+    // turn the client did not ask for.
+    const root = live.session.start();
     const refused: string[] = [];
+    const specs: [string, unknown][] = [];
     for (const s of e.servers) {
       const t = toLoomSpec(s);
-      if ("refused" in t) {
-        refused.push(`${t.name || "(unnamed)"}: ${t.refused}`);
-        continue;
-      }
-      try {
-        const tools = await live.session.rollout.bridge.mcp!.mount(t.name, t.spec);
-        lines.push(`- workers.${t.name}: ${tools.map((x) => x.name).join(", ") || "(no tools)"}`);
-      } catch (err) {
-        refused.push(`${t.name}: ${err instanceof Error ? err.message : String(err)}`);
-      }
+      if ("refused" in t) refused.push(`${t.name || "(unnamed)"}: ${t.refused}`);
+      else specs.push([t.name, t.spec]);
     }
+    const got = await Promise.allSettled(
+      specs.map(([n, s]) => live.session.rollout.bridge.mcp!.mount(n, s, root)),
+    );
+    const lines: string[] = [];
+    got.forEach((r, i) => {
+      const name = specs[i][0];
+      if (r.status === "fulfilled") {
+        lines.push(`- workers.${name}: ${r.value.map((x) => x.name).join(", ") || "(no tools)"}`);
+      } else {
+        refused.push(`${name}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
+      }
+    });
     for (const r of refused) this.cfg.log(`[loom acp] mcp server not mounted: ${r}`);
-    live.session.start();
     // The root's opening handoff (it parks at once, with nothing to do) happened inside `start()`.
     live.flush();
     live.buffered = [];

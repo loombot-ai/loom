@@ -12,7 +12,10 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
   persistence, the MCP-call record, `loom-trajectory.json` and the projection; one turn (`turn`), cancel, and
   close. Task mode (`main.ts`) runs `Session.run()` under it.
 - `backend.ts` — **`LoomBackend`**: one `LiveSession` per ACP session, opened at the first prompt (so the model
-  can be chosen first), the client's `mcpServers` mounted through `startWorker.mcp`'s layer, a prompt's usage
+  can be chosen first), the client's `mcpServers` mounted as THE ROOT'S OWN servers, exactly as if it had called
+  `startWorker.mcp` (in parallel; each costs the root one slot, the root can `stopWorker` and restart it, and
+  one that fails, the budget included, is a "Not mounted:" line, not an error; **sub-agents do not see
+  them** — a child that needs one starts its own with `startWorker.mcp`), a prompt's usage
   from `usage.jsonl`, and how a turn ended as a stop reason.
 - `atif.ts` — **loom's own ATIF export**: the run folder -> `loom-trajectory.json` (ATIF-v1.7), sub-agents as
   `subagent_trajectories`.

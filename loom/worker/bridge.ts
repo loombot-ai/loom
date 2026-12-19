@@ -99,13 +99,15 @@ export interface BridgeHost {
 
 /**
  * The owner key for tools nobody mounted: `bridge.mount(server, tools)` with no owner at all, which is
- * how the harness and the test fixtures insert a namespace with no process behind it, and an MCP mount
- * that happened before the root existed.
+ * how the TEST FIXTURES insert a namespace with no process behind it (`rollout_fixtures.ts`'s `tools`,
+ * and `mountMcpServer` called directly in `mcp_test.ts`).
  *
  * They belong to no agent, so they cannot be scoped to one and every agent sees them. That is not a hole
- * in the per-agent registry: an agent's own mount ALWAYS has an owner (`Session` falls back to the root),
- * so nothing reachable from agent code lands here. Parenthesised because no `WorkerId` (`w-1`, `w-2`, …)
- * can collide with it.
+ * in the per-agent registry: EVERY MCP server in a run has an owner — `Session.#mountServer` refuses a
+ * mount with no agent to charge, and an ACP client's `mcpServers` are the ROOT's (2026-12-19; they were
+ * mounted here before the root existed until then, visible to every agent and charged to nobody). So
+ * nothing reachable from agent code or a client lands here. Parenthesised because no `WorkerId` (`w-1`,
+ * `w-2`, …) can collide with it.
  */
 export const UNOWNED = "(harness)";
 

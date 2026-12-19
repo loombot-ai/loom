@@ -13,7 +13,10 @@
  * The envelope is compact (JSON.stringify) where the Python file used json.dumps's spaced form: every
  * line is parsed, and no test reads these bytes back.
  *
- *   deno run -A pushing_mcp_server.ts
+ * With `--on-list` it pushes while answering `tools/list` instead, so the push lands INSIDE the mount —
+ * what a test of the window between a mount and the first prompt needs.
+ *
+ *   deno run -A pushing_mcp_server.ts [--on-list]
  */
 
 const TOOLS = [
@@ -44,7 +47,8 @@ function push(): void {
 
 // The Python fixture's daemon thread: an UNREF'd timer, so the push happens while stdin is being read
 // but never keeps this process alive on its own.
-Deno.unrefTimer(setTimeout(push, 300));
+const ON_LIST = Deno.args.includes("--on-list");
+if (!ON_LIST) Deno.unrefTimer(setTimeout(push, 300));
 
 /** Lines of stdin: split on \n, and a last partial line counts, as `for line in sys.stdin` reads them. */
 async function* stdinLines(): AsyncGenerator<string> {
@@ -84,6 +88,7 @@ for await (const raw of stdinLines()) {
       },
     });
   } else if (method === "tools/list") {
+    if (ON_LIST) push();
     send({ jsonrpc: "2.0", id: mid, result: { tools: TOOLS } });
   } else if (method === "tools/call") {
     send({ jsonrpc: "2.0", id: mid, result: { content: [{ type: "text", text: "pong" }] } });
