@@ -414,7 +414,7 @@ for (const [name, res] of Object.entries(OPENAI_SCRIPTS)) {
             messages: [{ role: "user", content: "hi" }],
           });
           const expected = parseCompletion(raw as unknown as Json);
-          const actual = await new OpenAIProvider("m", srv.url, "k", 0.7).generate(
+          const actual = await new OpenAIProvider("m", srv.url, "k").generate(
             [{ role: "user", content: "hi" }],
             [],
           );
@@ -498,7 +498,7 @@ for (const [name, { res, says }] of Object.entries(OPENAI_EMPTY)) {
         // MUTANT: let reasoning count as a turn (`&& !reasoned`) — the reasoning-only cases return.
         for (const s of says) assertStringIncludes(expected, s);
         const err = await assertRejects(() =>
-          new OpenAIProvider("m", srv.url, "k", 0.7).generate(
+          new OpenAIProvider("m", srv.url, "k").generate(
             [{ role: "user", content: "hi" }],
             [],
           )
@@ -542,7 +542,7 @@ Deno.test({
       assertInstanceOf(e, ContentRefusal);
       assertEquals(e.signal, "finish_reason: content_filter");
       const err = await assertRejects(() =>
-        new OpenAIProvider("m", srv.url, "k", 0.7).generate(
+        new OpenAIProvider("m", srv.url, "k").generate(
           [{ role: "user", content: "hi" }],
           [],
         )
@@ -566,7 +566,7 @@ Deno.test({
     }));
     try {
       const err = await assertRejects(() =>
-        new OpenAIProvider("m", srv.url, "k", 0.7).generate([{
+        new OpenAIProvider("m", srv.url, "k").generate([{
           role: "user",
           content: [{ type: "text", text: "hi" }],
         }], [])
@@ -592,7 +592,7 @@ Deno.test({
       },
     );
     try {
-      const p = new OpenAIProvider("m", `http://127.0.0.1:${server.addr.port}/v1`, "k", 0.7);
+      const p = new OpenAIProvider("m", `http://127.0.0.1:${server.addr.port}/v1`, "k");
       const err = await assertRejects(() => p.generate([{ role: "user", content: "hi" }], []));
       assertEquals(
         (err as Error).message.includes("no stream events"),

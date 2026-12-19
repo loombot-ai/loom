@@ -262,8 +262,6 @@ export interface AccountDeps {
    */
   readonly origin: string;
   readonly fetch?: typeof fetch;
-  /** Now, in ms. Injectable so a test can decide whether a lease on file is fresh. */
-  readonly now?: number;
   readonly log?: (line: string) => void;
 }
 
@@ -562,8 +560,6 @@ export async function deviceFlow(opts: {
   readonly port: number;
   readonly show: (line: string) => void;
   readonly fetch?: typeof fetch;
-  readonly sleep?: (ms: number) => Promise<void>;
-  readonly attempts?: number;
 }): Promise<DeviceLogin> {
   const code = await requestDeviceCode({
     origin: opts.origin,
@@ -580,8 +576,6 @@ export async function deviceFlow(opts: {
     deviceId: code.deviceId,
     intervalMs: code.intervalMs,
     fetch: opts.fetch,
-    sleep: opts.sleep,
-    attempts: opts.attempts,
   });
 }
 
@@ -661,6 +655,9 @@ export async function requestDeviceCode(opts: {
   };
 }
 
+/** How many times `pollDeviceToken` asks, one `intervalMs` apart, before it says nobody approved. */
+export const DEVICE_POLLS = 120;
+
 /** The other half: wait until somebody approves the code, or say why nobody did. */
 export async function pollDeviceToken(opts: {
   readonly origin: string;
@@ -668,14 +665,10 @@ export async function pollDeviceToken(opts: {
   readonly deviceId: string;
   readonly intervalMs: number;
   readonly fetch?: typeof fetch;
-  readonly sleep?: (ms: number) => Promise<void>;
-  readonly attempts?: number;
 }): Promise<DeviceLogin> {
   const doFetch = opts.fetch ?? fetch;
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const tries = opts.attempts ?? 120;
-  for (let i = 0; i < tries; i++) {
-    await sleep(opts.intervalMs);
+  for (let i = 0; i < DEVICE_POLLS; i++) {
+    await new Promise<void>((r) => setTimeout(r, opts.intervalMs));
     const poll = await doFetch(opts.origin + "/apis/device/token", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -914,7 +907,7 @@ export async function renewLeaseOnFile(deps: AccountDeps): Promise<string> {
   if (relayConfigOf({ scope: deps.scope ?? Deno.cwd() }) === null) {
     return "no relay section on this workdir";
   }
-  const fresh = usableLease(await readLease(deps), account.deviceId, deps.now ?? Date.now());
+  const fresh = usableLease(await readLease(deps), account.deviceId, Date.now());
   if (fresh !== null) return "the lease on file is still usable";
   const got = await renewLease({ account, fetch: deps.fetch });
   if ("reason" in got) return got.reason;

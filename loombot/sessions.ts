@@ -47,26 +47,16 @@ export async function sessionKey(id: string): Promise<string> {
 
 export class SessionTable {
   private byKey = new Map<string, Session>();
-  private readonly ttlMs: number;
-  private readonly now: () => number;
-
-  constructor(opts: { ttlMs?: number; now?: () => number } = {}) {
-    this.ttlMs = opts.ttlMs ?? SESSION_TTL_MS;
-    this.now = opts.now ?? (() => Date.now());
-  }
 
   /** The id is returned ONCE, to be put in a cookie, and never kept here. */
-  async mint(
-    deviceId: string,
-    opts: { id?: string } = {},
-  ): Promise<{ id: string; expiresAt: number }> {
+  async mint(deviceId: string): Promise<{ id: string; expiresAt: number }> {
     this.sweep();
-    const id = opts.id ?? newSessionId();
-    const at = this.now();
+    const id = newSessionId();
+    const at = Date.now();
     const session: Session = {
       deviceId,
       createdAt: at,
-      expiresAt: at + this.ttlMs,
+      expiresAt: at + SESSION_TTL_MS,
       lastSeenAt: at,
     };
     this.byKey.set(await sessionKey(id), session);
@@ -75,7 +65,7 @@ export class SessionTable {
 
   /** Which device this id belongs to, or null. An expired id is deleted in the act of being refused. */
   async verify(id: string): Promise<{ deviceId: string; expiresAt: number } | null> {
-    const at = this.now();
+    const at = Date.now();
     const key = await sessionKey(id);
     const session = this.byKey.get(key);
     if (!session) return null;
@@ -105,7 +95,7 @@ export class SessionTable {
   }
 
   sweep(): number {
-    const at = this.now();
+    const at = Date.now();
     let gone = 0;
     for (const [key, session] of this.byKey) {
       if (session.expiresAt > at) continue;
@@ -133,18 +123,11 @@ export class SessionTable {
 // that could hand out the challenge could then replay it: section 7.10.)
 export class NonceTable {
   private issued = new Map<string, { deviceId: string; expiresAt: number }>();
-  private readonly ttlMs: number;
-  private readonly now: () => number;
 
-  constructor(opts: { ttlMs?: number; now?: () => number } = {}) {
-    this.ttlMs = opts.ttlMs ?? NONCE_TTL_MS;
-    this.now = opts.now ?? (() => Date.now());
-  }
-
-  issue(deviceId: string, opts: { nonce?: string } = {}): { nonce: string; expiresAt: number } {
+  issue(deviceId: string): { nonce: string; expiresAt: number } {
     this.sweep();
-    const nonce = opts.nonce ?? newNonce();
-    const expiresAt = this.now() + this.ttlMs;
+    const nonce = newNonce();
+    const expiresAt = Date.now() + NONCE_TTL_MS;
     this.issued.set(nonce, { deviceId, expiresAt });
     return { nonce, expiresAt };
   }
@@ -155,11 +138,11 @@ export class NonceTable {
     if (!found) return false;
     this.issued.delete(nonce);
     if (found.deviceId !== deviceId) return false;
-    return found.expiresAt > this.now();
+    return found.expiresAt > Date.now();
   }
 
   sweep(): number {
-    const at = this.now();
+    const at = Date.now();
     let gone = 0;
     for (const [nonce, rec] of this.issued) {
       if (rec.expiresAt > at) continue;

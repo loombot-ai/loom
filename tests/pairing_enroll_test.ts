@@ -76,7 +76,7 @@ async function withServer(
   const root = await scratchDir("loombot_enroll_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
-  const codes = new PairCode({});
+  const codes = new PairCode();
   const path = devicesPath(home);
   const devices = opts.devices === undefined
     ? await DeviceRepo.open(path)

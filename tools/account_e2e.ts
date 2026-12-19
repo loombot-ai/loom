@@ -556,7 +556,6 @@ try {
       shown.push(line);
       console.log(line);
     },
-    sleep: () => new Promise((r) => setTimeout(r, 1000)),
   });
   let digits = "";
   for (let i = 0; i < 300 && digits === ""; i++) {

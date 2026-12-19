@@ -100,7 +100,6 @@ export function appCall(
   event: string,
   data: unknown,
   send: (text: string) => boolean,
-  timeoutMs: number = APP_CALL_MS,
 ): Promise<AppAnswer> {
   return new Promise((resolve) => {
     const id = "c" + (++minted).toString(36);
@@ -114,11 +113,11 @@ export function appCall(
     const queue = waiting.get(key);
     if (queue === undefined) waiting.set(key, [call]);
     else queue.push(call);
-    pump(key, timeoutMs);
+    pump(key);
   });
 }
 
-function pump(key: string, timeoutMs: number): void {
+function pump(key: string): void {
   if (inFlight.has(key)) return;
   const queue = waiting.get(key);
   const next = queue?.shift();
@@ -131,7 +130,7 @@ function pump(key: string, timeoutMs: number): void {
   }
   next.timer = setTimeout(
     () => settle(key, next, { frame: null, why: "the app did not answer in time" }),
-    timeoutMs,
+    APP_CALL_MS,
   );
 }
 
@@ -139,7 +138,7 @@ function settle(key: string, call: Call, answer: AppAnswer): void {
   clearTimeout(call.timer);
   if (inFlight.get(key) === call) inFlight.delete(key);
   call.resolve(answer);
-  pump(key, APP_CALL_MS);
+  pump(key);
 }
 
 /**

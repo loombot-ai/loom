@@ -103,7 +103,7 @@ async function withServer(
   const root = await scratchDir("loombot_devpanel_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
-  const codes = new PairCode({});
+  const codes = new PairCode();
   const devices = await DeviceRepo.open(devicesPath(home));
   const sessions = new SessionTable();
   const reg = new Registry({

@@ -97,7 +97,7 @@ say, and why a rig or a test that needs loombot belongs beside the test and not 
   `loom-hq/apps/loom-account/src/lease.ts`; `git log -S DEVICE_LEASE_MS` in this repo is empty, ever. The
   renewal is also the revocation path: revocation IS "the account stops signing a new one".
 - The renewal lives in `loombot/relay.ts`, not here: it rides the ONE-SECOND interval the link already runs
-  (`handle.tick()` → `client.tick()`), is gated by the wire's own `exp` so a healthy machine does no I/O,
+  (`startRelay`'s `tick` → `client.tick()`), is gated by the wire's own `exp` so a healthy machine does no I/O,
   retries on `LEASE_ASK_RETRY_MS` = 60,000 in the failing case only, and says the answer when it CHANGES.
   **`relay/dial_out.ts` `offer(list)` is what puts a newer wire on the next dial** — a renewal without it
   changes nothing, because the offered protocols were computed once and offered forever.

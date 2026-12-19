@@ -192,7 +192,7 @@ const openai: Kind = {
         ? { status: 503, message: "Service Unavailable" }
         : s;
     }),
-  provider: (url) => new OpenAIProvider("m", url, "k", 0.7),
+  provider: (url) => new OpenAIProvider("m", url, "k"),
   answer: (text) => [
     chunk({ role: "assistant", content: "" }),
     chunk({ content: text }),

@@ -177,13 +177,6 @@ export interface RelayHandle {
   /** The link itself, for a caller that wants to know the state. */
   readonly client: DialOut;
   /**
-   * ONE TURN OF THE INTERVAL THIS LINK OWNS: the dialer's second - the heartbeat and the retry - and then the
-   * lease's half of the same second (`ask`, which is why a lease that runs out while this process is up can be
-   * replaced at all). The timer in `startRelay` is one call of this, so a test that drives a link by hand
-   * drives the SAME thing instead of a copy of it, and `tickMs` stays a real interval: nothing sleeps.
-   */
-  tick(): void;
-  /**
    * SEND ONE SESSION'S STATE UP THE LINK (cards t20261026-050930-1717, t20261101-035251-6387 and
    * t20261104-060017-0253): the control frame, already written, answered @@false@@ when there is no socket to put
    * it on - and by the same `false` when the socket would not take it, because that IS the socket's death
@@ -265,10 +258,6 @@ export interface StartRelayOptions {
   onRefuse?: (why: string) => void;
   /** Injected by a test; the real WebSocket otherwise. */
   transport?: RelayTransport;
-  /** Injected by a test; a second otherwise. */
-  tickMs?: number;
-  /** Injected by a test; the real clock otherwise. */
-  now?: () => number;
 }
 
 /**
@@ -297,9 +286,6 @@ export interface StartRelayOptions {
  */
 export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle | null> {
   const log = opts.log ?? ((line: string) => console.error("[loombot] relay: " + line));
-  // THE CLOCK THE LEASE IS DECIDED BY, which is the injected one in a test and `Date.now` on a machine:
-  // `usableLease` and the renewal both read it, and a lease is a wall-clock instant (`exp`).
-  const now = opts.now ?? (() => Date.now());
   const deviceKey = b64urlDecode(opts.config.deviceKey);
   const wrong = await idMismatch(opts.config.url, deviceKey, opts.port);
   if (wrong !== null) {
@@ -335,12 +321,12 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   let said: string | undefined;
   async function ask(): Promise<string | null> {
     if (opts.renew === undefined || asking) return null;
-    if (now() - askedAt < LEASE_ASK_RETRY_MS) return null;
+    if (Date.now() - askedAt < LEASE_ASK_RETRY_MS) return null;
     asking = true;
-    askedAt = now();
+    askedAt = Date.now();
     try {
       const answer = await opts.renew();
-      const fresh = usableLease(answer.lease, deviceId, now());
+      const fresh = usableLease(answer.lease, deviceId, Date.now());
       if (fresh !== null) {
         // A RENEWAL THAT WORKED IS NEWS EVERY TIME IT HAPPENS - once every 24 hours in the running case, so
         // one line a day and not a line a second. It also CLEARS what was last said, so the failure that
@@ -414,7 +400,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   // lease asks HERE, before the read, which is what a machine whose lease ran out while it was UP needs too -
   // there the ask comes from the tick below instead. The renewal used to live in `serve.ts`, one call away
   // from the read it exists for, and so it happened once, at boot.
-  wire = usableLease(opts.lease ?? null, deviceId, now());
+  wire = usableLease(opts.lease ?? null, deviceId, Date.now());
   if (wire === null) wire = await ask();
   // **NOTHING TO DIAL WITH IS NOT NOTHING TO DO** (2026-10-20, finding 1 of card t20261020-0844): the link is
   // built either way, and what a missing wire costs is the DIAL - `connect()` at the bottom is behind the same
@@ -450,7 +436,6 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     }),
     handler: () => new StreamDoor({ door: loopback, log }),
     log,
-    now: opts.now,
   });
 
   /**
@@ -468,7 +453,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
    * this is the interval `startRelay` has always owned, and it is the heartbeat and the retry besides.
    */
   async function keepLease(): Promise<void> {
-    if (stopped || usableLease(wire, deviceId, now()) !== null) return;
+    if (stopped || usableLease(wire, deviceId, Date.now()) !== null) return;
     const fresh = await ask();
     if (fresh === null || stopped || fresh === wire) return;
     wire = fresh;
@@ -484,26 +469,31 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     if (client.state === "idle") client.connect();
   }
 
+  /**
+   * ONE TURN OF THE INTERVAL THIS LINK OWNS (`RELAY_TICK_MS`): the dialer's second - the heartbeat and the
+   * retry - and then the lease's half of the same second (`ask`, which is why a lease that runs out while this
+   * process is up can be replaced at all).
+   */
+  const tick = (): void => {
+    // THE DIALER'S SECOND FIRST, AND UNCONDITIONALLY: this is the heartbeat and the retry, and a renewal
+    // must never be able to delay it - an account service that does not answer would otherwise freeze the
+    // link's own liveness along with it.
+    client.tick();
+    // AND THE LEASE'S HALF OF THE SAME SECOND, off that path: `keepLease` fires its own ask and hands the
+    // answer over when it lands.
+    void keepLease();
+  };
   const handle: RelayHandle = {
     deviceId,
     state: (frame) => client.sayState(frame),
     client,
-    tick() {
-      // THE DIALER'S SECOND FIRST, AND UNCONDITIONALLY: this is the heartbeat and the retry, and a renewal
-      // must never be able to delay it - an account service that does not answer would otherwise freeze the
-      // link's own liveness along with it.
-      client.tick();
-      // AND THE LEASE'S HALF OF THE SAME SECOND, off that path: `keepLease` fires its own ask and hands the
-      // answer over when it lands.
-      void keepLease();
-    },
     stop() {
       stopped = true;
       clearInterval(timer);
       client.stop();
     },
   };
-  const timer = setInterval(() => handle.tick(), opts.tickMs ?? RELAY_TICK_MS);
+  const timer = setInterval(tick, RELAY_TICK_MS);
   // **THE DIAL IS WHAT A WIRE BUYS** (finding 1 of card t20261020-0844): with no usable lease the link still
   // runs its timer - which is the whole of the fix, because the timer is the renewal's only occasion - and
   // what it does not do is dial. `keepLease` connects it the moment an ask lands a wire.
