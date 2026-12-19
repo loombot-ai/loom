@@ -31,6 +31,7 @@ import {
 } from "../loom/providers/config.ts";
 import {
   accountPathOf,
+  DEVICE_POLLS,
   deviceFlow,
   forgetAccount,
   leasePathOf,
@@ -46,6 +47,7 @@ import {
   writeLease,
 } from "../loombot/account.ts";
 import { DEFAULT_PORT } from "../loombot/ports.ts";
+import { onFakeClock } from "./fixtures/fake_clock.ts";
 import { childEnv } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -110,15 +112,17 @@ Deno.test("account: the six digits are shown and never the polling secret, and a
         }),
     );
   };
-  const got = await deviceFlow({
-    origin: "https://account.test",
-    name: "dev-check machine",
-    deviceKey: KEY,
-    port: DEFAULT_PORT,
-    show: (line) => seen.push(line),
-    fetch: fake,
-    sleep: () => Promise.resolve(),
-  });
+  // ON A FAKE CLOCK: the service asked for one second between polls, and that second is slept, not skipped.
+  const { value: got, took } = await onFakeClock(() =>
+    deviceFlow({
+      origin: "https://account.test",
+      name: "dev-check machine",
+      deviceKey: KEY,
+      port: DEFAULT_PORT,
+      show: (line) => seen.push(line),
+      fetch: fake,
+    })
+  );
   assertEquals(
     got.session,
     "sealed-session",
@@ -126,6 +130,10 @@ Deno.test("account: the six digits are shown and never the polling secret, and a
   );
   assertEquals(got.deviceId, id);
   assertEquals(polls, 2, "a pending answer is polled again, not treated as a refusal");
+  assert(
+    took >= 2 * 1000,
+    "each poll waits the interval the service named first: " + took + " fake ms",
+  );
   const shown = seen.join("\n");
   assert(shown.includes("482913"), "the person is shown the six digits");
   assert(shown.includes(id), "and which machine they are approving");
@@ -139,6 +147,31 @@ Deno.test("account: the six digits are shown and never the polling secret, and a
     posted[1].includes('"device_code":"dc-secret"'),
     "the poll carries the secret and nothing else",
   );
+});
+
+Deno.test("account: a code nobody approves is polled DEVICE_POLLS times, an interval apart, and then said so", async () => {
+  // THE SHIPPED BUDGET, on a fake clock: a hundred and twenty polls a second apart is two minutes of waiting.
+  assertEquals(DEVICE_POLLS, 120, "two minutes of one-second polls");
+  let polls = 0;
+  const pending: typeof fetch = () => {
+    polls++;
+    return Promise.resolve(
+      new Response(JSON.stringify({ error: "authorization_pending" }), { status: 400 }),
+    );
+  };
+  const { value: err, took } = await onFakeClock(() =>
+    pollDeviceToken({
+      origin: "https://account.test",
+      deviceCode: "dc-secret",
+      deviceId: "an-id",
+      intervalMs: 1000,
+      fetch: pending,
+    }).then(() => null, (e: unknown) => e)
+  );
+  assert(err instanceof Error, "a code nobody approved must end the flow");
+  assertStringIncludes(err.message, "nobody approved those six digits in time");
+  assertEquals(polls, DEVICE_POLLS, "every poll of the budget is asked, and no more");
+  assert(took >= DEVICE_POLLS * 1000, "and each one waited the interval: " + took + " fake ms");
 });
 
 Deno.test("account: a NON-JSON answer is a sentence about the service, and never a raw SyntaxError", async () => {
@@ -174,8 +207,6 @@ Deno.test("account: a NON-JSON answer is a sentence about the service, and never
         deviceId: "an-id",
         intervalMs: 1,
         fetch: html,
-        sleep: () => Promise.resolve(),
-        attempts: 1,
       }),
     Error,
     "the account service refused this login",
@@ -791,15 +822,16 @@ Deno.test("account: a bind records the address the exchange answers with", async
       ),
     );
   };
-  const got = await deviceFlow({
-    origin: "https://account.test",
-    name: "dev-check machine",
-    deviceKey: KEY,
-    port: DEFAULT_PORT,
-    show: () => {},
-    fetch: fake,
-    sleep: () => Promise.resolve(),
-  });
+  const { value: got } = await onFakeClock(() =>
+    deviceFlow({
+      origin: "https://account.test",
+      name: "dev-check machine",
+      deviceKey: KEY,
+      port: DEFAULT_PORT,
+      show: () => {},
+      fetch: fake,
+    })
+  );
   assertEquals(got.accountEmail, ADDRESS, "the exchange's address was dropped on the floor");
   assertEquals(got.account, "acct-A", "and the account it already carried is untouched");
   assertEquals(got.session, "sealed-session");

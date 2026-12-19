@@ -183,7 +183,7 @@ export const openai: Kind = {
   silentStart: () => [{ hang: true }],
   serve: (script) => fakeOpenAIStream((n) => script(n)),
   // The SDK's `maxRetries` and the mid-stream tries are both `ATTEMPTS`, as shipped.
-  provider: (url) => new OpenAIProvider("m", url, "k", 0.7),
+  provider: (url) => new OpenAIProvider("m", url, "k"),
   // An SSE `event: error` frame and a `data: {"error": ...}` chunk (both thrown by the client as an
   // APIError with no status — measured), a dropped body read, and a stream closed with no finish_reason.
   transient: {

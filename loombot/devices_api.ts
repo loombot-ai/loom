@@ -124,8 +124,6 @@ export interface DevicesApiOpts {
    * field was left out would be the fail-open direction.
    */
   viaRelay?: (req: Request) => boolean;
-  /** The clock, one reading per answer. Injected so a test can revoke at a known time. */
-  now?: () => number;
 }
 
 export interface DevicesApi {
@@ -140,8 +138,6 @@ export const DEVICES_PATHS = [
 ] as const;
 
 export function devicesApi(o: DevicesApiOpts): DevicesApi {
-  const now = o.now ?? (() => Date.now());
-
   /**
    * THE LIST, the one projection both GET /apis/devices and every write's answer use - so a revoke and a load
    * cannot disagree about what is left.
@@ -245,7 +241,7 @@ export function devicesApi(o: DevicesApiOpts): DevicesApi {
   const handler = async (req: Request, url: URL): Promise<Response | null> => {
     const p = url.pathname;
     if (!(DEVICES_PATHS as readonly string[]).includes(p)) return null;
-    const at = now();
+    const at = Date.now();
     // THE GUARD HAS ALREADY ANSWERED THIS for every route below, and it is asked again rather than assumed:
     // these routes are mounted in one place and a second mount, a reorder or a test that calls the handler
     // directly must not become an unauthenticated way to read the machine's device table or empty it.

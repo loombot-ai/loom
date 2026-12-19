@@ -25,6 +25,7 @@
 // THE CLI IS A SEAM (`status`), so no test needs Codex installed; the ONE test that exercises the real
 // `codexLoginStatus` is the shell measurement recorded in the providers' README, not a unit test.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { FakeTime } from "@std/testing/time";
 import {
   type CodexLoginChild,
   codexSignInApi,
@@ -124,7 +125,6 @@ function rig(
     verdict?: CodexStatus;
     which?: () => string | null;
     spawn?: (exe: string) => CodexLoginChild;
-    now?: () => number;
   } = {},
 ) {
   const asks: string[] = [];
@@ -141,7 +141,6 @@ function rig(
       spawns.push(exe);
       return (o.spawn ?? (() => fakeChild().child))(exe);
     },
-    now: o.now,
   });
   return { api, asks, spawns };
 }
@@ -336,21 +335,38 @@ Deno.test("codex sign-in: while it runs the answer is METADATA — neither the C
 
 Deno.test("codex sign-in: five minutes is the bound — an abandoned press stops saying `signing-in`", async () => {
   const { dir } = await codexHome();
-  let now = 1_700_000_000_000;
+  // A FAKE CLOCK, frozen and moved by hand: the shipped five minutes are asserted rather than waited out.
+  using time = new FakeTime(1_700_000_000_000);
   const run = fakeChild();
-  const r = rig(dir, { spawn: () => run.child, now: () => now });
+  const r = rig(dir, { spawn: () => run.child });
   assertEquals((await call(r.api, "POST")).state, "signing-in");
-  now += SIGNIN_BOUND_MS;
+  time.tick(SIGNIN_BOUND_MS);
   assertEquals(
     (await call(r.api)).state,
     "signing-in",
     "still inside the bound at exactly five minutes",
   );
-  now += 1;
+  time.tick(1);
   const after = await call(r.api);
   assertEquals(after.state, "absent", "past it, the CLI's own answer is the only honest one");
   assertEquals(after.press, true);
   assertEquals(run.killed(), true);
+  r.api.stop();
+});
+
+Deno.test("codex sign-in: a press past the five-minute bound starts a NEW sign-in, and the stale one is killed", async () => {
+  // THE PRESS PATH'S OWN CHECK: without it the stale run answers the press, says `absent` and starts nothing,
+  // so a person would have to press twice.
+  const { dir } = await codexHome();
+  using time = new FakeTime(1_700_000_000_000);
+  const runs = [fakeChild(), fakeChild()];
+  const r = rig(dir, { spawn: () => runs[r.spawns.length - 1].child });
+  assertEquals((await call(r.api, "POST")).state, "signing-in");
+  time.tick(SIGNIN_BOUND_MS + 1);
+  assertEquals((await call(r.api, "POST")).state, "signing-in", "the second press signs in");
+  assertEquals(r.spawns.length, 2, "a second process, for the second press");
+  assertEquals(runs[0].killed(), true, "and the abandoned one is gone");
+  assertEquals(runs[1].killed(), false);
   r.api.stop();
 });
 

@@ -26,6 +26,9 @@ import { assertEquals, assertNotEquals, assertThrows } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
+import { APP_REAP_MS } from "../loombot/routes.ts";
+import { FakeTime } from "@std/testing/time";
+import { RATE } from "./fixtures/fake_clock.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AppCaller, AppRegistered } from "../loom/worker/types.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
@@ -225,7 +228,9 @@ Deno.test("a SIGTERM'd app's name is free at once: a fresh server registers, no 
 // The two tests below are loombot's half of the card, and they need none of the harness: a registration is
 // the app layer's (`POST /app/register` reaches it through the bridge), and the app's own socket is a real
 // WebSocket at the route loombot serves. So the fixture is loombot, a workspace and a socket — which is also
-// what makes the BOUND testable: `appReapMs` is 250ms here rather than ten seconds.
+// what makes the BOUND testable: each test runs on a FAKE CLOCK (`fixtures/fake_clock.ts` `RATE`), so the
+// shipped `APP_REAP_MS` (ten seconds) passes in about a tenth of one while the sockets stay real. Every
+// wall-clock ceiling inside (`opened`, `until`) is written as `n * RATE` so it keeps its real room.
 
 interface Tab {
   id: string;
@@ -253,10 +258,7 @@ interface AppServer {
   unregister(name: string, server: string): boolean;
 }
 
-async function withAppServer(
-  bound: number,
-  fn: (c: AppServer) => Promise<void>,
-): Promise<void> {
+async function withAppServer(fn: (c: AppServer) => Promise<void>): Promise<void> {
   const root = await scratchDir("loom-app-ghost-reap-");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
@@ -277,7 +279,7 @@ async function withAppServer(
   const made = registry.create(dir);
   if (!made.ok) throw new Error(made.reason);
   const id = made.sess.id;
-  const server = serveRegistry(registry, 0, { ...AUTH, scope: SCOPE, appReapMs: bound });
+  const server = serveRegistry(registry, 0, { ...AUTH, scope: SCOPE });
   const host = "127.0.0.1:" + (server.addr as Deno.NetAddr).port;
   const c: AppServer = {
     id,
@@ -303,10 +305,22 @@ async function withAppServer(
       }),
   };
   try {
+    // THE CLOCK STARTS HERE, after the server is up: the reap's timer is armed when a socket closes, inside
+    // `fn`, so it is the fake clock's; and it is restored before the shutdown, which is real.
+    using _time = new FakeTime(undefined, { advanceRate: RATE });
     await fn(c);
   } finally {
     await server.shutdown();
   }
+}
+
+/** `until` with its ceiling kept in wall-clock terms on the fake clock. */
+function waitFor(
+  what: string,
+  pred: () => boolean | Promise<boolean>,
+  detail?: () => string | Promise<string>,
+): Promise<void> {
+  return until(what, pred, detail ?? null, { timeoutMs: 60_000 * RATE });
 }
 
 /** The app's own server, on its own socket: `?player`, no cookie — the credential stands on its own. */
@@ -314,7 +328,7 @@ async function playerOn(c: AppServer, token: string, name = APP): Promise<WebSoc
   const ws = new WebSocket(
     "ws://" + c.host + "/session/" + c.id + "/app/" + name + "/ws?player=" + token,
   );
-  await opened(ws);
+  await opened(ws, 5_000 * RATE);
   return ws;
 }
 
@@ -333,8 +347,8 @@ function pause(ms: number): Promise<void> {
  * registration is loombot's own memory and the process that would have corrected it is gone.
  */
 Deno.test("the reap: a dead server's registration goes inside the bound, a live one is never touched", async () => {
-  const BOUND = 250;
-  await withAppServer(BOUND, async (c) => {
+  const BOUND = APP_REAP_MS;
+  await withAppServer(async (c) => {
     const live = c.register(APP, "srv-a", { "index.html": "<h1>v1</h1>" });
     const ws = await playerOn(c, live.player);
     // **A LIVE SERVER IS NEVER REAPED**, so the bound is run FOUR TIMES OVER with nothing to reap. MUTANT:
@@ -350,12 +364,12 @@ Deno.test("the reap: a dead server's registration goes inside the bound, a live 
     );
     // THE SERVER GOES — the socket closes and nobody re-registers, which is the ghost.
     ws.close();
-    await until(
+    await waitFor(
       "loombot to see the registration as a corpse",
       () => c.corpse(APP),
       async () => "still live: " + JSON.stringify(await c.tabs()),
     );
-    await until(
+    await waitFor(
       "the reap to drop it",
       async () => (await c.tabs())[APP] === undefined,
       async () => "still there: " + JSON.stringify(await c.tabs()),
@@ -376,8 +390,7 @@ Deno.test("the reap: a dead server's registration goes inside the bound, a live 
  * and the child's registration goes with the parent's corpse.
  */
 Deno.test("the reap: one agent's corpse is not another agent's registration (ruling 4)", async () => {
-  const BOUND = 250;
-  await withAppServer(BOUND, async (c) => {
+  await withAppServer(async (c) => {
     const root = c.register(APP, "srv-a", { "index.html": "<h1>root</h1>" });
     const kid = c.register(APP, "srv-k", { "index.html": "<h1>kid</h1>" }, {
       worker: "w-2",
@@ -387,8 +400,8 @@ Deno.test("the reap: one agent's corpse is not another agent's registration (rul
     assertNotEquals(kid.id, root.id, "the child is served under its own id");
     const ws = await playerOn(c, root.player);
     ws.close();
-    await until("the parent's corpse", () => c.corpse(root.id));
-    await until(
+    await waitFor("the parent's corpse", () => c.corpse(root.id));
+    await waitFor(
       "the parent's registration to go",
       async () => (await c.tabs())[root.id] === undefined,
     );
@@ -409,13 +422,13 @@ Deno.test("the reap: one agent's corpse is not another agent's registration (rul
  * the app (`verdict` answers `mismatch` and its POST `__event` is a 401).
  */
 Deno.test("a fresh server takes a dead registration over at once, carrying the bytes forward", async () => {
-  await withAppServer(10_000, async (c) => {
+  await withAppServer(async (c) => {
     const first = c.register(APP, "srv-a", { "index.html": "<h1>v1</h1>" });
     assertEquals(first.version, 1);
     const before = (await c.tabs())[APP];
     const ws = await playerOn(c, first.player);
     ws.close();
-    await until("the registration to be a corpse", () => c.corpse(APP));
+    await waitFor("the registration to be a corpse", () => c.corpse(APP));
     // NO WAIT FOR THE BOUND: a restart is a person waiting for a tab, so the takeover is immediate.
     const second = c.register(APP, "srv-b", { "index.html": "<h1>v2</h1>" });
     assertEquals(second.version, 2, "the count carries forward; it does not restart");
@@ -427,7 +440,7 @@ Deno.test("a fresh server takes a dead registration over at once, carrying the b
     // THE SAME BYTES UNDER A NEW SERVER HOLD THE VERSION STILL — the rule a re-registration already has.
     const ws2 = await playerOn(c, second.player);
     ws2.close();
-    await until("the second corpse", () => c.corpse(APP));
+    await waitFor("the second corpse", () => c.corpse(APP));
     const third = c.register(APP, "srv-c", { "index.html": "<h1>v2</h1>" });
     assertEquals(third.version, 2, "same bytes are not new bytes, whoever serves them");
   });
@@ -446,11 +459,11 @@ Deno.test("a fresh server takes a dead registration over at once, carrying the b
  * MUTANT: `unregister` comparing the owner only (what it did) and this answers `true` and takes the tab.
  */
 Deno.test("a dead server's late unregister cannot delete the server that replaced it", async () => {
-  await withAppServer(10_000, async (c) => {
+  await withAppServer(async (c) => {
     const first = c.register(APP, "srv-a", { "index.html": "<h1>v1</h1>" });
     const ws = await playerOn(c, first.player);
     ws.close();
-    await until("the registration to be a corpse", () => c.corpse(APP));
+    await waitFor("the registration to be a corpse", () => c.corpse(APP));
     // THE SUCCESSOR IS UP, with a socket and everything.
     const second = c.register(APP, "srv-b", { "index.html": "<h1>v2</h1>" });
     const live = await playerOn(c, second.player);
@@ -480,13 +493,13 @@ Deno.test("a dead server's late unregister cannot delete the server that replace
  * in `armReap`, which passes the "live" test above and fails this one, because here there IS a timer.
  */
 Deno.test("a server that redials inside the bound keeps its registration", async () => {
-  const BOUND = 250;
-  await withAppServer(BOUND, async (c) => {
+  const BOUND = APP_REAP_MS;
+  await withAppServer(async (c) => {
     const reg = c.register(APP, "srv-a", { "index.html": "<h1>v1</h1>" });
     const first = await playerOn(c, reg.player);
     first.close();
     // LOOMBOT HAS SEEN IT GO — the reap is armed — and only then does the server come back.
-    await until("loombot to have seen the socket go", () => c.corpse(APP));
+    await waitFor("loombot to have seen the socket go", () => c.corpse(APP));
     const again = await playerOn(c, reg.player);
     // THE BOUND PASSES WITH THE SERVER CONNECTED: nothing may be reaped.
     await pause(BOUND * 4);
@@ -514,12 +527,12 @@ Deno.test("a server that redials inside the bound keeps its registration", async
  * plausible naive reap: `return !live`) and this fails with the fresh registration dropped.
  */
 Deno.test("a re-registration after the socket died is not the corpse's", async () => {
-  const BOUND = 250;
-  await withAppServer(BOUND, async (c) => {
+  const BOUND = APP_REAP_MS;
+  await withAppServer(async (c) => {
     const first = c.register(APP, "srv-a", { "index.html": "<h1>v1</h1>" });
     const ws = await playerOn(c, first.player);
     ws.close();
-    await until("the first registration to be a corpse", () => c.corpse(APP));
+    await waitFor("the first registration to be a corpse", () => c.corpse(APP));
     // THE SUCCESSOR, immediately and NOT yet dialled — and the dead one's timer is still pending.
     const second = c.register(APP, "srv-b", { "index.html": "<h1>v2</h1>" });
     await pause(BOUND * 3);

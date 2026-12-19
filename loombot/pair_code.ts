@@ -297,20 +297,13 @@ export interface LivePairCode {
  *
  * A CLASS with an instance, not module-level state: a loombot holds one (`serve.ts`), a test can hold its own,
  * and "a restart does not honour the previous code" is a property of two instances rather than of a careful
- * reset. The TTL and the clock come from the constructor for the same reason — a test drives 50 ms and a fake
- * clock, and production passes neither.
+ * reset. The TTL is `PAIR_CODE_TTL_MS` and the clock is `Date.now()`: a test that needs time to pass runs on a
+ * fake clock.
  */
 export class PairCode {
-  private readonly ttlMs: number;
-  private readonly clock: () => number;
   /** The live code, or undefined when there is none: never minted, used, expired, or burned by wrong tries. */
   private held?: LivePairCode;
   private wrong = 0;
-
-  constructor(opts: { ttlMs?: number; now?: () => number } = {}) {
-    this.ttlMs = opts.ttlMs ?? PAIR_CODE_TTL_MS;
-    this.clock = opts.now ?? (() => Date.now());
-  }
 
   /**
    * A FRESH CODE, replacing any live one.
@@ -319,7 +312,7 @@ export class PairCode {
    * stale code left alive beside a fresh one is two ways in where the design says one.
    */
   mint(): LivePairCode {
-    this.held = { code: sixDigits(), expiresAt: this.clock() + this.ttlMs };
+    this.held = { code: sixDigits(), expiresAt: Date.now() + PAIR_CODE_TTL_MS };
     this.wrong = 0;
     return { ...this.held };
   }
@@ -328,7 +321,7 @@ export class PairCode {
   live(): LivePairCode | undefined {
     const held = this.held;
     if (held === undefined) return undefined;
-    if (this.clock() >= held.expiresAt) {
+    if (Date.now() >= held.expiresAt) {
       this.held = undefined;
       this.wrong = 0;
       return undefined;

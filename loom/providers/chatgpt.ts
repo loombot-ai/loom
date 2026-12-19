@@ -84,6 +84,7 @@ export const AUTH_FILE_NAME = "auth.json";
  * the token expires fails at the endpoint with a 401 that the mapping below reports as "expired"; 60s is
  * the smallest window that keeps a turn that takes a minute from being that request. */
 export const EXPIRY_SKEW_MS = 60_000;
+/** `max_output_tokens`, on every request. */
 export const DEFAULT_MAX_TOKENS = 32_000;
 
 // ── the token file ───────────────────────────────────────────────────────────────────────────────
@@ -474,7 +475,6 @@ export function requestBody(o: {
   instructions?: string;
   input: Wire[];
   tools?: unknown[];
-  maxTokens?: number;
 }): Wire {
   const body: Wire = {
     model: o.model,
@@ -489,7 +489,7 @@ export function requestBody(o: {
   if (o.tools?.length) {
     body.tools = o.tools.map((t) => ({ type: "function", ...(t as Wire) }));
   }
-  if (o.maxTokens) body.max_output_tokens = o.maxTokens;
+  body.max_output_tokens = DEFAULT_MAX_TOKENS;
   return body;
 }
 
@@ -837,8 +837,6 @@ export interface ChatgptOptions {
   /** The base URL, WITHOUT the path: `chatgpt:MODEL@URL` and an entry's `baseUrl` reach this (a proxy,
    * or a stub endpoint in a test). Default `CHATGPT_URL`. */
   baseUrl?: string;
-  /** `max_output_tokens`. Default `DEFAULT_MAX_TOKENS`. */
-  maxTokens?: number;
 }
 
 export class ChatgptProvider implements Provider {
@@ -849,7 +847,6 @@ export class ChatgptProvider implements Provider {
   /** The PATH and never the bytes: there is no member of this class holding the token, so no `console.log`
    * of a provider, no error page and no crash dump can print it. */
   readonly authPath: string;
-  #maxTokens: number;
   /** Sent as `session_id` on every request: one random id per provider, as Codex CLI sends one per session. */
   readonly #sessionId = crypto.randomUUID();
 
@@ -862,7 +859,6 @@ export class ChatgptProvider implements Provider {
     const base = (o.baseUrl?.trim() || CHATGPT_URL).replace(/\/+$/, "");
     this.url = base + RESPONSES_PATH;
     this.authPath = codexAuthPath();
-    this.#maxTokens = o.maxTokens ?? DEFAULT_MAX_TOKENS;
     // NO TOKEN FILE, NO PROVIDER: refused HERE, before a turn, exactly as `anthropic:` refuses a missing
     // key. A provider that only discovers it at the first request produces a failed session instead of a
     // sentence, and the session is the thing the person was looking at.
@@ -891,7 +887,7 @@ export class ChatgptProvider implements Provider {
     if (problem) throw new UsageError(signInMessage(this.authPath, problem));
     const { instructions, input } = toResponsesInput(messages);
     const body = JSON.stringify(
-      requestBody({ model: this.model, instructions, input, tools, maxTokens: this.#maxTokens }),
+      requestBody({ model: this.model, instructions, input, tools }),
     );
     const once = async () => {
       let streaming = false;

@@ -41,7 +41,7 @@ async function withServer(fn: (base: string, codes: PairCode) => Promise<void>):
   // THE CODE STORE, handed in rather than left to the server's own default: a test that says a response
   // carries no form of the live code has to know WHICH code is live, and a store of its own is one it can
   // mint into. An empty store is a claim nothing can fail.
-  const codes = new PairCode({});
+  const codes = new PairCode();
   const reg = new Registry({
     home,
     sessionOptions: () => ({

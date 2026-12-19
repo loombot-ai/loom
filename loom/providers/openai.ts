@@ -257,6 +257,9 @@ export const OPENAI_KEY_VAR = "OPENAI_API_KEY";
 /** Sent when no key is configured, because the client refuses to be built without one. */
 const NO_KEY = "no-key-configured";
 
+/** The sampling temperature on every request. */
+const TEMPERATURE = 0.7;
+
 export class OpenAIProvider implements Provider {
   /** OpenAI's documented 20 MB per image; no side limit, it resizes (`./attachment_limits.ts`). */
   readonly attachmentLimits = OPENAI_LIMITS;
@@ -269,7 +272,6 @@ export class OpenAIProvider implements Provider {
     /** The key, or undefined for none (a placeholder is sent). READ FROM THE ENVIRONMENT IN `factory.ts`
      * ONLY (`OPENAI_KEY_VAR`), as the Anthropic key is: a provider is given its key, never looks for it. */
     apiKey: string | undefined,
-    private temperature = 0.7,
   ) {
     if (!baseUrl?.trim()) {
       throw new Error(
@@ -320,7 +322,7 @@ export class OpenAIProvider implements Provider {
         stream: true,
         stream_options: { include_usage: true },
         messages: wire as never,
-        temperature: this.temperature,
+        temperature: TEMPERATURE,
         // `tools` is OMITTED, not `[]`, when there is nothing to send — the compaction summariser calls
         // `generate` with an empty list. Omitting an optional key is the spec-clean form, so this one
         // needs no folklore to justify it. `tool_choice: "auto"` is OpenAI's own default when tools are

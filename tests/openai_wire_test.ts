@@ -269,6 +269,7 @@ Deno.test("openai wire: who wrote a message (`from`, `about`) never reaches the 
     assert(sent.some((m) => m.shown), "precondition: and a reply's snapshot map");
     await new OpenAIProvider("m", fake.url, "k").generate(sent, []);
     const body = fake.seen[0].body;
+    assertEquals(body.temperature, 0.7, "the shipped temperature is sent");
     const keys = keysIn(body.messages);
     for (const k of ["from", "about", "at", "seq", "shown"]) {
       assert(!keys.has(k), `\`${k}\` reached the openai body: ${JSON.stringify(body.messages)}`);

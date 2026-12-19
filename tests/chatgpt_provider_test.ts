@@ -36,6 +36,7 @@ import {
   ChatgptProvider,
   CODEX_HOME_VAR,
   codexAuthPath,
+  DEFAULT_MAX_TOKENS,
   expiryProblem,
   jwtClaims,
   parseCodexAuth,
@@ -220,7 +221,7 @@ function built(model: string, authPath: string, o: ChatgptOptions = {}): Promise
  * `ATTEMPTS`, so a test that reaches a retry runs on a fake clock (`onFakeClock`) at FAST_RATE: these calls
  * have no bound but the backoff itself, so the shipped ladder (about a minute) replays in about 60 ms. */
 function aimed(srv: CodexServer, authPath: string, o: ChatgptOptions = {}) {
-  return built("gpt-5.1-codex", authPath, { baseUrl: srv.url, maxTokens: 64, ...o });
+  return built("gpt-5.1-codex", authPath, { baseUrl: srv.url, ...o });
 }
 
 const user = (content: unknown): ChatMessage => ({ role: "user", content });
@@ -418,7 +419,7 @@ Deno.test("the request loombot builds: the endpoint, the headers and the body, a
     assertEquals(body.tool_choice, "auto");
     assertEquals(body.parallel_tool_calls, false);
     assertEquals(body.instructions, "SYSTEM PROMPT");
-    assertEquals(body.max_output_tokens, 64);
+    assertEquals(body.max_output_tokens, DEFAULT_MAX_TOKENS);
     assertEquals(body.tools, [
       {
         type: "function",

@@ -606,8 +606,8 @@ export const CLIENT_EVENT_APP = "app";
  * takes a corpse over AT ONCE (`registered.ts` `corpse`), because waiting is what the bound is for and a
  * restart has nothing to wait for.
  *
- * A TEST overrides it with `appReapMs`, and nothing else should: a shorter one reaps an app whose server is
- * merely slow to dial, which is the very thing this bound exists to make impossible.
+ * There is no option to move it: a shorter one reaps an app whose server is merely slow to dial, which is the
+ * very thing this bound exists to make impossible. A test runs it on a fake clock.
  */
 export const APP_REAP_MS = 10_000;
 
@@ -688,12 +688,6 @@ export function serveRegistry(
      * LOOM_PROD are two answers the day they disagree.
      */
     prod?: boolean;
-    /**
-     * How long a registration may outlive its server's socket, in ms — see `APP_REAP_MS`, which is what an
-     * omitted value means. The only caller with a reason to move it is a test that cannot spend ten seconds
-     * proving a bound fired.
-     */
-    appReapMs?: number;
     /**
      * The teardown `POST /apis/close` runs. `main` passes the SAME function its SIGINT/SIGTERM listener calls
      * (`loombot/serve.ts`), so a close and a Ctrl-C cannot drift into two shutdowns.
@@ -1751,7 +1745,6 @@ export function serveRegistry(
   /** A server went away: say WHEN, and give it the bound to come back in. */
   function armReap(sessionId: string, id: string, key: string): void {
     clearReap(key);
-    const bound = opts.appReapMs ?? APP_REAP_MS;
     const timer = setTimeout(() => {
       reaps.delete(key);
       // **THE ONLY QUESTION IS WHETHER IT IS A CORPSE**, and `corpse` re-reads the clock AND the live peer
@@ -1764,10 +1757,11 @@ export function serveRegistry(
       // reading loombot's log must be able to tell this from "the agent stopped it".
       console.error(
         '[loombot] app: dropped "' + id + '" of session ' + sessionId +
-          " — its server's socket closed and nothing re-registered or reconnected in " + bound +
+          " — its server's socket closed and nothing re-registered or reconnected in " +
+          APP_REAP_MS +
           "ms",
       );
-    }, bound);
+    }, APP_REAP_MS);
     Deno.unrefTimer(timer);
     reaps.set(key, timer);
   }

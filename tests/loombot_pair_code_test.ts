@@ -19,6 +19,7 @@
 // THE THROTTLE IS PER PROCESS (`auth.ts` `LOGIN_FAILURES`), so every test here that causes a refusal resets it
 // on the way in and on the way out: this file deliberately produces more wrong attempts than any other.
 import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
+import { FakeTime } from "@std/testing/time";
 import { AUTH } from "./authed.ts";
 // NO DECODER ANY MORE (2026-10-05): this file used to decode its own QR with `npm:jsqr` (a decoder that is not
 // the encoder, so a symmetric mistake inside one library could not hide). There is no QR, so both the import and
@@ -120,12 +121,12 @@ function codeIn(line: string | undefined): string | undefined {
 /** A real server on a real port, with its OWN code store — so a test can look inside it — and its own HOME. */
 async function withServer(
   fn: (f: { base: string; codes: PairCode; shown: Shown }) => Promise<void>,
-  opts: { ttlMs?: number; publicHosts?: string[]; terminal?: boolean } = {},
+  opts: { publicHosts?: string[]; terminal?: boolean } = {},
 ): Promise<void> {
   const root = await scratchDir("loombot_pair_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
-  const codes = new PairCode(opts.ttlMs === undefined ? {} : { ttlMs: opts.ttlMs });
+  const codes = new PairCode();
   const reg = new Registry({
     home,
     sessionOptions: () => ({
@@ -404,26 +405,27 @@ Deno.test("pair code: three wrong tries burn it — the FOURTH attempt with the 
   }
 });
 
-Deno.test("pair code: it expires — the constructor takes 50 ms, and the shipped default is five minutes", async () => {
+Deno.test("pair code: it expires after the shipped five minutes", () => {
   assertEquals(PAIR_CODE_TTL_MS, 300_000, "the default TTL is the design's five minutes");
   assertEquals(PAIR_CODE_DIGITS, 6);
   assertEquals(PAIR_CODE_MAX_WRONG, 3);
 
-  // A FAKE CLOCK, so the assertion is about the rule rather than about how slow the machine was.
-  let now = 1_000_000;
-  const clocked = new PairCode({ ttlMs: 50, now: () => now });
-  const live = clocked.mint();
-  now += 49;
-  assertEquals(clocked.live()?.code, live.code, "live one millisecond before the deadline");
-  assertEquals(clocked.redeem(live.code), true, "and it redeems");
-  assertEquals(clocked.live(), undefined, "once, though: the same code is spent");
+  // A FAKE CLOCK, so the assertion is about the rule rather than about how slow the machine was, and the
+  // five minutes are the shipped ones rather than a shorter budget handed in.
+  using time = new FakeTime(1_000_000);
+  const codes = new PairCode();
+  const live = codes.mint();
+  assertEquals(live.expiresAt, 1_000_000 + PAIR_CODE_TTL_MS, "five minutes from the mint");
+  time.tick(PAIR_CODE_TTL_MS - 1);
+  assertEquals(codes.live()?.code, live.code, "live one millisecond before the deadline");
+  assertEquals(codes.redeem(live.code), true, "and it redeems");
+  assertEquals(codes.live(), undefined, "once, though: the same code is spent");
 
-  // AND ON A REAL CLOCK, which is what the constructor's TTL is for.
-  const brief = new PairCode({ ttlMs: 50 });
-  const shortLived = brief.mint();
-  await new Promise((r) => setTimeout(r, 60));
-  assertEquals(brief.live(), undefined, "an expired code is not shown");
-  assertEquals(brief.redeem(shortLived.code), false, "and it cannot be redeemed");
+  // AND ONE LEFT ALONE IS DEAD AT THE DEADLINE ITSELF.
+  const stale = codes.mint();
+  time.tick(PAIR_CODE_TTL_MS);
+  assertEquals(codes.live(), undefined, "an expired code is not shown");
+  assertEquals(codes.redeem(stale.code), false, "and it cannot be redeemed");
 });
 
 Deno.test("pair: a code is NOT a session any more - the form refuses it AND does not spend it", async () => {
@@ -1070,22 +1072,24 @@ Deno.test("pair: with NO live code, a request for the page mints a FIRST one and
 
 Deno.test("pair: an EXPIRED or BURNED code is replaced by the next request — there is nothing to re-print", async () => {
   // `live()` drops an expired code and a third wrong try burns one, so in both cases the page finds NOTHING to
-  // show and mints. A SHORT TTL rather than five minutes: the rule is under test here, not the constant.
+  // show and mints. The shipped five minutes pass on a FAKE CLOCK started after the server (so the server's
+  // own timers stay real) and running at wall rate from there, so the request below is served as usual.
   await withServer(async ({ base, codes, shown }) => {
     const stale = codes.mint();
-    await new Promise((r) => setTimeout(r, 350));
+    using time = new FakeTime(undefined, { advanceRate: 1 });
+    time.tick(PAIR_CODE_TTL_MS);
     assertEquals(codes.live(), undefined, "the code expired");
     await req(base, "/pairing", { headers: BROWSER });
     const fresh = codes.live();
     assert(fresh !== undefined, "the request mints, because there was nothing left to show");
-    // THE DEADLINE RATHER THAN THE DIGITS: 350 ms passed against a 300 ms TTL, so a new code cannot carry the
-    // old deadline - and re-showing the expired one is impossible, since `live()` returns nothing.
+    // THE DEADLINE RATHER THAN THE DIGITS: the whole TTL passed, so a new code cannot carry the old
+    // deadline - and re-showing the expired one is impossible, since `live()` returns nothing.
     assert(
       fresh.expiresAt > stale.expiresAt,
       "a NEW deadline: this is not the expired code shown again",
     );
     assertEquals(codeIn(shown.out[0]), fresh.code, "and the terminal shows the new one");
-  }, { ttlMs: 300 });
+  });
 
   await withServer(async ({ base, codes, shown }) => {
     const burned = codes.mint();

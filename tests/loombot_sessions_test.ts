@@ -9,6 +9,7 @@
 //    claims a session table is bought for; both are asserted here rather than assumed.
 
 import { assertEquals, assertNotEquals } from "@std/assert";
+import { FakeTime } from "@std/testing/time";
 import {
   newNonce,
   newSessionId,
@@ -18,19 +19,6 @@ import {
   sessionKey,
   SessionTable,
 } from "../loombot/sessions.ts";
-
-function clock(start = 1000) {
-  let at = start;
-  return {
-    now: () => at,
-    set: (v: number) => {
-      at = v;
-    },
-    advance: (ms: number) => {
-      at += ms;
-    },
-  };
-}
 
 Deno.test("sessions: an id is stored as its sha256, and the id itself is nowhere in the table", async () => {
   const table = new SessionTable();
@@ -44,13 +32,13 @@ Deno.test("sessions: an id is stored as its sha256, and the id itself is nowhere
 });
 
 Deno.test("sessions: an id expires, and the refusal is also the deletion", async () => {
-  const c = clock();
-  const table = new SessionTable({ now: c.now });
+  using time = new FakeTime(1000);
+  const table = new SessionTable();
   const { id, expiresAt } = await table.mint("dev1");
-  assertEquals(expiresAt, c.now() + SESSION_TTL_MS, "the lifetime is the documented one");
-  c.set(expiresAt - 1);
+  assertEquals(expiresAt, Date.now() + SESSION_TTL_MS, "the lifetime is the documented one");
+  time.now = expiresAt - 1;
   assertEquals((await table.verify(id))?.deviceId, "dev1", "still good one millisecond before");
-  c.set(expiresAt);
+  time.now = expiresAt;
   assertEquals(await table.verify(id), null, "dead AT the instant it expires, not a moment later");
   assertEquals(table.size, 0, "and refusing it deleted it: nothing accumulates");
 });
@@ -79,19 +67,19 @@ Deno.test("sessions: revoking a device takes its live sessions with it, at once"
 });
 
 Deno.test("sessions: sweep drops what has expired and keeps what has not", async () => {
-  const c = clock();
-  const table = new SessionTable({ now: c.now, ttlMs: 1000 });
+  using time = new FakeTime(1000);
+  const table = new SessionTable();
   await table.mint("dev1");
-  c.advance(500);
+  time.tick(500);
   await table.mint("dev2");
-  c.advance(600);
+  time.tick(SESSION_TTL_MS - 400);
   assertEquals(table.sweep(), 1, "the first one is past its time");
   assertEquals(table.size, 1, "and the second is not");
 });
 
 Deno.test("nonces: one use, one minute, one device", () => {
-  const c = clock();
-  const nonces = new NonceTable({ now: c.now });
+  using time = new FakeTime(1000);
+  const nonces = new NonceTable();
   const { nonce } = nonces.issue("dev1");
   assertEquals(nonces.redeem("dev1", nonce), true, "the first signature counts");
   assertEquals(nonces.redeem("dev1", nonce), false, "the second is a replay, and is refused");
@@ -112,7 +100,7 @@ Deno.test("nonces: one use, one minute, one device", () => {
     "AND THAT REFUSAL CONSUMED IT: a stolen nonce cannot be tried twice",
   );
   const three = nonces.issue("dev1").nonce;
-  c.advance(NONCE_TTL_MS);
+  time.tick(NONCE_TTL_MS);
   assertEquals(nonces.redeem("dev1", three), false, "a stale nonce is refused");
   assertEquals(nonces.redeem("dev1", "never-issued"), false, "and one we never issued is refused");
 });

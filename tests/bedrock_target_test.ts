@@ -7,7 +7,7 @@
  * for it" — and `AnthropicProvider` takes a `url`. The gap showed up verbatim in the stream-stall tests (`fixtures/stream_stall_cases.ts`),
  * where the two adapters sit in the same structure:
  *
- *     provider: (url,  tries) => new OpenAIProvider("m", url, "k", ...)   // the url goes in
+ *     provider: (url,  tries) => new OpenAIProvider("m", url, "k")        // the url goes in
  *     provider: (_url, tries) => new BedrockProvider(...)                 // nowhere to put it
  *
  * Two costs, neither test-only: one AWS identity per process (so a sub-agent or the compactor could be

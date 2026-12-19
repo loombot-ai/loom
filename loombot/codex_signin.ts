@@ -180,8 +180,6 @@ export interface CodexSignInOpts {
   status?: (exe: string) => Promise<CodexStatus>;
   /** Is `codex` on PATH? A TEST says no so the "not installed" sentence can be read. */
   which?: (name: string) => string | null;
-  /** The clock, as a seam: the five minutes are asserted rather than waited out. */
-  now?: () => number;
 }
 
 export interface CodexSignInRoute {
@@ -209,7 +207,6 @@ export function codexSignInApi(o: CodexSignInOpts): CodexSignInRoute {
   const spawn = o.spawn ?? defaultSpawn;
   const status = o.status ?? ((exe: string) => codexLoginStatus(exe));
   const which = o.which ?? ((name: string) => onPath(name, env));
-  const clock = o.now ?? (() => Date.now());
   // THE ONE PIECE OF STATE THIS MODULE HOLDS, and it is a PROCESS rather than a record: nothing is written
   // anywhere to remember a sign-in, because the credential file is the only thing that remembers one.
   let run: Run | null = null;
@@ -276,7 +273,7 @@ export function codexSignInApi(o: CodexSignInOpts): CodexSignInRoute {
   }
 
   async function state(): Promise<CodexSignInAnswer> {
-    const now = clock();
+    const now = Date.now();
     const exe = which(CODEX_EXE);
     const codex = exe !== null;
     const at = authPath();
@@ -393,7 +390,7 @@ export function codexSignInApi(o: CodexSignInOpts): CodexSignInRoute {
 
   /** ONE PRESS. Single-flight, bounded, and never a shell: `codex login` as argv. */
   async function press(): Promise<Response> {
-    const now = clock();
+    const now = Date.now();
     // A run past its bound is not a run any more, and a press under a stale one would be swallowed.
     if (run && now - run.at > SIGNIN_BOUND_MS) stop();
     // **SINGLE-FLIGHT**: the second press is answered, not executed. Two logins race for one file.
