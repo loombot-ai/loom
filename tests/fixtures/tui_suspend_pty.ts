@@ -106,12 +106,17 @@ export async function driveSuspend(
 
       await pty.write("fg\r");
       // A CONDITION, NOT A CLOCK: the resume repaints the prompt, and 2.0 s was shorter than the repaint on the
-      // Linux runner (`one prompt` came back empty there).
-      await pty.waitFor(
-        () => pty.someRow((row) => row.trimStart().startsWith("»")),
-        15,
-        "the prompt after fg",
-      );
+      // Linux runner (`one prompt` came back empty there). Only for the conversation: with an overlay open the
+      // screen that comes back is the overlay's, not one with a prompt on it.
+      if (!open) {
+        await pty.waitFor(
+          () => pty.someRow((row) => row.trimStart().startsWith("»")),
+          15,
+          "the prompt after fg",
+        );
+      } else {
+        await pty.pump(1.5);
+      }
       await pty.pump(0.5);
       const resumed = await pty.look();
       const resumedAlt = await pty.alternate();

@@ -102,8 +102,7 @@ Deno.test({
     assert(
       at >= 0 && at < r.after_q.last_prompt,
       "the held answer is not above the prompt: at=" + at + " last_prompt=" +
-        r.after_q.last_prompt +
-        " rows=" + JSON.stringify(r.after_q.rows),
+        r.after_q.last_prompt + "\n" + r.after_q.rows.join("\n"),
     );
   },
 });
