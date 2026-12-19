@@ -12,9 +12,10 @@
  *
  * **THE OTHER NET, which covers a different half.** A record is what survives a process that ran NO code:
  * a SIGKILL, a crash, a `kill -9` on the harness. Every path that gets to RUN an instruction is covered
- * where it happens instead, by a tree walk at the kill site — `Proc.kill()` (`repl/proc.ts`),
- * `ShellWorker.dispose()`, `Repl.close()` — so a `repl_stop`, a replaced child and a clean quit need no
- * record at all. Neither net replaces the other.
+ * where it happens instead, by a process-group kill at the kill site — `Proc.kill()` (`repl/proc.ts`, which
+ * also kills every bounded `sh()` group the repl listed in its group file, `cmdgroups.ts`),
+ * `ShellWorker.dispose()`, `Repl.close()` — so a
+ * `repl_stop`, a replaced child and a clean quit need no record at all. Neither net replaces the other.
  */
 import { homeDir } from "./home.ts";
 import { join } from "@std/path";

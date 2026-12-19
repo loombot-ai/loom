@@ -46,25 +46,40 @@
  * that used to take the children too and now takes loom alone, so an outside SIGKILL of the group leaves
  * them to the same doctor/sweep path an outside `kill -9 <loom>` always did.
  *
- * **2. Everything else keeps the walk.** A process spawned INSIDE one of those children — `sh()` in a repl,
- * a browser started by repl code, an app's build — stays in its parent's group ON PURPOSE, so the parent's
- * group kill takes it. Detaching it would make it escape exactly that kill. But its own mid-life kill (a
- * `killAfterSec` deadline, a cancelled build) must take ITS subtree without the parent, and inside one
- * group that needs the tree: `descendants()` + `killAll()` below. The doctor, `tools/orphans.ts` and the
- * test helpers walk too: they judge processes that are NOT our children (orphans, a spawned loom whose own
- * children are in groups of their own), where only `ps` can say what is there.
+ * **2. A BOUNDED command loom starts INSIDE one of those children leads a group of its own while it runs** —
+ * an `sh(cmd, { killAfterSec })` in a repl (`repl/js_repl.ts`) and an app's build
+ * (`library/building-a-loom-app/app_mcp.ts`). The rule: A BOUNDED COMMAND OWNS EVERYTHING IT STARTS, AND WHEN
+ * THE CALL ENDS, SO DOES ITS TREE. Its deadline or cancel is one `kill(-pgid)` that takes its whole tree and
+ * NOT the parent — including a `sleep 999 &` already reparented to init, which the walk this replaced could
+ * not find, so it escaped (`tests/process_group_test.ts`) — and when the leader exits, on time or not,
+ * whatever is left in the group is swept (`OwnedGroup`, below).
+ *
+ * A PLAIN `sh(cmd)` IS NOT DETACHED: it stays in the repl's group, dies with it, and what it backgrounds lives
+ * until the repl stops — the behaviour every agent already relies on (`sh("server &")`). A bounded command no
+ * longer dies with its parent's group, so the parent LISTS it while it is in flight, in a FILE
+ * (`cmdgroups.ts`): the repl appends the group as it spawns it and drops it after the leftover sweep, and the
+ * harness kills whatever is still listed once the repl is dead, however it died — `Proc.kill()` on a
+ * `repl_stop`, a quit, a SIGHUP, a loombot close, or the repl dying on its own (`repl/proc.ts` `#watch`);
+ * a repl whose harness was SIGKILLed kills its list itself when the socket closes (`repl/js/wire.ts`).
+ * An app's build is killed by the app's own teardown (stdin closed or SIGTERM, the first two rungs of the
+ * MCP close ladder); an app server that crashes mid-build leaves the build to finish on its own.
+ *
+ * **3. The walk is left only where only `ps` can answer**: the doctor, `tools/orphans.ts` and the test
+ * helpers judge processes that are NOT our children (orphans, a spawned loom whose own children are in
+ * groups of their own).
  *
  * The walk: `ps -Ao pid=,ppid=` is the portable way to ask — POSIX, identical on macOS and Linux. Deepest
  * first so a parent cannot notice a child dying and react (a supervisor restarting it, a shell reporting
  * Terminated) before it is killed itself. Measured 2026-09-23 at ~800 live processes: a bare `ps -Ao` costs
- * 39-43 ms and one walk 23-31 ms — pass a `ProcScan` (below) when several walks share a moment.
+ * 39-43 ms and one walk 23-31 ms.
  */
 import type { ShutdownRecorder } from "./shutdown.ts";
 
 /**
  * The spawn option that puts a child in a process group (and session) of its own, so `killGroup` can end it
- * and everything it forks in one call. ONLY for loom's own long-lived children — see the header for why a
- * process spawned inside one of them must NOT use it.
+ * and everything it forks in one call. For loom's own children, and for a BOUNDED command one of them starts
+ * — which must then be on its parent's list while it runs (the header's section 2), because it no longer
+ * dies with the parent's group.
  */
 export const OWN_GROUP = { detached: true } as const;
 
@@ -198,8 +213,8 @@ export type TreeReading =
  * **`unreadable` is not an empty tree.** An empty tree is a fact about the pid; this is a fact about the
  * reading, and a caller that confuses them kills a root and calls the orphan under it gone.
  */
-export async function walkDescendants(pid: number, scan?: ProcScan): Promise<TreeWalk> {
-  const reading = await (scan ? scan.reading() : scanProcTree());
+export async function walkDescendants(pid: number): Promise<TreeWalk> {
+  const reading = await scanProcTree();
   if (reading.read === "unreadable") return reading;
   return { read: "walked", pids: descendantsIn(reading.tree, pid) };
 }
@@ -207,14 +222,13 @@ export async function walkDescendants(pid: number, scan?: ProcScan): Promise<Tre
 /**
  * The LOSSY form: `[]` whether the pid has no children or the machine could not be asked.
  *
- * It survives for the kill sites that walk and cannot report an unread tree from where they stand — `sh()`'s
- * `killAfterSec` in `loom/repl/js_repl.ts`, an app's cancelled build, `loom/doctor.ts` — and which kill the
- * tree they can see and carry on. (loom's own teardowns no longer walk at all: they kill a group.) **Anything that ASSERTS about a tree, and every
+ * It survives for `loom/doctor.ts`, which kills the tree it can see and carries on. (Nothing loom spawned
+ * is walked any more: its children, and the commands they run, are killed by group.) **Anything that ASSERTS about a tree, and every
  * sweep that reports, uses `walkDescendants` and looks at the answer** — `reapTree` and `tools/orphans.ts`
  * do, and `loom/doctor.ts` gets it through `snapshotOrNull`.
  */
-export async function descendants(pid: number, scan?: ProcScan): Promise<number[]> {
-  const walk = await walkDescendants(pid, scan);
+export async function descendants(pid: number): Promise<number[]> {
+  const walk = await walkDescendants(pid);
   return walk.read === "walked" ? walk.pids : [];
 }
 
@@ -267,41 +281,16 @@ export function descendantsIn(tree: ProcTree, pid: number): number[] {
 }
 
 /**
- * ONE `ps` for a whole teardown, taken lazily and shared by everything in it.
+ * What a teardown hands down its cascade: the shutdown record, and nothing else.
  *
- * The cost of a quit was (number of things holding a process) x (cost of `ps` on this machine), because
- * every `descendants()` caller took its own snapshot: 12 shell workers, 10 repls and 5 MCP connections
- * are 27 `ps` calls of ~25 ms each and nothing else worth naming. A scan is created at the top of a stop
- * cascade and handed down, so those 27 calls become 1.
- *
- * **LAZY on purpose.** Most teardowns hold no process that needs a walk (an agent with no repls, a
- * terminal worker), and those must not start paying for a `ps` they never needed. The first caller that
- * asks pays; everyone else — including the concurrent siblings that ask in the same tick — awaits the
- * same promise.
- *
- * **WHAT SHARING COSTS, stated because it is a real widening of an existing race.** `descendants()` has
- * always been enumerate-then-kill, so a process spawned between the `ps` and the `Deno.kill` is missed and
- * orphaned; a per-caller snapshot makes that window ~1 ms, a shared one makes it as long as the teardown.
- * That is why the snapshot and the parallelism in `Worker.stop()` belong together: with siblings
- * concurrent the whole teardown is about one `ps` long (measured 31-34 ms for a 12-shell session, against
- * 560-597 ms serial), so the shared snapshot is at most tens of milliseconds stale — FRESHER than the
- * private `ps` the twelfth serial worker used to take 350 ms in. Pid reuse inside that window would need
- * ~99k spawns on macOS, and the same argument covers it.
- *
- * A scan is per-cascade, never global: `Worker.stop()` makes one if its caller did not, so a single
- * `stopWorker()` behaves exactly as it did before.
- *
- * **SINCE THE GROUP KILL (2026-12-18) A loom TEARDOWN TAKES NO SNAPSHOT AT ALL**: a repl, a shell worker and
- * an MCP server are killed by group, so nothing in the cascade calls `reading()` and `scans` stays 0 — which
- * `tests/shutdown_cascade_test.ts` pins. The scan still rides down the cascade because it carries `report`,
- * and it is still the shared reading for anything that walks.
+ * THE NAME IS HISTORY. It was the ONE `ps` snapshot a whole quit shared — 12 shell workers, 10 repls and 5
+ * MCP connections were 27 walks of ~25 ms each, and one lazy shared scan made them 1 (measured 31-34 ms for
+ * a 12-shell session, against 560-597 ms serial). Since the group kill (2026-12-18) no teardown walks: loom's
+ * children are killed by group, a plain `sh()` dies in its repl's, and a bounded `sh()` and an app build
+ * lead groups of their own, so nothing loom spawned is walked anywhere. So the snapshot went, and what is left is the carrier the
+ * cascade already threads through every kill site (`Worker.stop()` makes one if its caller did not).
  */
 export class ProcScan {
-  #reading?: Promise<TreeReading>;
-  /** The RESOLVED snapshot, so a question can be asked synchronously — see `sawPid`. `null`: unreadable. */
-  #taken?: ProcTree | null;
-  #pids?: Set<number>;
-
   /**
    * `report` is the shutdown record, and it rides HERE because this object is already handed to every
    * kill site in a teardown (`loom/shutdown.ts` says why that matters). Absent — a lone `stopWorker()`,
@@ -309,47 +298,6 @@ export class ProcScan {
    * changes.
    */
   constructor(readonly report?: ShutdownRecorder) {}
-
-  /**
-   * The snapshot, taken on first ask — or the reason there is none, which is NOT an empty tree.
-   *
-   * One `ps` per scan however many walkers ask (that is `scans`' subject); `#taken` keeps the resolved
-   * snapshot so `sawPid` can answer without a second one, and stays `null` when the reading failed.
-   */
-  reading(): Promise<TreeReading> {
-    return this.#reading ??= scanProcTree().then((r) => {
-      this.#taken = r.read === "walked" ? r.tree : null;
-      return r;
-    });
-  }
-
-  /** How many `ps` calls this scan has cost: 0 until someone asks, 1 forever after. Pinned by a test. */
-  get scans(): number {
-    return this.#reading ? 1 : 0;
-  }
-
-  /**
-   * Was `pid` alive in the snapshot ALREADY TAKEN? `undefined` means nobody has taken one yet.
-   *
-   * **This must never cause a `ps`, and that is the whole reason it is here rather than in a helper.**
-   * A teardown is 31 ms for 12 shell workers and a `ps` is ~40 ms of it, so a report that scanned per
-   * line would cost more than the killing does. Every caller asks AFTER its own `descendants()` walk,
-   * which is what took the snapshot, so the answer is free — and where there is genuinely no snapshot the
-   * honest answer is "cannot know", which is what `undefined` says and what the report prints.
-   */
-  sawPid(pid: number): boolean | undefined {
-    const tree = this.#taken;
-    if (!tree) return undefined;
-    if (!this.#pids) {
-      const seen = new Set<number>();
-      for (const [parent, kids] of tree) {
-        seen.add(parent);
-        for (const kid of kids) seen.add(kid);
-      }
-      this.#pids = seen;
-    }
-    return this.#pids.has(pid);
-  }
 }
 
 /** SIGKILL a list of pids, ignoring ones already gone. Deepest-first order is the caller's to preserve. */

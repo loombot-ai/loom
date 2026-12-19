@@ -1698,16 +1698,9 @@ Deno.test("mcp: closing a server kills its whole process TREE, not just the pid 
   );
   // THE KERNEL ANSWERS ABOUT ONE PID; `ps` IS A TABLE THAT FAILS UNDER THE SUITE'S OWN LOAD (2026-11-09: this
   // line red as `helper N must be running before the close` while the helper was running - the same class the
-  // prune and close fixes came from tonight).
-  const alive = async (pid: number): Promise<boolean> => {
-    if (pidAlive(pid)) return true;
-    const out = await new Deno.Command("ps", {
-      args: ["-p", String(pid), "-o", "pid="],
-      stdout: "piped",
-      stderr: "null",
-    }).output();
-    return new TextDecoder().decode(out.stdout).trim() !== "";
-  };
+  // prune and close fixes came from tonight). Signal 0 alone: a `ps` fallback after it could only turn a
+  // dead pid into "alive".
+  const alive = (pid: number): Promise<boolean> => Promise.resolve(pidAlive(pid));
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",

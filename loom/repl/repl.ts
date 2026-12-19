@@ -18,6 +18,7 @@ import type { ProcScan } from "../proctree.ts";
 // The spawn record's directory — the child WRITES the record (`../spawns.ts`), so the child is what has
 // to be allowed to, and this file is where a child permission list is built.
 import { spawnsDir } from "../spawns.ts";
+import { newGroupFile } from "../cmdgroups.ts";
 import { endingFor } from "../shutdown.ts";
 import { DEFAULT_MAX_INLINE_IMAGES, LogSink, OutputBuffer } from "../worker/output.ts";
 import type { ContentBlock, ToolSpec, WorkerInfo } from "../worker/types.ts";
@@ -546,6 +547,13 @@ export class Repl {
     // The spawn CWD is the resolved workdir, so `Deno.cwd()` inside the repl agrees with the grant
     // (`bothSpellings` grants both, but a process has one cwd and the resolved one is what it reports).
     const [real] = bothSpellings(workdir);
+    // THE GROUP FILE (`../cmdgroups.ts`): where this child lists its bounded `sh()` groups for `Proc` to kill
+    // when it dies. Only a child that HAS `sh` needs one, and its write grant is that one file — not the
+    // log folder. A path the permission flags cannot express (a comma) gets none: the child's commands
+    // then die with nothing but the doctor's markers, the same bargain `spawnRecordDir` makes.
+    const groupFile = this.opts.caps?.allowSh === false || this.opts.logDir.includes(",")
+      ? undefined
+      : newGroupFile(this.opts.logDir);
     // The flags FIRST: `grantList` may refuse, and a refusal must leave no channel server or credential open.
     const args = [
       "run",
@@ -562,6 +570,10 @@ export class Repl {
           ...(this.opts.writeAlso ?? []).flatMap(bothSpellings),
           ...(this.opts.tmpDir ? bothSpellings(this.opts.tmpDir) : []),
           ...(this.opts.caps?.allowSh === false ? [] : spawnRecordDir()),
+          // Both spellings of the FOLDER, since the file does not exist yet to be resolved itself.
+          ...(groupFile
+            ? bothSpellings(dirname(groupFile)).map((d) => join(d, basename(groupFile)))
+            : []),
         ])
       }`,
       // AFTER the allow, and Deno applies it with precedence regardless of order. Spread rather than
@@ -633,6 +645,7 @@ export class Repl {
           ...(this.opts.tmpDir ? { TMPDIR: this.opts.tmpDir } : {}),
         },
         link,
+        groupFile,
         // THE ONE CHANNEL for a child's configuration: the bridge, its credential, the channel, and the
         // provider's attachment limits `read()` refuses past at the call site (`setChildLimits`).
         hello: {

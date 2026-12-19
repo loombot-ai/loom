@@ -28,6 +28,9 @@ function alive(pid: number): boolean {
  * finishes — the kill is not even reported. A test that only checked the survivor would time out here
  * without saying why.
  *
+ * (The deadline is a process-group kill now — `loom/proctree.ts`, section 2 — and the case a WALK missed, a
+ * job already reparented to init before the deadline, is `tests/process_group_test.ts`'s.)
+ *
  * The shell reports its own background child with `echo $!`, so the pid is read from the captured
  * stdout rather than from a `ps` scan: no pattern matching, and the sleep duration is randomised
  * because this suite runs `--parallel`.

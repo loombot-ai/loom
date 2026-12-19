@@ -15,6 +15,7 @@
 // order the children ask. So a test spawns one child, waits for its last word, and only then spawns the
 // next — one shared `ScriptedProvider` cannot be raced.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { pidAlive } from "./spawned.ts";
 import { until } from "./poll.ts";
 import { metas } from "./rollout_fixtures.ts";
 import { fromFileUrl, join } from "@std/path";
@@ -52,14 +53,9 @@ function mountCode(name: string, letter: string, pidFile?: string): string {
 // `until` is shared — tests/poll.ts. Five files carried a copy of this loop; the differences between
 // them were the timeout, the interval, and whether `detail()` could be async.
 
-/** Is this pid still a process? `ps -p` exits non-zero when it is not. */
-async function alive(pid: number): Promise<boolean> {
-  const out = await new Deno.Command("ps", {
-    args: ["-p", String(pid)],
-    stdout: "piped",
-    stderr: "null",
-  }).output();
-  return out.success && new TextDecoder().decode(out.stdout).includes(String(pid));
+/** Is this pid still a process? Signal 0 — the kernel's answer about one pid, not a `ps` table's. */
+function alive(pid: number): Promise<boolean> {
+  return Promise.resolve(pidAlive(pid)); // a promise, so the call sites keep their shape
 }
 
 interface Rig {

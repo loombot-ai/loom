@@ -41,7 +41,7 @@
  *    which are not themselves suspects. For a dead run, everything naming it IS the leak (14 hits, all
  *    Chrome); for a live one, loom itself and its repls are among them.
  */
-import { descendants, killAll } from "./proctree.ts";
+import { descendants, killAll, killGroup } from "./proctree.ts";
 import { dirname, isAbsolute, join, resolve } from "@std/path";
 import { BUILTIN_DIR, ensureUserLibrary, globalDir } from "./library.ts";
 import { type LibRoot, loadEntries } from "./doctor_library.ts";
@@ -479,6 +479,10 @@ async function sweep(findings: Finding[]): Promise<number[]> {
     const doomed = await descendants(f.proc.pid);
     killAll(doomed);
     killAll([f.proc.pid]);
+    // A RECORDED pid proved by its marker may lead a group of its own — a bounded `sh()` shell
+    // (`cmdgroups.ts`) — whose jobs no walk finds once they are reparented to init. Safe: a live pid
+    // either leads the group of that id or no such group exists.
+    if (f.evidence.some((e) => e.startsWith("recorded by run "))) killGroup(f.proc.pid, "SIGKILL");
     killed.push(f.proc.pid, ...doomed);
     forgetSpawn(f.proc.pid);
   }

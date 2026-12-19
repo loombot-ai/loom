@@ -50,9 +50,12 @@ Deno.test({
     const script = join(root, "script.json");
     await Deno.mkdir(home, { recursive: true });
     await Deno.mkdir(scope, { recursive: true });
-    // ONE TURN, TWO DETACHED CHILDREN: the repl the code runs in (it writes its own pid) with a `sleep` in its
-    // group, and a shell worker whose shell `exec`s into a `sleep` of its own. The code returns at once, so
-    // all of them are still running when the terminal closes.
+    // ONE TURN, THREE DETACHED GROUPS: the repl the code runs in (it writes its own pid) with a `sleep` in its
+    // group, and a plain `sh()` that returned leaving a job in that same group; a shell worker whose shell
+    // `exec`s into a `sleep` of its own; and a BOUNDED `sh()` still in flight, which leads a group of its own
+    // that does NOT die with the repl's — the harness kills it from the repl's group file
+    // (`loom/cmdgroups.ts`). The code returns at once, so all of them are still running when the terminal
+    // closes.
     await Deno.writeTextFile(
       script,
       JSON.stringify([{
@@ -62,6 +65,8 @@ Deno.test({
             "await Deno.writeTextFile('repl.pid', String(Deno.pid));",
             "new Deno.Command('sh', { args: ['-c', 'echo $$ > sleep.pid; exec sleep 300'] }).spawn();",
             "await startWorker.shell('hup', 'echo $$ > shell.pid; exec sleep 301');",
+            "sh('echo $$ > cmd.pid; exec sleep 302 >/dev/null 2>&1', { killAfterSec: 600 });",
+            "await sh('sleep 303 >/dev/null 2>&1 & echo $! > cmdjob.pid');",
             "return 'spawned';",
           ].join("\n"),
         },
@@ -115,7 +120,7 @@ Deno.test({
       });
       assertEquals(made.status, 200, "the session did not start: " + await made.text());
       await made.body?.cancel().catch(() => {});
-      for (const name of ["repl", "sleep", "shell"]) {
+      for (const name of ["repl", "sleep", "shell", "cmd", "cmdjob"]) {
         pids[name] = await pidIn(join(scope, name + ".pid"), said);
         assert(
           pidAlive(pids[name]),

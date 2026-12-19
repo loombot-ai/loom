@@ -16,7 +16,8 @@
 // before it can spawn anything, so a repl denied network access never needs the registry.
 // deno-lint-ignore no-import-prefix -- no config reaches this process; see above.
 import { z } from "npm:zod@4.6.4";
-import { descendants, killAll } from "../proctree.ts";
+import { OWN_GROUP, OwnedGroup } from "../proctree.ts";
+import { GroupList } from "../cmdgroups.ts";
 // The spawn RECORD (`../spawns.ts`) — the net for the paths that run no code at all. See the comment
 // beside the `sh` spawn below for what it covers that the tree walk does not, and vice versa.
 import { recordSpawn } from "../spawns.ts";
@@ -486,7 +487,13 @@ function directChildren(): { pid: number; command: string }[] {
  * The fields and their help lines are `LOOM_FACTS` in verbspecs.ts; a field is added only when it REPLACES
  * a way the fact already reaches the agent, not speculatively.
  */
-export function bindLoom(hello: { library?: unknown; workdir?: unknown; tmpdir?: unknown }): void {
+export function bindLoom(
+  hello: { library?: unknown; workdir?: unknown; tmpdir?: unknown; groupFile?: unknown },
+): void {
+  // The group file the harness will read when this repl dies (`commandGroups`).
+  if (typeof hello.groupFile === "string" && hello.groupFile) {
+    commandGroups = new GroupList(hello.groupFile);
+  }
   const roots = hello.library;
   const list = Array.isArray(roots) ? roots.filter((r): r is string => typeof r === "string") : [];
   libraryRootList = Object.freeze([...list]);
@@ -908,6 +915,21 @@ function sh(cmd: string, opts: { killAfterSec?: number } = {}): Promise<ShResult
 }
 
 /**
+ * THE BOUNDED `sh()` CALLS STILL IN FLIGHT — `sh(cmd, { killAfterSec })` — kept in the repl's GROUP FILE
+ * (`../cmdgroups.ts`), the one holder of the list.
+ *
+ * A bounded call runs in a process group of its OWN for as long as it is in flight (`runSh` below), so it
+ * does not die with this repl's group, and something must remember it. The harness reads the file once the
+ * repl is dead, whichever way it died (`../repl/proc.ts` `#watch`), and a harness that was SIGKILLed instead
+ * closes the socket, on which this repl kills the list itself before it exits (`connect` below). The append
+ * is synchronous for that reason — a body that never yields, or a
+ * `Deno.exit` in the same tick, cannot come between a spawn and its entry. A plain `sh(cmd)` is never
+ * listed: it stays in the repl's group and dies with it. `bindLoom` replaces this with the file the
+ * harness named; a repl built by hand keeps it in memory.
+ */
+let commandGroups = new GroupList(undefined);
+
+/**
  * `sh`, for real. Separate from the verb above because an `async` function hands back a promise the
  * ENGINE made, and that is precisely the promise nothing can be told about (see the section above).
  * The split is invisible from a call site: same parameters, same rejection for a bad option, same
@@ -929,37 +951,45 @@ async function runSh(
     );
   }
   onlyOptions("sh", opts, ["killAfterSec"]);
-  // What the timeout KILLS is the `sh` AND everything below it, and it takes an explicit walk.
-  // `signal: AbortSignal.timeout(...)` used to be here with a comment claiming Deno reaped the whole
-  // tree; that claim is FALSE, measured 2026-09-23 on macOS + Deno 2:
-  // `sh("sleep 33301 & sleep 33302 & wait", {killAfterSec: 3})` killed the shell and left pids 4191
-  // and 4192 alive with `ppid 1` a minute past the deadline (a `deno eval` grandchild the same), and
-  // `repl_stop` did not collect them either — by then they are orphans, not descendants of the repl.
-  // Worse than the leak: the orphans inherit the PIPED stdout/stderr, so `.output()` never sees EOF
-  // and never resolves — the kill is never reported and the exec hangs forever, which is what the
-  // 900s `deno task check` report was. So: spawn, and on the deadline collect the subtree BEFORE
-  // killing anything (`../proctree.ts` — deepest-first), then the shell, then the subtree.
+  // TWO KINDS OF CALL, and which one this is decides the process group.
   //
-  // NOT `detached`, ON PURPOSE, though loom's own children are (`../proctree.ts`): this shell must stay in
-  // the REPL's process group, because the repl's teardown (`Proc.kill()`) is one `kill(-<repl pid>)` and
-  // that is what reaps an unawaited `sh()`. A group of its own would make the deadline a one-signal kill and
-  // make every `sh()` escape the repl's teardown — so the deadline, which must take this subtree and NOT
-  // the repl, keeps the walk.
+  // A PLAIN `sh(cmd)` stays in the REPL's process group, exactly as it always has: the repl's teardown
+  // (`Proc.kill()`) is one `kill(-<repl pid>)`, and that is what reaps it and anything it backgrounded, so a
+  // `sh("server &")` keeps running after the call and until the repl stops. No bookkeeping.
+  //
+  // A BOUNDED call — `killAfterSec` — OWNS EVERYTHING IT STARTS, AND WHEN THE CALL ENDS, SO DOES ITS TREE.
+  // It leads a group of its own while it is in flight (`../proctree.ts`, section 2), so the deadline is one
+  // `kill(-pgid)` that takes the whole tree and not the repl — a job ALREADY reparented to init included,
+  // which the `ps` walk this replaced could not find: `(sleep 999 &); sleep 30` escaped it and held the pipe.
+  // When the shell exits, on time or not, whatever is left in the group is SIGKILLed at once (`OwnedGroup`
+  // sweeps at the leader's exit, while the stragglers still reserve the id), and the entry goes after that.
+  // `signal: AbortSignal.timeout(...)` used to be here with a comment claiming Deno reaped the whole tree;
+  // that claim is FALSE, measured 2026-09-23 on macOS + Deno 2: `sh("sleep 33301 & sleep 33302 & wait",
+  // {killAfterSec: 3})` killed the shell and left pids 4191 and 4192 alive with `ppid 1` a minute past the
+  // deadline, and since they inherited the PIPED stdout/stderr, `.output()` never resolved — the 900s
+  // `deno task check` report.
   //
   // stdin is NULL. fd 0 of this process is at EOF anyway (its only line was the credentials), so this is
   // belt and braces rather than the guard it was when fd 0 was the request pipe (tracking:repl-sh-inherits-request-pipe).
+  const bounded = !!opts.killAfterSec;
   const child = new Deno.Command("sh", {
     args: ["-c", cmd],
     stdin: "null",
     stdout: "piped",
     stderr: "piped",
+    ...(bounded ? OWN_GROUP : {}),
   }).spawn();
-  // THE RECORD — a DIFFERENT net from the kills above, and neither replaces the other. What gets to RUN an
-  // instruction is already covered there: `Proc.kill()` (`../repl/proc.ts`, called by `Repl.close()`)
-  // kills this repl's whole process group, this shell and everything under it included, so a `repl_stop`, a
-  // replaced child and a clean quit leave nothing behind. What runs NO code at all — a SIGKILL from
-  // outside, a crash, a `kill -9` on this process — can only be reclaimed by a LATER process reading
-  // this record: `sweepDeadRuns` at the next loom start, and `loom --doctor` when somebody asks it.
+  // LISTED IN THE SAME SYNCHRONOUS STEP AS THE SPAWN (`commandGroups`). The pid exists only once `spawn()`
+  // returns, so the command may already be running; the one way to lose the entry is an outside SIGKILL
+  // landing between these two statements.
+  const list = commandGroups;
+  const group = bounded ? new OwnedGroup(child) : undefined;
+  if (group) list.add(group.pgid);
+  // THE RECORD — a DIFFERENT net from the group file, and neither replaces the other. A plain call dies with
+  // the repl's group on every path that runs code (`Proc.kill()`); a bounded one is killed from the group
+  // file. What runs NO code at all — a SIGKILL from outside, a crash of the harness — leaves this record:
+  // the shell's PID with its command line, which `sweepDeadRuns` at the next loom start and `loom --doctor`
+  // prove by marker while that shell is still running — taking a bounded shell's group with it.
   //
   // The workdir is `loom.workdir`, NOT `Deno.cwd()`: `Deno.chdir()` persists across execs (the `cwd` note
   // above), so cwd drifts out of the workdir the sweep matches against — `resolve(record.workdir) ===
@@ -969,21 +999,27 @@ async function runSh(
   // recorded one — worse than no record at all. A command with no line to name cannot be proved anyway.
   if (marker !== "") recordSpawn(child.pid, { workdir: g.loom?.workdir ?? Deno.cwd(), marker });
   let timedOut = false;
-  const timer = opts.killAfterSec
-    ? setTimeout(async () => {
+  const timer = group
+    ? setTimeout(() => {
       timedOut = true;
-      const doomed = await descendants(child.pid);
-      try {
-        child.kill("SIGKILL");
-      } catch { /* already gone */ }
-      killAll(doomed);
-    }, opts.killAfterSec * 1000)
+      if (!group.kill("SIGKILL")) {
+        // No group to signal (Windows, or it is already over): the shell alone, a no-op if it is gone.
+        try {
+          child.kill("SIGKILL");
+        } catch { /* already gone */ }
+      }
+    }, (opts.killAfterSec ?? 0) * 1000)
     : undefined;
   let p: Deno.CommandOutput;
   try {
     p = await child.output();
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+    if (group) {
+      // The leftover kill has run by now (at the shell's exit); only then is the entry dropped.
+      await group.settled;
+      list.remove(group.pgid);
+    }
   }
   const dec = new TextDecoder();
   return {
@@ -2038,7 +2074,9 @@ function onRequest(req: Record<string, unknown>): void {
 }
 
 if (import.meta.main) {
-  await connect(onRequest, bindLoom);
+  // The socket closing is a harness that may have been SIGKILLed and will never read the group file, so the
+  // repl kills what it lists itself before it exits (`../cmdgroups.ts`).
+  await connect(onRequest, bindLoom, () => commandGroups.killAll());
   // THE BASELINE for the resource report, taken HERE and not one line earlier: `connect` opens the
   // channel, whose socket is a resource like any other, so a baseline taken in `bindLoom` would report
   // it as something the first body opened. This is the repl's own steady state; everything after it

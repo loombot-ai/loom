@@ -16,7 +16,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { Worker, type WorkerInit } from "../loom/worker/worker.ts";
-import { descendants, descendantsIn, ProcScan, type ProcTree } from "../loom/proctree.ts";
+import { descendantsIn, ProcScan, type ProcTree } from "../loom/proctree.ts";
 import { Rollout } from "../loom/worker/rollout.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { Provider } from "../loom/providers/types.ts";
@@ -277,27 +277,9 @@ Deno.test("teardown: Rollout.close stops one DEPTH at a time, deepest first", as
   }
 });
 
-Deno.test("proctree: one ProcScan is ONE ps, however many walkers share it", async () => {
-  const scan = new ProcScan();
-  assertEquals(
-    scan.scans,
-    0,
-    "a scan nobody asked must not have run ps — teardowns that need none pay none",
-  );
-  const [mine, init] = await Promise.all([descendants(Deno.pid, scan), descendants(1, scan)]);
-  assertEquals(scan.scans, 1, "two concurrent walks of one scan must share a single ps");
-  await descendants(Deno.pid, scan);
-  assertEquals(scan.scans, 1, "a later walk must reuse the snapshot, not take another");
-  // pid 1 is the ancestor of everything on a POSIX box, so it sees this process; a nonexistent pid sees
-  // nothing. Both come out of the SAME snapshot, which is the property being pinned.
-  assert(init.includes(Deno.pid), "the snapshot does not contain this process");
-  assertEquals(mine.includes(Deno.pid), false);
-  assertEquals(await descendants(0x7fffffff, scan), []);
-});
-
-Deno.test("proctree: a shared snapshot still yields DEEPEST FIRST", () => {
+Deno.test("proctree: a walk of a snapshot yields DEEPEST FIRST", () => {
   // The order is the whole reason the walk exists (loom/proctree.ts): kill a parent first and it can
-  // notice a child die and restart it. Sharing one snapshot must not change what each walk returns.
+  // notice a child die and restart it.
   const tree: ProcTree = new Map([
     [10, [20, 30]],
     [20, [40]],

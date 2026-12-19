@@ -1,5 +1,6 @@
 import { mustScrub } from "../providers/keyvars.ts";
 import { OWN_GROUP, OwnedGroup } from "../proctree.ts";
+import { killListedGroups } from "../cmdgroups.ts";
 // Proc — one repl child and its protocol channel. A dumb transport: spawn, send a request, push every
 // event to a handler, kill.
 //
@@ -70,6 +71,12 @@ interface ProcOptions {
    * `ps` reads it). The link's own token is added here.
    */
   hello: Record<string, unknown>;
+  /**
+   * The repl's GROUP FILE (`../cmdgroups.ts`, in its log folder): the BOUNDED `sh()` calls in flight it lists,
+   * which `#watch` kills once the repl is dead. Handed to the child in `hello`. Absent: nothing lists
+   * the repl's commands (a repl without `sh`).
+   */
+  groupFile?: string;
   /** Called for EVERY event, including `result`, whether or not anyone is awaiting. Plain stdout arrives
    * as `output`, one line at a time. */
   onEvent: (ev: WireEvent) => void;
@@ -105,6 +112,9 @@ export class Proc {
   #group: OwnedGroup;
   #out?: ReadableStreamDefaultReader<Uint8Array>;
   #exitCode: number | null = null;
+  /** Settles once the repl is dead AND the command groups it listed have been killed (`#watch`). */
+  #reaped: Promise<void>;
+  #markReaped!: () => void;
 
   constructor(cmd: string, args: string[], private opts: ProcOptions) {
     const env = { ...inheritableEnv(), ...(opts.env ?? {}) };
@@ -124,6 +134,7 @@ export class Proc {
     this.#group = new OwnedGroup(this.#child);
     this.#hello();
     this.#readOutput();
+    this.#reaped = new Promise<void>((r) => this.#markReaped = r);
     this.#watch();
   }
 
@@ -149,7 +160,11 @@ export class Proc {
   /** One line, then EOF. After this fd 0 of the child is a pipe at end-of-file, so a grandchild that
    * inherits it reads nothing and needs no guard. */
   async #hello(): Promise<void> {
-    const line = JSON.stringify({ ...this.opts.hello, channelToken: this.opts.link.token }) + "\n";
+    const line = JSON.stringify({
+      ...this.opts.hello,
+      channelToken: this.opts.link.token,
+      ...(this.opts.groupFile ? { groupFile: this.opts.groupFile } : {}),
+    }) + "\n";
     try {
       const w = this.#child.stdin.getWriter();
       await w.write(new TextEncoder().encode(line));
@@ -187,6 +202,13 @@ export class Proc {
     try {
       this.#exitCode = (await this.#child.status).code;
     } catch { /* a rejected status still means the process is over, which is all this waits for */ }
+    // EVERY DEATH of the repl comes through here — `kill()`, a crash, `Deno.exit` — and only once the exit
+    // status is in, so nothing can append to the group file after this read (`../cmdgroups.ts`).
+    try {
+      if (this.opts.groupFile) killListedGroups(this.opts.groupFile);
+    } finally {
+      this.#markReaped();
+    }
     this.opts.link.abandon();
     await this.opts.link.closed;
     // Anyone awaiting an exec must hear about it, or a killed repl leaves its caller waiting.
@@ -196,6 +218,7 @@ export class Proc {
   send(req: unknown): void {
     this.opts.link.send(req);
   }
+
   /**
    * Kill the repl AND everything its code started, by process GROUP — no `ps`.
    *
@@ -205,8 +228,11 @@ export class Proc {
    * a `ps` walk collected before the kill; the child now leads its own group (`OWN_GROUP` above), and
    * every descendant that has not left the group dies with one `kill(-pid)` — including one forked during
    * the teardown. One left behind by a repl that died FIRST was already killed when it died (`OwnedGroup`
-   * sweeps the group on the leader's own exit), so this sends nothing to the group then. A descendant that called
-   * `setsid` is the doctor's (`../proctree.ts` says why the teardown does not walk for it).
+   * sweeps the group on the leader's own exit), so this sends nothing to the group then. A BOUNDED `sh()`
+   * (`killAfterSec`) leads a group of its OWN while in flight, so it is not in that kill: the repl lists
+   * each one in its group file, and `#watch` kills the listed groups once the repl is dead, before this
+   * resolves. A descendant that called `setsid` itself is the doctor's
+   * (`../proctree.ts` says why the teardown does not walk for it).
    *
    * Returns whether the group was ALIVE just before the kill, for the shutdown record's "killed" vs
    * "already gone"; it costs a signal 0, not a scan.
@@ -225,10 +251,8 @@ export class Proc {
         this.#child.kill("SIGKILL");
       } catch { /* already dead */ }
     }
-    return this.#child.status.then(
-      () => alive,
-      () => alive, // a rejected status still means the process is over, which is all this waits for
-    ).finally(() => {
+    // The command groups are killed by `#watch` once the repl is dead — the list is complete only then.
+    return this.#reaped.then(() => alive).finally(() => {
       // A process that LEFT the group (a daemon) may still hold stdout open; stop reading it.
       this.#out?.cancel().catch(() => {});
     });

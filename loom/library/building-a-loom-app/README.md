@@ -1,7 +1,7 @@
 ---
 name: building-a-loom-app
 description: "Read BEFORE building a loom app — a page in the browser with an agent behind it — or writing a generated UI, or starting an app channel: an app is FETCH-FIRST and has no socket, and this says how a page reads its data, when it re-reads, what it cannot do (streaming), what belongs in the app's own rules (instant) and what is a decision worth a turn boundary."
-as_of: "2026-11-08"
+as_of: "2026-12-18"
 ---
 
 # A loom app: an MCP server that hands loombot a UI, and a rule about who answers what
@@ -336,7 +336,10 @@ and its HTML is rendered by python3 into a build directory. Three flags cover th
   rules module whose only job is to exist.
 - **`--build` is all-or-nothing.** A failing build at start fails the start; on `publish` the result
   carries the last 40 lines of its output and the PREVIOUS version keeps serving. The full output is in
-  the app log.
+  the app log. A process the build starts in the background (a dev server, a watcher) dies when the build
+  exits, so start a long-lived server as its own app or worker, not from `--build`. The build is killed by
+  the app's own shutdown (its stdin closing, or SIGTERM); if the app server itself crashes or is SIGKILLed
+  mid-build, the build runs to completion on its own — builds are finite, so nothing else tracks it.
 - **`--watch` makes the dev loop cost you no tool call**: the human asks in chat, you edit the source, the
   panel reloads. Debounced 300ms, coalesced, serialised with `publish` (never two builds at once; a change
   during a build is exactly one more). It NEVER notifies you — a failed cycle is a log line and

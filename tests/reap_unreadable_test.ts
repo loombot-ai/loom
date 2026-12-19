@@ -237,48 +237,37 @@ Deno.test("reapTree: a tree it cannot READ is killed at the ROOT ALONE, and the 
 });
 
 /**
- * THE CALLER THAT MUST NOT PASS VACUOUSLY: `withSpawned` is what a test uses to hold a process, and its
- * cleanup could not enumerate. The test fails with a sentence instead of ending green on a leak.
+ * THE CALLER THAT USED TO DEPEND ON THE WALK: `withSpawned` is what a test uses to hold a process. Its
+ * teardown used to be a `ps` walk, and a walk that could not read the machine killed the root alone — so
+ * this test pinned the sentence that half kill failed with. Its child now leads a PROCESS GROUP and is
+ * killed by group, so the same broken `ps` costs NOTHING: the body's value comes back and the grandchild
+ * the old walk left standing is gone. Asserted with the fake `ps` still on PATH, which is the point.
  */
-Deno.test("withSpawned: a teardown that could not enumerate FAILS with a sentence (and still leaves the orphan)", async () => {
+Deno.test("withSpawned: needs no ps — under a ps that exits 1 the whole tree still dies", async () => {
   const secs = await unusedSleepSeconds(37_000, 9_000);
   const r = await inFakePs("exit 1", "withSpawned", { script: "sleep " + secs + "; :" });
-  const caught: unknown = r.ok ? r.value : new Error(r.error?.message);
   const orphans = await sleepOrphans(secs);
   try {
-    assert(
-      caught instanceof Error,
-      "the teardown must fail the test, not pass silently: " + String(caught),
-    );
-    assert(
-      caught.message.includes("could not read the process tree"),
-      "the sentence must say what happened, not just throw: " + caught.message,
-    );
-    assert(caught.message.includes("ONLY THE ROOT WAS KILLED"), caught.message);
-    assert(
-      orphans.length > 0,
-      "the sentence claims a half kill and the machine shows none, so the sentence would be wrong",
-    );
+    assert(r.ok, "the teardown failed: " + JSON.stringify(r.error));
+    assertEquals(r.value, "the body ran");
+    assertEquals(orphans, [], "the grandchild outlived a group teardown");
   } finally {
     await killAndWait(orphans);
   }
 });
 
 /**
- * THE OTHER HALF OF THE SAME RULE: a body that threw KEEPS ITS OWN ERROR.
- *
- * A teardown that failed must not talk over the failure that got you there — the body's error is the
- * evidence somebody needs, so the half kill goes to stderr and the body's error is what is thrown. This is
- * the branch a mutant can hide in: replace the rethrow with the sentence and every other test still passes.
+ * THE OTHER HALF OF THE SAME RULE: a body that threw KEEPS ITS OWN ERROR — the teardown must not talk over
+ * the failure that got you there — and the tree is still gone. This is the branch a mutant can hide in:
+ * replace the rethrow with the teardown's own outcome and every other test still passes.
  */
-Deno.test("withSpawned: the body's own error survives a teardown that could not enumerate", async () => {
+Deno.test("withSpawned: the body's own error survives the teardown, and the tree is still killed", async () => {
   const secs = await unusedSleepSeconds(37_000, 9_000);
   const r = await inFakePs("exit 1", "withSpawned", {
     script: "sleep " + secs + "; :",
     bodyThrows: "the body's own failure",
   });
   const caught: unknown = r.ok ? r.value : new Error(r.error?.message);
-  const said = [r.stderr];
   const orphans = await sleepOrphans(secs);
   try {
     assert(caught instanceof Error, "the body's error must come out: " + String(caught));
@@ -287,10 +276,7 @@ Deno.test("withSpawned: the body's own error survives a teardown that could not 
       "the body's own failure",
       "the teardown must not replace the error the body threw",
     );
-    assert(
-      said.join("\n").includes("ONLY THE ROOT WAS KILLED"),
-      "and the half kill must still be said out loud, on stderr: " + said.join("\n"),
-    );
+    assertEquals(orphans, [], "the grandchild outlived a group teardown");
   } finally {
     await killAndWait(orphans);
   }

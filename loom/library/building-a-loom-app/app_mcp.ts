@@ -188,7 +188,7 @@ import {
 // THE ONE PROCESS-TREE WALK loom has (repls, shell workers and MCP servers all use it). Imported rather than
 // copied: this server is mounted from the library where it stands (it already needs `channel.ts` beside it),
 // and `proctree.ts`'s own docstring is about paths getting subtly different versions of the walk.
-import { descendants, killAll } from "../../proctree.ts";
+import { OWN_GROUP, OwnedGroup } from "../../proctree.ts";
 
 /** `--flag value`, and nothing cleverer: this is a private argv between an agent and one server. */
 function flag(name: string): string | undefined {
@@ -859,7 +859,7 @@ const DEBOUNCE_MS = 300;
 const PIPE_GRACE_MS = 500;
 
 /** The build in flight, so a shutdown can stop it rather than orphan it. */
-let building: Deno.ChildProcess | undefined;
+let building: { child: Deno.ChildProcess; group: OwnedGroup } | undefined;
 
 /**
  * Run `--build` once: `sh -c`, in the CWD, every line to the log, the last 40 kept for a failure.
@@ -899,15 +899,20 @@ async function runBuild(cmd: string): Promise<{ code: number; tail: string[]; ms
     stdin: "null",
     stdout: "piped",
     stderr: "piped",
+    // A GROUP OF ITS OWN, so `killBuild` is one signal for the whole tree (`../../proctree.ts`).
+    ...OWN_GROUP,
   }).spawn();
-  building = child;
+  // A BOUNDED command: the build is over when it exits, and so is anything it backgrounded — swept then, while
+  // it still reserves the group id. It no longer dies with this server's group: `shutdown` kills it (`killBuild`).
+  building = { child, group: new OwnedGroup(child) };
   try {
     const pumped = Promise.all([pump(child.stdout), pump(child.stderr)]);
     const status = await child.status;
     // THE BUILD IS DONE WHEN IT EXITS. A process it backgrounded (a dev server, a stray `&`) inherits
     // the pipes and holds them open, and waiting for EOF waited for THAT — registration hung for as long
-    // as the grandchild lived (`tests/app_mcp_build_test.ts`, "a background process"). So: a short grace
-    // for output already in flight, then stop reading and say so.
+    // as the grandchild lived (`tests/app_mcp_build_test.ts`, "a background process"). The group sweep at
+    // the build's exit (`OwnedGroup` above) now ends such a process, but one that LEFT the group (`setsid`)
+    // can still hold them: so a short grace for output already in flight, then stop reading and say so.
     let grace: ReturnType<typeof setTimeout> | undefined;
     const drained = await Promise.race([
       pumped.then(() => true),
@@ -930,26 +935,27 @@ async function runBuild(cmd: string): Promise<{ code: number; tail: string[]; ms
 }
 
 /**
- * Kill the build in flight AND EVERYTHING UNDER IT.
+ * Kill the build in flight AND EVERYTHING UNDER IT — one signal to the group it leads.
  *
  * Signalling `sh` alone was the bug: `sh -c "sleep 37 && true"` SIGTERMed left `sleep 37` running with
  * ppid 1 (measured 2026-09-25), so any compound build — `npm run build`, `a && b`, a pipe — outlived the
- * app. The tree is walked, NOT killed as a group: this server is itself one of loom's MCP children and so
- * leads a process group loom kills in one signal at teardown (`../../proctree.ts`); a build in a group of its
- * own would escape that kill, so it stays in ours, and killing it alone means walking it.
- *
- * ORDER IS THE FIX: the tree is read BEFORE `sh` dies, because the moment it does its children are
- * re-parented to init and no walk can find them again. Then top-down — `sh` first, so it cannot react to
- * a child dying by starting the next command of an `a; b` — and every collected pid after it.
+ * app. It used to be fixed by WALKING the tree (a `ps`, collected before the kill), because the build
+ * stayed in this server's group to die with it; now the build leads a group of its own (`runBuild`), so
+ * the kill needs no `ps` and also takes what the build already left reparented to init. The price is that
+ * loom's group kill of THIS server no longer reaches the build: `shutdown` calls this on both rungs of the
+ * close ladder that run code here (stdin closed, SIGTERM). THE LIMIT, accepted rather than tracked: if this
+ * server crashes or is SIGKILLed mid-build (the ladder's last rung included), the build runs to completion on
+ * its own — builds are finite.
  */
-async function killBuild(): Promise<void> {
-  const top = building;
-  if (!top) return;
-  const under = await descendants(top.pid);
-  try {
-    top.kill("SIGKILL");
-  } catch { /* already exited */ }
-  killAll(under.reverse());
+function killBuild(): void {
+  const b = building;
+  if (!b) return;
+  if (!b.group.kill("SIGKILL")) {
+    // No group to signal (Windows, or the build is already over): the shell alone, a no-op if gone.
+    try {
+      b.child.kill("SIGKILL");
+    } catch { /* already exited */ }
+  }
 }
 
 let publishChain: Promise<unknown> = Promise.resolve();
@@ -1271,8 +1277,8 @@ async function handle(msg: any): Promise<void> {
  */
 let shuttingDown = false;
 /** The teardown only this file knows: false if one is already under way. */
-async function quiesce(): Promise<boolean> {
-  // Its own flag, not just `ch.unmounting()`: the tree walk below awaits a `ps`, and the SIGTERM that
+function quiesce(): boolean {
+  // Its own flag, not just `ch.unmounting()`: `ch.unmount` is awaited after this, and the SIGTERM that
   // follows a stdin close must not start a second teardown inside that window.
   if (shuttingDown || ch.unmounting()) return false;
   shuttingDown = true;
@@ -1282,11 +1288,11 @@ async function quiesce(): Promise<boolean> {
   try {
     watcher?.close();
   } catch { /* already closed */ }
-  await killBuild();
+  killBuild();
   return true;
 }
 async function shutdown(why: string): Promise<void> {
-  if (!(await quiesce())) return;
+  if (!quiesce()) return;
   await ch.unmount(why);
   await stateTail;
   Deno.exit(0);
@@ -1303,7 +1309,7 @@ async function shutdown(why: string): Promise<void> {
  * job (a page that lost its server is told so) and is no longer a refusal of this button.
  */
 async function closeApp(why: string, by: "user" | "agent"): Promise<void> {
-  if (!(await quiesce())) return;
+  if (!quiesce()) return;
   await ch.close(why, { by, flush: () => stateTail });
 }
 

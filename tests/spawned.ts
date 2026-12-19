@@ -10,8 +10,9 @@
  * TWO TRAPS IT EXISTS TO ABSORB, both measured while writing it:
  *
  *   - THE PID YOU HOLD IS NOT THE PROCESS THAT LEAKS. `sh -c "sleep 3671"` makes a shell and a sleep;
- *     killing the shell alone reparents the sleep to init. Hence `descendants()` before the kill, which
- *     is the same walk and the same reason `ShellWorker` and `Proc` use it.
+ *     killing the shell alone reparents the sleep to init. Hence a child of `withSpawned` leads a process
+ *     GROUP and is killed by group — the same mechanism `ShellWorker` and `Proc` use — and a bare pid
+ *     (`reapTree`) is walked before the kill.
  *   - A BACKGROUNDED GRANDCHILD INHERITS THE PIPE. `new Deno.Command(...).output()` on a script that
  *     backgrounds something waits for stdout EOF, so it blocks for as long as the BACKGROUND process
  *     lives — 120 seconds of it, before the test that found this was abandoned. Redirect the inner
@@ -20,7 +21,10 @@
 import { join } from "@std/path";
 import {
   descendantsIn,
+  groupAlive,
   killAll,
+  killGroup,
+  OWN_GROUP,
   type ReapOutcome,
   type TreeWalk,
   walkDescendants,
@@ -57,17 +61,42 @@ async function withSpawnRecordLock<T>(fn: () => T): Promise<T> {
   }
 }
 
+/** How a teardown went: by PROCESS GROUP (no `ps`; `alive` if a member outlived the grace), or by a walk. */
+export type Teardown = TreeWalk | { read: "group"; pgid: number; alive: boolean };
+
 /**
- * Collect the tree, kill it deepest-first, reap the child, drop it from the pidfile — and RETURN how the
- * tree was READ.
+ * Kill a child with everything under it, reap it, drop it from the pidfile — and RETURN how it was done.
  *
- * The walk is before the kill for the reason it always was: a dead parent's children are already
- * reparented and no walk finds them afterwards. What is new is that the walk's own failure is now a VALUE
- * rather than an empty list — `walkDescendants` answers `unreadable` instead of `[]` when the machine could
- * not be asked (card t20261109-232317-f26b; `loom/doctor.ts`'s `snapshotOrNull` set the rule one layer up)
- * — and this hands it to `withSpawned`, which is the caller that must not let a test pass on a half kill.
+ * **`group: true` — A CHILD SPAWNED WITH `OWN_GROUP`** (`withSpawned` spawns every child that way): one
+ * `kill(-pgid)`, then "gone" is the group being EMPTY (`kill(-pgid, 0)` is ESRCH) plus the child's own
+ * status. No `ps`, so nothing to fail to read, and a job already reparented to init is still in the group.
+ * Only for a child the caller KNOWS leads its group: the id is our own unreaped child's pid until `status`
+ * is awaited below, so it cannot be anybody else's group.
+ *
+ * WITHOUT IT — a child spawned any other way — the walk, before the kill, for the reason it always was: a
+ * dead parent's children are already reparented and no walk finds them afterwards. The walk's own failure
+ * is a VALUE rather than an empty list — `walkDescendants` answers `unreadable` instead of `[]` when the
+ * machine could not be asked (card t20261109-232317-f26b).
  */
-export async function killTree(child: Deno.ChildProcess): Promise<TreeWalk> {
+export async function killTree(
+  child: Deno.ChildProcess,
+  opts: { group?: boolean; graceMs?: number } = {},
+): Promise<Teardown> {
+  if (opts.group) {
+    const pgid = child.pid;
+    if (!killGroup(pgid, "SIGKILL")) {
+      try {
+        child.kill("SIGKILL"); // no group to signal (Windows, or already empty): the child alone
+      } catch { /* already gone */ }
+    }
+    try {
+      await child.status;
+    } catch { /* already reaped */ }
+    const until = Date.now() + (opts.graceMs ?? 2000);
+    while (groupAlive(pgid) && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
+    await withSpawnRecordLock(() => forgetSpawn(child.pid));
+    return { read: "group", pgid, alive: groupAlive(pgid) };
+  }
   const walk = await walkDescendants(child.pid);
   if (walk.read === "walked") killAll(walk.pids); // deepest first, which is the order the walk returns
   try {
@@ -184,16 +213,23 @@ export async function reapTree(pid: number, { graceMs = 2000 } = {}): Promise<Re
 /**
  * Run `body` with a spawned process, and kill its whole tree afterwards however `body` ends.
  *
+ * **THE CHILD LEADS A PROCESS GROUP OF ITS OWN** (`OWN_GROUP`), so the teardown is `kill(-pgid)` and "gone"
+ * is the group being empty — no `ps`, and stronger than the walk it replaced for a job already reparented
+ * to init, which the walk could not find. WEAKER only for a descendant that LEAVES the group (`setsid`, a
+ * nested loom's own detached children, a pty runner's session): the walk caught one of those only while its
+ * parent was still alive. `reapTree` keeps the walk for a pid a test did not spawn as a group leader.
+ * The group kill (`killTree({ group: true })`) relies on the BODY NOT HAVING REAPED THE CHILD: a body that
+ * awaits `child.status` frees the pid, and once the group is empty its id can be reused.
+ *
  * The pid is also RECORDED in `~/.loom/state/spawns`, which is the half a `finally` cannot do: SIGKILL —
  * `deno test` timing out, a Ctrl-C at the wrong moment, a `kill -9` on the runner — runs no finally at
  * all, and then the only thing that can reclaim the process is a later `loom --doctor` reading the file.
  *
- * **A TEARDOWN THAT COULD NOT ENUMERATE THE TREE FAILS THE TEST** (card t20261109-232317-f26b). The kill
- * runs after the body in both paths — there is no `finally` to be skipped — and its `TreeWalk` is read:
- * an unreadable one throws `halfKillSentence` for a body that succeeded, because a test that ends with a
- * blind cleanup has proved nothing about the tree it just made. **It never replaces the body's own error**:
- * where the body threw, the sentence goes to stderr and the body's error is rethrown, because that error is
- * the evidence somebody needs and a mask over it costs a debugging session.
+ * **A TEARDOWN THAT DID NOT EMPTY THE GROUP FAILS THE TEST.** The kill runs after the body in both paths —
+ * there is no `finally` to be skipped. (It used to be a walk, and the walk's own failure — a `ps` that could
+ * not answer, card t20261109-232317-f26b — was the sentence; with no walk there is no such failure.) **It
+ * never replaces the body's own error**: where the body threw, the sentence goes to stderr and the body's
+ * error is rethrown, because that error is the evidence somebody needs.
  */
 export async function withSpawned<T>(
   command: string,
@@ -202,7 +238,13 @@ export async function withSpawned<T>(
 ): Promise<T> {
   // THE ENV IS ALWAYS EXPLICIT, for the reason `childEnv` gives: an inherited AWS endpoint is a window
   // that has since closed, and a child outliving it would keep pointing there. A caller's own keys win.
-  const child = new Deno.Command(command, { ...options, env: childEnv(options.env ?? {}) }).spawn();
+  // A GROUP OF ITS OWN, so the teardown is one `kill(-pgid)` and needs no `ps` (`killTree`).
+  const child = new Deno.Command(command, {
+    ...options,
+    env: childEnv(options.env ?? {}),
+    ...OWN_GROUP,
+  })
+    .spawn();
   // The marker is what `ps` will show, so a REUSED pid cannot be mistaken for this one.
   await withSpawnRecordLock(() =>
     recordSpawn(child.pid, {
@@ -219,13 +261,12 @@ export async function withSpawned<T>(
     bodyFailed = true;
     failure = e;
   }
-  const walk = await killTree(child);
-  if (walk.read === "unreadable") {
-    const sentence = halfKillSentence(child.pid, walk.why);
+  const down = await killTree(child, { group: true });
+  if (down.read === "group" && down.alive) {
+    const sentence = "withSpawned: process group " + child.pid + " still has a member " +
+      "2 s after its SIGKILL";
     if (!bodyFailed) throw new Error(sentence);
-    console.error(
-      "withSpawned: " + sentence + " (the body's own failure is rethrown instead of this)",
-    );
+    console.error(sentence + " (the body's own failure is rethrown instead of this)");
   }
   if (bodyFailed) throw failure;
   return result as T;

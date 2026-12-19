@@ -852,10 +852,10 @@ export abstract class Worker {
    * which is how a quit leaks the processes it was halfway through killing. `settleAll` reports what
    * rejected instead of swallowing it.
    *
-   * `scan` is ONE `ps` snapshot for the whole cascade (`ProcScan`), which was the other half of the fix and
-   * the larger half: every `descendants()` caller used to take its own, at ~25 ms each. Since the kill
-   * sites kill by PROCESS GROUP (`proctree.ts`) none of them reads it, so a teardown takes no `ps` at all;
-   * the scan still carries the shutdown `report`. A caller that does not pass one gets a fresh scan.
+   * `scan` (`ProcScan`) was ONE `ps` snapshot for the whole cascade, the other half of the fix and the
+   * larger half: every `descendants()` caller used to take its own, at ~25 ms each. The kill sites now kill
+   * by PROCESS GROUP (`proctree.ts`), so a teardown takes no `ps` at all and the snapshot is gone; the
+   * scan carries the shutdown `report`. A caller that does not pass one gets a fresh one.
    */
   async stop(scan: ProcScan = new ProcScan()): Promise<void> {
     // BEFORE the children, whose stops hand off into MY queue: a parked loop would wake on the first of
