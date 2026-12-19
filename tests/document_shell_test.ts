@@ -124,3 +124,28 @@ async function* walk(dir: string): AsyncGenerator<string> {
     else yield p;
   }
 }
+
+/**
+ * **AN EXPLANATION ON THE STATUS ROW IS AN ELEMENT, NOT A `title` ATTRIBUTE** (owner, 2026-12-18, with two
+ * screenshots: the agent card appears on a phone and the status row's tooltip does not). iOS shows no `title`, so
+ * the row's explanation is a child element shown on hover/focus - the shape `#agentcard` has had since 2026-09-30.
+ *
+ * MEASURED ON THE DEPLOYED EDGE before this gate: `#statuscard` was absent from the served document while
+ * `loombot/page_assets.json` held it, so the page's markup and the artifact disagreed and nothing failed. This is
+ * the assertion that makes that disagreement red.
+ */
+Deno.test("the status row carries its own card, because a title attribute is invisible on a phone", () => {
+  const page = PAGE;
+  assert(
+    /id="status"[^>]*aria-describedby="statuscard"/.test(page),
+    "#status does not describe #statuscard, so the row's explanation has nowhere to go",
+  );
+  assert(
+    /id="statuscard"[^>]*role="tooltip"/.test(page),
+    "#statuscard is not in the page, or is not a tooltip",
+  );
+  assert(
+    /id="status"[^>]*tabindex="0"/.test(page),
+    "#status cannot be focused, so a phone has no way to open its card",
+  );
+});
