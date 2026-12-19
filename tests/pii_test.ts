@@ -18,8 +18,9 @@ import {
   redactText,
   redactTranscript,
 } from "../loom/pii.ts";
+import { publishChannels, ReplChannels, withdrawChannels } from "../loom/repl/channel.ts";
 import { Repl } from "../loom/repl/repl.ts";
-import { TEST_LIMITS } from "./rollout_fixtures.ts";
+import { run, TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { childEnv } from "./spawned.ts";
 
@@ -391,6 +392,95 @@ Deno.test("pii: a name the repl's own environment already has is refused, not ov
     Error,
     "already a variable of the repl's own environment",
   );
+});
+
+// ── THE MODEL-FACING PATH: `repl_run({ pii })` THROUGH A REAL AgentWorker TURN ──────────────────────────────
+//
+// The unit tests above call `piiEnv` and `Repl` directly. This is the one that goes the way the AGENT goes:
+// the tool's own arguments in, the tool's own result out - so the refusal on a repl that is already running,
+// and a refused name reaching the model as the tool result, are the code's and not the test's.
+
+Deno.test("pii: repl_run hands a named value to a NEW repl, and refuses pii on one that is running", async () => {
+  const home = await scratchDir("loom-pii-turn-");
+  const path = join(home, ".loom", "pii.json");
+  assertEquals(addPii("CF_token", "abcdefgh12345678", path, [], true).code, 0);
+  assertEquals(addPii("sin", "123-456-7890", path).code, 0);
+
+  const { result } = await run([
+    {
+      tools: [
+        // 1. THE DEFAULT REPL EXISTS (no `create`), and it can already READ THE LIST of names it may ask for.
+        { name: "repl_run", args: { code: 'return Deno.env.get("PII_KEYS")' } },
+        // 2. NAMING A VALUE FOR A REPL THAT IS ALREADY RUNNING: refused, and the refusal is the RESULT the
+        //    model reads - a repl's environment is fixed when its process starts.
+        { name: "repl_run", args: { code: "return 1", pii: ["CF_token"] } },
+        // 3. A NEW REPL WITH THE NAME: the value is in the child, not in the answer.
+        {
+          name: "repl_run",
+          args: {
+            code: 'return "seen:" + (Deno.env.get("CF_token") ? "yes" : "no")',
+            name: "use",
+            create: true,
+            pii: ["CF_token"],
+          },
+        },
+        // 4. A NAME THE PERSON DID NOT FLAG: refused, with the reason in the result.
+        {
+          name: "repl_run",
+          args: { code: "return 2", name: "noflag", create: true, pii: ["sin"] },
+        },
+        // 5. A NAME NOTHING WAS REGISTERED UNDER.
+        {
+          name: "repl_run",
+          args: { code: "return 3", name: "typo", create: true, pii: ["missing"] },
+        },
+      ],
+    },
+    { final: "done" },
+  ], { rollout: { home } });
+
+  const tools = (result.transcript as Array<{ role: string; content: Array<{ text?: string }> }>)
+    .filter((m) => m.role === "tool")
+    .map((m) => (m.content ?? []).map((b) => b.text ?? "").join(""));
+  assertEquals(tools.length, 5, "one result per call: " + JSON.stringify(tools));
+  assertEquals(tools[0].trim(), "CF_token", "PII_KEYS lists the one value the person flagged");
+  assertStringIncludes(tools[1], "already running");
+  assertStringIncludes(tools[2], "seen:yes");
+  assert(!tools[2].includes("abcdefgh12345678"), "the VALUE was echoed back into the transcript");
+  assertStringIncludes(tools[3], "not marked as usable by the agent");
+  assertStringIncludes(tools[4], "no value registered");
+});
+
+Deno.test("pii: a repl refused its environment lets go of the channel credential it had taken", async () => {
+  const dir = await scratchDir("loom-pii-cred-");
+  const channels = new ReplChannels();
+  const url = "http://127.0.0.1:1";
+  publishChannels(url, channels);
+  try {
+    assertThrows(
+      () =>
+        new Repl({
+          name: "cred",
+          workdir: dir,
+          logDir: dir,
+          bridgeUrl: url,
+          token: "t",
+          workerId: "w-1",
+          attachmentLimits: TEST_LIMITS,
+          pii: { PATH: "/nowhere" },
+          onOutput: () => {},
+          onPromotedMs: () => {},
+        }),
+      Error,
+      "already a variable of the repl",
+    );
+    // THE CREDENTIAL THIS REPL MINTED ON THE SHARED BRIDGE IS GONE: left in `#pending` it would be a live
+    // token for a repl that does not exist, for the length of the run.
+    assertEquals(channels.pending, 0, "the refused repl left its credential in the bridge");
+  } finally {
+    withdrawChannels(url);
+    channels.close();
+  }
 });
 
 removeScratchAtEnd();

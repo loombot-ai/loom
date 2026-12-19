@@ -152,7 +152,8 @@ interface ReplOptions {
    * PII VALUES THIS REPL MAY USE, as `name -> literal`: the names the agent asked for that a person
    * flagged `agent: true` (`../pii.ts` `piiEnv`). They arrive as environment variables of the child,
    * because that is the one shape both `sh` (`$NAME`) and the body (`Deno.env.get("NAME")`) can read with
-   * no method of its own - and `PII_ENV_VARS` lists the names that are set. Absent: none.
+   * no method of its own. Absent: none. (`piiKeys` below is the separate list of names the agent MAY ask
+   * for, set on every repl whether or not this one has any.)
    */
   pii?: Record<string, string>;
   /**
@@ -694,6 +695,9 @@ export class Repl {
         },
       );
     } catch (e) {
+      // BOTH ENDS: the link's credential (on a SHARED bridge it is the only thing to release - there is no
+      // channel server of ours to close), and the private server this constructor opened.
+      link.abandon();
       void this.#ownChannels?.close();
       this.#ownChannels = undefined;
       throw e;

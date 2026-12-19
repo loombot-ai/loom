@@ -129,10 +129,11 @@ export class Proc {
   constructor(cmd: string, args: string[], private opts: ProcOptions) {
     const env = { ...inheritableEnv(), ...(opts.env ?? {}) };
     for (const k of Object.keys(env)) if (mustScrub(k)) delete env[k];
-    // AND A NAME THE CHILD ALREADY HAS IS REFUSED, not overwritten: a value registered as `PATH` (or
-    // `HOME`, `TMPDIR`, `DYLD_*`, `DENO_*`) would replace what the repl's own `sh` resolves by. The names
-    // `mustScrub` just removed (`*_API_KEY`) are NOT in `env` any more, so those still get through - that
-    // is the one door this field is for.
+    // AND A NAME THE CHILD ALREADY HAS IS REFUSED, not overwritten: `PATH`, `HOME`, `TMPDIR` - or a name the
+    // harness's own shell exported - would replace what the repl's own `sh` resolves by. What is checked is
+    // the env AS BUILT ABOVE, after `mustScrub`, so the names it just removed (`*_API_KEY`) are not in it
+    // any more and those still get through: that is the one door this field is for. A name nothing had set
+    // (`LD_PRELOAD`, `DYLD_*` on a shell that never set one) is not refused by this rule; it is simply set.
     for (const k of Object.keys(opts.namedEnv ?? {})) {
       if (Object.prototype.hasOwnProperty.call(env, k)) {
         throw new Error(

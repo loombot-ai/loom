@@ -325,13 +325,14 @@ export const NATIVE_ARGS = {
     ),
     name: NAME_ARG,
     // THE NAMES OF PII VALUES THIS REPL MAY USE, as environment variables of its child: a value a person
-    // flagged `agent: true` in the private-info page, injected as `NAME=value` beside `PII_ENV_VARS=<the
-    // names, comma-separated>`. The body reads it with `Deno.env.get("NAME")` and `sh` with `$NAME` - the
-    // one shape both can use with no method of its own. A repl's environment is fixed when its process
-    // starts, so this is accepted only when the repl is being CREATED (`create: true`, or the first call to
-    // `default`); an unknown or unflagged name is a refusal, not an empty variable.
+    // flagged `agent: true` in the private-info page, injected as `NAME=value`. The body reads it with
+    // `Deno.env.get("NAME")` and `sh` with `$NAME` - the one shape both can use with no method of its own.
+    // `PII_KEYS` (in every repl's environment) is how the agent reads WHICH names it may ask for. A repl's
+    // environment is fixed when its process starts, so this is accepted only when the repl is being
+    // CREATED (`create: true`, or the first call to `default`); an unknown or unflagged name is a refusal,
+    // not an empty variable.
     pii: z.array(z.string()).optional().describe(
-      'PII value names this NEW repl may read as environment variables ($NAME in sh, Deno.env.get("NAME") in the body). Only when the repl is created, and only for a value a person flagged `agent: true`; PII_ENV_VARS lists what is set.',
+      'PII value names this NEW repl may read as environment variables ($NAME in sh, Deno.env.get("NAME") in the body). `PII_KEYS` lists the names you may ask for. Only when the repl is created, and only for a value a person flagged `agent: true`. Masking covers what is sent to the provider only: a value you print or return is written in the clear to the repl log.',
     ),
     create: z.boolean().optional().describe(
       `Start a NEW process under this name. Omit \`name\` and you get the '${DEFAULT_REPL}' repl, which is always there and never needs this — that is the normal way to run code. A NAME means you are asking for a SEPARATE namespace and you own its life: pass this to start it, and again after it was stopped or its process died, because in both cases the variables are gone.`,
@@ -360,7 +361,7 @@ A body can be one line, and that is the whole of it: \`return await read("src/da
     name: NAME_ARG,
     // THE SAME `pii` AS `repl_run`: `repl_sh` can create a repl too, and hands the call to `repl_run`.
     pii: z.array(z.string()).optional().describe(
-      "PII value names this NEW repl may read as environment variables - the same as `repl_run`'s `pii`.",
+      "PII value names this NEW repl may read as environment variables - the same as `repl_run`'s `pii`, and the same `PII_KEYS` list of names you may ask for.",
     ),
     create: z.boolean().optional().describe(
       "Start a NEW repl under this name — same rule as `repl_run`, since it is the same repl.",
