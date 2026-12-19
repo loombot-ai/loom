@@ -16,6 +16,12 @@
 // before it can spawn anything, so a repl denied network access never needs the registry.
 // deno-lint-ignore no-import-prefix -- no config reaches this process; see above.
 import { z } from "npm:zod@4.6.4";
+
+// THE ENVIRONMENT THIS PROCESS BOOTED WITH (`Repl` spawns it once). `exec`'s own `env` may not replace a
+// name that is in here - `PATH`, `HOME`, `TMPDIR` would replace what the repl's own `sh` resolves by - and
+// because it is the BOOT list, the variables `mustScrub` removed at spawn (`*_API_KEY`) are not in it and
+// a PII value named that way still gets through.
+const BOOT_ENV: ReadonlySet<string> = new Set(Object.keys(Deno.env.toObject()));
 import { OWN_GROUP, OwnedGroup } from "../proctree.ts";
 import { GroupList } from "../cmdgroups.ts";
 // The spawn RECORD (`../spawns.ts`) — the net for the paths that run no code at all. See the comment
@@ -568,8 +574,32 @@ g.unloadTools = unloadTools;
  */
 
 /** The exec whose async scope a call was made in — see `exec()`, which is the only thing that sets
- * it, and `sh()`, which is the only thing that reads it. */
-const execScope = new AsyncLocalStorage<string>();
+ * it, and `sh()`, which is the only thing that reads it.
+ *
+ * IT CARRIES THE EXEC'S OWN ENVIRONMENT (`env`): the PII values the call named (`pii` on `repl_run`), and
+ * `PII_KEYS`. Scoped HERE rather than written into the process's `Deno.env`: several execs of one repl run
+ * at once, and a process-global variable would cross between them and outlive the call that named it. */
+const execScope = new AsyncLocalStorage<{ id: string; env: Record<string, string> }>();
+
+/** The environment of the exec this code runs under (empty outside one). */
+function scopeEnv(): Record<string, string> {
+  return execScope.getStore()?.env ?? {};
+}
+
+// **`Deno.env.get` READS THE EXEC'S OWN ENVIRONMENT FIRST** - the one place the body is told a value
+// (`Deno.env.get("NAME")`), so it costs a body nothing to stay the way it was written. Nothing else about
+// `Deno.env` changes: this is an overlay for the length of one exec's async scope.
+{
+  const real = Deno.env.get.bind(Deno.env);
+  Object.defineProperty(Deno.env, "get", {
+    configurable: true,
+    writable: true,
+    value: (k: string) => {
+      const own = scopeEnv();
+      return Object.prototype.hasOwnProperty.call(own, k) ? own[k] : real(k);
+    },
+  });
+}
 
 /** The value `sh()` resolves with. Named because the wrapper and the entry both carry it. */
 type ShResult = { code: number; stdout: string; stderr: string; timedOut?: boolean };
@@ -795,7 +825,7 @@ function startBackground(cmd: string, opts: { killAfterSec?: number }): Promise<
   // nobody holds — the very shape the rest of this section exists to remove.
   const text = typeof cmd === "string" ? cmd : String(cmd);
   const entry: Background = {
-    exec: execScope.getStore(),
+    exec: execScope.getStore()?.id,
     cmd: text,
     name: spawnMarker(text) || text.trim(),
     startedAt: Date.now(),
@@ -977,6 +1007,8 @@ async function runSh(
     stdin: "null",
     stdout: "piped",
     stderr: "piped",
+    // THE EXEC'S OWN ENVIRONMENT (`scopeEnv`): what `Deno.env.get` reads in the body, `sh` reads here.
+    env: scopeEnv(),
     ...(bounded ? OWN_GROUP : {}),
   }).spawn();
   // LISTED IN THE SAME SYNCHRONOUS STEP AS THE SPAWN (`commandGroups`). The pid exists only once `spawn()`
@@ -1970,7 +2002,12 @@ attachHelp(
 // gets a polluted `globalThis` for nothing. (Before, the loop took `Deno.stdin` at module scope, and a
 // test that imported this file read and EXECUTED a repl's requests under `sh("deno task test")`.)
 
-async function exec(id: string, code: string, literal?: string): Promise<void> {
+async function exec(
+  id: string,
+  code: string,
+  literal?: string,
+  env: Record<string, string> = {},
+): Promise<void> {
   // Construction is separated from the call so a PARSE failure is distinguishable from a
   // SyntaxError thrown at runtime (a JSON.parse of bad input is not the same bug at all).
   let fn: (literal?: string) => Promise<unknown>;
@@ -1998,7 +2035,7 @@ async function exec(id: string, code: string, literal?: string): Promise<void> {
     // The body's return value IS the output. An async function auto-awaits a returned promise, so
     // `return workers.x.y()` resolves before this line completes — no promise detection anywhere.
     // THE PAYLOAD GOES IN AS AN ARGUMENT, here and nowhere else: one value, no escaping, byte-identical.
-    const returned = await execScope.run(id, () => fn(literal));
+    const returned = await execScope.run({ id, env }, () => fn(literal));
     try {
       const made: Coercion[] = [];
       parts = encode(returned, made);
@@ -2048,7 +2085,7 @@ function onRequest(req: Record<string, unknown>): void {
       syncStdinWorkers((req.workers ?? []) as WorkerInfo[]);
       g.workers = buildWorkers(catalogue, stdinWorkers, serverStatus);
       break;
-    case "exec":
+    case "exec": {
       // `literal` is the payload the harness carried beside the code. Anything that is not a string is
       // treated as absent rather than stringified: a coerced payload would be a silent corruption, and
       // the only sender is the harness's own `Repl.run`, which passes the tool argument through.
@@ -2059,12 +2096,33 @@ function onRequest(req: Record<string, unknown>): void {
       //
       // Note what this does NOT need protecting from: a body spinning in a synchronous loop cannot
       // be interleaved with anything, because it holds the event loop and no request is handled.
+      // THE ENVIRONMENT THIS EXEC CARRIES (`req.env`: the PII values the call named, and `PII_KEYS`) rides
+      // the exec scope (`execScope`) - `Deno.env.get` and `sh` read it there, so two execs of one repl do not
+      // see each other's and nothing outlives the call. A name the child BOOTED with is REFUSED (it would
+      // shadow what the repl's own `sh` resolves by), and the refusal is this exec's result.
+      const wanted: Record<string, string> = {};
+      if (req.env && typeof req.env === "object") {
+        const incoming = req.env as Record<string, unknown>;
+        const bad = Object.keys(incoming).find((k) => BOOT_ENV.has(k));
+        if (bad !== undefined) {
+          emit({
+            event: "result",
+            id: String(req.id ?? ""),
+            error: "pii: " + JSON.stringify(bad) +
+              " is already a variable of the repl's own environment - a value cannot replace it",
+          });
+          break;
+        }
+        for (const [k, v] of Object.entries(incoming)) wanted[k] = String(v);
+      }
       exec(
         String(req.id ?? ""),
         String(req.code ?? ""),
         typeof req.literal === "string" ? req.literal : undefined,
+        wanted,
       );
       break;
+    }
     case "exit":
       Deno.exit(0);
       break;

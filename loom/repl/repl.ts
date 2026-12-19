@@ -148,20 +148,6 @@ interface ReplOptions {
   /** Extra read grants — the rollout's .loom dir, so a parent can read a child's
    * log with ordinary file code even when their workdirs differ. */
   readAlso?: string[];
-  /**
-   * PII VALUES THIS REPL MAY USE, as `name -> literal`: the names the agent asked for that a person
-   * flagged `agent: true` (`../pii.ts` `piiEnv`). They arrive as environment variables of the child,
-   * because that is the one shape both `sh` (`$NAME`) and the body (`Deno.env.get("NAME")`) can read with
-   * no method of its own. Absent: none. (`piiKeys` below is the separate list of names the agent MAY ask
-   * for, set on every repl whether or not this one has any.)
-   */
-  pii?: Record<string, string>;
-  /**
-   * THE NAMES THE AGENT MAY NAME (`../pii.ts` `piiAgentNames`): every entry a person flagged `agent: true`.
-   * In the child's environment as `PII_KEYS`, so the agent reads which values it may ask for instead of
-   * guessing one. Names only - the literal arrives only through `pii` above, after the agent named it.
-   */
-  piiKeys?: string[];
   /** The agent's library roots: the child's `loom.libraries` (what its prompt says to pass as `search`'s `in`). A value, not a grant. */
   library?: string[];
   /** Paths outside the workdir the repl may WRITE — the personal library root, and a root a caller NAMED. */
@@ -642,9 +628,8 @@ export class Repl {
     void link.opened.then((yes) => {
       if (yes) this.#cameUp = true;
     });
-    // A `Proc` THAT REFUSES ITS ENVIRONMENT (a pii name the child already has) throws before this repl
-    // exists: the channel server this constructor just opened would otherwise outlive the failed repl for
-    // the rest of the process, with no handle left to close it.
+    // A `Proc` THAT CANNOT SPAWN (`.spawn()` throws) would otherwise leave this constructor's channel
+    // server, and the credential it minted, alive for the rest of the process with no handle to close them.
     let proc: Proc;
     try {
       proc = new Proc(
@@ -662,17 +647,7 @@ export class Repl {
             // truth and the surface cannot disagree with a flag we also had to remember to pass.
             // Unix honours TMPDIR, so makeTempFile lands inside the grant above.
             ...(this.opts.tmpDir ? { TMPDIR: this.opts.tmpDir } : {}),
-            // WHICH VALUES THE AGENT MAY NAME: every entry a person flagged `agent: true`, comma-separated
-            // (a NAME cannot hold a comma, `pii.ts` NAME). What is SET in this repl is what the agent asked
-            // for - it named them its own self, so a second variable saying so would be the agent reading back
-            // its own argument.
-            ...(this.opts.piiKeys && this.opts.piiKeys.length
-              ? { PII_KEYS: this.opts.piiKeys.join(",") }
-              : {}),
           },
-          // THE VALUES THEMSELVES, after `mustScrub` - a PII value named here may be an `_API_KEY`, and the
-          // scrub is about configuration nobody named.
-          namedEnv: this.opts.pii,
           link,
           groupFile,
           // THE ONE CHANNEL for a child's configuration: the bridge, its credential, the channel, and the
@@ -695,8 +670,6 @@ export class Repl {
         },
       );
     } catch (e) {
-      // BOTH ENDS: the link's credential (on a SHARED bridge it is the only thing to release - there is no
-      // channel server of ours to close), and the private server this constructor opened.
       link.abandon();
       void this.#ownChannels?.close();
       this.#ownChannels = undefined;
@@ -1110,7 +1083,18 @@ export class Repl {
       waitMs = REPL_WAIT_MS,
       maxWaitMs = REPL_MAX_WAIT_MS,
       literal,
-    }: { wake: () => boolean; waitMs?: number; maxWaitMs?: number; literal?: string },
+      env,
+    }: {
+      wake: () => boolean;
+      waitMs?: number;
+      maxWaitMs?: number;
+      literal?: string;
+      /** ENVIRONMENT FOR THIS EXEC, as `name -> value`: the PII values the call named, and `PII_KEYS`.
+       *  Set in the child before the body runs (`./js_repl.ts`), so the body's `Deno.env.get` and every `sh`
+       *  it spawns read the CURRENT value - a repl's process is spawned once, and the person may have
+       *  changed the value since. */
+      env?: Record<string, string>;
+    },
   ): Promise<ExecOutcome> {
     // No refusal. A concurrent exec is allowed: see `#outstanding`.
     this.#error = null;
@@ -1130,7 +1114,7 @@ export class Repl {
       // The payload travels BESIDE the code, as its own field of the request, and is bound in the child
       // as a formal parameter of the compiled body — never written into the source. See
       // `loom/repl/js/compile.ts` for the invariant and `tests/repl_literal_test.ts` for the guard.
-      this.#proc.send({ op: "exec", id, code, literal });
+      this.#proc.send({ op: "exec", id, code, literal, env });
       // The wait is when to LOOK, not when to give up.
       //
       // It used to promote unconditionally: at 5s the tool call returned without its result, which

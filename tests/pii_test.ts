@@ -2,7 +2,7 @@
 // literal becomes, the boundary that keeps a value INSIDE a longer number, idempotence, the two refusals
 // `loom pii add` makes, and the attachment nothing touches. The DISPATCH POINT is its own file
 // (`pii_dispatch_test.ts`): a real agent, and the message array its provider was actually handed.
-import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import {
   addPii,
@@ -18,7 +18,6 @@ import {
   redactText,
   redactTranscript,
 } from "../loom/pii.ts";
-import { publishChannels, ReplChannels, withdrawChannels } from "../loom/repl/channel.ts";
 import { Repl } from "../loom/repl/repl.ts";
 import { run, TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
@@ -335,10 +334,8 @@ Deno.test("pii: a value reaches a repl's environment only when its agent flag is
   assertEquals(piiEnv(["PATH"], path).vars, { PATH: "abcdefgh12345678" });
 });
 
-Deno.test("pii: a repl started with pii has the value in `sh` and in the body, past mustScrub", async () => {
+Deno.test("pii: an exec's environment reaches the body and `sh`, past mustScrub", async () => {
   const dir = await scratchDir("loom-pii-repl-env-");
-  // A KEY-shaped name on purpose: `mustScrub` strips every `_API_KEY` from a child's environment, and a
-  // value a person NAMED is the one door through that rule (`loom/repl/proc.ts` `namedEnv`).
   const repl = new Repl({
     name: "pii-env",
     workdir: dir,
@@ -347,18 +344,23 @@ Deno.test("pii: a repl started with pii has the value in `sh` and in the body, p
     token: "t",
     workerId: "w-1",
     attachmentLimits: TEST_LIMITS,
-    pii: { ANTHROPIC_API_KEY: "sk-abcdefgh12345678" },
-    piiKeys: ["ANTHROPIC_API_KEY"],
     onOutput: () => {},
     onPromotedMs: () => {},
   });
   try {
+    // A KEY-shaped name on purpose: `mustScrub` strips every `_API_KEY` at spawn, and the value a person
+    // named arrives with the EXEC instead (`js_repl.ts` `case "exec"`), which is the one door through it.
     const ran = await repl.run(
       'const sh1 = await sh("echo $ANTHROPIC_API_KEY"); ' +
         'return JSON.stringify([Deno.env.get("ANTHROPIC_API_KEY"), sh1.stdout.trim(), ' +
         'Deno.env.get("PII_KEYS")]);',
       "e1",
-      { waitMs: 250, maxWaitMs: 30_000, wake: () => false },
+      {
+        waitMs: 250,
+        maxWaitMs: 30_000,
+        wake: () => false,
+        env: { ANTHROPIC_API_KEY: "sk-abcdefgh12345678", PII_KEYS: "ANTHROPIC_API_KEY" },
+      },
     );
     // THE THREE HALVES SEPARATELY: the body's own env, the shell's env, and the list - a single substring
     // over the whole JSON would pass on the body alone with `sh` broken.
@@ -375,32 +377,39 @@ Deno.test("pii: a repl started with pii has the value in `sh` and in the body, p
 
 Deno.test("pii: a name the repl's own environment already has is refused, not overwritten", async () => {
   const dir = await scratchDir("loom-pii-clash-");
-  assertThrows(
-    () =>
-      new Repl({
-        name: "clash",
-        workdir: dir,
-        logDir: dir,
-        bridgeUrl: "http://127.0.0.1:1",
-        token: "t",
-        workerId: "w-1",
-        attachmentLimits: TEST_LIMITS,
-        pii: { PATH: "/nowhere" },
-        onOutput: () => {},
-        onPromotedMs: () => {},
-      }),
-    Error,
-    "already a variable of the repl's own environment",
-  );
+  const repl = new Repl({
+    name: "clash",
+    workdir: dir,
+    logDir: dir,
+    bridgeUrl: "http://127.0.0.1:1",
+    token: "t",
+    workerId: "w-1",
+    attachmentLimits: TEST_LIMITS,
+    onOutput: () => {},
+    onPromotedMs: () => {},
+  });
+  try {
+    // `PATH` is in the environment the child BOOTED with (`js_repl.ts` BOOT_ENV), so this exec is refused
+    // and the body never runs.
+    const ran = await repl.run('return "ran:" + Deno.env.get("PATH")', "e1", {
+      waitMs: 250,
+      maxWaitMs: 30_000,
+      wake: () => false,
+      env: { PATH: "/nowhere" },
+    });
+    assertStringIncludes(String(ran.error), "already a variable of the repl's own environment");
+    assertEquals(ran.value, undefined, "the body ran despite the refusal");
+  } finally {
+    await repl.close();
+  }
 });
 
 // ── THE MODEL-FACING PATH: `repl_run({ pii })` THROUGH A REAL AgentWorker TURN ──────────────────────────────
 //
 // The unit tests above call `piiEnv` and `Repl` directly. This is the one that goes the way the AGENT goes:
-// the tool's own arguments in, the tool's own result out - so the refusal on a repl that is already running,
-// and a refused name reaching the model as the tool result, are the code's and not the test's.
+// the tool's own arguments in, the tool's own result out.
 
-Deno.test("pii: repl_run hands a named value to a NEW repl, and refuses pii on one that is running", async () => {
+Deno.test("pii: repl_run hands a named value to ANY repl, and a refusal is the tool result", async () => {
   const home = await scratchDir("loom-pii-turn-");
   const path = join(home, ".loom", "pii.json");
   assertEquals(addPii("CF_token", "abcdefgh12345678", path, [], true).code, 0);
@@ -411,10 +420,15 @@ Deno.test("pii: repl_run hands a named value to a NEW repl, and refuses pii on o
       tools: [
         // 1. THE DEFAULT REPL EXISTS (no `create`), and it can already READ THE LIST of names it may ask for.
         { name: "repl_run", args: { code: 'return Deno.env.get("PII_KEYS")' } },
-        // 2. NAMING A VALUE FOR A REPL THAT IS ALREADY RUNNING: refused, and the refusal is the RESULT the
-        //    model reads - a repl's environment is fixed when its process starts.
-        { name: "repl_run", args: { code: "return 1", pii: ["CF_token"] } },
-        // 3. A NEW REPL WITH THE NAME: the value is in the child, not in the answer.
+        // 2. NAMING A VALUE IN A REPL THAT IS ALREADY RUNNING: it works - the value rides the exec.
+        {
+          name: "repl_run",
+          args: {
+            code: 'return "seen:" + (Deno.env.get("CF_token") ? "yes" : "no")',
+            pii: ["CF_token"],
+          },
+        },
+        // 3. A NEW REPL WITH THE NAME: the value is in the child, and not in the answer.
         {
           name: "repl_run",
           args: {
@@ -444,42 +458,58 @@ Deno.test("pii: repl_run hands a named value to a NEW repl, and refuses pii on o
     .map((m) => (m.content ?? []).map((b) => b.text ?? "").join(""));
   assertEquals(tools.length, 5, "one result per call: " + JSON.stringify(tools));
   assertEquals(tools[0].trim(), "CF_token", "PII_KEYS lists the one value the person flagged");
-  assertStringIncludes(tools[1], "already running");
+  assertStringIncludes(tools[1], "seen:yes");
+  assert(!tools[1].includes("abcdefgh12345678"), "the VALUE was echoed back into the transcript");
   assertStringIncludes(tools[2], "seen:yes");
-  assert(!tools[2].includes("abcdefgh12345678"), "the VALUE was echoed back into the transcript");
   assertStringIncludes(tools[3], "not marked as usable by the agent");
   assertStringIncludes(tools[4], "no value registered");
 });
 
-Deno.test("pii: a repl refused its environment lets go of the channel credential it had taken", async () => {
-  const dir = await scratchDir("loom-pii-cred-");
-  const channels = new ReplChannels();
-  const url = "http://127.0.0.1:1";
-  publishChannels(url, channels);
+Deno.test("pii: an exec's environment is that exec's alone - two in flight do not cross, and it ends with the call", async () => {
+  const dir = await scratchDir("loom-pii-scope-");
+  const repl = new Repl({
+    name: "scope",
+    workdir: dir,
+    logDir: dir,
+    bridgeUrl: "http://127.0.0.1:1",
+    token: "t",
+    workerId: "w-1",
+    attachmentLimits: TEST_LIMITS,
+    onOutput: () => {},
+    onPromotedMs: () => {},
+  });
+  const said = (v: unknown) =>
+    (v as Array<{ text?: string }> | undefined)?.map((b) => b.text ?? "").join("") ?? "";
+  const read = 'return JSON.stringify([Deno.env.get("CF_token") ?? null, ' +
+    'Deno.env.get("SILICONFLOW_API_KEY") ?? null])';
   try {
-    assertThrows(
-      () =>
-        new Repl({
-          name: "cred",
-          workdir: dir,
-          logDir: dir,
-          bridgeUrl: url,
-          token: "t",
-          workerId: "w-1",
-          attachmentLimits: TEST_LIMITS,
-          pii: { PATH: "/nowhere" },
-          onOutput: () => {},
-          onPromotedMs: () => {},
-        }),
-      Error,
-      "already a variable of the repl",
+    // TWO EXECS AT ONCE, each naming a DIFFERENT value: the one that reads LAST (300 ms) must still see only
+    // its own - a process-global `Deno.env` would have handed it the other's.
+    const [a, b] = await Promise.all([
+      repl.run("await new Promise((r) => setTimeout(r, 300)); " + read, "e1", {
+        waitMs: 250,
+        maxWaitMs: 30_000,
+        wake: () => false,
+        env: { CF_token: "aaaaaaaaaaaaaaaa" },
+      }),
+      repl.run("await new Promise((r) => setTimeout(r, 50)); " + read, "e2", {
+        waitMs: 250,
+        maxWaitMs: 30_000,
+        wake: () => false,
+        env: { SILICONFLOW_API_KEY: "bbbbbbbbbbbbbbbb" },
+      }),
+    ]);
+    assertEquals(JSON.parse(said(a.value)), ["aaaaaaaaaaaaaaaa", null], "exec A saw B's value");
+    assertEquals(JSON.parse(said(b.value)), [null, "bbbbbbbbbbbbbbbb"], "exec B saw A's value");
+    // AND NOTHING OUTLIVES THE CALL: an exec that names no value sees neither.
+    const c = await repl.run(read, "e3", { waitMs: 250, maxWaitMs: 30_000, wake: () => false });
+    assertEquals(
+      JSON.parse(said(c.value)),
+      [null, null],
+      "a value survived into an exec that named none",
     );
-    // THE CREDENTIAL THIS REPL MINTED ON THE SHARED BRIDGE IS GONE: left in `#pending` it would be a live
-    // token for a repl that does not exist, for the length of the run.
-    assertEquals(channels.pending, 0, "the refused repl left its credential in the bridge");
   } finally {
-    withdrawChannels(url);
-    channels.close();
+    await repl.close();
   }
 });
 
