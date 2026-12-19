@@ -148,6 +148,19 @@ interface ReplOptions {
   /** Extra read grants — the rollout's .loom dir, so a parent can read a child's
    * log with ordinary file code even when their workdirs differ. */
   readAlso?: string[];
+  /**
+   * PII VALUES THIS REPL MAY USE, as `name -> literal`: the names the agent asked for that a person
+   * flagged `agent: true` (`../pii.ts` `piiEnv`). They arrive as environment variables of the child,
+   * because that is the one shape both `sh` (`$NAME`) and the body (`Deno.env.get("NAME")`) can read with
+   * no method of its own - and `PII_ENV_VARS` lists the names that are set. Absent: none.
+   */
+  pii?: Record<string, string>;
+  /**
+   * THE NAMES THE AGENT MAY NAME (`../pii.ts` `piiAgentNames`): every entry a person flagged `agent: true`.
+   * In the child's environment as `PII_KEYS`, so the agent reads which values it may ask for instead of
+   * guessing one. Names only - the literal arrives only through `pii` above, after the agent named it.
+   */
+  piiKeys?: string[];
   /** The agent's library roots: the child's `loom.libraries` (what its prompt says to pass as `search`'s `in`). A value, not a grant. */
   library?: string[];
   /** Paths outside the workdir the repl may WRITE — the personal library root, and a root a caller NAMED. */
@@ -628,43 +641,64 @@ export class Repl {
     void link.opened.then((yes) => {
       if (yes) this.#cameUp = true;
     });
-    this.#proc = new Proc(
-      denoCmd,
-      args,
-      {
-        cwd: real,
-        // NO bridge URL or token in here: every process the agent spawns inherits this environment,
-        // and the token is the credential for `call` — spawn, purge, every tool
-        // (tracking:repl-protocol-shares-stdio). They travel in `hello`, the first line of stdin.
-        env: {
-          // No LOOM_ variable at all (`proc.ts` scrubs every one): configuration travels in `hello` below.
-          // No LOOM_ALLOW_SH either: `js_repl` asks
-          // `Deno.permissions.querySync({name: "run"})` instead, so the permission IS the source of
-          // truth and the surface cannot disagree with a flag we also had to remember to pass.
-          // Unix honours TMPDIR, so makeTempFile lands inside the grant above.
-          ...(this.opts.tmpDir ? { TMPDIR: this.opts.tmpDir } : {}),
+    // A `Proc` THAT REFUSES ITS ENVIRONMENT (a pii name the child already has) throws before this repl
+    // exists: the channel server this constructor just opened would otherwise outlive the failed repl for
+    // the rest of the process, with no handle left to close it.
+    let proc: Proc;
+    try {
+      proc = new Proc(
+        denoCmd,
+        args,
+        {
+          cwd: real,
+          // NO bridge URL or token in here: every process the agent spawns inherits this environment,
+          // and the token is the credential for `call` — spawn, purge, every tool
+          // (tracking:repl-protocol-shares-stdio). They travel in `hello`, the first line of stdin.
+          env: {
+            // No LOOM_ variable at all (`proc.ts` scrubs every one): configuration travels in `hello` below.
+            // No LOOM_ALLOW_SH either: `js_repl` asks
+            // `Deno.permissions.querySync({name: "run"})` instead, so the permission IS the source of
+            // truth and the surface cannot disagree with a flag we also had to remember to pass.
+            // Unix honours TMPDIR, so makeTempFile lands inside the grant above.
+            ...(this.opts.tmpDir ? { TMPDIR: this.opts.tmpDir } : {}),
+            // WHICH VALUES THE AGENT MAY NAME: every entry a person flagged `agent: true`, comma-separated
+            // (a NAME cannot hold a comma, `pii.ts` NAME). What is SET in this repl is what the agent asked
+            // for - it named them its own self, so a second variable saying so would be the agent reading back
+            // its own argument.
+            ...(this.opts.piiKeys && this.opts.piiKeys.length
+              ? { PII_KEYS: this.opts.piiKeys.join(",") }
+              : {}),
+          },
+          // THE VALUES THEMSELVES, after `mustScrub` - a PII value named here may be an `_API_KEY`, and the
+          // scrub is about configuration nobody named.
+          namedEnv: this.opts.pii,
+          link,
+          groupFile,
+          // THE ONE CHANNEL for a child's configuration: the bridge, its credential, the channel, and the
+          // provider's attachment limits `read()` refuses past at the call site (`setChildLimits`).
+          hello: {
+            bridgeUrl,
+            token,
+            channelUrl,
+            limits: this.opts.attachmentLimits,
+            library: this.opts.library ?? [],
+            // `loom.workdir` in the child: the harness's spelling, absolute.
+            workdir: resolve(workdir),
+            // `loom.tmpdir`: the SAME directory as the child's `TMPDIR` above, said out loud. Not
+            // speculative — it is the only place outside the workdir that `read()` reads a file back
+            // from, it is swept with the run, and it MOVES between sessions: an agent that wrote one down
+            // was still reading that path after a restart, and nothing in `loom` said a tmpdir is per-run.
+            ...(this.opts.tmpDir ? { tmpdir: this.opts.tmpDir } : {}),
+          },
+          onEvent: (ev) => this.#onEvent(ev),
         },
-        link,
-        groupFile,
-        // THE ONE CHANNEL for a child's configuration: the bridge, its credential, the channel, and the
-        // provider's attachment limits `read()` refuses past at the call site (`setChildLimits`).
-        hello: {
-          bridgeUrl,
-          token,
-          channelUrl,
-          limits: this.opts.attachmentLimits,
-          library: this.opts.library ?? [],
-          // `loom.workdir` in the child: the harness's spelling, absolute.
-          workdir: resolve(workdir),
-          // `loom.tmpdir`: the SAME directory as the child's `TMPDIR` above, said out loud. Not
-          // speculative — it is the only place outside the workdir that `read()` reads a file back
-          // from, it is swept with the run, and it MOVES between sessions: an agent that wrote one down
-          // was still reading that path after a restart, and nothing in `loom` said a tmpdir is per-run.
-          ...(this.opts.tmpDir ? { tmpdir: this.opts.tmpDir } : {}),
-        },
-        onEvent: (ev) => this.#onEvent(ev),
-      },
-    );
+      );
+    } catch (e) {
+      void this.#ownChannels?.close();
+      this.#ownChannels = undefined;
+      throw e;
+    }
+    this.#proc = proc;
     this.#drainStderr();
     // EITHER half is reason to push: an agent whose only app is a shell one has an empty catalogue, and
     // testing only `#catalogue.length` left its brand-new repl with no way to name a worker it owns.

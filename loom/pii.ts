@@ -60,6 +60,10 @@ export interface PiiEntry {
   name: string;
   literal: string;
   extra: string[];
+  /** MAY THE AGENT USE THIS VALUE. Absent is false: a name, a card or a passport number is not something a
+   * repl is given, and saying so is a person's decision, made in the page that registers the value.
+   * Nothing in the masking reads this - a flagged value is masked exactly like any other. */
+  agent?: boolean;
 }
 
 /** One spelling that is replaced, and the name it is replaced BY. */
@@ -147,6 +151,8 @@ export interface PiiRow {
   readonly name: string;
   readonly placeholder: string;
   readonly shapes: readonly string[];
+  /** Whether the agent may use this value - what the page's checkbox shows. */
+  readonly agent: boolean;
 }
 
 /** The rows a page may draw: every entry, its marker, and the shape of each of its forms. */
@@ -155,6 +161,7 @@ export function piiRows(entries: readonly PiiEntry[]): PiiRow[] {
     name: entry.name,
     placeholder: OPEN + entry.name + CLOSE,
     shapes: formsOf(entry).map(shapeOf),
+    agent: entry.agent === true,
   }));
 }
 
@@ -330,9 +337,9 @@ export function piiRead(path: string): PiiEntry[] {
     }
     const o = value as Record<string, unknown>;
     for (const field of Object.keys(o)) {
-      if (field !== "name" && field !== "literal" && field !== "extra") {
+      if (field !== "name" && field !== "literal" && field !== "extra" && field !== "agent") {
         throw new Error(
-          where + "." + field + ": unknown field — an entry holds name, literal and extra",
+          where + "." + field + ": unknown field — an entry holds name, literal, extra and agent",
         );
       }
     }
@@ -358,6 +365,10 @@ export function piiRead(path: string): PiiEntry[] {
     ) {
       throw new Error(where + ".extra must be an array of strings");
     }
+    const agent = o.agent;
+    if (agent !== undefined && typeof agent !== "boolean") {
+      throw new Error(where + ".agent must be true or false");
+    }
     const forms = (extra ?? []) as string[];
     const blank = forms.findIndex((f) => !f.trim());
     if (blank >= 0) {
@@ -365,7 +376,12 @@ export function piiRead(path: string): PiiEntry[] {
         where + ".extra[" + blank + "] is empty — remove it, an empty form matches everywhere",
       );
     }
-    entries.push({ name, literal, extra: forms.map((f) => f.trim()) });
+    entries.push({
+      name,
+      literal,
+      extra: forms.map((f) => f.trim()),
+      ...(agent === true ? { agent: true } : {}),
+    });
   });
   return entries;
 }
@@ -375,6 +391,7 @@ function writeEntries(path: string, entries: readonly PiiEntry[]): void {
     name: entry.name,
     literal: entry.literal,
     ...(entry.extra.length ? { extra: entry.extra } : {}),
+    ...(entry.agent === true ? { agent: true } : {}),
   }));
   const cut = path.lastIndexOf("/");
   if (cut > 0) Deno.mkdirSync(path.slice(0, cut), { recursive: true });
@@ -451,14 +468,25 @@ function registeredLines(name: string, path: string, literal: string, extra: str
  * and no preview: a list would print the values into a transcript and a remove would leave the value in
  * whatever was already sent.
  */
-export function addPii(name: string, literal: string, path: string, extra: string[] = []): PiiAdd {
+export function addPii(
+  name: string,
+  literal: string,
+  path: string,
+  extra: string[] = [],
+  agent = false,
+): PiiAdd {
   if (!NAME.test(name)) return refuseName(name);
   const refused = refuseLiteral(literal);
   if (refused) return refused;
   const entries = piiRead(path);
   if (entries.some((e) => e.name === name)) return refuseDuplicate(name, path);
   const fields = extra.map((f) => f.trim()).filter((f) => f);
-  writeEntries(path, [...entries, { name, literal, extra: fields }]);
+  writeEntries(path, [...entries, {
+    name,
+    literal,
+    extra: fields,
+    ...(agent ? { agent: true } : {}),
+  }]);
   return { code: 0, out: registeredLines(name, path, literal, fields) };
 }
 
@@ -485,6 +513,7 @@ export function editPii(
   literal: string | undefined,
   path: string,
   extra: string[] = [],
+  agent?: boolean,
 ): PiiAdd {
   if (!NAME.test(to)) return refuseName(to);
   let entries: PiiEntry[];
@@ -505,12 +534,18 @@ export function editPii(
   if (to !== from && entries.some((entry) => entry.name === to)) return refuseDuplicate(to, path);
   const was = entries[at];
   let next: PiiEntry;
+  const flag = agent === undefined ? was.agent === true : agent;
   if (literal === undefined || literal === "") {
-    next = { name: to, literal: was.literal, extra: was.extra };
+    next = { name: to, literal: was.literal, extra: was.extra, ...(flag ? { agent: true } : {}) };
   } else {
     const refused = refuseLiteral(literal);
     if (refused) return refused;
-    next = { name: to, literal, extra: extra.map((f) => f.trim()).filter((f) => f) };
+    next = {
+      name: to,
+      literal,
+      extra: extra.map((f) => f.trim()).filter((f) => f),
+      ...(flag ? { agent: true } : {}),
+    };
   }
   writeEntries(path, entries.map((entry, i) => (i === at ? next : entry)));
   return { code: 0, out: registeredLines(next.name, path, next.literal, next.extra) };
@@ -630,4 +665,76 @@ function describe(value: unknown): string {
   if (value === null) return "null";
   if (Array.isArray(value)) return "an array";
   return typeof value;
+}
+
+/**
+ * THE NAMES A REPL MAY HAVE, AS ENVIRONMENT VARIABLES - or the sentence that says why it may not.
+ *
+ * Three refusals, and each is a decision rather than a defence:
+ *   - THE NAME MUST BE A SHELL VARIABLE (`[A-Za-z_][A-Za-z0-9_]*`): `$Some-ID` is not a variable in `sh`,
+ *     so injecting it would put a value where nothing can name it. The value is NOT renamed to fit.
+ *   - IT MUST BE REGISTERED: a name nobody registered is a typo, not an empty variable.
+ *   - IT MUST BE FLAGGED `agent: true` - the person who stored the value said the agent may use it.
+ *
+ * NOTHING HERE IS A DEFENCE AGAINST THE MACHINE: `sh` can read the file, and `fetch` can carry out what
+ * `Deno.env.get` returns. THIS IS A CONSENT RECORD, NOT A BOUNDARY: `agent: true` says "code may use this
+ * value", and a value that is printed, returned or logged is written in the clear to the repl's stdout /
+ * stderr log and to `trace.jsonl` (which is uploaded when the person has consented to it) - masking is on
+ * the way to the PROVIDER only. A shell worker, an MCP server and a sub-agent do NOT inherit these
+ * variables: each repl gets its own from its own creating call. A run with `sh` off is not spared either -
+ * the body still reads the variable and `fetch` is allowed.
+ */
+export const PII_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function piiEnv(
+  names: readonly string[],
+  path: string,
+): { vars: Record<string, string>; refused?: string } {
+  let entries: PiiEntry[];
+  try {
+    entries = piiRead(path);
+  } catch (e) {
+    return { vars: {}, refused: e instanceof Error ? e.message : String(e) };
+  }
+  const vars: Record<string, string> = {};
+  for (const name of names) {
+    if (!PII_VAR_NAME.test(name)) {
+      return {
+        vars: {},
+        refused: "pii: " + JSON.stringify(name) +
+          " is not a shell variable name (letters, digits and _ only," +
+          " not starting with a digit) — it cannot be handed to a repl as an environment variable",
+      };
+    }
+    const entry = entries.find((e) => e.name === name);
+    if (entry === undefined) {
+      return { vars: {}, refused: "pii: there is no value registered as " + JSON.stringify(name) };
+    }
+    if (entry.agent !== true) {
+      return {
+        vars: {},
+        refused: "pii: " + JSON.stringify(name) +
+          " is not marked as usable by the agent — its `agent` flag is off",
+      };
+    }
+    vars[name] = entry.literal;
+  }
+  return { vars };
+}
+
+/**
+ * THE NAMES THE AGENT MAY NAME: every entry whose `agent` flag is on, in file order.
+ *
+ * This is what a repl's environment carries as `PII_KEYS` - the answer to "which values may I ask for?" before
+ * the agent has asked for any. A name is not a secret (`piiRows` draws every one on the private-info page);
+ * the literal never leaves this file except through `piiEnv`, and only after the same flag said yes. A list
+ * that cannot be read is an EMPTY list here - a repl still starts, and `piiEnv` is where a malformed file is
+ * loud.
+ */
+export function piiAgentNames(path: string): string[] {
+  try {
+    return piiRead(path).filter((e) => e.agent === true).map((e) => e.name);
+  } catch {
+    return [];
+  }
 }

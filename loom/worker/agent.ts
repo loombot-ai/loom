@@ -18,7 +18,7 @@ import { attachmentsInTranscript } from "../providers/attachment_cap.ts";
 import { describeLoss, quoteProvider, rewrites, sinceAccepted } from "../refused_turn.ts";
 import { estimateTokens } from "../estimate.ts";
 // THE MASK ON THE WAY OUT: what a person registered in `~/.loom/pii.json` never reaches a provider.
-import { piiMask } from "../pii.ts";
+import { piiAgentNames, piiEnv, piiMask, piiPath } from "../pii.ts";
 import { homeOf } from "../home.ts";
 
 /**
@@ -324,6 +324,15 @@ export const NATIVE_ARGS = {
       "A text payload the body reads as `literal`: the bytes arrive byte-identical, never escaped and never parsed. Use it for anything awkward inside `code` — a quote, a backtick, `${...}`, a newline — so the text never passes through a JavaScript string literal, which is where payloads break. Two traps: do NOT declare `literal` in the body (a redeclaration is a PARSE error, before anything runs), and it is PER CALL — `globalThis.x = literal` keeps it. A MISSING one hands the body `undefined`, so `literal.split(...)` fails with `Cannot read properties of undefined` — an error that names the METHOD, not the argument you forgot. THE COMMONEST USE IS WRITING A FILE, and it is worth seeing once: send the whole text as \`literal\`, and a body of \`await Deno.writeTextFile('notes.md', literal)\` writes it. The text never appears inside the JavaScript, so a backtick, a quote or a template interpolation in it cannot break the call. The same shape serves a commit message, a card body, a sub-agent brief, and a schema you are quoting back.",
     ),
     name: NAME_ARG,
+    // THE NAMES OF PII VALUES THIS REPL MAY USE, as environment variables of its child: a value a person
+    // flagged `agent: true` in the private-info page, injected as `NAME=value` beside `PII_ENV_VARS=<the
+    // names, comma-separated>`. The body reads it with `Deno.env.get("NAME")` and `sh` with `$NAME` - the
+    // one shape both can use with no method of its own. A repl's environment is fixed when its process
+    // starts, so this is accepted only when the repl is being CREATED (`create: true`, or the first call to
+    // `default`); an unknown or unflagged name is a refusal, not an empty variable.
+    pii: z.array(z.string()).optional().describe(
+      'PII value names this NEW repl may read as environment variables ($NAME in sh, Deno.env.get("NAME") in the body). Only when the repl is created, and only for a value a person flagged `agent: true`; PII_ENV_VARS lists what is set.',
+    ),
     create: z.boolean().optional().describe(
       `Start a NEW process under this name. Omit \`name\` and you get the '${DEFAULT_REPL}' repl, which is always there and never needs this — that is the normal way to run code. A NAME means you are asking for a SEPARATE namespace and you own its life: pass this to start it, and again after it was stopped or its process died, because in both cases the variables are gone.`,
     ),
@@ -349,6 +358,10 @@ A body can be one line, and that is the whole of it: \`return await read("src/da
     cmd: z.string().describe(SH_CMD),
 
     name: NAME_ARG,
+    // THE SAME `pii` AS `repl_run`: `repl_sh` can create a repl too, and hands the call to `repl_run`.
+    pii: z.array(z.string()).optional().describe(
+      "PII value names this NEW repl may read as environment variables - the same as `repl_run`'s `pii`.",
+    ),
     create: z.boolean().optional().describe(
       "Start a NEW repl under this name — same rule as `repl_run`, since it is the same repl.",
     ),
@@ -1440,7 +1453,11 @@ export class AgentWorker extends Worker {
    * at all. Being the implicit repl is also why its name cannot be typed wrong, which is what the rule
    * protects against.
    */
-  #repl(name: string, create = false): { repl: Repl; fresh: boolean } {
+  #repl(
+    name: string,
+    create = false,
+    piiNames: readonly string[] = [],
+  ): { repl: Repl; fresh: boolean } {
     const found = this.#repls.get(name);
     // `create` means "a NEW namespace", so asking for one that is LIVE is a mistake worth naming:
     // silently handing back the existing repl is how two intentions come to share one namespace.
@@ -1454,7 +1471,19 @@ export class AgentWorker extends Worker {
           `to start a fresh one under the same name.`,
       );
     }
-    if (found && !found.dead) return { repl: found, fresh: false };
+    if (found && !found.dead) {
+      if (piiNames.length) {
+        throw new Error(
+          "repl:" + name +
+            " is already running, and a repl's environment is fixed when its process " +
+            "starts - pass pii: " + JSON.stringify([...piiNames]) +
+            " with create: true on a NEW repl " +
+            "(or repl_stop this one first) to have " + piiNames.join(", ") +
+            " as environment variables.",
+        );
+      }
+      return { repl: found, fresh: false };
+    }
     // A dead entry is a BACKSTOP now, not the normal path: `onDied` drops one as it dies. It stays
     // because `Repl` does not require that handler — a caller owning a single repl (a test) wires none.
     if (found) this.#repls.delete(name);
@@ -1486,8 +1515,23 @@ export class AgentWorker extends Worker {
         `process budget exhausted: ${this.procBudget} in use — repl_stop another repl or stopWorker a worker before starting '${name}'`,
       );
     }
+    // THE NAMES THE AGENT ASKED FOR, resolved once here: an unknown name, one whose `agent` flag is off,
+    // or one that is not a shell variable name is a REFUSAL that names the entry - never an empty variable.
+    let pii: Record<string, string> | undefined;
+    const listPath = piiPath(this.#home);
+    if (piiNames.length) {
+      if (listPath === undefined) {
+        throw new Error("pii: there is no home on this machine to read the list from");
+      }
+      const got = piiEnv(piiNames, listPath);
+      if (got.refused) throw new Error(got.refused);
+      pii = got.vars;
+    }
     const repl = new Repl({
       name,
+      pii,
+      // WHICH VALUES IT MAY NAME, in the child's env as `PII_KEYS` - read before any is asked for.
+      piiKeys: listPath === undefined ? [] : piiAgentNames(listPath),
       workdir: this.workdir,
       // MY folder, not the run's: `<my dir>/repl/<name>/`. This is the callsite that produced
       // `w-2-default.log` — a file beside the one `describe()` advertised.
@@ -2758,7 +2802,7 @@ export class AgentWorker extends Worker {
    * is the version a human would paste.
    */
   private repl_sh(
-    { cmd, name: named, create, killAfterSec }: Args<"repl_sh">,
+    { cmd, name: named, create, killAfterSec, pii }: Args<"repl_sh">,
     reply: Reply,
     callId: string,
   ): Promise<ChatMessage> {
@@ -2787,7 +2831,7 @@ export class AgentWorker extends Worker {
       `if (r.timedOut) return out + \`\\n[killed after ${secs}s]\`;`,
       "return r.code === 0 ? out : out + `\\n[exit ${r.code}]`;",
     ].join("\n");
-    return this.repl_run({ code, name: named, create }, reply, callId);
+    return this.repl_run({ code, name: named, create, pii }, reply, callId);
   }
   /**
    * `file_write` WAS HERE, and its absence is deliberate (2026-10-19, Xiaohu: "删掉 file_write").
@@ -2813,7 +2857,7 @@ export class AgentWorker extends Worker {
 
   // What the agent is told about this tool is its `.describe()` in `NATIVE_ARGS`, not this comment.
   private async repl_run(
-    { code, literal, name: named, create }: Args<"repl_run">,
+    { code, literal, name: named, create, pii }: Args<"repl_run">,
     reply: Reply,
     // The exec id IS the tool call id — every call already carries one, so inventing a second
     // identifier for "which exec finished" would be a second source of truth.
@@ -2826,7 +2870,7 @@ export class AgentWorker extends Worker {
     let repl: Repl;
     let fresh: boolean;
     try {
-      ({ repl, fresh } = this.#repl(name, create === true));
+      ({ repl, fresh } = this.#repl(name, create === true, pii));
     } catch (e) {
       // A repl that cannot be spawned AT ALL is not an answer to this call. The one case
       // (`deno_cli.ts`): a compiled loom with no Deno CLI on PATH, where no repl will ever exist, so a

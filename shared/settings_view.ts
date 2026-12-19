@@ -524,6 +524,9 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
      own number on his own machine, so what is typed is shown, and there is no reveal control and no second state. -->
 <input id="piivalue" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the value itself">
 </div>
+<div class="fieldrow">
+<label class="consentrow"><input class="consentbox" type="checkbox" id="piiagent"><span class="blocksaid">the agent may use this value in a repl</span></label>
+</div>
 </form>
 </div>`;
 
