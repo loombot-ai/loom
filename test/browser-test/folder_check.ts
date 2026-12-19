@@ -1,3 +1,4 @@
+// rig: local
 // THE HOUSE BROWSER RIG FOR THE FILE VIEWER AND THE BOARD — real Chrome, the REAL page bytes, a REAL
 // touch on a phone viewport, and the page-contract snippet spliced into the page exactly as loombot serves
 // it. Card t20261027-025619-fb7e: one phone screenshot stacked a folder's listing under a file's facts,
@@ -48,7 +49,8 @@
 // standing after a kill, so `preflight` below asks first and refuses, in the shape of
 // `worker/profile_states_check.ts` (loom-hq): an answer is a refusal, because the numbers that follow
 // would be about another browser. `deno task orphans --kill` is that cleanup.
-import { evaluate, launchChrome, navigate, press, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, press, screenshot, until } from "./lib/cdp.ts";
+import { judged } from "./lib/rig.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
@@ -1522,6 +1524,7 @@ for (const c of claims) {
         (c.want === undefined ? "" : "\n       want " + JSON.stringify(c.want))),
   );
 }
+judged(claims.length);
 console.log(
   bad === 0
     ? "ALL " + claims.length + " CLAIMS HOLD"

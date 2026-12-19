@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: measures
 /**
  * THE ROW LIST DRAWN BY PREACT'S DIFF, MEASURED IN A REAL BROWSER (card t20261109-165042-d2e5).
  *
@@ -24,7 +25,7 @@ import {
   press,
   screenshot,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
 import { SHEET_TEXT } from "../../shared/sheet_text.ts";
 import { PREACT_JS, PREACT_URL } from "../../loombot/preact_js.ts";
 

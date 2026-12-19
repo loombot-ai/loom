@@ -1,3 +1,4 @@
+// rig: local
 // THE SIDEBAR ROW'S NAME, SEEN ON THE REAL PAGE (card t20261109-232902-c4fa).
 //
 // WHAT THIS CLOSES. The owner reported a row reading `.. parked · waits for input` on a forty-five-turn
@@ -47,7 +48,16 @@
 //   - THE LIST IS TALLER THAN THE PANEL AT BOTH WIDTHS (eleven rows, seven on screen), so each width is
 //     photographed TWICE — the top and the bottom — rather than claiming rows the picture does not hold.
 
-import { type Chrome, evaluate, launchChrome, navigate, press, screenshot, until } from "./cdp.ts";
+import {
+  type Chrome,
+  evaluate,
+  launchChrome,
+  navigate,
+  press,
+  screenshot,
+  until,
+} from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 import { join } from "@std/path";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
@@ -56,7 +66,7 @@ import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombo
 import { writeConfig } from "../../loom/providers/config.ts";
 import { appendSession, renameSession, writeName, writeSession } from "../../loom/sessions.ts";
 
-const OUT = new URL("./evidence-session-names/", import.meta.url).pathname;
+const OUT = (await evidence("session-names")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 
 /**
@@ -625,6 +635,7 @@ await Deno.writeTextFile(
     "\n",
 );
 console.log("pictures: " + JSON.stringify(shots.map((s) => s.file)));
+judged(claims.length);
 console.log(
   bad === 0
     ? "ALL " + claims.length + " CLAIMS HOLD"

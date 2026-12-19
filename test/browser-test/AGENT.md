@@ -326,7 +326,7 @@ A `loombot` left running holds the device slot: the next run's `relay: connected
 
     deno fmt --check     reads these files (and formats `app/index.html` too)
     deno lint            reads these files
-    deno check test/browser-test/rig.ts test/browser-test/cdp.ts
+    deno check test/browser-test/rig.ts test/browser-test/lib/cdp.ts
     deno task check      the full gate; `tools/check_tree.ts` type-checks EVERY `.ts` the tree owns, these
                          two included, so they cannot rot outside a compiled tree
 
@@ -343,26 +343,34 @@ ones, 16 were red on main, and most for no reason in the product - every row had
 `a.ws`. `role_gate.ts` judged five roles over ZERO elements. Nothing said so, because nothing ran them. Two
 things now do:
 
-    deno task browser-rigs                      every LOCAL rig, one at a time, one row each (about 40 minutes)
-    deno task browser-rigs -- --only role_gate  one rig; --list for the inventory; --jobs N, --long, --all
+    deno task browser-rigs                      every LOCAL rig, one at a time, one row each (about 30 minutes)
+    deno task browser-rigs -- role_gate         one rig (names, comma-separated or not); --long, --all
     deno test -A tests/browser_rigs_markup_test.ts   no browser: in the normal gate
 
-- `tools/browser_rigs.ts` `RIGS` is the INVENTORY: every `.ts` here, with its kind - `local` (Chrome and this
-  tree), `long` (an hour), `account` (the deployed account service and the test account), `edge` (a local relay
-  edge from the relay's own repository), `helper` (imported, never run) - and the arguments it is run with. A row
-  is `held` (exit 0), `failed` (exit non-zero), `crash` (an uncaught error or the timeout: it never reached its
-  verdict), `skipped` (a kind not asked for, or exit 3 with `PRECONDITION:`), or `ran` - a rig marked `measures`,
-  which writes numbers and asserts nothing, so its exit 0 is not a pass.
-- `tests/browser_rigs_markup_test.ts` fails the gate when a file here has no `RIGS` row, and when a rig asks the
-  page for an `#id` or `.class` the product no longer draws (`tools/rig_selectors.ts` reads the rig's strings,
-  comments stripped, against the built bundle and the page sources). An absence claim, or a name the rig draws
-  itself, goes in `NOT_THE_PRODUCTS` with its reason. It cannot see a class that still exists but now marks
-  something else (`.block` was the settings SECTION before it was every row) - running the rig is the only
-  answer to that.
+- **A RIG SAYS HOW IT IS RUN ON ITS FIRST LINE** (after a shebang): `// rig: local`, `// rig: measures`,
+  `// rig: long measures`, `// rig: account — needs <what>`, `// rig: edge — needs <what>`. `local` needs Chrome
+  and this tree; `long` an hour (`--long`); `account` the deployed account service and a test account, `edge` a
+  local relay edge from the relay's own repository (both `--all`); `measures` writes numbers and asserts nothing.
+  The files every rig imports (`cdp.ts`, `test_account.ts`, the steps `rig.ts` runs) are in `lib/` and carry none.
+- **A RIG NEEDS NO ARGUMENT**: its pictures and `report.json` go to `--evidence <dir>`, or to a temporary
+  directory it prints as `evidence: <dir>` (`lib/rig.ts` `evidence`).
+- **A ROW** is `held` (exit 0 AND `<n> claims judged` with n > 0), `failed` (exit non-zero), `crash` (an uncaught
+  error, the timeout, or exit 0 with no claims judged - a rig that judged nothing proved nothing), `skipped` (a
+  kind not asked for, or exit 3 with `PRECONDITION:`), or `ran` - a `measures` rig, whose exit 0 is not a pass.
+  The row's note is the rig's `FAILED:` / `RIG FAILED` line when it has one.
 - **A RIG EXITS NON-ZERO WHEN A CLAIM FAILS, and says it with `Deno.exit(1)` (or `Deno.exitCode = 1` before a
-  teardown) rather than an uncaught throw**, which the runner reads as a crash. A claim a LATER DECISION removed
-  the premise of is not deleted and not loosened: it is printed as `RETIRED` with the commit that changed the
-  design, and restated at the same strength against the new rule (`settings_page_shots.ts`, `model_dialog_rig.ts`).
+  teardown) rather than an uncaught throw**, which the runner reads as a crash; and it calls `judged(n)`
+  (`lib/rig.ts`) when it reaches its verdict. A claim a LATER DECISION removed the premise of is not deleted and
+  not loosened: it goes through `retired(claim, commit, why)`, which prints `RETIRED <commit>: ...` once per run,
+  and is restated at the same strength against the new rule (`settings_page_shots.ts`, `model_dialog_rig.ts`,
+  `account_row_shots.ts`).
+- `tests/browser_rigs_markup_test.ts` fails the gate when a rig has no header, and when a rig asks the page for an
+  `#id` or `.class` the product no longer DRAWS (`tools/rig_selectors.ts`: the rig's strings, comments stripped,
+  against the class and id attributes, `className`, `classList` and `setAttribute` of the built bundle and the
+  server-rendered sources - a CSS rule, the product's own query, or an id of the same word does not count). An
+  absence claim, or a name the rig draws itself, goes in `NOT_THE_PRODUCTS` with its reason. It cannot see a
+  class that is still drawn but now marks something else (`#settingspage .block` meant the settings SECTION
+  before every row was a `.block`) - running the rig is the only answer to that.
 
 ## The file viewer's and the board's rig: `deno task viewer-rig`
 
@@ -407,7 +415,7 @@ It stands up the same stand-in loombot `folder_check.ts` does (the REAL panel do
 page bytes, no pty, no relay, no account, port 0), shows an editable markdown file in the panel's frame,
 presses Edit with a real mouse press INSIDE the frame (the menu is a `<details>` and the button's own
 `onclick` is what `pick()` wraps), and then hides and restores the page five ways at 1280x800 and at
-390x844. Two real Chromes, about 80 seconds, one JSON per cell into `test/browser-test/evidence-viewer-edit/`.
+390x844. Two real Chromes, about 80 seconds, one JSON per cell into its evidence folder (a temporary directory it prints, or `--evidence <dir>`).
 
 **THE NUMBER IS THE FRAME'S DOCUMENT IDENTITY, NOT THE MODE.** `performance.timeOrigin` is fixed at
 document creation, and the rig stamps every copy of the app's `index.html` it SERVES with a unique
@@ -462,9 +470,9 @@ label), and "at most four sizes" was green with both on the page.
 actually ships - `loombot/page_assets.json`, a BUILD ARTIFACT - so a sheet edited and not rebuilt is a rig that
 measures the PREVIOUS tree and prints the previous numbers, red or green, and looks entirely normal either way.
 Measured 2026-11-28: two runs of 75s each reported `prose 16px` and a rule under every block label after the
-sheet had already been changed. The same hazard has a second face: `evidence-role-gate/report.json` is COMMITTED,
-so a `git show HEAD:...report.json` can be greener than the tree it sits in - its `at` timestamp and the
-`git log` of the sheets beside it are what say whether it still describes anything.
+sheet had already been changed. The same hazard has a second face: an old `report.json` can be greener than the
+tree it sits beside - its `at` timestamp and the `git log` of the sheets are what say whether it still describes
+anything.
 
 TEN ROLES, one line of output each, with the value it found and the ELEMENTS that carried it - so a failure
 names the element and not just the number: page title (one size, weight, colour); body text and controls (one
@@ -528,7 +536,7 @@ paid by `.rowcontent` - because there the mark must line up whether or not it is
 
 HOW TO READ A FAILURE: the `ROLE` line is the finding - the values on the left of each `|`, the elements that
 carried each on the right - and the `FAILED:` line under it is the claim. It EXITS NON-ZERO, so it can be wired
-into a lane that refuses. It writes `test/browser-test/evidence-role-gate/report.json` (every reading, every
+into a lane that refuses. It writes `report.json` into its evidence folder (every reading, every
 claim, every scene's GAPS, and every dialog's controls) and thirteen PNGs beside them.
 
 WHAT IT DOES NOT CLAIM, written down so the role list is not read as complete: a row's own CONTENT line (a
@@ -553,8 +561,8 @@ through the real routes, the real page DOCUMENT and BUNDLE loombot serves, real 
 
 FOUR CASES - (a) the pick agrees with what runs, (b) it differs, (c) nothing holds the session, (d) the
 machine default is the pick - each at 390x844 and 1280x900, in light and in dark: **16 PNGs into
-`test/browser-test/evidence-model-dialog/`**, and `report.json` beside them holding every reading and claim.
-They are committed, because a picture of a dialog is the only form of that claim a person can check.
+its evidence folder**, and `report.json` beside them holding every reading and claim. Look at them: a picture
+of a dialog is the only form of that claim a person can check.
 
 WHAT IT ASSERTS IN THE RENDERED DOCUMENT, not in the fake DOM: exactly one candidate is the pick, it carries
 the page's ONE GLYPH (a check in the reserved cell, `2026-11-28`), NO other candidate carries one, and it is
@@ -631,7 +639,7 @@ TWO THINGS IT TEACHES, both measured: **the press a bound machine is offered is 
 machine's repair is two presses and not one; and **the row is drawn into the document the server sends**, so a
 wait on the live DOM times out on a link that is already up - the rig reloads instead.
 
-Three PNGs into `test/browser-test/evidence-bind-dials/` (`row-before-press`, `row-unbound`, `row-after-press`)
+Three PNGs into its evidence folder (a temporary directory it prints, or `--evidence <dir>`) (`row-before-press`, `row-unbound`, `row-after-press`)
 with `report.json` beside them holding every reading, the ten claims and the machine's own stderr. It refuses
 if any two pictures are identical, and it refuses `online` unless `GET /apis/server`, the credential, the
 address and the path the machine actually dialled all name the same id.
@@ -661,5 +669,5 @@ nobody is served; `tests/loombot_account_line_test.ts` holds the same claim on t
 
 **THE ROW IS IN THE DRAWER, so it is opened first (`#menu`)**: below 700 every box in a `display:none` subtree
 is 0x0, so a press there lands at (0,0) and a screenshot is a picture of nothing - the trap the bind rig above
-already records. FOUR PNGs into `test/browser-test/evidence-unbind-confirm/` with `report.json` beside them:
+already records. FOUR PNGs into its evidence folder (a temporary directory it prints, or `--evidence <dir>`) with `report.json` beside them:
 `0-row-working`, `1-confirm-card` (the one to look at), `2-after-cancel`, `3-row-enabled`.

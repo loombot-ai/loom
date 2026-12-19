@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: account measures — needs the test account and the deployed relay
 /**
  * THE APP PANEL, END TO END, AND WHAT A FRAME COSTS — one command. A copy of `board_repro.ts` (the lane
  * that made the frame a real URL) with the cost measurements this card asked for added as step 9: the
@@ -31,11 +32,19 @@
  * first request with ONE tool call (`startWorker.mcp` on the library's `app_mcp.ts`) and every request after
  * it with a sentence. Real loombot, real relay, real Chrome, real app frame; a puppet where the model would be.
  */
-import { evaluate, fill, navigate, pressSelector, screenshot, setCookie, until } from "./cdp.ts";
-import { type Chrome2, launch as launchChrome } from "./cdp_events.ts";
+import {
+  evaluate,
+  fill,
+  navigate,
+  pressSelector,
+  screenshot,
+  setCookie,
+  until,
+} from "./lib/cdp.ts";
+import { type Chrome2, launch as launchChrome } from "./lib/cdp_events.ts";
 // THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`), never by spelling the mount here.
 import { storedDeviceId } from "../../relay/device_url.ts";
-import { TEST_IDENTITY } from "./test_account.ts";
+import { TEST_IDENTITY } from "./lib/test_account.ts";
 
 const DENO = Deno.execPath();
 /** `test/browser-test/` and the repository root, both as plain paths: `script` and `Deno.Command` want one. */

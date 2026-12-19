@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: local
 /**
  * **A HIDDEN SUBTREE WITH THE FOCUS INSIDE IT** -- the owner's console, 2026-11-06:
  *
@@ -50,13 +51,12 @@ import {
   pressSelector,
   screenshot,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
-const args = Deno.args;
-const evAt = args.indexOf("--evidence");
-const EVIDENCE = evAt >= 0 ? args[evAt + 1] : "test/browser-test/evidence-aria-hidden";
+const EVIDENCE = await evidence("aria-hidden");
 await Deno.mkdir(EVIDENCE, { recursive: true });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -127,7 +127,9 @@ const origin = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
 
 const chrome: Chrome = await launchChrome({ width: 1280, height: 900 });
 let failure = "";
+let checks = 0;
 function check(step: string, saw: Record<string, unknown>, want: Record<string, unknown>) {
+  checks += Object.keys(want).length;
   const bad = Object.entries(want).filter(([k, v]) => JSON.stringify(saw[k]) !== JSON.stringify(v));
   if (bad.length) {
     failure += "\n" + step + ": " +
@@ -379,6 +381,7 @@ try {
   await chrome.removeProfile();
   await server.shutdown();
 }
+judged(checks);
 if (failure !== "") {
   console.error("\nFAILED:" + failure);
   Deno.exit(1);

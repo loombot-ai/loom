@@ -1,3 +1,4 @@
+// rig: local
 /**
  * **A BOARD SOMEBODY IS READING, RELOADED UNDER THEM, IN A REAL BROWSER** — card t20261025-051703-9964.
  *
@@ -37,11 +38,10 @@
  * Exits non-zero if any claim is false. It is NOT part of `deno test`: it needs Chrome, and the rest of this
  * directory is measured the same way (`storage_probe.ts`, `frame_visit.ts`).
  */
-import { evaluate, launchChrome, navigate, pressSelector, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, pressSelector, screenshot, until } from "./lib/cdp.ts";
+import { evidence as evidenceDir, judged } from "./lib/rig.ts";
 
-const args = Deno.args;
-const evidenceAt = args.indexOf("--evidence");
-const evidence = evidenceAt >= 0 ? args[evidenceAt + 1] : "test/browser-test/evidence-board-read";
+const evidence = await evidenceDir("board-read");
 const PAGE = new URL("../../loom/library/task-board/assets/", import.meta.url).pathname;
 
 /** The rows `rules.ts` `rowOf` sends — six of them, one per state, so the count line has something to say. */
@@ -398,6 +398,7 @@ for (const c of claims) {
         : "\n       saw " + JSON.stringify(c.saw) + "\n       want " + JSON.stringify(c.want)),
   );
 }
+judged(claims.length);
 if (crashed) console.log("FAILED: the rig did not reach all its claims: " + crashed);
 console.log(
   bad.length === 0 && !crashed

@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: local
 // ── THE OWNER'S GREY BACK, IN REAL CHROME (card t20261118: "back 按钮有问题，经常是灰色的") ──────────────
 //
 // THE REPORT: the viewer's Back row is often grey. WHAT THE PAGE DOES: the row is `past.length === 0`
@@ -21,12 +22,13 @@
 // a real panel frame (no sandbox, as the panel has had none since 2026-11-06), a real reload and a real
 // `history.back()`. WHAT IS NOT: the viewer's server — a stub answers `__event` with two frames — and
 // loombot, which this rig never starts. NO PORT: the kernel is asked for one (`Deno.serve({port: 0})`).
-import { type Chrome, evaluate, launchChrome, navigate, screenshot } from "./cdp.ts";
+import { type Chrome, evaluate, launchChrome, navigate, screenshot } from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
 const VIEWER = new URL("../../loom/library/file-viewer/assets/", import.meta.url).pathname;
-const EVIDENCE = new URL("./evidence-viewer-reload/", import.meta.url).pathname;
+const EVIDENCE = (await evidence("viewer-reload")) + "/";
 
 // ── the two files the stub server shows ─────────────────────────────────────────────────────────────
 const PAPER = {
@@ -331,4 +333,5 @@ try {
   if (chrome) await chrome.stop();
   await server.shutdown();
 }
+judged(claims.length);
 Deno.exit(claims.every((c) => c.ok) ? 0 : 1);

@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: edge — needs LOOM_HQ (the relay app's dev_stack.ts) and wrangler
 /**
  * THE RELAY CLIENT'S ANSWERS ON A LOCAL EDGE, AND THE WINDOW AN ABSENT MACHINE IS GIVEN (cards
  * t20261022-032215-74eb and t20261025-022128-934f).
@@ -42,7 +43,8 @@
  * run of this file against a worktree did, silently, until the four old rows "passed". `LOOM_HQ` must name a
  * loom-hq whose `apps/loom-relay/deno.json` maps `loom/` at the tree you are changing.
  */
-import { evaluate, launchChrome, navigate } from "./cdp.ts";
+import { evaluate, launchChrome, navigate } from "./lib/cdp.ts";
+import { judged } from "./lib/rig.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../../relay/admission.ts";
 import { signLease } from "../../relay/lease_issue.ts";
 // THE ADDRESS IS DERIVED (`relayUrlFor`), never spelled here: a rig that builds `/d/<id>/device` by hand is a
@@ -470,6 +472,7 @@ async function main(): Promise<void> {
 
   const failed = runs.filter((run) => !run.ok);
   console.log("");
+  judged(runs.length);
   console.log((runs.length - failed.length) + " of " + runs.length + " landed where they should");
   if (failed.length > 0) Deno.exitCode = 1;
 }

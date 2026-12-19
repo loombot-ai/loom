@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: account measures — needs the test account and the deployed relay
 /**
  * WHAT A PAGE SWITCH COSTS, IN MS, SPLIT INTO THE DOCUMENT, THE HANDSHAKE AND THE FIRST STATE FRAME
  * (card t20261021-041736-11b3).
@@ -40,10 +41,10 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
 // THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`), never by spelling the mount here.
 import { storedDeviceId } from "../../relay/device_url.ts";
-import { TEST_IDENTITY } from "./test_account.ts";
+import { TEST_IDENTITY } from "./lib/test_account.ts";
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {
@@ -706,7 +707,7 @@ try {
   // ── 7. THIS TREE'S OWN CLIENT, IF ASKED FOR: the document stays the edge's, only the script's bytes are
   // this checkout's (first_message_repro.ts `serveClientFromTree`, and the cache trap it documents).
   if (has("--serve-tree")) {
-    const mod = await import("file://" + HERE + "first_message_repro.ts") as {
+    const mod = await import("file://" + HERE + "lib/first_message_repro.ts") as {
       serveClientFromTree: (
         c: Chrome,
         tree: string,

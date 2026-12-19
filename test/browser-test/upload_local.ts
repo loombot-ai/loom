@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: measures
 /**
  * WHAT A PASTED IMAGE DOES BEFORE IT IS SENT, measured in a real browser against a loombot of THIS checkout
  * (card t20261022-030939-c6a3).
@@ -37,7 +38,7 @@ import {
   navigate,
   pressSelector,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {

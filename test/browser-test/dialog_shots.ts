@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: local
 /**
  * THE ONE CARD, IN A REAL BROWSER, AT TWO PHONE HEIGHTS AND WITH THE KEYBOARD UP (the owner, 2026-11-28).
  *
@@ -43,14 +44,15 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { join } from "@std/path";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import { writeConfig } from "../../loom/providers/config.ts";
 
-const OUT = new URL("./evidence-dialog/", import.meta.url).pathname;
+const OUT = (await evidence("dialog")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 
 const claims: { ok: boolean; claim: string; saw?: unknown; want?: unknown }[] = [];
@@ -1068,6 +1070,7 @@ try {
     JSON.stringify({ claims, readings, verifyReadings, shots, failed: failed.length }, null, 2) +
       "\n",
   );
+  judged(claims.length);
   console.log(
     "\n" + (claims.length - failed.length) + " claims held, " + failed.length + " failed",
   );

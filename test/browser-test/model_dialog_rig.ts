@@ -1,3 +1,4 @@
+// rig: local
 // THE SESSION MODEL DIALOG, AS A PERSON SEES IT (card t20261109-101443-b052).
 //
 // WHAT THIS CLOSES. `132a83f` rewrote the dialog: the pick is marked `chosen`, what is RUNNING has its own mark
@@ -48,14 +49,23 @@
 //     case's choice is written to the machine BEFORE the page is loaded, and the rig waits for the candidate
 //     list to be DRAWN (a GET /apis/provider), not for a repaint.
 
-import { type Chrome, evaluate, launchChrome, navigate, press, screenshot, until } from "./cdp.ts";
+import {
+  type Chrome,
+  evaluate,
+  launchChrome,
+  navigate,
+  press,
+  screenshot,
+  until,
+} from "./lib/cdp.ts";
+import { evidence, judged, retired, retiredClaims } from "./lib/rig.ts";
 import { join } from "@std/path";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import { writeConfig } from "../../loom/providers/config.ts";
 
-const OUT = new URL("./evidence-model-dialog/", import.meta.url).pathname;
+const OUT = (await evidence("model-dialog")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -69,12 +79,6 @@ interface Claim {
 const claims: Claim[] = [];
 function holds(claim: string, ok: boolean, saw?: unknown, want?: unknown): void {
   claims.push({ ok, claim, saw, want });
-}
-/** A CLAIM A LATER DECISION REMOVED THE PREMISE OF: printed with that decision, never counted as held. */
-const retiredClaims: { claim: string; why: string }[] = [];
-function retired(claim: string, why: string): void {
-  retiredClaims.push({ claim, why });
-  console.log("RETIRED " + claim + " -- " + why);
 }
 
 /**
@@ -691,7 +695,8 @@ try {
         if (kase.key === "b") {
           retired(
             'the difference line is "Running one - switches to two at its next turn.", one sentence, at a name\'s weight',
-            "60ae8cdf (2026-12-08): the running row says `in use` and the sentence under the list goes",
+            "60ae8cdf",
+            "since 2026-12-08 the running row says `in use` and the sentence under the list goes",
           );
         }
         holds(
@@ -828,6 +833,7 @@ await Deno.writeTextFile(
 const words = cases.map((c) => ({ case: c.key, words: expectedWords(c) }));
 console.log("the dialog's own words, by case: " + JSON.stringify(words));
 console.log("pictures: " + JSON.stringify(shots.map((s) => s.file)));
+judged(claims.length);
 console.log(
   bad === 0
     ? "ALL " + claims.length + " CLAIMS HOLD"

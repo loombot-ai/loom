@@ -1,3 +1,4 @@
+// rig: local
 /**
  * **A MARKDOWN LINK IN THE FILE VIEWER, PRESSED IN A REAL BROWSER** — the two defects of 2026-11-02:
  * an external URL that cannot be opened, and a link that is not drawn as one.
@@ -16,7 +17,7 @@
  *
  *     deno run -A test/browser-test/viewer_links_repro.ts --expect before|after --evidence <dir>
  *
- * `--expect before` passes only if the defect is there (both links drawn as plain text, the external one
+ * `--expect after` is the default. `--expect before` passes only if the defect is there (both links drawn as plain text, the external one
  * refused, no new target); `--expect after` passes only if it is not. Exits non-zero when a claim is false,
  * and always writes `report.json` plus one PNG per step.
  */
@@ -34,15 +35,17 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence as evidenceDir, judged } from "./lib/rig.ts";
 
 const args = Deno.args;
 const flag = (name: string): string | undefined => {
   const at = args.indexOf(name);
   return at < 0 ? undefined : args[at + 1];
 };
-const evidence = flag("--evidence") ?? "test/browser-test/evidence-viewer-links";
-const expect = flag("--expect") ?? "report";
+const evidence = await evidenceDir("viewer-links");
+// THE FIX IS IN, so a bare run claims it (`after`); `before` is for a tree from before it, `report` only reads.
+const expect = flag("--expect") ?? "after";
 const APP = "viewer";
 /** One fixed scope: the session cookie's NAME carries a hash of it. */
 const SCOPE = "/viewer-links-repro";
@@ -354,6 +357,7 @@ async function main(): Promise<void> {
       console.error(failures.length + " claim(s) false:\n  " + failures.join("\n  "));
       Deno.exitCode = 1;
     }
+    judged(claims.length);
     console.log("[viewer-links] " + claims.length + " claims, " + failures.length + " false");
   } finally {
     await chrome?.stop().catch(() => {});

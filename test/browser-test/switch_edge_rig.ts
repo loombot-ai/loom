@@ -1,3 +1,4 @@
+// rig: local
 // THE SESSION-SWITCH REACH RIG (card t20261104-174810-7101).
 //
 // THE REAL PAGE BYTES (shared/web_page_html.ts PAGE + the real session bundle) IN HEADLESS CHROME OVER CDP,
@@ -13,10 +14,17 @@
 // frame is drawn, and settled - the picture's bytes arrive AFTER the rows in this page (the block carries a
 // key, /shown/<key> is fetched afterwards), so "settled" is the second step of the card's two-step layout.
 //
-// deno run -A --config <worktree>/deno.json switch_edge_rig.ts <worktree> <out.json>
+// deno run -A --config <tree>/deno.json switch_edge_rig.ts [<tree> [<out.json>]]
 
-const wt = Deno.args[0].replace(/\/$/, "");
-const outPath = Deno.args[1];
+import { judged } from "./lib/rig.ts";
+
+// Both default: this tree, and a report in a fresh temporary directory.
+const wt = (Deno.args[0] ?? decodeURIComponent(new URL("../..", import.meta.url).pathname)).replace(
+  /\/$/,
+  "",
+);
+const outPath = Deno.args[1] ??
+  (await Deno.makeTempDir({ prefix: "rig-switch-edge-" })) + "/out.json";
 
 const { PAGE } = await import("file://" + wt + "/shared/web_page_html.ts");
 const { SESSION_JS } = await import("file://" + wt + "/tests/page_script.ts");
@@ -476,4 +484,6 @@ console.log("\nsame session:", JSON.stringify(sameSession));
 console.log("switches:", report.switches, "at the bottom:", report.atTheBottom);
 if (exceptions.length) console.log("EXCEPTIONS:", exceptions.join("\n"));
 console.log("written:", outPath);
+// One claim per step (it settled at the bottom), and the session stayed put.
+judged(steps.length + 1);
 if (bad.length || !sameSession.stayedPut) Deno.exit(1);

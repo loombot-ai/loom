@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: local
 /**
  * THE PANEL'S ACCOUNT ROW, AS A PERSON SEES IT (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`).
  *
@@ -42,7 +43,8 @@ import {
   pressSelector,
   screenshot,
   setCookie,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, judged, retired } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
@@ -57,7 +59,7 @@ type LinkNow = {
 import { DEFAULT_ACCOUNT_ORIGIN, writeAccount } from "../../loombot/account.ts";
 import { ROW_LABEL, UNSIGNED_LINE } from "../../shared/account_line.ts";
 
-const OUT = new URL("./evidence-account-row/", import.meta.url).pathname;
+const OUT = (await evidence("account-row")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 
 const ACCOUNT = "u_2effbade1a2b3c4d";
@@ -162,8 +164,8 @@ const STATES = [
  *
  * **THE DESIGN THIS TABLE WAS WRITTEN FOR IS GONE, AND THIS IS THE ONE THAT REPLACED IT** (rewritten 2026-12-20).
  * Until 2026-11-24 the row was a STATE IN WORDS (`loombot online` / `offline` / `on your phone`) with a live dot and
- * a door to the account page, over a press that said `Use from another device`. The owner replaced all of that
- * (2026-11-24, commit 718cf8c6 "loses the dot"; 2026-11-28, a3238282 "the row names the thing"): ONE button,
+ * a door to the account page, over a press that said `Use from another device`. Two commits replaced all of that
+ * (718cf8c6 "loses the dot", a3238282 "the row names the thing"): ONE button,
  * `Remote access` in EVERY state, and the state is the phone's INK - `--ok` green while the machine works, `--dim`
  * grey while it does not - PLUS `aria-pressed`, the same fact for a reader who never sees a colour. So every claim
  * about state words, the dot, the door and the word count has no element left to be about; they are RETIRED, and
@@ -337,7 +339,7 @@ try {
         { ink: read.iconInk, hidden: read.iconHidden },
         { ink: inks[want.ink], hidden: "true" },
       );
-      // **THE STATE FOR A READER WHO CANNOT SEE THE INK** (the owner, 2026-11-28, a3238282: "plus `aria-pressed`,
+      // **THE STATE FOR A READER WHO CANNOT SEE THE INK** (a3238282, 2026-11-28: "plus `aria-pressed`,
       // which the served bytes carry").
       holds(
         name + ": aria-pressed says the same thing the ink does",
@@ -380,9 +382,10 @@ try {
       rows[name] = String(read.rowHTML || "");
     }
   }
-  console.log(
-    "  RETIRED: the state words, the dot, the door and the word counts of the 2026-11-09 row -- the " +
-      "2026-11-24/28 decisions replaced them with one name and the phone's ink (see EXPECT)",
+  retired(
+    "the state words, the dot, the door and the word counts of the 2026-11-09 row",
+    "718cf8c6, a3238282",
+    "the row is one name in every state, and the state is the phone's ink and aria-pressed (see EXPECT)",
   );
 
   // RECONNECTING AND LINK-DOWN ARE ONE ROW BY DESIGN, AND EVERYTHING ELSE IS A DIFFERENT ROW. The markup says it
@@ -433,6 +436,7 @@ try {
   await Deno.remove(home, { recursive: true }).catch(() => {});
 }
 
+judged(claims.length);
 const failed = claims.filter((c) => !c.ok);
 await Deno.writeTextFile(OUT + "report.json", JSON.stringify({ claims, shots }, null, 2) + "\n");
 console.log(

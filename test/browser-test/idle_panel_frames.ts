@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: long measures
 /**
  * AN IDLE PANEL'S REQUESTS, AND WHAT ASKED for each (card t20261104-065342-1355).
  *
@@ -48,7 +49,7 @@ const flag = (n: string, d?: string): string | undefined => {
 const HERE = decodeURIComponent(new URL(".", import.meta.url).pathname);
 const TREE = flag("tree") ?? HERE + "../..";
 const PHASE = flag("phase", "after");
-const OUT = flag("out");
+const OUT = flag("out") ?? (await Deno.makeTempDir({ prefix: "rig-idle-panel-" })) + "/out.json";
 const SHOT = flag("shot");
 /** ONE HOUR BY DEFAULT: the card's own window, and the number the relay bill is quoted per. */
 const IDLE_MS = Number(flag("idle", String(60 * 60 * 1000)));

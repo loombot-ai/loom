@@ -1,3 +1,4 @@
+// rig: account measures — needs the deployed relay's own origin
 /**
  * CAN A DRAFT LIVE IN `sessionStorage`? Measured in a real Chrome, on the relay's own origin, 2026-10-22.
  *
@@ -10,7 +11,7 @@
  * accepts up to `uploadCap(limits)` per file (`loombot/uploads.ts`: 3,750,000 for an image on the default
  * provider) — so the base64 the page would have to hold is a third larger than the file.
  */
-import { evaluate, launchChrome, navigate } from "./cdp.ts";
+import { evaluate, launchChrome, navigate } from "./lib/cdp.ts";
 
 const ORIGIN = "https://relay.loombot.ai";
 const chrome = await launchChrome();

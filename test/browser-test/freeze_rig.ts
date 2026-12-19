@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: edge measures — needs LOOM_RELAY_APP (the relay app) and wrangler
 /**
  * A LOCK/UNLOCK REPRODUCTION WITH NO ACCOUNT, NO DEPLOY AND NO LAPTOP LID (card t20261031-225429-0414).
  *
@@ -23,7 +24,7 @@
  * signs the browser's client lease itself, which it seeds into the page's own storage. That is the same trust
  * boundary `relay/peer/dev_check.ts` already stands in for, extended to the page.
  *
- * THE MEASUREMENT ITSELF IS NOT HERE: `test/browser-test/lock_comes_back.ts` runs it - the recorder installed
+ * THE MEASUREMENT ITSELF IS NOT HERE: `test/browser-test/lib/lock_comes_back.ts` runs it - the recorder installed
  * before the page's script, the sockets, the beats, the sends, the staleness - and this file supplies the stack
  * and the deps. One measurement, two homes: the production one needs the account, this one does not.
  *
@@ -77,8 +78,8 @@
  * So a run that answers NOT_ENTITLED where a lease is seeded, or opens a 101, is measuring the page; a run
  * that answers FOREIGN_ORIGIN is measuring this config mistake again and nothing else.
  */
-import { launchChrome, navigate } from "../../test/browser-test/cdp.ts";
-import { lockComesBack } from "../../test/browser-test/lock_comes_back.ts";
+import { launchChrome, navigate } from "./lib/cdp.ts";
+import { lockComesBack } from "./lib/lock_comes_back.ts";
 import { remoteClient } from "../../tools/client_build.ts";
 import { deviceIdOfKey } from "../../relay/admission.ts";
 // THE PANEL'S MOUNT COMES FROM THE SEAM, not from this rig's memory of it.
@@ -391,7 +392,7 @@ try {
   const code = codeLine.match(/code (\d{6})/)?.[1];
   if (!code) throw new Error("no six digits in: " + codeLine);
   // THE BOX APPEARS ONLY AFTER THE PAGE'S OWN SIGN-IN FAILS, so wait for a real box before typing at it.
-  const { until, fill, pressSelector } = await import("../../test/browser-test/cdp.ts");
+  const { until, fill, pressSelector } = await import("./lib/cdp.ts");
   await until(
     chrome,
     `(() => { const g = document.getElementById("go");

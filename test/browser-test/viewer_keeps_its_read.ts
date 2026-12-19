@@ -1,3 +1,4 @@
+// rig: local
 /**
  * **A FILE SOMEBODY IS READING, RELOADED UNDER THEM, IN A REAL BROWSER** — card t20261025-061113-3784.
  *
@@ -28,11 +29,10 @@
  * Exits non-zero if any claim is false. It is NOT part of `deno test`: it needs Chrome, and the rest of
  * this directory is measured the same way (`board_keeps_its_read.ts`, `frame_visit.ts`).
  */
-import { evaluate, launchChrome, navigate, press, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, press, screenshot, until } from "./lib/cdp.ts";
+import { evidence as evidenceDir, judged } from "./lib/rig.ts";
 
-const args = Deno.args;
-const evidenceAt = args.indexOf("--evidence");
-const evidence = evidenceAt >= 0 ? args[evidenceAt + 1] : "test/browser-test/evidence-viewer-read";
+const evidence = await evidenceDir("viewer-read");
 const PAGE = new URL("../../loom/library/file-viewer/assets/", import.meta.url).pathname;
 
 /** THE FILE, as the server's `show` frame carries it: markdown, tall enough that `main` scrolls. */
@@ -178,7 +178,7 @@ function lookJs(key: string) {
       editor: document.getElementById("editor").textContent,
       stale: document.getElementById("view").textContent,
       // THE FILE'S TEXT ON SCREEN. A markdown file in view mode is its RENDERING: its editor does not exist
-      // until Edit is pressed (card t20261028-022447-aa96, src/app.js editor()), so #editor is empty
+      // until Edit is pressed (src/app.js editor()), so #editor is empty
       // on every paint of this file and "the text is there" is read off #view. (NO BACKTICKS: a template.)
       hasText: document.getElementById("view").textContent.includes("Paragraph 7"),
       editing: document.body.classList.contains("editing"),
@@ -331,7 +331,7 @@ try {
   await Deno.mkdir(evidence, { recursive: true });
   await screenshot(chrome, evidence + "/viewer-after-a-bump-with-the-app-gone.png");
   // **THE EDITOR'S TEXT CAME FROM THE RECORD TOO** — restated 2026-12-17. This was read off `#editor` on
-  // the paint, and a markdown file has had NO editor until Edit since card t20261028-022447-aa96 (the blank
+  // the paint, and a markdown file has had NO editor until Edit since 2026-10-28 (the blank
   // editor a phone showed: CodeMirror is created only where its box is visible). The same claim now is a
   // real press of the menu's Edit on a fresh document painted from the record while the app is GONE (here,
   // after 4b: done at 2 it would move the scroll 2b/3 measure): the editor that comes into being holds the
@@ -455,6 +455,7 @@ for (const c of claims) {
   );
 }
 if (crashed) console.log("FAILED: the rig did not reach all its claims: " + crashed);
+judged(claims.length);
 console.log(
   bad.length === 0 && !crashed
     ? "ALL CLAIMS HOLD (" + claims.length + ")"

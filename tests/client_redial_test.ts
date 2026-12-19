@@ -16,7 +16,7 @@
 //
 // WHERE THE DELETED SUBJECT'S COVERAGE WENT: `tests/client_resume_redial_test.ts` now drives the page's state
 // machine for the three events that decide a link (a close while hidden, a visibilitychange, a 4003) and
-// `test/browser-test/tab_comes_back.ts` records the real page's sockets around a real absence.
+// `test/browser-test/lib/tab_comes_back.ts` records the real page's sockets around a real absence.
 //
 // WHY THIS IS A TEST OF FUNCTIONS AND NOT OF THE PAGE. `client/platform.relay.js` is only ever run by a
 // browser, so nothing in it is reachable from `deno test` unless a decision is a function of its own - the

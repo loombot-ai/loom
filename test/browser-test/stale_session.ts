@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: measures
 /**
  * A TAB ON A SESSION THAT IS GONE, IN A REAL BROWSER (card t20261106-181205-staletab).
  *
@@ -29,7 +30,15 @@
  *
  *   test/browser-test/stale_session.ts [--keep] [--width 390] [--evidence <dir>]
  */
-import { evaluate, fill, freePort, launchChrome, navigate, pressSelector, until } from "./cdp.ts";
+import {
+  evaluate,
+  fill,
+  freePort,
+  launchChrome,
+  navigate,
+  pressSelector,
+  until,
+} from "./lib/cdp.ts";
 
 const REPO = decodeURIComponent(new URL("../../", import.meta.url).pathname);
 const DENO = Deno.execPath();

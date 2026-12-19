@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: local
 /**
  * THE FIRST FAILURE MUST NOT BE VISIBLE, AND THE SECOND MUST BE THE TRUTH - in a REAL CHROME, through an EDGE
  * STAND-IN (card t20261123-212727-7052).
@@ -36,7 +37,8 @@
  * It draws nothing and never repeats, and the page-alone rig (`tests/client_one_retry_test.ts`) counts exactly two
  * sockets. It is printed below rather than asserted away, because a rig that hides a dial cannot be quoted.
  */
-import { evaluate, launchChrome, navigate, screenshot } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, screenshot } from "./lib/cdp.ts";
+import { judged } from "./lib/rig.ts";
 import { remoteClient } from "../../tools/client_build.ts";
 import { newLeaseKey, signClientLease } from "../../relay/lease_issue.ts";
 import { NO_DEVICE_CLOSE } from "../../relay/protocol.ts";
@@ -241,6 +243,8 @@ if (beforeSentence.some((s) => s.msg !== "" && s.msg !== null)) {
   failed.push("the first failure was drawn as words before the retry was answered");
 }
 
+// The eight checks above run unconditionally once both runs are in.
+judged(8);
 server.shutdown();
 console.log("\n---------------------------------------------");
 if (failed.length === 0) {

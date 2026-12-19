@@ -1,3 +1,4 @@
+// rig: local
 /**
  * **THE TYPE/SIZE/LINES ROW WENT, AND THE CRUMB TOOK ITS SLOT** — card t20261029-005319-a681, measured at
  * 390x844 in a real Chrome, in BOTH colour schemes, against the page as it was.
@@ -22,12 +23,11 @@
  *     deno run -A test/browser-test/viewer_crumb_row.ts [--evidence <dir>]
  * Exits non-zero if any claim is false. NOT part of `deno test`: it needs Chrome.
  */
-import { evaluate, launchChrome, navigate, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, screenshot, until } from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
-const args = Deno.args;
-const at = args.indexOf("--evidence");
-const EVIDENCE = at >= 0 ? args[at + 1] : "test/browser-test/evidence-crumb-row";
+const EVIDENCE = await evidence("crumb-row");
 await Deno.mkdir(EVIDENCE, { recursive: true });
 
 /** THE PAGE AS IT WAS: the commit this branch was cut from. Both files come out of git, not a copy. */
@@ -367,6 +367,7 @@ try {
         (c.ok ? "" : "  saw " + JSON.stringify(c.saw) + " want " + JSON.stringify(c.want)),
     );
   }
+  judged(claims.length);
   console.log(
     "\n" + (claims.length - failed) + "/" + claims.length + " claims, screenshots in " + EVIDENCE,
   );

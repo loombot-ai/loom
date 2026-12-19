@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: local
 /**
  * THE PRESS THAT TURNS REMOTE ACCESS OFF, ASKED FIRST - IN A REAL BROWSER, ON A PHONE (the owner, 2026-11-28:
  * 加上确认).
@@ -45,7 +46,8 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
@@ -53,7 +55,7 @@ import type { RelayBox } from "../../loombot/routes.ts";
 import { readAccount, writeAccount } from "../../loombot/account.ts";
 import { PRESS_UNBIND, ROW_LABEL } from "../../shared/account_line.ts";
 
-const OUT = new URL("./evidence-unbind-confirm/", import.meta.url).pathname;
+const OUT = (await evidence("unbind-confirm")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 
 /** The account the service mints today (`u_` and 16 hex), and the id the relay derives from a device key. */
@@ -412,6 +414,7 @@ try {
     OUT + "report.json",
     JSON.stringify({ claims, shots, failed: failed.length }, null, 2) + "\n",
   );
+  judged(claims.length);
   console.log("\n" + (claims.length - failed.length) + " of " + claims.length + " claims held");
   try {
     await chrome.stop();

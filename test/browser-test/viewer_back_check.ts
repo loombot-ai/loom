@@ -1,3 +1,4 @@
+// rig: local
 // ── THE OWNER'S WALK: A FOLDER, A FILE, THE CRUMB, AND THE MENU'S BACK (card t20261108-081151-a766) ──
 //
 // After the stacking fix (e9dbdbf, card 8b14) the MENU became reachable and Back still does not move: the
@@ -37,7 +38,8 @@ import {
   pressSelector,
   screenshot,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 
 const DENO = Deno.execPath();
 /** THE APPS MENU IS OPEN: not `hidden` (client/conversation.js setAppMenu), with an app's tab painted in it. */
@@ -62,9 +64,7 @@ const RIG = arg("--rig") ?? await Deno.makeTempDir({ prefix: "viewer-back-" });
 const WORK = RIG + "/work";
 const HOME = RIG + "/home";
 const WS = RIG + "/ws/loom";
-const EVRAW = arg("--evidence") ??
-  decodeURIComponent(new URL("./evidence-menu-back/", import.meta.url).pathname);
-const EVIDENCE = EVRAW.endsWith("/") ? EVRAW : EVRAW + "/";
+const EVIDENCE = (await evidence("back-check")) + "/";
 const PORT = Number(arg("--port") ?? freePort());
 const BASE = "http://127.0.0.1:" + PORT;
 
@@ -1056,7 +1056,7 @@ async function staleEntry(
     drawsAfter: after.draws,
     // **THE ENTRY IS LEFT AS IT STANDS** — restated 2026-12-17. This claim used to be `after.state ===
     // before.state`: the page renamed the stale entry to the view on screen with replaceState. 5ca22cae
-    // (2026-11-18, card t20261118, src/app.js `walked`) removed that write ON PURPOSE — it destroyed the only
+    // (2026-11-18, src/app.js `walked`) removed that write ON PURPOSE — it destroyed the only
     // record of a view this app life had drawn — so the same claim against the current design is: the entry
     // still names what it was pushed with, AND nothing on the screen moved (title, crumb, rows, the page's
     // own stack and draw count), AND nothing was asked or said.
@@ -1619,6 +1619,7 @@ console.log(
     " cells ok; evidence in " +
     EVIDENCE,
 );
+judged(CELLS.length);
 // A RUN THAT JUDGED NO CELL HELD NOTHING: zero cells is a failure, not a pass.
 if (CELLS.length === 0) {
   console.error("[back-check] FAILED: no cell was measured");

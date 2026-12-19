@@ -1,3 +1,4 @@
+// rig: measures
 // THE ROW ABOVE THE COMPOSER, IN A REAL BROWSER, CONNECTED TO THREE KINDS OF SESSION
 // (card t20261107-033909-4884: the owner's question was why the state is empty after connecting, and the
 // answer is that nothing was ever sent - a `peer:"state"` frame is a TRANSITION, and a page that arrives to a
@@ -18,8 +19,9 @@
 // POST /apis/sessions route, the frames routes.ts actually sends, the page's own document and its built
 // bundle, Chrome over CDP. FIXTURE: the model (`scripted:` answers at once) and therefore the token counts -
 // and the parked record, whose TEXT is a real interrupt captured on 2026-09-26 with only `at` set to now.
-const TREE = (Deno.args[0] ?? ".").replace(/\/$/, "");
-const OUT = Deno.args[1];
+const TREE = (Deno.args[0] ?? decodeURIComponent(new URL("../..", import.meta.url).pathname))
+  .replace(/\/$/, "");
+const OUT = Deno.args[1] ?? await Deno.makeTempDir({ prefix: "rig-statusrow-" });
 const CDP_PORT = Number(Deno.args[2] ?? 9581);
 const WIDTH = Number(Deno.args[3] ?? 1280);
 const chrome = await import("file://" + TREE + "/loom/library/browser-for-online-tasks/chrome.ts");

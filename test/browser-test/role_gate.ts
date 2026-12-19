@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: local
 /**
  * PER-ROLE UNIQUENESS, IN A REAL BROWSER (the owner, 2026-11-28).
  *
@@ -76,14 +77,15 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { join } from "@std/path";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import { writeConfig } from "../../loom/providers/config.ts";
 
-const OUT = new URL("./evidence-role-gate/", import.meta.url).pathname;
+const OUT = (await evidence("role-gate")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 
 /** The page's four tokens (`shared/type_scale.ts`), as the browser reports them. */
@@ -463,12 +465,9 @@ const GAPS_READ = `(() => {
     // THE ROW'S OWN STEP: the token a row spends above its content, which is the one the block gap is 2.5 of. It is
     // read as the TOKEN and not off a row's box, because a list's first and last row HAND THEIR PADDING BACK
     // (.modelrow:first-child/:last-child) - two rows on the page are two ends, so geometry here measures 0. The
-    // geometry is the fallback for a browser that leaves the custom property unsubstituted.
+    // geometry fallback read .rowcontent, which no row has drawn since the Block, so a missing token is a null.
     const token = round(parseFloat(getComputedStyle(inner).getPropertyValue("--gap-row")));
-    const stepEl = inner.querySelector(".rowcontent");
-    out.rowStep = !isNaN(token) ? token : (stepEl
-      ? round(parseFloat(getComputedStyle(stepEl).paddingTop))
-      : null);
+    out.rowStep = !isNaN(token) ? token : null;
   }
   // **THE DRAWER'S THREE GAPS** (the owner, 2026-11-28). The two control rows are PEERS, and the account row's group
   // is the row plus the one line the unsigned machine writes under it ("Use loom from your phone.") - so the peer gap
@@ -986,6 +985,7 @@ async function report(): Promise<void> {
     2,
   ) + "\n";
   await Deno.writeTextFile(OUT + "report.json", book);
+  judged(claims.length);
   console.log(
     "\n" + (claims.length - failed.length) + " claims held, " + failed.length + " failed" +
       (failed.length ? "\n  FAILED: " + failed.map((c) => c.claim).join("\n  FAILED: ") : ""),

@@ -1,3 +1,4 @@
+// rig: measures
 // THE COMPOSER-JUMP RIG (card t20261028-043441-1e6c).
 //
 // The real page bytes (shared/web_page_html.ts PAGE + the real session bundle) in headless Chrome over
@@ -14,8 +15,13 @@
 //
 // deno run -A --config <worktree>/deno.json jump_rig.ts <worktree> <out.json>
 
-const wt = Deno.args[0].replace(/\/$/, "");
-const outPath = Deno.args[1];
+// Both default: this tree, and a report in a fresh temporary directory.
+const wt = (Deno.args[0] ?? decodeURIComponent(new URL("../..", import.meta.url).pathname)).replace(
+  /\/$/,
+  "",
+);
+const outPath = Deno.args[1] ??
+  (await Deno.makeTempDir({ prefix: "rig-composer-jump-" })) + "/out.json";
 
 const { PAGE } = await import("file://" + wt + "/shared/web_page_html.ts");
 const { SESSION_JS } = await import("file://" + wt + "/tests/page_script.ts");

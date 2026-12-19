@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: local
 /**
  * **THE APP FRAME'S CONSOLE, AND THE ATTRIBUTE THAT MADE IT DIRTY** (2026-11-06).
  *
@@ -24,7 +25,8 @@
  * Two viewports, because the panel is a different layout on each: 390x844 and 1280x800. Not part of
  * `deno test` — it needs Chrome, like the rest of this directory.
  */
-import { evaluate, launchChrome, navigate, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, screenshot, until } from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 // THE FLAVOUR'S ARTIFACT: this tree's committed page_assets.json, or (--before <tree>) a `git archive HEAD`
 // extraction of an older one. `servedPage`/`assetResponse` read the artifact of the tree they live in, so the
 // whole document comes from THAT tree and only the flag differs — which is what makes before/after one run.
@@ -38,9 +40,7 @@ const assets = BEFORE
 const { assetResponse, servedPage } = assets as typeof import("../../loombot/page_assets.ts");
 import { appPageSnippet } from "../../loombot/routes.ts";
 
-const args = Deno.args;
-const evAt = args.indexOf("--evidence");
-const EVIDENCE = evAt >= 0 ? args[evAt + 1] : "test/browser-test/evidence-frame-sandbox";
+const EVIDENCE = await evidence("frame-sandbox");
 const WARNING = "both allow-scripts and allow-same-origin";
 /** THE ATTRIBUTE AS IT SHIPPED UNTIL THIS CARD — the positive control's input, and nothing else's. */
 const OLD_SANDBOX = "allow-scripts allow-forms allow-same-origin allow-downloads";
@@ -396,6 +396,8 @@ console.log(JSON.stringify(
   null,
   2,
 ));
+// Eight checks per viewport (three in --before mode).
+judged(Object.keys(results.viewports as Record<string, unknown>).length * (BEFORE ? 3 : 8));
 if (bad.length) {
   console.error("FAILED:\n  " + bad.join("\n  "));
   Deno.exit(1);

@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: edge measures — needs LOOM_HQ (the relay app's dev_stack.ts) and wrangler
 /**
  * WHAT THE BROWSER IS ON AFTER A SESSION IS DELETED FROM THE PANEL (owner's report, 2026-11-06).
  *
@@ -28,7 +29,7 @@
  *
  * So the TUNNEL half of this walk needs a machine where a `wrangler dev` Durable Object keeps a websocket
  * for more than a second, and the browser half of the same report is measured without one:
- * `test/browser-test/delete_session.ts` (the delete press on the relay's session page, at 390) is wired into
+ * `test/browser-test/lib/delete_session.ts` (the delete press on the relay's session page, at 390) is wired into
  * `rig.ts` as `--delete-session`, and the pages themselves are the ones in that report.
  *
  * TWO THINGS THIS RIG FOUND AND KEEPS, because they are true of the stack rather than of this bug:
@@ -39,7 +40,16 @@
  *     account has nobody to sign in as - the back office makes one, through a `wrangler` that is pointed at
  *     the stack's own generated config.
  */
-import { evaluate, fill, launchChrome, navigate, pressSelector, screenshot, until } from "./cdp.ts";
+import {
+  evaluate,
+  fill,
+  launchChrome,
+  navigate,
+  pressSelector,
+  screenshot,
+  until,
+} from "./lib/cdp.ts";
+import { evidence } from "./lib/rig.ts";
 // THE PANEL'S MOUNT COMES FROM THE SEAM (`SEAM.SERVER_MOUNT`), never from a literal this rig spells.
 import { SEAM } from "../../relay/seam.generated.ts";
 
@@ -58,7 +68,7 @@ const argOf = (name: string, fallback: string): string => {
   return v === undefined || v.startsWith("--") ? fallback : v;
 };
 const LABEL = argOf("label", "before");
-const EVIDENCE = REPO + "test/browser-test/evidence-delete-session";
+const EVIDENCE = await evidence("delete-session");
 const SESSION_TEXT = "delete walk alpha";
 /**
  * THE ACCOUNT THIS WALK SIGNS IN AS, and it is a THROWAWAY on the stack's own local database. The account

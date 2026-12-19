@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: measures
 /**
  * THE ROW MENU'S OPEN/CLOSE, MEASURED ON A SCROLLED LIST IN A REAL BROWSER (card t20261109-165042-d2e5).
  *
@@ -39,7 +40,7 @@ import {
   press,
   screenshot,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {

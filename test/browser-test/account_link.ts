@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: account — needs the test account and the deployed account service
 /**
  * STALE IN ONE PART, AND IT IS SAID HERE RATHER THAN LEFT TO BE FOUND (owner's ruling, 2026-11-09, card
  * `t20261109-232902-a23b`): the row no longer names the machine, so claim B's hostname half - short names, the
@@ -52,7 +53,7 @@ import {
   pressSelector,
   screenshot,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {

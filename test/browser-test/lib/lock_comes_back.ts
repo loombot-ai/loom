@@ -43,7 +43,7 @@
  * drives the same two mechanisms at once and waits the real minutes.
  */
 import { type Chrome, evaluate, fill, navigate, screenshot, until } from "./cdp.ts";
-import { RENEW_BEFORE_MS } from "../../relay/peer/credential.ts";
+import { RENEW_BEFORE_MS } from "../../../relay/peer/credential.ts";
 
 export interface LockDeps {
   chrome: Chrome;
@@ -403,7 +403,7 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
     const before = await evaluate<Read>(chrome, READ);
     const composer = await evaluate<string | null>(
       chrome,
-      `(() => { const c = document.querySelector("textarea#inp") || document.getElementById("inp") ||
+      `(() => { const c = document.querySelector("textarea#in") || document.getElementById("in") ||
         document.querySelector("textarea"); return c ? (c.id || "textarea") : null; })()`,
     );
     if (composer === null) {

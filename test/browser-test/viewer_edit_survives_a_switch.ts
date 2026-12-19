@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: local
 /**
  * **EDIT MODE, AND WHAT A macOS APP SWITCH DOES TO IT** — Xiaohu, on loom 0.3.4: "我打开 file viewer。点击
  * Edit，切换其他程序。重新回到浏览器，发现 edit 状态没了，退回到了 read 状态。" Open the viewer, press Edit,
@@ -49,7 +50,8 @@
  * directory with the two states photographed. Needs a REAL CHROME (`CHROME=/path` overrides) and NO PORT of
  * its own - the stand-in loombot binds 0. Exits non-zero when a claim is false.
  */
-import { evaluate, launchChrome, navigate, press, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, press, screenshot, until } from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
@@ -57,9 +59,7 @@ import { THEME_CSS } from "../../shared/theme.ts";
 // page at the machine's address and under whatever mount the seam spells now.
 import { pathBelowDevice } from "../../relay/device_url.ts";
 
-const args = Deno.args;
-const evAt = args.indexOf("--evidence");
-const EVIDENCE = evAt >= 0 ? args[evAt + 1] : "test/browser-test/evidence-viewer-edit";
+const EVIDENCE = await evidence("viewer-edit");
 /** The app's BUILT page — what loombot hands a browser (`viewer_mcp.ts` `PAGE_DIR`), not `src/`. */
 const PAGE = new URL("../../loom/library/file-viewer/assets/", import.meta.url).pathname;
 const ROOT = "/rig/loom";
@@ -760,4 +760,5 @@ if (bad.length) {
   Deno.exit(1);
 }
 console.log("");
+judged(claims.length);
 console.log(claims.length + " claims, all true. Evidence: " + EVIDENCE);

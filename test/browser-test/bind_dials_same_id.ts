@@ -1,3 +1,4 @@
+// rig: local
 /**
  * **THE OWNER'S PRESS, IN A REAL CHROME, AGAINST A REAL LOOMBOT** (2026-11-11, card t20261110-214539-c416).
  *
@@ -38,7 +39,8 @@ import {
   screenshot,
   setCookie,
   until as untilPage,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 import { cookieName } from "../../loombot/auth.ts";
 import { readAccount, serverId } from "../../loombot/account.ts";
 import { readRelaySection, relayPathOf, writeRelaySection } from "../../loom/providers/config.ts";
@@ -50,7 +52,7 @@ import { enrollDeviceAt, signIn } from "../../tests/authed.ts";
 import { until } from "../../tests/poll.ts";
 import { join } from "@std/path";
 
-const OUT = new URL("./evidence-bind-dials/", import.meta.url).pathname;
+const OUT = (await evidence("bind-dials")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 const ROOT = await Deno.makeTempDir({ prefix: "loombot-bind-dials-rig-" });
 const SCOPE = join(ROOT, "scope");
@@ -129,10 +131,10 @@ async function accountService() {
         account: ACCOUNT,
       });
     }
-    if (/^\/apis\/devices\/[0-9a-f]{32}\/revoke$/.test(path)) {
-      // THE ONE REVOCATION SWITCH (the deployed service takes a machine's OWN device session here): a press of
+    if (/^\/apis\/servers\/[0-9a-f]{32}\/revoke$/.test(path)) {
+      // THE ONE REVOCATION SWITCH, at loombot's path (`ACCOUNT_REVOKE_PATH`, loombot/account.ts): a press of
       // `Remote access` on this machine must be able to tell this account it is leaving, or the rig
-      // would be reproducing a machine whose Unbind is refused instead of the owner's one press.
+      // would be reproducing a machine whose Unbind is refused instead of a one-press unbind.
       return Response.json({ device_id: path.split("/")[3], revoked: true });
     }
     if (path === "/apis/lease") {
@@ -277,19 +279,22 @@ try {
   shots.before = OUT + "row-before-press.png";
   await screenshot(page, OUT + "row-before-press.png");
   holds(
-    "before: the panel calls the machine bound and NOT working (the stale id cannot dial)",
-    before.state === "enable" && before.act !== "bind",
+    "before: the panel calls the machine NOT working, and does not offer the dial loombot refuses for a stale id",
+    // A DIAL IS THE ONE PRESS THAT CANNOT REPAIR THIS STATE: loombot refuses it ("relay.url names device X"), so
+    // the press the row offers must be the repair itself (bind, which writes this server's id into the address).
+    before.state === "enable" && before.act !== null && before.act !== "dial",
     before,
-    "data-state enable, a bound machine's press (dial)",
+    "data-state enable, and a press that repairs (not dial)",
   );
   // ---- THE PRESSES THE PANEL REALLY OFFERS, FOLLOWED UNTIL IT WORKS ----
   //
   // **WHAT CHANGED SINCE 2026-11-11** (rewritten 2026-12-20): the rig pressed `form[action='/apis/account/unbind']`
-  // because a bound machine was then offered UNBIND, so the owner's repair was two presses - unbind, then bind,
+  // because a bound machine was then offered UNBIND, so the repair was two presses - unbind, then bind,
   // which is where `relaySectionFor` puts this server's id in the address. Since 2026-11-24 a bound machine whose
   // link is down is offered DIAL (`/apis/account/relay`), and unbind only while it works. So the rig no longer
   // names a press: it presses WHATEVER THE ROW OFFERS - dial, the unbind's confirm, the bind and its approve page
-  // - and records the sequence. The claim is unchanged: the panel comes back to working, on THIS server's id.
+  // - and records the sequence. The claim is unchanged: the panel comes back to working, on THIS server's id, and
+  // in at most the two presses the repair always took (unbind, then bind), none of them the same press twice.
   const presses: string[] = [];
   const deadline = Date.now() + 60_000;
   let row = before;
@@ -338,6 +343,12 @@ try {
   }
   report.presses = presses;
   report.rowAfterWait = row;
+  holds(
+    "the repair takes at most two presses, and no press twice",
+    presses.length <= 2 && new Set(presses).size === presses.length,
+    presses,
+    "at most 2, all different (e.g. unbind, bind)",
+  );
   holds(
     "the panel comes back to WORKING through the presses it offers",
     row.state === "working",
@@ -430,6 +441,7 @@ try {
   await svc.shutdown();
   await relay.shutdown();
   await Deno.writeTextFile(OUT + "report.json", JSON.stringify(report, null, 2) + "\n");
+  judged(claims.length);
   const failed = claims.filter((c) => !c.ok);
   const same = shots.before && shots.after
     ? (await Deno.readFile(shots.before)).length === (await Deno.readFile(shots.after)).length &&

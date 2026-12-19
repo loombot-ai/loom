@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: local
 /**
  * THE SETTINGS PAGE AND THE DRAWER'S ROOT, AS A PERSON SEES THEM (the owner, 2026-11-24).
  *
@@ -57,13 +58,14 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, judged, retired, retiredClaims } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import { writeConfig } from "../../loom/providers/config.ts";
 
-const OUT = new URL("./evidence-settings-page/", import.meta.url).pathname;
+const OUT = (await evidence("settings-page")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 
 /** THE VALUE THE FORM IS GIVEN. 9 digits, so the length table groups it 3-3-3 and the shapes are checkable. */
@@ -92,16 +94,8 @@ function holds(claim: string, ok: boolean, saw?: unknown, want?: unknown): void 
       (ok ? "" : " -- saw " + JSON.stringify(saw) + ", want " + JSON.stringify(want)),
   );
 }
-/**
- * **A CLAIM THE DESIGN MOVED AWAY FROM** (2026-12-20). Not a pass and not deleted: the claim is printed, with the
- * decision that superseded it and what the page does now, and it is in report.json's `retired`. A claim that is
- * merely RED is never retired here - only one whose premise a later decision removed, named by its date and file.
- */
-const retiredClaims: { claim: string; why: string; saw?: unknown }[] = [];
-function retired(claim: string, why: string, saw?: unknown): void {
-  retiredClaims.push({ claim, why, saw });
-  console.log("  RETIRED: " + claim + " -- " + why);
-}
+// A CLAIM THE DESIGN MOVED AWAY FROM is `retired` (lib/rig.ts) with the commit that moved it, and is in
+// report.json's `retired`. A claim that is merely RED is never retired here.
 
 // ── THE MACHINE: a real Registry, a real server, a real config file and a scratch home ───────────────────────
 const home = await Deno.makeTempDir({ prefix: "settings-page-home-" });
@@ -1193,7 +1187,8 @@ try {
   );
   retired(
     "2-settings-model-block: a model row is 88-112px tall (a 44px content line plus a 44px action line)",
-    "every row is the product's Block since 2026-12-02..05 (client/block.js): head, body and action strip, not two 44px lines",
+    "333cd3de",
+    "every row is the product's Block since 2026-12-04 (client/block.js): head, body and action strip, not two 44px lines",
     modelRows.map((r) => r.rowH),
   );
   // **BOTH LINES ARE WHOLE, AND THE PRESS HAS ONE NAME** (the owner, 2026-11-27, on the two-line row; the wrapping
@@ -1555,15 +1550,15 @@ try {
   // right edge. THE NUMBERS ARE THE CLAIM: the marked row's two x's, and an unmarked one's.
   const marked = savedModelRows.find((r) => r.current) ?? null;
   const plain = savedModelRows.find((r) => !r.current) ?? null;
-  // **RETIRED: THE ACTIONS MOVED TO THE RIGHT** (2026-12-05, shared/product.css: ".blockacts is flex-end now - the
-  // strip places both presses itself"; panel.css: "THE LEFT OF A ROW IS CONTENT AND THE RIGHT IS ACTIONS"). `edit`
-  // no longer starts at the title's x on any row, so that claim has no premise; NOTE FOR THE OWNER: he asked for it
-  // twice (2026-11-27), and the move that removed it is a stylesheet commit, not a ruling of his. What is claimed
-  // now: the row still has ONE left edge for its words (the claim above), and edit is ONE column on a marked row and
-  // an unmarked one, with delete one column at the right.
+  // **RETIRED: THE ACTIONS MOVED TO THE RIGHT** (a1bb950a, 2026-12-06, "a block's presses sit together at the
+  // right", the ruling of 2026-12-05: .blockacts is flex-end, one rule for one press and for two). `edit` no
+  // longer starts at the title's x on any row, so that claim has no premise. What is claimed now: the row still has
+  // ONE left edge for its words (the claim above), and edit is ONE column on a marked row and an unmarked one, with
+  // delete one column at the right.
   retired(
     "2: `edit` starts at the TITLE's x, on a marked row and an unmarked one",
-    "the row's presses are a right-aligned strip since 2026-12-05 (.blockacts flex-end)",
+    "a1bb950a",
+    "the ruling of 2026-12-05: a block's presses sit together at the right (.blockacts flex-end)",
     savedModelRows.map((r) => ({ titleX: r.textX, editX: r.editX })),
   );
   holds(
@@ -1598,6 +1593,12 @@ try {
   extra.piiHeights = piiRows.map((r) => r.rowH ?? null);
   console.log("  row heights (model): " + JSON.stringify(modelRows.map((r) => r.rowH)));
   console.log("  row heights (value, device): " + JSON.stringify(extra.piiHeights));
+  retired(
+    "4-settings-sensitive-saved: the delete's right edge IS the row's right edge",
+    "333cd3de",
+    "a row is the product's Block since 2026-12-04, which pads its words and its strip by one inset each side",
+    piiRow ? { delRight: piiRow.delRight, rowRight: piiRow.rowRight } : null,
+  );
   holds(
     "4-settings-sensitive-saved: delete is at the RIGHT of the row, in the model block's own column",
     !!piiRow && piiRow.delLeft !== null && piiRow.mainRight !== null &&
@@ -1657,6 +1658,12 @@ try {
     : null;
   const rowCol = withActs.filter((a) => a.kind !== "block");
   const blockCol = withActs.filter((a) => a.kind === "block");
+  retired(
+    "4: every per-row action shares ONE right edge, the row's own - model, value and device rows alike",
+    "71414a21",
+    "a block action is its own column since 2026-11-29, and a row's strip ends one inset in since 333cd3de",
+    withActs.map((a) => ({ right: a.right, rowRight: a.rowRight })),
+  );
   holds(
     "4: every per-row action shares ONE right edge - model, value and device rows alike - and every block action another",
     rowCol.length >= 5 && rowCol.every((a) => a.right === rowCol[0].right) && inset !== null &&
@@ -1824,9 +1831,15 @@ try {
     Object.keys(type.leads),
     "at most four",
   );
-  // **TWO FACES, BY DESIGN** (shared/product.css, the owner 2026-11-28: "monospace is for what a machine wrote, the
+  // **TWO FACES, BY DESIGN** (e2210827, shared/product.css 2026-11-28: "monospace is for what a machine wrote, the
   // prose face for what a PERSON wrote"). "ONE font family" was the claim before that rule; it is now exactly two,
   // and which two is named, so a third face - or a user agent's own - is still red.
+  retired(
+    "ONE font family on the page, controls included",
+    "e2210827",
+    "the prose under a block label takes the proportional face since 2026-11-28: two faces by design",
+    Object.keys(type.families),
+  );
   holds(
     "TWO font families on the page, controls included: the page's monospace and the prose face, and no third",
     Object.keys(type.families).length === 2 &&
@@ -2596,6 +2609,7 @@ try {
 // would replace whatever went wrong with this one. The pictures are written either way, so a failed claim is
 // something a person can look at.
 const failed = claims.filter((c) => !c.ok);
+judged(claims.length);
 console.log("=== " + (claims.length - failed.length) + " of " + claims.length + " claims held");
 if (failed.length) {
   for (const f of failed) console.log("  FAILED: " + f.claim);

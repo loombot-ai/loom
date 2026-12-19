@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: account — needs the deployed relay's own origin
 /**
  * **THE PHONE'S DRAWER, AND THE SETTINGS PAGE IT CAN NOW OPEN** (the owner, 2026-11-26).
  *
@@ -44,14 +45,15 @@ import {
   screenshot,
   setCookie,
   until,
-} from "./cdp.ts";
+} from "./lib/cdp.ts";
+import { evidence, judged } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
 import { remoteClient } from "../../tools/client_build.ts";
 import { writeConfig } from "../../loom/providers/config.ts";
 
-const OUT = new URL("./evidence-relay-drawer/", import.meta.url).pathname;
+const OUT = (await evidence("relay-drawer")) + "/";
 await Deno.mkdir(OUT, { recursive: true });
 
 const PHONE = { width: 390, height: 844 } as const;
@@ -732,7 +734,9 @@ try {
   console.log("\n=== report written to " + OUT + "report.json");
 }
 const failed = claims.filter((c) => !c.ok);
+judged(claims.length);
 console.log("=== " + (claims.length - failed.length) + " of " + claims.length + " claims held");
 if (failed.length) {
-  throw new Error(failed.length + " claim(s) did not hold - the pictures are in " + OUT);
+  console.error("FAILED: " + failed.length + " claim(s) did not hold - the pictures are in " + OUT);
+  Deno.exit(1);
 }

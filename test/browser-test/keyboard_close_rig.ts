@@ -1,3 +1,4 @@
+// rig: measures
 // THE KEYBOARD-CLOSE RIG (card: "when the keyboard closes the composer does not come back down").
 //
 // The owner's report, on a phone: closing the on-screen keyboard leaves the composer up the screen with a
@@ -26,8 +27,13 @@
 //
 // deno run -A --config <tree>/deno.json keyboard_close_rig.ts <tree> <out.json>
 
-const wt = Deno.args[0].replace(/\/$/, "");
-const outPath = Deno.args[1];
+// Both default: this tree, and a report in a fresh temporary directory.
+const wt = (Deno.args[0] ?? decodeURIComponent(new URL("../..", import.meta.url).pathname)).replace(
+  /\/$/,
+  "",
+);
+const outPath = Deno.args[1] ??
+  (await Deno.makeTempDir({ prefix: "rig-keyboard-close-" })) + "/out.json";
 
 const { PAGE } = await import("file://" + wt + "/shared/web_page_html.ts");
 const { SESSION_JS } = await import("file://" + wt + "/tests/page_script.ts");

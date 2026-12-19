@@ -1,4 +1,5 @@
 #!/usr/bin/env -S deno run -A
+// rig: local
 /**
  * **ONE FRAME PER OPEN APP, AND A SWITCH THAT IS NEITHER A RELOAD NOR A REFETCH** — card
  * t20261025-165029-f0bb.
@@ -50,16 +51,15 @@
  * Exits non-zero if any claim is false. It is NOT part of `deno test`: it needs Chrome, like the rest of
  * this directory.
  */
-import { evaluate, launchChrome, navigate, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, screenshot, until } from "./lib/cdp.ts";
+import { evidence as evidenceDir, judged } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 // THE LINE LOOMBOT SPLICES into every app page it serves — the page's whole half of the app contract
 // (pointerdown -> panel-dismiss, and the panel's postMessage turned into a loom/app-changed DOCUMENT
 // event). The rig serves the real one, so the page under test is under the real contract.
 import { appPageSnippet } from "../../loombot/routes.ts";
 
-const args = Deno.args;
-const evidenceAt = args.indexOf("--evidence");
-const evidence = evidenceAt >= 0 ? args[evidenceAt + 1] : "test/browser-test/evidence-app-frames";
+const evidence = await evidenceDir("app-frames");
 const BOARD_PAGE = new URL("../../loom/library/task-board/assets/", import.meta.url).pathname;
 
 /** The rows `rules.ts` `rowOf` sends — the same six `board_keeps_its_read.ts` stands the board up with. */
@@ -787,6 +787,7 @@ for (const c of claims) {
         : "\n       saw " + JSON.stringify(c.saw) + "\n       want " + JSON.stringify(c.want)),
   );
 }
+judged(claims.length);
 console.log(
   bad.length === 0 ? "ALL CLAIMS HOLD (" + claims.length + ")" : bad.length + " CLAIM(S) FALSE",
 );
