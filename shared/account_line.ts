@@ -213,6 +213,10 @@ function phoneIcon(ink: string): string {
  * **AND THE BUTTON CARRIES NO LINE HEIGHT OF ITS OWN** (6010ac7b, dropped by the merge 8408af1a, restored 2026-12-20):
  * `#panel .open` sets the drawer rows' one line (`--lh-label`). An inline `line-height:inherit` took the FORM's,
  * the body's 1.5, and the row measured 39px against Settings' 37.6 (14px/21px against 14px/19.6px).
+ * **`aria-pressed` SAYS THE STATE BESIDE THE NAME** (a3238282, dropped by the merge 8408af1a, restored 2026-12-20):
+ * the label is `Remote access` in every state and the ink is colour alone, so `aria-pressed` is what tells a
+ * reader that cannot see the phone whether this machine works - `true` exactly when it does. `client/panel.js`
+ * `acctTake` copies it off the server's row after a press.
  *
  * `data-state` IS THE FACT THE SCRIPT READS BACK: it never guesses whether the machine works, it asks the
  * server for this row again and looks (`client/panel.js` `acctPress`).
@@ -227,7 +231,8 @@ function press(
   return '<form id="acctline" class="acctpress" method="post" action="' + action + '"' +
     ' data-press="' + act + '"' +
     ' style="width:100%;margin:0"><button id="acctbtn" class="open acctbtn" type="submit" data-state="' +
-    state + '"><span class="rowtext">' + phoneIcon(ink) +
+    state + '" aria-pressed="' + (state === "working") +
+    '"><span class="rowtext">' + phoneIcon(ink) +
     '<span class="acctlabel">' + label + "</span></span></button></form>";
 }
 
