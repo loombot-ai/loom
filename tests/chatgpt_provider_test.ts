@@ -23,6 +23,7 @@
 import {
   assert,
   assertEquals,
+  assertMatch,
   assertRejects,
   assertStringIncludes,
   assertThrows,
@@ -31,7 +32,9 @@ import {
   assembleResponse,
   AUTH_FILE_NAME,
   ChatgptError,
+  type ChatgptOptions,
   ChatgptProvider,
+  CODEX_HOME_VAR,
   codexAuthPath,
   expiryProblem,
   jwtClaims,
@@ -50,6 +53,8 @@ import { makeProvider, splitChatgptSpec } from "../loom/providers/factory.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { UsageError } from "../loom/usage_error.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
+import { FAST_RATE, onFakeClock } from "./fixtures/fake_clock.ts";
+import { basename, dirname } from "@std/path";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -200,19 +205,22 @@ function healthy(text = "hello from the plan", tool = false): Answer {
   return { frames };
 }
 
-/** A provider aimed at `srv`, reading the credential file at `authPath`, with no real waiting. */
-function aimed(srv: CodexServer, authPath: string, o: Record<string, unknown> = {}) {
-  return new ChatgptProvider("gpt-5.1-codex", {
-    baseUrl: srv.url,
-    authPath,
-    maxTokens: 64,
-    // One attempt, so an error test sees the refusal rather than ten backoffs.
-    attempts: 1,
-    midStreamTries: 1,
-    sleep: () => Promise.resolve(),
-    sessionId: "session-test",
-    ...o,
+/** A provider built the way a person's is: `$CODEX_HOME` names the directory of `authPath` (an
+ * `auth.json`), set only for the construction, which is where the provider resolves the path it keeps. The
+ * variable is process-wide, so it is set inside `withEnvWindow`, and the window is what makes this async. */
+function built(model: string, authPath: string, o: ChatgptOptions = {}): Promise<ChatgptProvider> {
+  assertEquals(basename(authPath), AUTH_FILE_NAME);
+  return withEnvWindow([CODEX_HOME_VAR], () => {
+    Deno.env.set(CODEX_HOME_VAR, dirname(authPath));
+    return new ChatgptProvider(model, o);
   });
+}
+
+/** A provider aimed at `srv`, reading the credential file at `authPath`. Its retry budget is the shipped
+ * `ATTEMPTS`, so a test that reaches a retry runs on a fake clock (`onFakeClock`) at FAST_RATE: these calls
+ * have no bound but the backoff itself, so the shipped ladder (about a minute) replays in about 60 ms. */
+function aimed(srv: CodexServer, authPath: string, o: ChatgptOptions = {}) {
+  return built("gpt-5.1-codex", authPath, { baseUrl: srv.url, maxTokens: 64, ...o });
 }
 
 const user = (content: unknown): ChatMessage => ({ role: "user", content });
@@ -283,7 +291,7 @@ Deno.test("an EXPIRED token is refused before a request; a fresh one and an opaq
   const srv = fakeCodex(() => healthy());
   try {
     const rejected = await assertRejects(
-      async () => await aimed(srv, expired).generate([user("hi")], []),
+      async () => await (await aimed(srv, expired)).generate([user("hi")], []),
       UsageError,
     );
     assertStringIncludes(rejected.message, "expired at");
@@ -292,7 +300,7 @@ Deno.test("an EXPIRED token is refused before a request; a fresh one and an opaq
     assertEquals(srv.paths.length, 0, "an expired token must not reach the endpoint at all");
 
     // ⚠ AND THE CONSTRUCTOR REFUSES IT TOO, before a session exists at all.
-    assertThrows(() => aimed(srv, expired), UsageError);
+    await assertRejects(() => aimed(srv, expired), UsageError);
 
     // A token with an hour left passes, and so does an OPAQUE one: no local `exp` means the endpoint's own
     // 401 is the first honest word about it, which is why that mapping exists as well as this check.
@@ -364,7 +372,7 @@ Deno.test("the request loombot builds: the endpoint, the headers and the body, a
   const authPath = await signedIn();
   const srv = fakeCodex(() => healthy());
   try {
-    const provider = aimed(srv, authPath);
+    const provider = await aimed(srv, authPath);
     const turn = await provider.generate(
       [
         { role: "system", content: "SYSTEM PROMPT" },
@@ -390,7 +398,11 @@ Deno.test("the request loombot builds: the endpoint, the headers and the body, a
     assertEquals(h.get("authorization"), "Bearer " + readCodexAuth({ path: authPath }).accessToken);
     assertEquals(h.get("chatgpt-account-id"), ACCOUNT);
     assertEquals(h.get("originator"), "codex_cli_rs");
-    assertEquals(h.get("session_id"), "session-test");
+    // One random id per provider (`crypto.randomUUID`); the leak test below pins that it is stable.
+    assertMatch(
+      h.get("session_id") ?? "",
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
     assertEquals(h.get("content-type"), "application/json");
     assertEquals(h.get("accept"), "text/event-stream");
 
@@ -441,9 +453,9 @@ Deno.test("the endpoint named by the protocol is Codex CLI's, and `@URL` is what
   // service that does not have this route. The path is the adapter's and is not part of the constant.
   assertEquals(CHATGPT_URL, "https://chatgpt.com/backend-api/codex");
   const authPath = await signedIn();
-  assertEquals(new ChatgptProvider("m", { authPath }).url, CHATGPT_URL + "/responses");
+  assertEquals((await built("m", authPath)).url, CHATGPT_URL + "/responses");
   assertEquals(
-    new ChatgptProvider("m", { authPath, baseUrl: "http://127.0.0.1:9/v1/" }).url,
+    (await built("m", authPath, { baseUrl: "http://127.0.0.1:9/v1/" })).url,
     "http://127.0.0.1:9/v1/responses",
     "a trailing slash on an override does not double it",
   );
@@ -457,7 +469,7 @@ Deno.test("the streaming parse: text deltas, a tool call from its argument delta
   const srv = fakeCodex(() => healthy("hello", true));
   const authPath = await signedIn();
   try {
-    const turn = await aimed(srv, authPath).generate([user("hi")], []);
+    const turn = await (await aimed(srv, authPath)).generate([user("hi")], []);
     assertEquals(turn.text, "hello");
     assertEquals(turn.toolCalls, [
       { id: "call_9", name: "repl_run", arguments: { code: "1+1" } },
@@ -511,10 +523,13 @@ async function refusal(status: number, body: Json) {
   const authPath = await signedIn();
   const srv = fakeCodex(() => ({ status, body }));
   try {
-    return await assertRejects(
-      async () => await aimed(srv, authPath).generate([user("hi")], []),
-      Error,
+    const p = await aimed(srv, authPath);
+    // A 429 and a 5xx are retried, the SHIPPED budget of them, on the fake clock.
+    const { value } = await onFakeClock(
+      () => assertRejects(async () => await p.generate([user("hi")], []), Error),
+      FAST_RATE,
     );
+    return value;
   } finally {
     await srv.close();
   }
@@ -573,7 +588,7 @@ Deno.test("the token is in the Authorization header and NOWHERE else: not the bo
   try {
     console.log = console.error = console.warn = capture;
     // ONE provider, a good turn and every failure path that can compose a sentence.
-    const one = aimed(srv, authPath);
+    const one = await aimed(srv, authPath);
     await one.generate([user("hi")], []);
     await assertRejects(
       async () => await one.generate([user("hi")], []),
@@ -582,19 +597,23 @@ Deno.test("the token is in the Authorization header and NOWHERE else: not the bo
     );
     // A 429 WITH A RETRY, so `retry.ts`'s announcement — the one line this provider can ever print — is
     // in the capture rather than the greps below running over an empty list.
-    await assertRejects(
-      async () => await aimed(srv, authPath, { attempts: 2 }).generate([user("hi")], []),
-      Error,
-      "rate-limited",
-    );
-    await assertRejects(
-      async () =>
-        await aimed(srv, authPath, { baseUrl: "http://127.0.0.1:1", attempts: 1 }).generate([
-          user("hi"),
-        ], []),
-      Error,
-      "could not reach",
-    );
+    // The shipped budget, on a fake clock at FAST_RATE (no watchdog here); what it said on stderr joins `said`.
+    // Both providers are built (their env window taken) before the clock starts.
+    const two = await aimed(srv, authPath);
+    const unreachable = await aimed(srv, authPath, { baseUrl: "http://127.0.0.1:1" });
+    const { lines } = await onFakeClock(async () => {
+      await assertRejects(
+        async () => await two.generate([user("hi")], []),
+        Error,
+        "rate-limited",
+      );
+      await assertRejects(
+        async () => await unreachable.generate([user("hi")], []),
+        Error,
+        "could not reach",
+      );
+    }, FAST_RATE);
+    said.push(...lines);
   } finally {
     console.log = realLog;
     console.error = realError;
@@ -611,7 +630,11 @@ Deno.test("the token is in the Authorization header and NOWHERE else: not the bo
   for (const line of said) assert(!line.includes(token), "a log line carried the token: " + line);
   // AND THE PROVIDER HOLDS THE PATH, NEVER THE BYTES: the one thing it exposes about its credential is
   // where it read it, so no crash dump and no `console.log` of a provider can print the secret.
-  const provider = aimed(srv, authPath);
+  // ONE session id per provider: `one`'s two requests carry the same, and `two`'s is another.
+  const ids = srv.headers.map((h) => h.get("session_id"));
+  assertEquals(ids[0], ids[1], "one provider, one session id");
+  assert(ids[0] !== ids[2], "a second provider is a second session");
+  const provider = await aimed(srv, authPath);
   assertEquals(provider.authPath, authPath);
   assert(
     !JSON.stringify(provider).includes(token),

@@ -364,7 +364,6 @@ export class OpenAIProvider implements Provider {
       label: "openai",
       signal: opts.signal,
       // A stream that keeps failing MID-ANSWER gets the SDK's own budget, in all (`ATTEMPTS`).
-      tries: ATTEMPTS,
       onRestart: opts.onRestart,
     });
     return parseCompletion(res);

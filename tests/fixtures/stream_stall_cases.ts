@@ -19,7 +19,6 @@
  *   Esc       an interrupt mid-stream ends the call at once and is not retried.
  */
 import { assert, assertEquals, assertInstanceOf } from "@std/assert";
-import { FakeTime } from "@std/testing/time";
 import {
   ATTEMPTS,
   MidStreamError,
@@ -41,6 +40,7 @@ import {
   type StreamServer,
 } from "./fake_streams.ts";
 import { awsTarget } from "./fake_rejecting_providers.ts";
+import { announcedWaits, assertSlept, onFakeClock, RATE } from "./fake_clock.ts";
 
 /** Test-speed bounds. SILENCE is well under FIRST so the two are distinguishable by time and by class. */
 export const FIRST = 800;
@@ -75,13 +75,9 @@ export interface Kind {
   /** A stream whose HTTP response starts but whose first event never comes. */
   silentStart(): Step[];
   serve(script: (n: number) => Step[]): StreamServer | Promise<StreamServer>;
-  /** `tries`: requests a stream failing mid-answer gets in all (the providers' test seams). A kind with a
-   * `ladder` has no such seam and ignores it. */
-  provider(url: string, tries?: number): Provider;
-  /** Set when the provider takes no mid-stream budget: OpenAI's is the SDK's own, `ATTEMPTS`, always. The
-   * cases whose claim IS the budget then run that shipped ladder on a fake clock (`onLadder`) and expect
-   * this many requests where the other kinds expect the `tries` they were given. */
-  ladder?: number;
+  /** The provider as shipped: no kind takes a mid-stream budget, every one gets `ATTEMPTS` requests, so the
+   * cases whose claim IS the budget run that shipped ladder on a fake clock (`onFakeClock`). */
+  provider(url: string): Provider;
   /** What a TRANSIENT mid-stream failure looks like on this wire, each measured or codec-encoded. */
   transient: Record<string, Step[]>;
   /** A mid-stream REFUSAL of the request, locating `messages.0.content.0`. */
@@ -125,12 +121,10 @@ export const bedrock: Kind = {
   // custom endpoint is HTTP/2 unless its spec says `#http=1.1`, naming it needs no trick at all. (It briefly
   // did: while loom sent HTTP/1.1 to a named endpoint, this file had to point the SDK at the stub through
   // `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` instead. That workaround is gone with the rule it worked around.)
-  provider: (url, tries) =>
+  provider: (url) =>
     new BedrockProvider(
       "us.anthropic.claude-opus-5",
       64,
-      undefined,
-      tries ?? 1,
       true,
       awsTarget(url),
     ),
@@ -188,9 +182,8 @@ export const openai: Kind = {
   },
   silentStart: () => [{ hang: true }],
   serve: (script) => fakeOpenAIStream((n) => script(n)),
-  // No budget to give: the SDK's `maxRetries` and the mid-stream tries are both `ATTEMPTS`, as shipped.
+  // The SDK's `maxRetries` and the mid-stream tries are both `ATTEMPTS`, as shipped.
   provider: (url) => new OpenAIProvider("m", url, "k", 0.7),
-  ladder: ATTEMPTS,
   // An SSE `event: error` frame and a `data: {"error": ...}` chunk (both thrown by the client as an
   // APIError with no status — measured), a dropped body read, and a stream closed with no finish_reason.
   transient: {
@@ -221,15 +214,9 @@ export const anthropic: Kind = {
   // The response has started (headers, 200) and not one event follows — not even `message_start`.
   silentStart: () => [{ hang: true }],
   serve: (script) => fakeAnthropicStream((n) => script(n)),
-  // `attempts: 1`: the pre-stream retry loop is not what is under test here (`anthropic_test.ts`).
-  provider: (url, tries) =>
-    new AnthropicProvider("claude-test", {
-      baseUrl: url,
-      apiKey: "k",
-      maxTokens: 64,
-      attempts: 1,
-      midStreamTries: tries ?? 1,
-    }),
+  // The pre-stream retry loop is not under test here (`anthropic_test.ts`): every case's request is answered.
+  provider: (url) =>
+    new AnthropicProvider("claude-test", { baseUrl: url, apiKey: "k", maxTokens: 64 }),
   // The SSE `error` events the API documents as transient (overloaded 529, api_error 500), a body read
   // that fails, and a stream that ends with no `message_stop`.
   transient: {
@@ -293,11 +280,10 @@ export async function withKind<T>(
   k: Kind,
   script: (n: number) => Step[],
   fn: (srv: StreamServer, p: Provider) => Promise<T>,
-  tries?: number,
 ) {
   const srv = await k.serve(script);
   try {
-    return await k.env(srv.url, () => fn(srv, k.provider(srv.url, tries)));
+    return await k.env(srv.url, () => fn(srv, k.provider(srv.url)));
   } finally {
     await srv.close();
   }
@@ -427,53 +413,51 @@ export function streamCases(k: Kind, test: Register): void {
 
 // ── mid-stream failures: retried like the SDK retries a status, refused like a 400, stopped by Esc ──
 
-/** The fake clock's speed for a kind that runs its whole shipped ladder (`Kind.ladder`): 100 fake ms a
- * wall-clock ms, so ten requests and their backoffs (about a minute) replay in under a second, as in
- * `throttle_ladder_test.ts`. */
-const RATE = 100;
-
-/** Run a case with `x`, the factor its bounds are written in: 1 on the wall clock, or `RATE` under a
- * `FakeTime` advancing at `RATE` when the kind has a `ladder`. Every bound the case chooses (the ceiling,
- * first-event, silence) is multiplied by `x`, so it keeps its wall-clock room; what is compressed is the
- * ladder's backoff, a `setTimeout` like every other wait on the path. The local network stays real time. */
-async function onLadder<T>(k: Kind, fn: (x: number) => Promise<T>): Promise<T> {
-  if (!k.ladder) return await fn(1);
-  const time = new FakeTime(undefined, { advanceRate: RATE });
-  try {
-    return await fn(RATE);
-  } finally {
-    time.restore();
-  }
-}
+// THE LADDER CASES run on a fake clock (`fixtures/fake_clock.ts`) at `x` fake ms a wall-clock ms, and every
+// bound such a case chooses (the ceiling, first-event, silence) is multiplied by `x`, so it keeps its wall-clock
+// room; what is compressed is the ladder's backoff, a `setTimeout` like every other wait on the path. The local
+// network stays real time.
 
 /** The mid-stream cases every provider runs. */
 export function midStreamCases(k: Kind, test: Register): void {
-  // Every transient shape, classified through the REAL SDK. `tries: 1` so the classification surfaces
-  // without a backoff: a transient one is a MidStreamError, and it names what the SDK threw. A kind with
-  // a `ladder` cannot be given one try, so it runs the shipped ladder on the fake clock: a transient
-  // failure is then retried every time, and the turn still ends in the MidStreamError, after them all.
+  // Every transient shape, classified through the REAL SDK: the stream fails mid-answer with it, and the turn is
+  // the NEXT request's answer, after a backoff whose notice names what the SDK threw (`withMidStreamRetry`, the
+  // one place that says "mid-stream:"). Two requests a shape, not the ladder: the ladder's end (MidStreamError
+  // after ATTEMPTS tries) is the budget case's below, run once per kind, so a shape costs one backoff instead
+  // of a ladder's nine.
   for (const [what, tail] of Object.entries(k.transient)) {
     test({
       ...loose,
       name: `${k.name} mid-stream: ${what} is TRANSIENT`,
-      fn: () =>
-        onLadder(
-          k,
-          (x) =>
-            withKind(k, () => [...k.answer(["half "], 0, "open"), ...tail], async (srv, p) => {
-              const err = await within(
-                5_000 * x,
-                what,
-                turn(p, undefined, 0, FIRST_R * x, SILENCE * x),
-              ).then(
-                () => null,
-                (e) => e,
-              );
-              assertInstanceOf(err, MidStreamError, String(err));
-              assertEquals(err.tries, k.ladder ?? 1);
-              assertEquals(srv.bodies.length, k.ladder ?? 1);
-            }, 1),
-        ),
+      fn: async () => {
+        const x = RATE;
+        const { lines } = await onFakeClock(
+          () =>
+            withKind(
+              k,
+              (n) =>
+                n === 0
+                  ? [...k.answer(["half "], 0, "open"), ...tail]
+                  : k.answer(["whole"], 0, "done"),
+              async (srv, p) => {
+                const t = await within(
+                  5_000 * x,
+                  what,
+                  turn(p, undefined, 0, FIRST_R * x, SILENCE * x),
+                );
+                assertEquals(t.text, "whole", "retried, and the retry's answer is the turn");
+                assertEquals(srv.bodies.length, 2);
+              },
+            ),
+          x,
+        );
+        const notices = lines.filter((l) => /retrying in/.test(l));
+        assertEquals(notices.length, 1, JSON.stringify(lines));
+        assert(
+          /mid-stream: \S/.test(notices[0]),
+          "the retry names what the SDK threw: " + notices[0],
+        );
+      },
     });
   }
 
@@ -496,7 +480,6 @@ export function midStreamCases(k: Kind, test: Register): void {
           assertEquals(srv.bodies.length, 2);
           assert(Date.now() - t0 >= 450, "the retry waited the backoff (>= 0.5 s)");
         },
-        10,
       );
     },
   });
@@ -520,7 +503,6 @@ export function midStreamCases(k: Kind, test: Register): void {
           assertEquals(t.text, "whole");
           assertEquals(srv.bodies.length, 2);
         },
-        10,
       ),
   });
 
@@ -542,7 +524,6 @@ export function midStreamCases(k: Kind, test: Register): void {
           assertEquals(t.text, "late start");
           assertEquals(srv.bodies.length, 2);
         },
-        10,
       ),
   });
 
@@ -550,25 +531,33 @@ export function midStreamCases(k: Kind, test: Register): void {
     ...loose,
     name:
       `${k.name} mid-stream: the budget is finite — every request failing ends the turn after its tries`,
-    fn: () =>
-      onLadder(k, (x) =>
-        withKind(
-          k,
-          () => [...k.answer(["x "], 0, "open"), ...Object.values(k.transient)[0]],
-          async (srv, p) => {
-            const err = await within(
-              10_000 * x,
-              "an exhausted budget",
-              turn(p, undefined, 0, FIRST_R * x, SILENCE * x),
-            ).then(() => null, (e) => e);
-            // The budget given (2), or for a kind with a `ladder` the shipped one, run in full.
-            const budget = k.ladder ?? 2;
-            assertInstanceOf(err, MidStreamError);
-            assertEquals(err.tries, budget);
-            assertEquals(srv.bodies.length, budget, budget + " requests, and no more");
-          },
-          2,
-        )),
+    // THE ONE FULL LADDER PER KIND at RATE: the shipped budget, its backoffs slept on the clock.
+    fn: async () => {
+      const x = RATE;
+      const { took, lines } = await onFakeClock(
+        () =>
+          withKind(
+            k,
+            () => [...k.answer(["x "], 0, "open"), ...Object.values(k.transient)[0]],
+            async (srv, p) => {
+              const err = await within(
+                10_000 * x,
+                "an exhausted budget",
+                turn(p, undefined, 0, FIRST_R * x, SILENCE * x),
+              ).then(() => null, (e) => e);
+              // The shipped budget, run in full.
+              assertInstanceOf(err, MidStreamError);
+              assertEquals(err.tries, ATTEMPTS);
+              assertEquals(srv.bodies.length, ATTEMPTS, ATTEMPTS + " requests, and no more");
+            },
+          ),
+        x,
+      );
+      // The ATTEMPTS - 1 backoffs it announced were SLEPT, not only printed.
+      const waits = announcedWaits(lines);
+      assertEquals(waits.length, ATTEMPTS - 1);
+      assertSlept(took, waits);
+    },
   });
 
   test({
@@ -580,7 +569,7 @@ export function midStreamCases(k: Kind, test: Register): void {
           .then(() => null, (e) => e);
         assertInstanceOf(err, ProviderRejection, String(err));
         assertEquals(srv.bodies.length, 1, "a refusal is the same next time: never retried");
-      }, 10),
+      }),
   });
 
   test({
@@ -611,7 +600,6 @@ export function midStreamCases(k: Kind, test: Register): void {
           await new Promise((r) => setTimeout(r, 1_200));
           assertEquals(srv.bodies.length, 1, "no request after the interrupt");
         },
-        10,
       ),
   });
 }

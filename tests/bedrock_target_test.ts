@@ -63,7 +63,7 @@ const CREDS = () => () => Promise.resolve({ accessKeyId: "AKIAINJECTED", secretA
 Deno.test("an injected endpoint, region and credentials are what the request uses", async () => {
   const srv = server();
   try {
-    const provider = new BedrockProvider("test-model", 16, undefined, 1, false, {
+    const provider = new BedrockProvider("test-model", 16, false, {
       endpoint: srv.url,
       region: "eu-west-3",
       credentials: CREDS(),
@@ -88,7 +88,7 @@ Deno.test("an injected target beats the process environment", async () => {
   const srv = server();
   try {
     await withFakeAws("http://127.0.0.1:1", async () => {
-      const provider = new BedrockProvider("test-model", 16, undefined, 1, false, {
+      const provider = new BedrockProvider("test-model", 16, false, {
         endpoint: srv.url,
         region: "eu-west-3",
         credentials: CREDS(),
@@ -115,12 +115,12 @@ Deno.test("two providers in ONE process can point at different targets", async (
   const a = server();
   const b = server();
   try {
-    const one = new BedrockProvider("model-a", 16, undefined, 1, false, {
+    const one = new BedrockProvider("model-a", 16, false, {
       endpoint: a.url,
       region: "us-west-2",
       credentials: CREDS(),
     });
-    const two = new BedrockProvider("model-b", 16, undefined, 1, false, {
+    const two = new BedrockProvider("model-b", 16, false, {
       endpoint: b.url,
       region: "eu-central-1",
       credentials: CREDS(),

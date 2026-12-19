@@ -53,7 +53,7 @@ export const RETRY_AFTER_MAX_MS = 60_000;
  * it), else `retry-after` as seconds or as an HTTP date. Only a raw-`fetch` provider reads it — an SDK's
  * own retry loop already does.
  */
-export function retryAfterMs(headers: Headers, now = Date.now()): number | undefined {
+export function retryAfterMs(headers: Headers): number | undefined {
   const ms = Number(headers.get("retry-after-ms") ?? NaN);
   if (Number.isFinite(ms) && ms >= 0) return ms;
   const raw = headers.get("retry-after");
@@ -61,7 +61,7 @@ export function retryAfterMs(headers: Headers, now = Date.now()): number | undef
   const s = Number(raw);
   if (Number.isFinite(s)) return s >= 0 ? s * 1000 : undefined;
   const at = Date.parse(raw);
-  return Number.isNaN(at) ? undefined : Math.max(0, at - now);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
 }
 
 /**
@@ -273,9 +273,9 @@ export function turnBoundMs(streams: boolean | undefined): number {
  * remedy is a FRESH CLIENT: a new client re-runs the chain and spawns a new child instead of waiting
  * on the wedged one for ever.
  *
- * Plumbed from here into exactly one place — `withPreWireDeadline`'s default, which `bedrock.ts` reaches
- * by forwarding a `preWireMs` that is UNDEFINED unless a test injects one — so there is no second copy of
- * the number to drift, and a test can still prove the bound fires without spending it.
+ * Read in exactly one place — `withPreWireDeadline`, which takes no other bound — so there is no second
+ * copy of the number to drift. A test proves the bound fires without spending it by running the shipped
+ * number on a fake clock (`prewire_stall_test.ts`), not by passing a shorter one.
  *
  * **The OpenAI provider is deliberately out of scope.** It has no credential chain, no region
  * resolution and no signing: an API key is read from the environment and sent as a header, so it has
@@ -284,8 +284,8 @@ export function turnBoundMs(streams: boolean | undefined): number {
  */
 export const PREWIRE_MS = 10_000;
 
-/** `200` -> `"200ms"`, `600_000` -> `"600s"`. Sub-second deadlines are a TEST SEAM, and
- * `Math.round(ms / 1000)` rendered 200ms as "0s" — a message that reads as a bug in loom rather than
+/** `200` -> `"200ms"`, `600_000` -> `"600s"`. A sub-second deadline is reachable (a test's
+ * `withTurnDeadline` bound, or `LOOM_FIRST_EVENT_MS=500`), and `Math.round(ms / 1000)` rendered 200ms as "0s" — a message that reads as a bug in loom rather than
  * a bound being hit. One function, because the deadline message and the retry notice must not be able
  * to spell the same duration differently. */
 function fmtMs(ms: number): string {
@@ -803,9 +803,9 @@ export async function withTurnDeadline<T>(
  */
 export async function withPreWireDeadline<T>(
   send: (signal: AbortSignal, reachedWire: () => void) => Promise<T>,
-  opts: { ms?: number; label?: string; signal?: AbortSignal } = {},
+  opts: { label?: string; signal?: AbortSignal } = {},
 ): Promise<T> {
-  const ms = opts.ms ?? PREWIRE_MS;
+  const ms = PREWIRE_MS;
   const label = opts.label ?? "provider";
   const inner = new AbortController();
   const relay = () => inner.abort(opts.signal?.reason);
@@ -927,7 +927,7 @@ export class StreamTruncatedError extends Error {
 
 /**
  * Run a streamed request, and on a `MidStreamError` DISCARD THE PARTIAL ANSWER and send it again — up to
- * `tries` requests in all (`ATTEMPTS`, the SDK's own budget), waiting `backoffMs` between them, announced
+ * `ATTEMPTS` requests in all (the SDK's own budget), waiting `backoffMs` between them, announced
  * on stderr like every other retry. Each retry starts from the top: nothing of the failed stream is kept,
  * because a half-assembled answer is not a prefix the model can be made to continue.
  *
@@ -940,9 +940,8 @@ export class StreamTruncatedError extends Error {
  */
 export async function withMidStreamRetry<T>(
   run: () => Promise<T>,
-  opts: { label: string; signal?: AbortSignal; tries?: number; onRestart?: () => void },
+  opts: { label: string; signal?: AbortSignal; onRestart?: () => void },
 ): Promise<T> {
-  const tries = Math.max(1, opts.tries ?? ATTEMPTS);
   for (let attempt = 0;; attempt++) {
     opts.signal?.throwIfAborted();
     try {
@@ -950,7 +949,7 @@ export async function withMidStreamRetry<T>(
     } catch (e) {
       if (!(e instanceof MidStreamError)) throw e;
       opts.signal?.throwIfAborted();
-      if (attempt + 1 >= tries) throw new MidStreamError(e.label, e.cause, attempt + 1);
+      if (attempt + 1 >= ATTEMPTS) throw new MidStreamError(e.label, e.cause, attempt + 1);
       opts.onRestart?.();
       const delay = backoffMs(attempt, opts.label + " (mid-stream: " + errorName(e.cause) + ")");
       await abortableSleep(delay, opts.signal);

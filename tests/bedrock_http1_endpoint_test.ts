@@ -155,7 +155,7 @@ Deno.test("the sentence: an H1-only stub reached WITHOUT the fragment names #htt
   // H2 preface, and the transport refuses it. What they get must be the one spelling that fixes it.
   const srv = await h1Stub();
   try {
-    const provider = new BedrockProvider("test-model", 16, undefined, 1, true, {
+    const provider = new BedrockProvider("test-model", 16, true, {
       endpoint: srv.url,
       region: "us-west-2",
       credentials: CREDS(),
@@ -183,7 +183,7 @@ Deno.test("no endpoint at all keeps the SDK's HTTP/2 default", async () => {
   // Not testable by sending (it would go to real AWS), so it is read off the client the provider builds —
   // the one honest witness of "nothing was passed". A change that made the 1.1 handler unconditional would
   // pass every test above and fail here.
-  const provider = new BedrockProvider("test-model", 16, undefined, 1, false, {
+  const provider = new BedrockProvider("test-model", 16, false, {
     region: "us-west-2",
     credentials: CREDS(),
   });
@@ -201,7 +201,7 @@ Deno.test("a 1.1-only endpoint that ASKED for 1.1 is not told to ask again", asy
   // ValidationException over 1.1, and that refusal must come through as itself.
   const srv = await h1Stub(400);
   try {
-    const provider = new BedrockProvider("test-model", 16, undefined, 1, false, {
+    const provider = new BedrockProvider("test-model", 16, false, {
       endpoint: srv.url,
       http1: true,
       region: "us-west-2",
@@ -222,7 +222,7 @@ Deno.test("a 1.1-only endpoint that ASKED for 1.1 is not told to ask again", asy
 Deno.test("#http=1.1 is the ONLY thing that changes the transport: an endpoint alone does not", async () => {
   // Both halves in one test, because they are one decision: the handler is chosen by the FRAGMENT, and a
   // change that keyed it on the endpoint again would pass the fragment's case alone.
-  const overridden = new BedrockProvider("test-model", 16, undefined, 1, false, {
+  const overridden = new BedrockProvider("test-model", 16, false, {
     endpoint: "http://127.0.0.1:1",
     region: "us-west-2",
     credentials: CREDS(),
@@ -232,7 +232,7 @@ Deno.test("#http=1.1 is the ONLY thing that changes the transport: an endpoint a
   assertEquals((one as any).config.requestHandler.constructor.name, "NodeHttp2Handler");
   one.destroy();
 
-  const asked = new BedrockProvider("test-model", 16, undefined, 1, false, {
+  const asked = new BedrockProvider("test-model", 16, false, {
     endpoint: "http://127.0.0.1:1",
     http1: true,
     region: "us-west-2",

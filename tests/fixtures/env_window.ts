@@ -38,6 +38,11 @@ const STALE_MS = 60_000;
 /** A waiter sleeps this long between tries. A window is one test body (seconds); this is not a spin. */
 const POLL_MS = 10;
 
+/** THE WALL CLOCK, taken at import: a lock's age is compared with a file's mtime, which is wall time, and a
+ * `FakeTime` running at 100x in a waiter would otherwise age a sibling's LIVE lock past `STALE_MS` in under a
+ * second and break it. `FakeTime` replaces `Date`; this reference is to the original function. */
+const wallNow = Date.now;
+
 /** This isolate's claim on the locks it takes, so a release can tell its own from a successor's. */
 const LOCK_TOKEN = crypto.randomUUID();
 
@@ -51,7 +56,7 @@ function ageOfLock(dir: string, owner: string): number | undefined {
   for (const p of [owner, dir]) {
     try {
       const mtime = Deno.statSync(p).mtime;
-      if (mtime) return Date.now() - mtime.getTime();
+      if (mtime) return wallNow() - mtime.getTime();
     } catch { /* not written yet, or gone */ }
   }
   return undefined;
@@ -77,7 +82,7 @@ export async function takeEnvWindow(resource: string, label: string): Promise<()
       if (!(e instanceof Deno.errors.AlreadyExists)) throw e;
       const age = ageOfLock(dir, owner);
       if (age !== undefined && age > STALE_MS) {
-        const aside = dir + ".abandoned-" + Date.now();
+        const aside = dir + ".abandoned-" + wallNow();
         try {
           Deno.renameSync(dir, aside);
         } catch { /* another waiter broke it first, which is the same outcome */ }

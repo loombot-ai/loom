@@ -17,7 +17,13 @@
 // --parallel` and picks up neither this nor the other two live files), and every test is `ignore`d unless
 // `LOOM_LIVE_CHATGPT` names a model. A subscription in the keychain is not consent.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { ChatgptProvider, codexAuthPath, readCodexAuth } from "../../loom/providers/chatgpt.ts";
+import {
+  ChatgptProvider,
+  CODEX_HOME_VAR,
+  codexAuthPath,
+  readCodexAuth,
+} from "../../loom/providers/chatgpt.ts";
+import { withEnvWindow } from "../fixtures/env_window.ts";
 import { removeScratchAtEnd, scratchDir } from "../fixtures/scratch.ts";
 import type { ChatMessage } from "../../loom/providers/types.ts";
 
@@ -104,11 +110,14 @@ Deno.test({
           tokens: { access_token: "bogus-token-for-the-401-path", account_id: "acct-bogus" },
         }),
       );
-      const provider = new ChatgptProvider(model!, { authPath: dir + "/auth.json", attempts: 1 });
-      const e = await provider.generate([user("hi")], []).then(
-        () => undefined,
-        (err: Error) => err,
-      );
+      // The bogus file is reached the way a person's is: through `CODEX_HOME`.
+      const e = await withEnvWindow([CODEX_HOME_VAR], () => {
+        Deno.env.set(CODEX_HOME_VAR, dir);
+        return new ChatgptProvider(model!).generate([user("hi")], []).then(
+          () => undefined,
+          (err: Error) => err,
+        );
+      });
       assert(e, "a bogus token was accepted, which should be impossible");
       console.log("  refused with: " + e.message);
       assertStringIncludes(e.message, "ChatGPT subscription channel refused this token");

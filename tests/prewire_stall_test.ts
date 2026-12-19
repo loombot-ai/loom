@@ -43,23 +43,24 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
 import { TEST_LIMITS, ttlFloor } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { onFakeClock } from "./fixtures/fake_clock.ts";
+import { FakeTime } from "@std/testing/time";
+
+/** The fake clock's speed for the cases with no real I/O on the path (a wedged promise, a timer): 1000 fake ms a
+ * wall-clock ms, so five rounds of the shipped `PREWIRE_MS` (50 s) replay in about 50 ms. */
+const QUICK = 1_000;
 
 /**
- * The pre-wire bound the two Bedrock cases below INJECT, in place of the shipped `PREWIRE_MS` (10s).
+ * The fake clock's speed for the two Bedrock cases, which have REAL I/O on the path (the SDK's region
+ * resolution, a spawned `credential_process`, a local server): 50 fake ms a wall-clock ms, so the shipped
+ * `PREWIRE_MS` (10 s) passes in about 200 ms of wall clock — slow enough that the real I/O around it is a
+ * small share of the bound, fast enough that the file no longer spends the ten seconds twice.
  *
- * 600ms, and the number is chosen rather than minimal: it has to sit far enough above scheduler noise in
- * a loaded parallel run that `ms > SEAM_MS / 2` cannot pass by accident, and far enough below the bounds
- * this deadline front-runs — `STALL_MS` 90s, `TURN_STALL_MS` 180s — that the ceiling assertions still
- * separate them. The generic cases above already inject 40ms and 60ms for the same reason; this is the
- * same technique reaching the two cases that were still paying full price.
- *
- * WHAT IS NOT DELEGATED TO IT: the VALUE of the shipped bound. `PREWIRE_MS` is asserted directly by
- * "PREWIRE_MS sits below the bounds it front-runs, and above the measured cold path", and `bedrock.ts`
- * adds no default of its own — it forwards `undefined` and `withPreWireDeadline` supplies the constant.
- * So the pair is: this file proves the MECHANISM fires at whatever bound is in force, and that test
- * proves the bound loom ships is the right size.
+ * The bound is the SHIPPED one: `bedrock.ts` takes no pre-wire option and `withPreWireDeadline` no `ms`,
+ * so these cases prove the mechanism at the number loom ships, and "PREWIRE_MS sits below the bounds it
+ * front-runs" proves that number is the right size.
  */
-const SEAM_MS = 600;
+const IO = 50;
 
 /**
  * A provider shaped like `bedrock.ts` and wedged where `bedrock.ts` wedges: it MEMOISES a client, and
@@ -90,7 +91,7 @@ class PreWireWedgedProvider {
           reject(new DOMException("aborted", "AbortError"));
         });
       });
-    }, { ms: 40, label: "bedrock", signal: opts.signal });
+    }, { label: "bedrock", signal: opts.signal });
   }
   discardClient(): void {
     this.discards++;
@@ -99,12 +100,13 @@ class PreWireWedgedProvider {
 }
 
 Deno.test("pre-wire: a call that never reaches the wire fails fast, and the message names the stage", async () => {
-  const started = Date.now();
   let aborted = false;
-  const err = await withPreWireDeadline((signal) => {
-    signal.addEventListener("abort", () => aborted = true);
-    return new Promise<never>(() => {}); // nothing sent, nothing received, ever
-  }, { ms: 60, label: "bedrock" }).then(() => null, (e: Error) => e);
+  // The SHIPPED bound, on a fake clock: ten seconds of it in about ten milliseconds.
+  const { value: err, took } = await onFakeClock(() =>
+    withPreWireDeadline((signal) => {
+      signal.addEventListener("abort", () => aborted = true);
+      return new Promise<never>(() => {}); // nothing sent, nothing received, ever
+    }, { label: "bedrock" }).then(() => null, (e: Error) => e), QUICK);
   assert(err, "the pre-wire bound must fire");
   // THE STAGE IS NAMED. "did not respond" sends a reader to look at the network; this failure is not on
   // the network, and saying which stage it is in is the difference between a useful report and a hunt.
@@ -119,25 +121,30 @@ Deno.test("pre-wire: a call that never reaches the wire fails fast, and the mess
     "a pre-wire stall must be retryable as a fired deadline",
   );
   // The bound that fired is carried on the error, so the retry notice can report 10s rather than 180s.
-  assertEquals((err as PreWireStallError).ms, 60);
+  assertEquals((err as PreWireStallError).ms, PREWIRE_MS);
   // CANCELLED, not left detached: otherwise the wedged resolution keeps running while loom has moved on.
   assert(aborted, "the wedged call must be aborted");
-  // It fired at ITS bound, not at the outer one. A generous ceiling on purpose — the claim is "fast",
-  // and a wall-clock ratio would be flaky in a loaded parallel run.
-  assert(Date.now() - started < 5_000, `took ${Date.now() - started}ms`);
+  // It fired at ITS bound, not at the outer one — measured on the fake clock, so a loaded parallel run
+  // cannot make it late: at PREWIRE_MS, and far short of the first-event bound it front-runs.
+  assert(took >= PREWIRE_MS && took < FIRST_EVENT_MS, `took ${took}ms`);
 });
 
 Deno.test("pre-wire: reaching the wire disarms the bound, so a slow model is never cut off", async () => {
   // THE OVER-TIGHTENING MUTANT this exists for: a bound that keeps running after the request went out
   // would cut off every call slower than 10s, turning a healthy long turn into a failed one. The call
   // below takes three times its own pre-wire bound and must still succeed, because it reached the wire.
-  const turn = await withPreWireDeadline<AssistantTurn>((_signal, reachedWire) => {
-    reachedWire();
-    return new Promise((resolve) =>
-      setTimeout(() => resolve({ text: "slow but alive", toolCalls: [] }), 90)
-    );
-  }, { ms: 30, label: "bedrock" });
+  const { value: turn, took } = await onFakeClock(
+    () =>
+      withPreWireDeadline<AssistantTurn>((_signal, reachedWire) => {
+        reachedWire();
+        return new Promise((resolve) =>
+          setTimeout(() => resolve({ text: "slow but alive", toolCalls: [] }), 3 * PREWIRE_MS)
+        );
+      }, { label: "bedrock" }),
+    QUICK,
+  );
   assertEquals(turn.text, "slow but alive");
+  assert(took >= 3 * PREWIRE_MS, `the call took ${took}ms, which never crossed the bound`);
   // A pending timer keeps the process alive; Deno's op sanitiser fails this test if one leaked.
   await new Promise((r) => setTimeout(r, 50));
 });
@@ -151,7 +158,7 @@ Deno.test("pre-wire: an interrupt is an interrupt, not a stall", async () => {
     return new Promise<never>((_, reject) =>
       signal.addEventListener("abort", () => reject(signal.reason))
     );
-  }, { ms: 10_000, label: "bedrock", signal: outer.signal }).then(() => null, (e: Error) => e);
+  }, { label: "bedrock", signal: outer.signal }).then(() => null, (e: Error) => e);
   outer.abort(new DOMException("interrupted by the user", "AbortError"));
   const err = await pending;
   assert(err instanceof DOMException, `expected the abort to propagate, got ${err}`);
@@ -160,11 +167,15 @@ Deno.test("pre-wire: an interrupt is an interrupt, not a stall", async () => {
 
 Deno.test("pre-wire: a stall is retried with a FRESH client, every time (TURN_RETRIES)", async () => {
   const p = new PreWireWedgedProvider();
-  const err = await withTurnDeadline((signal) => p.generate([], [], { signal }), {
-    ms: 10_000, // the OUTER bound never fires here: the pre-wire bound gets there first, in 40ms
-    label: "the model",
-    onDeadline: () => p.discardClient(),
-  }).then(() => null, (e: Error) => e);
+  const { value: err } = await onFakeClock(
+    () =>
+      withTurnDeadline((signal) => p.generate([], [], { signal }), {
+        ms: FIRST_EVENT_MS, // the OUTER bound never fires here: the pre-wire bound gets there first
+        label: "the model",
+        onDeadline: () => p.discardClient(),
+      }).then(() => null, (e: Error) => e),
+    QUICK,
+  );
   // FIVE ATTEMPTS, FIVE CLIENTS. `built === 1` would mean every retry re-entered the same memoised
   // (and wedged) credential resolution, which is what `bedrock.ts` did until this change and what made
   // `withTurnDeadline`'s own comment untrue.
@@ -179,10 +190,11 @@ Deno.test("pre-wire: WITHOUT the discard hook the retries reuse the same wedged 
   // `onDeadline` unset, the provider keeps its client and `built` stays at 1 — so `built === 5` in the
   // previous case is evidence about the discard and not an artefact of how the fake counts.
   const p = new PreWireWedgedProvider();
-  await withTurnDeadline((signal) => p.generate([], [], { signal }), {
-    ms: 10_000,
-    label: "the model",
-  }).catch(() => {});
+  await onFakeClock(() =>
+    withTurnDeadline((signal) => p.generate([], [], { signal }), {
+      ms: FIRST_EVENT_MS,
+      label: "the model",
+    }).catch(() => {}), QUICK);
   assertEquals(p.calls, 5, "the retries still happen");
   assertEquals(p.built, 1, "and without the hook they all share one wedged client");
   assertEquals(p.discards, 0);
@@ -291,20 +303,22 @@ Deno.test("the agent loop drops the provider's client on every fired deadline", 
     workdir: await scratchDir("loom-prewire-"),
     provider: p as unknown as ScriptedProvider,
     rolloutTtlSec: ttlFloor(30),
-    firstEventMs: 10_000, // never reached: the provider's own pre-wire bound fires in 40ms
+    firstEventMs: FIRST_EVENT_MS, // never reached: the provider's own pre-wire bound fires first
     mode: "task",
   });
+  // The turn spends five rounds of the SHIPPED `PREWIRE_MS` (50 s), on a fake clock at `IO` (about a second).
+  const time = new FakeTime(undefined, { advanceRate: IO });
   try {
     const root = rollout.start();
-    const deadline = Date.now() + 10_000;
+    const deadline = Date.now() + 10 * 5 * PREWIRE_MS;
     while (Date.now() < deadline && !root.lastHandoff) await new Promise((r) => setTimeout(r, 20));
     // A HANG IS A HANG, and the counts are the evidence: falling out of that loop used to be read by the
     // line below as "the handoff does not say 'never reached the wire'" — a claim about the product made
-    // from a turn that never finished, which a loaded machine produces and nobody can check. Ten seconds
-    // is a hang detector (~10x what this turn needs), not a bound the product is held to.
+    // from a turn that never finished, which a loaded machine produces and nobody can check. Ten times
+    // what this turn needs (fake time) is a hang detector, not a bound the product is held to.
     assert(
       root.lastHandoff,
-      `the turn never finished within 10s — the worker is ${root.status}, ` +
+      `the turn never finished within ${10 * 5 * PREWIRE_MS}ms — the worker is ${root.status}, ` +
         `with ${p.calls} calls and ${p.discards} discards so far`,
     );
     assertStringIncludes(JSON.stringify(root.lastHandoff ?? {}), "never reached the wire");
@@ -314,6 +328,7 @@ Deno.test("the agent loop drops the provider's client on every fired deadline", 
     assertEquals(p.discards, 5, "the loop must drop the client on every fired deadline");
     assertEquals(p.built, 5, "so each attempt resolves credentials afresh");
   } finally {
+    time.restore();
     await rollout.close();
   }
 });
@@ -336,12 +351,11 @@ Deno.test("the agent loop drops the provider's client on every fired deadline", 
  * `deserialize` here; they differ only for a wedge in SIGNING, which nothing in this file can stage.
  * That is why the probe goes LAST rather than merely late — see `bedrock.ts`.)
  *
- * THE BOUND IS INJECTED, and the wedge is real. `bedrock.ts` takes `preWireMs` as a test seam whose
- * default is still `withPreWireDeadline`'s single copy of `PREWIRE_MS`, so what this shortens is the
- * DEADLINE and nothing else: the real SDK, the real credential chain resolving a real hung child, and the
- * real `PreWireStallError` path. Spending the shipped 10s here bought nothing the injected bound does not
- * prove — and `PREWIRE_MS`'s own value is asserted, separately and for free, by "PREWIRE_MS sits below
- * the bounds it front-runs" above. Measured: 10.4s -> 0.7s.
+ * THE BOUND IS THE SHIPPED ONE, ON A FAKE CLOCK, and the wedge is real: the real SDK, the real credential
+ * chain resolving a real hung child, and the real `PreWireStallError` path, with `PREWIRE_MS` passing at
+ * `IO` times the wall clock. Nothing in `bedrock.ts` is shortened, because nothing there can be: it takes
+ * no pre-wire option. (Before it took a test-only `preWireMs` and this case injected 600 ms; the wall
+ * clock it pays is about the same.)
  *
  * (Before the bound existed at all, this same wedge cost 180s, and then 180s again for the retry.)
  */
@@ -354,8 +368,8 @@ Deno.test({
   fn: async () => {
     const dir = await scratchDir("loom-wedge-");
     // The child must STILL BE SLEEPING when the bound fires, or the SDK fails on invalid JSON instead and
-    // a different test passes under this one's name. `sleep 3` against the injected bound is the same
-    // relationship `sleep 12` had to the shipped 10s, with 4x the margin.
+    // a different test passes under this one's name. `sleep 3` is real time; the bound (10 s on the fake
+    // clock) is about 200 ms of it at `IO`, so the margin is more than ten times over.
     await Deno.writeTextFile(
       `${dir}/config`,
       "[profile wedge]\nregion = us-west-2\ncredential_process = sh -c 'sleep 3'\n",
@@ -371,11 +385,11 @@ Deno.test({
       // the chain ahead of the wedged `credential_process`, which is the whole subject here. `AWS_REGION`
       // too, so the region comes from the `wedge` profile like it does in the failure being reproduced.
       await withFakeAws(null, async () => {
-        const p = new BedrockProvider("test-model", 16, SEAM_MS);
-        const started = Date.now();
-        const err = await p.generate([{ role: "user", content: "hi" }], [])
-          .then(() => null, (e: Error) => e);
-        const ms = Date.now() - started;
+        const p = new BedrockProvider("test-model", 16);
+        const { value: err, took: ms } = await onFakeClock(
+          () => p.generate([{ role: "user", content: "hi" }], []).then(() => null, (e: Error) => e),
+          IO,
+        );
         assert(err instanceof PreWireStallError, `expected a pre-wire stall, got ${err}`);
         assertStringIncludes(err.message, "never reached the wire");
         // IT FIRED AT ITS OWN BOUND: late enough that this is the deadline and not a credential error
@@ -385,7 +399,7 @@ Deno.test({
         // downstream of it". Both halves still bite: deleting the deadline from `bedrock.ts` leaves the
         // call waiting on the credential process instead.
         assert(
-          ms > SEAM_MS / 2,
+          ms >= PREWIRE_MS,
           `failed in ${ms}ms, which is too fast to be the pre-wire deadline`,
         );
         assert(ms < 30_000, `failed in ${ms}ms — the pre-wire bound did not fire`);
@@ -416,8 +430,8 @@ Deno.test({
  * probe, every turn slower than ten seconds would fail: a detector that broke the healthy path is worse
  * than the stall it detects.
  *
- * Eleven seconds of suite time became one and a half, by injecting the bound (`SEAM_MS`) exactly as the
- * case above does. The mutant this test is FOR is untouched by that: the probe either reports reaching the
+ * Eleven seconds of suite time became about one, by running the shipped bound on a fake clock (`IO`) exactly
+ * as the case above does. The mutant this test is FOR is untouched by that: the probe either reports reaching the
  * wire or it does not, and a server that answers after the bound catches it at any bound.
  */
 Deno.test({
@@ -431,23 +445,24 @@ Deno.test({
         // Past the bound, by a second. The request is ON THE WIRE for all of it, which is exactly the
         // state the stall watchdog exists to bound and this one must keep its hands off. Relative to the
         // bound in force, so it stays "past it" whatever the bound is.
-        await new Promise((r) => setTimeout(r, SEAM_MS + 1_000));
+        await new Promise((r) => setTimeout(r, PREWIRE_MS + 1_000));
         return converseTextResponse("slow but alive");
       },
     );
     const port = (server.addr as Deno.NetAddr).port;
     try {
       await withFakeAws(`http://127.0.0.1:${port}`, async () => {
-        const p = new BedrockProvider("test-model", 16, SEAM_MS);
-        const started = Date.now();
-        const turn = await p.generate([{ role: "user", content: "hi" }], []);
-        const ms = Date.now() - started;
+        const p = new BedrockProvider("test-model", 16);
+        const { value: turn, took: ms } = await onFakeClock(
+          () => p.generate([{ role: "user", content: "hi" }], []),
+          IO,
+        );
         assertEquals(turn.text, "slow but alive");
         // NOT VACUOUS: the call really did outlive the bound. Without this the case would still pass if
         // the server answered instantly, and would then be testing nothing at all.
         assert(
-          ms > SEAM_MS,
-          `the call took ${ms}ms, which never crossed the ${SEAM_MS}ms bound`,
+          ms > PREWIRE_MS,
+          `the call took ${ms}ms, which never crossed the ${PREWIRE_MS}ms bound`,
         );
       });
     } finally {

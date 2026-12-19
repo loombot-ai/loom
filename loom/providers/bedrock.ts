@@ -449,21 +449,6 @@ export class BedrockProvider implements Provider {
     private modelId: string,
     private maxTokens: number = BedrockProvider.DEFAULT_MAX_TOKENS,
     /**
-     * The pre-wire bound for this provider. Undefined means the shipped one — `withPreWireDeadline`'s
-     * own default, `PREWIRE_MS` — so there is still exactly ONE copy of the number and this adds no
-     * second default to drift from it.
-     *
-     * A TEST SEAM, like `mountMcpServer`'s `handshakeMs` and `Rollout`'s `replMaxWaitMs`, and for the
-     * identical reason: an honest test of this deadline otherwise costs `PREWIRE_MS` of wall clock
-     * twice over — 21s of the suite, measured — and a test that shortens the bound is still testing the
-     * real path, because the wedge, the real credential chain, the real signing and the real client are
-     * all unchanged. What it must NOT do is become a flag: no deployment wants a different number.
-     */
-    private preWireMs?: number,
-    /** How many requests a stream that keeps failing mid-answer gets, in all. Undefined is `ATTEMPTS`,
-     * the SDK's own budget (`withMidStreamRetry`). A TEST SEAM, for `preWireMs`'s reason. */
-    private midStreamTries?: number,
-    /**
      * Start non-streamed (`false`) instead of discovering it.
      *
      * NOT a tuning flag — the distinction this file's other options are careful about. It exists because
@@ -477,9 +462,8 @@ export class BedrockProvider implements Provider {
      * WHERE to point, for a caller that knows (`AwsTarget`). Default `{}` is the process's own answer, so
      * `factory.ts` and every existing call site are unchanged.
      *
-     * NOT a test seam, unlike `preWireMs` and `midStreamTries` above it — it is the seam `OpenAIProvider`
-     * has had all along as `baseUrl`, and its absence here is why Bedrock tests had to swap process
-     * environment. A deployment reason to set it: one process serving agents in two regions or two
+     * NOT a test seam: it is the seam `OpenAIProvider` has had all along as `baseUrl`, and its
+     * absence here is why Bedrock tests had to swap process environment. A deployment reason to set it: one process serving agents in two regions or two
      * accounts, which sub-agents and the compactor make a real shape rather than a hypothetical.
      */
     private aws: AwsTarget = {},
@@ -764,11 +748,10 @@ export class BedrockProvider implements Provider {
         } finally {
           if (client) this.#release(client);
         }
-      }, { ms: this.preWireMs, label: "bedrock", signal: opts.signal });
+      }, { label: "bedrock", signal: opts.signal });
     const out = await withMidStreamRetry(once, {
       label: "bedrock",
       signal: opts.signal,
-      tries: this.midStreamTries,
       onRestart: opts.onRestart,
     });
     return parseTurn(out, this.maxTokens);

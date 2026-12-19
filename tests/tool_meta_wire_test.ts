@@ -43,7 +43,7 @@ async function bedrockBody(sent: Json[]): Promise<Json> {
   // call. The env version of this block raced every sibling file under `deno test --parallel` — one
   // process, one environment — and needed `withFakeAws`'s lock to be safe. An argument needs nothing.
   try {
-    const turn = await new BedrockProvider("test-model", 16, undefined, undefined, true, {
+    const turn = await new BedrockProvider("test-model", 16, true, {
       endpoint: `http://127.0.0.1:${server.addr.port}`,
       region: "us-west-2",
       credentials: () => Promise.resolve({ accessKeyId: "AKIATEST", secretAccessKey: "secret" }),

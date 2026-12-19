@@ -179,8 +179,6 @@ async function fromEntry(
       return new BedrockProvider(
         model,
         maxTokens,
-        undefined,
-        undefined,
         // `#stream=off` on the spec's `@URL` (`takeSpecFragment`): non-streamed Converse from the first call.
         !nonStream,
         await awsTarget(entry, baseUrl, http1),
@@ -290,7 +288,7 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
     // `#http=1.1` rides with the URL it was written on (`takeSpecFragment`): a custom endpoint is HTTP/2
     // by default, and this fragment is the one way to ask for the other transport. `#stream=off` rides
     // the same way and starts the provider on the non-streamed Converse.
-    return new BedrockProvider(model, maxTokens, undefined, undefined, !nonStream, {
+    return new BedrockProvider(model, maxTokens, !nonStream, {
       ...(baseUrl ? { endpoint: baseUrl } : {}),
       ...(http1 ? { http1: true } : {}),
     });

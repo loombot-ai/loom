@@ -32,7 +32,9 @@ import { cachePositions, cacheTtls, lastAssistantIndex } from "../loom/providers
 import { makeProvider, splitAnthropicSpec } from "../loom/providers/factory.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
 import { ProviderRejection } from "../loom/providers/rejection.ts";
-import { RETRY_AFTER_MAX_MS, retryAfterMs } from "../loom/providers/retry.ts";
+import { ATTEMPTS, RETRY_AFTER_MAX_MS, retryAfterMs } from "../loom/providers/retry.ts";
+import { announcedWaits, assertSlept, onFakeClock, RATE } from "./fixtures/fake_clock.ts";
+import { FakeTime } from "@std/testing/time";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { UsageError } from "../loom/usage_error.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
@@ -55,18 +57,13 @@ function unmarked<T>(w: T): T {
 const b64 = (s: string) => btoa(s);
 const user = (content: unknown): ChatMessage => ({ role: "user", content });
 
-/** A provider aimed at `srv`, with a recording sleep so a backoff is observed rather than waited. */
-function aimed(srv: AnthropicServer, slept: number[] = [], o: AnthropicOptions = {}) {
+/** A provider aimed at `srv`, as shipped: its retry budget is `ATTEMPTS` and its backoff a real sleep, so a test
+ * that reaches a retry runs it on a fake clock (`onFakeClock`) and reads the waits off the retry notices. */
+function aimed(srv: AnthropicServer, o: AnthropicOptions = {}) {
   return new AnthropicProvider("claude-test", {
     baseUrl: srv.url,
     apiKey: "sk-test",
     maxTokens: 64,
-    attempts: 10,
-    midStreamTries: 1,
-    sleep: (ms) => {
-      slept.push(ms);
-      return Promise.resolve();
-    },
     ...o,
   });
 }
@@ -209,7 +206,7 @@ Deno.test("wire: POST {base}/v1/messages with x-api-key, anthropic-version and t
       description: "run code",
       parameters: { type: "object", properties: { code: { type: "string" } } },
     }];
-    await aimed(srv, [], { maxTokens: undefined }).generate(
+    await aimed(srv, { maxTokens: undefined }).generate(
       [{ role: "system", content: "you are loom" }, user("hi")],
       tools,
     );
@@ -309,7 +306,7 @@ Deno.test("cache: cache_control at EXACTLY Bedrock's cache points — after the 
 Deno.test("cache: the provider always marks the prompt cache, built directly or through the factory", async () => {
   await withFake(() => anthropicAnswer(["ok"]), async (srv) => {
     const t = longTranscript(9);
-    await aimed(srv, []).generate(t, []);
+    await aimed(srv).generate(t, []);
     await (await makeProvider(`anthropic:claude-test@${srv.url}`, 64)).generate(t, []);
     const has = srv.bodies.map((b) => JSON.stringify(b).includes('"cache_control"'));
     assertEquals(has, [true, true]);
@@ -756,7 +753,7 @@ Deno.test("poison: a refused image in an Anthropic history is REWRITTEN as text 
         },
         { role: "assistant", from: "agent", content: "A big picture." },
       ];
-      const run = await runTask(aimed(srv, []), history, dir);
+      const run = await runTask(aimed(srv), history, dir);
       // The picture is OLDER than the last answer, so the refused request added nothing structured: the
       // whole history is rewritten, in one repair (`refused_turn.ts`).
       assertEquals(srv.bodies.length, 2, "one refusal, one retry");
@@ -844,11 +841,16 @@ Deno.test("retry: 529, 429 and 500 before the stream are retried; retry-after is
       ? refuse(503, "api_error", "unavailable", { "retry-after": "600" })
       : anthropicAnswer(["finally"]);
   await withFake(script, async (srv) => {
-    const slept: number[] = [];
     let restarts = 0;
-    const turn = await aimed(srv, slept).generate([user("hi")], [], {
-      onRestart: () => restarts++,
-    });
+    // At RATE, not FAST_RATE: at 1000x the requests' own wall time alone covers the backoffs (measured: a
+    // mutant sleeping 1 ms still showed 40 s of fake time), and the clock could not tell a sleep from none.
+    const { value: turn, lines, took } = await onFakeClock(
+      () => aimed(srv).generate([user("hi")], [], { onRestart: () => restarts++ }),
+      RATE,
+    );
+    const slept = announcedWaits(lines);
+    // MUTANT: print the retry-after but sleep 1 ms — the notices still read right; the clock does not.
+    assertSlept(took, slept);
     assertEquals(turn.text, "finally");
     assertEquals(srv.bodies.length, 5);
     // MUTANT: `backoffMs` ignoring its retryAfter — the first two fail.
@@ -876,14 +878,15 @@ Deno.test("retry: x-should-retry: false is obeyed; a non-transient 4xx is not re
     assertEquals(srv.bodies.length, 1);
   });
   await withFake(() => refuse(529, "overloaded_error", "Overloaded"), async (srv) => {
-    const slept: number[] = [];
-    const err = await aimed(srv, slept, { attempts: 3 }).generate([user("hi")], []).then(
-      () => null,
-      (e) => e,
+    // The SHIPPED budget, on the fake clock: `ATTEMPTS` requests and the backoffs between them.
+    const { value: err, lines, took } = await onFakeClock(
+      () => aimed(srv).generate([user("hi")], []).then(() => null, (e) => e),
+      RATE,
     );
     assertStringIncludes(String(err), "529 overloaded_error: Overloaded");
-    assertEquals(srv.bodies.length, 3, "three requests in all, and no fourth");
-    assertEquals(slept.length, 2);
+    assertEquals(srv.bodies.length, ATTEMPTS, ATTEMPTS + " requests in all, and no more");
+    assertEquals(announcedWaits(lines).length, ATTEMPTS - 1);
+    assertSlept(took, announcedWaits(lines));
   });
 });
 
@@ -891,25 +894,30 @@ Deno.test("retry: a connection that cannot be made is retried, then said, naming
   const l = Deno.listen({ hostname: "127.0.0.1", port: 0 });
   const port = (l.addr as Deno.NetAddr).port;
   l.close();
-  const slept: number[] = [];
-  const p = new AnthropicProvider("m", {
-    baseUrl: "http://127.0.0.1:" + port,
-    apiKey: "k",
-    attempts: 2,
-    sleep: (ms) => (slept.push(ms), Promise.resolve()),
-  });
-  const err = await p.generate([user("hi")], []).then(() => null, (e) => e);
+  const p = new AnthropicProvider("m", { baseUrl: "http://127.0.0.1:" + port, apiKey: "k" });
+  const { value: err, lines, took } = await onFakeClock(
+    () => p.generate([user("hi")], []).then(() => null, (e) => e),
+    RATE,
+  );
   assertStringIncludes(String(err), "could not reach http://127.0.0.1:" + port + "/v1/messages");
-  assertEquals(slept.length, 1, "retried once, then said");
+  const waits = announcedWaits(lines);
+  assertEquals(waits.length, ATTEMPTS - 1, "retried the whole budget, then said");
+  assertSlept(took, waits);
 });
 
 Deno.test("retry-after: seconds, milliseconds and an HTTP date; the cap is a minute", () => {
   assertEquals(retryAfterMs(new Headers({ "retry-after": "2" })), 2000);
   assertEquals(retryAfterMs(new Headers({ "retry-after-ms": "250", "retry-after": "9" })), 250);
-  assertEquals(
-    retryAfterMs(new Headers({ "retry-after": new Date(10_000).toUTCString() }), 4_000),
-    6_000,
-  );
+  // An HTTP date is read against the clock: 10 s on it, read at 4 s, is 6 s from now.
+  const time = new FakeTime(4_000);
+  try {
+    assertEquals(
+      retryAfterMs(new Headers({ "retry-after": new Date(10_000).toUTCString() })),
+      6_000,
+    );
+  } finally {
+    time.restore();
+  }
   assertEquals(retryAfterMs(new Headers({ "retry-after": "soon" })), undefined);
   assertEquals(retryAfterMs(new Headers()), undefined);
   assertEquals(RETRY_AFTER_MAX_MS, 60_000);
@@ -917,7 +925,7 @@ Deno.test("retry-after: seconds, milliseconds and an HTTP date; the cap is a min
 
 Deno.test("stream: a 200 with no events is said and not retried — a server that does not stream", async () => {
   await withFake(() => [], async (srv) => {
-    const err = await aimed(srv, [], { midStreamTries: 5 }).generate([user("hi")], []).then(
+    const err = await aimed(srv).generate([user("hi")], []).then(
       () => null,
       (e) => e,
     );
