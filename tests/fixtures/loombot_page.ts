@@ -802,6 +802,8 @@ export function runPage(
     log: new El(),
     in: new El(),
     status: new El(),
+    // THE ROW'S CARD (2026-12-18): `client/status_row.js` owns it, and the rig's document must hold one.
+    statuscard: new El(),
     // THE CONTEXT READING is its own element, between the count and the end of the row (2026-10-09): the row
     // is word, then count, then ctx, and the dots between them are CSS, so a part with nothing to say
     // leaves no separator behind.

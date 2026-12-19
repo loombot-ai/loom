@@ -64,6 +64,8 @@ import { BLANK_PIXEL, NL, shownUrl, textNodes } from "./markdown.js";
 // WHAT THE DRAFT KEEPS OF A PICTURE, and the four decisions a test can hold without a browser
 // (client/draft.js states the whole of it).
 import { chipRecord, delBlob, getBlob, loadable, looksOf, putBlob, takenChips } from "./draft.js";
+// THE STATUS ROW IS ONE COMPONENT (2026-12-18): it owns the word, the hint and the card - see that file.
+import { createStatusRow } from "./status_row.js";
 
 // The SESSION this page IS, read off the URL rather than passed in: the server renders one PAGE for every
 // session, so the only thing that distinguishes this tab is its address.
