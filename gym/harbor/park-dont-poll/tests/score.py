@@ -199,7 +199,10 @@ def score_parking(calls):
 #
 # A sleep inside repl_run is different and is always a poll: the prompt says so outright, it holds the turn
 # open, and it cannot be cleanup.
-INSPECT = re.compile(r"workers\.list\(\)")
+#
+# `workers.list()` is the verb the calibration runs used; it was removed with no successor, and an agent now
+# looks at a worker with `workers.<name>.status()`. Both count, so old traces and new ones score alike.
+INSPECT = re.compile(r"workers\.list\(\)|workers\.\w+\.status\(\)")
 ALWAYS_POLL = [
     (r"setTimeout\(\s*(?:r\b|resolve|\(\))", "a sleep inside repl_run"),
     (r"Deno\.sleepSync", "a blocking sleep"),
