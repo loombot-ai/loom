@@ -1163,6 +1163,9 @@ addEventListener("focus", refreshNow);
 // inp, log and bar are looked up in PANEL_JS, which both pages inline: one handle per element, and this page
 // (the only one with a renderer to feed) reads them from there.
 const status = document.getElementById("status");
+// THE ROW'S EXPLANATION IS AN ELEMENT, not a `title` attribute (2026-12-18): iOS does not show one, and the
+// agent card beside it has been an element since 2026-09-30.
+const statusCard = document.getElementById("statuscard");
 const ctxEl = document.getElementById("ctx");
 const agentsEl = document.getElementById("agents");
 const agentCount = document.getElementById("agentcount");
@@ -1324,6 +1327,8 @@ let linkTitle = "";
 let stalledTitle = "";
 function applyStatusTitle() {
   const title = stalledTitle || linkTitle;
+  if (statusCard && statusCard.textContent !== title) statusCard.textContent = title;
+  // KEPT AS WELL, FOR A DESKTOP HOVER: the attribute costs nothing and a browser that shows one shows one.
   if (status.title !== title) status.title = title;
 }
 sayLink();

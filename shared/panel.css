@@ -552,6 +552,33 @@ button:disabled {
   outline: 1px solid var(--line-hover);
   outline-offset: 1px;
 }
+/* **THE STATUS ROW'S OWN CARD, AND IT IS THE AGENT CARD'S TWIN** (owner, 2026-12-18, with two screenshots: the
+   agent card appears on a phone and the status row's tooltip does not). A `title` attribute is invisible on iOS, so
+   the explanation is an element shown on hover or focus - the shape `#agentcard` has had since 2026-09-30. */
+#statuscard {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: var(--sp-2) var(--sp-3);
+  white-space: pre;
+  font-size: var(--type-meta);
+  line-height: var(--lh-meta);
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  z-index: 1;
+}
+#status:hover #statuscard,
+#status:focus-within #statuscard {
+  display: block;
+}
+#status {
+  position: relative;
+}
 #agentcard {
   display: none;
   position: absolute;
