@@ -5426,6 +5426,14 @@ function piiFormOpen(from) {
   settingsSet({ piiEditFrom: from === undefined ? null : from });
   provSet("piiname", settingsState.piiEditFrom === null ? "" : settingsState.piiEditFrom);
   provSet("piivalue", "");
+  // THE PLACEHOLDER SAYS WHAT AN EMPTY BOX MEANS: editing, an empty box keeps the saved value - so the box
+  // asks for a replacement rather than for "the value itself".
+  var valueBox = document.getElementById("piivalue");
+  if (valueBox) {
+    valueBox.placeholder = settingsState.piiEditFrom === null
+      ? "the value itself"
+      : "leave empty to keep the value";
+  }
   var box = document.getElementById("piiagent");
   if (box) {
     var seen = null;
