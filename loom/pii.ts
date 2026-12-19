@@ -680,6 +680,11 @@ function describe(value: unknown): string {
  */
 export const PII_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/** THE VARIABLES A CHILD NEEDS TO BE A PROCESS: a value registered under one of these names would replace
+ * what the repl's own `sh` and path resolution read. Refused rather than injected - a person naming a
+ * secret `PATH` is not asking for the repl to stop being able to run commands. */
+const PII_VAR_RESERVED = ["PATH", "HOME", "TMPDIR", "PWD", "IFS", "SHELL"];
+
 export function piiEnv(
   names: readonly string[],
   path: string,
@@ -698,6 +703,13 @@ export function piiEnv(
         refused: "pii: " + JSON.stringify(name) +
           " is not a shell variable name (letters, digits and _ only," +
           " not starting with a digit) — it cannot be handed to a repl as an environment variable",
+      };
+    }
+    if (PII_VAR_RESERVED.includes(name)) {
+      return {
+        vars: {},
+        refused: "pii: " + JSON.stringify(name) +
+          " is a variable the repl itself needs, so it cannot carry a value",
       };
     }
     const entry = entries.find((e) => e.name === name);

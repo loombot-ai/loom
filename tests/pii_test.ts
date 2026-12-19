@@ -325,6 +325,10 @@ Deno.test("pii: a value reaches a repl's environment only when its agent flag is
   assertStringIncludes(String(piiEnv(["missing"], path).refused), "no value registered");
   // NOT A SHELL VARIABLE NAME: `$Wanru-SIN` in sh is not a variable. Never renamed to fit.
   assertStringIncludes(String(piiEnv(["Wanru-SIN"], path).refused), "not a shell variable name");
+  // A VARIABLE THE CHILD ITSELF NEEDS is refused rather than injected: a value named PATH would replace the
+  // path its own `sh` resolves by.
+  assertEquals(addPii("PATH", "abcdefgh12345678", path, [], true).code, 0);
+  assertStringIncludes(String(piiEnv(["PATH"], path).refused), "the repl itself needs");
 });
 
 Deno.test("pii: a repl started with pii has the value in `sh` and in the body, past mustScrub", async () => {
@@ -351,9 +355,14 @@ Deno.test("pii: a repl started with pii has the value in `sh` and in the body, p
       "e1",
       { waitMs: 250, maxWaitMs: 30_000, wake: () => false },
     );
-    const got = JSON.stringify(ran.value);
-    assertStringIncludes(got, "sk-abcdefgh12345678");
-    assertStringIncludes(got, "ANTHROPIC_API_KEY");
+    // THE THREE HALVES SEPARATELY: the body's own env, the shell's env, and the list - a single substring
+    // over the whole JSON would pass on the body alone with `sh` broken.
+    const said = (v: unknown) =>
+      (v as Array<{ text?: string }> | undefined)?.map((b) => b.text ?? "").join("") ?? "";
+    const [body, shOut, list] = JSON.parse(said(ran.value)) as [unknown, unknown, unknown];
+    assertEquals(body, "sk-abcdefgh12345678", "Deno.env.get in the body");
+    assertEquals(shOut, "sk-abcdefgh12345678", "the same name from sh's own environment");
+    assertEquals(list, "ANTHROPIC_API_KEY", "PII_ENV_VARS names what is set");
   } finally {
     await repl.close();
   }

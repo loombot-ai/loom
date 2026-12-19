@@ -525,7 +525,6 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
 <input id="piivalue" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the value itself">
 </div>
 <div class="fieldrow">
-<label class="provlab" for="piiagent">agent</label>
 <label class="consentrow"><input class="consentbox" type="checkbox" id="piiagent"><span class="blocksaid">the agent may use this value in a repl</span></label>
 </div>
 </form>
