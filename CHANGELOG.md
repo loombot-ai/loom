@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.3.21 — 2026-12-19
+
+**A SENSITIVE VALUE CAN NOW BE USED BY CODE WITHOUT THE MODEL SEEING IT, AND A TAG RELEASES END TO END.**
+
+- **PII, used and not shown** (#42, #43, #46, #47). A value in `~/.loom/pii.json` can be marked
+  `agent: true` on the settings page; `repl_run({ pii: ["NAME"] })` (and `repl_sh`) then has it in the
+  repl's environment for that call — `$NAME` in `sh`, `Deno.env.get("NAME")` in the body — while the model
+  still only ever receives `[[masked NAME]]`. The value rides the EXEC (`execScope`), not the process: two
+  execs in flight do not cross, and a call that names nothing gets nothing. `PII_KEYS` (in every repl's
+  environment) lists the names that may be asked for. A name the child booted with (`PATH`, `HOME`) is
+  refused rather than overwritten; `*_API_KEY` was scrubbed at spawn and still gets through. The flag is a
+  consent record, not a boundary: masking covers what is sent to the provider only, and a value that is
+  printed or returned is written to the repl log. The edit dialog's value box now says `leave empty to keep
+  the value`.
+
+- **The settings page's checkbox is the browser's** (#45). The page no longer hides a real checkbox and
+  paints a glyph of its own — which left the private-info form's checkbox invisible when the glyph was not
+  drawn with it.
+
+- **A tag releases everything, with no hand step** (#48). `release:r2` — the R2 upload and the public-host
+  verification of every object, `current` last — and the Homebrew formula update (from the bytes just
+  published) now run in the release workflow after the GitHub release. `release_r2.ts` treats a missing
+  `wrangler` binary as a failed command so its `npx wrangler` fallback runs on a CI runner.
+
+- **Test fixes** (#41 and two flakes): the account-link rig asks only what its decision needs, a shutdown
+  test gives the slow-removal case its budget, and the app-mcp latency claim is the median under 100 ms
+  with every sample inside the 2026/4 ceiling.
+
 ## 0.3.20 — 2026-12-18
 
 **THE STATUS ROW BECOMES A COMPONENT, THE DIALOG IS FITTED, AND A WEEK OF TEST SEAMS IS DELETED.**
