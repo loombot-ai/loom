@@ -1906,7 +1906,10 @@ export function linkDetail() {
     (probe === null ? "never asked" : (probe.alive ? "answered " : "no answer ") + ago(probe.at)) +
     // WHICH "STUCK" THIS IS: `probeLink` answers "did any text arrive", `upNow` answers "is the link ready", and a
     // page can be the first without the second - which is `connecting…` with `redials 0` and probes that answered.
-    " · " + (upNow(client) ? "link ready" : "link NOT ready"),
+    " · " + (upNow(client) ? "link ready" : "link NOT ready") +
+    // WHICH "NOT READY": the peer's own phase (`relay/peer.ts` `phase`), the one word that separates a dial in
+    // flight from a `joined` page whose machine never said hello.
+    (phaseNow() === "" ? "" : " (" + phaseNow() + ")"),
   ].join("\n");
 }
 
@@ -2273,6 +2276,12 @@ function repairTheLink() {
  * phase that has outlived its dial cannot exist. No client is no dial. `linkPhase` is the probes' record and
  * decides nothing.
  */
+function phaseNow() {
+  if (client === null) return "";
+  const said = client.status();
+  return said !== null && typeof said === "object" && typeof said.phase === "string" ? said.phase : "";
+}
+
 function dialingNow() {
   // `client.status` IS NOT PROBED (2026-11-08): it is `LoomClient`'s own method, unconditional like `stop` and
   // `alive` in `relay/peer/client.ts`, so `typeof client.status !== "function"` was a branch no page could reach.
