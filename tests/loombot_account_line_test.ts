@@ -455,3 +455,47 @@ Deno.test("account row: the row is reachable by the id the page and the rig look
   assertStringIncludes(html, 'id="acctline"');
   assertStringIncludes(html, 'id="acctbtn"');
 });
+
+Deno.test("account row: aria-pressed says the state beside the name, in EVERY state", () => {
+  // THE LABEL IS ONE NAME IN EVERY STATE AND THE INK IS COLOUR ALONE (owner, 2026-11-27/28), so `aria-pressed` is
+  // the only way a reader that cannot see the phone learns whether this machine works. a3238282 put it on the
+  // button; the merge 8408af1a (2026-11-27) kept the side without it, and three browser rigs reported it missing in
+  // every state. Pinned here, without a browser, on the row and on the document a machine serves.
+  const cases: Array<[string, AccountView, "true" | "false"]> = [
+    ["not signed in", ENABLE_SIGNED_OUT, "false"],
+    ["signed in, no link", ENABLE_SIGNED_IN, "false"],
+    [
+      "signed in, link reconnecting",
+      { ...ENABLE_SIGNED_IN, relayOn: true, relayLink: TRYING },
+      "false",
+    ],
+    ["working", { ...ENABLE_SIGNED_IN, relayOn: true, relayLink: UP }, "true"],
+  ];
+  for (const [name, view, pressed] of cases) {
+    const html = accountLine(view);
+    const button = html.match(/<button id="acctbtn"[^>]*>/)?.[0] ?? "";
+    assertEquals(
+      button.match(/aria-pressed="([^"]*)"/)?.[1] ?? null,
+      pressed,
+      name + ": the press's aria-pressed is wrong or missing: " + button,
+    );
+    // AND IT AGREES WITH THE STATE THE SCRIPT READS BACK, so the two cannot drift apart.
+    assertEquals(
+      button.includes('data-state="working"'),
+      pressed === "true",
+      name + ": aria-pressed and data-state disagree: " + button,
+    );
+    const served = servedPage({
+      rows: [],
+      provider: null,
+      closeable: false,
+      account: view,
+      accountOrigin: DEFAULT_ACCOUNT_ORIGIN,
+    });
+    assertStringIncludes(
+      served.match(/<button id="acctbtn"[^>]*>/)?.[0] ?? "",
+      'aria-pressed="' + pressed + '"',
+      name + ": the served document's row has no aria-pressed",
+    );
+  }
+});
