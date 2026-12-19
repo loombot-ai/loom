@@ -13,8 +13,8 @@
  * MAKES it - a class in a class attribute or classList, an id in an id - so a CSS rule that outlived its element,
  * or a class of the same word as an id, does not count. What a rig asks for ON PURPOSE that the product does not
  * draw says so where it is written: an absence claim goes through `gone(".old")` (`test/browser-test/lib/rig.ts`),
- * and an element the rig draws itself has a `rig-` name. The rigs that cannot be run without a test account and
- * are known stale are in `KNOWN_STALE` below, so that list can only shrink.
+ * and an element the rig draws itself has a `rig-` name. There is no allowance list: a rig
+ * that asks for a name nothing draws is fixed, not excused.
  *
  * WHAT IT CANNOT SEE, said so a green here is not over-read: a class that is still drawn but no longer marks the
  * element the rig means (`#settingspage .block` meant a settings SECTION before every row was a `.block`, and is
@@ -38,20 +38,6 @@ import {
 import { settingsPage } from "../shared/settings_view.ts";
 import { accountLine, ROW_LABEL } from "../shared/account_line.ts";
 
-/**
- * RIGS THIS MACHINE CANNOT RUN AND WHOSE NAMES ARE KNOWN STALE, each with why. Shrink it; never grow it without
- * a reason a reviewer can check.
- */
-const KNOWN_STALE: Readonly<Record<string, { names: readonly string[]; why: string }>> = {
-  "account_link.ts": {
-    names: ["#accountpage", ".acctlink", ".acctstate"],
-    why:
-      "an ACCOUNT rig (the deployed account service and a test account this repository does not hold): the " +
-      "door and the state words it reads were removed from the row on 2026-11-24, so it needs a rewrite " +
-      "against the current row AND a run against the deployed service to verify it",
-  },
-};
-
 const RIG_DIR = new URL("../test/browser-test/", import.meta.url).pathname;
 const read = (f: string) => Deno.readTextFileSync(join(RIG_DIR, f));
 
@@ -59,9 +45,7 @@ Deno.test("every #id and .class a browser rig asks for is one the product still 
   const drawn = await drawnNames();
   const stale: Record<string, string[]> = {};
   for (const f of rigSources()) {
-    const dead = deadNames(read(f), drawn).filter((n) =>
-      !(KNOWN_STALE[f]?.names ?? []).includes(n)
-    );
+    const dead = deadNames(read(f), drawn);
     if (dead.length) stale[f] = dead;
   }
   assertEquals(
@@ -70,16 +54,6 @@ Deno.test("every #id and .class a browser rig asks for is one the product still 
     "a rig asks the page for names nothing draws any more - rename them in the rig; a name it asserts is " +
       "ABSENT goes through gone() (test/browser-test/lib/rig.ts), and an element it draws itself takes a rig- name",
   );
-});
-
-Deno.test("the allowance is still needed: every KNOWN_STALE name is still dead", async () => {
-  const drawn = await drawnNames();
-  for (const [f, { names }] of Object.entries(KNOWN_STALE)) {
-    const dead = deadNames(read(f), drawn);
-    for (const n of names) {
-      assert(dead.includes(n), f + ": " + n + " is no longer stale - drop it from KNOWN_STALE");
-    }
-  }
 });
 
 Deno.test("the reader finds selectors in strings and not in comments", () => {
