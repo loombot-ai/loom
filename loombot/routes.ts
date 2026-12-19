@@ -2655,6 +2655,13 @@ export function serveRegistry(
       }
       // THE CONTRACT BEFORE THIS CHANGE, unchanged: create, open, deliver, and put the row back if the send
       // throws. Nothing keeps a page that predates `hold` from doing exactly what it did yesterday.
+      //
+      // **NAMED BEFORE THE OPEN, NOT AFTER THE SEND.** The row exists from `create()` above, and `open()` starts
+      // an agent, which can take longer than one tick of the change-push loop: a name written after it let that
+      // tick announce the new row to every client as "(unnamed)", and the name followed a tick later — the
+      // flicker the note above says naming here exists to prevent (tests/loombot_client_socket_test.ts holds
+      // `open()` until the first announcement to pin it). A refused send still deletes the row, name and all.
+      const name = registry.nameFrom(r.sess.id, text);
       try {
         const session = await registry.open(r.sess.id);
         session.send(text, []);
@@ -2665,7 +2672,6 @@ export function serveRegistry(
           { status: 400 },
         );
       }
-      const name = registry.nameFrom(r.sess.id, text);
       return Response.json({ ok: true, id: r.sess.id, name });
     }
     // THE TABS: GET /session/<id>/apps — the apps REGISTERED with this session, and who is on each channel.
