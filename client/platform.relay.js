@@ -398,7 +398,7 @@ let linkGen = 0;
  * `send` TWICE (a request's door, and the flush `joined` wakes into a queue again), `askForLease` (the
  * renewal's own re-dial: the arm keeps the socket and asks for a dial only when there is no link left to
  * keep), `linkIsDead`, and `resumeOnVisible`. Nothing else in this file may spell `ready === true` again,
- * and `tests/client_one_rule_test.ts` holds the count, so another caller has to argue itself there.
+ * and `tests/client_one_rule_test.ts` checks the spelling (a caller of `upNow` needs no permission).
  *
  * AND TWO MORE ASK IT ABOUT A LINK A STREAM CAN RIDE (2026-11-07, card: the phone's connect/disconnect loop):
  * `whenHandshaken` (the fork's own answer: a socket built at a link-up must not wait for the next tick of a
@@ -407,8 +407,7 @@ let linkGen = 0;
  * a link NOW - and they exist because `joined` and `ready` are two different facts.
  *
  * `relinkNow` WAS NAMED HERE AND IT IS NOT ONE OF THEM: it asks the one act (`redialNow`) for a link, and
- * the act is what asks this predicate. A name in this list that does not call it is the same drift the
- * count above exists to catch, one comment up.
+ * the act is what asks this predicate. A name in this list that does not call it is drift.
  *
  * ONE SPELLING IS NOT THIS PREDICATE AND IS NOT A DUPLICATE OF IT: `renewalGuard.due` and `absentStep` read the
  * PHASE off a STATUS (`phase !== "ready"`), which is a report about the peer rather than a link in hand. Those
