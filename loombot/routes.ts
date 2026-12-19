@@ -434,6 +434,8 @@ export interface RelayBox {
     /** How many dials in a row have failed (`relay/protocol.ts` `Reconnect.failures`). */
     readonly failures: number;
     readonly since: number;
+    /** Why this machine cannot dial at all (`loombot/relay.ts` `onRefuse`); the row offers the repair then. */
+    readonly why?: string;
   } | null;
   /**
    * **THE ID THIS SERVER DIALS AS** (2026-11-10, card t20261110-214539-c416): derived from this workdir's
