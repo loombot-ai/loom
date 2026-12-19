@@ -506,7 +506,7 @@ function stdioBridge(): ToolBridge {
   const host = {
     spawn: () => Promise.reject(new Error("no host")),
     get: () => undefined,
-    named: () => undefined,
+    heldElsewhere: () => false,
     purge: () => Promise.resolve(0),
   } as unknown as BridgeHost;
   const b = new ToolBridge(host).start();

@@ -367,13 +367,11 @@ async function buildNode(
   // MCP calls the agent's repl code made: each under the step whose call it was made inside, flagged as an
   // inner action (`extra.loom_parent_call_id`), so a consumer counting MODEL tool calls can skip them.
   const unlinkedMcp: J[] = [];
-  // By worker id from meta.json — which loom writes at CLOSE, so a live trajectory matches by agent name
-  // instead (the folder is named for the agent: root, agents/<name>).
+  // By worker id from meta.json, which loom writes at CLOSE; a live trajectory matches the row's folder,
+  // since a name is unique only per parent (two agents may each have a `scraper`).
   const mine = meta.worker
     ? ctx.mcp.get(String(meta.worker)) ?? []
-    : [...ctx.mcp.values()].flat().filter((r) =>
-      r.agent === (path === "root" ? "root" : basename(dir))
-    );
+    : [...ctx.mcp.values()].flat().filter((r) => r.dir === path);
   for (const row of mine) {
     const i = row.parentToolCallId ? callStep.get(row.parentToolCallId) : undefined;
     if (i === undefined) {

@@ -669,8 +669,8 @@ export function render(m: Message): ChatMessage {
   // `agent:name` or `shell:name`, matching `repl:default` — one shape for every machine message, and
   // the kind is the REAL speaker. This was hard-coded `agent:` while an agent was the only thing that
   // could hand off; a `ShellWorker` exiting then read as `agent:ticker`, which is a header that lies.
-  // The worker ID stays out of it: names are unique among the living, so it added a token and no
-  // information.
+  // The worker ID stays out of it: names are unique among the parent's living workers and the message
+  // goes only to that parent, so it added a token and no information.
   const head = `[loom] ${m.worker}:${m.name} ${why}\n`;
   return { role: "user", content: [{ type: "text", text: head }, ...m.blocks] };
 }

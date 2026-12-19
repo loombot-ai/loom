@@ -620,9 +620,7 @@ export class Rollout {
     this.bridge = new ToolBridge({
       spawn: (req, parent) => this.spawn(req, parent),
       get: (id) => this.workers.get(id),
-      // Read off the TREE, exactly as the spawn-time clash check is, so "who holds this name" cannot
-      // drift from what is actually alive.
-      named: (name) => this.root?.subtree().find((w) => !w.terminal && w.name === name),
+      heldElsewhere: (name) => !!this.root?.subtree().some((w) => !w.terminal && w.name === name),
       purge: (target) => this.purge(target),
     }).start();
   }
@@ -1218,18 +1216,11 @@ export class Rollout {
     // BEFORE anything is reserved: a malformed spec, an unbuildable provider or a budget above the model's
     // window is the spawner's answer, with no slot, id or name spent on it.
     const model = req.kind === "shell" ? undefined : await this.#childModel(opts, parent);
-    await this.#makeRoom(parent, procBudget);
-    const id = this.#id();
-    const name = req.name ?? id;
-    // Unique among the LIVING, which is all a label needs: a handoff reads `agent:scraper`, and two
-    // workers that held that name at different times are told apart by where they sit in the
-    // transcript. Run-wide uniqueness was tried and gave up something real for nothing — it forbade
-    // restarting a worker that had stopped or failed under the name it already had.
-    //
-    // Read off the tree rather than tracked in a set, so "living" cannot drift from what is actually
-    // alive: a terminal worker frees its name by becoming terminal, with no bookkeeping to forget.
-    const clash = this.root?.subtree().find((w) => !w.terminal && w.name === name);
-    if (clash) {
+    // Unique among the PARENT'S own living workers, as an MCP server's name is per owner. Checked before
+    // `#makeRoom`, so a refused name evicts nothing, and again after it, since the eviction awaits.
+    const refuseClash = (name: string) => {
+      const clash = parent.children.find((w) => !w.terminal && w.name === name);
+      if (!clash) return;
       throw new Error(
         // SAY WHAT TO DO, in the verb that exists. This said "purge it once it has finished" long after
         // `purge` was deleted — and an agent types what it reads, so a message teaching dead vocabulary is
@@ -1241,7 +1232,12 @@ export class Rollout {
           `another name, or free this one: stopWorker("${name}"). A name is reusable as soon as its ` +
           `worker has ended.`,
       );
-    }
+    };
+    if (req.name !== undefined) refuseClash(req.name);
+    await this.#makeRoom(parent, procBudget);
+    const id = this.#id();
+    const name = req.name ?? id;
+    refuseClash(name);
     this.opts.onProgress?.();
     // The granted roots, so an absolute `dir` is contained rather than trusted. `addDirs` is what the
     // operator passed; the root's own workdir is covered by `parent.workdir` for a depth-1 child and by

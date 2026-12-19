@@ -921,15 +921,11 @@ export class Session {
       //
       // The lookup below is a DIAGNOSTIC, not the check: the teardown is already scoped, and this only
       // decides the wording.
-      const holder = [...this.#clients.entries()].find(([k, m]) => k !== key && m.has(name));
-      if (holder) {
-        const whose = this.rollout.workers.get(holder[0])?.name ?? holder[0];
+      if ([...this.#clients.entries()].some(([k, m]) => k !== key && m.has(name))) {
         const held = [...(mine?.keys() ?? [])];
         throw new Error(
-          `mcp server "${name}" is not yours: it belongs to another agent (${whose}), and a server is ` +
-            `closed by the agent that mounted it. You have: ${
-              held.length ? held.join(", ") : "no servers"
-            }.`,
+          `mcp server "${name}" is not yours — a server is closed by the agent that mounted it. ` +
+            `You have: ${held.length ? held.join(", ") : "no servers"}.`,
         );
       }
       // A REPL IS NOT A WORKER, and its name is the likeliest miss that reaches here: the two do not
