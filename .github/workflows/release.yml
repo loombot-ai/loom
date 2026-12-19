@@ -23,10 +23,10 @@
 # `deno task release:r2` LAST - it is the only writer of the version-independent `current` pointer that every
 # `install.sh` reads, and it runs that upload last on purpose, so a pointer can never move ahead of the bytes
 # it points at (a pointer ahead of the bytes is a 404 for every installer).
-# `release:r2` RUNS HERE, AS THE LAST STEP (2026-12-19): it used to be a hand step that followed this
-# workflow - and a step that is typed by hand is a step that does not happen. It goes UNDER the upload
-# step, never above it: the GitHub release and its assets come first, the bucket and its `current` pointer
-# last.
+# `release:r2` AND THEN THE TAP RUN HERE (2026-12-19): both used to be hand steps after this workflow -
+# and a step that is typed by hand is a step that does not happen. They go UNDER the upload step, never
+# above it: the GitHub release and its assets come first, then the bucket and its `current` pointer, and
+# the tap’s formula last, from the bytes the bucket just took.
 name: release
 
 on:
