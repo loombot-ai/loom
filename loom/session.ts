@@ -15,7 +15,6 @@ import { appendSession, readSession, runDir, stamp, trim, writeSession } from ".
 import { writeTraces } from "./traces.ts";
 import { lastFrontEnd, sealRun, writeRunStart } from "./prune_runs.ts";
 import { Rollout, type RolloutOptions, type RolloutResult } from "./worker/rollout.ts";
-import { UNOWNED } from "./worker/bridge.ts";
 import type { AgentWorker } from "./worker/agent.ts";
 import type { Worker } from "./worker/worker.ts";
 import type {
@@ -25,6 +24,7 @@ import type {
   Progress,
   TerminalStatus,
   ToolSpec,
+  Unstamped,
 } from "./worker/types.ts";
 import type { ChatMessage } from "./providers/types.ts";
 import type { AttachmentLimits } from "./repl/sendable.ts";
@@ -213,7 +213,7 @@ export class Session {
    *
    * Parallel to `#clients` rather than a field on `McpConnection`: the connection is `mcp.ts`'s and knows
    * nothing about the bridge, and the pair (owner, server) is already the identity every other path here
-   * uses. Absent for an ownerless mount, which has no agent to be a credential for.
+   * uses.
    */
   #mcpCreds = new Map<string, Map<string, string>>();
   #root?: AgentWorker;
@@ -645,7 +645,8 @@ export class Session {
 
   async #mountServer(name: string, spec?: unknown, owner?: Worker): Promise<ToolSpec[]> {
     if (!name) throw new Error("startWorker.mcp(name, command): a server needs a name");
-    const key = this.#keyOf(owner);
+    const who = this.#ownerOf(owner);
+    const key = who.id;
     // PER AGENT, and the words are unchanged: what was a collision between two agents that could not
     // see each other is now only a collision with yourself, which is a mistake the message already fits.
     // A server whose process has ENDED is not a claim on its name — the rule a shell worker and a sub-agent
@@ -701,11 +702,7 @@ export class Session {
     // REFUSED, never EVICTED. `#makeRoom` stops the caller's idle children to make room for a spawn;
     // doing that here would make "mount a server" able to kill a sub-agent, which is new behaviour
     // nobody has argued for (`apps-refactor-survey.md` §2.5). A refusal naming what to free is enough.
-    //
-    // Nothing to charge when there is no owner: a mount before the root exists belongs to no agent, and
-    // only a test can reach that (the one production path is a repl request, inside a turn).
-    const who = this.#ownerOf(owner);
-    if (who && who.procFree < 1) {
+    if (who.procFree < 1) {
       throw new Error(
         `process budget exhausted: ${who.procBudget} in use — repl_stop another repl or ` +
           `stopWorker a worker before starting '${name}'`,
@@ -721,11 +718,8 @@ export class Session {
     // environment. This is what makes a loom app possible at all: a server can now call back in, and
     // `ToolBridge.#mcpTokens` records which server it is so its registrations can die with it.
     //
-    // Only when there is an OWNER. An ownerless mount (before the root exists, or a bare `Rollout` in a
-    // test) has no agent whose app it would be, and a credential resolving to nobody is one nothing can
-    // authorise or clean up.
-    const cred = who ? crypto.randomUUID().replaceAll("-", "") : "";
-    if (who) this.rollout.bridge.registerMcp(cred, who, name);
+    const cred = crypto.randomUUID().replaceAll("-", "");
+    this.rollout.bridge.registerMcp(cred, who, name);
 
     // THE ONE DURABLE PATH, AND ONLY WHEN THE APP DECLARED IT (2026-10-01). `~/.loom/app-data/<name>` is
     // made HERE, by the harness, because a variable naming a directory nobody created is a variable an app
@@ -772,7 +766,8 @@ export class Session {
         env: {
           TMPDIR: this.rollout.tmpDir,
           ...(dataDir ? { LOOM_APP_DATA_DIR: dataDir } : {}),
-          ...(cred ? { LOOM_BRIDGE_URL: this.rollout.bridge.url, LOOM_BRIDGE_TOKEN: cred } : {}),
+          LOOM_BRIDGE_URL: this.rollout.bridge.url,
+          LOOM_BRIDGE_TOKEN: cred,
           ...s.env,
         },
         cwd: s.cwd ?? this.opts.workdir,
@@ -784,10 +779,8 @@ export class Session {
         // already gives it (`tracking:loom-apps-as-mcp`, "Delegating to a sub-agent").
         // This said the ROOT for a while, on the ground that a server outlives any one exec so there
         // was no other agent to attribute it to; the mounting worker IS that agent, and it is the one
-        // reading the log. Absent before the root exists — a mount can only happen during a turn, so
-        // the production path always has one, and a test that mounts earlier keeps the old
-        // `stderr: "ignore"`.
-        logDir: who ? mcpLogDir(who.logDir, name) : undefined,
+        // reading the log.
+        logDir: mcpLogDir(who.logDir, name),
         // Whose registry the tools go into, which is the same answer as whose folder they log to.
         owner: key,
         // A push from the server becomes a message to the agent that MOUNTED it, the same way a shell
@@ -804,13 +797,8 @@ export class Session {
         //
         // A TERMINAL owner falls back to the root, because a push nobody will read is a push lost: the
         // root is the agent that can still answer it, or `stopWorker` the server that sent it.
-        // A mount can only happen DURING a turn — the one production path is a repl request
-        // (`bridge.ts`: `this.mcp.mount(...)`), and repl code runs inside an exec — so `#root` exists by
-        // the time any notification can arrive. Nothing is buffered for the pre-start case on purpose:
-        // there is no config-driven mount to reach it (`mcp_test.ts` asserts the workdir holds no config
-        // at all), and a queue with no reader is a leak rather than a feature.
         onNotification: ({ method, params }) => {
-          const to = owner && !owner.terminal ? owner : this.#root;
+          const to = who.terminal ? this.#root : who;
           if (!to || to.terminal) return; // nobody will read it
           // `notifications/message` carries {level, logger, data}; anything else is a server's own
           // method. Both are rendered as text because the agent reads text — the method name is kept so
@@ -828,7 +816,7 @@ export class Session {
             unknown
           >;
           const body = typeof p.data === "string" ? p.data : JSON.stringify(p);
-          to.inputQueue.push({
+          this.#deliver(to, {
             from: name,
             name,
             at: Date.now(),
@@ -840,14 +828,21 @@ export class Session {
         // The server's process ENDED ON ITS OWN — see `#serverExited`.
         onExit: (e) => this.#serverExited(key, name, e),
       });
+      // THE OWNER STOPPED WHILE THIS CONNECTED. `closeAll` reads `#clients`, which this connection was not
+      // in yet, so it was missed — and registering it now would file a live process under a dead owner,
+      // closed by nothing until the session ends. `terminal` is set before `release()` calls `closeAll`, and
+      // this check and the `set` below are one synchronous step, so a stop lands on exactly one side of it.
+      if (who.terminal || this.#closing) {
+        await conn.close();
+        this.rollout.bridge.unmount(name, key);
+        throw new Error(`${who.name} stopped while it was connecting, so it was closed again`);
+      }
       const mine = this.#clients.get(key) ?? new Map<string, McpConnection>();
       mine.set(name, conn);
       this.#clients.set(key, mine);
-      if (cred) {
-        const creds = this.#mcpCreds.get(key) ?? new Map<string, string>();
-        creds.set(name, cred);
-        this.#mcpCreds.set(key, creds);
-      }
+      const creds = this.#mcpCreds.get(key) ?? new Map<string, string>();
+      creds.set(name, cred);
+      this.#mcpCreds.set(key, creds);
       // Every live repl learns the new namespace, and so does the next one created — see
       // `Rollout.refreshCatalogue`, which is what makes a post-open mount reachable at all.
       this.rollout.refreshCatalogue();
@@ -858,7 +853,7 @@ export class Session {
       // A SERVER THAT NEVER MOUNTED HOLDS NO CREDENTIAL. The child may have been spawned before the
       // handshake failed, so the token has to be taken back here rather than left live for a process
       // nothing is tracking.
-      if (cred) this.rollout.bridge.forgetMcp(cred);
+      this.rollout.bridge.forgetMcp(cred);
       throw new Error(
         `mcp server "${name}" failed to mount: ${e instanceof Error ? e.message : String(e)}`,
         { cause: e },
@@ -877,19 +872,27 @@ export class Session {
   /**
    * WHOSE mount this is.
    *
-   * An OWNERLESS mount belongs to the ROOT (decided by Xiaohu, 2026-09-22): the parameter is optional,
-   * 16 test call sites rely on that, and the root is already the fallback for the log folder and for a
-   * server's notifications. Before the root exists there is no agent to attribute one to, so it belongs
-   * to nobody — visible to every agent (`UNOWNED`) and charged to no budget, which is exactly what a
-   * mount at open was before any of this.
+   * An OWNERLESS call belongs to the ROOT (decided 2026-09-22): the parameter is optional, test call
+   * sites rely on that, and the root is already the fallback for a server's notifications. Before the
+   * root exists there is NO ONE to own a server, and that is refused rather than answered with "nobody":
+   * a mount that belonged to no agent was visible to every agent, charged to no budget, unstoppable by
+   * `stopWorker` and its exit notice went nowhere. Its one production caller was ACP's `mcpServers`, which
+   * now mounts for the root after `start()` (2026-12-19), so every server in a run has one owner and costs
+   * that owner one slot.
    */
-  #ownerOf(owner?: Worker): Worker | undefined {
-    return owner ?? this.#root;
+  #ownerOf(owner?: Worker): Worker {
+    const who = owner ?? this.#root;
+    if (!who) {
+      throw new Error(
+        "an MCP server is mounted BY an agent and this session has none yet — Session.start() first",
+      );
+    }
+    return who;
   }
 
   /** The registry key for an owner — see `#ownerOf`. */
   #keyOf(owner?: Worker): string {
-    return this.#ownerOf(owner)?.id ?? UNOWNED;
+    return this.#ownerOf(owner).id;
   }
 
   /**
@@ -1002,7 +1005,7 @@ export class Session {
     // its servers are being closed with it anyway, so there is nobody to tell.
     const to = this.rollout.workers.get(key) as AgentWorker | undefined;
     if (!to || to.terminal) return;
-    to.inputQueue.push({
+    this.#deliver(to, {
       from: name,
       name,
       at: Date.now(),
@@ -1053,7 +1056,7 @@ export class Session {
    *
    * Called from `Worker.release()` through `bridge.mcp.closeAll`, which is the one place both of a
    * worker's endings pass through, and from `close()` for whatever is left at the end of the run (the
-   * unowned bucket, and the root's own, since a root gets no `stop()` of its own before this).
+   * root's own, since a root gets no `stop()` of its own before this).
    *
    * The map entry is dropped BEFORE the awaits, so a purge racing the run's own close cannot close the
    * same connection twice.
@@ -1181,7 +1184,23 @@ export class Session {
   /** Conversation: start the root and return immediately. Nobody awaits a worker. */
   start(): AgentWorker {
     this.#root = this.rollout.start();
+    if (!this.opts.task) this.#held = [];
     return this.#root;
+  }
+
+  /**
+   * What a server sends a root that has NOTHING TO DO yet — no task, and no message from the user — is held
+   * here and delivered ahead of that first message (`send`), so both arrive in one turn. Without it an ACP
+   * session, whose client's servers are mounted for the root before the client's first prompt, could be
+   * woken by a push or an exit notice into a turn nobody asked for. Undefined from then on, and from the
+   * start for a root given a task.
+   */
+  #held?: Unstamped[];
+
+  /** Every message a server sends its owner goes through here — see `#held`. */
+  #deliver(to: Worker, m: Unstamped): void {
+    if (this.#held && to === this.#root) this.#held.push(m);
+    else to.inputQueue.push(m);
   }
 
   /**
@@ -1240,7 +1259,10 @@ export class Session {
    * (loombot's composer), already built through `imageBlock`: they ride the SAME input message as the text.
    */
   send(text: string, blocks: ContentBlock[] = []): void {
-    (this.#root ?? this.start()).send(text, "user", "user", blocks);
+    const root = this.#root ?? this.start();
+    for (const m of this.#held ?? []) root.inputQueue.push(m);
+    this.#held = undefined;
+    root.send(text, "user", "user", blocks);
   }
 
   /**
@@ -1420,8 +1442,8 @@ export class Session {
     } catch (e) {
       traceError = e;
     }
-    // Whatever is LEFT. A worker's own servers went with it (`Worker.release`), so this is the unowned
-    // bucket plus the root's, which has no `stop()` before this point.
+    // Whatever is LEFT. A worker's own servers went with it (`Worker.release`), so this is the
+    // root's, which has no `stop()` before this point.
     //
     // ONE `ps` SNAPSHOT FOR THE WHOLE QUIT, created here because this is the top of it, for anything below
     // that still walks (`tracking:serial-shutdown-teardown`). Lazy — and since the MCP servers, the repls

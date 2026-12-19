@@ -57,9 +57,9 @@ export type Progress = () => void;
  * `/mcp/*` routes refuse and a worker holds nothing.
  *
  * `owner` is the agent whose repl asked, and it is the KEY to everything per-agent: its registry, its
- * log folder, its notifications, and the budget slot the server costs. Optional because 16 test call
- * sites mount with no owner at all; those are attributed to the ROOT (decided 2026-09-22), or to
- * nobody when there is no root yet.
+ * log folder, its notifications, and the budget slot the server costs. Optional because test call
+ * sites mount with no owner at all; those are attributed to the ROOT (decided 2026-09-22), and with no
+ * root yet the mount is REFUSED — every server in a run has an owner (2026-12-19).
  */
 export interface McpLayer {
   mount(name: string, spec?: unknown, owner?: Worker): Promise<ToolSpec[]>;
@@ -68,7 +68,7 @@ export interface McpLayer {
    * Where a mounted server's stderr goes, for the repl to report in `help(workers.<name>)`.
    *
    * OPTIONAL, and that is deliberate: a `Rollout` used with no `Session` has no folder layout to answer
-   * from, and the 16 ownerless test mounts must keep working. Undefined means "nobody named one", which
+   * from. Undefined means "nobody named one", which
    * is what the repl then says rather than inventing a path — the failure this exists to prevent is an
    * agent constructing a run-folder path by hand.
    */

@@ -505,7 +505,8 @@ export async function mountMcpServer(
      */
     logDir?: string;
     /**
-     * Whose registry this server's tools go into — a `WorkerId`, or `UNOWNED` when nothing said.
+     * Whose registry this server's tools go into — a `WorkerId`, or `UNOWNED` when nothing said (a test
+     * that calls this directly; `Session` always names the agent).
      *
      * Passed through rather than resolved here, because who owns a mount is a `Session` decision (an
      * ownerless mount is the root's) and this function is the mechanism, not the policy.

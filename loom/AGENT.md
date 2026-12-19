@@ -446,12 +446,22 @@ suite, after a change of this kind:
   channel, not this one.
 - **An app's environment is assembled in ONE place** - `session.ts` `#mountServer`: `TMPDIR`
   (`<runDir>/tmp`) always, `LOOM_APP_DATA_DIR` only when the mount declared `data`,
-  `LOOM_BRIDGE_URL`/`LOOM_BRIDGE_TOKEN` only for an owned mount, and `...s.env` LAST so an app that sets
-  its own still wins. `LOOM_APP_STATE_DIR` is GONE - per-run state is temp by definition and `TMPDIR`
+  `LOOM_BRIDGE_URL`/`LOOM_BRIDGE_TOKEN` always (every mount is owned), and `...s.env` LAST so an app that
+  sets its own still wins. `LOOM_APP_STATE_DIR` is GONE - per-run state is temp by definition and `TMPDIR`
   already says where temp is. **Anything the harness must set before the child exists can only be
   declared at the MOUNT** (a registration arrives long after the process was spawned with the environment
   it reads), and the mount name IS the app name: `app_mcp.ts` may spell its own `--app`, and nothing checks
   the two agree.
+- **Every MCP server has ONE owner agent, and it is charged one slot** (2026-12-19). `#mountServer` refuses a
+  mount with no agent. An ACP client's `mcpServers` are the ROOT's own, mounted after `start()` exactly as if the
+  root had called `startWorker.mcp` (`acp/backend.ts`): in parallel, counted against the root's budget,
+  stoppable and restartable by it, and a server that fails (the budget included) is a "Not mounted:" line with
+  its reason in the first request, never a failed session. A sub-agent does not see them; a child that needs
+  one starts its own. A server's push or exit notice to a root that has no task and no user message yet is
+  held until the first message (`Session.#held`), so ACP's mount window starts no turn. `UNOWNED` survives
+  only for test fixtures that `bridge.mount` tools with no process. **A mount whose owner went terminal during
+  the connect is closed, not registered** (the `who.terminal` check right before `#clients.set`): `closeAll`
+  reads `#clients` only, so keep that check and the `set` in one synchronous step.
 - **A server-rendered field in an app page is ONE path**: the frame carries the raw text AND the rendering,
   the page injects in ONE place, and the renderer is the SHARED one (`loom/library/file-viewer/render.ts`
   over `loom/markdown/parse.js`) - never a copy. Its HTML is safe to inject because every text node is

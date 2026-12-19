@@ -14,7 +14,7 @@
 // Sequencing: the root parks on `{final: idle}` and every step after it belongs to a CHILD, taken in the
 // order the children ask. So a test spawns one child, waits for its last word, and only then spawns the
 // next — one shared `ScriptedProvider` cannot be raced.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { pidAlive } from "./spawned.ts";
 import { until } from "./poll.ts";
 import { metas } from "./rollout_fixtures.ts";
@@ -487,4 +487,32 @@ Deno.test("mcp: two concurrent mounts of ONE name — one is refused, and no ser
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
+/**
+ * A server still CONNECTING when its owner stops. `closeAll` reads `#clients` only, and a mount is not in
+ * it until its handshake ends, so the late server used to be filed under an agent that no longer existed:
+ * alive, unstoppable, holding a slot nobody had.
+ */
+Deno.test("mcp: a server still CONNECTING when its owner stops is closed, not filed under a dead owner", async () => {
+  await withRig([{ final: "idle" }, { final: "KID: idle" }], async (r) => {
+    await r.said("idle");
+    const kid = await r.spawn("kid", "hold on");
+    await r.said("KID: idle", kid);
+    const pidFile = join(r.dir, "slow.pid");
+    const mounting = r.session.rollout.bridge.mcp!.mount("slow", {
+      command: "sh",
+      args: ["-c", `sleep 1; exec deno run -A ${WHO} S ${pidFile}`],
+    }, kid);
+    await kid.stop(); // closeAll runs while "slow" is still in its handshake
+    const err = await assertRejects(() => mounting, Error);
+    assertStringIncludes(err.message, "stopped while it was connecting");
+    const pid = Number(await Deno.readTextFile(pidFile));
+    await until(
+      "the late server to be reaped",
+      async () => !(await alive(pid)),
+      () => `pid ${pid} lives`,
+    );
+    assertEquals(r.session.mountedServers.includes("slow"), false, "and nothing holds its tools");
+  });
+});
+
 removeScratchAtEnd();
