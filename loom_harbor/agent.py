@@ -532,6 +532,8 @@ class LoomAgent(BaseInstalledAgent):
 
         def start_call(n: str) -> str:
             spec = servers[n]
+            if "url" in spec:
+                return f"await startWorker.mcp({json.dumps(n)}, {json.dumps(spec['url'])});\n"
             args = spec.get("args") or []
             # The args list is passed as JSON, which is valid JS for a string array.
             tail = f", {json.dumps(args)}" if args else ""
@@ -568,15 +570,20 @@ class LoomAgent(BaseInstalledAgent):
         """The task's `[[environment.mcp_servers]]` in loom's `mcpServers` shape.
 
         Harbor declares which servers a task has and leaves registering them to the agent, so
-        this is the translation step. stdio only: loom's client speaks stdio, and an sse/http
-        server would need a URL it cannot spawn.
+        this is the translation step. A stdio server becomes its command and args; a
+        streamable-http one becomes its `url`, which `startWorker.mcp` connects to. SSE is
+        refused: loom's client does not speak it.
         """
         servers = {}
         for server in self.mcp_servers or []:
             transport = getattr(server, "transport", "stdio")
+            if transport == "streamable-http":
+                servers[server.name] = {"url": server.url}
+                continue
             if transport != "stdio":
                 raise ValueError(
-                    f"mcp server {server.name!r} uses {transport!r}; loom mounts stdio servers"
+                    f"mcp server {server.name!r} uses {transport!r}; loom speaks stdio and "
+                    "streamable-http"
                 )
             if getattr(server, "env", None):
                 raise ValueError(
@@ -618,6 +625,33 @@ def _self_check() -> None:
     assert _exit_fault(2) and "bad usage" in _exit_fault(2)
     assert _exit_fault(137) and "137" in _exit_fault(137)
     print("_exit_fault: 4 cases OK")
+    # The task-servers entry: a stdio server is started from its command, a remote one by its url.
+    import asyncio
+    from types import SimpleNamespace as NS
+
+    uploaded = {}
+
+    class Env:
+        async def upload_file(self, source_path, target_path):
+            uploaded[target_path] = Path(source_path).read_text()
+
+    agent = LoomAgent.__new__(LoomAgent)
+    agent._workdir = "/w"
+    agent.mcp_servers = [
+        NS(name="local", transport="stdio", command="deno", args=["run", "s.ts"]),
+        NS(name="remote", transport="streamable-http", url="https://host/mcp"),
+    ]
+    asyncio.run(agent._declare_mcp_servers(Env()))
+    entry = uploaded[f"/w/{TASK_SKILL}/README.md"]
+    assert 'startWorker.mcp("remote", "https://host/mcp");' in entry, entry
+    assert '"deno", ["run", "s.ts"]);' in entry, entry
+    agent.mcp_servers = [NS(name="old", transport="sse", url="https://host/sse")]
+    try:
+        agent._mcp_config()
+        raise AssertionError("an sse server was accepted")
+    except ValueError:
+        pass
+    print("_declare_mcp_servers: 3 cases OK")
 
 
 if __name__ == "__main__":
