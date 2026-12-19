@@ -324,15 +324,14 @@ export const NATIVE_ARGS = {
       "A text payload the body reads as `literal`: the bytes arrive byte-identical, never escaped and never parsed. Use it for anything awkward inside `code` — a quote, a backtick, `${...}`, a newline — so the text never passes through a JavaScript string literal, which is where payloads break. Two traps: do NOT declare `literal` in the body (a redeclaration is a PARSE error, before anything runs), and it is PER CALL — `globalThis.x = literal` keeps it. A MISSING one hands the body `undefined`, so `literal.split(...)` fails with `Cannot read properties of undefined` — an error that names the METHOD, not the argument you forgot. THE COMMONEST USE IS WRITING A FILE, and it is worth seeing once: send the whole text as \`literal\`, and a body of \`await Deno.writeTextFile('notes.md', literal)\` writes it. The text never appears inside the JavaScript, so a backtick, a quote or a template interpolation in it cannot break the call. The same shape serves a commit message, a card body, a sub-agent brief, and a schema you are quoting back.",
     ),
     name: NAME_ARG,
-    // THE NAMES OF PII VALUES THIS REPL MAY USE, as environment variables of its child: a value a person
-    // flagged `agent: true` in the private-info page, injected as `NAME=value`. The body reads it with
-    // `Deno.env.get("NAME")` and `sh` with `$NAME` - the one shape both can use with no method of its own.
-    // `PII_KEYS` (in every repl's environment) is how the agent reads WHICH names it may ask for. A repl's
-    // environment is fixed when its process starts, so this is accepted only when the repl is being
-    // CREATED (`create: true`, or the first call to `default`); an unknown or unflagged name is a refusal,
-    // not an empty variable.
+    // THE NAMES OF PII VALUES THIS CALL MAY USE, as environment variables of the repl's child: a value a
+    // person flagged `agent: true` in the private-info page, injected as `NAME=value` for this exec. The body
+    // reads it with `Deno.env.get("NAME")` and `sh` with `$NAME` - the one shape both can use with no method
+    // of its own. It works on ANY repl, a running one included: the value rides the exec, so a value the
+    // person changed since the repl started is the new one. `PII_KEYS` (in the repl's environment) is how the
+    // agent reads WHICH names it may ask for; an unknown, unflagged or non-variable name is a refusal.
     pii: z.array(z.string()).optional().describe(
-      'PII value names this NEW repl may read as environment variables ($NAME in sh, Deno.env.get("NAME") in the body). `PII_KEYS` lists the names you may ask for. Only when the repl is created, and only for a value a person flagged `agent: true`. Masking covers what is sent to the provider only: a value you print or return is written in the clear to the repl log.',
+      'PII value names this repl may read as environment variables for this call ($NAME in sh, Deno.env.get("NAME") in the body). `PII_KEYS` lists the names you may ask for. Each call that names a value gets its current value. Masking covers what is sent to the provider only: a value you print or return is written in the clear to the repl log.',
     ),
     create: z.boolean().optional().describe(
       `Start a NEW process under this name. Omit \`name\` and you get the '${DEFAULT_REPL}' repl, which is always there and never needs this — that is the normal way to run code. A NAME means you are asking for a SEPARATE namespace and you own its life: pass this to start it, and again after it was stopped or its process died, because in both cases the variables are gone.`,
@@ -359,9 +358,9 @@ A body can be one line, and that is the whole of it: \`return await read("src/da
     cmd: z.string().describe(SH_CMD),
 
     name: NAME_ARG,
-    // THE SAME `pii` AS `repl_run`: `repl_sh` can create a repl too, and hands the call to `repl_run`.
+    // THE SAME `pii` AS `repl_run` (it hands the call to `repl_run`), on any repl, each call.
     pii: z.array(z.string()).optional().describe(
-      "PII value names this NEW repl may read as environment variables - the same as `repl_run`'s `pii`, and the same `PII_KEYS` list of names you may ask for.",
+      "PII value names this call may read as environment variables for this call - the same as `repl_run`'s `pii`, and the same `PII_KEYS` list of names you may ask for.",
     ),
     create: z.boolean().optional().describe(
       "Start a NEW repl under this name — same rule as `repl_run`, since it is the same repl.",
@@ -1454,11 +1453,7 @@ export class AgentWorker extends Worker {
    * at all. Being the implicit repl is also why its name cannot be typed wrong, which is what the rule
    * protects against.
    */
-  #repl(
-    name: string,
-    create = false,
-    piiNames: readonly string[] = [],
-  ): { repl: Repl; fresh: boolean } {
+  #repl(name: string, create = false): { repl: Repl; fresh: boolean } {
     const found = this.#repls.get(name);
     // `create` means "a NEW namespace", so asking for one that is LIVE is a mistake worth naming:
     // silently handing back the existing repl is how two intentions come to share one namespace.
@@ -1472,19 +1467,7 @@ export class AgentWorker extends Worker {
           `to start a fresh one under the same name.`,
       );
     }
-    if (found && !found.dead) {
-      if (piiNames.length) {
-        throw new Error(
-          "repl:" + name +
-            " is already running, and a repl's environment is fixed when its process " +
-            "starts - pass pii: " + JSON.stringify([...piiNames]) +
-            " with create: true on a NEW repl " +
-            "(or repl_stop this one first) to have " + piiNames.join(", ") +
-            " as environment variables.",
-        );
-      }
-      return { repl: found, fresh: false };
-    }
+    if (found && !found.dead) return { repl: found, fresh: false };
     // A dead entry is a BACKSTOP now, not the normal path: `onDied` drops one as it dies. It stays
     // because `Repl` does not require that handler — a caller owning a single repl (a test) wires none.
     if (found) this.#repls.delete(name);
@@ -1516,23 +1499,8 @@ export class AgentWorker extends Worker {
         `process budget exhausted: ${this.procBudget} in use — repl_stop another repl or stopWorker a worker before starting '${name}'`,
       );
     }
-    // THE NAMES THE AGENT ASKED FOR, resolved once here: an unknown name, one whose `agent` flag is off,
-    // or one that is not a shell variable name is a REFUSAL that names the entry - never an empty variable.
-    let pii: Record<string, string> | undefined;
-    const listPath = piiPath(this.#home);
-    if (piiNames.length) {
-      if (listPath === undefined) {
-        throw new Error("pii: there is no home on this machine to read the list from");
-      }
-      const got = piiEnv(piiNames, listPath);
-      if (got.refused) throw new Error(got.refused);
-      pii = got.vars;
-    }
     const repl = new Repl({
       name,
-      pii,
-      // WHICH VALUES IT MAY NAME, in the child's env as `PII_KEYS` - read before any is asked for.
-      piiKeys: listPath === undefined ? [] : piiAgentNames(listPath),
       workdir: this.workdir,
       // MY folder, not the run's: `<my dir>/repl/<name>/`. This is the callsite that produced
       // `w-2-default.log` — a file beside the one `describe()` advertised.
@@ -2857,6 +2825,35 @@ export class AgentWorker extends Worker {
    */
 
   // What the agent is told about this tool is its `.describe()` in `NATIVE_ARGS`, not this comment.
+  /**
+   * THE PII ENVIRONMENT FOR ONE EXEC: the names THIS call asked for, resolved against `~/.loom/pii.json` as
+   * it is NOW, plus `PII_KEYS` (every name a person flagged `agent: true`, comma-separated) so the list the
+   * agent reads is current too. A refusal (an unknown name, a value the person did not flag, a name that is
+   * not a shell variable name) THROWS, and `repl_run` turns that into the tool result.
+   *
+   * It is per EXEC and not per repl because a repl's process is spawned once - the value rides the exec
+   * (`Repl.run`'s `env`) - so a name works in a repl that is already running, and a value the person changed
+   * after that repl started arrives as the new one.
+   */
+  #piiEnvForExec(names?: readonly string[]): Record<string, string> {
+    const path = piiPath(this.#home);
+    if (path === undefined) {
+      if (names && names.length) {
+        throw new Error("pii: there is no home on this machine to read the list from");
+      }
+      return {};
+    }
+    const env: Record<string, string> = {};
+    const keys = piiAgentNames(path);
+    if (keys.length) env.PII_KEYS = keys.join(",");
+    if (names && names.length) {
+      const got = piiEnv(names, path);
+      if (got.refused) throw new Error(got.refused);
+      Object.assign(env, got.vars);
+    }
+    return env;
+  }
+
   private async repl_run(
     { code, literal, name: named, create, pii }: Args<"repl_run">,
     reply: Reply,
@@ -2871,7 +2868,7 @@ export class AgentWorker extends Worker {
     let repl: Repl;
     let fresh: boolean;
     try {
-      ({ repl, fresh } = this.#repl(name, create === true, pii));
+      ({ repl, fresh } = this.#repl(name, create === true));
     } catch (e) {
       // A repl that cannot be spawned AT ALL is not an answer to this call. The one case
       // (`deno_cli.ts`): a compiled loom with no Deno CLI on PATH, where no repl will ever exist, so a
@@ -2885,6 +2882,13 @@ export class AgentWorker extends Worker {
     // Refusing a busy repl belongs in the TOOL RESULT, not in an output message:
     // the exec never ran, so there is no output for it to arrive with, and the fix
     // (name another repl, or stop this one) is the answer to this call.
+    // THE PII THIS CALL NAMED: resolved now, and a refusal is the ANSWER to this call (like a busy repl).
+    let piiEnvNow: Record<string, string>;
+    try {
+      piiEnvNow = this.#piiEnvForExec(pii);
+    } catch (e) {
+      return reply(`[loom] ${e instanceof Error ? e.message : String(e)}`);
+    }
     this.init.onProgress?.();
     const t0 = Date.now();
     // The tool call id IS the exec id: a `result` has to name which exec it belongs to now that
@@ -2914,6 +2918,8 @@ export class AgentWorker extends Worker {
       // inspects, escapes or embeds it. Undefined when the call carried none (`JSON.stringify` drops
       // the field, so a body without one gets no `literal` at all rather than an empty string).
       literal,
+      // THE PII VALUES THIS EXEC CARRIES, set in the child before the body runs (`../repl/js_repl.ts`).
+      env: piiEnvNow,
     });
     const { finished, error, logged, value, coerced, background, resources } = ran;
     // THE CHILD NEVER CAME UP (`Repl.neverCameUp`): it died before it connected to its channel, so it

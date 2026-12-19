@@ -16,6 +16,12 @@
 // before it can spawn anything, so a repl denied network access never needs the registry.
 // deno-lint-ignore no-import-prefix -- no config reaches this process; see above.
 import { z } from "npm:zod@4.6.4";
+
+// THE ENVIRONMENT THIS PROCESS BOOTED WITH (`Repl` spawns it once). `exec`'s own `env` may not replace a
+// name that is in here - `PATH`, `HOME`, `TMPDIR` would replace what the repl's own `sh` resolves by - and
+// because it is the BOOT list, the variables `mustScrub` removed at spawn (`*_API_KEY`) are not in it and
+// a PII value named that way still gets through.
+const BOOT_ENV: ReadonlySet<string> = new Set(Object.keys(Deno.env.toObject()));
 import { OWN_GROUP, OwnedGroup } from "../proctree.ts";
 import { GroupList } from "../cmdgroups.ts";
 // The spawn RECORD (`../spawns.ts`) — the net for the paths that run no code at all. See the comment
@@ -2059,6 +2065,24 @@ function onRequest(req: Record<string, unknown>): void {
       //
       // Note what this does NOT need protecting from: a body spinning in a synchronous loop cannot
       // be interleaved with anything, because it holds the event loop and no request is handled.
+      // THE ENVIRONMENT THIS EXEC CARRIES (PII values the call named, and `PII_KEYS`), set BEFORE the body
+      // runs so `Deno.env.get` and every `sh` it spawns read the value as it is NOW: the repl's process was
+      // spawned once, and the person may have changed the value since. A name the child booted with is
+      // REFUSED rather than overwritten, and the refusal is this exec's result.
+      if (req.env && typeof req.env === "object") {
+        const env = req.env as Record<string, unknown>;
+        const bad = Object.keys(env).find((k) => BOOT_ENV.has(k));
+        if (bad !== undefined) {
+          emit({
+            event: "result",
+            id: String(req.id ?? ""),
+            error: "pii: " + JSON.stringify(bad) +
+              " is already a variable of the repl's own environment - a value cannot replace it",
+          });
+          break;
+        }
+        for (const [k, v] of Object.entries(env)) Deno.env.set(k, String(v));
+      }
       exec(
         String(req.id ?? ""),
         String(req.code ?? ""),
