@@ -1919,7 +1919,6 @@ export function linkReady() {
   return carried !== null && carried.ok === true;
 }
 
-
 export function linkSaid() {
   // AND THE WINDOW IS ASKED TOO, because a stopped page has said its sentence AND stopped: `statusWord` above is
   // the one place that knows the difference, and `grace.stopped` is the one field that holds it.
