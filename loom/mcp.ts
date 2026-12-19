@@ -13,7 +13,7 @@
 // use — see `callTool`.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { ToolBridge } from "./worker/bridge.ts";
+import { type ToolBridge, UNOWNED } from "./worker/bridge.ts";
 import { LogSink } from "./worker/output.ts";
 import { TurnDeadlineError, withTurnDeadline } from "./providers/retry.ts";
 import { decodeBase64 } from "@std/encoding/base64";
@@ -684,7 +684,10 @@ export async function mountMcpServer(
         returns: TOOL_RETURNS,
         fn: (kwargs: Record<string, unknown>) => conn.callTool(t.name, kwargs),
       })),
-      opts.owner,
+      // AN ABSENT OWNER IS A TEST MOUNTING THIS DIRECTLY (`mcp_test.ts`), never a `Session` - `#mountServer`
+      // always names the agent. The `UNOWNED` key is what such a mount lands on, and it is written out here
+      // rather than defaulted on `bridge.mount`, so forgetting the argument in production cannot land there.
+      opts.owner ?? UNOWNED,
     );
   } catch (e) {
     await conn.close();

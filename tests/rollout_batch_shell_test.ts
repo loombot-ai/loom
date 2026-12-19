@@ -24,6 +24,7 @@ import {
 } from "./rollout_fixtures.ts";
 import { describeProcs, processesMatching, unusedSleepSeconds } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { UNOWNED } from "../loom/worker/bridge.ts";
 
 /**
  * The idle-flush interval the three withheld-prompt cases INJECT, in place of the shipped
@@ -668,9 +669,9 @@ Deno.test("load: a namespace SURVIVES a catalogue push", async () => {
       fn: () => "sunny",
       inputSchema: { type: "object" },
       // deno-lint-ignore no-explicit-any
-    }] as any);
+    }] as any, UNOWNED);
     for (const w of rollout.workers.values()) {
-      if (w.kind === "agent") (w as AgentWorker).setCatalogue(rollout.bridge.catalogue());
+      if (w.kind === "agent") (w as AgentWorker).setCatalogue(rollout.bridge.catalogue(UNOWNED));
     }
     const res = await run1;
     const seen = textOf(res.transcript, "tool") + textOf(res.transcript, "user");

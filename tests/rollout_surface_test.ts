@@ -39,6 +39,7 @@ import {
   waitFor,
 } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { UNOWNED } from "../loom/worker/bridge.ts";
 
 Deno.test("value: several results in one exec are labelled by the shape, not by a tag", async () => {
   const { result } = await run([
@@ -490,7 +491,7 @@ Deno.test("value: tool discovery survives the contract, via help(x)", async () =
     description: "Forecast for a city",
     inputSchema: { type: "object", properties: { city: { type: "string" } } },
     // deno-lint-ignore no-explicit-any
-  }] as any);
+  }] as any, UNOWNED);
   try {
     const meta = metaText((await rollout.run()).transcript);
     assertStringIncludes(meta, "weather", "the namespace is listable");

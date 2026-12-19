@@ -17,7 +17,7 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { BEDROCK_LIMITS } from "../loom/providers/attachment_limits.ts";
 import type { Provider } from "../loom/providers/types.ts";
 import type { AttachmentLimits } from "../loom/repl/sendable.ts";
-import type { MountedTool } from "../loom/worker/bridge.ts";
+import { type MountedTool, UNOWNED } from "../loom/worker/bridge.ts";
 
 import type { Worker } from "../loom/worker/worker.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
@@ -152,7 +152,7 @@ export async function run(script: Step[], opts: {
     ...opts.rollout,
   });
   for (const [server, tools] of Object.entries(opts.tools ?? {})) {
-    rollout.bridge.mount(server, tools);
+    rollout.bridge.mount(server, tools, UNOWNED);
   }
   try {
     const root = rollout.start();

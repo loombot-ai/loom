@@ -98,9 +98,10 @@ export interface BridgeHost {
 }
 
 /**
- * The owner key for tools nobody mounted: `bridge.mount(server, tools)` with no owner at all, which is
- * how the TEST FIXTURES insert a namespace with no process behind it (`rollout_fixtures.ts`'s `tools`,
- * and `mountMcpServer` called directly in `mcp_test.ts`).
+ * The owner key for tools nobody mounted — what a TEST FIXTURE passes to `bridge.mount` when it inserts a
+ * namespace with no process behind it (`rollout_fixtures.ts`'s `tools`, and `mountMcpServer` called directly
+ * in `mcp_test.ts`). It is NAMED by the caller: the owner parameter of `mount`/`unmount`/`markEnded`/`catalogue`
+ * has no default, so no production call can reach this key by forgetting an argument.
  *
  * They belong to no agent, so they cannot be scoped to one and every agent sees them. That is not a hole
  * in the per-agent registry: EVERY MCP server in a run has an owner — `Session.#mountServer` refuses a
@@ -197,7 +198,7 @@ export class ToolBridge {
     this.#mcpTokens.delete(token);
   }
 
-  mount(server: string, tools: MountedTool[], owner: string = UNOWNED): void {
+  mount(server: string, tools: MountedTool[], owner: string): void {
     const mine = this.servers.get(owner) ?? new Map<string, Map<string, MountedTool>>();
     const ns = mine.get(server) ?? new Map<string, MountedTool>();
     for (const t of tools) ns.set(t.name, { ...t, server });
@@ -207,7 +208,7 @@ export class ToolBridge {
 
   /** Drop a whole namespace, from ONE owner. Returns whether there was one, so a caller can say "not
    * mounted" — and a name another agent holds is simply absent here. */
-  unmount(server: string, owner: string = UNOWNED): boolean {
+  unmount(server: string, owner: string): boolean {
     this.#ended.get(owner)?.delete(server);
     const mine = this.servers.get(owner);
     if (!mine?.delete(server)) return false;
@@ -223,7 +224,7 @@ export class ToolBridge {
    * `help(workers)` lists it as ended rather than as a live `mcp`. Its tools stay mounted until the stop,
    * because the record does: a call to one answers with how it ended (`McpConnection.callTool`).
    */
-  markEnded(server: string, owner: string = UNOWNED, how: string): void {
+  markEnded(server: string, owner: string, how: string): void {
     const mine = this.#ended.get(owner) ?? new Map<string, string>();
     mine.set(server, how);
     this.#ended.set(owner, mine);
@@ -263,7 +264,7 @@ export class ToolBridge {
    * could call servers whose pushes it would never receive, and could close one out from under its
    * parent. `Rollout.refreshCatalogue` is the other half of that deletion.
    */
-  catalogue(owner: string = UNOWNED): ToolSpec[] {
+  catalogue(owner: string): ToolSpec[] {
     const out: ToolSpec[] = [];
     const keys = owner === UNOWNED ? [UNOWNED] : [owner, UNOWNED];
     for (const k of keys) {
