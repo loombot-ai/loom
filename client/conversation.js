@@ -1163,6 +1163,9 @@ addEventListener("focus", refreshNow);
 // inp, log and bar are looked up in PANEL_JS, which both pages inline: one handle per element, and this page
 // (the only one with a renderer to feed) reads them from there.
 const status = document.getElementById("status");
+// THE ROW IS ONE COMPONENT (2026-12-18): it owns the word and the card, and a caller cannot take one away by
+// assigning `textContent`. `client/status_row.js` carries the argument.
+const statusRow = createStatusRow(status, document.getElementById("statuscard"));
 // THE ROW'S EXPLANATION IS AN ELEMENT, not a `title` attribute (2026-12-18): iOS does not show one, and the
 // agent card beside it has been an element since 2026-09-30.
 const statusCard = document.getElementById("statuscard");
@@ -1303,7 +1306,7 @@ platform.onLinkUp(function () {
  * this page already puts a detail that must not take a row's room (`drawAgents`).
  */
 function sayLink() {
-  status.textContent = platform.linkSaid() || "connecting…";
+  statusRow.set({ word: platform.linkSaid() || "connecting…" });
   // ONLY WHILE THERE IS SOMETHING TO EXPLAIN: a `ready` page has no question to answer, and a tooltip on it
   // would be a promise that hovering tells you something.
   // ALWAYS, AND NOT ONLY WHEN THE LINK HAS A SENTENCE: `connecting…` is the state a person waits in, so it is the
@@ -1326,10 +1329,8 @@ function sayLink() {
 let linkTitle = "";
 let stalledTitle = "";
 function applyStatusTitle() {
-  const title = stalledTitle || linkTitle;
-  if (statusCard && statusCard.textContent !== title) statusCard.textContent = title;
-  // KEPT AS WELL, FOR A DESKTOP HOVER: the attribute costs nothing and a browser that shows one shows one.
-  if (status.title !== title) status.title = title;
+  // THE COMPONENT OWNS THE CARD, the hint that says there is one, and the attribute a desktop may still show.
+  statusRow.set({ detail: stalledTitle || linkTitle });
 }
 sayLink();
 /**
@@ -1885,10 +1886,9 @@ function wordFor(at) {
 function drawWord() {
   const at = panelStateOf(HERE);
   const word = wordFor(at);
-  if (status.textContent !== word) status.textContent = word;
   // The COLOUR is the parked state's, and it belongs with the word: `closed` and `idle` are not warnings.
   const stCls = at !== null && at.state === "parked" ? "stalled" : "";
-  if (status.className !== stCls) status.className = stCls;
+  statusRow.set({ word, cls: stCls });
 }
 /**
  * THE STATUS ROW'S WORD SLOT, DRAWN FROM THE SESSION'S STATE (card t20261104-060017-0253).
@@ -1923,14 +1923,12 @@ function drawStatusRow(msg) {
   // The COLOUR and the full text as a tooltip: the short form is what fits on one line, and the whole notice is
   // in the log a few lines above — but a reader hovering the status row should not have to hunt.
   const stCls = at !== null && at.state === "parked" ? "stalled" : "";
-  if (status.className !== stCls) status.className = stCls;
   stalledTitle = msg.stalled ? noticeText(msg.stalled.text) : "";
   applyStatusTitle();
-  if (status.textContent !== word) {
-    status.textContent = word;
-    // Showing or hiding the line changes the bar's height, so the log's reservation changes too.
-    syncBarSpace();
-  }
+  const changed = status.textContent !== word;
+  statusRow.set({ word, cls: stCls });
+  // Showing or hiding the line changes the bar's height, so the log's reservation changes too.
+  if (changed) syncBarSpace();
   if (ctxEl.textContent !== ctxText) {
     ctxEl.textContent = ctxText;
     syncBarSpace();
@@ -2186,8 +2184,9 @@ function pageRefused(id, refusal) {
   }
   // THE MACHINE'S OWN WORDS WHEN IT SPOKE (`no such session: <id>`, the door's refusals), the page's own
   // when the status is all there is. Both are sentences a person can act on; neither is a retry.
-  status.textContent = refusal.said || SESSION_SAID[refusal.kind] ||
-    SESSION_SAID[SESSION_NOT_ALLOWED];
+  statusRow.set({
+    word: refusal.said || SESSION_SAID[refusal.kind] || SESSION_SAID[SESSION_NOT_ALLOWED],
+  });
 }
 function deleted() {
   // **A PAGE THAT HAS NO SESSION CANNOT HAVE HAD ONE DELETED** (2026-11-06, card t20261106-151811-c2ab). HERE is
@@ -2198,10 +2197,10 @@ function deleted() {
   // kept because the sentence has to be TRUE rather than merely unreachable - the machine's own word for a page
   // that has concluded something is `linkSaid`, and no session is claimed either way.
   if (HERE === "new") {
-    status.textContent = platform.linkSaid() || "not connected";
+    statusRow.set({ word: platform.linkSaid() || "not connected" });
     return;
   }
-  status.textContent = "this session was deleted — start a new one from the panel";
+  statusRow.set({ word: "this session was deleted — start a new one from the panel" });
 }
 function retry() {
   // ONE RETRY IN FLIGHT: a socket that closes twice before its delay is up is still one rebuild, and a rebuild

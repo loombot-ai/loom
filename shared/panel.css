@@ -577,13 +577,23 @@ button:disabled {
 #status:hover + #statuscard,
 #status:focus-within + #statuscard {
   display: block;
+  /* WHICH WAY IT OPENS IS MEASURED, not written here: `client/status_row.js` `place()` sets `top` or `bottom` from
+     the room above the row, because a fixed direction put the card above the window (measured: top -78). */
 }
 /* THE SAME HINT `#agents` WEARS, AND FOR THE SAME REASON: the dotted underline is how this product says "there is
    more under this word" (`#agents` above). Without it the card opens from a word that looks like plain text. */
 #status {
-  position: relative;
   cursor: default;
+}
+/* THE DOTTED HINT SAYS "THERE IS MORE UNDER THIS WORD", so it is drawn only when there is: `setDetail` puts
+   `data-has-detail` on the card and this rule reads it. */
+#status:has(+ #statuscard[data-has-detail]) {
   border-bottom: 1px dotted var(--dim2);
+}
+/* THE CARD IS POSITIONED FROM THE ROW: the word is 18 px tall and the card 72, so anchoring to the word put the
+   card above the top of the window (measured: top -78 on a row at y=702). */
+#statusrow {
+  position: relative;
 }
 #status:focus-visible {
   outline: 1px solid var(--line-hover);

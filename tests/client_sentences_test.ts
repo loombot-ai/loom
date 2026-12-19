@@ -310,14 +310,24 @@ Deno.test("#status stops claiming it is connecting once the page has said why it
   // `drawStatusRow`, for a stalled agent's sentence - and `drawStatusRow` runs on EVERY frame, so a frame with
   // nothing stalled set it to "" and erased the link's text in the same tick. The assertion is that the title is
   // written in exactly ONE place, and that both callers go through it.
+  // THE ROW HAS ONE OWNER, AND IT IS A COMPONENT (2026-12-18): `client/status_row.js` writes the word and the card,
+  // and conversation.js may only call it. What this asserts is the thing that went wrong five times - a second
+  // writer reaching into `#status` directly.
   assertEquals(
-    conversation.split("status.title =").length - 1,
-    1,
-    "the status row's hover is written in more than one place, so one writer erases the other",
+    conversation.split("status.textContent =").length - 1,
+    0,
+    "conversation.js writes #status.textContent directly, so it can erase what the component put there",
   );
   assert(
-    /function applyStatusTitle\(\) \{[\s\S]*?status\.title = title/.test(conversation),
-    "nothing assembles the status row's hover from its two sources",
+    /statusRow\.set\(/.test(conversation),
+    "the status row is not driven through its component",
+  );
+  assert(
+    /function applyStatusTitle\(\) \{[\s\S]*?statusRow\.set\(\{ detail: stalledTitle \|\| linkTitle \}\)/
+      .test(
+        conversation,
+      ),
+    "nothing assembles the status row's explanation from its two sources",
   );
   assert(
     // AND IT IS ASKED FOR IN EVERY LINK STATE (2026-12-18): `connecting…` is the one that owes an explanation, and
