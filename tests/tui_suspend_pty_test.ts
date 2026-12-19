@@ -58,7 +58,7 @@ Deno.test({
     assertEquals(
       r.resumed.text.filter((l) => l.trim().startsWith("» one")).length,
       1,
-      "one prompt",
+      "one prompt: " + JSON.stringify(r.resumed.text),
     );
     assert(r.resumed.text.some((l) => l.includes("four")), "the draft survived the stop");
   },
@@ -75,7 +75,7 @@ Deno.test({
     assertEquals(
       r.modes_seen,
       ["1049h", "1049l", "1049h", "1049l"],
-      "the buffer switches, in order",
+      "the buffer switches, in order: " + JSON.stringify(r.after_q.text),
     );
     assert(r.alternate.resumed, "`fg` did not come back onto the alternate screen");
     assertEquals(

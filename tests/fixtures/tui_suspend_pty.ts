@@ -118,7 +118,14 @@ export async function driveSuspend(
 
       if (open) {
         await pty.write("q");
-        await pty.waitFor(() => pty.modesSeen().includes("1049l"), 15, "the primary screen");
+        // THE SECOND `1049l`: the first one is the Ctrl-Z's, so `.includes` was already true and the wait
+        // returned at once - `after_q` was read before `q` had been processed (Linux: three modes, the last
+        // `1049l` never observed).
+        await pty.waitFor(
+          () => pty.modesSeen().filter((m) => m === "1049l").length >= 2,
+          15,
+          "the primary screen again",
+        );
         await pty.pump(0.7);
       }
       const after_q = await pty.look();

@@ -99,7 +99,12 @@ Deno.test({
     );
     // And it is in the LOG above the prompt, not stuck in the live region.
     const at = r.after_q.rows.findIndex((l) => l.includes(held));
-    assert(at >= 0 && at < r.after_q.last_prompt, "the held answer is not above the prompt");
+    assert(
+      at >= 0 && at < r.after_q.last_prompt,
+      "the held answer is not above the prompt: at=" + at + " last_prompt=" +
+        r.after_q.last_prompt +
+        " rows=" + JSON.stringify(r.after_q.rows),
+    );
   },
 });
 
