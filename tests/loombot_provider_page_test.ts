@@ -3054,6 +3054,11 @@ Deno.test("panel: the sensitive ROW edits and deletes IN THE CARD, and the page 
     "the editor is addressed to the row's own name",
   );
   assertEquals(rig.byId.get("piivalue")!.value, "", "the value box is empty: it has to be");
+  assertEquals(
+    rig.byId.get("piivalue")!.placeholder,
+    "leave empty to keep the value",
+    "an empty box in an EDIT means keep the saved value, so the box says so",
+  );
   assertEquals(card(rig).title!.textContent, "edit sin");
   calls.length = 0;
   rig.byId.get("piiname")!.value = "sin-bc";
