@@ -67,3 +67,32 @@ name that does not exist is a `ReferenceError`, not a warning, and it takes the 
 **And the gate should exist for the markup too** (added 2026-12-18): `#statuscard` was in
 `loombot/page_assets.json` and absent from the document the edge served, and nothing failed. A page whose markup
 and artifact disagree is a page that renders one of them, and the assertion that they agree is one regex.
+
+## 6. Measure what the person SEES, not what the property says
+
+**Six deploys on one status row, and every measurement was "correct".** The `title` attribute held three lines of
+text - iOS shows no `title`. `clientWidth` was `0` - that is CSSOM's answer for an element with no box, not a
+report that nothing overflowed. `actsInside: true` - the buttons were inside the card, compressed to 9 px. A
+`display: block` on the card - it was displayed 78 px above the top of the window.
+
+**The question to ask is the one the screenshot asks:**
+
+| instead of                   | ask                                                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| `el.title` is non-empty      | is there an ELEMENT on screen, and does focusing the word make it visible?              |
+| `el.clientWidth` is 0        | `getComputedStyle(el).display` - an inline element has no box and cannot scroll         |
+| `acts.bottom <= card.bottom` | `acts.height >= 44` - inside, but squashed, is still wrong                              |
+| `display: block`             | `getBoundingClientRect()` against `innerHeight` - displayed off-screen is not displayed |
+
+**And the cheapest move, every time: print the structure before writing a rule.** `card.children` said the card has
+two children, not three, and that one line explained a grid row that had been `0px` for an hour.
+
+## 7. Read the sibling that already does it
+
+**`#agentcard` was in the same stylesheet, doing exactly what `#status` needed**: a focusable element, a tooltip
+child, `border-bottom: 1px dotted` as the hint, `:hover`/`:focus-within` to open. Three of the six deploys were
+re-deriving what that file already said - and one of them guessed `text-decoration: underline` where the product
+uses a border.
+
+**A product with a component vocabulary has the answer in it.** Before writing a new rule for a row, a card, a
+hint or a fold, find the one that already behaves that way and copy its shape.

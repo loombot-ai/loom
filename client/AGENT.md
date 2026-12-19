@@ -424,3 +424,35 @@ the evidence are in the personal library, and two of those entries are now mostl
 `one-client-source-two-builds` is this seam's design argument. `loom-remote-client-edge` still names
 `relay/worker/remote.ts`, `/d/sw.js` and `client/remote.js` - **all three are gone from the tree**
 (checked 2026-10-19), and what it says about them is history.
+
+## `#status` has ONE owner now, and it is a component (2026-12-18)
+
+**Before:** `sayLink` wrote `#status.textContent`, `drawWord` wrote it again on every state frame,
+`applyStatusTitle` wrote a `title` attribute, and the card that was supposed to explain the word was a **child** of
+the element those assignments kept emptying. **Five deploys on one row**, each fix right and the row still wrong.
+
+**Now:** `client/status_row.js` owns the word, the colour, the dotted hint and the card. `conversation.js` calls
+`statusRow.set({ word, cls, detail })` and **never touches `#status` directly** - `tests/client_sentences_test.ts`
+asserts `status.textContent =` appears zero times in that file.
+
+**Two facts that cost the most to learn, and both are about the ELEMENT, not the CSS:**
+
+- **The card is a SIBLING of the word, not a child.** `setWord` assigns `textContent`, and a `textContent`
+  assignment removes every child node - a card inside was deleted on the first frame after it was drawn.
+- **"Ready" is whether the link is UP NOW** (`platform.linkReady()` → `upNow(client)`), not what it last
+  announced. A page that was ready, was hidden, and is dialling again still carries the old `ok` in `carried`, and
+  that is exactly the `connecting…` with no card the owner reported.
+
+**And the hint is conditional**: `#status:has(+ #statuscard[data-has-detail])` draws the dotted underline, and
+`setDetail("")` removes that attribute - a ready page has nothing to explain, so it has neither the hint nor a box.
+
+## `dialogFit` reads `els.cover`, and a wrong name there kills the whole function (2026-12-18)
+
+`dialogFit` had `getComputedStyle(cover)` - a `var` that exists in `dialogBuild`, not in `dialogFit`, where the
+element is `els.cover` on every other line. **In any browser with `visualViewport` that line threw before
+`card.style.height = …`**, so the card's height was never applied and three CSS fixes in a row changed nothing.
+`tests/page_script_names_test.ts` catches exactly this (file, line, undefined name) - run it before blaming the
+stylesheet.
+
+**And the card's sizing is `max-height`, not `height`** (PR #21): a short card keeps its natural height, and only a
+long one is bounded. A fixed height made a one-sentence confirmation fill the screen.
