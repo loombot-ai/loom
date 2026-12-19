@@ -1904,7 +1904,10 @@ export function linkDetail() {
     " · redials " + (resume.redialed ?? 0) +
     " · probes " + (resume.probed ?? 0) + ", " + (resume.missed ?? 0) + " missed",
     "probe " +
-    (probe === null ? "never asked" : (probe.alive ? "answered " : "no answer ") + ago(probe.at)),
+    (probe === null ? "never asked" : (probe.alive ? "answered " : "no answer ") + ago(probe.at)) +
+    // WHICH "STUCK" THIS IS: `probeLink` answers "did any text arrive", `upNow` answers "is the link ready", and a
+    // page can be the first without the second - which is `connecting…` with `redials 0` and probes that answered.
+    " · " + (upNow(client) ? "link ready" : "link NOT ready"),
   ].join("\n");
 }
 
