@@ -17,13 +17,13 @@
  *   and a server's `retry-after` of a minute (`RETRY_AFTER_MAX_MS`) is obeyed, the first-event bound ending a round
  *   that waits longer than it.
  *
- * Every wait runs on a FAKE CLOCK (`FakeTime`, `fast`): the AWS SDK's retry sleep, the OpenAI SDK's, loom's own
+ * Every wait runs on a FAKE CLOCK (`FakeTime`, `onFakeClock` at `RATE`): the AWS SDK's retry sleep, the OpenAI SDK's, loom's own
  * `backoffMs` waits, the watchdogs and the fake servers' pauses are all `setTimeout`s, so they run at the shipped
  * lengths, `RATE` times faster than the wall clock; only the local network is real time. Attempt counts and
  * waits are the shipped ones, the OpenAI SDK's own ladder included.
  */
 import { assert, assertEquals, assertInstanceOf, assertStringIncludes } from "@std/assert";
-import { FakeTime } from "@std/testing/time";
+import { onFakeClock, RATE } from "./fixtures/fake_clock.ts";
 import {
   ATTEMPTS,
   FIRST_EVENT_MS,
@@ -54,9 +54,6 @@ import {
 import { awsTarget } from "./fixtures/fake_rejecting_providers.ts";
 import http from "node:http";
 
-/** The fake clock's speed: 100 fake ms a wall-clock ms, so one shipped Bedrock ladder (55-62 s) replays in about
- * 0.6 s. */
-const RATE = 100;
 /** Test first-event bound, on the fake clock: 300 s, 3 s of wall clock at `RATE` — the room the real local I/O
  * needs (the fake clock does not slow the network down, so a millisecond of it is `RATE` fake ones) — and a whole
  * ladder (62 s) fits inside it with room to spare. */
@@ -64,28 +61,6 @@ const FIRST = 3_000 * RATE;
 const ROUNDS = TURN_RETRIES + 1;
 
 const loose = { sanitizeOps: false, sanitizeResources: false };
-
-/** Run `fn` on a fake clock running `rate` times the wall clock, stderr captured. `FakeTime` replaces `Date` and
- * the timers, so every wait in a turn — the SDKs' retry sleeps, `backoffMs`'s, the watchdogs, the fake servers'
- * pauses — runs at its shipped length on it, while the network stays real. `rate` 0 FREEZES the clock: no wait ends
- * by itself. `took` is the fake time `fn` took. */
-async function fast<T>(
-  fn: () => Promise<T>,
-  rate = RATE,
-): Promise<{ value: T; lines: string[]; took: number }> {
-  const lines: string[] = [];
-  const orig = console.error;
-  console.error = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
-  const time = rate > 0 ? new FakeTime(undefined, { advanceRate: rate }) : new FakeTime();
-  const t0 = Date.now();
-  try {
-    const value = await fn();
-    return { value, lines, took: Date.now() - t0 };
-  } finally {
-    time.restore();
-    console.error = orig;
-  }
-}
 
 /** One turn as the agent runs it: the default rounds, the client dropped whenever a round ends. */
 function turn(
@@ -158,7 +133,7 @@ const converse = (text: string, end = true): Step[] => [
 ];
 
 const bedrockProvider = (url: string) =>
-  new BedrockProvider("us.anthropic.claude-opus-5", 64, undefined, 1, true, awsTarget(url));
+  new BedrockProvider("us.anthropic.claude-opus-5", 64, true, awsTarget(url));
 
 const bedrock: Kind = {
   name: "bedrock",
@@ -281,7 +256,7 @@ for (const k of [bedrock, openai, anthropic]) {
       const srv = await k.serve((i) => i < n ? "throttle" : k.answer("made it"));
       const counts = { discards: 0 };
       try {
-        const { value, lines, took } = await fast(() => turn(k.provider(srv.url), counts));
+        const { value, lines, took } = await onFakeClock(() => turn(k.provider(srv.url), counts));
         assertEquals(value.text, "made it");
         assertEquals(srv.bodies.length, n + 1, "the ladder's own requests, and nothing more");
         assert(took < FIRST, `inside one first-event window: ${took} ms`);
@@ -303,7 +278,7 @@ for (const k of [bedrock, openai, anthropic]) {
       const srv = await k.serve((i) => i < n ? "throttle" : k.answer("made it"));
       const counts = { discards: 0 };
       try {
-        const { value, lines } = await fast(() => turn(k.provider(srv.url), counts));
+        const { value, lines } = await onFakeClock(() => turn(k.provider(srv.url), counts));
         assertEquals(value.text, "made it");
         assertEquals(srv.bodies.length, n + 1);
         const r = rounds(lines);
@@ -326,7 +301,7 @@ for (const k of [bedrock, openai, anthropic]) {
       const srv = await k.serve(() => "throttle");
       const counts = { discards: 0 };
       try {
-        const { value: err, lines } = await fast(() =>
+        const { value: err, lines } = await onFakeClock(() =>
           turn(k.provider(srv.url), counts).then(() => null, (e) => e)
         );
         assertInstanceOf(err, ThrottledError);
@@ -351,7 +326,7 @@ for (const k of [bedrock, openai, anthropic]) {
       const srv = await k.serve(() => "unavailable");
       const counts = { discards: 0 };
       try {
-        const { value: err, lines } = await fast(() =>
+        const { value: err, lines } = await onFakeClock(() =>
           turn(k.provider(srv.url), counts).then(() => null, (e) => e)
         );
         assertInstanceOf(err, ThrottledError);
@@ -376,7 +351,7 @@ for (const k of [bedrock, openai, anthropic]) {
       const srv = await k.serve((i) => i === 0 ? k.stalledToolCall() : k.answer("made it"));
       const counts = { discards: 0 };
       try {
-        const { value, lines } = await fast(() =>
+        const { value, lines } = await onFakeClock(() =>
           turn(k.provider(srv.url), counts, undefined, 300 * RATE)
         );
         assertEquals(value.text, "made it", "the turn is the RESENT request's answer");
@@ -445,7 +420,7 @@ Deno.test({
     }));
     try {
       const counts = { discards: 0 };
-      const { value: err, lines } = await fast(() =>
+      const { value: err, lines } = await onFakeClock(() =>
         turn(anthropic.provider(srv.url), counts).then(() => null, (e) => e)
       );
       assert(
@@ -473,7 +448,7 @@ Deno.test({
     }));
     try {
       const counts = { discards: 0 };
-      const { value: err, lines } = await fast(() =>
+      const { value: err, lines } = await onFakeClock(() =>
         turn(openai.provider(srv.url), counts).then(() => null, (e) => e)
       );
       assert(
@@ -540,7 +515,7 @@ Deno.test({
     try {
       const { value, lines, took } = await withFirstEventMs(
         30_000,
-        () => fast(() => minuteTurn(openai.provider(srv.url), counts)),
+        () => onFakeClock(() => minuteTurn(openai.provider(srv.url), counts)),
       );
       assertEquals(value.text, "made it");
       // MUTANT: the 8 s cap back (`capRetryAfter`) — the SDK retries at 80 ms and sends a third request.
@@ -589,7 +564,7 @@ Deno.test({
     try {
       const { value, lines } = await withFirstEventMs(
         FIRST_EVENT_MS,
-        () => fast(() => minuteTurn(anthropic.provider(srv.url), counts), 500),
+        () => onFakeClock(() => minuteTurn(anthropic.provider(srv.url), counts), 500),
       );
       assertEquals(value.text, "made it");
       const waits = lines.filter((l) => l.includes("(the server's retry-after)"));
@@ -617,7 +592,7 @@ Deno.test({
     const srv = await fakeBedrockStream((n) => n === 0 ? [{ hang: true }] : converse("made it"));
     const counts = { discards: 0 };
     try {
-      const { value, lines } = await fast(() => turn(bedrockProvider(srv.url), counts));
+      const { value, lines } = await onFakeClock(() => turn(bedrockProvider(srv.url), counts));
       assertEquals(value.text, "made it");
       assertEquals(srv.bodies.length, 2);
       assertEquals(counts.discards, 1);
@@ -710,7 +685,7 @@ for (const transport of ["h2", "http1.1"] as const) {
         ? await fakeBedrockStream((_n, body) => script(JSON.stringify(body)))
         : await h1Bedrock(script);
       const sent = () => srv.bodies.map((b) => typeof b === "string" ? b : JSON.stringify(b));
-      const p = new BedrockProvider("us.anthropic.claude-opus-5", 64, undefined, 1, true, {
+      const p = new BedrockProvider("us.anthropic.claude-opus-5", 64, true, {
         ...awsTarget(srv.url),
         ...(transport === "http1.1" ? { http1: true } : {}),
       });
@@ -736,7 +711,7 @@ for (const transport of ["h2", "http1.1"] as const) {
           },
         );
       try {
-        const { value: [slow, throttled], lines } = await fast(async () => {
+        const { value: [slow, throttled], lines } = await onFakeClock(async () => {
           const slow = ask("slow-one");
           // The slow turn's request is on the client before the throttled turn starts.
           while (sent().length === 0) await new Promise((r) => setTimeout(r, 5));
@@ -787,7 +762,7 @@ Deno.test({
     let roundsSeen = 0;
     try {
       for (let call = 1; call <= 16; call++) {
-        const { value, lines } = await fast(
+        const { value, lines } = await onFakeClock(
           () => turn(p, counts, undefined, FIRST * 10, FIRST * 10),
           10 * RATE,
         );
@@ -841,7 +816,7 @@ for (
         setTimeout(() => ac.abort(new DOMException("interrupted by the user", "AbortError")), 200);
         const t0 = Date.now();
         const counts = { discards: 0 };
-        const { value: err, lines } = await fast(
+        const { value: err, lines } = await onFakeClock(
           () => turn(provider(srv.url), counts, ac.signal).then(() => null, (e) => e),
           0,
         );

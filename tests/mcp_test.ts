@@ -498,8 +498,9 @@ Deno.test("mcp: a server that handshakes then goes SILENT is bounded, not left f
   // BOUNDED BY THE LISTING SEAM, not by the shipped 15s (2026-09-30). This case cost 17.0s — 65% of this
   // file's whole runtime — waiting out HANDSHAKE_MS in full, and the wait proved nothing the seam does not:
   // the subject is "loom bounds tools/list, the SDK's 60s default does not", and a 600ms bound demonstrates
-  // that as well as a 15s one while leaving the real constant untested by wall clock, which is the same
-  // trade `prewire_stall`'s SEAM_MS and `bedrock.ts`'s `preWireMs` already make. What the seam CANNOT be is
+  // that as well as a 15s one while leaving the real constant untested by wall clock. (`prewire_stall` made
+  // the same trade with a `preWireMs` seam until the providers lost their test-only options; it now runs the
+  // shipped bound on a fake clock.) What the seam CANNOT be is
   // long enough to look like the SDK's default, so the ceiling below stays well under 60s.
   //
   // WHICH SEAM, AND THAT IS THE FIX (2026-10-09): `listToolsMs`, NOT `handshakeMs`. Two bounds sit on this

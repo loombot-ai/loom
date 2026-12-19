@@ -5,10 +5,10 @@
  * show. One file per provider so `deno test --parallel` runs them side by side.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { FakeTime } from "@std/testing/time";
 import { MidStreamError, TurnDeadlineError } from "../loom/providers/retry.ts";
 import { fakeBedrockStream } from "./fixtures/fake_streams.ts";
 import { withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
+import { onFakeClock, RATE } from "./fixtures/fake_clock.ts";
 import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 import {
   bedrock,
@@ -19,18 +19,10 @@ import {
   turn,
 } from "./fixtures/stream_stall_cases.ts";
 
-/** The SDK's ladder runs at its shipped lengths on a fake clock at `RATE` times the wall clock (`FakeTime`:
+/** The SDK's ladder runs at its shipped lengths on a fake clock at `RATE` times the wall clock (`onFakeClock`:
  * its retry sleep, the watchdog and the fake server's pauses are all `setTimeout`s). The network stays real, so
- * the first-event bound is given in fake time with the 3 s of wall clock it had (`FIRST_R * RATE`). */
-const RATE = 100;
-async function onFastClock<T>(fn: () => Promise<T>): Promise<T> {
-  const time = new FakeTime(undefined, { advanceRate: RATE });
-  try {
-    return await fn();
-  } finally {
-    time.restore();
-  }
-}
+ * the first-event bound is given in fake time with the 3 s of wall clock it had (`FIRST_R * RATE`). The env
+ * window is entered BEFORE the clock starts (`fixtures/fake_clock.ts`). */
 
 // Registered HERE, so the suite's per-file timing files these cases under this file (`Register`).
 streamCases(bedrock, (t) => Deno.test(t));
@@ -52,7 +44,7 @@ Deno.test({
     try {
       const err = await withFakeAws(
         srv.url,
-        () => turn(bedrock.provider(srv.url, 10), undefined, 0, FIRST_R).then(() => null, (e) => e),
+        () => turn(bedrock.provider(srv.url), undefined, 0, FIRST_R).then(() => null, (e) => e),
       );
       assert(err && !(err instanceof MidStreamError), String(err));
       assertEquals(srv.bodies.length, 1, "one request: nothing retried it");
@@ -86,15 +78,15 @@ Deno.test({
         : [{ hang: true }]
     );
     try {
-      const err = await onFastClock(() =>
-        withFakeAws(
-          srv.url,
-          () =>
-            turn(bedrock.provider(srv.url, 10), undefined, 0, FIRST_R * RATE).then(
+      const { value: err } = await withFakeAws(
+        srv.url,
+        () =>
+          onFakeClock(() =>
+            turn(bedrock.provider(srv.url), undefined, 0, FIRST_R * RATE).then(
               () => null,
               (e) => e,
-            ),
-        )
+            )
+          ),
       );
       assert(err instanceof TurnDeadlineError, String(err));
       assertEquals(srv.bodies.length, 4, `the SDK retried, then the fourth request hung`);
@@ -128,22 +120,19 @@ Deno.test({
         }
         : bedrock.answer(["ok"], 0, "done")
     );
-    const lines: string[] = [];
-    const orig = console.error;
-    console.error = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
+    let lines: string[];
     try {
-      await onFastClock(() =>
-        withFakeAws(
-          srv.url,
-          () =>
-            turn(bedrock.provider(srv.url, 10), undefined, 0, FIRST_R * RATE).then(
+      ({ lines } = await withFakeAws(
+        srv.url,
+        () =>
+          onFakeClock(() =>
+            turn(bedrock.provider(srv.url), undefined, 0, FIRST_R * RATE).then(
               () => null,
               (e) => e,
-            ),
-        )
-      );
+            )
+          ),
+      ));
     } finally {
-      console.error = orig;
       await srv.close();
     }
     const retries = lines.filter((l) => l.includes("failed — attempt"));

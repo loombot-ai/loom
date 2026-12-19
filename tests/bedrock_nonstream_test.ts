@@ -68,7 +68,7 @@ Deno.test("non-streamed generate returns the streamed turn, via /converse", asyn
   try {
     await withFakeAws(srv.url, async () => {
       // `stream: false` — the constructor seam, so this path is exercised without faking a 403.
-      const provider = new BedrockProvider(MODEL, 64, undefined, 1, false);
+      const provider = new BedrockProvider(MODEL, 64, false);
       assertEquals(provider.streams, false);
       const turn = await provider.generate(MSGS, []);
       assertEquals(turn, parseTurn(RES, 64));
@@ -88,7 +88,7 @@ Deno.test("a denied stream falls back inside the same call", async () => {
   );
   try {
     await withFakeAws(srv.url, async () => {
-      const provider = new BedrockProvider(MODEL, 64, undefined, 1);
+      const provider = new BedrockProvider(MODEL, 64);
       assertEquals(provider.streams, true, "starts out streaming");
       const turn = await provider.generate(MSGS, []);
       // The turn survived: the caller sees an answer, not the IAM error.
@@ -108,7 +108,7 @@ Deno.test("the fallback latches: later turns do not retry the stream", async () 
   );
   try {
     await withFakeAws(srv.url, async () => {
-      const provider = new BedrockProvider(MODEL, 64, undefined, 1);
+      const provider = new BedrockProvider(MODEL, 64);
       await provider.generate(MSGS, []);
       await provider.generate(MSGS, []);
       // Three requests in all, not four: the second turn never attempts the stream again.
@@ -129,7 +129,7 @@ Deno.test("streamingFields are not sent on a non-streamed request", async () => 
   );
   try {
     await withFakeAws(srv.url, async () => {
-      const provider = new BedrockProvider(MODEL, 64, undefined, 1);
+      const provider = new BedrockProvider(MODEL, 64);
       await provider.generate(MSGS, []);
       const [streamed, fellBack] = srv.bodies;
       // The streamed attempt asks for them — Opus 5 gets both the beta tag and adaptive thinking.
@@ -163,7 +163,7 @@ Deno.test("an unrelated AccessDenied is NOT a fallback signal", async () => {
     }));
     try {
       await withFakeAws(srv.url, async () => {
-        const provider = new BedrockProvider(MODEL, 64, undefined, 1);
+        const provider = new BedrockProvider(MODEL, 64);
         await assertRejects(() => provider.generate(MSGS, []), Error, undefined, name);
         // No second request, and the provider still believes it streams: nothing was "handled".
         assertEquals(srv.paths.length, 1, name);

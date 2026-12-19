@@ -631,12 +631,6 @@ export interface AnthropicOptions {
   apiKey?: string;
   /** `max_tokens`, always sent. Default `AnthropicProvider.DEFAULT_MAX_TOKENS`. */
   maxTokens?: number;
-  /** Requests before the stream starts, in all (429/5xx/network). Default `ATTEMPTS`. A TEST SEAM. */
-  attempts?: number;
-  /** Requests a stream failing mid-answer gets, in all. Default `ATTEMPTS`. A TEST SEAM. */
-  midStreamTries?: number;
-  /** The pre-stream backoff's sleep. A TEST SEAM, so a retry-after can be observed without waiting it. */
-  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 export class AnthropicProvider implements Provider {
@@ -646,18 +640,12 @@ export class AnthropicProvider implements Provider {
   readonly url: string;
   #key?: string;
   #maxTokens: number;
-  #attempts: number;
-  #midStreamTries: number;
-  #sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
 
   constructor(readonly model: string, o: AnthropicOptions = {}) {
     if (!model?.trim()) throw new Error("anthropic: no model. Write anthropic:MODEL");
     this.url = messagesUrl(o.baseUrl || ANTHROPIC_URL);
     this.#key = o.apiKey || undefined;
     this.#maxTokens = o.maxTokens ?? AnthropicProvider.DEFAULT_MAX_TOKENS;
-    this.#attempts = Math.max(1, o.attempts ?? ATTEMPTS);
-    this.#midStreamTries = Math.max(1, o.midStreamTries ?? ATTEMPTS);
-    this.#sleep = o.sleep ?? abortableSleep;
   }
 
   async generate(
@@ -693,7 +681,6 @@ export class AnthropicProvider implements Provider {
     const out = await withMidStreamRetry(once, {
       label: "anthropic",
       signal: opts.signal,
-      tries: this.#midStreamTries,
       onRestart: opts.onRestart,
     });
     return parseMessage(out, this.#maxTokens);
@@ -724,11 +711,11 @@ export class AnthropicProvider implements Provider {
       } catch (e) {
         if (opts.signal?.aborted) throw opts.signal.reason ?? e;
         const said = e instanceof Error ? e.message : String(e);
-        if (attempt + 1 >= this.#attempts) {
+        if (attempt + 1 >= ATTEMPTS) {
           throw new Error(`anthropic: could not reach ${this.url}: ${said}`, { cause: e });
         }
         const why = "network: " + said.slice(0, 80);
-        await this.#sleep(backoffMs(attempt, `anthropic (${why})`), opts.signal);
+        await abortableSleep(backoffMs(attempt, `anthropic (${why})`), opts.signal);
         opts.onRestart?.();
         continue;
       }
@@ -736,11 +723,11 @@ export class AnthropicProvider implements Provider {
       const err = res.ok
         ? new AnthropicError("http_error", "a 200 response with no body", res.status)
         : await httpError(res);
-      if (!(err.shouldRetry ?? transientStatus(res.status)) || attempt + 1 >= this.#attempts) {
+      if (!(err.shouldRetry ?? transientStatus(res.status)) || attempt + 1 >= ATTEMPTS) {
         throw err;
       }
       const why = `HTTP ${res.status} ${err.type}`;
-      await this.#sleep(backoffMs(attempt, `anthropic (${why})`, err.retryAfter), opts.signal);
+      await abortableSleep(backoffMs(attempt, `anthropic (${why})`, err.retryAfter), opts.signal);
       opts.onRestart?.();
     }
   }

@@ -85,7 +85,7 @@ Deno.test({
         ? [...openai.answer(["a "], 0, "open"), ...Object.values(openai.transient)[0]]
         : [{ wait: 400 }, ...openai.answer(["late start"], 0, "done")]
     ) as StreamServer;
-    const inner = openai.provider(srv.url, 10);
+    const inner = openai.provider(srv.url);
     let deadlines = 0;
     const provider: Provider = {
       attachmentLimits: inner.attachmentLimits,
@@ -137,7 +137,7 @@ Deno.test({
   name: "agent loop: a refusal the provider reports reaches the deadline message",
   fn: async () => {
     const provider: Provider = {
-      attachmentLimits: openai.provider("http://127.0.0.1:1", 1).attachmentLimits,
+      attachmentLimits: openai.provider("http://127.0.0.1:1").attachmentLimits,
       generate: (_m, _t, o) => {
         o?.onWire?.();
         o?.onRefused?.("ServiceUnavailableException, HTTP 503");

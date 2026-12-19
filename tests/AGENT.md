@@ -192,7 +192,9 @@ And the log-reading rule, because it cost hours: **`deno test` puts the failure 
   `scratch.ts` (`scratchDir` + the `removeScratchAtEnd()` line every file that makes temp dirs ends with —
   one suite run left 972 of them behind),
   `git_fixture.ts`, `loombot_page.ts` + `loombot_registry.ts` (the fake DOM and the registry fixture),
-  `css_size.ts` (the type scale), `pair_code_guard.ts`.
+  `css_size.ts` (the type scale), `pair_code_guard.ts`, `fake_clock.ts` (`onFakeClock`: run the SHIPPED retry
+  ladder and deadlines on `FakeTime`, stderr captured, instead of handing a provider a shorter budget or a
+  fake sleep - the providers take no such option).
 - **A `_test.ts` imported by another test file REGISTERS that file's tests in the importing run.** A shared
   helper belongs in a plain module beside them, never inside a `_test.ts`.
 

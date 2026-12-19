@@ -834,25 +834,11 @@ export function midStreamTransient(e: unknown): boolean {
 // ── the provider ───────────────────────────────────────────────────────────────────────────────
 
 export interface ChatgptOptions {
-  /** The base URL, WITHOUT the path: `chatgpt:MODEL@URL` and an entry's `baseUrl` reach this, and the one
-   * use is a stub endpoint in a test. Default `CHATGPT_URL`. */
+  /** The base URL, WITHOUT the path: `chatgpt:MODEL@URL` and an entry's `baseUrl` reach this (a proxy,
+   * or a stub endpoint in a test). Default `CHATGPT_URL`. */
   baseUrl?: string;
-  /** The credential file. A TEST SEAM and a CODEX_HOME-shaped override; default `codexAuthPath()`. */
-  authPath?: string;
-  /** A home to resolve the default auth path against. A TEST SEAM (`HomeArg`). */
-  home?: HomeArg;
   /** `max_output_tokens`. Default `DEFAULT_MAX_TOKENS`. */
   maxTokens?: number;
-  /** Requests before the stream starts, in all (429/5xx/network). Default `ATTEMPTS`. A TEST SEAM. */
-  attempts?: number;
-  /** Requests a stream failing mid-answer gets, in all. Default `ATTEMPTS`. A TEST SEAM. */
-  midStreamTries?: number;
-  /** The pre-stream backoff's sleep. A TEST SEAM, so a retry can be observed without waiting it. */
-  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
-  /** The clock the expiry check reads. A TEST SEAM. */
-  now?: () => number;
-  /** The id sent as `session_id`; random per provider otherwise. A TEST SEAM. */
-  sessionId?: string;
 }
 
 export class ChatgptProvider implements Provider {
@@ -864,11 +850,8 @@ export class ChatgptProvider implements Provider {
    * of a provider, no error page and no crash dump can print it. */
   readonly authPath: string;
   #maxTokens: number;
-  #attempts: number;
-  #midStreamTries: number;
-  #sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
-  #now: () => number;
-  #sessionId: string;
+  /** Sent as `session_id` on every request: one random id per provider, as Codex CLI sends one per session. */
+  readonly #sessionId = crypto.randomUUID();
 
   constructor(readonly model: string, o: ChatgptOptions = {}) {
     if (!model?.trim()) {
@@ -878,13 +861,8 @@ export class ChatgptProvider implements Provider {
     }
     const base = (o.baseUrl?.trim() || CHATGPT_URL).replace(/\/+$/, "");
     this.url = base + RESPONSES_PATH;
-    this.authPath = o.authPath ?? codexAuthPath({ home: o.home });
+    this.authPath = codexAuthPath();
     this.#maxTokens = o.maxTokens ?? DEFAULT_MAX_TOKENS;
-    this.#attempts = Math.max(1, o.attempts ?? ATTEMPTS);
-    this.#midStreamTries = Math.max(1, o.midStreamTries ?? ATTEMPTS);
-    this.#sleep = o.sleep ?? abortableSleep;
-    this.#now = o.now ?? (() => Date.now());
-    this.#sessionId = o.sessionId ?? crypto.randomUUID();
     // NO TOKEN FILE, NO PROVIDER: refused HERE, before a turn, exactly as `anthropic:` refuses a missing
     // key. A provider that only discovers it at the first request produces a failed session instead of a
     // sentence, and the session is the thing the person was looking at.
@@ -893,7 +871,7 @@ export class ChatgptProvider implements Provider {
   }
 
   #signInProblem(auth: CodexAuth): string | undefined {
-    const expired = expiryProblem(auth, this.#now());
+    const expired = expiryProblem(auth, Date.now());
     if (!expired) return undefined;
     return auth.refreshToken
       ? `${expired}; Codex CLI holds a refresh token and will renew it, but this provider does not ` +
@@ -939,7 +917,6 @@ export class ChatgptProvider implements Provider {
     const out = await withMidStreamRetry(once, {
       label: "chatgpt",
       signal: opts.signal,
-      tries: this.#midStreamTries,
       onRestart: opts.onRestart,
     });
     return toTurn(out);
@@ -973,10 +950,10 @@ export class ChatgptProvider implements Provider {
       } catch (e) {
         if (opts.signal?.aborted) throw opts.signal.reason ?? e;
         const why = said(e);
-        if (attempt + 1 >= this.#attempts) {
+        if (attempt + 1 >= ATTEMPTS) {
           throw new Error(`chatgpt: could not reach ${this.url}: ${why}`, { cause: e });
         }
-        await this.#sleep(
+        await abortableSleep(
           backoffMs(attempt, `chatgpt (network: ${why.slice(0, 80)})`),
           opts.signal,
         );
@@ -987,10 +964,10 @@ export class ChatgptProvider implements Provider {
       const err = res.ok
         ? new ChatgptError("http_error", "a 200 response with no body", res.status)
         : await httpError(res);
-      if (!transientStatus(res.status) || attempt + 1 >= this.#attempts) {
+      if (!transientStatus(res.status) || attempt + 1 >= ATTEMPTS) {
         throw opts.signal?.aborted ? (opts.signal.reason ?? err) : err;
       }
-      await this.#sleep(
+      await abortableSleep(
         backoffMs(attempt, `chatgpt (HTTP ${res.status} ${err.type})`, err.retryAfter),
         opts.signal,
       );

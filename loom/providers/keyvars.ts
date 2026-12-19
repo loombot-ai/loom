@@ -98,9 +98,15 @@ export function mustScrub(name: string): boolean {
 }
 
 /**
- * Drop the configured names. A TEST seam, and one that has to exist because the set is process-global
- * while `deno test --parallel` runs every file in ONE process: a test that registers a name and does not
- * put it back is a sibling file's environment, quietly narrowed.
+ * Drop the configured names. A TEST reset, and `config.ts` `clearProviderRegistry` is its ONLY caller: a test
+ * calls that, so the registry and these names are forgotten together. Exported only because the registry lives
+ * in another module.
+ *
+ * The set is MODULE state, so it is per test FILE - `deno test --parallel` gives each file its own isolate and
+ * its own copy, and no file can narrow a sibling's. What the reset is for is the tests WITHIN one file: a test
+ * that registers a name would otherwise leave it in the scrub list of every test after it in that file.
+ * Production never forgets a name (loombot reloads the config when a page writes it, and a name an edit
+ * removed is still in its environment, so it must still be scrubbed from a child's).
  */
 export function forgetRegisteredKeyVars(): void {
   configured.clear();

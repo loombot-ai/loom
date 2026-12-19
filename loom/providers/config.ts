@@ -880,9 +880,9 @@ export function configuredProvider(name: string): ProviderEntry | undefined {
 }
 
 /**
- * Forget the registry AND the key names it registered. For a TEST, and it takes both for the reason
- * `forgetRegisteredKeyVars` exists: a half-reset process is a scratch list that quietly disagrees with the
- * registry it came from.
+ * Forget the registry AND the key names it registered. For a TEST, between the tests of one file (both are
+ * module state, so a file never sees a sibling's); it takes both because a half reset is a scrub list that
+ * quietly disagrees with the registry it came from.
  */
 export function clearProviderRegistry(): void {
   registry.clear();

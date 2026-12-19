@@ -87,7 +87,6 @@ Deno.test("pii: the array a provider is handed is masked, and so is the request 
       baseUrl: srv.url,
       apiKey: "sk-test",
       maxTokens: 64,
-      attempts: 1,
     });
     await p.generate(sent, []);
     assertEquals(srv.bodies.length, 1);

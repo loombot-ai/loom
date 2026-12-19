@@ -904,9 +904,6 @@ function anthropicAt(url: string) {
     baseUrl: url,
     apiKey: "sk-test",
     maxTokens: 64,
-    attempts: 10,
-    midStreamTries: 3,
-    sleep: () => Promise.resolve(),
   });
 }
 
