@@ -258,10 +258,9 @@ export interface RolloutOptions {
    * How long the quit may spend removing this run's temp dir before it stops waiting (default
    * `TMP_REMOVE_MS`, `loom/tmpdir.ts`).
    *
-   * A TEST SEAM, like `replMaxWaitMs` and `mountMcpServer`'s `handshakeMs` — not a flag, because no
-   * deployment wants a different number and the one place it is decided explains itself. A test lowers it
-   * to prove the bound holds without sleeping for a real second, or RAISES it when it needs the removal to
-   * actually finish.
+   * A TEST SEAM, like `replMaxWaitMs` — not a flag, because no deployment wants a different number and the
+   * one place it is decided explains itself. A test lowers it to prove the bound holds without sleeping for a
+   * real second, or RAISES it when it needs the removal to actually finish.
    */
   tmpRemoveMs?: number;
 

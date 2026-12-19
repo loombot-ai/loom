@@ -2,6 +2,7 @@
 // the worker bridge and out into agent code as workers.<server>.<tool>.
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
+import { FakeTime } from "@std/testing/time";
 import {
   CALL_IDLE_MS,
   CALL_TOTAL_MS,
@@ -13,11 +14,55 @@ import { type ToolBridge, UNOWNED } from "../loom/worker/bridge.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { Session } from "../loom/session.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
+import { TurnDeadlineError } from "../loom/providers/retry.ts";
 import { ttlFloor } from "./rollout_fixtures.ts";
 import { describeProcs, pidAlive, processesMatching, unusedSleepSeconds } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const SERVER = fromFileUrl(new URL("./fixtures/mini_mcp_server.ts", import.meta.url));
+
+// FAKE-CLOCK HELPERS. A test below that runs a SHIPPED bound (`HANDSHAKE_MS`, `CALL_IDLE_MS`, `CALL_TOTAL_MS`)
+// freezes the clock with `FakeTime` and moves it itself. What it waits for in REAL time is an event from
+// another process — a line a fixture wrote, a child that exists — so it keeps the real timer for that.
+const realSetTimeout = setTimeout;
+const realClearTimeout = clearTimeout;
+const realSleep = (ms: number) => new Promise<void>((r) => realSetTimeout(r, ms));
+
+/** A call under way, its outcome readable without awaiting it. */
+function track<T>(p: Promise<T>) {
+  const s: { done: boolean; value?: T; err?: Error } = { done: false };
+  p.then(
+    (v) => Object.assign(s, { done: true, value: v }),
+    (e) => Object.assign(s, { done: true, err: e instanceof Error ? e : new Error(String(e)) }),
+  );
+  return s;
+}
+
+/** Advance the frozen clock a step at a time, letting real I/O land between steps, until `s` settles: for a
+ * path whose own timers run on the fake clock too (a failed mount's close ladder, `CLOSE_STEP_MS` a rung).
+ * The real-time budget is a hang backstop, not a bound the product is held to. */
+async function drive(time: FakeTime, s: { done: boolean }, stepMs = 500, budgetMs = 30_000) {
+  const by = performance.now() + budgetMs;
+  while (!s.done && performance.now() < by) {
+    await time.tickAsync(stepMs);
+    await realSleep(10);
+  }
+}
+
+/** Move the frozen clock to `ms` a step at a time with real I/O between steps, so a bound that fires early has
+ * the real time to act on it (close the child's stdin, kill it) before the caller looks. */
+async function advance(time: FakeTime, ms: number, stepMs = 500) {
+  for (let left = ms; left > 0; left -= stepMs) {
+    await time.tickAsync(Math.min(stepMs, left));
+    await realSleep(10);
+  }
+}
+
+/** Real-time poll until `ok()` holds, or `budgetMs` passes. */
+async function until(ok: () => Promise<boolean> | boolean, budgetMs = 30_000) {
+  const by = performance.now() + budgetMs;
+  while (!(await ok()) && performance.now() < by) await realSleep(20);
+}
 
 // The legacy positional array spec is gone from the TYPE, not merely unused. It used to build a spec
 // whose `env` and `cwd` came from `opts` INSTEAD of the spec, so the two shapes took their environment
@@ -485,34 +530,16 @@ Deno.test("mcp: a server that handshakes then goes SILENT is bounded, not left f
   // docstring gives the reason it matters: 60s "reads as loom being wedged" rather than as a bad
   // argument. Measured before the fix: the SDK's 60s default. After: 17.0s against a 15s bound.
   //
-  // Asserted as a RANGE, not a value. The point is that a bound exists and is loom's rather than the
-  // SDK's — pinning the exact number would fail on a slow machine and would have to change with
-  // `HANDSHAKE_MS`, which is a constant a human should be free to tune.
-  //
-  // BOUNDED BY THE LISTING SEAM, not by the shipped 15s (2026-09-30). This case cost 17.0s — 65% of this
-  // file's whole runtime — waiting out HANDSHAKE_MS in full, and the wait proved nothing the seam does not:
-  // the subject is "loom bounds tools/list, the SDK's 60s default does not", and a 600ms bound demonstrates
-  // that as well as a 15s one while leaving the real constant untested by wall clock. (`prewire_stall` made
-  // the same trade with a `preWireMs` seam until the providers lost their test-only options; it now runs the
-  // shipped bound on a fake clock.) What the seam CANNOT be is
-  // long enough to look like the SDK's default, so the ceiling below stays well under 60s.
-  //
-  // WHICH SEAM, AND THAT IS THE FIX (2026-10-09): `listToolsMs`, NOT `handshakeMs`. Two bounds sit on this
-  // mount and they are NOT the same wait — the handshake's window contains a CHILD PROCESS START (`deno run`
-  // coming up) and the listing's is a server that already answered `initialize`. Until this date ONE seam
-  // fed both, so 600ms bounded the process start too, and this test was RED UNDER LOAD and green alone:
-  // three whole-file runs red (55s-1m39s; the failing case itself took 2s) against three single-test runs
-  // green (3s). Not a commit — it reproduced at main's tip, with every file on the path byte-identical — and
-  // not a load flake either: the wording named the stage. `mcp server "deaf" did not respond within 600ms`
-  // is `retry.ts`'s `TurnDeadlineError`, which only the `shake` wrapper around `connect` produces; the
-  // listing's failure is the SDK's `Request timed out`. Measured afterwards on a loaded machine: the start
-  // plus `initialize` alone misses a 600ms bound even for `mini_mcp_server`, which answers EVERYTHING (1.5s,
-  // and 1.5-3.8s across concurrency levels). So the handshake here is left at the SHIPPED 15s — nothing is
-  // injected — which is what a well-behaved child needs, and `listToolsMs` carries the 600ms this test is
-  // about. IF THIS TEST EVER FAILS WITH `did not respond within`, the fixture did not come UP: that is the
-  // handshake's business, and not what this test measures.
-  const SEAM_MS = 600;
+  // THE SHIPPED BOUND, ON A FROZEN CLOCK. Two bounds sit on this mount and they are NOT the same wait: the
+  // handshake's window contains a CHILD PROCESS START (`deno run` coming up, 1.5-3.8s measured on a loaded
+  // machine), the listing's is a server that already answered `initialize`. With the clock frozen the
+  // handshake cannot fire however slowly the child starts, and the clock moves only once the fixture has
+  // HEARD `tools/list` — the SDK sets that request's timer as it queues it, so the timer exists by then.
+  // So the property is pinned to the millisecond: still waiting 1ms before `HANDSHAKE_MS`, given up at it.
   const deaf = fromFileUrl(new URL("./fixtures/deaf_mcp_server.ts", import.meta.url));
+  const logDir = await scratchDir("loom-mcp-deaf-log-");
+  const log = async () => await Deno.readTextFile(join(logDir, "stderr")).catch(() => "");
+  const heard = async () => (await log()).includes("heard tools/list");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     task: "probe",
@@ -520,75 +547,49 @@ Deno.test("mcp: a server that handshakes then goes SILENT is bounded, not left f
     provider: new ScriptedProvider([{ final: "done" }]),
     rolloutTtlSec: ttlFloor(30),
   });
+  const time = new FakeTime();
   try {
-    // THE EVENT, NOT THE CLOCK (owner's ruling, 2026-11-11: 红的门要么修好要么删). What this test has
-    // to see is that the mount GIVES UP, and that the number it gave up on is loom's — both events the
-    // failure carries. `ms` carried neither: MEASURED 2026-11-11 on this Mac, the mount's total is
-    //   0.27s  the child's start plus `initialize` (the handshake, left at its shipped 15s)
-    //   0.60s  the listing bound this test injects — the only number the property is about
-    //   2.00s  `StdioTransport.close()`'s FIRST rung: end stdin, then wait up to `CLOSE_STEP_MS` for the
-    //          child to exit — and the deaf fixture never exits on stdin close, so it costs the full 2s
-    //   the rest is `ps` for the descendant walk
-    // so a correctly bounded mount reported ~2.9s idle and could pass 10s under load, red for a
-    // duration rather than for the property. The bound that fired is asserted below, from the error.
-    //
-    // THE OUTER LIMIT IS A HANG BACKSTOP, NOT A BOUND. 30s is above the mount's own worst case by
-    // design (the handshake's shipped 15s + this test's 600ms + the close ladder's 2s = 17.6s) and BELOW
-    // the SDK's 60s default, and that ordering is what keeps the property: were `tools/list` left
-    // unbounded, the mount would still be waiting at 30s and this fails naming the SDK's default.
-    const OUTER_MS = 30_000;
-    type Outcome = { kind: "mounted" } | { kind: "failed"; err: Error } | { kind: "backstop" };
-    let backstop: ReturnType<typeof setTimeout> | undefined;
-    const outcome: Outcome = await Promise.race([
-      mountMcpServer(rollout.bridge, "deaf", {
-        command: "deno",
-        args: ["run", "-A", deaf],
-      }, { owner: UNOWNED, listToolsMs: SEAM_MS }).then(
-        (): Outcome => ({ kind: "mounted" }),
-        (e: unknown): Outcome => ({
-          kind: "failed",
-          err: e instanceof Error ? e : new Error(String(e)),
-        }),
-      ),
-      // Cleared below, always: a pending 30s timer of its own would keep this FILE's process alive for
-      // half a minute after the case ended, and a leaked mount would too.
-      new Promise<Outcome>((r) => {
-        backstop = setTimeout(() => r({ kind: "backstop" }), OUTER_MS);
-      }),
-    ]);
-    clearTimeout(backstop);
-    assert(
-      outcome.kind !== "backstop",
-      "the mount was still waiting " + OUTER_MS +
-        "ms in — a silent tools/list is being waited on by " +
-        "the SDK's 60s default, not bounded by loom's " + SEAM_MS + "ms",
-    );
+    const mount = track(mountMcpServer(rollout.bridge, "deaf", {
+      command: "deno",
+      args: ["run", "-A", deaf],
+    }, { logDir, owner: UNOWNED }));
+    await until(async () => mount.done || await heard());
     // A FIXTURE THAT NEVER CAME UP IS NOT THIS TEST'S SUBJECT, and it has to say that rather than fail on
-    // a shape: `did not respond within` is the HANDSHAKE's deadline (`retry.ts`'s TurnDeadlineError, the
-    // shipped 15s above), raised before `tools/list` was ever sent.
+    // a shape: no fake time has passed, so nothing of loom's can have fired yet.
+    assert(!mount.done, "the mount settled before the listing was sent: " + mount.err?.message);
+    assert(await heard(), "the fixture never heard tools/list, so the listing was never asked");
+    // A failed mount settles only after its close ladder, so `mount.done` cannot say a bound fired early.
+    // The ladder's first rung can: it ends the child's stdin at once, and the fixture logs that.
+    await advance(time, HANDSHAKE_MS - 1);
+    await realSleep(200);
+    assert(!(await log()).includes("stdin closed"), "the listing was given up on BEFORE its bound");
+    await time.tickAsync(1);
+    // The failed mount closes its child, and the close ladder's rungs are timers on this clock as well.
+    await drive(time, mount);
     assert(
-      outcome.kind === "failed",
+      mount.done,
+      "the mount was still waiting — a silent tools/list is being waited on by the SDK's 60s default, " +
+        "not bounded by loom's " + HANDSHAKE_MS + "ms",
+    );
+    assert(
+      mount.err,
       "a server that goes silent on tools/list must make the mount give up, not return a connection",
     );
+    // `did not respond within` is the HANDSHAKE's deadline (`retry.ts`'s TurnDeadlineError), raised before
+    // `tools/list` was ever sent — so the wrong bound fired.
     assert(
-      !/did not respond within/.test(outcome.err.message),
-      "the fixture never came up, so the listing was never asked: " + outcome.err.message,
+      !/did not respond within/.test(mount.err.message),
+      "the fixture never came up, so the listing was never asked: " + mount.err.message,
     );
-    // THE NUMBER THAT FIRED IS LOOM'S, which is the subject of this test and the one thing a clock cannot
-    // say: the SDK's own `RequestTimeout` carries the `timeout` it was HANDED (`protocol.js`,
-    // `_setupTimeout`), so 600 here cannot be its 60s default. It also cannot be a request that never went
-    // out — that timer is set up per message id as the request is queued, so one that fired means a sent,
-    // unanswered request.
-    //
-    // THIS IS WHERE THE OLD `ms > SEAM_MS / 2` ASSERTION WENT. Its subject was "a bound that fired without
-    // the request ever leaving", and this line tests that more directly: a bound handed a zero would have to
-    // report that zero.
+    // THE NUMBER THAT FIRED IS LOOM'S: the SDK's own `RequestTimeout` carries the `timeout` it was HANDED
+    // (`protocol.js`, `_setupTimeout`), so this cannot be its 60s default.
     assertEquals(
-      (outcome.err as { data?: { timeout?: number } }).data?.timeout,
-      SEAM_MS,
-      "the bound that fired was not loom's listing bound: " + outcome.err.message,
+      (mount.err as { data?: { timeout?: number } }).data?.timeout,
+      HANDSHAKE_MS,
+      "the bound that fired was not loom's listing bound: " + mount.err.message,
     );
   } finally {
+    time.restore();
     await rollout.close();
   }
 });
@@ -1331,25 +1332,45 @@ Deno.test("mcp: the handshake is bounded, and a failed mount leaves no child", a
   //   an http endpoint that accepts and never answers was UNBOUNDED: still blocked at 417s, and the
   //   repl running it had to be killed
   // Both read as loom being wedged rather than as a bad argument, which is the whole failure this
-  // bounds. A short deadline is injected so the test costs a second instead of fifteen.
+  // bounds. The SHIPPED deadline, on a frozen clock that moves only once the child exists.
   const bridge = { mount: () => {}, unmount: () => {} } as unknown as ToolBridge;
   // A DURATION NOBODY ELSE IS SLEEPING FOR. `sleep 200` is how everyone waits, so the scan below used to match
   // any neighbouring agent's `sleep 200` and report a leak this mount never had — the same defect that failed
   // a gate on `seq 1 60` (`tests/spawned.ts`, `processesMatching`). The seconds are the only place an identity
   // can go, because macOS `sleep` takes no second argument.
   const secs = await unusedSleepSeconds(20_000, 9_000);
-  const t0 = Date.now();
-  await assertRejects(
-    () =>
+  const time = new FakeTime();
+  try {
+    const mount = track(
       mountMcpServer(bridge, "mute", { command: "sh", args: ["-c", `exec sleep ${secs}`] }, {
         owner: UNOWNED,
-        handshakeMs: 700,
       }),
-    Error,
-    "did not respond within",
-  );
-  // It must fail BECAUSE of the deadline, not eventually for some other reason.
-  assert(Date.now() - t0 < 5_000, `the deadline did not bound it: ${Date.now() - t0}ms`);
+    );
+    // The deadline's timer is set before the connect spawns, so a child that exists means it is running.
+    await until(async () => mount.done || (await processesMatching(`sleep ${secs}`)).length > 0);
+    // It must fail BECAUSE of the deadline, not eventually for some other reason. The failed mount then
+    // closes its child on this clock too, so WHEN it settles includes the close ladder; which bound fired
+    // is read off the error instead, which carries the number it was handed.
+    // A failed mount settles only after its close ladder, so `mount.done` cannot say the deadline fired
+    // early. The child can: the ladder SIGTERMs it one 2s rung after a firing, so a deadline that fires
+    // more than 2s early is caught here.
+    await advance(time, HANDSHAKE_MS - 1);
+    assert(
+      (await processesMatching(`sleep ${secs}`)).length > 0,
+      "the handshake was given up on BEFORE its deadline: its child is gone",
+    );
+    await time.tickAsync(1);
+    await drive(time, mount);
+    assert(mount.err, `the deadline did not bound it: the mount was still waiting`);
+    assertStringIncludes(mount.err.message, "did not respond within");
+    assert(
+      mount.err instanceof TurnDeadlineError,
+      "not the handshake's deadline: " + mount.err.message,
+    );
+    assertEquals(mount.err.ms, HANDSHAKE_MS, "the deadline that fired is not HANDSHAKE_MS");
+  } finally {
+    time.restore();
+  }
   // And the child must be gone: `connect` never returned, so no McpConnection exists for the caller
   // to close, and nothing else holds a reference. Measured before the fix: the process survived the
   // failed mount for the rest of the session, invisible to every listing since a server is not a
@@ -1376,7 +1397,7 @@ Deno.test("mcp: a good server still mounts immediately", async () => {
   const conn = await mountMcpServer(bridge, "good", {
     command: "deno",
     args: ["run", "-A", SERVER],
-  }, { owner: UNOWNED, handshakeMs: 10_000 });
+  }, { owner: UNOWNED });
   try {
     assert((await conn.listTools()).length > 0, "a real server must hand over its tools");
   } finally {
@@ -1385,9 +1406,9 @@ Deno.test("mcp: a good server still mounts immediately", async () => {
 });
 
 Deno.test("mcp: the DEFAULT handshake bound is short enough to read as an error", () => {
-  // Every other test injects `handshakeMs`, so without this the shipped constant is unasserted — a
-  // mutant raising it to 600_000 kept the whole suite green while restoring the behaviour this commit
-  // exists to fix. Found by mutation testing, which is the only way that gap shows up.
+  // The deadline tests run whatever `HANDSHAKE_MS` is, so without this its VALUE is unasserted — a mutant
+  // raising it to 600_000 once kept the whole suite green while restoring the behaviour this commit exists
+  // to fix. Found by mutation testing, which is the only way that gap shows up.
   //
   // The bound is on a MISTAKE, not on a slow server: `initialize` is a local process or one network
   // round trip, never model inference. So the range is generous below and firm above — long enough
@@ -1412,7 +1433,7 @@ Deno.test("mcp: a url that REFUSES the handshake is reported, with no second tra
   try {
     const t0 = Date.now();
     const err = await assertRejects(
-      () => mountMcpServer(bridge, "refuser", { url }, { owner: UNOWNED, handshakeMs: 2_000 }),
+      () => mountMcpServer(bridge, "refuser", { url }, { owner: UNOWNED }),
       Error,
       "the Streamable HTTP handshake was refused",
     );
@@ -1426,7 +1447,7 @@ Deno.test("mcp: a url that REFUSES the handshake is reported, with no second tra
       !err.message.includes("did not respond within"),
       `a refusal must not be reported as a deadline: ${err.message}`,
     );
-    // One handshake, not two: the bound is 2s, so anything near it means something waited.
+    // One handshake, not two: a refusal is immediate, so anything near 2s means something waited.
     assert(Date.now() - t0 < 2_000, `the refusal was not immediate: ${Date.now() - t0}ms`);
   } finally {
     await refuser.shutdown();
@@ -2295,87 +2316,137 @@ Deno.test("mcp: a spawned server inherits no LOOM_ variable from the harness, on
 // A TOOL CALL IS BOUNDED BY SILENCE, NOT BY DURATION (`mcp.ts`, `CALL_IDLE_MS` / `CALL_TOTAL_MS`). Before
 // this a call was cut at the SDK's bare 60s even while the server reported progress, because loom passed
 // no progress handler, so the request carried no `progressToken` and the progress reset nothing. These
-// run against a real stdio server with both limits shortened through their seams, so they take seconds.
+// run the SHIPPED limits (a minute, half an hour) against a real stdio server, on a FROZEN fake clock: the
+// limits' timers are this process's, and the fixture has none — it sends progress and answers only when
+// `nudge`d, so each test says exactly when every event happens and the clock moves only when it is told to.
 const PROGRESS = fromFileUrl(new URL("./fixtures/progress_mcp_server.ts", import.meta.url));
 
-/** Mount the progress fixture with shortened call limits; the caller closes the connection. */
-async function mountProgress(
-  limits: { callIdleMs?: number; callTotalMs?: number },
-  logDir?: string,
-) {
+/** Mount the progress fixture with the shipped limits; the caller closes the connection. */
+async function mountProgress(logDir?: string) {
   const bridge = { mount() {} } as unknown as ToolBridge;
   return await mountMcpServer(bridge, "progress", {
     command: "deno",
     args: ["run", "-A", PROGRESS],
-  }, { owner: UNOWNED, ...limits, logDir });
+  }, { logDir, owner: UNOWNED });
 }
 
-/** The time a call took to settle, and how: its value, or the error it failed with. */
-async function timed<T>(p: Promise<T>): Promise<{ ms: number; value?: T; err?: Error }> {
-  const t0 = performance.now();
-  try {
-    const value = await p;
-    return { ms: performance.now() - t0, value };
-  } catch (e) {
-    return { ms: performance.now() - t0, err: e instanceof Error ? e : new Error(String(e)) };
-  }
+/** The fixture's `nudge`: one progress note for each running non-quiet `work` (and, with `finish`, its
+ * answer), then its own answer. It goes over the same stdout, so when this resolves the client has READ
+ * what the nudge sent — and the server has seen every cancel sent before it. No timer is involved. */
+async function nudge(conn: McpConnection, finish = false) {
+  // REAL time, since the frozen clock would never fire it: a client that stopped running calls side by
+  // side would otherwise leave this waiting forever behind `work`, and Deno's runner has no timeout.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, no) =>
+    timer = realSetTimeout(
+      no,
+      10_000,
+      new Error("the fixture did not answer nudge: are calls serialised?"),
+    )
+  );
+  const r = await Promise.race([conn.callTool("nudge", { finish }), limit]).finally(() =>
+    realClearTimeout(timer)
+  );
+  return r.data as { progressed: number; cancelled: unknown[] };
 }
+
+/** A step of fake time that stays inside one idle period, so a progress note before each step is what keeps
+ * a call alive — and nothing else could. */
+const STEP_MS = CALL_IDLE_MS - 1_000;
 
 Deno.test("mcp: a tool that reports PROGRESS outlives the idle limit and completes", async () => {
-  const IDLE = 1_000;
-  const conn = await mountProgress({ callIdleMs: IDLE, callTotalMs: 20_000 });
+  const conn = await mountProgress();
+  const time = new FakeTime();
   try {
-    // Answers at 2.5x the idle limit, with a progress notification every 100ms in between.
-    const r = await timed(conn.callTool("work", { tickMs: 100, answerAfterMs: 2.5 * IDLE }));
-    assert(!r.err, "a call that kept reporting progress was cut off: " + r.err?.message);
-    assert(r.ms > IDLE, `it answered in ${r.ms}ms, so it never tested the idle limit`);
-    const n = Number(r.value!.text.match(/done after (\d+) progress/)?.[1]);
-    assert(
-      n > 0,
-      "the server sent no progress, so the request carried no progressToken: " + r.value!.text,
-    );
+    const t0 = Date.now();
+    const call = track(conn.callTool("work", {}));
+    // Three idle periods' worth of fake time, each step opened by one progress note.
+    for (let i = 0; i < 3; i++) {
+      const n = await nudge(conn);
+      // First, because a cut-off call is dropped by the server and so gets no progress either.
+      assert(!call.done, "a call that kept reporting progress was cut off: " + call.err?.message);
+      assert(
+        n.progressed > 0,
+        "the server sent no progress, so the request carried no progressToken",
+      );
+      await time.tickAsync(STEP_MS);
+    }
+    // One more note, then the answer, both read by the time this resolves.
+    await nudge(conn, true);
+    assert(call.done, "the server answered, and the call did not settle");
+    assert(!call.err, "a call that kept reporting progress was cut off: " + call.err?.message);
+    const took = Date.now() - t0;
+    assert(took > CALL_IDLE_MS, `it answered in ${took}ms, so it never tested the idle limit`);
   } finally {
+    time.restore();
     await conn.close();
   }
 });
 
 Deno.test("mcp: a tool SILENT past the idle limit fails, saying which limit and that it may still run", async () => {
-  const IDLE = 1_000;
-  const conn = await mountProgress({ callIdleMs: IDLE, callTotalMs: 20_000 });
+  const conn = await mountProgress();
+  const time = new FakeTime();
   try {
-    const r = await timed(conn.callTool("work", { tickMs: 0, answerAfterMs: -1 }));
-    assert(r.err, "a silent call must fail");
-    assertStringIncludes(r.err.message, `tool "work" sent no answer and no progress for 1s`);
-    assertStringIncludes(r.err.message, "the server may still be working");
+    const call = track(conn.callTool("work", { quiet: true }));
+    // The nudges carry nothing for a quiet call: they only let the client read what has arrived.
+    assertEquals((await nudge(conn)).progressed, 0);
+    await time.tickAsync(CALL_IDLE_MS - 1);
+    await nudge(conn);
+    assert(!call.done, "a silent call was cut off BEFORE the idle limit: " + call.err?.message);
+    await time.tickAsync(1);
+    await nudge(conn);
+    assert(call.done, `a call silent for the whole ${CALL_IDLE_MS}ms was still waiting`);
+    assert(call.err, "a silent call must fail");
+    assertStringIncludes(call.err.message, `tool "work" sent no answer and no progress for 60s`);
+    assertStringIncludes(call.err.message, "the server may still be working");
     // The SDK's own error stays as the cause, and the bound it fired on is the one loom handed it.
-    assertEquals((r.err.cause as { data?: { timeout?: number } }).data?.timeout, IDLE);
+    assertEquals((call.err.cause as { data?: { timeout?: number } }).data?.timeout, CALL_IDLE_MS);
   } finally {
+    time.restore();
     await conn.close();
   }
 });
 
 Deno.test("mcp: progress FOREVER is stopped by the ceiling, and the server is told to cancel", async () => {
-  // The idle limit sits ABOVE the ceiling here on purpose: the SDK's ceiling path leaves its idle timer
-  // running, which sends a cancel one idle period late, and 10s keeps that late one outside the window
-  // below — so a cancel seen in it is loom's own.
-  const TOTAL = 2_500;
   const logDir = await scratchDir("loom-mcp-ceiling-");
-  const conn = await mountProgress({ callIdleMs: 10_000, callTotalMs: TOTAL }, logDir);
+  const conn = await mountProgress(logDir);
+  const time = new FakeTime();
   try {
-    const r = await timed(conn.callTool("work", { tickMs: 100, answerAfterMs: -1 }));
-    assert(r.err, "a call that never answers must fail even while it reports progress");
-    assertStringIncludes(r.err.message, `tool "work" was still running after 2.5s, loom's ceiling`);
-    assertStringIncludes(r.err.message, "the server may still be working");
-    assert(r.ms >= TOTAL, `the ceiling fired at ${r.ms}ms, before ${TOTAL}ms`);
-    // The SDK sends `notifications/cancelled` on its idle timeout but not on the ceiling; loom does.
-    const stderr = join(logDir, "stderr");
-    let log = "";
-    for (let i = 0; i < 60 && !log.includes("cancelled"); i++) {
-      await new Promise((res) => setTimeout(res, 50));
-      log = await Deno.readTextFile(stderr).catch(() => "");
+    const t0 = Date.now();
+    const call = track(conn.callTool("work", {}));
+    // Progress at the start of every step, until the ceiling has passed. The SDK checks the ceiling when a
+    // progress note arrives, so the nudge after the last step is the one that has to end the call.
+    while (Date.now() - t0 < CALL_TOTAL_MS) {
+      await nudge(conn);
+      assert(
+        !call.done,
+        `the call ended at ${Date.now() - t0}ms, before the ${CALL_TOTAL_MS}ms ceiling: ` +
+          call.err?.message,
+      );
+      await time.tickAsync(STEP_MS);
     }
+    await nudge(conn);
+    assert(call.err, "a call that never answers must fail even while it reports progress");
+    assertStringIncludes(
+      call.err.message,
+      `tool "work" was still running after 30min, loom's ceiling`,
+    );
+    assertStringIncludes(call.err.message, "the server may still be working");
+    const took = Date.now() - t0;
+    assert(took >= CALL_TOTAL_MS, `the ceiling fired at ${took}ms, before ${CALL_TOTAL_MS}ms`);
+    // The SDK sends `notifications/cancelled` on its idle timeout but not on the ceiling; loom does. No fake
+    // time has passed since the ceiling, so the SDK's late idle-timer cancel cannot be the one seen here.
+    let log = "";
+    await until(
+      async () =>
+        (log = await Deno.readTextFile(join(logDir, "stderr")).catch(() => "")).includes(
+          "cancelled",
+        ),
+      3_000,
+    );
     assertStringIncludes(log, "cancelled", "the server was never told the call was abandoned");
   } finally {
+    time.restore();
     await conn.close();
   }
 });
@@ -2384,10 +2455,10 @@ Deno.test("mcp: a FAST tool is unchanged, and the shipped idle limit is the SDK'
   // The shipped numbers, unshortened: a server that sends no progress still fails where it always did.
   assertEquals(CALL_IDLE_MS, 60_000);
   assert(CALL_TOTAL_MS > CALL_IDLE_MS, "the ceiling must sit above the idle limit");
-  const conn = await mountProgress({});
+  const conn = await mountProgress();
   try {
-    const r = await timed(conn.callTool("add", { a: 2, b: 3 }));
-    assertEquals(r.value?.text, "5");
+    const r = await conn.callTool("add", { a: 2, b: 3 });
+    assertEquals(r.text, "5");
   } finally {
     await conn.close();
   }

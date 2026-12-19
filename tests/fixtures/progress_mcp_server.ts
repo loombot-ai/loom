@@ -2,13 +2,19 @@
  * A stdio MCP server whose one slow tool reports PROGRESS — the fixture for a tool call's two bounds
  * (`mcp.ts`, `CALL_IDLE_MS` and `CALL_TOTAL_MS`).
  *
- *   work({ tickMs, answerAfterMs })  sends `notifications/progress` every `tickMs` (0 = never) — and only
- *                                    when the request carried a `progressToken`, as the spec has it — then
- *                                    answers after `answerAfterMs` (-1 = never)
- *   add({ a, b })                    answers at once
+ *   work({ quiet })     never answers by itself: it waits for a `nudge`
+ *   nudge({ finish })   first sends ONE `notifications/progress` for every running `work` that is not
+ *                       `quiet` and whose request carried a `progressToken` (only those, as the spec has
+ *                       it); with `finish`, then answers them; then answers itself with JSON
+ *                       `{ progressed, cancelled }` — how many progress notes it just sent, and the id of
+ *                       every request the client has cancelled so far
+ *   add({ a, b })       answers at once
  *
- * A `notifications/cancelled` is written to stderr as `cancelled <requestId>` and stops that call's ticks,
- * so a test can see what the client told the server.
+ * NO TIMERS, so a test on a fake clock decides when everything happens. One stdout carries all of it in
+ * order, so by the time a `nudge` answer reaches the client, the progress it sent has been read before it,
+ * and a cancel the client sent before the `nudge` has been seen.
+ *
+ * A `notifications/cancelled` is also written to stderr as `cancelled <requestId>`, and drops that call.
  *
  *   deno run -A progress_mcp_server.ts
  */
@@ -22,11 +28,13 @@ const send = (msg: unknown) =>
 const TOOLS = [
   {
     name: "work",
-    description: "a slow tool that reports progress",
-    inputSchema: {
-      type: "object",
-      properties: { tickMs: { type: "number" }, answerAfterMs: { type: "number" } },
-    },
+    description: "a slow tool that reports progress when nudged",
+    inputSchema: { type: "object", properties: { quiet: { type: "boolean" } } },
+  },
+  {
+    name: "nudge",
+    description: "send progress for every running work call, and optionally finish them",
+    inputSchema: { type: "object", properties: { finish: { type: "boolean" } } },
   },
   {
     name: "add",
@@ -35,9 +43,11 @@ const TOOLS = [
   },
 ];
 
-/** Per request id, the timers to stop when the client cancels it. */
-type Timer = ReturnType<typeof setTimeout>;
-const running = new Map<unknown, Timer[]>();
+/** The running `work` calls, by request id. */
+const running = new Map<unknown, { token: unknown; quiet: boolean; n: number }>();
+/** Every request id the client has cancelled. */
+const cancelled: unknown[] = [];
+const text = (t: string) => ({ content: [{ type: "text", text: t }] });
 
 // deno-lint-ignore no-explicit-any
 function handle(msg: any): void {
@@ -56,30 +66,33 @@ function handle(msg: any): void {
   } else if (method === "notifications/cancelled") {
     const rid = params?.requestId;
     Deno.stderr.writeSync(encoder.encode(`cancelled ${rid}\n`));
-    for (const t of running.get(rid) ?? []) clearTimeout(t); // clears an interval too
+    cancelled.push(rid);
     running.delete(rid);
   } else if (method === "tools/call") {
     const args = params?.arguments ?? {};
     if (params?.name === "add") {
-      send({ id, result: { content: [{ type: "text", text: String(args.a + args.b) }] } });
-      return;
+      send({ id, result: text(String(args.a + args.b)) });
+    } else if (params?.name === "work") {
+      running.set(id, { token: params?._meta?.progressToken, quiet: !!args.quiet, n: 0 });
+    } else if (params?.name === "nudge") {
+      let progressed = 0;
+      for (const [rid, w] of running) {
+        if (!w.quiet && w.token !== undefined) {
+          send({
+            method: "notifications/progress",
+            params: { progressToken: w.token, progress: ++w.n },
+          });
+          progressed++;
+        }
+        if (args.finish) {
+          running.delete(rid);
+          send({ id: rid, result: text(`done after ${w.n} progress`) });
+        }
+      }
+      send({ id, result: text(JSON.stringify({ progressed, cancelled })) });
+    } else {
+      send({ id, error: { code: -32602, message: `no tool ${params?.name}` } });
     }
-    const token = params?._meta?.progressToken;
-    const timers: Timer[] = [];
-    let n = 0;
-    if (token !== undefined && args.tickMs > 0) {
-      timers.push(setInterval(() => {
-        send({ method: "notifications/progress", params: { progressToken: token, progress: ++n } });
-      }, args.tickMs));
-    }
-    if (args.answerAfterMs >= 0) {
-      timers.push(setTimeout(() => {
-        for (const t of timers) clearInterval(t);
-        running.delete(id);
-        send({ id, result: { content: [{ type: "text", text: `done after ${n} progress` }] } });
-      }, args.answerAfterMs));
-    }
-    running.set(id, timers);
   } else if (id !== undefined) {
     send({ id, error: { code: -32601, message: `no method ${method}` } });
   }

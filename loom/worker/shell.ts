@@ -63,12 +63,12 @@ interface ShellWorkerInit extends WorkerInit {
    * How long a fragment may sit unterminated before `#pipe` delivers it anyway. Defaults to
    * `IDLE_FLUSH_MS`, which stays the only copy of the number.
    *
-   * A TEST SEAM, like `mountMcpServer`'s `handshakeMs` and `Rollout`'s `replMaxWaitMs`. The three
-   * tests that prove a withheld prompt reaches the agent have to outlast this timer AND then outlast
-   * the process, so at the shipped 5s they cost 27s of suite time between them — and the ordering
-   * each of them needs (flush before close, flush after close, flush while the process lives) is a
-   * property of the RATIOS, not of the absolute number. Shortening it keeps every ordering and tests
-   * the same timer. Never a flag: 5s is a judgement about human-visible corruption vs lateness.
+   * A TEST SEAM, like `Rollout`'s `replMaxWaitMs`. The three tests that prove a withheld prompt reaches
+   * the agent have to outlast this timer AND then outlast the process, so at the shipped 5s they cost
+   * 27s of suite time between them — and the ordering each of them needs (flush before close, flush
+   * after close, flush while the process lives) is a property of the RATIOS, not of the absolute
+   * number. Shortening it keeps every ordering and tests the same timer. Never a flag: 5s is a
+   * judgement about human-visible corruption vs lateness.
    */
   idleFlushMs?: number;
 }
