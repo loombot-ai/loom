@@ -2883,6 +2883,7 @@ function dialogFit() {
     els.cover.style.top = "";
     els.cover.style.bottom = "";
     els.cover.style.height = "";
+    if (els.card && els.card.style) els.card.style.maxHeight = "";
     return;
   }
   var layout = typeof innerHeight === "number" ? innerHeight : vv.offsetTop + vv.height;
@@ -2892,12 +2893,17 @@ function dialogFit() {
   // `auto` the cover is sized by its content, so the card is never forced to shrink and its actions are drawn past
   // the border (measured 2026-12-18: acts bottom 706, card bottom 614).
   els.cover.style.height = Math.round(vv.height) + "px";
-  // AND THE CARD IS THE VISIBLE AREA MINUS THE COVER'S OWN PADDING, so its body has a definite height to share.
+  // AND THE CARD IS AT MOST THE VISIBLE AREA MINUS THE COVER'S OWN PADDING - A CAP, NOT A HEIGHT (the owner,
+  // 2026-12-19: short dialogs keep their natural height). A tall card is held to the band, so its body gives way and
+  // scrolls and the action row stays inside the border (the 2026-12-18 bug); a short one - a rename, a one-sentence
+  // confirm - is as tall as what it holds, and the cover's align-items:center centres it. SETTING the height drew a
+  // one-sentence confirm as an 820px card on an 844px phone.
   var card = els.card;
   if (card && card.style) {
     // THE COVER'S OWN PADDING, read from the stylesheet rather than assumed: `--sp-3` on both sides.
     var pad = 2 * (parseFloat(getComputedStyle(els.cover).paddingTop || "0") || 0);
-    card.style.height = Math.max(0, Math.round(vv.height) - pad) + "px";
+    card.style.height = "";
+    card.style.maxHeight = Math.max(0, Math.round(vv.height) - pad) + "px";
   }
 }
 

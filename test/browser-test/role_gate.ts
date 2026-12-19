@@ -241,7 +241,9 @@ const CARRIERS: [role: string, sel: string][] = [
   ["drawer row", "#panel .open"],
   // 8. THE DIALOG
   ["card", "#dialog .dialogcard"],
-  ["dialog title", "#dialog .dialogtitle"],
+  // THE TITLE IS THE BLOCK'S .name (client/card.js: the card is the product's Block); .dialogtitle is a class no
+  // element has carried since, so this role read nothing and "one title size" was a claim over zero elements.
+  ["dialog title", "#dialog .dialogcard > .blockmain > .blockhead > .name"],
   ["dialog cancel", "#dialog #dialogcancel"],
   ["dialog action", "#dialog #dialogaction"],
   ["dialog row", "#dialog .modellist > *"],
@@ -294,7 +296,8 @@ const scanSource = (scene: string): string =>
 const DIALOG_READ = `(() => {
   const card = document.querySelector("#dialog .dialogcard");
   if (!card || document.getElementById("dialog").hidden) return null;
-  const acts = document.getElementById("dialogacts");
+  // THE ACTION ROW IS THE BLOCK'S OWN .blockacts, a direct child of the card; there is no #dialogacts any more.
+  const acts = card.querySelector(":scope > .blockacts");
   const btns = acts ? Array.from(acts.querySelectorAll("button")) : [];
   const s = getComputedStyle(card);
   const look = (b) => { const c = getComputedStyle(b);
