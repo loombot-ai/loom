@@ -89,8 +89,37 @@ function walkRoot(root: string): Walk {
   return { readmeFolders: readmeFolders.sort(), hidden, entryFiles };
 }
 
-/** The roots a run on this machine reads: the tree that ships with the code, then the personal library. */
-const roots = () => libraryRoots(BUILTIN_DIR, userLibrary(undefined));
+/**
+ * The roots a run on this machine reads: the tree that ships with the code ALWAYS, then the personal library
+ * WHEN THERE IS ONE — a root holding at least one entry folder. A machine with no personal library (an empty
+ * HOME, a CI runner) has nothing there to lose, and a missing or empty root is not a half-renamed one.
+ */
+const roots = () =>
+  libraryRoots(BUILTIN_DIR, userLibrary(undefined)).filter((root) =>
+    root === SYSTEM_ROOT || topLevelEntries(root) > 0
+  );
+
+/**
+ * AN INDEPENDENT READING of a root, so the walk's floor is not the walk's own answer: how many folders directly
+ * under it hold a `README.md`, by one `readDir` and a `stat` each. Every one of them must be among what the walk
+ * found, so a walk that stops early or finds nothing in a personal library fails here instead of dropping the
+ * root without a word. 0 when the root is missing (an empty HOME).
+ */
+function topLevelEntries(root: string): number {
+  let n = 0;
+  try {
+    for (const e of Deno.readDirSync(root)) {
+      if (
+        !e.isDirectory || e.name.startsWith(".") || e.name === RETIRED_DIR ||
+        NOT_ENTRIES.has(e.name)
+      ) continue;
+      try {
+        if (Deno.statSync(join(root, e.name, "README.md")).isFile) n++;
+      } catch { /* not an entry folder */ }
+    }
+  } catch { /* no such root */ }
+  return n;
+}
 
 /** `BUILTIN_DIR` ends with a slash for its callers; `libraryRoots` strips it - compared as one form. */
 const SYSTEM_ROOT = BUILTIN_DIR.replace(/\/+$/, "");
@@ -104,7 +133,9 @@ Deno.test("rename: every folder holding a README.md is an ENTRY to search, and t
     // A WALK THAT FOUND NOTHING IS NOT A WALK THAT FOUND NO PROBLEMS: a floor under the count is what makes
     // the assertion below mean what it says. A floor, not an equality - adding an entry must not need an edit
     // here, and the number itself is printed beside the pass.
-    const floor = root === SYSTEM_ROOT ? 20 : 100;
+    // The system floor is a property of the tree; a personal root's is its own top-level entry count, read
+    // without the walk (`topLevelEntries`).
+    const floor = root === SYSTEM_ROOT ? 20 : topLevelEntries(root);
     assert(
       walked.readmeFolders.length >= floor,
       "the walk found only " + walked.readmeFolders.length + " folder(s) with a README.md under " +

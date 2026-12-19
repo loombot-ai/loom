@@ -34,8 +34,10 @@
  * the DEFAULT was the full suite, and a default outranks a sentence in a brief. So:
  *   - `deno task test` is THIS tool: the tests a change can affect, printed before anything runs;
  *   - `deno task test:all` is the whole suite, byte-identical to what `deno task test` was before it, and
- *     that is what the push hook's `deno task check` runs — a push judged by a SELECTION would be a push
- *     nothing checked, so the gate may not be this task, and `tests/test_changed_test.ts` asserts it;
+ *     that is what CI (`suite.yml`) runs. The push hook's `deno task check` ENDS WITH `test:changed`, this
+ *     tool (since 2026-12-16: the full suite in parallel died of SIGSEGV about half the time on a dev machine,
+ *     so the local gate refused pushes for a reason that had nothing to do with the code), and
+ *     `tests/test_changed_test.ts` asserts both halves;
  *   - `deno task test <file>...` runs the files named, which is what `tools/run_tests.ts` tells a reader to
  *     do for a change they are reading, and `--all` is the escape hatch for wanting the whole run on purpose.
  *
@@ -65,10 +67,11 @@
  *   - a BARE specifier (`@std/assert`, `npm:...`, `jsr:...`, `https://`) is not followed — only RELATIVE
  *     ones, which is what resolves inside this repo without an import map;
  *   - a data file (`.json`, `.jsonl`, a fixture) is imported by nothing, so a change to one selects nothing
- *     UNLESS it is one of the `SUPPORT_MAP` entries — the two files whose readers are named by hand, and
+ *     UNLESS it is one of the `SUPPORT_MAP` entries — the two files whose readers are named by hand — or
+ *     under a `SUPPORT_TREES` pattern (the shipped library's markdown, its readers measured), and
  *     deliberately nothing more;
  *   - and a test that reads a file at RUNTIME has no edge to it.
- * That is why the full suite stays the gate (`deno task test:all`, at the push). See
+ * That is why the full suite stays CI's gate (`deno task test:all`), behind the selection `check` runs. See
  * `tests/test_changed_test.ts` for the assertions over this repo's own graph, and for the summary line that
  * counts what no test reaches.
  *
@@ -695,17 +698,94 @@ export const SUPPORT_MAP: Record<string, string[]> = {
   ],
 };
 
+/**
+ * THE SAME BLIND SPOT, FOR A WHOLE TREE OF FILES: the shipped library's markdown. An entry's `README.md` is
+ * read at run time — by the gates over the library (front matter, descriptions, entry files, keywords,
+ * conservation), by the system prompt that lists the entries, and by the apps and the board whose pages
+ * quote an entry — so no import edge reaches it, and a README-only edit used to select NOTHING ("0 of N
+ * test files", measured 2026-12-19) while the gate that reads it could go red.
+ *
+ * THE READERS ARE FOUND TWO WAYS, so the list cannot quietly rot:
+ *   - `scan`, DERIVED on every run: a test file whose code (comments stripped) names the library the way a
+ *     reader does - `BUILTIN_DIR`, `libraryRoots(`, or a `loom/library/<path>.md` literal - is a reader. A new test
+ *     that reads the library this way is selected from the day it exists, with no edit here.
+ *   - `readers`, MEASURED: the whole suite run with every `.md` under `loom/library/` denied failed in exactly
+ *     these files (2026-12-19). It is what the scan cannot see: a README reached through a relative URL
+ *     (`app_tally_page`), or through a tool that walks the whole tree (`entry_file_gate`). The measurement is
+ *     `tools/measure_library_readers.ts`, and it exits non-zero when it finds a reader that neither the scan nor
+ *     this list names - run it when a test starts reading the library some new way.
+ * `tests/test_changed_test.ts` asserts that every listed reader is a test file, that the scan finds a new one,
+ * and that a README edit selects both.
+ */
+export const SUPPORT_TREES: { pattern: RegExp; scan?: RegExp; readers: string[] }[] = [
+  {
+    pattern: /^loom\/library\/.+\.md$/,
+    scan: /BUILTIN_DIR|libraryRoots\(|loom\/library\/[\w./-]*\.md/,
+    readers: [
+      "tests/app_opponent_brief_test.ts",
+      "tests/app_tally_page_test.ts",
+      "tests/board_tools_test.ts",
+      "tests/bundle_release_test.ts",
+      "tests/description_gate_test.ts",
+      "tests/entry_file_gate_test.ts",
+      "tests/library_entry_conservation_test.ts",
+      "tests/library_front_matter_guard_test.ts",
+      "tests/library_keywords_test.ts",
+      "tests/library_test.ts",
+      "tests/rollout_e2e_agent_test.ts",
+      "tests/rollout_surface_test.ts",
+      "tests/system_library_gate_test.ts",
+      "tests/workdir_library_test.ts",
+    ],
+  },
+];
+
+/**
+ * `trees` with each `scan` applied: its readers plus every test file whose code matches it. Read from disk
+ * once per run - the same files the import graph already read.
+ */
+export async function scannedTrees(
+  root: string,
+  tests: string[],
+  trees = SUPPORT_TREES,
+  read: (path: string) => Promise<string> = (p) => Deno.readTextFile(join(root, p)),
+): Promise<{ pattern: RegExp; readers: string[] }[]> {
+  const sources = new Map<string, string>();
+  const source = async (t: string) => {
+    if (!sources.has(t)) sources.set(t, stripComments(await read(t).catch(() => "")));
+    return sources.get(t)!;
+  };
+  const out = [];
+  for (const tree of trees) {
+    const readers = new Set(tree.readers);
+    if (tree.scan) { for (const t of tests) if (tree.scan.test(await source(t))) readers.add(t); }
+    out.push({ pattern: tree.pattern, readers: [...readers].sort() });
+  }
+  return out;
+}
+
 /** One support file, and the path a walk should START from to find the tests that use it. */
 export interface SupportHit {
   support: string;
   start: string;
 }
 
-/** The support files in a changed set, expanded into the walk's starting points. An unmapped file is absent. */
-export function supportStarts(changed: string[], map = SUPPORT_MAP): SupportHit[] {
+/**
+ * The support files in a changed set, expanded into the walk's starting points: a path named in `map`, or one
+ * a `trees` pattern matches. An unmapped file is absent.
+ */
+export function supportStarts(
+  changed: string[],
+  map = SUPPORT_MAP,
+  trees = SUPPORT_TREES,
+): SupportHit[] {
   const hits: SupportHit[] = [];
   for (const support of changed) {
-    for (const start of map[support] ?? []) hits.push({ support, start });
+    const starts = new Set(map[support] ?? []);
+    for (const tree of trees) {
+      if (tree.pattern.test(support)) { for (const r of tree.readers) starts.add(r); }
+    }
+    for (const start of starts) hits.push({ support, start });
   }
   return hits;
 }
@@ -965,7 +1045,7 @@ async function main(): Promise<number> {
   // same two buckets, so everything downstream — printing, counting, the summary — has one answer.
   const supportReached = new Set<string>();
   const testSet = new Set(tests);
-  for (const hit of supportStarts(changed)) {
+  for (const hit of supportStarts(changed, SUPPORT_MAP, await scannedTrees(root, tests))) {
     const walk = impact([hit.start], graph, tests);
     let reached = false;
     for (const [file, via] of walk) {

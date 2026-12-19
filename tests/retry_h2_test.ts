@@ -151,7 +151,7 @@ Deno.test("retry: bedrock.ts is actually WIRED to the H2-aware strategy", async 
   assert(
     // Two steps since the retry line names its failure (the delay callback reads the strategy's `lastFailure`):
     // `const strategy = new H2AwareRetryStrategy(...)`, then `retryStrategy: strategy`. The behavioural witness
-    // of the same wiring is stream_stall_test's "each SDK retry line names the error", through the real provider.
+    // of the same wiring is stream_stall_bedrock_test's "each SDK retry line names the error", through the real provider.
     /const strategy[^=]*=\s*new H2AwareRetryStrategy\(/.test(src) &&
       /retryStrategy:\s*strategy\b/.test(src),
     "bedrock.ts no longer installs H2AwareRetryStrategy — a dead H2 stream is fatal again",

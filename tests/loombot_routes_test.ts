@@ -2392,7 +2392,17 @@ Deno.test("send: a frame with NO id is delivered every time, exactly as before",
       () => asked(fx.home, id, "NO-ID-AT-ALL") === 2,
       () => JSON.stringify(loadSession(convo(fx.home, id))),
     );
-    const answers = t.frames.filter((f) => f.type === "sent");
+    // THE ANSWER IS A FRAME ON THE SOCKET, and it is awaited as one: the record above is written by the agent
+    // and the `sent` frame travels separately, so reading the frames the instant the record said 2 failed
+    // "both sends answered: 1" once in three full runs with the second frame still in flight. The cases above
+    // wait on `sentFor` for the same reason.
+    const sent = () => t.frames.filter((f) => f.type === "sent");
+    await until(
+      "both sends to be answered on the socket",
+      () => sent().length >= 2,
+      () => JSON.stringify(t.frames),
+    );
+    const answers = sent();
     assertEquals(answers.length, 2, "both sends answered");
     assert(
       answers.every((f) => !("id" in f)),

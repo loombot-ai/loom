@@ -1,4 +1,8 @@
 /**
+ * THE SHARED HALF of `tests/stream_stall_{bedrock,openai,anthropic}_test.ts`: the three protocols behind one
+ * shape, and the cases every provider runs. One test FILE per provider, because `deno test --parallel` runs files
+ * side by side and the cases within a file one after another — this was one 54-case file on real stall timers.
+ *
  * A stall is SILENCE, not total time — against the REAL SDKs, through local servers that speak each
  * streaming protocol (`fixtures/fake_streams.ts`): Bedrock `ConverseStream` in AWS event-stream framing,
  * OpenAI-compatible SSE.
@@ -14,9 +18,7 @@
  *   no start  a first event that never comes is caught by the FIRST-event bound, not the silence one;
  *   Esc       an interrupt mid-stream ends the call at once and is not retried.
  */
-import { assert, assertEquals, assertInstanceOf, assertStringIncludes } from "@std/assert";
-import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
-import { ttlFloor } from "./rollout_fixtures.ts";
+import { assert, assertEquals, assertInstanceOf } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
 import {
   ATTEMPTS,
@@ -24,12 +26,12 @@ import {
   StreamSilenceError,
   TurnDeadlineError,
   withTurnDeadline,
-} from "../loom/providers/retry.ts";
-import { BedrockProvider } from "../loom/providers/bedrock.ts";
-import { OpenAIProvider } from "../loom/providers/openai.ts";
-import { AnthropicProvider } from "../loom/providers/anthropic.ts";
-import { ProviderRejection } from "../loom/providers/rejection.ts";
-import type { Provider } from "../loom/providers/types.ts";
+} from "../../loom/providers/retry.ts";
+import { BedrockProvider } from "../../loom/providers/bedrock.ts";
+import { OpenAIProvider } from "../../loom/providers/openai.ts";
+import { AnthropicProvider } from "../../loom/providers/anthropic.ts";
+import { ProviderRejection } from "../../loom/providers/rejection.ts";
+import type { Provider } from "../../loom/providers/types.ts";
 import {
   anthropicAnswer,
   fakeAnthropicStream,
@@ -37,16 +39,15 @@ import {
   fakeOpenAIStream,
   type Step,
   type StreamServer,
-} from "./fixtures/fake_streams.ts";
-import { awsTarget, withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+} from "./fake_streams.ts";
+import { awsTarget } from "./fake_rejecting_providers.ts";
 
 /** Test-speed bounds. SILENCE is well under FIRST so the two are distinguishable by time and by class. */
-const FIRST = 800;
-const SILENCE = 300;
+export const FIRST = 800;
+export const SILENCE = 300;
 
 /** A hard ceiling on every case, naming the likely cause, so a mutant HANGS into a failure. */
-async function within<T>(ms: number, what: string, p: Promise<T>): Promise<T> {
+export async function within<T>(ms: number, what: string, p: Promise<T>): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -61,13 +62,13 @@ async function within<T>(ms: number, what: string, p: Promise<T>): Promise<T> {
 }
 
 /** The `n` words of a slow but healthy answer; the caller spaces them out. */
-function steady(n: number): string[] {
+export function steady(n: number): string[] {
   return Array.from({ length: n }, (_, i) => "w" + i + " ");
 }
 
 // ── the two protocols, behind one shape ──────────────────────────────────────────────────────────
 
-interface Kind {
+export interface Kind {
   name: string;
   /** Steps for a stream that starts, says `words` with `gap` ms between them, then ends — or HANGS. */
   answer(words: string[], gap: number, end: "done" | "hang" | "open"): Step[];
@@ -89,7 +90,7 @@ interface Kind {
   env<T>(url: string, fn: () => Promise<T>): Promise<T>;
 }
 
-const bedrock: Kind = {
+export const bedrock: Kind = {
   name: "bedrock",
   answer(words, gap, end) {
     const steps: Step[] = [{ messageStart: { role: "assistant" } }];
@@ -155,7 +156,7 @@ const bedrock: Kind = {
   env: (_url, fn) => fn(),
 };
 
-const openai: Kind = {
+export const openai: Kind = {
   name: "openai",
   answer(words, gap, end) {
     const c = (delta: Record<string, unknown>, finish: string | null = null) => ({
@@ -214,7 +215,7 @@ const openai: Kind = {
   env: (_url, fn) => fn(),
 };
 
-const anthropic: Kind = {
+export const anthropic: Kind = {
   name: "anthropic",
   answer: (words, gap, end) => anthropicAnswer(words, gap, end),
   // The response has started (headers, 200) and not one event follows — not even `message_start`.
@@ -261,7 +262,7 @@ const anthropic: Kind = {
 };
 
 /** One turn through the agent's own wrapper, with test-speed bounds. */
-function turn(
+export function turn(
   p: Provider,
   signal?: AbortSignal,
   retries?: number,
@@ -288,7 +289,7 @@ function turn(
   );
 }
 
-async function withKind<T>(
+export async function withKind<T>(
   k: Kind,
   script: (n: number) => Step[],
   fn: (srv: StreamServer, p: Provider) => Promise<T>,
@@ -304,10 +305,22 @@ async function withKind<T>(
 
 // The AWS SDK's HTTP handler pools keep-alive sockets it owns and we cannot close; each server is shut
 // down in `finally`, which is the part a test is responsible for.
-const loose = { sanitizeOps: false, sanitizeResources: false };
+export const loose = { sanitizeOps: false, sanitizeResources: false };
 
-for (const k of [bedrock, openai, anthropic]) {
-  Deno.test({
+/** Test-speed first-event bound for the retry cases: room for a backoff (0.5-1 s) plus a slow start. */
+export const FIRST_R = 3_000;
+
+/**
+ * WHO REGISTERS A CASE. Each case is handed to `test` - the CALLING test file's `(t) => Deno.test(t)` - not
+ * registered here: `deno test` files a case under the module whose `Deno.test` call declared it, so cases
+ * declared in this fixture were all timed as `tests/fixtures/stream_stall_cases.ts` (48 tests, a file that runs
+ * nothing on its own) in the suite's per-file table, and the provider files showed only their own few.
+ */
+export type Register = (t: Deno.TestDefinition) => void;
+
+/** The stream cases every provider runs: steady, silent, no start, Esc. */
+export function streamCases(k: Kind, test: Register): void {
+  test({
     ...loose,
     name:
       `${k.name} stream: a slow but STEADY answer longer than the first-event bound is not killed`,
@@ -326,7 +339,7 @@ for (const k of [bedrock, openai, anthropic]) {
       }),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} stream: SILENCE mid-answer is a StreamSilenceError after the silence bound`,
     fn: () =>
@@ -345,7 +358,7 @@ for (const k of [bedrock, openai, anthropic]) {
       }),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} stream: a stream gone silent is RETRIED, and the retry's answer is the turn`,
     fn: () =>
@@ -360,7 +373,7 @@ for (const k of [bedrock, openai, anthropic]) {
       ),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} stream: a first event that never comes is caught by the FIRST-event bound`,
     fn: () =>
@@ -381,7 +394,7 @@ for (const k of [bedrock, openai, anthropic]) {
       }),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} stream: Esc mid-stream aborts at once and is not retried`,
     // THE STREAM IS LONGER THAN THE CEILING, deliberately: 400 events 100 ms apart is 40 s of answer,
@@ -412,56 +425,7 @@ for (const k of [bedrock, openai, anthropic]) {
   });
 }
 
-/**
- * THE WIRING, through the real agent loop. `agent.ts` is where `onEvent` is handed from the watchdog to
- * `generate`; without that one line a streamed answer is bounded by the first-event clock AS A WHOLE and
- * every long healthy answer dies at 120 s in production — while every provider-level test above still
- * passes. So: a steady answer that outlasts the loop's first-event bound, through `Rollout`.
- */
-Deno.test({
-  ...loose,
-  name: "agent loop: a steady stream longer than the first-event bound completes the turn",
-  fn: async () => {
-    const words = steady(10);
-    const srv = openai.serve(() => openai.answer(words, 150, "done")) as StreamServer;
-    const workdir = await scratchDir("loom-stream-agent-");
-    const rollout = new Rollout({
-      maxContext: DEFAULT_MAX_CONTEXT,
-      task: "probe",
-      workdir,
-      provider: openai.provider(srv.url),
-      rolloutTtlSec: ttlFloor(30),
-      firstEventMs: 500,
-      silenceMs: 400,
-      mode: "task",
-    });
-    try {
-      const root = rollout.start();
-      const by = Date.now() + 15_000;
-      while (Date.now() < by && !root.lastHandoff) await new Promise((r) => setTimeout(r, 20));
-      // A HANG IS A HANG. Falling out of that loop used to be read by the next line as a wrong answer —
-      // "the handoff does not say late start" — about a turn that never handed anything off, which is a
-      // claim the test cannot make and a reviewer cannot check. 15 s is a hang detector with ~15x the
-      // room this turn needs, not a bound the product is being held to.
-      assert(root.lastHandoff, "the turn never finished within 15s — the worker is " + root.status);
-      assertStringIncludes(JSON.stringify(root.lastHandoff ?? {}), words.join("").trim());
-      assertEquals(
-        srv.bodies.length,
-        1,
-        "the 1.5 s answer was not cut off at the 500 ms bound and retried",
-      );
-    } finally {
-      await rollout.close();
-      await srv.close();
-      await Deno.remove(workdir, { recursive: true }).catch(() => {});
-    }
-  },
-});
-
 // ── mid-stream failures: retried like the SDK retries a status, refused like a 400, stopped by Esc ──
-
-/** Test-speed first-event bound for the retry cases: room for a backoff (0.5-1 s) plus a slow start. */
-const FIRST_R = 3_000;
 
 /** The fake clock's speed for a kind that runs its whole shipped ladder (`Kind.ladder`): 100 fake ms a
  * wall-clock ms, so ten requests and their backoffs (about a minute) replay in under a second, as in
@@ -482,13 +446,14 @@ async function onLadder<T>(k: Kind, fn: (x: number) => Promise<T>): Promise<T> {
   }
 }
 
-for (const k of [bedrock, openai, anthropic]) {
+/** The mid-stream cases every provider runs. */
+export function midStreamCases(k: Kind, test: Register): void {
   // Every transient shape, classified through the REAL SDK. `tries: 1` so the classification surfaces
   // without a backoff: a transient one is a MidStreamError, and it names what the SDK threw. A kind with
   // a `ladder` cannot be given one try, so it runs the shipped ladder on the fake clock: a transient
   // failure is then retried every time, and the turn still ends in the MidStreamError, after them all.
   for (const [what, tail] of Object.entries(k.transient)) {
-    Deno.test({
+    test({
       ...loose,
       name: `${k.name} mid-stream: ${what} is TRANSIENT`,
       fn: () =>
@@ -512,7 +477,7 @@ for (const k of [bedrock, openai, anthropic]) {
     });
   }
 
-  Deno.test({
+  test({
     ...loose,
     name:
       `${k.name} mid-stream: a transient failure is RETRIED with backoff, the partial answer discarded`,
@@ -536,7 +501,7 @@ for (const k of [bedrock, openai, anthropic]) {
     },
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} mid-stream: a DROPPED connection is retried too`,
     fn: () =>
@@ -559,7 +524,7 @@ for (const k of [bedrock, openai, anthropic]) {
       ),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name:
       `${k.name} mid-stream: the retry is timed by the FIRST-event bound again, not the silence one`,
@@ -581,7 +546,7 @@ for (const k of [bedrock, openai, anthropic]) {
       ),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name:
       `${k.name} mid-stream: the budget is finite — every request failing ends the turn after its tries`,
@@ -606,7 +571,7 @@ for (const k of [bedrock, openai, anthropic]) {
         )),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name: `${k.name} mid-stream: a REFUSAL goes to the rejection path, located, and is not retried`,
     fn: () =>
@@ -619,7 +584,7 @@ for (const k of [bedrock, openai, anthropic]) {
       }, 10),
   });
 
-  Deno.test({
+  test({
     ...loose,
     name:
       `${k.name} mid-stream: Esc during the retry's backoff stops at once, and sends nothing more`,
@@ -651,213 +616,3 @@ for (const k of [bedrock, openai, anthropic]) {
       ),
   });
 }
-
-Deno.test({
-  ...loose,
-  name:
-    "bedrock: an error BEFORE the stream started is the SDK's to retry, never loom's mid-stream retry",
-  // A modelled exception with a non-200 status the SDK does not retry (424, ModelStreamErrorException):
-  // the NAME is on loom's transient list, so only the stream-start guard keeps loom from retrying it — and
-  // for a 429/503 the SDK has already spent its ten attempts, so a second loop would be a hundred.
-  fn: async () => {
-    const srv = await fakeBedrockStream(() => ({
-      status: 424,
-      type: "ModelStreamErrorException",
-      message: "failed dependency",
-    }));
-    try {
-      const err = await withFakeAws(
-        srv.url,
-        () => turn(bedrock.provider(srv.url, 10), undefined, 0, FIRST_R).then(() => null, (e) => e),
-      );
-      assert(err && !(err instanceof MidStreamError), String(err));
-      assertEquals(srv.bodies.length, 1, "one request: nothing retried it");
-    } finally {
-      await srv.close();
-    }
-  },
-});
-
-/**
- * A SERVICE THAT KEEPS REFUSING is named by the deadline, not blamed on the network or the model.
- *
- * The apex loombot session, 2026-09-28: "the request was sent and no answer came back (a slow model or a
- * lost connection)", twice, six minutes each. Replayed, every attempt was answered in seconds by a 503
- * `ServiceUnavailableException`, which the SDK retried silently until the first-event bound fired. Here
- * the fake refuses every request the same way, and the message must carry the refusal and its count.
- */
-Deno.test({
-  ...loose,
-  name:
-    "bedrock: a deadline after the SDK retried 503s names the refusal, not a slow model or the network",
-  fn: async () => {
-    const srv = await fakeBedrockStream(() => ({
-      status: 503,
-      type: "ServiceUnavailableException",
-      message: "Bedrock is unable to process your request.",
-    }));
-    try {
-      const err = await withFakeAws(
-        srv.url,
-        () => turn(bedrock.provider(srv.url, 10), undefined, 0, FIRST_R).then(() => null, (e) => e),
-      );
-      assert(err instanceof TurnDeadlineError, String(err));
-      assert(srv.bodies.length >= 2, `the SDK retried: ${srv.bodies.length} requests`);
-      assertStringIncludes(err.message, "ServiceUnavailableException, HTTP 503");
-      assertStringIncludes(err.message, `refused ${srv.bodies.length} attempts`);
-      assert(!err.message.includes("no answer came back"), err.message);
-      assert(!err.message.includes("a slow model or a lost connection"), err.message);
-    } finally {
-      await srv.close();
-    }
-  },
-});
-
-/**
- * THE onRestart WIRING, through the real agent loop — `agent.ts` hands the watchdog's restart to
- * `generate`, and without it a mid-stream retry's backoff is timed by the SILENCE bound: the watchdog
- * fires, and the turn survives only because the OUTER deadline retry happens to start it again. So the
- * witness is the number of fired deadlines (the provider's `discardClient`, which the loop calls on every
- * one), not the outcome — the outcome is the same either way.
- */
-Deno.test({
-  ...loose,
-  name: "agent loop: a mid-stream retry is timed by the first-event bound, so no deadline fires",
-  fn: async () => {
-    const srv = openai.serve((n) =>
-      n === 0
-        ? [...openai.answer(["a "], 0, "open"), ...Object.values(openai.transient)[0]]
-        : [{ wait: 400 }, ...openai.answer(["late start"], 0, "done")]
-    ) as StreamServer;
-    const inner = openai.provider(srv.url, 10);
-    let deadlines = 0;
-    const provider: Provider = {
-      attachmentLimits: inner.attachmentLimits,
-      generate: (m, t, o) => inner.generate(m, t, o),
-      discardClient: () => void deadlines++,
-    };
-    const workdir = await scratchDir("loom-stream-restart-");
-    const rollout = new Rollout({
-      maxContext: DEFAULT_MAX_CONTEXT,
-      task: "probe",
-      workdir,
-      provider,
-      rolloutTtlSec: ttlFloor(30),
-      firstEventMs: FIRST_R,
-      silenceMs: 300,
-      mode: "task",
-    });
-    try {
-      const root = rollout.start();
-      const by = Date.now() + 15_000;
-      while (Date.now() < by && !root.lastHandoff) await new Promise((r) => setTimeout(r, 20));
-      // A HANG IS A HANG. Falling out of that loop used to be read by the next line as a wrong answer —
-      // "the handoff does not say late start" — about a turn that never handed anything off, which is a
-      // claim the test cannot make and a reviewer cannot check. 15 s is a hang detector with ~15x the
-      // room this turn needs, not a bound the product is being held to.
-      assert(root.lastHandoff, "the turn never finished within 15s — the worker is " + root.status);
-      assertStringIncludes(JSON.stringify(root.lastHandoff ?? {}), "late start");
-      assertEquals(
-        deadlines,
-        0,
-        "the retry's backoff and slow start were not mistaken for a stall",
-      );
-      assertEquals(srv.bodies.length, 2);
-    } finally {
-      await rollout.close();
-      await srv.close();
-      await Deno.remove(workdir, { recursive: true }).catch(() => {});
-    }
-  },
-});
-
-/**
- * THE onRefused WIRING, through the real agent loop: `agent.ts` hands the watchdog's refusal counter to
- * `generate`. Without it the provider has nowhere to report a 503 and the turn fails with the old
- * "no answer came back (a slow model or a lost connection)" — the apex symptom.
- */
-Deno.test({
-  ...loose,
-  name: "agent loop: a refusal the provider reports reaches the deadline message",
-  fn: async () => {
-    const provider: Provider = {
-      attachmentLimits: openai.provider("http://127.0.0.1:1", 1).attachmentLimits,
-      generate: (_m, _t, o) => {
-        o?.onWire?.();
-        o?.onRefused?.("ServiceUnavailableException, HTTP 503");
-        return new Promise((_, reject) =>
-          o?.signal?.addEventListener("abort", () => reject(o.signal!.reason), { once: true })
-        );
-      },
-    };
-    const workdir = await scratchDir("loom-stream-refused-");
-    const rollout = new Rollout({
-      maxContext: DEFAULT_MAX_CONTEXT,
-      task: "probe",
-      workdir,
-      provider,
-      rolloutTtlSec: ttlFloor(30),
-      firstEventMs: 200,
-      silenceMs: 200,
-      mode: "task",
-    });
-    try {
-      const root = rollout.start();
-      const by = Date.now() + 15_000;
-      while (Date.now() < by && !root.lastHandoff) await new Promise((r) => setTimeout(r, 20));
-      // A HANG IS A HANG. Falling out of that loop used to be read by the next line as a wrong answer —
-      // "the handoff does not say late start" — about a turn that never handed anything off, which is a
-      // claim the test cannot make and a reviewer cannot check. 15 s is a hang detector with ~15x the
-      // room this turn needs, not a bound the product is being held to.
-      assert(root.lastHandoff, "the turn never finished within 15s — the worker is " + root.status);
-      const said = JSON.stringify(root.lastHandoff ?? {});
-      assertStringIncludes(said, "refused the one attempt");
-      assertStringIncludes(said, "ServiceUnavailableException, HTTP 503");
-    } finally {
-      await rollout.close();
-      await Deno.remove(workdir, { recursive: true }).catch(() => {});
-    }
-  },
-});
-
-/**
- * THE SDK'S OWN RETRY LINE names the failure too. It used to read "bedrock failed — attempt 2/10", ten times a
- * turn during the apex 503s, with nothing to say the service was refusing. MUTANT: the strategy not recording
- * `lastFailure` -> the line reads "bedrock failed" and this fails.
- */
-Deno.test({
-  ...loose,
-  name:
-    "bedrock: each SDK retry line names the error it is retrying (ServiceUnavailableException, HTTP 503)",
-  fn: async () => {
-    const srv = await fakeBedrockStream(() => ({
-      status: 503,
-      type: "ServiceUnavailableException",
-      message: "Bedrock is unable to process your request.",
-    }));
-    const lines: string[] = [];
-    const orig = console.error;
-    console.error = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
-    try {
-      await withFakeAws(
-        srv.url,
-        () => turn(bedrock.provider(srv.url, 10), undefined, 0, FIRST_R).then(() => null, (e) => e),
-      );
-    } finally {
-      console.error = orig;
-      await srv.close();
-    }
-    const retries = lines.filter((l) => l.includes("failed — attempt"));
-    assert(
-      retries.length >= 1,
-      "the SDK retried and said so: " + JSON.stringify(lines.slice(0, 5)),
-    );
-    for (const l of retries) {
-      assertStringIncludes(l, "bedrock (ServiceUnavailableException, HTTP 503) failed — attempt");
-    }
-  },
-});
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

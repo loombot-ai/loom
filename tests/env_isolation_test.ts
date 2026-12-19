@@ -216,3 +216,56 @@ Deno.test("withFakeAws serialises windows ACROSS isolates, not merely within one
       "(a promise chain in its module cannot; the lock has to live in the file system):\n" + text,
   );
 });
+
+Deno.test("a fake-AWS window never leaves the endpoint UNSET, so a sibling's import cannot overwrite it", async () => {
+  // THE GAP THIS PINS (afcf210). `fake_rejecting_providers.ts` installs the wall at IMPORT, in whichever isolate
+  // loads it next, whenever the endpoint is unset - and that install takes no lock. A window that DELETED the
+  // endpoint before setting its own url left a moment in which a sibling's import wrote the wall over it: one
+  // test reached 127.0.0.1:1 inside its own window and rode the whole retry ladder (8m28s). So the window must
+  // OVERWRITE the endpoint, never delete it. A sibling isolate samples the variable while windows open and
+  // close here; it must never read it unset. Measured with the delete put back: unset reads in every run.
+  const { withFakeAws } = await import("./fixtures/fake_rejecting_providers.ts");
+  const sampler = new Worker(new URL("./fixtures/aws_endpoint_sampler.ts", import.meta.url).href, {
+    type: "module",
+  });
+  try {
+    const result = new Promise<{ reads: number; unset: number }>((resolve, reject) => {
+      sampler.onmessage = (e) => resolve(e.data);
+      sampler.onerror = (e) => {
+        e.preventDefault();
+        reject(new Error("the sampler isolate failed: " + e.message));
+      };
+    });
+    let done = false;
+    result.then(() => done = true, () => done = true);
+    const stop = new SharedArrayBuffer(8);
+    sampler.postMessage({ stop });
+    // The sampler is READING before the first window opens: a cold Worker load could otherwise outlast all the
+    // windows, and the sample would cover none of them.
+    while (!done && Atomics.load(new Int32Array(stop), 1) === 0) {
+      await new Promise((r) => setTimeout(r, 1));
+    }
+    let windows = 0;
+    // A second AND a count of windows, not the second alone: in the full suite a sibling Bedrock file can hold the
+    // window lock for most of a minute, and a one-second sample then saw ONE window here (3,108,481 reads, 1
+    // window). The loop YIELDS a macrotask every 20 windows so a failed sampler (`done`) is noticed.
+    const until = Date.now() + 1000;
+    while (!done && (windows < 200 || Date.now() < until)) {
+      await withFakeAws("http://127.0.0.1:9", async () => {});
+      if (++windows % 20 === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+    Atomics.store(new Int32Array(stop), 0, 1);
+    const { reads, unset } = await result;
+    assert(
+      reads > 1000 && windows > 50,
+      `the sampler and the windows must both have run: ${reads} reads, ${windows} windows`,
+    );
+    assertEquals(
+      unset,
+      0,
+      `the endpoint was UNSET for ${unset} of ${reads} reads across ${windows} windows`,
+    );
+  } finally {
+    sampler.terminate();
+  }
+});

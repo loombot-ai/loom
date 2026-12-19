@@ -10,6 +10,7 @@ import {
   recordSpawn,
   render,
   snapshot,
+  snapshotOrNull,
   sweepDeadRuns,
 } from "../loom/doctor.ts";
 import { descendants } from "../loom/proctree.ts";
@@ -101,7 +102,25 @@ async function orphan(marker: string): Promise<number> {
   return pid;
 }
 
-const alive = async (pid: number) => (await snapshot()).some((p) => p.pid === pid);
+/**
+ * IS THE PID IN THE PROCESS TABLE — the table the doctor itself reads, which is what these assertions are about.
+ *
+ * AN UNREADABLE TABLE IS NOT AN ANSWER. A `ps` that fails under the suite's load prints nothing, `snapshot()`
+ * turns that into `[]`, and "not in the table" then read as "killed": the doctor tests failed "a piped report
+ * killed pid N" / "an answer that is not `y` must kill nothing" with the pid alive. So the table is read with
+ * `snapshotOrNull`, which says `undefined` for "could not ask", and asked again until it answers; a pid absent
+ * from a table that DID answer is gone.
+ */
+async function alive(pid: number): Promise<boolean> {
+  let procs: Proc[] | undefined;
+  await until(
+    "a readable process table",
+    async () => (procs = await snapshotOrNull()) !== undefined,
+    () => "ps never answered with a table",
+    { timeoutMs: 20_000, everyMs: 50 },
+  );
+  return procs!.some((p) => p.pid === pid);
+}
 
 const find = (fs: ReturnType<typeof classify>, pid: number) => fs.find((f) => f.proc.pid === pid);
 
@@ -753,11 +772,20 @@ async function orphanListening(marker: string, port: number): Promise<number> {
   }).output();
   const pid = Number(new TextDecoder().decode(out.stdout).trim());
   assert(Number.isInteger(pid) && pid > 0, "the spawner must report a pid");
-  for (let i = 0; i < 60; i++) {
-    const p = (await snapshot()).find((x) => x.pid === pid);
-    if (p && p.ppid <= 1) return pid;
-    await new Promise((r) => setTimeout(r, 50));
-  }
+  // THE REPARENTING IS AWAITED AS A FACT, as in `orphan()`: this loop gave up after 3 s and handed the pid back
+  // anyway, so a process that was not an orphan YET on a loaded machine became "the question was never asked"
+  // a hundred lines later.
+  await until(
+    "pid " + pid + " to be parentless (ppid <= 1)",
+    async () => {
+      const p = (await snapshot()).find((x) => x.pid === pid);
+      return !!p && p.ppid <= 1;
+    },
+    async () =>
+      "ps shows pid " + pid + " as " +
+      JSON.stringify((await snapshot()).find((x) => x.pid === pid) ?? "(absent)"),
+    { timeoutMs: 20_000, everyMs: 25 },
+  );
   return pid;
 }
 
@@ -812,8 +840,13 @@ async function doctorOnATerminal(
   ]).catch(() => {});
   const writer = child.stdin.getWriter();
   // A FACT ON THE SCREEN, not an elapsed time: the ceiling is a hang detector, and only a real hang pays
-  // it — the poll returns the instant the question is there.
-  const asked = await happensWithin(() => out.includes("[y/N]"), 120 * 1000);
+  // it — the poll returns the instant the question is there, OR THE INSTANT THE DOCTOR HAS EXITED without
+  // asking (a report with nothing to ask about). That second fact used to be waited out: a run that never
+  // asked held the test for the whole 120 s and then failed without the screen that said why.
+  let exited = false;
+  child.status.then(() => exited = true, () => exited = true);
+  await happensWithin(() => out.includes("[y/N]") || exited, 120 * 1000);
+  const asked = out.includes("[y/N]");
   if (asked) await writer.write(new TextEncoder().encode(answer + "\n")).catch(() => {});
   // THE TRANSCRIPT IS THE PROOF THE ANSWER WAS HEARD, and it is what stdin waits for. Both answers print
   // one of these two lines, so "the doctor said nothing at all" is the only state `heard` is false in.
@@ -935,7 +968,7 @@ Deno.test("the advice under an orphan is a command that WORKS — by pid, and ne
     }
     assertEquals(free, true, "port " + port + " still answers after the printed command");
   } finally {
-    if (await alive(pid)) await reapTree(pid);
+    await reapTree(pid);
   }
 });
 
@@ -963,7 +996,7 @@ Deno.test("loom --doctor with no terminal asks NOTHING, kills NOTHING, and ends 
     // AND NOTHING DIES.
     assertEquals(await alive(pid), true, "a piped report killed pid " + pid);
   } finally {
-    if (await alive(pid)) await reapTree(pid);
+    await reapTree(pid);
   }
 });
 
@@ -1025,7 +1058,7 @@ Deno.test("loom --doctor on a terminal: `y` kills what it named, and says what e
     assertEquals(again.out.includes(String(pid)), false, "a killed finding must be gone: " + pid);
     assertEquals(again.out.includes("[y/N]"), false, "and a clean report must not ask anything");
   } finally {
-    if (await alive(pid)) await reapTree(pid);
+    await reapTree(pid);
   }
 });
 
@@ -1034,7 +1067,12 @@ Deno.test("loom --doctor on a terminal: any other answer leaves them alone, and 
   const pid = await orphanListening(fakeRun() + "/cdp-arch", port);
   try {
     const r = await doctorOnATerminal("n");
-    assertEquals(r.asked, true, "the question is asked whatever the answer will be");
+    assertEquals(
+      r.asked,
+      true,
+      "the question is asked whatever the answer will be: " + r.out.slice(-1200) +
+        r.err.slice(-400),
+    );
     // THE SAME FACT, and here it is what stops this test passing vacuously: an answer nobody heard also
     // ends in "Nothing was killed", so without `heard` a lost `n` is indistinguishable from a heard one.
     assertEquals(
@@ -1046,7 +1084,7 @@ Deno.test("loom --doctor on a terminal: any other answer leaves them alone, and 
     assertEquals(await alive(pid), true, "an answer that is not `y` must kill nothing: pid " + pid);
     assertEquals(r.out.includes("killed pid " + pid), false, "and must not claim it did");
   } finally {
-    if (await alive(pid)) await reapTree(pid);
+    await reapTree(pid);
   }
 });
 
