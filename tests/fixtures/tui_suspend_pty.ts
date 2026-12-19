@@ -105,19 +105,18 @@ export async function driveSuspend(
       const stopped = await pty.look();
 
       await pty.write("fg\r");
-      // A CONDITION, NOT A CLOCK: the resume repaints the prompt, and 2.0 s was shorter than the repaint on the
-      // Linux runner (`one prompt` came back empty there). Only for the conversation: with an overlay open the
-      // screen that comes back is the overlay's, not one with a prompt on it.
-      if (!open) {
+      // THE REPAINT, NOT A PUMP: on the Linux runner `fg` came back with the log rows and no live frame drawn
+      // yet (no prompt with the draft, no overlay). Settle, then for the draft wait for ITS row - a `» hello`
+      // row starts with the same glyph and is not the prompt.
+      if (open) await pty.pump(1.5);
+      await pty.settle();
+      if (!open && draft) {
         await pty.waitFor(
-          () => pty.someRow((row) => row.trimStart().startsWith("»")),
+          () => pty.someRow((row) => row.trimStart().startsWith("» " + draft.split("|")[0])),
           15,
-          "the prompt after fg",
+          "the draft after fg",
         );
-      } else {
-        await pty.pump(1.5);
       }
-      await pty.pump(0.5);
       const resumed = await pty.look();
       const resumedAlt = await pty.alternate();
 

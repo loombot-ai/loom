@@ -474,6 +474,26 @@ export class Pty {
     await sleep(seconds * 1000);
   }
 
+  /**
+   * WAIT FOR THE SCREEN TO STOP CHANGING: the repaint after `fg` or after `q` is not instantaneous, and on a
+   * loaded runner it outlasted the fixed pumps this driver used (measured 2026-12-19: the Linux runner came back
+   * from `fg` with its log rows and no prompt drawn yet, and after `q` with the held answer still in the live
+   * region). Quiet for `quiet` seconds means the frame has arrived; `max` is only a hang detector.
+   */
+  async settle(quiet = 0.8, max = 15) {
+    const deadline = Date.now() + max * 1000;
+    let last = (await this.rows()).join("\n");
+    let stable = Date.now();
+    while (Date.now() < deadline) {
+      await sleep(100);
+      const now = (await this.rows()).join("\n");
+      if (now !== last) {
+        last = now;
+        stable = Date.now();
+      } else if (Date.now() - stable >= quiet * 1000) return;
+    }
+  }
+
   /** A write to a session that has already gone is not an error here: the last keystroke of every
    * driver's teardown races the exit it causes (EPIPE), and the report was collected already. */
   async write(text: string) {
@@ -844,14 +864,8 @@ export async function driveOverlay(
 
       await pty.write("q");
       await pty.waitFor(() => pty.modesSeen().includes("1049l"), 15, "the primary screen");
-      // AND THE PROMPT IS BACK ON THE PRIMARY SCREEN: 0.7 s was shorter than the repaint on the Linux runner, so
-      // `after_q` was read before the held answer and the prompt had been drawn.
-      await pty.waitFor(
-        () => pty.someRow((row) => row.trimStart().startsWith(PROMPT)),
-        15,
-        "the prompt after q",
-      );
-      await pty.pump(0.5);
+      // THE REPAINT, NOT A PUMP: on the Linux runner the held answer was still in the live region after 0.5 s.
+      await pty.settle();
       const after_q = await pty.look();
       const afterQAlt = await pty.alternate();
 
