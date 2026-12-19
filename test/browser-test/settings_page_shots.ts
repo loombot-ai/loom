@@ -2335,8 +2335,11 @@ try {
     chrome,
     `(() => {
       const c = document.querySelector(".dialogcard");
-      const a = document.getElementById("dialogacts");
-      const b = document.getElementById("dialogbody");
+      // THE CARD IS THE PRODUCT'S BLOCK: its action row is .blockacts (there is no #dialogacts), and the box that
+      // SCROLLS is the .blockbody around #dialogbody - #dialogbody itself is as tall as its content.
+      const a = c.querySelector(":scope > .blockacts");
+      const i = document.getElementById("dialogbody");
+      const b = i.closest(".blockbody");
       const rc = c.getBoundingClientRect();
       const ra = a.getBoundingClientRect();
       return {

@@ -119,11 +119,17 @@ const READ = `(() => {
     return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
       bottom: Math.round(r.bottom), right: Math.round(r.right) }; };
   const seen = (e) => !!e && e.getClientRects().length > 0;
+  // THE CARD IS THE PRODUCT'S BLOCK (client/card.js, 2026-12-05): #dialog is the cover, .dialogcard the block,
+  // and its parts are the block's - .blockmain holds .blockhead (the title, #dialogtitle inside .name) and
+  // .blockbody, which is the box that SCROLLS (shared/panel.css) and holds the caller's #dialogbody; the two
+  // controls are the block's own .blockacts, a direct child of the card. There is no #dialogacts any more: the
+  // card hands Block a fragment, so the row is the block's, and reading the old id is reading nothing.
   const cover = document.getElementById("dialog");
   const card = cover ? cover.querySelector(".dialogcard") : null;
+  const inner = document.getElementById("dialogbody");
+  const body = inner && inner.parentElement && inner.parentElement.classList.contains("blockbody") ? inner.parentElement : null;
+  const acts = card ? card.querySelector(":scope > .blockacts") : null;
   const title = document.getElementById("dialogtitle");
-  const body = document.getElementById("dialogbody");
-  const acts = document.getElementById("dialogacts");
   const no = document.getElementById("dialogcancel");
   const go = document.getElementById("dialogaction");
   const page = document.getElementById("settingspage");
@@ -135,6 +141,15 @@ const READ = `(() => {
     kind: card ? card.getAttribute("data-kind") : null,
     title: title ? (title.textContent || "").trim() : null,
     titleBox: box(title), bodyBox: box(body), actsBox: box(acts), cardBox: box(card),
+    // WHAT IS IN THE ROW, read from the row itself rather than from the two ids, so a third control is seen.
+    rowControls: acts ? [...acts.querySelectorAll("button")].map((b) => b.id) : [],
+    // AND THE CALLER'S BODY IS INSIDE THE BOX THAT SCROLLS, which is what makes the scroll readings below its own.
+    bodyHoldsContent: !!body && !!inner && body.contains(inner),
+    // WHAT THE BODY HOLDS, measured on its own, and the cover's padding: a card at its natural height has a body
+    // as tall as this plus its own padding, and a capped card is the band minus twice the cover's padding.
+    innerBox: box(inner),
+    bodyPad: body ? parseFloat(getComputedStyle(body).paddingTop) + parseFloat(getComputedStyle(body).paddingBottom) : 0,
+    coverPad: cover ? parseFloat(getComputedStyle(cover).paddingTop) : 0,
     controls: [no, go].map((b) => b && { id: b.id, text: (b.textContent || "").trim(),
       cls: b.className, seen: seen(b), box: box(b) }),
     bodyScrolls: body ? body.scrollHeight > body.clientHeight + 1 : false,
@@ -165,10 +180,16 @@ const VERIFY = `(() => {
   const el = document.getElementById("provverify");
   const wrap = el ? el.parentElement : null;
   const form = document.getElementById("provform");
+  // THE CARD IS THE PRODUCT'S BLOCK (client/card.js, 2026-12-05): #dialog is the cover, .dialogcard the block,
+  // and its parts are the block's - .blockmain holds .blockhead (the title, #dialogtitle inside .name) and
+  // .blockbody, which is the box that SCROLLS (shared/panel.css) and holds the caller's #dialogbody; the two
+  // controls are the block's own .blockacts, a direct child of the card. There is no #dialogacts any more: the
+  // card hands Block a fragment, so the row is the block's, and reading the old id is reading nothing.
   const cover = document.getElementById("dialog");
   const card = cover ? cover.querySelector(".dialogcard") : null;
-  const body = document.getElementById("dialogbody");
-  const acts = document.getElementById("dialogacts");
+  const inner = document.getElementById("dialogbody");
+  const body = inner && inner.parentElement && inner.parentElement.classList.contains("blockbody") ? inner.parentElement : null;
+  const acts = card ? card.querySelector(":scope > .blockacts") : null;
   // THE LAST FIELD, which verify has to be UNDER: the last .fieldrow the page is actually drawing (a bedrock note
   // can be the group's last element, and it is hidden unless that protocol is chosen).
   const rows = [...document.querySelectorAll("#provform .fieldrow")].filter(seen);
@@ -211,7 +232,7 @@ const VERIFY = `(() => {
       }
       : null,
     // AND THE COMMIT ROW IS STILL TWO: a non-commit action turned into a third control there is the defect.
-    actsControls: acts ? [...blockacts.querySelectorAll("button")].map((b) => b.id) : [],
+    actsControls: acts ? [...acts.querySelectorAll("button")].map((b) => b.id) : [],
     bodyScrollTop: body ? Math.round(body.scrollTop) : null,
     bodyScrolls: body ? body.scrollHeight > body.clientHeight + 1 : false,
     visible: { top, bottom: top + height },
@@ -281,6 +302,11 @@ interface CardRead {
     }
     | null
   )[];
+  rowControls: string[];
+  bodyHoldsContent: boolean;
+  innerBox: Rect | null;
+  bodyPad: number;
+  coverPad: number;
   bodyScrolls: boolean;
   bodyScrollHeight: number;
   bodyClientHeight: number;
@@ -400,7 +426,8 @@ async function verifyOnTheModelForm(name: string, where: string): Promise<Verify
   if (needs) {
     await evaluate(
       chrome,
-      `(() => { const b = document.getElementById("dialogbody"); if (b) b.scrollTop = b.scrollHeight; return true; })()`,
+      `(() => { const i = document.getElementById("dialogbody"); const b = i ? i.closest(".blockbody") : null;
+        if (b) b.scrollTop = b.scrollHeight; return true; })()`,
     );
     await new Promise((r) => setTimeout(r, 200));
     v = await evaluate<VerifyRead>(chrome, VERIFY);
@@ -465,11 +492,21 @@ async function shape(name: string, kind: string, where: string): Promise<CardRea
     shown: c.shown,
     kind: c.kind,
   }, { shown: true, kind });
+  // THE PARTS ARE THERE AT ALL: a part this rig cannot find is a FAILED claim with what it saw, not a TypeError in
+  // the next line (the way this rig went red for a week after the card became a block, 2026-12-05).
+  const t = c.titleBox;
+  const b = c.bodyBox;
+  const a = c.actsBox;
+  const cb = c.cardBox;
+  holds(
+    name +
+      ": the card's four parts are found - title, scrolling body (holding #dialogbody), action row, card",
+    !!t && !!b && !!a && !!cb && c.bodyHoldsContent === true,
+    { title: t, body: b, acts: a, card: cb, bodyHoldsContent: c.bodyHoldsContent },
+    "#dialogtitle, .blockbody > #dialogbody, .dialogcard > .blockacts, .dialogcard",
+  );
+  if (!t || !b || !a || !cb) return c;
   // ONE COLUMN: the title, then the body, then the action row, and the row is the card's last thing.
-  const t = c.titleBox!;
-  const b = c.bodyBox!;
-  const a = c.actsBox!;
-  const cb = c.cardBox!;
   holds(
     name + ": title, then body, then the action row, inside the card",
     t.y >= cb.y && b.y >= t.bottom - 1 && a.y >= b.bottom - 1 && a.bottom <= cb.bottom + 1,
@@ -482,8 +519,11 @@ async function shape(name: string, kind: string, where: string): Promise<CardRea
   holds(
     name + ": two controls - cancel, then the action - and nothing else in the row",
     ids.length === 2 && ids[0] === "dialogcancel" && ids[1] === "dialogaction" &&
-      c.controls.every((x) => !!x && x.seen) && texts[0] === "cancel",
-    { ids, texts },
+      c.controls.every((x) => !!x && x.seen) && texts[0] === "cancel" &&
+      // AND THE ROW ITSELF HOLDS THOSE TWO AND NOTHING ELSE, read from the row and not from the ids.
+      c.rowControls.length === 2 && c.rowControls[0] === "dialogcancel" &&
+      c.rowControls[1] === "dialogaction",
+    { ids, texts, row: c.rowControls },
     ["dialogcancel", "dialogaction"],
   );
   // AND THE ACTION IS A BOX, and the cancel is a word: one box means "this decides something".
@@ -515,6 +555,63 @@ async function shape(name: string, kind: string, where: string): Promise<CardRea
     );
   }
   return c;
+}
+
+/**
+ * **A SHORT CARD KEEPS ITS NATURAL HEIGHT** (the owner, 2026-12-19, deciding the product question 8844880 raised by
+ * SETTING every card to the visible band): a one-sentence confirm was an 820px card on an 844px phone, and the
+ * CENTRED claim held by construction. So it is said outright: the card is clearly shorter than the band, its body is
+ * as tall as what it holds (no stretched empty space), and it is centred.
+ */
+function shortCard(name: string, c: CardRead): void {
+  const cb = c.cardBox;
+  const band = c.visible.bottom - c.visible.top;
+  const room = band - 2 * c.coverPad;
+  holds(
+    name +
+      ": a short card keeps its natural height - shorter than the band, its body no taller than what it holds",
+    !!cb && !!c.bodyBox && !!c.innerBox && cb.h < room - 20 &&
+      c.bodyBox.h <= c.innerBox.h + c.bodyPad + 2,
+    {
+      card: cb && cb.h,
+      room,
+      body: c.bodyBox && c.bodyBox.h,
+      holds: c.innerBox && c.innerBox.h,
+      pad: c.bodyPad,
+    },
+    "card shorter than the band, body = content + its padding",
+  );
+  if (cb) {
+    holds(
+      name + ": and it is centred in the visible band",
+      Math.abs((cb.y + cb.bottom) / 2 - (c.visible.top + c.visible.bottom) / 2) <= 2,
+      { card: [cb.y, cb.bottom], visible: c.visible },
+      "the same middle",
+    );
+  }
+}
+
+/**
+ * **A TALL CARD IS CAPPED AT THE BAND, AND ITS BODY SCROLLS** - the half of 8844880 that stays: the cap is what keeps
+ * the action row inside the card's border on a short phone and over a keyboard.
+ */
+function tallCard(name: string, c: CardRead): void {
+  const cb = c.cardBox;
+  const band = c.visible.bottom - c.visible.top;
+  const room = band - 2 * c.coverPad;
+  holds(
+    name + ": a tall card is capped at the visible band, and its body scrolls inside it",
+    !!cb && Math.abs(cb.h - room) <= 2 && cb.y >= c.visible.top - 1 &&
+      cb.bottom <= c.visible.bottom + 1 &&
+      c.bodyScrolls === true,
+    {
+      card: cb && [cb.y, cb.h, cb.bottom],
+      room,
+      visible: c.visible,
+      body: [c.bodyScrollHeight, c.bodyClientHeight],
+    },
+    "card = band - 2 x cover padding, a scrolling body",
+  );
 }
 
 try {
@@ -562,6 +659,7 @@ try {
   });
   await new Promise((r) => setTimeout(r, 250));
   const rename = await shape("1-rename", "rename", "390x844");
+  shortCard("1-rename", rename);
   // THE FIELD, not the card's text: an input's value is on no text node, so this reads the box the card holds.
   const renameField = await evaluate<string>(
     chrome,
@@ -681,6 +779,7 @@ try {
   });
   await new Promise((r) => setTimeout(r, 250));
   const confirm = await shape("5-delete-value", "confirm", "390x844");
+  shortCard("5-delete-value", confirm);
   const dangerInk = await evaluate<string>(
     chrome,
     `(() => { const go = document.getElementById("dialogaction");
@@ -771,7 +870,7 @@ try {
     timeoutMs: 10_000,
   });
   await new Promise((r) => setTimeout(r, 250));
-  await shape("6-rename-430", "rename", "390x430");
+  shortCard("6-rename-430", await shape("6-rename-430", "rename", "390x430"));
   await shot("6-rename-430");
   await evaluate(
     chrome,
@@ -790,6 +889,7 @@ try {
   });
   await new Promise((r) => setTimeout(r, 250));
   const add430 = await shape("7-add-model-430", "model", "390x430");
+  tallCard("7-add-model-430", add430);
   holds(
     "7-add-model-430: a form taller than the screen, and its two controls are still on it",
     add430.bodyScrolls === true && add430.controls.every((x) => !!x && x.seen) &&
@@ -817,7 +917,7 @@ try {
     timeoutMs: 10_000,
   });
   await new Promise((r) => setTimeout(r, 250));
-  await shape("8-edit-model-430", "model", "390x430");
+  tallCard("8-edit-model-430", await shape("8-edit-model-430", "model", "390x430"));
   await verifyOnTheModelForm("8-edit-model-430", "390x430");
   await shot("8-edit-model-430");
   await evaluate(
@@ -859,7 +959,7 @@ try {
     timeoutMs: 10_000,
   });
   await new Promise((r) => setTimeout(r, 250));
-  await shape("10-delete-value-430", "confirm", "390x430");
+  shortCard("10-delete-value-430", await shape("10-delete-value-430", "confirm", "390x430"));
   await shot("10-delete-value-430");
   await evaluate(
     chrome,
@@ -896,6 +996,7 @@ try {
     `Math.round(document.getElementById("settingspage").scrollTop)`,
   );
   const kb = await shape("12-keyboard-up", "model", "390x844 with a 430-tall keyboard");
+  tallCard("12-keyboard-up", kb);
   holds(
     "12-keyboard-up: and the page behind HAS an offset to be given back - it is a page a person scrolled",
     before > 0,
@@ -972,4 +1073,6 @@ try {
   await reg.closeAll();
   await server.shutdown();
   await chrome.stop();
+  // A FAILED CLAIM IS A FAILED RUN: the exit code is what a task or a CI job reads, and it was 0 with claims red.
+  if (failed.length > 0) Deno.exitCode = 1;
 }

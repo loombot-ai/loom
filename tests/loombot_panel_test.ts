@@ -2541,6 +2541,65 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
   });
 });
 
+Deno.test("panel: the card's parts are the block's - title in .blockhead, #dialogbody in the scrolling .blockbody, and .blockacts holding cancel then the action", () => {
+  // **THE SELECTOR CONTRACT THE BROWSER RIGS READ** (2026-12-19). The card became the product's Block
+  // (client/card.js, 2026-12-05) and #dialogacts went away with it, and three Chrome rigs - dialog_shots,
+  // role_gate, settings_page_shots - kept reading the old id for two weeks: one threw, one read zero
+  // elements, one never got that far. None of them is in `deno task check`, because they need a browser. THIS
+  // needs none: it is the shape those rigs measure, pinned where a change to it goes red in milliseconds.
+  // WOULD BREAK: an action row that is not the card's own direct `.blockacts`, a third control in it, a body that
+  // is not inside the block's `.blockbody` (the box shared/panel.css scrolls), or a title outside the head.
+  const { document, byId, make } = fakeDom();
+  for (const id of ["menu", "panel", "scrim", "wslist", "panelmsg"]) byId.set(id, make("div"));
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    "localStorage",
+    PANEL_JS + "; return { drawPanel };",
+  );
+  const storage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  const { drawPanel } = run(document, 390, AT, storage);
+  drawPanel(ROWS, "api");
+  const row = () =>
+    byId.get("wslist")!.children.filter((n) => n.className !== "wsgap")[0] as unknown as ActEl;
+  byId.get("menu")!.onclick!();
+  control(row, "rename")!.onclick!();
+  const d = dialogOf(document.body as unknown as ActEl);
+  assertEquals(d.shown, true, "the rename card is up");
+  const cls = (n: ActEl | undefined) => (n ? n.className.split(" ") : []);
+  // A FRAGMENT IS A NODE THAT HOLDS CHILDREN AND IS NOT ONE: the card hands Block its two controls as a fragment,
+  // which a browser flattens on append and this fake keeps as a node - so the children are read through it.
+  const kids = (n: ActEl): ActEl[] =>
+    n.children.flatMap((c) => /fragment/i.test(c.tag) ? kids(c) : [c]);
+  const card = d.card!;
+  assert(cls(card).includes("block"), "the card is a block");
+  // THE CARD HAS TWO PARTS, in this order: the main block (head + body) and the action row.
+  assertEquals(
+    kids(card).map((n) => cls(n)[0]),
+    ["blockmain", "blockacts"],
+    "the card is .blockmain then .blockacts",
+  );
+  const [main, acts] = kids(card);
+  assertEquals(kids(main).map((n) => cls(n)[0]), ["blockhead", "blockbody"], "head, then body");
+  const [head, scroller] = kids(main);
+  const name = kids(head).find((n) => cls(n)[0] === "name");
+  assert(name, "the head carries the block's .name");
+  assert(under(name).includes(d.title!), "and #dialogtitle is inside it");
+  assertEquals(
+    kids(scroller).map((n) => n.getAttribute("id")),
+    ["dialogbody"],
+    "#dialogbody is the one thing in .blockbody, the box that scrolls",
+  );
+  assertEquals(
+    kids(acts).map((n) => n.getAttribute("id")),
+    ["dialogcancel", "dialogaction"],
+    "the action row holds cancel, then the action, and nothing else",
+  );
+  assertEquals(cls(kids(acts)[0])[0], "blockaction", "cancel is a word");
+  assertEquals(cls(kids(acts)[1])[0], "commit", "the action is the box");
+});
+
 Deno.test("panel: Escape closes only the TOP layer — the drawer stays open under the card, and the card is the one layer every dialog registers", () => {
   // **ONE KEY, ONE LAYER** (2026-10-09). The bug this replaced, reproduced in Chrome at 390x844 first: with
   // the phone's drawer open and the rename dialog over it, ONE Escape closed the DRAWER — the thing BEHIND

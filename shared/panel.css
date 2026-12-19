@@ -2714,9 +2714,9 @@ card's rule (below, THE SHEET) is where the drawing lives. */
   width: 100%;
   max-width: 32rem;
   max-height: 100%;
-  /* THE HEIGHT IS THE ONE `dialogFit` MEASURES, and it is set inline per open. `100%` is the fallback for a browser
-     with no `visualViewport` (that function returns early there): the cover is then the layout viewport. */
-  height: 100%;
+  /* NO HEIGHT: A SHORT CARD IS AS TALL AS WHAT IT HOLDS (the owner, 2026-12-19). The cap is `max-height` - 100% of
+     the cover here, and the visible band minus the cover's padding inline, which `dialogFit` writes per open - so a
+     tall card is held to the screen and its body (`minmax(0, 1fr)`) gives way and scrolls. */
   padding: var(--sp-3);
   background: var(--bg);
   color: var(--fg);
