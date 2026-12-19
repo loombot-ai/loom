@@ -1308,10 +1308,10 @@ function sayLink() {
   statusRow.set({ word: platform.linkSaid() || "connecting…" });
   // ONLY WHILE THERE IS SOMETHING TO EXPLAIN: a `ready` page has no question to answer, and a tooltip on it
   // would be a promise that hovering tells you something.
-  // ALWAYS, AND NOT ONLY WHEN THE LINK HAS A SENTENCE: `connecting…` is the state a person waits in, so it is the
-  // one that owes an explanation. `linkDetail()` says `last no sentence yet` on a ready page, which is true and
-  // harmless - and on a page that is stuck it says how many asks, redials and probes have happened.
-  linkTitle = platform.linkDetail();
+  // **A READY PAGE HAS NOTHING TO EXPLAIN** (2026-12-18, measured: `thinking` carried a three-line card reading
+  // `last no sentence yet / asks 0/10 / probe never asked`). `connecting…` is `linkSaid() === ""` too and it is the
+  // state that owes an explanation, so the test is on the announcement (`platform.linkReady`), not on the word.
+  linkTitle = platform.linkReady() ? "" : platform.linkDetail();
   applyStatusTitle();
 }
 

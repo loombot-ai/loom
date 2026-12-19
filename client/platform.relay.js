@@ -1908,6 +1908,18 @@ export function linkDetail() {
   ].join("\n");
 }
 
+/**
+ * **"IS THERE ANYTHING TO EXPLAIN" IS NOT "IS THERE A SENTENCE"** (2026-12-18, measured: `thinking` carried the
+ * dotted hint and a three-line card reading `last no sentence yet / asks 0/10 / probe never asked`). The page is
+ * READY when the last thing it announced was `ok` - `announce({ ok: true })` is what a link coming up sends - and a
+ * ready page has nothing to explain. `connecting…` is `linkSaid() === ""` too, and it is exactly the state that owes
+ * an explanation, which is why the test is on the announcement and not on the word.
+ */
+export function linkReady() {
+  return carried !== null && carried.ok === true;
+}
+
+
 export function linkSaid() {
   // AND THE WINDOW IS ASKED TOO, because a stopped page has said its sentence AND stopped: `statusWord` above is
   // the one place that knows the difference, and `grace.stopped` is the one field that holds it.

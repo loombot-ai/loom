@@ -332,7 +332,8 @@ Deno.test("#status stops claiming it is connecting once the page has said why it
   assert(
     // AND IT IS ASKED FOR IN EVERY LINK STATE (2026-12-18): `connecting…` is the one that owes an explanation, and
     // this line used to blank the title for exactly that state.
-    /linkTitle = platform\.linkDetail\(\)/.test(conversation),
+    // AND A READY PAGE HAS NONE (2026-12-18): the counts explain a page that is waiting, not one that is working.
+    /linkTitle = platform\.linkReady\(\) \? "" : platform\.linkDetail\(\)/.test(conversation),
     "the link's counts no longer reach the hover",
   );
   assert(

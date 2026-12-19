@@ -145,6 +145,11 @@ export function linkDetail() {
   return "";
 }
 
+/** The local page has no link, so there is nothing to explain and nothing is ready. */
+export function linkReady() {
+  return false;
+}
+
 /**
  * ASK THE LINK WHETHER IT IS A LINK - AND THE ANSWER HERE IS YES, AT ONCE.
  *
