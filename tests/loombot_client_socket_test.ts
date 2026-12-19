@@ -131,14 +131,19 @@ function openConversation(base: string, id: string): Promise<WebSocket> {
  * THE NEXT EVENT A CONVERSATION SOCKET IS TOLD, and the difference from `nextEvent` above is the point: this
  * socket carries the STATE frames of the conversation it is on as well, so a waiter that resolved on whatever
  * arrived first would be as likely to catch a transcript as an event. Bound BEFORE the change it waits for,
- * for the reason the client-socket test above measured.
+ * for the reason the client-socket test above measured. `only` narrows it to ONE word, for a test whose claim
+ * is that a word arrives rather than that nothing else arrived before it.
  */
-function nextPageEvent(socket: WebSocket, ms = 5000): Promise<unknown> {
+function nextPageEvent(socket: WebSocket, ms = 5000, only?: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("no event arrived within " + ms + "ms")), ms);
+    const timer = setTimeout(
+      () => reject(new Error("no " + (only ?? "") + " event arrived within " + ms + "ms")),
+      ms,
+    );
     const on = (e: MessageEvent) => {
       const frame = JSON.parse(String(e.data));
       if (frame.event === undefined) return;
+      if (only !== undefined && frame.event !== only) return;
       clearTimeout(timer);
       socket.removeEventListener("message", on);
       resolve(frame);
@@ -294,6 +299,48 @@ Deno.test("client socket: the words are the vocabulary, and each one names its o
 });
 
 /**
+ * **A NEW ROW IS ANNOUNCED UNDER ITS NAME, HOWEVER LONG ITS AGENT TAKES TO START** (regression: the name used
+ * to be written after `registry.open()` and the first send, so a push tick that fell inside a slow open told
+ * every client about a row called "(unnamed)", and the name followed one tick later — the flicker the note on
+ * `POST /apis/sessions` says naming at creation exists to prevent).
+ *
+ * DETERMINISTIC RATHER THAN SLOW: `open()` is held until the client socket has HEARD the new row, so the first
+ * announcement is made, by construction, while the agent is still starting. Nothing here races a clock — a
+ * route that names after the open fails every run, and one that names before it passes every run.
+ */
+Deno.test("client socket: a session created without hold is announced under its name while open() is still running", async () => {
+  await withLoombot(async (base, reg) => {
+    const socket = await openClient(base);
+    const first = nextEvent(socket);
+    // THE SLOW OPEN, injected on the very registry the routes hold: it waits for the first announcement (or
+    // gives up after 3s, so a route that never announces fails on the assertion below rather than hanging).
+    const realOpen = reg.open.bind(reg);
+    let heard = false;
+    reg.open = async (id: string) => {
+      await Promise.race([first.catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+      heard = true;
+      return await realOpen(id);
+    };
+    const made = await fetch("http://" + base + "/apis/sessions", {
+      method: "POST",
+      headers: { ...RELAYED, "content-type": "application/json" },
+      body: JSON.stringify({ text: "named before its agent starts" }),
+    });
+    assertEquals(made.status, 200, await made.clone().text());
+    assertEquals((await made.json() as { name: string }).name, "named before its agent starts");
+    assertEquals(heard, true, "the route went through the slow open");
+    const frame = await first as { event: string; rows: { title: string }[] };
+    assertEquals(frame.event, CLIENT_EVENT_SESSIONS);
+    assertEquals(
+      frame.rows.map((r) => r.title),
+      ["named before its agent starts"],
+      "the first announcement of the row already carries its name",
+    );
+    socket.close();
+  });
+});
+
+/**
  * **A REMOVAL CANNOT BE DESCRIBED BY A ROW, SO THE FRAME HAS TO SAY IT** (2026-10-22, card
  * t20261022-t20261023-031657-add6).
  *
@@ -389,7 +436,11 @@ Deno.test("client socket: a page that ASKS is nudged on its own socket, and one 
 
     // THE STRIP, which is a list only a socket ON a session can be told about: an app registered under the
     // session this page is watching, by the one mechanism that makes a tab (`loombot/registered.ts`).
-    const strip = nextPageEvent(asking);
+    // **THE APPS WORD, AND NOT MERELY THE NEXT WORD.** The second session above keeps moving after its POST
+    // answers — its agent starts and runs its first turn — and each move is a `sessions` nudge this page asked
+    // for. Whether one of those lands between the register and the strip's tick is the scheduler's business
+    // (a slow `open()` put one there), so what is asserted is that `apps` ARRIVES, not that it arrives first.
+    const strip = nextPageEvent(asking, 5000, CLIENT_EVENT_APPS);
     reg.registered.register(
       id,
       { name: "viewer", files: { "index.html": "<h1>hi</h1>" } },
