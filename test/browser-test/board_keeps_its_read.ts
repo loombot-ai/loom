@@ -132,6 +132,13 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       headers: { "content-type": "text/javascript; charset=utf-8" },
     });
   }
+  // THE PAGE'S OWN SHEET (board.css, linked by index.html since 938ca78e 2026-11-09): without it the page is
+  // unstyled, and claim 3's "how far down" is measured on a layout no reader ever sees.
+  if (path.endsWith("/board.css")) {
+    return new Response(await Deno.readTextFile(PAGE + "board.css"), {
+      headers: { "content-type": "text/css; charset=utf-8" },
+    });
+  }
   if (path === "/assets/theme.css") {
     // loombot serves its palette here; this rig is about what the page DOES, so an empty sheet will do and the
     // page's own Canvas fallbacks keep it readable.
@@ -151,6 +158,7 @@ const claims: { claim: string; ok: boolean; saw: unknown; want: unknown }[] = []
 function check(claim: string, saw: unknown, want: unknown): void {
   claims.push({ claim, ok: JSON.stringify(saw) === JSON.stringify(want), saw, want });
 }
+let crashed = "";
 
 // SHORT ON PURPOSE: the scroll offset is only a fact if the document can scroll, and a 6-row board in a
 // tall window cannot. A phone is short, which is the case the card was reported from.
@@ -320,7 +328,10 @@ try {
 
   // ── 4. RELOADED AGAIN, STILL FAILING: THE OLD READ FIRST, THE FAILURE BESIDE IT ───────────────────
   await navigate(chrome, app("w1", "3"));
-  await until(chrome, `!document.getElementById("channel").hidden`, {
+  // NOT "the channel line is showing": a fresh document shows it from its first paint, saying "connecting to
+  // the app…" (src/app.js channelText) — so that wait returned before any read had failed and measured the
+  // connecting line. The failure is its own words.
+  await until(chrome, `document.getElementById("channel").textContent.includes("not answering")`, {
     what: "the fresh document's read failed and said so",
   });
   const again = await look();
@@ -342,9 +353,10 @@ try {
   await navigate(chrome, app("w2", "1"));
   await until(
     chrome,
-    `!document.getElementById("list").textContent.includes("connecting") ||
-    !document.getElementById("channel").hidden`,
-    { what: "the second session's read answered" },
+    // The read has RESOLVED when the list stops saying it is connecting; the channel line alone is not that
+    // signal (it is on screen from the first paint, "connecting to the app…").
+    `!document.getElementById("list").textContent.includes("connecting")`,
+    { what: "the second session's read resolved, one way or the other" },
   );
   const other = await look();
   check("5. another session's page paints none of the first session's rows", other.rows, 0);
@@ -362,6 +374,9 @@ try {
   // could not read wrote nothing of its own over it.
   check("5. the first session's kept read is still there and whole", other.kept, ROWS.length);
   check("5. and a session that could not read kept nothing", other.keys, [KEY]);
+} catch (e) {
+  // ONE LINE, NOT A STACK: the claims judged so far are reported below, and the rig fails.
+  crashed = e instanceof Error ? e.message : String(e);
 } finally {
   for (const go of held.splice(0)) go();
   await chrome.stop();
@@ -383,7 +398,13 @@ for (const c of claims) {
         : "\n       saw " + JSON.stringify(c.saw) + "\n       want " + JSON.stringify(c.want)),
   );
 }
+if (crashed) console.log("FAILED: the rig did not reach all its claims: " + crashed);
 console.log(
-  bad.length === 0 ? "ALL CLAIMS HOLD (" + claims.length + ")" : bad.length + " CLAIM(S) FALSE",
+  bad.length === 0 && !crashed
+    ? "ALL CLAIMS HOLD (" + claims.length + ")"
+    : bad.length + " CLAIM(S) FALSE of " + claims.length +
+      (crashed ? ", and the run stopped short" : ""),
 );
-if (bad.length > 0) Deno.exit(1);
+// AN EXPLICIT EXIT EITHER WAY: with every claim judged and the browser stopped, something under cdp.ts keeps
+// the event loop alive for ~60 s (measured 2026-12-17: verdict at 3.3 s, process gone at 63 s).
+Deno.exit(bad.length > 0 || crashed ? 1 : 0);

@@ -28,7 +28,7 @@
  * Exits non-zero if any claim is false. It is NOT part of `deno test`: it needs Chrome, and the rest of
  * this directory is measured the same way (`board_keeps_its_read.ts`, `frame_visit.ts`).
  */
-import { evaluate, launchChrome, navigate, screenshot, until } from "./cdp.ts";
+import { evaluate, launchChrome, navigate, press, screenshot, until } from "./cdp.ts";
 
 const args = Deno.args;
 const evidenceAt = args.indexOf("--evidence");
@@ -130,14 +130,20 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     }
     return json(200, { action: "ack", data: {} });
   }
-  for (const name of ["app.js", "code.js", "codemirror.js"]) {
+  for (const name of ["app.js", "code.js", "codemirror.js", "viewer.css"]) {
     if (path.endsWith("/" + name)) {
+      // THE PAGE'S OWN SHEET TOO (viewer.css, since 938ca78e 2026-11-09): `main` only scrolls under its rules,
+      // so claim 3 (the scroll comes back) measured nothing on an unstyled page.
+      const type = name.endsWith(".css")
+        ? "text/css; charset=utf-8"
+        : "text/javascript; charset=utf-8";
       return new Response(await Deno.readTextFile(PAGE + name), {
-        headers: { "content-type": "text/javascript; charset=utf-8" },
+        headers: { "content-type": type },
       });
     }
   }
-  if (path === "/theme.css") {
+  // The page links `/assets/theme.css` since d696060c (2026-12-12); `/theme.css` was the old address.
+  if (path === "/theme.css" || path === "/assets/theme.css") {
     // loombot serves its palette here; this rig is about what the page DOES, so an empty sheet will do and
     // the page's own Canvas fallbacks keep it readable.
     return new Response("", { headers: { "content-type": "text/css" } });
@@ -171,6 +177,11 @@ function lookJs(key: string) {
       rendered: document.getElementById("view").innerHTML.length,
       editor: document.getElementById("editor").textContent,
       stale: document.getElementById("view").textContent,
+      // THE FILE'S TEXT ON SCREEN. A markdown file in view mode is its RENDERING: its editor does not exist
+      // until Edit is pressed (card t20261028-022447-aa96, src/app.js editor()), so #editor is empty
+      // on every paint of this file and "the text is there" is read off #view. (NO BACKTICKS: a template.)
+      hasText: document.getElementById("view").textContent.includes("Paragraph 7"),
+      editing: document.body.classList.contains("editing"),
       keys: Object.keys(localStorage).filter((k) => k.indexOf("app:") === 0).sort(),
       kept: kept && kept.frame ? kept.frame.display : (kept && kept.stale ? "stale:" + kept.display : null),
       keptScroll: kept && typeof kept.scroll === "number" ? kept.scroll : null,
@@ -179,12 +190,35 @@ function lookJs(key: string) {
 }
 
 const chrome = await launchChrome({ width: 700, height: 480 });
+/** A REAL PRESS at an element's centre (CDP mouse events), never `el.click()`. */
+async function pressId(id: string): Promise<void> {
+  const c = await evaluate<{ x: number; y: number } | null>(
+    chrome,
+    `(() => { const e = document.getElementById(${JSON.stringify(id)}); if (!e) return null;
+      const r = e.getBoundingClientRect(); return r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`,
+  );
+  if (!c) throw new Error("nothing on screen to press: #" + id);
+  await press(chrome, c.x, c.y);
+}
+/** A ROW OF THE PAGE'S MENU: the native `<details>` opened as its summary would, then the row pressed. */
+async function pressMenuRow(id: string): Promise<void> {
+  await evaluate(chrome, `document.getElementById("menu").open = true`);
+  await new Promise((r) => setTimeout(r, 300));
+  await pressId(id);
+}
+let crashed = "";
 try {
   // ── 1. THE FILE, READ ─────────────────────────────────────────────────────────────────────────────
   await navigate(chrome, app("w1", "1"));
   await until(chrome, `document.getElementById("view").innerHTML.length > 1000`, {
     what: "the file read from the app and rendered",
   });
+  // THE RECORD IS WRITTEN WHEN THE DRAW HAS LANDED (src/app.js keepRead), which can be a tick after the
+  // rendering is in the DOM: give it up to 3 s, then judge — a record that never comes still fails below.
+  await until(chrome, `localStorage.getItem(${JSON.stringify(KEY)}) !== null`, {
+    what: "the read kept",
+    timeoutMs: 3000,
+  }).catch(() => false);
   const read = await evaluate<Record<string, unknown>>(chrome, lookJs(KEY));
   check("1. the app answered and the file is drawn", [read.title, Number(read.rendered) > 1000], [
     "kept.md",
@@ -210,7 +244,7 @@ try {
   await navigate(chrome, app("w1", "2"));
   await until(
     chrome,
-    `document.getElementById("editor").textContent.includes("Paragraph 3")`,
+    `document.getElementById("view").textContent.includes("Paragraph 3")`,
     { what: "the last read painted with no answer possible" },
   );
   const bumped = await evaluate<Record<string, unknown>>(chrome, lookJs(KEY));
@@ -219,11 +253,7 @@ try {
     [bumped.title, Number(bumped.rendered) > 1000],
     ["kept.md", true],
   );
-  check(
-    "2. the editor's text came from the record too",
-    String(bumped.editor).includes("Paragraph 7"),
-    true,
-  );
+  check("2. the file's text is on screen, from the record", bumped.hasText, true);
   check(
     "2. and the page says WHICH read it is",
     String(bumped.status).includes("the last read"),
@@ -272,7 +302,7 @@ try {
   );
   check(
     "4. the file is STILL THERE (mutant: a failure that clears the screen)",
-    [failed.title, String(failed.editor).includes("Paragraph 7")],
+    [failed.title, failed.hasText],
     ["kept.md", true],
   );
   check("4. a failed read did not overwrite the kept one", failed.keptScroll, 120);
@@ -285,7 +315,7 @@ try {
      document.getElementById("status").textContent.includes("reading the file again")`,
     { what: "the fresh document painted the old read" },
   );
-  await until(chrome, `document.getElementById("editor").textContent.includes("Paragraph 3")`, {
+  await until(chrome, `document.getElementById("view").textContent.includes("Paragraph 3")`, {
     what: "the old read's text, with no answer possible",
   });
   const again = await evaluate<Record<string, unknown>>(chrome, lookJs(KEY));
@@ -300,6 +330,26 @@ try {
   );
   await Deno.mkdir(evidence, { recursive: true });
   await screenshot(chrome, evidence + "/viewer-after-a-bump-with-the-app-gone.png");
+  // **THE EDITOR'S TEXT CAME FROM THE RECORD TOO** — restated 2026-12-17. This was read off `#editor` on
+  // the paint, and a markdown file has had NO editor until Edit since card t20261028-022447-aa96 (the blank
+  // editor a phone showed: CodeMirror is created only where its box is visible). The same claim now is a
+  // real press of the menu's Edit on a fresh document painted from the record while the app is GONE (here,
+  // after 4b: done at 2 it would move the scroll 2b/3 measure): the editor that comes into being holds the
+  // kept text, so the record carried the bytes and not only the rendering.
+  await pressMenuRow("edit");
+  await until(chrome, `document.getElementById("editor").textContent.includes("Paragraph 7")`, {
+    what: "Edit pressed on the kept read, with the app gone: the editor holds the kept text",
+  });
+  const editing = await evaluate<Record<string, unknown>>(chrome, lookJs(KEY));
+  check("4c. Edit on the kept read: the editor holds the record's text, with the app gone", [
+    editing.editing,
+    String(editing.editor).includes("Paragraph 7"),
+    mode,
+  ], [true, true, "gone"]);
+  await pressId("cancel");
+  await until(chrome, `!document.body.classList.contains("editing")`, {
+    what: "Cancel back to the view",
+  });
 
   // ── 5. ANOTHER SESSION IN THE SAME BROWSER PAINTS NOTHING ─────────────────────────────────────────
   mode = "hold";
@@ -309,7 +359,8 @@ try {
   check("5. another session's page paints none of the first session's file", [
     other.title,
     other.editor,
-  ], ["", ""]);
+    other.hasText,
+  ], ["", "", false]);
   check(
     "5. it says it is connecting, not that a read is on screen",
     String(other.status).includes("connecting to the viewer's server"),
@@ -361,11 +412,27 @@ try {
   mode = "answer";
   frame = mdFrame("h1");
   for (const go of held.splice(0)) go();
-  await until(chrome, `document.getElementById("editor").textContent.length > 100`, {
+  await until(chrome, `document.getElementById("view").textContent.includes("Paragraph 3")`, {
     what: "the read that follows the stale note",
   });
+  // As at 1: the record lands a tick after the draw — up to 3 s, then judged.
+  await until(
+    chrome,
+    `(JSON.parse(localStorage.getItem("app:w3:viewer:read") || "null") || {}).frame !== undefined`,
+    { what: "the answered read kept over the stale note", timeoutMs: 3000 },
+  ).catch(() => false);
   const filled = await evaluate<Record<string, unknown>>(chrome, lookJs("app:w3:viewer:read"));
-  check("6. the read that answered replaced the note with the file", filled.kept, "docs/kept.md");
+  check(
+    "6. the read that answered replaced the note with the file",
+    [filled.kept, filled.hasText],
+    [
+      "docs/kept.md",
+      true,
+    ],
+  );
+} catch (e) {
+  // ONE LINE, NOT A STACK: the claims judged so far are reported below, and the rig fails.
+  crashed = e instanceof Error ? e.message : String(e);
 } finally {
   for (const go of held.splice(0)) go();
   await chrome.stop();
@@ -387,7 +454,13 @@ for (const c of claims) {
         : "\n       saw " + JSON.stringify(c.saw) + "\n       want " + JSON.stringify(c.want)),
   );
 }
+if (crashed) console.log("FAILED: the rig did not reach all its claims: " + crashed);
 console.log(
-  bad.length === 0 ? "ALL CLAIMS HOLD (" + claims.length + ")" : bad.length + " CLAIM(S) FALSE",
+  bad.length === 0 && !crashed
+    ? "ALL CLAIMS HOLD (" + claims.length + ")"
+    : bad.length + " CLAIM(S) FALSE of " + claims.length +
+      (crashed ? ", and the run stopped short" : ""),
 );
-if (bad.length > 0) Deno.exit(1);
+// AN EXPLICIT EXIT EITHER WAY: with every claim judged and the browser stopped, something under cdp.ts keeps
+// the event loop alive for ~60 s (measured 2026-12-17: a 6 s run took 65 s to exit).
+Deno.exit(bad.length > 0 || crashed ? 1 : 0);

@@ -49,6 +49,9 @@ const NEW_PAGE: Record<string, string> = {
   "app.js": await Deno.readTextFile(PAGE + "app.js"),
   "code.js": await Deno.readTextFile(PAGE + "code.js"),
   "codemirror.js": await Deno.readTextFile(PAGE + "codemirror.js"),
+  // THE PAGE'S OWN SHEET: since 938ca78e (2026-11-09) the viewer's rules live in `assets/viewer.css`, not in
+  // index.html — a rig that does not serve it measures an unstyled page (a 456px header, ink rgb(0,0,0)).
+  "viewer.css": await Deno.readTextFile(PAGE + "viewer.css"),
 };
 const OLD_PAGE: Record<string, string> = {
   "index.html": fromGit("index.html") ?? "",
@@ -118,12 +121,15 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     if (path.endsWith("/" + name)) {
       const type = name.endsWith(".html")
         ? "text/html; charset=utf-8"
+        : name.endsWith(".css")
+        ? "text/css; charset=utf-8"
         : "text/javascript; charset=utf-8";
       return new Response(page[name], { headers: { "content-type": type } });
     }
   }
   // loombot serves its palette here; `shared/theme.ts` is that sheet, so both schemes are the real ones.
-  if (path === "/theme.css") {
+  // The OLD page links `/theme.css`; since d696060c (2026-12-12) the page links `/assets/theme.css`.
+  if (path === "/theme.css" || path === "/assets/theme.css") {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
   }
   return new Response("no such file in this rig", { status: 404 });
@@ -155,7 +161,9 @@ const LOOK = `(() => {
   const cs = crumb ? getComputedStyle(crumb) : null;
   const head1 = document.getElementById("head1").getBoundingClientRect();
   const bodyCss = getComputedStyle(document.body);
+  const links = [...document.querySelectorAll('link[rel="stylesheet"]')];
   return {
+    sheets: links.map((l) => l.getAttribute("href") + ":" + (l.sheet ? l.sheet.cssRules.length > 0 : false)),
     facts: document.getElementById("facts") !== null,
     title: box("title"),
     path: box("path"),
@@ -183,6 +191,7 @@ const LOOK = `(() => {
 
 const chrome = await launchChrome({ width: 390, height: 844 });
 const rows: Record<string, Record<string, unknown>> = {};
+let exitCode = 0;
 try {
   for (const scheme of ["light", "dark"] as const) {
     await chrome.cdp.send("Emulation.setEmulatedMedia", {
@@ -214,6 +223,27 @@ try {
   const n = rows["new-light"], d = rows["new-dark"];
   const o = rows["old-light"];
 
+  // ── 0. THE COMPARISON HAS BOTH SIDES: claims 2 and 4 are measured against the old page, so no old page is
+  // a failure, not a skipped claim (a claim judged against nothing is a claim that cannot fail).
+  check("0. the OLD page came out of git at " + BASE.slice(0, 8), haveOld, true);
+  check(
+    "0. and the old page drew its facts line (the slot claim 2 measures against)",
+    !!(o && o.factsBox),
+    true,
+  );
+
+  // ── 0. THE PAGE IS THE STYLED PAGE: every sheet it links arrived and holds rules, in both passes ─────────
+  // Without this, a sheet the rig forgot to serve measures as a layout defect (it did: 2026-12-17).
+  for (const key of ["new-light", "new-dark"]) {
+    const sheets = rows[key].sheets as string[];
+    check("0. " + key + ": the page links stylesheets", sheets.length > 0, true);
+    check(
+      "0. " + key + ": every linked sheet loaded with rules",
+      sheets.filter((s) => !s.endsWith(":true")),
+      [],
+    );
+  }
+
   // ── 1. THE ROW IS GONE, not hidden ───────────────────────────────────────────────────────────────────
   check("1. no #facts element in the document", n.facts, false);
   check(
@@ -225,7 +255,7 @@ try {
   // ── 2. THE CRUMB IS IN THE HEADER, IN THAT SLOT ──────────────────────────────────────────────────────
   check("2. the crumb is inside <header>", n.crumbInHeader, true);
   check("2. it sits on the row UNDER the title/path row", n.crumbBelowTheTitleRow, true);
-  if (haveOld && o.factsBox) {
+  if (haveOld && o && o.factsBox) {
     check(
       "2. its top is the facts line's top, to the pixel (the slot it took)",
       (n.crumb as Record<string, number>).y - (o.factsBox as Record<string, number>).y,
@@ -340,9 +370,19 @@ try {
   console.log(
     "\n" + (claims.length - failed) + "/" + claims.length + " claims, screenshots in " + EVIDENCE,
   );
-  if (failed) Deno.exit(1);
+  if (failed) exitCode = 1;
+} catch (e) {
+  // ONE LINE, NOT A STACK: the rig never reached its claims, and the reason is the whole verdict.
+  console.log(
+    "FAILED: the rig did not reach its claims: " + (e instanceof Error ? e.message : String(e)),
+  );
+  exitCode = 1;
 } finally {
   await chrome.stop();
   await chrome.removeProfile();
   await server.shutdown();
 }
+// AN EXPLICIT EXIT EITHER WAY, and only AFTER the finally: an exit inside the try skipped chrome.stop() and
+// left a headless Chrome standing (found 2026-12-17: it made folder_check.ts refuse to start), while a
+// natural end waits ~60 s on something under cdp.ts.
+Deno.exit(exitCode);

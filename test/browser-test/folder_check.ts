@@ -533,6 +533,21 @@ function check(claim: string, saw: unknown, want: unknown): void {
 function holds(claim: string, ok: boolean, saw: unknown): void {
   claims.push({ claim, ok, saw });
 }
+// A THROW IS A VERDICT TOO: the sections are try/finally (so each Chrome is stopped), and what escapes them
+// is a rig that did not reach the rest of its claims. One line and exit 1, with the claims judged so far,
+// rather than a stack the runner reads as a crash.
+addEventListener("unhandledrejection", (e) => {
+  e.preventDefault();
+  const why = e.reason instanceof Error ? e.reason.message : String(e.reason);
+  for (const c of claims) {
+    if (!c.ok) console.log("FAIL " + c.claim + "\n       saw " + JSON.stringify(c.saw));
+  }
+  console.log(
+    "FAILED: the rig did not reach all its claims (" + claims.filter((c) => c.ok).length + " of " +
+      claims.length + " judged so far held): " + why,
+  );
+  Deno.exit(1);
+});
 
 /** The page's own state, from the top document or from inside the panel's iframe. `D` is its `document`. */
 const stateOf = (D: string) =>
@@ -561,7 +576,7 @@ const stateOf = (D: string) =>
     // panel frame is the HARNESS's — so this field was null for every panel claim and no cell could say what
     // the frame was showing. NO BACKTICKS IN HERE: the whole function is a template literal.
     head: $("title") ? $("title").textContent : null,
-    noHead: !document.getElementById("listdir"),
+    noHead: !${D}.getElementById("listdir"),
     listOn: $("list").classList.contains("on"),
     facts: ($("facts") || {}).textContent || "",
     // THE ROW IS GONE (6c2b334): "absent" is the fact worth asserting now, and it is NOT "empty" — an empty
@@ -588,7 +603,10 @@ const stateOf = (D: string) =>
     editorShown: getComputedStyle($("editor")).display !== "none",
     pdfOn: $("pdf").classList.contains("on"),
     imgOn: $("img").classList.contains("on"),
-    hintOn: $("hint").classList.contains("on"),
+    // #hint (the framed-PDF warning) WAS REMOVED by 57c54556 (2026-11-15, "viewer: no PDF warning"):
+    // its absence is the fact now, so it is read as present-or-not rather than dereferenced. (NO BACKTICKS.)
+    hintOn: $("hint") ? $("hint").classList.contains("on") : null,
+    hintGone: !$("hint"),
     bodyClass: ${D}.body.className,
     status: ($("status") || {}).textContent || "",
     // **WHAT THE LAST DOWNLOAD HANDED THE BROWSER** (card t20261028-010039-c7a2): a save leaves nothing on
@@ -1253,20 +1271,23 @@ try {
   await pressRow(ROOT + "/a.pdf", D);
   await until(kinds, `${D}.getElementById("pdf").classList.contains("on")`, { timeoutMs: 5000 });
   const k1 = await evaluate<Record<string, unknown>>(kinds, stateOf(D));
-  check("7a. a PDF draws the pdf element and, framed, the hint", {
+  // RESTATED 2026-12-17: "and, framed, the hint" — the framed-PDF warning #hint was removed by design in
+  // 57c54556 (2026-11-15, "viewer: no PDF warning"; src/index.html lost the element). The claim at the same
+  // strength is that a framed PDF draws the pdf element and body.pdf AND that no hint element is left at all.
+  check("7a. a PDF draws the pdf element, and (57c54556) no #hint element exists", {
     pdfOn: k1.pdfOn,
     bodyPdf: (k1.bodyClass as string).includes("pdf"),
-    hintOn: k1.hintOn,
-  }, { pdfOn: true, bodyPdf: true, hintOn: true });
+    hintGone: k1.hintGone,
+  }, { pdfOn: true, bodyPdf: true, hintGone: true });
   await pressCrumb(D);
   await until(kinds, `${D}.querySelectorAll("#listrows li.row").length >= 8`, { timeoutMs: 5000 });
   const k2 = await evaluate<Record<string, unknown>>(kinds, stateOf(D));
-  check("7b. after a folder show, the PDF's chrome is gone (pdf, body.pdf, hint)", {
+  check("7b. after a folder show, the PDF's chrome is gone (pdf, body.pdf; no #hint)", {
     pdfOn: k2.pdfOn,
     bodyPdf: (k2.bodyClass as string).includes("pdf"),
-    hintOn: k2.hintOn,
+    hintGone: k2.hintGone,
     listOn: k2.listOn,
-  }, { pdfOn: false, bodyPdf: false, hintOn: false, listOn: true });
+  }, { pdfOn: false, bodyPdf: false, hintGone: true, listOn: true });
 
   await pressRow(ROOT + "/panel.js", D);
   await until(kinds, `${D}.body.classList.contains("cm")`, { timeoutMs: 5000 });
