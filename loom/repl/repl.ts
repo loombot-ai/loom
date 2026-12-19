@@ -148,6 +148,13 @@ interface ReplOptions {
   /** Extra read grants — the rollout's .loom dir, so a parent can read a child's
    * log with ordinary file code even when their workdirs differ. */
   readAlso?: string[];
+  /**
+   * PII VALUES THIS REPL MAY USE, as `name -> literal`: the names the agent asked for that a person
+   * flagged `agent: true` (`../pii.ts` `piiEnv`). They arrive as environment variables of the child,
+   * because that is the one shape both `sh` (`$NAME`) and the body (`Deno.env.get("NAME")`) can read with
+   * no method of its own - and `PII_ENV_VARS` lists the names that are set. Absent: none.
+   */
+  pii?: Record<string, string>;
   /** The agent's library roots: the child's `loom.libraries` (what its prompt says to pass as `search`'s `in`). A value, not a grant. */
   library?: string[];
   /** Paths outside the workdir the repl may WRITE — the personal library root, and a root a caller NAMED. */
@@ -643,7 +650,15 @@ export class Repl {
           // truth and the surface cannot disagree with a flag we also had to remember to pass.
           // Unix honours TMPDIR, so makeTempFile lands inside the grant above.
           ...(this.opts.tmpDir ? { TMPDIR: this.opts.tmpDir } : {}),
+          // THE NAMES THAT ARE SET, so the agent reads them instead of guessing: a comma-separated list,
+          // and a NAME cannot hold a comma (`pii.ts` NAME).
+          ...(this.opts.pii && Object.keys(this.opts.pii).length
+            ? { PII_ENV_VARS: Object.keys(this.opts.pii).join(",") }
+            : {}),
         },
+        // THE VALUES THEMSELVES, after `mustScrub` - a PII value named here may be an `_API_KEY`, and the
+        // scrub is about configuration nobody named.
+        namedEnv: this.opts.pii,
         link,
         groupFile,
         // THE ONE CHANNEL for a child's configuration: the bridge, its credential, the channel, and the
