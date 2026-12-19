@@ -134,7 +134,7 @@ export class Proc {
     // `mustScrub` just removed (`*_API_KEY`) are NOT in `env` any more, so those still get through - that
     // is the one door this field is for.
     for (const k of Object.keys(opts.namedEnv ?? {})) {
-      if (k in env) {
+      if (Object.prototype.hasOwnProperty.call(env, k)) {
         throw new Error(
           "pii: " + JSON.stringify(k) + " is already a variable of the repl's own environment" +
             " (" + k + "=" + "…) — a value cannot replace it",
