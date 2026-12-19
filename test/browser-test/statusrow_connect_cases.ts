@@ -1,4 +1,3 @@
-// rig: measures
 // THE ROW ABOVE THE COMPOSER, IN A REAL BROWSER, CONNECTED TO THREE KINDS OF SESSION
 // (card t20261107-033909-4884: the owner's question was why the state is empty after connecting, and the
 // answer is that nothing was ever sent - a `peer:"state"` frame is a TRANSITION, and a page that arrives to a

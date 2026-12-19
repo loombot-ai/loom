@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: measures
 /**
  * ONE ROW PATCHED AGAINST TWENTY REBUILT, MEASURED AT 390x844 IN A REAL BROWSER (card
  * t20261022-t20261023-031657-add6, step 3).

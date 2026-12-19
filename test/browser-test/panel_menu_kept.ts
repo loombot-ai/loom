@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: measures
 /**
  * THE ROW MENU'S OPEN/CLOSE, MEASURED ON A SCROLLED LIST IN A REAL BROWSER (card t20261109-165042-d2e5).
  *

@@ -85,13 +85,13 @@
       <dt>frame</dt>
       <dd id="frame">…</dd>
       <dt>loomApp token</dt>
-      <dd id="token">…</dd>
+      <dd id="rig-token">…</dd>
       <dt>opened</dt>
-      <dd id="at">…</dd>
+      <dd id="rig-at">…</dd>
       <dt>this app's own memory</dt>
-      <dd id="memory">…</dd>
+      <dd id="rig-memory">…</dd>
     </dl>
-    <p><button id="pin" type="button">remember this</button></p>
+    <p><button id="rig-pin" type="button">remember this</button></p>
     <script>
     // WHAT THE SERVER SPLICED BECOMES VISIBLE. `appPageSnippet` writes a token into every app page it
     // serves, so its presence is loombot saying "this is my app page" — a plain file copy has none.
@@ -100,24 +100,24 @@
       ? "top level"
       : "inside a frame";
     var tok = window.loomApp && window.loomApp.token;
-    document.getElementById("token").textContent = tok
+    document.getElementById("rig-token").textContent = tok
       ? "present (" + String(tok).slice(0, 6) + "…)"
       : "absent — this is not a loombot-served page";
-    document.getElementById("token").className = tok ? "ok" : "no";
-    document.getElementById("at").textContent = new Date().toISOString();
+    document.getElementById("rig-token").className = tok ? "ok" : "no";
+    document.getElementById("rig-at").textContent = new Date().toISOString();
     // THE APP'S OWN DURABLE STATE -- what the APP knows, and the panel's business to leave alone. The person
     // presses the button; the value lives in THIS document's own storage, keyed by nothing the panel owns;
     // and every new document this app is given opens on it. `--frame-visit` (card t20261025-022128-31f0) is
     // what reads it: a visit that restored the frame would never load this document at all, and a panel that
     // cleared an app's storage on a fold, or reloaded a frame it did not have to, would read differently.
-    // `#at` above is the second half of that: a fold and an unfold must NOT touch it, because folding keeps
+    // `#rig-at` above is the second half of that: a fold and an unfold must NOT touch it, because folding keeps
     // the frame loaded and that is the whole reason a fold is worth having over a close.
     var MEM = "rig.app.memory";
     function drawMemory() {
       var n = Number(localStorage.getItem(MEM) || 0);
-      document.getElementById("memory").textContent = n ? "pinned " + n : "(nothing pinned yet)";
+      document.getElementById("rig-memory").textContent = n ? "pinned " + n : "(nothing pinned yet)";
     }
-    document.getElementById("pin").addEventListener("click", function () {
+    document.getElementById("rig-pin").addEventListener("click", function () {
       localStorage.setItem(MEM, String(Number(localStorage.getItem(MEM) || 0) + 1));
       drawMemory();
     });

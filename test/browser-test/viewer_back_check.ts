@@ -1,4 +1,3 @@
-// rig: local
 // ── THE OWNER'S WALK: A FOLDER, A FILE, THE CRUMB, AND THE MENU'S BACK (card t20261108-081151-a766) ──
 //
 // After the stacking fix (e9dbdbf, card 8b14) the MENU became reachable and Back still does not move: the
@@ -39,7 +38,7 @@ import {
   screenshot,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence, gone } from "./lib/rig.ts";
 
 const DENO = Deno.execPath();
 /** THE APPS MENU IS OPEN: not `hidden` (client/conversation.js setAppMenu), with an app's tab painted in it. */
@@ -828,7 +827,7 @@ async function listing(
   const read = await w.inDoc<Record<string, unknown>>(
     "const c = d.getElementById('crumb');" +
       " const segs = c ? [...c.querySelectorAll('button, span.here')].map((e) => e.textContent.trim()) : [];" +
-      " const head = d.getElementById('listdir');" +
+      " const head = d.querySelector('" + gone("#listdir") + "');" +
       " const rows = [...d.querySelectorAll('#list li.row')];" +
       " const list = d.getElementById('list');" +
       " return { crumb: segs, pathLine: d.getElementById('path').textContent," +
@@ -851,7 +850,7 @@ async function listing(
     "const c = d.getElementById('crumb');" +
       " const segs = c ? [...c.querySelectorAll('button, span.here')].map((e) => e.textContent.trim()) : [];" +
       " const rows = [...d.querySelectorAll('#list li.row')];" +
-      " const head = d.getElementById('listdir');" +
+      " const head = d.querySelector('" + gone("#listdir") + "');" +
       " return { crumb: segs, rows: rows.length," +
       " upRows: rows.filter((r) => r.getAttribute('data-up') === '1').length," +
       " listDirHead: head ? head.textContent : null," +
@@ -1619,7 +1618,6 @@ console.log(
     " cells ok; evidence in " +
     EVIDENCE,
 );
-judged(CELLS.length);
 // A RUN THAT JUDGED NO CELL HELD NOTHING: zero cells is a failure, not a pass.
 if (CELLS.length === 0) {
   console.error("[back-check] FAILED: no cell was measured");

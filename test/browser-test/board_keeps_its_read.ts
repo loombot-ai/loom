@@ -1,4 +1,3 @@
-// rig: local
 /**
  * **A BOARD SOMEBODY IS READING, RELOADED UNDER THEM, IN A REAL BROWSER** — card t20261025-051703-9964.
  *
@@ -39,7 +38,7 @@
  * directory is measured the same way (`storage_probe.ts`, `frame_visit.ts`).
  */
 import { evaluate, launchChrome, navigate, pressSelector, screenshot, until } from "./lib/cdp.ts";
-import { evidence as evidenceDir, judged } from "./lib/rig.ts";
+import { evidence as evidenceDir } from "./lib/rig.ts";
 
 const evidence = await evidenceDir("board-read");
 const PAGE = new URL("../../loom/library/task-board/assets/", import.meta.url).pathname;
@@ -398,7 +397,6 @@ for (const c of claims) {
         : "\n       saw " + JSON.stringify(c.saw) + "\n       want " + JSON.stringify(c.want)),
   );
 }
-judged(claims.length);
 if (crashed) console.log("FAILED: the rig did not reach all its claims: " + crashed);
 console.log(
   bad.length === 0 && !crashed

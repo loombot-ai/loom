@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * PER-ROLE UNIQUENESS, IN A REAL BROWSER (the owner, 2026-11-28).
  *
@@ -78,7 +77,7 @@ import {
   setCookie,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence, gone } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { join } from "@std/path";
 import { Registry } from "../../loombot/registry.ts";
@@ -459,7 +458,7 @@ const GAPS_READ = `(() => {
         under: sib ? sib.tagName.toLowerCase() + "." + String(sib.className || "") : null,
         top: s ? s.borderTopWidth + " " + s.borderTopStyle : null,
         labelBottom: ls ? ls.borderBottomWidth + " " + ls.borderBottomStyle : null,
-        rules: b.querySelectorAll(".blockrule").length,
+        rules: b.querySelectorAll("${gone(".blockrule")}").length,
       };
     });
     // THE ROW'S OWN STEP: the token a row spends above its content, which is the one the block gap is 2.5 of. It is
@@ -916,7 +915,7 @@ async function report(): Promise<void> {
     rules.length > 0 && rules.every((r) => !drawn(r.top) && !drawn(r.labelBottom) && r.rules === 0),
     rules.map((r) =>
       r.label + " -> " + r.under + " top=" + r.top + " labelBottom=" + r.labelBottom +
-      " .blockrule=" + r.rules
+      " " + gone(".blockrule") + "=" + r.rules
     ),
     "the body straight under the label, no hairline between",
   );
@@ -985,7 +984,6 @@ async function report(): Promise<void> {
     2,
   ) + "\n";
   await Deno.writeTextFile(OUT + "report.json", book);
-  judged(claims.length);
   console.log(
     "\n" + (claims.length - failed.length) + " claims held, " + failed.length + " failed" +
       (failed.length ? "\n  FAILED: " + failed.map((c) => c.claim).join("\n  FAILED: ") : ""),

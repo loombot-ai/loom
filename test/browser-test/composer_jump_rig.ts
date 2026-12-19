@@ -1,4 +1,3 @@
-// rig: measures
 // THE COMPOSER-JUMP RIG (card t20261028-043441-1e6c).
 //
 // The real page bytes (shared/web_page_html.ts PAGE + the real session bundle) in headless Chrome over

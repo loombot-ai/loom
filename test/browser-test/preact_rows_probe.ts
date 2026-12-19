@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: measures
 /**
  * THE ROW LIST DRAWN BY PREACT'S DIFF, MEASURED IN A REAL BROWSER (card t20261109-165042-d2e5).
  *

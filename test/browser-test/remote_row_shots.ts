@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * **REMOTE ACCESS, AS A PERSON SEES IT: ONE ROW, ONE PRESS, FIVE STATES - AND THE FOUR THAT CAN BE PHOTOGRAPHED**
  * (owner's decision, 2026-11-24).
@@ -56,7 +55,7 @@ import {
   setCookie,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence, gone } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
@@ -265,10 +264,10 @@ const READ = `(() => {
         btn.getBoundingClientRect().left + (parseFloat(getComputedStyle(btn).paddingLeft) || 0),
       )
       : null,
-    chevrons: acct ? acct.querySelectorAll(".chev").length : null,
+    chevrons: acct ? acct.querySelectorAll("${gone(".chev")}").length : null,
     settingsChevrons: (() => {
       const s = document.getElementById("provbtn");
-      return s ? s.querySelectorAll(".chev").length : null;
+      return s ? s.querySelectorAll("${gone(".chev")}").length : null;
     })(),
     rowBox: box(acct),
     drawer: document.body.getAttribute("data-drawer"),
@@ -715,7 +714,6 @@ await Deno.writeTextFile(
   OUT + "report.json",
   JSON.stringify({ claims, shots, ...extra }, null, 2) + "\n",
 );
-judged(claims.length);
 console.log(
   "\n" + (claims.length - failed.length) + " of " + claims.length + " claims held; " +
     Object.keys(shots).length + " PNGs in " + OUT,

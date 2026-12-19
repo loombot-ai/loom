@@ -1,3 +1,5 @@
+import { precondition } from "./rig.ts";
+
 /**
  * **THE TEST ACCOUNT IS NOT IN THIS REPOSITORY** (owner, 2026-12-05: 测试账号的任何东西都应该移到个人库).
  *
@@ -11,3 +13,17 @@
  * (`apps/loom-account/src/dev.ts`), which is one fixed identity by design.
  */
 export const TEST_IDENTITY = Deno.env.get("RIG_TEST_IDENTITY") ?? "dev:agent-test";
+
+/** The test account's sign-in is on this machine (`DEV_LOGIN` in ~/.loom.dev.vars), or the rig exits 3. */
+export function needsTestAccount(): void {
+  const store = (Deno.env.get("HOME") ?? "") + "/.loom.dev.vars";
+  let text = "";
+  try {
+    text = Deno.readTextFileSync(store);
+  } catch { /* no store */ }
+  if (!/^DEV_LOGIN=/m.test(text)) {
+    precondition(
+      "no DEV_LOGIN in " + store + ": the test account's sign-in is not on this machine",
+    );
+  }
+}

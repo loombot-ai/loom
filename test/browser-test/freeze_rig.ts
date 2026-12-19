@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: edge measures — needs LOOM_RELAY_APP (the relay app) and wrangler
 /**
  * A LOCK/UNLOCK REPRODUCTION WITH NO ACCOUNT, NO DEPLOY AND NO LAPTOP LID (card t20261031-225429-0414).
  *
@@ -79,6 +78,7 @@
  * that answers FOREIGN_ORIGIN is measuring this config mistake again and nothing else.
  */
 import { launchChrome, navigate } from "./lib/cdp.ts";
+import { exists, onPath, precondition } from "./lib/rig.ts";
 import { lockComesBack } from "./lib/lock_comes_back.ts";
 import { remoteClient } from "../../tools/client_build.ts";
 import { deviceIdOfKey } from "../../relay/admission.ts";
@@ -99,6 +99,10 @@ const ACCOUNT_AT = "http://127.0.0.1:1";
 /** WHERE THE RELAY WORKER LIVES: it left this repository on 2026-10-17 (`relay/peer/dev_check.ts`). */
 const RELAY_APP = Deno.env.get("LOOM_RELAY_APP") ??
   new URL("../../../loom-hq/apps/loom-relay", import.meta.url).pathname;
+if (!exists(RELAY_APP + "/wrangler.toml")) {
+  precondition("no relay app at " + RELAY_APP + " (LOOM_RELAY_APP names one)");
+}
+if (!onPath("wrangler")) precondition("no wrangler on PATH");
 
 /**
  * THE WORKER RUNS FROM A SCRATCH COPY OF THE APP'S `wrangler.toml` WITH `routes` TAKEN OUT (2026-11-08).

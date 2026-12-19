@@ -1,4 +1,3 @@
-// rig: local
 /**
  * **THE TYPE/SIZE/LINES ROW WENT, AND THE CRUMB TOOK ITS SLOT** — card t20261029-005319-a681, measured at
  * 390x844 in a real Chrome, in BOTH colour schemes, against the page as it was.
@@ -24,7 +23,7 @@
  * Exits non-zero if any claim is false. NOT part of `deno test`: it needs Chrome.
  */
 import { evaluate, launchChrome, navigate, screenshot, until } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence, gone } from "./lib/rig.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
 const EVIDENCE = await evidence("crumb-row");
@@ -164,7 +163,7 @@ const LOOK = `(() => {
   const links = [...document.querySelectorAll('link[rel="stylesheet"]')];
   return {
     sheets: links.map((l) => l.getAttribute("href") + ":" + (l.sheet ? l.sheet.cssRules.length > 0 : false)),
-    facts: document.getElementById("facts") !== null,
+    facts: document.querySelector("${gone("#facts")}") !== null,
     title: box("title"),
     path: box("path"),
     head1: box("head1"),
@@ -210,7 +209,7 @@ try {
         chrome,
         `(() => {
           const c = document.getElementById("crumb");
-          const f = document.getElementById("facts");
+          const f = document.querySelector("${gone("#facts")}");
           return !!c && c.classList.contains("on") && (f === null || f.textContent.trim() !== "");
         })()`,
         { what: which + "/" + scheme + ": the chain, and every row the page has, drawn" },
@@ -245,7 +244,7 @@ try {
   }
 
   // ── 1. THE ROW IS GONE, not hidden ───────────────────────────────────────────────────────────────────
-  check("1. no #facts element in the document", n.facts, false);
+  check("1. no " + gone("#facts") + " element in the document", n.facts, false);
   check(
     "1. and the header never says a size or a line count",
     /KiB|\d+ lines/.test(String(n.headerText)),
@@ -367,7 +366,6 @@ try {
         (c.ok ? "" : "  saw " + JSON.stringify(c.saw) + " want " + JSON.stringify(c.want)),
     );
   }
-  judged(claims.length);
   console.log(
     "\n" + (claims.length - failed) + "/" + claims.length + " claims, screenshots in " + EVIDENCE,
   );

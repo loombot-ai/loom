@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * **A HIDDEN SUBTREE WITH THE FOCUS INSIDE IT** -- the owner's console, 2026-11-06:
  *
@@ -52,7 +51,7 @@ import {
   screenshot,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 
@@ -381,7 +380,6 @@ try {
   await chrome.removeProfile();
   await server.shutdown();
 }
-judged(checks);
 if (failure !== "") {
   console.error("\nFAILED:" + failure);
   Deno.exit(1);

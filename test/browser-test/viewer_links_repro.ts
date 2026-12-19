@@ -1,4 +1,3 @@
-// rig: local
 /**
  * **A MARKDOWN LINK IN THE FILE VIEWER, PRESSED IN A REAL BROWSER** — the two defects of 2026-11-02:
  * an external URL that cannot be opened, and a link that is not drawn as one.
@@ -36,7 +35,7 @@ import {
   setCookie,
   until,
 } from "./lib/cdp.ts";
-import { evidence as evidenceDir, judged } from "./lib/rig.ts";
+import { evidence as evidenceDir } from "./lib/rig.ts";
 
 const args = Deno.args;
 const flag = (name: string): string | undefined => {
@@ -357,7 +356,6 @@ async function main(): Promise<void> {
       console.error(failures.length + " claim(s) false:\n  " + failures.join("\n  "));
       Deno.exitCode = 1;
     }
-    judged(claims.length);
     console.log("[viewer-links] " + claims.length + " claims, " + failures.length + " false");
   } finally {
     await chrome?.stop().catch(() => {});

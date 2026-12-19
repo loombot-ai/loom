@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: account — needs the deployed relay's own origin
 /**
  * **THE PHONE'S DRAWER, AND THE SETTINGS PAGE IT CAN NOW OPEN** (the owner, 2026-11-26).
  *
@@ -46,7 +45,7 @@ import {
   setCookie,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence, gone } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
@@ -157,7 +156,7 @@ for (const f of Object.values(built.libs)) assets.set(f.url.split("?")[0], f.tex
  * destination. All the rig needs of it is that it is a DIFFERENT DOCUMENT from the phone's, at `/`, on this origin.
  */
 const SERVERS_PAGE = '<!doctype html><html lang="en" class="acct"><head><meta charset="utf-8">' +
-  '<title>Your servers - loom</title></head><body><h1 id="accountpage">Your servers</h1></body></html>';
+  '<title>Your servers - loom</title></head><body><h1 id="rig-accountpage">Your servers</h1></body></html>';
 /** THE PHONE'S DOCUMENT'S OWN ADDRESS, in the shape the relay serves it: `/server/<id>/`. */
 const DOC_PATH = "/server/stub-machine/";
 /**
@@ -269,7 +268,7 @@ const READ = `(() => {
       })(),
       box: box(el),
       align: el ? getComputedStyle(el).textAlign : null,
-      chevrons: el ? el.querySelectorAll(".chev").length : null,
+      chevrons: el ? el.querySelectorAll("${gone(".chev")}").length : null,
     };
   });
   const mail = document.getElementById("acctmail");
@@ -291,8 +290,8 @@ const READ = `(() => {
 
       const round = (x) => Math.round(x * 10) / 10;
       return {
-        glyphSpans: a ? a.querySelectorAll(".rowglyph").length : null,
-        dot: !!document.getElementById("acctdot"),
+        glyphSpans: a ? a.querySelectorAll("${gone(".rowglyph")}").length : null,
+        dot: !!document.querySelector("${gone("#acctdot")}"),
         columns: cs ? cs.gridTemplateColumns : null,
         paddingLeft: cs ? cs.paddingLeft : null,
         borderLeft: cs ? cs.borderLeftWidth : null,
@@ -477,7 +476,7 @@ try {
   >(
     chrome,
     `({ href: location.href, title: document.title, path: location.pathname, origin: location.origin,
-        page: !!document.getElementById("accountpage"),
+        page: !!document.getElementById("rig-accountpage"),
         inDocument: !!document.getElementById("acctgo") })`,
   );
   extra.landed = landed;
@@ -734,7 +733,6 @@ try {
   console.log("\n=== report written to " + OUT + "report.json");
 }
 const failed = claims.filter((c) => !c.ok);
-judged(claims.length);
 console.log("=== " + (claims.length - failed.length) + " of " + claims.length + " claims held");
 if (failed.length) {
   console.error("FAILED: " + failed.length + " claim(s) did not hold - the pictures are in " + OUT);

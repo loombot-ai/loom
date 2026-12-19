@@ -343,34 +343,32 @@ ones, 16 were red on main, and most for no reason in the product - every row had
 `a.ws`. `role_gate.ts` judged five roles over ZERO elements. Nothing said so, because nothing ran them. Two
 things now do:
 
-    deno task browser-rigs                      every LOCAL rig, one at a time, one row each (about 30 minutes)
-    deno task browser-rigs -- role_gate         one rig (names, comma-separated or not); --long, --all
+    deno task browser-rigs                      every rig, one at a time, one row each (about 30 minutes)
+    deno task browser-rigs -- role_gate         just the rigs named
+    RIG_LONG=1 deno task browser-rigs           and the hour-long idle rig too
     deno test -A tests/browser_rigs_markup_test.ts   no browser: in the normal gate
 
-- **A RIG SAYS HOW IT IS RUN ON ITS FIRST LINE** (after a shebang): `// rig: local`, `// rig: measures`,
-  `// rig: long measures`, `// rig: account — needs <what>`, `// rig: edge — needs <what>`. `local` needs Chrome
-  and this tree; `long` an hour (`--long`); `account` the deployed account service and a test account, `edge` a
-  local relay edge from the relay's own repository (both `--all`); `measures` writes numbers and asserts nothing.
-  The files every rig imports (`cdp.ts`, `test_account.ts`, the steps `rig.ts` runs) are in `lib/` and carry none.
+- **A RIG'S EXIT CODE IS ITS VERDICT**: 0 held, 1 failed (a claim was false - said with a `FAILED:` line, then
+  `Deno.exit(1)` or `Deno.exitCode = 1` before a teardown), 3 skipped, anything else a crash (a signal, the
+  runner's timeout). A rig that measures and asserts nothing exits 0 when it ran to the end.
+- **A RIG CHECKS ITS OWN PRECONDITIONS** before it judges anything - the deployed account service or relay, the
+  test account's sign-in (`lib/test_account.ts` `needsTestAccount`), a relay checkout and wrangler, the real
+  Codex CLI, an hour (`RIG_LONG=1`) - and when one is missing it prints `PRECONDITION: <what>` and exits 3
+  (`lib/rig.ts` `precondition`). Nothing else says which rigs run where.
 - **A RIG NEEDS NO ARGUMENT**: its pictures and `report.json` go to `--evidence <dir>`, or to a temporary
-  directory it prints as `evidence: <dir>` (`lib/rig.ts` `evidence`).
-- **A ROW** is `held` (exit 0 AND `<n> claims judged` with n > 0), `failed` (exit non-zero), `crash` (an uncaught
-  error, the timeout, or exit 0 with no claims judged - a rig that judged nothing proved nothing), `skipped` (a
-  kind not asked for, or exit 3 with `PRECONDITION:`), or `ran` - a `measures` rig, whose exit 0 is not a pass.
-  The row's note is the rig's `FAILED:` / `RIG FAILED` line when it has one.
-- **A RIG EXITS NON-ZERO WHEN A CLAIM FAILS, and says it with `Deno.exit(1)` (or `Deno.exitCode = 1` before a
-  teardown) rather than an uncaught throw**, which the runner reads as a crash; and it calls `judged(n)`
-  (`lib/rig.ts`) when it reaches its verdict. A claim a LATER DECISION removed the premise of is not deleted and
-  not loosened: it goes through `retired(claim, commit, why)`, which prints `RETIRED <commit>: ...` once per run,
-  and is restated at the same strength against the new rule (`settings_page_shots.ts`, `model_dialog_rig.ts`,
-  `account_row_shots.ts`).
-- `tests/browser_rigs_markup_test.ts` fails the gate when a rig has no header, and when a rig asks the page for an
-  `#id` or `.class` the product no longer DRAWS (`tools/rig_selectors.ts`: the rig's strings, comments stripped,
-  against the class and id attributes, `className`, `classList` and `setAttribute` of the built bundle and the
-  server-rendered sources - a CSS rule, the product's own query, or an id of the same word does not count). An
-  absence claim, or a name the rig draws itself, goes in `NOT_THE_PRODUCTS` with its reason. It cannot see a
-  class that is still drawn but now marks something else (`#settingspage .block` meant the settings SECTION
-  before every row was a `.block`) - running the rig is the only answer to that.
+  directory it prints as `evidence: <dir>` (`lib/rig.ts` `evidence`). The files rigs import are in `lib/`, which
+  the runner does not glob.
+- A claim a LATER DECISION removed the premise of is not deleted and not loosened: it goes through
+  `retired(claim, commit, why)`, which prints `RETIRED <commit>: ...` once per run, and is restated at the same
+  strength against the new rule (`settings_page_shots.ts`, `model_dialog_rig.ts`, `account_row_shots.ts`).
+- `tests/browser_rigs_markup_test.ts` fails the gate when a rig asks the page for an `#id` or `.class` the
+  product no longer DRAWS (`tools/rig_selectors.ts`: the rig's strings, comments stripped, against the class and
+  id attributes, `className`, `classList` and `setAttribute` of the built bundle and the server-rendered sources -
+  a CSS rule, the product's own query, or an id of the same word does not count). What a rig names on purpose
+  that the product does not draw says so IN PLACE: a selector it asserts is absent is written `gone(".old")`
+  (`lib/rig.ts`), and an element it draws itself (a stand-in page, a probe) has a `rig-` id or class. It cannot
+  see a class that is still drawn but now marks something else (`#settingspage .block` meant the settings
+  SECTION before every row was a `.block`) - running the rig is the only answer to that.
 
 ## The file viewer's and the board's rig: `deno task viewer-rig`
 

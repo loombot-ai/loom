@@ -14,8 +14,8 @@
  *   A. the address typed / a bookmark → the doormat. `body[data-app]` is NOT "on", `#log` is on screen, the
  *      frame has no `src`, and no tab is marked `aria-current`. This is also the page a RELOAD gives (F).
  *   B. a press on the app's tab → it opens, and the app's own document is given a fact that only that
- *      document can keep (`#pin` → `#memory`).
- *   C. a fold and an unfold IN ONE VISIT → folds and comes back, and the frame was NOT reloaded (`#at`, the
+ *      document can keep (`#rig-pin` → `#rig-memory`).
+ *   C. a fold and an unfold IN ONE VISIT → folds and comes back, and the frame was NOT reloaded (`#rig-at`, the
  *      app document's own load stamp, is unchanged): folding keeps the frame, which is the whole reason a
  *      fold is worth having over a close.
  *   D. away to another session and back → STILL OPEN, because this visit left it open. That is the rule a
@@ -40,6 +40,7 @@ import { type Chrome, evaluate, navigate, pressSelector, screenshot, until } fro
 // 6 checks red, on a tree whose own home was green). CDP substitutes the script; the document, the lease,
 // the tunnel and loombot are all real.
 import { serveClientFromTree } from "./first_message_repro.ts";
+import { gone } from "./rig.ts";
 
 export interface FrameVisitDeps {
   readonly chrome: Chrome;
@@ -100,28 +101,28 @@ const IN_FRAME = `(() => {
   try { d = f && f.contentDocument; } catch (e) { return null; }
   if (!d || d.readyState !== "complete" || !d.body) return null;
   const text = (d.body.textContent || "").replace(/\\s+/g, " ").trim();
-  const mem = d.getElementById("memory");
-  const at = d.getElementById("at");
+  const mem = d.getElementById("rig-memory");
+  const at = d.getElementById("rig-at");
   return {
     rig: text.toLowerCase().indexOf("rig app") >= 0,
     memory: mem ? mem.textContent : null,
     at: at ? at.textContent : null,
     topLevel: d.defaultView ? d.defaultView.parent === d.defaultView : null,
     path: d.location ? String(d.location.pathname) : null,
-    frameOwned: !!d.getElementById("appframe"),
+    frameOwned: !!d.querySelector("${gone("#appframe")}"),
   };
 })()`;
 
-/** THE APP'S OWN CHOICE, made inside its own document: `#pin` writes the app's storage and `#memory` reads it. */
+/** THE APP'S OWN CHOICE, made inside its own document: `#rig-pin` writes the app's storage and `#rig-memory` reads it. */
 const PIN = `(() => {
   const f = document.querySelector("#appframes > iframe:not([hidden])");
   let d = null;
   try { d = f && f.contentDocument; } catch (e) { return null; }
   if (!d || !d.body) return null;
-  const b = d.getElementById("pin");
+  const b = d.getElementById("rig-pin");
   if (!b) return null;
   b.click();
-  const mem = d.getElementById("memory");
+  const mem = d.getElementById("rig-memory");
   return { memory: mem ? mem.textContent : null };
 })()`;
 
@@ -386,14 +387,14 @@ async function oneHome(
   const g = await evaluate<Record<string, unknown> | null>(
     chrome,
     `(() => {
-      const mem = document.getElementById("memory");
+      const mem = document.getElementById("rig-memory");
       const body = document.body ? (document.body.textContent || "").toLowerCase() : "";
       return {
         topLevel: window.parent === window,
         rig: body.indexOf("rig app") >= 0,
         memory: mem ? mem.textContent : null,
         panelHere: !!document.getElementById("appframes"),
-        owner: document.getElementById("at") ? "the app's own document" : "not the app's page",
+        owner: document.getElementById("rig-at") ? "the app's own document" : "not the app's page",
       };
     })()`,
   );

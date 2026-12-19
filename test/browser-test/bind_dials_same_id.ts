@@ -1,4 +1,3 @@
-// rig: local
 /**
  * **THE OWNER'S PRESS, IN A REAL CHROME, AGAINST A REAL LOOMBOT** (2026-11-11, card t20261110-214539-c416).
  *
@@ -40,7 +39,7 @@ import {
   setCookie,
   until as untilPage,
 } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 import { cookieName } from "../../loombot/auth.ts";
 import { readAccount, serverId } from "../../loombot/account.ts";
 import { readRelaySection, relayPathOf, writeRelaySection } from "../../loom/providers/config.ts";
@@ -107,7 +106,7 @@ async function accountService() {
           "<body style='font:16px system-ui;padding:2rem'>" +
           "<h1>Approve this server</h1>" +
           "<p id=claim>" + (svc.claimed ?? "") + "</p>" +
-          "<form method=post action='/device/approve'><button id=approve type=submit>Approve</button></form>" +
+          "<form method=post action='/device/approve'><button id=rig-approve type=submit>Approve</button></form>" +
           "</body>",
         { headers: { "content-type": "text/html; charset=utf-8" } },
       );
@@ -116,7 +115,7 @@ async function accountService() {
       svc.approved = true;
       return new Response(
         "<!doctype html><meta charset=utf-8><title>approved</title>" +
-          "<body style='font:16px system-ui;padding:2rem'><h1 id=done>Approved</h1>" +
+          "<body style='font:16px system-ui;padding:2rem'><h1 id=rig-done>Approved</h1>" +
           "<p>You can go back to the panel.</p></body>",
         { headers: { "content-type": "text/html; charset=utf-8" } },
       );
@@ -304,13 +303,13 @@ try {
       shots.beforeBind = OUT + "row-unbound.png";
       await screenshot(page, OUT + "row-unbound.png");
       report.bindPressed = await pressSelector(page, "#acctbtn");
-      await untilPage(page, "document.getElementById('approve') !== null", {
+      await untilPage(page, "document.getElementById('rig-approve') !== null", {
         what: "the account's approve page, after the press",
         timeoutMs: 15_000,
       });
       report.approvePage = await evaluate<string>(page, "location.href");
-      await pressSelector(page, "#approve");
-      await untilPage(page, "document.getElementById('done')?.innerText === 'Approved'", {
+      await pressSelector(page, "#rig-approve");
+      await untilPage(page, "document.getElementById('rig-done')?.innerText === 'Approved'", {
         what: "the approval to be taken",
         timeoutMs: 15_000,
       });
@@ -441,7 +440,6 @@ try {
   await svc.shutdown();
   await relay.shutdown();
   await Deno.writeTextFile(OUT + "report.json", JSON.stringify(report, null, 2) + "\n");
-  judged(claims.length);
   const failed = claims.filter((c) => !c.ok);
   const same = shots.before && shots.after
     ? (await Deno.readFile(shots.before)).length === (await Deno.readFile(shots.after)).length &&

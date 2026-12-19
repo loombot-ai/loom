@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: account measures — needs the test account and the deployed relay
 /**
  * THE APP PANEL, END TO END, AND WHAT A FRAME COSTS — one command. A copy of `board_repro.ts` (the lane
  * that made the frame a real URL) with the cost measurements this card asked for added as step 9: the
@@ -44,7 +43,9 @@ import {
 import { type Chrome2, launch as launchChrome } from "./lib/cdp_events.ts";
 // THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`), never by spelling the mount here.
 import { storedDeviceId } from "../../relay/device_url.ts";
-import { TEST_IDENTITY } from "./lib/test_account.ts";
+import { needsTestAccount, TEST_IDENTITY } from "./lib/test_account.ts";
+
+if (import.meta.main) needsTestAccount();
 
 const DENO = Deno.execPath();
 /** `test/browser-test/` and the repository root, both as plain paths: `script` and `Deno.Command` want one. */

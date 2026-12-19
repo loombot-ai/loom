@@ -1,4 +1,3 @@
-// rig: local
 // THE SIDEBAR ROW'S NAME, SEEN ON THE REAL PAGE (card t20261109-232902-c4fa).
 //
 // WHAT THIS CLOSES. The owner reported a row reading `.. parked · waits for input` on a forty-five-turn
@@ -57,7 +56,7 @@ import {
   screenshot,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 import { join } from "@std/path";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
@@ -635,7 +634,6 @@ await Deno.writeTextFile(
     "\n",
 );
 console.log("pictures: " + JSON.stringify(shots.map((s) => s.file)));
-judged(claims.length);
 console.log(
   bad === 0
     ? "ALL " + claims.length + " CLAIMS HOLD"

@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: long measures
 /**
  * AN IDLE PANEL'S REQUESTS, AND WHAT ASKED for each (card t20261104-065342-1355).
  *
@@ -41,7 +40,13 @@
  * THE PAGE IS ASSERTED, not assumed: a machine with no model configured sends itself to /settings, whose page has
  * a clock of its own (see the library entry's trap list), and a measurement of that page reads perfectly.
  */
+import { precondition } from "./lib/rig.ts";
+
 const ARGS = Deno.args;
+// AN HOUR OF IDLE IS ASKED FOR, not run by default: RIG_LONG=1, or an `--idle <ms>` of one's own.
+if (Deno.env.get("RIG_LONG") !== "1" && !ARGS.includes("--idle")) {
+  precondition("the idle measurement takes an hour - set RIG_LONG=1 (or pass --idle <ms>)");
+}
 const flag = (n: string, d?: string): string | undefined => {
   const i = ARGS.indexOf("--" + n);
   return i >= 0 && i + 1 < ARGS.length ? ARGS[i + 1] : d;

@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * THE PANEL'S ACCOUNT ROW, AS A PERSON SEES IT (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`).
  *
@@ -44,7 +43,7 @@ import {
   screenshot,
   setCookie,
 } from "./lib/cdp.ts";
-import { evidence, judged, retired } from "./lib/rig.ts";
+import { evidence, retired } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
@@ -436,7 +435,6 @@ try {
   await Deno.remove(home, { recursive: true }).catch(() => {});
 }
 
-judged(claims.length);
 const failed = claims.filter((c) => !c.ok);
 await Deno.writeTextFile(OUT + "report.json", JSON.stringify({ claims, shots }, null, 2) + "\n");
 console.log(

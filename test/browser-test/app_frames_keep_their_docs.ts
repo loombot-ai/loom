@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * **ONE FRAME PER OPEN APP, AND A SWITCH THAT IS NEITHER A RELOAD NOR A REFETCH** — card
  * t20261025-165029-f0bb.
@@ -52,7 +51,7 @@
  * this directory.
  */
 import { evaluate, launchChrome, navigate, screenshot, until } from "./lib/cdp.ts";
-import { evidence as evidenceDir, judged } from "./lib/rig.ts";
+import { evidence as evidenceDir } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 // THE LINE LOOMBOT SPLICES into every app page it serves — the page's whole half of the app contract
 // (pointerdown -> panel-dismiss, and the panel's postMessage turned into a loom/app-changed DOCUMENT
@@ -139,20 +138,20 @@ const stampLine = (name: string, gen: number) =>
 /** The tiny app: a stamp, a read on open, a re-read on loom/app-changed, and what it thinks it is. */
 function tinyPage(stamp: string, gen: number): string {
   return `<!doctype html><meta charset="utf-8"><head>` + stampLine(stamp, gen) + `</head><body>
-<p id="at"></p><p id="reads">0</p><p id="vis"></p>
+<p id="rig-at"></p><p id="rig-reads">0</p><p id="rig-vis"></p>
 <script>
-document.getElementById('at').textContent = window.__stamp;
+document.getElementById('rig-at').textContent = window.__stamp;
 var READS = 0;
 function read() {
   fetch(location.pathname.replace(/\\/+$/, '') + '/__event', { method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ event: 'read', data: {} }) }).then(function () {
-    READS++; document.getElementById('reads').textContent = String(READS);
+    READS++; document.getElementById('rig-reads').textContent = String(READS);
   });
 }
 document.addEventListener('loom/app-changed', read);
 read();
-document.getElementById('vis').textContent = document.visibilityState;
+document.getElementById('rig-vis').textContent = document.visibilityState;
 <\/script></body>`;
 }
 
@@ -787,7 +786,6 @@ for (const c of claims) {
         : "\n       saw " + JSON.stringify(c.saw) + "\n       want " + JSON.stringify(c.want)),
   );
 }
-judged(claims.length);
 console.log(
   bad.length === 0 ? "ALL CLAIMS HOLD (" + claims.length + ")" : bad.length + " CLAIM(S) FALSE",
 );

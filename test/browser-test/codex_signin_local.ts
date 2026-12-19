@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * THE CHATGPT SIGN-IN BLOCK, IN A REAL BROWSER, AT A PHONE'S WIDTH (2026-11-06).
  *
@@ -30,7 +29,7 @@ import {
   screenshot,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {
@@ -55,8 +54,6 @@ const AUTH = CODEX + "/auth.json";
  * NOTHING IS COPIED: the rig points at that directory and never writes it. */
 const REAL_CODEX_HOME = flag("--codex-home");
 const ONLY_READY = args.includes("--only-ready");
-/** How many `expect`s were judged: the verdict's count. */
-let expected = 0;
 const REPORT_NAME = ONLY_READY ? "report-real.json" : "report.json";
 const DENO = Deno.execPath();
 /** THE PHONE: what the owner reads this on (Xiaohu's own screenshots are 390 wide). */
@@ -549,7 +546,6 @@ try {
   if (loombot) await stopLoombot(loombot);
 }
 console.log(JSON.stringify({ evidence: EVIDENCE, states: Object.keys(states) }, null, 2));
-judged(expected);
 
 /**
  * **PAIRING, ONCE PER loombot.** A browser session is minted by the daemon that answered, so a RESTARTED loombot
@@ -581,7 +577,6 @@ async function pair(chrome: Chrome): Promise<void> {
 /** One expected fact, and the run stops on the first that is not so: a rig that reports a state nobody checked
  *  is a rig that agrees with whatever the page does. */
 function expect(ok: boolean, why: string): void {
-  expected++;
   if (!ok) throw new Error("EXPECTED " + why);
 }
 

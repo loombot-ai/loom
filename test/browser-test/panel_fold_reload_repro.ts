@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * **THE FOLD A RELOAD PUTS BACK** — card t20261028-033140-b374. Xiaohu: he presses Hide on the app panel,
  * refreshes the page, and the app is on screen again ("it comes back every time on the relay client and
@@ -55,7 +54,7 @@
  * Exits non-zero when a claim is false. Chrome, like the rest of this directory, so it is NOT `deno test`.
  */
 import { evaluate, launchChrome, navigate, pressSelector, screenshot, until } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
@@ -597,7 +596,6 @@ for (const c of claims) {
 }
 console.log("DIAGNOSIS " + JSON.stringify(diagnosis));
 if (failure) console.log("ERROR " + failure);
-judged(claims.length);
 const bad = claims.filter((c) => !c.ok).length;
 console.log(
   "==" + (bad === 0 && !failure ? " GREEN " : " RED ") + claims.length + " claims, " + bad +

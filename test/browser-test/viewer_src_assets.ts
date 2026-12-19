@@ -1,4 +1,3 @@
-// rig: local
 /**
  * **THE VIEWER'S PAGE IS BUILT NOW, AND THIS IS WHAT SAYS SO IN A BROWSER** — card t20261109-165034-4f8a.
  *
@@ -25,7 +24,7 @@
  * Exits non-zero if any claim is false. NOT part of `deno test`: it needs Chrome.
  */
 import { evaluate, launchChrome, navigate, screenshot, until } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
 import { fromFileUrl, join } from "@std/path";
 
@@ -415,7 +414,6 @@ try {
         (c.ok ? "" : "  saw " + JSON.stringify(c.saw) + " want " + JSON.stringify(c.want)),
     );
   }
-  judged(claims.length);
   console.log(
     "\n" + (claims.length - failed) + "/" + claims.length + " claims, screenshots in " + OUT,
   );

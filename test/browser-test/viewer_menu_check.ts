@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * THE VIEWER'S MENU AND ITS BACK, MEASURED IN A REAL BROWSER ON A REAL LOOMBOT (card t20261105-225359-8b14,
  * filed by the owner with a screenshot: the \`⋯\` panel cut off, and Back doing nothing when the last thing
@@ -53,7 +52,7 @@ import {
   screenshot,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 
 const DENO = Deno.execPath();
 const REPO = decodeURIComponent(new URL("../../", import.meta.url).pathname);
@@ -762,7 +761,6 @@ console.log(
   "[menu-check] " + (CELLS.length - failed.length) + "/" + CELLS.length +
     " cells ok; evidence in " + EVIDENCE,
 );
-judged(CELLS.length);
 // A RUN THAT JUDGED NO CELL HELD NOTHING: zero cells is a failure, not a pass.
 if (CELLS.length === 0) {
   console.error("[menu-check] FAILED: no cell was measured");

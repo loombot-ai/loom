@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * **EDIT MODE, AND WHAT A macOS APP SWITCH DOES TO IT** — Xiaohu, on loom 0.3.4: "我打开 file viewer。点击
  * Edit，切换其他程序。重新回到浏览器，发现 edit 状态没了，退回到了 read 状态。" Open the viewer, press Edit,
@@ -51,7 +50,7 @@
  * its own - the stand-in loombot binds 0. Exits non-zero when a claim is false.
  */
 import { evaluate, launchChrome, navigate, press, screenshot, until } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
@@ -760,5 +759,4 @@ if (bad.length) {
   Deno.exit(1);
 }
 console.log("");
-judged(claims.length);
 console.log(claims.length + " claims, all true. Evidence: " + EVIDENCE);

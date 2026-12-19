@@ -1,4 +1,3 @@
-// rig: local
 // THE HOUSE BROWSER RIG FOR THE FILE VIEWER AND THE BOARD — real Chrome, the REAL page bytes, a REAL
 // touch on a phone viewport, and the page-contract snippet spliced into the page exactly as loombot serves
 // it. Card t20261027-025619-fb7e: one phone screenshot stacked a folder's listing under a file's facts,
@@ -50,9 +49,9 @@
 // `worker/profile_states_check.ts` (loom-hq): an answer is a refusal, because the numbers that follow
 // would be about another browser. `deno task orphans --kill` is that cleanup.
 import { evaluate, launchChrome, navigate, press, screenshot, until } from "./lib/cdp.ts";
-import { judged } from "./lib/rig.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
+import { gone } from "./lib/rig.ts";
 
 const VIEWER = new URL("../../loom/library/file-viewer/assets/", import.meta.url).pathname;
 // THE SENTENCE IS THE SERVER'S (viewer_mcp.ts `DOWNLOAD_SENTENCE`), READ OUT OF ITS SOURCE rather than
@@ -578,7 +577,7 @@ const stateOf = (D: string) =>
     // panel frame is the HARNESS's — so this field was null for every panel claim and no cell could say what
     // the frame was showing. NO BACKTICKS IN HERE: the whole function is a template literal.
     head: $("title") ? $("title").textContent : null,
-    noHead: !${D}.getElementById("listdir"),
+    noHead: !${D}.querySelector("${gone("#listdir")}"),
     listOn: $("list").classList.contains("on"),
     facts: ($("facts") || {}).textContent || "",
     // THE ROW IS GONE (6c2b334): "absent" is the fact worth asserting now, and it is NOT "empty" — an empty
@@ -608,7 +607,7 @@ const stateOf = (D: string) =>
     // #hint (the framed-PDF warning) WAS REMOVED by 57c54556 (2026-11-15, "viewer: no PDF warning"):
     // its absence is the fact now, so it is read as present-or-not rather than dereferenced. (NO BACKTICKS.)
     hintOn: $("hint") ? $("hint").classList.contains("on") : null,
-    hintGone: !$("hint"),
+    hintGone: !${D}.querySelector("${gone("#hint")}"),
     bodyClass: ${D}.body.className,
     status: ($("status") || {}).textContent || "",
     // **WHAT THE LAST DOWNLOAD HANDED THE BROWSER** (card t20261028-010039-c7a2): a save leaves nothing on
@@ -1276,7 +1275,7 @@ try {
   // RESTATED 2026-12-17: "and, framed, the hint" — the framed-PDF warning #hint was removed by design in
   // 57c54556 (2026-11-15, "viewer: no PDF warning"; src/index.html lost the element). The claim at the same
   // strength is that a framed PDF draws the pdf element and body.pdf AND that no hint element is left at all.
-  check("7a. a PDF draws the pdf element, and (57c54556) no #hint element exists", {
+  check("7a. a PDF draws the pdf element, and (57c54556) no " + gone("#hint") + " element exists", {
     pdfOn: k1.pdfOn,
     bodyPdf: (k1.bodyClass as string).includes("pdf"),
     hintGone: k1.hintGone,
@@ -1284,12 +1283,16 @@ try {
   await pressCrumb(D);
   await until(kinds, `${D}.querySelectorAll("#listrows li.row").length >= 8`, { timeoutMs: 5000 });
   const k2 = await evaluate<Record<string, unknown>>(kinds, stateOf(D));
-  check("7b. after a folder show, the PDF's chrome is gone (pdf, body.pdf; no #hint)", {
-    pdfOn: k2.pdfOn,
-    bodyPdf: (k2.bodyClass as string).includes("pdf"),
-    hintGone: k2.hintGone,
-    listOn: k2.listOn,
-  }, { pdfOn: false, bodyPdf: false, hintGone: true, listOn: true });
+  check(
+    "7b. after a folder show, the PDF's chrome is gone (pdf, body.pdf; no " + gone("#hint") + ")",
+    {
+      pdfOn: k2.pdfOn,
+      bodyPdf: (k2.bodyClass as string).includes("pdf"),
+      hintGone: k2.hintGone,
+      listOn: k2.listOn,
+    },
+    { pdfOn: false, bodyPdf: false, hintGone: true, listOn: true },
+  );
 
   await pressRow(ROOT + "/panel.js", D);
   await until(kinds, `${D}.body.classList.contains("cm")`, { timeoutMs: 5000 });
@@ -1524,7 +1527,6 @@ for (const c of claims) {
         (c.want === undefined ? "" : "\n       want " + JSON.stringify(c.want))),
   );
 }
-judged(claims.length);
 console.log(
   bad === 0
     ? "ALL " + claims.length + " CLAIMS HOLD"

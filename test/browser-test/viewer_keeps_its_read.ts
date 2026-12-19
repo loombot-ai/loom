@@ -1,4 +1,3 @@
-// rig: local
 /**
  * **A FILE SOMEBODY IS READING, RELOADED UNDER THEM, IN A REAL BROWSER** — card t20261025-061113-3784.
  *
@@ -30,7 +29,7 @@
  * this directory is measured the same way (`board_keeps_its_read.ts`, `frame_visit.ts`).
  */
 import { evaluate, launchChrome, navigate, press, screenshot, until } from "./lib/cdp.ts";
-import { evidence as evidenceDir, judged } from "./lib/rig.ts";
+import { evidence as evidenceDir } from "./lib/rig.ts";
 
 const evidence = await evidenceDir("viewer-read");
 const PAGE = new URL("../../loom/library/file-viewer/assets/", import.meta.url).pathname;
@@ -455,7 +454,6 @@ for (const c of claims) {
   );
 }
 if (crashed) console.log("FAILED: the rig did not reach all its claims: " + crashed);
-judged(claims.length);
 console.log(
   bad.length === 0 && !crashed
     ? "ALL CLAIMS HOLD (" + claims.length + ")"

@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: measures
 /**
  * THE LOCAL CLIENT'S NEW-SESSION PAGE, MEASURED IN A REAL BROWSER (card t20261022-043219-09eb).
  *

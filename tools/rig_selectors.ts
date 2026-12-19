@@ -20,8 +20,12 @@
  * does NOT make a name live (a stylesheet keeps rules for elements nothing draws: `.piishapes {` outlived its
  * element), nor does the product's own querySelector (`closest("a.ws")` outlived `a.ws`), nor a word in prose.
  *
- * WHAT IT CANNOT SEE: a selector assembled at run time from pieces, a class the RIG itself writes into a page it
- * serves (those are listed per rig in `NOT_THE_PRODUCTS` below, with the reason), and a class that is still drawn
+ * WHAT IS NOT ASKED. Two conventions in the rig's own source, so no list of exceptions is kept here: the argument of
+ * `gone(".old")` (test/browser-test/lib/rig.ts) is a selector the rig asserts the page does NOT draw, and a name
+ * with the `rig-` prefix is an element the rig draws itself (a stand-in page, a probe). An attribute value
+ * (`a[href="#settings"]`) is not a name either.
+ *
+ * WHAT IT CANNOT SEE: a selector assembled at run time from pieces, and a class that is still drawn
  * but now marks something else (`#settingspage .block` meant the settings SECTION before every row was a `.block`)
  * - running the rig is the only answer to that.
  *
@@ -40,49 +44,6 @@ const SOURCE_DIRS = [
   "loom/library/task-board",
   "loom/library/building-a-loom-app",
 ];
-
-/**
- * NAMES A RIG ASKS FOR THAT THE PRODUCT IS NOT MEANT TO DRAW, per rig file, each with its reason: an ABSENCE claim
- * (the rig asserts the page draws no such thing, so the name is gone on purpose), or something the rig draws itself
- * (the app page it serves into a frame, a probe element). Everything else a rig names has to be drawn.
- */
-export const NOT_THE_PRODUCTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  "role_gate.ts": { ".blockrule": "absence: no rule under a block label (role 9)" },
-  "app_frames_keep_their_docs.ts": { "#vis": "the rig's own app page" },
-  "folder_check.ts": {
-    "#listdir": "absence: the folder's path line went in 56940b00 (2026-11-08)",
-    "#hint": "absence: the PDF hint went in 57c54556 (2026-11-15)",
-  },
-  "viewer_crumb_row.ts": { "#facts": "absence: the crumb row draws no facts element (claim 1)" },
-  "model_dialog_rig.ts": {
-    ".modelrun": "absence: the sentence under the list went in 60ae8cdf (2026-12-08)",
-  },
-  "settings_page_shots.ts": {
-    ".chev": "absence: no chevron on any drawer row (2026-11-26)",
-    ".blockrule": "absence: no rule under a block label",
-    ".settingshead": "absence: the settings page draws no bar of its own",
-    ".settingsback": "absence: the settings page draws no back control of its own",
-    "#provhint": "absence: no loose hint line under the model list",
-  },
-  "page_switch_cost.ts": { "#settings": 'not a selector: an href value, a[href="#settings"]' },
-  "rig.ts": { "#token": "the rig's own app page" },
-  "viewer_back_check.ts": {
-    "#listdir": "absence: the folder's path line went in 56940b00 (2026-11-08)",
-  },
-  "lib/frame_visit.ts": {
-    "#appframe": "absence: the app's own document carries no frame of the panel's",
-    "#at": "the rig's own app page",
-    "#pin": "the rig's own app page",
-    "#memory": "the rig's own app page",
-  },
-  "relay_drawer_shots.ts": {
-    "#accountpage": "the rig's own stand-in account page",
-    "#acctdot": "absence: the phone's row carries no dot (2026-11-24)",
-    ".chev": "absence: no chevron on a drawer row",
-    ".rowglyph": "absence: the phone's row leads with no glyph span",
-  },
-  "remote_row_shots.ts": { ".chev": "absence: no chevron on the account row or the Settings row" },
-};
 
 /** Strip `//` line comments and block comments. Crude by design: a lost token can only make the check stricter. */
 export function stripComments(src: string): string {
@@ -174,7 +135,11 @@ const SELECTOR = new RegExp(
 
 /** Every `#id` and `.class` a rig's source asks the page for. */
 export function selectorNames(src: string): { ids: Set<string>; classes: Set<string> } {
-  const code = stripComments(src);
+  // AN ABSENCE CLAIM IS NOT A QUERY FOR A LIVE NAME: `gone(".old")`'s argument is dropped, and so is an attribute
+  // selector's value (`[href="#settings"]` names an address, not an id).
+  const code = stripComments(src)
+    .replace(/\bgone\(\s*(["'`])(?:\\.|(?!\1)[^\\])*\1\s*\)/g, "gone()")
+    .replace(/\[\s*[\w-]+\s*[~|^$*]?=\s*(\\?["'])(?:(?!\1).)*?\1\s*\]/g, "[]");
   const ids = new Set<string>();
   const classes = new Set<string>();
   const take = (s: string, qualified: boolean) => {
@@ -194,6 +159,8 @@ export function selectorNames(src: string): { ids: Set<string>; classes: Set<str
       if (m[2] === "#" && /^(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(m[3])) {
         continue;
       }
+      // A NAME THE RIG DRAWS ITSELF says so with its prefix.
+      if (m[3].startsWith("rig-")) continue;
       (m[2] === "#" ? ids : classes).add(m[3]);
     }
   };
@@ -202,8 +169,13 @@ export function selectorNames(src: string): { ids: Set<string>; classes: Set<str
   // THE QUERIES' OWN ARGUMENTS, wherever they are - in the rig, or in page code inside one of its templates.
   const query = /(?:querySelector(?:All)?|closest|matches)\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
   for (const m of code.matchAll(query)) take(m[2], true);
-  for (const m of code.matchAll(/getElementById\(\s*["'`]([\w-]+)["'`]/g)) ids.add(m[1]);
-  for (const m of code.matchAll(/classList\.contains\(\s*["'`]([\w-]+)["'`]/g)) classes.add(m[1]);
+  const own = (n: string) => n.startsWith("rig-");
+  for (const m of code.matchAll(/getElementById\(\s*["'`]([\w-]+)["'`]/g)) {
+    if (!own(m[1])) ids.add(m[1]);
+  }
+  for (const m of code.matchAll(/classList\.contains\(\s*["'`]([\w-]+)["'`]/g)) {
+    if (!own(m[1])) classes.add(m[1]);
+  }
   return { ids, classes };
 }
 
@@ -322,24 +294,16 @@ export async function drawnNames(root = ROOT): Promise<{ ids: Set<string>; class
   return { ids, classes };
 }
 
-/** The names a rig asks for that the product does not draw, minus what the rig draws itself. */
+/** The names a rig's source asks for that the product does not draw. */
 export function deadNames(
-  file: string,
   src: string,
   drawn: { ids: Set<string>; classes: Set<string> },
 ): string[] {
-  const own = new Set(Object.keys(NOT_THE_PRODUCTS[file] ?? {}));
   const asked = selectorNames(src);
-  // A RIG MAY DRAW ITS OWN PAGE (a stand-in app, a probe element): a name its own markup makes is not the product's.
-  const mine = drawnIn(stripComments(src));
-  const dead: string[] = [];
-  for (const id of asked.ids) {
-    if (!own.has("#" + id) && !drawn.ids.has(id) && !mine.ids.has(id)) dead.push("#" + id);
-  }
-  for (const c of asked.classes) {
-    if (!own.has("." + c) && !drawn.classes.has(c) && !mine.classes.has(c)) dead.push("." + c);
-  }
-  return dead.sort();
+  return [
+    ...[...asked.ids].filter((n) => !drawn.ids.has(n)).map((n) => "#" + n),
+    ...[...asked.classes].filter((n) => !drawn.classes.has(n)).map((n) => "." + n),
+  ].sort();
 }
 
 /** Every rig and helper file, relative to `test/browser-test/`: the rigs at the top, the helpers in `lib/`. */
@@ -356,7 +320,7 @@ if (import.meta.main) {
   const dir = join(ROOT, "test/browser-test");
   let n = 0;
   for (const f of rigSources(dir)) {
-    const dead = deadNames(f, await Deno.readTextFile(join(dir, f)), drawn);
+    const dead = deadNames(await Deno.readTextFile(join(dir, f)), drawn);
     if (dead.length) {
       n++;
       console.log(f + ": " + dead.join(" "));

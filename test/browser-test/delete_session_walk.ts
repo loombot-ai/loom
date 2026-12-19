@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: edge measures — needs LOOM_HQ (the relay app's dev_stack.ts) and wrangler
 /**
  * WHAT THE BROWSER IS ON AFTER A SESSION IS DELETED FROM THE PANEL (owner's report, 2026-11-06).
  *
@@ -49,7 +48,7 @@ import {
   screenshot,
   until,
 } from "./lib/cdp.ts";
-import { evidence } from "./lib/rig.ts";
+import { evidence, exists, onPath, precondition } from "./lib/rig.ts";
 // THE PANEL'S MOUNT COMES FROM THE SEAM (`SEAM.SERVER_MOUNT`), never from a literal this rig spells.
 import { SEAM } from "../../relay/seam.generated.ts";
 
@@ -58,6 +57,12 @@ const REPO = new URL("../..", import.meta.url).pathname;
 // default is the checkout beside it. `LOOM_HQ` overrides it for a tree somewhere else.
 const LOOM_HQ = Deno.env.get("LOOM_HQ") ?? REPO + "../loom-hq";
 const RELAY_APP = LOOM_HQ + "/apps/loom-relay";
+if (!exists(RELAY_APP)) {
+  precondition("no relay app at " + RELAY_APP + " (LOOM_HQ names a checkout of it)");
+}
+if (!onPath(Deno.env.get("WRANGLER") ?? "wrangler")) {
+  precondition("no wrangler on PATH (WRANGLER names one)");
+}
 // THE DEV D1 IS NAMED RATHER THAN LISTED: `wrangler d1 list` is unauthenticated on this machine, and the
 // stack's remembered-id fallback parses its complaint as JSON (library `dev-stack-d1-fallback-throws`).
 const DEV_D1_ID = Deno.env.get("DEV_D1_ID") ?? "78bf9776-32bb-48cf-8d15-212b6312372d";

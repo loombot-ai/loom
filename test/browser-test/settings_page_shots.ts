@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * THE SETTINGS PAGE AND THE DRAWER'S ROOT, AS A PERSON SEES THEM (the owner, 2026-11-24).
  *
@@ -59,7 +58,7 @@ import {
   setCookie,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged, retired, retiredClaims } from "./lib/rig.ts";
+import { evidence, gone, retired, retiredClaims } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
@@ -144,6 +143,8 @@ if (pocket.ok) await AUTH.devices.revoke(pocket.device.id, 1785000000000);
 const server = serveRegistry(reg, 0, { ...AUTH, scope: home, home });
 const base = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
 
+/** The page's own bar and back control, which it no longer draws. */
+const OWN_BAR = gone("#settingspage .settingshead, #settingspage .settingsback");
 /** EVERY READING, taken in one evaluate so the page cannot move between them. */
 const READ = `(() => {
   const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect();
@@ -161,7 +162,7 @@ const READ = `(() => {
     // **THERE IS NO RULE UNDER A LABEL ANY MORE** (the owner, 2026-11-28), so what this reads is what the browser
     // actually put directly under it. the rule stays in the reading as a box, and it is null on every block now: the
     // separation is the air between blocks, which labelToBody/lastToNext below and the per-role gate measure.
-    const rule = s.querySelector(".blockrule");
+    const rule = s.querySelector("${gone(".blockrule")}");
     const under = lab
       ? [...s.children].find((k) =>
         k !== lab && k.getClientRects().length > 0 &&
@@ -230,7 +231,7 @@ const READ = `(() => {
       title.getBoundingClientRect().bottom <=
         document.querySelector("#settingspage .settingsblock").getBoundingClientRect().top + 1,
     // THE PAGE DRAWS NO BAR OF ITS OWN: no header, and no control of its own that leaves it.
-    ownBar: !!document.querySelector("#settingspage .settingshead, #settingspage .settingsback"),
+    ownBar: !!document.querySelector("${OWN_BAR}"),
     ownClose: [...document.querySelectorAll("#settingspage button")]
       .map((b) => (b.textContent || "").trim().toLowerCase())
       .filter((t) => t === "close").length,
@@ -300,13 +301,13 @@ const READ = `(() => {
         labelLeft: (() => { const l = acct ? acct.querySelector(".acctlabel") : null;
           return l ? Math.round(l.getBoundingClientRect().left) : null; })(),
         settingsWordLeft: textLeft(set),
-        acctChevrons: acct ? acct.querySelectorAll(".chev").length : null,
-        settingsChevrons: set ? set.querySelectorAll(".chev").length : null,
-        settingsChevronShown: seen(set ? set.querySelector(".chev") : null),
+        acctChevrons: acct ? acct.querySelectorAll("${gone(".chev")}").length : null,
+        settingsChevrons: set ? set.querySelectorAll("${gone(".chev")}").length : null,
+        settingsChevronShown: seen(set ? set.querySelector("${gone(".chev")}") : null),
         acctBox: box(acct),
         settingsBox: box(set),
         // THE DRAWER'S OWN LOOSE SENTENCE: gone from the document or not.
-        hint: !!document.getElementById("provhint"),
+        hint: !!document.querySelector("${gone("#provhint")}"),
         rootText: (() => { const r = document.getElementById("panelroot");
       return r ? (r.textContent || "").trim().replace(/\s+/g, " ") : null; })(),
       };
@@ -724,7 +725,7 @@ const READ = `(() => {
           h: Math.round(b.height * 10) / 10,
         },
         align: s.textAlign,
-        chevrons: el.querySelectorAll(".chev").length,
+        chevrons: el.querySelectorAll("${gone(".chev")}").length,
         radius: s.borderTopLeftRadius,
         border: s.borderTopWidth + " " + s.borderTopStyle,
       };
@@ -2609,7 +2610,6 @@ try {
 // would replace whatever went wrong with this one. The pictures are written either way, so a failed claim is
 // something a person can look at.
 const failed = claims.filter((c) => !c.ok);
-judged(claims.length);
 console.log("=== " + (claims.length - failed.length) + " of " + claims.length + " claims held");
 if (failed.length) {
   for (const f of failed) console.log("  FAILED: " + f.claim);

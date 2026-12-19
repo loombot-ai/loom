@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * **A FRAME WHOSE APP RESTARTED** — card t20261027-145404-6a9e, half two. Xiaohu: the viewer's app
  * exited, a FRESH instance registered where the old one died, and the panel's frame showed nothing until
@@ -55,7 +54,7 @@
  * Exits non-zero if a claim is false. Chrome, like the rest of this directory, so it is NOT `deno test`.
  */
 import { evaluate, launchChrome, navigate, screenshot, until } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 import { assetResponse, servedPage } from "../../loombot/page_assets.ts";
 import { appPageSnippet } from "../../loombot/routes.ts";
 import { THEME_CSS } from "../../shared/theme.ts";
@@ -675,7 +674,6 @@ for (const c of claims) {
 }
 if (failure) console.log("ERROR " + failure);
 const bad = claims.filter((c) => !c.ok).length;
-judged(claims.length);
 console.log(
   "==" + (bad === 0 && !failure ? " GREEN " : " RED ") + claims.length + " claims, " + bad +
     " false ==",

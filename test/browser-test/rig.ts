@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: account measures — needs the test account's password and the deployed relay (run.sh)
 /**
  * THE APP PANEL, END TO END, ON THE REAL RELAY — one command.
  *
@@ -68,7 +67,9 @@ import { denoCacheDir } from "../../tests/spawned.ts";
 // THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`): a rig that spells the mount
 // itself is a rig that lies about the machine after the next rename.
 import { storedDeviceId } from "../../relay/device_url.ts";
-import { TEST_IDENTITY } from "./lib/test_account.ts";
+import { needsTestAccount, TEST_IDENTITY } from "./lib/test_account.ts";
+
+if (import.meta.main) needsTestAccount();
 
 const DENO = Deno.execPath();
 /**
@@ -1113,7 +1114,7 @@ async function main(): Promise<void> {
         // THE APP'S OWN WORDS, CASE-INSENSITIVE: the page says "RIG APP" in its tag line, and an exact
         // comparison against "rig app" reported "the frame never loaded" about a frame that was showing it.
         if (text.toLowerCase().indexOf("rig app") < 0) return null;
-        const t = d.getElementById("token");
+        const t = d.getElementById("rig-token");
         const resources = performance.getEntriesByType("resource")
           .map((e) => e.name).filter((n) => n.indexOf("/app/") >= 0);
         return { src: f.src, text: text.slice(0, 160), token: t ? t.textContent : "", resources };

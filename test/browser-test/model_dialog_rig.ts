@@ -1,4 +1,3 @@
-// rig: local
 // THE SESSION MODEL DIALOG, AS A PERSON SEES IT (card t20261109-101443-b052).
 //
 // WHAT THIS CLOSES. `132a83f` rewrote the dialog: the pick is marked `chosen`, what is RUNNING has its own mark
@@ -58,7 +57,7 @@ import {
   screenshot,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged, retired, retiredClaims } from "./lib/rig.ts";
+import { evidence, gone, retired, retiredClaims } from "./lib/rig.ts";
 import { join } from "@std/path";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
@@ -355,7 +354,7 @@ const READ_DIALOG = `(() => {
   const words = (s) => String(s).split(/\\s+/).filter((w) => w !== "" && w !== "·").length;
   // THE TITLE IS #dialogtitle, inside the block's .blockhead > .name (client/card.js: the card is the product's
   // Block since 2026-12-05). .dialogtitle was the class of the card before it, and querySelector found nothing.
-  const parts = ["#dialogtitle", ".modelnote", ".modelrun"]
+  const parts = ["#dialogtitle", ".modelnote", "${gone(".modelrun")}"]
     .map((s) => card.querySelector(s)).filter((n) => !!n);
   Array.from(card.querySelectorAll("button")).forEach((b) => parts.push(b));
   const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect();
@@ -363,7 +362,7 @@ const READ_DIALOG = `(() => {
   const look = (el) => { const cs = getComputedStyle(el);
     return { borderStyle: cs.borderStyle, borderColor: cs.borderColor, background: cs.backgroundColor,
       color: cs.color, fontSize: cs.fontSize, lineHeight: cs.lineHeight }; };
-  const line = card.querySelector(".modelrun");
+  const line = card.querySelector("${gone(".modelrun")}");
   const list = card.querySelector(".modellist");
   const opt = (b) => ({ spec: b.getAttribute("data-spec"), name: nameOf(b), meta: metaOf(b),
     mark: wordOf(b),
@@ -833,7 +832,6 @@ await Deno.writeTextFile(
 const words = cases.map((c) => ({ case: c.key, words: expectedWords(c) }));
 console.log("the dialog's own words, by case: " + JSON.stringify(words));
 console.log("pictures: " + JSON.stringify(shots.map((s) => s.file)));
-judged(claims.length);
 console.log(
   bad === 0
     ? "ALL " + claims.length + " CLAIMS HOLD"

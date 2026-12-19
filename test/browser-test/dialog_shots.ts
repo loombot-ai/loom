@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * THE ONE CARD, IN A REAL BROWSER, AT TWO PHONE HEIGHTS AND WITH THE KEYBOARD UP (the owner, 2026-11-28).
  *
@@ -45,7 +44,7 @@ import {
   setCookie,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { join } from "@std/path";
 import { Registry } from "../../loombot/registry.ts";
@@ -1070,7 +1069,6 @@ try {
     JSON.stringify({ claims, readings, verifyReadings, shots, failed: failed.length }, null, 2) +
       "\n",
   );
-  judged(claims.length);
   console.log(
     "\n" + (claims.length - failed.length) + " claims held, " + failed.length + " failed",
   );

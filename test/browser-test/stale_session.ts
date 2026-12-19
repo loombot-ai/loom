@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: measures
 /**
  * A TAB ON A SESSION THAT IS GONE, IN A REAL BROWSER (card t20261106-181205-staletab).
  *

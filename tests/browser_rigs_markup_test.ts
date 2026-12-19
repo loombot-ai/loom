@@ -8,16 +8,13 @@
  * failed early on `.piirowdel` and judged five roles over ZERO elements, `settings_page_shots.ts` timed out on
  * `.modelact`, `model_dialog_rig.ts` read `.dialogtitle`.
  *
- * 1. EVERY RIG SAYS HOW IT IS RUN. Each `.ts` file at the top of `test/browser-test/` starts with the header
- *    `tools/browser_rigs.ts` reads (`// rig: local`, `// rig: account — needs ...`), and a rig that cannot run
- *    here says what it needs. The helpers live in `lib/` and carry none.
- * 2. EVERY NAME A RIG ASKS THE PAGE FOR IS ONE THE PAGE STILL DRAWS. `tools/rig_selectors.ts` reads each rig's
- *    `#id`s and `.class`es out of its own source (comments stripped) and looks for each where the product's markup
- *    MAKES it - a class in a class attribute or classList, an id in an id - so a CSS rule that outlived its element,
- *    or a class of the same word as an id, does not count. Names a rig asks for ON PURPOSE that the product does not
- *    draw (an absence claim, the rig's own app page) are listed in `NOT_THE_PRODUCTS` with their reason; the rigs
- *    that cannot be run without a test account and are known stale are in `KNOWN_STALE` below, so the list can only
- *    shrink.
+ * EVERY NAME A RIG ASKS THE PAGE FOR IS ONE THE PAGE STILL DRAWS. `tools/rig_selectors.ts` reads each rig's
+ * `#id`s and `.class`es out of its own source (comments stripped) and looks for each where the product's markup
+ * MAKES it - a class in a class attribute or classList, an id in an id - so a CSS rule that outlived its element,
+ * or a class of the same word as an id, does not count. What a rig asks for ON PURPOSE that the product does not
+ * draw says so where it is written: an absence claim goes through `gone(".old")` (`test/browser-test/lib/rig.ts`),
+ * and an element the rig draws itself has a `rig-` name. The rigs that cannot be run without a test account and
+ * are known stale are in `KNOWN_STALE` below, so that list can only shrink.
  *
  * WHAT IT CANNOT SEE, said so a green here is not over-read: a class that is still drawn but no longer marks the
  * element the rig means (`#settingspage .block` meant a settings SECTION before every row was a `.block`, and is
@@ -30,12 +27,10 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
-import { header, RIG_DIR } from "../tools/browser_rigs.ts";
 import {
   deadNames,
   drawnIn,
   drawnNames,
-  NOT_THE_PRODUCTS,
   rigSources,
   selectorNames,
   stripComments,
@@ -57,30 +52,14 @@ const KNOWN_STALE: Readonly<Record<string, { names: readonly string[]; why: stri
   },
 };
 
+const RIG_DIR = new URL("../test/browser-test/", import.meta.url).pathname;
 const read = (f: string) => Deno.readTextFileSync(join(RIG_DIR, f));
-
-Deno.test("every rig says how it is run on its first line, and every helper lives in lib/", () => {
-  const rigs = rigSources().filter((f) => !f.startsWith("lib/"));
-  const bad = rigs.filter((f) => header(read(f)) === null);
-  assertEquals(
-    bad,
-    [],
-    "rigs with no `// rig: <local|long|account|edge|measures> [— needs ...]` first line",
-  );
-  const unsaid = rigs.filter((f) => {
-    const h = header(read(f))!;
-    return (h.words.includes("account") || h.words.includes("edge")) && h.needs === "";
-  });
-  assertEquals(unsaid, [], "account and edge rigs must say what they need");
-  const helpers = rigSources().filter((f) => f.startsWith("lib/") && header(read(f)) !== null);
-  assertEquals(helpers, [], "a file in lib/ with a rig header is a rig - move it up");
-});
 
 Deno.test("every #id and .class a browser rig asks for is one the product still draws", async () => {
   const drawn = await drawnNames();
   const stale: Record<string, string[]> = {};
   for (const f of rigSources()) {
-    const dead = deadNames(f, read(f), drawn).filter((n) =>
+    const dead = deadNames(read(f), drawn).filter((n) =>
       !(KNOWN_STALE[f]?.names ?? []).includes(n)
     );
     if (dead.length) stale[f] = dead;
@@ -88,24 +67,17 @@ Deno.test("every #id and .class a browser rig asks for is one the product still 
   assertEquals(
     stale,
     {},
-    "a rig asks the page for names nothing draws any more - rename them in the rig, or (if the rig asserts " +
-      "their ABSENCE, or draws them itself) list them in tools/rig_selectors.ts NOT_THE_PRODUCTS with the reason",
+    "a rig asks the page for names nothing draws any more - rename them in the rig; a name it asserts is " +
+      "ABSENT goes through gone() (test/browser-test/lib/rig.ts), and an element it draws itself takes a rig- name",
   );
 });
 
-Deno.test("the allowances are still needed: every KNOWN_STALE and NOT_THE_PRODUCTS name is still dead and still asked for", async () => {
+Deno.test("the allowance is still needed: every KNOWN_STALE name is still dead", async () => {
   const drawn = await drawnNames();
   for (const [f, { names }] of Object.entries(KNOWN_STALE)) {
-    const dead = deadNames(f, read(f), drawn);
+    const dead = deadNames(read(f), drawn);
     for (const n of names) {
       assert(dead.includes(n), f + ": " + n + " is no longer stale - drop it from KNOWN_STALE");
-    }
-  }
-  for (const [f, names] of Object.entries(NOT_THE_PRODUCTS)) {
-    const { ids, classes } = selectorNames(read(f));
-    for (const n of Object.keys(names)) {
-      const asked = n.startsWith("#") ? ids.has(n.slice(1)) : classes.has(n.slice(1));
-      assert(asked, f + " no longer asks for " + n + " - drop it from NOT_THE_PRODUCTS");
     }
   }
 });
@@ -121,8 +93,13 @@ Deno.test("the reader finds selectors in strings and not in comments", () => {
     'const path = "loombot/page_assets.json";',
     'const c = "(() => " + D + ".defaultView.history.length)";',
     "const d = `${D}.querySelector('a.ws').textContent`;",
+    'const e = `!document.querySelector("${gone(".gonerow")}")`;',
+    'const h = " const x = d.querySelector(\'" + gone("#gonebox") + "\');";',
+    'const f = document.getElementById("rig-probe") || document.querySelector("#rig-box .rig-cell");',
+    "const g = document.querySelector('a[href=\"#settings\"]');",
   ].join("\n");
   const { ids, classes } = selectorNames(src);
+  // gone()'s argument, a rig- name and an attribute value are not asked for.
   assertEquals([...ids].sort(), ["dialogtitle", "settingspage"]);
   assertEquals([...classes].sort(), ["blocklab", "modelrow", "settingsblock", "ws"]);
   assert(!stripComments(src).includes("gone-in-a-comment"));
@@ -148,7 +125,7 @@ Deno.test("against the product: the markup the rigs read is drawn, and the names
   assert(settingsPage({ machine: true }).includes('class="settingsblock"'));
   assert(accountLine({ signedIn: false, relayOn: false }).includes(ROW_LABEL));
   const drawn = await drawnNames();
-  assertEquals(deadNames("x.ts", 'q("#settingspage .settingsblock")', drawn), []);
+  assertEquals(deadNames('q("#settingspage .settingsblock")', drawn), []);
   // EIGHT SELECTORS THE RIGS ON MAIN STILL ASKED FOR AFTER THE BLOCK, each in the form a rig wrote it. Each name is
   // still a word somewhere in the product - a CSS rule (.piishapes), a prototype nobody imports (.about), the
   // product's own stale query (a.ws), an id of the same word (#dialogtitle, #piiname) - and none is drawn.
@@ -162,7 +139,7 @@ Deno.test("against the product: the markup the rigs read is drawn, and the names
     'q("#piilist .piishapes")',
     'q("#devlist .devrowmeta")',
   ].join("\n");
-  assertEquals(deadNames("x.ts", old, drawn), [
+  assertEquals(deadNames(old, drawn), [
     ".about",
     ".devrowmeta",
     ".dialogtitle",

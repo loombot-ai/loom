@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * THE PRESS THAT TURNS REMOTE ACCESS OFF, ASKED FIRST - IN A REAL BROWSER, ON A PHONE (the owner, 2026-11-28:
  * 加上确认).
@@ -47,7 +46,7 @@ import {
   setCookie,
   until,
 } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
@@ -414,7 +413,6 @@ try {
     OUT + "report.json",
     JSON.stringify({ claims, shots, failed: failed.length }, null, 2) + "\n",
   );
-  judged(claims.length);
   console.log("\n" + (claims.length - failed.length) + " of " + claims.length + " claims held");
   try {
     await chrome.stop();

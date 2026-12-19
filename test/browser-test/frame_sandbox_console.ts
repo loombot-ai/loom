@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: local
 /**
  * **THE APP FRAME'S CONSOLE, AND THE ATTRIBUTE THAT MADE IT DIRTY** (2026-11-06).
  *
@@ -26,7 +25,7 @@
  * `deno test` — it needs Chrome, like the rest of this directory.
  */
 import { evaluate, launchChrome, navigate, screenshot, until } from "./lib/cdp.ts";
-import { evidence, judged } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 // THE FLAVOUR'S ARTIFACT: this tree's committed page_assets.json, or (--before <tree>) a `git archive HEAD`
 // extraction of an older one. `servedPage`/`assetResponse` read the artifact of the tree they live in, so the
 // whole document comes from THAT tree and only the flag differs — which is what makes before/after one run.
@@ -57,9 +56,9 @@ function appPage(): string {
   return `<!doctype html><meta charset="utf-8"><title>${APP}</title>` + appPageSnippet() + `
 <body style="margin:0;font:14px system-ui;background:#11131a;color:#ddd">
 <h1 id="who">${APP}</h1>
-<button id="bump" type="button">press me</button>
+<button id="rig-bump" type="button">press me</button>
 <p id="count">0</p>
-<p id="read">not read</p>
+<p id="rig-read">not read</p>
 <script>
 window.__cells = { pressed: 0, read: null, origin: location.origin };
 function cell(k, fn) { try { window.__cells[k] = fn(); } catch (e) { window.__cells[k] = 'THROWS ' + e.name; } }
@@ -69,7 +68,7 @@ setTimeout(function () {
   cell('cookie', function () { return document.cookie || '(none)'; });
   try { parent.postMessage({ loomCells: window.__cells }, '*'); } catch (e) { /* nothing */ }
 }, 900);
-document.getElementById('bump').addEventListener('click', function () {
+document.getElementById('rig-bump').addEventListener('click', function () {
   window.__cells.pressed++;
   document.getElementById('count').textContent = String(window.__cells.pressed);
 });
@@ -78,10 +77,10 @@ fetch(location.pathname.replace(/\\/+$/, '') + '/__event', {
   body: JSON.stringify({ event: 'read', data: {} }),
 }).then(function (r) { return r.json().then(function (b) {
   window.__cells.read = b.action || String(r.status);
-  document.getElementById('read').textContent = window.__cells.read;
+  document.getElementById('rig-read').textContent = window.__cells.read;
 }); }).catch(function (e) {
   window.__cells.read = 'THROWS ' + e.name;
-  document.getElementById('read').textContent = window.__cells.read;
+  document.getElementById('rig-read').textContent = window.__cells.read;
 });
 </` + `script></body>`;
 }
@@ -215,7 +214,7 @@ for (const vp of [{ w: 390, h: 844 }, { w: 1280, h: 800 }]) {
       chrome,
       `(() => { const f = document.querySelector("#appframes > iframe");
         const r = f.getBoundingClientRect();
-        const b = f.contentDocument.getElementById("bump").getBoundingClientRect();
+        const b = f.contentDocument.getElementById("rig-bump").getBoundingClientRect();
         return { x: Math.round(r.left + b.left + b.width / 2), y: Math.round(r.top + b.top + b.height / 2) }; })()`,
     );
     for (const type of ["mousePressed", "mouseReleased"]) {
@@ -270,7 +269,7 @@ for (const vp of [{ w: 390, h: 844 }, { w: 1280, h: 800 }]) {
       chrome,
       `(function () {
         var f = document.createElement("iframe");
-        f.id = "opaque";
+        f.id = "rig-opaque";
         f.setAttribute("sandbox", ${JSON.stringify(NO_SAME_ORIGIN)});
         f.src = "/session/${HERE}/app/${APP}/";
         document.body.appendChild(f);
@@ -287,7 +286,7 @@ for (const vp of [{ w: 390, h: 844 }, { w: 1280, h: 800 }]) {
     });
     const opaqueReadableFromParent = await evaluate<{ doc: string; origin: string }>(
       chrome,
-      `(() => { const f = document.getElementById("opaque");
+      `(() => { const f = document.getElementById("rig-opaque");
         try { return { doc: String(!!f.contentDocument), origin: String(f.contentWindow.location.origin) }; }
         catch (e) { return { doc: "THROWS " + e.name, origin: "THROWS " + e.name }; } })()`,
     );
@@ -396,8 +395,6 @@ console.log(JSON.stringify(
   null,
   2,
 ));
-// Eight checks per viewport (three in --before mode).
-judged(Object.keys(results.viewports as Record<string, unknown>).length * (BEFORE ? 3 : 8));
 if (bad.length) {
   console.error("FAILED:\n  " + bad.join("\n  "));
   Deno.exit(1);

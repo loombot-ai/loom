@@ -1,5 +1,4 @@
 #!/usr/bin/env -S deno run -A
-// rig: account measures — needs the test account and the deployed relay
 /**
  * WHAT A PAGE SWITCH COSTS, IN MS, SPLIT INTO THE DOCUMENT, THE HANDSHAKE AND THE FIRST STATE FRAME
  * (card t20261021-041736-11b3).
@@ -44,7 +43,9 @@ import {
 } from "./lib/cdp.ts";
 // THE ADDRESS IS READ THE WAY THE CODE READS IT (`relay/device_url.ts`), never by spelling the mount here.
 import { storedDeviceId } from "../../relay/device_url.ts";
-import { TEST_IDENTITY } from "./lib/test_account.ts";
+import { needsTestAccount, TEST_IDENTITY } from "./lib/test_account.ts";
+
+if (import.meta.main) needsTestAccount();
 
 const args = Deno.args;
 const flag = (n: string): string | undefined => {
@@ -997,7 +998,7 @@ try {
     "NAVIGATION /session/<a> -> /session/<b>   (n=" + navB.length + "): " +
       fmt(med("navigationSessionToSession")),
   );
-  say("IN-PAGE #settings press       (n=" + inPage.length + "): " + fmt(med("inPageSheet")));
+  say("IN-PAGE settings press        (n=" + inPage.length + "): " + fmt(med("inPageSheet")));
   say("IN-PAGE row press, COLD (n=" + inRowCold.length + "): " + fmt(med("inPageRowCold")));
   say("IN-PAGE row press, WARM (n=" + inRow.length + "): " + fmt(med("inPageRow")));
   say(

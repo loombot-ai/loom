@@ -1,4 +1,3 @@
-// rig: measures
 // THE KEYBOARD-CLOSE RIG (card: "when the keyboard closes the composer does not come back down").
 //
 // The owner's report, on a phone: closing the on-screen keyboard leaves the composer up the screen with a
