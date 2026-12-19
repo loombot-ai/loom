@@ -26,7 +26,7 @@
 
 - **Test fixes** (#41 and two flakes): the account-link rig asks only what its decision needs, a shutdown
   test gives the slow-removal case its budget, and the app-mcp latency claim is the median under 100 ms
-  with every sample inside the 2026/4 ceiling.
+  with every sample inside half a second (a quarter of its 2,026 ms floor).
 
 ## 0.3.20 — 2026-12-18
 
