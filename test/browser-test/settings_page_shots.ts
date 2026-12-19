@@ -654,6 +654,9 @@ const READ = `(() => {
       // would be a walk of everything except the one dialog the page opens.
       const all = "#settingspage, #settingspage *, #dialog, #dialog *";
       for (const e of document.querySelectorAll(all)) {
+        // **THE CHECKBOX IS THE BROWSER'S** (owner, 2026-12-19: "用浏览器默认的就可以"): the UA draws the box and
+        // its own metrics come with it, so it is not a carrier of the page's type scale.
+        if (e.tagName === "INPUT" && e.type === "checkbox") continue;
         const s = getComputedStyle(e);
         bump(sizes, s.fontSize);
         bump(leads, s.lineHeight);
@@ -669,6 +672,7 @@ const READ = `(() => {
         }
       }
       const boxed = [...document.querySelectorAll("#settingspage input, #settingspage button, #dialog input, #dialog button")]
+        .filter((e) => !(e.tagName === "INPUT" && e.type === "checkbox"))
         .map((e) => {
           const s = getComputedStyle(e);
           return {

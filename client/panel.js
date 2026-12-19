@@ -6005,11 +6005,6 @@ if (LOOM_CAPS_DEVICES) {
  * then the page does not know what it would be changing (`data-consent` says which of those it is).
  */
 var consentBox = document.getElementById("consentbox");
-// **THE MARK IS THE PAGE'S, SO THE SCRIPT HAS TO MOVE IT** (2026-11-28): the checkbox paints nothing
-// (`shared/web_panel_css.ts`, .consentrow) and the ✓ in the reserved cell IS the state, so this is written in
-// the same breath as `checked` everywhere below - a checkbox that moved under a glyph that did not is the one
-// thing this drawing could get wrong.
-var consentPick = document.getElementById("consentpick");
 var consentStateEl = document.getElementById("consentstate");
 var consentDir = document.getElementById("consentdir");
 var consentSay = document.getElementById("consentsay");
@@ -6026,7 +6021,6 @@ function consentPaint(v) {
     consentBox.checked = on;
     consentBox.disabled = state === "unread";
   }
-  if (consentPick) consentPick.textContent = on ? "✓" : "";
   if (consentDir) {
     var dir = typeof v.workdir === "string" ? v.workdir : "";
     consentDir.hidden = !dir;
@@ -6112,8 +6106,6 @@ function consentSet(on) {
       consentBox.checked = on !== true;
       consentBox.disabled = false;
     }
-    // AND THE MARK GOES BACK WITH IT: the switch is as it was, which is a fact the glyph has to say too.
-    if (consentPick) consentPick.textContent = on === true ? "" : "✓";
   });
 }
 if (consentBox) {
