@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.3.20 — 2026-12-18
+
+**THE STATUS ROW BECOMES A COMPONENT, THE DIALOG IS FITTED, AND A WEEK OF TEST SEAMS IS DELETED.**
+
+- **The status row has one owner.** `client/status_row.js` owns the word, the dot, the hint and the card; the
+  conversation calls `showStatus(...)` and never touches `#status` itself. The card is a SIBLING of the word (a
+  `textContent` assignment deleted a child card on the first frame), and it is shown only when it has something to
+  say — a ready page carries no hint and no box. `linkReady()` is whether the link is up NOW (`upNow(client)`), not
+  what it last announced: a page that was ready, hidden and dialling again used to be called ready. The hover's
+  third line ends with `link ready` / `link NOT ready`, then the peer's own phase, so a stuck page says which
+  stuck page it is.
+
+- **The dialog fits the screen again.** `dialogFit` read a variable that exists in `dialogBuild` (`cover`) where
+  the element is `els.cover` — the throw killed the height line, so three CSS fixes changed nothing. The card is a
+  grid (`minmax(0, 1fr) max-content`) and is bounded by `max-height`, so a one-sentence card keeps its natural
+  height.
+
+- **The test-only options are gone, and the tests moved to the boundary** (#23 providers, #35 loombot, #38 mcp):
+  `callIdleMs`, `callTotalMs`, `tickMs`, `ttlMs`, `now`, `appReapMs` and the rest no longer exist; the tests drive
+  a `FakeTime` clock over the shipped constants and real child processes.
+
+- **Every MCP server belongs to one agent** (#30, #36): a child can be given servers at birth, `Session.#held` went
+  with the second queue, and `UNOWNED` is named by the callers that mean it.
+
+- **The process group is the unit of a bounded `sh()`** (#17, #24); run files compress (#18); refusals are text
+  (#19); the provider retry ladder is the SDK's own (#14); worker names are unique per parent (#27); a streamable-http
+  harbor server starts by its url (#28); `test:changed` diffs against the merge base, not a moving `origin/main`
+  (#34).
+
+- **The browser rigs say what they are** (#37): `deno task browser-rigs` runs them, and a no-browser gate in
+  `deno task check` refuses a rig that asks for a name the product no longer draws.
+
+- **The pty harness speaks util-linux.** `script -c` and `stty -F` join the BSD spellings, and ink runs interactive
+  on a TTY even with `CI` set (#40) — the Linux runner's pty tests now pass (9 red → 0), with a `settle()` wait
+  where a fixed pump was shorter than a repaint.
+
 ## 0.3.19 — 2026-12-17
 
 **TWO THINGS A PHONE SHOWED THAT NO TEST WAS ASKING ABOUT.**
