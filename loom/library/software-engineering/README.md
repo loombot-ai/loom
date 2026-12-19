@@ -278,3 +278,24 @@ part you do not.
 > `latex` imports this path and I have not checked it.
 
 That last sentence is worth more than the rest. It tells the reader exactly where to look if the fix turns out to be incomplete, and it stops a confident summary from standing in for evidence.
+
+## A test seam is justified when removing it would create a production risk
+
+**The bar this week was "none", and three seams were deleted for it** (`psSpawn`, `backoffClock`, the `snapshot`
+option on `pruneRuns`). **But "none" is the bar for a seam that exists so a test can reach in.** A seam that exists
+because the SAFE production shape is the seam is a different thing, and it should be named as one.
+
+**The case, 2026-12-18 (`loom/providers/config.ts:885` `clearProviderRegistry`):** it is an exported module-level
+reset with no production caller, and its own comment says "For a TEST". The PR that left it argued that making
+`registerProviders` replace the key names would let a **removed entry's credential reach a child process** - so the
+reset is the shape that keeps a stale key from outliving its entry.
+
+**So the test is not "is there a test-only export" but "what breaks if it is removed":**
+
+- **Removing it makes a test reach into internals** → the seam is the problem; delete it and move the test to a real
+  boundary (a fake server, a child process on `PATH`, a fake clock over shipped numbers).
+- **Removing it makes production unsafe** → the seam is the safe shape; keep it, and say in its comment WHY, so the
+  next reader does not delete it for consistency.
+
+**And the honest description is part of the fix**: an export whose only caller is a test should say so in one line,
+rather than being described as part of the API.
