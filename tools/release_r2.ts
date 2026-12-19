@@ -62,12 +62,19 @@ async function sha256(bytes: Uint8Array): Promise<string> {
 
 async function run(argv: string[]): Promise<{ code: number; out: string; err: string }> {
   const dec = new TextDecoder();
-  const r = await new Deno.Command(argv[0], {
-    args: argv.slice(1),
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
-  return { code: r.code, out: dec.decode(r.stdout), err: dec.decode(r.stderr) };
+  try {
+    const r = await new Deno.Command(argv[0], {
+      args: argv.slice(1),
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    return { code: r.code, out: dec.decode(r.stdout), err: dec.decode(r.stderr) };
+  } catch (e) {
+    // A COMMAND THAT IS NOT INSTALLED IS A FAILED RUN, NOT A CRASH: on a CI runner there is `npx` and no
+    // `wrangler` binary, and `putObject` below is a LIST that falls through to the next candidate on a
+    // non-zero code - a throw here would end the step before the fallback was ever tried.
+    return { code: 127, out: "", err: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 async function must(argv: string[]): Promise<string> {
