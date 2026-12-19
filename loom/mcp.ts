@@ -199,32 +199,17 @@ export class McpConnection {
   /** The server's name, for the one error a dead server's tools answer with. */
   name?: string;
 
-  /** THE BOUND THIS CONNECTION'S `tools/list` GETS, and the name says so. It read `#handshakeMs` until
-   * 2026-10-09 because ONE seam fed BOTH stages then, so shortening the handshake silently shortened
-   * this too — the conflation a test paid for. See `mountMcpServer`'s `handshakeMs` and `listToolsMs`. */
-  #listToolsMs: number;
-
-  /** The two bounds on a tool call — `CALL_IDLE_MS` and `CALL_TOTAL_MS` unless a test shortened them. */
-  #callLimits: { idleMs: number; totalMs: number };
-
   constructor(
     private client: Client,
     tmpDir?: string,
     group?: OwnedGroup,
     logDir?: string,
     remote = false,
-    listToolsMs: number = HANDSHAKE_MS,
-    callLimits: { idleMs: number; totalMs: number } = {
-      idleMs: CALL_IDLE_MS,
-      totalMs: CALL_TOTAL_MS,
-    },
   ) {
     this.#remote = remote;
     this.#tmpDir = tmpDir;
     this.#group = group;
     this.logDir = logDir;
-    this.#listToolsMs = listToolsMs;
-    this.#callLimits = callLimits;
   }
 
   // deno-lint-ignore no-explicit-any
@@ -235,19 +220,10 @@ export class McpConnection {
     // chose one call earlier, on the path immediately after it, and long enough to read as loom being
     // wedged rather than as a bad argument. That is `HANDSHAKE_MS`'s own stated reason for existing.
     //
-    // THE BOUND IS THE ONE THE MOUNT WAS GIVEN, not the constant. It read HANDSHAKE_MS directly until
-    // 2026-09-30, which meant `mountMcpServer`'s `handshakeMs` seam bounded the handshake and NOT the call
-    // right after it — so the one test of this path had to wait out the full 15s (measured: 17.0s, 65% of
-    // that file's whole runtime). A seam that covers one of two adjacent bounds is a seam that does not work.
-    //
-    // THEN ONE SEAM FED BOTH STAGES, and that is the half paid for on 2026-10-09: shortening the handshake
-    // to 600ms silently shortened this too, and the two are NOT the same wait. The handshake's window
-    // contains a CHILD PROCESS START (`deno run` coming up); this one is a server that already answered
-    // `initialize` and then went quiet. Measured on a loaded machine, the start plus `initialize` alone
-    // misses a 600ms handshake bound even for `mini_mcp_server`, which answers EVERYTHING: 1.5s, and
-    // 1.5-3.8s across concurrency levels. So they are two numbers now — a bound that has to cover a
-    // process start cannot be the bound that proves a silent listing is cut off.
-    return (await this.client.listTools(undefined, { timeout: this.#listToolsMs })).tools ?? [];
+    // ITS OWN REQUEST, NOT THE HANDSHAKE'S DEADLINE: that one covers a child process starting, this one a
+    // server that already answered `initialize` and then went quiet. Both are `HANDSHAKE_MS`, one after
+    // the other, so neither can eat into the other's window.
+    return (await this.client.listTools(undefined, { timeout: HANDSHAKE_MS })).tools ?? [];
   }
 
   /**
@@ -296,7 +272,6 @@ export class McpConnection {
           `name does that for you.`,
       );
     }
-    const { idleMs, totalMs } = this.#callLimits;
     // Aborted only when the CEILING fires, so the server hears `notifications/cancelled` AT ONCE, as it
     // does on the idle limit. The SDK's own `maxTotalTimeout` path sends none; a cancel arrived only one
     // idle period later, from an idle timer that path leaves running (SDK 1.30, `_resetTimeout`).
@@ -304,9 +279,9 @@ export class McpConnection {
     let res;
     try {
       res = await this.client.callTool({ name, arguments: args }, undefined, {
-        timeout: idleMs,
+        timeout: CALL_IDLE_MS,
         resetTimeoutOnProgress: true,
-        maxTotalTimeout: totalMs,
+        maxTotalTimeout: CALL_TOTAL_MS,
         // PASSING A HANDLER IS THE POINT: it is what makes the SDK attach a `progressToken`, and a server
         // sends progress only for a request that carries one. The content is not read.
         onprogress: () => {},
@@ -323,8 +298,8 @@ export class McpConnection {
       const who = `${this.name ? `mcp server "${this.name}"` : "this mcp server"}: tool "${name}"`;
       throw new Error(
         (ceiling
-          ? `${who} was still running after ${span(totalMs)}, loom's ceiling for one call`
-          : `${who} sent no answer and no progress for ${span(idleMs)}`) +
+          ? `${who} was still running after ${span(CALL_TOTAL_MS)}, loom's ceiling for one call`
+          : `${who} sent no answer and no progress for ${span(CALL_IDLE_MS)}`) +
           ` — loom stopped waiting, but the server may still be working (${err.message})`,
         { cause: e },
       );
@@ -480,22 +455,6 @@ export async function mountMcpServer(
     env?: Record<string, string>;
     cwd?: string;
     tmpDir?: string;
-    /** Override `HANDSHAKE_MS` for the CONNECT: the spawn and the `initialize` that follows it. A TEST
-     * SEAM, like `replMaxWaitMs`: an honest test of the deadline otherwise costs 15s of wall clock, and a
-     * test that shortens it is testing the real path. IT DOES NOT BOUND `tools/list` — that is
-     * `listToolsMs`, a separate knob (see `mcp_test`'s deaf case). */
-    handshakeMs?: number;
-    /** Override `HANDSHAKE_MS` for the `tools/list` that hands the tools over. A SEPARATE SEAM ON PURPOSE,
-     * because it is a different wait: this one is a server that already answered `initialize` and then
-     * went silent, while the handshake's window contains a CHILD PROCESS START — a bound that must cover
-     * `deno run` coming up is not the bound that proves a silent listing is cut off, and giving the two
-     * one number is how a test ends up red under load and green alone. Defaults to `HANDSHAKE_MS`: in
-     * production both stages want the same 15s, and they are SEQUENTIAL, so nothing there races. */
-    listToolsMs?: number;
-    /** Override `CALL_IDLE_MS` and `CALL_TOTAL_MS`, the two bounds on a tool call. TEST SEAMS, like the two
-     * above: an honest test of either limit otherwise costs a minute or half an hour of wall clock. */
-    callIdleMs?: number;
-    callTotalMs?: number;
     /**
      * This server's folder in the run tree — `<agent>/mcp/<server>/`, where its `stderr` goes.
      *
@@ -569,7 +528,7 @@ export async function mountMcpServer(
   // it was.
   const shake = <T>(fn: () => Promise<T>) =>
     withTurnDeadline(() => fn(), {
-      ms: opts.handshakeMs ?? HANDSHAKE_MS,
+      ms: HANDSHAKE_MS,
       label: `mcp server "${server}"`,
       retries: 0,
     });
@@ -661,8 +620,6 @@ export async function mountMcpServer(
     group,
     opts.logDir,
     !!spec.url,
-    opts.listToolsMs ?? HANDSHAKE_MS,
-    { idleMs: opts.callIdleMs ?? CALL_IDLE_MS, totalMs: opts.callTotalMs ?? CALL_TOTAL_MS },
   );
   conn.name = server;
   conn.stderrLog = stderrLog;

@@ -514,7 +514,7 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
  * was this phase, and the method itself calls the work optional.
  *
  * So it gets a budget and the quit goes on without it. Three claims, none of them a sleep race — the budget
- * is INJECTED (`tmpRemoveMs`, the seam `mountMcpServer` spells `handshakeMs`) and the tree is big enough
+ * is INJECTED (`tmpRemoveMs`) and the tree is big enough
  * that finishing inside it is not a thing this machine can do:
  *
  *   1. the quit completed while the tree was still there,
