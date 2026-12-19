@@ -288,16 +288,20 @@ try {
   await until(chrome, `!!document.querySelector('#wslist .block .blockacts .fill')`, {
     timeoutMs: 10000,
   });
-  const AT_POINT = `(() => {
+  // ONE EVALUATE PER READING, AND THE SAME ELEMENT IN IT (2026-12-20): the list can be redrawn between two
+  // evaluates (a status frame repaints the rows), and then `inert` was set on a row that was no longer the one
+  // measured - the reading said "inert does not take the press" about an element that was never inert.
+  const AT_POINT = (inert: boolean) =>
+    `(() => {
     const f = document.querySelector('#wslist .block .blockacts .fill');
+    f.inert = ${inert};
     const r = f.getBoundingClientRect();
     const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    f.inert = false;
     return e ? e.tagName + (e.className ? '.' + String(e.className).split(' ').join('.') : '') : null;
   })()`;
-  await evaluate(chrome, `document.querySelector('#wslist .block .blockacts .fill').inert = true`);
-  const inertAt = await evaluate<string | null>(chrome, AT_POINT);
-  await evaluate(chrome, `document.querySelector('#wslist .block .blockacts .fill').inert = false`);
-  const plainAt = await evaluate<string | null>(chrome, AT_POINT);
+  const inertAt = await evaluate<string | null>(chrome, AT_POINT(true));
+  const plainAt = await evaluate<string | null>(chrome, AT_POINT(false));
   await evaluate(chrome, `window.__hold = true; window.__fillClicks = 0`);
   await pressSelector(chrome, "#wslist .block .blockacts .fill");
   await sleep(300);
