@@ -2897,7 +2897,7 @@ function dialogFit() {
   if (card && card.style) {
     // THE COVER'S OWN PADDING, read from the stylesheet rather than assumed: `--sp-3` on both sides.
     var pad = 2 * (parseFloat(
-      getComputedStyle(cover).paddingTop || "0",
+      getComputedStyle(els.cover).paddingTop || "0",
     ) || 0);
     card.style.height = Math.max(0, Math.round(vv.height) - pad) + "px";
   }
