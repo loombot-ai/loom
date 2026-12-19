@@ -194,3 +194,49 @@ re-brief rather than waiting longer.
 **Delegate when the work is parallel and independent** (three PRs, three files, three measurements). **Do it
 yourself when the answer changes what you do next** - a sub-agent that comes back with a verdict you then have to
 verify has cost two round trips for one answer.
+
+## When to delegate WITHOUT being asked
+
+**The owner should not have to say "use a sub-agent".** The default is wrong when it is "do everything in one
+thread": three PRs to review, three files to read, three measurements to take are independent work, and one
+thread does them one after another for no reason.
+
+**Delegate when all three hold:**
+
+1. **Independent** - the work does not need what another piece of it produces.
+2. **Verifiable** - you can check the answer against the code or the numbers, so a wrong verdict costs one
+   correction rather than a wrong ship.
+3. **Not the next step** - if the answer changes what you do next, doing it yourself is one round trip and
+   delegating is two.
+
+Measured, 2026-12-18: the owner had to say "你可以把不同的任务交给不同的 subagents" after a night of serial work on
+four pull requests that had nothing to do with each other.
+
+## Reuse the sub-agent you have
+
+**A sub-agent that has read this code remembers what it said about it.** `prreview2` reviewed #16 (a fake `ps`
+and the seams routing around it), then #17 (removing the `ps` walk entirely), then #18 (a different module), then
+#19 - and the reason it caught "the seams are gone but the real problem is untouched" on #14 and #16 is that it
+**remembered its own earlier verdict**.
+
+**So: send the next task to the same worker when it is the same neighbourhood**, and say what changed since:
+
+    #14 changed: the two commits only removed the seams; the bound conflict is untouched.
+
+A fresh sub-agent re-reads the context from zero, and a brief that only says "review #14" gets a first impression
+rather than a comparison.
+
+## Verify its verdict before you pass it on - twice it was wrong
+
+**A sub-agent reads fast and can confuse a VALUE with the place that uses it.** Two measured cases, one night:
+
+- **"Round two starts under what is left of round one's 120 s."** Wrong: `ms` is a DURATION computed once, and
+  `setTimeout(fire, ms)` runs inside each round - so every round gets its full bound. The owner read the code and
+  said so.
+- **"The 20 s wait on `ps` is the remaining flakiness."** Wrong: the wait replaces a FALSE PASS (an unreadable
+  table read as "the process is gone") with an honest failure, and returns immediately when `ps` answers. The
+  owner's argument was better than the review's.
+
+**So: before you repeat a finding to the owner, open the file and check the claim.** A sub-agent's verdict is a
+lead, not evidence. What it is good at is **comparison** - "is the thing I flagged last time still there?" - and
+that is the question to give it.
