@@ -1916,7 +1916,9 @@ export function linkDetail() {
  * an explanation, which is why the test is on the announcement and not on the word.
  */
 export function linkReady() {
-  return carried !== null && carried.ok === true;
+  // THE LINK, NOW - not the last thing it said. A page that was ready, was hidden and is dialling again is
+  // `connecting…` with `carried` still holding the old `ok`, which is exactly the case this function got wrong.
+  return upNow(client);
 }
 
 export function linkSaid() {
