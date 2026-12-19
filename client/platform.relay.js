@@ -2279,7 +2279,9 @@ function repairTheLink() {
 function phaseNow() {
   if (client === null) return "";
   const said = client.status();
-  return said !== null && typeof said === "object" && typeof said.phase === "string" ? said.phase : "";
+  return said !== null && typeof said === "object" && typeof said.phase === "string"
+    ? said.phase
+    : "";
 }
 
 function dialingNow() {
