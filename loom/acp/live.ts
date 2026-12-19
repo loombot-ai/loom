@@ -7,7 +7,7 @@
 //   - the MCP calls the agents' repl code makes (`ToolBridge.onToolCall`), recorded for that trajectory;
 //   - the projection of what the transcripts gained into ACP `session/update`s (`./protocol.ts` `project`).
 // Nothing here changes what the agent does: the loop, prompt, repl, library and sub-agents are the Session's.
-import { join } from "@std/path";
+import { join, relative } from "@std/path";
 import { Session, type SessionOptions } from "../session.ts";
 import type { Handoff } from "../session.ts";
 import type { ChatMessage } from "../providers/types.ts";
@@ -145,6 +145,7 @@ export class LiveSession {
 
   async #recordMcp(ev: ToolCallEvent): Promise<void> {
     const parent = this.mcpParent.get(ev.id);
+    const logDir = this.session.rollout.workers.get(ev.worker.id)?.logDir;
     const raw = parent && parent.startsWith(`${ev.worker.id}/`)
       ? parent.slice(ev.worker.id.length + 1)
       : parent;
@@ -152,6 +153,8 @@ export class LiveSession {
       id: ev.id,
       agentId: ev.worker.id,
       agent: ev.worker.name,
+      // The caller's folder, run-relative: what a live trajectory matches on before meta.json names the id.
+      ...(logDir ? { dir: relative(this.session.runDir, logDir) } : {}),
       parentToolCallId: raw,
       server: ev.server,
       tool: ev.name,

@@ -89,14 +89,10 @@ export interface BridgeHost {
   spawn(req: SpawnRequest, parent: Worker): Promise<Worker>;
   get(id: string): Worker | undefined;
   /**
-   * The LIVE worker holding this name, anywhere in the run.
-   *
-   * A DIAGNOSTIC, never the lookup that acts: `/worker/purge` resolves a name against the CALLER's own
-   * children, and this only decides the wording when that found nothing — the same shape
-   * `Session.#unmountServer` uses for a server another agent holds. A name is unique among living
-   * workers (`Rollout.spawn` refuses a clash), so at most one can answer.
+   * Whether a LIVE worker anywhere in the run holds this name. A DIAGNOSTIC: `/worker/purge` acts on the
+   * caller's own children, and this only tells "not yours" from a name nobody has.
    */
-  named(name: string): Worker | undefined;
+  heldElsewhere(name: string): boolean;
   /** Kill a worker AND forget its record; with no id, sweep terminal records. */
   purge(target: Worker): Promise<number>;
 }
@@ -470,8 +466,7 @@ export class ToolBridge {
    * Identity for the app layer, ASSEMBLED HERE so nothing downstream has to trust a request field.
    *
    * `root` travels because it decides the URL segment (a root's app is served under its bare name, a
-   * sub-agent's under `name@<agent>`), and a worker with no parent is the root — the same test
-   * `#purgeNamed` uses to say "the run's own root".
+   * sub-agent's under `name@<agent>`), and a worker with no parent is the root.
    */
   #appCaller(caller: Worker, asServer?: { server: string }): AppCaller {
     return {
@@ -546,24 +541,20 @@ export class ToolBridge {
         caller.children.find((c) => c.name === name)
     );
     if (!target) {
-      const holder = this.host.named(name);
-      if (holder === caller) {
+      if (caller.name === name) {
         return {
           ok: false,
           error: `"${name}" is YOU (${caller.id}) — an agent does not stop itself. ` +
             `Your own ending is a handoff, and the agent that started you is the one that can stop you.`,
         };
       }
-      if (holder) {
-        const whose = holder.parent
-          ? `another agent (${holder.parent.name})`
-          : "the run's own root";
+      if (this.host.heldElsewhere(name)) {
         const held = caller.children.map((c) => c.name);
         return {
           ok: false,
           error:
-            `worker "${name}" is not yours: it belongs to ${whose}, and a worker is stopped by ` +
-            `the agent that started it. You have: ${held.length ? held.join(", ") : "no workers"}.`,
+            `worker "${name}" is not yours — a worker is stopped by the agent that started it. ` +
+            `You have: ${held.length ? held.join(", ") : "no workers"}.`,
         };
       }
       // A name NOBODY has is not an error, for the reason `Session.#unmountServer` states: dropping the

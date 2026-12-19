@@ -529,7 +529,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   its sandbox. Also gone: per-child kill (a runaway `sh` needs `repl_stop`, which takes the whole
   repl) and harness visibility (an `sh` child is not in `/jobs` and does not cost from the process
   budget).
-- **Names are unique among the LIVING, and every machine message is labelled `kind:name`** —
+- **Names are unique among an agent's OWN LIVING workers, and every machine message is labelled `kind:name`** —
   `[loom] repl:default`, `[loom] agent:scraper parked`, `[loom] agent:runner exited code=0`. The
   header carries no worker id: two things that held one name at different times are told apart by
   where they sit in the transcript, and an id bought nothing beyond that. Creating a repl that is
@@ -537,7 +537,10 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   finished one frees its name, which is what lets an agent **restart** under it instead of inventing
   `scraper-2`. Run-wide uniqueness was tried first and gave that up for a hypothetical. The default
   repl is **`default`**, so the header reads `repl:default` and not `repl:repl`. The live check
-  reads the worker tree rather than a tracked set, so "living" cannot drift from what is alive.
+  reads the parent's children rather than a tracked set, so "living" cannot drift from what is alive.
+  PER PARENT, as an MCP server's name already was: a label is read only by the parent, and
+  `stopWorker`/`workers.<name>` resolve against the caller's own workers, so two agents may each
+  have a `scraper`.
 - **Every machine message is `role: "user"`, prefixed `[loom]`.** The chat taxonomy has no
   environment role: `tool` binds to a call id that is satisfied once, `system` is the cache prefix,
   `assistant` would be words in the model's mouth. The prefix is the boundary — the system prompt

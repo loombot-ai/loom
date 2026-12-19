@@ -387,18 +387,17 @@ Deno.test("workers: a live worker's name is refused from another repl, and the r
 });
 
 /**
- * PROPERTY 4 — ANOTHER AGENT's app is neither visible nor stoppable, and the refusal says WHOSE it is.
+ * PROPERTY 4 — ANOTHER AGENT's app is neither visible nor stoppable, and the refusal says it is not yours.
  *
  * The MCP precedent (`tests/mcp_owner_test.ts`, "unmounting another agent's server is refused") is the
- * model, including the part that matters most: the message must not imply the name is unknown. An agent
- * told `false` concludes the name is free and mounts its own under it — and here it would then be refused
- * by a name-clash check it cannot see the cause of.
+ * model, including the part that matters most: the message must not imply the name is unknown, or an
+ * agent told `false` concludes nothing it asked for was running.
  *
  * Scoped by CONSTRUCTION, like the MCP registry: the harness resolves a name against the CALLER's own
  * children, so a sibling's app is simply not there. The run-wide lookup that produces this message is a
  * DIAGNOSTIC and nothing acts on it.
  */
-Deno.test("workers: another agent can neither see nor stop my worker, and the refusal names its owner", async () => {
+Deno.test("workers: another agent can neither see nor stop my worker, and the refusal says what it has", async () => {
   await withRig([
     js("return await startWorker.shell('mine', 'sleep 300')"),
     { final: "ROOT: mounted" },
@@ -425,11 +424,7 @@ Deno.test("workers: another agent can neither see nor stop my worker, and the re
     assertStringIncludes(saw, "REFUSED:", "the drop must not succeed: " + r.tail(kid));
     assertStringIncludes(saw, "mine", "and the refusal must name the app asked for");
     assertStringIncludes(saw, "not yours", "...and say that it is not this agent's");
-    assertStringIncludes(
-      saw,
-      "root",
-      "...and WHOSE it is, which is the half `false` could never say",
-    );
+    assertStringIncludes(saw, "You have: no workers", "...and what this agent CAN stop");
     assertEquals(
       /no such|never mounted|not mounted/.test(saw),
       false,

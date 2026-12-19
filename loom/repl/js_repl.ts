@@ -1441,10 +1441,10 @@ function checkName(verb: string, name: unknown): asserts name is string {
   // the case where nothing can collide, because no tools means no `workers.<name>` namespace to share.
   //
   // A stdin worker's name is NOT checked against the harness here, and that is deliberate: a name belongs
-  // to at most one LIVING worker, and only the harness knows whether a shell or a sub-agent has finished,
-  // so it refuses that case itself. The record of a finished worker is not a claim on its name;
-  // `freeStaleWorker` is the other half of that, for `mcp` — the one kind whose start never reaches the
-  // harness's own worker-name check at all.
+  // to at most one LIVING worker of an agent, and only the harness knows whether a shell or a sub-agent
+  // has finished, so it refuses that case itself. The record of a finished worker is not a claim on its
+  // name; `freeStaleWorker` is the other half of that, for `mcp` — the one kind whose start never reaches
+  // the harness's own worker-name check at all.
   if (verb !== "mcp" && catalogue.some((c) => c.server === name)) {
     throw new Error(
       `startWorker.${verb}(${
@@ -1796,7 +1796,7 @@ for (
       workerVerbs.mcp,
       z.object({
         name: z.string().describe(
-          "the worker its tools land under; unique among LIVING workers — a second start is REFUSED rather than replacing a running server, so stopWorker(name) first",
+          "the worker its tools land under; unique among your own LIVING workers — a second start is REFUSED rather than replacing a running server, so stopWorker(name) first",
         ),
         command: z.string().describe(
           "the server's command — a path, or a name on PATH; or an https:// url for a remote server",
@@ -1813,7 +1813,7 @@ for (
       "shell",
       workerVerbs.shell,
       z.object({
-        name: z.string().describe("unique among LIVING workers; it labels its messages"),
+        name: z.string().describe("unique among your own LIVING workers; it labels its messages"),
         cmd: z.string().describe("a command line; it runs in your workdir"),
       }),
       "Run a long-lived command LINE whose every printed line arrives as a message, even while you are parked — a scheduler, a log tail, a build watcher. Its stderr goes to its log only. Drive it with workers.<name>.stdin(text), which reaches its real pipe. Costs one slot of your process budget and keeps the run alive only while it speaks — after your answer the run waits two minutes of silence for it, then ends and stops it, so stopWorker(name) it when done. Returns the surface it created: stdin, status, and where its output goes.",
@@ -1823,7 +1823,7 @@ for (
       "agent",
       workerVerbs.agent,
       z.object({
-        name: z.string().describe("unique among LIVING workers; it labels its messages"),
+        name: z.string().describe("unique among your own LIVING workers; it labels its messages"),
         dir: z.string().describe("its workdir"),
         task: z.union([z.string(), z.array(z.unknown())]).describe(
           'what it should do, in full — it sees none of your context. A string, or a list of strings and Attachments — ["match this mockup", await read(p)]: the picture is in its first request (a round trip saved, not tokens). A missing file fails this call and starts nothing.',
