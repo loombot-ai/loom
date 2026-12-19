@@ -1166,9 +1166,6 @@ const status = document.getElementById("status");
 // THE ROW IS ONE COMPONENT (2026-12-18): it owns the word and the card, and a caller cannot take one away by
 // assigning `textContent`. `client/status_row.js` carries the argument.
 const statusRow = createStatusRow(status, document.getElementById("statuscard"));
-// THE ROW'S EXPLANATION IS AN ELEMENT, not a `title` attribute (2026-12-18): iOS does not show one, and the
-// agent card beside it has been an element since 2026-09-30.
-const statusCard = document.getElementById("statuscard");
 const ctxEl = document.getElementById("ctx");
 const agentsEl = document.getElementById("agents");
 const agentCount = document.getElementById("agentcount");

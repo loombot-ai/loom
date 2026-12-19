@@ -27,7 +27,7 @@ const EDGE = 8;
  * @param card the element that carries the explanation (a sibling, in the markup)
  */
 export function createStatusRow(word, card) {
-  let shown = { text: null, cls: null, detail: null };
+  const shown = { text: null, cls: null, detail: null };
   let open = false;
 
   /** Everything visible, derived from the state that was last set. */
