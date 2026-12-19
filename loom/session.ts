@@ -324,7 +324,7 @@ export class Session {
     // Compactions the file already reflects. Watched rather than inferred: a compaction can leave the
     // transcript longer than it was at the last handoff, so no comparison of lengths can detect it.
     let compactions = 0;
-    // Quarantines, likewise: a quarantine changes an EARLIER message in place (`quarantine.ts`), so only a
+    // Quarantines, likewise: a refusal repair changes EARLIER messages in place (`refused_turn.ts`), so only a
     // rewrite takes the poison out of the file — an append would resume it straight back in.
     let quarantines = 0;
     // Everything this run writes goes in one directory: `meta.json`, `prompt/`, and the agent tree

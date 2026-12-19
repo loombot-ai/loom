@@ -337,12 +337,8 @@ Deno.test({
             }], [])
           ),
       );
+      // A ProviderRejection is what the agent's repair reads (`#repair`); nothing is located.
       assertInstanceOf(err, ProviderRejection);
-      assertEquals(
-        err.culprit !== undefined,
-        true,
-        "the refused block is located, so it can be quarantined",
-      );
     } finally {
       await srv.close();
     }
@@ -575,12 +571,8 @@ Deno.test({
           content: [{ type: "text", text: "hi" }],
         }], [])
       );
+      // A ProviderRejection is what the agent's repair reads (`#repair`); nothing is located.
       assertInstanceOf(err, ProviderRejection);
-      assertEquals(
-        err.culprit !== undefined,
-        true,
-        "the refused block is located, so it can be quarantined",
-      );
     } finally {
       await srv.close();
     }

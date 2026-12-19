@@ -322,17 +322,21 @@ afterwards. No test file calls `Deno.chdir` any more.
   $2,530 of prompt, of which $386 was root TTL expiry and $296 was the newest point lagging the tail.
 - **A `document` block is Bedrock/Anthropic-native.** md/txt are sent as TEXT for every provider
   (`repl/sendable.ts` `PLAIN_TEXT_FORMATS` + `blockKind` is the one home for that rule), and a document
-  joining an OpenAI-compatible request is STATED in the message text, not sent. `quarantine.ts` repairs a
-  block already in a history - a backstop, never a licence.
+  joining an OpenAI-compatible request is STATED in the message text, not sent. `refused_turn.ts` repairs a
+  history that already holds a bad block - a backstop, never a licence.
 - **A sub-agent's provider is `name:MODEL`, never the config name alone** - the bare name is refused with
   `bad provider: <name> — no model after '<name>:'`, because `factory.ts` `registryEntry` reads the
   PROCESS-WIDE registry that `--provider` fills from `~/.loom/config.json`. A run's own `handoff.log` line
   `on <name>:<model>@<url>` is how you see which provider it actually got. Pass it EXPLICITLY: what a child
   inherits is the PARENT's provider, which may not be the one you meant.
-- **A provider refusal that names no field is unlocatable** unless the adapter parses the part TYPES out of
-  the sentence: `openai.ts` `openAIRejection` gained `unlistedPart` for SiliconFlow's "Only text and
-  image_url are supported", which otherwise poisons a conversation unrecoverably (the block re-sends on
-  every later request).
+- **A refused request is never LOCATED, it is rewritten.** A 400/413/422 makes the agent rewrite what the
+  refused request ADDED (the last assistant turn onward) as text, send again at once, widen to the whole
+  history once if that did not help, and then fail with the provider's words (`worker/agent.ts` `#repair`,
+  `refused_turn.ts`); "too long" compacts instead, at most `MAX_COMPACTIONS` in a row, counted APART from
+  the two rewrites so a compaction never uses one up (`isTooLong` must know every provider's length
+  sentence: a missed one is rewritten for nothing and fails). Reading a block index out of the provider's sentence was
+  what failed: Converse's `messages.N.member.content.M` is 1-based, its `messages.N.content.M` 0-based, and
+  the WebArena runs looped 5,347 times on the difference. Do not add a per-shape locator back.
 - **Keys: `loom/providers/keyvars.ts` `PROVIDER_KEY_VARS` is the one list**, and
   `tests/provider_keys_test.ts` scans `loom/providers/*.ts` for `export const \w*KEY_VAR\w* = "…"` and
   requires every hit to be in it - an unlisted key is one a repl child inherits. The scrub of `LOOM_*` from

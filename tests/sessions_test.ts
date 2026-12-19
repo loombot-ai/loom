@@ -165,6 +165,50 @@ Deno.test("a conversation from before authorship was a field is REFUSED, naming 
   assertEquals(row.last, UNCONVERTED_LABEL);
 });
 
+Deno.test("a conversation an older loom wrote, with a refusal notice under its OLD kind `quarantine`, still opens and renders", async () => {
+  // The kind was renamed to `refused-turn` and the old name was DELETED from `About`, not kept for
+  // compatibility. What keeps an old file working is that nothing on the load path checks the kind:
+  // `isAuthored` asks only that a loom message HAS an `about`, and the page's projection renders a loom
+  // message whose kind it does not know as a plain notice. These are the exact bytes such a file holds.
+  // Falsified by making `isAuthored` require a known kind: the load throws UnconvertedConversationError.
+  const ws = await scratchDir("loom-old-kind-");
+  const file = join(ws, ".loom", "sessions", "old-kind", CONVO);
+  await Deno.mkdir(join(file, ".."), { recursive: true });
+  const old =
+    "[loom] The provider refused the last request as invalid, so your last turn and what came " +
+    "after it was rewritten as plain text.";
+  await Deno.writeTextFile(
+    file,
+    [
+      '{"role":"user","from":"human","content":"look at the page"}',
+      '{"role":"assistant","from":"agent","content":"I looked."}',
+      '{"role":"user","from":"loom","about":{"kind":"quarantine"},"at":1765000000000,"content":' +
+      JSON.stringify(old) + "}",
+      '{"role":"assistant","from":"agent","content":"carrying on"}',
+    ].join("\n") + "\n",
+  );
+  const msgs = loadSession(file);
+  assertEquals(msgs.length, 4, "every message is loaded, the old-kind notice included");
+  assertEquals(
+    (msgs[2].about as { kind: string }).kind,
+    "quarantine",
+    "read back as stored, not rewritten",
+  );
+  assertEquals(msgs[2].content, old);
+  // The page draws it: the notice's words are in the projection, after the reply before it.
+  const texts = projectRich(msgs).map((it) =>
+    it.blocks.map((b) => ("text" in b ? b.text : "")).join("")
+  );
+  assert(
+    texts.some((t) => t.includes("The provider refused")),
+    "rendered: " + JSON.stringify(texts),
+  );
+  assert(texts.some((t) => t.includes("carrying on")), "and the turn after it");
+  // And the session list labels it like any other conversation, not as an unconverted file.
+  const [row] = listSessions(ws);
+  assert(row.last !== UNCONVERTED_LABEL, "listed as a conversation: " + row.last);
+});
+
 Deno.test("sessionPath: one rule — a name resumes if it exists and starts if it does not", async () => {
   const ws = await scratchDir("loom-sessions-");
   const dir = join(ws, ".loom", "sessions");

@@ -573,13 +573,12 @@ export function midStreamCases(k: Kind, test: Register): void {
 
   test({
     ...loose,
-    name: `${k.name} mid-stream: a REFUSAL goes to the rejection path, located, and is not retried`,
+    name: `${k.name} mid-stream: a REFUSAL goes to the rejection path and is not retried`,
     fn: () =>
       withKind(k, () => [...k.answer(["half "], 0, "open"), ...k.refusal], async (srv, p) => {
         const err = await within(5_000, "a mid-stream refusal", turn(p, undefined, 0, FIRST_R))
           .then(() => null, (e) => e);
         assertInstanceOf(err, ProviderRejection, String(err));
-        assert(err.culprit !== undefined, "located, so the block can be quarantined");
         assertEquals(srv.bodies.length, 1, "a refusal is the same next time: never retried");
       }, 10),
   });

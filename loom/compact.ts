@@ -161,7 +161,23 @@ export function applyCompaction(
   archivePath: string,
 ): ChatMessage[] {
   if (cut < 2) return transcript;
-  return [transcript[0], summaryMessage(summaryText, archivePath), ...transcript.slice(cut)];
+  // THE KEPT TAIL LOSES ITS REASONING. On Bedrock a turn's reasoning is a SIGNATURE bound to the content
+  // before it, and the summary just replaced that content — so every kept signature is stale by
+  // construction, and Converse refuses the whole request ("Invalid `signature` in `thinking` block ... bound
+  // to a different conversation"; issue #3: 36-37 of 42 calls, the task never recovered). The reasoning
+  // is ciphertext whose only use was this replay; the turns' text and calls stay. (Bedrock's own
+  // `staleReasoning` drops it the same way when the attachment cap moves a prefix.)
+  //
+  // Dropping it MID TOOL LOOP is accepted too: measured on Converse (`haiku-4-5`, thinking enabled,
+  // 2026-12-18), a summary, then the kept assistant turn's toolUse WITHOUT its reasoning, then its
+  // toolResult, was accepted. Not measured on other Claude models; if one refuses it, the agent's rewrite
+  // of the refused turn as text (`refused_turn.ts`) is the backstop.
+  const tail = transcript.slice(cut).map((m) => {
+    if (!m.reasoning) return m;
+    const { reasoning: _stale, ...kept } = m;
+    return kept;
+  });
+  return [transcript[0], summaryMessage(summaryText, archivePath), ...tail];
 }
 
 /**
@@ -186,7 +202,7 @@ export function summaryMessage(text: string, archivePath: string): ChatMessage {
     about: { kind: "compaction" },
     // WHEN, because the page has to place this among the messages and the notices (`loombot/web_items.ts`) -
     // and because that moment is the floor under which a notice describes a turn nobody can see any more.
-    // Its sibling `quarantine` message has carried this stamp all along (`worker/agent.ts`); this one did
+    // Its sibling `refused-turn` message has carried this stamp all along (`worker/agent.ts`); this one did
     // not, so the page had no date for the compaction at all.
     at: Date.now(),
     content: [{

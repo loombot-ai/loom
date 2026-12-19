@@ -129,9 +129,9 @@ content schema when it sends the transcript:
   formats that need parsing, like a PDF — and anything still arriving as a document (an older session
   file, or a pdf/docx) is stated as unavailable in the message's text instead of becoming a part this
   endpoint will refuse (`openai.ts` `documentNote`). The part types are the LOSS: `api.openai.com` takes
-  a `file` part itself, and no endpoint was measured doing it. `openAIRejection` + `unlistedPart` stay
-  as the BACKSTOP for a history that already holds a bad block: read the part TYPES out of such a
-  refusal and locate the part.
+  a `file` part itself, and no endpoint was measured doing it. The BACKSTOP for a history that already
+  holds a bad block is the agent's rewrite of the refused turn as text (`loom/refused_turn.ts`), which
+  needs no location.
 - **Bedrock Converse** (`bedrock.ts`) — `{image:{format:"png", source:{bytes:<Uint8Array>}}}`; handled
   by `toConverse`, which DECODES the base64 because the SDK re-encodes it.
 

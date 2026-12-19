@@ -1,49 +1,27 @@
 /**
- * A request the provider REFUSED AS INVALID — and, when it can be told, which block of the transcript
- * the refusal is about.
+ * A request the provider REFUSED AS INVALID.
  *
  * **Why this is its own error.** Every other provider failure is about the moment: a throttle, an expired
  * credential, a dead connection. Retrying later can fix those, and loom already does (`retry.ts`). A
  * validation error is about the CONTENT, and the content is the transcript — which every later request
  * re-sends. So one refused block makes the whole conversation unrecoverable: the rescue message rides
- * behind it and is refused too (`~/.loom/library/fixing-loom-while-running-it`, measured). The only
- * way out is to take the block out, and only the adapter that built the request can say which block a
- * refusal names, because only it knows how the transcript was folded onto the wire (Converse drops the
- * system message and merges tool results; OpenAI keeps both).
+ * behind it and is refused too (`~/.loom/library/fixing-loom-while-running-it`, measured). The way out is
+ * to change the history, which the agent does (`worker/agent.ts` `#repair`).
  *
  * So an adapter throws this, and only for a status that means "your request is wrong" — see
- * `isInvalidStatus`. The agent (`worker/agent.ts`) quarantines the `culprit` and retries once. `message`
- * is the provider's own, unchanged, so the failure a person reads is word for word what it was.
+ * `isInvalidStatus`. `message` is the provider's own, unchanged, so the failure a person reads is word for
+ * word what it was.
  *
- * **A refusal that names NOTHING is still repaired when the request holds an attachment** (`fallback`,
- * measured 2026-11-29 on DeepSeek 4.1 Flash through SiliconFlow: `400 The declared image MIME type
- * (image/jpeg) does not match the actual image format (mpo)` — no `param`, no `messages[i].content[j]`,
- * and every later request refused the same way). See `allAttachments` for why every attachment in
- * the request is set aside at once, and the turn handed back.
+ * **No adapter says WHICH block.** It used to (a culprit per measured refusal shape, a 1-based/0-based
+ * path reader, a fallback that set aside every attachment), and the location was where the WebArena runs
+ * died: Converse's `messages.18.member.content.2` is 1-based, was read as 0-based, named the tool RESULT
+ * instead of the dotted tool CALL, and the repair swapped a placeholder for a placeholder 5,347 times. The
+ * agent now rewrites what the refused request ADDED as text (`../refused_turn.ts`), which needs no
+ * location at all; the only thing an adapter still classifies is `tooLong`, because a request that is too
+ * LONG is cured by compaction and never by a rewrite (the same text is just as long).
  */
 
 import type { ChatMessage } from "./types.ts";
-
-/**
- * Where in the TRANSCRIPT (not on the wire) a refused thing came from. `index` is into the array handed
- * to `generate`. Exactly one of the refinements says what inside that message:
- *
- *     block        content[block] of an array-content message
- *     part         "text" / "reasoning" of an assistant message
- *     toolCallId   one of an assistant message's tool calls
- *     (none)       the message's whole content
- *
- * `andLater` is for the one refusal that is about a PREFIX rather than a block: a signed thinking block
- * bound to content that has moved (issue #3). Every later assistant turn's reasoning is stale for the same
- * reason, so they are repaired together, in one pass.
- */
-export interface Culprit {
-  index: number;
-  block?: number;
-  part?: "text" | "reasoning";
-  toolCallId?: string;
-  andLater?: boolean;
-}
 
 export class ProviderRejection extends Error {
   override name = "ProviderRejection";
@@ -52,87 +30,51 @@ export class ProviderRejection extends Error {
     message: string,
     readonly provider: string,
     readonly status: number,
-    /**
-     * Where the refusal is repaired. The block the provider NAMED when it named one; otherwise — and only
-     * for an attachment, see `allAttachments` — the one the adapter could not rule out. Undefined when
-     * nothing may be touched: then the agent fails exactly as it did before this class existed.
-     */
-    readonly culprit: Culprit | undefined,
-    options?: {
-      cause?: unknown;
-      /**
-       * The refusal named NO block, and `culprits` is the set loom could not rule out rather than the
-       * provider's own word — every attachment in the request. Carried so the notice can SAY so: a reader
-       * told "the provider refused this picture" when the provider named nothing has been told a fact
-       * nobody checked.
-       */
-      fallback?: { culprits: readonly Culprit[] };
-    },
+    options?: { cause?: unknown },
   ) {
     super(message, options);
-    this.fallback = options?.fallback;
   }
-  /**
-   * Set when the culprit was CHOSEN (every attachment in the request), not named by the provider.
-   * `culprits` is the whole set the repair takes out in one pass; `culprit` is the first, for a caller
-   * that wants one.
-   */
-  readonly fallback?: { culprits: readonly Culprit[] };
+  /** The request was refused for its LENGTH, not its content: compaction cures it, a rewrite cannot. */
+  get tooLong(): boolean {
+    return isTooLong(this.message);
+  }
 }
 
 /**
- * A REFUSAL THAT NAMES NOTHING, AND THE ATTACHMENTS IT IS ABOUT: every one of them, in ONE pass.
+ * A refusal that is about the request's LENGTH, in each provider's measured or documented words:
  *
- * A 400 that names no field and no path is still about the CONTENT, so leaving it alone leaves the
- * session unrecoverable — every later request re-sends the same history and is refused the same way, and
- * no instruction can ever succeed (measured 2026-11-29, SiliconFlow's `mime-mismatch` sentence, with a
- * real phone photo in the history). Something has to be taken out, and the only thing in a request that
- * an endpoint can object to as a FORMAT — a MIME type that does not match its bytes, a codec it cannot
- * decode, a picture past its decoder — is an attachment block.
+ *     bedrock    "Input is too long for requested model." (ValidationException, 400)
+ *     anthropic  "prompt is too long: 205000 tokens > 200000 maximum" (invalid_request_error); and, on
+ *                the Messages API and Bedrock's Claude alike, "input length and `max_tokens` exceed
+ *                context limit: 198000 + 8192 > 200000, decrease input length or `max_tokens` and try
+ *                again" (also a 400 invalid_request_error)
+ *     openai     "This model's maximum context length is 128000 tokens. However, your messages resulted
+ *                in 130000 tokens..." (`context_length_exceeded`); vLLM and SiliconFlow say the same with
+ *                "maximum context length" / "longer than the model's context length"
+ *     others     "... exceeds the context window", "The input token count (1100000) exceeds the maximum
+ *                number of tokens allowed (1048576)" (Gemini-style), "... exceeds maximum input length"
  *
- * **ALL of them, not the oldest.** Picking one and retrying was the first design, and it guesses twice:
- * the refusal named nothing, so "the oldest is the culprit" is loom's guess, and a request holding two
- * attachments the endpoint will not take is refused again after the first goes (measured 2026-11-29: the
- * retry carried the second picture and the same sentence). The owner's rule is `加上错误信息然后让agent继续`
- * — add the error and let the agent continue — so the harness sets aside everything it cannot rule out,
- * says so, and hands the turn back. The agent decides on its next turn what to do with the placeholders:
- * convert the file, ask for another, or go on without it. The harness spends no second request guessing.
+ * A miss is expensive: an unrecognised length refusal goes down the REWRITE path, the whole history is
+ * turned into text for nothing, and the turn fails anyway.
  *
- * None, and nothing is touched: a request of text alone that is refused for no stated reason is a refusal
- * no quarantine can repair, and deleting a message to fix it would be a guess with the conversation's own
- * words as the stake.
+ * Words, not a field, because none of the three gives this its own status or type: it is a 400 like every
+ * other validation error. Read FIRST by the agent, so a too-long history is compacted, never rewritten — a
+ * rewrite keeps the text, so the retry would be exactly as long (and Bedrock's sentence names no block,
+ * which is how the old fallback came to set aside every attachment for it).
  */
-export function allAttachments(attachments: readonly Culprit[]): Culprit[] {
-  return [...attachments];
-}
-
-/**
- * Every attachment block in the array a provider was HANDED, oldest first, as the culprit that would
- * quarantine it — `{index, block}` only, because a block is the only thing this may ever take out.
- *
- * **THE INDEX MUST BE THE ONE `AgentWorker.#quarantine` WILL USE, and that is `messages`, not the
- * transcript.** The agent hands every adapter a COPY (`piiMask`, `worker/agent.ts`) and quarantines
- * `this.transcript[c.index]` — so an index into anything else names a different message, or none. That is
- * not hypothetical: with a registered private value the copy is a different ARRAY, and a culprit counted
- * from the wire quarantined the wrong message and left the picture in place, so the retry was refused
- * exactly as the first request was (measured 2026-11-29, the run this fallback was written for).
- *
- * Over the REQUEST and not over the wire, so a refusal that arrives mid-stream (where an adapter has no
- * request to map back) is repaired the same way. The two agree on which blocks are attachments: the
- * adapters only ever ADD or replace blocks (`capAttachments` keeps every index), never move one, and
- * `pairToolCalls` — the one thing that does re-index — is applied identically by all of them.
- */
-export function attachmentCulprits(messages: readonly ChatMessage[]): Culprit[] {
-  const out: Culprit[] = [];
-  for (let i = 0; i < messages.length; i++) {
-    const content = messages[i]?.content;
-    if (!Array.isArray(content)) continue;
-    for (let j = 0; j < content.length; j++) {
-      const t = content[j]?.type;
-      if (t === "image" || t === "document") out.push({ index: i, block: j });
-    }
-  }
-  return out;
+export function isTooLong(message: string): boolean {
+  return new RegExp(
+    [
+      "input is too long",
+      "prompt is too long",
+      "context.length",
+      "context limit",
+      "context window",
+      "too many (input )?tokens",
+      "exceeds? (the )?maximum (number of )?(input )?(tokens|input length)",
+    ].join("|"),
+    "i",
+  ).test(message);
 }
 
 /**
@@ -183,36 +125,6 @@ export function refusalNotice(e: ContentRefusal): string {
 }
 
 /**
- * The line a PERSON reads after a repair — the TUI's notice lane, the page's, the handoff log — and the
- * one thing it is written against is that a person cannot act on any of the machinery.
- *
- * So: no route, no status code, no block type id, no `messages.N.content.M`, no archive path. One
- * sentence saying what was set aside and that the conversation is carrying on, because that is the whole
- * of what changed for them. The archive path is in the MODEL's notice (`quarantine.ts`'s placeholder and
- * `worker/agent.ts`'s `#quarantine`), where a reader can follow it; here it would only be noise under a
- * sentence that already says nothing was destroyed.
- *
- * `fallback` is said out loud when the provider named nothing: setting those aside is a choice loom made,
- * and a person whose pictures went missing is owed that word rather than a claim that the provider
- * picked them.
- */
-export function repairNotice(
-  what: string,
-  fallback: { culprits: readonly Culprit[] } | undefined,
-): string {
-  // A FALLBACK IS ABOUT ATTACHMENTS BY CONSTRUCTION (`allAttachments` is handed `attachmentCulprits`), so
-  // this word is the provider's own kind and not a guess. The thing `what` names is NOT: a signature
-  // refusal sets aside the reasoning of earlier turns, and calling that an attachment is the sentence
-  // issue #6 was filed for.
-  const which = fallback
-    ? ` (the provider named nothing, so all ${fallback.culprits.length} ` +
-      `${fallback.culprits.length === 1 ? "attachment" : "attachments"} in it were set aside)`
-    : "";
-  return `[loom] the provider would not accept ${what}, so it was taken out of the conversation and ` +
-    `a note left in its place${which} — nothing was lost, and the conversation is carrying on.`;
-}
-
-/**
  * The statuses that mean the REQUEST is wrong, as opposed to the moment. 400 is every validation error
  * both services return (Bedrock's `ValidationException` measured live on eight poisoned shapes; OpenAI's
  * `invalid_request_error`), 413 is a body too large, 422 an unprocessable one. NOT 401/403 (credentials),
@@ -221,54 +133,6 @@ export function repairNotice(
  */
 export function isInvalidStatus(status: unknown): boolean {
   return status === 400 || status === 413 || status === 422;
-}
-
-/**
- * A `messages.N` / `messages.N.content.M` path in a provider's message or `param`. Both spellings seen:
- * Converse writes `messages.4.content.1`, OpenAI's `param` writes `messages.[4].content.[1]`.
- */
-export function wirePath(text: string): { message: number; block?: number } | undefined {
-  const m = /messages\.?\[?(\d+)\]?(?:\.content\.?\[?(\d+)\]?)?/.exec(text);
-  if (!m) return undefined;
-  return { message: Number(m[1]), ...(m[2] !== undefined ? { block: Number(m[2]) } : {}) };
-}
-
-/**
- * A signed thinking block the provider says is bound to content that has MOVED — or undefined when the
- * refusal is about something else.
- *
- * **This refusal is about a PREFIX, not a block** (issue #3). Bedrock: "Invalid `signature` in `thinking`
- * block. The block is bound to a different conversation ... Content before this block differs from when it
- * was created, first at `messages.6.content.1`". The path names where the change was SEEN, which is the
- * turn's own text — repairing that takes out the answer and leaves the stale signature, so the next request
- * is refused identically. Measured in the issue's runs: 36-37 of 42 model calls were this same error and
- * the task never recovered.
- *
- * So the reasoning is what goes: the reasoning of every assistant turn from the one the path names — or
- * from the last assistant turn BEFORE it, since the path names where the change was first SEEN (the
- * message after the turn whose signature is stale) — and of every later one (`andLater`). One pass, in the
- * transcript, so every later request is clean rather than one block cleaner per call.
- *
- * `wireMessage` maps a wire index back to a transcript index, and `roles` says what each transcript message
- * is — the fold is not one-to-one (the system message leaves the list, a run of tool results merges), so
- * only the adapter can answer either.
- */
-export function staleSignature(
-  message: string,
-  wireMessage: (i: number) => number | undefined,
-  roles: readonly { role?: string }[],
-): Culprit | undefined {
-  if (!/`signature` in `thinking` block|bound to a different conversation/i.test(message)) {
-    return undefined;
-  }
-  const path = wirePath(message);
-  const seen = path ? wireMessage(path.message) ?? 0 : 0;
-  // The path names where the change was first SEEN — the message AFTER the turn whose signature is stale
-  // (measured: `messages.3.content.1` for the assistant turn at transcript 2) — so the walk starts one
-  // message EARLIER and takes the last assistant turn at or before it.
-  let at = Math.max(0, seen - 1);
-  while (at > 0 && roles[at]?.role !== "assistant") at--;
-  return { index: at, part: "reasoning", andLater: true };
 }
 
 export const NO_RESULT = "[loom] no result was recorded for this call";

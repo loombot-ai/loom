@@ -31,7 +31,7 @@ import { ANTHROPIC_LIMITS } from "../loom/providers/attachment_limits.ts";
 import { cachePositions, cacheTtls, lastAssistantIndex } from "../loom/providers/cache_points.ts";
 import { makeProvider, splitAnthropicSpec } from "../loom/providers/factory.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
-import { type Culprit, ProviderRejection } from "../loom/providers/rejection.ts";
+import { ProviderRejection } from "../loom/providers/rejection.ts";
 import { RETRY_AFTER_MAX_MS, retryAfterMs } from "../loom/providers/retry.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { UsageError } from "../loom/usage_error.ts";
@@ -625,7 +625,7 @@ Deno.test("attachments: the per-REQUEST cap is ANTHROPIC_LIMITS' — the 101st i
 
 // ── refusals ─────────────────────────────────────────────────────────────────────────────────────
 
-Deno.test("rejection: a 400 naming messages.N.content.M is a ProviderRejection locating THAT transcript block, never retried", async () => {
+Deno.test("rejection: a 400 naming messages.N.content.M is a ProviderRejection carrying the API's words, never retried", async () => {
   const msg =
     "messages.0.content.1.image.source.base64: image exceeds 5 MB maximum: 5763444 bytes > 5242880 bytes";
   await withFake(() => refuse(400, "invalid_request_error", msg), async (srv) => {
@@ -641,13 +641,11 @@ Deno.test("rejection: a 400 naming messages.N.content.M is a ProviderRejection l
     assertEquals(err.message, msg, "the API's own words, unchanged");
     assertEquals(err.provider, "anthropic");
     assertEquals(err.status, 400);
-    // Transcript index 1 (the system message left the wire list), block 1. MUTANT: drop the wirePath branch.
-    assertEquals(err.culprit, { index: 1, block: 1 });
     assertEquals(srv.bodies.length, 1, "a refusal is the same next time");
   });
 });
 
-Deno.test("rejection: prompt too long is a rejection with NO culprit — nothing is quarantined for length", async () => {
+Deno.test("rejection: prompt too long is a rejection classified tooLong — compacted, never rewritten", async () => {
   await withFake(
     () =>
       refuse(400, "invalid_request_error", "prompt is too long: 205000 tokens > 200000 maximum"),
@@ -655,10 +653,9 @@ Deno.test("rejection: prompt too long is a rejection with NO culprit — nothing
       const err = await aimed(srv).generate([user("messages.0.content.0 is quoted in here")], [])
         .then(() => null, (e) => e);
       assertInstanceOf(err, ProviderRejection);
-      // No block is wrong — the history is long — so nothing may be quarantined for it. MUTANT: a
-      // `locate` without the guard that GUESSES for a message it does not recognise (the oldest
-      // attachment, else the first message) — this fails.
-      assertEquals(err.culprit, undefined);
+      // No block is wrong — the history is long — so the agent compacts (`#repair`) instead of
+      // rewriting, which would keep every character. MUTANT: `isTooLong` without "prompt is too long".
+      assertEquals(err.tooLong, true);
       assertEquals(srv.bodies.length, 1);
     },
   );
@@ -673,59 +670,29 @@ Deno.test("rejection: prompt too long is a rejection with NO culprit — nothing
   );
 });
 
-Deno.test("rejection: the ids, the counts and the media budget are located as Bedrock's are", () => {
-  const t: ChatMessage[] = [
-    user([{ type: "image", media_type: "image/png", data: "AAAA" }]),
-    user([{
-      type: "document",
-      format: "pdf",
-      media_type: "application/pdf",
-      name: "big",
-      data: b64("%PDF /Type /Page"),
-    }]),
-    {
-      role: "assistant",
-      content: "",
-      tool_calls: [{ id: "toolu_9", type: "function", function: { name: "x", arguments: "{}" } }],
-    },
-    { role: "tool", tool_call_id: "toolu_9", content: "r" },
-  ];
-  const origins = new WeakMap<object, Culprit>();
-  const { messages } = toAnthropic(t, origins);
-  const at = (m: string, type = "invalid_request_error") =>
-    anthropicRejection(new AnthropicError(type, m, 400), messages, origins)?.culprit;
+Deno.test("rejection: classified by status, never by words — a throttle is not poison; mid-stream the TYPE carries it", () => {
+  // A throttle is not poison, whatever its words name.
   assertEquals(
-    at(
-      "messages.3: `tool_use` ids were found without `tool_result` blocks immediately after: toolu_9. Each `tool_use` block must have a corresponding `tool_result` block in the next message.",
-    ),
-    { index: 2, toolCallId: "toolu_9" },
-  );
-  assertEquals(
-    at(
-      "messages.3.content.0: unexpected `tool_use_id` found in `tool_result` blocks: toolu_9. Each `tool_result` block must have a corresponding `tool_use` block in the previous message.",
-    ),
-    { index: 3 },
-  );
-  // Pages alone past the budget: the PDF, though the image is older.
-  assertEquals(at("Too much media: 140 document pages + 1 images > 100"), { index: 1, block: 0 });
-  assertEquals(at("Could not process image"), { index: 0, block: 0 });
-  // A throttle is not poison, whatever its words name. Classified by status, never by text.
-  assertEquals(
-    anthropicRejection(
-      new AnthropicError("rate_limit_error", "messages.0.content.0", 429),
-      messages,
-      origins,
-    ),
+    anthropicRejection(new AnthropicError("rate_limit_error", "messages.0.content.0", 429)),
     undefined,
   );
   // Mid-stream (no status): the TYPE carries it.
   assertInstanceOf(
-    anthropicRejection(
-      new AnthropicError("invalid_request_error", "messages.0.content.0: x"),
-      messages,
-      origins,
-    ),
+    anthropicRejection(new AnthropicError("invalid_request_error", "messages.0.content.0: x")),
     ProviderRejection,
+  );
+  // Too long is told apart from content, in each provider's words (`isTooLong`).
+  for (
+    const m of [
+      "prompt is too long: 205000 tokens > 200000 maximum",
+      "Input is too long for requested model.",
+      "This model's maximum context length is 128000 tokens. However, your messages resulted in 130000 tokens.",
+    ]
+  ) assertEquals(new ProviderRejection(m, "x", 400).tooLong, true, m);
+  assertEquals(
+    new ProviderRejection("messages.0.content.1.image.source.base64: image exceeds 5 MB", "x", 400)
+      .tooLong,
+    false,
   );
 });
 
@@ -761,7 +728,7 @@ async function runTask(p: AnthropicProvider, history: ChatMessage[], workdir: st
   }
 }
 
-Deno.test("poison: a refused image in an Anthropic history is QUARANTINED by the agent and the conversation continues", async () => {
+Deno.test("poison: a refused image in an Anthropic history is REWRITTEN as text by the agent and the conversation continues", async () => {
   const image = "iVBORw0KGgo" + "A".repeat(4000);
   const dir = await scratchDir("loom-anthropic-poison-");
   try {
@@ -790,12 +757,14 @@ Deno.test("poison: a refused image in an Anthropic history is QUARANTINED by the
         { role: "assistant", from: "agent", content: "A big picture." },
       ];
       const run = await runTask(aimed(srv, []), history, dir);
+      // The picture is OLDER than the last answer, so the refused request added nothing structured: the
+      // whole history is rewritten, in one repair (`refused_turn.ts`).
       assertEquals(srv.bodies.length, 2, "one refusal, one retry");
       assert(!JSON.stringify(srv.bodies[1]).includes(image), "the retry still carried the image");
       const first = run.transcript.find((m) =>
         m.role === "user" && JSON.stringify(m.content).includes("what is this?")
       )!;
-      assertStringIncludes(first.content[1].text, "quarantined");
+      assertStringIncludes(first.content, "what is this?\n[loom] an image (image/png");
       assertEquals(run.status, "idle");
     });
   } finally {
@@ -975,32 +944,32 @@ function marksOf(wire: { system: Json[]; messages: Json[] }): [number, unknown][
 
 Deno.test("ttl: cache_control carries Bedrock's TTLs at Bedrock's points — stride 1h, moving points 5m", () => {
   // Tail 20, previous tail 18, stride point 16. MUTANT: toAnthropic ignoring "long" — no ttl, fails.
-  assertEquals(marksOf(toAnthropic(longTranscript(21), undefined, true)), [
+  assertEquals(marksOf(toAnthropic(longTranscript(21), true)), [
     [-1, "1h"],
     [16, "1h"],
     [18, "5m"],
     [20, "5m"],
   ]);
   // Tail ON the stride point 16: a tail, so 5m; the next request marks it 1h below the hit (the upgrade).
-  assertEquals(marksOf(toAnthropic(longTranscript(17), undefined, true)), [
+  assertEquals(marksOf(toAnthropic(longTranscript(17), true)), [
     [-1, "1h"],
     [14, "5m"],
     [16, "5m"],
   ]);
-  assertEquals(marksOf(toAnthropic(longTranscript(19), undefined, true)), [
+  assertEquals(marksOf(toAnthropic(longTranscript(19), true)), [
     [-1, "1h"],
     [16, "1h"],
     [18, "5m"],
   ]);
   // The mark's full shape, and never on a thinking block.
-  const w = toAnthropic(longTranscript(21), undefined, true);
+  const w = toAnthropic(longTranscript(21), true);
   assertEquals(w.system.at(-1)!.cache_control, { type: "ephemeral", ttl: "1h" });
   const tail = w.messages[20].content as Json[];
   assertEquals(tail.find((b) => b.cache_control)!.type, "text");
   // The same TTL at the same message as Bedrock, over every length.
   for (let n = 1; n <= 40; n++) {
     const t = longTranscript(n);
-    const conv = toConverse(t, undefined, true);
+    const conv = toConverse(t, true);
     const bed: [number, unknown][] = [];
     for (const b of conv.system) if (b.cachePoint) bed.push([-1, (b.cachePoint as Json).ttl]);
     conv.messages.forEach((m, i) => {
@@ -1008,7 +977,7 @@ Deno.test("ttl: cache_control carries Bedrock's TTLs at Bedrock's points — str
         if (b.cachePoint) bed.push([i, (b.cachePoint as Json).ttl]);
       }
     });
-    assertEquals(marksOf(toAnthropic(t, undefined, true)), bed, n + " messages");
+    assertEquals(marksOf(toAnthropic(t, true)), bed, n + " messages");
   }
 });
 
@@ -1016,7 +985,7 @@ Deno.test("ttl: without it the body is today's byte for byte", () => {
   for (const n of [1, 9, 17, 21]) {
     const t = longTranscript(n);
     assertEquals(
-      JSON.stringify(toAnthropic(t, undefined, false)),
+      JSON.stringify(toAnthropic(t, false)),
       JSON.stringify(toAnthropic(t)),
     );
     assert(!JSON.stringify(toAnthropic(t)).includes('"ttl"'));
