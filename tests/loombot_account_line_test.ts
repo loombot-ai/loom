@@ -134,6 +134,27 @@ Deno.test("account row: the two enables are the same row, and only the server kn
   }
 });
 
+Deno.test("account row: a bound machine loombot will not dial is offered the bind, never a dial", () => {
+  // `relayLink.why` is the refusal `loombot/relay.ts` gives when `relay.url` names another port's id: a dial
+  // re-reads the same section and is refused again, so the row offers the press that writes this server's address.
+  const why =
+    "not dialling - relay.url names device aaaa but this key on port 1 belongs to device bbbb";
+  const stuck = accountLine({
+    ...ENABLE_SIGNED_IN,
+    relayLink: { state: "off", since: 1, why },
+  });
+  assertStringIncludes(stuck, 'action="/apis/account/bind"');
+  assertStringIncludes(stuck, 'data-press="bind"');
+  assertStringIncludes(stuck, 'data-state="enable"');
+  assertStringIncludes(stuck, "color:var(--dim)");
+  assert(!stuck.includes('data-press="dial"'), "a refused machine is offered a dial: " + stuck);
+  // AND ONLY THE REFUSAL MOVES THE PRESS: a bound machine whose link is merely off still dials.
+  assertStringIncludes(
+    accountLine({ ...ENABLE_SIGNED_IN, relayLink: { state: "off", since: 1 } }),
+    'data-press="dial"',
+  );
+});
+
 Deno.test("account row: working means the phone can open it NOW, not bound and not a socket", () => {
   // **THE ONE JUDGEMENT IN THE ROW**, and it was derived as `signedIn` once (2026-11-24), which is how a machine
   // with a binding and no link came to offer `Disable remote access`. The cases below are the things a caller can

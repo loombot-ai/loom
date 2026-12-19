@@ -129,6 +129,8 @@ export const DISABLE_LABEL = "disable";
  *   bind     a machine with no account: a NAVIGATION to the account service's page, the code prefilled.
  *   dial     a bound machine whose link is down: fetched, because the answer is on this machine.
  *   unbind   a WORKING machine: the one press that takes access away, so it is ASKED first.
+ *
+ * AND `bind` IS ALSO THE PRESS OF A BOUND MACHINE LOOMBOT REFUSES TO DIAL (`cannotDial`): the bind writes the address.
  */
 export const PRESS_BIND = "bind";
 export const PRESS_DIAL = "dial";
@@ -256,16 +258,34 @@ function unsignedWhy(view: AccountView): string {
   return view.signedIn === true ? "" : '<p id="acctwhy" class="acctwhy">' + UNSIGNED_LINE + "</p>";
 }
 
+/**
+ * **A MACHINE LOOMBOT WILL NOT DIAL IS NOT OFFERED A DIAL** (2026-12-20). `relayLink.why` is set for exactly one
+ * case: the machine is bound and `loombot/relay.ts` refused to start the link at all - today, because `relay.url`
+ * names the id this key makes for ANOTHER port ("not dialling - relay.url names device X but this key on port N
+ * belongs to device Y"). A dial re-reads that same section and is refused again, so the row used to offer the one
+ * press that cannot work, over and over (`test/browser-test/bind_dials_same_id.ts`: three dials, never working).
+ * The repair loombot names is an address for THIS server, and the press that writes one is the bind
+ * (`loombot/account.ts` `relaySectionFor`). `POST /apis/account/bind` already binds a machine whose credential
+ * names another server (`loombot/routes.ts`, "binding this one"), so the row offers the bind here: one press, no
+ * confirm card (it takes nothing away), and the address and the credential both come back naming this server.
+ */
+function cannotDial(view: AccountView): boolean {
+  const why = view.relayLink?.why;
+  return view.signedIn === true && typeof why === "string" && why !== "";
+}
+
 export function accountLine(view: AccountView): string {
   if (working(view)) {
     // **THE ROW NAMES THE FACILITY, NOT THE VERB** (owner, 2026-11-27): `Remote access` in every state, and the
     // phone icon's ink says on or off. The verb lives in the confirmation card, where the press that acts is.
     return press("/apis/account/unbind", "working", PRESS_UNBIND, INK_ON, ROW_LABEL);
   }
+  // A BOUND MACHINE THAT CAN DIAL GETS THE DIAL; ONE WITH NO ACCOUNT, OR ONE LOOMBOT REFUSES TO DIAL, GETS THE BIND.
+  const dial = view.signedIn === true && !cannotDial(view);
   return press(
-    view.signedIn === true ? "/apis/account/relay" : "/apis/account/bind",
+    dial ? "/apis/account/relay" : "/apis/account/bind",
     "enable",
-    view.signedIn === true ? PRESS_DIAL : PRESS_BIND,
+    dial ? PRESS_DIAL : PRESS_BIND,
     INK_OFF,
     ROW_LABEL,
   ) +

@@ -240,6 +240,11 @@ async function withPanel(
     relaySection?: boolean | "malformed";
     account?: string;
     revoke?: "ok" | "refused" | "gone";
+    /**
+     * The sentence `loombot/relay.ts` refuses a dial with, as the real box reports it (`serve.ts` `link`): a
+     * machine with a relay section that will not be dialled. Absent: the link is only up or down.
+     */
+    refused?: string;
   },
   body: (p: Panel, svc: AccountSvc, deviceId: string) => Promise<void>,
 ): Promise<void> {
@@ -290,6 +295,9 @@ async function withPanel(
     // machine's own answer about its account reaches a phone, so a request has to be able to arrive as one.
     // `get` sends no such header, so every other test reads exactly what it read before.
     tunnelMark: PHONE_MARK,
+    ...(o.refused === undefined ? {} : {
+      link: () => box.on ? null : { state: "off" as const, failures: 0, since: 1, why: o.refused },
+    }),
   };
   // THE ORIGIN IS HANDED TO THE SERVER, not set on the process (2026-10-17). `serveRegistry` takes `accountAt`
   // for exactly this: the account service's origin, "resolved ONCE by whoever starts this server" — the same
@@ -679,6 +687,56 @@ Deno.test("panel: the offline row's press turns remote access back on, and the r
       'action="/apis/account/unbind"',
       "now there IS something to switch off",
     );
+  });
+});
+
+Deno.test("panel: a machine loombot refuses to dial is offered the bind that repairs it, not a dial", async () => {
+  // **THE STALE ADDRESS**: `relay.url` names the id this key makes for ANOTHER port, so `loombot/relay.ts` will
+  // not dial and says so. The row used to offer DIAL - the one press that re-reads the same section and is refused
+  // again (`test/browser-test/bind_dials_same_id.ts`: three dials, never working). The repair loombot names is an
+  // address for THIS server, and the bind is the press that writes one.
+  const why =
+    "not dialling - relay.url names device aaaa but this key on port 1 belongs to device bbbb" +
+    "; set relay.url to wss://relay.test/server/bbbb/device";
+  await withPanel({ refused: why }, async (p, svc) => {
+    // THE CREDENTIAL NAMES THE OTHER PORT'S ID, as the stale machine's does.
+    const stale = await serverId(KEY, p.port + 1);
+    await writeAccount(
+      { origin: svc.base, deviceId: stale, session: "sealed-session" },
+      { scope: p.home, origin: svc.base },
+    );
+    const row = rowOf(await p.get("/"));
+    assertStringIncludes(
+      row,
+      'action="/apis/account/bind"',
+      "the row still offers a press that cannot work",
+    );
+    assertStringIncludes(row, 'data-press="bind"');
+    assert(!row.includes('data-press="dial"'), "a refused machine is offered a dial: " + row);
+    // NOT WORKING, AND SAID SO: the state is the ink and data-state, and neither changes - only the press does.
+    assertStringIncludes(row, 'data-state="enable"');
+    assertStringIncludes(row, "color:var(--dim)");
+    assertStringIncludes(row, '<span class="acctlabel">Remote access</span>');
+    // AND THE PRESS IS ANSWERED: not the already-bound 303 to `/`, but the account's own approve page, because the
+    // credential names another server (`routes.ts` "binding this one").
+    const res = await p.post("/apis/account/bind");
+    assertEquals(res.status, 303);
+    assert(
+      res.location !== "/" && res.location !== null,
+      "the bind answered as if already bound: " + res.location,
+    );
+    assert(
+      svc.calls.some((c) => c.includes("/apis/device/code")),
+      "no code was asked for: " + svc.calls,
+    );
+  });
+  // A BOUND MACHINE WHOSE LINK IS ONLY DOWN STILL GETS ITS DIAL: the refusal, and nothing else, moves the press.
+  await withPanel({}, async (p, svc, deviceId) => {
+    await writeAccount(
+      { origin: svc.base, deviceId, session: "sealed-session" },
+      { scope: p.home, origin: svc.base },
+    );
+    assertStringIncludes(rowOf(await p.get("/")), 'data-press="dial"');
   });
 });
 
