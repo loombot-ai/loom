@@ -660,6 +660,10 @@ async function withViewer(
     env: {
       LOOM_BRIDGE_URL: "http://127.0.0.1:" + route.port,
       LOOM_BRIDGE_TOKEN: "bridge",
+      // ITS OWN TMPDIR, AS THE RESTART TEST BELOW GIVES IT: the viewer logs to `$TMPDIR` (`logFile`) and writes
+      // its last-shown pointer beside the log, so with no TMPDIR (the Linux runner) both landed in the workspace
+      // this test lists. `env` is merged over the parent, so macOS was only ever passing by inheritance.
+      TMPDIR: await tmp(),
     },
   }).spawn();
   const out: string[] = [];

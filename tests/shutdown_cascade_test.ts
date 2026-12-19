@@ -345,7 +345,9 @@ Deno.test("shutdown: a CLOSED stdout does not break the shutdown, and the file k
  * injected clock, in `tests/shutdown_report_test.ts`.
  */
 Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it while it runs", async () => {
-  const FILES = 8000;
+  // 8,000 files removed in 139 ms on the Linux runner (measured 2026-12-19, the 200 ms floor below failed there
+  // while macOS took ~800 ms) - so the count is what carries the removal past the floor on a fast machine.
+  const FILES = 24000;
   // Kept, and NOT load-bearing any more: a machine slow enough still prints the interim tree, which is
   // worth exercising, but nothing below asserts on it — every assertion is the phase boundary, which
   // fires by construction whatever the clock does.
@@ -445,6 +447,8 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
     const tmp = phases[1];
     // NON-VACUOUS: if the removal were fast, every assertion below would hold against the blocking
     // version too. 8,000 files measured ~800ms on this machine; the floor is 4x under that.
+    // MEASURED 2026-12-19: 8,000 files -> 139 ms on the Linux runner (the floor failed there), ~800 ms on macOS;
+    // 24,000 is three times that on the same disk, so the floor is under it on either runner.
     assert(
       (tmp.ms ?? 0) > 200,
       "the temp dir removal was too fast for this test to mean anything: " + tmp.ms + "ms",

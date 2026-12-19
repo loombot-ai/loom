@@ -105,7 +105,14 @@ export async function driveSuspend(
       const stopped = await pty.look();
 
       await pty.write("fg\r");
-      await pty.pump(2.0);
+      // A CONDITION, NOT A CLOCK: the resume repaints the prompt, and 2.0 s was shorter than the repaint on the
+      // Linux runner (`one prompt` came back empty there).
+      await pty.waitFor(
+        () => pty.someRow((row) => row.trimStart().startsWith("»")),
+        15,
+        "the prompt after fg",
+      );
+      await pty.pump(0.5);
       const resumed = await pty.look();
       const resumedAlt = await pty.alternate();
 

@@ -844,7 +844,14 @@ export async function driveOverlay(
 
       await pty.write("q");
       await pty.waitFor(() => pty.modesSeen().includes("1049l"), 15, "the primary screen");
-      await pty.pump(0.7);
+      // AND THE PROMPT IS BACK ON THE PRIMARY SCREEN: 0.7 s was shorter than the repaint on the Linux runner, so
+      // `after_q` was read before the held answer and the prompt had been drawn.
+      await pty.waitFor(
+        () => pty.someRow((row) => row.trimStart().startsWith(PROMPT)),
+        15,
+        "the prompt after q",
+      );
+      await pty.pump(0.5);
       const after_q = await pty.look();
       const afterQAlt = await pty.alternate();
 
