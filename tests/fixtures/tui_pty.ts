@@ -80,6 +80,26 @@ const root = fromFileUrl(new URL("../../", import.meta.url));
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
+/**
+ * `script(1)` IN THIS PLATFORM'S DIALECT — the one portability fact this harness used to be macOS-only for.
+ *
+ *   BSD (macOS)  script -q <file> <command argv...>
+ *   util-linux   script -q -c <command, one shell word> <file>
+ *
+ * Both put the command on a pty, feed it our stdin and hand us its output; only the spelling of the command
+ * differs. util-linux's `-c` is run by a shell, so each word is quoted for it with `shq`.
+ */
+export function scriptArgs(file: string, argv: string[]): string[] {
+  return Deno.build.os === "darwin"
+    ? ["-q", file, ...argv]
+    : ["-q", "-c", argv.map(shq).join(" "), file];
+}
+
+/** `stty`'s flag for naming a device: BSD `-f`, util-linux `-F` (`stty -F <tty> -a`). */
+export function sttyDeviceFlag(): string {
+  return Deno.build.os === "darwin" ? "-f" : "-F";
+}
+
 /** One word, quoted for the POSIX shell the pty runs before it execs the real command. */
 export function shq(word: string) {
   return "'" + word.replaceAll("'", "'" + "\\" + "''") + "'";
@@ -139,13 +159,11 @@ export async function ptySupport(): Promise<string | null> {
   try {
     const ttyFile = join(dir, TTY_FILE);
     const child = new Deno.Command(SCRIPT, {
-      args: [
-        "-q",
-        join(dir, TYPESCRIPT),
+      args: scriptArgs(join(dir, TYPESCRIPT), [
         "/bin/sh",
         "-c",
         "tty > " + shq(ttyFile) + "; stty rows 5 cols 20; stty size; sleep 5",
-      ],
+      ]),
       cwd: dir,
       stdin: "piped",
       stdout: "piped",
@@ -184,17 +202,18 @@ export async function ptySupport(): Promise<string | null> {
       if (!tty) await sleep(50);
     }
     if (!tty.startsWith("/dev/")) {
-      return "this pty harness needs BSD script(1) (`script -q <file> <command...>`): `tty` never " +
+      return "this pty harness needs script(1) (BSD `script -q <file> <cmd>` / util-linux `script -q -c" +
         "named a pty device — it said " + JSON.stringify((await down()).slice(0, 160));
     }
     const st = await new Deno.Command("stty", {
-      args: ["-f", tty, "-a"],
+      args: [sttyDeviceFlag(), tty, "-a"],
       stdout: "piped",
       stderr: "piped",
     }).output();
     if (!st.success) {
-      return "this pty harness reads the line discipline with `stty -f <tty> -a` (util-linux spells " +
-        "it `-F`): " + tty + " refused — so raw mode cannot be waited for";
+      return "this pty harness reads the line discipline with `stty` -f (BSD) / -F (util-linux): " +
+        tty +
+        " refused — so raw mode cannot be waited for";
     }
     const answer = await down();
     if (!answer.includes("5 20")) {
@@ -306,7 +325,7 @@ export class Pty {
     const line = "tty > " + shq(ttyFile) + "; stty rows " + opts.rows + " cols " + opts.cols +
       "; exec " + opts.argv.map(shq).join(" ");
     const child = new Deno.Command(SCRIPT, {
-      args: ["-q", join(opts.cwd, TYPESCRIPT), "/bin/sh", "-c", line],
+      args: scriptArgs(join(opts.cwd, TYPESCRIPT), ["/bin/sh", "-c", line]),
       cwd: opts.cwd,
       // The process environment, then THE PINNED SET (`spawned.ts` `childEnv`) so a sibling file's env
       // window cannot reach this child, then the caller's own keys last — the same order and the same
@@ -497,7 +516,7 @@ export class Pty {
   async #ttyState(): Promise<string | null> {
     try {
       const out = await new Deno.Command("stty", {
-        args: ["-f", this.#tty, "-a"],
+        args: [sttyDeviceFlag(), this.#tty, "-a"],
         stdout: "piped",
         stderr: "null",
       }).output();

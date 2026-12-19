@@ -23,6 +23,7 @@ import {
 } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { happensWithin, until } from "./poll.ts";
+import { scriptArgs } from "./fixtures/tui_pty.ts";
 
 /**
  * `loom-doctor` must find what nobody will reap, and must NOT touch two things that look like it: a
@@ -822,7 +823,14 @@ async function doctorOnATerminal(
   answer: string,
 ): Promise<{ out: string; err: string; asked: boolean; heard: boolean }> {
   const child = new Deno.Command("/usr/bin/script", {
-    args: ["-q", "/dev/null", Deno.execPath(), "run", "-A", root + "loom/main.ts", "--doctor"],
+    // THE PLATFORM'S OWN DIALECT: BSD takes the file then the command, util-linux takes `-c` (see `scriptArgs`).
+    args: scriptArgs("/dev/null", [
+      Deno.execPath(),
+      "run",
+      "-A",
+      root + "loom/main.ts",
+      "--doctor",
+    ]),
     cwd: root,
     stdin: "piped",
     stdout: "piped",
