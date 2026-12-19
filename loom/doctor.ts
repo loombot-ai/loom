@@ -52,7 +52,6 @@ import { gitEnv } from "./gitenv.ts";
 import type { CheckResult } from "./runtime_check.ts";
 // The spawn record's own module — see the re-export below for why it is not defined here any more.
 import { forgetSpawn, pruneSpawnFile, readRecords, type SpawnRecord } from "./spawns.ts";
-import { leftoverGroups, sweepLeftoverGroups } from "./cmdgroups.ts";
 // THE PORT READING IS THE RIGS' OWN (`loom/devserver.ts`): "this port refuses a connection" has one
 // meaning on this machine, and the transcript below is allowed to be silent but not to invent one.
 import { portFreeWithin } from "./devserver.ts";
@@ -875,11 +874,7 @@ export async function sweepDeadRuns(
     if (r.owner <= 0 || r.owner === Deno.pid || byPid.has(r.owner)) continue;
     pruneSpawnFile(r.file, killedNow);
   }
-  // THE COMMAND GROUPS a dead repl listed (`cmdgroups.ts`) — what is left when the HARNESS was SIGKILLed and
-  // never read its repl's group file. By group id and spawn time, not by marker: a job a bounded `sh()`
-  // backgrounded carries no marker of ours, and only its group says whose it is.
-  const groups = sweepLeftoverGroups(here, { pointerDir: opts?.dir });
-  return { killed: [...killed, ...groups.killed], lines: [...lines, ...groups.lines] };
+  return { killed, lines };
 }
 
 /**
@@ -1029,30 +1024,6 @@ export async function doctorCommand(argv: string[]): Promise<number> {
           (orphans.length === 1 ? "entry" : "entries") +
           " alone. Nothing was killed; the command beside each one clears it.",
       );
-    }
-  }
-  // THE COMMAND GROUPS A SIGKILLED HARNESS LEFT (`cmdgroups.ts`): a dead repl's group file that nobody
-  // read. Listed, then offered the same way; the kill is the startup sweep's own (`sweepLeftoverGroups`),
-  // so only a TRUSTED group (spawned within `GROUP_TRUST_MS`), in this workdir, is ever signalled.
-  const here = resolve(workdir);
-  const groups = leftoverGroups().filter((g) => g.alive && resolve(g.workdir || ".") === here);
-  if (groups.length > 0) {
-    const trusted = groups.filter((g) => g.trusted);
-    console.log(
-      "loom doctor: " + groups.length + " command group" + (groups.length === 1 ? "" : "s") +
-        " of a dead repl still running:\n" +
-        groups.map((g) =>
-          "  pgid " + g.pgid + ", spawned " + new Date(g.spawnedMs).toISOString() + ", listed in " +
-          g.file +
-          (g.trusted ? "" : " — too old to prove it is still that repl's group; left alone")
-        ).join("\n"),
-    );
-    if (trusted.length > 0 && Deno.stdin.isTerminal() && Deno.stdout.isTerminal()) {
-      const answer = await askOnce("Kill " + trusted.length + " leftover command group(s)? [y/N] ");
-      if (answer.toLowerCase() === "y") {
-        const swept = sweepLeftoverGroups(workdir);
-        console.log(swept.lines.join("\n") || "loom doctor: nothing left to kill.");
-      } else console.log("loom doctor: left them alone. The next loom start here kills them.");
     }
   }
   // THE RUNS, THE SCRATCH AND THE PLAIN FILES, ASKED THE SAME WAY (Xiaohu, 2026-12-18: report the old runs and

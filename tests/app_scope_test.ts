@@ -15,6 +15,7 @@
 // `app_e2e_test.ts` uses. A shell worker that PRINTS wakes a parked root on its own, so every fixture
 // command here is silent (`sleep`) unless the test is about what it said.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { pidAlive } from "./spawned.ts";
 import { until } from "./poll.ts";
 import { join } from "@std/path";
 import { Session } from "../loom/session.ts";
@@ -45,14 +46,9 @@ const js = (code: string, name?: string, create = false): Step => ({
 // `until` is shared — tests/poll.ts. Five files carried a copy of this loop; the differences between
 // them were the timeout, the interval, and whether `detail()` could be async.
 
-/** Is this pid still a process? The one assertion no bookkeeping can fake. */
-async function alive(pid: number): Promise<boolean> {
-  const out = await new Deno.Command("ps", {
-    args: ["-p", String(pid)],
-    stdout: "piped",
-    stderr: "null",
-  }).output();
-  return out.success && new TextDecoder().decode(out.stdout).includes(String(pid));
+/** Is this pid still a process? The one assertion no bookkeeping can fake — the kernel's, not `ps`'s. */
+function alive(pid: number): Promise<boolean> {
+  return Promise.resolve(pidAlive(pid)); // a promise, so the call sites keep their shape
 }
 
 interface Rig {

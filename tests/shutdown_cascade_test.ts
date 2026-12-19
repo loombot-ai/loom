@@ -25,7 +25,7 @@ import { AgentWorker } from "../loom/worker/agent.ts";
 import { ShellWorker } from "../loom/worker/shell.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { Repl } from "../loom/repl/repl.ts";
-import { descendants, ProcScan } from "../loom/proctree.ts";
+import { groupAlive, ProcScan } from "../loom/proctree.ts";
 import { announceShutdown, ShutdownOut, ShutdownReport } from "../loom/shutdown.ts";
 import { sweepStaleRunDirs, writeOwner } from "../loom/tmpdir.ts";
 import type { Proc } from "../loom/doctor.ts";
@@ -113,6 +113,7 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
     const scoutDir = join(dir, "scout");
     const shellDir = join(dir, "shell");
     for (const d of [rootDir, scoutDir, shellDir]) await Deno.mkdir(d, { recursive: true });
+    const sleepPids = join(dir, "sleeps.pids");
     const root = new AgentWorker({
       id: "w-1",
       name: "root",
@@ -149,7 +150,11 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
       token: "t",
       logDir: shellDir,
       parent: scout,
-      cmd: "sleep " + marker + " & sleep " + (marker + 1) + " & wait",
+      // Each sleep's pid on disk, so the test names them without `ps`: the shell worker leads its own group,
+      // and the claim below is about the members of that group.
+      cmd: "sleep " + marker + " & echo $! >> " + JSON.stringify(sleepPids) + "; sleep " +
+        (marker + 1) +
+        " & echo $! >> " + JSON.stringify(sleepPids) + "; wait",
     });
     shell.start();
     await new Promise((r) => setTimeout(r, 400));
@@ -158,12 +163,14 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
       replPid && shellPid,
       "the test needs both processes running: " + replPid + ", " + shellPid,
     );
-    const sleeps = await descendants(shellPid!);
+    const sleeps = (await Deno.readTextFile(sleepPids).catch(() => "")).split("\n").filter(Boolean)
+      .map(Number);
     assertEquals(
-      sleeps.length,
+      sleeps.filter((p) => alive(p)).length,
       2,
-      "expected two grandchildren under the shell: " + sleeps.join(","),
+      "expected two live grandchildren under the shell: " + sleeps.join(","),
     );
+    assert(groupAlive(shellPid!), "the shell worker does not lead a process group of its own");
 
     const rollout = new Rollout({
       task: "",
