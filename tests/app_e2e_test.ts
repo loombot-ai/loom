@@ -577,7 +577,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
         "and the channel’s state is untouched by a frame it did not recognise",
       );
 
-      // ── STEP 7: mount.del takes the app away, and the PAGE FINDS OUT BY ASKING ──
+      // ── STEP 7: stopWorker takes the app away, and the PAGE FINDS OUT BY ASKING ──
       r.session.send("the human closed the tab: stop the app");
       await r.said("STEP7:");
       // **THE FAREWELL IS NOT A FRAME ANY MORE, AND ITS REASON IS THE ONE SENTENCE THIS STEP LOSES** (card
@@ -651,7 +651,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
  *
  *   1. the departure PUSHES NOTHING AT IT — the notice that used to is deleted (2026-10-20, and no shipped
  *      app had ever asked for it) — while the channel stays up and says so to loombot;
- *   2. it may LEAVE THE APP MOUNTED — `mount.del` is the only teardown, and a tool call still answers;
+ *   2. it may LEAVE THE APP MOUNTED — `stopWorker` is the only teardown, and a tool call still answers;
  *   3. the returning browser gets the state it left, and its clicks are still mechanical (no push);
  *   4. a decision from the SECOND browser still reaches the agent, and its answer still reaches the page.
  */
@@ -743,7 +743,7 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       assertEquals(
         r.session.mountedServers,
         [APP],
-        "the only teardown is mount.del, and it was not called",
+        "the only teardown is stopWorker, and it was not called",
       );
       assert(
         r.tail().includes("CHANNEL=true COUNT=3"),

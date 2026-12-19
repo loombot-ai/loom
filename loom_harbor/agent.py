@@ -13,7 +13,7 @@ where a skill declares one. Then it moves the traces where the verifier can read
 **Three flags this used to pass are gone from loom, and each is now this wrapper's job** — which is
 the right split: every one of them existed for Harbor alone, and a CLI knob nothing else uses is a
 knob whose only caller can do the work itself. `--workdir` became `cd`, which every caller has;
-`--trace-dir` became a `mv` after the run; `--mcp` became a task-servers skill under the workdir (carrying the mount CALL),
+`--trace-dir` became a `mv` after the run; `--mcp` became a task-servers skill under the workdir (carrying the `startWorker.mcp` CALL),
 the one place loom now looks.
 """
 
@@ -228,7 +228,8 @@ class LoomAgent(BaseInstalledAgent):
         concern it served is real and unchanged — the fix for a SWE-bench instance is a real upstream
         commit, so an agent that can reach the network can look it up instead of solving anything —
         but the flag was never the thing that enforced it: the harness still fetched a `url` handed
-        to `tools.mount.mcp` on the repl's behalf, and with `allow_sh` on, `curl` reached any host.
+        to `tools.mount.mcp` (now `startWorker.mcp`) on the repl's behalf, and with `allow_sh` on,
+        `curl` reached any host.
         **A benchmark that may not reach the network denies it on the ENVIRONMENT**, where the
         denial is airtight and covers the whole container rather than one `fetch`.
 
@@ -515,7 +516,7 @@ class LoomAgent(BaseInstalledAgent):
         Nothing is started by writing this, and nothing is DECLARED either: loom deleted
         `<entry>/mcp.json` discovery on 2026-09-17, so a config file in the workdir does nothing at
         all. The server exists for the run exactly when the agent names its command, which means the
-        ENTRY TEXT is now the only channel — it has to carry the full `tools.mount.mcp(name, command,
+        ENTRY TEXT is now the only channel — it has to carry the full `startWorker.mcp(name, command,
         args)` call, not a name to look up. An entry the agent never reads is a capability it never
         gets, and that was true before; now the command is in there too, so the text is load-bearing
         rather than merely helpful.
@@ -529,12 +530,12 @@ class LoomAgent(BaseInstalledAgent):
         servers = config["mcpServers"]
         names = sorted(servers)
 
-        def mount_call(n: str) -> str:
+        def start_call(n: str) -> str:
             spec = servers[n]
             args = spec.get("args") or []
             # The args list is passed as JSON, which is valid JS for a string array.
             tail = f", {json.dumps(args)}" if args else ""
-            return f'await tools.mount.mcp("{n}", {json.dumps(spec["command"])}{tail});\n'
+            return f'await startWorker.mcp({json.dumps(n)}, {json.dumps(spec["command"])}{tail});\n'
 
         skill = (
             "---\n"
@@ -546,10 +547,10 @@ class LoomAgent(BaseInstalledAgent):
             "NOT started. Start the one you need — the command is the whole declaration, so copy "
             "the line:\n\n"
             "```js\n"
-            + "".join(mount_call(n) for n in names)
+            + "".join(start_call(n) for n in names)
             + "```\n\n"
-            "`help(tools)` lists what a mounted server gave you, and "
-            "`tools.mount.del(name)` closes one. Servers here: "
+            "A started server's tools are `workers.<name>.<tool>({...})`, `help(workers.<name>)` "
+            "lists them, and `stopWorker(name)` stops one. Servers here: "
             + ", ".join(f"`{n}`" for n in names)
             + ".\n"
         )
@@ -576,6 +577,11 @@ class LoomAgent(BaseInstalledAgent):
             if transport != "stdio":
                 raise ValueError(
                     f"mcp server {server.name!r} uses {transport!r}; loom mounts stdio servers"
+                )
+            if getattr(server, "env", None):
+                raise ValueError(
+                    f"mcp server {server.name!r} sets env; startWorker.mcp takes no environment, "
+                    "so loom cannot pass it on"
                 )
             servers[server.name] = {
                 "command": server.command,

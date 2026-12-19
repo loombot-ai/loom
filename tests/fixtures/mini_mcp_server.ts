@@ -53,7 +53,7 @@ function pyJson(v: unknown): string {
   return "{" + pairs.join(", ") + "}";
 }
 
-// PER-ARGUMENT descriptions on `add` and `shout`, and they are load-bearing: `mount.mcp` REPORTS the
+// PER-ARGUMENT descriptions on `add` and `shout`, and they are load-bearing: `startWorker.mcp` REPORTS the
 // signature of every tool it added, and a test asserts an argument's own prose survives the hop
 // (mcp_test.ts, "mounting a SERVER reports"). Without them that test could only see names and types,
 // which is the thing the report exists to be more than.
