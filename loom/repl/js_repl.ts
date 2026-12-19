@@ -586,19 +586,33 @@ function scopeEnv(): Record<string, string> {
   return execScope.getStore()?.env ?? {};
 }
 
-// **`Deno.env.get` READS THE EXEC'S OWN ENVIRONMENT FIRST** - the one place the body is told a value
-// (`Deno.env.get("NAME")`), so it costs a body nothing to stay the way it was written. Nothing else about
-// `Deno.env` changes: this is an overlay for the length of one exec's async scope.
+// **`Deno.env` READS THE EXEC'S OWN ENVIRONMENT FIRST** (`execScope` above) - `get`, `has` and `toObject`,
+// so the ways a body asks about an environment agree with each other, and it costs the body nothing to stay
+// the way it was written. The whole object is a Proxy over the real one (its `Deno.env` property is writable
+// and configurable - measured on this Deno): `set` and `delete` are the REAL environment's (a `get` of a
+// name the exec's env has still answers the exec's value first), and outside any exec the store is empty, so
+// it is the real one. The overlay lasts for the length of one exec's async scope.
 {
-  const real = Deno.env.get.bind(Deno.env);
-  Object.defineProperty(Deno.env, "get", {
-    configurable: true,
-    writable: true,
-    value: (k: string) => {
-      const own = scopeEnv();
-      return Object.prototype.hasOwnProperty.call(own, k) ? own[k] : real(k);
+  const real = Deno.env;
+  const overlay = new Proxy(real, {
+    get(t, p) {
+      if (p === "get") {
+        return (k: string) => {
+          const own = scopeEnv();
+          return Object.prototype.hasOwnProperty.call(own, k) ? own[k] : t.get(k);
+        };
+      }
+      if (p === "has") {
+        return (k: string) => Object.prototype.hasOwnProperty.call(scopeEnv(), k) || t.has(k);
+      }
+      if (p === "toObject") {
+        return () => ({ ...t.toObject(), ...scopeEnv() });
+      }
+      const v = Reflect.get(t, p, t);
+      return typeof v === "function" ? v.bind(t) : v;
     },
   });
+  Object.defineProperty(Deno, "env", { value: overlay, configurable: true, writable: true });
 }
 
 /** The value `sh()` resolves with. Named because the wrapper and the entry both carry it. */
