@@ -1298,9 +1298,9 @@ try {
   holds(
     "the block says what it is for, in one sentence",
     empty.said ===
-      "Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it.",
+      "Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. A value shorter than 8 characters once its separators are gone is kept for code to use and not masked, so anything that prints it sends it to the model in the clear. Nothing else changes: your work with the model carries on, and the original stays where you keep it.",
     empty.said,
-    "Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it.",
+    "Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. A value shorter than 8 characters once its separators are gone is kept for code to use and not masked, so anything that prints it sends it to the model in the clear. Nothing else changes: your work with the model carries on, and the original stays where you keep it.",
   );
   // **AND AN EMPTY LIST SAYS NOTHING AT ALL** (the owner, 2026-11-26): `No values registered on this machine yet.`
   // was a line of prose above a form that already says what it is for - by its own label and its two placeholders -
@@ -2549,6 +2549,42 @@ try {
   await pressSelector(chrome, "#piiname");
   await new Promise((resolve) => setTimeout(resolve, 400));
   await shot("8-form-input-focused-dark");
+
+  // ── 4b. A SHORT VALUE: STORED, AND ITS OWN ROW SAYS IT IS NOT MASKED (owner, 2026-12-20) ────────────────────
+  // THIS IS WHY THE BLOCK'S SENTENCE CHANGED (review of #56): it promised that anything added here is replaced by
+  // [[masked name]], which is FALSE for a value shorter than 8 characters - `loom/pii.ts` `formsOf` gives it no
+  // FORM at all, and the row says `not masked — too short`. A short value is registered here so the row is SEEN in
+  // a real browser, not only asserted against the client's source in tests/settings_page_test.ts.
+  await fill(chrome, "#piiname", "pw");
+  await fill(chrome, "#piivalue", "1234");
+  await pressSelector(chrome, "#dialogaction");
+  await until(chrome, `document.querySelectorAll("#piilist .piientry").length === 2`, {
+    what: "the short value drawn as a row of its own",
+    timeoutMs: 20_000,
+  });
+  const shortView = await evaluate<Record<string, unknown>>(chrome, READ);
+  const shortRows =
+    (shortView.entries as { name: string; place: string | null; shapes: string[] }[])
+      .filter((e) => e.name === "pw");
+  holds(
+    "4b: a SHORT value's row draws NO [[masked ...]] marker - it says it is not masked, and why",
+    shortRows.length === 1 && shortRows[0].place === null &&
+      shortRows[0].shapes.length === 1 && shortRows[0].shapes[0] === "not masked — too short",
+    shortRows,
+    { name: "pw", place: null, shapes: ["not masked — too short"] },
+  );
+  holds(
+    "4b: the short value is in NO text on the page, and the masked value beside it is unchanged",
+    !String(shortView.allText).includes("1234") &&
+      (shortView.entries as { name: string; place: string | null }[])
+        .some((e) => e.name === "sin" && e.place === "[[masked sin]]"),
+    {
+      inText: String(shortView.allText).includes("1234"),
+      rows: shortView.entries,
+    },
+    "no value in the text, sin still masked",
+  );
+  await shot("9-short-value-not-masked");
 
   // ── AND THE ADDRESS SURVIVES A RELOAD (the owner's requirement, 2026-11-25) ─────────────────────────────────
   // A phone restores a tab days later, so a settings ADDRESS has to open the page again - and the page's one way out

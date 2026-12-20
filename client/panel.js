@@ -5253,7 +5253,7 @@ provApplyView();
 // ONE READ, ONE ADD, ONE DELETE, AND EVERY ANSWER CARRIES THE WHOLE LIST - so the page never guesses what is left,
 // and a second tab that added a value is drawn by the next read rather than by this one's memory.
 //
-// **NOTHING HERE IS A RULE.** `loom/pii.ts` decides whether a value is acceptable - eight characters at least, the
+// **NOTHING HERE IS A RULE.** `loom/pii.ts` decides whether a value is acceptable - a value at all, the
 // name's alphabet, no duplicate, the groups and the length table - and computes the shapes; `loombot/pii_api.ts`
 // calls it and answers with the rows. This block draws them and says what it was told. A value is not in the answer,
 // so there is nothing here that could print one. **THE FORM'S BOX IS A PLAIN FIELD** (the owner, 2026-11-29): a mask
@@ -5283,11 +5283,17 @@ function piiRow(name, placeholder, shapes) {
   // THE MARKER IS THE SERVER'S: it is the exact text a value is replaced with in a transcript, so the page must not
   // spell one of its own and be subtly wrong about the brackets. It leads the content line, and the shapes follow it.
   var about = document.createElement("span");
-  about.appendChild(provBit("piiplace", placeholder));
-  // **THE SHAPES GO IN A BOX THAT SCROLLS SIDEWAYS** (owner, 2026-12-17). A shape is one long unbreakable run - a
-  // value's own marker, sixty `#` - and drawn straight into the row it made the row, the list and the page as wide
-  // as itself. The box keeps the row's width and moves the shape; `.piiscroll` in `shared/panel.css` says why.
-  if (shapes.length > 0) {
+  // **A SHORT VALUE HAS NO SHAPES, SO IT HAS NO MARKER EITHER** (owner, 2026-12-20): the server sends shapes only
+  // for a value it MASKS (`loom/pii.ts` `formsOf`), and a value shorter than that is stored for code to use and
+  // NOT masked. The row says what is true of it instead of drawing a `[[masked …]]` marker that would never
+  // appear, and the sentence is the row's own content, not a second vocabulary.
+  if (shapes.length === 0) {
+    about.appendChild(provBit("piishape", "not masked — too short"));
+  } else {
+    about.appendChild(provBit("piiplace", placeholder));
+    // **THE SHAPES GO IN A BOX THAT SCROLLS SIDEWAYS** (owner, 2026-12-17). A shape is one long unbreakable run - a
+    // value's own marker, sixty `#` - and drawn straight into the row it made the row, the list and the page as wide
+    // as itself. The box keeps the row's width and moves the shape; `.piiscroll` in `shared/panel.css` says why.
     var strip = document.createElement("span");
     strip.className = "piiscroll";
     for (var i = 0; i < shapes.length; i++) {

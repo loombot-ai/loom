@@ -43,8 +43,22 @@ const GROUPING: Record<number, readonly number[]> = {
   16: [4, 4, 4, 4],
 };
 
-/** Fewer characters and the joins have nothing to work from — and a short value is masked inside phone
- * numbers, order ids and timestamps that are nothing to do with it. */
+/**
+ * A VALUE SHORTER THAN THIS IS STORED BUT NOT MASKED (owner, 2026-12-20): it is kept so code can be handed
+ * it, and it takes part in NO replacement, because a value this short would be masked inside phone
+ * numbers, order ids and timestamps that are nothing to do with it. The split is deliberate: storing a short
+ * password is useful, over-masking everything that contains its digits is not.
+ *
+ * WHAT IS COUNTED: LETTERS AND DIGITS IN ANY SCRIPT (`\p{L}`, `\p{N}`), one character each, once
+ * everything that is neither is gone (`skeletonLength`). NOT ASCII: `pässwörd` is eight letters and is
+ * masked, where an ASCII class counted it as six and stored it silently unmasked.
+ *
+ * THE CONSEQUENCE, SAID PLAINLY: `formsOf` returns NOTHING for such an entry, so this value is not replaced
+ * on the way to the provider. **If code prints, returns or logs it, it reaches the transcript and the model
+ * in the clear** - masking is the only thing that ever kept it out, and a short value has none. It is still
+ * reachable only by a call that NAMES it (`pii:["name"]` on `repl_run`, `$NAME` in `sh`) and only while
+ * the entry is flagged `agent: true` (`piiEnv`).
+ */
 const MIN_SKELETON = 8;
 
 /** A bound on the alternation ONE entry can add. The four joins plus the phone shape top out at FIVE, so
@@ -87,16 +101,31 @@ export function piiPath(home?: HomeArg): string | undefined {
   return dir ? join(dir, ".loom", "pii.json") : undefined;
 }
 
-/** The value without its separators: what "8 characters" is measured against, and what the length table
+/** The value without its separators: what MIN_SKELETON (masking) is measured against, and what the length table
  * is looked up by. */
 export function skeletonOf(literal: string): string {
   return groupsOf(literal).join("");
 }
 
+/** THE SKELETON'S LENGTH IN CHARACTERS, which is what `MIN_SKELETON` counts. A string's `.length` is UTF-16
+ * code units, and a letter outside the BMP (a Deseret or a mathematical letter) is TWO of them and ONE
+ * character — so the count is taken over code points. */
+function skeletonLength(literal: string): number {
+  return [...skeletonOf(literal)].length;
+}
+
 /** The literal as typed, split on everything that is not a letter or a digit — dashes, spaces, dots and
- * the parentheses of a phone number alike, so one value typed five ways registers the same forms. */
+ * the parentheses of a phone number alike, so one value typed five ways registers the same forms.
+ *
+ * A LETTER OR A DIGIT IN ANY SCRIPT (`\p{L}`, `\p{N}`, the `u` flag), which is what the line above has always
+ * SAID and what the ASCII class it used to be did not DO: `pässwörd` was three groups and six characters, so a
+ * password long enough to mask was stored and silently NOT masked. For ASCII the two classes are the same set
+ * — `_`, `-`, `!` and a space are separators in both — so nothing in the ASCII behaviour moved.
+ *
+ * ONE SPLIT FOR BOTH JOBS: the skeleton `MIN_SKELETON` counts (`skeletonOf`) and the groups `formsOf` joins are
+ * the same groups, so the count and the forms cannot come to disagree about what a separator is. */
 function groupsOf(literal: string): string[] {
-  return literal.split(/[^0-9A-Za-z]+/).filter((g) => g.length > 0);
+  return literal.split(/[^\p{L}\p{N}]+/u).filter((g) => g.length > 0);
 }
 
 /** The groups to join: as typed, or — for one bare run of digits — by its length (`GROUPING`). */
@@ -117,6 +146,12 @@ function groupsFor(literal: string): string[] {
 /** Every spelling one entry is replaced as: the joins, the parenthesised phone shape when the first group
  * is three digits, then `extra` verbatim. */
 export function formsOf(entry: PiiEntry): string[] {
+  // SHORTER THAN MIN_SKELETON: NO FORMS AT ALL, and none from `extra` either - an extra is one more spelling of
+  // THIS value, and a value that is not masked is not masked in any spelling of it. Everything that reads the
+  // list ends up here (`piiForms`, `piiRows`, `registeredLines`), so ONE `if` is the whole of the rule: a short
+  // value is stored, is handed to code that names it, and is replaced nowhere - so if code prints it, it
+  // reaches the transcript and the model in the clear (see `MIN_SKELETON`).
+  if (skeletonLength(entry.literal) < MIN_SKELETON) return [];
   const groups = groupsFor(entry.literal);
   const generated: string[] = [];
   for (const join of JOINS) generated.push(groups.join(join));
@@ -160,6 +195,8 @@ export function piiRows(entries: readonly PiiEntry[]): PiiRow[] {
   return entries.map((entry) => ({
     name: entry.name,
     placeholder: OPEN + entry.name + CLOSE,
+    // EMPTY FOR A SHORT VALUE (`formsOf`): it is stored and handed to code, and it is not masked, so there is
+    // no shape to draw and the page says so.
     shapes: formsOf(entry).map(shapeOf),
     agent: entry.agent === true,
   }));
@@ -355,10 +392,7 @@ export function piiRead(path: string): PiiEntry[] {
     }
     const literal = o.literal;
     if (typeof literal !== "string") throw new Error(where + ".literal must be a string");
-    const skeleton = skeletonOf(literal);
-    if (skeleton.length < MIN_SKELETON) {
-      throw new Error(where + " (" + name + "): " + tooShort(skeleton.length));
-    }
+    // NO LENGTH REFUSAL AT THE READ: a short value is a registered value that is not masked (`formsOf`).
     const extra = o.extra;
     if (
       extra !== undefined && (!Array.isArray(extra) || extra.some((x) => typeof x !== "string"))
@@ -417,23 +451,16 @@ function refuseName(name: string): PiiAdd {
   };
 }
 
-/** The refusal for a literal that is not a value: nothing left once the separators are gone, or too few
- * characters to be masked without eating the numbers around it. `undefined` when the literal is usable. */
+/** The refusal for a literal that is not a value: nothing left once the separators are gone. A SHORT value
+ * is NOT refused - it is stored and not masked (`formsOf`, `MIN_SKELETON`) - and neither writer draws a
+ * length line of its own, so there is no second copy of the rule. */
 function refuseLiteral(literal: string): PiiAdd | undefined {
-  const skeleton = skeletonOf(literal);
-  if (!skeleton.length) {
+  if (!skeletonOf(literal).length) {
     return {
       code: 2,
       out: [],
       err:
         "pii: there is no value there — nothing is left once the separators are gone. Nothing was written.",
-    };
-  }
-  if (skeleton.length < MIN_SKELETON) {
-    return {
-      code: 2,
-      out: [],
-      err: "pii: " + tooShort(skeleton.length) + ". Nothing was written.",
     };
   }
   return undefined;
@@ -449,9 +476,24 @@ function refuseDuplicate(name: string, path: string): PiiAdd {
   };
 }
 
-/** What a successful write prints: the name, where it is, and the SHAPE of each form - never a digit. */
+/** What a successful write prints: the name, where it is, and the SHAPE of each form - never a digit.
+ * A value too short to mask says so instead of claiming a marker it would never leave as. */
 function registeredLines(name: string, path: string, literal: string, extra: string[]): string[] {
   const forms = formsOf({ name, literal, extra });
+  // ABOVE MIN_SKELETON'S DIGITS ARE NEVER PRINTED; BELOW IT THERE IS NO SHAPE TO SHAPE, so the line names the
+  // fact instead: this value is stored and handable to code, and it is NOT masked.
+  if (forms.length === 0) {
+    return [
+      "pii: " + name + " is registered in " + path +
+      " (0600) and is NOT masked - it is shorter than " +
+      MIN_SKELETON +
+      " characters once its separators are gone, and masking it would eat the numbers around it.",
+      // THE CONSEQUENCE IN THE OUTPUT ITSELF, because this line lands in a transcript.
+      "     NOTHING is replaced: if code prints or returns this value, it reaches the transcript and the model" +
+      " in the clear. It is reachable only by a call that names it (pii:[" + JSON.stringify(name) +
+      "]) and only while the entry is flagged agent: true.",
+    ];
+  }
   return [
     "pii: " + name + " is registered in " + path + " (0600) and leaves as " + OPEN + name + CLOSE,
     // No count: the number of forms is not a secret, but an output where ANY digit is a bug is one a
@@ -503,8 +545,8 @@ export function addPii(
  * empty - and an empty box must mean "leave it as it is", never "replace it with nothing". `undefined` and `""`
  * are therefore the same answer.
  *
- * AND THE RULES ARE `addPii`'s, not a second copy of them: the name's alphabet, the eight characters, the
- * length table, and the duplicate - because a rename onto a name another entry already has would leave one
+ * AND THE RULES ARE `addPii`'s, not a second copy of them: the name's alphabet, the length table, the
+ * duplicate - because a rename onto a name another entry already has would leave one
  * marker standing for two values and the masking ambiguous. A page owns none of it (`loombot/pii_api.ts`).
  */
 export function editPii(
@@ -605,8 +647,10 @@ const PII_USAGE = [
   "Register a value that must never leave this machine: a government id, a card or bank number, a",
   "passport number. It goes into ~/.loom/pii.json (0600), and every way it is normally written —",
   "dashes, spaces, dots, none at all, or a parenthesised phone number — is replaced by",
-  "[[masked <name>]] in what the model is sent. <literal> needs 8 characters once its separators",
-  "are gone.",
+  "[[masked <name>]] in what the model is sent. A value shorter than 8 characters once its separators",
+  "are gone is STORED AND NOT MASKED: nothing is replaced, because masking a value that short would eat",
+  "the phone numbers, order ids and timestamps around it - so if code prints or returns it, it reaches",
+  "the transcript and the model in the clear. Code reads it only by naming it (pii:[...], agent: true).",
   "",
   "The list is read on every turn, so a value added now is masked from the next one. What is printed",
   "back is the SHAPE of each form, never its digits. A form nobody enumerated goes in the file's",
@@ -647,14 +691,6 @@ export function piiCommand(argv: string[], path?: string): number {
     console.error(e instanceof Error ? e.message : String(e));
     return 2;
   }
-}
-
-/** The one sentence a refusal and the reader share: WHY a short value is refused, with its length and
- * never its characters. */
-function tooShort(chars: number): string {
-  return "the value is " + chars + " characters once its separators are gone, and fewer than " +
-    MIN_SKELETON +
-    " would be masked inside phone numbers, order ids and timestamps that are nothing to do with it";
 }
 
 function why(e: unknown): string {

@@ -650,7 +650,7 @@ Deno.test("the sensitive block: one sentence, a readable box, and nothing that c
     const open = html.replace(/<!--[\s\S]*?-->/g, " ");
     assert(
       open.includes(
-        '<p id="piisaid" class="blocksaid">Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. Nothing else changes: your work with the model carries on, and the original stays where you keep it.</p>',
+        '<p id="piisaid" class="blocksaid">Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. A value shorter than 8 characters once its separators are gone is kept for code to use and not masked, so anything that prints it sends it to the model in the clear. Nothing else changes: your work with the model carries on, and the original stays where you keep it.</p>',
       ),
       home + " page does not carry the block's one sentence",
     );
@@ -678,6 +678,14 @@ Deno.test("the sensitive block: one sentence, a readable box, and nothing that c
     PANEL.includes('Title({ size: "row", children: name })') &&
       PANEL.includes('provBit("piishape", shapes[i])'),
     "the client does not draw the sensitive rows from the answer's own fields",
+  );
+  // **A SHORT VALUE HAS NO SHAPES, SO IT SAYS SO INSTEAD OF DRAWING A MARKER THAT NEVER APPEARS** (owner,
+  // 2026-12-20): a value shorter than `MIN_SKELETON` is stored and NOT masked (`loom/pii.ts` `formsOf`), so
+  // the server answers it with `shapes: []` and the row's whole content is the sentence below.
+  assert(
+    PANEL.includes("if (shapes.length === 0)") &&
+      PANEL.includes('provBit("piishape", "not masked — too short")'),
+    "the client draws a [[masked ...]] marker for a value the server masks in nothing",
   );
   assert(
     !/pii[A-Za-z]*\.innerHTML/.test(PANEL),
