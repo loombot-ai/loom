@@ -8,10 +8,12 @@
 //
 //   score   present when the ENTRY ranking scored this row (the field was already optional on entry rows);
 //           absent on every row the ranking did not score, which is every ordinary file
-//   hits    EVERY matching line, for EVERY file kind — a library entry is a FILE, so its matching lines are
-//           as real as any file's — one row per LINE however many matches that line holds, and NEVER
-//           filtered: a match on a front-matter line is a SIGNAL (the file is about that thing), not a
-//           duplicate to hide
+//   hits    the file's first HITS_PER_ROW matching lines, for EVERY file kind — a library entry is a FILE,
+//           so its matching lines are as real as any file's — one row per LINE however many matches that
+//           line holds, and NEVER filtered: a match on a front-matter line is a SIGNAL (the file is about
+//           that thing), not a duplicate to hide
+//   more    present only when the file had MORE matching lines than that: how many were left out, so the
+//           row still says how many matched
 //   lib     the entry's front matter, PROJECTED to { name, description, asOf } — or `null`, which is how a
 //           row says "not a library entry" as DATA, rather than as something a caller infers from a path
 //
@@ -23,8 +25,9 @@
 // same list, so a hit block is exactly what `read` prints for those lines.
 //
 // THE RESULT CARRIES ONLY WHAT CANNOT BE COMPUTED FROM `files`: `truncated` (something was left out — the
-// row cap, or the time budget), `stopped` (the time budget ran out, and what it had searched when it did),
-// `hint` (a string that looks like grep syntax matched nothing as the literal it is) and `missing` (`in`
+// row cap, a row's hit cap, or the time budget), `stopped` (the time budget ran out, and what it had searched when it did),
+// `hint` (a string that looks like grep syntax, or a phrase of several words, matched nothing as the literal
+// it is) and `missing` (`in`
 // paths that do not exist). The counts `total`/`shown` are GONE: with a cap they would be arithmetic over
 // the array, and a caller can do that sum itself.
 //
@@ -36,8 +39,14 @@
 // ONE RULE FOR BOTH MODES, which is why `limit` is simple again: it is the most ROWS returned and it
 // defaults to `DEFAULTS.rows`, whether the call is a search or a listing. The rows are already in the order
 // the caller would have seen them — scored rows first, then path order — so a cut cannot hide the best of
-// them, and `truncated` says when it cut. The hit-line cap, the ranked-entries cap and `limit`'s old three
-// meanings are GONE: the caller is a program and can cut its own result.
+// them, and `truncated` says when it cut. The ranked-entries cap and `limit`'s old three meanings are GONE:
+// the caller is a program and can cut its own result.
+//
+// THE HIT CAP CAME BACK, as a fixed number per ROW and not an option, because the caller's program is not
+// the only reader: the agent reads the VALUE, and the repl shows about 8 KB of it. Measured on 0.3.20: a search of
+// a library entry folder holding a 300-case file returned 400 hit lines and 59 KB, so the agent got a
+// preview and a pointer to a log (the test's 300-case file: 38.7 KB before the cap, 2.9 KB after). HITS_PER_ROW says why it is 20; `more` keeps the count, and the
+// lines themselves are `read`'s, from the line numbers the row already gives.
 //
 // WHAT ELSE STAYS: the TIME bound (`budgetMs`/`stopped`), because it cannot be computed from the result and
 // it says when it happened.
@@ -106,8 +115,9 @@ export interface Hit {
 /**
  * ONE ROW FOR ONE FILE, whatever kind of file it is — which is the whole point of this shape.
  *
- * Every row carries all four fields, and only `score` may be absent: it is present when the entry ranking
- * scored this row, and absent on every row the ranking did not score. `hits` and `lib` are always there —
+ * Every row carries `path`, `hits` and `lib`. `score` is present when the entry ranking scored this row, and
+ * absent on every row the ranking did not score; `more` is present only when the file matched on more lines
+ * than `hits` holds. `hits` and `lib` are always there —
  * `lib: null` is what says "not a library entry", so a caller never asks whether a field exists, and there
  * is only ever ONE row for a file: an entry's lines and its front matter are the same row.
  */
@@ -115,8 +125,10 @@ export interface Row {
   path: string;
   /** Present when the entry ranking scored this row; absent on every row it did not score. */
   score?: number;
-  /** EVERY matching line, in line order, one row per line — `[]` when this file has no matching line. */
+  /** The first HITS_PER_ROW matching lines, in line order, one per line — `[]` when no line matched. */
   hits: Hit[];
+  /** Present when more lines matched than `hits` holds: how many were left out. */
+  more?: number;
   /** The entry's front matter, or `null` for a file that is not a library entry. `keywords` is NOT here: it
    * shapes the RANK, and a listing line shows the other three. */
   lib: Lib | null;
@@ -130,10 +142,10 @@ export interface Lib {
 interface SearchResult {
   /** THE rows: one array, one shape, one order — see the contract at the top of this file. */
   files: Row[];
-  /** Something was left out (the row cap, or the time budget). Never a silent omission. */
+  /** Something was left out (the row cap, a row's hit cap, or the time budget). Never a silent omission. */
   truncated: boolean;
   stopped?: string;
-  /** Set when a string query that looks like grep/regex syntax matched nothing as the literal it is. */
+  /** Set when a string query that looks like grep/regex syntax, or a phrase, matched nothing as the literal it is. */
   hint?: string;
   /** `in` paths that do not exist (only when at least one other does — all missing throws). */
   missing?: string[];
@@ -143,6 +155,11 @@ const OPTS = ["in", "files", "depth", "limit", "context", "budgetMs"];
 const SIZE_CAP = 1_000_000; // bytes; bigger files are skipped (generated, data, bundles)
 const LINE_CAP = 160; // chars of one hit line
 export const DEFAULTS = { rows: 100, budgetMs: 10_000 };
+// MATCHING LINES PER ROW. A hit is at most LINE_CAP chars plus ~30 bytes of JSON, so 20 of them are under 4 KB
+// — half of the ~8 KB the repl shows of a value, leaving the other half for the rest of the result. That bound
+// is for the hit lines alone: `context: n` asks for up to 2n more lines per hit, and gets them. And 20
+// lines are enough to see where a file matches and pick a narrower query or a `read` range.
+export const HITS_PER_ROW = 20;
 
 // ── tokens (library ranking and word queries) ─────────────────────────────────
 const STOP = new Set(
@@ -594,9 +611,18 @@ function renderLine(s: string, m: Matcher): string {
 // ── grep habit ─────────────────────────────────────────────────────────────────
 // Measured: of 154 search calls, 25 were strings and 6 of those were REGEX SYNTAX in a string (`"a|b"`,
 // `"run.*<ts>"`, `"T\\d\\dZ"`), which as a literal matches nothing. Each cost a call; this says why at once.
+// A PHRASE is the same habit from the other side: "submit form" reads as two words to the person who typed
+// it and is one literal to this verb, so when it matches nothing the hint offers its words as an array.
 const GREPLIKE = /\||\.[*+?]|\\[dwsbDWSB.|()[\]]|\[\^?[^\]]+\]|\(\?/;
 export function grepHint(q: string): string | undefined {
-  if (!GREPLIKE.test(q)) return undefined;
+  if (!GREPLIKE.test(q)) {
+    const words = q.split(/[^\p{L}\p{N}_$-]+/u).filter(Boolean);
+    return /\S\s+\S/.test(q) && words.length > 1
+      ? `a string query is a LITERAL, and ${
+        JSON.stringify(q)
+      } matched nothing as one. For any of its words pass an array (${JSON.stringify(words)}).`
+      : undefined;
+  }
   const words = q.split(/\\?\|/).map((w) => w.trim()).filter(Boolean);
   const arr = words.length > 1 && words.every((w) => /^[\w$-]+$/.test(w))
     ? `, or any of several words as an array (${JSON.stringify(words)})`
@@ -875,7 +901,7 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       const hitsOf = (x: Found): Hit[] => {
         const list: Hit[] = [];
         let reached = 0;
-        for (const line of x.hits) {
+        for (const line of x.hits.slice(0, HITS_PER_ROW)) {
           const to = Math.min(x.lines.length, line + ctx);
           for (let n = Math.max(1, line - ctx); n <= to; n++) {
             if (n <= reached) continue;
@@ -884,6 +910,12 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
           }
         }
         return list;
+      };
+      // The matching lines NOT in the row: past the last line it returned, so a match that came back as a
+      // later hit's `context` neighbour is never also counted as left out.
+      const moreOf = (x: Found): number => {
+        const last = Math.min(x.lines.length, x.hits[HITS_PER_ROW - 1] + ctx);
+        return x.hits.filter((n) => n > last).length;
       };
       let rows: Row[] = found
         // A ROW HAS TO SAY SOMETHING: a matching line, or a ranking. An entry file that matched no line AND
@@ -896,6 +928,7 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
             path: shownPath(x.path, dir),
             ...(score === undefined ? {} : { score: Math.round(score * 100) / 100 }),
             hits: hitsOf(x),
+            ...(x.hits.length > HITS_PER_ROW ? { more: moreOf(x) } : {}),
             lib: x.doc ? libOf(x.doc) : null,
           };
         });
@@ -917,6 +950,7 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
         res.truncated = true;
       }
       res.files = rows;
+      if (rows.some((r) => r.more)) res.truncated = true;
       if (typeof q === "string" && !rows.length && stop.at === undefined) {
         const hint = grepHint(q);
         if (hint) res.hint = hint;

@@ -263,9 +263,10 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "wall-clock budget in ms (default 10000). Listing and matching run together, so a search that runs out returns what it found, with `stopped` saying so",
       ),
     }).describe(
-      "Search code or library entries — no shell, so no quoting. EVERY match comes back, as ONE array of " +
-        "rows, `files: [{ path, score?, hits: [{ line, text }], lib }]`: a row is a FILE — `hits` is every " +
-        "matching line in it, in line order, one row per line however many matches that line holds — and " +
+      "Search code or library entries — no shell, so no quoting. EVERY matching file comes back, as ONE array of " +
+        "rows, `files: [{ path, score?, hits: [{ line, text }], more?, lib }]`: a row is a FILE — `hits` is its " +
+        "first 20 matching lines, in line order, one row per line however many matches that line holds, and " +
+        "`more` counts the matching lines past those 20 (`read` the file for them) — and " +
         "each `text` is the line AS read renders it, indentation kept, with only a line past 160 chars cut " +
         "and marked `…`. A row the ENTRY ranking scored carries `score` and comes FIRST, by score then " +
         "path; every other row follows in path order. `lib` is the front matter of a library ENTRY — a " +
@@ -276,14 +277,14 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "like any file's. A PIPE, git history, a repl log and another checkout are the SHELL's, not this " +
         "verb's. Skips .git, .loom/sessions, `_removed/` (the library's retirement folder - a retired " +
         "entry is read by NO reader), .gitignored, binary and >1 MB files, and follows no symlink. A " +
-        "string that looks like grep syntax (`a|b`, `.*`, `\\d`) and matches nothing as a literal comes " +
-        "back with a `hint`.",
+        "string that looks like grep syntax (`a|b`, `.*`, `\\d`), or a phrase of several words, and matches " +
+        "nothing as a literal comes back with a `hint`.",
     ),
     {
       async: true,
       positional: ["pattern"],
       returns:
-        "{ files: [{ path, score?, hits: [{ line, text }], lib }], truncated, stopped?, hint?, missing? }",
+        "{ files: [{ path, score?, hits: [{ line, text }], more?, lib }], truncated, stopped?, hint?, missing? }",
       throws:
         "on an unknown option, a bad pattern, a bad limit or context, an `in` that does not exist, or one whose real path is outside what read() may see",
     },
