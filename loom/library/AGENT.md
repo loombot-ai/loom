@@ -43,6 +43,25 @@ Two readers, two different rules, and they are not the same code — get them st
   depth: 1 })` returns two rows whose `lib.name` is `library`. Not a bug, and not an accident of this file: read the path. The
   `README.md` is the always-inlined guidance; this file is the contract for changing the tree.
 
+## An entry file is read in ONE `read()`: what to do first, under 8 KiB, details in files beside it
+
+**The first paragraph says what to do and names the sub-entries or files to read next. Keep every `README.md`
+and `AGENT.md` at or under the repl's output cap (`DEFAULT_MAX_INLINE_BYTES`, 8 KiB, `loom/worker/output.ts`)
+so one `read()` returns it whole, and move details into separate files linked from the README.** Past the cap
+a reader gets a head+tail preview, and the middle of the file is a log path most readers never open. Measured
+in one agent run: three of three agents read only the first 80 lines of a 125-line, 9.3 KB entry README and
+never saw the pointer to its two sub-entries on line 124. Aim below the cap, not at it: `read()` adds a line
+number to every line, and the cap counts those bytes too.
+
+- **Order:** what to do and what to read next, then the procedure, then the evidence and history. A pointer to
+  a sub-entry or a file at the BOTTOM is a pointer nobody follows.
+- **Split, do not trim the reason away:** the measurement behind a rule moves to a file beside the README
+  (`evidence.md`, `<topic>.md`), linked by name from the paragraph it backs.
+- **Pinned by `tests/library_entry_size_test.ts`**, which fails on any entry file whose NUMBERED `read()` is over
+  the cap (the root `README.md` aside: the prompt pastes it whole). Its exempt list holds the files that were
+  already over when the rule was written, each with its reason, and a STALE exemption fails: a file split back
+  under the cap must leave the list. Splitting one of them is its own change.
+
 ## Which folders live here, and where an edit belongs (2026-12-11)
 
 **THE TREE IS THE LIBRARY, AND THERE IS NO SECOND COPY.** Until 2026-12-11 a committed pin
@@ -214,7 +233,7 @@ made there is overwritten.
 - **The named tests**, by what you touched: loader, listing and front matter —
   `deno test -A tests/library_test.ts tests/front_matter_read_test.ts tests/library_read_test.ts tests/doctor_library_test.ts`;
   the board — `deno test -A tests/task_board_test.ts tests/board_page_test.ts`; the two browser helpers —
-  `deno test -A tests/check_tree_test.ts`.
+  `deno test -A tests/check_tree_test.ts`; any entry file's size — `deno test -A tests/library_entry_size_test.ts`.
 - **The read-back**: `search({ in: "loom/library", depth: 1 })` returns the changed file as an ENTRY with a name
   and a description.
 - **A scratch script run from `$TMPDIR` against these modules dies `Import "@std/path" not a dependency`** —
