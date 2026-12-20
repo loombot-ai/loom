@@ -23,6 +23,7 @@ import {
   TEST_LIMITS,
 } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { replLogDir, rootAgentDir } from "../loom/layout.ts";
 
 Deno.test("e2e: an exec's metadata is a FIELD beside its value, never a block inside it", async () => {
   // JSON ending in `}` — the value the glued format made ambiguous. The stored tool message must hold the
@@ -295,6 +296,28 @@ Deno.test("e2e: a large payload spills to a file with a head+tail preview", asyn
   assertStringIncludes(seen, "output truncated");
   assert(seen.length < 20_000, `preview should be bounded, got ${seen.length} B`);
   assert(/read the rest from (\S+) with code/.test(seen), "the marker must name a path");
+});
+
+Deno.test("e2e: the log the truncation marker names is readable from the repl, even outside the workdir", async () => {
+  // A run folder OUTSIDE the workdir - where a `--session` file elsewhere puts it, and where a container
+  // runner keeps its traces. The marker names the repl's own log inside that folder, so the repl has to be
+  // able to read it, or the one instruction the notice gives is a path the agent is refused.
+  const runRoot = await scratchDir("loom-runroot-");
+  const stdout = join(replLogDir(rootAgentDir(runRoot), "default"), "stdout");
+  const { result, workdir } = await run([
+    js("return Array.from({length: 5000}, (_, i) => 'line ' + i).join('\\n')"),
+    js(`return (await read(${JSON.stringify(stdout)}, { numbers: false })).includes('line 2500')`),
+    { final: "ok" },
+  ], { rollout: { logDir: runRoot } });
+  assert(
+    !stdout.startsWith(workdir),
+    "the log must be outside the workdir for this test to mean anything",
+  );
+  const seen = agentSaw(result.transcript);
+  assertStringIncludes(seen, `read the rest from ${stdout} with code`);
+  assertEquals(metas(result.transcript)[1].returned, true, metaText(result.transcript).slice(-600));
+  assertStringIncludes(seen, "true");
+  assert(!seen.includes("NotCapable"), "the marker named a path the repl may not read");
 });
 
 Deno.test("e2e: maxInlineBytes is configurable — the context budget is a knob", async () => {
