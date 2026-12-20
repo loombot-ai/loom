@@ -102,9 +102,14 @@ jobs:
       # **THE PUBLIC BUCKET, FROM THE RELEASE THIS JOB JUST UPLOADED**: `deno task release:r2` downloads the
       # GitHub release's artifacts, uploads every one (SHA256SUMS included), writes the version-independent
       # `current` pointer LAST, then re-fetches every object from the public host and compares its sha256.
-      # It needs `gh` (the runner has it) with GH_TOKEN, the Cloudflare credentials (repo secrets) and a
-      # wrangler (`npx` on the runner). A tag is the only thing that starts this job, so a release still
-      # begins with a person pushing a tag.
+      # It needs `gh` (the runner has it) with GH_TOKEN and the Cloudflare credentials (repo secrets); the
+      # wrangler it runs is the one the step above installs. A tag is the only thing that starts this job,
+      # so a release still begins with a person pushing a tag.
+      # **A WRANGLER THE STEPS CAN RUN** (2026-12-19, v0.3.21's first run): the runner ships npx and no
+      # wrangler, and `npx wrangler` there exited with "npm error could not determine executable to run".
+      # A global install puts `wrangler` on the PATH for both the artifacts and the `current` pointer.
+      - name: wrangler
+        run: npm install -g wrangler@4
       - name: publish to the download bucket (R2), then verify from the public host
         env:
           GH_TOKEN: ${{ github.token }}
