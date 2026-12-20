@@ -44,7 +44,7 @@ const exists = async (p: string) => {
 };
 
 Deno.test("pii: the spellings a number is typed in - dash, space and flat - are replaced", () => {
-  // THOSE THREE AND NOTHING ELSE (owner, 2026-12-20): no dotted spelling and no parenthesised phone shape is
+  // THOSE THREE AND NOTHING ELSE: no dotted spelling and no parenthesised phone shape is
   // generated any more, so a value masks in a `.` or a `(` form only if that is what was typed or an `extra`.
   const out = redactText(
     "a 123-456-7890 b 123 456 7890 c 1234567890 d 123.456.7890 e (123) 456-7890 f",
@@ -68,7 +68,7 @@ Deno.test("pii: a literal typed with no separators is grouped by its length", ()
     [...dashed].sort(),
     "the same three forms, either way it was typed",
   );
-  // 9 -> BOTH groupings, 3-3-3 and 3-2-4 (owner, 2026-12-20), the typed value first.
+  // 9 -> BOTH groupings, 3-3-3 and 3-2-4, the typed value first.
   assertEquals(formsOf(entry("nine", "123456789")), [
     "123456789",
     "123-456-789",
@@ -90,9 +90,10 @@ Deno.test("pii: a literal typed with no separators is grouped by its length", ()
   assertEquals(formsOf(entry("passport", "AB1234567")), ["AB1234567"]);
 });
 
-Deno.test("pii: variantsOf is the whole machinery - typed, flat, grouped, extra", () => {
-  // ONE SMALL FUNCTION (owner, 2026-12-20): the spellings of a value, before any length is counted. There is
-  // no dotted spelling and no parenthesised phone shape in it.
+Deno.test("pii: variantsOf is the whole machinery - typed, flat, grouped", () => {
+  // ONE SMALL FUNCTION: the spellings the CODE makes for a value, before any length is
+  // counted. There is no dotted spelling and no parenthesised phone shape in it, and NO `extra`: the
+  // person's own spellings are added by `formsOf`, after the cap (see the extra cases below).
   assertEquals(variantsOf("123456789"), [
     "123456789",
     "123-456-789",
@@ -118,9 +119,9 @@ Deno.test("pii: variantsOf is the whole machinery - typed, flat, grouped, extra"
   assertEquals(variantsOf("123.4567"), ["123.4567"], "a dot is PART of the value, not a separator");
   assertEquals(variantsOf("1234567"), ["1234567"], "7 has no grouping in the table");
   assertEquals(
-    variantsOf("1234567890", ["+1 123 456 7890"]),
+    formsOf(entry("phone", "1234567890", ["+1 123 456 7890"])),
     ["1234567890", "123-456-7890", "123 456 7890", "+1 123 456 7890"],
-    "an extra is a spelling, taken verbatim",
+    "an extra is a spelling, taken verbatim - and it is added by `formsOf`, not by `variantsOf`",
   );
 });
 
@@ -249,7 +250,7 @@ Deno.test("pii: EVERY SPELLING is judged on its own length - no skeleton, no all
   assertEquals(formsOf(entry("pw", "a!b@c#d$")), ["a!b@c#d$"], "eight characters as typed");
   assertEquals(formsOf(entry("pw", "a!b@c#d")), [], "seven characters");
 
-  // A SEVEN-DIGIT NUMBER IS NOT MASKED IN ANY SPELLING (owner, 2026-12-20), and the count is WHAT THE SHAPE
+  // A SEVEN-DIGIT NUMBER IS NOT MASKED IN ANY SPELLING, and the count is WHAT THE SHAPE
   // SHOWS AS `#`: `-`, `.`, `(` `)` and the space are not length, so the punctuation a person types cannot
   // carry a short number over the floor. That is the whole of the 8: a short SIN must not be masked inside
   // the phone numbers and order ids around it.
@@ -305,7 +306,7 @@ Deno.test("pii: the value AS TYPED is a form - a `!` or a `_` is masked in the s
   // reached the transcript in the clear.
   const bang = entry("pw", "Ab1!Ab1!Ab1!");
   // ONE SPELLING: the `!` is part of the value, so the flat form is the same string and no grouping applies
-  // (owner, 2026-12-20: the separator is whitespace and `-` only, and a grouping is for a run of digits).
+  // (the separator is whitespace and `-` only, and a grouping is for a run of digits).
   assertEquals(formsOf(bang), ["Ab1!Ab1!Ab1!"]);
   assertEquals(
     redactText("the password is Ab1!Ab1!Ab1! ok", piiForms([bang])),
@@ -375,7 +376,7 @@ Deno.test("pii add: a short value's extra is NOT a form either - the value is ma
 });
 
 Deno.test("pii add: nothing left once its separators are gone is refused, and it writes nothing", async () => {
-  // THE ONE LITERAL REFUSAL THERE IS NOW (owner, 2026-12-20): a SHORT value is stored and not masked, so what
+  // THE ONE LITERAL REFUSAL THERE IS NOW: a SHORT value is stored and not masked, so what
   // is left of the length rule is only that there has to be a value at all - and that is a literal of
   // nothing but the separators a shape draws as themselves (`- . ( )` and space).
   const path = join(HOME, "blank", ".loom", "pii.json");
@@ -463,7 +464,7 @@ Deno.test("pii edit: the refusals are addPii's, and none of them writes", () => 
   const gone = editPii("nothing", "anything", "", path);
   assertEquals(gone.code, 2);
   assertStringIncludes(gone.err ?? "", "nothing");
-  // NOTHING LEFT ONCE THE SEPARATORS ARE GONE - THE ONE LITERAL REFUSAL THERE IS NOW (owner, 2026-12-20): a
+  // NOTHING LEFT ONCE THE SEPARATORS ARE GONE - THE ONE LITERAL REFUSAL THERE IS NOW: a
   // SHORT value is refused by neither writer any more, it is stored and not masked (`formsOf`).
   const blank = editPii("sin", "sin", "---", path);
   assertEquals(blank.code, 2);
@@ -494,6 +495,66 @@ Deno.test("pii add: extra is the escape hatch, taken verbatim", () => {
     redactText("call +1 123 456 7890 now", forms),
     "call [[masked phone]] now",
     "a form nobody enumerated is a form this replaces",
+  );
+});
+
+Deno.test("pii: an `extra` is NEVER dropped - the generated list is bounded at six, not capped", () => {
+  // REVIEW OF #60/#63: NOTHING IS CAPPED, because `variantsOf` is bounded BY CONSTRUCTION - the typed value,
+  // its flat form, and at most the two groupings `GROUPING` holds, joined with the two joins in `JOINS` =
+  // SIX. A 9-digit run typed FLAT makes five spellings; the same run typed with a separator makes six,
+  // which is the most any value can make. All of them, and every `extra` beside them, are forms.
+  const nine = entry("sin", "123456789", ["123/456/789"]);
+  const forms = formsOf(nine);
+  assertEquals(
+    forms,
+    [
+      "123456789",
+      "123-456-789",
+      "123 456 789",
+      "123-45-6789",
+      "123 45 6789",
+      "123/456/789",
+    ],
+    "the five generated spellings AND the extra",
+  );
+  assertEquals(
+    redactText("id 123/456/789 here", piiForms([nine])),
+    "id [[masked sin]] here",
+    "the extra replaces like any other form",
+  );
+  // THREE EXTRAS BESIDE FIVE GENERATED SPELLINGS: nothing is dropped, from either side.
+  assertEquals(
+    formsOf(entry("sin", "123456789", ["111 222 333", "444 555 666", "777 888 999"])).length,
+    8,
+    "five generated plus three extras",
+  );
+  // THE FULLEST CASE THERE IS: a 9-digit run typed WITH a separator makes SIX generated spellings, and its
+  // extra is a seventh form beside them. Typed flat, the same run makes five.
+  const full = entry("sin", "123-456789", ["123/456/789"]);
+  assertEquals(variantsOf("123-456789").length, 6, "the most spellings `variantsOf` can make");
+  assertEquals(variantsOf("123456789").length, 5, "typed flat: five");
+  assertEquals(
+    formsOf(full),
+    [
+      "123-456789",
+      "123456789",
+      "123-456-789",
+      "123 456 789",
+      "123-45-6789",
+      "123 45 6789",
+      "123/456/789",
+    ],
+    "every one of the six generated spellings and the extra",
+  );
+  assertEquals(
+    redactText("id 123/456/789 here", piiForms([full])),
+    "id [[masked sin]] here",
+  );
+  // AN EXTRA IS JUDGED BY `formChars` LIKE THE REST: three characters is not a form, in any spelling.
+  assertEquals(
+    formsOf(entry("pw", "1234", ["12 34"])),
+    [],
+    "a short extra adds nothing to a short value",
   );
 });
 
