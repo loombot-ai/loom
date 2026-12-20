@@ -190,11 +190,17 @@ export function buildSystem(
  * sentence that makes the whole surface learnable, that a repl is what you load INTO and start FROM, was a
  * PARENTHETICAL inside the bullet about `wait`.
  *
- * **Each kind keeps its when-to-use clause**, which is the part agents actually get wrong: "a command that
- * must speak more than ONCE" is the reason to reach for a shell worker at all, and a taxonomy that dropped
- * the motivation would be tidier and less actionable. Grouping paid for them by saying the shared things
- * ONCE — the two roots, `help(workers)`, "every load and every start reports the surface it created" —
- * where four bullets each said their own version.
+ * **Each kind keeps a clause saying why to reach for it** — the agent's is the exception, below. "A command
+ * that must speak more than ONCE" is the reason to reach for a shell worker at all, and a taxonomy that
+ * dropped the motivation would be tidier and less actionable. Grouping paid for them by saying the shared
+ * things ONCE — the two roots, `help(workers)`, "every load and every start reports the surface it
+ * created" — where four bullets each said their own version.
+ *
+ * **The agent bullet says what a sub-agent IS, since 2026-12-19.** It used to carry a when-to-use clause
+ * like the others ("long or parallel work"), which named a use and not the thing: a separate agent with
+ * its own context, its own process budget reserved out of the caller's, a brief it does not share with
+ * that conversation, and the routes to it — stdin, which it picks up at its next turn boundary and keeps
+ * what it has learned, and stopWorker, which ends it. There is no interrupt.
  *
  * **And one sentence was added 2026-10-09 for the OTHER direction.** The bullet below names the built-ins
  * and says they exist NOWHERE else — true, and it reads as exhaustive, while the tools that are the AGENT's
@@ -263,11 +269,12 @@ created later. Loading the name again replaces it and runs nothing; \`await unlo
 namespace, awaiting the module's own \`dispose()\` if it exports one — the module itself stays resident \
 either way, so \`repl_stop\` is what reclaims its timers and memory.`,
     MCP,
-    `- \`await startWorker.agent(name, dir, task)\` — **long or parallel work**: a sub-agent reports back \
-on its own when it finishes or stops, so do not poll it, and \`workers.<name>.status()\` is its live \
-state. **To change a sub-agent's course, send it another message**: \`workers.<name>.stdin(text)\` \
-arrives as a new request, picked up at its next turn boundary, so it does not abort work in flight. \
-There is no interrupt, and killing and re-spawning loses everything it has learned.`,
+    `- \`await startWorker.agent(name, dir, task)\` — **a sub-agent is a separate agent with its OWN context \
+and its own process budget, reserved out of yours (3 by default)**: it does NOT see this conversation, \
+so \`task\` is the whole brief. It reports back on its own when it finishes or stops — do not poll it; \
+\`workers.<name>.status()\` is its live state. \`workers.<name>.stdin(text)\` arrives as a new request, \
+picked up at its next turn boundary: it keeps everything it has learned, and killing and re-spawning \
+it loses that. There is no interrupt: \`stopWorker(name)\` ends it.`,
     SHELL,
     `- \`await stopWorker(name)\` ends one worker from ANY repl of yours, taking its process with it. It \
 always takes a NAME — there is no sweep — and it works on one that has already FINISHED, which drops \
