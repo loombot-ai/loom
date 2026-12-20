@@ -136,7 +136,7 @@ the test**: still green means the number is a guess and the test is asserting so
 the criterion and the comment must say why (`rollout_e2e_repl_test.ts` keeps 15s against 6s because a mutant
 that awaits stdout EOF cannot settle inside the ceiling, whatever the load).
 
-The nine shapes this suite's "red only under load" actually took, all fixed, all recurring:
+The ten shapes this suite's "red only under load" actually took, all fixed, all recurring:
 
 1. **A poll ceiling over a COLD START** - three process starts in a chain (5.4-6.3s idle, 22-24.1s with the
    gate beside it, against a 20s ceiling, and the run was not hung). The fix is an EVENT the run itself makes:
@@ -181,6 +181,16 @@ The nine shapes this suite's "red only under load" actually took, all fixed, all
    "woke_for":"a message"}`, `rollout_batch_shell_test.ts`, 2026-12-19) and the status was still `running`.
    Poll for the state you are waiting for (`until`, or a loop on `status() === "exited"`); never put a
    `wait` turn in the middle of a test as though it were a delay.
+10. **A DEBOUNCE IS THE CONSUMING PROCESS'S CLOCK, NOT THE WRITER'S — SO SET IT.** `app_mcp_build_test.ts`
+    writes a spaced burst to outlive the quiet period, and at the shipped `DEBOUNCE_MS` (300 ms) that burst
+    came back as TWO republishes in **7 of 10** runs at load 20+ (worst gap the test itself measured: 45 ms):
+    the watcher's event loop stalled, and when it came back it ran BOTH the timer it had armed and the fs
+    events it had queued — two bursts by the watcher's own definition, from a correct watcher (measured
+    2026-12-20). Re-running the burst does not fix that: 3 attempts at 7/10 is still ~34% red, and the failed
+    attempt's registrations stay in `app.bridge.regs`, which forces the reveal claim to be weakened to cover
+    them. The fix is the KNOB — `app_mcp.ts` reads `LOOM_APP_DEBOUNCE_MS`, and the burst test sets it to 2 s
+    and spans it with 40 ms gaps (50x under the period): one attempt, the exact `[true, false]` assertion
+    back, 10/10 green at load 2, and reverting `poke()` to a fixed timer still turns it red.
 
 And the log-reading rule, because it cost hours: **`deno test` puts the failure text at the END of the run**
 (`/ FAILURES /`), not beside the `... FAILED` line, so `grep -A` at the test name finds nothing.

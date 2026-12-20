@@ -89,7 +89,8 @@
  * non-zero exit at startup fails the start; on `publish` it returns a failure carrying the last 40 lines
  * and loombot keeps serving the PREVIOUS version, because nothing was registered.
  *
- * `--watch <path>` (repeatable) rebuilds and republishes on a change: debounced 300ms, coalesced, and
+ * `--watch <path>` (repeatable) rebuilds and republishes on a change: debounced 300ms (`LOOM_APP_DEBOUNCE_MS`
+ * overrides it, for the one test that needs a quiet period no scheduler stall can outlive), coalesced, and
  * serialised with `publish` through one chain, so two builds never run at once and a change DURING a
  * build schedules exactly one more. It is MECHANICAL — it never notifies the agent; each cycle is a log
  * line, a failed one leaves the previous version serving, and `state()` reports the last outcome. That
@@ -853,8 +854,21 @@ async function apply(out: Handled): Promise<string> {
 
 /** How much build output a failed `publish` carries back. The whole of it is in the log. */
 const BUILD_TAIL_LINES = 40;
-/** Quiet time after the last change before a watch cycle starts: an editor's save is several writes. */
-const DEBOUNCE_MS = 300;
+/**
+ * Quiet time after the last change before a watch cycle starts: an editor's save is several writes.
+ *
+ * `LOOM_APP_DEBOUNCE_MS` overrides it SO A TEST CAN SET A QUIET PERIOD AN ORDER OF MAGNITUDE ABOVE ANY
+ * SCHEDULER STALL. This period is the WATCHING process's event loop: a burst of writes that has to outlive
+ * it is therefore a claim about the machine, and under load one burst came back as two cycles (measured
+ * 2026-12-20, `tests/app_mcp_build_test.ts`). A watch runs at 300 ms; the override is for that test.
+ *
+ * A value that is not a positive number (0, a negative, anything unparseable) falls back to 300 rather
+ * than arming a 0 ms rebuild loop.
+ */
+const DEBOUNCE_MS_OVERRIDE = Number(Deno.env.get("LOOM_APP_DEBOUNCE_MS") ?? "");
+const DEBOUNCE_MS = Number.isFinite(DEBOUNCE_MS_OVERRIDE) && DEBOUNCE_MS_OVERRIDE > 0
+  ? DEBOUNCE_MS_OVERRIDE
+  : 300;
 /** How long output may keep arriving after the build EXITED before the pipes are let go of. */
 const PIPE_GRACE_MS = 500;
 
