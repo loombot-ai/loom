@@ -35,7 +35,7 @@
  * ONE BLOCK, ONE SENTENCE, ONE ROW PER VALUE, AND A LABELLED FORM UNDER THEM (the owner, 2026-11-25). The sentence
  * says what the list is for, in a person's words and never in the product's (`[[masked sin]]` is the marker itself,
  * so the sentence shows the thing it describes). **IT MUST BE TRUE FOR A SHORT VALUE TOO** (review of #56,
- * 2026-12-20): a value under `MIN_SKELETON` is stored and NOT masked, and its own row says `not masked - too
+ * 2026-12-20): a value no spelling of which reaches `MIN_FORM_CHARS` is stored and NOT masked, and its own row says `not masked - too
  * short`, so a sentence promising that everything added here is replaced by `[[masked name]]` would contradict
  * the row two lines under it - hence the second sentence, which is the consequence and not a rule.
  * Each row is the name, the marker that replaces it, and its shapes
@@ -49,7 +49,7 @@
  *
  * WHERE THE RULES ARE. Nowhere in this file: `loom/pii.ts` validates a value (a value at all, the groups, the
  * length table, the name's alphabet, the duplicate), decides WHETHER IT IS MASKED (a value shorter than its
- * `MIN_SKELETON` is stored and replaced nowhere), and computes the shapes. The page CALLS it, over
+ * `MIN_FORM_CHARS` is stored and replaced nowhere), and computes the shapes. The page CALLS it, over
  * `POST /apis/pii` (`loombot/pii_api.ts`), and the client renders what the answer carries - so a person's typing
  * is judged by the same functions `loom pii add` uses, and there is no second copy to drift.
  *
@@ -62,7 +62,7 @@
  */
 export const SENSITIVE_SECTION = `<section id="settingssensitive" class="settingsblock">
 <p class="blocklab">sensitive info</p>
-<p id="piisaid" class="blocksaid">Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. A value shorter than 8 characters once its separators are gone is kept for code to use and not masked, so anything that prints it sends it to the model in the clear. Nothing else changes: your work with the model carries on, and the original stays where you keep it.</p>
+<p id="piisaid" class="blocksaid">Some values identify you: a social insurance number, a card number, a passport number. Add one here and it is replaced by [[masked name]] wherever it would otherwise be sent to the model - so the model knows a value is there, but never sees it. A spelling shorter than 8 characters once its spaces, dashes, dots and parentheses are gone is not masked: it is kept for code to use, so anything that prints it sends it to the model in the clear. Nothing else changes: your work with the model carries on, and the original stays where you keep it.</p>
 <ul id="piilist" class="piilist blocklist"></ul>
 <p id="piimsg" class="provnote" role="status" hidden></p>
 <!-- **AN ACTION IS LOWER CASE AND IT REVEALS ITS OWN FORM** (the owner, 2026-11-26, twice in one evening). CASE IS A

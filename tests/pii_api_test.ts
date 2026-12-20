@@ -120,8 +120,9 @@ Deno.test("sensitive info: a saved value travels as its name, marker and shapes 
     assertEquals(saved.rows.length, 1);
     assertEquals(saved.rows[0].name, "sin");
     assertEquals(saved.rows[0].placeholder, "[[masked sin]]");
-    // THE FOUR JOINS THE LENGTH TABLE MAKES FOR 9 DIGITS (3-3-3), plus the rule that made them: `formsOf`.
-    for (const shape of ["###-###-###", "### ### ###", "###.###.###", "#########"]) {
+    // THE FIVE SPELLINGS 9 DIGITS HAVE (`variantsOf`, owner 2026-12-20): as typed, the flat form, and BOTH
+    // groupings in `GROUPING` (3-3-3 and 3-2-4), each joined with a dash and with a space. No dotted one.
+    for (const shape of ["#########", "###-###-###", "### ### ###", "###-##-####", "### ## ####"]) {
       assert(saved.rows[0].shapes.includes(shape), "the answer is missing the shape " + shape);
     }
     // NOT ONE DIGIT OF IT, in the answer or in the document that draws the block.
