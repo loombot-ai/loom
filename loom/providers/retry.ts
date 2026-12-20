@@ -609,6 +609,22 @@ export function throttled(e: unknown): boolean {
   return typeof inner === "number" && THROTTLE_STATUS.has(inner);
 }
 
+/**
+ * Is this the AWS SDK's CREDENTIAL CHAIN failing — `CredentialsProviderError`, typically "Could not load
+ * credentials from any providers" — the other provider error `withTurnDeadline` retries?
+ *
+ * The SDK resolves credentials in its `serialize` step (`httpAuthSchemeMiddleware`), BEFORE its retry
+ * middleware, so its own ladder never sees this error: a chain that failed ONCE — a `credential_process` or
+ * an SSO token cache caught mid-refresh — ended the turn on the spot, and an agent with nobody to say
+ * "continue" (a sub-agent, a long-running watcher) went idle. It gets the turn's rounds instead, with
+ * `backoffMs` between them because no SDK backed off first; the SDK's credential cache keeps no failure, so
+ * each round walks the chain again. A chain that is simply not configured fails every round: the cost is
+ * the backoff, 7.5-15 s, and then the SDK's own error, whose message says what to fix.
+ */
+export function credentialFailure(e: unknown): boolean {
+  return (e as { name?: unknown } | null | undefined)?.name === "CredentialsProviderError";
+}
+
 /** Is this throttle an UNAVAILABLE one (503, `ServiceUnavailableException`), which gets
  * `UNAVAILABLE_RETRIES` rather than `TURN_RETRIES`? */
 export function unavailable(e: unknown): boolean {
@@ -696,8 +712,11 @@ function throttleName(e: unknown): string {
  * naming the rounds, the time and the last refusal. A `MidStreamError` is not one of these: it has had
  * `withMidStreamRetry`'s resends (`throttled`); nor is a refusal the server said not to retry.
  *
- * **An interrupt is never retried.** Retrying only on `TurnDeadlineError` and a recognised throttle is
- * what guarantees it: a caller's abort surfaces as the SDK's `AbortError` (or, if it lands before the call, as the relayed
+ * **A FAILED CREDENTIAL CHAIN gets the same rounds** (`credentialFailure`), each after a `backoffMs` wait;
+ * after the last one the turn fails with the SDK's own `CredentialsProviderError`.
+ *
+ * **An interrupt is never retried.** Retrying only on `TurnDeadlineError`, a recognised throttle and a
+ * credential failure is what guarantees it: a caller's abort surfaces as the SDK's `AbortError` (or, if it lands before the call, as the relayed
  * reason), never as our own class, so Ctrl-C propagates on the spot. Checked explicitly by
  * `hang_backstop_test.ts`, because it is the property most easily lost by widening the catch — and
  * belt-and-braces, the caller's signal is re-tested before the next attempt starts, so an abort that
@@ -724,7 +743,7 @@ export async function withTurnDeadline<T>(
     signal?: AbortSignal;
     label?: string;
     retries?: number;
-    /** Called every time OUR deadline fires, or a throttle round ends (`throttled`), so the caller can
+    /** Called every time OUR deadline fires, or a throttle or credential round ends, so the caller can
      * throw away whatever might be wedged — for `bedrock.ts`, its cached client (and with it the SDK's
      * retry quota). Deliberately a callback rather than a `Provider` argument:
      * `retry.ts` is the policy and must not learn what a provider is. */
@@ -740,11 +759,12 @@ export async function withTurnDeadline<T>(
     try {
       return await oneBoundedAttempt(call, ms, silenceMs, label, opts.signal);
     } catch (e) {
-      // ONLY our own fired deadline and a throttle the provider's ladder gave up on are retryable.
-      // Anything else — an abort (a DECISION), a 4xx, a `MidStreamError` that already had
-      // `withMidStreamRetry`'s resends — propagates untouched. `retries: 0` leaves a throttle untouched too.
+      // ONLY our own fired deadline, a throttle the provider's ladder gave up on and a failed credential
+      // chain are retryable. Anything else — an abort (a DECISION), a 4xx, a `MidStreamError` that already
+      // had `withMidStreamRetry`'s resends — propagates untouched. `retries: 0` leaves the last two untouched.
       const throttle = retries > 0 && !(e instanceof TurnDeadlineError) && throttled(e);
-      if (!(e instanceof TurnDeadlineError) && !throttle) throw e;
+      const creds = retries > 0 && credentialFailure(e);
+      if (!(e instanceof TurnDeadlineError) && !throttle && !creds) throw e;
       // DROP WHATEVER MIGHT BE WEDGED, before deciding whether to retry — and unconditionally, not
       // only when a retry follows. The state this exists to discard (a memoised credential resolution
       // that never completes) outlives the call, so leaving it in place would hand the NEXT turn the
@@ -770,6 +790,15 @@ export async function withTurnDeadline<T>(
       const limit = throttle && unavailable(e) ? Math.min(retries, UNAVAILABLE_RETRIES) : retries;
       if (attempt >= limit) {
         throw throttle ? new ThrottledError(label, attempt + 1, Date.now() - t0, e) : e;
+      }
+      // A failed credential chain was not backed off by any SDK, so this round waits first — announced by
+      // `backoffMs`, which prints and sleeps in one function.
+      if (creds) {
+        await abortableSleep(
+          backoffMs(attempt, label + " (" + throttleName(e) + ")", undefined, limit + 1),
+          opts.signal,
+        );
+        continue;
       }
       // `attempt` is 0-based, so the NEXT attempt is human-numbered `attempt + 2` of `retries + 1`.
       // Computed at the call site, where the loop variable's base is visible, rather than inside the
@@ -994,7 +1023,12 @@ export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
  * `\x1b[2m` directly rather than `cli/mod.ts`'s `dim`, because a provider must not import the terminal
  * driver — that would drag ink into gym runs, which is what the lazy `await import` exists to avoid.
  */
-export function backoffMs(attempt: number, label: string, retryAfter?: number): number {
+export function backoffMs(
+  attempt: number,
+  label: string,
+  retryAfter?: number,
+  of = ATTEMPTS,
+): number {
   // A SERVER-DIRECTED wait wins when it is one we are willing to honour (`retryAfterMs`): the server
   // knows when its rate window reopens, and retrying before it only spends an attempt on a second 429.
   // Capped at a minute (`RETRY_AFTER_MAX_MS`), so a server asking for an hour waits a minute.
@@ -1003,7 +1037,7 @@ export function backoffMs(attempt: number, label: string, retryAfter?: number): 
     ? Math.min(retryAfter, RETRY_AFTER_MAX_MS)
     : Math.min(BASE_MS * 2 ** attempt * (1 + Math.random()), MAX_DELAY_MS);
   console.error(
-    `\x1b[2m[loom] ${label} failed — attempt ${attempt + 1}/${ATTEMPTS}, retrying in ${
+    `\x1b[2m[loom] ${label} failed — attempt ${attempt + 1}/${of}, retrying in ${
       (delay / 1000).toFixed(1)
     }s${told ? " (the server's retry-after)" : ""}\x1b[22m`,
   );
