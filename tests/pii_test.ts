@@ -570,7 +570,9 @@ Deno.test("pii: a value reaches a repl's environment only when its agent flag is
 
   const ok = piiEnv(["CF_token"], path);
   assertEquals(ok.refused, undefined);
-  assertEquals(ok.vars, { CF_token: "abcdefgh12345678" });
+  // THE VALUE TRAVELS AS LOOM_PI_<name>, NOT AS THE BARE NAME: LOOM_ is what the scrub already drops, so
+  // a delivered value cannot leak to a child the agent starts.
+  assertEquals(ok.vars, { LOOM_PI_CF_token: "abcdefgh12345678" });
 
   // NOT FLAGGED: the person who stored it did not say the agent may use it.
   assertStringIncludes(String(piiEnv(["sin"], path).refused), "not marked as usable by the agent");
@@ -581,10 +583,10 @@ Deno.test("pii: a value reaches a repl's environment only when its agent flag is
   assertStringIncludes(String(piiEnv(["Some-ID"], path).refused), "not a shell variable name");
   // THE LIST THE AGENT READS BEFORE ASKING: only the flagged ones, never the value.
   assertEquals(piiAgentNames(path), ["CF_token", "Some-ID"]);
-  // A NAME THAT WOULD OVERWRITE THE CHILD'S OWN ENVIRONMENT is refused where the environment is built
-  // (`loom/repl/proc.ts`), and the message says which variable it was.
+  // A VALUE REGISTERED UNDER AN OS VARIABLE'S NAME arrives as `LOOM_PI_PATH` and never as `PATH`: the
+  // prefix is the whole of the collision story - no delivered name can collide with a booted one.
   assertEquals(addPii("PATH", "abcdefgh12345678", path, true).code, 0);
-  assertEquals(piiEnv(["PATH"], path).vars, { PATH: "abcdefgh12345678" });
+  assertEquals(piiEnv(["PATH"], path).vars, { LOOM_PI_PATH: "abcdefgh12345678" });
 });
 
 Deno.test("pii: an exec's environment reaches the body and `sh`, past mustScrub", async () => {
@@ -602,17 +604,22 @@ Deno.test("pii: an exec's environment reaches the body and `sh`, past mustScrub"
   });
   try {
     // A KEY-shaped name on purpose: `mustScrub` strips every `_API_KEY` at spawn, and the value a person
-    // named arrives with the EXEC instead (`js_repl.ts` `case "exec"`), which is the one door through it.
+    // named arrives with the EXEC instead (`js_repl.ts` `case "exec"`), which is the one door through it -
+    // and it arrives as `LOOM_PI_<name>`, so `$LOOM_PI_ANTHROPIC_API_KEY` is what both the body and `sh`
+    // read.
     const ran = await repl.run(
-      'const sh1 = await sh("echo $ANTHROPIC_API_KEY"); ' +
-        'return JSON.stringify([Deno.env.get("ANTHROPIC_API_KEY"), sh1.stdout.trim(), ' +
-        'Deno.env.get("PII_KEYS")]);',
+      'const sh1 = await sh("echo $LOOM_PI_ANTHROPIC_API_KEY"); ' +
+        'return JSON.stringify([Deno.env.get("LOOM_PI_ANTHROPIC_API_KEY"), sh1.stdout.trim(), ' +
+        'Deno.env.get("LOOM_PI")]);',
       "e1",
       {
         waitMs: 250,
         maxWaitMs: 30_000,
         wake: () => false,
-        env: { ANTHROPIC_API_KEY: "sk-abcdefgh12345678", PII_KEYS: "ANTHROPIC_API_KEY" },
+        env: {
+          LOOM_PI_ANTHROPIC_API_KEY: "sk-abcdefgh12345678",
+          LOOM_PI: "ANTHROPIC_API_KEY",
+        },
       },
     );
     // THE THREE HALVES SEPARATELY: the body's own env, the shell's env, and the list - a single substring
@@ -622,24 +629,18 @@ Deno.test("pii: an exec's environment reaches the body and `sh`, past mustScrub"
     const [body, shOut, list] = JSON.parse(said(ran.value)) as [unknown, unknown, unknown];
     assertEquals(body, "sk-abcdefgh12345678", "Deno.env.get in the body");
     assertEquals(shOut, "sk-abcdefgh12345678", "the same name from sh's own environment");
-    assertEquals(list, "ANTHROPIC_API_KEY", "PII_KEYS names what the agent may ask for");
+    assertEquals(list, "ANTHROPIC_API_KEY", "LOOM_PI names what the agent may ask for");
   } finally {
     await repl.close();
   }
 });
 
-Deno.test("pii: a repl child does NOT inherit the harness's PII_KEYS - the exec's own arrives", async () => {
-  // THE HARNESS'S LIST IS NOT THIS REPL'S LIST. `PII_KEYS` is delivered PER EXEC (`worker/agent.ts`
-  // `#piiEnvForExec`), so a child that booted with a copy inherited from whatever started the harness - a loom
-  // session's own environment carries one - would (a) answer `Deno.env.get("PII_KEYS")` with ANOTHER
-  // machine's list and (b) have every exec's `PII_KEYS` REFUSED in the child (`js_repl.ts` `BOOT_ENV`: a name
-  // the child booted with cannot be replaced), so the list the agent reads could never be the current one.
-  //
-  // MEASURED 2026-12-20: exactly that left this file's exec-environment test and the `repl_run({ pii })` one
-  // RED ON MAIN when `deno task test` ran inside a loom session - the child had booted with the session's
-  // `PII_KEYS`, so the harness's own fix is `loom/repl/proc.ts` `HARNESS_DELIVERED`, pinned here.
-  await withEnvWindow(["PII_KEYS"], async () => {
-    Deno.env.set("PII_KEYS", "SOMEONE_ELSES_LIST");
+Deno.test("pii: a repl child does NOT inherit the harness's LOOM_PI - the exec's own arrives", async () => {
+  // THE HARNESS'S LIST IS NOT THIS REPL'S LIST, and the rule that keeps it out is just `LOOM_`
+  // (`proc.ts` `inheritableEnv` -> `mustScrub`): the child's environment is scrubbed at spawn, so the
+  // session's own `LOOM_PI` never reaches it.
+  await withEnvWindow(["LOOM_PI"], async () => {
+    Deno.env.set("LOOM_PI", "SOMEONE_ELSES_LIST");
     const dir = await scratchDir("loom-pii-inherit-");
     const repl = new Repl({
       name: "inherit",
@@ -654,19 +655,19 @@ Deno.test("pii: a repl child does NOT inherit the harness's PII_KEYS - the exec'
     });
     const said = (v: unknown) =>
       (v as Array<{ text?: string }> | undefined)?.map((b) => b.text ?? "").join("") ?? "";
-    const read = 'return JSON.stringify([Deno.env.get("PII_KEYS") ?? null])';
+    const read = 'return JSON.stringify([Deno.env.get("LOOM_PI") ?? null])';
     try {
-      // THE EXEC'S OWN LIST REACHES THE BODY: not refused as a name the child booted with.
+      // THE EXEC'S OWN LIST REACHES THE BODY.
       const named = await repl.run(read, "e1", {
         waitMs: 250,
         maxWaitMs: 30_000,
         wake: () => false,
-        env: { PII_KEYS: "CF_token" },
+        env: { LOOM_PI: "CF_token" },
       });
       assertEquals(
         JSON.parse(said(named.value)),
         ["CF_token"],
-        "the exec's PII_KEYS did not arrive: " + String(named.error ?? ""),
+        "the exec's LOOM_PI did not arrive: " + String(named.error ?? ""),
       );
       // AND NOTHING OF THE HARNESS'S LIST IS IN THE CHILD: an exec that names no environment reads none.
       const bare = await repl.run(read, "e2", {
@@ -677,17 +678,21 @@ Deno.test("pii: a repl child does NOT inherit the harness's PII_KEYS - the exec'
       assertEquals(
         JSON.parse(said(bare.value)),
         [null],
-        "the child inherited the harness's PII_KEYS",
+        "the child inherited the harness's LOOM_PI",
       );
     } finally {
       await repl.close();
     }
   });
 });
-Deno.test("pii: a name the repl's own environment already has is refused, not overwritten", async () => {
-  const dir = await scratchDir("loom-pii-clash-");
+Deno.test("pii: an exec's environment is an OVERLAY - no name is refused, and nothing outlives the exec", async () => {
+  // Every name a pii delivery carries is `LOOM_PI_*` and the child's own boot environment has no `LOOM_`
+  // variable at all (scrubbed at spawn), so nothing delivered shadows anything booted; and the overlay
+  // (`js_repl.ts` `execScope`) reads first, so even a name the child DID boot with is simply overlaid for
+  // that exec and gone the next.
+  const dir = await scratchDir("loom-pii-overlay-");
   const repl = new Repl({
-    name: "clash",
+    name: "overlay",
     workdir: dir,
     logDir: dir,
     bridgeUrl: "http://127.0.0.1:1",
@@ -698,16 +703,30 @@ Deno.test("pii: a name the repl's own environment already has is refused, not ov
     onPromotedMs: () => {},
   });
   try {
-    // `PATH` is in the environment the child BOOTED with (`js_repl.ts` BOOT_ENV), so this exec is refused
-    // and the body never runs.
-    const ran = await repl.run('return "ran:" + Deno.env.get("PATH")', "e1", {
+    const read = 'return JSON.stringify([Deno.env.get("PATH")])';
+    const ran = await repl.run(read, "e1", {
       waitMs: 250,
       maxWaitMs: 30_000,
       wake: () => false,
       env: { PATH: "/nowhere" },
     });
-    assertStringIncludes(String(ran.error), "already a variable of the repl's own environment");
-    assertEquals(ran.value, undefined, "the body ran despite the refusal");
+    assert(!ran.error, "an exec env was refused: " + String(ran.error ?? ""));
+    assertEquals(
+      JSON.parse((ran.value as Array<{ text?: string }>).map((b) => b.text ?? "").join("")),
+      ["/nowhere"],
+      "the exec's own value did not shadow the booted one",
+    );
+    // AND THE NEXT EXEC SEES THE CHILD'S OWN PATH AGAIN - an overlay, not a write.
+    const after = await repl.run(read, "e2", {
+      waitMs: 250,
+      maxWaitMs: 30_000,
+      wake: () => false,
+    });
+    assertEquals(
+      JSON.parse((after.value as Array<{ text?: string }>).map((b) => b.text ?? "").join("")),
+      [Deno.env.get("PATH")],
+      "the novel PATH outlived the exec",
+    );
   } finally {
     await repl.close();
   }
@@ -728,12 +747,13 @@ Deno.test("pii: repl_run hands a named value to ANY repl, and a refusal is the t
     {
       tools: [
         // 1. THE DEFAULT REPL EXISTS (no `create`), and it can already READ THE LIST of names it may ask for.
-        { name: "repl_run", args: { code: 'return Deno.env.get("PII_KEYS")' } },
-        // 2. NAMING A VALUE IN A REPL THAT IS ALREADY RUNNING: it works - the value rides the exec.
+        { name: "repl_run", args: { code: 'return Deno.env.get("LOOM_PI")' } },
+        // 2. NAMING A VALUE IN A REPL THAT IS ALREADY RUNNING: it works - the value rides the exec, as
+        // `LOOM_PI_<name>`.
         {
           name: "repl_run",
           args: {
-            code: 'return "seen:" + (Deno.env.get("CF_token") ? "yes" : "no")',
+            code: 'return "seen:" + (Deno.env.get("LOOM_PI_CF_token") ? "yes" : "no")',
             pii: ["CF_token"],
           },
         },
@@ -741,7 +761,7 @@ Deno.test("pii: repl_run hands a named value to ANY repl, and a refusal is the t
         {
           name: "repl_run",
           args: {
-            code: 'return "seen:" + (Deno.env.get("CF_token") ? "yes" : "no")',
+            code: 'return "seen:" + (Deno.env.get("LOOM_PI_CF_token") ? "yes" : "no")',
             name: "use",
             create: true,
             pii: ["CF_token"],
@@ -766,7 +786,7 @@ Deno.test("pii: repl_run hands a named value to ANY repl, and a refusal is the t
     .filter((m) => m.role === "tool")
     .map((m) => (m.content ?? []).map((b) => b.text ?? "").join(""));
   assertEquals(tools.length, 5, "one result per call: " + JSON.stringify(tools));
-  assertEquals(tools[0].trim(), "CF_token", "PII_KEYS lists the one value the person flagged");
+  assertEquals(tools[0].trim(), "CF_token", "LOOM_PI lists the one value the person flagged");
   assertStringIncludes(tools[1], "seen:yes");
   assert(!tools[1].includes("abcdefgh12345678"), "the VALUE was echoed back into the transcript");
   assertStringIncludes(tools[2], "seen:yes");
@@ -791,9 +811,9 @@ Deno.test("pii: an exec's environment is that exec's alone - two in flight do no
     (v as Array<{ text?: string }> | undefined)?.map((b) => b.text ?? "").join("") ?? "";
   // `get`, `has` AND `toObject` AGREE about the exec's own value: the overlay is on all three (`js_repl.ts`),
   // so a body that asks `has` first is not told there is nothing while `get` hands it a value.
-  const read = 'return JSON.stringify([Deno.env.get("CF_token") ?? null, ' +
-    'Deno.env.get("SILICONFLOW_API_KEY") ?? null, Deno.env.has("CF_token"), ' +
-    'Object.keys(Deno.env.toObject()).includes("CF_token")])';
+  const read = 'return JSON.stringify([Deno.env.get("LOOM_PI_CF_token") ?? null, ' +
+    'Deno.env.get("LOOM_PI_SILICONFLOW_API_KEY") ?? null, Deno.env.has("LOOM_PI_CF_token"), ' +
+    'Object.keys(Deno.env.toObject()).includes("LOOM_PI_CF_token")])';
   try {
     // TWO EXECS AT ONCE, each naming a DIFFERENT value: the one that reads LAST (300 ms) must still see only
     // its own - a process-global `Deno.env` would have handed it the other's.
@@ -802,13 +822,13 @@ Deno.test("pii: an exec's environment is that exec's alone - two in flight do no
         waitMs: 250,
         maxWaitMs: 30_000,
         wake: () => false,
-        env: { CF_token: "aaaaaaaaaaaaaaaa" },
+        env: { LOOM_PI_CF_token: "aaaaaaaaaaaaaaaa" },
       }),
       repl.run("await new Promise((r) => setTimeout(r, 50)); " + read, "e2", {
         waitMs: 250,
         maxWaitMs: 30_000,
         wake: () => false,
-        env: { SILICONFLOW_API_KEY: "bbbbbbbbbbbbbbbb" },
+        env: { LOOM_PI_SILICONFLOW_API_KEY: "bbbbbbbbbbbbbbbb" },
       }),
     ]);
     assertEquals(

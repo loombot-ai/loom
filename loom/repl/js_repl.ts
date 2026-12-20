@@ -17,11 +17,6 @@
 // deno-lint-ignore no-import-prefix -- no config reaches this process; see above.
 import { z } from "npm:zod@4.6.4";
 
-// THE ENVIRONMENT THIS PROCESS BOOTED WITH (`Repl` spawns it once). `exec`'s own `env` may not replace a
-// name that is in here - `PATH`, `HOME`, `TMPDIR` would replace what the repl's own `sh` resolves by - and
-// because it is the BOOT list, the variables `mustScrub` removed at spawn (`*_API_KEY`) are not in it and
-// a PII value named that way still gets through.
-const BOOT_ENV: ReadonlySet<string> = new Set(Object.keys(Deno.env.toObject()));
 import { OWN_GROUP, OwnedGroup } from "../proctree.ts";
 import { GroupList } from "../cmdgroups.ts";
 // The spawn RECORD (`../spawns.ts`) — the net for the paths that run no code at all. See the comment
@@ -576,9 +571,10 @@ g.unloadTools = unloadTools;
 /** The exec whose async scope a call was made in — see `exec()`, which is the only thing that sets
  * it, and `sh()`, which is the only thing that reads it.
  *
- * IT CARRIES THE EXEC'S OWN ENVIRONMENT (`env`): the PII values the call named (`pii` on `repl_run`), and
- * `PII_KEYS`. Scoped HERE rather than written into the process's `Deno.env`: several execs of one repl run
- * at once, and a process-global variable would cross between them and outlive the call that named it. */
+ * IT CARRIES THE EXEC'S OWN ENVIRONMENT (`env`): the PII values the call named (`pii` on `repl_run`), each
+ * as `LOOM_PI_<name>`, and `LOOM_PI`. Scoped HERE rather than written into the process's `Deno.env`:
+ * several execs of one repl run at once, and a process-global variable would cross between them and outlive
+ * the call that named it. */
 const execScope = new AsyncLocalStorage<{ id: string; env: Record<string, string> }>();
 
 /** The environment of the exec this code runs under (empty outside one). */
@@ -2110,23 +2106,14 @@ function onRequest(req: Record<string, unknown>): void {
       //
       // Note what this does NOT need protecting from: a body spinning in a synchronous loop cannot
       // be interleaved with anything, because it holds the event loop and no request is handled.
-      // THE ENVIRONMENT THIS EXEC CARRIES (`req.env`: the PII values the call named, and `PII_KEYS`) rides
-      // the exec scope (`execScope`) - `Deno.env.get` and `sh` read it there, so two execs of one repl do not
-      // see each other's and nothing outlives the call. A name the child BOOTED with is REFUSED (it would
-      // shadow what the repl's own `sh` resolves by), and the refusal is this exec's result.
+      // THE ENVIRONMENT THIS EXEC CARRIES (`req.env`: the PII values the call named, each as
+      // `LOOM_PI_<name>`, and `LOOM_PI`) rides the exec scope (`execScope`) - `Deno.env.get` and
+      // `sh` read it there, so two execs of one repl do not see each other's and nothing outlives the call.
+      // Every name this carries is `LOOM_PI_*`, and the child's boot environment has no `LOOM_` variable
+      // (`mustScrub` removed them at spawn) - so nothing delivered can shadow anything booted.
       const wanted: Record<string, string> = {};
       if (req.env && typeof req.env === "object") {
         const incoming = req.env as Record<string, unknown>;
-        const bad = Object.keys(incoming).find((k) => BOOT_ENV.has(k));
-        if (bad !== undefined) {
-          emit({
-            event: "result",
-            id: String(req.id ?? ""),
-            error: "pii: " + JSON.stringify(bad) +
-              " is already a variable of the repl's own environment - a value cannot replace it",
-          });
-          break;
-        }
         for (const [k, v] of Object.entries(incoming)) wanted[k] = String(v);
       }
       exec(

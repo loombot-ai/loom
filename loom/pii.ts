@@ -641,8 +641,9 @@ function describe(value: unknown): string {
  * THE NAMES A REPL MAY HAVE, AS ENVIRONMENT VARIABLES - or the sentence that says why it may not.
  *
  * Three refusals, and each is a decision rather than a defence:
- *   - THE NAME MUST BE A SHELL VARIABLE (`[A-Za-z_][A-Za-z0-9_]*`): `$Some-ID` is not a variable in `sh`,
- *     so injecting it would put a value where nothing can name it. The value is NOT renamed to fit.
+ *   - THE NAME MUST BE A SHELL VARIABLE (`[A-Za-z_][A-Za-z0-9_]*`), because it becomes one: the value is
+ *     handed over as `LOOM_PI_<name>`, and `$LOOM_PI_Some-ID` is not a variable in `sh`. The value is NOT
+ *     renamed to fit.
  *   - IT MUST BE REGISTERED: a name nobody registered is a typo, not an empty variable.
  *   - IT MUST BE FLAGGED `agent: true` - the person who stored the value said the agent may use it.
  *
@@ -655,6 +656,23 @@ function describe(value: unknown): string {
  * the body still reads the variable and `fetch` is allowed.
  */
 export const PII_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * THE ENVIRONMENT VARIABLE A NAMED PII VALUE ARRIVES AS: `LOOM_PI_<name>`.
+ *
+ * THE PREFIX IS THE POINT: `LOOM_` is already what `mustScrub` drops from every process the agent chooses,
+ * so a value delivered to an exec cannot leak to a child the agent starts, and the scrub needs no exception
+ * for it. `PI` is for "private info"; the `pii` name itself is deferred to a rename.
+ */
+export const PII_ENV_PREFIX = "LOOM_PI_";
+
+/** THE LIST VARIABLE: every name a person flagged `agent: true`, comma-separated, as a repl's exec sees it.
+ *
+ * IT HAS NO `_` AFTER `LOOM_PI` ON PURPOSE: a pii entry named `KEYS` is delivered as `LOOM_PI_KEYS`, and a
+ * list called `LOOM_PI_KEYS` would be that very variable - the harness writes the list after the values, so
+ * one entry named `KEYS` would overwrite the list with its own secret. `LOOM_PI` cannot collide with any
+ * `LOOM_PI_<name>`. */
+export const PII_KEYS_VAR = "LOOM_PI";
 
 export function piiEnv(
   names: readonly string[],
@@ -673,7 +691,8 @@ export function piiEnv(
         vars: {},
         refused: "pii: " + JSON.stringify(name) +
           " is not a shell variable name (letters, digits and _ only," +
-          " not starting with a digit) — it cannot be handed to a repl as an environment variable",
+          " not starting with a digit) — it cannot be handed to a repl as " +
+          PII_ENV_PREFIX + "<name>",
       };
     }
     const entry = entries.find((e) => e.name === name);
@@ -687,7 +706,9 @@ export function piiEnv(
           " is not marked as usable by the agent — its `agent` flag is off",
       };
     }
-    vars[name] = entry.literal;
+    // THE VALUE TRAVELS AS `LOOM_PI_<name>`, NOT AS THE BARE NAME: the prefix is what `mustScrub` already
+    // drops from any process the agent starts (`LOOM_`), so the delivery needs no exception in the scrub.
+    vars[PII_ENV_PREFIX + name] = entry.literal;
   }
   return { vars };
 }
@@ -695,26 +716,18 @@ export function piiEnv(
 /**
  * THE NAMES THE AGENT MAY NAME: every entry whose `agent` flag is on, in file order.
  *
- * This is what a repl's environment carries as `PII_KEYS` - the answer to "which values may I ask for?" before
- * the agent has asked for any. A name is not a secret (`piiRows` draws every one on the private-info page);
- * the literal never leaves this file except through `piiEnv`, and only after the same flag said yes. A list
- * that cannot be read is an EMPTY list here - a repl still starts, and `piiEnv` is where a malformed file is
- * loud.
+ * This is what a repl's environment carries as `LOOM_PI` (`PII_KEYS_VAR`) - the answer to "which values may
+ * I ask for?" before the agent has asked for any. A name is not a secret (`piiRows` draws every one on the
+ * private-info page); the literal never leaves this file except through `piiEnv`, and only after the same flag
+ * said yes. A list that cannot be read is an EMPTY list here - a repl still starts, and `piiEnv` is where a
+ * malformed file is loud.
  */
 export function piiAgentNames(path: string): string[] {
   return readOrNone(path).filter((e) => e.agent === true).map((e) => e.name);
 }
 
-/**
- * THE NAMES IN THE LIST at `path`, in file order — what the environment scrub drops (`repl/proc.ts`
- * `inheritableEnv`): a name a person registered as private is a name a child must not inherit.
- */
-export function piiNames(path: string): string[] {
-  return readOrNone(path).map((e) => e.name);
-}
-
-/** The list at `path`, `[]` when it cannot be read: nothing that boots a repl or spawns a child may fail
- * on a broken list (`piiEnv` is where a malformed file is loud). */
+/** The list at `path`, `[]` when it cannot be read: nothing that boots a repl may fail on a broken list
+ * (`piiEnv` is where a malformed file is loud). */
 function readOrNone(path: string): PiiEntry[] {
   try {
     return piiRead(path);
