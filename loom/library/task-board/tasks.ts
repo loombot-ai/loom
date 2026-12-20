@@ -724,8 +724,20 @@ async function formatRecord(dir: string, text: string): Promise<string> {
   const toChild = child.stdin.getWriter();
   // fmt does not answer until it has read stdin to the end, so the whole record goes in and stdin is
   // closed BEFORE stdout is read: there is no interleaving to deadlock on, at any record size.
-  await toChild.write(encoder.encode(text));
-  await toChild.close();
+  try {
+    await toChild.write(encoder.encode(text));
+    await toChild.close();
+  } catch (e) {
+    // A CHILD THAT DIED BEFORE READING ITS STDIN IS THE ANSWER, NOT AN ERROR OF THE WRITE: `deno fmt`
+    // with a broken config exits at once, and the pipe write then fails with EPIPE - a race, measured
+    // 2026-12-19 in CI (`REFUSED EPIPE | Broken pipe` instead of the FMT refusal the caller branches on).
+    // Its exit code and stderr below say why it refused.
+    //
+    // ONLY A BROKEN PIPE IS THAT ANSWER. Anything else the write or the close can throw - a permission, a
+    // descriptor, a bug - is the write failing for a reason of its own, and swallowing it would report that
+    // as the child`s exit code and hide it.
+    if (!(e instanceof Deno.errors.BrokenPipe)) throw e;
+  }
   const done = await child.output();
   const stderr = new TextDecoder().decode(done.stderr).trim();
   if (done.code !== 0) {

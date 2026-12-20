@@ -587,8 +587,15 @@ Deno.test("shell: it exits with a handoff, and its finished RECORD still says wh
   const { result, rollout } = await run([
     js(`await startWorker.shell("quick", "echo one; echo two");
         return "spawned";`),
-    { tool: "wait", args: { seconds: 5 } },
-    js(`return 'status=' + (await workers.quick.status());`),
+    // THE STATUS IS ASKED UNTIL IT IS `exited`, not read once after a fixed wait (2026-12-19: under the
+    // full suite the 5 s wait returned while the worker was still `running`). The cap is the hang
+    // detector - the loop itself is driven by the answer.
+    js(`for (let i = 0; i < 200; i++) {
+      const s = await workers.quick.status();
+      if (s === 'exited') return 'status=' + s;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return 'status=' + (await workers.quick.status());`),
     { final: "done" },
   ], { rolloutTtlSec: 30, procBudget: 8 });
 
