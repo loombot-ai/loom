@@ -1091,12 +1091,9 @@ export class Rollout {
   #readAlso(): string[] {
     return [
       join(this.opts.workdir, ".loom"),
-      // THE RUN FOLDER, because every path loom hands an agent lives in it: the truncation marker's log,
-      // a worker's `logDir` in `help(workers)` and `repl_list()`, a sub-agent's handoff log. Under the
-      // workdir it is inside `.loom` above and widens nothing; a `--session` file elsewhere (or a
-      // container runner keeping traces outside the task's tree) puts it outside, and without this every
-      // one of those paths was refused to the agent it was given to.
-      this.#runRoot(),
+      // THE RUN FOLDER, which may lie outside the workdir: every log path loom hands an agent is in it.
+      // A comma cannot be granted (`grantList`), so such a folder loses the grant rather than the repl.
+      ...(this.#runRoot().includes(",") ? [] : [this.#runRoot()]),
       // THE SYSTEM TREE, read where it lies and never moved by a flag: it is the read-only half, and
       // granting it from this same value is what keeps the prompt's path and the sandbox's grant equal.
       BUILTIN_DIR,

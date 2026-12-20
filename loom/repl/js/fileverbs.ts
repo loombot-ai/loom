@@ -170,8 +170,8 @@ function cannotRead(path: string, e: unknown): Error {
   // runtime's.
   const err = new Error(
     `read(${JSON.stringify(path)}): cannot read that file — ${why}. Files are read with YOUR ` +
-      `permissions, so the path has to be inside your workdir or TMPDIR; write it there first if it ` +
-      `is not.`,
+      `permissions, so the path has to be inside your workdir, TMPDIR, a library root or this run's ` +
+      `own folder; copy it into your workdir or TMPDIR first if it is not.`,
   );
   if (e instanceof Error && e.name) err.name = e.name;
   return err;

@@ -255,7 +255,7 @@ Deno.test("value: read() THROWS in the repl on a path it cannot read, and resolv
     const seen = metaText(t) + "\n" + replText(t);
     assertStringIncludes(seen, 'read("/etc/passwd")', "the error names the path it refused");
     assertStringIncludes(seen, "cannot read that file");
-    assertStringIncludes(seen, "inside your workdir or TMPDIR", "and says where a path must be");
+    assertStringIncludes(seen, "inside your workdir, TMPDIR", "and says where a path must be");
     assertStringIncludes(
       seen,
       'read("nope.png")',
