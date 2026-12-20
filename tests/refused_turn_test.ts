@@ -16,6 +16,7 @@ import { Rollout } from "../loom/worker/rollout.ts";
 import { loadSession, writeSession } from "../loom/sessions.ts";
 import { ttlFloor } from "./rollout_fixtures.ts";
 import {
+  awsTarget,
   BEDROCK,
   fakeConverse,
   fakeOpenAI,
@@ -470,6 +471,48 @@ Deno.test("cap: a plain-text conversation refused fails at once — there is not
     assertEquals(run.status, "failed", run.handoff);
     assertStringIncludes(run.handoff, words);
   });
+});
+
+// ---------------------------------------------------------------------------------------------------
+// A 400 THAT IS NOT A VALIDATION ERROR is not about the conversation, so nothing is rewritten. A gateway
+// in front of Converse refusing for its own reason (a quota, a cap, a policy) answers 400 with a body of
+// its own and no AWS error type; the SDK names that `Unknown` with the message `UnknownError`, and the
+// gateway's words survive only as fields on the error.
+
+Deno.test("a 400 that is not a validation error is not repaired — the turn ends with the provider's own words", async () => {
+  const words = JSON.stringify({ error: "model-call cap reached" });
+  let requests = 0;
+  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, async (req) => {
+    await req.text();
+    requests++;
+    return new Response(words, { status: 400, headers: { "content-type": "application/json" } });
+  });
+  const dir = await scratchDir("loom-refused-");
+  try {
+    const url = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
+    const history = resumed(dir, [
+      human("go"),
+      said("", { tool_calls: [call("a", "repl_run")] }),
+      result("a", "repl_run", "1"),
+    ]);
+    const run = await runTask(
+      new BedrockProvider("test-model", 16, true, awsTarget(url)),
+      history,
+      dir,
+    );
+    assertEquals(
+      requests,
+      1,
+      "sent once: a rewrite cannot cure a refusal that is not about the request",
+    );
+    assertEquals(run.status, "failed", run.handoff);
+    assertStringIncludes(run.handoff, "model-call cap reached", "the provider's own words");
+    assertEquals(notices(run.transcript).length, 0, "no rewrite notice");
+    assert(run.transcript.some((m) => m.tool_calls?.length), "the tool call is still a tool call");
+  } finally {
+    await server.shutdown();
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
 });
 
 // ---------------------------------------------------------------------------------------------------
