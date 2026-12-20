@@ -119,6 +119,20 @@ Reproduce a hung end in ~7 s rather than 126: at the CLI nothing shortens `REPL_
 or `REPL_WAIT_MS` (**5 s**) (`repl.ts`), but **two execs in ONE turn** promotes the slow one at the first
 look, because the fast one's answer sets `#answeredThisTurn`. `tests/answered_run_exit_test.ts` is that test.
 
+## The exit code of a SIGNALLED run is the signal's, never `main()`'s
+
+- **A signal listener SUPPRESSES the default action**, so the only thing that ends a signalled process is
+  `flushOnSignal`'s re-raise — and that can only happen AFTER `await close()` has written the transcripts.
+  `main()` returns its exit code in the same breath, so `Deno.exit(await main())` WINS that race: a SIGINTed
+  run reported SUCCESS (`#64`'s CI, ~298ms, `a signalled loom must not report success`). A flush made 1s long
+  (`tests/hang_backstop_test.ts`, the mutant that found it) turns it red every time.
+- So `main.ts`'s top level asks `signalled()` (`flush_on_signal.ts`) and, after a signal, PARKS: it never
+  reaches `Deno.exit`, whatever code it got. **Deleting that check is the race coming back, not a tidy-up.**
+  The flag is set the INSTANT the signal lands, not when the flush ends — an answer that arrived with the
+  flush would arrive too late to stop the exit — and a child test pins that ordering.
+- One `Deno.exit` is left in that block, after the check: a throw already sets a non-zero `code` (2 usage,
+  1 everything else), so the only code a signal could ever have reported is the success path's 0.
+
 ## WHICH DENO RUNS A CHILD, AND WHERE THE TREE'S PROGRAMS LIVE
 
 - **`Deno.execPath()` is the interpreter for every child that is itself a Deno program**, and it is right
