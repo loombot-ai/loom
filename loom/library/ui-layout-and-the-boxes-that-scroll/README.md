@@ -7,6 +7,8 @@ as_of: 2026-12-18
 
 # Three layout traps, each measured on the deployed edge
 
+**When a box will not scroll or spills out of its card, check these before changing anything else: is it a box at all (`display`, trap 1), does its flex column have a definite height (trap 2), and are you styling the card's real direct child, `.blockmain` (trap 3)? Then a name that throws (4), what the person sees (6), and the sibling that already does it (7).**
+
 ## 1. `clientWidth`/`scrollWidth` of 0 means "not a box", not "no overflow"
 
 **`.piiscroll` was a `<span>` with `display: inline; overflow-x: auto; max-width: 100%`.** Measured on

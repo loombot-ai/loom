@@ -1,0 +1,24 @@
+# modes-in-loom: fixed and removed — the re-verification, and where each fix is
+
+Part of the `modes-in-loom` entry: [README.md](README.md) says what to do and which file holds what. Moved here verbatim from it.
+
+# Fixed and removed from this list
+
+Eleven items are gone because they are FIXED on main, not because they were reconsidered. Kept here as a record so
+the numbering gaps are not read as omissions — and note the numbering of everything else is unchanged, so
+"mode 7" still means what it meant.
+
+**Re-verified on `next`, 2026-09-25 (HEAD `b53625a`).** Each fix was checked for two things: that what it removed is still absent (by `grep -rn` over `loom/` and `loombot/`), and that its replacement is still where the entry says. The records below quote line numbers as of their own commits. The current anchors are these:
+
+| #    | removed — still absent?                                                                                                   | replacement, where it is now                                                                                                                                                                            |
+| ---- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | the discarded return value — yes                                                                                          | `Rollout.#makeRoom` pushes to `parent.harnessNotices` (`Worker.harnessNotices`, `worker.ts`), and `AgentWorker` drains it into `meta.harness`                                                           |
+| 2    | the `!wake \|\|` arm — yes                                                                                                | `Repl.run(code, id, { wake, waitMs = REPL_WAIT_MS, maxWaitMs = REPL_MAX_WAIT_MS })`, `repl.ts`                                                                                                          |
+| 3    | `after?`, `whenNewerThan` — 0 hits                                                                                        | `Worker.read(awaitUser = false)`, parking on `InputQueue.whenMatching`. 4 call sites in `agent.ts`, one passes `true`: the same count as filed                                                          |
+| 4    | the two defaults — yes                                                                                                    | nothing left to replace: the flag, `DEFAULT_GLOBAL_UPDATE` and `Rollout.#globalUpdate` all retired 2026-10-05 (`flags.ts`), and `--library` replaces the personal library rather than sitting beside it |
+| 5, 6 | `SSEClientTransport` — only in a comment. The positional array — yes, pinned by `@ts-expect-error` in `tests/mcp_test.ts` | `mountMcpServer(bridge, name, spec, opts)`, `mcp.ts`.                                                                                                                                                   |
+| 7    | `#known` — only in the comment recording it                                                                               | `Repl`'s `onDied` (`repl.ts`) and the owner's drop (`agent.ts`); the two refusals ("Pass create: true …") are in `agent.ts`                                                                             |
+| 8    | `--resume`, `last` — gone as flags (comments only)                                                                        | `sessionPath(spec, workdir, mode)`, `sessions.ts`, contains no `throw`                                                                                                                                  |
+| 9    | `maxContext ?? 0` — only in the comment recording it                                                                      | `maxContext: number` on `RolloutOptions` and `AgentWorkerInit`, refused unless positive in the `Rollout` constructor; `if (this.init.purpose === "compaction") return` in `#maybeCompact`               |
+| 10   | the silent degrade — yes                                                                                                  | the three-state explanation on the `help()` path in `js_repl.ts` (the comment beginning "`docSpecs` … returns `{}` for every failure it meets")                                                         |
+| 11   | `interactive: boolean` — only in the comment recording it                                                                 | `RunMode` and `DEFAULT_RUN_MODE = "task"` in `rollout.ts`, normalised into `Rollout.#mode`; `fatalOnProviderError` read at `agent.ts`'s fatal branch                                                    |

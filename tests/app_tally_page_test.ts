@@ -14,6 +14,7 @@
 // IS handed, but as the one fact the page contract gives it — the pathname it is served at — so a page
 // that wants a SOCKET has nothing here to build one from.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { entryText } from "./fixtures/entry_text.ts";
 import {
   event,
   initial,
@@ -560,7 +561,7 @@ Deno.test("the example and its SKILL state the rule once: a decision is a tool w
   );
   // THE SKILL: the artifact the next app is copied from must teach the tally's decision as the tool it
   // is, and must not teach answering it through the generic `send`.
-  const skill = await Deno.readTextFile(new URL("../README.md", LIB));
+  const skill = await entryText(new URL("../", LIB));
   assert(
     skill.includes('workers.tally.verdict({ outcome: "granted", limit: 25 })'),
     "the SKILL's tool list must teach the tally's decision tool",
@@ -581,7 +582,7 @@ Deno.test("the SKILL's page contract is claimed STRONG, and this page is what ma
   // the status", and "each of the three shipped pages has a test per status" became "three of the four, the
   // tally is the one without". They are pinned HERE, beside the behaviour that makes them true, so the SKILL
   // cannot quietly go back to describing this page as the exception. MUTANT: the claim left soft.
-  const skill = await Deno.readTextFile(new URL("../README.md", LIB));
+  const skill = await entryText(new URL("../", LIB));
   assert(
     skill.includes("Both examples beside this file obey all"),
     "the SKILL must say both examples obey every rule of the page contract",

@@ -6,6 +6,8 @@ as_of: "2026-10-19"
 
 # Writing a tool module
 
+**Write the module as plain exports ("The shape"), load it with `loadTools(name, path)`, and remember that a reload replaces the HANDLE but leaves the old instance running — so export `dispose()` for any timer, port or child it holds ("Cleanup").** How a module documents itself and what the load report hands back are in [self-documenting.md](self-documenting.md); the worked example (`example.ts`, beside this file), writing the file from repl code, and what was verified versus read from code are in [example-and-evidence.md](example-and-evidence.md).
+
 `loadTools` is the category with no process: a module read into THIS repl, its exports callable as
 `tools.<name>.*`. This entry is about the file — what shape it has to be, how it documents itself, and
 the one thing that surprises everyone, which is what a second load does to the first instance.
@@ -28,48 +30,6 @@ is cache-busted on every load so an edited file is actually re-read.
 
 No global is ever shadowed: the namespace is keyed by name, so a module exporting `sh` or `read`
 replaces nothing. The old flat `Object.assign(globalThis, mod)` behaviour could, unrecoverably.
-
-## How a module documents itself
-
-JavaScript keeps **no documentation at runtime** — a function object carries `length`, `name` and
-`prototype`, JSDoc is stripped from `toString()`, TS types are erased, and `length` stops at the first
-default. So a description either is declared or does not exist. Two sources, in this order:
-
-1. **A `spec` export, keyed by export name.** Each entry has the shape an MCP tool's spec arrives in —
-   `Omit<ToolSpec, "name" | "server">` in `loom/repl/verbspecs.ts`: `description`, `positional` (which
-   arguments are passed by position, in order), `returns`, `throws`, `async`, `inputSchema`. `spec`
-   itself is not reported as a tool.
-2. **JSDoc, derived.** With no entry in `spec`, the harness runs `deno doc --json --no-remote --private`
-   on the file and maps prose, `@param` (including `opts.from` members of an options bag), `@returns`
-   and `@throws` into the same shape — `loom/worker/docspec.ts`. The subprocess is the HARNESS's, never
-   the repl's: `--allow-run=deno` would be total escape, since `deno run -A` lets a child pick its own
-   permissions.
-
-**Derivation is best-effort, and quietly so.** `docSpecs` returns `{}` for a path it cannot `realPath`,
-for a path that resolves outside the caller's workdir, and for any non-zero exit of `deno doc` (a remote
-import or a type error is enough); and a run that withholds subprocesses has no derived specs at all. A
-tool with neither source still renders its **call shape** from the source text, plus a line saying why
-the prose is missing — enough to avoid a `TypeError`, and nothing more.
-
-**So: export `spec` when you want to guarantee docs.** It is part of the module, so it is there in every
-run.
-
-**A hand-written `spec` beats the derived one** for the same export. The author is describing intent to
-an agent; `deno doc` can only describe types. Derived docs exist for the commoner case of a module that
-documents itself the ordinary way and was never given a `spec`.
-
-## What the load hands back
-
-The report is the surface: a head line counting the tools and naming the non-callables, then one help
-block per callable — the same text `help(tools.<name>.<fn>)` renders. Read it instead of guessing
-argument names; that is the whole reason it returns anything.
-
-It is **capped at 4000 characters**, with 700 reserved for a tail. Blocks are added until the cap, then
-as many dropped NAMES as fit, then a count and a pointer to `help(tools.<ns>.<tool>)` for one signature
-and `help(tools.<ns>)` for every name. So a large module's report is an index, not the whole surface.
-
-Order is **sorted, not declaration order** — a module namespace object's keys are sorted by the
-language, whatever order the file lists them in. With the cap in play that decides what gets shown.
 
 ## Scope: `tools.*` is this REPL's
 
@@ -138,74 +98,3 @@ What that leaves you, in order of how much it costs:
 **If you reload a stateful module without cleaning up**, expect what the measurement above shows: two
 instances, both live, the older one unreachable except through a reference you kept, still ticking and
 still holding its port. Nothing warns you. That is the strongest argument for (3).
-
-## Writing the file from repl code is its own trap
-
-The payload is code, so a backtick or a `${` inside a template literal ends the literal early or
-interpolates text you meant to be literal. Do not re-derive the rules here: read
-`writing-payloads-in-repl-code` first. Both files in this entry were written through a quoted heredoc,
-which has no JavaScript layer at all.
-
-## The worked example
-
-`example.ts` beside this file is the whole thing — two tools, a `spec` documenting both, a `shutdown` you
-call yourself (named that rather than `dispose` on purpose: it is the case where the cleanup stays the
-author's to call), and a value export to show a non-callable:
-
-    let ticks = 0;
-    let timer: number | undefined;
-
-    export function watch(everyMs: number): string { ... }   // restarts the interval
-    export function ticksSoFar(): number { return ticks; }
-    export function shutdown(): void { ... }                 // clearInterval
-    export const VERSION = "1";
-
-    export const spec = {
-      watch: {
-        description: "Start the tick counter. Call again to restart it.",
-        positional: ["everyMs"],
-        returns: "a confirmation string",
-        inputSchema: {
-          type: "object",
-          properties: { everyMs: { type: "number", description: "tick interval" } },
-          required: ["everyMs"],
-        },
-      },
-      ticksSoFar: { description: "Ticks since the last watch().", returns: "a number" },
-      shutdown: { description: "..." },
-    };
-
-`await loadTools("tally", "loom/library/writing-a-tool-module/example.ts")` returned, verbatim:
-
-    tools.tally: 3 tools, plus 1 non-callable: VERSION
-
-    tally.shutdown()
-      Clear the interval so a reload leaves nothing behind.
-
-    tally.ticksSoFar()
-      Ticks since the last watch().
-      returns: a number
-
-    tally.watch(everyMs)
-      Start the tick counter. Call again to restart it.
-      everyMs: number — tick interval
-      returns: a confirmation string
-
-Every description, the `everyMs: number — tick interval` line and the `returns:` lines come from the
-`spec` export; the sorted order and the `plus 1 non-callable` clause come from loom.
-
-## Verified versus read from code
-
-**Run, in a live repl:** the namespace and the two roots; the report above; `spec`-derived help for
-each tool (`help(tools.tally.watch)` matches its block); a value export reachable with no signature;
-`spec` excluded from the tool count while still listed by `help(tools.tally)`; the reload replacing the
-handle while the old instance's interval kept ticking.
-
-**Read from the source, not exercised:** the 4000-character cap's arithmetic, and the failure modes of
-`deno doc` derivation in `loom/worker/docspec.ts`.
-
-**Removed from this page on 2026-09-24**, and worth knowing if you find an older copy: it described a
-`dispose` hook that loom called on RELOAD, declared by a `dispose: true` flag in the module's `spec`. It
-was built and then ruled out the same day. What replaced it, later the same day, is `unloadTools(name)` —
-one verb, run only when you ask, and it finds the cleanup by the plain name `dispose` rather than by a
-flag. A reload still runs nothing.

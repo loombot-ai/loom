@@ -256,9 +256,17 @@ Deno.test("one string is ONE token: a CJK keyword ranks the SAME through the lit
     literal.files.map((f) => f.path).sort(),
     "both forms find the same files",
   );
+  // Every ENTRY row: a plain file (an entry's detail file, `lib: null`) is never ranked by design, so it is
+  // not the bug - the bug was entries coming back unranked.
+  const entryRows = words.files.filter((f) => f.lib);
+  assert(entryRows.length > 0, "the word reaches at least one entry");
   assert(
-    words.files.every((f) => (f.score ?? 0) > 0),
+    entryRows.every((f) => (f.score ?? 0) > 0),
     "and every one of them RANKED, which is the bug",
+  );
+  assert(
+    words.files.filter((f) => !f.lib).every((f) => f.score === undefined),
+    "and a plain file is never ranked - the reason only entry rows are held to a score",
   );
   assertEquals(
     words.files[0].lib?.name,
