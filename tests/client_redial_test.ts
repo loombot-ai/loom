@@ -27,7 +27,14 @@
 import { assert, assertEquals } from "@std/assert";
 import { type Credential, writeCredential } from "../relay/peer/credential.ts";
 
-const DEVICE = "0ff668d0c0946256c4282fc6ca7af3cd";
+/**
+ * THIS FILE'S OWN MACHINE, NEVER ANOTHER FILE'S: `deno test --parallel` runs every test FILE in ONE
+ * process over Deno's one `localStorage` (the store under `globalThis` here is this file's own Map, but a
+ * key leaving this file would still be in that shared one), and the key is `loom.client.lease:<device>`
+ * (`client/platform.relay.js` `leaseKeyFor`), so a device id another file also names is a key two files
+ * write over each other.
+ */
+const DEVICE = "c4a8e2f16b9d3a5c7e0f2b4d6a8c1e35";
 /** The key the page keeps a lease under, PER DEVICE - the store's, not this test's invention. */
 const LEASE_KEY = "loom.client.lease";
 

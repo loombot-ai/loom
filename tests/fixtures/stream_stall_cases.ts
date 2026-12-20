@@ -311,11 +311,15 @@ export function streamCases(k: Kind, test: Register): void {
     name:
       `${k.name} stream: a slow but STEADY answer longer than the first-event bound is not killed`,
     fn: () =>
-      withKind(k, () => k.answer(steady(12), 150, "done"), async (srv, p) => {
+      // 70 WORDS 30 ms APART, NOT 12 WORDS 150 ms APART (2026-12-19): the silence bound is 300 ms, and a
+      // 150 ms gap is only 2x under it - under the full suite's 2-5x wall-clock inflation a gap stretched
+      // past the bound, the watchdog killed the stream, it was retried, and `nothing was retried` failed.
+      // The same total (~2 s, over 2 * FIRST) with a 10x margin instead.
+      withKind(k, () => k.answer(steady(70), 30, "done"), async (srv, p) => {
         const t0 = Date.now();
         const t = await within(15_000, "a steady stream", turn(p));
         const took = Date.now() - t0;
-        assertEquals(t.text, steady(12).join(""));
+        assertEquals(t.text, steady(70).join(""));
         // The property: it outlived the bound a total-time clock would have killed it at — twice over.
         assert(
           took > 2 * FIRST,

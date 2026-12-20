@@ -31,6 +31,7 @@ import { sweepStaleRunDirs, writeOwner } from "../loom/tmpdir.ts";
 import type { Proc } from "../loom/doctor.ts";
 import type { Provider } from "../loom/providers/types.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
+import { until } from "./poll.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** Nothing in here talks to a model: a provider call is a bug in the test, not a fixture to write. */
@@ -381,7 +382,12 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
       cmd: "sleep " + marker,
     });
     shell.start();
-    await new Promise((r) => setTimeout(r, 400));
+    // THE PROCESS IS WAITED FOR, NOT SLEPT AFTER. `start()` returns before `spawn()` has run (`#run` is
+    // async), so the pid arrives at some point after the call, and the 400 ms that stood here was a guess
+    // at the machine: under the full suite a spawn that took longer than that failed this test with "the
+    // test needs a real process to kill" — a setup wait below a process boot, measuring the load. What the
+    // test needs is the FACT that the shell process exists, and that is what it now waits for.
+    await until("the shell worker's process to exist", () => shell.pid !== undefined, null, 15_000);
     const shellPid = shell.pid;
     assert(shellPid, "the test needs a real process to kill");
     rollout.workers.set(shell.id, shell);
@@ -495,9 +501,14 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
     // AND "LAST" IS THE ASSERTION, NOT "ONLY": whether `workers` is named too is `PHASE_FLOOR_MS` against
     // this machine — 56ms on the run that caught it — so the old regex, which demanded a phase list of
     // exactly `temp dir`, was the second timing dependency in this test. What must hold is the tail.
-    const last = printed[printed.length - 3].line;
+    // FOUND BY WHAT IT IS, NOT BY ITS INDEX IN THE LIST: `printed[printed.length - 3]` assumed the report
+    // printed the same number of lines every run — the interim tree the stall timer prints at 100 ms, and
+    // how many entries it renders, are both facts about the MACHINE, so under load that index named another
+    // line altogether.
+    const closed = printed.filter((p) => p.line.startsWith("run loom — closed in")).pop();
+    assert(closed, "no closing line: " + printed.map((p) => p.line).join(" | "));
     assertMatch(
-      last,
+      closed.line,
       /^run loom — closed in [\d.]+m?s — (?:[a-z ]+ [\d.]+m?s, )*temp dir [\d.]+m?s$/,
     );
   } finally {

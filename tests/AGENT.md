@@ -33,6 +33,16 @@ cost a night here:
   `app_viewer_test.ts`'s PDF rig drew a markdown file a page-rig run before it had kept). Every page rig
   passes a fresh stub as a parameter, the way `runPage` does in `app_viewer_edit_test.ts`,
   `board_page_test.ts` and `app_tally_page_test.ts`; the stub is part of the rig, not a courtesy.
+- **AND THAT REAL STORE IS SHARED AND PERSISTED, SO A FILE THAT WRITES IT OWNS ITS KEYS.** `globalThis` is
+  per isolate, so a Map defined on it in one file cannot reach another; Deno's real `localStorage` is not a
+  global at all but the PROCESS's one store, backed on disk and kept BETWEEN RUNS. So under
+  `deno test --parallel` every client file's page reads and writes the same keys at the same moment, and a
+  key can also be a PREVIOUS RUN's leftover. Give the file its OWN device id and clear only its own
+  `:<device>` keys (`loom.client.lease:<device>`, `loom-relay-credential:<device>`) - never sweep every
+  `loom*` key, and never reuse a device id another file names, because `leaseKeyFor` puts the device IN the
+  key: two files naming one device are two files writing over each other's lease. Measured 2026-12-19:
+  `tests/client_panel_address_test.ts` read back `loom-client.v1.dead.sig`, a lease written under the shared
+  id `0ff668d0...`, and reported it as "the second machine overwrote the first one's lease".
 
 **A temp dir is made through `tests/fixtures/scratch.ts`, and the file ENDS with `removeScratchAtEnd()`.**
 The registry is per FILE because an isolate is per file, so a fixture's dir is registered by whichever test
@@ -126,7 +136,7 @@ the test**: still green means the number is a guess and the test is asserting so
 the criterion and the comment must say why (`rollout_e2e_repl_test.ts` keeps 15s against 6s because a mutant
 that awaits stdout EOF cannot settle inside the ceiling, whatever the load).
 
-The six shapes this suite's "red only under load" actually took, all fixed, all recurring:
+The nine shapes this suite's "red only under load" actually took, all fixed, all recurring:
 
 1. **A poll ceiling over a COLD START** - three process starts in a chain (5.4-6.3s idle, 22-24.1s with the
    gate beside it, against a 20s ceiling, and the run was not hung). The fix is an EVENT the run itself makes:
@@ -153,6 +163,24 @@ The six shapes this suite's "red only under load" actually took, all fixed, all 
    red **2 of 40**, both printing the PREVIOUS call's `readonly: true` frame; with the wait moved onto that
    frame, **0 of 40** at the same load. An index into `page.got` is a claim that every earlier frame has
    landed - wait for the one your own previous call pushed, not for a duration.
+7. **A WALL-CLOCK BOUND AROUND A `setTimeout` MEASURES THE EVENT LOOP.** `start_sweep_test.ts` asserted
+   `held <= START_SWEEP_BUDGET_MS + 100`, and under the full suite it read "the start held 421 ms for a
+   300 ms budget" (`tests/start_sweep_test.ts`, 2026-12-19): what was late was the TIMER CALLBACK, which a
+   loaded loop fires when it comes back to it, not the code that armed it. Ask instead what the events say:
+   the start returned BEFORE the sweep it left running (`finished === false`), which no unbounded wait can
+   do. The same for a floor/ceiling on a duration the test did not itself produce.
+8. **A TOLERANCE AROUND A NUMBER THE PAGE COMPUTED FROM ITS OWN CLOCK READ** measures the CALL, not the
+   timer: `Math.abs(armedMs - (exp - RENEW_BEFORE_MS - Date.now())) <= 50` compares what the page computed
+   from `Date.now()` INSIDE the call with a `Date.now()` read AFTER it returned, so the difference is the
+   duration of the call itself (three disk-backed `localStorage` reads under load: 51 ms, 2026-12-19,
+   `client_renewal_timer_test.ts`). Bracket the reads - `before = Date.now(); call(); after = Date.now()` -
+   and assert the value lies between the two, which is exact at any speed.
+9. **A `wait({seconds: N})` TURN IS NOT A SLEEP.** The `wait` tool is a ceiling that ANY queued message
+   ends (`loom/worker/agent.ts` `wait()`), and a shell worker's stdout line is a message - so a scripted
+   `{tool: "wait", args: {seconds: 5}}` before a `status()` read returned in 8 ms (`{"waited_ms":8,
+   "woke_for":"a message"}`, `rollout_batch_shell_test.ts`, 2026-12-19) and the status was still `running`.
+   Poll for the state you are waiting for (`until`, or a loop on `status() === "exited"`); never put a
+   `wait` turn in the middle of a test as though it were a delay.
 
 And the log-reading rule, because it cost hours: **`deno test` puts the failure text at the END of the run**
 (`/ FAILURES /`), not beside the `... FAILED` line, so `grep -A` at the test name finds nothing.

@@ -30,14 +30,23 @@
 // THE MODULE IS IMPORTED DYNAMICALLY after the document's globals are put in place, exactly as
 // `tests/client_redial_test.ts` does it: a static import is hoisted above them and the page reads them as it
 // loads. Deno's OWN `localStorage` is the store, for the reason that file measured (a `globalThis` shim is
-// ignored), and every key this file writes starts with `loom` and is removed again.
+// ignored), and what this file writes there is its OWN TWO MACHINES' - `loom.client.lease:<device>` and the
+// credential beside it - taken back out again. IT IS NOT EVERY `loom*` KEY: `deno test --parallel` runs every
+// test FILE in one process over that one store, so a device id another file also names is a key two files
+// fight over (measured 2026-12-19: a lease `client_renewal_timer_test.ts` had just written came back here as
+// "the second machine overwrote the first one's lease"), and a sweep of every `loom*` key deletes another
+// file's lease mid-test.
 
 import { assert, assertEquals } from "@std/assert";
 import type { Credential } from "../relay/peer/credential.ts";
 import { LEASE_VERSION } from "../relay/lease.ts";
+import { until } from "./poll.ts";
 
-const A = "0ff668d0c0946256c4282fc6ca7af3cd";
+/** THE TWO MACHINES THIS FILE OWNS: no other test file names either of them (see the note above). */
+const A = "3d1f0a91c4e2b7a5486f9c0d2e4b6a81";
 const B = "11111111111111111111111111111111";
+/** The legacy key the page must NOT believe, which this file writes and takes back out. */
+const LEGACY_DEVICE_KEY = "loom.client.device";
 const NOW = Date.now();
 
 interface Page {
@@ -97,15 +106,28 @@ function standingAt(pathname: string, search = ""): { replaced: string[]; states
   return { replaced, states };
 }
 
-/** Every key this page keeps anything under, taken back out: one test cannot lend another its credential. */
+/**
+ * THE KEYS THIS FILE WROTE, taken back out - and only those: one test cannot lend another its credential.
+ *
+ * SCOPED TO THIS FILE'S TWO MACHINES (`:<device>`), where it used to be every `loom*` key. The store is
+ * Deno's ONE process-wide `localStorage` and `--parallel` runs every test FILE against it at once, so a
+ * sweep of `loom*` is a delete of whatever another file's test had just written.
+ */
 function clearLooms(): void {
   const store = globalThis.localStorage;
+  const mine = [A, B].map((device) => ":" + device);
   const doomed: string[] = [];
   for (let i = 0; i < store.length; i++) {
     const key = store.key(i);
-    if (key !== null && key.startsWith("loom")) doomed.push(key);
+    if (
+      key !== null && (key === LEGACY_DEVICE_KEY || mine.some((suffix) => key.endsWith(suffix)))
+    ) {
+      doomed.push(key);
+    }
   }
   for (const key of doomed) store.removeItem(key);
+  // THE SESSION-SCOPED TWIN of the legacy key is written by this file too, and was never taken back out.
+  globalThis.sessionStorage.removeItem(LEGACY_DEVICE_KEY);
 }
 
 async function page(): Promise<Page> {
@@ -127,8 +149,8 @@ Deno.test("client: the device comes from the PATH, and a store that says otherwi
   );
   // ① THE MUTANT: a store that still holds a device, and a page that would rather believe it. Every spelling
   // the old design used is written, and none of them may win over the address.
-  globalThis.localStorage.setItem("loom.client.device", B);
-  globalThis.sessionStorage.setItem("loom.client.device", B);
+  globalThis.localStorage.setItem(LEGACY_DEVICE_KEY, B);
+  globalThis.sessionStorage.setItem(LEGACY_DEVICE_KEY, B);
   assertEquals(client.deviceHeld(), A, "a store answered for the address");
   // AND AN ADDRESS THAT NAMES NO MACHINE ANSWERS SO - the page must never guess one.
   standingAt("/client/");
@@ -220,6 +242,7 @@ Deno.test("client: a page holding nothing but its ADDRESS mints from the cookie,
   const client = await page();
   // THE BROWSER HOLDS NOTHING: no lease, no credential, no ticket - the morning after, or a cleared profile.
   const asked: Array<{ url: string; init: Record<string, unknown> }> = [];
+
   const lease = leaseWire(A, NOW + 15 * 60 * 1000);
   const g = globalThis as unknown as Record<string, unknown>;
   const realFetch = g.fetch;
@@ -242,9 +265,22 @@ Deno.test("client: a page holding nothing but its ADDRESS mints from the cookie,
   }) as unknown as typeof globalThis.fetch;
   try {
     client.startRemote();
-    for (let i = 0; i < 200 && asked.length < 2; i++) {
-      await new Promise((r) => setTimeout(r, 5));
-    }
+    // ONE WAIT FOR BOTH FACTS: the two asks have gone out AND the lease the second one mints is in the
+    // store. `until` is the suite's poll - it returns the moment both hold, and its ceiling (the 60 s
+    // default) is a hang detector rather than a delay. What stood here was a promise AND a poll: the asks
+    // resolved a promise raced against a 10 s timer, and then a second wait watched the store, which
+    // raised this test's wait from the ~1 s the old 200 x 5 ms poll cost to 10 s when either fact was late.
+    await until(
+      "the page's two asks and the lease the second one mints",
+      () =>
+        asked.length >= 2 &&
+        globalThis.localStorage.getItem("loom.client.lease:" + A) === lease,
+      () =>
+        JSON.stringify({
+          asked: asked.map((a) => a.url),
+          lease: globalThis.localStorage.getItem("loom.client.lease:" + A),
+        }),
+    );
     // ⑤ THE MUTANT: `openingMove` answering NO_CREDENTIAL - which is the defect: nothing asked, nothing dialled,
     // a sentence instead of a machine that was online the whole time.
     assertEquals(asked.length, 2, "the page asked the account nothing");

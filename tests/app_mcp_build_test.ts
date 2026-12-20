@@ -386,14 +386,36 @@ Deno.test("--watch: a BURST of writes is exactly one republish, and it never not
   });
   try {
     assertEquals(app.bridge.regs.length, 1);
-    // 15 writes, 20ms apart: each inside the 300ms quiet period of the one before.
+    // THE BURST IS SPACED, AND IT HAS TO BE. `app_mcp.ts` `poke()` RE-ARMS `DEBOUNCE_MS` (300 ms) ON
+    // EVERY CHANGE, and the mutant this test exists for is a quiet period that is a FIXED timer from the
+    // FIRST write: that one fires mid-burst and republishes twice. Back-to-back writes cannot see it (they
+    // land inside one window on any machine), so the writes are spaced again — 15 of them 40 ms apart.
+    //
+    // 14 gaps of 40 ms is a ~560 ms SPAN, which outlives the quiet period, and each GAP is 7.5x UNDER it:
+    // a sleep the full suite stretches 2-5x is still well inside the quiet period (a 20 ms gap was not —
+    // measured 2026-12-19, one stretched past 300 ms and the watcher saw two bursts). The span the test
+    // actually measured is asserted, so a machine too quick to span it says so instead of passing on a
+    // burst that proved nothing.
+    const QUIET_MS = 300; // `app_mcp.ts` `DEBOUNCE_MS`
+    const t0 = Date.now();
     for (let i = 1; i <= 15; i++) {
       await Deno.writeTextFile(app.ws + "/src/index.html", "v" + i);
-      await sleep(20);
+      if (i < 15) await sleep(40);
     }
+    const span = Date.now() - t0;
+    assert(
+      span > QUIET_MS,
+      `the burst spanned ${span} ms, which does not outlive the ${QUIET_MS} ms quiet period: it proves nothing`,
+    );
     await until("a republish", () => app.bridge.regs.length >= 2, app.log, 10_000);
+    // THE 1.5 s IS THE WINDOW THE CLAIM RESTS ON: the quiet period is 300 ms, so a second cycle this
+    // burst was owed would have landed well inside it.
     await sleep(1_500);
-    assertEquals(app.bridge.regs.length, 2, await app.log());
+    assertEquals(
+      app.bridge.regs.length,
+      2,
+      `one republish for a ${span} ms burst: ` + await app.log(),
+    );
     assertEquals(served(app), "v15");
     assertEquals(app.notes(), []);
     // A WATCH CYCLE IS THE BUILD PUSHING BYTES, NOT THE HUMAN ASKING: the start revealed once and the

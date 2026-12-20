@@ -30,7 +30,12 @@ import {
 const NOW = 1_800_000_000_000;
 /** The platform's own timer, kept before any test wraps it (`pageWith`). */
 const REAL_SET = { r: globalThis.setTimeout };
-const DEVICE = "0ff668d0c0946256c4282fc6ca7af3cd";
+/**
+ * THIS FILE'S OWN MACHINE. `deno test --parallel` runs every test FILE in ONE process over Deno's one
+ * `localStorage`, and the key is `loom.client.lease:<device>` (`client/platform.relay.js` `leaseKeyFor`),
+ * so a device id shared with another file is a key the two of them write over each other.
+ */
+const DEVICE = "7b2e5c9a1d4f8e3b6c0a2f5d8e1b4c70";
 const LEASE_KEY = "loom.client.lease";
 /** Fifteen minutes, the lease the account issues (`CLIENT_LEASE_MS`), and two minutes, the window it renews in. */
 const LEASE_MS = 15 * 60 * 1000;
@@ -58,9 +63,12 @@ interface Page {
  * `sessionStorage`, so an object installed on `globalThis` is ignored by the page - which reads the global, and
  * got Deno's empty one: `armRenewal` returned at its first guard and the timer test asserted nothing at all).
  * The store moved from `sessionStorage` to `localStorage` on 2026-10-31 (card t20261031-194335-9947) and the
- * measurement is the reason it is Deno's real one rather than a shim. Every key this test writes starts with
- * `loom` and is removed again, so one test cannot lend its credential to the next. The timer globals are
- * WRAPPED rather than replaced, so a test can count what the page armed and what it let go.
+ * measurement is the reason it is Deno's real one rather than a shim. Every key this test writes is its own
+ * machine's and is removed again, so one test cannot lend its credential to the next - AND NO OTHER FILE'S:
+ * a sweep of every `loom*` key would be a delete of another test file's lease, which under `--parallel` is
+ * writing to the same store at the same time (2026-12-19, `tests/client_panel_address_test.ts`).
+ * The timer globals are WRAPPED rather than replaced, so a test can count what the page armed and what it
+ * let go.
  */
 async function pageWith(credential: Credential, exp: number) {
   const g = globalThis as unknown as Record<string, unknown>;
@@ -107,11 +115,15 @@ async function pageWith(credential: Credential, exp: number) {
   return { page, armed, cleared, restore };
 }
 
-/** Every key this page keeps a credential or a session fact under, taken back out. */
+/**
+ * THIS FILE'S OWN KEYS, taken back out - `loom.client.lease:<device>` and the credential beside it
+ * (`loom-relay-credential:<device>`), and NOT every `loom*` key: the store is Deno's one process-wide
+ * `localStorage` and `--parallel` runs other test files against it at the same moment.
+ */
 function clearLooms(store: Storage) {
   for (let i = store.length - 1; i >= 0; i--) {
     const key = store.key(i);
-    if (key !== null && key.startsWith("loom")) store.removeItem(key);
+    if (key !== null && key.endsWith(":" + DEVICE)) store.removeItem(key);
   }
 }
 
@@ -200,14 +212,23 @@ Deno.test("client: one timer per connection - armed from exp, cancelled, and nev
   const exp = Date.now() + LEASE_MS;
   const { page, armed, cleared, restore } = await pageWith(CREDENTIAL, exp);
   try {
+    // THE PAGE'S OWN `Date.now()` READS SOMEWHERE BETWEEN THESE TWO, so the delay it arms is bounded by
+    // them EXACTLY - `exp - RENEW_BEFORE_MS - now` lies in [target - after, target - before]. This was a
+    // 50 ms tolerance against one clock read AFTER the call, and under the full suite (which inflates
+    // wall-clock by 2-5x) the gap between the page's read and the test's exceeded 50 ms and failed
+    // (2026-12-19, `client_renewal_timer_test.ts`, off by 1 ms over).
+    const target = exp - RENEW_BEFORE_MS;
+    const before = Date.now();
     page.armRenewal();
+    const after = Date.now();
     assertEquals(armed.length, 1, "a connection arms exactly one renewal timer");
     const armedMs = armed[0].ms;
-    // THE DELAY IS THE RULE, measured against the page's own clock at the moment it armed (a few ms of slack
-    // for the call itself): `exp - RENEW_BEFORE_MS - now`, not a poll and not a fixed interval.
+    // THE DELAY IS THE RULE: `exp - RENEW_BEFORE_MS - now`, not a poll and not a fixed interval.
     assert(
-      Math.abs(armedMs - (exp - RENEW_BEFORE_MS - Date.now())) <= 50,
-      `the timer waits for exp - RENEW_BEFORE_MS (got ${armedMs} ms)`,
+      armedMs >= target - after && armedMs <= target - before,
+      `the timer waits for exp - RENEW_BEFORE_MS (got ${armedMs} ms, expected ${target - after}..${
+        target - before
+      })`,
     );
 
     // A SECOND ARMING REPLACES THE FIRST, so a reconnect cannot leave the old wait behind: one connection, one
