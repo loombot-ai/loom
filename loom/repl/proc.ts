@@ -1,4 +1,6 @@
 import { mustScrub } from "../providers/keyvars.ts";
+import type { HomeArg } from "../home.ts";
+import { piiNames, piiPath } from "../pii.ts";
 import { OWN_GROUP, OwnedGroup } from "../proctree.ts";
 import { killListedGroups } from "../cmdgroups.ts";
 // Proc — one repl child and its protocol channel. A dumb transport: spawn, send a request, push every
@@ -63,6 +65,11 @@ export type WireEvent =
 interface ProcOptions {
   cwd: string;
   env?: Record<string, string>;
+  /**
+   * WHOSE `~/.loom/pii.json` THIS CHILD'S ENVIRONMENT IS SCRUBBED AGAINST (`../home.ts` `HomeArg`): the RUN's,
+   * the same one the agent that owns this repl reads (`ReplOptions.home`). Omitted, the process's own home.
+   */
+  home?: HomeArg;
   /** The channel the frames travel on, already minted for this child. */
   link: ReplLink;
   /**
@@ -100,35 +107,38 @@ interface ProcOptions {
  */
 const HARNESS_DELIVERED: ReadonlySet<string> = new Set(["PII_KEYS"]);
 
-/** Whether a name out of this process's environment is one a process the AGENT chooses may NOT inherit: the
- * keys `mustScrub` names (that rule is decided in `../providers/keyvars.ts` and restated nowhere), plus the
- * variables the harness delivers per call (`HARNESS_DELIVERED`, decided right here). */
-function dropsFromChild(name: string): boolean {
-  return mustScrub(name) || HARNESS_DELIVERED.has(name);
+/** OS variables a pii entry can never take off a child - a person who registers `PATH` still reaches the
+ * value by NAME (`piiEnv`, `<name>` in `sh`); what they do not get is every child losing it. */
+const OS_ENV_VARS: ReadonlySet<string> = new Set(["PATH", "HOME", "TMPDIR"]);
+
+/** Whether a name out of this process's environment is one a process the AGENT chooses may NOT inherit. */
+function dropsFromChild(name: string, pii: ReadonlySet<string>): boolean {
+  if (mustScrub(name) || HARNESS_DELIVERED.has(name)) return true;
+  return !OS_ENV_VARS.has(name) && pii.has(name);
 }
 
 /**
- * NO `LOOM_*` VARIABLE, NO `_API_KEY` AND NO KEY A CONFIG ENTRY NAMED reaches a process the agent
- * chooses, not even one the HARNESS inherited: configuration arrives on ONE channel, the init line on stdin
- * (`hello`), and an env var is inherited by every process the agent then runs.
+ * THE ENVIRONMENT A PROCESS THE AGENT CHOOSES MAY INHERIT - a repl child, a shell worker
+ * (`../worker/shell.ts`), an MCP server command (`../mcp.ts`): this process's environment minus every name
+ * the rule refuses - the keys `mustScrub` names (`../providers/keyvars.ts`, a PATTERN over `_API_KEY`
+ * because a list is one adapter behind: measured 2026-10-02, `ANTHROPIC_API_KEY` and `SILICONFLOW_API_KEY`
+ * were VISIBLE in a repl child while `LOOM_OPENAI_API_KEY` was not), `HARNESS_DELIVERED`, and every NAME
+ * registered in `~/.loom/pii.json` (never the values) except `OS_ENV_VARS`.
  *
- * THE RULE LIVES IN ONE FUNCTION (`../providers/keyvars.ts` `mustScrub`), and THIS FILE DOES NOT RESTATE
- * ANY PART OF IT. `dropsFromChild` below asks it of every variable, and the constructor asks it again of
- * the environment a caller supplies, because `opts.env` can carry a credential the base environment never
- * had. Two places APPLY the rule; neither of them DECIDES it. One name is dropped for a reason that is no
- * key at all (`HARNESS_DELIVERED` above).
- *
- * MEASURED 2026-10-02, from inside a repl child: `ANTHROPIC_API_KEY` and `SILICONFLOW_API_KEY` were VISIBLE
- * while `LOOM_OPENAI_API_KEY` was not. That measurement is why the rule is a PATTERN over `_API_KEY`
- * rather than a list of the services we knew about - a list is one adapter behind the moment another
- * arrives.
+ * `home` is whose list is read (`../home.ts` `HomeArg`) - the RUN's, which a worker is TOLD
+ * (`WorkerInit.home`), or the process's own where a caller has none in hand. `extra` is a caller's own
+ * layer (`Proc`'s `opts.env`), merged before the scrub: the scrub depends only on the NAME, so one pass
+ * over the merged set is the same as scrubbing each layer. A missing or malformed `pii.json` means no
+ * names to drop - they pass through.
  */
-
-/** This process's environment minus every `LOOM_` variable - what any process the AGENT chooses may
- * inherit: a repl child here, and an MCP server command in `../mcp.ts`. One rule, one place. */
-export function inheritableEnv(): Record<string, string> {
-  const env = Deno.env.toObject();
-  for (const k of Object.keys(env)) if (dropsFromChild(k)) delete env[k];
+export function inheritableEnv(
+  home?: HomeArg,
+  extra?: Record<string, string>,
+): Record<string, string> {
+  const path = piiPath(home);
+  const pii = new Set(path ? piiNames(path) : []);
+  const env = { ...Deno.env.toObject(), ...(extra ?? {}) };
+  for (const k of Object.keys(env)) if (dropsFromChild(k, pii)) delete env[k];
   return env;
 }
 
@@ -143,8 +153,8 @@ export class Proc {
   #markReaped!: () => void;
 
   constructor(cmd: string, args: string[], private opts: ProcOptions) {
-    const env = { ...inheritableEnv(), ...(opts.env ?? {}) };
-    for (const k of Object.keys(env)) if (dropsFromChild(k)) delete env[k];
+    // `opts.env` can carry a name the base environment never had; one scrub over both layers.
+    const env = inheritableEnv(opts.home, opts.env);
     this.#child = new Deno.Command(cmd, {
       args,
       cwd: opts.cwd,
