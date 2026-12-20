@@ -22,7 +22,7 @@ import {
   fakeAnthropicStream,
 } from "./fixtures/fake_streams.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
-import { run, TEST_LIMITS } from "./rollout_fixtures.ts";
+import { js, run, TEST_LIMITS } from "./rollout_fixtures.ts";
 
 const HOME = await scratchDir("loom-pii-wire-");
 /** The value on the letter, in the one spelling this test registers and the flat one it also covers. */
@@ -74,11 +74,16 @@ Deno.test("pii: the array a provider is handed is masked, and so is the request 
   const sent = provider.seen[0];
   const text = JSON.stringify(sent);
   assertStringIncludes(text, "[[masked sin]]");
-  for (const form of [SIN, "123 456 7890", "1234567890", "123.456.7890", "(123) 456-7890"]) {
+  for (const form of [SIN, "123 456 7890", "1234567890"]) {
     assert(!text.includes(form), "the provider was handed " + form);
   }
-  // The TRANSCRIPT keeps it: the mask is what leaves, not what happened.
-  assertStringIncludes(JSON.stringify(root!.transcript), SIN);
+  // THE TRANSCRIPT HOLDS THE MARKER TOO (`worker/agent.ts` `#push` masks every message as it enters): what
+  // is stored is what was sent, and the trace that can be uploaded holds the marker.
+  assertStringIncludes(JSON.stringify(root!.transcript), "[[masked sin]]");
+  assert(
+    !JSON.stringify(root!.transcript).includes(SIN),
+    "the stored transcript carried the value",
+  );
 
   // (2) TWO SHAPES BUILT FROM THAT ARRAY. Messages: a system block and a messages array.
   const srv = fakeAnthropicStream(() => anthropicAnswer(["ok"]));
@@ -116,4 +121,64 @@ Deno.test("pii: the array a provider is handed is masked, and so is the request 
   assert(!converseText.includes(SIN), "the Converse request carried the value");
 });
 
+Deno.test("pii: a value a TOOL prints is masked in the stored transcript and in the trace on disk", async () => {
+  // MASKING IS AT THE ENTRY (`worker/agent.ts` `#push`): a value a shell prints into a tool result is stored
+  // as `[[masked <name>]]`, so the transcript - and the trace.jsonl that can be uploaded - never hold it.
+  const VALUE = "Ab1!Ab1!Ab1!";
+  const home = await scratchDir("loom-pii-entry-");
+  await Deno.mkdir(join(home, ".loom"), { recursive: true });
+  await Deno.writeTextFile(
+    join(home, ".loom", "pii.json"),
+    JSON.stringify([{ name: "pw", literal: VALUE }]) + "\n",
+  );
+  let root: AgentWorker | undefined;
+  // THE TOOL PRINTS THE VALUE, built in pieces so the CODE in the tool call's arguments does not carry it
+  // (`redactMessage` masks `content` and `meta`, not `tool_calls`) - the case here is the value arriving in
+  // a TOOL RESULT.
+  await run([
+    js('return "pw: " + ["Ab1", "Ab1", "Ab1"].join("!") + "!"'),
+    { final: "done" },
+  ], {
+    task: "ask the repl what the password is",
+    afterStart: (r) => root = r,
+    rollout: { home },
+  });
+
+  const tools = root!.transcript.filter((m) => m.role === "tool");
+  assertEquals(tools.length >= 1, true, "a tool message is in the transcript");
+  assert(
+    !JSON.stringify(tools).includes(VALUE),
+    "the tool result stored in the transcript carried the value",
+  );
+  assertStringIncludes(JSON.stringify(tools), "[[masked pw]]");
+
+  // THE TRACE ON DISK IS THAT SAME TRANSCRIPT, and it is what a person uploads.
+  const trace = await Deno.readTextFile(join(root!.logDir, "trace", "trace.jsonl"));
+  assertStringIncludes(trace, "[[masked pw]]");
+  assert(!trace.includes(VALUE), "the trace on disk carried the value");
+});
+
+Deno.test("pii: the SYSTEM PROMPT is masked as it enters the transcript", async () => {
+  // THE CONSTRUCTOR MASKS IT LIKE ANY OTHER MESSAGE (`#push`): delete that and this goes red.
+  // The phrase is one the built prompt always carries (`worker/system_prompt.ts` `TURNS`).
+  const PHRASE = "waiting does not end your turn";
+  const home = await scratchDir("loom-pii-system-");
+  await Deno.mkdir(join(home, ".loom"), { recursive: true });
+  await Deno.writeTextFile(
+    join(home, ".loom", "pii.json"),
+    JSON.stringify([{ name: "phrase", literal: PHRASE }]) + "\n",
+  );
+  const provider = new Recorded();
+  let root: AgentWorker | undefined;
+  await run([], {
+    task: "say hello",
+    afterStart: (r) => root = r,
+    rollout: { home, provider: provider as never },
+  });
+  const system = String(root!.transcript[0].content);
+  assertStringIncludes(system, "[[masked phrase]]");
+  assert(!system.includes(PHRASE), "the system prompt in the transcript carried the phrase");
+  const sent = JSON.stringify(provider.seen[0]);
+  assert(!sent.includes(PHRASE), "the system prompt handed to the provider carried the phrase");
+});
 removeScratchAtEnd();

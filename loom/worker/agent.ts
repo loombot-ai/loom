@@ -18,7 +18,7 @@ import { attachmentsInTranscript } from "../providers/attachment_cap.ts";
 import { describeLoss, quoteProvider, rewrites, sinceAccepted } from "../refused_turn.ts";
 import { estimateTokens } from "../estimate.ts";
 // THE MASK ON THE WAY OUT: what a person registered in `~/.loom/pii.json` never reaches a provider.
-import { piiAgentNames, piiEnv, piiMask, piiPath } from "../pii.ts";
+import { piiAgentNames, piiEnv, piiMaskMessage, piiPath } from "../pii.ts";
 import { homeOf } from "../home.ts";
 
 /**
@@ -745,6 +745,23 @@ export class AgentWorker extends Worker {
   /** Whose `~/.loom/pii.json` this agent reads — `WorkerInit.home`, the run's (`../home.ts`). */
   #home: string | undefined;
 
+  /** AND THIS IS THE ONE WAY INTO THE TRANSCRIPT: every message - whatever its role - is masked as it
+   * enters (`../pii.ts` `piiMaskMessage`; the why is in that file's header). A list that cannot be read
+   * THROWS here, and the turn fails rather than storing the value. */
+  #push(message: ChatMessage): void {
+    this.transcript.push(piiMaskMessage(message, this.#home));
+  }
+
+  /**
+   * APPEND A MESSAGE THE HARNESS ITSELF WROTE - `session.ts`'s save-failed notice is the one message pushed
+   * from outside this loop - through the SAME masked path as every other message (`#push`). It carries no
+   * registered value today, and it is still masked: an exemption for loom-authored text is where the next
+   * exemption gets added.
+   */
+  pushMessage(message: ChatMessage): void {
+    this.#push(message);
+  }
+
   /**
    * What the loop has DRAINED and not yet appended to the transcript — the one place a message is in
    * neither the queue nor the transcript. Set at every drain (`#take`), cleared at the append.
@@ -1112,13 +1129,14 @@ export class AgentWorker extends Worker {
     // The system prompt is BUILT, never replayed: resuming a session is how you pick up
     // an edited prompt. `#steps` restarting at 0 is fine — an interactive root has no
     // step budget (rollout.ts).
-    this.transcript = [
-      {
-        role: "system",
-        content: init.system ?? buildSystem(init.caps, init.context, init.addDirs, init.frontEnd),
-      },
-      ...(init.resume ?? []),
-    ];
+    // MASKED THROUGH THE SAME HELPER AS EVERY OTHER MESSAGE (`#push`): the system prompt is one, and a
+    // resumed history is masked again here, which costs one pass and means nothing can enter unmasked.
+    this.transcript = [];
+    this.#push({
+      role: "system",
+      content: init.system ?? buildSystem(init.caps, init.context, init.addDirs, init.frontEnd),
+    });
+    for (const m of init.resume ?? []) this.#push(m);
     // A RESUMED transcript has to be measured before it is sent, not after.
     //
     // Compaction triggers on `#usage.lastInput`, which is only set from a completed provider call —
@@ -1265,7 +1283,7 @@ export class AgentWorker extends Worker {
     // array (the trace writer, the session writer, loombot's item projection).
     const system = this.transcript[0];
     this.transcript.length = 0;
-    if (system) this.transcript.push(system);
+    if (system) this.#push(system);
     // ZERO is the absence of a measurement here, not a measurement: `#contextTokens` reads it, and the
     // stale 120k of the conversation just emptied would make the pre-turn compaction check fire on the
     // two-message conversation that replaced it — forking a summariser to replace nothing.
@@ -1604,7 +1622,7 @@ export class AgentWorker extends Worker {
       // verified in bedrock.ts and openai.ts) rather than spreading, so an extra key never reaches
       // an API. Resume tolerates it for the same reason — `ChatMessage` is `Record<string, any>`.
       const at = Date.now();
-      for (const m of msgs) this.transcript.push({ ...stored(m), at });
+      for (const m of msgs) this.#push({ ...stored(m), at });
       // Appended, so no longer only in `#taken`: the same synchronous step, so no frame sees them twice.
       this.#taken = [];
       this.#steps++;
@@ -1652,23 +1670,14 @@ export class AgentWorker extends Worker {
         // hook per adapter would be one place per provider to forget, and the next provider would start
         // uncovered.
         //
-        // It is a COPY (`../pii.ts` `redactTranscript`): the transcript keeps the real values, because
-        // that is this machine's record of what was said. With nothing registered it IS the transcript,
-        // so a run that never registers anything sends precisely what it always did.
-        //
-        // A list that cannot be read THROWS here and the turn fails, rather than sending what this exists
-        // to keep.
-        //
-        // BUILT PER CALL, INSIDE `call`, and that is a repair rule. It used to be built once per turn and
-        // reused by the retry below — right for a DEADLINE retry (same bytes) and wrong for a REPAIR:
-        // `#quarantine` replaces the refused block in the transcript, a copy built before it still holds
-        // the picture, and the retry was refused exactly as the first request was (measured 2026-11-29:
-        // the quarantine ran, the archive was written, and the second request still carried the image).
-        // The cost is one extra copy on a deadline retry and nothing on the ordinary path.
+        // THE ARRAY SENT IS THE TRANSCRIPT ITSELF: every message in it was masked as it entered (`#push`),
+        // so the request and the stored history are the same bytes - a prompt cache keeps hitting, and an
+        // exit-time re-mask of old messages (which a newly registered value would change) never happens.
+        // A list that cannot be read THREW at the push that read it, so nothing unmasked is here.
         const call = () =>
           withTurnDeadline(
             (signal, onWire, onEvent, onRestart, onRefused) =>
-              this.#provider.generate(piiMask(this.transcript, this.#home), nativeSchemas(), {
+              this.#provider.generate(this.transcript, nativeSchemas(), {
                 signal,
                 onWire,
                 // Every refusal the SDK retried silently, so a deadline can name it (`refusedClause`).
@@ -1952,7 +1961,7 @@ export class AgentWorker extends Worker {
         if (ticker !== undefined) clearInterval(ticker);
       }
       const shown = turn.text ? this.init.shownFor?.(turn.text) : undefined;
-      this.transcript.push({
+      this.#push({
         role: "assistant",
         from: "agent",
         ...(shown ? { shown } : {}),
@@ -2040,7 +2049,7 @@ export class AgentWorker extends Worker {
         // Stamped on arrival: the gap from the assistant message is how long the TOOLS took, which is
         // what separates provider latency from work done in the repl.
         const toolAt = Date.now();
-        for (const r of replies) this.transcript.push({ ...r, from: "tool", at: toolAt });
+        for (const r of replies) this.#push({ ...r, from: "tool", at: toolAt });
         // THROWN OUTSIDE that catch, and here rather than in the handler: the transcript now pairs, so
         // a fault of the installation can fail the run the way any other harness fault does. This is the
         // difference between a build that is told what it is missing (CLI exit 1, `main.ts`) and one that
@@ -2221,7 +2230,7 @@ export class AgentWorker extends Worker {
       // Spliced IN PLACE: the field is readonly and other readers hold this same array
       // (traces, /prompt, the session writer).
       this.transcript.length = 0;
-      this.transcript.push(...next);
+      for (const m of next) this.#push(m);
       this.#compactedAt = this.transcript.length;
       // Counted where the swap HAPPENS, not where it is attempted: a summary bigger than what it
       // replaces is discarded (below), and the session writer must not rewrite the file for a
@@ -2649,7 +2658,10 @@ export class AgentWorker extends Worker {
     }
     const originals: Record<number, ChatMessage> = {};
     for (const [i] of changes) originals[i] = this.transcript[i];
-    for (const [i, m] of changes) this.transcript[i] = m;
+    // THE REWRITE TAKES THE SAME MASK AS A PUSH: the originals are archived as they were, and the plain
+    // text that replaces them is masked before it lands - so a filename or a value in the rewritten words
+    // cannot go out in the clear.
+    for (const [i, m] of changes) this.transcript[i] = piiMaskMessage(m, this.#home);
     this.#quarantines = n;
     const whole = from <= 1;
     // What the model can no longer see as itself. The bytes are in the archive, but the MODEL sees words
@@ -2667,7 +2679,7 @@ export class AgentWorker extends Worker {
       } was rewritten as plain text: tool calls, tool results and attachments are recorded in words. ` +
       `The originals are kept in ${archive}; from now on you see ${lost}. ` +
       `The provider said: ${quoteProvider(e.message)}`;
-    this.transcript.push({
+    this.#push({
       role: "user",
       from: "loom",
       about: { kind: "refused-turn" },

@@ -430,7 +430,10 @@ export class Session {
       // this: the root trace came out with the task message in it twice). Pushed on the end, nothing moves.
       // The position is still the right one: the failure happened just after the messages the file does
       // not have, so the mark sits directly behind them and every LATER turn is written after it.
-      root.transcript.push(notice.message);
+      // THROUGH THE MASKED PATH (`AgentWorker.pushMessage` -> `#push`, `../pii.ts` `piiMaskMessage`), like
+      // every other message: a notice this file writes is masked by the same rule, so `#push` is the ONLY
+      // way into the transcript.
+      root.pushMessage(notice.message);
       root.output.notice(notice.text + "\n");
       root.logs.writeLine(notice.text);
       console.error(notice.text);

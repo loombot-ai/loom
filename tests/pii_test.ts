@@ -2,7 +2,7 @@
 // literal becomes, the boundary that keeps a value INSIDE a longer number, idempotence, the two refusals
 // `loom pii add` makes, and the attachment nothing touches. The DISPATCH POINT is its own file
 // (`pii_dispatch_test.ts`): a real agent, and the message array its provider was actually handed.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import {
   addPii,
@@ -12,11 +12,10 @@ import {
   type PiiEntry,
   piiEnv,
   piiForms,
-  piiMask,
+  piiMaskMessage,
   piiRead,
   piiRows,
   redactText,
-  redactTranscript,
   shapeOf,
   variantsOf,
 } from "../loom/pii.ts";
@@ -27,11 +26,7 @@ import { childEnv } from "./spawned.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
 
 const HOME = await scratchDir("loom-pii-");
-const entry = (name: string, literal: string, extra: string[] = []): PiiEntry => ({
-  name,
-  literal,
-  extra,
-});
+const entry = (name: string, literal: string): PiiEntry => ({ name, literal });
 /** The phone every separator case is about. */
 const phone = () => piiForms([entry("phone", "123-456-7890")]);
 const exists = async (p: string) => {
@@ -116,13 +111,12 @@ Deno.test("pii: variantsOf is the whole machinery - typed, flat, grouped", () =>
     ["a!b@c#d$e%f^"],
     "no separator, no grouping, one spelling",
   );
-  assertEquals(variantsOf("123.4567"), ["123.4567"], "a dot is PART of the value, not a separator");
-  assertEquals(variantsOf("1234567"), ["1234567"], "7 has no grouping in the table");
   assertEquals(
-    formsOf(entry("phone", "1234567890", ["+1 123 456 7890"])),
-    ["1234567890", "123-456-7890", "123 456 7890", "+1 123 456 7890"],
-    "an extra is a spelling, taken verbatim - and it is added by `formsOf`, not by `variantsOf`",
+    variantsOf("123.4567"),
+    ["123.4567", "1234567"],
+    "as typed, then its canonical form - a dot is a separator",
   );
+  assertEquals(variantsOf("1234567"), ["1234567"], "7 has no grouping in the table");
 });
 
 Deno.test("pii: a value CONTAINED in a longer number is not replaced", () => {
@@ -145,57 +139,81 @@ Deno.test("pii: running the mask twice changes nothing", () => {
   );
 });
 
-Deno.test("pii: every text a message carries is masked, and no attachment is touched", () => {
-  const forms = phone();
-  const messages = [
-    { role: "system", content: "never repeat 123-456-7890" },
-    {
-      role: "assistant",
-      content: "on it",
-      // The signature is a base64 blob that CONTAINS the flat form - and is replayed as it came, because a
-      // mask inside it is a signature the provider refuses.
-      reasoning: { text: "the value is 123-456-7890", signature: "c2ln1234567890bmF0dXJl" },
-      tool_calls: [{
-        id: "c1",
-        type: "function",
-        function: { name: "repl_run", arguments: '{"code":"cat /tmp/123-456-7890.txt"}' },
-      }],
-    },
-    {
-      role: "tool",
-      name: "repl_run",
-      tool_call_id: "c1",
-      content: [
-        { type: "text", text: "read 123-456-7890" },
-        { type: "image", media_type: "image/png", data: "AAAABBBB", path: "/tmp/123-456-7890.png" },
-      ],
-      meta: { path: "/tmp/123-456-7890.txt", elapsed_ms: 3 },
-    },
-  ];
-  const out = redactTranscript(messages, forms);
-  assertEquals(out[0].content, "never repeat [[masked phone]]");
-  assertEquals(out[1].reasoning.text, "the value is [[masked phone]]");
-  assertEquals(out[1].reasoning.signature, "c2ln1234567890bmF0dXJl", "a signature is ciphertext");
-  assertEquals(
-    JSON.parse(out[1].tool_calls[0].function.arguments).code,
-    "cat /tmp/[[masked phone]].txt",
-    "an ARGUMENT is text like any other - and stays JSON",
+Deno.test("pii: every message that enters the transcript is masked, whatever its role", () => {
+  // THE MASK IS AT THE ENTRY (`piiMaskMessage`, `worker/agent.ts` `#push`): what is stored is what is sent.
+  const dir = join(HOME, "roles");
+  Deno.mkdirSync(join(dir, ".loom"), { recursive: true });
+  Deno.writeTextFileSync(
+    join(dir, ".loom", "pii.json"),
+    JSON.stringify([{ name: "phone", literal: "123-456-7890" }]) + "\n",
   );
-  assertEquals(out[2].content[0].text, "read [[masked phone]]");
+  const mask = (m: Parameters<typeof piiMaskMessage>[0]) => piiMaskMessage(m, dir);
+
   assertEquals(
-    out[2].content[1],
-    messages[2].content[1],
+    mask({ role: "system", content: "never repeat 123-456-7890" }).content,
+    "never repeat [[masked phone]]",
+    "the system message is masked",
+  );
+  assertEquals(
+    mask({ role: "user", content: "the number is 123-456-7890" }).content,
+    "the number is [[masked phone]]",
+    "a user message is masked",
+  );
+
+  // AN ASSISTANT MESSAGE IS MASKED LIKE ANY OTHER - ONE rule, no role check. Its `content` is text, and
+  // its `reasoning` (a signature is ciphertext) and its `tool_calls` are fields `redactMessage` does not
+  // touch at all, so those go back exactly as they came.
+  const assistant = {
+    role: "assistant",
+    content: "the number is 123-456-7890",
+    reasoning: { text: "the value is 123-456-7890", signature: "c2ln1234567890bmF0dXJl" },
+    tool_calls: [{
+      id: "c1",
+      type: "function",
+      function: { name: "repl_run", arguments: '{"code":"cat /tmp/123-456-7890.txt"}' },
+    }],
+  };
+  const maskedAssistant = mask(assistant);
+  assertEquals(
+    maskedAssistant.content,
+    "the number is [[masked phone]]",
+    "an assistant message's own text is masked too",
+  );
+  assertEquals(
+    maskedAssistant.reasoning,
+    assistant.reasoning,
+    "its reasoning is not a field the mask touches - a signature is ciphertext",
+  );
+  assertEquals(
+    maskedAssistant.tool_calls,
+    assistant.tool_calls,
+    "nor are its tool calls",
+  );
+
+  // A TOOL MESSAGE: its text blocks and its `meta` are masked, and an attachment block is not touched.
+  const tool = {
+    role: "tool",
+    name: "repl_run",
+    tool_call_id: "c1",
+    content: [
+      { type: "text", text: "read 123-456-7890" },
+      { type: "image", media_type: "image/png", data: "AAAABBBB", path: "/tmp/123-456-7890.png" },
+    ],
+    meta: { path: "/tmp/123-456-7890.txt", elapsed_ms: 3 },
+  };
+  const masked = mask(tool);
+  assertEquals(masked.content[0].text, "read [[masked phone]]", "a tool result is masked");
+  assertEquals(
+    masked.content[1],
+    tool.content[1],
     "an attachment is out of scope: its path and its bytes are exactly what they were",
   );
-  assertEquals(out[2].meta.path, "/tmp/[[masked phone]].txt");
-  assertEquals(out[2].meta.elapsed_ms, 3);
-  // The transcript is THIS MACHINE's record, so the array handed in is not rewritten.
-  assertEquals(messages[0].content, "never repeat 123-456-7890");
-});
+  assertEquals(masked.meta.path, "/tmp/[[masked phone]].txt", "a tool's meta is masked");
+  assertEquals(masked.meta.elapsed_ms, 3);
 
-Deno.test("pii: no list at all means the array is handed on unchanged", () => {
-  const messages = [{ role: "user", content: "a 123-456-7890" }];
-  assertEquals(piiMask(messages, join(HOME, "no-home")), messages);
+  // NO LIST AT ALL: the message is handed back exactly as it came.
+  const none = { role: "user", content: "a 123-456-7890" };
+  assertEquals(piiMaskMessage(none, join(HOME, "no-home")), none);
 });
 
 Deno.test("pii add: a value shorter than 8 characters is STORED and NOT MASKED, and it is not printed", () => {
@@ -213,54 +231,34 @@ Deno.test("pii add: a value shorter than 8 characters is STORED and NOT MASKED, 
   const read = piiRead(path);
   assertEquals(formsOf(read[0]), []);
   assertEquals(piiRows(read)[0].shapes, []);
-  const redacted = redactTranscript(
-    [{ role: "user", content: "order 1234 shipped, card 9999" }],
-    piiForms(read),
+  assertEquals(
+    redactText("order 1234 shipped, card 9999", piiForms(read)),
+    "order 1234 shipped, card 9999",
+    "so the value's own digits inside an order id stay as they are",
   );
-  assertEquals(redacted[0].content, "order 1234 shipped, card 9999");
 });
 
-Deno.test("pii: EVERY SPELLING is judged on its own length - no skeleton, no all-or-nothing switch", () => {
-  // THE OWNER'S RULE (2026-12-20): whether a value is masked is not a question about the value - each
-  // SPELLING of it is judged on its own length, and one reaching 8 characters is masked. There is no length
-  // taken of the whole value and no switch that turns every spelling of a value off at once.
-  //
-  // TWO SEPARATOR SETS, AND THE ASSERTIONS BELOW PIN BOTH. THE SPELLINGS come from `variantsOf`, which strips
-  // WHITESPACE AND `-` ONLY: a `!`, a `_`, a `@` or a `.` is PART OF THE VALUE, so this one has ONE spelling,
-  // itself. THE COUNT (`formChars`) is the `#`s `shapeOf` shows, which drops `- . ( )` and whitespace as
-  // well - punctuation a person types must not be read as length.
+Deno.test("pii: the floor is 8 for a run of digits and 6 for anything else", () => {
+  // ONE CHECK, ON THE CANONICAL FORM (`formsOf`): every spelling of a value has the same canonical length,
+  // so the per-variant check there used to be is gone. ITS ONE PURPOSE: a short number must not be masked
+  // inside the phone numbers, order ids and timestamps that have nothing to do with it.
   const punctuation = entry("pw", "a!b@c#d$e%f^");
   assertEquals(
     formsOf(punctuation),
     ["a!b@c#d$e%f^"],
-    "one group, so one spelling: the value itself",
+    "none of its characters is a separator, so its canonical form is itself",
   );
   assertEquals(
     redactText("the pw is a!b@c#d$e%f^ here", piiForms([punctuation])),
     "the pw is [[masked pw]] here",
-    "the value as typed is masked",
-  );
-  assertEquals(
-    redactText("and a.b.c.d.e.f is not", piiForms([punctuation])),
-    "and a.b.c.d.e.f is not",
-    "no dotted spelling is invented from a value that holds no separators",
   );
 
-  // THE FLOOR IS ON THE SPELLING: eight characters as typed is masked, seven is not.
-  assertEquals(formsOf(entry("pw", "a!b@c#d$")), ["a!b@c#d$"], "eight characters as typed");
-  assertEquals(formsOf(entry("pw", "a!b@c#d")), [], "seven characters");
-
-  // A SEVEN-DIGIT NUMBER IS NOT MASKED IN ANY SPELLING, and the count is WHAT THE SHAPE
-  // SHOWS AS `#`: `-`, `.`, `(` `)` and the space are not length, so the punctuation a person types cannot
-  // carry a short number over the floor. That is the whole of the 8: a short SIN must not be masked inside
-  // the phone numbers and order ids around it.
+  // A RUN OF DIGITS: EIGHT. Seven is under the floor in every spelling - the dotted and parenthesised ones
+  // included, because the canonical form is what is counted.
   assertEquals(formsOf(entry("pw", "1234567")), [], "seven digits, masked nowhere");
-  assertEquals(
-    formsOf(entry("pw", "123-4567")),
-    [],
-    "seven counted - the typed spelling and its flat form both drop",
-  );
-  assertEquals(formsOf(entry("pw", "123.4567")), [], "typed with a dot, it is still seven");
+  assertEquals(formsOf(entry("pw", "123-4567")), [], "seven counted: a dash is not a character");
+  assertEquals(formsOf(entry("pw", "123.4567")), [], "nor is a dot");
+  assertEquals(formsOf(entry("pw", "12345678")), ["12345678"], "eight digits is masked");
   assertEquals(
     redactText(
       "call 123-4567 or 123.4567 now",
@@ -269,33 +267,39 @@ Deno.test("pii: EVERY SPELLING is judged on its own length - no skeleton, no all
     "call 123-4567 or 123.4567 now",
     "nothing of a short number is masked, in any of its spellings",
   );
-  // THE SHAPE IS WHERE THE SEPARATOR SET LIVES, and the count is its number of `#`s: `a!b@c#d$e%f^` has no
-  // separator in it, so it counts 12, where `(123) 456-7890` shows `- . ( )` and the space as themselves.
+
+  // THE COUNT IS IN CODE POINTS, not UTF-16 units: four astral letters are FOUR characters, so a value of
+  // four of them is under the floor - `.length` would say eight and mask it.
+  const astral = "𐐷𐐷𐐷𐐷";
+  assertEquals(astral.length, 8, "four characters, eight UTF-16 units");
+  assertEquals([...astral].length, 4);
+  assertEquals(formsOf(entry("pw", astral)), [], "four code points is under the floor of 6");
+  assertEquals(formsOf(entry("pw", astral + "𐐷𐐷")), [astral + "𐐷𐐷"], "six code points is masked");
+
+  // ANYTHING ELSE: SIX - and a word-like value masks that word wherever it appears. Over-masking, not a
+  // leak, and the page says so.
+  const word = entry("pw", "config");
+  assertEquals(formsOf(word), ["config"]);
+  assertEquals(redactText("the config file", piiForms([word])), "the [[masked pw]] file");
+  assertEquals(formsOf(entry("pw", "confi")), [], "five characters is under the floor");
+  assertEquals(formsOf(entry("pw", "confi9")), ["confi9"], "six characters, and not all digits");
+  assertEquals(formsOf(entry("pw", "pässwör")), ["pässwör"], "seven letters, masked");
+  assertEquals(formsOf(entry("pw", "pässw")), [], "five letters, not");
+
+  // THE SHAPE IS WHERE THE SEPARATOR SET LIVES, and the canonical form removes exactly what a shape draws
+  // as itself: `a!b@c#d$e%f^` has none in it, where `(123) 456-7890` has four.
   assertEquals(shapeOf("(123) 456-7890"), "(###) ###-####");
   assertEquals(shapeOf("a!b@c#d$e%f^"), "############");
 
-  // AN ACCENT IS A CHARACTER LIKE ANY OTHER, and a value in another script is masked as typed.
-  const accented = entry("pw", "pässwörd");
-  assertEquals(formsOf(accented), ["pässwörd"], "no separators: the value is its own one form");
-  assertEquals(
-    redactText("the word is pässwörd here", piiForms([accented])),
-    "the word is [[masked pw]] here",
-    "a long enough value in another script is masked like any other",
-  );
-  assertEquals(piiRows([accented])[0].shapes, ["########"], "a shape is one `#` per character");
-  assertEquals(formsOf(entry("pw", "pässwör")), [], "seven characters is short");
-
-  // THE PHONE: a dash and a space do not count, so ten digits is ten - the typed value, the flat form and the
-  // two grouped spellings, which is THREE forms when the value is typed with one kind of separator.
+  // A PHONE: as typed, its canonical form, and the groupings of its length - each joined with '-' and ' '.
   assertEquals(
     formsOf(entry("phone", "123-456-7890")),
     ["123-456-7890", "1234567890", "123 456 7890"],
-    "typed, flat, and the space-joined grouping",
   );
   assertEquals(
-    formsOf(entry("phone", "123-456 7890")).length,
+    formsOf(entry("phone", "(123) 456-7890")).length,
     4,
-    "a value typed with TWO kinds of separator carries that spelling too",
+    "typed with parentheses: the canonical form and its groupings come back",
   );
 });
 
@@ -367,14 +371,6 @@ Deno.test("pii: a digit beside a form is containment only where the FORM'S OWN E
   assertEquals(redactText("id 1234567899", sin), "id 1234567899");
   assertEquals(redactText("id 9912345678", sin), "id 9912345678");
 });
-Deno.test("pii add: a short value's extra is NOT a form either - the value is masked in no spelling", () => {
-  const path = join(HOME, "short-extra", ".loom", "pii.json");
-  assertEquals(addPii("pw", "1234", path, ["12 34"]).code, 0);
-  const read = piiRead(path);
-  assertEquals(formsOf(read[0]), []);
-  assertEquals(piiForms(read), []);
-});
-
 Deno.test("pii add: nothing left once its separators are gone is refused, and it writes nothing", async () => {
   // THE ONE LITERAL REFUSAL THERE IS NOW: a SHORT value is stored and not masked, so what
   // is left of the length rule is only that there has to be a value at all - and that is a literal of
@@ -390,7 +386,7 @@ Deno.test("pii add: nothing left once its separators are gone is refused, and it
   const bang = addPii("bang", "!!!", path);
   assertEquals(bang.code, 0, "punctuation is a value: " + (bang.err ?? ""));
   assertStringIncludes(bang.out.join("\n"), "NOT masked");
-  assertEquals(formsOf(piiRead(path)[0]), [], "three characters is under MIN_FORM_CHARS");
+  assertEquals(formsOf(piiRead(path)[0]), [], "three characters is under the floor");
 });
 
 Deno.test("pii add: a duplicate name is refused, and the first value stands", () => {
@@ -486,78 +482,25 @@ Deno.test("pii edit: a SHORT value replaces the value, and is NOT masked", () =>
   assertEquals(piiForms(piiRead(path)), [], "a short value takes part in no replacement");
 });
 
-Deno.test("pii add: extra is the escape hatch, taken verbatim", () => {
-  const path = join(HOME, "extra", ".loom", "pii.json");
-  assertEquals(addPii("phone", "1234567890", path, ["+1 123 456 7890"]).code, 0);
-  assertEquals(piiRead(path), [entry("phone", "1234567890", ["+1 123 456 7890"])]);
-  const forms = piiForms(piiRead(path));
-  assertEquals(
-    redactText("call +1 123 456 7890 now", forms),
-    "call [[masked phone]] now",
-    "a form nobody enumerated is a form this replaces",
+Deno.test("pii: a list that still carries `extra` is refused, loudly", () => {
+  // `extra` IS DELETED, and `piiRead` refuses a field it does not know: an entry holds name, literal and
+  // agent. A loud refusal beats silently reading a list this code does not understand, and nothing is
+  // masked-or-sent in the meantime.
+  const path = join(HOME, "extra-refused", ".loom", "pii.json");
+  Deno.mkdirSync(join(HOME, "extra-refused", ".loom"), { recursive: true });
+  Deno.writeTextFileSync(
+    path,
+    JSON.stringify([{ name: "sin", literal: "123456789", extra: ["123/456/789"] }]) + "\n",
   );
+  assertThrows(() => piiRead(path), Error, "extra");
+  // AND THE MESSAGE NAMES THE FIELDS AN ENTRY MAY HOLD.
+  try {
+    piiRead(path);
+    assert(false, "an entry with `extra` was read");
+  } catch (e) {
+    assertStringIncludes(String((e as Error).message), "name, literal and agent");
+  }
 });
-
-Deno.test("pii: an `extra` is NEVER dropped - the generated list is bounded at six, not capped", () => {
-  // REVIEW OF #60/#63: NOTHING IS CAPPED, because `variantsOf` is bounded BY CONSTRUCTION - the typed value,
-  // its flat form, and at most the two groupings `GROUPING` holds, joined with the two joins in `JOINS` =
-  // SIX. A 9-digit run typed FLAT makes five spellings; the same run typed with a separator makes six,
-  // which is the most any value can make. All of them, and every `extra` beside them, are forms.
-  const nine = entry("sin", "123456789", ["123/456/789"]);
-  const forms = formsOf(nine);
-  assertEquals(
-    forms,
-    [
-      "123456789",
-      "123-456-789",
-      "123 456 789",
-      "123-45-6789",
-      "123 45 6789",
-      "123/456/789",
-    ],
-    "the five generated spellings AND the extra",
-  );
-  assertEquals(
-    redactText("id 123/456/789 here", piiForms([nine])),
-    "id [[masked sin]] here",
-    "the extra replaces like any other form",
-  );
-  // THREE EXTRAS BESIDE FIVE GENERATED SPELLINGS: nothing is dropped, from either side.
-  assertEquals(
-    formsOf(entry("sin", "123456789", ["111 222 333", "444 555 666", "777 888 999"])).length,
-    8,
-    "five generated plus three extras",
-  );
-  // THE FULLEST CASE THERE IS: a 9-digit run typed WITH a separator makes SIX generated spellings, and its
-  // extra is a seventh form beside them. Typed flat, the same run makes five.
-  const full = entry("sin", "123-456789", ["123/456/789"]);
-  assertEquals(variantsOf("123-456789").length, 6, "the most spellings `variantsOf` can make");
-  assertEquals(variantsOf("123456789").length, 5, "typed flat: five");
-  assertEquals(
-    formsOf(full),
-    [
-      "123-456789",
-      "123456789",
-      "123-456-789",
-      "123 456 789",
-      "123-45-6789",
-      "123 45 6789",
-      "123/456/789",
-    ],
-    "every one of the six generated spellings and the extra",
-  );
-  assertEquals(
-    redactText("id 123/456/789 here", piiForms([full])),
-    "id [[masked sin]] here",
-  );
-  // AN EXTRA IS JUDGED BY `formChars` LIKE THE REST: three characters is not a form, in any spelling.
-  assertEquals(
-    formsOf(entry("pw", "1234", ["12 34"])),
-    [],
-    "a short extra adds nothing to a short value",
-  );
-});
-
 Deno.test("pii: a short value edited into the FILE by hand is read, and it is not masked", async () => {
   // THE READER TAKES IT TOO: the length is a masking rule now, not a validity rule, and a file a person wrote
   // by hand is not refused for holding a short value.
@@ -604,7 +547,7 @@ Deno.test("pii: the verb is reachable as \`loom pii add\`, and its output carrie
 Deno.test("pii: the agent flag is stored, listed, and survives an edit that leaves it alone", async () => {
   const dir = await scratchDir("loom-pii-flag-");
   const path = join(dir, "pii.json");
-  assertEquals(addPii("cf", "abcdefgh12345678", path, [], true).code, 0);
+  assertEquals(addPii("cf", "abcdefgh12345678", path, true).code, 0);
   assertEquals(addPii("nid", "123-456-7890", path).code, 0);
   const entries = piiRead(path);
   assertEquals(entries.find((e) => e.name === "cf")?.agent, true);
@@ -614,16 +557,16 @@ Deno.test("pii: the agent flag is stored, listed, and survives an edit that leav
   assertEquals(editPii("cf", "cf2", "", path).code, 0);
   assertEquals(piiRead(path).find((e) => e.name === "cf2")?.agent, true);
   // And `false` clears it.
-  assertEquals(editPii("cf2", "cf2", "", path, [], false).code, 0);
+  assertEquals(editPii("cf2", "cf2", "", path, false).code, 0);
   assertEquals(piiRead(path).find((e) => e.name === "cf2")?.agent, undefined);
 });
 
 Deno.test("pii: a value reaches a repl's environment only when its agent flag is on", async () => {
   const dir = await scratchDir("loom-pii-env-");
   const path = join(dir, "pii.json");
-  assertEquals(addPii("CF_token", "abcdefgh12345678", path, [], true).code, 0);
+  assertEquals(addPii("CF_token", "abcdefgh12345678", path, true).code, 0);
   assertEquals(addPii("sin", "123-456-7890", path).code, 0);
-  assertEquals(addPii("Some-ID", "123456789012", path, [], true).code, 0);
+  assertEquals(addPii("Some-ID", "123456789012", path, true).code, 0);
 
   const ok = piiEnv(["CF_token"], path);
   assertEquals(ok.refused, undefined);
@@ -640,7 +583,7 @@ Deno.test("pii: a value reaches a repl's environment only when its agent flag is
   assertEquals(piiAgentNames(path), ["CF_token", "Some-ID"]);
   // A NAME THAT WOULD OVERWRITE THE CHILD'S OWN ENVIRONMENT is refused where the environment is built
   // (`loom/repl/proc.ts`), and the message says which variable it was.
-  assertEquals(addPii("PATH", "abcdefgh12345678", path, [], true).code, 0);
+  assertEquals(addPii("PATH", "abcdefgh12345678", path, true).code, 0);
   assertEquals(piiEnv(["PATH"], path).vars, { PATH: "abcdefgh12345678" });
 });
 
@@ -778,7 +721,7 @@ Deno.test("pii: a name the repl's own environment already has is refused, not ov
 Deno.test("pii: repl_run hands a named value to ANY repl, and a refusal is the tool result", async () => {
   const home = await scratchDir("loom-pii-turn-");
   const path = join(home, ".loom", "pii.json");
-  assertEquals(addPii("CF_token", "abcdefgh12345678", path, [], true).code, 0);
+  assertEquals(addPii("CF_token", "abcdefgh12345678", path, true).code, 0);
   assertEquals(addPii("sin", "123-456-7890", path).code, 0);
 
   const { result } = await run([

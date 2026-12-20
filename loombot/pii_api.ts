@@ -20,7 +20,7 @@
 // is never drawn again once saved, so the editor's box is empty and empty has to mean 'leave it'.
 //
 // NOTHING HERE IS A RULE. `loom/pii.ts` decides everything about what a value IS - whether it is masked at all
-// (each spelling under `MIN_FORM_CHARS` dropped, and a value with no spelling left stored and NOT masked, owner 2026-12-20), the name's alphabet, the
+// (a value under the floor - 8 for a run of digits, 6 otherwise - stored and NOT masked), the name's alphabet, the
 // groups, the length table, the duplicate - and computes the shapes; `addPii` and `removePii` write the file at
 // 0600. This module decides only what travels, exactly as `devices_api.ts` and `provider_api.ts` decide only
 // their own fields. A second copy of those rules is the copy that would drift.
@@ -84,7 +84,7 @@ export async function piiApi(req: Request, at: string | undefined): Promise<Resp
   if (what === "add") {
     // `agent: true` is the page's checkbox: the person who stored the value says the agent may use it.
     return Response.json(
-      afterWrite(at, addPii(name, String(body.value ?? ""), at, [], body.agent === true)),
+      afterWrite(at, addPii(name, String(body.value ?? ""), at, body.agent === true)),
     );
   }
   if (what === "edit") {
@@ -92,7 +92,7 @@ export async function piiApi(req: Request, at: string | undefined): Promise<Resp
     const to = String(body.to ?? name);
     const value = typeof body.value === "string" ? body.value : undefined;
     const agent = typeof body.agent === "boolean" ? body.agent : undefined;
-    return Response.json(afterWrite(at, editPii(name, to, value, at, [], agent)));
+    return Response.json(afterWrite(at, editPii(name, to, value, at, agent)));
   }
   if (what === "delete") {
     return Response.json(afterWrite(at, removePii(name, at)));
