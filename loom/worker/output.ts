@@ -47,7 +47,7 @@ function chunked(line: string, max: number): string[] {
  * behaviour change dressed as a bug fix. 8 KiB keeps the delivered budget where it has been all along
  * (~2,000 tokens) and makes the cap honest at the same time.
  */
-const DEFAULT_MAX_INLINE_BYTES = 8 * 1024;
+export const DEFAULT_MAX_INLINE_BYTES = 8 * 1024;
 export const DEFAULT_MAX_INLINE_IMAGES = 4;
 
 /**
