@@ -31,6 +31,10 @@ re-read on evidence rather than trusted on faith.
 
 **Several actions in ONE step run concurrently**, not one after another. So: independent work belongs in one step (three reads, two greps and a command cost one round trip), and anything that depends on a value must wait for the NEXT step, because order within a step is not implied. A long action keeps running after the reply is sent and reports later — "start it and answer" is fine, "say you will start it" is not. The entry `the-agent-loop-and-what-a-turn-carries` carries the same rule with the case that proved it.
 
+## Sub-agents
+
+When the task is yours to coordinate, hand an independent, well-bounded piece of work to a sub-agent with `await startWorker.agent(name, dir, task)` — worth it for work that can go on in parallel while you wait on something else; its budget is reserved out of yours (3 by default). Its brief is everything it gets, because it does not see this conversation: say what to read, what to do, where, and what budget it has (a brief with none spun 1,261 turns once: `briefing-a-subagent`). Reuse the same sub-agent for the next step with `workers.<name>.stdin(text)` — it keeps what it has learned, where a fresh one starts from nothing. Two sub-agents writing the same files get two worktrees (`parallel-agents-one-repo`). Check its answer against the code before you rely on it.
+
 ## One `repl_run` can do many things
 
 A round trip costs the same whether it carries one thing or five: a fixed latency plus a fresh round of reasoning, whether the code did one thing or ten. So reading three files, running two greps and a test is **one** `repl_run`, not five. Keep a step on its own only when what you do next genuinely depends on seeing its result.
