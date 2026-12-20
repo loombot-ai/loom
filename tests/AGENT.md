@@ -136,7 +136,7 @@ the test**: still green means the number is a guess and the test is asserting so
 the criterion and the comment must say why (`rollout_e2e_repl_test.ts` keeps 15s against 6s because a mutant
 that awaits stdout EOF cannot settle inside the ceiling, whatever the load).
 
-The ten shapes this suite's "red only under load" actually took, all fixed, all recurring:
+The eleven shapes this suite's "red only under load" actually took, all fixed, all recurring:
 
 1. **A poll ceiling over a COLD START** - three process starts in a chain (5.4-6.3s idle, 22-24.1s with the
    gate beside it, against a 20s ceiling, and the run was not hung). The fix is an EVENT the run itself makes:
@@ -191,6 +191,14 @@ The ten shapes this suite's "red only under load" actually took, all fixed, all 
     them. The fix is the KNOB — `app_mcp.ts` reads `LOOM_APP_DEBOUNCE_MS`, and the burst test sets it to 2 s
     and spans it with 40 ms gaps (50x under the period): one attempt, the exact `[true, false]` assertion
     back, 10/10 green at load 2, and reverting `poke()` to a fixed timer still turns it red.
+
+11. **A REQUEST THAT ARMS A SUBSCRIPTION IS NOT ARMED WHEN IT IS SENT — ITS OWN ANSWER IS THE EVENT.**
+    `loombot_client_socket_test.ts` sent `{type:"watch"}` and created the next session in the same breath.
+    `watch` is a MESSAGE the server handles later (`routes.ts` `pushClients`): it joins the nudge set and TAKES
+    the snapshot later nudges are a diff against, so handled after the created row has stopped moving the diff
+    is empty and NOTHING IS EVER SENT (`no  event arrived within 5000ms` — a message that reads like a slow
+    tick). A `watch` is answered with the same `peer:"state"` frame a connect is: wait for the SECOND one, and
+    collect a socket's frames from its CONSTRUCTOR, since the connect's can land before `open` resolves.
 
 And the log-reading rule, because it cost hours: **`deno test` puts the failure text at the END of the run**
 (`/ FAILURES /`), not beside the `... FAILED` line, so `grep -A` at the test name finds nothing.

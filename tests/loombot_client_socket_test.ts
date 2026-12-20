@@ -36,6 +36,7 @@ import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { CLIENT_SOCKET_PATH } from "../relay/protocol.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { until } from "./poll.ts";
 
 /** This process's own value, as `serve.ts` mints one: it is called a mark and it is a secret. */
 const MARK = "boot-secret";
@@ -112,6 +113,13 @@ function nextEvent(socket: WebSocket, ms = 5000): Promise<unknown> {
 }
 
 /**
+ * EVERY FRAME A CONVERSATION SOCKET IS TOLD, collected from its CONSTRUCTOR: the server answers a CONNECT with a
+ * `peer:"state"` frame (`routes.ts` `stateSnapshot`) and answers a `watch` with that same frame again, so the two
+ * are told apart by ORDER — and a listener attached once `open` has resolved has already missed the first.
+ */
+const pageFrames = new WeakMap<WebSocket, Record<string, unknown>[]>();
+
+/**
  * A PAGE'S OWN SOCKET — `/session/<id>/ws`, the conversation — opened the way a page opens one. It carries the same
  * door's mark the client's does, because it is the same link that reached it; what a browser holds instead is
  * its cookie, and `routes.ts` admits either.
@@ -120,6 +128,9 @@ function openConversation(base: string, id: string): Promise<WebSocket> {
   const socket = new WebSocket("ws://" + base + "/session/" + encodeURIComponent(id) + "/ws", {
     headers: RELAYED,
   });
+  const frames: Record<string, unknown>[] = [];
+  pageFrames.set(socket, frames);
+  socket.addEventListener("message", (event) => frames.push(JSON.parse(String(event.data))));
   return new Promise((resolve, reject) => {
     socket.onopen = () => resolve(socket);
     socket.onerror = () => reject(new Error("the page's own socket was refused"));
@@ -406,17 +417,24 @@ Deno.test("client socket: a page that ASKS is nudged on its own socket, and one 
 
     const asking = await openConversation(base, id);
     const quiet = await openConversation(base, id);
-    const quietEvents: unknown[] = [];
-    quiet.addEventListener("message", (e) => {
-      const frame = JSON.parse(String(e.data));
-      if (frame.event !== undefined) quietEvents.push(frame);
-    });
 
-    // **THE ASK, AND NOTHING ANSWERS IT** — the answer is the two reads the page makes for itself — so what is
-    // asserted is what arrives NEXT. The waiter is bound BEFORE the change, which is the rule the test above
-    // measured: the loop sends on a change and never repeats itself, so an event that lands while nothing is
-    // listening is gone for good.
+    // **THE ASK'S OWN ANSWER IS THE EVENT TO WAIT ON.** `watch` is a MESSAGE: it joins this socket to the set a
+    // nudge goes to and TAKES the snapshot every later nudge is a diff against, when the server handles it
+    // (`routes.ts` `pushClients`). Sent in the same breath as the next session's POST, that handler can run after
+    // the row has stopped moving: the diff is empty, NOTHING IS EVER SENT, and no ceiling can wait it out.
+    // Its answer is the same `peer:"state"` frame the CONNECT gets, so it is the SECOND one this socket hears.
     asking.send(JSON.stringify({ type: "watch" }));
+    const frames = pageFrames.get(asking)!;
+    await until(
+      "the watch's own answer — the second state frame, so the socket is registered",
+      () => frames.filter((f) => f.peer === "state").length >= 2,
+      () =>
+        "frames heard: " + JSON.stringify(frames.map((f) => f.event ?? f.peer ?? f.type ?? "?")),
+    );
+
+    // THE CHANGE. The waiter for its nudge is bound BEFORE it, which is the rule the test above measured: the
+    // loop sends on a change and never repeats itself, so an event that lands while nothing is listening is
+    // gone for good.
     const sessions = nextPageEvent(asking);
     const second = await fetch("http://" + base + "/apis/sessions", {
       method: "POST",
@@ -448,7 +466,13 @@ Deno.test("client socket: a page that ASKS is nudged on its own socket, and one 
     );
     assertEquals(await strip, { event: CLIENT_EVENT_APPS });
 
-    assertEquals(quietEvents, [], "a conversation socket that never asked is not nudged at all");
+    // **BOTH CHANGES ABOVE HAPPENED UNDER THIS SOCKET**, which never asked: what it heard is state and
+    // conversation frames, and no event word at all.
+    assertEquals(
+      pageFrames.get(quiet)!.filter((f) => f.event !== undefined),
+      [],
+      "a conversation socket that never asked is not nudged at all",
+    );
     asking.close();
     quiet.close();
   });
