@@ -91,6 +91,54 @@ function retryFailureLabel(e: unknown): string {
 }
 
 /**
+ * A RESPONSE `Date` THAT DOES NOT PARSE IS REMOVED BEFORE THE SDK READS IT. The SDK corrects its signing
+ * clock from every response's `Date` (success and error alike) without checking that it parses, so one
+ * unreadable value makes the clock offset `NaN` and the NEXT request throws `RangeError: Invalid time
+ * value` while signing: every turn after the first fails. Seen with a relay that adds its own `Date`
+ * beside the upstream one; the two lines arrive joined by a comma, which `Date.parse` rejects.
+ * Dropping the header only means no correction from that response; a `Date` that parses is left alone,
+ * so skew correction still works (`tests/bedrock_date_header_test.ts`). Deserialize step, so it sees the
+ * response before the signer's handlers do; `high`, so it wraps the deserializer, whose error carries
+ * the response as `$response`. An error's `ServerTime`, which the SDK prefers to the header and copies
+ * from the body of an error type it does not know, gets the same check.
+ */
+const DROP_UNPARSEABLE_DATE = {
+  step: "deserialize",
+  priority: "high",
+  name: "loomDropUnparseableDate",
+} as const;
+
+// deno-lint-ignore no-explicit-any
+function dropDate(response: any): void {
+  const headers = response?.headers;
+  if (!headers || typeof headers !== "object") return;
+  for (const k of ["date", "Date"]) {
+    if (typeof headers[k] === "string" && Number.isNaN(Date.parse(headers[k]))) delete headers[k];
+  }
+}
+
+// deno-lint-ignore no-explicit-any
+function dropUnparseableDate(next: any): any {
+  // deno-lint-ignore no-explicit-any
+  return async (args: any) => {
+    try {
+      const out = await next(args);
+      dropDate(out?.response);
+      return out;
+    } catch (e) {
+      // deno-lint-ignore no-explicit-any
+      dropDate((e as any)?.$response);
+      // deno-lint-ignore no-explicit-any
+      const err = e as any;
+      if (typeof err?.ServerTime === "string" && Number.isNaN(Date.parse(err.ServerTime))) {
+        delete err.ServerTime;
+      }
+      throw e;
+    }
+  };
+}
+
+/**
  * The PRE-WIRE PROBE: where loom learns that a request actually reached the wire.
  *
  * The stall watchdog (`FIRST_EVENT_MS`) bounds the call as a whole, at minutes. Nothing bounded the stages BEFORE the wire as tightly — credential
@@ -501,7 +549,7 @@ export class BedrockProvider implements Provider {
     // Each field: what the caller gave, else what the process says. `resolveRegion()` is not even
     // CALLED when a region was given — it reads `~/.aws/config`, and a caller that knows its region
     // should not pay a file read, nor be affected by a profile it is not using.
-    return this.#client = new BedrockRuntimeClient({
+    const client = new BedrockRuntimeClient({
       region: this.aws.region ?? await resolveRegion(),
       credentials: this.aws.credentials ?? awsCredentials(),
       // Omitted rather than passed as undefined: the SDK treats a present `endpoint` key as an override
@@ -524,6 +572,8 @@ export class BedrockProvider implements Provider {
       ...(this.aws.http1 ? { requestHandler: new NodeHttpHandler() } : {}),
       retryStrategy: strategy,
     });
+    client.middlewareStack.add(dropUnparseableDate, DROP_UNPARSEABLE_DATE);
+    return this.#client = client;
   }
 
   /**
