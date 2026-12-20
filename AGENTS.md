@@ -706,6 +706,10 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   is the directive's job and the listing's remaining job is telling near-identical names apart,
   which is why descriptions stay and the subtree goes. `tests/library_test.ts` pins both halves: that
   top-level skills still each earn a line, and that a nested one is NOT listed.
+- **The system prompt stays DECLARATIVE; ADVICE lives in the library.** The prompt
+  (`loom/worker/system_prompt.ts`) says what loom is, what the verbs and tools do, and the facts of
+  this run. How to work well, and what to check before acting, goes in the library: the root
+  `loom/library/README.md` for advice that holds everywhere, an entry for advice tied to a situation.
 - **What may be an entry in `loom/library/` is bounded by a bar: true of any repository, in any
   workdir.** Being in the system library means every prompt pays a line for it and that it reaches an agent being
   benchmarked, so guidance which is only correct inside a benchmark stays out — that belongs in this

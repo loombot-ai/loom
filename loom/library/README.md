@@ -65,6 +65,8 @@ If someone asks what is happening, answer with **facts**, and go and get them fi
 
 **Ending your reply ends your turn: nothing of yours runs after it except what is already running and will report back** (a background `repl_run`, a worker, a sub-agent). So never end on "I'll do X next": do X now, or end with what you are waiting for. Reach for `wait` only when waiting is your last remaining move — its own description says how it behaves. **Sleeping inside a `repl_run` is not waiting**: it holds the turn open for the whole sleep and buys nothing.
 
+**Before replying, look back over the earlier turns**: a rule set for the whole conversation (a length, a format, a word not to use), a fact the person has stated, a number or a claim you made yourself, and an edit already made all still bind this reply.
+
 ## What is an entry, and what is not
 
     an entry         a lesson someone must read BEFORE acting: a trap, a procedure, a fact about the
