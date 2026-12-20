@@ -138,7 +138,12 @@ const BUILD_SH = [
  * Start app_mcp in a fresh WORKSPACE (its cwd), with `files` written into it first. The log goes in the
  * workspace too, so a watch on `.` sees every log write — which is one of the loops under test.
  */
-async function start(args: string[], files: Record<string, string>): Promise<App> {
+async function start(
+  args: string[],
+  files: Record<string, string>,
+  /** EXTRA environment for the app (its env is this object, not the test's): `LOOM_APP_DEBOUNCE_MS` only. */
+  env: Record<string, string> = {},
+): Promise<App> {
   const ws = await scratchDir("loom-app-build-");
   for (const [p, text] of Object.entries(files)) {
     const cut = p.lastIndexOf("/");
@@ -155,6 +160,7 @@ async function start(args: string[], files: Record<string, string>): Promise<App
     stdout: "piped",
     stderr: "null",
     env: {
+      ...env,
       APP_MCP_LOG: ws + "/app.log",
       // `TMPDIR` IS THE HARNESS'S, SO THE RIG SUPPLIES ONE: loom points it at the RUN's scratch directory
       // (`<runDir>/tmp`), and since 2026-10-01 that is where `app_mcp.ts` keeps per-run state. Pointed AT the
@@ -269,8 +275,12 @@ async function start(args: string[], files: Record<string, string>): Promise<App
 }
 
 /** Start and shake hands; the caller closes. */
-async function up(args: string[], files: Record<string, string>): Promise<App> {
-  const app = await start(args, files);
+async function up(
+  args: string[],
+  files: Record<string, string>,
+  env: Record<string, string> = {},
+): Promise<App> {
+  const app = await start(args, files, env);
   try {
     const init = await app.rpc("initialize", {
       protocolVersion: "2024-11-05",
@@ -380,43 +390,50 @@ Deno.test("--build: a failing build on publish keeps the PREVIOUS version and re
 });
 
 Deno.test("--watch: a BURST of writes is exactly one republish, and it never notifies", async () => {
+  // THE QUIET PERIOD IS SET, NOT THE SHIPPED 300 ms: it is the WATCHING process's own event loop, so a
+  // burst that has to outlive 300 ms is a claim about the machine — under load one burst of writes 40 ms
+  // apart came back as two cycles (measured 2026-12-20, 7 runs in 10 at load 20+). At 2 s the period is an
+  // order of magnitude above any scheduler stall and the claim is about the watcher again. `DEBOUNCE_MS`
+  // reads `LOOM_APP_DEBOUNCE_MS` for exactly this; a watch runs on 300 ms and the other tests here do too.
+  const QUIET_MS = 2_000;
   const app = await up(["--dir", "out", "--build", "sh build.sh", "--watch", "src"], {
     "build.sh": BUILD_SH,
     "src/index.html": "v0",
-  });
+  }, { LOOM_APP_DEBOUNCE_MS: String(QUIET_MS) });
   try {
     assertEquals(app.bridge.regs.length, 1);
-    // THE BURST IS SPACED, AND IT HAS TO BE. `app_mcp.ts` `poke()` RE-ARMS `DEBOUNCE_MS` (300 ms) ON
-    // EVERY CHANGE, and the mutant this test exists for is a quiet period that is a FIXED timer from the
-    // FIRST write: that one fires mid-burst and republishes twice. Back-to-back writes cannot see it (they
-    // land inside one window on any machine), so the writes are spaced again — 15 of them 40 ms apart.
+    // THE BURST IS SPACED, AND IT HAS TO BE. `app_mcp.ts` `poke()` RE-ARMS `DEBOUNCE_MS` ON EVERY CHANGE,
+    // and the mutant this test exists for is a quiet period that is a FIXED timer from the FIRST write:
+    // that one fires mid-burst and republishes twice. Back-to-back writes cannot see it (they land inside
+    // one window on any machine), so the writes are spaced: 60 of them 40 ms apart.
     //
-    // 14 gaps of 40 ms is a ~560 ms SPAN, which outlives the quiet period, and each GAP is 7.5x UNDER it:
-    // a sleep the full suite stretches 2-5x is still well inside the quiet period (a 20 ms gap was not —
-    // measured 2026-12-19, one stretched past 300 ms and the watcher saw two bursts). The span the test
-    // actually measured is asserted, so a machine too quick to span it says so instead of passing on a
-    // burst that proved nothing.
-    const QUIET_MS = 300; // `app_mcp.ts` `DEBOUNCE_MS`
+    // TWO NUMBERS MAKE IT A CLAIM ABOUT THE WATCHER AND NOT ABOUT THE MACHINE. The SPAN must outlive the
+    // quiet period (59 gaps of 40 ms is at least 2,360 ms against 2,000, and the span the test actually
+    // measured is asserted), and each GAP must be far under it: 40 ms is 50x below the period, so a sleep
+    // the machine stretches 2-5x, or the watcher stalling for a few hundred ms, cannot split the burst.
+    // (At the shipped 300 ms the same burst was 7/10 red at load 20+: the period IS the watcher's event
+    // loop, so a stall longer than it makes one burst two by the watcher's own definition.)
+    const WRITES = 60;
     const t0 = Date.now();
-    for (let i = 1; i <= 15; i++) {
+    for (let i = 1; i <= WRITES; i++) {
       await Deno.writeTextFile(app.ws + "/src/index.html", "v" + i);
-      if (i < 15) await sleep(40);
+      if (i < WRITES) await sleep(40);
     }
     const span = Date.now() - t0;
     assert(
       span > QUIET_MS,
       `the burst spanned ${span} ms, which does not outlive the ${QUIET_MS} ms quiet period: it proves nothing`,
     );
-    await until("a republish", () => app.bridge.regs.length >= 2, app.log, 10_000);
-    // THE 1.5 s IS THE WINDOW THE CLAIM RESTS ON: the quiet period is 300 ms, so a second cycle this
-    // burst was owed would have landed well inside it.
-    await sleep(1_500);
+    await until("a republish", () => app.bridge.regs.length >= 2, app.log);
+    // THE WINDOW THE CLAIM RESTS ON: a cycle this burst was owed needs the quiet period to expire AND its
+    // build to finish, so one more period is the window in which a second one would have landed.
+    await sleep(QUIET_MS + 1_000);
     assertEquals(
       app.bridge.regs.length,
       2,
       `one republish for a ${span} ms burst: ` + await app.log(),
     );
-    assertEquals(served(app), "v15");
+    assertEquals(served(app), "v" + WRITES);
     assertEquals(app.notes(), []);
     // A WATCH CYCLE IS THE BUILD PUSHING BYTES, NOT THE HUMAN ASKING: the start revealed once and the
     // rebuild does not, so a panel the human hid stays hidden while they edit. MUTANT: have watchCycle call
@@ -448,7 +465,6 @@ Deno.test("--watch: changes DURING a build are exactly one more cycle, never a s
         }
       },
       app.log,
-      10_000,
     );
     // Two changes while it runs, FURTHER APART than the debounce, so each is a burst of its own — and
     // still one cycle between them. Then a publish from the agent, racing it into the same output.
@@ -460,7 +476,7 @@ Deno.test("--watch: changes DURING a build are exactly one more cycle, never a s
     const pub = await app.call("publish");
     assert(!pub.isError, pub.text + "\n" + await app.log());
     // initial + the cycle that was running + the publish + ONE cycle for the two changes = 4.
-    await until("the follow-up cycle", () => app.bridge.regs.length >= 4, app.log, 15_000);
+    await until("the follow-up cycle", () => app.bridge.regs.length >= 4, app.log);
     await sleep(2_000);
     const log = await app.log();
     assertEquals(app.bridge.regs.length, 4, log);
@@ -486,7 +502,7 @@ Deno.test("--watch: a build that writes into --dir under a watched path does not
       "the startup build triggered a cycle:\n" + await app.log(),
     );
     await Deno.writeTextFile(app.ws + "/src/index.html", "v2");
-    await until("a republish", () => app.bridge.regs.length >= 2, app.log, 10_000);
+    await until("a republish", () => app.bridge.regs.length >= 2, app.log);
     await sleep(2_000);
     assertEquals(app.bridge.regs.length, 2, "a cycle triggered the next:\n" + await app.log());
     assertEquals(served(app), "v2");
@@ -630,7 +646,7 @@ Deno.test("--watch: a genuine change in an ANCESTOR of --dir still republishes o
   try {
     assertEquals(served(app), "v1");
     await Deno.writeTextFile(app.ws + "/site/src.html", "v2");
-    await until("a republish", () => app.bridge.regs.length >= 2, app.log, 10_000);
+    await until("a republish", () => app.bridge.regs.length >= 2, app.log);
     assertEquals(served(app), "v2");
   } finally {
     assertEquals(await app.close(), 0);
