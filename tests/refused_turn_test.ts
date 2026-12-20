@@ -73,6 +73,7 @@ async function runTask(
   history: ChatMessage[],
   workdir: string,
   maxContext = 200_000,
+  home?: string,
 ): Promise<{ transcript: ChatMessage[]; handoff: string; status: string; logDir: string }> {
   const rollout = new Rollout({
     maxContext,
@@ -83,6 +84,7 @@ async function runTask(
     rolloutTtlSec: ttlFloor(30),
     mode: "task",
     resume: history,
+    ...(home ? { home } : {}),
   });
   try {
     const root = rollout.start();
@@ -725,6 +727,40 @@ Deno.test("adversarial: the bad picture is in the person's NEWEST message — on
   });
 });
 
+Deno.test("pii: the refused-turn REWRITE is masked like a push", async () => {
+  // `#rewrite` replaces messages IN PLACE (`worker/agent.ts`), so it takes the same mask as a push: the
+  // originals are archived as they were, and the plain text that replaces them cannot carry a value out.
+  const VALUE = "secret-notes.txt";
+  const home = await scratchDir("loom-pii-rewrite-home-");
+  await Deno.mkdir(join(home, ".loom"), { recursive: true });
+  await Deno.writeTextFile(
+    join(home, ".loom", "pii.json"),
+    JSON.stringify([{ name: "file", literal: VALUE }]) + "\n",
+  );
+  const big = png(9000, 10, 96);
+  await withConverse({
+    refuse: (body) => JSON.stringify(body).includes(big) ? BEDROCK.imageDims(2, 0) : undefined,
+  }, async (fake, dir) => {
+    const history = resumed(dir, [
+      human([{ type: "text", text: "compare these" }, image(png(10, 10))]),
+      // THE FILENAME IS IN THE TOOL CALL'S ARGUMENTS: `redactMessage` masks `content` and `meta`, not
+      // `tool_calls`, so it survives the resume and only the REWRITE can come across it.
+      said("", {
+        tool_calls: [call("r1", "repl_run", JSON.stringify({ code: `read("/tmp/${VALUE}")` }))],
+      }),
+      result("r1", "repl_run", [{ type: "text", text: "here it is" }, image(big)]),
+    ]);
+    const run = await runTask(new BedrockProvider("test-model", 16), history, dir, 200_000, home);
+    assertEquals(fake.answers.length, 2, JSON.stringify(fake.answers));
+    // THE REWRITTEN MESSAGES CARRY THE MARKER, and the retry does not carry the value either.
+    assertStringIncludes(JSON.stringify(run.transcript), "[[masked file]]");
+    assert(
+      !JSON.stringify(run.transcript).includes(VALUE),
+      "the text the rewrite wrote carried the value",
+    );
+    assert(!JSON.stringify(fake.bodies[1]).includes(VALUE), "the retry carried the value");
+  });
+});
 Deno.test("wireToolName: a rewritten name can never be a declared tool's", () => {
   assertEquals(wireToolName("repl.run"), "invalid_repl_run");
   assert(wireToolName("repl.run") !== "repl_run");

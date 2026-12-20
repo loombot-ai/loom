@@ -1,23 +1,28 @@
 // WHAT LEAVES THE MACHINE MASKED — one list, one hook, one placeholder (card t20261124-051901-6a51).
 //
-// `~/.loom/pii.json` (0600) is a list of `{name, literal, extra?}`: a government id, a card or bank
-// number, a passport number — a value the model never needs in order to do the work. Every FORM of every
-// literal is replaced by `[[masked <name>]]` in the message array the turn loop hands a provider, and
-// there is ONE such place (`worker/agent.ts`, the loop's single `provider.generate` call), so a provider
-// added later is covered without a line of its own. The list is read PER TURN, so a value added now is
-// masked from the next turn rather than from the next run, and a list that cannot be read FAILS the turn
-// instead of sending anything unmasked.
+// `~/.loom/pii.json` (0600) is a list of `{name, literal, agent?}`: a government id, a card or bank
+// number, a passport number — a value the model never needs in order to do the work. `literal` is what
+// the person typed, trimmed, and every SPELLING of it is replaced by `[[masked <name>]]` WHEN A MESSAGE
+// ENTERS THE TRANSCRIPT (`worker/agent.ts` `#push`) - ONE place, so a provider added later is covered
+// without a line of its own. ONE RULE, EVERY ROLE: no message is exempt, and only a message's `content`
+// text blocks and its `meta` are touched (a `reasoning` signature is ciphertext and is replayed as it
+// came). The list is read per message, so a value added now is masked from the next message, and a list
+// that cannot be read THROWS rather than storing or sending anything unmasked.
 //
 // NO JUDGEMENT ABOUT WHAT THE TEXT IS. Prose, code and a file path all go through the same function, and
 // the consequences are the design rather than accidents. A registered value that appears in a PATH is
 // masked there too (`/tmp/[[masked sin]].txt`). A tool that writes a message containing one writes
 // `[[masked <name>]]` into that FILE — visible damage, and the marker is what makes it visible, which is
-// why it is `[[masked` and not an invisible edit. `redactTranscript` COPIES, so the transcript on disk
-// stays the true record of what was said: the mask is what leaves, not what happened.
+// why it is `[[masked` and not an invisible edit. THE TRANSCRIPT HOLDS THE MARKER, not only the request:
+// what is stored is what was sent, so the prefix a prompt cache holds stays stable, and the trace that
+// can be uploaded holds `[[masked <name>]]` instead of the value. ACCEPTED LOSS: the transcript is no
+// longer a record of what was said, and a value registered after it is already in the transcript stays
+// in the clear there.
 //
-// AN ATTACHMENT IS OUT OF SCOPE: an image or document block's bytes and path are left exactly as they are,
-// so a value inside a pasted PDF still leaves the machine. A `reasoning` signature is left as it is too —
-// it is ciphertext that is replayed, and a mask inside it is a signature the provider refuses.
+// AN ATTACHMENT IS OUT OF SCOPE: an image or document block's bytes and path are left exactly as they
+// are, so a value inside a pasted PDF still leaves the machine. A `reasoning` SIGNATURE is left as it is
+// too — it is ciphertext replayed to the provider, and a mask inside it is a signature the provider
+// refuses.
 //
 // NOT A DEFENCE AGAINST THIS MACHINE. It protects against the MODEL PROVIDER. A compromised agent running
 // beside this one can read the list with `sh`, and `~/.loom/pii.json` is 0600 for the ordinary reasons.
@@ -35,10 +40,10 @@ const CLOSE = "]]";
  * dotted or parenthesised spelling is not a variant. */
 const JOINS = ["-", " "];
 
-/** THE GROUPINGS A BARE RUN OF DIGITS IS WRITTEN WITH, BY DIGIT COUNT - EVERY grouping that length has, each
- * of them emitted joined with a dash and with a space: a 9-digit SIN is 3-3-3 and also
- * 3-2-4 (`123-456-789` and `123-45-6789`), a 10-digit phone 3-3-4, and 15 and 16 the two card widths. A
- * length not in this table has NO grouped spelling - the value as typed and its flat form are all it has. */
+/** THE GROUPINGS A BARE RUN OF DIGITS IS WRITTEN WITH, BY DIGIT COUNT - EVERY grouping that length has,
+ * each emitted joined with a dash and with a space: a 9-digit SIN is 3-3-3 and also 3-2-4
+ * (`123-456-789` and `123-45-6789`), a 10-digit phone 3-3-4, and 15 and 16 the two card widths. A length
+ * not in this table has NO grouped spelling. */
 const GROUPING: Record<number, readonly (readonly number[])[]> = {
   9: [[3, 3, 3], [3, 2, 4]],
   10: [[3, 3, 4]],
@@ -47,28 +52,32 @@ const GROUPING: Record<number, readonly (readonly number[])[]> = {
 };
 
 /**
- * ONE SPELLING OF A VALUE IS A FORM ONLY IF IT IS AT LEAST THIS LONG: the characters its shape shows as
- * `#` (`formChars`). ITS ONE PURPOSE: a short number must not be masked inside the phone numbers, order
- * ids and timestamps that have nothing to do with it. Every spelling is judged on its own, never the
- * value as a whole.
+ * THE FLOOR A VALUE MUST REACH TO BE MASKED, in CHARACTERS of its canonical form - the value with the
+ * separators `- . ( )` and whitespace removed - COUNTED IN CODE POINTS: EIGHT for a run of digits, SIX
+ * for anything else. ITS ONE PURPOSE: a short number must not be masked inside the phone numbers, order
+ * ids and timestamps that have nothing to do with it.
  *
- * THE CONSEQUENCE, SAID PLAINLY: a value NO SPELLING of which reaches this length has no form at all, so
- * it is not replaced on the way to the provider. **If code prints, returns or logs it, it reaches the
- * transcript and the model in the clear** - masking is the only thing that ever kept it out. It is still
- * reachable only by a call that NAMES it (`pii:["name"]` on `repl_run`, `$NAME` in `sh`) and only while
- * the entry is flagged `agent: true` (`piiEnv`).
+ * SIX FOR ANYTHING THAT IS NOT A NUMBER over-masks rather than leaking: a word-like value such as
+ * `config` is replaced wherever that word occurs in prose.
+ *
+ * THE CONSEQUENCE, SAID PLAINLY: a value under the floor has no form at all, so it is not replaced on
+ * the way into the transcript. **If code prints, returns or logs it, it reaches the transcript and the
+ * model in the clear** - masking is the only thing that ever kept it out. It is still reachable only by
+ * a call that NAMES it (`pii:["name"]` on `repl_run`, `$NAME` in `sh`) and only while the entry is
+ * flagged `agent: true` (`piiEnv`).
  */
-const MIN_FORM_CHARS = 8;
+const MIN_DIGIT_FORM_CHARS = 8;
+const MIN_WORD_FORM_CHARS = 6;
 
 /** A name goes inside `[[masked <name>]]`, so it is one word: a space or a bracket there breaks the very
  * marker a log is grepped for. */
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
-/** One registered value. `extra` is the escape hatch: a form nobody enumerated, taken as typed. */
+/** One registered value. `literal` is what the person typed, trimmed - the one thing kept; every other
+ * spelling is an interpretation of it (`variantsOf`). */
 export interface PiiEntry {
   name: string;
   literal: string;
-  extra: string[];
   /** MAY THE AGENT USE THIS VALUE. Absent is false: a name, a card or a passport number is not something a
    * repl is given, and saying so is a person's decision, made in the page that registers the value.
    * Nothing in the masking reads this - a flagged value is masked exactly like any other. */
@@ -96,42 +105,47 @@ export function piiPath(home?: HomeArg): string | undefined {
   return dir ? join(dir, ".loom", "pii.json") : undefined;
 }
 
-/** HOW MANY CHARACTERS A SPELLING HAS, which is what `MIN_FORM_CHARS` is measured against: THE CHARACTERS
- * ITS SHAPE SHOWS AS `#`. The separator set is written ONCE, in `shapeOf`, so a spelling is measured by
- * what its shape does not draw as a separator - `- . ( )` and whitespace. */
-function formChars(form: string): number {
-  return shapeOf(form).split("#").length - 1;
+/** THE CANONICAL FORM OF A VALUE: what the person typed, trimmed, with the separators a shape draws as
+ * themselves - `-`, `.`, `(`, `)` and whitespace - removed. Every spelling of a value has the same
+ * canonical form, so the floor is measured on it, once. */
+function canonicalOf(literal: string): string {
+  return literal.trim().replace(/[\s.()-]+/g, "");
+}
+
+/** THE FLOOR A VALUE MUST REACH, by whether its canonical form is a run of digits. ONE COPY: `formsOf`
+ * measures a value against it, and the line a write prints names it. */
+function floorOf(canonical: string): number {
+  return /^[0-9]+$/.test(canonical) ? MIN_DIGIT_FORM_CHARS : MIN_WORD_FORM_CHARS;
 }
 
 /**
- * THE SPELLINGS THE CODE ITSELF MAKES FOR A VALUE, BEFORE ANY LENGTH IS COUNTED, each once and in order:
+ * EVERY SPELLING OF A VALUE, each once and in order:
  *
- *   1. THE VALUE AS TYPED (trimmed), FIRST;
- *   2. the same with its WHITESPACE AND `-` removed - the flat form;
- *   3. when that flat form is ALL DIGITS, EVERY grouping its length has in `GROUPING`, each joined with a
- *      dash and with a space (a 9-digit SIN is 3-3-3 AND 3-2-4, a 10-digit phone 3-3-4, 15 and 16 a card).
+ *   1. THE VALUE AS TYPED (trimmed), FIRST - it is what was stored, and the one spelling no rule makes;
+ *   2. its CANONICAL form, when that differs;
+ *   3. when the canonical form is a pure run of digits whose length is in `GROUPING`, EVERY grouping that
+ *      length has, each joined with a dash and with a space (a 9-digit SIN is 3-3-3 AND 3-2-4).
  *
- * NOTHING ELSE IS INVENTED - no dotted spelling, no parenthesised phone shape - and `extra` is NOT in
- * this list: the person's own spellings are added by `formsOf`.
- *
- * BOUNDED BY CONSTRUCTION, WHICH IS WHY NOTHING CAPS IT: at most SIX spellings - the typed value, the
- * flat form, and the two groupings `GROUPING` holds for one length, each joined with the two joins in
- * `JOINS`. A third grouping or a third join is what would make a bound necessary.
+ * NOTHING ELSE IS INVENTED: a `+1 123 456 7890` or a `(123) 456-7890` is masked only if that is what was
+ * typed.
  */
 export function variantsOf(literal: string): string[] {
+  return spellingsOf(literal, canonicalOf(literal));
+}
+
+/** `variantsOf`, with the canonical form already in hand: `formsOf` measures it before it comes here. */
+function spellingsOf(literal: string, canonical: string): string[] {
   const out: string[] = [];
   const add = (text: string) => {
     if (text && !out.includes(text)) out.push(text);
   };
-  const typed = literal.trim();
-  const flat = typed.replace(/[\s-]+/g, "");
-  add(typed);
-  add(flat);
-  for (const sizes of (/^[0-9]+$/.test(flat) ? GROUPING[flat.length] : undefined) ?? []) {
+  add(literal.trim());
+  add(canonical);
+  for (const sizes of (/^[0-9]+$/.test(canonical) ? GROUPING[canonical.length] : undefined) ?? []) {
     const groups: string[] = [];
     let at = 0;
     for (const n of sizes) {
-      groups.push(flat.slice(at, at + n));
+      groups.push(canonical.slice(at, at + n));
       at += n;
     }
     for (const join of JOINS) add(groups.join(join));
@@ -139,21 +153,13 @@ export function variantsOf(literal: string): string[] {
   return out;
 }
 
-/** The spellings of ONE entry that are actually replaced: every GENERATED variant (`variantsOf`) whose
- * own length (`formChars`) reaches `MIN_FORM_CHARS`, in order, and then `extra` - judged and deduped
- * like every other form, and never dropped by a cap (`variantsOf` is bounded at six by construction).
- * A value with no such spelling has no form at all. Everything that reads the list ends up here
- * (`piiForms`, `piiRows`, `registeredLines`). */
+/** The spellings of ONE entry that are actually replaced: every variant when the CANONICAL form reaches
+ * the floor, and none when it does not - ONE check, because every variant has the same canonical form.
+ * Everything that reads the list ends up here (`piiForms`, `piiRows`, `registeredLines`). */
 export function formsOf(entry: PiiEntry): string[] {
-  const forms: string[] = [];
-  const keep = (text: string) => {
-    if (text && formChars(text) >= MIN_FORM_CHARS && !forms.includes(text)) forms.push(text);
-  };
-  for (const text of variantsOf(entry.literal)) keep(text);
-  // The escape hatch: an extra is a spelling somebody wrote by hand because the generated ones did not
-  // match, so it is kept like any other form.
-  for (const text of entry.extra) keep(text.trim());
-  return forms;
+  const canonical = canonicalOf(entry.literal);
+  if ([...canonical].length < floorOf(canonical)) return [];
+  return spellingsOf(entry.literal, canonical);
 }
 
 /**
@@ -263,76 +269,30 @@ function redactDeep(value: unknown, forms: readonly PiiForm[]): unknown {
   return value;
 }
 
-/** A stored tool call's `arguments`, which is JSON TEXT in the transcript. Walked as JSON where it is
- * JSON, so a mask lands in a string VALUE and the document still parses; already-broken JSON is masked as
- * text, because nothing can make it worse. */
-function redactArguments(raw: string, forms: readonly PiiForm[]): string {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return redactText(raw, forms);
-  }
-  if (!parsed || typeof parsed !== "object") return redactText(raw, forms);
-  const after = JSON.stringify(redactDeep(parsed, forms));
-  // Byte-identical when nothing matched: the prefix the model already cached stays the prefix it wrote.
-  return after === JSON.stringify(parsed) ? raw : after;
-}
-
 function redactMessage(message: ChatMessage, forms: readonly PiiForm[]): ChatMessage {
+  // ONE RULE, EVERY ROLE: no message is exempt. Only `content` (its text blocks) and `meta` are touched,
+  // so a `reasoning` signature and `tool_calls` are left exactly as they came.
   const out: ChatMessage = { ...message };
   out.content = redactContent(message.content, forms);
-  if (Array.isArray(message.tool_calls)) {
-    out.tool_calls = message.tool_calls.map((call) => {
-      const fn = call?.function;
-      if (!fn || typeof fn.arguments !== "string") return call;
-      return { ...call, function: { ...fn, arguments: redactArguments(fn.arguments, forms) } };
-    });
-  }
-  const reasoning = message.reasoning;
-  if (reasoning && typeof reasoning === "object") {
-    out.reasoning = {
-      ...reasoning,
-      ...(typeof reasoning.text === "string" ? { text: redactText(reasoning.text, forms) } : {}),
-      // Readable thinking is text. `signature` and a `redacted_thinking` block's `data` are NOT: they are
-      // ciphertext replayed to the provider, and a mask inside one is a turn that gets refused.
-      ...(Array.isArray(reasoning.blocks)
-        ? {
-          blocks: reasoning.blocks.map((block: ChatMessage) =>
-            block?.type === "thinking" && typeof block.thinking === "string"
-              ? { ...block, thinking: redactText(block.thinking, forms) }
-              : block
-          ),
-        }
-        : {}),
-    };
-  }
   // A tool result's metadata reaches the model as a line of JSON (`providers/tool_meta.ts`), so its
   // strings are text like any other and its numbers are left as numbers.
   if (message.meta !== undefined) out.meta = redactDeep(message.meta, forms);
   return out;
 }
 
-/** `messages` as a provider may see it. A COPY — the transcript stays the record of what was said — and
- * the array itself when there is nothing registered, so a run with no list is byte-for-byte the run that
- * was there before this file existed. */
-export function redactTranscript(
-  messages: readonly ChatMessage[],
-  forms: readonly PiiForm[],
-): ChatMessage[] {
-  if (!forms.length) return messages as ChatMessage[];
-  return messages.map((message) => redactMessage(message, forms));
-}
-
 /**
- * THE HOOK'S ONE CALL: the message array a provider is handed, with this machine's list applied.
+ * ONE MESSAGE AS IT ENTERS THE TRANSCRIPT - and therefore as the model is sent it. EVERY ROLE IS MASKED;
+ * the message itself comes back unchanged when nothing is registered.
  *
  * `home` is the run's (a `Rollout`'s `home`, `../home.ts` `HomeArg`), so a test names the list it means
- * instead of moving the process-wide HOME — the same rule every other reader of home follows.
+ * instead of moving the process-wide HOME - the same rule every other reader of home follows. A list
+ * that cannot be read THROWS here, and the turn fails rather than storing or sending what this exists to
+ * keep.
  */
-export function piiMask(messages: readonly ChatMessage[], home?: HomeArg): ChatMessage[] {
+export function piiMaskMessage(message: ChatMessage, home?: HomeArg): ChatMessage {
   const path = piiPath(home);
-  return redactTranscript(messages, path ? piiForms(piiRead(path)) : []);
+  const forms = path ? piiForms(piiRead(path)) : [];
+  return forms.length ? redactMessage(message, forms) : message;
 }
 
 /** The list at `path`, `[]` when there is no file. A malformed file THROWS: a half-read list is a turn
@@ -362,9 +322,9 @@ export function piiRead(path: string): PiiEntry[] {
     }
     const o = value as Record<string, unknown>;
     for (const field of Object.keys(o)) {
-      if (field !== "name" && field !== "literal" && field !== "extra" && field !== "agent") {
+      if (field !== "name" && field !== "literal" && field !== "agent") {
         throw new Error(
-          where + "." + field + ": unknown field — an entry holds name, literal, extra and agent",
+          where + "." + field + ": unknown field — an entry holds name, literal and agent",
         );
       }
     }
@@ -381,27 +341,13 @@ export function piiRead(path: string): PiiEntry[] {
     const literal = o.literal;
     if (typeof literal !== "string") throw new Error(where + ".literal must be a string");
     // NO LENGTH REFUSAL AT THE READ: a short value is a registered value that is not masked (`formsOf`).
-    const extra = o.extra;
-    if (
-      extra !== undefined && (!Array.isArray(extra) || extra.some((x) => typeof x !== "string"))
-    ) {
-      throw new Error(where + ".extra must be an array of strings");
-    }
     const agent = o.agent;
     if (agent !== undefined && typeof agent !== "boolean") {
       throw new Error(where + ".agent must be true or false");
     }
-    const forms = (extra ?? []) as string[];
-    const blank = forms.findIndex((f) => !f.trim());
-    if (blank >= 0) {
-      throw new Error(
-        where + ".extra[" + blank + "] is empty — remove it, an empty form matches everywhere",
-      );
-    }
     entries.push({
       name,
       literal,
-      extra: forms.map((f) => f.trim()),
       ...(agent === true ? { agent: true } : {}),
     });
   });
@@ -412,7 +358,6 @@ function writeEntries(path: string, entries: readonly PiiEntry[]): void {
   const named = entries.map((entry) => ({
     name: entry.name,
     literal: entry.literal,
-    ...(entry.extra.length ? { extra: entry.extra } : {}),
     ...(entry.agent === true ? { agent: true } : {}),
   }));
   const cut = path.lastIndexOf("/");
@@ -439,12 +384,12 @@ function refuseName(name: string): PiiAdd {
   };
 }
 
-/** The refusal for a literal that is not a value: `formChars(literal) === 0`, so nothing of it is left
- * once its separators (`- . ( )` and whitespace) are gone. A SHORT value is NOT refused - it is stored and
- * not masked (`formsOf`, `MIN_FORM_CHARS`) - and neither writer draws a length line of its own, so there is
- * no second copy of the rule. */
+/** The refusal for a literal that is not a value: its canonical form (`canonicalOf`) is EMPTY, so
+ * nothing is left once its separators (`- . ( )` and whitespace) are gone. A SHORT value is NOT
+ * refused - it is stored and not masked (`formsOf`) - and neither writer draws a length line of its
+ * own, so there is no second copy of the rule. */
 function refuseLiteral(literal: string): PiiAdd | undefined {
-  if (formChars(literal) === 0) {
+  if (!canonicalOf(literal).length) {
     return {
       code: 2,
       out: [],
@@ -468,15 +413,15 @@ function refuseDuplicate(name: string, path: string): PiiAdd {
 
 /** What a successful write prints: the name, where it is, and the SHAPE of each form - never a digit.
  * A value too short to mask says so instead of claiming a marker it would never leave as. */
-function registeredLines(name: string, path: string, literal: string, extra: string[]): string[] {
-  const forms = formsOf({ name, literal, extra });
+function registeredLines(name: string, path: string, literal: string): string[] {
+  const forms = formsOf({ name, literal });
   // NOTHING TO PRINT IS THE WHOLE OF THE RULE: no spelling of it reaches the floor, so there is no shape to
   // shape and the line names the fact instead - this value is stored and handable to code, and NOT masked.
   if (forms.length === 0) {
     return [
       "pii: " + name + " is registered in " + path +
-      " (0600) and is NOT masked - no spelling of it reaches " +
-      MIN_FORM_CHARS +
+      " (0600) and is NOT masked - it is shorter than " +
+      floorOf(canonicalOf(literal)) +
       " characters once its spaces, dashes, dots and parentheses are gone, and masking it would eat the " +
       "numbers around it.",
       // THE CONSEQUENCE IN THE OUTPUT ITSELF, because this line lands in a transcript.
@@ -505,22 +450,18 @@ export function addPii(
   name: string,
   literal: string,
   path: string,
-  extra: string[] = [],
   agent = false,
 ): PiiAdd {
   if (!NAME.test(name)) return refuseName(name);
   const refused = refuseLiteral(literal);
   if (refused) return refused;
+  // THE STORED LITERAL IS WHAT THE PERSON TYPED, TRIMMED: every other spelling is an interpretation of it
+  // (`variantsOf`), so the one thing kept is the original.
+  const kept = literal.trim();
   const entries = piiRead(path);
   if (entries.some((e) => e.name === name)) return refuseDuplicate(name, path);
-  const fields = extra.map((f) => f.trim()).filter((f) => f);
-  writeEntries(path, [...entries, {
-    name,
-    literal,
-    extra: fields,
-    ...(agent ? { agent: true } : {}),
-  }]);
-  return { code: 0, out: registeredLines(name, path, literal, fields) };
+  writeEntries(path, [...entries, { name, literal: kept, ...(agent ? { agent: true } : {}) }]);
+  return { code: 0, out: registeredLines(name, path, kept) };
 }
 
 /**
@@ -545,7 +486,6 @@ export function editPii(
   to: string,
   literal: string | undefined,
   path: string,
-  extra: string[] = [],
   agent?: boolean,
 ): PiiAdd {
   if (!NAME.test(to)) return refuseName(to);
@@ -569,19 +509,14 @@ export function editPii(
   let next: PiiEntry;
   const flag = agent === undefined ? was.agent === true : agent;
   if (literal === undefined || literal === "") {
-    next = { name: to, literal: was.literal, extra: was.extra, ...(flag ? { agent: true } : {}) };
+    next = { name: to, literal: was.literal, ...(flag ? { agent: true } : {}) };
   } else {
     const refused = refuseLiteral(literal);
     if (refused) return refused;
-    next = {
-      name: to,
-      literal,
-      extra: extra.map((f) => f.trim()).filter((f) => f),
-      ...(flag ? { agent: true } : {}),
-    };
+    next = { name: to, literal: literal.trim(), ...(flag ? { agent: true } : {}) };
   }
   writeEntries(path, entries.map((entry, i) => (i === at ? next : entry)));
-  return { code: 0, out: registeredLines(next.name, path, next.literal, next.extra) };
+  return { code: 0, out: registeredLines(next.name, path, next.literal) };
 }
 
 /**
@@ -591,10 +526,8 @@ export function editPii(
  * second copy of "which characters are separators" is a second answer to what a value is, and the two would
  * drift the first time a shape is added here. The page renders what this returns and owns no rule at all.
  *
- * THIS IS THE ONE COPY OF THE SEPARATOR SET: `-`, `.`, `(`, `)` and whitespace are drawn as themselves, and
- * `formChars` counts the `#`s this produces - so the length rule and the shape a person is shown cannot
- * disagree about which characters count.
- */
+ * THIS IS THE ONE COPY OF THE SEPARATOR SET: `-`, `.`, `(`, `)` and whitespace are drawn as themselves,
+ * and the floor is measured on the characters this shows as `#` (`canonicalOf` removes exactly them). */
 export function shapeOf(form: string): string {
   return form.replace(/[^-.()\s]/g, "#");
 }
@@ -640,20 +573,22 @@ const PII_USAGE = [
   "usage: loom pii add <name> <literal>",
   "",
   "Register a value that must never leave this machine: a government id, a card or bank number, a",
-  "passport number. It goes into ~/.loom/pii.json (0600). What is replaced by [[masked <name>]] in what",
-  "the model is sent is EVERY SPELLING OF THE VALUE: the value AS TYPED, the same with its spaces and",
-  "dashes removed, and - for a bare run of digits - its groupings (9 digits: 3-3-3 and 3-2-4; 10, 15 and 16",
-  "as the length table says), each joined with a dash and with a space. Nothing else is invented: a dotted",
-  "or parenthesised spelling masks only if that is what was typed or an extra in the file. EACH SPELLING IS",
-  "JUDGED ON ITS OWN LENGTH: one shorter than 8 characters once its spaces, dashes, dots and parentheses",
-  "are gone is dropped, and a value no spelling of which reaches 8 is STORED AND NOT MASKED, because",
-  "masking a value that short would eat the phone numbers, order ids and timestamps around it - so if code",
-  "prints or returns it, it reaches the transcript and the model in the clear. Code reads it only by",
-  "naming it (pii:[...], agent: true).",
+  "passport number. It goes into ~/.loom/pii.json (0600) trimmed, exactly as you typed it. What is",
+  "replaced by [[masked <name>]] in what the model is sent - and stored so in the transcript - is EVERY",
+  "SPELLING OF THE VALUE: the value as typed, the same with its spaces, dashes, dots and parentheses",
+  "removed, and - when that leaves nothing but digits and the length is 9, 10, 15 or 16 - every grouping",
+  "that length has (9 digits: 3-3-3 and 3-2-4), each joined with a dash and with a space. No other",
+  "spelling is invented, so a dotted or parenthesised value is masked only if that is what was typed.",
   "",
-  "The list is read on every turn, so a value added now is masked from the next one. What is printed",
-  "back is the SHAPE of each form, never its digits. A form nobody enumerated goes in the file's",
-  "extra array.",
+  "A VALUE IS MASKED ONLY IF IT IS LONG ENOUGH: at least 8 characters once its separators are gone when",
+  "it is a run of digits, and at least 6 otherwise - so a word-like value masks that word WHEREVER IT",
+  "APPEARS, inside a longer word too, and in loom's own instructions and the files the agent reads.",
+  "Under the floor it is STORED AND NOT MASKED: if code prints or returns it, it reaches the transcript",
+  "and the model in the clear. Code reads it only by naming it (pii:[...], agent: true).",
+  "",
+  "The list is read per message, so a value added now is masked from the next one. The transcript holds",
+  "[[masked <name>]] where the value was, and what is printed back is the SHAPE of each form, never its",
+  "digits.",
 ].join("\n");
 
 /** `loom pii …`, answered before the flag parse and before a provider is resolved: it is a question about
