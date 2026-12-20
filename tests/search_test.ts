@@ -4,14 +4,15 @@
 // and matches nothing comes back with a hint. Entries are recognised by FILE (README.md/README.md with front
 // matter), wherever they live; `in` takes paths.
 //
-// THE CONTRACT (2026-10-19, card t20261019-055831-dbf5): EVERY match, in PATH order then LINE order (the
+// THE CONTRACT (2026-10-19, card t20261019-055831-dbf5): EVERY matching file, in PATH order then LINE order (the
 // file-level BM25 and the per-file `defines` marker went with the reordering), a hit's `text` the line AS
-// `read` renders it, and `context` bringing the neighbouring lines back as further hits. The ENTRY ranking
+// `read` renders it, and `context` bringing the neighbouring lines back as further hits; a row holds its file's
+// first HITS_PER_ROW matching lines and `more` counts the rest. The ENTRY ranking
 // stays, because it was measured working and the prompt's first instruction leans on it.
 //   deno test -A tests/search_test.ts < /dev/null
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { grepHint, makeSearch } from "../loom/search.ts";
+import { grepHint, HITS_PER_ROW, makeSearch } from "../loom/search.ts";
 // `read` is here for ONE assertion — the read-vs-search line comparison below, which has to run the real
 // verb rather than a copy of its rendering.
 import { read } from "../loom/repl/js/fileverbs.ts";
@@ -462,7 +463,7 @@ Deno.test("grep habit: a string that looks like grep syntax and matches nothing 
   assertEquals(miss.hint, undefined);
   // Nor for a RegExp or a word array, which ARE what the hint recommends.
   assertEquals((await inDir(d, (search) => search(/zz|yy/))).hint, undefined);
-  assertEquals(grepHint("plain words"), undefined);
+  assertEquals(grepHint("plain-word"), undefined);
 });
 
 Deno.test("refuses: unknown options, bad queries, a bad limit or context, a missing path, a bad depth, a query after an options object", async () => {
@@ -722,6 +723,63 @@ Deno.test("one row shape: only `lib` and `score` differ between a code row, an e
     assertEquals(new Set(shape(list)), new Set(["hits,lib,path"]), "a listing ranks nothing");
     assertEquals(list.files.length, 4);
   });
+});
+
+// A 300-CASE FILE IN ONE ENTRY: measured on 0.3.20, a search of such an entry folder returned 400 hit lines and
+// 59 KB, past the ~8 KB the repl shows of a value, so the agent saw a preview and a pointer to a log. A row
+// carries its file's first HITS_PER_ROW matching lines and `more`, the count of the rest — so the row still says
+// how many matched — and `truncated` says a cap cut. MUTANT: return every hit and the size bound is red.
+Deno.test("a file with hundreds of matching lines: its first HITS_PER_ROW hits, `more` counting the rest, under 8 KB", async () => {
+  const d = await Deno.realPath(await scratchDir("searchcases-"));
+  const entry = join(d, "lib", "precedents-entry");
+  await Deno.mkdir(entry, { recursive: true });
+  await Deno.writeTextFile(
+    join(entry, "README.md"),
+    "---\nname: precedents-entry\ndescription: Read before ruling on a refund case\n---\n# Precedents\nSee precedents.md.\n",
+  );
+  const cases = Array.from({ length: 300 }, (_, i) =>
+    [
+      `## Case ${i + 1}`,
+      `Ruling: the refund for order ${
+        1000 + i
+      } was granted because the customer reported the defect within the window.`,
+      "",
+    ].join("\n"));
+  await Deno.writeTextFile(join(entry, "precedents.md"), cases.join("\n"));
+  const r = await inDir(d, (search) => search("refund", { in: "lib/precedents-entry" }));
+  const row = r.files.find((f) => f.path.endsWith("precedents.md"))!;
+  assertEquals(row.hits.length, HITS_PER_ROW, "the first HITS_PER_ROW matching lines");
+  assertEquals(row.hits[0].line, 2, "in line order, from the top");
+  assertEquals(row.more, 300 - HITS_PER_ROW, "and the row still says how many matched");
+  assertEquals(r.truncated, true, "a cut is never silent");
+  const bytes = new TextEncoder().encode(JSON.stringify(r)).length;
+  assert(bytes < 8_000, `the result fits the repl's ~8 KB preview: ${bytes} B`);
+  // A file under the cap is untouched: every hit, and no `more`.
+  const few = await inDir(d, (search) => search("Read before", { in: "lib/precedents-entry" }));
+  assertEquals(few.files.map((f) => [f.hits.length, f.more]), [[1, undefined]]);
+  assertEquals(few.truncated, false);
+  // With `context`, a match that comes back as the 20th hit's neighbour is in `hits`, so it is not in `more`.
+  await Deno.writeTextFile(join(d, "all.txt"), "refund\n".repeat(40));
+  const ctx = await inDir(d, (search) => search("refund", { in: "all.txt", context: 2 }));
+  assertEquals(ctx.files[0].hits.map((h) => h.line), Array.from({ length: 22 }, (_, i) => i + 1));
+  assertEquals(ctx.files[0].more, 18, "40 matched, 22 came back");
+});
+
+// A PHRASE IS A LITERAL TOO: "submit form" matches nothing unless those two words sit side by side, and it
+// looks like nothing grep would write, so it came back with no rows and no hint. Measured on 0.3.20.
+Deno.test("a phrase that matches nothing as a literal comes back with a hint offering its words as an array", async () => {
+  const d = await fixture();
+  const r = await inDir(d, (search) => search("overloaded status"));
+  assertEquals(r.files.length, 0);
+  assertStringIncludes(r.hint ?? "", "LITERAL");
+  assertStringIncludes(r.hint ?? "", '["overloaded","status"]');
+  const words = await inDir(d, (search) => search(["overloaded", "status"]));
+  assert(words.files.length > 0, "and the array it offers does find the lines");
+  // No hint when the phrase DID match as a literal, and none for one word.
+  assertEquals((await inDir(d, (search) => search("retry when"))).hint, undefined);
+  assertEquals(grepHint("nothing-like-this"), undefined);
+  // Punctuation is not part of a word it offers.
+  assertStringIncludes(grepHint("retry, backoff")!, '["retry","backoff"]');
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
