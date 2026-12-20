@@ -757,11 +757,17 @@ Deno.test("prompt: every bound verb is NAMED, since help() needs a name to look 
   }
   // NOT `.stdin(text)`: `LONG_COMMAND` already says that for a SHELL worker, so asserting the call
   // alone passes on the wrong bullet — verified by mutating this clause away and watching it stay
-  // green. Assert the fact only this bullet carries: that a sub-agent is redirected rather than killed.
+  // green. Assert the facts only this bullet carries: that a sub-agent is redirected rather than
+  // killed, and that there is no interrupt — stdin is what reaches it, stopWorker ends it.
   assertStringIncludes(
     p,
-    "change a sub-agent's course",
+    "picked up at its next turn boundary",
     "redirecting a sub-agent has no other documented route, and there is no interrupt",
+  );
+  assertStringIncludes(
+    p,
+    "There is no interrupt: `stopWorker(name)` ends it",
+    "the prompt must say there is no interrupt, and name what does end a sub-agent",
   );
 
   // And every gated verb is really gated, rather than named unconditionally in verbs.ts.
@@ -1016,12 +1022,13 @@ Deno.test("prompt: loading and starting are ONE section, each with its own when-
     3,
     "the four must be four CONSECUTIVE bullets, not scattered through the prompt",
   );
-  // One line of when-to-use per verb — the phrase that decides this one over another.
+  // A clause per verb — the phrase that decides this one over another. The agent's says what a sub-agent
+  // IS rather than when to use one (2026-12-19).
   for (
     const [verb, clause] of Object.entries({
       loadTools: "outlives a single",
       "startWorker.mcp": "not running until you start one",
-      "startWorker.agent": "long or parallel work",
+      "startWorker.agent": "a separate agent with its OWN context",
       "startWorker.shell": "speak more than ONCE",
     })
   ) {
@@ -1042,6 +1049,14 @@ Deno.test("prompt: loading and starting are ONE section, each with its own when-
     lines.join("\n"),
     "is code you LOAD into this repl",
     "the prompt must say what tools.<name> IS, or the two roots read as an arbitrary split",
+  );
+  // The budget is a NUMBER in the prompt and a constant in the code, so they are coupled here rather
+  // than written twice: a sub-agent's budget is reserved out of its parent's, not conjured.
+  const { DEFAULT_SUB_BUDGET } = await import("../loom/worker/rollout.ts");
+  assertStringIncludes(
+    lines.join("\n"),
+    `reserved out of yours (${DEFAULT_SUB_BUDGET} by default)`,
+    "the prompt must say a sub-agent's budget comes out of yours, and name the default",
   );
 });
 Deno.test("prompt: the shell behind `sh` is named, or not mentioned at all", async () => {
