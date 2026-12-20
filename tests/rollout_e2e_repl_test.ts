@@ -23,6 +23,7 @@ import {
   TEST_LIMITS,
 } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { AGENT_LOG, replLogDir, rootAgentDir } from "../loom/layout.ts";
 
 Deno.test("e2e: an exec's metadata is a FIELD beside its value, never a block inside it", async () => {
   // JSON ending in `}` — the value the glued format made ambiguous. The stored tool message must hold the
@@ -295,6 +296,116 @@ Deno.test("e2e: a large payload spills to a file with a head+tail preview", asyn
   assertStringIncludes(seen, "output truncated");
   assert(seen.length < 20_000, `preview should be bounded, got ${seen.length} B`);
   assert(/read the rest from (\S+) with code/.test(seen), "the marker must name a path");
+});
+
+/**
+ * A run folder OUTSIDE the workdir - where a `--session` file elsewhere puts it, and where a runner that
+ * keeps its traces outside the task's tree puts it. Removed once the rollout has closed, so no run leaves it
+ * behind.
+ */
+async function withOutsideRunRoot<T>(
+  name: string,
+  body: (runRoot: string) => Promise<T>,
+): Promise<T> {
+  const runRoot = join(await scratchDir("loom-runroot-"), name);
+  await Deno.mkdir(runRoot);
+  try {
+    return await body(runRoot);
+  } finally {
+    await Deno.remove(join(runRoot, ".."), { recursive: true }).catch(() => {});
+  }
+}
+
+const BIG = js("return Array.from({length: 5000}, (_, i) => 'line ' + i).join('\\n')");
+const readsLine = (path: string) =>
+  js(`return (await read(${JSON.stringify(path)}, { numbers: false })).includes('line 2500')`);
+
+Deno.test("e2e: the log the truncation marker names is readable from the repl, even outside the workdir", async () => {
+  // The marker names the repl's own log inside the run folder, so the repl has to be able to read it, or
+  // the one instruction the notice gives is a path the agent is refused.
+  await withOutsideRunRoot("run", async (runRoot) => {
+    const stdout = join(replLogDir(rootAgentDir(runRoot), "default"), "stdout");
+    const { result, workdir } = await run([BIG, readsLine(stdout), { final: "ok" }], {
+      rollout: { logDir: runRoot },
+    });
+    assert(
+      !stdout.startsWith(workdir),
+      "the log must be outside the workdir for this test to mean anything",
+    );
+    const seen = agentSaw(result.transcript);
+    assertStringIncludes(seen, `read the rest from ${stdout} with code`);
+    assertEquals(
+      metas(result.transcript)[1].returned,
+      true,
+      metaText(result.transcript).slice(-600),
+    );
+    assertStringIncludes(seen, "true");
+    assert(!seen.includes("NotCapable"), "the marker named a path the repl may not read");
+  });
+});
+
+Deno.test("e2e: a run folder outside the workdir: a sub-agent reads its own marker log, its parent reads the child's", async () => {
+  // The root and every other worker are granted from two call sites; this is the one that covers the
+  // OTHER workers, and the parent reading what a child's folder holds. The child's folder is found by
+  // listing, as its name may carry a suffix.
+  await withOutsideRunRoot("run", async (runRoot) => {
+    const agents = JSON.stringify(join(rootAgentDir(runRoot), "agents"));
+    const kidFolder =
+      `const [kid] = [...Deno.readDirSync(${agents})].map((e) => ${agents} + '/' + e.name);`;
+    const { result, rollout } = await run([
+      js(`k = await startWorker.agent('kid', '.', 'KID: big'); return 'spawned';`),
+      { tool: "wait", args: { seconds: 30 } },
+      js(
+        `${kidFolder} return 'parent read ' + typeof (await read(kid + '/${AGENT_LOG}', { numbers: false }))`,
+      ),
+      { final: "done" },
+    ], {
+      procBudget: 8,
+      rolloutTtlSec: 60,
+      rollout: { logDir: runRoot },
+      routes: {
+        "KID: big": [
+          BIG,
+          js(`${kidFolder} const p = kid + '/repl/default/stdout';
+            return p + ' ' + (await read(p, { numbers: false })).includes('line 2500')`),
+          { final: "kid done" },
+        ],
+      },
+    });
+    const kid = [...rollout.workers.values()].find((w) => w.name === "kid");
+    assert(kid, "the sub-agent ran");
+    const kidStdout = join(kid.describe().logDir, "repl", "default", "stdout");
+    // deno-lint-ignore no-explicit-any
+    const kidSaw = agentSaw((kid as any).transcript);
+    assertStringIncludes(kidSaw, `read the rest from ${kidStdout} with code`);
+    assertStringIncludes(
+      kidSaw,
+      `${kidStdout} true`,
+      "the sub-agent read the log its marker named",
+    );
+    assert(!kidSaw.includes("NotCapable"), "the sub-agent's marker named a path it may not read");
+    const seen = agentSaw(result.transcript);
+    assert(
+      !seen.includes("NotCapable"),
+      "the parent may not read its child's log: " + seen.slice(-600),
+    );
+    assertStringIncludes(seen, "parent read string");
+  });
+});
+
+Deno.test("e2e: a run folder whose path holds a comma loses its read grant, not the repl", async () => {
+  // Deno's permission flags split on commas, so the folder cannot be granted; a repl that will not start
+  // over a log grant would cost the whole run.
+  await withOutsideRunRoot("a,b", async (runRoot) => {
+    const { result } = await run([js("return 'repl up'"), { final: "ok" }], {
+      rollout: { logDir: runRoot },
+    });
+    assertStringIncludes(
+      metaText(result.transcript),
+      "repl up",
+      metaText(result.transcript).slice(-600),
+    );
+  });
 });
 
 Deno.test("e2e: maxInlineBytes is configurable — the context budget is a knob", async () => {

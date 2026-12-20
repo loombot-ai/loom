@@ -1085,6 +1085,28 @@ export class Rollout {
   }
 
   /**
+   * What every repl of the run may READ beyond its workdir and tmp dir - one list, for the root and every
+   * worker alike, so the two cannot drift.
+   */
+  #readAlso(): string[] {
+    return [
+      join(this.opts.workdir, ".loom"),
+      // THE RUN FOLDER, which may lie outside the workdir: every log path loom hands an agent is in it.
+      // A comma cannot be granted (`grantList`), so such a folder loses the grant rather than the repl.
+      ...(this.#runRoot().includes(",") ? [] : [this.#runRoot()]),
+      // THE SYSTEM TREE, read where it lies and never moved by a flag: it is the read-only half, and
+      // granting it from this same value is what keeps the prompt's path and the sandbox's grant equal.
+      BUILTIN_DIR,
+      ...(this.opts.systemLibraryDir ? [this.opts.systemLibraryDir] : []),
+      // THE USER LIBRARY, both spellings - the one writable root, and the one the prompt tells the
+      // agent to keep what it learns in.
+      ...this.#library().grant,
+      // Every extra package, because writing one you cannot read is not a tighter grant.
+      ...(this.opts.addDirs ?? []),
+    ].filter(Boolean);
+  }
+
+  /**
    * Everything EVERY worker gets, whoever spawns it and whatever kind it is.
    *
    * Extracted so the harness-owned compactor is built from this same block rather than a copy of it.
@@ -1125,18 +1147,7 @@ export class Rollout {
       // all lie outside the workdir, and the system one may be anywhere (a candidate tree under ASD),
       // which is exactly why it is granted from the same value the prompt was built from.
       library: lib.roots,
-      readAlso: [
-        join(this.opts.workdir, ".loom"),
-        // THE SYSTEM TREE, read where it lies and never moved by a flag: it is the read-only half, and
-        // granting it from this same value is what keeps the prompt's path and the sandbox's grant equal.
-        BUILTIN_DIR,
-        ...(this.opts.systemLibraryDir ? [this.opts.systemLibraryDir] : []),
-        // THE USER LIBRARY, both spellings - the one writable root, and the one the prompt tells the
-        // agent to keep what it learns in.
-        ...lib.grant,
-        // Every extra package, because writing one you cannot read is not a tighter grant.
-        ...(this.opts.addDirs ?? []),
-      ].filter(Boolean),
+      readAlso: this.#readAlso(),
       // ALWAYS WRITABLE, and there is no `denyWrite` any more (2026-10-05): that is what the prompt
       // promises, and what `ensureUserLibrary` proved at construction. A run that must not write the
       // machine's library NAMES ITS OWN with `--library`, and then this IS that one - a replacement
@@ -1386,14 +1397,7 @@ export class Rollout {
       // the system one may be anywhere (a candidate tree under ASD), which is exactly why it is granted
       // from the same value the prompt was built from.
       library: this.#library().roots,
-      readAlso: [
-        join(this.opts.workdir, ".loom"),
-        BUILTIN_DIR,
-        ...(this.opts.systemLibraryDir ? [this.opts.systemLibraryDir] : []),
-        ...this.#library().grant,
-        // Every extra package, because writing one you cannot read is not a tighter grant.
-        ...(this.opts.addDirs ?? []),
-      ].filter(Boolean),
+      readAlso: this.#readAlso(),
       // A fork is a worker like any other, and its grant has to equal the one the prompt it inherits
       // describes: the user library, writable, exactly as the root's init has it.
       writeAlso: [
