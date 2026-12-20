@@ -854,11 +854,56 @@ Deno.test("SIGINT flushes the transcript and then actually kills loom", async ()
     // the other two tests in this pair make impossible by fixing the wedge. So this test pins the two
     // properties that are cheap and real — it dies, and it dies promptly — and the listener-removal is
     // covered by inspection and by the `unflush()` call in `main.ts`, not by this assertion.
+    // AND SINCE THE FIX THIS IS BY CONSTRUCTION RATHER THAN BY WINNING A RACE: the top level never calls
+    // `Deno.exit` once a signal has landed (`signalled()` in `flush_on_signal.ts`), so the only ending left
+    // to a signalled loom is the handler's re-raise. A flush made 1s long — which is what the old code
+    // needed to lose the race every time, and what CI hit at ~298ms — now leaves this assertion green.
     assert(!status.success, "a signalled loom must not report success");
     assert(elapsed < 30_000, `loom took ${elapsed}ms to die on SIGINT`);
   } finally {
     child.stdout.cancel();
     child.stderr.cancel();
+    await Deno.remove(workdir, { recursive: true }).catch(() => {});
+  }
+});
+
+/**
+ * **THE FLAG IS UP BEFORE THE FLUSH FINISHES, WHICH IS THE WHOLE POINT OF IT.** `main()` returns its exit
+ * code in the same breath as `flushOnSignal`'s handler is still in `await close()`, so the top level asks
+ * `signalled()` before it exits — and an answer that only became true when the flush ENDED would arrive too
+ * late to stop a `Deno.exit(0)`. A child process is used because a signal is a fact about a process: it
+ * registers a flush that takes 400ms, signals itself, and prints the answer at 100ms while that flush is
+ * still running. Deterministic in the direction that matters — a flag set after the `await` turns it red.
+ */
+Deno.test("a signal sets the signalled flag the moment it lands, not when the flush ends", async () => {
+  const workdir = await scratchDir("loom-signalled-");
+  const probe = join(workdir, "probe.ts");
+  const flush = JSON.stringify(join(REPO, "loom", "flush_on_signal.ts"));
+  await Deno.writeTextFile(
+    probe,
+    [
+      `import { flushOnSignal, signalled } from ${flush};`,
+      `flushOnSignal(() => new Promise<void>((r) => setTimeout(r, 400)));`,
+      `Deno.kill(Deno.pid, "SIGINT");`,
+      `await new Promise((r) => setTimeout(r, 100));`,
+      `console.log(signalled() ? "SIGNALLED" : "NOT-SIGNALLED");`,
+      // The flush's own re-raise ends this child at ~400ms, so there is nothing left to wait for.
+    ].join("\n") + "\n",
+  );
+  try {
+    const out = await new Deno.Command(Deno.execPath(), {
+      args: ["run", "-A", probe],
+      stdin: "null",
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    assertEquals(
+      new TextDecoder().decode(out.stdout).trim(),
+      "SIGNALLED",
+      "the flag must be up while the flush is still running; the child said: " +
+        new TextDecoder().decode(out.stderr).slice(-400),
+    );
+  } finally {
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });

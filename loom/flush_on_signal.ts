@@ -1,6 +1,28 @@
 // A KILL MUST NOT TAKE THE TRACE WITH IT: on SIGTERM, SIGHUP or SIGINT, close (which writes the transcripts),
 // then re-raise the signal. Shared by the CLI (`main.ts`) and `loom acp` (`acp/mod.ts`).
 /**
+ * Set the INSTANT a signal lands, before the flush starts — see `signalled` below.
+ */
+let wasSignalled = false;
+
+/**
+ * HAS THIS PROCESS BEEN SIGNALLED TO DIE?
+ *
+ * A signal listener SUPPRESSES the default action, so the only thing that ends a signalled process is the
+ * re-raise at the end of the handler below — which can only happen AFTER `await close()` has written the
+ * transcripts. Anything that ends the process sooner decides the exit status instead, and `main()`'s exit
+ * code does exactly that: it returns to a `Deno.exit(await main())` in the same breath. Measured (a 1s flush,
+ * `tests/hang_backstop_test.ts`): the SIGINTed loom reported SUCCESS `{success: true, code: 0}` instead of
+ * dying, which is how #64's CI failed at ~298ms with `a signalled loom must not report success`.
+ *
+ * So the top level asks this before it exits: after a signal there is NO exit code to report, and it waits
+ * for the re-raise rather than racing it.
+ */
+export function signalled(): boolean {
+  return wasSignalled;
+}
+
+/**
  * Save the conversation when the process is killed.
  *
  * A kill must not take the conversation with it. Every transcript — the root's and every sub-agent's —
@@ -49,6 +71,7 @@ export function flushOnSignal(close: () => Promise<void>): () => void {
     const h = () => {
       if (flushing) return;
       flushing = true;
+      wasSignalled = true;
       void (async () => {
         // AWAITED before re-raising, or the write loses the race with the process ending.
         await close().catch(() => {});

@@ -12,7 +12,7 @@
 // a harness fault (provider/bridge failure, --task-ttl, a throw from run or close). 3 is the
 // provider REFUSING the content (a safety filter; `ContentRefusal`) — neither an answer nor a fault.
 import { detectShell } from "./detect_shell.ts";
-import { flushOnSignal } from "./flush_on_signal.ts";
+import { flushOnSignal, signalled } from "./flush_on_signal.ts";
 import { agentOptions, checkFlagValues, type LoomArgs, parseFlags, UsageError } from "./flags.ts";
 import { type Handoff, Session } from "./session.ts";
 import { replChild } from "./repl/repl.ts";
@@ -769,24 +769,37 @@ export { resolveProd } from "./flags.ts";
  * stack is the only evidence of where the harness broke, so it is printed whole.
  */
 if (import.meta.main) {
+  let code: number;
   try {
-    Deno.exit(await main());
+    code = await main();
   } catch (e) {
     if (e instanceof UsageError) {
       console.error(`[loom] ${e.message}`);
-      Deno.exit(2);
-    }
-    // A REPL THAT NEVER CAME UP (`deno_cli.ts` `childNeverCameUp`, rethrown by `worker/agent.ts`): one
-    // line with the child's own stderr quoted, exit 1, and no stack - the message IS the whole finding and
-    // a frame list buries it. Without this branch the same message arrives as a `harness fault` stack,
-    // which reads as a bug in loom rather than as the fault it is: the repl never became a repl.
-    if (e instanceof ReplUnavailableError) {
+      code = 2;
+    } else if (e instanceof ReplUnavailableError) {
+      // A REPL THAT NEVER CAME UP (`deno_cli.ts` `childNeverCameUp`, rethrown by `worker/agent.ts`): one
+      // line with the child's own stderr quoted, exit 1, and no stack - the message IS the whole finding
+      // and a frame list buries it. Without this branch the same message arrives as a `harness fault`
+      // stack, which reads as a bug in loom rather than as the fault it is: the repl never became a repl.
       console.error(e.message);
-      Deno.exit(1);
+      code = 1;
+    } else {
+      console.error(
+        `[loom] harness fault: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
+      );
+      code = 1;
     }
-    console.error(
-      `[loom] harness fault: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`,
-    );
-    Deno.exit(1);
   }
+  // **AFTER A SIGNAL THERE IS NO EXIT CODE TO REPORT — THE SIGNAL DECIDES IT.** `flushOnSignal`'s handler is
+  // ASYNCHRONOUS: it is in `await close()` (writing the transcripts) when `main()` returns, so a
+  // `Deno.exit(code)` here wins that race and a SIGINTed run reports SUCCESS. That is the bug #64's CI hit
+  // at ~298ms (`a signalled loom must not report success`), and a flush made 1s long turns it red every
+  // time. So this frame never reaches the exit: it is PARKED, the loop is held open (a pending promise does
+  // not hold it — an unresolved `await` with nothing left to do exits 0, which is the same bug), and the
+  // handler ends the process by re-raising as soon as the flush has finished.
+  if (signalled()) {
+    setInterval(() => {}, 60_000);
+    await new Promise<never>(() => {});
+  }
+  Deno.exit(code);
 }
