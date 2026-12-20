@@ -1516,6 +1516,8 @@ export class AgentWorker extends Worker {
       writeAlso: this.init.writeAlso,
       denyWrite: this.init.denyWrite,
       tmpDir: this.init.tmpDir,
+      // The RUN's home, as it arrived (`null` = none): the repl child's env is scrubbed against it.
+      home: this.init.home,
       caps: this.init.caps,
       maxInlineBytes: this.init.maxInlineBytes,
       maxInlineImages: this.init.maxInlineImages,

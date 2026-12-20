@@ -767,8 +767,22 @@ export function piiEnv(
  * loud.
  */
 export function piiAgentNames(path: string): string[] {
+  return readOrNone(path).filter((e) => e.agent === true).map((e) => e.name);
+}
+
+/**
+ * THE NAMES IN THE LIST at `path`, in file order — what the environment scrub drops (`repl/proc.ts`
+ * `inheritableEnv`): a name a person registered as private is a name a child must not inherit.
+ */
+export function piiNames(path: string): string[] {
+  return readOrNone(path).map((e) => e.name);
+}
+
+/** The list at `path`, `[]` when it cannot be read: nothing that boots a repl or spawns a child may fail
+ * on a broken list (`piiEnv` is where a malformed file is loud). */
+function readOrNone(path: string): PiiEntry[] {
   try {
-    return piiRead(path).filter((e) => e.agent === true).map((e) => e.name);
+    return piiRead(path);
   } catch {
     return [];
   }
