@@ -32,11 +32,11 @@ const OPEN = "[[masked ";
 const CLOSE = "]]";
 
 /** THE TWO JOINS A GROUPED SPELLING IS WRITTEN WITH: the dash and the space. Nothing else is invented - a
- * dotted or parenthesised spelling is not a variant (owner, 2026-12-20). */
+ * dotted or parenthesised spelling is not a variant. */
 const JOINS = ["-", " "];
 
 /** THE GROUPINGS A BARE RUN OF DIGITS IS WRITTEN WITH, BY DIGIT COUNT - EVERY grouping that length has, each
- * of them emitted joined with a dash and with a space (owner, 2026-12-20): a 9-digit SIN is 3-3-3 and also
+ * of them emitted joined with a dash and with a space: a 9-digit SIN is 3-3-3 and also
  * 3-2-4 (`123-456-789` and `123-45-6789`), a 10-digit phone 3-3-4, and 15 and 16 the two card widths. A
  * length not in this table has NO grouped spelling - the value as typed and its flat form are all it has. */
 const GROUPING: Record<number, readonly (readonly number[])[]> = {
@@ -47,35 +47,18 @@ const GROUPING: Record<number, readonly (readonly number[])[]> = {
 };
 
 /**
- * ONE SPELLING OF A VALUE IS A FORM ONLY IF ITS SHAPE SHOWS AT LEAST THIS MANY `#`s - the spelling with the
- * separators `- . ( )` and the space taken out (`formChars`, `shapeOf`). ITS ONE PURPOSE, AND THE WHOLE OF
- * IT: a short number must not be masked inside the phone numbers, order ids and timestamps that have
- * nothing to do with it.
+ * ONE SPELLING OF A VALUE IS A FORM ONLY IF IT IS AT LEAST THIS LONG: the characters its shape shows as
+ * `#` (`formChars`). ITS ONE PURPOSE: a short number must not be masked inside the phone numbers, order
+ * ids and timestamps that have nothing to do with it. Every spelling is judged on its own, never the
+ * value as a whole.
  *
- * JUDGED PER SPELLING, NOT PER VALUE (owner, 2026-12-20): there is no "skeleton", no length is taken of the
- * whole value, and no switch turns every spelling of a value off at once. `variantsOf` builds them - the
- * value as typed, its flat form, the groupings of a bare digit run, `extra` - and `formsOf` keeps EACH ONE
- * on its own length. So `1234567`, `123-4567` and `123.4567` are masked in NO spelling, `a!b@c#d$e%f^` -
- * none of its characters a separator - counts 12 and is masked, and `pässwörd` counts 8 and is masked.
- *
- * THE CHARACTERS A SHAPE DRAWS AS A SEPARATOR DO NOT COUNT (owner, 2026-12-20): `-`, `.`, `(` `)` and
- * whitespace are not length, so `123-4567` and `123.4567` are BOTH seven and neither is masked - punctuation
- * a person types cannot carry a short number over the floor. EVERYTHING ELSE COUNTS: a `!`, a `_` and an `@`
- * each count once, and so does every letter and digit.
- *
- * THE CONSEQUENCE, SAID PLAINLY: a value NO SPELLING of which reaches this length has no form at all, so it
- * is not replaced on the way to the provider. **If code prints, returns or logs it, it reaches the
- * transcript and the model in the clear** - masking is the only thing that ever kept it out, and a value
- * this short has none. It is still reachable only by a call that NAMES it
- * (`pii:["name"]` on `repl_run`, `$NAME` in `sh`) and only while the entry is flagged `agent: true` (`piiEnv`).
+ * THE CONSEQUENCE, SAID PLAINLY: a value NO SPELLING of which reaches this length has no form at all, so
+ * it is not replaced on the way to the provider. **If code prints, returns or logs it, it reaches the
+ * transcript and the model in the clear** - masking is the only thing that ever kept it out. It is still
+ * reachable only by a call that NAMES it (`pii:["name"]` on `repl_run`, `$NAME` in `sh`) and only while
+ * the entry is flagged `agent: true` (`piiEnv`).
  */
 const MIN_FORM_CHARS = 8;
-
-/** A bound on the alternation ONE entry can add. THE TYPED VALUE, its flat form and FOUR grouped spellings
- * (a 9-digit run has two groupings, each joined two ways) top out at SIX, so this cannot bite today; it is
- * here so a spelling added later cannot quietly make every turn quadratic. The typed value is first in
- * `variantsOf`, so it is the one spelling the cap can never cut. */
-const MAX_FORMS = 6;
 
 /** A name goes inside `[[masked <name>]]`, so it is one word: a space or a bracket there breaks the very
  * marker a log is grepped for. */
@@ -114,34 +97,28 @@ export function piiPath(home?: HomeArg): string | undefined {
 }
 
 /** HOW MANY CHARACTERS A SPELLING HAS, which is what `MIN_FORM_CHARS` is measured against: THE CHARACTERS
- * ITS SHAPE SHOWS AS `#` (owner, 2026-12-20). So the separator set is written ONCE, in `shapeOf`, and a
- * spelling is measured by what its shape does not draw as a separator - `- . ( )` and whitespace.
- *
- * THAT IS WHAT KEEPS THE 8 DOING ITS ONE JOB: punctuation is not length, so `123-4567` typed with dashes,
- * with a dot or flat is SEVEN every time and masked in none of them. `123-456-7890` is ten `#`s,
- * `a!b@c#d$e%f^` is twelve, `pässwörd` is eight.
- *
- * THERE IS NO SKELETON ANY MORE (owner, 2026-12-20): no length is taken of the whole value - every spelling
- * of it is measured on its own. */
+ * ITS SHAPE SHOWS AS `#`. The separator set is written ONCE, in `shapeOf`, so a spelling is measured by
+ * what its shape does not draw as a separator - `- . ( )` and whitespace. */
 function formChars(form: string): number {
   return shapeOf(form).split("#").length - 1;
 }
 
 /**
- * EVERY SPELLING OF A VALUE, BEFORE ANY LENGTH IS COUNTED (owner, 2026-12-20):
+ * THE SPELLINGS THE CODE ITSELF MAKES FOR A VALUE, BEFORE ANY LENGTH IS COUNTED, each once and in order:
  *
- *   1. THE VALUE AS TYPED (trimmed), and it is FIRST - it is the one spelling the cap can never cut;
+ *   1. THE VALUE AS TYPED (trimmed), FIRST;
  *   2. the same with its WHITESPACE AND `-` removed - the flat form;
  *   3. when that flat form is ALL DIGITS, EVERY grouping its length has in `GROUPING`, each joined with a
- *      dash and with a space: a 9-digit SIN is 3-3-3 AND 3-2-4 (`123-456-789`, `123-45-6789`), a 10-digit
- *      phone 3-3-4, and 15 and 16 the two card widths;
- *   4. `extra`, taken verbatim: a form nobody enumerated is a FORM, not a literal to expand again.
+ *      dash and with a space (a 9-digit SIN is 3-3-3 AND 3-2-4, a 10-digit phone 3-3-4, 15 and 16 a card).
  *
- * NOTHING ELSE IS INVENTED. There is no dotted spelling and no parenthesised phone shape, so a value is
- * never masked as something nobody typed: `(123) 456-7890` is a form only if that is the literal or an
- * `extra`. Each spelling appears once, in that order.
+ * NOTHING ELSE IS INVENTED - no dotted spelling, no parenthesised phone shape - and `extra` is NOT in
+ * this list: the person's own spellings are added by `formsOf`.
+ *
+ * BOUNDED BY CONSTRUCTION, WHICH IS WHY NOTHING CAPS IT: at most SIX spellings - the typed value, the
+ * flat form, and the two groupings `GROUPING` holds for one length, each joined with the two joins in
+ * `JOINS`. A third grouping or a third join is what would make a bound necessary.
  */
-export function variantsOf(literal: string, extra: readonly string[] = []): string[] {
+export function variantsOf(literal: string): string[] {
   const out: string[] = [];
   const add = (text: string) => {
     if (text && !out.includes(text)) out.push(text);
@@ -159,22 +136,23 @@ export function variantsOf(literal: string, extra: readonly string[] = []): stri
     }
     for (const join of JOINS) add(groups.join(join));
   }
-  for (const text of extra) add(text.trim());
   return out;
 }
 
-/** The spellings of ONE entry that are actually replaced: every variant (`variantsOf`) whose OWN length
- * (`formChars`) reaches `MIN_FORM_CHARS`, in the order `variantsOf` gave them, capped at `MAX_FORMS`. A
- * value with no such spelling has no form at all, and is stored, handed to code that names it, and replaced
- * nowhere - so if code prints it, it reaches the transcript and the model in the clear. Everything that
- * reads the list ends up here (`piiForms`, `piiRows`, `registeredLines`). */
+/** The spellings of ONE entry that are actually replaced: every GENERATED variant (`variantsOf`) whose
+ * own length (`formChars`) reaches `MIN_FORM_CHARS`, in order, and then `extra` - judged and deduped
+ * like every other form, and never dropped by a cap (`variantsOf` is bounded at six by construction).
+ * A value with no such spelling has no form at all. Everything that reads the list ends up here
+ * (`piiForms`, `piiRows`, `registeredLines`). */
 export function formsOf(entry: PiiEntry): string[] {
   const forms: string[] = [];
-  for (const text of variantsOf(entry.literal, entry.extra)) {
-    if (forms.length >= MAX_FORMS) break;
-    if (formChars(text) < MIN_FORM_CHARS) continue;
-    forms.push(text);
-  }
+  const keep = (text: string) => {
+    if (text && formChars(text) >= MIN_FORM_CHARS && !forms.includes(text)) forms.push(text);
+  };
+  for (const text of variantsOf(entry.literal)) keep(text);
+  // The escape hatch: an extra is a spelling somebody wrote by hand because the generated ones did not
+  // match, so it is kept like any other form.
+  for (const text of entry.extra) keep(text.trim());
   return forms;
 }
 
@@ -219,15 +197,12 @@ export function piiForms(entries: readonly PiiEntry[]): PiiForm[] {
 /**
  * `text` with every form replaced by `[[masked <name>]]`.
  *
- * **A MATCH WITH A DIGIT BESIDE IT, WHERE THE FORM'S OWN EDGE IS A DIGIT TOO, IS LEFT ALONE**, and that is
- * the whole of the containment rule: a registered `12345678` inside `1234567899` is part of a different
- * number, and masking it would both corrupt that number and leave the real one there.
- *
- * THE FORM'S OWN EDGE HAS TO BE THE DIGIT, OR THE RULE DOES NOT APPLY. The value AS TYPED is a form now
- * (`formsOf`), and `9Ab1!Ab1!Ab1!` is not a longer number: a letter or a `!` at the edge of a value is
- * nothing a digit can continue, so skipping it left the value in the clear over a digit that had nothing to
- * do with it. Runs on the ORIGINAL text, so the sweep order cannot change the answer, and the placeholder
- * itself is never a form (it holds no registered spelling), which is what makes a second pass a no-op.
+ * **A MATCH WITH A DIGIT BESIDE IT IS LEFT ALONE ONLY WHERE THE FORM'S OWN EDGE IS A DIGIT TOO**, and that
+ * is the whole of the containment rule: a registered `12345678` inside `1234567899` is part of a different
+ * number, and masking it would both corrupt that number and leave the real one there. A form edged with a
+ * letter or punctuation is not part of any number, so a digit beside it does not stop the mask. Runs on the
+ * ORIGINAL text, so the sweep order cannot change the answer, and the placeholder itself is never a form (it
+ * holds no registered spelling), which is what makes a second pass a no-op.
  */
 export function redactText(text: string, forms: readonly PiiForm[]): string {
   if (!text || !forms.length) return text;
@@ -612,13 +587,13 @@ export function editPii(
 /**
  * One form with every character but a separator replaced: the shape, and not the value.
  *
- * EXPORTED SINCE 2026-11-24, because the private-info page shows the shapes and it may not compute them: a
+ * EXPORTED, because the private-info page shows the shapes and it may not compute them: a
  * second copy of "which characters are separators" is a second answer to what a value is, and the two would
  * drift the first time a shape is added here. The page renders what this returns and owns no rule at all.
  *
  * THIS IS THE ONE COPY OF THE SEPARATOR SET: `-`, `.`, `(`, `)` and whitespace are drawn as themselves, and
  * `formChars` counts the `#`s this produces - so the length rule and the shape a person is shown cannot
- * disagree about which characters count (owner, 2026-12-20).
+ * disagree about which characters count.
  */
 export function shapeOf(form: string): string {
   return form.replace(/[^-.()\s]/g, "#");

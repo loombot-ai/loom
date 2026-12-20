@@ -2550,7 +2550,7 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 400));
   await shot("8-form-input-focused-dark");
 
-  // ── 4b. A SHORT VALUE: STORED, AND ITS OWN ROW SAYS IT IS NOT MASKED (owner, 2026-12-20) ────────────────────
+  // ── 4b. A SHORT VALUE: STORED, AND ITS OWN ROW SAYS IT IS NOT MASKED ────────────────────
   // THIS IS WHY THE BLOCK'S SENTENCE CHANGED (review of #56): it promised that anything added here is replaced by
   // [[masked name]], which is FALSE for a value shorter than 8 characters - `loom/pii.ts` `formsOf` gives it no
   // FORM at all, and the row says `not masked — too short`. A short value is registered here so the row is SEEN in
