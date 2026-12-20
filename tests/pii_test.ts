@@ -17,7 +17,8 @@ import {
   piiRows,
   redactText,
   redactTranscript,
-  skeletonOf,
+  shapeOf,
+  variantsOf,
 } from "../loom/pii.ts";
 import { Repl } from "../loom/repl/repl.ts";
 import { run, TEST_LIMITS } from "./rollout_fixtures.ts";
@@ -42,33 +43,85 @@ const exists = async (p: string) => {
   }
 };
 
-Deno.test("pii: every separator variant of a literal is replaced", () => {
+Deno.test("pii: the spellings a number is typed in - dash, space and flat - are replaced", () => {
+  // THOSE THREE AND NOTHING ELSE (owner, 2026-12-20): no dotted spelling and no parenthesised phone shape is
+  // generated any more, so a value masks in a `.` or a `(` form only if that is what was typed or an `extra`.
   const out = redactText(
     "a 123-456-7890 b 123 456 7890 c 1234567890 d 123.456.7890 e (123) 456-7890 f",
     phone(),
   );
   assertEquals(
     out,
-    "a [[masked phone]] b [[masked phone]] c [[masked phone]] d [[masked phone]] e [[masked phone]] f",
+    "a [[masked phone]] b [[masked phone]] c [[masked phone]] d 123.456.7890 e (123) 456-7890 f",
   );
 });
 
 Deno.test("pii: a literal typed with no separators is grouped by its length", () => {
-  // 10 -> 3-3-4, so typing a phone number flat produces the SAME five forms as typing it with dashes.
-  assertEquals(formsOf(entry("phone", "1234567890")), formsOf(entry("phone", "123-456-7890")));
-  // 9 -> 3-3-3
+  // 10 -> 3-3-4, so typing a phone number flat produces the SAME three forms as typing it with dashes - in a
+  // different ORDER, because THE VALUE AS TYPED is the first form (`formsOf`, review of #56).
+  const flat = formsOf(entry("phone", "1234567890"));
+  const dashed = formsOf(entry("phone", "123-456-7890"));
+  assertEquals(flat[0], "1234567890", "the value as typed is the first form");
+  assertEquals(dashed[0], "123-456-7890");
+  assertEquals(
+    [...flat].sort(),
+    [...dashed].sort(),
+    "the same three forms, either way it was typed",
+  );
+  // 9 -> BOTH groupings, 3-3-3 and 3-2-4 (owner, 2026-12-20), the typed value first.
   assertEquals(formsOf(entry("nine", "123456789")), [
+    "123456789",
     "123-456-789",
     "123 456 789",
-    "123.456.789",
-    "123456789",
-    "(123) 456-789",
+    "123-45-6789",
+    "123 45 6789",
   ]);
-  // 15 -> 4-6-5 and 16 -> 4-4-4-4: the two card widths.
-  assertEquals(formsOf(entry("amex", "123456789012345"))[0], "1234-567890-12345");
-  assertEquals(formsOf(entry("visa", "1234567890123456"))[0], "1234-5678-9012-3456");
+  // ... and typed as a 3-3-3 or a 3-2-4 SIN, the same spellings come back with that one first.
+  assertEquals(formsOf(entry("nine", "123-45-6789"))[0], "123-45-6789");
+  assertEquals(
+    [...formsOf(entry("nine", "123-45-6789"))].sort(),
+    [...formsOf(entry("nine", "123456789"))].sort(),
+    "the same five spellings, whichever of them was typed",
+  );
+  // 15 -> 4-6-5 and 16 -> 4-4-4-4: the two card widths, typed flat, so the grouped shape is the second form.
+  assertEquals(formsOf(entry("amex", "123456789012345"))[1], "1234-567890-12345");
+  assertEquals(formsOf(entry("visa", "1234567890123456"))[1], "1234-5678-9012-3456");
   // A literal that is not a bare run of digits is taken as typed: one group, one form.
   assertEquals(formsOf(entry("passport", "AB1234567")), ["AB1234567"]);
+});
+
+Deno.test("pii: variantsOf is the whole machinery - typed, flat, grouped, extra", () => {
+  // ONE SMALL FUNCTION (owner, 2026-12-20): the spellings of a value, before any length is counted. There is
+  // no dotted spelling and no parenthesised phone shape in it.
+  assertEquals(variantsOf("123456789"), [
+    "123456789",
+    "123-456-789",
+    "123 456 789",
+    "123-45-6789",
+    "123 45 6789",
+  ], "9 has TWO groupings: 3-3-3 and 3-2-4, each joined with a dash and with a space");
+  assertEquals(
+    variantsOf("123-456-7890"),
+    ["123-456-7890", "1234567890", "123 456 7890"],
+    "as typed, the flat form, and 10 -> 3-3-4 - the typed dash form is not listed twice",
+  );
+  assertEquals(variantsOf("4111111111111111"), [
+    "4111111111111111",
+    "4111-1111-1111-1111",
+    "4111 1111 1111 1111",
+  ], "16 -> 4-4-4-4, a card");
+  assertEquals(
+    variantsOf("a!b@c#d$e%f^"),
+    ["a!b@c#d$e%f^"],
+    "no separator, no grouping, one spelling",
+  );
+  assertEquals(variantsOf("123.4567"), ["123.4567"], "a dot is PART of the value, not a separator");
+  assertEquals(variantsOf("1234567"), ["1234567"], "7 has no grouping in the table");
+  assertEquals(
+    variantsOf("1234567890", ["+1 123 456 7890"]),
+    ["1234567890", "123-456-7890", "123 456 7890", "+1 123 456 7890"],
+    "an extra is a spelling, taken verbatim",
+  );
 });
 
 Deno.test("pii: a value CONTAINED in a longer number is not replaced", () => {
@@ -82,7 +135,7 @@ Deno.test("pii: a value CONTAINED in a longer number is not replaced", () => {
 });
 
 Deno.test("pii: running the mask twice changes nothing", () => {
-  const once = redactText("a 123-456-7890 b (123) 456-7890 c 1234567890", phone());
+  const once = redactText("a 123-456-7890 b 123 456 7890 c 1234567890", phone());
   assertEquals(redactText(once, phone()), once);
   assertEquals(
     once,
@@ -166,12 +219,61 @@ Deno.test("pii add: a value shorter than 8 characters is STORED and NOT MASKED, 
   assertEquals(redacted[0].content, "order 1234 shipped, card 9999");
 });
 
-Deno.test("pii: the skeleton counts LETTERS AND DIGITS IN ANY SCRIPT - punctuation is the only separator", () => {
-  // WHAT MIN_SKELETON COUNTS IS `\p{L}` AND `\p{N}`, NOT ASCII (review of #56, 2026-12-20): the ASCII class
-  // split `pässwörd` into three groups, counted it as SIX characters, and so stored a password long enough to
-  // mask and masked it in nothing - the exact silent hole this feature exists to close, in another script.
-  assertEquals(skeletonOf("pässwörd"), "pässwörd");
-  assertEquals(skeletonOf("pässwörd").length, 8);
+Deno.test("pii: EVERY SPELLING is judged on its own length - no skeleton, no all-or-nothing switch", () => {
+  // THE OWNER'S RULE (2026-12-20): whether a value is masked is not a question about the value - each
+  // SPELLING of it is judged on its own length, and one reaching 8 characters is masked. There is no length
+  // taken of the whole value and no switch that turns every spelling of a value off at once.
+  //
+  // TWO SEPARATOR SETS, AND THE ASSERTIONS BELOW PIN BOTH. THE SPELLINGS come from `variantsOf`, which strips
+  // WHITESPACE AND `-` ONLY: a `!`, a `_`, a `@` or a `.` is PART OF THE VALUE, so this one has ONE spelling,
+  // itself. THE COUNT (`formChars`) is the `#`s `shapeOf` shows, which drops `- . ( )` and whitespace as
+  // well - punctuation a person types must not be read as length.
+  const punctuation = entry("pw", "a!b@c#d$e%f^");
+  assertEquals(
+    formsOf(punctuation),
+    ["a!b@c#d$e%f^"],
+    "one group, so one spelling: the value itself",
+  );
+  assertEquals(
+    redactText("the pw is a!b@c#d$e%f^ here", piiForms([punctuation])),
+    "the pw is [[masked pw]] here",
+    "the value as typed is masked",
+  );
+  assertEquals(
+    redactText("and a.b.c.d.e.f is not", piiForms([punctuation])),
+    "and a.b.c.d.e.f is not",
+    "no dotted spelling is invented from a value that holds no separators",
+  );
+
+  // THE FLOOR IS ON THE SPELLING: eight characters as typed is masked, seven is not.
+  assertEquals(formsOf(entry("pw", "a!b@c#d$")), ["a!b@c#d$"], "eight characters as typed");
+  assertEquals(formsOf(entry("pw", "a!b@c#d")), [], "seven characters");
+
+  // A SEVEN-DIGIT NUMBER IS NOT MASKED IN ANY SPELLING (owner, 2026-12-20), and the count is WHAT THE SHAPE
+  // SHOWS AS `#`: `-`, `.`, `(` `)` and the space are not length, so the punctuation a person types cannot
+  // carry a short number over the floor. That is the whole of the 8: a short SIN must not be masked inside
+  // the phone numbers and order ids around it.
+  assertEquals(formsOf(entry("pw", "1234567")), [], "seven digits, masked nowhere");
+  assertEquals(
+    formsOf(entry("pw", "123-4567")),
+    [],
+    "seven counted - the typed spelling and its flat form both drop",
+  );
+  assertEquals(formsOf(entry("pw", "123.4567")), [], "typed with a dot, it is still seven");
+  assertEquals(
+    redactText(
+      "call 123-4567 or 123.4567 now",
+      piiForms([entry("a", "123-4567"), entry("b", "123.4567")]),
+    ),
+    "call 123-4567 or 123.4567 now",
+    "nothing of a short number is masked, in any of its spellings",
+  );
+  // THE SHAPE IS WHERE THE SEPARATOR SET LIVES, and the count is its number of `#`s: `a!b@c#d$e%f^` has no
+  // separator in it, so it counts 12, where `(123) 456-7890` shows `- . ( )` and the space as themselves.
+  assertEquals(shapeOf("(123) 456-7890"), "(###) ###-####");
+  assertEquals(shapeOf("a!b@c#d$e%f^"), "############");
+
+  // AN ACCENT IS A CHARACTER LIKE ANY OTHER, and a value in another script is masked as typed.
   const accented = entry("pw", "pässwörd");
   assertEquals(formsOf(accented), ["pässwörd"], "no separators: the value is its own one form");
   assertEquals(
@@ -180,31 +282,89 @@ Deno.test("pii: the skeleton counts LETTERS AND DIGITS IN ANY SCRIPT - punctuati
     "a long enough value in another script is masked like any other",
   );
   assertEquals(piiRows([accented])[0].shapes, ["########"], "a shape is one `#` per character");
-  // THE BOUNDARY: seven letters is short, eight is masked - and the accent is a letter, not a separator.
-  assertEquals(formsOf(entry("pw", "pässwör")), [], "seven letters once the separators are gone");
-  // AND ASCII BEHAVIOUR DID NOT MOVE: `!` and `_` are separators in both classes, so six letters stay six.
-  assertEquals(skeletonOf("a!b@c#d$e%f^"), "abcdef");
+  assertEquals(formsOf(entry("pw", "pässwör")), [], "seven characters is short");
+
+  // THE PHONE: a dash and a space do not count, so ten digits is ten - the typed value, the flat form and the
+  // two grouped spellings, which is THREE forms when the value is typed with one kind of separator.
   assertEquals(
-    formsOf(entry("pw", "a!b@c#d$e%f^")),
-    [],
-    "six letters once the punctuation is gone",
+    formsOf(entry("phone", "123-456-7890")),
+    ["123-456-7890", "1234567890", "123 456 7890"],
+    "typed, flat, and the space-joined grouping",
   );
-  assertEquals(skeletonOf("123-456-7890"), "1234567890");
   assertEquals(
-    formsOf(entry("phone", "123-456-7890")).length,
-    5,
-    "the five phone forms are unchanged",
+    formsOf(entry("phone", "123-456 7890")).length,
+    4,
+    "a value typed with TWO kinds of separator carries that spelling too",
   );
-  // A LETTER OUTSIDE THE BMP IS ONE CHARACTER AND TWO UTF-16 UNITS (`𐐷` is a Deseret letter): the count is over
-  // code points, so four letters are four - not eight, which would have masked a value that is too short.
-  const astral = "𐐷𐐷𐐷𐐷";
-  assertEquals(astral.length, 8, "the fixture is four characters and eight UTF-16 units");
+});
+
+Deno.test("pii: the value AS TYPED is a form - a `!` or a `_` is masked in the spelling it was typed in", () => {
+  // THE HIGH BUG (found in review of #56, and it was on main too): `formsOf` generated only the JOINS, which
+  // are the letters and digits joined - so a value typed with a character those joins cannot reproduce was
+  // masked in four spellings it had never been typed in and NOT in the one it was, and the typed literal
+  // reached the transcript in the clear.
+  const bang = entry("pw", "Ab1!Ab1!Ab1!");
+  // ONE SPELLING: the `!` is part of the value, so the flat form is the same string and no grouping applies
+  // (owner, 2026-12-20: the separator is whitespace and `-` only, and a grouping is for a run of digits).
+  assertEquals(formsOf(bang), ["Ab1!Ab1!Ab1!"]);
   assertEquals(
-    skeletonOf(astral),
-    astral,
-    "the `u` flag is what keeps a surrogate pair out of the split",
+    redactText("the password is Ab1!Ab1!Ab1! ok", piiForms([bang])),
+    "the password is [[masked pw]] ok",
   );
-  assertEquals(formsOf(entry("pw", astral)), [], "four letters, not eight");
+  const under = entry("pw", "abcd_efgh_12");
+  assertEquals(formsOf(under), ["abcd_efgh_12"], "the `_` is part of the value, and it counts 12");
+  // AND THE TYPED SPELLING IS A FORM OF ITS OWN WHERE THE GENERATED ONES CANNOT MAKE IT: the flat form and
+  // the groupings are uniform, so a value typed with TWO KINDS of separator is the case they cannot
+  // reproduce. This is what makes the typed value's own entry in `variantsOf` load-bearing.
+  const mixed = entry("pw", "123 456-7890");
+  assertEquals(formsOf(mixed)[0], "123 456-7890", "the value exactly as typed, and first");
+  assertEquals(
+    formsOf(mixed),
+    ["123 456-7890", "1234567890", "123-456-7890", "123 456 7890"],
+    "typed, flat, and the two grouped spellings",
+  );
+  assertEquals(
+    redactText("card 123 456-7890 end", piiForms([mixed])),
+    "card [[masked pw]] end",
+    "a spelling the generated ones cannot reproduce is still masked",
+  );
+  assertEquals(
+    redactText("key abcd_efgh_12 end", piiForms([under])),
+    "key [[masked pw]] end",
+  );
+  // MUTATION CHECK: delete the typed value from `variantsOf` and the two arrays above lose their first
+  // element and both redactions leave the value in place - so these tests are about that line and not about
+  // the generated spellings.
+  //
+  // A VALUE THE GENERATED SPELLINGS *CAN* REPRODUCE IS NOT LISTED TWICE: a bare run of digits is its own
+  // typed form, so a value of 8+ digits carries ONE form and no duplicate of the one it was typed as.
+  assertEquals(formsOf(entry("sin", "12345678")), ["12345678"], "one form, listed once");
+  assertEquals(
+    formsOf(entry("phone", "123-456-7890")).filter((f) => f === "123-456-7890"),
+    ["123-456-7890"],
+    "the typed form is not listed twice",
+  );
+});
+
+Deno.test("pii: a digit beside a form is containment only where the FORM'S OWN EDGE is a digit", () => {
+  // THE CONTAINMENT RULE IS ABOUT A NUMBER INSIDE A LONGER NUMBER (`12345678` in `1234567899`), and it used
+  // to fire on ANY form with a digit beside it. Now that the value AS TYPED is a form, `9Ab1!Ab1!Ab1!0`
+  // was left in the clear over digits that have nothing to do with the value (review of #56, 2026-12-20):
+  // the form's own edge has to be the digit for the rule to say anything.
+  const pw = piiForms([entry("pw", "Ab1!Ab1!Ab1!")]);
+  assertEquals(
+    redactText("9Ab1!Ab1!Ab1!0", pw),
+    "9[[masked pw]]0",
+    "a letter edge is not a number",
+  );
+  assertEquals(
+    redactText("the pw is Ab1!Ab1!Ab1! ok", pw),
+    "the pw is [[masked pw]] ok",
+  );
+  // AND A VALUE WHOSE OWN EDGE IS A DIGIT IS STILL CONTAINED: the longer number keeps every digit.
+  const sin = piiForms([entry("sin", "12345678")]);
+  assertEquals(redactText("id 1234567899", sin), "id 1234567899");
+  assertEquals(redactText("id 9912345678", sin), "id 9912345678");
 });
 Deno.test("pii add: a short value's extra is NOT a form either - the value is masked in no spelling", () => {
   const path = join(HOME, "short-extra", ".loom", "pii.json");
@@ -214,15 +374,22 @@ Deno.test("pii add: a short value's extra is NOT a form either - the value is ma
   assertEquals(piiForms(read), []);
 });
 
-Deno.test("pii add: nothing left once the separators are gone is refused, and it writes nothing", async () => {
+Deno.test("pii add: nothing left once its separators are gone is refused, and it writes nothing", async () => {
   // THE ONE LITERAL REFUSAL THERE IS NOW (owner, 2026-12-20): a SHORT value is stored and not masked, so what
-  // is left of the length rule is only that there has to be a value at all.
+  // is left of the length rule is only that there has to be a value at all - and that is a literal of
+  // nothing but the separators a shape draws as themselves (`- . ( )` and space).
   const path = join(HOME, "blank", ".loom", "pii.json");
   const r = addPii("blank", "---", path);
   assertEquals(r.code, 2);
   assertStringIncludes(r.err ?? "", "there is no value there");
   assert(!(r.err ?? "").includes("---"), "a refusal must not echo the value into a transcript");
   assertEquals(await exists(path), false, "a refusal writes nothing");
+  // PUNCTUATION IS A VALUE NOW, and only a SHORT one: three `!` characters is three characters, so it is
+  // stored, said to be NOT masked, and replaced nowhere.
+  const bang = addPii("bang", "!!!", path);
+  assertEquals(bang.code, 0, "punctuation is a value: " + (bang.err ?? ""));
+  assertStringIncludes(bang.out.join("\n"), "NOT masked");
+  assertEquals(formsOf(piiRead(path)[0]), [], "three characters is under MIN_FORM_CHARS");
 });
 
 Deno.test("pii add: a duplicate name is refused, and the first value stands", () => {
@@ -306,7 +473,7 @@ Deno.test("pii edit: the refusals are addPii's, and none of them writes", () => 
 });
 
 Deno.test("pii edit: a SHORT value replaces the value, and is NOT masked", () => {
-  // OWNER, 2026-12-20: a value shorter than MIN_SKELETON is stored so code can be handed it, and it takes
+  // OWNER, 2026-12-20: a value with no spelling long enough is stored so code can be handed it, and it takes
   // part in no replacement - so an edit to one has to be as accepted as an add of one, and as quiet about it.
   const path = join(HOME, "short-edit", ".loom", "pii.json");
   assertEquals(addPii("sin", "123456789", path).code, 0);
@@ -335,8 +502,8 @@ Deno.test("pii: a short value edited into the FILE by hand is read, and it is no
   // by hand is not refused for holding a short value.
   const path = join(HOME, "handmade", ".loom", "pii.json");
   await Deno.mkdir(join(HOME, "handmade", ".loom"), { recursive: true });
-  await Deno.writeTextFile(path, JSON.stringify([{ name: "pw", literal: "123-4567" }]));
-  assertEquals(piiRead(path), [entry("pw", "123-4567")]);
+  await Deno.writeTextFile(path, JSON.stringify([{ name: "pw", literal: "1234567" }]));
+  assertEquals(piiRead(path), [entry("pw", "1234567")]);
   assertEquals(piiForms(piiRead(path)), [], "and it takes part in no replacement");
 });
 
