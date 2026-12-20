@@ -26,7 +26,7 @@
 import type { Provider } from "./types.ts";
 import { ScriptedProvider } from "./scripted.ts";
 import { UsageError } from "../usage_error.ts";
-import { configuredProvider, type ProviderEntry, resolveKey } from "./config.ts";
+import { configuredProvider, piiKeyLookup, type ProviderEntry, resolveKey } from "./config.ts";
 import type { AwsTarget } from "./aws_creds.ts";
 
 /**
@@ -122,7 +122,7 @@ function registryEntry(spec: string): (ProviderEntry & { name: string }) | undef
  * The constructors are spelled out here rather than delegated to `inner`, because the one thing the prefix
  * path cannot express is a key that came from anywhere but the environment: `openai.ts` says a provider is
  * "given its key, never looks for it", and this is the caller that finally has a second source to give it
- * (`config.ts` `resolveKey` - the entry's `keyEnv` in the environment, the entry's `key`, then the adapter's
+ * (`config.ts` `resolveKey` - the entry's `keyEntry` in the environment, the entry's `key`, then the adapter's
  * own variable). The dispatcher is the entry's `protocol`, which is the ADAPTER, not the name.
  *
  * The REFUSALS are the same ones `inner` makes, for the same reason: a service that can only answer 401
@@ -165,9 +165,11 @@ async function fromEntry(
       // Refused HERE, before a turn, exactly as `inner` refuses it: api.anthropic.com without a key can only
       // answer 401, and a proxy (`@URL`, or the entry's baseUrl) may authenticate for us.
       if (!key.value && !baseUrl) {
+        const name = key.entry ?? KEY_VAR;
         throw new UsageError(
-          `bad provider: anthropic:${model} — ${KEY_VAR} is not set. Export your Anthropic API key as ` +
-            `${KEY_VAR}, or give a proxy that needs none as anthropic:MODEL@URL`,
+          `bad provider: anthropic:${model} — ${name} has no value in ~/.loom/pii.json. ` +
+            `Add your Anthropic API key with \`loom pii add ${name} <your key>\`, or give a proxy that ` +
+            `needs none as anthropic:MODEL@URL`,
         );
       }
       return new AnthropicProvider(model, { baseUrl, apiKey: key.value, maxTokens });
@@ -187,7 +189,7 @@ async function fromEntry(
     case "chatgpt": {
       const { ChatgptProvider } = await import("./chatgpt.ts");
       // `key.value` is deliberately not passed: this provider authenticates with a FILE, and an entry's
-      // `keyEnv` naming a variable here would be a key nothing reads.
+      // `keyEntry` naming a variable here would be a key nothing reads.
       return new ChatgptProvider(model, { baseUrl });
     }
     case "scripted":
@@ -232,6 +234,15 @@ async function awsTarget(
   return aws;
 }
 
+/**
+ * ONE-ONCE KEYS FOR THE BUILT-IN PREFIXES. The key is read from the pii LIST by the adapter's own default
+ * name, exactly as an entry with no `keyEntry` is (`config.ts` `resolveKey`): a provider key is never read out of
+ * the environment.
+ */
+function adapterKey(name: string): string | undefined {
+  return piiKeyLookup()(name);
+}
+
 async function inner(spec: string, maxTokens?: number): Promise<Provider> {
   // Static, because it is the only one that is free — and it is the one a gym trial uses.
   if (spec.startsWith("scripted:")) {
@@ -241,19 +252,20 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
     const { OpenAIProvider, OPENAI_KEY_VAR } = await import("./openai.ts");
     const { model, baseUrl } = splitOpenAiSpec(spec.slice("openai:".length));
     // BOTH keys are read here and only here (round-2 D4); the providers take them as arguments.
-    return new OpenAIProvider(model, baseUrl, Deno.env.get(OPENAI_KEY_VAR) || undefined);
+    return new OpenAIProvider(model, baseUrl, adapterKey(OPENAI_KEY_VAR));
   }
   if (spec.startsWith("anthropic:")) {
     const { AnthropicProvider, KEY_VAR } = await import("./anthropic.ts");
     const rest = spec.slice("anthropic:".length);
     const { model, baseUrl } = splitAnthropicSpec(rest);
-    const apiKey = Deno.env.get(KEY_VAR) || undefined;
+    const apiKey = adapterKey(KEY_VAR);
     // Refused HERE, before a turn: api.anthropic.com without a key can only answer 401. A proxy (`@URL`)
     // may authenticate for us, so there the key is optional and sent only when set.
     if (!apiKey && !baseUrl) {
       throw new UsageError(
-        `bad provider: anthropic:${rest} — ${KEY_VAR} is not set. Export your Anthropic API key as ` +
-          `${KEY_VAR}, or give a proxy that needs none as anthropic:MODEL@URL`,
+        `bad provider: anthropic:${rest} — ${KEY_VAR} has no value in ~/.loom/pii.json. ` +
+          `Add your Anthropic API key with \`loom pii add ${KEY_VAR} <your key>\`, or give a proxy that ` +
+          `needs none as anthropic:MODEL@URL`,
       );
     }
     return new AnthropicProvider(model, { baseUrl, apiKey, maxTokens });

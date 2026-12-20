@@ -234,7 +234,7 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   `/settings/devices` - three addresses that answer with `/`'s bytes. The vocabulary is the CONFIG FILE's:
   `protocol` (never `kind`, and the endpoint is `baseUrl` and never `url`: a file still spelling either is
   REFUSED by name at the read - the reading and rewriting pass that understood them is deleted, 2026-11-04),
-  `keyEnv`. `PROTOCOL_SERVICES` in `loom/providers/config.ts` is the one table of services; the field
+  `keyEntry`. `PROTOCOL_SERVICES` in `loom/providers/config.ts` is the one table of services; the field
   order is the coupling's (endpoint before key variable) and the markup is `shared/settings_view.ts` while
   the script is `client/panel.js`.
 - **The routes are `/apis/provider`, `/apis/provider/delete`, `/apis/provider/default`,
@@ -242,7 +242,7 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   is DEAD until it is named there (measured once already). `POST /apis/provider/key` was deleted
   2026-10-17 for having no caller.
 - The key is WRITE-ONLY (`publicEntry` names every field one by one - never spread a config entry), a key
-  is REFUSED when the bind is not loopback (a `keyEnv` NAME is still accepted there), and every write ends
+  is REFUSED when the bind is not loopback (a `keyEntry` NAME is still accepted there), and every write ends
   in a MINIMAL live call answering `verified` or `unverified`. A `POST` body sets only the fields it
   mentions.
 - The panel tests assert the EXACT set of requests a page makes: a new `fetch` at load turns them red. Ask

@@ -30,7 +30,7 @@ import { assembleConverse, toConverse } from "../loom/providers/bedrock.ts";
 import { ANTHROPIC_LIMITS } from "../loom/providers/attachment_limits.ts";
 import { cachePositions, cacheTtls, lastAssistantIndex } from "../loom/providers/cache_points.ts";
 import { makeProvider, splitAnthropicSpec } from "../loom/providers/factory.ts";
-import { withEnvWindow } from "./fixtures/env_window.ts";
+import { withPiiHome } from "./fixtures/pii_home.ts";
 import { ProviderRejection } from "../loom/providers/rejection.ts";
 import { ATTEMPTS, RETRY_AFTER_MAX_MS, retryAfterMs } from "../loom/providers/retry.ts";
 import { announcedWaits, assertSlept, onFakeClock, RATE } from "./fixtures/fake_clock.ts";
@@ -782,26 +782,34 @@ Deno.test("auth: a 401 names ANTHROPIC_API_KEY and is not retried", async () => 
   });
 });
 
-Deno.test("factory: anthropic:MODEL needs ANTHROPIC_API_KEY before any request; @URL (a proxy) does not; the key is sent", async () => {
-  // SERIALISED ACROSS THE RUN'S ISOLATES (`withEnvWindow`, 2026-10-17). This window DELETES ANTHROPIC_API_KEY
-  // and later sets it, while `tests/factory_test.ts` asserts on the WIRE that the key IT set is the one the
-  // request carried and `tests/provider_keys_test.ts` writes the same name. Saving and restoring is not
-  // synchronisation: a window over a variable other files read is exactly what needs the lock.
-  await withEnvWindow(["ANTHROPIC_API_KEY"], async () => {
-    Deno.env.delete("ANTHROPIC_API_KEY");
+Deno.test("factory: anthropic:MODEL needs the ANTHROPIC_API_KEY pii entry before any request; @URL (a proxy) does not; the key is sent", async () => {
+  // **THE KEY IS A PII ENTRY NOW**: `ANTHROPIC_API_KEY` is the NAME the adapter's key
+  // is stored under in ~/.loom/pii.json, and this test pins its own home (`withPiiHome`) so neither this
+  // machine's list nor the environment can decide the answer - no `withEnvWindow` lock is needed any more.
+  // ONE HOME PER CASE, never nested: `withPiiHome` loads and then CLEARS the registry (and the home that
+  // came with it), so a case inside another case would be reading the process's own list again.
+  //
+  // (1) AN EMPTY LIST: refused BEFORE any request, naming the pii entry.
+  await withPiiHome({}, async () => {
     const e = await assertRejects(() => makeProvider("anthropic:claude-opus-4-1"), UsageError);
-    assertStringIncludes(e.message, "ANTHROPIC_API_KEY is not set");
+    assertStringIncludes(e.message, "ANTHROPIC_API_KEY has no value in ~/.loom/pii.json");
+  });
+  // (2) WITH THE VALUE IN THE LIST: a proxy spec sends it, and the protocol's own endpoint is called with it.
+  await withPiiHome({ ANTHROPIC_API_KEY: "sk-from-pii" }, async () => {
     await withFake(() => anthropicAnswer(["ok"]), async (srv) => {
       await (await makeProvider(`anthropic:claude-test@${srv.url}`)).generate([user("hi")], []);
-      assertEquals(srv.headers[0].get("x-api-key"), null, "no key, no header");
-      Deno.env.set("ANTHROPIC_API_KEY", "sk-from-env");
-      await (await makeProvider(`anthropic:claude-test@${srv.url}`)).generate([user("hi")], []);
-      assertEquals(srv.headers[1].get("x-api-key"), "sk-from-env");
+      assertEquals(srv.headers[0].get("x-api-key"), "sk-from-pii");
     });
-    Deno.env.set("ANTHROPIC_API_KEY", "sk-from-env");
     const p = await makeProvider("anthropic:claude-opus-4-1") as AnthropicProvider;
     assertEquals(p.url, "https://api.anthropic.com/v1/messages");
     assertEquals(p.model, "claude-opus-4-1");
+  });
+  // (3) A PROXY WITH NO KEY IN THE LIST IS FINE: nothing to send, so nothing is refused.
+  await withPiiHome({}, async () => {
+    await withFake(() => anthropicAnswer(["ok"]), async (srv) => {
+      await (await makeProvider(`anthropic:claude-test@${srv.url}`)).generate([user("hi")], []);
+      assertEquals(srv.headers[0].get("x-api-key"), null, "no key, no header");
+    });
   });
   assertEquals(splitAnthropicSpec("m"), { model: "m", baseUrl: "" });
   assertEquals(splitAnthropicSpec("m@https://u:p@h/x"), { model: "m", baseUrl: "https://u:p@h/x" });

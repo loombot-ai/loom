@@ -1103,12 +1103,13 @@ Deno.test("doctor: a model whose key variable this shell does not have is a ROW,
   const report = render([], {
     scanned: 0,
     roots: [fake("wd")],
-    provider: { entry: "silicon", varName: "SILICONFLOW_API_KEY" },
+    provider: { entry: "silicon", piiName: "SILICONFLOW_API_KEY" },
   });
   const rows = report.split("\n").filter((line) => line.startsWith("PROVIDER"));
   assertEquals(rows.length, 1, "one row, not a paragraph: " + report);
   assertStringIncludes(rows[0], "silicon");
   assertStringIncludes(rows[0], "SILICONFLOW_API_KEY");
+  assertStringIncludes(rows[0], "loom pii add SILICONFLOW_API_KEY <your key>");
   assertStringIncludes(rows[0], "run loom again");
   // AND A MACHINE WHOSE MODEL NEEDS NO KEY (or has one) PRINTS NOTHING: the rule `LIBRARY` already follows,
   // because a table of rows that are always there is a table nobody reads.

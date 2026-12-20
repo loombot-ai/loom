@@ -12,6 +12,8 @@ import { fromFileUrl, join } from "@std/path";
 import type { Provider } from "../loom/providers/types.ts";
 import { DEFAULT_MAX_CONTEXT, DEFAULT_RUN_MODE, Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
+import { addPii, editPii, piiPath } from "../loom/pii.ts";
+import { clearProviderRegistry, loadConfig } from "../loom/providers/config.ts";
 
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { AgentWorker, render, toolSchemas } from "../loom/worker/agent.ts";
@@ -4444,6 +4446,119 @@ Deno.test("mode: a Rollout with no mode is a TASK run, and both consequences fol
     true,
     "a task run has nobody to retry a 503, so it fails",
   );
+});
+
+Deno.test("a key changed in the pii list rebuilds the provider for the next child, and only then", async () => {
+  // **THE ONE ROTATION MECHANISM**: the rollout keeps the key each provider was built with, re-reads it
+  // from the pii list every time it hands a provider out (`#providerFor`), and builds a new one when the
+  // value has moved. Nothing notifies it - `loom pii add` in another terminal is the same as a save.
+  const home = await scratchDir("rollout-key-");
+  const pii = piiPath(home)!;
+  assertEquals(addPii("OPENAI_API_KEY", "sk-first-0123456789", pii).code, 0);
+  loadConfig({ home });
+  const workdir = await scratchDir("rollout-key-work-");
+  const built: string[] = [];
+  // THE ROOT'S SPEC IS SEEDED WITH THE PROVIDER HANDED IN; THE CHILDREN ASK FOR ANOTHER SPEC, which is what
+  // goes through `#providerFor` - the same protocol, so the same pii name (`OPENAI_API_KEY`).
+  const SPEC = "openai:root-model@http://127.0.0.1:1/v1";
+  const KID = "openai:kid-model@http://127.0.0.1:1/v1";
+  const rollout = new Rollout({
+    maxContext: DEFAULT_MAX_CONTEXT,
+    workdir,
+    task: "go",
+    rolloutTtlSec: ttlFloor(20),
+    provider: new ScriptedProvider([{ final: "ROOT" }]),
+    providerSpec: SPEC,
+    providerFor: (spec: string) => {
+      built.push(spec);
+      return Promise.resolve(new ScriptedProvider([{ final: "KID" }]));
+    },
+  });
+  try {
+    const root = rollout.start();
+    const kid = (name: string) =>
+      rollout.spawn({
+        kind: "agent",
+        name,
+        dir: ".",
+        task: "t",
+        opts: { provider: KID },
+      }, root);
+    // THE SPAWN IS THE OBSERVATION: `#childModel` asks `#providerFor` before the worker exists.
+    await kid("kid1");
+    assertEquals(built.length, 1, "the first child builds the provider for its spec");
+    await kid("kid2");
+    assertEquals(built.length, 1, "a second child on the same spec, same key, reuses it");
+    // THE KEY MOVES UNDER THEM (`loom pii add` in another terminal, or the settings page).
+    assertEquals(
+      editPii("OPENAI_API_KEY", "OPENAI_API_KEY", "sk-second-0123456789", pii).code,
+      0,
+    );
+    await kid("kid3");
+    assertEquals(built.length, 2, "a changed key builds the provider again");
+  } finally {
+    await rollout.close();
+    clearProviderRegistry();
+    await Deno.remove(workdir, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test("a key changed while a turn runs reaches the NEXT turn of the same session", async () => {
+  // **THE LIVE SESSION**: `AgentWorker` asks the rollout for its provider at the top of EVERY turn
+  // (`#refreshProvider`), so a key that moved between two turns is picked up by the very next request -
+  // the root agent's own included - with no restart and nothing to notify.
+  const home = await scratchDir("rollout-key-turn-");
+  const pii = piiPath(home)!;
+  assertEquals(addPii("OPENAI_API_KEY", "sk-first-0123456789", pii).code, 0);
+  loadConfig({ home });
+  const SPEC = "openai:root-model@http://127.0.0.1:1/v1";
+  const calls: string[] = [];
+  let rootTurns = 0;
+  // THE ROOT's OWN PROVIDER, handed in at the start: its first call CHANGES THE KEY before answering.
+  const rootProvider = {
+    attachmentLimits: TEST_LIMITS,
+    generate: () => {
+      rootTurns++;
+      calls.push("root#" + rootTurns);
+      if (rootTurns === 1) {
+        assertEquals(
+          editPii("OPENAI_API_KEY", "OPENAI_API_KEY", "sk-second-0123456789", pii).code,
+          0,
+        );
+        return Promise.resolve({
+          text: "",
+          toolCalls: [{ id: "c1", name: "repl_run", arguments: { code: "return 1" } }],
+        });
+      }
+      return Promise.resolve({ text: "", toolCalls: [] });
+    },
+  };
+  const rebuilt = {
+    attachmentLimits: TEST_LIMITS,
+    generate: () => {
+      calls.push("rebuilt");
+      return Promise.resolve({ text: "REBUILT-ANSWER", toolCalls: [] });
+    },
+  };
+  let built = 0;
+  try {
+    const { result } = await run([{ final: "unused" }], {
+      rollout: {
+        home,
+        provider: rootProvider as never,
+        providerSpec: SPEC,
+        providerFor: () => {
+          built++;
+          return Promise.resolve(rebuilt as never);
+        },
+      },
+    });
+    assertEquals(built, 1, "the rollout built a provider once the key it had was stale");
+    assertEquals(calls, ["root#1", "rebuilt"], "the NEXT turn went to the rebuilt provider");
+    assertStringIncludes(JSON.stringify(result.transcript), "REBUILT-ANSWER");
+  } finally {
+    clearProviderRegistry();
+  }
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be

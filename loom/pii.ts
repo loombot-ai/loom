@@ -571,6 +571,10 @@ export function removePii(name: string, path: string): PiiAdd {
 
 const PII_USAGE = [
   "usage: loom pii add <name> <literal>",
+  "       loom pii add <name> -            (the value comes from stdin)",
+  "",
+  "`-` READS THE VALUE FROM STDIN, so a key you paste never lands in your shell history (or in `ps` for",
+  "the moment the command runs): `printf '%s' \"$MY_KEY\" | loom pii add OPENAI_API_KEY -`.",
   "",
   "Register a value that must never leave this machine: a government id, a card or bank number, a",
   "passport number. It goes into ~/.loom/pii.json (0600) trimmed, exactly as you typed it. What is",
@@ -617,7 +621,8 @@ export function piiCommand(argv: string[], path?: string): number {
     return 2;
   }
   try {
-    const result = addPii(argv[1], argv[2], at);
+    // `-` READS THE VALUE FROM STDIN: a key typed on a command line is kept in the shell's history file.
+    const result = addPii(argv[1], argv[2] === "-" ? stdinValue() : argv[2], at);
     for (const line of result.out) console.log(line);
     if (result.err) console.error(result.err);
     return result.code;
@@ -625,6 +630,30 @@ export function piiCommand(argv: string[], path?: string): number {
     console.error(e instanceof Error ? e.message : String(e));
     return 2;
   }
+}
+
+/** THE WHOLE OF STDIN, minus the one trailing newline a pipe adds (`echo` and `printf '%s\\n'` both end
+ * one). Read synchronously because this is a command: it prints its answer and exits. */
+function stdinValue(): string {
+  const buf = new Uint8Array(8192);
+  const chunks: Uint8Array[] = [];
+  for (;;) {
+    let n: number | null = null;
+    try {
+      n = Deno.stdin.readSync(buf);
+    } catch {
+      n = null;
+    }
+    if (n === null) break;
+    chunks.push(buf.slice(0, n));
+  }
+  const all = new Uint8Array(chunks.reduce((sum, c) => sum + c.length, 0));
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.length;
+  }
+  return new TextDecoder().decode(all).replace(/\r?\n$/, "");
 }
 
 function why(e: unknown): string {

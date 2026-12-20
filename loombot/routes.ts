@@ -828,7 +828,7 @@ export function serveRegistry(
    * `state()` is also what the panel's first paint is embedded from (`page` below), so the sheet can open
    * itself on a page that has made no request yet.
    */
-  // NO `provider` OPTION ANY MORE (Xiaohu, 2026-10-05): it was 'the model the COMMAND LINE forced', and a
+  // NO `provider` OPTION ANY MORE: it was 'the model the COMMAND LINE forced', and a
   // loombot can no longer force one - `--provider` is refused by name, and the panel is the one place to
   // choose. It also fed the panel's notice about 'a flag beating the file', which could no longer fire: a
   // notice nobody can trigger is a lie about how the product works, and the panel is where people look to
@@ -1923,7 +1923,7 @@ export function serveRegistry(
           headers: { location: safeNext(url.searchParams.get("next")) },
         });
       }
-      // **THE PAGE IS A REASON TO SHOW THE CODE AND NEVER A REASON TO MAKE ONE** (Xiaohu, 2026-10-05): the
+      // **THE PAGE IS A REASON TO SHOW THE CODE AND NEVER A REASON TO MAKE ONE**: the
       // phone opens this page while somebody is standing at the machine, and what that person needs is the six
       // digits on the terminal - which may have scrolled past. So a request SHOWS the code that is LIVE, or a
       // first one when there is nothing to show, and a repeat shows the same one. `mint()` REPLACES, so a
@@ -3481,7 +3481,7 @@ export function serveRegistry(
     // sheet. A LOCATION still, and that is the property worth keeping - a paste, a reload, a bookmark and Back
     // all mean what they say with no client-side history code, because the ADDRESS is the state.
     //
-    // **AND `/settings/phone` IS NOT ONE OF THEM ANY MORE** (Xiaohu, 2026-10-05): the phone's section was
+    // **AND `/settings/phone` IS NOT ONE OF THEM ANY MORE**: the phone's section was
     // deleted with the words that had gone stale, and the address went with it rather than being left as a
     // second way to the same page - a deleted thing whose name still answers is the bug this repo fixed the
     // hard way. It falls through to the 404 below, exactly like `/open`.

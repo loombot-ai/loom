@@ -279,7 +279,7 @@ async function main(): Promise<number> {
   // would fail first and print something else.
   //
   // EXACTLY the one word, with nothing after it but `--help` (the report IS this command's help). There are
-  // NO SUBCOMMANDS, deliberately (Xiaohu, 2026-10-05): the wizard a bare `loom` runs is how an entry gets
+  // NO SUBCOMMANDS, deliberately: the wizard a bare `loom` runs is how an entry gets
   // created, so this stays the thing that TELLS you what a machine would run. `providers` is ALSO a legal
   // TASK - the positional truly is the task (`resolveTask`) - so the word stays reserved as narrowly as it
   // can be:
@@ -328,7 +328,7 @@ async function main(): Promise<number> {
   // front of you, rather than a provider fault thrown after the workdir is resolved.
   //
   // THE FILE IS READ FOR A SECOND REASON, and it is why a file that cannot be READ stops the run: it names
-  // the KEY VARIABLES that must not reach an agent (`keyEnv`), and those names are data — no static list
+  // the KEY VARIABLES that must not reach an agent (`keyEntry`), and those names are data — no static list
   // knows them. `loadConfig` is the door that registers them (`providers/keyvars.ts`), so a run that
   // shrugged at a broken file would be a run with an unknown scrub list. A MISSING file is not an error:
   // that is a machine which configured nothing, and `--provider` alone is still enough.
@@ -336,7 +336,7 @@ async function main(): Promise<number> {
     configPath,
     emptyConfig,
     loadConfig,
-    missingKeyVar,
+    missingKeyEntry,
     noKeySentence,
     OPENAI_ENV_KEY_VAR,
     resolveProvider,
@@ -374,7 +374,7 @@ async function main(): Promise<number> {
   }
   if (!chosen.ok) {
     // THE WIZARD, AND ONLY WHEN THE USER DID NOT GIVE ONE. Two conditions, and both are the rule
-    // (Xiaohu, 2026-10-05): "如果用户没有提供provider，那就在启动的时候询问使用哪个或新建" - at STARTUP,
+    //: "如果用户没有提供provider，那就在启动的时候询问使用哪个或新建" - at STARTUP,
     // when NOTHING WAS PROVIDED, and only with a TERMINAL on stdin.
     //
     // A FLAG THAT WAS PROVIDED AND REFUSED IS NOT THIS CASE: it is a typo, and a prompt cannot fix a typo -
@@ -405,31 +405,31 @@ async function main(): Promise<number> {
   }
 
   // **THE KEY IS CHECKED BEFORE ANYTHING CAN BE SENT** (card t20261108-160706-4711). An entry that NAMES a
-  // key variable, whose variable this shell does not have, cannot run: resolution falls through to the
-  // adapter's own variable (`providers/config.ts` `resolveKey`), so the provider gets a key for a different
-  // service aimed at this one's endpoint - and answers, MEASURED 2026-11-08, `401 Token is invalid`, a
-  // sentence about a token the person never had, with no next step and no mention of the variable that was
-  // actually missing.
+  // pii entry `~/.loom/pii.json` has no value for cannot run: resolution would fall through to the
+  // adapter's own default name (`providers/config.ts` `resolveKey`), so the provider gets a key for a
+  // different service aimed at this one's endpoint - and answers, MEASURED 2026-11-08, `401 Token is
+  // invalid`, a sentence about a token the person never had, with no next step and no mention of the name
+  // that was actually missing.
   //
   // IT STOPS THE RUN WITH EXIT 1, ABOVE `Session.open`: there is no session, no root and no provider object
   // yet, so the request cannot be made - `tests/provider_cli_test.ts` asserts that by counting requests at a
   // stub endpoint and requiring ZERO. Exit 1 rather than 2 for the reason the library check below gives: the
   // command is not wrong, the machine cannot do what it asks.
   //
-  // THE REFUSAL IS DRIVEN BY THE ENTRY'S OWN `keyEnv` AND NOTHING ELSE, so nothing that needs no key is
+  // THE REFUSAL IS DRIVEN BY THE ENTRY'S OWN `keyEntry` AND NOTHING ELSE, so nothing that needs no key is
   // refused here: a `scripted:` provider, a `chatgpt` sign-in and a `bedrock` chain all resolve with no
-  // `keyEnv` and go straight through (`missingKeyVar`'s comment is where that rule is argued).
+  // `keyEntry` and go straight through (`missingKeyEntry`'s comment is where that rule is argued).
   //
-  // AND IT IS A SENTENCE ABOUT THE SHELL RATHER THAN A PLACE TO PUT THE KEY, because there is none: this file
-  // and every other one refuse to hold a key VALUE (`providers/config.ts` `parseEntry` names the field), since
+  // AND IT IS A SENTENCE ABOUT THE PII LIST RATHER THAN ABOUT THIS FILE: the key goes in `~/.loom/pii.json`
+  // (0600, `loom pii add NAME KEY`), never here (`providers/config.ts` `parseEntry` names the field), since
   // a key in a config file is a key in every backup and every screenshot.
-  const missingKey = missingKeyVar(chosen.choice.entry);
+  const missingKey = missingKeyEntry(chosen.choice.entry);
   if (missingKey) {
     console.error(
       "[loom] " +
         noKeySentence(
           missingKey,
-          "export it in the shell you start loom from, then run loom again",
+          "add it with `loom pii add " + missingKey + " <your key>`, then run loom again",
         ),
     );
     return 1;
@@ -437,10 +437,10 @@ async function main(): Promise<number> {
 
   if (chosen.choice.source === "env") {
     // SAID OUT LOUD, once, on stderr: nothing else in the run would mention that no entry exists and the
-    // key came from the environment. This is the honest half of the zero-config path.
+    // key came from the pii list. This is the honest half of the zero-config path.
     console.error(
-      "[loom] no config entry: running on " + OPENAI_ENV_KEY_VAR +
-        " from the environment, with the model from --model. 'loom providers add' writes the entry this",
+      "[loom] no config entry: running on the pii entry " + OPENAI_ENV_KEY_VAR +
+        " with the model from --model. 'loom providers add' writes the entry this",
     );
     console.error("[loom] stands in for; 'loom providers' reports it while it does not exist.");
   }

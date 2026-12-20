@@ -344,7 +344,7 @@ export class AcpServer {
           agentInfo: { name: this.info.name, title: "loom", version: this.info.version },
         };
       case "authenticate":
-        // No auth methods are advertised: credentials come from the environment, as for `loom` itself.
+        // No auth methods are advertised: credentials come from ~/.loom/pii.json, as for `loom` itself.
         return {};
       case "session/new": {
         const cwd = String(p.cwd ?? "");

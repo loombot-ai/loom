@@ -8,10 +8,11 @@
 //     SESSION, with a message that says how to fix it. The empty state is not a startup failure.
 //   - the provider is resolved WHEN A SESSION IS CREATED, so a save takes effect for the next session with
 //     no restart, and a session that is already running keeps what it started with.
-//   - the key is a VARIABLE NAME and never a VALUE (Xiaohu, 2026-10-05): the file holds `keyEnv`, the secret
-//     itself lives in the environment of the process that runs a session, and a file that still spells a key
-//     VALUE is REFUSED by name rather than ignored. Nothing here writes one, returns one or logs one - and
-//     there is no longer a box on the page that could take one.
+//   - the key is a PII ENTRY NAME and never a VALUE: the config holds `keyEntry`, the secret itself
+//     lives in `~/.loom/pii.json` (0600), and a
+//     config that still spells a key VALUE is REFUSED by name rather than ignored. The page's key row writes
+//     the value to that list through the save route (addPii/editPii FIRST, the config after), and nothing in
+//     the config, the state or a log line carries it.
 //   - a save ends in a MINIMAL LIVE CALL, and the word it reports is 'verified'.
 //   - a MALFORMED config keeps loombot serving, with a warning.
 //
@@ -22,7 +23,6 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { join } from "@std/path";
-import { withEnvWindow } from "./fixtures/env_window.ts";
 import {
   CHATGPT_URL,
   clearProviderRegistry,
@@ -42,6 +42,7 @@ import {
   sessionProvider,
 } from "../loombot/serve.ts";
 import { NO_MODEL_YET } from "../loombot/provider_api.ts";
+import { addPii, piiPath, piiRead } from "../loom/pii.ts";
 
 import { PANEL_JS } from "./page_script.ts";
 // THE LOCAL OPENAI-COMPATIBLE ENDPOINT this file verifies an UNSAVED entry against, and the suite's own way of
@@ -230,26 +231,18 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       !settings.body.includes("provpastemode") && !settings.body.includes('id="provkey"'),
       "the settings page has a field for a key VALUE in it again",
     );
-    // **AND THERE IS NO SECRET FIELD ON THE SHEET AT ALL: the count is 0, and it is the count + 1 because
-    // `split` answers one more than the occurrences.** The notifications key was the last one - a private JWK
-    // pasted once, write-only (card t20261025-042734-8733) - and it is gone twice over: card
-    // t20261026-050929-85ce took the box away when the machine started minting the keypair itself, and the
-    // owner's decision of 2026-10-31 took the key and the whole section with it (`NOTIFICATIONS_SECTION`
-    // is deleted: the sheet says nothing about notifications). The provider half's reason is unchanged: the key is a
-    // NAME, and the value lives in the environment of this process. ZERO IS THE ASSERTION, so a write-only
-    // NAME, and the value lives in the environment of this process. ZERO IS THE ASSERTION, so a write-only
-    // **AND NO BLOCK HAS A MASKED BOX AT ALL** (the owner, 2026-11-29): the value form's box was the document's ONE
-    // `type="password"`, and it is a plain field now - a mask defends against a shoulder and it costs a typo in the one
-    // field where a typo is SILENT and PERMANENT, so what is typed there has to be readable back. The model block's
-    // reason is unchanged, and it is now the whole document's: a key is a NAME here, so there is nothing to mask.
+    // **ONE MASKED FIELD IN THE DOCUMENT, AND IT IS THE MODEL FORM'S KEY VALUE BOX**: `split` answers one more
+    // than the occurrences, so the assertion is 1. A key is pasted once and worth hiding from a shoulder; the
+    // sensitive block's own value box stays plain, because a typo there is silent and permanent and has to be
+    // readable back.
     assertEquals(
       settings.body.split('type="password"').length - 1,
-      0,
-      "the document draws a password field: the value form's box is a plain one, and a key is a NAME",
+      1,
+      "the document draws more than one password field",
     );
     assert(
-      !modelBlockOf(settings.body).includes('type="password"'),
-      "the model block draws a password field: a key here is a NAME, and the box would be a lie",
+      provFormOf(settings.body).includes('id="provkeyvalue" class="provfield" type="password"'),
+      "the document's password field is not the model form's key box",
     );
     // AND THE VALUE'S BOX IS INSIDE THE VALUE FORM, which is inside the card - not loose in the block.
     const piiFormAt = settings.body.indexOf('id="piiadd"');
@@ -265,12 +258,12 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     // between rows), every label+control pair is one row (.fieldrow, --sp-1 inside), and the verbs are the shared
     // action row (.actrow), whose space ABOVE is part of the primitive. The CSS side of the same rule is pinned
     // in web_test.ts; this is the half a served page can show.
-    // **AND IT SHIPS CLOSED** (Xiaohu, 2026-10-05): the editor is opened by a verb - 'add model', or a row's
+    // **AND IT SHIPS CLOSED**: the editor is opened by a verb - 'add model', or a row's
     // 'edit' - so the served bytes carry the attribute as well as the script setting it, and the one state
     // that opens it on arrival (nothing configured at all) is the script's own decision (provApplyView).
     assertStringIncludes(settings.body, '<div id="provform" class="fieldcol" hidden>');
     // **AND THE SUGGESTION MENU IS MARKUP, NOT A DATALIST** (Xiaohu, 2026-10-05: the native popup sat over
-    // the keyEnv field, and no CSS reaches an OS-drawn popup in any browser). The box says what it is to a
+    // the keyEntry field, and no CSS reaches an OS-drawn popup in any browser). The box says what it is to a
     // screen reader, the list is the page's own element, and the datalist is GONE rather than left behind.
     assertStringIncludes(
       settings.body,
@@ -288,7 +281,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       "the native datalist is back in the bytes: its popup is the one thing no CSS can place",
     );
     // EIGHT ROWS SINCE 2026-11-06: the seventh is the CHATGPT SIGN-IN BLOCK, which stands where baseUrl and
-    // keyEnv do and is hidden for every other protocol (provProtocolBits). It counts as a row because it is
+    // keyEntry do and is hidden for every other protocol (provProtocolBits). It counts as a row because it is
     // one: a field row is how this form spaces a thing, and the block is a thing with a line and a press in it.
     assertEquals(
       // **AND THE COUNT IS THE MODEL FORM'S OWN** (2026-11-27: the form is a dialog over the page now, so this is
@@ -296,7 +289,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       // this form's).
       provFormOf(settings.body).split('class="fieldrow"').length - 1,
       8,
-      "every field pair is a row: name, protocol, model, baseUrl, keyEnv, chatgpt's sign-in, maxContext, maxTokens",
+      "every field pair is a row: name, protocol, model, baseUrl, keyEntry, chatgpt's sign-in, maxContext, maxTokens",
     );
     // **THE CHATGPT SIGN-IN BLOCK IS IN THE SERVED BYTES**, hidden for every protocol that is not chatgpt:
     // one line, and the one press, whose label is the whole of what it does.
@@ -329,7 +322,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       !settings.body.includes('id="provhere"'),
       "the greyed row is gone with the second document",
     );
-    // **AND THE PHONE'S HALF IS GONE ENTIRELY, WORDS AND ALL** (Xiaohu, 2026-10-05): the deletion took POST
+    // **AND THE PHONE'S HALF IS GONE ENTIRELY, WORDS AND ALL**: the deletion took POST
     // /pair, the QR and 'show a code' with it, and then took the section itself - which had come down to one
     // paragraph saying the code is printed in the terminal. THE PAIRING PAGE SAYS THAT ITSELF NOW, and
     // re-prints the live code on request, so the paragraph is stale here and the section (like every other
@@ -356,7 +349,7 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     const reason = String((started.json as { reason?: string }).reason ?? "");
     assertStringIncludes(reason, "no model is configured");
     assertStringIncludes(reason, configPath(c.home)!, "the message names the file");
-    // **AND NO FLAG THAT IS GONE** (Xiaohu, 2026-10-05): a required --provider is true for loom and false
+    // **AND NO FLAG THAT IS GONE**: a required --provider is true for loom and false
     // here - loombot's command line refuses --provider BY NAME - and this refusal is the first thing a fresh
     // loombot shows. What it teaches instead is the page, the file, and "no restart".
     assertEquals(reason.includes("--provider"), false, "the loombot refusal names no flag");
@@ -479,10 +472,16 @@ Deno.test("provider api: the key is a NAME — in no response, in no page, in no
   };
   console.log = capture;
   console.error = capture;
-  Deno.env.set(VAR, SECRET);
   try {
     await withServer(async (c) => {
-      const saved = await c.req("/apis/provider", { protocol: "scripted", model: a, keyEnv: VAR });
+      // THE VALUE IS IN THIS HOME'S PII LIST (0600), which is where a provider key lives - the config file
+      // names it and nothing more.
+      assertEquals(addPii(VAR, SECRET, piiPath(c.home)!).code, 0);
+      const saved = await c.req("/apis/provider", {
+        protocol: "scripted",
+        model: a,
+        keyEntry: VAR,
+      });
       assertEquals(saved.status, 200, saved.body);
       assert(
         !saved.body.includes(SECRET),
@@ -493,12 +492,12 @@ Deno.test("provider api: the key is a NAME — in no response, in no page, in no
       const state = await c.req("/apis/provider");
       assert(!state.body.includes(SECRET), "the state response carries the key");
       const key = (state.json as {
-        key: { set: boolean; source: string; varName?: string; where: string };
+        key: { set: boolean; source: string; entry?: string; where: string };
       }).key;
       assertEquals(key.set, true);
-      assertEquals(key.source, "env");
-      assertEquals(key.varName, VAR, "the NAME is the fact a person needs, and the only one");
-      assertEquals(key.where, "the environment");
+      assertEquals(key.source, "pii");
+      assertEquals(key.entry, VAR, "the NAME is the fact a person needs, and the only one");
+      assertEquals(key.where, "pii");
       assert(
         !("key" in ((state.json as { entry: Record<string, unknown> }).entry)),
         "the entry sent to the page has a key field at all: " + JSON.stringify(state.json),
@@ -512,23 +511,23 @@ Deno.test("provider api: the key is a NAME — in no response, in no page, in no
       assert(!page.body.includes(SECRET), "the served page carries the key");
       assertStringIncludes(page.body, '"set":true', "and it does say the key is set");
       assert(!page.body.includes('id="provkey"'), "the page has a key-VALUE box again");
-      // AND NO PASSWORD FIELD ON THE SHEET, which is the whole of the rule now (the other test in this file
-      // carries the two cards): not the provider's key VALUE, and not the notifications key's either - that
-      // box died with t20261026-050929-85ce, the machine mints the pair itself.
-      // **AND THE MODEL BLOCK HAS NONE**: a key is a NAME here, so there is nothing to mask. The sensitive block's one
-      // password field is deliberate, and it is counted where it lives (this assertion is about the FORM's fields).
+      // **THE MODEL BLOCK'S ONE PASSWORD FIELD IS THE KEY VALUE BOX** - the key itself is never in the state
+      // or the page, and the box that takes a new one is masked.
       assertEquals(
-        modelBlockOf(page.body).split('type="password"').length - 1,
-        0,
-        "the model block has a password field again: " +
-          (modelBlockOf(page.body).split('type="password"').length - 1),
+        page.body.split('type="password"').length - 1,
+        1,
+        "the document has one password field and it is the key value box",
+      );
+      assert(
+        provFormOf(page.body).includes('id="provkeyvalue" class="provfield" type="password"'),
+        "the password field is not the model form's key value box",
       );
 
       // AND THE FILE KEEPS A NAME AND NOTHING ELSE, at 0600: the mode is a rule about this FILE rather than
       // about what happens to be in it today, and a config people attach to bug reports is the reason.
       const path = configPath(c.home)!;
       const written = readConfig({ home: c.home }).providers.scripted;
-      assertEquals(written.keyEnv, VAR);
+      assertEquals(written.keyEntry, VAR);
       assert(!("key" in written), "a key VALUE is in the file: " + JSON.stringify(written));
       assert(!JSON.stringify(written).includes(SECRET), "the value reached the file");
       assertEquals(((await Deno.stat(path)).mode ?? 0) & 0o777, 0o600);
@@ -537,7 +536,6 @@ Deno.test("provider api: the key is a NAME — in no response, in no page, in no
   } finally {
     console.log = realLog;
     console.error = realErr;
-    Deno.env.delete(VAR);
   }
   assert(!said.join("\n").includes(SECRET), "a log line carries the key:\n" + said.join("\n"));
 });
@@ -547,101 +545,108 @@ Deno.test("provider api: the key is ASKED FOR WHERE IT LIVES — the state says 
   const VAR = "LOOM_PROVIDER_PAGE_TEST_KEY";
   try {
     await withServer(async (c) => {
-      const saved = await c.req("/apis/provider", { protocol: "scripted", model: a, keyEnv: VAR });
+      const saved = await c.req("/apis/provider", {
+        protocol: "scripted",
+        model: a,
+        keyEntry: VAR,
+      });
       assertEquals(saved.status, 200, saved.body);
 
-      // THE VARIABLE IS NOT SET YET, and the state says exactly that much: not set, AND THE NAME it would
-      // read - which is the sentence the page puts under the box. There is no second source to fall back on
-      // any more (Xiaohu, 2026-10-05), so this is not 'the environment beats the file': it is the only
+      // THE PII ENTRY HAS NO VALUE YET, and the state says exactly that much: not set, AND THE NAME it would
+      // read - which is the sentence the page puts under the row. There is no second source to fall back on
+      // any more, so this is not 'the environment beats the file': it is the only
       // source, unset, said out loud.
       let state = (await c.req("/apis/provider")).json as Record<string, unknown>;
-      let key = state.key as { set: boolean; source: string; varName?: string };
+      let key = state.key as { set: boolean; source: string; entry?: string };
       assertEquals(key.set, false);
       assertEquals(key.source, "none");
-      assertEquals(key.varName, VAR);
+      assertEquals(key.entry, VAR);
 
-      // NOW THE VARIABLE THE ENTRY NAMES IS SET: it resolves, and the page is TOLD which source answered
-      // rather than left to guess why a key does or does not work.
-      Deno.env.set(VAR, "from-the-environment");
+      // NOW THE NAME THE ENTRY NAMES HAS A VALUE IN THE PII LIST: it resolves, and the page is TOLD which
+      // source answered rather than left to guess why a key does or does not work.
+      assertEquals(addPii(VAR, "from-the-pii-list", piiPath(c.home)!).code, 0);
       state = (await c.req("/apis/provider")).json as Record<string, unknown>;
-      key = state.key as { set: boolean; source: string; varName?: string };
-      assertEquals(key.source, "env");
+      key = state.key as { set: boolean; source: string; entry?: string };
+      assertEquals(key.source, "pii");
       assertEquals(key.set, true);
-      assertEquals(key.varName, VAR);
+      assertEquals(key.entry, VAR);
       assert(
-        !JSON.stringify(state).includes("from-the-environment"),
-        "the environment's value travelled into the state",
+        !JSON.stringify(state).includes("from-the-pii-list"),
+        "the pii value travelled into the state",
       );
-      // AND THE ADAPTER IS TOLD, not just the page: the entry resolves to the environment's key.
+      // AND THE PII LIST IS PROJECTED AS NAMES AND SHAPES, which is what the key row's select draws.
+      const pii = state.pii as { name: string; shapes: string[] }[];
+      assertEquals(pii.map((p) => p.name), [VAR]);
+      assert(pii[0].shapes.length > 0, "a registered key has a shape the page can show");
+      assert(
+        !JSON.stringify(pii).includes("from-the-pii-list"),
+        "the pii projection carries the value",
+      );
+      // AND THE ADAPTER IS TOLD, not just the page: the entry resolves to the pii list's key.
       const { resolveKey } = await import("../loom/providers/config.ts");
       const { loadConfig } = await import("../loom/providers/config.ts");
       const config = loadConfig({ home: c.home });
-      assertEquals(resolveKey(config.providers.scripted, "scripted").value, "from-the-environment");
+      assertEquals(
+        resolveKey(config.providers.scripted, "scripted").value,
+        "from-the-pii-list",
+      );
     });
   } finally {
-    Deno.env.delete(VAR);
     clearProviderRegistry();
   }
 });
 
-Deno.test("provider api: an entry that names NO variable reads the ADAPTER own, and the state says so", async () => {
+Deno.test("provider api: an entry that names NO key reads the ADAPTER default NAME, and the state says so", async () => {
   const VAR = "ANTHROPIC_API_KEY";
-  // **THE STATE THIS HALF ASSERTS IS ESTABLISHED HERE, NOT ASSUMED** (fixed 2026-10-13, and the reason is
-  // worth keeping: `deno test --parallel` runs every test FILE in ONE process with ONE environment, so
-  // whether a sibling has this variable exported for the two milliseconds its own test needs it is not this
-  // test's business. It was exactly how this failed, three times, with `Actual adapter` at the line below:
-  // a key nobody in THIS file set. So the process's own value is recorded, removed for the assertions that
-  // need it gone, and put back at the end — and the second half no longer deletes it either, because THAT
-  // was the other direction of the same bug: a file that leaves a key of the process's own unset has moved
-  // the ground under whichever file reads it next.
-  // AND IT IS A WINDOW NOW (2026-10-17), not a save/restore: `deno test --parallel` gives each test FILE its
-  // own ISOLATE and the ENVIRONMENT is the OS's, so ANTHROPIC_API_KEY is a variable FOUR files write, and two
-  // files that each save and restore in a `finally` are not synchronised. The window puts back whatever the
-  // process had (a value, or nothing) when this test ends.
-  await withEnvWindow([VAR], async () => {
-    Deno.env.delete(VAR);
-    await withServer(async (c) => {
-      // THE FILE IS WRITTEN DIRECTLY: the API's own save ends in a live call to a real provider, which is not
-      // what this test is about (and would make it depend on the network).
-      writeConfig({
-        default: "anthropic:claude-sonnet-4-5",
-        providers: { anthropic: { protocol: "anthropic" } },
-      }, { home: c.home });
-      // NOTHING SET: the entry names no variable, so the ADAPTER'S own is what would be read - AND IT IS NAMED,
-      // before it is set, because that name is what a person has to export.
-      let state = (await c.req("/apis/provider")).json as Record<string, unknown>;
-      let key = state.key as { source: string; set: boolean; varName?: string };
-      assertEquals(key.source, "none");
-      assertEquals(key.set, false);
-      assertEquals(
-        key.varName,
-        VAR,
-        "the variable the adapter would read is named before it is set",
-      );
+  // **THE STATE THIS ASSERTS IS THIS HOME'S PII LIST**, not the process's environment: a provider key is a
+  // pii entry, so this test no longer has to guard against a sibling file
+  // exporting a variable - the home is its own.
+  await withServer(async (c) => {
+    // THE FILE IS WRITTEN DIRECTLY: the API's own save ends in a live call to a real provider, which is not
+    // what this test is about (and would make it depend on the network).
+    writeConfig({
+      default: "anthropic:claude-sonnet-4-5",
+      providers: { anthropic: { protocol: "anthropic" } },
+    }, { home: c.home });
+    // NOTHING IN THIS HOME'S PII LIST YET: the entry names no name, so the ADAPTER'S default is what would
+    // be read - AND IT IS NAMED, before it has a value, because that name is what a person has to add.
+    let state = (await c.req("/apis/provider")).json as Record<string, unknown>;
+    let key = state.key as { source: string; set: boolean; entry?: string };
+    assertEquals(key.source, "none");
+    assertEquals(key.set, false);
+    assertEquals(
+      key.entry,
+      VAR,
+      "the pii name the adapter would read is named before it has a value",
+    );
+    // THE NOTICE SAYS THE SAME THING IN THE PAGE'S WORDS, and the key box on the page is the fix it names.
+    const notices = state.notices as string[];
+    assertEquals(notices.length, 1, "the notices lane names it once: " + JSON.stringify(notices));
+    assertStringIncludes(notices[0], VAR);
+    assertStringIncludes(notices[0], "~/.loom/pii.json");
 
-      Deno.env.set(VAR, "sk-in-the-environment");
-      try {
-        state = (await c.req("/apis/provider")).json as Record<string, unknown>;
-        key = state.key as { source: string; set: boolean; varName?: string };
-        assertEquals(key.source, "adapter", "with no variable named, the adapter's own answers");
-        assertEquals(key.set, true);
-        assertEquals(key.varName, VAR);
-        const flat = JSON.stringify(state);
-        assert(
-          !flat.includes("sk-in-the-environment"),
-          "the environment's value travelled into the state",
-        );
-        // AND THE FILE HOLDS NO KEY: `keyEnv` is the only thing an entry may say about a key at all, so a
-        // round trip through this route cannot put a value there.
-        const written = readConfig({ home: c.home }).providers.anthropic;
-        assert(!("key" in written), "a key VALUE reached the file: " + JSON.stringify(written));
-      } finally {
-        // THE REGISTRY IS MODULE STATE IN THIS ISOLATE, not the environment: cleared so a later test in THIS
-        // file reads its own config rather than this one's. What the process's ENVIRONMENT had is the window's
-        // business — `withEnvWindow` puts the value back (or its absence) when the window closes.
-        clearProviderRegistry();
-      }
-    });
+    assertEquals(addPii(VAR, "sk-in-the-pii-list", piiPath(c.home)!).code, 0);
+    try {
+      state = (await c.req("/apis/provider")).json as Record<string, unknown>;
+      key = state.key as { source: string; set: boolean; entry?: string };
+      assertEquals(key.source, "pii", "with no name in the entry, the adapter's default answers");
+      assertEquals(key.set, true);
+      assertEquals(key.entry, VAR);
+      assertEquals((state.notices as string[]).length, 0, "a machine that has it says nothing");
+      const flat = JSON.stringify(state);
+      assert(
+        !flat.includes("sk-in-the-pii-list"),
+        "the pii value travelled into the state",
+      );
+      // AND THE FILE HOLDS NO KEY: `keyEntry` is the only thing an entry may say about a key at all, so a
+      // round trip through this route cannot put a value there.
+      const written = readConfig({ home: c.home }).providers.anthropic;
+      assert(!("key" in written), "a key VALUE reached the file: " + JSON.stringify(written));
+    } finally {
+      // THE REGISTRY IS MODULE STATE IN THIS ISOLATE: cleared so a later test in THIS file reads its own
+      // config rather than this one's.
+      clearProviderRegistry();
+    }
   });
 });
 
@@ -758,6 +763,8 @@ const INPUT_IDS = new Set([
   "provmodel",
   "provurl",
   "provenv",
+  "provkeyname",
+  "provkeyvalue",
   "provmaxctx",
   "provmaxtok",
   "piiname",
@@ -961,24 +968,6 @@ function runPanel(
   );
 }
 
-/** The ids the sheet is built from, and the state `provider_api.ts` answers with, in its two shapes. */
-/** The ids the settings page is built from, and the state provider_api.ts answers with, in its two shapes. */
-/**
- * **THE SETTINGS SHEET'S OWN BYTES, OUT OF THE DOCUMENT** (2026-11-24). The private-info page is inserted after it
- * in the same document, so a count over the whole page counts that page too. What the assertions below are about is
- * the SHEET: the provider's key is a NAME and there is no box on it that could hold a value. And since 2026-11-29 the
- * value form's box is a PLAIN field as well (a mask costs a typo in the one field where a typo is silent and
- * permanent), so the count of masked boxes over the whole document is zero.
- */
-
-/** THE MODEL BLOCK AND NOTHING ELSE of the served page: from its own label to the sensitive block that follows it. */
-function modelBlockOf(html: string): string {
-  const at = html.indexOf('id="settingsmodel"');
-  if (at < 0) return "";
-  const end = html.indexOf('id="settingssensitive"');
-  return end < 0 ? html.slice(at) : html.slice(at, end);
-}
-
 /** THE MODEL FORM'S OWN HALF of the card, up to the value form that follows it in the same body. */
 function provFormOf(html: string): string {
   const at = html.indexOf('id="provform"');
@@ -1020,6 +1009,8 @@ function providerDom() {
       "provservicemenu",
       "provkeys",
       "provenv",
+      "provkeyname",
+      "provkeyvalue",
       "provkeystate",
       "provurlrow",
       "provcodex",
@@ -1107,14 +1098,14 @@ function card(rig: { document: { body: El } }) {
 /** The suggestions the server sends, as the page receives them: the ONE table, keyed by protocol. */
 const SERVICES = PROTOCOL_SERVICES as Record<
   string,
-  { label: string; baseUrl: string; keyEnv: string }[]
+  { label: string; baseUrl: string; keyEntry: string }[]
 >;
 
 const PROTOCOL_DEFAULTS = {
-  anthropic: { baseUrl: "https://api.anthropic.com", keyEnv: "ANTHROPIC_API_KEY" },
-  openai: { keyEnv: "OPENAI_API_KEY" },
+  anthropic: { baseUrl: "https://api.anthropic.com", keyEntry: "ANTHROPIC_API_KEY" },
+  openai: { keyEntry: "OPENAI_API_KEY" },
   bedrock: {},
-  // NO keyEnv, and that is the protocol: a ChatGPT plan arrives as Codex CLI's sign-in, so there is no
+  // NO keyEntry, and that is the protocol: a ChatGPT plan arrives as Codex CLI's sign-in, so there is no
   // variable to name and no box to name it in (the form swaps both fields for the sign-in block).
   chatgpt: { baseUrl: CHATGPT_URL },
   scripted: {},
@@ -1132,6 +1123,7 @@ const EMPTY_STATE = {
   entry: null,
   label: null,
   key: { set: false, source: "none", where: "not set" },
+  pii: [],
   notices: [],
   bedrock: null,
   empty: NO_MODEL_YET,
@@ -1152,7 +1144,7 @@ const CONFIGURED_STATE = {
       protocol: "openai",
       model: "deepseek-ai/DeepSeek-V3",
       baseUrl: "https://api.siliconflow.com/v1",
-      keyEnv: "SILICONFLOW_API_KEY",
+      keyEntry: "SILICONFLOW_API_KEY",
     },
   ],
   configured: true,
@@ -1162,12 +1154,14 @@ const CONFIGURED_STATE = {
     protocol: "openai",
     model: "deepseek-ai/DeepSeek-V3",
     baseUrl: "https://api.siliconflow.com/v1",
-    keyEnv: "SILICONFLOW_API_KEY",
+    keyEntry: "SILICONFLOW_API_KEY",
   },
   label: "deepseek-ai/DeepSeek-V3",
-  key: { set: true, source: "env", varName: "SILICONFLOW_API_KEY", where: "the environment" },
+  key: { set: true, source: "pii", entry: "SILICONFLOW_API_KEY", where: "pii" },
+  // THE PII LIST, AS THE SERVER PROJECTS IT: names and shapes, never a value. The key row's select is this.
+  pii: [{ name: "SILICONFLOW_API_KEY", shapes: ["sk-####…####"] }],
   // EMPTY, AND IT IS WHAT THE SERVER SENDS: the two notices that used to be pushed here were states of a key
-  // VALUE in the file, which cannot exist any more (Xiaohu, 2026-10-05).
+  // VALUE in the file, which cannot exist any more.
   notices: [],
   bedrock: null,
 };
@@ -1305,7 +1299,7 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(EMPTY_STATE) });
   }, { at: atHere });
 
-  // **A DRAW IS NOT A LOAD** (Xiaohu, 2026-10-05). The empty state's own answer arrives here and NOTHING
+  // **A DRAW IS NOT A LOAD**. The empty state's own answer arrives here and NOTHING
   // MOVES: going to /settings is provLoad's job, from the state the server embedded, and this is a redraw.
   panel.drawProvider(EMPTY_STATE);
   assertEquals(atHere.hops, [], "a draw does not navigate");
@@ -1369,11 +1363,11 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
   assertEquals(card(rig).shown, false, "and no card is up");
   void panel;
 
-  // AND WHAT THE SECTION SAYS ABOUT THE KEY: SET, WHERE FROM, AND WHICH VARIABLE. The value is never rendered,
-  // because it is never sent - and since 2026-10-05 because there is none in loombot to send.
-  assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "key set");
-  assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "the environment");
+  // AND WHAT THE SECTION SAYS ABOUT THE KEY: it lives in the pii list, under the name the entry names, with
+  // the SHAPE of its value and never the value.
+  assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "pii");
   assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "SILICONFLOW_API_KEY");
+  assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "sk-####…####");
   // THE NOTICES LANE IS DRAWN AND EMPTY: the two sentences that used to arrive here were states of a key VALUE
   // in the file beside a variable name, so nothing can push one now - and a draw still CLEARS the lane rather
   // than leaving an earlier state's sentence on the page.
@@ -1444,7 +1438,7 @@ Deno.test("panel: bedrock shows DIAGNOSTICS instead of the key box, and a save i
   // the entry, exactly as a person's press does. (`#provadd` would clear them: that verb is for a NEW entry.)
   findButton(rig.byId.get("provlist")!.children[0], "edit")!.onclick!();
   rig.byId.get("provmodel")!.value = "deepseek-ai/DeepSeek-V3";
-  typeInto(rig, "provenv", "MY_OWN_KEY_VAR");
+  pickNewKey(rig, "MY_OWN_KEY_VAR");
   answers["/apis/provider"] = { ok: true, saved: true, status: "verified", said: "ACK" };
   card(rig).go!.onclick!();
   await until("the one write to land", () => calls.length >= 1, () => JSON.stringify(calls), {
@@ -1456,13 +1450,18 @@ Deno.test("panel: bedrock shows DIAGNOSTICS instead of the key box, and a save i
     "one request, and no key write of its own",
   );
   assertEquals(
-    (JSON.parse(calls[0].body!) as { keyEnv?: string }).keyEnv,
+    (JSON.parse(calls[0].body!) as { keyEntry?: string }).keyEntry,
     "MY_OWN_KEY_VAR",
-    "the variable NAME is what a save configures the key with",
+    "the pii NAME is what a save configures the key with",
   );
   assert(
     !calls[0].body!.includes(SECRET),
     "a secret travelled in the config body: " + calls[0].body,
+  );
+  assertEquals(
+    (JSON.parse(calls[0].body!) as { keyValue?: string }).keyValue,
+    undefined,
+    "and no VALUE was sent, because none was typed",
   );
   await until(
     "the answer to be drawn",
@@ -1492,14 +1491,14 @@ Deno.test("provider api: the state LISTS what the file already saves, and the li
         work: {
           protocol: "openai",
           baseUrl: "https://box.lan/v1",
-          keyEnv: "LOOM_PROVIDER_PAGE_TEST_KEY",
+          keyEntry: "LOOM_PROVIDER_PAGE_TEST_KEY",
         },
       },
     }, { home: c.home });
 
-    // THE VALUE EXISTS IN THIS PROCESS while the answer is read, which is what makes the assertion below a
-    // real one rather than a search for a string nobody ever wrote.
-    Deno.env.set("LOOM_PROVIDER_PAGE_TEST_KEY", SECRET);
+    // THE VALUE EXISTS IN THIS HOME'S PII LIST while the answer is read, which is what makes the assertion
+    // below a real one rather than a search for a string nobody ever wrote.
+    assertEquals(addPii("LOOM_PROVIDER_PAGE_TEST_KEY", SECRET, piiPath(c.home)!).code, 0);
     const state = (await c.req("/apis/provider")).json as Record<string, unknown>;
     const saved = state.saved as Record<string, unknown>[];
     // NAME ORDER, and **THE MODEL IS THE ENTRY'S OWN** (2026-10-05): `local`'s row shows the model stored on
@@ -1509,14 +1508,14 @@ Deno.test("provider api: the state LISTS what the file already saves, and the li
     assertEquals(saved.map((s) => s.name), ["local", "work"]);
     assertEquals(saved[0], { name: "local", protocol: "scripted", model: a });
     // THE FIELDS A PICK HAS TO FILL THE FORM WITH - protocol, model, endpoint, and the variable NAME - and
-    // nothing else: not the key, and not a field nobody named. `keyEnv` IS one of them, because naming the
+    // nothing else: not the key, and not a field nobody named. `keyEntry` IS one of them, because naming the
     // variable is how a key is configured at all.
     assertEquals(saved[1], {
       name: "work",
       protocol: "openai",
       model: "",
       baseUrl: "https://box.lan/v1",
-      keyEnv: "LOOM_PROVIDER_PAGE_TEST_KEY",
+      keyEntry: "LOOM_PROVIDER_PAGE_TEST_KEY",
     });
     // THE WHOLE ANSWER, not just the list, AND WITH A REAL VALUE IN THE PROCESS to be leaked: `SET` is this
     // process's environment, the value is the test's own secret, and no part of the answer may carry it.
@@ -1524,7 +1523,6 @@ Deno.test("provider api: the state LISTS what the file already saves, and the li
     for (const row of saved) {
       assert(!("key" in row), "a row carries a key field at all: " + JSON.stringify(row));
     }
-    Deno.env.delete("LOOM_PROVIDER_PAGE_TEST_KEY");
   });
 });
 
@@ -1595,7 +1593,12 @@ Deno.test("panel: the openai protocol is 'a server you name', and its endpoint f
     "https://api.openai.com/v1",
     "THE PLACEHOLDER IS THE OPENAI ENDPOINT: the protocol owns none, but a SERVICE does - and a\n      placeholder is a suggestion, not a value",
   );
-  assertEquals(placeholder("provenv"), "OPENAI_API_KEY");
+  assertEquals(
+    rig.byId.get("provkeyname")!.value,
+    "OPENAI_API_KEY",
+    "and its default pii name is FILLED IN, not hinted",
+  );
+  assertStringIncludes(placeholder("provkeyname"), "OPENAI_API_KEY");
 
   // AND ANOTHER PROTOCOL TAKES IT BACK: the mark moves, the endpoint stops being the point, and the placeholder
   // names the endpoint that protocol does have.
@@ -1846,7 +1849,7 @@ Deno.test("panel: ONE press is ONE request, and while it says signing-in the pre
   );
 });
 
-Deno.test("panel: baseUrl SUGGESTS services, and choosing one fills BOTH baseUrl and keyEnv", () => {
+Deno.test("panel: baseUrl SUGGESTS services, and choosing one fills BOTH baseUrl and keyEntry", () => {
   // Xiaohu, 2026-10-05: "can baseUrl be an input box with a dropdown, carrying some presets, siliconflow for
   // instance - would that not be clearer?" YES, and it is still a PLAIN INPUT, so typing any endpoint works,
   // and every suggestion is a SERVICE - a label, an endpoint and the KEY VARIABLE NAME. Choosing one fills
@@ -1936,14 +1939,14 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
     protocol: string;
     model: string;
     baseUrl?: string;
-    keyEnv?: string;
+    keyEntry?: string;
   }[] = [
     {
       name: "local",
       protocol: "openai",
       model: "deepseek-ai/DeepSeek-V3",
       baseUrl: "https://api.siliconflow.com/v1",
-      keyEnv: "SILICONFLOW_API_KEY",
+      keyEntry: "SILICONFLOW_API_KEY",
     },
     { name: "aws", protocol: "bedrock", model: "us.anthropic.claude" },
     {
@@ -1951,7 +1954,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
       protocol: "openai",
       model: "qwen3",
       baseUrl: "https://box.lan/v1",
-      keyEnv: "MINE_KEY",
+      keyEntry: "MINE_KEY",
     },
   ];
   const listed = {
@@ -2113,7 +2116,7 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
     "exactly one row is the current one",
   );
 
-  // **'USE THIS' ON ANOTHER ROW: ITS OWN ROUTE, AND NOTHING BUT THE NAME** (Xiaohu, 2026-10-05). It used to
+  // **'USE THIS' ON ANOTHER ROW: ITS OWN ROUTE, AND NOTHING BUT THE NAME**. It used to
   // travel through POST /provider, which ends in a live call, so picking a row whose endpoint was unreachable
   // left the sheet on 'making ...' for the adapter's timeout; a default is a POINTER, and the entry it points at
   // is not touched - so the request carries the name and nothing else.
@@ -2175,6 +2178,30 @@ function typeInto(rig: ReturnType<typeof providerDom>, id: string, value: string
   el.oninput?.();
 }
 
+/** THE KEY ROW'S `add new…`: the picker on that last option, the name typed into its box
+ *  and - when one is given - the key itself into the value box, which is the one thing a page may now send. */
+function pickNewKey(rig: ReturnType<typeof providerDom>, name: string, value?: string): void {
+  const sel = rig.byId.get("provenv")!;
+  sel.value = "__new__";
+  sel.onchange?.();
+  const box = rig.byId.get("provkeyname")!;
+  box.value = name;
+  box.oninput?.();
+  if (value !== undefined) rig.byId.get("provkeyvalue")!.value = value;
+}
+
+/** PICK ONE OF THE NAMES THE PII LIST HOLDS, as the select does: the option, then its change event. */
+function pickExistingKey(
+  rig: ReturnType<typeof providerDom>,
+  name: string,
+  value?: string,
+): void {
+  const sel = rig.byId.get("provenv")!;
+  sel.value = name;
+  sel.onchange?.();
+  if (value !== undefined) rig.byId.get("provkeyvalue")!.value = value;
+}
+
 /** A row's whole text, walked by hand: this rig's elements hold their OWN text and not their children's. */
 function rowText(el: El): string {
   return el.children.map(rowText).join(" ") + " " + el.textContent;
@@ -2212,8 +2239,8 @@ Deno.test("provider api: the state carries the five PROTOCOLS, and each protocol
   await withServer(async (c) => {
     const state = (await c.req("/apis/provider")).json as {
       protocols: string[];
-      protocolDefaults: Record<string, { baseUrl?: string; keyEnv?: string }>;
-      services: Record<string, { label: string; baseUrl: string; keyEnv: string }[]>;
+      protocolDefaults: Record<string, { baseUrl?: string; keyEntry?: string }>;
+      services: Record<string, { label: string; baseUrl: string; keyEntry: string }[]>;
     };
     assertEquals(
       state.protocols,
@@ -2232,20 +2259,20 @@ Deno.test("provider api: the state carries the five PROTOCOLS, and each protocol
     );
     assertEquals(state.protocolDefaults.anthropic, {
       baseUrl: "https://api.anthropic.com",
-      keyEnv: "ANTHROPIC_API_KEY",
+      keyEntry: "ANTHROPIC_API_KEY",
     });
-    // **THE STANDARD NAME, and NO endpoint** (Xiaohu, 2026-10-05): the adapter reads 'OPENAI_API_KEY' -
+    // **THE STANDARD NAME, and NO endpoint**: the adapter reads 'OPENAI_API_KEY' -
     // the same variable the zero-config path reads - because the person now names the endpoint in the same
     // form the key goes with. The protocol still owns no default URL, so factory.ts refuses a spec without
     // one; what the form shows for it is a SERVICE's endpoint (below), which is a suggestion and not a value.
-    assertEquals(state.protocolDefaults.openai, { keyEnv: "OPENAI_API_KEY" });
+    assertEquals(state.protocolDefaults.openai, { keyEntry: "OPENAI_API_KEY" });
     assertEquals(state.protocolDefaults.bedrock, {}, "the region and the credential chain decide");
     assertEquals(
       state.protocolDefaults.scripted,
       {},
       "a script you write: the model field is its path",
     );
-    // **AND THE SERVICES TRAVEL WITH THE STATE** (Xiaohu, 2026-10-05): the suggestions under the baseUrl
+    // **AND THE SERVICES TRAVEL WITH THE STATE**: the suggestions under the baseUrl
     // box, projected from the ONE table ('config.ts' 'PROTOCOL_SERVICES'). A row is a label, an endpoint and
     // the NAME of the key variable that goes with it - and the table is KEYED BY PROTOCOL, which is what
     // makes a vendor unable to become one.
@@ -2257,7 +2284,7 @@ Deno.test("provider api: the state carries the five PROTOCOLS, and each protocol
     assertEquals(state.services.openai[1], {
       label: "SiliconFlow",
       baseUrl: "https://api.siliconflow.com/v1",
-      keyEnv: "SILICONFLOW_API_KEY",
+      keyEntry: "SILICONFLOW_API_KEY",
     });
     assertEquals(state.services.anthropic.length, 1, "the Messages API is rehosted by nobody here");
     assertEquals(
@@ -2290,7 +2317,7 @@ Deno.test("panel: a PROTOCOL press CLEARS the untouched fields and WRITES NOTHIN
       protocol: "openai",
       model: "deepseek-ai/DeepSeek-V3",
       baseUrl: "https://api.siliconflow.com/v1",
-      keyEnv: "SILICONFLOW_API_KEY",
+      keyEntry: "SILICONFLOW_API_KEY",
     },
   });
   const value = (id: string): string => rig.byId.get(id)!.value;
@@ -2306,9 +2333,14 @@ Deno.test("panel: a PROTOCOL press CLEARS the untouched fields and WRITES NOTHIN
     "the hint is the FIRST service of the protocol, which for openai is OpenAI itself",
   );
   assertEquals(
-    placeholder("provenv"),
-    "OPENAI_API_KEY",
-    "the named variable is the PROTOCOL's own hint, while the box holds the entry's - the two are different things",
+    placeholder("provkeyname"),
+    "the name ~/.loom/pii.json stores this key under, e.g. OPENAI_API_KEY",
+    "the named pii entry is the PROTOCOL's own hint, while the row holds the entry's - two different things",
+  );
+  assertEquals(
+    value("provenv"),
+    "SILICONFLOW_API_KEY",
+    "the row points at the pii name the ENTRY names, which this machine's list holds",
   );
 
   // ANTHROPIC: every field nobody has typed in is CLEARED, and the protocol's own numbers are the hints.
@@ -2324,25 +2356,28 @@ Deno.test("panel: a PROTOCOL press CLEARS the untouched fields and WRITES NOTHIN
     "empty means 'this protocol's default', and the placeholder NAMES it",
   );
   assertEquals(placeholder("provurl"), "https://api.anthropic.com");
-  assertEquals(value("provenv"), "", "no value is written for the variable either");
+  // **THE KEY ROW POINTS AT THE PROTOCOL'S DEFAULT NAME**: a name this machine has is
+  // selected in the picker, and one it does NOT have is 'add new…' with the name box filled in - a default is
+  // NAMED, which is the rule the whole form follows.
+  assertEquals(value("provenv"), "__new__", "a name the list does not hold is the add-new option");
   assertEquals(
-    placeholder("provenv"),
+    value("provkeyname"),
     "ANTHROPIC_API_KEY",
-    "the variable anthropic actually reads",
+    "and the name box is filled with the protocol's own - the name anthropic actually reads",
+  );
+  assertEquals(
+    placeholder("provkeyname"),
+    "the name ~/.loom/pii.json stores this key under, e.g. ANTHROPIC_API_KEY",
+    "the protocol's own is also the hint",
   );
 
   // OPENAI AND BEDROCK, whose adapters have no default endpoint and (for bedrock) no variable at all.
   pressProtocol(rig, "openai");
-  assertEquals(value("provenv"), "", "still nothing written");
-  assertEquals(
-    placeholder("provenv"),
-    "OPENAI_API_KEY",
-    "the LOOM_-prefixed name, not OPENAI_API_KEY",
-  );
+  assertEquals(value("provkeyname"), "OPENAI_API_KEY", "still the protocol default, now openai's");
   assertEquals(placeholder("provurl"), "https://api.openai.com/v1");
   pressProtocol(rig, "bedrock");
-  assertEquals(value("provenv"), "", "bedrock reads no variable, so the box stays empty for it");
-  assert(placeholder("provenv").includes("bedrock"), placeholder("provenv"));
+  assertEquals(value("provkeyname"), "", "bedrock reads no key, so the name box is emptied for it");
+  assert(placeholder("provkeyname").includes("bedrock"), placeholder("provkeyname"));
   assert(placeholder("provurl").includes("region"), placeholder("provurl"));
 
   // AND THE PROTOCOL THAT RUNS A SCRIPT SAYS SO, in place of the endpoint and variable it has none of. It is
@@ -2358,7 +2393,7 @@ Deno.test("panel: a PROTOCOL press CLEARS the untouched fields and WRITES NOTHIN
     "not used: this protocol runs a script",
     "the script protocol says what it does not use",
   );
-  assertEquals(placeholder("provenv"), "not used: this protocol reads no key");
+  assertEquals(placeholder("provkeyname"), "not used: this protocol reads no key");
 
   // WHAT THE PERSON TYPED IS THEIRS, in both directions.
   typeInto(rig, "provurl", "https://my-box.lan/v1");
@@ -2372,28 +2407,23 @@ Deno.test("panel: a PROTOCOL press CLEARS the untouched fields and WRITES NOTHIN
   assertEquals(value("provmodel"), "qwen3", "and so does a typed model id");
   // THE UNTOUCHED ONE STILL FOLLOWS, so this is a rule about TOUCH and not about freezing the form - and what
   // 'follows' means now is the HINT: the box is emptied and the protocol's own variable is what it names.
-  assertEquals(value("provenv"), "", "the name nobody typed is cleared rather than filled in");
   assertEquals(
-    placeholder("provenv"),
+    value("provkeyname"),
     "ANTHROPIC_API_KEY",
-    "and the protocol's own is what it names",
+    "the name nobody typed follows the protocol: it is the protocol's own",
   );
-  // **AND THE VARIABLE NAME IS THE HALF A PRESS MUST NOT WIPE** (2026-10-05): this is where the rule "a secret
+  // **AND THE NAME IS THE HALF A PRESS MUST NOT WIPE** (2026-10-05): this is where the rule "a secret
   // somebody pasted is not the protocol button's to wipe" used to live, in the box that held the pasted VALUE.
-  // There is no value on this form any more, and the rule now protects the NAME somebody chose - which is the
-  // only thing a save writes about a key, so wiping it would silently point the entry at another variable.
-  typeInto(rig, "provenv", "MY_OWN_KEY_VAR");
+  // There is no value on this form any more, and the rule now protects the pii NAME somebody chose - which is
+  // the only thing a save writes about a key, so wiping it would silently point the entry at another name.
+  typeInto(rig, "provkeyname", "MY_OWN_KEY_VAR");
   pressProtocol(rig, "openai");
   assertEquals(
-    value("provenv"),
+    value("provkeyname"),
     "MY_OWN_KEY_VAR",
-    "a variable NAME somebody typed survives a protocol press",
+    "a pii NAME somebody typed survives a protocol press",
   );
-  assertEquals(
-    placeholder("provenv"),
-    "OPENAI_API_KEY",
-    "while the protocol's own is what the box would name if it were empty",
-  );
+  assertEquals(placeholder("provkeyname").includes("OPENAI_API_KEY"), true);
 
   // AND PRESSING THE PROTOCOL THAT IS ALREADY ON CHANGES NOTHING, not even an untouched field: its defaults are in
   // force already, and a press under somebody's finger must not wipe the box they were filling in.
@@ -2407,7 +2437,7 @@ Deno.test("panel + api: a PROTOCOL SWITCH then Save writes no endpoint or variab
   // is asserted is the FILE - the thing that outlives the tab.
   //
   // AND THIS SAVE IS AN EDIT - the page is drawn from a machine whose entry 'local' already exists, so the form
-  // is ADDRESSED to it - which is why it must NOT move the default (Xiaohu, 2026-10-05). The entry changes protocol
+  // is ADDRESSED to it - which is why it must NOT move the default. The entry changes protocol
   // here; what a new session runs on does not change with it.
   await withServer(async (c) => {
     // A service-speaking entry, written the way the page writes one: protocol `openai` at its own endpoint.
@@ -2416,7 +2446,7 @@ Deno.test("panel + api: a PROTOCOL SWITCH then Save writes no endpoint or variab
       protocol: "openai",
       model: "deepseek-ai/DeepSeek-V3",
       baseUrl: "https://api.siliconflow.com/v1",
-      keyEnv: "SILICONFLOW_API_KEY",
+      keyEntry: "SILICONFLOW_API_KEY",
       setDefault: true,
     });
     assertEquals(first.status, 200, first.body);
@@ -2445,13 +2475,21 @@ Deno.test("panel + api: a PROTOCOL SWITCH then Save writes no endpoint or variab
     assertEquals(
       rig.byId.get("provenv")!.disabled === true,
       false,
-      "the keyEnv box is never disabled: it is the only way to name a variable",
+      "the keyEntry box is never disabled: it is the only way to name a variable",
     );
     pressProtocol(rig, "anthropic");
+    // THE KEY ROW FOLLOWS THE PROTOCOL THAT WAS PRESSED: the picker is on 'add new…' (no name of the old
+    // protocol is left standing) and the name box carries the NEW protocol's default name - a default NAMED,
+    // and a row nobody has touched, so the save sends no keyEntry at all (asserted below).
     assertEquals(
       rig.byId.get("provenv")!.value,
-      "",
-      "the protocol press cleared the variable name",
+      "__new__",
+      "the old protocol's name is not carried over",
+    );
+    assertEquals(
+      rig.byId.get("provkeyname")!.value,
+      "ANTHROPIC_API_KEY",
+      "and the new protocol's own default is what the name box names",
     );
     assertEquals(rig.byId.get("provurl")!.value, "", "and the endpoint with it");
     typeInto(rig, "provmodel", "claude-sonnet-4-5");
@@ -2466,7 +2504,11 @@ Deno.test("panel + api: a PROTOCOL SWITCH then Save writes no endpoint or variab
     assertEquals(body.protocol, "anthropic");
     assertEquals(body.model, "claude-sonnet-4-5");
     assertEquals(body.baseUrl, "", "no SiliconFlow endpoint on an anthropic entry");
-    assertEquals(body.keyEnv, "", "and no variable: anthropic's own is a placeholder, not a value");
+    assertEquals(
+      body.keyEntry,
+      "",
+      "and no variable: anthropic's own is a placeholder, not a value",
+    );
     assertEquals(body.setDefault, false, "an EDIT says the running model must not move");
 
     // AND THE FILE, read back: no leftover endpoint, no leftover variable name, no leftover model.
@@ -2524,7 +2566,7 @@ Deno.test("provider api: choosing a SAVED provider and saving MOVES the default,
       protocol: "scripted",
       model: b,
       baseUrl: "",
-      keyEnv: "",
+      keyEntry: "",
       setDefault: true,
     });
     assertEquals(picked.status, 200, picked.body);
@@ -2549,12 +2591,12 @@ Deno.test("provider api: choosing a SAVED provider and saving MOVES the default,
   });
 });
 
-Deno.test("panel: the key is ONE box and one line — set and where from, or which variable to start loombot with", async () => {
-  // **THE RADIO AND THE PASTE BOX ARE GONE (Xiaohu's ruling, 2026-10-05, and the bug he found on 2026-10-05):
-  // this page had ONE radio for 'paste the key instead', which a browser cannot uncheck once it is on - so a
-  // person who clicked it out of curiosity was trapped in it and could save a value they did not mean to
-  // write. That whole control is gone with the value: there is ONE box (the variable's name) and ONE line
-  // under it, and nothing on this page can hold a secret at all.
+Deno.test("panel: the key row is a PICKER OVER THE PII LIST, one line under it, and a save sends what it picked", async () => {
+  // **THE ROW IS A SELECT OF PII NAMES NOW** (a value is
+  // not in the config stands): the config holds the NAME a key is stored under in ~/.loom/pii.json, the
+  // options carry the SHAPE of each value and never the value, and the last option is 'add new…' - the name
+  // box (prefilled with the protocol's default) and the value box. There is still no box for a pasted key
+  // outside that one path, and still nothing on this page that can hold a secret in the config.
   const rig = providerDom();
   const calls: { url: string; body?: string }[] = [];
   const panel = runPanel(rig, (url, init) => {
@@ -2566,44 +2608,58 @@ Deno.test("panel: the key is ONE box and one line — set and where from, or whi
     });
   });
   const line = () => rig.byId.get("provkeystate")!.textContent;
-  const env = rig.byId.get("provenv")!;
+  const select = rig.byId.get("provenv")!;
+  const nameBox = rig.byId.get("provkeyname")!;
   assert(
     rig.byId.get("provkey") === undefined && rig.byId.get("provpastemode") === undefined,
     "a field for a key VALUE is still in the rig: the page must have none",
   );
 
-  // NOTHING SET YET: the line says so AND names the variable loombot has to be started with. That sentence is
-  // the whole help this page can offer now - a value cannot be typed here, and the environment is where it
-  // goes - so a page that only said 'no key set yet' would leave somebody hunting for a box.
+  // THE STATE AS THE SERVER SENDS IT: the entry names SILICONFLOW_API_KEY, this machine's list holds it, and
+  // the eager has a shape.
+  panel.drawProvider(CONFIGURED_STATE);
+  // THE OPTIONS: every pii NAME, each option carrying the SHAPE of its value and never the value, and the
+  // last one is 'add new…'.
+  const options = select.children.map((o) => ({ value: o.value, label: o.textContent }));
+  assertEquals(options, [
+    { value: "SILICONFLOW_API_KEY", label: "SILICONFLOW_API_KEY — sk-####…####" },
+    { value: "__new__", label: "add new…" },
+  ]);
+  assertEquals(select.value, "SILICONFLOW_API_KEY", "the entry's own pii name is selected");
+  assertEquals(nameBox.hidden, true, "the name box belongs to 'add new…' and nothing else");
+  assertStringIncludes(line(), "pii");
+  assertStringIncludes(line(), "SILICONFLOW_API_KEY");
+  assertStringIncludes(line(), "sk-####…####");
+  assert(
+    !/secret|start loombot with|environment/i.test(line()),
+    "the line still talks about a shell or a value: " + line(),
+  );
+
+  // A NAME THE LIST HAS NO VALUE FOR: the old sentence named a variable to start loombot with; the new one
+  // says the name has no value in ~/.loom/pii.json yet and that the box below is where one goes.
   panel.drawProvider({
     ...CONFIGURED_STATE,
-    key: { set: false, source: "none", varName: "SILICONFLOW_API_KEY", where: "not set" },
+    key: { set: false, source: "none", entry: "SILICONFLOW_API_KEY", where: "not set" },
+    pii: [],
   });
-  assertStringIncludes(line(), "no key set yet");
-  assertStringIncludes(line(), "SILICONFLOW_API_KEY");
-  assertStringIncludes(line(), "start loombot with");
-  assertEquals(
-    env.disabled === true,
-    false,
-    "the one box is never disabled: it is the only way to name one",
-  );
-  assertEquals(env.value, "SILICONFLOW_API_KEY", "and it is filled from the entry");
+  assertEquals(select.value, "__new__", "a name the list does not hold is 'add new…'");
+  assertEquals(nameBox.value, "SILICONFLOW_API_KEY", "with the entry's name filled in");
+  assertEquals(nameBox.hidden, false, "and its box shown");
+  assertStringIncludes(line(), "has no value in ~/.loom/pii.json yet");
 
-  // AND WITH A KEY SET: WHICH VARIABLE AND WHERE IT CAME FROM, never a value - and the line is written from
-  // the state's own three facts (`set`, `where`, `varName`), so no wire field was added for it.
-  panel.drawProvider(CONFIGURED_STATE);
-  assertStringIncludes(line(), "key set");
-  assertStringIncludes(line(), "the environment");
-  assertStringIncludes(line(), "SILICONFLOW_API_KEY");
-  assert(
-    !/secret|value|sk-/i.test(line()),
-    "the line under the box says something about a key VALUE: " + line(),
-  );
-
-  // THE WIRE: ONE SAVE, WITH THE NAME IN IT, AND NO SECOND REQUEST. A save used to end in a write of the
-  // pasted value on its own; with no value to write there is one request, and the name is an ordinary field
-  // travelling with the endpoint beside it.
-  typeInto(rig, "provenv", "MY_OWN_KEY_VAR");
+  // **'add new…' IS THE ONE WAY A KEY VALUE IS TYPED**: the name box is prefilled with the protocol's own
+  // default, the value box is where the key itself goes, and a save sends BOTH - the route writes the pii
+  // list first and the config after.
+  panel.drawProvider({
+    ...CONFIGURED_STATE,
+    entry: { name: "local", protocol: "openai", model: "m", baseUrl: "https://api.openai.com/v1" },
+    key: { set: false, source: "none", entry: "OPENAI_API_KEY", where: "not set" },
+    pii: [],
+  });
+  assertEquals(select.value, "__new__");
+  assertEquals(nameBox.value, "OPENAI_API_KEY", "the protocol's default name, filled in");
+  pickNewKey(rig, "OPENAI_API_KEY", "sk-typed-once-0123456789");
+  assertStringIncludes(line(), "has no value in ~/.loom/pii.json yet");
   await panel.provSave();
   await until("the save to land", () => calls.length >= 1, () => JSON.stringify(calls), {
     timeoutMs: 5000,
@@ -2613,11 +2669,23 @@ Deno.test("panel: the key is ONE box and one line — set and where from, or whi
     ["/apis/provider"],
     "one save, and no key write of its own",
   );
-  assertEquals(
-    (JSON.parse(calls[0].body!) as { keyEnv?: string }).keyEnv,
-    "MY_OWN_KEY_VAR",
-    "the one box is what a save sends",
-  );
+  const body = JSON.parse(calls[0].body!) as { keyEntry?: string; keyValue?: string };
+  assertEquals(body.keyEntry, "OPENAI_API_KEY", "the pii NAME the key is stored under");
+  assertEquals(body.keyValue, "sk-typed-once-0123456789", "and the value, when one was typed");
+
+  // AN EXISTING NAME WITH AN EMPTY VALUE BOX TYPED IN: the save sends the NAME and NO value - the route reads
+  // an absent value as 'keep the stored one', which is what an empty box has to mean.
+  calls.length = 0;
+  panel.drawProvider(CONFIGURED_STATE);
+  pickExistingKey(rig, "SILICONFLOW_API_KEY");
+  rig.byId.get("provmodel")!.value = "m";
+  await panel.provSave();
+  await until("the second save to land", () => calls.length >= 1, () => JSON.stringify(calls), {
+    timeoutMs: 5000,
+  });
+  const second = JSON.parse(calls[0].body!) as { keyEntry?: string; keyValue?: string };
+  assertEquals(second.keyEntry, "SILICONFLOW_API_KEY");
+  assertEquals("keyValue" in second, false, "an empty value box sends no value at all");
 });
 
 Deno.test("panel + api: TWO configurations COEXIST — the file holds two entries and the list shows both", async () => {
@@ -2775,8 +2843,11 @@ Deno.test("panel + api: a PROTOCOL that OWNS an endpoint and a variable names bo
     assertEquals(panel.provProtocol(), "anthropic", "the button is the PROTOCOL itself");
     assertEquals(rig.byId.get("provurl")!.value, "", "nothing is written for the endpoint");
     assertEquals(rig.byId.get("provurl")!.placeholder, "https://api.anthropic.com");
-    assertEquals(rig.byId.get("provenv")!.value, "", "and nothing for the variable");
-    assertEquals(rig.byId.get("provenv")!.placeholder, "ANTHROPIC_API_KEY");
+    // THE KEY ROW: the picker is on 'add new…', the NAME BOX holds the protocol's own default name (a default
+    // named, and the row is untouched - so the save below sends no keyEntry), and the protocol's name is the hint.
+    assertEquals(rig.byId.get("provenv")!.value, "__new__", "and no name is SELECTED for the key");
+    assertEquals(rig.byId.get("provkeyname")!.value, "ANTHROPIC_API_KEY");
+    assertStringIncludes(rig.byId.get("provkeyname")!.placeholder ?? "", "ANTHROPIC_API_KEY");
     typeInto(rig, "provmodel", "claude-sonnet-4-5");
     await panel.provSave();
     await until("the save to land", () => calls.length >= 1, () => JSON.stringify(calls), {
@@ -2785,7 +2856,7 @@ Deno.test("panel + api: a PROTOCOL that OWNS an endpoint and a variable names bo
     const body = JSON.parse(calls[0].body!) as Record<string, unknown>;
     assertEquals(body.protocol, "anthropic", "what is pressed is what is written: one vocabulary");
     assertEquals(body.baseUrl, "", "the endpoint is the PROTOCOL's, so the request carries none");
-    assertEquals(body.keyEnv, "", "and the variable is the protocol's too");
+    assertEquals(body.keyEntry, "", "and the variable is the protocol's too");
     assertEquals(
       body.name,
       "claude-sonnet-4-5",
@@ -2871,7 +2942,7 @@ Deno.test("panel: an entry's OWN protocol is the one marked and the one a save w
 });
 
 Deno.test("panel + api: delete removes ONE entry and leaves the others, and takes the default with it", async () => {
-  // **THE FOUR THINGS A DELETE HAS TO GET RIGHT** (Xiaohu, 2026-10-05): it ASKS FIRST, it removes the entry,
+  // **THE FOUR THINGS A DELETE HAS TO GET RIGHT**: it ASKS FIRST, it removes the entry,
   // it does NOT touch the others, and when what went was the model `config.default` names it clears that too -
   // so the panel falls back to 'no model' instead of naming something that is not there. Driven through the
   // ROW's own button against a real loombot, so the FILE is what is asserted.
@@ -3370,7 +3441,7 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
 });
 
 Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abandons a draft without touching the file", async () => {
-  // **THE PAGE LEADS WITH THE LIST, AND THE EDITOR IS SOMETHING YOU ASK FOR** (Xiaohu, 2026-10-05): every
+  // **THE PAGE LEADS WITH THE LIST, AND THE EDITOR IS SOMETHING YOU ASK FOR**: every
   // field of the form used to be on screen the moment /settings loaded - an editor nobody had asked for -
   // while the verbs ON THE ROWS read 'use this / edit / remove', so the form contradicted its own list. It is
   // the file viewer's pattern: view first, a verb turns the same place into an editor, and Save returns it.
@@ -3474,7 +3545,7 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
 });
 
 Deno.test("provider api: POST /apis/provider/default POINTS the default and answers AT ONCE, with no live call", async () => {
-  // **WHY THIS ROUTE EXISTS** (Xiaohu, 2026-10-05): 'use this' used to travel through POST /provider, which
+  // **WHY THIS ROUTE EXISTS**: 'use this' used to travel through POST /provider, which
   // ends in a live call - so picking a row whose endpoint was unreachable left the sheet on 'making X the model'
   // for the ADAPTER'S TIMEOUT, measured at 20.5s against an address nothing answers. A default is a POINTER: the
   // entry is untouched, and it was verified when it was saved. THE BOUND BELOW IS THE ASSERTION - if this route
@@ -3527,7 +3598,7 @@ Deno.test("provider api: POST /apis/provider/default POINTS the default and answ
 });
 
 Deno.test("panel + api: the settings page SHOWS and EDITS the model window, and an entry that pins none gets NO field", async () => {
-  // **THE ENTRY CARRIES THE WINDOW AND THE CAP** (Xiaohu, 2026-10-05): the resolution is flag first, then the
+  // **THE ENTRY CARRIES THE WINDOW AND THE CAP**: the resolution is flag first, then the
   // ENTRY, then DEFAULT_MAX_CONTEXT (200000) for the window and the adapter's own default for the cap - and
   // until now the page could neither show nor set either, so a machine's window was a hand edit of the file.
   // The form states both defaults, a row shows the window it will run with, and an EMPTY box saves NO FIELD -
@@ -3627,7 +3698,7 @@ Deno.test("panel + api: the settings page SHOWS and EDITS the model window, and 
 });
 
 Deno.test("provider api: a request spelling the endpoint `url` is REFUSED, and baseUrl is the one key written", async () => {
-  // THE REPORT THIS ONCE ANSWERED (Xiaohu, 2026-10-05): his ~/.loom/config.json carried
+  // THE REPORT THIS ONCE ANSWERED: his ~/.loom/config.json carried
   // `url: https://api.siliconflow.com/v1` while `factory.ts` reads `entry.baseUrl` - so with protocol openai,
   // which REQUIRES an endpoint, that provider had never run. The route then TRANSLATED the old spelling, and
   // the config reader did too. Neither does any more (2026-11-04): a request naming `url` is refused BY NAME,
@@ -3980,7 +4051,7 @@ Deno.test("provider api: verify on an entry that is NOT SAVED calls the FORM's e
         protocol: "openai",
         model: "model-two",
         baseUrl: inTheForm.url,
-        keyEnv: "VERIFY_FORM_KEY",
+        keyEntry: "VERIFY_FORM_KEY",
       });
       assertEquals(inTheForm.bodies.length, 1, "the form's own endpoint is what answered");
       assertEquals(
@@ -4013,8 +4084,6 @@ Deno.test("provider api: verify keeps the KEY rules — a missing key refuses, a
   // onto a web page; a body echoing the Authorization header is a real thing a provider does, so the server
   // below IS that provider.
   const keyVar = "VERIFY_ECHO_KEY";
-  const savedKey = Deno.env.get(keyVar);
-  const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
   const echo = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
     const authorization = req.headers.get("authorization") ?? "";
     return Promise.resolve(
@@ -4032,19 +4101,18 @@ Deno.test("provider api: verify keeps the KEY rules — a missing key refuses, a
     );
   });
   try {
-    Deno.env.set(keyVar, SECRET);
     const echoUrl = "http://127.0.0.1:" + (echo.addr as Deno.NetAddr).port + "/v1";
     await withServer(async (c) => {
-      // (a) NO KEY ANYWHERE AND NO PROXY ENDPOINT. Asked only where it can be asked: on a machine that HAS
-      // ANTHROPIC_API_KEY in this process the provider would be built against the real service, and a test
-      // may not make that call to prove a sentence - so there the same entry gets a DEAD LOOPBACK endpoint,
-      // and what is asserted either way is the half that always holds: it is not 'verified', it says why, and
-      // no key is in the answer.
+      // THE KEY IS IN THIS HOME'S PII LIST, so the echo endpoint has a value to bounce
+      // back and the sentence it answers must not carry it.
+      assertEquals(addPii(keyVar, SECRET, piiPath(c.home)!).code, 0);
+      // (a) NO KEY IN THIS HOME'S PII LIST AND NO PROXY ENDPOINT: the refusal names the pii entry, in the
+      // provider's own words. This home's list has none, so the branch is not conditional any more - a machine
+      // whose own pii list holds ANTHROPIC_API_KEY cannot decide this test any more.
       const missing = await c.req("/apis/provider/verify", {
         name: "two",
         protocol: "anthropic",
         model: "claude-x",
-        ...(anthropicKey === undefined ? {} : { baseUrl: "http://127.0.0.1:1" }),
       });
       assertEquals(
         (missing.json as { status?: string }).status,
@@ -4053,19 +4121,17 @@ Deno.test("provider api: verify keeps the KEY rules — a missing key refuses, a
       );
       const why = String((missing.json as { reason?: string }).reason);
       assert(why.length > 0, "and the refusal says why: " + missing.body);
-      if (anthropicKey === undefined) {
-        assertStringIncludes(why, "ANTHROPIC_API_KEY is not set", "in the adapter's own words");
-      }
+      assertStringIncludes(why, "ANTHROPIC_API_KEY has no value in ~/.loom/pii.json");
       assert(!why.includes(SECRET), "and nothing in it is a key: " + why);
 
-      // (b) THE PROVIDER THAT ECHOES THE KEY BACK. The entry's keyEnv names the variable holding the secret,
+      // (b) THE PROVIDER THAT ECHOES THE KEY BACK. The entry's keyEntry names the variable holding the secret,
       // so the value really does travel - and the sentence that comes back may not carry it.
       const scrubbed = await c.req("/apis/provider/verify", {
         name: "two",
         protocol: "openai",
         model: "m",
         baseUrl: echoUrl,
-        keyEnv: keyVar,
+        keyEntry: keyVar,
       });
       assertEquals((scrubbed.json as { status?: string }).status, "unverified");
       const echoed = String((scrubbed.json as { reason?: string }).reason);
@@ -4074,8 +4140,6 @@ Deno.test("provider api: verify keeps the KEY rules — a missing key refuses, a
     });
   } finally {
     await echo.shutdown();
-    if (savedKey === undefined) Deno.env.delete(keyVar);
-    else Deno.env.set(keyVar, savedKey);
   }
 });
 
@@ -4539,7 +4603,7 @@ Deno.test("provider api: the route that named a key variable is GONE, and its si
     // called it - its only mentions were this list's own absence, `routes.ts`'s allow-list and its handler.
     // The rule the ruling rests on: a route with no caller today is deleted and added back when a caller
     // exists, because 'a route that nothing calls is not a seam, it is a surface with nobody looking at it'.
-    const posted = await c.req("/apis/provider/key", { name: "one", keyEnv: "SOME_API_KEY" });
+    const posted = await c.req("/apis/provider/key", { name: "one", keyEntry: "SOME_API_KEY" });
     assertEquals(
       posted.status,
       404,
@@ -4569,39 +4633,208 @@ Deno.test("provider api: the route that named a key variable is GONE, and its si
   });
 });
 
-Deno.test("provider api: an entry whose key variable is NOT in this process says so, in the panel's words", async () => {
-  // **THE ONE STATE THE PANEL CANNOT FIX ITSELF** (card t20261108-160706-4711). Every other thing the sheet
-  // reports takes effect for the next session with no restart - that is what a save in the page buys - but an
-  // environment variable belongs to the process this loombot was started from. So the notice names the
-  // variable AND says the process must be started again, in product words: no `keyEnv`, no file, no mechanism.
+Deno.test("provider api: an entry whose pii name has NO VALUE says so, in the panel's words — and the page can fix it", async () => {
+  // **ONE NOTICE, IN THE PAGE'S WORDS** (card t20261108-160706-4711): the
+  // entry names a pii entry this machine has no value for, so a session would be called with whatever
+  // resolution fell through to and answer `401 Token is invalid`. It names the pii entry and the fix - the
+  // key box on this page, or `loom pii add NAME KEY` - and it says no `keyEntry` mechanism and no restart.
   const VAR = "LOOM_PROVIDER_PAGE_MISSING_KEY";
-  await withEnvWindow([VAR], async () => {
-    Deno.env.delete(VAR);
-    await withServer(async (c) => {
-      writeConfig({
-        default: "silicon:some-model",
-        providers: {
-          silicon: {
-            protocol: "openai",
-            model: "some-model",
-            baseUrl: "https://api.siliconflow.com/v1",
-            keyEnv: VAR,
-          },
+  await withServer(async (c) => {
+    writeConfig({
+      default: "silicon:some-model",
+      providers: {
+        silicon: {
+          protocol: "openai",
+          model: "some-model",
+          baseUrl: "https://api.siliconflow.com/v1",
+          keyEntry: VAR,
         },
-      }, { home: c.home });
-      let state = (await c.req("/apis/provider")).json as Record<string, unknown>;
-      const notices = state.notices as string[];
-      assertEquals(notices.length, 1, "the notices lane names it once: " + JSON.stringify(notices));
-      assertStringIncludes(notices[0], VAR);
-      assertStringIncludes(notices[0], "start loombot again");
-      assert(!notices[0].includes("keyEnv"), "product words only: " + notices[0]);
-      assert(!notices[0].includes(".json"), "and no file: " + notices[0]);
-      // AND WITH THE VARIABLE THERE, THE LANE IS EMPTY: the notice is the absence, not a permanent banner.
-      Deno.env.set(VAR, "sk-present");
-      state = (await c.req("/apis/provider")).json as Record<string, unknown>;
-      assertEquals((state.notices as string[]).length, 0, "a machine that has it says nothing");
-      clearProviderRegistry();
+      },
+    }, { home: c.home });
+    let state = (await c.req("/apis/provider")).json as Record<string, unknown>;
+    const notices = state.notices as string[];
+    assertEquals(notices.length, 1, "the notices lane names it once: " + JSON.stringify(notices));
+    assertStringIncludes(notices[0], VAR);
+    assertStringIncludes(notices[0], "~/.loom/pii.json");
+    assertStringIncludes(notices[0], "loom pii add " + VAR + " <your key>");
+    assert(!notices[0].includes("keyEntry"), "product words only: " + notices[0]);
+    assert(
+      !notices[0].includes("start loombot"),
+      "no restart: a pii value is read fresh per provider",
+    );
+    // AND WITH THE VALUE IN THE PII LIST, THE LANE IS EMPTY - AND NO RESTART WAS NEEDED: the next provider
+    // built reads the list as it stands.
+    assertEquals(addPii(VAR, "sk-present-0123456789", piiPath(c.home)!).code, 0);
+    state = (await c.req("/apis/provider")).json as Record<string, unknown>;
+    assertEquals((state.notices as string[]).length, 0, "a machine that has it says nothing");
+    clearProviderRegistry();
+  });
+});
+
+Deno.test("provider api: a key typed on the page is WRITTEN TO THE PII LIST FIRST, and the config names it", async () => {
+  // **THE WHOLE PATH, END TO END**: the key row's 'add new…' sends the name and the value; the route
+  // writes `~/.loom/pii.json` (`addPii`, 0600) and only then the config's `keyEntry` - so the config holds a
+  // pii NAME and never a value, the pii entry is NOT agent-usable (`agent: false`), and the NEXT provider the
+  // sessions build reads the new key with NO restart.
+  const KEY = "PAGE_SAVED_KEY";
+  const VALUE = "sk-page-typed-0123456789";
+  await withServer(async (c) => {
+    const saved = await c.req("/apis/provider", {
+      protocol: "openai",
+      name: "theirs",
+      model: "m-1",
+      baseUrl: "http://" + c.base + "/v1",
+      keyEntry: KEY,
+      keyValue: VALUE,
     });
+    assertEquals(saved.status, 200, saved.body);
+    // THE CONFIG: the name, and not the value anywhere in the file.
+    const entry = readConfig({ home: c.home }).providers.theirs;
+    assertEquals(entry.keyEntry, KEY);
+    assert(!JSON.stringify(entry).includes(VALUE), "the value reached the config: " + saved.body);
+    // THE PII LIST: the value, at 0600, and NOT `agent: true` - a model key is never handed to the agent.
+    const entries = piiRead(piiPath(c.home)!);
+    assertEquals(entries.map((e) => e.name), [KEY]);
+    assertEquals(entries[0].literal, VALUE);
+    assertEquals(entries[0].agent === true, false, "a provider key must not be agent-usable");
+    assertEquals(((await Deno.stat(piiPath(c.home)!)).mode ?? 0) & 0o777, 0o600);
+    // THE ANSWER: the pii projection NAMES it with a shape and no value, and the key resolves as `pii`.
+    assert(!saved.body.includes(VALUE), "the save's own answer carries the key back");
+    // THE ANSWER WRAPS THE NEW STATE (`saved.state`), which is what the page draws its second paint from.
+    const state = (saved.json as {
+      state: {
+        key: { set: boolean; source: string; entry?: string };
+        pii: { name: string; shapes: string[] }[];
+      };
+    }).state;
+    assertEquals(state.key.set, true);
+    assertEquals(state.key.source, "pii");
+    assertEquals(state.key.entry, KEY);
+    const row = state.pii.find((p) => p.name === KEY);
+    assert(
+      row !== undefined,
+      "the saved name is in the list the page draws: " + saved.body.slice(0, 300),
+    );
+    assert(row!.shapes.length > 0, "and it has a shape to show, not a value");
+    assert(!JSON.stringify(state.pii).includes(VALUE), "the pii projection carries the value");
+    // NO RESTART: the registry this server loaded on that save resolves the key NOW.
+    const { loadConfig, resolveKey } = await import("../loom/providers/config.ts");
+    const config = loadConfig({ home: c.home });
+    assertEquals(resolveKey(config.providers.theirs, "openai").value, VALUE);
+  });
+});
+
+Deno.test("provider api: a value typed for an EXISTING pii name REPLACES it in place, and an empty one keeps it", async () => {
+  const KEY = "PAGE_EXISTING_KEY";
+  await withServer(async (c) => {
+    assertEquals(addPii(KEY, "sk-the-old-value-0123456789", piiPath(c.home)!).code, 0);
+    // EMPTY VALUE BOX (no keyValue in the body): the name is pinned on the entry and the pii value is KEPT.
+    const kept = await c.req("/apis/provider", {
+      protocol: "openai",
+      name: "theirs",
+      model: "m-1",
+      baseUrl: "http://" + c.base + "/v1",
+      keyEntry: KEY,
+    });
+    assertEquals(kept.status, 200, kept.body);
+    assertEquals(readConfig({ home: c.home }).providers.theirs.keyEntry, KEY);
+    assertEquals(piiRead(piiPath(c.home)!)[0].literal, "sk-the-old-value-0123456789");
+    // A VALUE TYPED FOR THE NAME THAT IS ALREADY THERE: one entry, the new value, no duplicate.
+    const replaced = await c.req("/apis/provider", {
+      protocol: "openai",
+      name: "theirs",
+      model: "m-1",
+      baseUrl: "http://" + c.base + "/v1",
+      keyEntry: KEY,
+      keyValue: "sk-the-new-value-9876543210",
+    });
+    assertEquals(replaced.status, 200, replaced.body);
+    const entries = piiRead(piiPath(c.home)!);
+    assertEquals(entries.map((e) => e.name), [KEY], "a replacement must not add a second entry");
+    assertEquals(entries[0].literal, "sk-the-new-value-9876543210");
+    assert(!replaced.body.includes("sk-the-new-value-9876543210"), "the answer carries the value");
+    assertEquals(
+      (replaced.json as { state: { key: { set: boolean; source: string } } }).state.key.source,
+      "pii",
+    );
+  });
+});
+
+Deno.test("provider api: a key SAVED THROUGH THE FORM IS NEVER agent: true, whatever the entry had", async () => {
+  // **A MODEL KEY IS NEVER HANDED TO THE AGENT'S CODE** (`loombot/pii_api.ts` refuses the flag on such a
+  // name; this route writes the value with the flag OFF). A name that was marked agent: true by hand before
+  // the entry pointed at it is cleared by the save, and a brand-new one is added without the flag.
+  const KEY = "FORM_KEY_AGENT";
+  await withServer(async (c) => {
+    const at = piiPath(c.home)!;
+    assertEquals(addPii(KEY, "sk-was-agent-marked-0123456789", at, true).code, 0);
+    assertEquals(piiRead(at)[0].agent, true, "the fixture must start marked");
+    const saved = await c.req("/apis/provider", {
+      protocol: "openai",
+      name: "theirs",
+      model: "m-1",
+      baseUrl: "http://" + c.base + "/v1",
+      keyEntry: KEY,
+      keyValue: "sk-saved-through-the-form-9876543210",
+    });
+    assertEquals(saved.status, 200, saved.body);
+    assertEquals(
+      piiRead(at)[0].agent,
+      undefined,
+      "a key saved through the form stayed agent: true",
+    );
+    assertEquals(piiRead(at)[0].literal, "sk-saved-through-the-form-9876543210");
+    // A NAME THE LIST DID NOT HOLD IS ADDED, with no flag.
+    const fresh = await c.req("/apis/provider", {
+      protocol: "openai",
+      name: "theirs2",
+      model: "m-1",
+      baseUrl: "http://" + c.base + "/v1",
+      keyEntry: "FORM_KEY_NEW",
+      keyValue: "sk-a-brand-new-key-0123456789",
+    });
+    assertEquals(fresh.status, 200, fresh.body);
+    const added = piiRead(at).find((e) => e.name === "FORM_KEY_NEW");
+    assert(added !== undefined, "the new key was not stored");
+    assertEquals(added!.agent, undefined, "a new key through the form was added agent: true");
+  });
+});
+
+Deno.test("provider api: a REFUSED key writes NO config - the refusal is the answer, and the file is untouched", async () => {
+  await withServer(async (c) => {
+    const path = configPath(c.home)!;
+    // A NAME THE PII LIST REFUSES (a space cannot go inside `[[masked <name>]]`), so `addPii` returns its
+    // refusal and the route answers with it - BEFORE `writeConfig` is ever reached. (A short VALUE is NOT a
+    // refusal: it is stored and simply not masked.)
+    const refused = await c.req("/apis/provider", {
+      protocol: "openai",
+      name: "theirs",
+      model: "m-1",
+      baseUrl: "http://" + c.base + "/v1",
+      keyEntry: "bad name",
+      keyValue: "sk-long-enough-0123456789",
+    });
+    assertEquals(refused.status, 400, refused.body);
+    const why = (refused.json as { reason?: string }).reason ?? "";
+    assert(why.length > 0, "the refusal says why: " + refused.body);
+    assertStringIncludes(why, "is not a name");
+    assertStringIncludes(why, "Nothing was written");
+    // THE CONFIG WAS NOT WRITTEN: there is no file, and not one entry behind it.
+    const exists = await Deno.stat(path).then(() => true).catch(() => false);
+    assertEquals(exists, false, "a refused key wrote the config file: " + refused.body);
+    // AND THE PII LIST DID NOT TAKE IT EITHER.
+    assertEquals(piiRead(piiPath(c.home)!).length, 0);
+    // THE CONTROL: the SAME body with a value the list accepts writes both.
+    const ok = await c.req("/apis/provider", {
+      protocol: "openai",
+      name: "theirs",
+      model: "m-1",
+      baseUrl: "http://" + c.base + "/v1",
+      keyEntry: "PAGE_REFUSED_KEY",
+      keyValue: "sk-long-enough-0123456789",
+    });
+    assertEquals(ok.status, 200, ok.body);
+    assertEquals(readConfig({ home: c.home }).providers.theirs.keyEntry, "PAGE_REFUSED_KEY");
   });
 });
 

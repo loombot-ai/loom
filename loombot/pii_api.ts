@@ -34,6 +34,8 @@
 // it is `addPii`'s own refusal.
 import { addPii, editPii, type PiiAdd, piiRead, piiRows, removePii } from "../loom/pii.ts";
 import type { PiiRow } from "../loom/pii.ts";
+import { dirname } from "@std/path";
+import { keyEntryNames } from "../loom/providers/config.ts";
 
 /** What every answer carries: the list as it is AFTER the write, so a page never guesses what is left. */
 export interface PiiAnswer {
@@ -53,6 +55,13 @@ function rowsNow(at: string | undefined): PiiAnswer {
   } catch (e) {
     return { ok: false, rows: [], said: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/** THE REFUSAL FOR A NAME THAT IS A MODEL KEY (`config.ts` `keyEntryNames`). */
+function keyRefusal(name: string): string {
+  return "pii: " + JSON.stringify(name) +
+    " is stored as a model's key, so the agent may not use it — a model key is never handed to the agent's " +
+    "code. Nothing was written.";
 }
 
 /** A write's answer: the refusal's own words when there is one, and the list either way. */
@@ -81,6 +90,15 @@ export async function piiApi(req: Request, at: string | undefined): Promise<Resp
   const what = String(body.what ?? "");
   const name = String(body.name ?? "");
   if (at === undefined) return Response.json(rowsNow(at), { status: 200 });
+  // **A MODEL KEY IS NEVER `agent: true`** (`config.ts` `keyEntryNames`): the flag says the agent may ask
+  // for the value by name and have it handed to its code, and a key is not that. Refused from the DATA - the
+  // config's own `keyEntry` names - so the rule holds however the name was reached (added, renamed onto).
+  const keys = new Set(keyEntryNames(dirname(dirname(at))));
+  const say = (said: string): Response =>
+    Response.json({ ok: false, rows: rowsNow(at).rows, said });
+  if (what === "add" && body.agent === true && keys.has(name)) {
+    return say(keyRefusal(name));
+  }
   if (what === "add") {
     // `agent: true` is the page's checkbox: the person who stored the value says the agent may use it.
     return Response.json(
@@ -92,6 +110,14 @@ export async function piiApi(req: Request, at: string | undefined): Promise<Resp
     const to = String(body.to ?? name);
     const value = typeof body.value === "string" ? body.value : undefined;
     const agent = typeof body.agent === "boolean" ? body.agent : undefined;
+    // THE FLAG THE WRITE WOULD LEAVE BEHIND: the checkbox when it was sent, else what the entry has now.
+    let had = false;
+    try {
+      had = piiRead(at).find((e) => e.name === name)?.agent === true;
+    } catch {
+      /* a broken list: `editPii` refuses it in its own words */
+    }
+    if ((agent ?? had) === true && keys.has(to)) return say(keyRefusal(to));
     return Response.json(afterWrite(at, editPii(name, to, value, at, agent)));
   }
   if (what === "delete") {

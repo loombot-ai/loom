@@ -3,7 +3,8 @@
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { makeProvider, splitOpenAiSpec } from "../loom/providers/factory.ts";
-import { withEnvWindow } from "./fixtures/env_window.ts";
+import { withPiiHome } from "./fixtures/pii_home.ts";
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 Deno.test("factory: openai:MODEL@URL splits into the two halves", () => {
   assertEquals(splitOpenAiSpec("qwen38@http://localhost:8000/v1"), {
@@ -53,34 +54,40 @@ Deno.test("factory: an @-spec reaches the wire as the endpoint AND the model", a
   // End to end, because a correct split is not the same as correct WIRING: the constructor takes
   // (model, baseUrl) positionally, so transposing them still typechecks and would only show up here.
   // Against a real socket, because the client is a `#private` field and cannot be inspected.
-  let got: { path: string; model: string } | undefined;
-  const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen: () => {} }, async (req) => {
-    const body = await req.json();
-    got = { path: new URL(req.url).pathname, model: body.model };
-    return completionSseResponse({ choices: [{ message: { role: "assistant", content: "ok" } }] });
+  // ITS OWN PII HOME: a provider key is a pii entry now, and `withPiiHome` keeps this machine's real list
+  // out of the question.
+  await withPiiHome({}, async () => {
+    let got: { path: string; model: string } | undefined;
+    const server = Deno.serve(
+      { port: 0, hostname: "127.0.0.1", onListen: () => {} },
+      async (req) => {
+        const body = await req.json();
+        got = { path: new URL(req.url).pathname, model: body.model };
+        return completionSseResponse({
+          choices: [{ message: { role: "assistant", content: "ok" } }],
+        });
+      },
+    );
+    try {
+      const p = await makeProvider(`openai:qwen38@http://127.0.0.1:${server.addr.port}/v1`);
+      await p.generate([{ role: "user", content: "hi" }], []);
+      assertEquals(got?.path, "/v1/chat/completions");
+      assertEquals(got?.model, "qwen38", "the model half must not be swapped with the URL");
+    } finally {
+      await server.shutdown();
+    }
   });
-  try {
-    const p = await makeProvider(`openai:qwen38@http://127.0.0.1:${server.addr.port}/v1`);
-    await p.generate([{ role: "user", content: "hi" }], []);
-    assertEquals(got?.path, "/v1/chat/completions");
-    assertEquals(got?.model, "qwen38", "the model half must not be swapped with the URL");
-  } finally {
-    await server.shutdown();
-  }
 });
 
-Deno.test("factory: no OPENAI_API_KEY still builds — the client refuses an empty one", async () => {
+Deno.test("factory: no pii entry for the key still builds — the client refuses an empty one", async () => {
   // The OpenAI client THROWS on `apiKey: ""` (`Missing credentials…`), so an unset key would make a
   // local vLLM — which wants no key at all — unreachable, and blame credentials for it. Unset sends a
-  // placeholder.
-  const savedKey = Deno.env.get("OPENAI_API_KEY");
-  Deno.env.delete("OPENAI_API_KEY");
-  try {
+  // placeholder. THE KEY IS A PII ENTRY NOW, and this test's own home has none, so
+  // the machine's real pii list cannot decide it either.
+  await withPiiHome({}, async () => {
     const p = await makeProvider("openai:qwen38@http://127.0.0.1:1/v1");
     assertEquals(typeof p.generate, "function");
-  } finally {
-    if (savedKey !== undefined) Deno.env.set("OPENAI_API_KEY", savedKey);
-  }
+  });
 });
 
 /**
@@ -92,7 +99,14 @@ Deno.test("factory: no OPENAI_API_KEY still builds — the client refuses an emp
  * MUTANT, measured failing here: `OpenAIProvider`'s `apiKey` defaulting to the environment again — the
  * direct construction then sends the env key.
  */
-Deno.test("factory: each provider gets its key from the environment through the factory, and only there", async () => {
+Deno.test("factory: each provider gets its key from the PII LIST through the factory, and only there", async () => {
+  // **THE KEY IS A PII ENTRY NOW**: `factory.ts` is still the one place that resolves
+  // it - by the adapter's own default name, out of `~/.loom/pii.json` - and the providers still take it as
+  // an argument. So through the factory each key reaches the wire; a provider built DIRECTLY with no key
+  // sends none, whatever is in the list.
+  //
+  // MUTANT, measured failing here: `OpenAIProvider`'s `apiKey` defaulting to the environment (or to the pii
+  // list) again - the direct construction then sends the key.
   const { OpenAIProvider } = await import("../loom/providers/openai.ts");
   const seen: { path: string; auth: string | null; xKey: string | null }[] = [];
   const server = Deno.serve({ port: 0, hostname: "127.0.0.1", onListen: () => {} }, async (req) => {
@@ -114,34 +128,38 @@ Deno.test("factory: each provider gets its key from the environment through the 
   });
   const base = `http://127.0.0.1:${server.addr.port}`;
   try {
-    // SERIALISED ACROSS THE RUN'S ISOLATES (`withEnvWindow`, 2026-10-17). `deno test --parallel` gives each
-    // test FILE its own ISOLATE and the ENVIRONMENT is the OS's, so a sibling's `Deno.env.set` of one of
-    // these names is what THIS process holds until that sibling restores it — and the assertions below are
-    // about the value that reached the WIRE, so a collision fails naming credentials. Two files that each
-    // save and restore in a `finally` are not synchronisation: two windows are not a lock. The window saves
-    // whatever the process had and puts it back (a value, or nothing).
-    await withEnvWindow(["OPENAI_API_KEY", "ANTHROPIC_API_KEY"], async () => {
-      Deno.env.set("OPENAI_API_KEY", "sk-openai-env");
-      Deno.env.set("ANTHROPIC_API_KEY", "sk-anthropic-env");
-      const hi = [{ role: "user" as const, content: "hi" }];
-      await (await makeProvider(`openai:m@${base}/v1`)).generate(hi, []);
-      await (await makeProvider(`anthropic:claude-test@${base}`)).generate(hi, []).catch(() => {});
-      await new OpenAIProvider("m", base + "/v1", undefined).generate(hi, []);
-      const openai = seen.filter((r) => r.path.endsWith("/chat/completions"));
-      const anthropic = seen.filter((r) => !r.path.endsWith("/chat/completions"));
-      assertEquals(openai[0].auth, "Bearer sk-openai-env", "the OpenAI key, through the factory");
-      assertEquals(
-        anthropic[0]?.xKey,
-        "sk-anthropic-env",
-        "the Anthropic key, through the factory",
-      );
-      assertEquals(
-        openai[1].auth,
-        "Bearer no-key-configured",
-        "a direct construction reads no environment",
-      );
-    });
+    // A PRIVATE HOME (`withPiiHome`): the process's own pii list is not this test's, and neither is the
+    // environment - so there is no window to serialise across the run's isolates any more.
+    await withPiiHome(
+      { OPENAI_API_KEY: "sk-openai-pii", ANTHROPIC_API_KEY: "sk-anthropic-pii" },
+      async () => {
+        const hi = [{ role: "user" as const, content: "hi" }];
+        await (await makeProvider(`openai:m@${base}/v1`)).generate(hi, []);
+        await (await makeProvider(`anthropic:claude-test@${base}`)).generate(hi, []).catch(
+          () => {},
+        );
+        await new OpenAIProvider("m", base + "/v1", undefined).generate(hi, []);
+        const openai = seen.filter((r) => r.path.endsWith("/chat/completions"));
+        const anthropic = seen.filter((r) => !r.path.endsWith("/chat/completions"));
+        assertEquals(openai[0].auth, "Bearer sk-openai-pii", "the OpenAI key, through the factory");
+        assertEquals(
+          anthropic[0]?.xKey,
+          "sk-anthropic-pii",
+          "the Anthropic key, through the factory",
+        );
+        assertEquals(
+          openai[1].auth,
+          "Bearer no-key-configured",
+          "a direct construction reads no environment and no pii list",
+        );
+      },
+    );
   } finally {
     await server.shutdown();
   }
 });
+
+// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `withPiiHome` makes a scratch home through
+// `fixtures/scratch.ts`, and `tests/scratch_registration_test.ts` requires every file that does so to
+// register the tidy test — which must be the LAST declaration in the file.
+removeScratchAtEnd();

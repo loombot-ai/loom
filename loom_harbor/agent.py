@@ -109,6 +109,9 @@ _PASSTHROUGH = (
     "AWS_DEFAULT_REGION",
     # The KEY only. An OpenAI-compatible ENDPOINT travels in the provider spec (`openai:MODEL@URL`),
     # so there is no variable to pass through — a secret stays out of argv, a URL need not.
+    # IT IS READ BY THIS WRAPPER, NOT BY LOOM: the value seeds the container's ~/.loom/pii.json through
+    # the stdin of `loom pii add OPENAI_API_KEY -` (see `run`) — loom reads no provider key from the
+    # environment.
     "LOOM_OPENAI_API_KEY",
 )
 
@@ -418,7 +421,10 @@ class LoomAgent(BaseInstalledAgent):
         environment: BaseEnvironment,
         context: AgentContext,
     ) -> None:
-        argv = [
+        # THE ONE PREFIX BOTH COMMANDS SHARE: the wrapper runs loom twice — once to register the model's
+        # key in `~/.loom/pii.json`, once for the trial — so the interpreter, the flags and the config
+        # cannot drift apart between them.
+        loom = [
             self._deno,
             "run",
             "-A",
@@ -429,6 +435,9 @@ class LoomAgent(BaseInstalledAgent):
             LOOM_CONFIG,
             *(_lock_argv(self._supports_lock)),
             f"{LOOM_DIR}/main.ts",
+        ]
+        argv = [
+            *loom,
             instruction,
             # No `--workdir`: loom works where it was STARTED, so the wrapper `cd`s. See below.
             # The tree `install` uploaded, read in place. Passing it explicitly rather than relying on
@@ -456,8 +465,17 @@ class LoomAgent(BaseInstalledAgent):
         # traces reach the verifier. `rc` is captured and re-raised so Harbor still sees loom's own
         # exit code and not the mv's — the return code is what tells a harness fault from a trial.
         sessions = f"{self._workdir}/.loom/sessions"
+        # **THE KEY IS REGISTERED IN THE PII LIST, NOT EXPORTED** — loom reads a
+        # provider key from ~/.loom/pii.json and IGNORES one exported in the environment. The value travels as
+        # the env var of THIS command only and reaches `loom pii add ... -` through stdin, so it is never
+        # on an argv a same-user `ps` would read.
+        seed = (
+            'if [ -n "$LOOM_OPENAI_API_KEY" ]; then '
+            'printf %s "$LOOM_OPENAI_API_KEY" | '
+            f"{shlex.join([*loom, 'pii', 'add', 'OPENAI_API_KEY', '-'])} >/dev/null 2>&1; fi; "
+        )
         line = (
-            f"cd {shlex.quote(self._workdir)} && {shlex.join(argv)}; rc=$?; "
+            f"cd {shlex.quote(self._workdir)} && {seed}{shlex.join(argv)}; rc=$?; "
             f"mkdir -p {shlex.quote(TRACE_DIR)}; "
             # Moved rather than copied, so the workdir is left as the agent left it. Errors are
             # dropped: a run that died before writing anything is not a reason to fail the trial.

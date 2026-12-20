@@ -21,6 +21,7 @@ import {
   userLibrary,
 } from "../library.ts";
 import { makeProvider } from "../providers/factory.ts";
+import { keyForSpec } from "../providers/config.ts";
 import { type HomeArg, homeOf } from "../home.ts";
 
 /**
@@ -615,7 +616,10 @@ export class Rollout {
     // the system tree and the user library (`#library` explains why it stopped being per-worker).
     this.#context = this.#library().context;
     this.#maxProcesses = opts.maxProcesses ?? DEFAULT_MAX_PROCESSES;
-    this.#providers.set(this.#rootSpec, Promise.resolve(opts.provider));
+    this.#providers.set(this.#rootSpec, {
+      key: keyForSpec(this.#rootSpec),
+      promise: Promise.resolve(opts.provider),
+    });
     this.bridge = new ToolBridge({
       spawn: (req, parent) => this.spawn(req, parent),
       get: (id) => this.workers.get(id),
@@ -627,22 +631,32 @@ export class Rollout {
   /** The ROOT's library section - the one `#library` builds, shared by every worker in the tree. */
   #context: string;
   /**
-   * ONE Provider per distinct spec per session, built on first use and shared — seeded with the root's.
-   * A promise, so two children spawned at once on a new spec build it once. A build that fails is
-   * dropped, so the refusal is the spawner's answer and a corrected retry is not handed the stale throw.
+   * ONE Provider per distinct spec per session, built on first use and shared - seeded with the root's -
+   * TOGETHER WITH THE KEY IT WAS BUILT WITH (`key`, from the pii list at build time).
+   *
+   * A promise, so two children spawned at once on a new spec build it once. A build that fails is dropped,
+   * so the refusal is the spawner's answer and a corrected retry is not handed the stale throw.
+   *
+   * **THE KEY IS RE-READ EVERY TIME A PROVIDER IS HANDED OUT**, and a provider built with a different key
+   * is REBUILT (`#providerFor`). That is the whole of "a key saved takes effect without a restart": a
+   * session that is already running asks for its provider at the top of each turn (`AgentWorker`
+   * `#refreshProvider`), so a key written by `loom pii add`, by the settings page or by a hand edit reaches
+   * the next turn of a live session - from any writer, with nothing to notify.
    */
-  #providers = new Map<string, Promise<Provider>>();
+  #providers = new Map<string, { key: string | undefined; promise: Promise<Provider> }>();
   get #rootSpec(): string {
     return this.opts.providerSpec ?? ROOT_PROVIDER_LABEL;
   }
   #providerFor(spec: string): Promise<Provider> {
-    let p = this.#providers.get(spec);
-    if (!p) {
-      p = (this.opts.providerFor ?? ((s: string) => makeProvider(s)))(spec);
-      this.#providers.set(spec, p);
-      p.catch(() => this.#providers.delete(spec));
-    }
-    return p;
+    const key = keyForSpec(spec);
+    const held = this.#providers.get(spec);
+    if (held !== undefined && held.key === key) return held.promise;
+    const promise = (this.opts.providerFor ?? ((s: string) => makeProvider(s)))(spec);
+    this.#providers.set(spec, { key, promise });
+    promise.catch(() => {
+      if (this.#providers.get(spec)?.promise === promise) this.#providers.delete(spec);
+    });
+    return promise;
   }
 
   /**

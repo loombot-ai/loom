@@ -7,8 +7,8 @@
 //   1. A DEFAULT, so `loom` and (from milestone 2) `loombot` need no flag. `--provider` still wins.
 //   2. NAMES, so one machine can hold several providers (`local`, `work`, `gpu-box`) and a spec is
 //      `NAME:MODEL` rather than a protocol spelled out again on every command line.
-//   3. THE KEY, AS A NAME AND NEVER AS A VALUE (Xiaohu, 2026-10-05): an entry NAMES the variable its key is
-//      read from (`keyEnv`, or the protocol's own when it names none) and holds no secret itself. This file is
+//   3. THE KEY, AS A NAME AND NEVER AS A VALUE: an entry NAMES the variable its key is
+//      read from (`keyEntry`, or the protocol's own when it names none) and holds no secret itself. This file is
 //      readable text under the home, while an environment variable is the one thing CI, containers and systemd
 //      can inject into a session and the one thing `keyvars.ts` keeps out of everything the agent starts.
 //
@@ -18,7 +18,7 @@
 //   - PLAINTEXT AT 0600, NOT "encrypted". An app that can decrypt unattended is obfuscation; what an
 //     unattended process needs must sit where the same uid can read it. `~/.loom` is 0700 and the file is
 //     0600, on every write, whatever the umask says.
-//   - A KEY NAME THAT COMES FROM DATA MUST NOT REACH THE AGENT. `keyEnv` is written by a page, so no static
+//   - A KEY NAME THAT COMES FROM DATA MUST NOT REACH THE AGENT. `keyEntry` is written by a page, so no static
 //     list in `keyvars.ts` can cover it: `registerProviders` below REGISTERS every configured name into that
 //     file's set, and `repl/proc.ts` asks it at spawn time. A configured name is scrubbed exactly like
 //     `ANTHROPIC_API_KEY`, and the static floor stays either way.
@@ -40,7 +40,8 @@
 
 import { basename, dirname, join } from "@std/path";
 import { type HomeArg, homeOf } from "../home.ts";
-import { ADAPTER_KEY_VARS, forgetRegisteredKeyVars, registerKeyVars } from "./keyvars.ts";
+import { piiPath, piiRead } from "../pii.ts";
+import { ADAPTER_KEY_VARS } from "./keyvars.ts";
 
 /**
  * THE PROTOCOLS AN ENTRY'S `protocol` MAY BE: exactly the prefixes `factory.ts` dispatches on. A PROTOCOL
@@ -63,7 +64,7 @@ export const PROVIDER_PROTOCOLS = [
 export type ProviderProtocol = typeof PROVIDER_PROTOCOLS[number];
 
 /**
- * THE PROTOCOLS A MENU MAY OFFER, WHICH IS NOT THE SAME LIST AS THE ONE A FILE MAY HOLD (Xiaohu, 2026-10-05).
+ * THE PROTOCOLS A MENU MAY OFFER, WHICH IS NOT THE SAME LIST AS THE ONE A FILE MAY HOLD.
  *
  * `PROVIDER_PROTOCOLS` above is what an entry's `protocol` field may SAY. It is what `factory.ts` builds
  * and what `loombot`'s save validates, and it is WIDER than this list: a protocol that is legal in a file is
@@ -105,7 +106,7 @@ export const PROVIDER_OFFERED_PROTOCOLS = [
   "openai",
   "bedrock",
   // **THE FOURTH, SINCE 2026-11-06**, and it is the one protocol whose form is not a credential: choosing it
-  // swaps baseUrl and keyEnv for the sign-in block (client/panel.js `provProtocolBits`).
+  // swaps baseUrl and keyEntry for the sign-in block (client/panel.js `provProtocolBits`).
   "chatgpt",
 ] as const satisfies readonly ProviderProtocol[];
 
@@ -159,7 +160,7 @@ const ENV_ENTRY_NAME = "env";
  * variable its key lives in - are what an ENTRY names, and `PROTOCOL_SERVICES` below is the one table of
  * WELL KNOWN services that fills them in for a person (Xiaohu, 2026-10-05: "can baseUrl be an input box
  * with a dropdown, carrying some presets, siliconflow for instance"). It is a list of SUGGESTIONS keyed by
- * protocol, never a protocol of its own: choosing one writes the entry's own `baseUrl` and `keyEnv`.
+ * protocol, never a protocol of its own: choosing one writes the entry's own `baseUrl` and `keyEntry`.
  *
  * `baseUrl` HERE MEANS "THE ADAPTER ALREADY CALLS THIS", and NOTHING MAY COPY IT INTO AN ENTRY: a URL
  * written into a file is a value nobody chose, so an `anthropic` entry names none and `factory.ts` falls
@@ -169,7 +170,7 @@ const ENV_ENTRY_NAME = "env";
  * OpenAI endpoint is still offered as a SUGGESTION under that protocol - see `PROTOCOL_SERVICES` - because
  * a placeholder is not a value.)
  *
- * `keyEnv` COMES FROM `ADAPTER_KEY_VARS` in `keyvars.ts`, ONE list rather than two: a name read in one
+ * `keyEntry` COMES FROM `ADAPTER_KEY_VARS` in `keyvars.ts`, ONE list rather than two: a name read in one
  * place and scrubbed in another is a name that drifts out of the scrub list. Absent means no variable at
  * all - `bedrock` resolves a chain (region and profile), and `scripted` reads nothing.
  */
@@ -177,7 +178,7 @@ interface ProtocolInfo {
   /** Absent = the adapter of this protocol has no default endpoint (`openai`: its entry must name one). */
   baseUrl?: string;
   /** Absent = no variable (`bedrock` resolves a chain, `scripted` reads nothing). */
-  keyEnv?: string;
+  keyEntry?: string;
   /** ONE line, no history: what it is, its endpoint, its key variable. */
   about: string;
 }
@@ -185,11 +186,11 @@ interface ProtocolInfo {
 export const PROTOCOL_INFO: Record<ProviderProtocol, ProtocolInfo> = {
   anthropic: {
     baseUrl: ANTHROPIC_URL,
-    keyEnv: ADAPTER_KEY_VARS.anthropic,
+    keyEntry: ADAPTER_KEY_VARS.anthropic,
     about: "Claude, at " + ANTHROPIC_URL + " (" + ADAPTER_KEY_VARS.anthropic + ")",
   },
   openai: {
-    keyEnv: ADAPTER_KEY_VARS.openai,
+    keyEntry: ADAPTER_KEY_VARS.openai,
     about: "an OpenAI-compatible server you name - an endpoint is required",
   },
   bedrock: {
@@ -205,15 +206,15 @@ export const PROTOCOL_INFO: Record<ProviderProtocol, ProtocolInfo> = {
 };
 
 /**
- * THE WELL KNOWN SERVICES, ONE LIST PER PROTOCOL (Xiaohu, 2026-10-05).
+ * THE WELL KNOWN SERVICES, ONE LIST PER PROTOCOL.
  *
  * A SERVICE IS NOT A PROTOCOL, and this table cannot pretend otherwise: it is KEYED by protocol, and every
  * row is a label, an endpoint and the NAME of the variable its key lives in - nothing else, and nothing
  * that could be dispatched. A vendor spelled as a protocol is what the day was lost to, and a table of
- * label/endpoint/keyEnv cannot repeat it: no branch anywhere asks whether a name is `siliconflow`.
+ * label/endpoint/keyEntry cannot repeat it: no branch anywhere asks whether a name is `siliconflow`.
  *
  * IT IS DATA THE FORM FILLS ITSELF FROM: a `datalist` of suggestions under the baseUrl box, and choosing
- * one writes the entry's `baseUrl` and `keyEnv` - which is what makes the endpoint and the key variable
+ * one writes the entry's `baseUrl` and `keyEntry` - which is what makes the endpoint and the key variable
  * one answer rather than two (Xiaohu: "choosing one fills BOTH"). Typing is still what it was: any endpoint
  * a person names is accepted, because nothing here validates services.
  *
@@ -228,24 +229,28 @@ export interface ServicePreset {
   label: string;
   /** The endpoint that service speaks this protocol at. */
   baseUrl: string;
-  /** The variable its key is read from - the SAME name the entry would carry in `keyEnv`. */
-  keyEnv: string;
+  /** The variable its key is read from - the SAME name the entry would carry in `keyEntry`. */
+  keyEntry: string;
 }
 
 export const PROTOCOL_SERVICES: Record<ProviderProtocol, readonly ServicePreset[]> = {
   openai: [
-    { label: "OpenAI", baseUrl: OPENAI_DEFAULT_URL, keyEnv: OPENAI_ENV_KEY_VAR },
+    { label: "OpenAI", baseUrl: OPENAI_DEFAULT_URL, keyEntry: OPENAI_ENV_KEY_VAR },
     {
       label: "SiliconFlow",
       baseUrl: "https://api.siliconflow.com/v1",
-      keyEnv: "SILICONFLOW_API_KEY",
+      keyEntry: "SILICONFLOW_API_KEY",
     },
-    { label: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", keyEnv: "DEEPSEEK_API_KEY" },
-    { label: "Groq", baseUrl: "https://api.groq.com/openai/v1", keyEnv: "GROQ_API_KEY" },
-    { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", keyEnv: "OPENROUTER_API_KEY" },
+    { label: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", keyEntry: "DEEPSEEK_API_KEY" },
+    { label: "Groq", baseUrl: "https://api.groq.com/openai/v1", keyEntry: "GROQ_API_KEY" },
+    {
+      label: "OpenRouter",
+      baseUrl: "https://openrouter.ai/api/v1",
+      keyEntry: "OPENROUTER_API_KEY",
+    },
   ],
   anthropic: [
-    { label: "Anthropic", baseUrl: ANTHROPIC_URL, keyEnv: ADAPTER_KEY_VARS.anthropic },
+    { label: "Anthropic", baseUrl: ANTHROPIC_URL, keyEntry: ADAPTER_KEY_VARS.anthropic },
   ],
   bedrock: [],
   // A subscription is not a service here: a person does not choose the endpoint, and there is nothing to
@@ -264,8 +269,8 @@ export const PROTOCOL_SERVICES: Record<ProviderProtocol, readonly ServicePreset[
  * answer "where", and a field that is silently ignored by one protocol is the failure this repo keeps
  * refusing.
  *
- * `keyEnv` IS THE ONLY KEY SOURCE THIS FILE HOLDS, and it is a variable NAME rather than the key itself
- * (Xiaohu, 2026-10-05): the value lives in the environment of the process that runs a session - the name the
+ * `keyEntry` IS THE ONLY KEY SOURCE THIS FILE HOLDS, and it is a variable NAME rather than the key itself
+ * : the value lives in the environment of the process that runs a session - the name the
  * entry chose, or the protocol's own when it names none - so this file can be read by a page and an agent
  * alike and still hold no secret. `resolveKey` is its one reader.
  */
@@ -295,7 +300,7 @@ export interface ProviderEntry {
    *
    * A WINDOW IS A PROPERTY OF THE MODEL, which is why it sits here rather than on the command line:
    * 200k is Claude's and 32k is a local vLLM's, and a machine that runs three models has three
-   * answers. `--max-context` OVERRIDES it for one run (Xiaohu, 2026-10-05), and when neither is given
+   * answers. `--max-context` OVERRIDES it for one run, and when neither is given
    * the default is `DEFAULT_MAX_CONTEXT`.
    */
   maxContext?: number;
@@ -307,7 +312,7 @@ export interface ProviderEntry {
    */
   maxTokens?: number;
   baseUrl?: string;
-  keyEnv?: string;
+  keyEntry?: string;
   /** bedrock: the region to sign for, instead of the process's own. */
   region?: string;
   /** bedrock: the profile in `~/.aws/config` to resolve credentials through. */
@@ -371,7 +376,7 @@ const ENTRY_FIELDS = [
   "maxContext",
   "maxTokens",
   "baseUrl",
-  "keyEnv",
+  "keyEntry",
   "region",
   "profile",
 ];
@@ -724,8 +729,8 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
   }
   const source = raw as Record<string, unknown>;
   const o: Record<string, unknown> = { ...source };
-  // **A FILE THAT STILL HOLDS A KEY VALUE IS REFUSED, NOT IGNORED** (Xiaohu, 2026-10-05). A key VALUE is not
-  // stored in this file any more: an entry NAMES the variable in `keyEnv` instead. Ignoring the field would
+  // **A FILE THAT STILL HOLDS A KEY VALUE IS REFUSED, NOT IGNORED**. A key VALUE is not
+  // stored in this file any more: an entry NAMES the variable in `keyEntry` instead. Ignoring the field would
   // leave a file that visibly holds a key and a machine that says "no key set" - the silent break this repo
   // refuses everywhere else - so it is refused by name, with the two things to do about it. FIRST, before the
   // unknown-field check below: `key` is not in ENTRY_FIELDS any more, and this message is the one a person
@@ -734,7 +739,7 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
     throw bad(
       path,
       at + ".key",
-      "a key VALUE is not stored in this file any more: name the variable in keyEnv and put the key in " +
+      "a key VALUE is not stored in this file any more: name the variable in keyEntry and put the key in " +
         "loombot's environment (systemd Environment=, launchctl, or the shell that starts loombot), then delete " +
         "this field",
     );
@@ -775,7 +780,7 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
     return v.trim() || undefined;
   };
   const entry: ProviderEntry = { protocol: o.protocol as ProviderProtocol };
-  for (const field of ["model", "baseUrl", "keyEnv", "region", "profile"] as const) {
+  for (const field of ["model", "baseUrl", "keyEntry", "region", "profile"] as const) {
     const v = text(field);
     if (v !== undefined) entry[field] = v;
   }
@@ -798,12 +803,14 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
     }
     entry[field] = v;
   }
-  if (entry.keyEnv && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(entry.keyEnv)) {
+  // `keyEntry` IS A PII ENTRY NAME now, so it is validated by the pii name's own shape,
+  // which `piiRead` enforces too: letters, digits, `-` and `_`, and it goes inside `[[masked …]]`.
+  if (entry.keyEntry && !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(entry.keyEntry)) {
     throw bad(
       path,
-      at + ".keyEnv",
-      JSON.stringify(entry.keyEnv) +
-        ' is not a variable NAME - it is the name of one, e.g. "SILICONFLOW_API_KEY"',
+      at + ".keyEntry",
+      JSON.stringify(entry.keyEntry) +
+        ' is not a pii entry name - letters, digits, - and _ only, e.g. "OPENAI_API_KEY"',
     );
   }
   if (entry.baseUrl && !/^https?:\/\//.test(entry.baseUrl)) {
@@ -841,15 +848,26 @@ export function readConfig(opts: { home?: HomeArg } = {}): LoomConfig {
 /**
  * READ, THEN REGISTER - the one call a process makes at start-up (`loom/main.ts`, `loombot/serve.ts`).
  *
- * The registration is the half that cannot be skipped: a `keyEnv` name in this file is a variable the agent
+ * The registration is the half that cannot be skipped: a `keyEntry` name in this file is a variable the agent
  * must not inherit, and no static list knows it. `readConfig` stays pure and this door has the side effect,
  * so a caller that only wants to look at the file does not silently widen the scrub list of its process.
  */
 export function loadConfig(opts: { home?: HomeArg } = {}): LoomConfig {
   const config = readConfig(opts);
   registerProviders(config);
+  registryHome = opts.home;
   return config;
 }
+
+/**
+ * **THE HOME THE REGISTRY WAS LOADED FROM**, and so the home a key is looked up in when the caller has no
+ * home of its own to name: `factory.ts` builds a provider from a SPEC alone (`makeProvider(spec)`), and
+ * `piiKeyLookup()` with no argument reads this. It is the same reason the registry itself is process-wide -
+ * a spec reaches the factory from places that never saw a config - and it is what keeps a loombot serving a
+ * home other than the process's (a test's temp home, an embedder's) reading THAT home's pii list rather than
+ * the machine's own. `clearProviderRegistry` forgets it with the entries.
+ */
+let registryHome: HomeArg;
 
 // THE REGISTRY `factory.ts` CONSULTS: the entries of the config THIS PROCESS loaded, by name.
 //
@@ -861,17 +879,14 @@ export function loadConfig(opts: { home?: HomeArg } = {}): LoomConfig {
 const registry = new Map<string, ProviderEntry>();
 
 /**
- * Make `config` this process's registry, and register its key NAMES. Called by `loadConfig`; exported so an
- * embedder (and a test) can install a config it built itself.
+ * Make `config` this process's registry. Called by `loadConfig`; exported so an embedder (and a test) can
+ * install a config it built itself.
  */
 export function registerProviders(config: LoomConfig): void {
   registry.clear();
-  const names: string[] = [];
   for (const [name, entry] of Object.entries(config.providers)) {
     registry.set(name, entry);
-    if (entry.keyEnv) names.push(entry.keyEnv);
   }
-  registerKeyVars(names);
 }
 
 /** The entry a spec's prefix names, or `undefined` - which is the whole of the registry's interface. */
@@ -880,127 +895,166 @@ export function configuredProvider(name: string): ProviderEntry | undefined {
 }
 
 /**
- * Forget the registry AND the key names it registered. For a TEST, between the tests of one file (both are
- * module state, so a file never sees a sibling's); it takes both because a half reset is a scrub list that
- * quietly disagrees with the registry it came from.
+ * Forget the registry. For a TEST, between the tests of one file (it is module state, so a file never sees a
+ * sibling's).
  */
 export function clearProviderRegistry(): void {
   registry.clear();
-  forgetRegisteredKeyVars();
+  registryHome = undefined;
 }
 // ---------------------------------------------------------------------------------------------------
 // WHICH KEY, AND WHICH SOURCE WON
 // ---------------------------------------------------------------------------------------------------
 
-/** Where a resolved key came from. `adapter` means the adapter's OWN variable, not one the entry named. */
-export type KeySource = "env" | "adapter" | "none";
+/** Where a resolved key came from: the pii list, or nowhere. */
+export type KeySource = "pii" | "none";
 
 interface ResolvedKey {
   /** The secret, when there is one. NEVER printed - `loom providers` reports `SET` and the NAME. */
   value?: string;
-  /** The variable consulted or expected, for a message. `undefined` when the protocol reads none. */
-  varName?: string;
+  /** The pii entry consulted or expected - the entry's `keyEntry`, or the adapter's own default name. */
+  entry?: string;
   source: KeySource;
 }
 
 /**
- * AN ENTRY'S KEY, in the one order that is a rule rather than a fallback - THREE STEPS, and every one of them
- * reads the ENVIRONMENT (Xiaohu, 2026-10-05: this file holds a variable NAME and no value):
+ * THE ONE WAY A KEY IS READ: `~/.loom/pii.json`, by pii entry name.
  *
- *   1. `keyEnv`'s variable IN THE ENVIRONMENT - the name the entry chose, which is how CI, containers and
- *      systemd inject a key with nothing written down, and how a machine's config is shared without secrets.
- *   2. the ADAPTER'S own variable (`OPENAI_API_KEY` and friends, from `keyvars.ts`).
- *   3. nothing - and then the ADAPTER's existing not-set error is what the person sees, unwrapped: it already
- *      names the variable and says how to export it, and a second message here would only paraphrase it.
+ * **WHOSE FILE IT IS**: the REGISTRY's home - `loadConfig({ home })` pins it, so a loombot serving a home
+ * other than the process's (a test's temp home, an embedder's) reads that home's list, and every caller
+ * that has no home to name reads the same one. `home` is for a reader that must look at ANOTHER list
+ * (a probe, a test); nothing in the product passes one.
  *
- * `env` is a parameter (defaulted to the process's) because a caller has to be able to ask the question about
- * an environment that is not this process's: a test, and the page, which reports which source won without
- * touching this process's variables.
+ * The list is read once per call, so a key written by `loom pii add` or by the settings page is the key the
+ * next lookup sees. A list that cannot be read THROWS: a provider built on a list this code cannot
+ * understand is not something to guess about.
+ */
+export function piiKeyLookup(home?: HomeArg): (name: string) => string | undefined {
+  const path = piiPath(home === undefined ? registryHome : home);
+  if (!path) return () => undefined;
+  const entries = piiRead(path);
+  return (name) => {
+    const value = entries.find((e) => e.name === name)?.literal;
+    return value && value.trim() ? value : undefined;
+  };
+}
+
+/**
+ * AN ENTRY'S KEY, FROM THE PII LIST: `entry.keyEntry` NAMES A PII ENTRY now, not a variable in a shell.
+ *
+ *   1. `keyEntry`, when the entry names one;
+ *   2. the ADAPTER'S own default name (`ADAPTER_KEY_VARS` - `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) when it
+ *      names none;
+ *   3. nothing - and then `missingKeyEntry` is what refuses the run, with a sentence naming the name.
  */
 export function resolveKey(
-  entry: { keyEnv?: string },
+  entry: { keyEntry?: string },
   protocol: ProviderProtocol,
-  env: (name: string) => string | undefined = (name) => Deno.env.get(name),
 ): ResolvedKey {
-  const adapter = ADAPTER_KEY_VARS[protocol];
-  if (entry.keyEnv) {
-    const value = env(entry.keyEnv);
-    if (value) return { value, varName: entry.keyEnv, source: "env" };
-  }
-  if (adapter) {
-    const value = env(adapter);
-    if (value) return { value, varName: adapter, source: "adapter" };
-  }
-  return { varName: entry.keyEnv ?? adapter, source: "none" };
+  const name = keyNameOf(entry, protocol);
+  if (!name) return { source: "none" };
+  const value = piiKeyLookup()(name);
+  return value ? { value, entry: name, source: "pii" } : { entry: name, source: "none" };
 }
 
-/** The same answer as a phrase, for a page or a report line: `the environment`, `not set`. */
-export function keySourceLabel(r: ResolvedKey): string {
-  switch (r.source) {
-    case "env":
-      return "the environment";
-    case "adapter":
-      return "the environment (the adapter's own variable)";
-    default:
-      return "not set";
-  }
-}
-
-/**
- * THE KEY AN ENTRY NAMES, AND THIS SHELL DOES NOT HAVE IT - the variable's name, or nothing.
- *
- * WHY THIS EXISTS, MEASURED 2026-11-08: a machine whose shell had not exported the variable a config entry
- * named (`SILICONFLOW_API_KEY`) answered `[loom] provider error: 401 Token is invalid.` and exited - a
- * sentence about a token the person never had, with no next step and no mention of the variable that was
- * actually missing. The provider had been CALLED, because `resolveKey` below falls through to the adapter's
- * own variable (`OPENAI_API_KEY`), and that key exists on plenty of machines: a key for one service, an
- * endpoint for another, and a 401 that reads as "your key is bad".
- *
- * SO THE ENTRY'S OWN `keyEnv` IS THE WHOLE TEST, and the fallback is deliberately NOT consulted: an entry
- * that names a variable is an entry whose key lives in THAT variable, and another variable holding a
- * different service's key is not a key for this one. `keyEnv` named and empty is a REFUSAL; `keyEnv` absent
- * is NOT this function's business - `bedrock` resolves a credential chain, a `chatgpt` entry is a sign-in,
- * `scripted` reads nothing - and an entry that names none still meets the adapter's own not-set error, which
- * already names a variable and says how to export it.
- *
- * AN EMPTY VALUE IS NOT A VALUE: `FOO=` in a shell, or an unset variable passed through a service unit's
- * `Environment=`, both make `Deno.env.get` answer `""` - a key of no characters, which fails at the provider
- * as the same 401 with the same absence behind it.
- *
- * **AND THIS IS WHERE "THE KEY IS NEVER STORED" IS ONE RULE.** There is no field for a key VALUE in
- * `~/.loom/config.json` (`parseEntry` refuses one by name) and no form anywhere that accepts one, because a
- * key in a config file is a key in every backup, in every screenshot of a settings page, and in every `scp`
- * of a dotfolder to a new laptop. The environment of the process is the only place a key lives - which is
- * exactly why the answer to "it is not set" is a sentence about a shell rather than a box to paste it into.
- *
- * `env` is a parameter for the reason `resolveKey` takes one: a caller has to be able to ask about an
- * environment that is not this process's - a test, and loombot's page, which reports the fact without
- * touching its own variables.
- */
-export function missingKeyVar(
-  entry: { keyEnv?: string } | undefined,
-  env: (name: string) => string | undefined = (name) => Deno.env.get(name),
+/** THE PII NAME AN ENTRY'S KEY IS STORED UNDER: its own `keyEntry`, else the protocol's default - or nothing
+ * when the protocol has none (`bedrock`, `chatgpt`, `scripted`). ONE COPY, for `resolveKey`,
+ * `missingKeyEntry` and the rollout's key check. */
+export function keyNameOf(
+  entry: { keyEntry?: string; protocol?: ProviderProtocol } | undefined,
+  protocol?: ProviderProtocol,
 ): string | undefined {
-  const name = entry?.keyEnv;
-  if (!name) return undefined;
-  const value = env(name);
-  return value === undefined || value.trim() === "" ? name : undefined;
+  return entry?.keyEntry ?? ADAPTER_KEY_VARS[protocol ?? entry?.protocol ?? ""] ?? undefined;
+}
+
+/** The same answer as a phrase, for a page or a report line: `pii`, `not set`. */
+export function keySourceLabel(r: ResolvedKey): string {
+  return r.source === "pii" ? "pii" : "not set";
 }
 
 /**
- * ONE SENTENCE FOR BOTH DOORS, so the two cannot describe one absence in two vocabularies.
+ * THE PII ENTRY AN ENTRY EXPECTS AND THIS MACHINE HAS NO VALUE FOR - its name, or nothing.
  *
- * `then` is the door's OWN next step, because the doors are two different things: `loom` is a run somebody
- * typed in a shell, and `loombot` is a process that has to be STARTED AGAIN - the one fact a person cannot
- * guess, since everything else in loombot's page says a save takes effect with no restart, while an
- * environment variable of a running process cannot change under it.
+ * WHY THIS EXISTS, MEASURED 2026-11-08: an entry with no key was CALLED anyway and answered
+ * `401 Token is invalid` - a sentence about a token the person never had, with no next step and no mention
+ * of the name that was actually missing. So the name is said BEFORE the run: `loom` and `loom acp` refuse
+ * with it, `loombot` warns with it at boot and on its page.
  *
- * IT NAMES THE VARIABLE AND NOTHING ABOUT THIS MACHINE'S FILES: someone who has just installed loom has no
- * idea what a `keyEnv` is and no reason to learn. What they need is the name, that it goes in the shell, and
- * what to do after.
+ * IT IS THE ENTRY'S OWN `keyEntry`, OR THE ADAPTER'S OWN DEFAULT NAME, AND NOTHING ELSE. A protocol with no
+ * default name at all (`bedrock`, `chatgpt`, `scripted`) is not this function's business and returns
+ * nothing.
  */
-export function noKeySentence(varName: string, then: string): string {
-  return varName + " is not set, so there is no key to send - " + then + ".";
+export function missingKeyEntry(
+  entry: { keyEntry?: string; protocol?: ProviderProtocol } | undefined,
+): string | undefined {
+  const name = keyNameOf(entry);
+  if (!name) return undefined;
+  return piiKeyLookup()(name) === undefined ? name : undefined;
+}
+
+/**
+ * THE PII NAMES THIS MACHINE READS FOR A MODEL KEY: every entry's `keyEntry` (or the protocol's default
+ * name when the entry names none), and - `providers` holding NO entry - the one name the machine would
+ * still read: the protocol's default name when the file's `default` is a PROTOCOL alone
+ * (`"default": "openai:model"`), or `OPENAI_ENV_KEY_VAR` when the zero-config triple answers (no
+ * `default` at all). Those two paths are what `fromEnvironment` and `fromDefault` keep alive for a
+ * machine with no entry, and neither name is in `providers`, so the entry loop cannot see them.
+ *
+ * A NAME ON THIS LIST IS A KEY, AND A KEY IS NEVER `agent: true` - the agent asks for a value BY NAME and
+ * has it handed to its code (`repl_run({ pii })`), which is not what a model key is for. The pii page and the
+ * provider form both refuse to save a key's value with that flag on (`loombot/pii_api.ts`,
+ * `loombot/provider_api.ts`). A config that cannot be read answers EMPTY: a caller is deciding whether to
+ * REFUSE a write, and a broken config must not turn that into a refusal on a working machine.
+ */
+export function keyEntryNames(home?: HomeArg): string[] {
+  let config: LoomConfig;
+  try {
+    config = readConfig({ home });
+  } catch {
+    return [];
+  }
+  const names = new Set<string>();
+  for (const entry of Object.values(config.providers)) {
+    const name = keyNameOf(entry, entry.protocol);
+    if (name) names.add(name);
+  }
+  if (names.size === 0) {
+    const def = config.default?.trim() ?? "";
+    const defName = def ? specName(def) : "";
+    const fallback = def
+      ? (isProviderProtocol(defName) ? ADAPTER_KEY_VARS[defName] : undefined)
+      : OPENAI_ENV_KEY_VAR;
+    if (fallback) names.add(fallback);
+  }
+  return [...names];
+}
+
+/**
+ * THE KEY A SPEC WOULD BE BUILT WITH **NOW** - the value, or `undefined`.
+ *
+ * FOR A CALLER THAT HOLDS A PROVIDER IT BUILT EARLIER and wants to know whether the pii list has moved under
+ * it: the rollout calls this for each spec BEFORE IT HANDS OUT THE PROVIDER (`worker/rollout.ts`
+ * `#providerFor`), and a changed value is what rebuilds it - so a key saved by `loom pii add` or by the
+ * settings page reaches a session that is already running.
+ */
+export function keyForSpec(spec: string): string | undefined {
+  const name = specName(spec);
+  const entry = configuredProvider(name);
+  const protocol = entry
+    ? entry.protocol
+    : (PROVIDER_PROTOCOLS as readonly string[]).includes(name)
+    ? name as ProviderProtocol
+    : undefined;
+  const keyName = keyNameOf(entry, protocol);
+  return keyName ? piiKeyLookup()(keyName) : undefined;
+}
+
+/** ONE SENTENCE FOR BOTH DOORS, so the two cannot describe one absence in two vocabularies. `name` is the
+ * pii entry that has no value and `then` is THIS door's next step - the two doors differ, the absence does
+ * not. It names the entry and nothing about this machine's files: someone who has just installed loom has
+ * no idea what a pii entry is and no reason to learn. */
+export function noKeySentence(name: string, then: string): string {
+  return name + " has no value in ~/.loom/pii.json, so there is no key to send - " + then + ".";
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -1051,11 +1105,11 @@ interface ResolveOpts {
   model?: string;
   config: LoomConfig;
   path?: string;
-  /** The environment the zero-config triple is read from. Defaulted to this process's. */
+  /** The environment the zero-config triple's ENDPOINT is read from. Defaulted to this process's. */
   env?: (name: string) => string | undefined;
   /**
    * **THE WORDS FOR "NOTHING CHOSE A PROVIDER", WHEN THE CALLER'S DOOR HAS NO FLAG TO TEACH**
-   * (Xiaohu, 2026-10-05).
+   * .
    *
    * `noProviderMessage` and `noModelMessage` below both fix the trouble by naming a flag -
    * `--provider is required`, `pass --model MODEL_ID` - which is TRUE FOR `loom` and FALSE FOR `loombot`:
@@ -1079,9 +1133,10 @@ interface ResolveOpts {
  *   2. the file's `default` - read by its NAME part, so both `"work"` and `"work:MODEL@URL"` mean the
  *      entry `work`. The wider spelling is read HERE and nowhere else: loombot's page writes it and reads it
  *      back, and one file both doors read is worth more than one spelling.
- *   3. `OPENAI_API_KEY` (+ `OPENAI_BASE_URL`, + `--model`) - the de-facto triple, for a machine with no
- *      file at all, reported as what it is: the key came from the environment and no entry exists yet.
- *   4. nothing - and then the message teaches the flag, `loom providers add`, and the environment.
+ *   3. the pii entry `OPENAI_API_KEY` (+ `OPENAI_BASE_URL`, + `--model`) - the de-facto triple, for a
+ *      machine with no file at all, reported as what it is: the key came from the pii list and no entry exists
+ *      yet.
+ *   4. nothing - and then the message teaches the flag and `loom providers add`.
  *
  * `--model` overrides the model that produced, and that is the whole of what the command line can
  * override: the ENDPOINT belongs to the entry, and a one-off spec carries its own with `@URL`.
@@ -1269,7 +1324,7 @@ function fromDefault(def: string, opts: ResolveOpts): SpecResult {
 
 function fromEnvironment(opts: ResolveOpts): SpecResult {
   const env = opts.env ?? ((name: string) => Deno.env.get(name));
-  const key = env(OPENAI_ENV_KEY_VAR);
+  const key = piiKeyLookup()(OPENAI_ENV_KEY_VAR);
   if (!key) {
     return {
       ok: false,
@@ -1281,7 +1336,7 @@ function fromEnvironment(opts: ResolveOpts): SpecResult {
     return {
       ok: false,
       message: "loom: " + OPENAI_ENV_KEY_VAR +
-        " is set, so this machine can run with no config file - but no model is known, and none can be" +
+        " is in your pii list, so this machine can run with no config file - but no model is known, and none can be" +
         "\n  guessed: pass --model MODEL_ID (e.g. --model gpt-4o-mini), or give the whole spec -" +
         "\n  --provider openai:gpt-4o-mini@http://localhost:8000/v1 - or run loom with a terminal and" +
         "\n  let it ask for the entry.",
@@ -1295,23 +1350,21 @@ function fromEnvironment(opts: ResolveOpts): SpecResult {
     protocol: "openai",
     model,
     baseUrl,
-    keyEnv: OPENAI_ENV_KEY_VAR,
+    keyEntry: OPENAI_ENV_KEY_VAR,
   };
   registerEnvironmentProvider(ENV_ENTRY_NAME, entry);
   return { ok: true, choice: chosen(ENV_ENTRY_NAME, entry, "env", model, baseUrl) };
 }
 
 /**
- * PUT THE ENVIRONMENT-DERIVED PROVIDER IN THE REGISTRY, and its variable name on the scrub list.
+ * PUT THE ZERO-CONFIG PROVIDER IN THE REGISTRY.
  *
- * THE ENTRY NAMES THE VARIABLE AND HOLDS NOTHING (Xiaohu, 2026-10-05): it used to carry a copy of the value
- * as well, which was only ever a second place a secret could sit. `keyEnv` is what travels, `resolveKey`
- * reads it at the moment a provider is built, and a variable that is gone by then is simply a key that is not
- * set - which is what that variable being gone MEANS, said rather than papered over.
+ * THE ENTRY NAMES A PII ENTRY AND HOLDS NOTHING: `keyEntry` is `OPENAI_API_KEY`, `resolveKey` reads its value
+ * from the pii list at the moment a provider is built, and a value that is gone by then is simply a key that
+ * is not set - said rather than papered over.
  */
 function registerEnvironmentProvider(name: string, entry: ProviderEntry): void {
   registry.set(name, entry);
-  registerKeyVars([entry.keyEnv ?? "", OPENAI_ENV_KEY_VAR]);
 }
 
 /**
@@ -1336,7 +1389,7 @@ function unknownNameMessage(name: string, config: LoomConfig, path?: string): st
 /**
  * THE PART BEFORE THE COLON IS A PROTOCOL, and this name is not one.
  *
- * ONE SHAPE, EVERY TIME (Xiaohu, 2026-10-05): the value named as not a PROTOCOL, the protocols that ARE
+ * ONE SHAPE, EVERY TIME: the value named as not a PROTOCOL, the protocols that ARE
  * one, what makes something an ENTRY, and where to read what this machine holds - and stop. NO NAME HAS A
  * SENTENCE OF ITS OWN: the `siliconflow` one was deleted with the kind it was about, because a paragraph
  * for one service is how a VENDOR came to be spelled as though it were the name of an entry.
@@ -1389,7 +1442,8 @@ export function noProviderMessage(path: string | undefined): string {
     "loom: --provider is required - " + why + ".",
     "  An ENTRY:      --provider work            (a name in " + where + ")",
     "  A ONE-OFF:     --provider openai:MODEL@URL   (this run only; nothing is written)",
-    "  Or the environment, with no file at all: OPENAI_API_KEY=... loom --model gpt-4o-mini 'task'",
+    "  Or with no file at all: the pii entry OPENAI_API_KEY (loom pii add OPENAI_API_KEY KEY) + " +
+    "OPENAI_BASE_URL + --model gpt-4o-mini 'task'",
     "  WITH A TERMINAL, loom asks instead and writes the file; without one there is no prompt.",
   ].join("\n");
 }
@@ -1606,9 +1660,9 @@ async function entryLines(
     lines.push(indent + await bedrockLine(entry));
   } else {
     const key = resolveKey(entry, entry.protocol);
-    const varName = key.varName ?? "(none)";
+    const entryName = key.entry ?? "(none)";
     const state = key.value ? "SET (" + keySourceLabel(key) + ")" : "NOT SET";
-    lines.push(indent + "key  " + pad(varName, 24) + state);
+    lines.push(indent + "key  " + pad(entryName, 24) + state);
   }
   // THE TWO NUMBERS THIS ENTRY CARRIES (2026-10-05): the window compaction works against, and one
   // turn's cap. Unset is said as unset rather than shown as the default, because "which of my three
@@ -1629,8 +1683,12 @@ async function entryLines(
 /**
  * THE REPORT, as lines plus an exit code, so a test can read it without spawning anything.
  *
+ * **A KEY IS NEVER READ FROM THE ENVIRONMENT**: `resolveKey`, the zero-config triple and the built-in
+ * prefixes all read `~/.loom/pii.json`, so an `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`
+ * exported in the shell is ignored - it is not a key, and nothing reports it as one.
+ *
  * NO KEY MATERIAL, and that is a rule of the report rather than a property of today's code: every line here
- * is built from `entry.keyEnv`, `resolveKey(...).varName` and a SET / NOT SET, and there is no value in the
+ * is built from `entry.keyEntry`, `resolveKey(...).entry` and a SET / NOT SET, and there is no value in the
  * config it reads to interpolate anyway. `tests/provider_config_test.ts` runs this with the variable set to a
  * real secret and asserts the whole output does not contain it.
  *
@@ -1679,14 +1737,14 @@ export async function providersReport(
   // report that disagreed with the run would be worse than no report.
   const choice = resolveSpec({ config, path });
   if (!choice.ok) {
-    // NOTHING IN THE FILE, AND THE ENVIRONMENT MAY STILL STAND IN FOR ONE. Reported rather than hidden:
-    // `loom` would run, and nothing in the file says where the model came from. The entry is REGISTERED
-    // by this call exactly as a run would register it, so the key name joins the scrub list here too.
+    // NOTHING IN THE FILE, AND THE PII LIST MAY STILL STAND IN FOR ONE (`OPENAI_API_KEY` +
+    // `OPENAI_BASE_URL` + `--model`). Reported rather than hidden: `loom` would run,
+    // and nothing in the file says where the model came from.
     const fromEnv = resolveProvider({ config: emptyConfig(), path });
     if (fromEnv.ok && fromEnv.choice.source === "env") {
       lines.push(
-        "  the environment  " + fromEnv.choice.spec +
-          "   (IN USE - the key came from the environment",
+        "  the pii list  " + fromEnv.choice.spec +
+          "   (IN USE - the key came from ~/.loom/pii.json",
       );
       lines.push(
         "  and no entry exists yet; 'loom providers add' writes the entry this stands in for)",
@@ -1725,7 +1783,7 @@ export async function providersCommand(argv: string[]): Promise<number> {
   // refused NAMING what the command does, because a diagnostic that silently ignores an argument is one
   // somebody will believe after passing it one that mattered.
   //
-  // NO SUBCOMMANDS, and that is a decision rather than an omission (Xiaohu, 2026-10-05): "loom的一次性引导
+  // NO SUBCOMMANDS, and that is a decision rather than an omission: "loom的一次性引导
   // 是在命令行启动的时候如果没有provider的时候做，做出interactive，不需要引入loom providers." The wizard a
   // bare `loom` runs IS how an entry gets created; this stays the thing that TELLS you what a machine
   // would run. (The consequence, stated where a reader will find it: on a headless machine an entry is

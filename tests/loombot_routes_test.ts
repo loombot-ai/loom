@@ -948,7 +948,7 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
   // section ids, the form's controls and the two paragraphs about revoking are all still in the served bytes,
   // inside the sheet, because a person whose script never runs still has to read what pressing revoke does.
   //
-  // A LOCATION AND NOT A DIALOG is still the property being kept (Xiaohu, 2026-10-05): /settings can be
+  // A LOCATION AND NOT A DIALOG is still the property being kept: /settings can be
   // pasted, reloaded, bookmarked and reached by Back - it is an ADDRESS, and the client opens the sheet on it
   // (`client/panel.js` `settingsWanted`).
   //
@@ -994,7 +994,7 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
       "the door is one anchor, on every address",
     );
     // **THE DAEMON'S NOTE AND BUTTON ARE IN A SECTION OF THEIR OWN, WHICH IS A WIDTH FIX AND NOT A TIDY-UP**
-    // (Xiaohu, 2026-10-05): loose in a column they were outside the 34rem column (SHEET_TEXT.panel puts it on the
+    //: loose in a column they were outside the 34rem column (SHEET_TEXT.panel puts it on the
     // sections), and the note - white-space:pre-wrap, so its long line is kept whole - ran to the viewport's
     // edge. Read off the SERVED bytes, because the section is what the column is keyed on.
     const daemon = one.body.slice(
@@ -1019,7 +1019,7 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
       false,
       "the sentence under the device list is back in the served bytes",
     );
-    // **AND THE PHONE'S HALF IS GONE, NAME AND ALL** (Xiaohu, 2026-10-05): the section had come down to one
+    // **AND THE PHONE'S HALF IS GONE, NAME AND ALL**: the section had come down to one
     // paragraph the pairing page now says for itself, so the markup AND the /settings/phone address went with
     // it. An ABSENCE is the change here, asserted the way this repo pins a deleted door: a name that is still
     // a path is a door nobody meant to leave open.
@@ -1040,16 +1040,18 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
     ) {
       assertStringIncludes(one.body, id, "the settings sheet carries " + id);
     }
-    // AND NO CONTROL FOR A ROUTE THAT IS GONE (Xiaohu, 2026-10-05): the pairing panel went with POST /pair,
+    // AND NO CONTROL FOR A ROUTE THAT IS GONE: the pairing panel went with POST /pair,
     // and the code is printed by loombot's own terminal - so a 'show a code' button here could only ever 404.
     assert(
       !one.body.includes('id="pairbtn"'),
       "the settings sheet still offers the button whose route was deleted",
     );
     // AND THE MODEL'S LABELS ARE THE CONFIG FILE'S OWN FIELDS, lowercase, one short line each (Xiaohu,
-    // 2026-10-05): the only vocabulary a person has to learn is the one the file uses.
+    // 2026-10-05): the only vocabulary a person has to learn is the one the file uses. The key's row says
+    // "key" - its field in the file is `keyEntry`, which is now a PII ENTRY NAME and a
+    // word nobody outside the file has to know.
     for (
-      const key of ["name", "protocol", "model", "baseUrl", "keyEnv", "maxContext", "maxTokens"]
+      const key of ["name", "protocol", "model", "baseUrl", "key", "maxContext", "maxTokens"]
     ) {
       assertStringIncludes(
         one.body,

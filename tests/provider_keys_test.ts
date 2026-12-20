@@ -1,10 +1,12 @@
 // A KEY THE HARNESS READS IS A KEY THE AGENT MUST NOT INHERIT.
 //
 // `loom/repl/proc.ts` asks `providers/keyvars.ts` `mustScrub` of every variable before a repl child or an
-// MCP command starts, and that function is a RULE rather than a list: any name ending in `_API_KEY`, any
-// name in loom's own `LOOM_` namespace, and any name a config entry named. This file keeps the rule honest
-// in both directions - every `KEY_VAR` an adapter exports must be DROPPED by it (so a provider added later
-// cannot quietly widen what the agent holds), and the scrub must actually apply it.
+// MCP command starts, and that function is a RULE rather than a list: any name ending in `_API_KEY` and any
+// name in loom's own `LOOM_` namespace. (A THIRD PART - every name a config entry named - is gone: a
+// provider key is a pii entry in `~/.loom/pii.json`, never a variable an adapter reads out of the
+// environment, so no configured name is a thing a child could inherit.) This file keeps the rule
+// honest in both directions - every `KEY_VAR` an adapter exports must be DROPPED by it (so a provider added
+// later cannot quietly widen what the agent holds), and the scrub must actually apply it.
 import { assert, assertEquals } from "@std/assert";
 import {
   ADAPTER_KEY_VARS,
@@ -13,7 +15,7 @@ import {
   mustScrub,
   PROVIDER_KEY_VARS,
 } from "../loom/providers/keyvars.ts";
-import { clearProviderRegistry, parseConfig, registerProviders } from "../loom/providers/config.ts";
+import { parseConfig } from "../loom/providers/config.ts";
 import { inheritableEnv } from "../loom/repl/proc.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
 
@@ -52,9 +54,9 @@ Deno.test("THE PROPERTY: the rule drops every KEY_VAR an adapter in this directo
 
 Deno.test("inheritableEnv drops every shape of key the rule names, and is a list rather than a wipe", async () => {
   // SET THEM HERE, so this is a statement about the rule rather than about what this machine exports. The
-  // four shapes that matter: a vendor key a list could have known (the pattern), a vendor key NO list ever
-  // knew (the pattern again - the case the list could not cover), a name of loom's own that is not
-  // key-shaped (the prefix), and one a config entry named (the registered set).
+  // three shapes that matter: a vendor key a list could have known (the pattern), a vendor key NO list ever
+  // knew (the pattern again - the case the list could not cover), and a name of loom's own that is not
+  // key-shaped (the prefix).
   //
   // AND SET THEM INSIDE THE WINDOW (`withEnvWindow`, 2026-10-17), which is what makes that sentence true:
   // `deno test --parallel` gives each test FILE its own ISOLATE and the ENVIRONMENT is the OS's, so a sibling
@@ -77,37 +79,40 @@ Deno.test("inheritableEnv drops every shape of key the rule names, and is a list
   });
 });
 
-Deno.test("every adapter variable the config falls back to is scrubbed", () => {
-  // `config.ts` `resolveKey` step 3 reads `ADAPTER_KEY_VARS[protocol]` - the variable an adapter reads when a
-  // config entry names none - and it must be a variable the agent cannot inherit. Checked HERE rather than
-  // in `keyvars.ts` because this file is the one place that already holds every adapter variable to the
-  // same standard, and a mapping added without a matching rule is otherwise a secret the agent's children
-  // hold.
-  const missing = Object.entries(ADAPTER_KEY_VARS)
-    .filter(([, name]) => !mustScrub(name))
-    .map(([protocol, name]) => protocol + " -> " + name);
-  assertEquals(missing, [], "an adapter's variable is not scrubbed");
+Deno.test("every adapter's default key name is still a scrubbed variable AND a valid pii entry name", () => {
+  // `ADAPTER_KEY_VARS[protocol]` is a PII ENTRY NAME now (the name `resolveKey` reads when the entry names
+  // none), not a variable the config reads out of the environment. Two things follow and are pinned here:
+  // the names the adapters export are still scrubbed (so a child cannot inherit one that happens to be set
+  // in the shell that started loom), and each one is a name the pii list will actually accept.
+  const configPath = "/tmp/loom-keys-test/config.json";
+  for (const [protocol, name] of Object.entries(ADAPTER_KEY_VARS)) {
+    assert(mustScrub(name), protocol + " -> " + name + " is not scrubbed");
+    // THE SHAPE THE CONFIG FILE ENFORCES ON keyEntry, asked of the config's own reader rather than copied.
+    assert(
+      parseConfig(
+        '{ "providers": { "mine": { "protocol": "openai", "keyEntry": "' + name + '" } } }',
+        configPath,
+      ).providers.mine.keyEntry === name,
+      protocol + " -> " + name + " is not a valid pii entry name",
+    );
+  }
 });
 
-Deno.test("a CONFIGURED keyEnv is scrubbed too - the name is data, so no rule can know it", () => {
-  // The part of the rule the PATTERN cannot make: `keyEnv` is written by a page (milestone 3), so the
-  // loader registers it at start-up and `repl/proc.ts` asks at spawn time. The end-to-end version of this -
-  // with a real file on disk and `inheritableEnv()` read before and after - is
-  // `tests/provider_config_test.ts`; what is pinned here is that the CONFIG is what registers it, so a
-  // loader that stopped calling `registerKeyVars` fails a test that has nothing to do with the file format.
+Deno.test("a CONFIGURED keyEntry is NOT scrubbed - it is a pii name, not a variable", () => {
+  // **THE THIRD PART OF THE RULE IS GONE**. It scrubbed every name a config entry
+  // named, because a provider key was a variable an adapter read from the environment and a child would
+  // have inherited it. The key is a pii entry's value in `~/.loom/pii.json` now, read by name and never
+  // from `Deno.env`, so a configured name is not a secret a process the agent starts could see - and
+  // scrubbing it would only be scrubbing a name nothing sets. The CONFIG is still the thing that decides
+  // it, so the assertion is on the parsed config's own `keyEntry`.
   const name = "CONFIG_TEST_REGISTERED_KEY";
   const config = parseConfig(
-    '{ "providers": { "mine": { "protocol": "openai", "keyEnv": "' + name + '" } } }',
+    '{ "providers": { "mine": { "protocol": "openai", "keyEntry": "' + name + '" } } }',
     "/tmp/loom-keys-test/config.json",
   );
-  registerProviders(config);
-  try {
-    assert(
-      mustScrub(name),
-      "the config loader did not register the name its entry reads its key from",
-    );
-  } finally {
-    clearProviderRegistry();
-    assert(!mustScrub(name), "the test's own cleanup failed");
-  }
+  assertEquals(config.providers.mine.keyEntry, name);
+  assert(
+    !mustScrub(name),
+    "a configured keyEntry is scrubbed, and it must not be: no configured name is a variable a child inherits",
+  );
 });

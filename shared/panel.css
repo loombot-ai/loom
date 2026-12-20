@@ -1970,7 +1970,7 @@ main h2 {
    #panel. It is a column on the SPACING SCALE (SHELL_CSS's --sp-4) rather than on 8px invented here - the
    section's own blocks, and the field rows inside the form, are one rhythm - and the measure is capped because
    every field here is a line of text and a long line of text is hard to read.
-   **AND THE DAEMON'S SECTION IS IN THE SELECTOR RATHER THAN BESIDE IT** (Xiaohu, 2026-10-05): its note and
+   **AND THE DAEMON'S SECTION IS IN THE SELECTOR RATHER THAN BESIDE IT**: its note and
    its button were direct children of <main>, which none of this reaches, and the note - white-space:pre-wrap,
    so its long line is kept whole - ran to the viewport's edge instead of wrapping in the column. */
 /* NO MEASURE OF ITS OWN ANY MORE: the block was capped at 34rem while the page was a 390-px drawer column, where
@@ -2103,9 +2103,9 @@ main h2 {
   text-overflow: clip;
   white-space: pre;
 }
-/* **THE SUGGESTION MENU IS OURS, AND THE REASON IS GEOMETRY** (Xiaohu, 2026-10-05). The native datalist
+/* **THE SUGGESTION MENU IS OURS, AND THE REASON IS GEOMETRY**. The native datalist
    popup is drawn by the OS: no CSS reaches it in any browser, so its width and its place on screen were never
-   ours to correct - and his screenshot showed it covering the keyEnv field beside the box it suggests for.
+   ours to correct - and his screenshot showed it covering the keyEntry field beside the box it suggests for.
    THE MENU IS ANCHORED TO THE BOX IT SUGGESTS FOR: .provurlbox IS that box (the input's own parent), so the
    menu takes its left edge, its whole width (box-sizing, so the two borders do not add to it) and the space
    directly under it. It can cover nothing BESIDE the field, only the rows below it - which is what a menu does.

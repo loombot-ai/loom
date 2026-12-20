@@ -805,7 +805,7 @@ async function main(): Promise<void> {
     );
 
     cloud = startCannedModel({ appDir: HERE + "app", appName: "board", boardDir });
-    // THE CANNED MODEL IS THE SESSION'S PROVIDER, and `keyEnv` is how loom gets a key: a name, never a value.
+    // THE CANNED MODEL IS THE SESSION'S PROVIDER, and `keyEntry` is how loom gets a key: a name, never a value.
     const cfg = JSON.parse(await Deno.readTextFile(home + "/.loom/config.json")) as Record<
       string,
       unknown
@@ -815,7 +815,7 @@ async function main(): Promise<void> {
         protocol: "openai",
         model: "rig-canned",
         baseUrl: `http://127.0.0.1:${cloud.port}/v1`,
-        keyEnv: "RIG_MODEL_KEY",
+        keyEntry: "RIG_MODEL_KEY",
         maxContext: 200000,
       },
     };

@@ -1,7 +1,7 @@
 /**
  * THE FIRST-RUN WIZARD: what `loom` ASKS when nothing is configured and somebody is looking at it.
  *
- * WHY IT EXISTS (Xiaohu, 2026-10-05): a machine with no `~/.loom/config.json` used to answer a bare
+ * WHY IT EXISTS: a machine with no `~/.loom/config.json` used to answer a bare
  * `loom` with a refusal that taught five spec strings, and the person reading it had to go and write a
  * JSON file by hand. The file is now the whole configuration, so the honest first run is to ask for it.
  *
@@ -43,7 +43,7 @@ import {
  * abandons rather than asking the same question at a closed stream forever - a hang is the one failure mode a
  * wizard must not have.
  *
- * THERE IS NO SECRET DOOR ANY MORE (Xiaohu, 2026-10-05). The wizard used to ask for the key ITSELF at a
+ * THERE IS NO SECRET DOOR ANY MORE. The wizard used to ask for the key ITSELF at a
  * raw-mode prompt that printed a star a byte, and `askSecret` existed so the plumbing could say whether the
  * terminal kept it off the screen. What this wizard asks for now is a variable NAME, which is not a secret
  * and needs no hiding - so the interface is `ask` and `say`, and `main.ts` lost the raw-mode reader with it.
@@ -152,11 +152,12 @@ async function askEndpoint(io: WizardIO, protocol: ProviderProtocol): Promise<st
   return "";
 }
 
-/** The key, as a VARIABLE NAME - the only way this wizard configures one (Xiaohu, 2026-10-05). */
+/** The key, as a PII ENTRY NAME - the only way this wizard configures one (a pii
+ *  entry since ). */
 async function askKey(
   io: WizardIO,
   protocol: ProviderProtocol,
-): Promise<{ keyEnv?: string } | undefined> {
+): Promise<{ keyEntry?: string } | undefined> {
   if (protocol === "bedrock") {
     io.say("key: none - bedrock's credentials are the AWS chain's (region and profile decide)");
     return {};
@@ -165,29 +166,27 @@ async function askKey(
     io.say("key: none - a scripted model is a file path, so there is nothing to store here");
     return {};
   }
-  const variable = PROTOCOL_INFO[protocol].keyEnv ?? "";
+  const variable = PROTOCOL_INFO[protocol].keyEntry ?? "";
   io.say(
-    "This asks for the NAME of the variable your key is in, never the key itself: the file names the",
+    "This asks for the NAME of the pii entry your key is stored under, never the key itself: the file",
   );
   io.say(
-    "variable, and the value stays in the environment of whatever runs a session - the one source a",
+    "names it, and the key itself goes in ~/.loom/pii.json (0600) with `loom pii add NAME KEY`. The",
   );
   io.say(
-    "container or a service manager can inject, and the one loom keeps out of everything the agent",
+    "file keeps nothing worth stealing, and the agent never sees the value - it is masked everywhere a",
   );
-  io.say(
-    "can start (a repl child, an MCP command, every sh). The file keeps nothing worth stealing.",
-  );
+  io.say("transcript goes.");
   const name = await withDefault(
     io,
-    "variable name" + (variable ? " [" + variable + "]" : "") + ": ",
+    "pii entry name" + (variable ? " [" + variable + "]" : "") + ": ",
     variable,
   );
   if (name === undefined) return undefined;
   // AN EMPTY ANSWER TAKES THE PROTOCOL'S OWN, which is what the question offered in brackets: the entry
-  // then names nothing and the adapter's own variable stands (`resolveKey` step 2). A name typed here is
-  // written into the entry, and `config.ts` registers it for the scrub the moment the file is read.
-  return name ? { keyEnv: name } : {};
+  // then names nothing and the adapter's own default name stands (`resolveKey`). A name typed here is
+  // written into the entry, and `loom` refuses the run with the name until it has a value in the pii list.
+  return name ? { keyEntry: name } : {};
 }
 /** The entry's name: the PROTOCOL's own unless that one is already taken. */
 async function askName(
@@ -265,7 +264,7 @@ async function createEntry(
 
   const entry: ProviderEntry = { protocol, model };
   if (baseUrl) entry.baseUrl = baseUrl;
-  if (key.keyEnv) entry.keyEnv = key.keyEnv;
+  if (key.keyEntry) entry.keyEntry = key.keyEntry;
   // THROUGH THE READER'S OWN DOOR, before anything is written: a value this wizard could not have checked
   // (an endpoint without http://, a variable name with a dash) is refused with the field named.
   parseEntry(name, entry, path);
@@ -356,7 +355,7 @@ async function chooseExisting(
 /** The entry's key, as SET/NOT SET and the variable - never the secret. */
 function keyLine(entry: ProviderEntry): string {
   const key = resolveKey(entry, entry.protocol);
-  return "key  " + (key.varName ?? "(none)") +
+  return "key  " + (key.entry ?? "(none)") +
     (key.value ? " SET (" + keySourceLabel(key) + ")" : " NOT SET");
 }
 

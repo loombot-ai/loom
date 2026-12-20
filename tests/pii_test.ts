@@ -542,6 +542,35 @@ Deno.test("pii: the verb is reachable as \`loom pii add\`, and its output carrie
   assertStringIncludes(help.out, "loom pii add <name> <literal>");
 });
 
+Deno.test("pii: `loom pii add NAME -` takes the value from STDIN, trimming one newline", async () => {
+  // A KEY ON A COMMAND LINE IS A KEY IN THE SHELL'S HISTORY FILE (and in `ps` while the command runs), so
+  // `-` reads the whole of stdin instead. What is stored is the literal trimmed, exactly as typed.
+  const root = fromFileUrl(import.meta.resolve("../"));
+  const home = await scratchDir("loom-pii-stdin-");
+  const secret = "sk-stdin-1234567890abcdef";
+  const cmd = new Deno.Command(Deno.execPath(), {
+    args: ["run", "-A", root + "loom/main.ts", "pii", "add", "OPENAI_API_KEY", "-"],
+    stdin: "piped",
+    stdout: "piped",
+    stderr: "piped",
+    env: childEnv({ HOME: home }),
+  }).spawn();
+  const w = cmd.stdin.getWriter();
+  await w.write(new TextEncoder().encode(secret + "\n"));
+  await w.close();
+  const { code, stdout, stderr } = await cmd.output();
+  const out = new TextDecoder().decode(stdout);
+  const err = new TextDecoder().decode(stderr);
+  assertEquals(code, 0, err);
+  const path = join(home, ".loom", "pii.json");
+  assertEquals(JSON.parse(await Deno.readTextFile(path)), [
+    { name: "OPENAI_API_KEY", literal: secret },
+  ]);
+  assert(!out.includes(secret) && !err.includes(secret), "the verb printed the value");
+  // THE VALUE NEVER APPEARS IN THE COMMAND LINE: the argv this test built holds `-`, which is the point.
+  assertStringIncludes(out, "OPENAI_API_KEY");
+});
+
 // ── THE `agent` FLAG, AND THE ENVIRONMENT A REPL IS GIVEN FROM IT ────────────────────────────────────────────
 
 Deno.test("pii: the agent flag is stored, listed, and survives an edit that leaves it alone", async () => {

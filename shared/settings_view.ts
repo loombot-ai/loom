@@ -121,7 +121,7 @@ export const MODEL_SECTION = `<section id="settingsmodel" class="settingsblock">
      - and the fifth is what that service's key is called, which is why it follows the endpoint. Then the
      two numbers. LABELS ARE THE CONFIG KEYS themselves, lowercase, because the only vocabulary anybody has
      to learn is the file's. -->
-<!-- **THE FORM IS CLOSED UNTIL SOMEBODY ASKS FOR IT** (Xiaohu, 2026-10-05): the list of configured models
+<!-- **THE FORM IS CLOSED UNTIL SOMEBODY ASKS FOR IT**: the list of configured models
      and 'add model' are what a person arrives at, and the editor is opened by ONE OF THE ROW'S VERBS or by
      'add model' - the 'edit' pattern the file viewer already uses, view first and Save back to view. THE
      HIDDEN ATTRIBUTE is set here AND a CSS line makes it count (PANEL_CSS: .fieldcol is display:flex, and an
@@ -132,7 +132,7 @@ export const MODEL_SECTION = `<section id="settingsmodel" class="settingsblock">
 </section>`;
 
 /**
- * THE MACHINE'S OWN CONTROL, IN A PLACE OF ITS OWN (Xiaohu, 2026-10-05): stopping loombot is a fact about the
+ * THE MACHINE'S OWN CONTROL, IN A PLACE OF ITS OWN: stopping loombot is a fact about the
  * DAEMON, not about the model and not about any session, so it is neither in the model form nor among the
  * session rows. The line above the button says what pressing it does - filled by the same script that fills
  * the button, in a DEV checkout only, so a release ships an invisible empty pair (stripDevOnly): a
@@ -437,11 +437,11 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
 <label class="provlab" for="provmodel">model</label>
 <input id="provmodel" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the model id this provider is called with">
 </div>
-<!-- **THE SERVICE, AND WHERE THE VENDOR GOES** (Xiaohu, 2026-10-05): an endpoint is the field a service
+<!-- **THE SERVICE, AND WHERE THE VENDOR GOES**: an endpoint is the field a service
      belongs in, and it is the one that DECIDES the field below it - which is why it comes first. **THE
      SUGGESTIONS ARE DATA**: the script fills the menu below from the server's own table (a label, an
      endpoint and the name of the key variable), keyed by the protocol chosen above; choosing a row fills
-     THIS box and the keyEnv box, so the endpoint and the variable that goes with it are one answer rather
+     THIS box and the keyEntry box, so the endpoint and the variable that goes with it are one answer rather
      than two. TYPING IS UNCHANGED: the menu suggests and never restricts, so any endpoint a person names is
      accepted. -->
 <!-- **THE ROW HAS AN ID BECAUSE ONE PROTOCOL DOES NOT HAVE THIS FIELD** (2026-11-06): chatgpt arrives as
@@ -452,7 +452,7 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
 <!-- **THE SUGGESTIONS ARE OUR OWN MENU NOW, AND NOT THE NATIVE DATALIST** (Xiaohu, 2026-10-05: "baseUrl 的下拉菜单
      不见了", and once he saw it, "看到下拉菜单了，不过没对齐"). Nothing was missing, and the position was never
      ours to fix: the native popup is drawn by the OS, no CSS reaches it in any browser, and his screenshot
-     showed it sitting over the keyEnv field BESIDE the box it belongs to. So the list is markup here - drawn
+     showed it sitting over the keyEntry field BESIDE the box it belongs to. So the list is markup here - drawn
      from the same table of services the answer already carries (provDrawServices) - and its geometry is ours:
      left-edged to THIS box and exactly as wide as it (PANEL_CSS .provurlbox / .provservicemenu).
      THE BOX KEEPS A PLAIN TEXT FIELD'S MANNERS, which is the rule that has to survive the change: a suggestion
@@ -465,16 +465,25 @@ aria-label, and a label may only point at a labelable control - Chrome reports t
 </div>
 </div>
 <div id="provkeys" class="fieldrow">
-<label class="provlab" for="provenv">keyEnv</label>
-<input id="provenv" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the variable that holds the key">
-<!-- ONE BOX, AND ONE LINE UNDER IT (Xiaohu, 2026-10-05). The key is a NAME: its value lives in the
-     environment of the process that runs a session - never in this file - so there is nothing here to paste,
-     nothing to reveal, and no second way of saying where a key comes from. The line says whether a key is set
-     and where from, or that none is set yet and which variable to start loombot with; the script fills it from
-     the state the route already answers with. -->
+<label class="provlab" for="provenv">key</label>
+<!-- **THE KEY IS A PII ENTRY NOW**: the value lives in ~/.loom/pii.json (0600) and
+     the CONFIG holds only the name it is stored under. So the row is a PICKER over the names this machine
+     already has - each option carrying the SHAPE of its value and never the value itself - with one last
+     option that is the way to add a new one: a name box (prefilled with the protocol's own default name) and
+     a value box. An existing name offers the value box too, where empty means KEEP and a new value replaces
+     the stored one; a save writes addPii / editPii FIRST and the entry keyEntry after it, so a refused key
+     leaves the config unwritten. -->
+<select id="provenv" class="provfield" autocomplete="off"></select>
+<input id="provkeyname" class="provfield" type="text" autocomplete="off" spellcheck="false" placeholder="the name ~/.loom/pii.json stores this key under" hidden>
+<!-- **THE KEY'S BOX IS MASKED** (type="password"), unlike the sensitive block's own value box: this field
+     is a long random key PASTED once, not a number typed from memory, so there is no typo to read back -
+     and a key on a shoulder is the whole thing worth hiding. It is the document's ONE password field. -->
+<input id="provkeyvalue" class="provfield" type="password" autocomplete="off" spellcheck="false" placeholder="the key itself: stored in ~/.loom/pii.json (0600), never in the config file">
+<!-- ONE LINE UNDER IT: whether the picked name has a value in the pii list, and what shape that value
+     leaves as; or that it has none yet. The script fills it from the state the route already answers with. -->
 <p id="provkeystate" class="provnote"></p>
 </div>
-<!-- **THE SIGN-IN BLOCK: WHERE baseUrl AND keyEnv WERE, FOR THE ONE PROTOCOL THAT HAS NEITHER**
+<!-- **THE SIGN-IN BLOCK: WHERE baseUrl AND keyEntry WERE, FOR THE ONE PROTOCOL THAT HAS NEITHER**
      (2026-11-06). A ChatGPT plan is not a key and not an endpoint: it is the OAuth token Codex CLI wrote at
      ~/.codex/auth.json, so the two fields above are gone for chatgpt and this row stands in their place.
      THE STATE IS NOT THE PAGE'S TO INVENT: the line is the server's (GET /apis/provider/codex) and the page

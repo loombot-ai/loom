@@ -332,7 +332,7 @@ try {
             protocol: "openai",
             model: "rig-canned",
             baseUrl: `http://127.0.0.1:${cloud.port}/v1`,
-            keyEnv: "RIG_MODEL_KEY",
+            keyEntry: "RIG_MODEL_KEY",
             maxContext: 200000,
           },
         },
