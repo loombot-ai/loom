@@ -15,27 +15,9 @@ const ENTRY_NAMES = new Set<string>(ENTRY_FILES);
 /** The root README is not read through the cap at all: the prompt pastes it whole into every request. */
 const ROOT_README = "README.md";
 
-/** Already over the cap when the rule was written. Splitting one is a content change of its own, not part
- * of the change that wrote the rule; the second test below fails on a STALE exemption, so a file that has
- * been split must also leave this list. */
-const OVER_WHEN_PINNED =
-  "over the cap when the size rule was written; split it in a change of its own";
-const EXEMPT = new Map([
-  ["AGENT.md", OVER_WHEN_PINNED],
-  ["briefing-a-subagent/README.md", OVER_WHEN_PINNED],
-  ["browser-for-online-tasks/README.md", OVER_WHEN_PINNED],
-  ["building-a-loom-app/README.md", OVER_WHEN_PINNED],
-  ["file-viewer/README.md", OVER_WHEN_PINNED],
-  ["mcp/README.md", OVER_WHEN_PINNED],
-  ["modes-in-loom/README.md", OVER_WHEN_PINNED],
-  ["parallel-agents-one-repo/README.md", OVER_WHEN_PINNED],
-  ["prompt-cache-cost-and-ttl/README.md", OVER_WHEN_PINNED],
-  ["repeated-work/README.md", OVER_WHEN_PINNED],
-  ["software-engineering/README.md", OVER_WHEN_PINNED],
-  ["task-board/README.md", OVER_WHEN_PINNED],
-  ["writing-a-tool-module/README.md", OVER_WHEN_PINNED],
-  ["writing-payloads-in-repl-code/README.md", OVER_WHEN_PINNED],
-]);
+/** A file that cannot be split YET, with the reason. Empty since every entry was split under the cap; a path
+ * added here needs its reason, and the second test below fails on a STALE one (a file gone or back under). */
+const EXEMPT = new Map<string, string>([]);
 
 /** What `read()` returns for a text file: every line prefixed `<n padded to the widest>: ` - so a file
  * whose raw bytes fit can still be cut. Counted the way `loom/repl/js/fileverbs.ts` numbers lines. */
@@ -45,20 +27,24 @@ function numberedBytes(text: string): number {
   return new TextEncoder().encode(text).length + lines * (width + 2);
 }
 
-/** Every README.md / AGENT.md under the tree but the root README, relative to it, with what one `read()`
+/** Every markdown file under the tree but the root README - an entry file, or a detail file an entry links
+ * to, which the reader is just as likely to open with one `read()` - relative to it, with what one `read()`
  * of it returns, in bytes. `_removed/` is retired and no reader reads it (see `loom/library/AGENT.md`). */
 function entryFiles(dir = LIBRARY, out: { path: string; bytes: number }[] = []) {
   for (const e of Deno.readDirSync(dir)) {
     const p = join(dir, e.name);
     if (e.isDirectory && e.name !== "_removed" && e.name !== "node_modules") entryFiles(p, out);
-    else if (e.isFile && ENTRY_NAMES.has(e.name) && relative(LIBRARY, p) !== ROOT_README) {
+    else if (
+      e.isFile && (ENTRY_NAMES.has(e.name) || e.name.endsWith(".md")) &&
+      relative(LIBRARY, p) !== ROOT_README
+    ) {
       out.push({ path: relative(LIBRARY, p), bytes: numberedBytes(Deno.readTextFileSync(p)) });
     }
   }
   return out;
 }
 
-Deno.test("library entry size: one read() returns every README.md / AGENT.md under loom/library/ whole", () => {
+Deno.test("library entry size: one read() returns every README.md / AGENT.md - and every file they link - whole", () => {
   const files = entryFiles();
   assert(
     files.length > 20,

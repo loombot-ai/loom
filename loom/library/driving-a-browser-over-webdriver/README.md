@@ -6,6 +6,8 @@ as_of: 2026-10-02
 
 # A driver's null is not evidence of absence
 
+**End a WebDriver script in `return` (never a bare IIFE), and run a positive control in the same session before believing any `null`; the click/actions difference, Safari's permission, the real window and the screenshot are below.**
+
 Measured 2026-10-02 on this machine: Safari 26.5.2 driven over `safaridriver`, from Deno, with plain
 `fetch`. Three runs were wasted, and nothing about them looked wrong — HTTP 200, a well-formed JSON body,
 no error to read. The script sent to `POST /session/<id>/execute/sync` was an IIFE with no outer `return`:

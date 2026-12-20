@@ -7,6 +7,7 @@
 // answering ok while the read threw, a SKILL paragraph still teaching the send door, and a refusal that
 // carries a fold.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { agentText, entryText } from "./fixtures/entry_text.ts";
 import { create, spec } from "../loom/library/task-board/tasks.ts";
 import {
   boardFrame,
@@ -267,9 +268,8 @@ Deno.test("board tools: a board NOTHING can read is still the tool's ERROR, not 
 });
 
 Deno.test("board tools: README.md teaches the declared door, not the send door", async () => {
-  const skill = await Deno.readTextFile(
-    new URL("../loom/library/task-board/README.md", import.meta.url),
-  );
+  // The ENTRY, not just its README: a README links its detail files, and a claim may sit in one of them.
+  const skill = await entryText(new URL("../loom/library/task-board/", import.meta.url));
   // THE DECLARED DOOR, TAUGHT:
   assertStringIncludes(skill, "workers.board.select({ id", "the select call is taught");
   assertStringIncludes(skill, "workers.board.refresh()", "the refresh call is taught");
@@ -285,14 +285,15 @@ Deno.test("board tools: README.md teaches the declared door, not the send door",
     assertEquals(
       skill.includes(door),
       false,
-      "README.md still teaches a board verb through generic send: " + door,
+      "the task-board entry (README.md or a file beside it) still teaches a board verb through generic send: " +
+        door,
     );
   }
   // THE OLD LIE, GONE: an unknown id is the tool's error, not a sentence said on the page.
   assertEquals(
     skill.includes("said on the page and leaves the view where it was"),
     false,
-    "the sentence routing an unknown id to the page is still in README.md",
+    "the sentence routing an unknown id to the page is still in the task-board entry",
   );
   // AND THE FLIP THE ENTRY USED TO OFFER IS GONE, because it never worked: a rule's frames are ANSWERS to
   // the request that produced them, so returning an action from `showing` reaches only the page that
@@ -344,7 +345,7 @@ Deno.test("board tools: README.md's verb list is the module's verbs, count and a
 });
 
 Deno.test("board tools: the library's AGENT.md points at the declared door too", async () => {
-  const agent = await Deno.readTextFile(new URL("../loom/library/AGENT.md", import.meta.url));
+  const agent = await agentText(new URL("../loom/library/", import.meta.url));
   assertEquals(
     agent.includes('send({action: "select"'),
     false,

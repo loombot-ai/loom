@@ -6,6 +6,8 @@ as_of: "2026-10-10"
 
 # What a turn costs, and when extra structure earns it
 
+**Write less per turn rather than aiming for fewer turns, and never drop a check to be brief: the measurement says shorter turns bought time, not fewer turns, and the shapes below say which one-liners are worth it.**
+
 Measured on 20 SWE-bench Verified instances, the same tasks with and without terseness guidance in the prompt:
 
     turns per task    23.5 -> 23.0    unchanged
