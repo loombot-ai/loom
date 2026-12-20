@@ -17,11 +17,13 @@ import {
   piiRows,
   redactText,
   redactTranscript,
+  skeletonOf,
 } from "../loom/pii.ts";
 import { Repl } from "../loom/repl/repl.ts";
 import { run, TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { childEnv } from "./spawned.ts";
+import { withEnvWindow } from "./fixtures/env_window.ts";
 
 const HOME = await scratchDir("loom-pii-");
 const entry = (name: string, literal: string, extra: string[] = []): PiiEntry => ({
@@ -142,12 +144,84 @@ Deno.test("pii: no list at all means the array is handed on unchanged", () => {
   assertEquals(piiMask(messages, join(HOME, "no-home")), messages);
 });
 
-Deno.test("pii add: a skeleton shorter than 8 characters is refused, and the value is not printed", async () => {
+Deno.test("pii add: a value shorter than 8 characters is STORED and NOT MASKED, and it is not printed", () => {
+  // OWNER, 2026-12-20: a short password is worth storing for code to use (`pii:[...]`), and a value this short
+  // must not be masked - it would eat the digits of phone numbers, order ids and timestamps. So the write
+  // SUCCEEDS and the entry takes part in no replacement at all.
   const path = join(HOME, "short", ".loom", "pii.json");
-  const r = addPii("sin", "123-4567", path);
+  const r = addPii("pw", "1234", path);
+  assertEquals(r.code, 0);
+  assertEquals(piiRead(path), [entry("pw", "1234")]);
+  assertStringIncludes(r.out.join("\n"), "NOT masked");
+  assert(!r.out.join("").includes("1234"), "the output carries no digit of the value");
+  // NO FORMS, so no page would draw a shape and no transcript would replace it - and the value's own digits
+  // sitting in an order id or a timestamp stay as they are.
+  const read = piiRead(path);
+  assertEquals(formsOf(read[0]), []);
+  assertEquals(piiRows(read)[0].shapes, []);
+  const redacted = redactTranscript(
+    [{ role: "user", content: "order 1234 shipped, card 9999" }],
+    piiForms(read),
+  );
+  assertEquals(redacted[0].content, "order 1234 shipped, card 9999");
+});
+
+Deno.test("pii: the skeleton counts LETTERS AND DIGITS IN ANY SCRIPT - punctuation is the only separator", () => {
+  // WHAT MIN_SKELETON COUNTS IS `\p{L}` AND `\p{N}`, NOT ASCII (review of #56, 2026-12-20): the ASCII class
+  // split `pässwörd` into three groups, counted it as SIX characters, and so stored a password long enough to
+  // mask and masked it in nothing - the exact silent hole this feature exists to close, in another script.
+  assertEquals(skeletonOf("pässwörd"), "pässwörd");
+  assertEquals(skeletonOf("pässwörd").length, 8);
+  const accented = entry("pw", "pässwörd");
+  assertEquals(formsOf(accented), ["pässwörd"], "no separators: the value is its own one form");
+  assertEquals(
+    redactText("the word is pässwörd here", piiForms([accented])),
+    "the word is [[masked pw]] here",
+    "a long enough value in another script is masked like any other",
+  );
+  assertEquals(piiRows([accented])[0].shapes, ["########"], "a shape is one `#` per character");
+  // THE BOUNDARY: seven letters is short, eight is masked - and the accent is a letter, not a separator.
+  assertEquals(formsOf(entry("pw", "pässwör")), [], "seven letters once the separators are gone");
+  // AND ASCII BEHAVIOUR DID NOT MOVE: `!` and `_` are separators in both classes, so six letters stay six.
+  assertEquals(skeletonOf("a!b@c#d$e%f^"), "abcdef");
+  assertEquals(
+    formsOf(entry("pw", "a!b@c#d$e%f^")),
+    [],
+    "six letters once the punctuation is gone",
+  );
+  assertEquals(skeletonOf("123-456-7890"), "1234567890");
+  assertEquals(
+    formsOf(entry("phone", "123-456-7890")).length,
+    5,
+    "the five phone forms are unchanged",
+  );
+  // A LETTER OUTSIDE THE BMP IS ONE CHARACTER AND TWO UTF-16 UNITS (`𐐷` is a Deseret letter): the count is over
+  // code points, so four letters are four - not eight, which would have masked a value that is too short.
+  const astral = "𐐷𐐷𐐷𐐷";
+  assertEquals(astral.length, 8, "the fixture is four characters and eight UTF-16 units");
+  assertEquals(
+    skeletonOf(astral),
+    astral,
+    "the `u` flag is what keeps a surrogate pair out of the split",
+  );
+  assertEquals(formsOf(entry("pw", astral)), [], "four letters, not eight");
+});
+Deno.test("pii add: a short value's extra is NOT a form either - the value is masked in no spelling", () => {
+  const path = join(HOME, "short-extra", ".loom", "pii.json");
+  assertEquals(addPii("pw", "1234", path, ["12 34"]).code, 0);
+  const read = piiRead(path);
+  assertEquals(formsOf(read[0]), []);
+  assertEquals(piiForms(read), []);
+});
+
+Deno.test("pii add: nothing left once the separators are gone is refused, and it writes nothing", async () => {
+  // THE ONE LITERAL REFUSAL THERE IS NOW (owner, 2026-12-20): a SHORT value is stored and not masked, so what
+  // is left of the length rule is only that there has to be a value at all.
+  const path = join(HOME, "blank", ".loom", "pii.json");
+  const r = addPii("blank", "---", path);
   assertEquals(r.code, 2);
-  assertStringIncludes(r.err ?? "", "8");
-  assert(!(r.err ?? "").includes("123"), "a refusal must not echo the value into a transcript");
+  assertStringIncludes(r.err ?? "", "there is no value there");
+  assert(!(r.err ?? "").includes("---"), "a refusal must not echo the value into a transcript");
   assertEquals(await exists(path), false, "a refusal writes nothing");
 });
 
@@ -222,13 +296,26 @@ Deno.test("pii edit: the refusals are addPii's, and none of them writes", () => 
   const gone = editPii("nothing", "anything", "", path);
   assertEquals(gone.code, 2);
   assertStringIncludes(gone.err ?? "", "nothing");
-  // A LITERAL TOO SHORT TO MASK.
-  const short = editPii("sin", "sin", "123-4567", path);
-  assertEquals(short.code, 2);
-  assertStringIncludes(short.err ?? "", "8");
-  assert(!(short.err ?? "").includes("123"), "a refusal must not echo the value into a transcript");
+  // NOTHING LEFT ONCE THE SEPARATORS ARE GONE - THE ONE LITERAL REFUSAL THERE IS NOW (owner, 2026-12-20): a
+  // SHORT value is refused by neither writer any more, it is stored and not masked (`formsOf`).
+  const blank = editPii("sin", "sin", "---", path);
+  assertEquals(blank.code, 2);
+  assertStringIncludes(blank.err ?? "", "there is no value there");
   // AND THE SAME NAME FOR THE SAME NAME IS NOT A DUPLICATE: it is an entry edited in place.
   assertEquals(piiRead(path), [entry("sin", "123456789"), entry("card", "4111111111111111")]);
+});
+
+Deno.test("pii edit: a SHORT value replaces the value, and is NOT masked", () => {
+  // OWNER, 2026-12-20: a value shorter than MIN_SKELETON is stored so code can be handed it, and it takes
+  // part in no replacement - so an edit to one has to be as accepted as an add of one, and as quiet about it.
+  const path = join(HOME, "short-edit", ".loom", "pii.json");
+  assertEquals(addPii("sin", "123456789", path).code, 0);
+  const r = editPii("sin", "sin", "1234", path);
+  assertEquals(r.code, 0);
+  assertEquals(piiRead(path), [entry("sin", "1234")], "the value was replaced, not kept");
+  assertStringIncludes(r.out.join("\n"), "NOT masked");
+  assert(!r.out.join("").includes("1234"), "the output carries no digit of the value");
+  assertEquals(piiForms(piiRead(path)), [], "a short value takes part in no replacement");
 });
 
 Deno.test("pii add: extra is the escape hatch, taken verbatim", () => {
@@ -243,19 +330,14 @@ Deno.test("pii add: extra is the escape hatch, taken verbatim", () => {
   );
 });
 
-Deno.test("pii add: a short value edited into the FILE is refused at the read too", async () => {
+Deno.test("pii: a short value edited into the FILE by hand is read, and it is not masked", async () => {
+  // THE READER TAKES IT TOO: the length is a masking rule now, not a validity rule, and a file a person wrote
+  // by hand is not refused for holding a short value.
   const path = join(HOME, "handmade", ".loom", "pii.json");
   await Deno.mkdir(join(HOME, "handmade", ".loom"), { recursive: true });
-  await Deno.writeTextFile(path, JSON.stringify([{ name: "sin", literal: "123-4567" }]));
-  let said = "";
-  try {
-    piiRead(path);
-    throw new Error("a short value must be refused by the reader too, not only by the writer");
-  } catch (e) {
-    said = e instanceof Error ? e.message : String(e);
-  }
-  assertStringIncludes(said, "8");
-  assert(!said.includes("4567"), "the sentence names the file and the rule, never the value");
+  await Deno.writeTextFile(path, JSON.stringify([{ name: "pw", literal: "123-4567" }]));
+  assertEquals(piiRead(path), [entry("pw", "123-4567")]);
+  assertEquals(piiForms(piiRead(path)), [], "and it takes part in no replacement");
 });
 
 Deno.test("pii: the verb is reachable as \`loom pii add\`, and its output carries no digit", async () => {
@@ -375,6 +457,62 @@ Deno.test("pii: an exec's environment reaches the body and `sh`, past mustScrub"
   }
 });
 
+Deno.test("pii: a repl child does NOT inherit the harness's PII_KEYS - the exec's own arrives", async () => {
+  // THE HARNESS'S LIST IS NOT THIS REPL'S LIST. `PII_KEYS` is delivered PER EXEC (`worker/agent.ts`
+  // `#piiEnvForExec`), so a child that booted with a copy inherited from whatever started the harness - a loom
+  // session's own environment carries one - would (a) answer `Deno.env.get("PII_KEYS")` with ANOTHER
+  // machine's list and (b) have every exec's `PII_KEYS` REFUSED in the child (`js_repl.ts` `BOOT_ENV`: a name
+  // the child booted with cannot be replaced), so the list the agent reads could never be the current one.
+  //
+  // MEASURED 2026-12-20: exactly that left this file's exec-environment test and the `repl_run({ pii })` one
+  // RED ON MAIN when `deno task test` ran inside a loom session - the child had booted with the session's
+  // `PII_KEYS`, so the harness's own fix is `loom/repl/proc.ts` `HARNESS_DELIVERED`, pinned here.
+  await withEnvWindow(["PII_KEYS"], async () => {
+    Deno.env.set("PII_KEYS", "SOMEONE_ELSES_LIST");
+    const dir = await scratchDir("loom-pii-inherit-");
+    const repl = new Repl({
+      name: "inherit",
+      workdir: dir,
+      logDir: dir,
+      bridgeUrl: "http://127.0.0.1:1",
+      token: "t",
+      workerId: "w-1",
+      attachmentLimits: TEST_LIMITS,
+      onOutput: () => {},
+      onPromotedMs: () => {},
+    });
+    const said = (v: unknown) =>
+      (v as Array<{ text?: string }> | undefined)?.map((b) => b.text ?? "").join("") ?? "";
+    const read = 'return JSON.stringify([Deno.env.get("PII_KEYS") ?? null])';
+    try {
+      // THE EXEC'S OWN LIST REACHES THE BODY: not refused as a name the child booted with.
+      const named = await repl.run(read, "e1", {
+        waitMs: 250,
+        maxWaitMs: 30_000,
+        wake: () => false,
+        env: { PII_KEYS: "CF_token" },
+      });
+      assertEquals(
+        JSON.parse(said(named.value)),
+        ["CF_token"],
+        "the exec's PII_KEYS did not arrive: " + String(named.error ?? ""),
+      );
+      // AND NOTHING OF THE HARNESS'S LIST IS IN THE CHILD: an exec that names no environment reads none.
+      const bare = await repl.run(read, "e2", {
+        waitMs: 250,
+        maxWaitMs: 30_000,
+        wake: () => false,
+      });
+      assertEquals(
+        JSON.parse(said(bare.value)),
+        [null],
+        "the child inherited the harness's PII_KEYS",
+      );
+    } finally {
+      await repl.close();
+    }
+  });
+});
 Deno.test("pii: a name the repl's own environment already has is refused, not overwritten", async () => {
   const dir = await scratchDir("loom-pii-clash-");
   const repl = new Repl({

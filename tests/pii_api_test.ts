@@ -9,7 +9,8 @@
 //
 //   1. `/pii` IS GONE - a 404, not a redirect and not a page kept for a bookmark. An address that answers for a
 //      screen no longer in the product is a lie a bookmark can tell for years.
-//   2. IT OWNS NO RULE. The skeleton's eight characters, the duplicate name, the groups and the length table are
+//   2. IT OWNS NO RULE. The empty value, the name's alphabet, the duplicate name, whether a value is masked at
+//      all (a SHORT one is stored and NOT masked, owner 2026-12-20), the groups and the length table are
 //      `loom/pii.ts`'s (`addPii`, the same function `loom pii add` calls), so this asks the ROUTE and checks the
 //      ANSWER - a refusal is the server's own sentence and nothing was written.
 //   3. A VALUE IS NEVER IN AN ANSWER. Not after a save, not in a refusal: what travels is the name, the marker and
@@ -161,15 +162,32 @@ Deno.test("sensitive info: a duplicate name is the server's refusal and nothing 
   });
 });
 
-Deno.test("sensitive info: the eight characters and the name's alphabet are the CLI's rules, not the page's", async () => {
+Deno.test("sensitive info: a SHORT value is accepted, stored, and comes back with no shapes", async () => {
+  // OWNER, 2026-12-20: a value shorter than 8 characters once its separators are gone is no longer a refusal -
+  // it is stored so code can be handed it, and it is NOT MASKED. The server owns no opinion about the length:
+  // `loom/pii.ts` `formsOf` is what decides a value has no shapes, and the page draws "not masked — too short"
+  // for a row the server answered with `shapes: []`.
   await withServer(async (c) => {
-    // SEVEN CHARACTERS ONCE THE SEPARATORS ARE GONE: `addPii`'s own refusal, quoted with its length and never its
-    // characters - which is why the sentence is asserted without the digits.
-    const short = await write(c.base, { what: "add", name: "card", value: "1234567" });
-    assertEquals(short.ok, false);
-    assertStringIncludes(short.said ?? "", "fewer than 8");
-    assert(!short.raw.includes("1234567"), "a refusal is allowed to say 7, and never which 7");
+    const short = await write(c.base, { what: "add", name: "pw", value: "1234" });
+    assertEquals(short.ok, true, "a short value was refused: " + short.said);
+    const row = short.rows.find((r) => r.name === "pw");
+    assertEquals(row?.shapes, [], "a short value came back with shapes it is never replaced as");
+    assertEquals(row?.placeholder, "[[masked pw]]");
+    assert(!short.raw.includes("1234"), "the answer never carries the value");
+    // IT IS ON DISK, WHICH IS THE WHOLE POINT: the file is the CLI's own, and it holds what was typed.
+    assertEquals(JSON.parse(await Deno.readTextFile(c.at)), [{ name: "pw", literal: "1234" }]);
+    // AND A READ AGREES: the shapes stay empty on the next answer too.
+    const again = await read(c.base);
+    assertEquals(again.rows.find((r) => r.name === "pw")?.shapes, []);
+  });
+});
 
+Deno.test("sensitive info: the empty value and the name's alphabet are the CLI's rules, and write nothing", async () => {
+  await withServer(async (c) => {
+    // NOTHING IS LEFT ONCE THE SEPARATORS ARE GONE: that IS a refusal, and it echoes no value either.
+    const empty = await write(c.base, { what: "add", name: "blank", value: "---" });
+    assertEquals(empty.ok, false);
+    assertStringIncludes(empty.said ?? "", "there is no value there");
     const badName = await write(c.base, { what: "add", name: "not a name", value: SIN });
     assertEquals(badName.ok, false);
     assertStringIncludes(badName.said ?? "", "is not a name");
@@ -221,8 +239,8 @@ Deno.test("sensitive info: `edit` renames, replaces, or both - and refuses a nam
       "an empty box left the value alone",
     );
 
-    // (C) AND IT OWNS NO RULE EITHER: the duplicate, the unknown name and the eight characters are `loom/pii.ts`'s,
-    // answered here as sentences and never as digits.
+    // (C) AND IT OWNS NO RULE EITHER: the duplicate, the unknown name and whether a value is masked at all
+    // are `loom/pii.ts`'s, answered here as sentences and never as digits.
     const dup = await write(c.base, { what: "edit", name: "sin-bc", to: "card" });
     assertEquals(dup.ok, false, "a rename onto a taken name was accepted");
     assertStringIncludes(dup.said ?? "", "is already registered");
@@ -230,9 +248,11 @@ Deno.test("sensitive info: `edit` renames, replaces, or both - and refuses a nam
     const ghost = await write(c.base, { what: "edit", name: "nothing", to: "anything" });
     assertEquals(ghost.ok, false);
     assertStringIncludes(ghost.said ?? "", "there is no value registered as");
-    const short = await write(c.base, { what: "edit", name: "card", to: "card", value: "1234567" });
-    assertEquals(short.ok, false);
-    assertStringIncludes(short.said ?? "", "fewer than 8");
+    // A SHORT VALUE ON EDIT IS STORED AND NOT MASKED: the row comes back with no shapes.
+    const short = await write(c.base, { what: "edit", name: "card", to: "card", value: "1234" });
+    assertEquals(short.ok, true);
+    assertEquals(short.rows.find((r) => r.name === "card")?.shapes, []);
+    assert(!short.raw.includes("1234"), "the answer never carries the value");
     // AND EVERY ANSWER CARRIES THE LIST, refusals included.
     assertEquals(short.rows.length, 2);
   });

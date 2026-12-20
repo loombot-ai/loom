@@ -19,10 +19,11 @@
 // a replacement (`value` present), or both. AN ABSENT OR EMPTY `value` KEEPS THE VALUE THAT IS THERE - a value
 // is never drawn again once saved, so the editor's box is empty and empty has to mean 'leave it'.
 //
-// NOTHING HERE IS A RULE. `loom/pii.ts` decides everything about what a value IS - eight characters at least, the
-// name's alphabet, the groups, the length table, the duplicate - and computes the shapes; `addPii` and `removePii`
-// write the file at 0600. This module decides only what travels, exactly as `devices_api.ts` and `provider_api.ts`
-// decide only their own fields. A second copy of the eight characters is the copy that would drift.
+// NOTHING HERE IS A RULE. `loom/pii.ts` decides everything about what a value IS - whether it is masked at all
+// (a value shorter than its `MIN_SKELETON` is stored and NOT masked, owner 2026-12-20), the name's alphabet, the
+// groups, the length table, the duplicate - and computes the shapes; `addPii` and `removePii` write the file at
+// 0600. This module decides only what travels, exactly as `devices_api.ts` and `provider_api.ts` decide only
+// their own fields. A second copy of those rules is the copy that would drift.
 //
 // **NO ANSWER HERE CAN CARRY A VALUE.** The rows are `piiRows` (`loom/pii.ts`), a type with no field a literal could
 // arrive in, and a refusal is the message `addPii` wrote - which names the NAME and never the value, because that
