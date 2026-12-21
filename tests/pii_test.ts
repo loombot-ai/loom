@@ -417,18 +417,18 @@ Deno.test("pii edit: a RENAME keeps the value, and the new name is what masks it
   assertEquals(addPii("sin", "123456789", path).code, 0);
   // AN EMPTY LITERAL IS THE PAGE'S OWN CASE: a saved value is never drawn again, so the editor's value box is
   // empty and empty has to mean 'leave it'. "" and undefined are the same answer.
-  const r = editPii("sin", "sin-bc", "", path);
+  const r = editPii("sin", "sin_bc", "", path);
   assertEquals(r.code, 0);
   assertEquals(
     piiRead(path),
-    [entry("sin-bc", "123456789")],
+    [entry("sin_bc", "123456789")],
     "the value travels, the name does not",
   );
   const forms = piiForms(piiRead(path));
-  assertEquals(redactText("id 123-456-789", forms), "id [[masked sin-bc]]");
+  assertEquals(redactText("id 123-456-789", forms), "id [[masked sin_bc]]");
   // AND WHAT A RENAME MUST NOT DO: leave the old marker standing.
   assert(!r.out.join("\n").includes("[[masked sin]]"), "printed: " + r.out.join("\n"));
-  assertStringIncludes(r.out.join("\n"), "[[masked sin-bc]]");
+  assertStringIncludes(r.out.join("\n"), "[[masked sin_bc]]");
 });
 
 Deno.test("pii edit: a FILLED literal replaces the value, and the old one stops masking", () => {
@@ -595,7 +595,12 @@ Deno.test("pii: a value reaches a repl's environment only when its agent flag is
   const path = join(dir, "pii.json");
   assertEquals(addPii("CF_token", "abcdefgh12345678", path, true).code, 0);
   assertEquals(addPii("sin", "123-456-7890", path).code, 0);
-  assertEquals(addPii("Some-ID", "123456789012", path, true).code, 0);
+  // THE NAME IS AN ENVIRONMENT VARIABLE NAME (`LOOM_PI_<name>`), so a dashed one is refused AT THE WRITE
+  // and there is no second rule at the delivery to trip over.
+  const dashed = addPii("Some-ID", "123456789012", path, true);
+  assertEquals(dashed.code, 2);
+  assertStringIncludes(String(dashed.err), "is not a name");
+  assertEquals(addPii("Some_ID", "123456789012", path, true).code, 0);
 
   const ok = piiEnv(["CF_token"], path);
   assertEquals(ok.refused, undefined);
@@ -608,10 +613,8 @@ Deno.test("pii: a value reaches a repl's environment only when its agent flag is
   assertEquals(piiEnv(["sin"], path).vars, {});
   // UNKNOWN: a typo is not an empty variable.
   assertStringIncludes(String(piiEnv(["missing"], path).refused), "no value registered");
-  // NOT A SHELL VARIABLE NAME: `$Some-ID` in sh is not a variable. Never renamed to fit.
-  assertStringIncludes(String(piiEnv(["Some-ID"], path).refused), "not a shell variable name");
   // THE LIST THE AGENT READS BEFORE ASKING: only the flagged ones, never the value.
-  assertEquals(piiAgentNames(path), ["CF_token", "Some-ID"]);
+  assertEquals(piiAgentNames(path), ["CF_token", "Some_ID"]);
   // A VALUE REGISTERED UNDER AN OS VARIABLE'S NAME arrives as `LOOM_PI_PATH` and never as `PATH`: the
   // prefix is the whole of the collision story - no delivered name can collide with a booted one.
   assertEquals(addPii("PATH", "abcdefgh12345678", path, true).code, 0);

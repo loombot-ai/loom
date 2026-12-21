@@ -2869,7 +2869,7 @@ export class AgentWorker extends Worker {
    * THE PII ENVIRONMENT FOR ONE EXEC: the names THIS call asked for, resolved against `~/.loom/pii.json` as
    * it is NOW and each delivered as `LOOM_PI_<name>` (`piiEnv`), plus `LOOM_PI` (every name a person
    * flagged `agent: true`, comma-separated) so the list the agent reads is current too. A refusal (an
-   * unknown name, a value the person did not flag, a name that is not a shell variable name) THROWS, and
+   * unknown name, a value the person did not flag) THROWS, and
    * `repl_run` turns that into the tool result.
    *
    * It is per EXEC and not per repl because a repl's process is spawned once - the value rides the exec
