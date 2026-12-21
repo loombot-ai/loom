@@ -723,17 +723,20 @@ async function report(): Promise<void> {
     "one size, shared with the label",
   );
 
-  // **AND THE PROSE WEARS THE OTHER FACE** (owner, 2026-11-28): monospace is for what a MACHINE wrote - an
-  // identifier, a path, a count, a verb - and the prose under a block label is what a PERSON wrote. One face per
-  // role, and the two roles must differ: a page where the prose is set in the same face as a model id reads as
-  // data, and the eye skips it.
+  // **AND THE SETTINGS PAGE IS PROSE, SAFE FROM `body`.** The face used to be the split: labels and controls in
+  // monospace (what a machine wrote), the prose under a label in the proportional one. The typography design turns
+  // the page around - `body` is the prose face, and the MONOSPACE face is the exception, spent on a literal a
+  // machine wrote (a code span, a fence, the tool lane, a status line). A settings page has no literal on it, so
+  // every role here - the prose and the block labels and the controls the claims above read - wears the ONE prose
+  // face, and what this goes red on is a role that slips to monospace or to a third face.
   const proseFaces = [...new Set(prose.map((r) => r.family))];
   const labelFaces = [...new Set(blockLabels.map((r) => r.family))];
   holds(
-    "prose: ONE face, and it is NOT the machine face the labels wear",
-    proseFaces.length === 1 && labelFaces.length === 1 && proseFaces[0] !== labelFaces[0],
+    "prose and block labels: ONE face, the page's prose face, and nothing on this page is monospace",
+    proseFaces.length === 1 && labelFaces.length === 1 && proseFaces[0] === labelFaces[0] &&
+      /^ui-sans-serif/.test(proseFaces[0]) && /^ui-sans-serif/.test(labelFaces[0]),
     { prose: proseFaces, label: labelFaces },
-    "two faces, one each",
+    "prose, on both",
   );
 
   // 5. ROW SECOND LINE: one size, one colour.
