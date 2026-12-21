@@ -1009,6 +1009,28 @@ export async function main(argv: string[]): Promise<number> {
       relay = undefined;
     },
   };
+  // SIGINT, SIGTERM AND SIGHUP, through the CLI's own listener (`loom/flush_on_signal.ts`). SIGHUP was
+  // missing here: loom's children lead process groups of their own and have no controlling terminal
+  // (`loom/proctree.ts`), so a closed terminal hangs up loombot ALONE, and without a listener its default
+  // action ended loombot with no teardown — the repls, shell workers and MCP servers were reparented to init
+  // and kept running (tests/loombot_hangup_pty_test.ts). The shared listener also starts the teardown only
+  // once: a second Ctrl-C while it runs is not a second `closeAll`. `shutdown` ends in `Deno.exit(0)`, so
+  // the re-raise after it is never reached and the exit code stays the one it always was.
+  //
+  // **BEFORE THE DOOR, NOT AFTER THE START-UP TAIL** (measured 2026-12-21, tests/loombot_hangup_pty_test.ts).
+  // This used to sit at the very end of serve(), AFTER `serveRegistry` — so from the instant the port was
+  // bound, loombot answered HTTP with NO signal listener, and two awaited steps stood between the two: the
+  // relay dial, and `sweepStaleRunDirsAtStart` — whose 300 ms budget is a TIMER over an awaited walk plus a
+  // `ps` that arrives by dynamic import, so how long it takes is the machine's (a cold-cache import of
+  // `loom/doctor.ts` measured 471 ms here). A terminal that closed in that window ended loombot by the
+  // DEFAULT SIGHUP action: no `shutdown`, no `closeAll`, no group kills — the repl, the shell worker and
+  // everything in their groups were reparented to init and kept running, which is exactly the failure this
+  // handler exists to end, and the pid list is the one the CI red printed. No test sees it without widening
+  // the tail: with the tail widened, the file failed on that same list ("sleep", "shell", "cmdjob" alive,
+  // repl and cmd gone), and this line, above the door, is what made it pass at the same 3 s tail.
+  // `shutdown` is a hoisted declaration and reads only `relay`, `scope` and `registry`, all bound above.
+  flushOnSignal(shutdown);
+
   let server: Deno.HttpServer;
   try {
     // THE DEV-ONLY CLOSE, wired here because this file owns both halves of it: whether this is a RELEASE
@@ -1264,15 +1286,6 @@ export async function main(argv: string[]): Promise<number> {
     });
     Deno.exit(0);
   }
-  // SIGINT, SIGTERM AND SIGHUP, through the CLI's own listener (`loom/flush_on_signal.ts`). SIGHUP was
-  // missing here: loom's children lead process groups of their own and have no controlling terminal
-  // (`loom/proctree.ts`), so a closed terminal hangs up loombot ALONE, and without a listener its default
-  // action ended loombot with no teardown — the repls, shell workers and MCP servers were reparented to init
-  // and kept running (tests/loombot_hangup_pty_test.ts). The shared listener also starts the teardown only
-  // once: a second Ctrl-C while it runs is not a second `closeAll`. `shutdown` ends in `Deno.exit(0)`, so
-  // the re-raise after it is never reached and the exit code stays the one it always was.
-  flushOnSignal(shutdown);
-
   await server.finished;
   return 0;
 }

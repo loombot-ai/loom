@@ -131,18 +131,24 @@ Deno.test({
       // THE HANGUP.
       await pty.close();
       closed = true;
+      // TWO FACTS, IN ORDER: that the hangup ran the teardown (only `shutdown()` writes this file, and
+      // `close()` has already waited for loombot to exit — so it is there or it never will be), and that
+      // every process the teardown killed is gone (measured: ~1 ms after `close()` returns, so the ceiling
+      // is a hang detector).
+      const log = join(scope, ".loom", "loombot", "shutdown.log");
+      assert(
+        existsSync(log),
+        "no shutdown log after the hangup — loombot ended WITHOUT running its teardown." + "\n" +
+          await said(),
+      );
       await until(
         "every process loom spawned to be gone after the hangup",
         () => Object.values(pids).every((p) => !pidAlive(p)),
-        () =>
+        async () =>
           "still alive: " +
-          JSON.stringify(Object.fromEntries(Object.entries(pids).filter(([, p]) => pidAlive(p)))),
+          JSON.stringify(Object.fromEntries(Object.entries(pids).filter(([, p]) => pidAlive(p)))) +
+          "\nloombot's shutdown log:\n" + await Deno.readTextFile(log),
         { timeoutMs: 10_000 },
-      );
-      // AND IT WAS THE TEARDOWN, not the escalation: only `shutdown()` writes this file.
-      assert(
-        existsSync(join(scope, ".loom", "loombot", "shutdown.log")),
-        "no shutdown log — loombot ended without running its teardown",
       );
     } finally {
       if (!closed) await pty.close().catch(() => {});
