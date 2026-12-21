@@ -1841,22 +1841,18 @@ try {
     Object.keys(type.leads),
     "at most four",
   );
-  // **TWO FACES, BY DESIGN** (e2210827, shared/product.css 2026-11-28: "monospace is for what a machine wrote, the
-  // prose face for what a PERSON wrote"). "ONE font family" was the claim before that rule; it is now exactly two,
-  // and which two is named, so a third face - or a user agent's own - is still red.
-  retired(
-    "ONE font family on the page, controls included",
-    "e2210827",
-    "the prose under a block label takes the proportional face since 2026-11-28: two faces by design",
-    Object.keys(type.families),
-  );
+  // **ONE FACE ON THIS PAGE: THE PAGE IS PROSE.** Two faces existed here for a while (2026-11-28 to the typography
+  // design): the block labels and controls were monospace and only the prose under a label was proportional. The
+  // design turns the page around - `body` is the prose face and the MONOSPACE face is the exception, spent on a
+  // literal a machine wrote (a code span, a fence, the tool lane, a status line) - and a settings page has none of
+  // those, so the whole surface and every control on it is ONE family, the prose one. That it is one family, and
+  // that it is the sans-serif one, is what goes red if a face is added back or the body is flipped to mono.
   holds(
-    "TWO font families on the page, controls included: the page's monospace and the prose face, and no third",
-    Object.keys(type.families).length === 2 &&
-      Object.keys(type.families).some((f) => /monospace\s*$/.test(f)) &&
-      Object.keys(type.families).some((f) => /sans-serif\s*$/.test(f)),
+    "ONE font family on the page, controls included, and it is the prose face - no second face and no third",
+    Object.keys(type.families).length === 1 &&
+      Object.keys(type.families).every((f) => /sans-serif\s*$/.test(f)),
     Object.keys(type.families),
-    ["ui-monospace, ... monospace", "ui-sans-serif, ... sans-serif"],
+    ["ui-sans-serif, ... sans-serif"],
   );
   holds(
     "every INPUT and SELECT takes the body's size and the page's own font - no element left to the user agent",

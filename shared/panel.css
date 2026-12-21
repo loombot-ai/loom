@@ -51,7 +51,7 @@ body {
   margin: 0;
   font-size: var(--fs-body);
   line-height: 1.5;
-  font-family: ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-family: var(--type-face-prose);
   background: var(--bg);
   color: var(--fg);
   height: 100%;
@@ -337,8 +337,11 @@ pre.code code {
   white-space: pre;
 }
 
-/* Markdown blocks. The page font is monospace throughout and stays that way — these size and space the
-   constructs without switching typeface, so a table still lines up with the code blocks above it. */
+/* Markdown blocks. THE PAGE IS THE PROSE FACE; A LITERAL A MACHINE WROTE IS THE ONE EXCEPTION (both faces are
+   declared in the type-scale `:root` of shared/product.css). These rules only SIZE AND SPACE the constructs:
+   a paragraph, a heading, a list, a quote and a table's cells and header inherit the prose face from `body`,
+   and a table no longer lines up with the code blocks above it, because a reply is prose and a fence is code.
+   The exception is stated once, after these blocks. */
 .para {
   margin: 0 0 var(--sp-3);
 }
@@ -445,6 +448,28 @@ blockquote {
   padding: var(--sp-1) 0 var(--sp-1) var(--sp-3);
   border-left: 3px solid var(--line);
   color: var(--dim2);
+}
+
+/* **WHAT A MACHINE WROTE, SHOWN AS IT IS: THE ONE PLACE THE MONOSPACE FACE IS SPENT.** `body` is the prose
+   face, so the page draws everything in prose by inheritance - a reply's paragraph, heading, list, quote and
+   table, the person's own message, the drawer, the settings page, every button and label - and only a LITERAL
+   needs naming: a fence and the language tag it prints, the tool lane (the call, its result and the `.meta`
+   line under it), the notice's timestamp, and the status row above the composer with the two cards it and
+   the agents count open. (An inline code span is the one exception NOT here: its own rule lives in
+   shared/product.css, which is where `code.inline` is defined - one class, one sheet.)
+   UNREACHED BY DESIGN is anything that reads as words: a heading is prose, a table's `th` is prose (it names
+   a column in words), and a rule per element is what this replaces, because the page is the prose side now
+   and the exceptions are short. */
+pre.code,
+pre.code code,
+.lang,
+.item.machine,
+.machine .meta,
+.notice .noticewhen,
+#statusrow,
+#statuscard,
+#agentcard {
+  font-family: var(--type-face-mono);
 }
 hr {
   border: 0;

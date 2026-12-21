@@ -1078,6 +1078,88 @@ Deno.test("web css: an inline code span is never larger than the prose it sits i
   );
 });
 
+/**
+ * **THE PAGE IS THE PROSE FACE, AND ONLY A LITERAL A MACHINE WROTE IS MONOSPACE.**
+ *
+ * Two facts make that true by construction, and both are asserted here - not a copy of the rule's selector
+ * list, which passes while the cascade is wrong:
+ *
+ *   the default   `body` spends `--type-face-prose`, so a reply's paragraph, heading, list, quote and table,
+ *                 the person's own message, the drawer, the settings page and every control inherit prose
+ *   the exception code, a fence, the tool lane and the `.meta` line under it, the notice's timestamp, and the
+ *                 status row above the composer with its two cards spend `--type-face-mono`
+ *
+ * AND NO LITERAL STACK IS WRITTEN IN THE SHELL: every `font-family` in panel.css is a token or `inherit` (a
+ * literal in one rule is a face that stops following the token), and both tokens are declared in
+ * shared/product.css's type-scale `:root` - a spend of an undeclared name is an invalid declaration, which is
+ * the browser's own font and an owner's screen back where it started.
+ *
+ * WHAT EACH ROLE RESOLVES TO IS MEASURED IN A REAL BROWSER: `test/browser-test/transcript_face_rig.ts` reads
+ * `getComputedStyle(el).fontFamily` (with size, weight and colour) off every role of a transcript the real
+ * CLI wrote and the real loombot served, at 390x844 and 1280x900, light and dark, and asserts each one.
+ */
+Deno.test("web css: the page is the prose face and only a literal a machine wrote is monospace", () => {
+  const rules: Array<{ sel: string; body: string }> = [];
+  rulesIn(SHEET_TEXT.product, (sel, body) => rules.push({ sel, body }));
+  const inPanel: Array<{ sel: string; body: string }> = [];
+  rulesIn(SHEET_TEXT.panel, (sel, body) => inPanel.push({ sel, body }));
+  rules.push(...inPanel);
+  const family = (body: string) => {
+    const m = /font-family\s*:\s*([^;]+)/.exec(body);
+    return m ? m[1].trim() : undefined;
+  };
+  const bodyRule = rules.find((r) => r.sel === "body");
+  assert(bodyRule, "the page has a body rule");
+  assertEquals(
+    family(bodyRule.body),
+    "var(--type-face-prose)",
+    "the page itself is the prose face, so a reply, a drawer row and a control inherit it",
+  );
+  const spenders = rules.filter((r) => family(r.body) === "var(--type-face-mono)")
+    .flatMap((r) => r.sel.split(",").map((one) => one.replace(/\s+/g, " ").trim()));
+  for (
+    const literal of [
+      "code.inline",
+      "pre.code",
+      "pre.code code",
+      ".lang",
+      ".item.machine",
+      ".machine .meta",
+      ".notice .noticewhen",
+      "#statusrow",
+      "#statuscard",
+      "#agentcard",
+    ]
+  ) {
+    assert(
+      spenders.includes(literal),
+      literal + " keeps the monospace face: " + spenders.join(", "),
+    );
+  }
+  // AND NOTHING WRITES A LITERAL STACK. A rule with `ui-monospace` in it is a second answer to what the face
+  // is, and it stops following the token the moment the token moves.
+  for (const r of inPanel) {
+    const f = family(r.body);
+    if (f === undefined) continue;
+    assert(
+      ["var(--type-face-prose)", "var(--type-face-mono)", "inherit"].includes(f),
+      r.sel + " spends a face by name or inherits it, never a literal stack: font-family: " + f,
+    );
+  }
+  assert(
+    !/font\s*:[^;]*(ui-monospace|SFMono|Menlo|monospace)/.test(
+      SHEET_TEXT.panel.replace(/\/\*[\s\S]*?\*\//g, ""),
+    ),
+    "and no `font:` shorthand writes a monospace stack either",
+  );
+  // THE TOKENS ARE DECLARED WHERE THE SHELL CAN SPEND THEM, once each, in the type-scale `:root`.
+  assertStringIncludes(SHEET_TEXT.product, "--type-face-prose:");
+  assert(
+    /--type-face-mono:\s*ui-monospace/.test(SHEET_TEXT.product),
+    "the monospace face is a token declared in the product sheet's type scale",
+  );
+});
+
 Deno.test("web: the page has exactly one script, a module, and no inline on... handler", () => {
   const scripts = PAGE.match(/<script\b[^>]*>/g) ?? [];
   assertEquals(scripts, ['<script type="module">'], "one module script and no other");

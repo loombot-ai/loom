@@ -413,8 +413,13 @@ code.inline,
   font-size: 0.9em;
 }
 /* AN INLINE CODE SPAN IS A BOX, and it is the product one: the panel transcript, the file viewer and the
-   board card all draw it. It moved here from panel.css with the size rule beside it (2026-12-05). */
+   board card all draw it. It moved here from panel.css with the size rule beside it (2026-12-05).
+   AND IT IS THE MONOSPACE FACE: the page itself is the prose face (`--type-face-prose`, spent by `body` in
+   shared/panel.css), so a fragment of code inside a sentence is named as the exception here, where the span's
+   own rule already lives. The rest of the exceptions - a fence, the tool lane, a status line - are listed in
+   panel.css; this class is defined HERE and the shell may not define it twice. */
 code.inline {
+  font-family: var(--type-face-mono);
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 3px;
@@ -449,10 +454,18 @@ code.inline {
   --type-meta: 12px;
   --lh-meta: 1.5;
   /* **TWO FACES, AND THE LINE BETWEEN THEM IS WHO WROTE THE WORDS** (owner, 2026-11-28): monospace is for what a
-     MACHINE wrote - an identifier, a path, a model id, a count, a verb - and the proportional face is for what a
-     PERSON wrote, which on these pages is the prose under a block label. The page's body stays monospace (it is
-     mostly identifiers and controls); only the prose family switches. The home page is the exception that proves
-     the rule: almost all of it is prose, so almost all of it is proportional, and it sets that on its own body. */
+     MACHINE wrote - an identifier, a path, a model id, a count, a verb, and a literal the page shows as it is -
+     and the proportional face is for what a PERSON wrote, which on these pages is the prose under a block label.
+     The page's body stays monospace (it is mostly identifiers and controls); only the prose family switches. The
+     home page is the exception that proves the rule: almost all of it is prose, so almost all of it is
+     proportional, and it sets that on its own body.
+
+     **BOTH FACES ARE TOKENS, AND ARE DECLARED ONLY HERE.** `--type-face-mono` is what a machine wrote and the
+     page shows as it is - a code span, a fence, the tool lane, a status line; `--type-face-prose` is the words
+     a person reads, which is what the page itself is set in. A rule that needs a face SPENDS the name rather
+     than repeating the literal stack, so the one place is this `:root` (the type scale's, not the palette block
+     above) and a face changes in one line. */
+  --type-face-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --type-face-prose: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 /* **A PRESS**: plain text, one size, one weight - see shared/settings_view.ts for why the words are the drawing
