@@ -81,8 +81,30 @@ Deno.test("pii: a literal typed with no separators is grouped by its length", ()
   // 15 -> 4-6-5 and 16 -> 4-4-4-4: the two card widths, typed flat, so the grouped shape is the second form.
   assertEquals(formsOf(entry("amex", "123456789012345"))[1], "1234-567890-12345");
   assertEquals(formsOf(entry("visa", "1234567890123456"))[1], "1234-5678-9012-3456");
-  // A literal that is not a bare run of digits is taken as typed: one group, one form.
+  // A literal that is not a bare run of digits is taken as typed: one group, one form. Its separators are
+  // NOT removed and no grouping invents a second shape - an API key keeps exactly the form it was typed in.
   assertEquals(formsOf(entry("passport", "AB1234567")), ["AB1234567"]);
+  assertEquals(
+    formsOf(entry("key", "sk-ant-api03-abcdef")),
+    ["sk-ant-api03-abcdef"],
+    "a word-like value with dashes has only its typed form",
+  );
+  assertEquals(
+    formsOf(entry("key", "my word-key")),
+    ["my word-key"],
+    "nor does a space or a dash make a second form of a word-like value",
+  );
+  assertEquals(
+    piiRows([entry("key", "sk-ant-api03-abcdef")])[0].shapes,
+    ["##-###-#####-######"],
+    "the private-info page draws ONE shape line for a word-like value",
+  );
+  // A country-code phone IS a number: typed + flat, and 11 digits has no grouping in the table.
+  assertEquals(
+    formsOf(entry("phone", "+1 415 555 0100")),
+    ["+1 415 555 0100", "+14155550100"],
+    "a +-prefixed phone keeps its typed form and its flat form, and 11 digits is not grouped",
+  );
 });
 
 Deno.test("pii: variantsOf is the whole machinery - typed, flat, grouped", () => {
@@ -117,6 +139,41 @@ Deno.test("pii: variantsOf is the whole machinery - typed, flat, grouped", () =>
     "as typed, then its canonical form - a dot is a separator",
   );
   assertEquals(variantsOf("1234567"), ["1234567"], "7 has no grouping in the table");
+  assertEquals(
+    variantsOf("sk-ant-api03-abcdef"),
+    ["sk-ant-api03-abcdef"],
+    "a word-like value with dashes is ONE form: the canonical form and GROUPING are for numbers only",
+  );
+  assertEquals(
+    variantsOf("my word-key"),
+    ["my word-key"],
+    "a word-like value with a space and a dash is ONE form too",
+  );
+  assertEquals(
+    variantsOf("+1 415 555 0100"),
+    ["+1 415 555 0100", "+14155550100"],
+    "a country-code phone: typed, then its canonical form - 11 digits, no grouping",
+  );
+  assertEquals(
+    variantsOf("+123456789"),
+    ["+123456789", "123-456-789", "123 456 789", "123-45-6789", "123 45 6789"],
+    "a +-prefixed 9-digit number takes its groupings from the digits",
+  );
+  assertEquals(
+    variantsOf("+1234567890"),
+    ["+1234567890", "123-456-7890", "123 456 7890"],
+    "a +-prefixed 10-digit number takes its groupings from the digits",
+  );
+  assertEquals(
+    variantsOf("+123456789012345"),
+    ["+123456789012345", "1234-567890-12345", "1234 567890 12345"],
+    "a +-prefixed 15-digit number takes its groupings from the digits",
+  );
+  assertEquals(
+    variantsOf("+1234567890123456"),
+    ["+1234567890123456", "1234-5678-9012-3456", "1234 5678 9012 3456"],
+    "a +-prefixed 16-digit number takes its groupings from the digits",
+  );
 });
 
 Deno.test("pii: a value CONTAINED in a longer number is not replaced", () => {
