@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.22 — 2026-12-21
+
+**A PII VALUE REACHES THE SHELL AS `LOOM_PI_<name>`, THE PAGE IS THE PROSE FACE WITH MONOSPACE FOR LITERALS, AND THE THREE TEXT SIZES HAVE ONE NAME SET.**
+
+- **A provider key now lives in `~/.loom/pii.json`, and the config's `keyEntry` (renamed from `keyEnv`)
+  names the pii entry** (#71). No provider path reads a key out of the environment any more: an exported
+  `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` is ignored. Name the pii entry in `keyEntry` (or leave it
+  absent and use the protocol's default name) and store the value with `loom pii add NAME -`, which reads
+  it from stdin so the key is never on a command line.
 
 - **A PII value's environment variable is `LOOM_PI_<name>`, and the list is `LOOM_PI`.** `$NAME` and
   `PII_KEYS` are no longer set: `repl_run({ pii: ["NAME"] })` (and `repl_sh`) delivers the value as
@@ -14,11 +22,20 @@
   holds a name with `-` (or starting with a digit) is refused at read, and that name must be renamed by
   hand.
 
+- **The page is the prose face; monospace is kept for what a machine wrote** (#85). A reply's paragraph,
+  heading, list, quote, table and the person's own message inherit `--type-face-prose`; `pre.code`, the
+  tool lane, the notice's stamp, the status row and `code.inline` spend `--type-face-mono`. The 0.9em
+  inline-code size is unchanged; two redundant face lines and stale comments are gone (#87, #89).
+
 - **The `--fs-body` / `--fs-ui` / `--fs-meta` tokens are REMOVED - the three text sizes have one name
-  set now.** They held the same three values as `--type-body` / `--type-label` / `--type-meta`, which
-  `/theme.css` publishes from the same `:root` block, and were declared a second time beside them. An
-  app page that spent `--fs-*` should spend `--type-*`: no alias is kept, so the old names resolve to
-  nothing.
+  set now** (#89). They held the same three values as `--type-body` / `--type-label` / `--type-meta`,
+  which `/theme.css` publishes from the type scale's `:root`, and were declared a second time beside
+  them. An app page that spent `--fs-*` should spend `--type-*`: no alias is kept, so the old names
+  resolve to nothing.
+
+- **Smaller fixes** (#79, #82, #84): pii variants are number-only (a word-like value has just its typed
+  form) and masking covers both Unicode normalisation forms, and the task board refuses a field inside a
+  note or a source it does not store rather than dropping it.
 
 ## 0.3.21 — 2026-12-19
 
