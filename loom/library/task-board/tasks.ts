@@ -1729,7 +1729,10 @@ export const spec = {
         acceptance: { type: ["string", "array"], items: { type: "string" } },
         links: { type: ["string", "array"], items: { type: "string" } },
         tags: { type: ["string", "array"], items: { type: "string" } },
-        source: { type: "object" },
+        source: {
+          type: "object",
+          properties: { who: { type: "string" }, words: { type: "string" } },
+        },
         owner: { type: "string" },
         worktree: { type: "string" },
         note: {
@@ -1756,17 +1759,34 @@ export const spec = {
  *
  * It sits under `spec` because `spec` is what it reads; the verbs call it and a function declaration
  * hoists. `loom/repl/js/fileverbs.ts` holds the same rule for the repl's own verbs (`onlyOptions`).
+ *
+ * A BAG INSIDE THE BAG is held to its own declared fields the same way: `note: { tag, text }` and
+ * `note: { author, text }` were accepted, and the tag and the author were gone (a note is `{ who, text }`).
  */
 function onlyFields(verb: string, opts: any): void {
   const declared = (spec as any)[verb];
   const positional: string[] = declared.positional || [];
-  const allowed = Object.keys(declared.inputSchema.properties || {}).filter((k) =>
-    !positional.includes(k)
-  );
-  const unknown = Object.keys(opts).filter((k) => !allowed.includes(k));
+  const props = declared.inputSchema.properties || {};
+  const allowed = Object.keys(props).filter((k) => !positional.includes(k));
+  refuseUnknown(verb, opts, allowed);
+  for (const k of allowed) {
+    const inner = props[k].properties;
+    const v = opts[k];
+    if (inner && v && typeof v === "object" && !Array.isArray(v)) {
+      refuseUnknown(verb + "'s " + k, v, Object.keys(inner));
+    }
+  }
+}
+
+function refuseUnknown(what: string, bag: any, allowed: string[]): void {
+  const unknown = Object.keys(bag).filter((k) => !allowed.includes(k));
   if (unknown.length === 0) return;
+  // A tag is the CARD's, never a note's: say where it lives rather than grow a field for it.
+  const tags = unknown.some((k) => k === "tag" || k === "tags")
+    ? " (tags are the card's: update(id, { tags }))"
+    : "";
   throw err(
     "INVALID",
-    verb + " does not take " + unknown.join(", ") + ": it takes " + allowed.join(", "),
+    what + " does not take " + unknown.join(", ") + ": it takes " + allowed.join(", ") + tags,
   );
 }
