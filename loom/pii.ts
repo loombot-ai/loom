@@ -114,40 +114,51 @@ function canonicalOf(literal: string): string {
   return literal.trim().replace(/[\s.()-]+/g, "");
 }
 
-/** THE FLOOR A VALUE MUST REACH, by whether its canonical form is a run of digits. ONE COPY: `formsOf`
+/** A VALUE THAT IS A NUMBER: a run of digits, with an optional leading `+` (a country code). ONE COPY:
+ * the floor (`floorOf`) and the canonical/grouping gate (`spellingsOf`) use this same test, so they
+ * cannot drift. */
+const NUMERIC = /^\+?[0-9]+$/;
+
+/** THE FLOOR A VALUE MUST REACH, by whether its canonical form is a number (`NUMERIC`). ONE COPY: `formsOf`
  * measures a value against it, and the line a write prints names it. */
 function floorOf(canonical: string): number {
-  return /^[0-9]+$/.test(canonical) ? MIN_DIGIT_FORM_CHARS : MIN_WORD_FORM_CHARS;
+  return NUMERIC.test(canonical) ? MIN_DIGIT_FORM_CHARS : MIN_WORD_FORM_CHARS;
 }
 
 /**
  * EVERY SPELLING OF A VALUE, each once and in order:
  *
  *   1. THE VALUE AS TYPED (trimmed), FIRST - it is what was stored, and the one spelling no rule makes;
- *   2. its CANONICAL form, when that differs;
- *   3. when the canonical form is a pure run of digits whose length is in `GROUPING`, EVERY grouping that
- *      length has, each joined with a dash and with a space (a 9-digit SIN is 3-3-3 AND 3-2-4).
+ *   2. ONLY WHEN THE CANONICAL FORM IS A NUMBER (`NUMERIC`, digits with an optional leading `+`), that
+ *      CANONICAL form when it differs, and when the DIGIT count (a leading `+` is not counted) is in
+ *      `GROUPING`, EVERY grouping that length has, each joined with a dash and with a space (a 9-digit SIN
+ *      is 3-3-3 AND 3-2-4).
  *
- * NOTHING ELSE IS INVENTED: a `+1 123 456 7890` or a `(123) 456-7890` is masked only if that is what was
- * typed.
+ * THE CANONICAL FORM AND THE GROUPING TABLE ARE FOR NUMBERS: a NUMBER is masked in its flat and grouped
+ * spellings; a value that is NOT a number, such as an API key `sk-ant-api03-xxxx` or a word typed with
+ * dashes or spaces, is masked ONLY as typed (trimmed) - ONE form.
  */
 export function variantsOf(literal: string): string[] {
   return spellingsOf(literal, canonicalOf(literal));
 }
 
-/** `variantsOf`, with the canonical form already in hand: `formsOf` measures it before it comes here. */
+/** `variantsOf`, with the canonical form already in hand: `formsOf` measures it before it comes here. The
+ * canonical form and `GROUPING` apply ONLY when the canonical form is a number (`NUMERIC`, an optional
+ * leading `+`); otherwise the typed (trimmed) value is the whole list. */
 function spellingsOf(literal: string, canonical: string): string[] {
   const out: string[] = [];
   const add = (text: string) => {
     if (text && !out.includes(text)) out.push(text);
   };
   add(literal.trim());
+  if (!NUMERIC.test(canonical)) return out;
   add(canonical);
-  for (const sizes of (/^[0-9]+$/.test(canonical) ? GROUPING[canonical.length] : undefined) ?? []) {
+  const digits = canonical.startsWith("+") ? canonical.slice(1) : canonical;
+  for (const sizes of GROUPING[digits.length] ?? []) {
     const groups: string[] = [];
     let at = 0;
     for (const n of sizes) {
-      groups.push(canonical.slice(at, at + n));
+      groups.push(digits.slice(at, at + n));
       at += n;
     }
     for (const join of JOINS) add(groups.join(join));
@@ -157,6 +168,8 @@ function spellingsOf(literal: string, canonical: string): string[] {
 
 /** The spellings of ONE entry that are actually replaced: every variant when the CANONICAL form reaches
  * the floor, and none when it does not - ONE check, because every variant has the same canonical form.
+ * THE FLOOR IS MEASURED ON THE CANONICAL FORM; for a non-number only the typed form is masked, but the
+ * floor still counts the canonical form - deliberate: over-strict, never a leak.
  * Everything that reads the list ends up here (`piiForms`, `piiRows`, `registeredLines`). */
 export function formsOf(entry: PiiEntry): string[] {
   const canonical = canonicalOf(entry.literal);
