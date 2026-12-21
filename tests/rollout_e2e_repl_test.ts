@@ -983,17 +983,36 @@ Deno.test("e2e: six documents in one return are refused, naming Bedrock's five p
  * runs under a loom, a provider key). Every process the agent runs inherits that environment.
  * MUTANT, measured failing here: `proc.ts` scrubbing only the two bridge variables, as it did. (A LOOM_
  * variable `repl.ts` set itself would be scrubbed by the same line, which is the point of putting it there.)
+ *
+ * **AND THE ONE `LOOM_` NAME AN EXEC DOES SEE IS THE ONE THE HARNESS DELIVERED**: a pii value arrives as
+ * `LOOM_PI_<name>` and the list as `LOOM_PI` (`names.filter` below allows both), and `sh()` inside a repl runs with the exec's own
+ * environment (`js_repl.ts` `scopeEnv`), so those names ARE visible there by design. What may NOT be there is
+ * any `LOOM_` variable the harness inherited - `LOOM_PROBE_INHERITED` below - and no delivered name is
+ * anything but `LOOM_PI_*`.
  */
-Deno.test("e2e: a repl child's environment carries no LOOM_ variable, and read() still knows the limits", async () => {
+Deno.test("e2e: a repl child's environment carries no LOOM_ variable - only the LOOM_PI_ names an exec delivers", async () => {
   Deno.env.set("LOOM_PROBE_INHERITED", "from-the-harness");
   try {
     const { result } = await run([
       js(
-        "const out = (await sh('env')).stdout; return out.split('\\n').filter((l) => l.startsWith('LOOM_')).join(',') || 'NO-LOOM-VARS'",
+        "const out = (await sh('env')).stdout;" +
+          " const names = out.split('\\n').filter((l) => l.startsWith('LOOM_')).map((l) => l.split('=')[0]).sort();" +
+          " return JSON.stringify(names);",
       ),
       { final: "ok" },
     ]);
-    assertStringIncludes(agentSaw(result.transcript), "NO-LOOM-VARS");
+    const saw = agentSaw(result.transcript);
+    const m = saw.match(/\[[^\[\]]*\]/g) ?? [];
+    const names = JSON.parse(m[m.length - 1] ?? "[]") as string[];
+    assert(
+      !names.includes("LOOM_PROBE_INHERITED"),
+      "the repl child inherited a LOOM_ variable from the harness: " + JSON.stringify(names),
+    );
+    assertEquals(
+      names.filter((n) => n !== "LOOM_PI" && !n.startsWith("LOOM_PI_")),
+      [],
+      "a LOOM_ name that is not one the harness delivered: " + JSON.stringify(names),
+    );
   } finally {
     Deno.env.delete("LOOM_PROBE_INHERITED");
   }

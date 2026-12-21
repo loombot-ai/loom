@@ -1,6 +1,4 @@
 import { mustScrub } from "../providers/keyvars.ts";
-import type { HomeArg } from "../home.ts";
-import { piiNames, piiPath } from "../pii.ts";
 import { OWN_GROUP, OwnedGroup } from "../proctree.ts";
 import { killListedGroups } from "../cmdgroups.ts";
 // Proc — one repl child and its protocol channel. A dumb transport: spawn, send a request, push every
@@ -65,11 +63,6 @@ export type WireEvent =
 interface ProcOptions {
   cwd: string;
   env?: Record<string, string>;
-  /**
-   * WHOSE `~/.loom/pii.json` THIS CHILD'S ENVIRONMENT IS SCRUBBED AGAINST (`../home.ts` `HomeArg`): the RUN's,
-   * the same one the agent that owns this repl reads (`ReplOptions.home`). Omitted, the process's own home.
-   */
-  home?: HomeArg;
   /** The channel the frames travel on, already minted for this child. */
   link: ReplLink;
   /**
@@ -90,55 +83,21 @@ interface ProcOptions {
 }
 
 /**
- * THE ONE VARIABLE THE HARNESS DELIVERS ITSELF, AND DELIVERS PER EXEC (`../worker/agent.ts`
- * `#piiEnvForExec`): `PII_KEYS`, the comma-separated list of the values a person flagged `agent: true`.
- *
- * IT IS NOT INHERITED. This is a rule about the CHILD, not a credential (`mustScrub` is about keys), and
- * a child that booted with the HARNESS's own copy would get two things wrong at once:
- *
- *   - `Deno.env.get("PII_KEYS")` outside an exec would answer with ANOTHER machine's list - the harness's,
- *     which may name values this `~/.loom/pii.json` does not hold; and
- *   - the exec's own `PII_KEYS` would be a REFUSAL in the child (`js_repl.ts` `BOOT_ENV`: a name the child
- *     booted with cannot be replaced), so the list the agent reads could never be the current one.
- *
- * MEASURED 2026-12-20: `deno task test` started from inside a loom session (whose environment carries
- * `PII_KEYS`) left `tests/pii_test.ts` RED ON MAIN - the exec-environment test and the `repl_run({ pii })`
- * one - with nothing wrong in either test: the child had booted with the session's `PII_KEYS`.
- */
-const HARNESS_DELIVERED: ReadonlySet<string> = new Set(["PII_KEYS"]);
-
-/** OS variables a pii entry can never take off a child - a person who registers `PATH` still reaches the
- * value by NAME (`piiEnv`, `<name>` in `sh`); what they do not get is every child losing it. */
-const OS_ENV_VARS: ReadonlySet<string> = new Set(["PATH", "HOME", "TMPDIR"]);
-
-/** Whether a name out of this process's environment is one a process the AGENT chooses may NOT inherit. */
-function dropsFromChild(name: string, pii: ReadonlySet<string>): boolean {
-  if (mustScrub(name) || HARNESS_DELIVERED.has(name)) return true;
-  return !OS_ENV_VARS.has(name) && pii.has(name);
-}
-
-/**
  * THE ENVIRONMENT A PROCESS THE AGENT CHOOSES MAY INHERIT - a repl child, a shell worker
  * (`../worker/shell.ts`), an MCP server command (`../mcp.ts`): this process's environment minus every name
- * the rule refuses - the keys `mustScrub` names (`../providers/keyvars.ts`, a PATTERN over `_API_KEY`
- * because a list is one adapter behind: measured 2026-10-02, `ANTHROPIC_API_KEY` and `SILICONFLOW_API_KEY`
- * were VISIBLE in a repl child while `LOOM_OPENAI_API_KEY` was not), `HARNESS_DELIVERED`, and every NAME
- * registered in `~/.loom/pii.json` (never the values) except `OS_ENV_VARS`.
+ * `mustScrub` refuses (`../providers/keyvars.ts`: a PATTERN over `_API_KEY` because a list is one adapter
+ * behind - measured 2026-10-02, `ANTHROPIC_API_KEY` and `SILICONFLOW_API_KEY` were VISIBLE in a repl child
+ * while `LOOM_OPENAI_API_KEY` was not - and loom's own `LOOM_` namespace).
  *
- * `home` is whose list is read (`../home.ts` `HomeArg`) - the RUN's, which a worker is TOLD
- * (`WorkerInit.home`), or the process's own where a caller has none in hand. `extra` is a caller's own
- * layer (`Proc`'s `opts.env`), merged before the scrub: the scrub depends only on the NAME, so one pass
- * over the merged set is the same as scrubbing each layer. A missing or malformed `pii.json` means no
- * names to drop - they pass through.
+ * IT READS NO PII FILE: a delivered value is `LOOM_PI_<name>` and the list is `LOOM_PI` (`../pii.ts`),
+ * both inside the `LOOM_` namespace the rule already drops.
+ *
+ * `extra` is a caller's own layer (`Proc`'s `opts.env`), merged before the scrub: the scrub depends only on
+ * the NAME, so one pass over the merged set is the same as scrubbing each layer.
  */
-export function inheritableEnv(
-  home?: HomeArg,
-  extra?: Record<string, string>,
-): Record<string, string> {
-  const path = piiPath(home);
-  const pii = new Set(path ? piiNames(path) : []);
+export function inheritableEnv(extra?: Record<string, string>): Record<string, string> {
   const env = { ...Deno.env.toObject(), ...(extra ?? {}) };
-  for (const k of Object.keys(env)) if (dropsFromChild(k, pii)) delete env[k];
+  for (const k of Object.keys(env)) if (mustScrub(k)) delete env[k];
   return env;
 }
 
@@ -154,7 +113,7 @@ export class Proc {
 
   constructor(cmd: string, args: string[], private opts: ProcOptions) {
     // `opts.env` can carry a name the base environment never had; one scrub over both layers.
-    const env = inheritableEnv(opts.home, opts.env);
+    const env = inheritableEnv(opts.env);
     this.#child = new Deno.Command(cmd, {
       args,
       cwd: opts.cwd,

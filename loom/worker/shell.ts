@@ -19,7 +19,6 @@
 //    to build one for.
 import { OWN_GROUP, OwnedGroup, type ProcScan } from "../proctree.ts";
 import { inheritableEnv } from "../repl/proc.ts";
-import type { HomeArg } from "../home.ts";
 import { endingFor } from "../shutdown.ts";
 import { join } from "@std/path";
 import { LogSink } from "./output.ts";
@@ -87,15 +86,12 @@ export class ShellWorker extends Worker {
    * interleaving two concurrent drains is only a guess. `stdout` beside it is what the agent was told. */
   readonly stderrLog: LogSink;
   #idleFlushMs: number;
-  /** Whose `~/.loom/pii.json` the environment is scrubbed against: the RUN's, as it arrived (`null` = none). */
-  #home: HomeArg;
 
   constructor(init: ShellWorkerInit) {
     super(init, "stdout"); // my folder holds the two streams and nothing else — no trace, no log/
     this.stderrLog = new LogSink(join(init.logDir, "stderr"));
     this.#cmd = init.cmd;
     this.#idleFlushMs = init.idleFlushMs ?? IDLE_FLUSH_MS;
-    this.#home = init.home;
   }
 
   get pid(): number | undefined {
@@ -190,7 +186,7 @@ export class ShellWorker extends Worker {
     this.#child = new Deno.Command("/bin/sh", {
       args: ["-c", this.#cmd],
       cwd,
-      env: inheritableEnv(this.#home),
+      env: inheritableEnv(),
       clearEnv: true,
       stdin: "piped",
       stdout: "piped",

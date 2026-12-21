@@ -18,7 +18,7 @@ import { attachmentsInTranscript } from "../providers/attachment_cap.ts";
 import { describeLoss, quoteProvider, rewrites, sinceAccepted } from "../refused_turn.ts";
 import { estimateTokens } from "../estimate.ts";
 // THE MASK ON THE WAY OUT: what a person registered in `~/.loom/pii.json` never reaches a provider.
-import { piiAgentNames, piiEnv, piiMaskMessage, piiPath } from "../pii.ts";
+import { PII_KEYS_VAR, piiAgentNames, piiEnv, piiMaskMessage, piiPath } from "../pii.ts";
 import { homeOf } from "../home.ts";
 
 /**
@@ -326,13 +326,14 @@ export const NATIVE_ARGS = {
     ),
     name: NAME_ARG,
     // THE NAMES OF PII VALUES THIS CALL MAY USE, as environment variables of the repl's child: a value a
-    // person flagged `agent: true` in the private-info page, injected as `NAME=value` for this exec. The body
-    // reads it with `Deno.env.get("NAME")` and `sh` with `$NAME` - the one shape both can use with no method
-    // of its own. It works on ANY repl, a running one included: the value rides the exec, so a value the
-    // person changed since the repl started is the new one. `PII_KEYS` (in the repl's environment) is how the
-    // agent reads WHICH names it may ask for; an unknown, unflagged or non-variable name is a refusal.
+    // person flagged `agent: true` in the private-info page, injected as `LOOM_PI_<name>=value` for this
+    // exec. The body reads it with `Deno.env.get("LOOM_PI_<name>")` and `sh` with `$LOOM_PI_<name>` - the
+    // prefix is what `mustScrub` already drops from any process the agent starts (`LOOM_`). It works on ANY
+    // repl, a running one included: the value rides the exec, so a value the person changed since the repl
+    // started is the new one. `LOOM_PI` (in the repl's environment) is how the agent reads WHICH names
+    // it may ask for; an unknown, unflagged or non-variable name is a refusal.
     pii: z.array(z.string()).optional().describe(
-      'PII value names this repl may read as environment variables for this call ($NAME in sh, Deno.env.get("NAME") in the body). `PII_KEYS` lists the names you may ask for. Each call that names a value gets its current value. Masking covers what is sent to the provider only: a value you print or return is written in the clear to the repl log.',
+      'PII value names this repl may read as environment variables for this call, each as `LOOM_PI_<name>` ($LOOM_PI_<name> in sh, Deno.env.get("LOOM_PI_<name>") in the body). `LOOM_PI` lists the names you may ask for. Each call that names a value gets its current value. Masking covers what is sent to the provider only: a value you print or return is written in the clear to the repl log.',
     ),
     create: z.boolean().optional().describe(
       `Start a NEW process under this name. Omit \`name\` and you get the '${DEFAULT_REPL}' repl, which is always there and never needs this — that is the normal way to run code. A NAME means you are asking for a SEPARATE namespace and you own its life: pass this to start it, and again after it was stopped or its process died, because in both cases the variables are gone.`,
@@ -361,7 +362,7 @@ A body can be one line, and that is the whole of it: \`return await read("src/da
     name: NAME_ARG,
     // THE SAME `pii` AS `repl_run` (it hands the call to `repl_run`), on any repl, each call.
     pii: z.array(z.string()).optional().describe(
-      "PII value names this call may read as environment variables for this call - the same as `repl_run`'s `pii`, and the same `PII_KEYS` list of names you may ask for.",
+      "PII value names this call may read as environment variables for this call - the same as `repl_run`'s `pii` (each as `LOOM_PI_<name>`), and the same `LOOM_PI` list of names you may ask for.",
     ),
     create: z.boolean().optional().describe(
       "Start a NEW repl under this name — same rule as `repl_run`, since it is the same repl.",
@@ -1535,8 +1536,6 @@ export class AgentWorker extends Worker {
       writeAlso: this.init.writeAlso,
       denyWrite: this.init.denyWrite,
       tmpDir: this.init.tmpDir,
-      // The RUN's home, as it arrived (`null` = none): the repl child's env is scrubbed against it.
-      home: this.init.home,
       caps: this.init.caps,
       maxInlineBytes: this.init.maxInlineBytes,
       maxInlineImages: this.init.maxInlineImages,
@@ -2850,9 +2849,10 @@ export class AgentWorker extends Worker {
   // What the agent is told about this tool is its `.describe()` in `NATIVE_ARGS`, not this comment.
   /**
    * THE PII ENVIRONMENT FOR ONE EXEC: the names THIS call asked for, resolved against `~/.loom/pii.json` as
-   * it is NOW, plus `PII_KEYS` (every name a person flagged `agent: true`, comma-separated) so the list the
-   * agent reads is current too. A refusal (an unknown name, a value the person did not flag, a name that is
-   * not a shell variable name) THROWS, and `repl_run` turns that into the tool result.
+   * it is NOW and each delivered as `LOOM_PI_<name>` (`piiEnv`), plus `LOOM_PI` (every name a person
+   * flagged `agent: true`, comma-separated) so the list the agent reads is current too. A refusal (an
+   * unknown name, a value the person did not flag, a name that is not a shell variable name) THROWS, and
+   * `repl_run` turns that into the tool result.
    *
    * It is per EXEC and not per repl because a repl's process is spawned once - the value rides the exec
    * (`Repl.run`'s `env`) - so a name works in a repl that is already running, and a value the person changed
@@ -2868,7 +2868,7 @@ export class AgentWorker extends Worker {
     }
     const env: Record<string, string> = {};
     const keys = piiAgentNames(path);
-    if (keys.length) env.PII_KEYS = keys.join(",");
+    if (keys.length) env[PII_KEYS_VAR] = keys.join(",");
     if (names && names.length) {
       const got = piiEnv(names, path);
       if (got.refused) throw new Error(got.refused);

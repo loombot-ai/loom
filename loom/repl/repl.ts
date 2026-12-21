@@ -15,7 +15,6 @@ import { Proc, type WireEvent } from "./proc.ts";
 import { childNeverCameUp, denoCommand } from "../deno_cli.ts";
 import { channelsAt, privateChannels } from "./channel.ts";
 import type { ProcScan } from "../proctree.ts";
-import type { HomeArg } from "../home.ts";
 // The spawn record's directory — the child WRITES the record (`../spawns.ts`), so the child is what has
 // to be allowed to, and this file is where a child permission list is built.
 import { spawnsDir } from "../spawns.ts";
@@ -175,8 +174,6 @@ interface ReplOptions {
    * that, and the OS cleans it up, which a folder inside the workdir would not.
    */
   tmpDir?: string;
-  /** Whose `~/.loom/pii.json` the child's environment is scrubbed against: the RUN's (`HomeArg`). */
-  home?: HomeArg;
   /** What this repl may do. The same grant every repl in the tree gets — the code in all of them
    * comes from the same agent, so splitting capability by where it runs was a distinction without a
    * difference. `allowSh` also gates `startWorker.shell`, for the same reason. */
@@ -640,8 +637,6 @@ export class Repl {
         args,
         {
           cwd: real,
-          // The RUN's home: whose `~/.loom/pii.json` the child's environment is scrubbed against.
-          home: this.opts.home,
           // NO bridge URL or token in here: every process the agent spawns inherits this environment,
           // and the token is the credential for `call` — spawn, purge, every tool
           // (tracking:repl-protocol-shares-stdio). They travel in `hello`, the first line of stdin.
@@ -1094,7 +1089,8 @@ export class Repl {
       waitMs?: number;
       maxWaitMs?: number;
       literal?: string;
-      /** ENVIRONMENT FOR THIS EXEC, as `name -> value`: the PII values the call named, and `PII_KEYS`.
+      /** ENVIRONMENT FOR THIS EXEC, as `name -> value`: the PII values the call named, each as
+       *  `LOOM_PI_<name>`, and `LOOM_PI`.
        *  Set in the child before the body runs (`./js_repl.ts`), so the body's `Deno.env.get` and every `sh`
        *  it spawns read the CURRENT value - a repl's process is spawned once, and the person may have
        *  changed the value since. */

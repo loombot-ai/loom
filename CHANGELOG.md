@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **A PII value's environment variable is `LOOM_PI_<name>`, and the list is `LOOM_PI`.** `$NAME` and
+  `PII_KEYS` are no longer set: `repl_run({ pii: ["NAME"] })` (and `repl_sh`) delivers the value as
+  `$LOOM_PI_NAME` (`Deno.env.get("LOOM_PI_NAME")` in the body) and the names that may be asked for as
+  `LOOM_PI`. `LOOM_` is what the environment scrub already drops, so a delivered value cannot reach a child
+  the agent starts, and the child's own booted variables (`PATH`, `HOME`) can no longer be shadowed - the
+  collision refusal is gone.
+
 ## 0.3.21 — 2026-12-19
 
 **A SENSITIVE VALUE CAN NOW BE USED BY CODE WITHOUT THE MODEL SEEING IT, AND A TAG RELEASES END TO END.**
