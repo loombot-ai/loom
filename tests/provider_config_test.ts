@@ -475,36 +475,42 @@ Deno.test("piiKeyLookup: the pii entry's literal, and the home a registry was lo
   });
 });
 
-Deno.test("keyEntryNames: a machine with NO entry still reads one name - a protocol default's, or the triple's", async () => {
-  // THE GAP THIS CLOSES: `providers` empty, so the entry loop sees nothing - and the two paths a machine
-  // with no entry runs are the zero-config triple (reads OPENAI_ENV_KEY_VAR) and a PROTOCOL-only `default`
-  // (reads that protocol's own name). Both names must be refused the `agent: true` flag like any entry's.
+Deno.test("keyEntryNames: the ADAPTER_KEY_VARS table ALWAYS, plus every entry's own - nothing inferred", async () => {
+  // **A FIXED TABLE, NOT AN INFERENCE FROM THE CONFIG**: `--provider openai:MODEL` / `anthropic:MODEL` is
+  // a ONE-OFF that reads `ADAPTER_KEY_VARS[protocol]` for ANY run (`oneOff`), whatever the file holds - so
+  // both protocol names are on the list on every machine, and each entry adds its own name.
+  const TABLE = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"];
   await withHome((home) => {
-    // NO FILE AT ALL: the zero-config triple is what answers.
-    assertEquals(keyEntryNames(home), ["OPENAI_API_KEY"]);
-    // A PROTOCOL-ONLY DEFAULT: it names no entry, and the machine would read that protocol's own name.
-    writeConfig({ default: "anthropic:claude-x", providers: {} }, { home });
-    assertEquals(keyEntryNames(home), ["ANTHROPIC_API_KEY"]);
-    writeConfig({ default: "openai:gpt-4o-mini", providers: {} }, { home });
-    assertEquals(keyEntryNames(home), ["OPENAI_API_KEY"]);
-    // ...and a protocol with no key name at all adds nothing.
-    writeConfig({ default: "scripted:/tmp/x.json", providers: {} }, { home });
-    assertEquals(keyEntryNames(home), []);
-    // AN ENTRY'S OWN name is what a file WITH an entry answers (its keyEntry, else its protocol's default).
+    // NO FILE AT ALL.
+    assertEquals(keyEntryNames(home).sort(), TABLE);
+    // THE SHAPE THE TABLE IS FOR: a file holding only `work` (keyEntry WORK_KEY) still reads BOTH protocol
+    // names for a one-off spec - the list is never ["WORK_KEY"].
     writeConfig(
       {
         default: "work:gpt-4o-mini",
+        providers: { work: { protocol: "openai", keyEntry: "WORK_KEY" } },
+      },
+      { home },
+    );
+    assertEquals(keyEntryNames(home).sort(), ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "WORK_KEY"]);
+    // AN ENTRY WITH NO keyEntry adds its protocol's default name - which is already in the table, once.
+    writeConfig(
+      {
         providers: {
-          work: { protocol: "openai", keyEntry: "WORK_KEY" },
           bare: { protocol: "anthropic" },
+          mine: { protocol: "openai", keyEntry: "MINE_KEY" },
         },
       },
       { home },
     );
-    assertEquals(keyEntryNames(home).sort(), ["ANTHROPIC_API_KEY", "WORK_KEY"]);
-    // AND A FILE THAT CANNOT BE READ answers empty - a broken config must not refuse every write.
+    assertEquals(keyEntryNames(home).sort(), [
+      "ANTHROPIC_API_KEY",
+      "MINE_KEY",
+      "OPENAI_API_KEY",
+    ]);
+    // A FILE THAT CANNOT BE READ STILL ANSWERS WITH THE TABLE - a broken config must not weaken the guard.
     Deno.writeTextFileSync(configPath(home)!, "{ not json");
-    assertEquals(keyEntryNames(home), []);
+    assertEquals(keyEntryNames(home).sort(), TABLE);
   });
 });
 

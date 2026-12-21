@@ -350,19 +350,19 @@ Deno.test("sensitive info: a name that is a configured model's key cannot be mar
   });
 });
 
-Deno.test("sensitive info: with NO config entry the name the machine would still read is a model key", async () => {
-  // THE TWO PATHS A MACHINE WITH NO ENTRY RUN (`fromEnvironment` / `fromDefault`): the zero-config triple
-  // reads OPENAI_API_KEY, and a protocol-only default reads that protocol's own name. Neither is in
-  // `providers`, so the refusal cannot be built from the entries alone.
+Deno.test("sensitive info: the guard is the protocol table + the entries - a protocol's key is refused whatever the file says", async () => {
+  // **A FIXED LIST, NOT AN INFERENCE**: `--provider openai:MODEL` is a one-off that reads
+  // `ADAPTER_KEY_VARS.openai` whatever the config holds, so OPENAI_API_KEY / ANTHROPIC_API_KEY are refused
+  // `agent: true` on a machine with no file, with a bare-protocol default, and with entries beside it.
   await withServer(async (c) => {
-    // NO FILE AT ALL: the triple answers.
+    // NO FILE AT ALL.
     const triple = await write(c.base, {
       what: "add",
       name: "OPENAI_API_KEY",
       value: "sk-abcdefgh12345678",
       agent: true,
     });
-    assertEquals(triple.ok, false, "the zero-config triple's key was marked agent: true");
+    assertEquals(triple.ok, false, "a protocol's key was marked agent: true");
     assertStringIncludes(triple.said ?? "", "model");
     assertEquals(triple.rows, [], "the refused add wrote the entry");
     // ...and stored WITHOUT the flag it is fine.
@@ -373,17 +373,25 @@ Deno.test("sensitive info: with NO config entry the name the machine would still
     });
     assertEquals(plain.ok, true, plain.said);
     assertEquals(plain.rows[0].agent, false);
-    // A PROTOCOL-ONLY DEFAULT: the file names no entry, and the name it reads is ANTHROPIC_API_KEY.
-    writeConfig({ default: "anthropic:claude-x", providers: {} }, { home: c.home });
-    const anthropic = await write(c.base, {
-      what: "add",
-      name: "ANTHROPIC_API_KEY",
-      value: "sk-anth-abcdefgh12345678",
-      agent: true,
-    });
-    assertEquals(anthropic.ok, false, "a protocol-only default's key was marked agent: true");
-    assertStringIncludes(anthropic.said ?? "", "model");
-    // A NAME THAT IS NOT THE MODEL'S KEY KEEPS THE FLAG.
+    // A FILE WITH AN ENTRY AND A BARE-PROTOCOL DEFAULT: the entry's own key AND the protocol's are refused.
+    writeConfig(
+      {
+        default: "openai:gpt-4o-mini",
+        providers: { work: { protocol: "anthropic", keyEntry: "WORK_KEY" } },
+      },
+      { home: c.home },
+    );
+    for (const name of ["ANTHROPIC_API_KEY", "WORK_KEY"]) {
+      const refused = await write(c.base, {
+        what: "add",
+        name,
+        value: "sk-abcdefgh12345678",
+        agent: true,
+      });
+      assertEquals(refused.ok, false, name + " was marked agent: true");
+      assertStringIncludes(refused.said ?? "", "model");
+    }
+    // A NAME THAT IS NOT A MODEL'S KEY KEEPS THE FLAG.
     const other = await write(c.base, {
       what: "add",
       name: "cf",

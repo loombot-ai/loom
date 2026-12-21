@@ -993,38 +993,30 @@ export function missingKeyEntry(
 }
 
 /**
- * THE PII NAMES THIS MACHINE READS FOR A MODEL KEY: every entry's `keyEntry` (or the protocol's default
- * name when the entry names none), and - `providers` holding NO entry - the one name the machine would
- * still read: the protocol's default name when the file's `default` is a PROTOCOL alone
- * (`"default": "openai:model"`), or `OPENAI_ENV_KEY_VAR` when the zero-config triple answers (no
- * `default` at all). Those two paths are what `fromEnvironment` and `fromDefault` keep alive for a
- * machine with no entry, and neither name is in `providers`, so the entry loop cannot see them.
+ * THE PII NAMES THAT ARE A MODEL KEY ON THIS MACHINE: THE GUARD'S LIST, A FIXED TABLE AND NOT AN INFERENCE
+ * FROM THE CONFIG.
+ *
+ * EVERY VALUE OF `ADAPTER_KEY_VARS` IS ON IT WHATEVER THE FILE SAYS: `--provider openai:MODEL` or
+ * `--provider anthropic:MODEL` can be passed for ANY run (`oneOff`), and that path reads the protocol's
+ * own name with no regard for `providers` or `default` - a file holding only `work` (whose `keyEntry`
+ * is `WORK_KEY`) still reads `OPENAI_API_KEY` for a one-off openai spec. The entries add their own
+ * `keyEntry` (or the protocol's default name when they name none).
  *
  * A NAME ON THIS LIST IS A KEY, AND A KEY IS NEVER `agent: true` - the agent asks for a value BY NAME and
  * has it handed to its code (`repl_run({ pii })`), which is not what a model key is for. The pii page and the
  * provider form both refuse to save a key's value with that flag on (`loombot/pii_api.ts`,
- * `loombot/provider_api.ts`). A config that cannot be read answers EMPTY: a caller is deciding whether to
- * REFUSE a write, and a broken config must not turn that into a refusal on a working machine.
+ * `loombot/provider_api.ts`). A config that cannot be read STILL ANSWERS WITH THE TABLE: a broken file
+ * must not weaken the guard either way.
  */
 export function keyEntryNames(home?: HomeArg): string[] {
-  let config: LoomConfig;
+  const names = new Set<string>(Object.values(ADAPTER_KEY_VARS));
   try {
-    config = readConfig({ home });
+    for (const entry of Object.values(readConfig({ home }).providers)) {
+      const name = keyNameOf(entry, entry.protocol);
+      if (name) names.add(name);
+    }
   } catch {
-    return [];
-  }
-  const names = new Set<string>();
-  for (const entry of Object.values(config.providers)) {
-    const name = keyNameOf(entry, entry.protocol);
-    if (name) names.add(name);
-  }
-  if (names.size === 0) {
-    const def = config.default?.trim() ?? "";
-    const defName = def ? specName(def) : "";
-    const fallback = def
-      ? (isProviderProtocol(defName) ? ADAPTER_KEY_VARS[defName] : undefined)
-      : OPENAI_ENV_KEY_VAR;
-    if (fallback) names.add(fallback);
+    // A CONFIG THAT CANNOT BE READ: the table is still the answer.
   }
   return [...names];
 }
@@ -1099,7 +1091,7 @@ export interface SpecChoice {
 type SpecResult = { ok: true; choice: SpecChoice } | { ok: false; message: string };
 
 interface ResolveOpts {
-  /** `--provider`: the NAME of an entry in the config file, and nothing else. */
+  /** `--provider`: an ENTRY's name, or `PROTOCOL:MODEL[@URL]` for a one-off (`fromFlag`). */
   flag?: string;
   /** `--model`: the model id, overriding the entry's. */
   model?: string;
@@ -1127,9 +1119,10 @@ interface ResolveOpts {
 /**
  * THE PRECEDENCE, in one place so both doors cannot disagree about it:
  *
- *   1. `--provider NAME` - an ENTRY in the file. A name that is not there is refused, and so is the old
- *      `NAME:MODEL[@URL]` spelling: it is GONE rather than deprecated, because nothing has been released
- *      and a second spelling is a second thing to keep true.
+ *   1. `--provider NAME` - an ENTRY in the file; a name that is not there is refused. A `--provider
+ *      PROTOCOL:MODEL[@URL]` (anything with a colon or an `@`) is a ONE-OFF (`oneOff`): a protocol and
+ *      its model for this run, written nowhere, reading that protocol's own key name - a NAME:MODEL
+ *      whose NAME is not a protocol is refused.
  *   2. the file's `default` - read by its NAME part, so both `"work"` and `"work:MODEL@URL"` mean the
  *      entry `work`. The wider spelling is read HERE and nowhere else: loombot's page writes it and reads it
  *      back, and one file both doors read is worth more than one spelling.
