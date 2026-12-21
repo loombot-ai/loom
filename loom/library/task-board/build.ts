@@ -70,7 +70,7 @@ async function main(): Promise<void> {
   });
 
   // ── the shell names the two artifacts it loads, and the palette every app links ───────────────────────
-  for (const want of ['src="app.js"', 'href="board.css"', 'href="/theme.css"']) {
+  for (const want of ['src="app.js"', 'href="board.css"', 'href="/assets/theme.css"']) {
     if (!src.html.includes(want)) {
       throw new Error(
         "src/index.html does not carry `" + want +

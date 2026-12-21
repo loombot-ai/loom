@@ -54,18 +54,10 @@
      themes them without a second rule. */
   /* The user's turn gets a band, like the CLI's ansi 48;5;238. */
   --you-bg: #22262e;
-  /* THREE SIZES FOR TEXT, audited 2026-09-01 (web_shell_css.ts carries the reasoning): 16px is what you READ
-     and TYPE, 14px is the chrome you OPERATE, 12px is deliberately de-emphasised. In the palette because it
-     belongs to the same promise the colours make -- an app that links this sheet CANNOT disagree with the
-     panel around it, which is how one shipped app once painted itself dark inside a light loombot.
-
-     2026-10-05: a FOURTH name (--fs-readout, 21px) existed here for exactly one day, for the pairing code's
-     readout - the element it styled was deleted with the pairing panel (POST /pair, the QR, 'show a code',
-     d679ecb) and a tier nothing spends is not a tier. The paragraph that earned it is in the history of this
-     file, not here: a name without a consumer is the drift the audit below is for. */
-  --fs-body: 16px;
-  --fs-ui: 14px;
-  --fs-meta: 12px;
+  /* THE THREE TEXT SIZES ARE NOT HERE: they live once, in the type scale `:root` below (`--type-body`,
+     `--type-label`, `--type-meta`), which /theme.css publishes. This palette carried a second copy of the
+     same three values under other names until 2026-12-21, and two names for one quantity is a copy that
+     drifts. */
   /* THE SPACE BETWEEN TWO ICON BUTTONS, and it is the SAME fault as the button's own radius, one level up:
      two pages each wrote their own (0.75rem here on the board, 0.4rem in the viewer -- 12px against 6.4px,
      four buttons of the same size in two strips that are visibly not the same strip), and it was reported
@@ -94,13 +86,8 @@
 @media (prefers-color-scheme: light) {
   :root {
     --lane: 900px; /* the same name the dark default defines: the lane is not a colour */
-    /* THE THREE SIZES ARE NOT A COLOUR and do not change with the scheme -- they are repeated here because
-       tests/app_viewer_test.ts holds every published name to appearing in BOTH blocks, the rule that stops a
-       colour being defined in one scheme only, and an exemption for sizes is exactly where a colour would
-       later hide. */
-    --fs-body: 16px;
-    --fs-ui: 14px;
-    --fs-meta: 12px;
+    /* AND NOT THE THREE TEXT SIZES: they are not this palette's to restate - they live once, in the type
+       scale `:root` below, so there is no size here for the dark/light name comparison to hold together. */
     --icon-gap: 0.75rem;
     /* THE LADDER IS NOT A COLOUR EITHER, and the same rule applies: a name published in one block has to be
        published in both, or a page in the other scheme falls back to nothing. */
@@ -457,10 +444,10 @@ code.inline {
   --lh-meta: 1.5;
   /* **TWO FACES, AND THE LINE BETWEEN THEM IS WHO WROTE THE WORDS** (owner, 2026-11-28): monospace is for what a
      MACHINE wrote - an identifier, a path, a model id, a count, a verb, and a literal the page shows as it is -
-     and the proportional face is for what a PERSON wrote, which on these pages is the prose under a block label.
-     The page's body stays monospace (it is mostly identifiers and controls); only the prose family switches. The
-     home page is the exception that proves the rule: almost all of it is prose, so almost all of it is
-     proportional, and it sets that on its own body.
+     and the proportional face is for what a PERSON wrote: the prose under a block label, a reply's paragraph,
+     the drawer, the settings rows, every control. **AND THE PAGE ITSELF IS THE PROSE FACE** (2026-12-21):
+     `body` spends `--type-face-prose`, so prose is what INHERITS and monospace is the exception, spent one rule
+     at a time.
 
      **BOTH FACES ARE TOKENS, AND ARE DECLARED ONLY HERE.** `--type-face-mono` is what a machine wrote and the
      page shows as it is - a code span, a fence, the tool lane, a status line; `--type-face-prose` is the words
@@ -709,18 +696,18 @@ code.inline {
      of the status cell, the name and this word - the name takes the free space, so the word lands at the far end
      without a margin, and a row with no word draws nothing there. */
   margin-left: auto;
-  font-size: var(--fs-meta);
+  font-size: var(--type-meta);
   color: var(--dim);
 }
 /* **A MARK THAT IS THE ROW'S OWN ANSWER IS NOT A MUTED WORD** (owner, 2026-12-01: 勾用正文颜色和标题一样大): the model list's
    check says which entry runs, so it wears the title's size and the page's ink rather than the meta size a status
    word wears. */
 .block .blockhead .status.strong {
-  font-size: var(--fs-body);
+  font-size: var(--type-body);
   color: var(--fg);
 }
 .blockmain .blockbody {
-  font-size: var(--fs-meta);
+  font-size: var(--type-meta);
   color: var(--dim);
   /* **A LONG UNBREAKABLE STRING WRAPS INSTEAD OF WIDENING THE PAGE** (owner, 2026-12-17: 太长了的话应该横向滚动，
      不应该把页面撑大). The title already has `min-width: 0` for the same reason; the content line did not, so a
@@ -789,7 +776,7 @@ code.inline {
 .block .blockhead .blockright {
   flex: 0 0 auto;
   margin-left: auto;
-  font-size: var(--fs-meta);
+  font-size: var(--type-meta);
   color: var(--dim);
   white-space: nowrap;
 }
@@ -935,7 +922,7 @@ code.inline {
   padding: var(--sp-1) var(--sp-2);
 } /* ============================== END BLOCK VOCABULARY ============================== */
 
-/* THREE SIZES, AND THEY ARE NAMED IN THIS FILE'S OWN PALETTE (shared/theme.ts: --fs-body, --fs-ui, --fs-meta).
+/* THREE SIZES, AND THEY ARE NAMED ONCE, IN THE TYPE SCALE ABOVE (--type-body, --type-label, --type-meta).
    Audited 2026-10-01, when the sheet had EIGHT (17/16/15/14/13/12/11/10) and a reviewer could not tell a
    decision from a leftover: one size was a chip's multiply sign, one was the workspace name on a phone only.
    Every declaration in this file and in web_panel_css.ts names one of the three, and web_test.ts fails if a

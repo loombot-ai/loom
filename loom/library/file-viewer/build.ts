@@ -114,16 +114,16 @@ async function main(): Promise<void> {
     // A CSS minifier strips COMMENTS and never renames a class, so the probe is a word that lives only in
     // a comment — and the source is re-read first, so a comment that lost this word fails here.
     probes: [{ source: src.css, identifier: "COVERED" }],
-    // The body's size comes from the theme (`--fs-body`), and this page SPENDS the name: if the artifact
+    // The body's size comes from the theme (`--type-body`), and this page SPENDS the name: if the artifact
     // lost it, the page fell back to a number of its own.
-    markers: ["--fs-body"],
+    markers: ["--type-body"],
     // Minified, a sheet is ONE line of thousands of bytes.
     bytesPerLine: 300,
     unminified: await minifyCss(src.css, false),
   });
 
   // ── the shell names the three artifacts it loads ─────────────────────────────────────────────────────
-  for (const want of ['src="app.js"', 'href="viewer.css"', 'href="/theme.css"']) {
+  for (const want of ['src="app.js"', 'href="viewer.css"', 'href="/assets/theme.css"']) {
     if (!src.html.includes(want)) {
       throw new Error(
         "src/index.html does not carry `" + want +

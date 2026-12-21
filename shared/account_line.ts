@@ -255,7 +255,7 @@ function press(
  * which is the same rule the failure line follows one line down). It is drawn for the UNSIGNED machine only:
  * signed in, the press is a repair and the person already has the account.
  *
- * ITS TYPE IS A ROW'S META LINE (--fs-meta, --dim) and its LEFT EDGE is the row's TEXT, not the row's box: every
+ * ITS TYPE IS A ROW'S META LINE (--type-meta, --dim) and its LEFT EDGE is the row's TEXT, not the row's box: every
  * row of the drawer starts its words at the row's own padding, so the sentence pays that same one step and reads as
  * belonging to the row above it rather than as a fourth inset. The stylesheet holds both halves (.acctwhy).
  */
@@ -297,7 +297,7 @@ export function accountLine(view: AccountView): string {
     unsignedWhy(view) +
     // THE ONE LINE A FAILED PRESS LEAVES, drawn here and hidden: the script unhides it, so the sentence a person
     // reads is in the document before the press that needs it, and no script writes prose.
-    '<p id="accterr" class="accterr" hidden style="margin:var(--sp-1) 0 0;font-size:var(--fs-meta);' +
+    '<p id="accterr" class="accterr" hidden style="margin:var(--sp-1) 0 0;font-size:var(--type-meta);' +
     'color:var(--dim)">' + FAILED_LINE + "</p>";
 }
 

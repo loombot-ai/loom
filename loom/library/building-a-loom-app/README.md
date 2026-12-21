@@ -17,7 +17,7 @@ So there are **four files to write and one command**, and **no directory is spec
 
     <anywhere>/src/index.html      what the browser loads
               /src/app.js          its behaviour — sends EVENTS, renders ACTIONS
-              /src/<name>.css      its own LAYOUT (every colour is /theme.css's)
+              /src/<name>.css      its own LAYOUT (every colour is /assets/theme.css's)
               /rules.ts            what is MECHANICAL: answered without you, in ms
               /build.ts            `deno task build`: src/ -> assets/, minified and measured
 

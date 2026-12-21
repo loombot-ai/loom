@@ -8,7 +8,7 @@
  *
  * WHY IT IS A MODEL AND NOT A GREP: a rule may be silent (`font: inherit`), an ancestor may be the only
  * place a size is named, a form control nothing sizes keeps the browser's own ~13.33px, and a page can
- * SPEND a name it does not carry (`var(--fs-body)`, defined in shared/theme.ts, which is what the pages
+ * SPEND a name it does not carry (`var(--type-body)`, defined in shared/theme.ts, which is what the pages
  * link). The value is resolved out of THEME_CSS, and what an entry ends up at is computed from the
  * page's own <style> and the cascade this file models -- never by matching a string in the source.
  *
@@ -127,13 +127,25 @@ export function fontShorthandPx(
 }
 
 /**
- * THE THEME'S OWN SIZE NAMES, read out of the sheet both pages link — so a page can spend a value it does not
- * carry. A name defined twice with two different values is a failure of its own: that IS a copy that drifted.
+ * THE THEME'S OWN SIZE NAMES, read out of the sheet both pages link — so a page can spend a value it does
+ * not carry. They are the type scale's `--type-*` namespace minus ONE thing: the two `--type-face-*`
+ * stacks, which are faces and not sizes, and a face read as a length would be a clash about nothing.
+ * `--lh-*` needs no exclusion - it is in another namespace. A name defined twice with two different
+ * values is a failure of its own: that IS a copy that drifted.
  */
 export function themeSizes(): { vars: Record<string, number>; clashes: string[] } {
   const vars: Record<string, number> = {};
   const clashes: string[] = [];
-  for (const d of THEME_CSS.matchAll(/--(fs-[\w-]+)\s*:\s*([^;]+);/g)) {
+  // THE OLD NAME SET CANNOT COME BACK: the same three values used to be declared a second time as
+  // `--fs-body`/`--fs-ui`/`--fs-meta`, which is the copy this function's clash list exists to catch.
+  if (/--fs-(?:body|ui|meta)\s*:/.test(THEME_CSS)) {
+    clashes.push(
+      "--fs-(body|ui|meta) is declared again: the three sizes have ONE name set, --type-*",
+    );
+  }
+  for (
+    const d of THEME_CSS.matchAll(/--(type-(?!face-)[\w-]+)\s*:\s*([^;]+);/g)
+  ) {
     const n = px(d[2].trim(), null, {});
     if (n === null) {
       clashes.push("--" + d[1] + " is not a length this file can read (" + d[2].trim() + ")");

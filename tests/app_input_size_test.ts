@@ -2,8 +2,8 @@
  * A TEXT ENTRY IS 16px, ON BOTH APP PAGES — AND THE NUMBER COMES FROM THE THEME, NOT FROM THE PAGE.
  *
  * Xiaohu, 2026-10-09, of the board's search box: "why is it not 16px?" The mechanism is measurable and was
- * not a forgotten number: the shared layer HAS three audited text sizes (shared/theme.ts: --fs-body 16px 'what
- * you read and TYPE', --fs-ui 14px the chrome you operate, --fs-meta 12px de-emphasised), web_shell_css.ts
+ * not a forgotten number: the shared layer HAS three audited text sizes (shared/theme.ts: --type-body 16px 'what
+ * you read and TYPE', --type-label 14px the chrome you operate, --type-meta 12px de-emphasised), web_shell_css.ts
  * already writes the iOS rule out in its own words — Safari zooms a focused form control below 16px and does
  * NOT restore the scale when focus leaves — and BOTH app pages were outside that scale: the board's body is
  * 15px and its `#q { font: inherit }` inherited it, the viewer's body is 14px and CodeMirror's contenteditable
@@ -16,7 +16,7 @@
  * <style> read with the same brace scanner, and what is compared is the EFFECTIVE size — the most specific
  * matching declaration, or the page's own base when the rule says `inherit`, or the browser's own ~13.33px
  * for a form control that nothing sizes at all. A hard 16px in the page would pass the size test and fail
- * the second one: the declaration has to SPEND --fs-body, so the value lives in one place, which is the whole
+ * the second one: the declaration has to SPEND --type-body, so the value lives in one place, which is the whole
  * lesson of the icon gap beside it (--icon-gap) one tier down.
  *
  * THE MACHINERY IS NO LONGER IN THIS FILE: tests/css_size.ts now holds the cascade model, the theme's size
@@ -58,9 +58,9 @@ Deno.test("app pages: a text entry is 16px, and it gets there by spending the th
     "the theme's size names must each be defined once: a page spending one gets whichever copy it read",
   );
   assertEquals(
-    vars["fs-body"],
+    vars["type-body"],
     16,
-    "--fs-body is the tier the iOS rule needs (16px). A page spends the NAME; the value lives in shared/theme.ts",
+    "--type-body is the tier the iOS rule needs (16px). A page spends the NAME; the value lives in shared/theme.ts",
   );
   const bad: string[] = [];
   for (const [name, url] of Object.entries(PAGES)) {
@@ -136,10 +136,10 @@ Deno.test("app pages: a text entry is 16px, and it gets there by spending the th
         bad.push(where);
         continue;
       }
-      if (!r.said.includes("var(--fs-body)")) {
+      if (!r.said.includes("var(--type-body)")) {
         bad.push(
           where + " -- the size is written in the page instead of spent from the theme: " +
-            "it must be var(--fs-body)",
+            "it must be var(--type-body)",
         );
       }
     }
@@ -150,7 +150,7 @@ Deno.test("app pages: a text entry is 16px, and it gets there by spending the th
     "a text entry on a page loombot ships is below 16px, or sized by a number of its own. Safari on iOS zooms " +
       "a focused form control below 16px and does NOT restore the scale when focus leaves (the argument is " +
       "written out in shared/sheet_text.ts), so the size is a promise and not a taste -- and the value " +
-      "lives in shared/theme.ts (--fs-body, the audited tier for what you read and TYPE), which is what the " +
+      "lives in shared/theme.ts (--type-body, the audited tier for what you read and TYPE), which is what the " +
       "second half of this check is for: --icon-gap beside it is the same lesson one tier down.",
   );
 });

@@ -282,7 +282,7 @@ body.editing #cancel {
   min-width: 0;
   color: var(--dim);
   font: inherit;
-  font-size: var(--fs-ui);
+  font-size: var(--type-label);
   white-space: nowrap;
   overflow-x: auto;
   overflow-y: hidden;
@@ -382,16 +382,16 @@ body.cm main {
    zooms a focused entry below 16px and does not restore the scale when focus leaves, so on a phone this
    page zoomed the moment somebody tapped Edit. The bundle sets no font-size anywhere (it inherits), so
    without this line the entry sat at this page's own base, 14px: measured in Chrome, 390x844 and
-   1400x900, before and after. `--fs-body` is the shared name (loombot/theme.ts, 'what you read and TYPE')
+   1400x900, before and after. `--type-body` is the shared name (loombot/theme.ts, 'what you read and TYPE')
    and it is spent here rather than the number written again -- this page already links /theme.css.
    NOT the whole page: this is the entry a person TYPES into, which is what the iOS rule is about. The
-   READING body beside it (.md) is text to read, and since 2026-10-09 it spends the same --fs-body --
+   READING body beside it (.md) is text to read, and since 2026-10-09 it spends the same --type-body --
    until then it carried its own 15px (tests/app_reading_size_test.ts holds that; card
    t20261009-222533-ac85). */
 #editor {
   display: none;
   height: 100%;
-  font-size: var(--fs-body);
+  font-size: var(--type-body);
 }
 body.cm #editor {
   display: block;
@@ -429,10 +429,10 @@ body.pdf main {
    phone" (loombot/web.ts). It reads 900px because that is the shell's lane, not a column of this
    page's own -- see the note on `.md` below.
 
-   THE READING BODY IS var(--fs-body): THE SAME TIER AS THE SHELL'S OWN CONVERSATION TEXT (2026-10-09,
+   THE READING BODY IS var(--type-body): THE SAME TIER AS THE SHELL'S OWN CONVERSATION TEXT (2026-10-09,
    card t20261009-222533-ac85). This rule used to name a size of its own -- 15px -- and it was the one
    place on this page that did. The text you READ here sits beside the shell's conversation, which
-   loombot/web_shell_css.ts sizes with  body { font-size: var(--fs-body) }  (16px, loombot/theme.ts, the
+   loombot/web_shell_css.ts sizes with  body { font-size: var(--type-body) }  (16px, loombot/theme.ts, the
    audited tier for what you read and TYPE) -- so the prose was 1px under the conversation it is read
    next to. Xiaohu asked which of the two was right; the shell's is, and the size is now spent as the
    NAME rather than the number, the way #editor above spends it. The heading scale BELOW is expressive
@@ -444,7 +444,7 @@ body.pdf main {
      narrower than the conversation beside it). loombot/theme.ts names it `--lane: 900px`, and web_shell_css.ts spends it
      on its content lane (.inner, #row, #chips, #composermsg, #statusrow) and this page spent
      `46rem` -- about 736px -- which is the ONE place here that named a width of its own, exactly
-     the shape the `--fs-body` note below records for the font size. The shell's number is the
+     the shape the `--type-body` note below records for the font size. The shell's number is the
      right one, so it is spent here too. A CSS variable cannot carry it across: this page is its
      own document in the app frame, and a frame inherits no custom properties from its parent --
      which is why the number is written out and this comment points at where it comes from. The
@@ -453,7 +453,7 @@ body.pdf main {
   margin: 0 auto;
   font-family: system-ui, -apple-system, sans-serif;
   line-height: 1.6;
-  font-size: var(--fs-body);
+  font-size: var(--type-body);
 }
 @media (max-width: 720px) {
   .md {

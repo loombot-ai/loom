@@ -124,6 +124,15 @@ while IFS= read -r f; do
     # formatter list is the types MINUS the directories the configs own. Inert in a repo with no such
     # directory.
     */assets/*) : ;;
+    # AND THE ONE ARTIFACT THAT IS A FILE RATHER THAN A DIRECTORY: `loombot/page_assets.json` is
+    # `tools/page_build.ts`'s output (`JSON.stringify(assets, null, 1)`), excluded in deno.json's fmt.exclude
+    # for exactly the reason above, and `tests/loombot_page_assets_test.ts` compares it BY THE BYTES to a
+    # fresh build. A path passed to `deno fmt` on the command line beats the config's exclude, so handing
+    # this one over re-indents it to two spaces and the commit goes out with an artifact that no longer
+    # equals its own build - red in the suite, green everywhere else (measured 2026-12-21).
+    # A NEW ARTIFACT THAT IS A FILE rather than a directory needs its own arm beside this one: the hook
+    # reads no config, so deno.json's fmt.exclude does not reach it.
+    loombot/page_assets.json) : ;;
     *.ts | *.tsx | *.md | *.json | *.svg | *.html) printf '%s\000' "$f" >>"$tmp/fmt" ;;
   esac
   case "$f" in

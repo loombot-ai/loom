@@ -30,7 +30,7 @@
            never drew one are the same picture.
     -->
     <!--
-      LOOMBOT'S PALETTE, in one line: the daemon serves its own variables at /theme.css (loombot/theme.ts) and
+      LOOMBOT'S PALETTE, in one line: the daemon serves its own variables at /assets/theme.css (shared/theme.ts) and
       every colour below is one of them. An app that writes its own hex codes, or asks the browser which
       theme it is in, will sometimes disagree with the panel around it — that is a measured bug, not a
       hypothetical one (see the file-viewer entry and tests/app_viewer_test.ts). Link, spend variables, and
@@ -44,7 +44,7 @@
       every artifact weighs and prunes what it did not make. A page that hand-writes its CSS inline again
       loses all of that, and `deno task app-shape` says so.
     -->
-    <link rel="stylesheet" href="/theme.css" />
+    <link rel="stylesheet" href="/assets/theme.css" />
     <link rel="stylesheet" href="ttt.css" />
   </head>
   <body>

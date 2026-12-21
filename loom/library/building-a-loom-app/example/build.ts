@@ -58,7 +58,7 @@ async function main(): Promise<void> {
     unminified: await minifyCss(src.css, false),
   });
 
-  for (const want of ['src="app.js"', 'href="tally.css"', 'href="/theme.css"']) {
+  for (const want of ['src="app.js"', 'href="tally.css"', 'href="/assets/theme.css"']) {
     if (!src.html.includes(want)) {
       throw new Error(
         "src/index.html does not carry `" + want +

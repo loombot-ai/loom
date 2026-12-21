@@ -17,7 +17,8 @@
  * `--rules <app>/rules.ts` if the rules are not at the app's top), which is the one command line that
  * matters in the README beside this file.
  *
- * WHY A CSS FILE AND NOT A `<style>` BLOCK: /theme.css (shared/theme.ts) is the sheet every app page links,
+ * WHY A CSS FILE AND NOT A `<style>` BLOCK: /assets/theme.css (shared/theme.ts) is the sheet every app page
+ * links,
  * and a page's own rules are its LAYOUT. Keeping them in a source file with the comments is what lets this
  * build minify them like every other byte, and what lets `deno task app-shape` read them and refuse a page
  * that re-answers a class the theme already answers. A NEW SHARED COMPONENT (an icon button, a menu panel)
@@ -86,7 +87,7 @@ async function main(): Promise<void> {
   });
 
   // ── the shell names the two artifacts it loads, and the palette every app links ───────────────────────
-  for (const want of ['src="app.js"', 'href="ttt.css"', 'href="/theme.css"']) {
+  for (const want of ['src="app.js"', 'href="ttt.css"', 'href="/assets/theme.css"']) {
     if (!src.html.includes(want)) {
       throw new Error(
         "src/index.html does not carry `" + want +
