@@ -69,9 +69,11 @@ const GROUPING: Record<number, readonly (readonly number[])[]> = {
 const MIN_DIGIT_FORM_CHARS = 8;
 const MIN_WORD_FORM_CHARS = 6;
 
-/** A name goes inside `[[masked <name>]]`, so it is one word: a space or a bracket there breaks the very
- * marker a log is grepped for. */
-const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+/** A name goes inside `[[masked <name>]]` (so it is one word) AND becomes the environment variable
+ * `LOOM_PI_<name>` when it is handed to code (`piiEnv`), so it is an environment variable name: letters,
+ * digits and _, not starting with a digit. ONE rule for every name, and `config.ts` uses this same one for
+ * a `keyEntry`. */
+export const PII_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /** One registered value. `literal` is what the person typed, trimmed - the one thing kept; every other
  * spelling is an interpretation of it (`variantsOf`). */
@@ -329,10 +331,11 @@ export function piiRead(path: string): PiiEntry[] {
       }
     }
     const name = o.name;
-    if (typeof name !== "string" || !NAME.test(name)) {
+    if (typeof name !== "string" || !PII_NAME.test(name)) {
       throw new Error(
         where + ".name: " + describe(name) +
-          " is not a name — letters, digits, - and _ only, because the name goes inside [[masked …]]",
+          " is not a name — letters, digits and _ only, not starting with a digit: the name is also the" +
+          " environment variable LOOM_PI_<name>",
       );
     }
     if (entries.some((e) => e.name === name)) {
@@ -379,8 +382,8 @@ function refuseName(name: string): PiiAdd {
     code: 2,
     out: [],
     err: "pii: " + JSON.stringify(name) +
-      " is not a name — use letters, digits, - and _ only, so the name can be shown as [[masked " +
-      name.trim() + "]] in place of your value. Nothing was written.",
+      " is not a name — use letters, digits and _ only, not starting with a digit (the name is also the" +
+      " environment variable LOOM_PI_<name>). Nothing was written.",
   };
 }
 
@@ -452,7 +455,7 @@ export function addPii(
   path: string,
   agent = false,
 ): PiiAdd {
-  if (!NAME.test(name)) return refuseName(name);
+  if (!PII_NAME.test(name)) return refuseName(name);
   const refused = refuseLiteral(literal);
   if (refused) return refused;
   // THE STORED LITERAL IS WHAT THE PERSON TYPED, TRIMMED: every other spelling is an interpretation of it
@@ -468,7 +471,7 @@ export function addPii(
  * `editPii` — a registered value, CORRECTED IN PLACE: its name (a rename), its literal (a replacement), or both.
  *
  * WHY IT EXISTS. The sensitive block's rows carry `edit`, and the two things a person gets wrong about a value
- * are its NAME (`sin` when they meant `sin-bc`) and the digits themselves. Without this, fixing either one
+ * are its NAME (`sin` when they meant `sin_bc`) and the digits themselves. Without this, fixing either one
  * meant delete-then-add, and for the moment between the two the machine has no value registered under that
  * name - a turn sent in that window carries the value in the clear. One write, one window that does not exist.
  *
@@ -488,7 +491,7 @@ export function editPii(
   path: string,
   agent?: boolean,
 ): PiiAdd {
-  if (!NAME.test(to)) return refuseName(to);
+  if (!PII_NAME.test(to)) return refuseName(to);
   let entries: PiiEntry[];
   try {
     entries = piiRead(path);
@@ -669,10 +672,7 @@ function describe(value: unknown): string {
 /**
  * THE NAMES A REPL MAY HAVE, AS ENVIRONMENT VARIABLES - or the sentence that says why it may not.
  *
- * Three refusals, and each is a decision rather than a defence:
- *   - THE NAME MUST BE A SHELL VARIABLE (`[A-Za-z_][A-Za-z0-9_]*`), because it becomes one: the value is
- *     handed over as `LOOM_PI_<name>`, and `$LOOM_PI_Some-ID` is not a variable in `sh`. The value is NOT
- *     renamed to fit.
+ * Two refusals, and each is a decision rather than a defence:
  *   - IT MUST BE REGISTERED: a name nobody registered is a typo, not an empty variable.
  *   - IT MUST BE FLAGGED `agent: true` - the person who stored the value said the agent may use it.
  *
@@ -684,8 +684,6 @@ function describe(value: unknown): string {
  * variables: each repl gets its own from its own creating call. A run with `sh` off is not spared either -
  * the body still reads the variable and `fetch` is allowed.
  */
-export const PII_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
 /**
  * THE ENVIRONMENT VARIABLE A NAMED PII VALUE ARRIVES AS: `LOOM_PI_<name>`.
  *
@@ -715,15 +713,6 @@ export function piiEnv(
   }
   const vars: Record<string, string> = {};
   for (const name of names) {
-    if (!PII_VAR_NAME.test(name)) {
-      return {
-        vars: {},
-        refused: "pii: " + JSON.stringify(name) +
-          " is not a shell variable name (letters, digits and _ only," +
-          " not starting with a digit) — it cannot be handed to a repl as " +
-          PII_ENV_PREFIX + "<name>",
-      };
-    }
     const entry = entries.find((e) => e.name === name);
     if (entry === undefined) {
       return { vars: {}, refused: "pii: there is no value registered as " + JSON.stringify(name) };

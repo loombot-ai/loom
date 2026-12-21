@@ -3131,13 +3131,13 @@ Deno.test("panel: the sensitive ROW edits and deletes IN THE CARD, and the page 
   );
   assertEquals(card(rig).title!.textContent, "edit sin");
   calls.length = 0;
-  rig.byId.get("piiname")!.value = "sin-bc";
+  rig.byId.get("piiname")!.value = "sin_bc";
   await card(rig).go!.onclick!();
   await new Promise((resolve) => setTimeout(resolve, 25));
   const edited = calls.find((c) => c.url === "/apis/pii" && c.body?.includes('"edit"'));
   assertEquals(
     edited ? JSON.parse(edited.body!) : null,
-    { what: "edit", name: "sin", to: "sin-bc", value: "", agent: false },
+    { what: "edit", name: "sin", to: "sin_bc", value: "", agent: false },
     "the rename is one request, and the empty box travels as an empty string",
   );
   // (C) DELETE: the card asks first, says what is lost, and only the press in it sends anything. THE ROW IS THE

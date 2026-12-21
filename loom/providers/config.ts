@@ -40,7 +40,7 @@
 
 import { basename, dirname, join } from "@std/path";
 import { type HomeArg, homeOf } from "../home.ts";
-import { piiPath, piiRead } from "../pii.ts";
+import { PII_NAME, piiPath, piiRead } from "../pii.ts";
 import { ADAPTER_KEY_VARS } from "./keyvars.ts";
 
 /**
@@ -803,14 +803,13 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
     }
     entry[field] = v;
   }
-  // `keyEntry` IS A PII ENTRY NAME now, so it is validated by the pii name's own shape,
-  // which `piiRead` enforces too: letters, digits, `-` and `_`, and it goes inside `[[masked …]]`.
-  if (entry.keyEntry && !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(entry.keyEntry)) {
+  // `keyEntry` IS A PII ENTRY NAME, so it is checked by the pii name's own rule (`PII_NAME`).
+  if (entry.keyEntry && !PII_NAME.test(entry.keyEntry)) {
     throw bad(
       path,
       at + ".keyEntry",
       JSON.stringify(entry.keyEntry) +
-        ' is not a pii entry name - letters, digits, - and _ only, e.g. "OPENAI_API_KEY"',
+        ' is not a pii entry name - letters, digits and _ only, not starting with a digit, e.g. "OPENAI_API_KEY"',
     );
   }
   if (entry.baseUrl && !/^https?:\/\//.test(entry.baseUrl)) {

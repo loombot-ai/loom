@@ -9,6 +9,11 @@
   the agent starts, and the child's own booted variables (`PATH`, `HOME`) can no longer be shadowed - the
   collision refusal is gone.
 
+- **A PII entry NAME must now be an environment variable name** - letters, digits and `_`, not starting
+  with a digit - because the value is delivered as `LOOM_PI_<name>`. An existing `~/.loom/pii.json` that
+  holds a name with `-` (or starting with a digit) is refused at read, and that name must be renamed by
+  hand.
+
 ## 0.3.21 — 2026-12-19
 
 **A SENSITIVE VALUE CAN NOW BE USED BY CODE WITHOUT THE MODEL SEEING IT, AND A TAG RELEASES END TO END.**
