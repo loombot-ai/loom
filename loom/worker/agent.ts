@@ -66,6 +66,7 @@ import { NATIVE_TOOL_NAMES, splitSchema } from "../toolschema.ts";
 // had — a paraphrase of `sh`'s own `cmd` — and two paraphrases cannot drift visibly, which is the failure
 // mode the whole card is about.
 import { SH_CMD } from "../repl/verbspecs.ts";
+import { verbNames } from "../repl/verbs.ts";
 
 // THE SYSTEM PROMPT — `buildSystem` and the capability-gated sections — lives in
 // `system_prompt.ts`; see its header for why that is a seam. Re-exported here because this module's
@@ -2741,7 +2742,15 @@ export class AgentWorker extends Worker {
       wait: this.wait,
       repl_list: this.repl_list,
     };
-    if (!Object.hasOwn(handlers, call.name)) return reply(`[loom] unknown tool ${call.name}`);
+    // The answer NAMES what exists, from the two lists loom holds: a model that called an in-repl verb
+    // (`read`, `search`) or a near-miss (`repl_bash`) as a top-level tool learns the right call from it.
+    if (!Object.hasOwn(handlers, call.name)) {
+      const verbs = verbNames(this.init.caps).map((v) => v + "()").join(", ");
+      return reply(
+        `[loom] unknown tool ${call.name}. The tools are ${Object.keys(handlers).join(", ")}; ` +
+          `${verbs} are functions inside repl_run's code.`,
+      );
+    }
     const name = call.name as Native;
 
     // VALIDATED, not cast. This is the whole reason the schemas are Zod values: the arguments come off
