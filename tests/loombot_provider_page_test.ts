@@ -1363,11 +1363,11 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
   assertEquals(card(rig).shown, false, "and no card is up");
   void panel;
 
-  // AND WHAT THE SECTION SAYS ABOUT THE KEY: it lives in the pii list, under the name the entry names, with
-  // the SHAPE of its value and never the value.
+  // AND WHAT THE SECTION SAYS ABOUT THE KEY: it lives in the pii list, under the name the entry names -
+  // the name only, never the value or the shape of it.
   assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "pii");
   assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "SILICONFLOW_API_KEY");
-  assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "sk-####…####");
+  assert(!rig.byId.get("provkeystate")!.textContent.includes("sk-"));
   // THE NOTICES LANE IS DRAWN AND EMPTY: the two sentences that used to arrive here were states of a key VALUE
   // in the file beside a variable name, so nothing can push one now - and a draw still CLEARS the lane rather
   // than leaving an earlier state's sentence on the page.
@@ -2594,7 +2594,7 @@ Deno.test("provider api: choosing a SAVED provider and saving MOVES the default,
 Deno.test("panel: the key row is a PICKER OVER THE PII LIST, one line under it, and a save sends what it picked", async () => {
   // **THE ROW IS A SELECT OF PII NAMES NOW** (a value is
   // not in the config stands): the config holds the NAME a key is stored under in ~/.loom/pii.json, the
-  // options carry the SHAPE of each value and never the value, and the last option is 'add new…' - the name
+  // options are the pii NAMES (bare - no value, no shape), and the last option is 'add new…' - the name
   // box (prefilled with the protocol's default) and the value box. There is still no box for a pasted key
   // outside that one path, and still nothing on this page that can hold a secret in the config.
   const rig = providerDom();
@@ -2618,18 +2618,17 @@ Deno.test("panel: the key row is a PICKER OVER THE PII LIST, one line under it, 
   // THE STATE AS THE SERVER SENDS IT: the entry names SILICONFLOW_API_KEY, this machine's list holds it, and
   // the eager has a shape.
   panel.drawProvider(CONFIGURED_STATE);
-  // THE OPTIONS: every pii NAME, each option carrying the SHAPE of its value and never the value, and the
-  // last one is 'add new…'.
+  // THE OPTIONS: the pii NAMES, bare, and the last one is 'add new…'.
   const options = select.children.map((o) => ({ value: o.value, label: o.textContent }));
   assertEquals(options, [
-    { value: "SILICONFLOW_API_KEY", label: "SILICONFLOW_API_KEY — sk-####…####" },
+    { value: "SILICONFLOW_API_KEY", label: "SILICONFLOW_API_KEY" },
     { value: "__new__", label: "add new…" },
   ]);
   assertEquals(select.value, "SILICONFLOW_API_KEY", "the entry's own pii name is selected");
   assertEquals(nameBox.hidden, true, "the name box belongs to 'add new…' and nothing else");
   assertStringIncludes(line(), "pii");
   assertStringIncludes(line(), "SILICONFLOW_API_KEY");
-  assertStringIncludes(line(), "sk-####…####");
+  assert(!line().includes("sk-"), "the line lists the value's shape: " + line());
   assert(
     !/secret|start loombot with|environment/i.test(line()),
     "the line still talks about a shell or a value: " + line(),

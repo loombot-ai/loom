@@ -3564,7 +3564,7 @@ function provUrlKey(e) {
  *
  * A provider key is a pii ENTRY now - its value lives in ~/.loom/pii.json (0600) and the config holds only
  * the name - so this row no longer asks for a variable NAME to export in a shell. The select lists the names
- * this machine has (each option carrying the shape of its value and never the value), and its LAST option,
+ * this machine has, and its LAST option,
  * PROV_KEY_NEW, is 'add new…': that shows the name box (prefilled with the protocol's own default name) and
  * the value box. Picking an existing name offers the value box too, where EMPTY MEANS KEEP and a typed value
  * REPLACES the stored one. The state lines beside the controls say what a save would do, in this page's words.
@@ -3583,11 +3583,6 @@ function provPiiShapes(name) {
   }
   return null;
 }
-/** One option's words: the name and the shape its value leaves as - never the value. */
-function provKeyOptionLabel(row) {
-  var shapes = row.shapes && row.shapes.length ? row.shapes.join(" ") : "(not masked)";
-  return row.name + " — " + shapes;
-}
 /** REBUILD THE OPTIONS AND SELECT ONE. A name the list does not hold is kept as a 'not set' option, so an
  * entry naming a key this machine does not have still shows the name it names rather than jumping to
  * another one the moment the form opens. */
@@ -3600,7 +3595,7 @@ function provDrawKeyOptions(chosen) {
   for (var i = 0; i < list.length; i++) {
     var opt = document.createElement("option");
     opt.value = list[i].name;
-    opt.textContent = provKeyOptionLabel(list[i]);
+    opt.textContent = list[i].name;
     if (list[i].name === chosen) held = true;
     sel.appendChild(opt);
   }
@@ -3660,7 +3655,7 @@ function provKeyForSave() {
   };
 }
 /** THE NAME BOX BELONGS TO 'add new…' ONLY, the value box says what an empty one means, and the line under
- * them says whether the picked name has a value in the pii list and what shape it leaves as. */
+ * them says whether the picked name has a value in the pii list. */
 function provKeyMode() {
   var picked = provKeyPicked();
   provShow("provkeyname", picked.isNew);
@@ -3676,8 +3671,7 @@ function provKeyMode() {
   } else if (shapes) {
     provNote(
       "provkeystate",
-      "pii — " + picked.name +
-        (shapes.length ? " leaves as " + shapes.join(" ") : " is too short to mask"),
+      "pii — " + picked.name,
       false,
     );
   } else {
@@ -4455,9 +4449,8 @@ function drawProvider(state) {
     provSet("provmaxctx", e && e.maxContext ? String(e.maxContext) : "");
     provSet("provmaxtok", e && e.maxTokens ? String(e.maxTokens) : "");
   }
-  // THE KEY ROW'S OWN LINE, said from what is PICKED: whether that name has a value in the pii list and what
-  // shape it leaves as. It replaced the old 'start loombot with X in its environment', which is not where a
-  // key lives any more.
+  // THE KEY ROW'S OWN LINE, said from what is PICKED: whether that name has a value in the pii list. It
+  // replaced the old 'start loombot with X in its environment', which is not where a key lives any more.
   provKeyMode();
   // A DRAW IS A FRESH FORM, unless the form is OPEN: what somebody has typed into an open form stays 'theirs',
   // so a protocol press after a draw still cannot move it. The placeholders that state each protocol's own
