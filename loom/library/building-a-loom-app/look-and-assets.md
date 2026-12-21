@@ -25,7 +25,7 @@ supported yet: HEAD and `Range` requests, which matters for seeking in long audi
 
 ## Make it LOOK like loombot: one line, and no colours of your own
 
-    <link rel="stylesheet" href="/theme.css">
+    <link rel="stylesheet" href="/assets/theme.css">
 
 loombot serves its own palette there (`shared/theme.ts`), same origin as your app's assets, above the cookie
 gate — so it works inside the panel's iframe and in a standalone tab, before first paint, with no JS. Then

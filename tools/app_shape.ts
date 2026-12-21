@@ -318,12 +318,17 @@ async function inspect(root: string, pages: string[]): Promise<App> {
     );
   }
 
-  // ── (b) the page links /theme.css, and links its own sheet ────────────────────────────────────────────
+  // ── (b) the page links /assets/theme.css, and links its own sheet ──────────────────────────────────────
+  // THE ADDRESS IS THE ASSET ONE (`7523e5d`: "one name per asset"), NOT `/theme.css` at the root: the palette
+  // is served under /assets beside the page's own sheet, and a gate looking for the old name was RED on both
+  // of the apps loom SHIPS for a link that had moved rather than for a page that had stopped linking it. The
+  // two example apps under loom/library/building-a-loom-app still carry the old root link, and this gate now
+  // names THAT, which is true: /theme.css answers nothing since 7523e5d.
   const page = await Deno.readTextFile(join(ROOT, anyPage)).catch(() => "");
-  if (!page.includes('href="/theme.css"')) {
+  if (!page.includes('href="/assets/theme.css"')) {
     findings.push(
       anyPage.slice(root.length + 1) +
-        " does not link /theme.css — the palette is shared/theme.ts's, and " +
+        " does not link /assets/theme.css — the palette is shared/theme.ts's, and " +
         "an app that does not link it will sometimes disagree with the panel around it",
     );
   }

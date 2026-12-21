@@ -1585,7 +1585,7 @@ Deno.test("viewer page: a table's prose is the body's size, and its container is
   );
   assertStringIncludes(
     md[0].body,
-    "font-size: var(--fs-body)",
+    "font-size: var(--type-body)",
     "the prose -- a table cell included, since a cell inherits it -- is the body tier",
   );
   // THE ONE CODE SIZE THIS SHEET MAY NAME IS A FENCED BLOCK'S. An INLINE span's is the shared ratio, so no

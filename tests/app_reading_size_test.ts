@@ -1,10 +1,10 @@
 /**
- * THE TEXT YOU READ IS --fs-body, THE SAME TIER AS THE SHELL'S OWN CONVERSATION TEXT (board card
+ * THE TEXT YOU READ IS --type-body, THE SAME TIER AS THE SHELL'S OWN CONVERSATION TEXT (board card
  * t20261009-222533-ac85).
  *
  * The viewer's reading body -- view mode's rendered markdown, the `.md` block -- is what a person READS on
  * that page. The shell's own conversation text is the SAME ROLE, and shared/sheet_text.ts sizes it with
- * `body { font-size: var(--fs-body) }`: 16px, shared/theme.ts, the audited tier for 'what you read and TYPE'.
+ * `body { font-size: var(--type-body) }`: 16px, shared/theme.ts, the audited tier for 'what you read and TYPE'.
  * The viewer's prose carried its own 15px instead, one pixel under the conversation it is read next to.
  * Measured in real Chrome, 1400x900 and 390x844, page and shell in ONE run, before and after -- the rig is
  * ~/.loom/library/measuring-an-app-pages-layout-in-chrome, whose fontprobe.js reads the VIEWER IN VIEW MODE.
@@ -14,8 +14,8 @@
  * WHAT THIS FILE HOLDS, in the shape tests/app_input_size_test.ts established and now sharing its machinery
  * (tests/css_size.ts): the rule comes from the page's own <style>, the value from THEME_CSS as the page
  * links it, and what is compared is the EFFECTIVE size -- never a string grep. Two assertions, and the
- * second is the one that bites: the size must EQUAL the theme's --fs-body, and it must be SPENT as
- * `var(--fs-body)` rather than written as a number, so the value keeps living in one place (the --icon-gap
+ * second is the one that bites: the size must EQUAL the theme's --type-body, and it must be SPENT as
+ * `var(--type-body)` rather than written as a number, so the value keeps living in one place (the --icon-gap
  * lesson, one tier down). Mutation-checked 2026-10-09: the rule back to `font: 15px/1.6 ...` -> red at 15px;
  * `font-size: 16px` written out -> red though the size is right; the rule deleted -> red at the page's own
  * base, 14px.
@@ -46,7 +46,7 @@ const VIEWER = new URL("../loom/library/file-viewer/src/index.html", import.meta
 const BODY_TEXT: El = { tag: "div", id: "view", classes: ["md"] };
 const PAGE_BODY: El = { tag: "body", id: "", classes: [] };
 
-Deno.test("the viewer's reading body is the theme's --fs-body, and spends the name rather than a number", async () => {
+Deno.test("the viewer's reading body is the theme's --type-body, and spends the name rather than a number", async () => {
   const { vars, clashes } = themeSizes();
   assertEquals(
     clashes,
@@ -54,9 +54,9 @@ Deno.test("the viewer's reading body is the theme's --fs-body, and spends the na
     "the theme's size names must each be defined once: a page spending one gets whichever copy it read",
   );
   assertEquals(
-    vars["fs-body"],
+    vars["type-body"],
     16,
-    "--fs-body is the tier the shell's conversation text is already on (shared/sheet_text.ts) and the " +
+    "--type-body is the tier the shell's conversation text is already on (shared/sheet_text.ts) and the " +
       "one the iOS rule needs. The value lives in shared/theme.ts; a page spends the NAME",
   );
   const own = await ownCss(VIEWER);
@@ -88,12 +88,12 @@ Deno.test("the viewer's reading body is the theme's --fs-body, and spends the na
   assert(r.px !== null, "the reading body's size cannot be resolved: " + where);
   assertEquals(
     r.px,
-    vars["fs-body"],
+    vars["type-body"],
     "the viewer's reading body is not the shell's own size for the text you read. " + where,
   );
   assert(
-    r.said.includes("var(--fs-body)"),
+    r.said.includes("var(--type-body)"),
     "the reading body's size is written in the page instead of spent from the theme: it must be " +
-      "var(--fs-body), so the value keeps living in shared/theme.ts. " + where,
+      "var(--type-body), so the value keeps living in shared/theme.ts. " + where,
   );
 });

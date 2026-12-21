@@ -14,6 +14,12 @@
   holds a name with `-` (or starting with a digit) is refused at read, and that name must be renamed by
   hand.
 
+- **The `--fs-body` / `--fs-ui` / `--fs-meta` tokens are REMOVED - the three text sizes have one name
+  set now.** They held the same three values as `--type-body` / `--type-label` / `--type-meta`, which
+  `/theme.css` publishes from the same `:root` block, and were declared a second time beside them. An
+  app page that spent `--fs-*` should spend `--type-*`: no alias is kept, so the old names resolve to
+  nothing.
+
 ## 0.3.21 — 2026-12-19
 
 **A SENSITIVE VALUE CAN NOW BE USED BY CODE WITHOUT THE MODEL SEEING IT, AND A TAG RELEASES END TO END.**

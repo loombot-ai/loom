@@ -47,7 +47,7 @@ Staleness looks exactly like a measurement, so make it a value in what you retur
 
 ```js
 // a token that exists ONLY in the new bytes
-const fresh = source.includes("--fs-ui");
+const fresh = source.includes("--type-label");
 return { fresh, rows };
 ```
 

@@ -1271,7 +1271,7 @@ Deno.test("web: the status line ships EMPTY, and a script that never ran does no
  * down without anyone noticing.
  *
  * A FOURTH SIZE CAME AND WENT ON 2026-10-05, and the shape of it is the lesson: #pairbox .paircode spent
- * calc(var(--fs-ui) * 1.5) - a real size, typed inline as arithmetic on another size, which is the same mistake
+ * calc(var(--type-label) * 1.5) - a real size, typed inline as arithmetic on another size, which is the same mistake
  * as an invented 7px margin - so it was cleared by NAMING it (--fs-readout, 21px, theme.ts) rather than by
  * widening this scan. Then the element itself was deleted with the pairing panel (POST /pair, the QR, 'show a
  * code' - d679ecb), the name went with it, and the sheet is back to three. DELETION is the other legitimate fix
