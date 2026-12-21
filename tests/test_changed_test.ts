@@ -22,6 +22,7 @@ import {
   changedPaths,
   deps,
   fallbackReason,
+  graphSeed,
   impact,
   importEdges,
   importSpecifiers,
@@ -133,6 +134,124 @@ Deno.test("a change NOTHING imports selects nothing: a typo is not a wildcard", 
   );
   assertEquals(selectTests([unimported], GRAPH, TESTS), []);
   assertEquals(selectTests(["loom/no_such_module_at_all.ts"], GRAPH, TESTS), []);
+});
+
+Deno.test("a text-imported asset is an EDGE: a change to shared/panel.css selects its tests", () => {
+  // `shared/sheet_text.ts` names it with `import PANEL from "./panel.css" with { type: "text" }`.
+  // A non-TS file an import resolves to is a node with an edge from its importer, so a change to it
+  // selects every test that transitively imports that importer — the stale `loombot/page_assets.json`
+  // that got pushed twice did so because `loombot_page_assets_test.ts` only ran in CI.
+  const css = "shared/panel.css";
+  assert(
+    deps(GRAPH, "shared/sheet_text.ts").includes(css),
+    "shared/sheet_text.ts has no edge to " + css,
+  );
+  const selected = selectTests([css], GRAPH, TESTS);
+  assert(
+    selected.includes("tests/loombot_page_assets_test.ts"),
+    css + " selected " + selected.length + " test file(s), without loombot_page_assets_test.ts",
+  );
+  assert(
+    selected.includes("tests/css_one_definition_test.ts"),
+    css + " did not select tests/css_one_definition_test.ts, which imports it directly",
+  );
+  // THE NEW HALF IS THE FILTER: `selectTests` already reached the asset through the graph, and the bug
+  // was that `graphSeed` dropped the changed non-TS path before `plan` ever walked it. So the assertion
+  // that pins it is the whole plan, not the walk.
+  assertEquals(graphSeed([css], GRAPH), [css]);
+  assert(
+    plan(graphSeed([css], GRAPH), GRAPH, TESTS).run.has("tests/loombot_page_assets_test.ts"),
+    css + " was seeded but did not put loombot_page_assets_test.ts in the plan's run bucket",
+  );
+});
+
+Deno.test("EVERY resolved relative import target is a node and an edge, scanned like any other", async () => {
+  const dir = await scratchDir("test_changed_text_imports_");
+  await Deno.writeTextFile(
+    join(dir, "src.ts"),
+    [
+      'import CSS from "./sheet.css" with { type: "text" };',
+      'import DATA from "./data.json";',
+      'import type T from "./types.css";',
+      'import MISSING from "./missing.css";',
+      'import PAGE from "./y.ts?page=2";',
+      'import HASH from "./z.ts#frag";',
+      'import MOD from "./mod.js";',
+      "export const all = [CSS, DATA, PAGE, HASH, MOD];",
+    ].join(NL),
+  );
+  await Deno.writeTextFile(join(dir, "sheet.css"), ".a { color: red; }\n");
+  await Deno.writeTextFile(join(dir, "data.json"), "{}\n");
+  await Deno.writeTextFile(join(dir, "types.css"), ".b { color: blue; }\n");
+  await Deno.writeTextFile(join(dir, "y.ts"), "export const y = 2;\n");
+  await Deno.writeTextFile(join(dir, "z.ts"), "export const z = 3;\n");
+  // A .js module is SCANNED: its own import is an edge, not lost to a leaf special case.
+  await Deno.writeTextFile(
+    join(dir, "mod.js"),
+    'import { t } from "./target.ts";\nexport const m = t;\n',
+  );
+  await Deno.writeTextFile(join(dir, "target.ts"), "export const t = 1;\n");
+  const graph = await buildGraph(dir, ["src.ts"]);
+  assertEquals(
+    deps(graph, "src.ts").sort(),
+    [
+      "data.json",
+      "missing.css",
+      "mod.js",
+      "sheet.css",
+      "types.css",
+      "y.ts",
+      "z.ts",
+    ],
+    "every resolved specifier is an edge: non-TS, missing, type-only, and query/hash stripped",
+  );
+  assertEquals(graph.has("y.ts?page=2"), false, "the ?query was not stripped");
+  assertEquals(graph.has("z.ts#frag"), false, "the #hash was not stripped");
+  assertEquals(deps(graph, "mod.js"), ["target.ts"], "a .js module was treated as a leaf");
+  assertEquals(deps(graph, "missing.css"), [], "a missing node has no edges of its own");
+});
+
+Deno.test("a .js module is SCANNED: relay/peer/client.ts selects every test that reaches it", () => {
+  // THE LEAF-NODE REGRESSION: client/platform.relay.js imports relay/peer/client.ts. Treating non-TS
+  // nodes as leaves dropped that edge and cut this selection from 11 tests to 1, silently.
+  assert(
+    deps(GRAPH, "client/platform.relay.js").includes("relay/peer/client.ts"),
+    "client/platform.relay.js has no edge to relay/peer/client.ts",
+  );
+  const selected = selectTests(["relay/peer/client.ts"], GRAPH, TESTS);
+  assert(
+    selected.includes("tests/relay_peer_client_test.ts"),
+    "relay/peer/client.ts did not select tests/relay_peer_client_test.ts",
+  );
+  assert(
+    selected.length >= 11,
+    "relay/peer/client.ts selected only " + selected.length + " test file(s)",
+  );
+});
+
+Deno.test("plan never hands a non-checkable changed asset to `deno check`", () => {
+  const css = "shared/panel.css";
+  const p = plan([css], GRAPH, TESTS);
+  assertEquals(p.check.includes(css), false, css + " was handed to deno check");
+  assertEquals(p.skipped.includes(css), false, css + " was reported as a skipped type check");
+  // The filter drops only non-checkable paths: a checkable changed file is still checked.
+  const lonely = "tools/this_file_is_reached_by_nothing_at_all.ts";
+  assert(
+    plan([lonely], GRAPH, TESTS).check.includes(lonely),
+    "a checkable changed file no test reaches was dropped from check",
+  );
+});
+
+Deno.test("a changed .md or .json that nothing imports is STILL unreached", async () => {
+  const changed = ["loom/README.md", "tools/bedrock_cache_probe.json"];
+  for (const p of changed) {
+    assert((await Deno.stat(join(ROOT, p))).isFile, p + " is gone — pick another file");
+    assert(!GRAPH.has(p), p + " is in the graph now — pick a file nothing imports");
+  }
+  // Neither is a graph node, so the changed-file filter does not seed it, and no test reaches it.
+  assertEquals(graphSeed(changed, GRAPH), []);
+  const p = plan(graphSeed(changed, GRAPH), GRAPH, TESTS);
+  assertEquals(unreached(changed, p.all), [...changed].sort());
 });
 
 Deno.test("a change to the tool selects the files that test it", () => {

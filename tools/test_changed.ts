@@ -11,8 +11,9 @@
  * WHAT IS SELECTED. Every path `git status --porcelain` reports — so UNCOMMITTED and UNTRACKED files count,
  * and a module you just wrote is in the set — plus the diff against where this branch left `origin/main`
  * (its merge base, so another worktree's fetch cannot add main's new files), keeping the .ts/.tsx
- * ones. A test file is selected when it TRANSITIVELY IMPORTS one of them; a changed test file selects
- * itself, and every test file that imports it.
+ * modules and every non-TS file an import resolves to (a text import such as a `.css`/`.json` asset, or
+ * a `.js` module with imports of its own). A test file is selected when it TRANSITIVELY IMPORTS one of
+ * them; a changed test file selects itself, and every test file that imports it.
  *
  * WHERE THE EDGE KIND IS USED, AND WHY NOTHING IS THROWN AWAY. An import says one of two things about a
  * module: that it is LOADED (`import { PANEL_JS } from "./web_panel_js.ts"`, `export * from "..."`,
@@ -67,7 +68,10 @@
  *   - a specifier that is not a LITERAL (`await import(LIB + "/x.ts")`) is not an edge;
  *   - a BARE specifier (`@std/assert`, `npm:...`, `jsr:...`, `https://`) is not followed — only RELATIVE
  *     ones, which is what resolves inside this repo without an import map;
- *   - a data file (`.json`, `.jsonl`, a fixture) is imported by nothing, so a change to one selects nothing
+ *   - every resolved RELATIVE import specifier is an EDGE, whatever the target's extension and whether or
+ *     not the file exists: a `.css`/`.json` asset read as text, a `.js` module with imports of its own,
+ *     and a specifier whose `?query`/`#hash` is stripped before resolving (`./y.ts?page=...`). A data
+ *     file nothing imports (`.json`, `.jsonl`, a fixture, a `.md` read at run time) still selects nothing
  *     UNLESS it is one of the `SUPPORT_MAP` entries — the two files whose readers are named by hand — or
  *     under a `SUPPORT_TREES` pattern (the shipped library's markdown, its readers measured), and
  *     deliberately nothing more;
@@ -91,8 +95,16 @@ const NOT_OURS = /(^|\/)(\.git|\.loom|node_modules)\//;
 /** Deno's own rule for a test file — `{*_,*.,}test.ts` — for the two extensions this repo uses. */
 const TEST_FILE = /^(?:.*[._])?test\.tsx?$/;
 
-/** What an import graph can say anything about. */
-const SOURCE = /\.tsx?$/;
+/**
+ * CODE-LIKE files: the changed paths `graphSeed` admits directly. A non-code asset a changed selection
+ * names (a `.css`/`.json` read as text) is admitted only when the graph holds it as a node. Every
+ * resolved RELATIVE import target is a graph node and is scanned for imports, `.js` modules included —
+ * a `.js` module is never a leaf, because its own imports are edges like anyone else's.
+ */
+const SOURCE = /\.(?:tsx?|jsx?|mjs)$/;
+
+/** The files `deno check` can read: a changed path outside these is never a type-check target. */
+const CHECKABLE = /\.(ts|tsx|js|jsx|json)$/;
 
 /** The only kind of specifier this graph follows. */
 const RELATIVE = /^\.\.?\//;
@@ -404,18 +416,20 @@ async function isFile(path: string): Promise<boolean> {
  * A specifier whose file is NOT THERE still resolves: a module you DELETED or renamed must select the tests
  * that still import it, and that edge has to survive on the specifier's own text, so the fallbacks here are
  * only for the shapes Deno allows and the text does not spell (`./poll` for `poll.ts`, a `.js` specifier
- * over a `.ts` file).
+ * over a `.ts` file). A `?query` or `#hash` is stripped first: Deno allows `./y.ts?page=...` as a module
+ * specifier, and the repo uses it.
  */
 async function resolveSpecifier(
   root: string,
   from: string,
   spec: string,
 ): Promise<string | undefined> {
-  if (!RELATIVE.test(spec)) return undefined;
-  let abs = resolve(root, dirname(from), spec);
+  const path = spec.replace(/[?#].*$/, "");
+  if (!RELATIVE.test(path)) return undefined;
+  let abs = resolve(root, dirname(from), path);
   if (!(await isFile(abs))) {
     const candidates = [abs + ".ts", abs + ".tsx", join(abs, "index.ts")];
-    if (/\.js$/.test(spec)) candidates.unshift(abs.replace(/\.js$/, ".ts"));
+    if (/\.js$/.test(path)) candidates.unshift(abs.replace(/\.js$/, ".ts"));
     for (const c of candidates) {
       if (await isFile(c)) {
         abs = c;
@@ -476,6 +490,9 @@ export async function buildGraph(root: string, entries: string[]): Promise<Graph
     for (const edge of importEdges(src)) {
       const to = await resolveSpecifier(root, file, edge.spec);
       if (to === undefined || to === file) continue;
+      // ONE RULE: every resolved relative specifier is a node and an edge, whatever the target's
+      // extension and whether or not it exists on disk. A deleted file keeps the edge from its importers
+      // (like a deleted `.ts` module), and a non-TS asset is reached exactly like a `.ts` module is.
       const known = byTarget.get(to);
       if (known === "value" || (known === "type" && edge.kind === "type")) continue;
       byTarget.set(to, edge.kind);
@@ -599,20 +616,24 @@ export function selectTests(
  * dispatch, so it can be asserted as one thing.
  *
  * `run` is the walk over VALUE edges — the modules a test LOADS, so the set worth running. `check` is
- * everything else the change can break: the changed files THEMSELVES, and the test files that reach one
- * through a TYPE edge — minus whatever `deno test <run>` will type-check anyway, because a run type-checks
- * the files it runs and every module they import, type-only edges included.
+ * everything else the change can break: the CHECKABLE changed files THEMSELVES, and the test files that
+ * reach one through a TYPE edge — minus whatever `deno test <run>` will type-check anyway, because a run
+ * type-checks the files it runs and every module they import, type-only edges included. A changed file
+ * `deno check` cannot read (a `.css`/`.md` asset) is left to the tests it selects, not checked.
  *
- * THE TWO ARE NEVER BOTH EMPTY FOR A CHANGED FILE. A file no test can reach is in `check` by itself, which
- * is what makes "a type changed and nothing ran" impossible — the one outcome a dropped type edge would
- * produce, and the reason the edge is DISPATCHED instead.
+ * THE TWO ARE NEVER BOTH EMPTY FOR A CHECKABLE CHANGED FILE. A file no test can reach is in `check` by
+ * itself, which is what makes "a type changed and nothing ran" impossible — the one outcome a dropped
+ * type edge would produce, and the reason the edge is DISPATCHED instead.
  */
 export interface Plan {
   /** test file -> the changed file that selected it, over VALUE edges only. */
   run: Map<string, string>;
   /** test file -> the changed file that selected it, over EVERY edge. */
   all: Map<string, string>;
-  /** files to type-check, sorted: the changed ones and the types-only tests, less what the run covers. */
+  /**
+   * files to type-check, sorted: the CHECKABLE changed ones and the types-only tests, less what the run
+   * covers.
+   */
   check: string[];
   /**
    * THE FILES `check` LEFT OUT BECAUSE THE RUN COVERS THEM, sorted — named so the exemption is a DECISION
@@ -634,7 +655,9 @@ export function plan(changed: string[], graph: Graph, tests: string[]): Plan {
   const all = impact(changed, graph, tests);
   const typesOnly = [...all.keys()].filter((t) => !run.has(t));
   const covered = reachable(graph, [...run.keys()]);
-  const wanted = [...new Set([...changed, ...typesOnly])].sort();
+  // A file `deno check` cannot read (a `.css`/`.md` asset) is not a type-check target: a change to one is
+  // answered by the tests it selects, not by handing it to the type checker.
+  const wanted = [...new Set([...changed, ...typesOnly])].filter((f) => CHECKABLE.test(f)).sort();
   const check = wanted.filter((f) => !covered.has(f));
   const skipped = wanted.filter((f) => covered.has(f));
   return { run, all, check, skipped, loaded: reachable(graph, [...run.keys()], "value") };
@@ -899,8 +922,9 @@ export async function changedPaths(root = repoRoot(), probe?: GitProbe): Promise
 }
 
 /**
- * The changed paths the IMPORT GRAPH can answer for: `.ts`/`.tsx` outside git's own directories, plus the one
- * edge the graph cannot see.
+ * The changed paths the IMPORT GRAPH can answer for: code-like files (`.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`)
+ * outside git's own directories, any non-code path the graph holds as a node (a file some import resolves
+ * to), plus the one edge the graph cannot see.
  *
  * A CHANGE UNDER `client/` IS A CHANGE TO THE RIG, and this is the ONE edge a specifier scan misses. (Those
  * files are `.js` on purpose — browser JavaScript, not typed modules — so they are not in the `.ts`/`.tsx`
@@ -909,9 +933,14 @@ export async function changedPaths(root = repoRoot(), probe?: GitProbe): Promise
  * import statement joins a test to the code it drives, and a broken `client/panel.js` would select NOTHING to
  * run. `tests/page_script.ts` is the module every page test imports for its bundle, so naming it here puts
  * the whole page suite back in the selection.
+ *
+ * `graph` IS REQUIRED. A non-code changed path is admitted only when the graph holds it as a node; a call
+ * site that forgot the graph would silently drop every text-imported asset from the seed.
  */
-export function graphSeed(changed: string[]): string[] {
-  const out = new Set(changed.filter((p) => SOURCE.test(p) && !NOT_OURS.test(p)));
+export function graphSeed(changed: string[], graph: Graph): string[] {
+  const out = new Set(
+    changed.filter((p) => !NOT_OURS.test(p) && (SOURCE.test(p) || graph.has(p))),
+  );
   if (changed.some((p) => p.startsWith("client/"))) out.add("tests/page_script.ts");
   return [...out].sort();
 }
@@ -958,7 +987,7 @@ async function unplaceable(
   list: boolean,
 ): Promise<number> {
   console.log("test: NO SELECTION — " + why + ".");
-  const checkable = changed.filter((f) => /\.(ts|tsx|js|jsx|json)$/.test(f));
+  const checkable = changed.filter((f) => CHECKABLE.test(f));
   if (checkable.length === 0) {
     console.log(
       "  nothing here is code a type check can read (" + changed.join(", ") + "), so nothing ran." +
@@ -1027,7 +1056,7 @@ async function main(): Promise<number> {
   if (why !== null) return await unplaceable(root, changed, why, list);
 
   const graph = await buildGraph(root, tests);
-  const seed = graphSeed(changed);
+  const seed = graphSeed(changed, graph);
 
   // THE DISPATCH, in one place (`plan`), because the two buckets are the thing worth asserting: TO RUN is
   // the walk over VALUE edges, TO CHECK is everything else the change can break.
