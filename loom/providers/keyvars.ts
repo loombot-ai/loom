@@ -31,9 +31,9 @@
  * honest: it scans this directory for `KEY_VAR` exports and requires the rule to drop every one, so a
  * leaking provider turns the suite red instead of shipping.
  *
- * `ADAPTER_KEY_VARS` ANSWERS A DIFFERENT QUESTION and stays a table: which variable an adapter reads when a
- * CONFIG entry names none (see below). `config.ts` `resolveKey` step 3 needs it by PROTOCOL, and a pattern
- * cannot tell one protocol from another.
+ * `ADAPTER_KEY_VARS` ANSWERS A DIFFERENT QUESTION and stays a table: which PII entry name an adapter's key
+ * is read from when a CONFIG entry names none (see below). `config.ts` `resolveKey` step 2 needs it by
+ * PROTOCOL, and a pattern cannot tell one protocol from another.
  */
 
 /** The suffix the first part of the rule looks for - spelled once, so the rule and its test cannot drift. */
@@ -49,13 +49,13 @@ export const LOOM_NAMESPACE = "LOOM_";
 export const PROVIDER_KEY_VARS: readonly string[] = [];
 
 /**
- * THE SAME NAMES BY PROTOCOL: which variable an adapter reads when a CONFIG entry names none.
+ * THE SAME NAMES BY PROTOCOL: which PII entry name an adapter's key is read from when a CONFIG entry
+ * names none.
  *
- * `config.ts` resolves an entry's key in four steps - the entry's `keyEntry` in the environment, the
- * entry's own `key`, then THIS variable, then the adapter's own not-set error - so the third step has to
- * be able to name it without loading the adapter. A static import of `openai.ts` from `config.ts` would
- * pull the openai client into every `loom --help` (`tests/main_test.ts` asserts the module graph does
- * not).
+ * `config.ts` resolves an entry's key from the pii list by name - the entry's `keyEntry` (a pii entry
+ * name in `~/.loom/pii.json`), else THIS name - so the fallback has to be able to name it without
+ * loading the adapter. A static import of `openai.ts` from `config.ts` would pull the openai client
+ * into every `loom --help` (`tests/main_test.ts` asserts the module graph does not).
  *
  * `bedrock:` is absent on purpose: it has no API-key variable at all, and answers with a chain instead.
  * `scripted:` reads nothing. A service with a name of its own is not here either - it is the `openai`

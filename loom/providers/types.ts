@@ -183,7 +183,7 @@ export interface Provider {
    * second wait on the same wedged resolution (`retry.ts`, `PREWIRE_MS`).
    *
    * The OpenAI provider deliberately does not implement it: no credential chain, no region resolution
-   * and no signing — an API key is read from the environment and sent as a header — so it holds no
+   * and no signing — an API key is read from the pii list and sent as a header — so it holds no
    * pre-wire state that could wedge. `ScriptedProvider` and test doubles hold none either.
    */
   discardClient?(): void;

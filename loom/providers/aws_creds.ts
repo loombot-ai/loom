@@ -29,7 +29,7 @@ import { loadSharedConfigFiles } from "@smithy/shared-ini-file-loader";
  *
  * This exists because `BedrockProvider` was the ONE provider in this repo that could not be told where to
  * point. `OpenAIProvider` takes `baseUrl` and `apiKey` as arguments and says why in its own comment —
- * "READ FROM THE ENVIRONMENT IN `factory.ts` ONLY ... a provider is given its key, never looks for it" —
+ * "READ FROM THE PII LIST IN `factory.ts` ONLY ... a provider is given its key, never looks for it" —
  * and `AnthropicProvider` takes a `url`. Bedrock instead called the resolvers itself, so the only lever
  * over it was the PROCESS, which had two costs that were not test-only:
  *

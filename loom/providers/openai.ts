@@ -231,7 +231,8 @@ export function toMessages(
  * It came from `LOOM_OPENAI_BASE_URL` until the spec learned to carry it. An endpoint is not a secret,
  * so nothing forced it out of argv, and the variable's real cost was that it could disagree with the
  * spec beside it — one run pointed somewhere nobody named because a shell still exported it. The KEY
- * stays in the environment for the opposite reason: it IS a secret, and argv is world-readable via `ps`.
+ * is not in argv for the opposite reason: it IS a secret, and argv is world-readable via `ps` — it
+ * lives in `~/.loom/pii.json` as the pii entry `config.ts` `resolveKey` reads and hands over.
  *
  * The check throws at CONSTRUCTION, not on the first turn: `factory.ts` builds the provider before the
  * run starts, so a caller passing nothing fails while the message is still the only thing on screen.
@@ -246,7 +247,8 @@ export function toMessages(
  * which is the correct outcome and names the right problem.
  */
 /**
- * Where `factory.ts` reads the OpenAI-compatible key from: optional, since a local vLLM needs none.
+ * The PII entry name `factory.ts` reads the OpenAI-compatible key under: optional, since a local vLLM
+ * needs none.
  *
  * IT WAS `LOOM_OPENAI_API_KEY` UNTIL 2026-10-05, so a key meant for another tool could not be sent to an
  * endpoint that did not ask for it; it is `OPENAI_API_KEY` now - the name the zero-config path already
@@ -269,8 +271,9 @@ export class OpenAIProvider implements Provider {
   constructor(
     private model: string,
     baseUrl: string,
-    /** The key, or undefined for none (a placeholder is sent). READ FROM THE ENVIRONMENT IN `factory.ts`
-     * ONLY (`OPENAI_KEY_VAR`), as the Anthropic key is: a provider is given its key, never looks for it. */
+    /** The key, or undefined for none (a placeholder is sent). READ FROM THE PII LIST IN `factory.ts`
+     * ONLY (`OPENAI_KEY_VAR` names the pii entry), as the Anthropic key is: a provider is given its key,
+     * never looks for it. */
     apiKey: string | undefined,
   ) {
     if (!baseUrl?.trim()) {

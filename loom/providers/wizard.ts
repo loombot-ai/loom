@@ -45,7 +45,7 @@ import {
  *
  * THERE IS NO SECRET DOOR ANY MORE. The wizard used to ask for the key ITSELF at a
  * raw-mode prompt that printed a star a byte, and `askSecret` existed so the plumbing could say whether the
- * terminal kept it off the screen. What this wizard asks for now is a variable NAME, which is not a secret
+ * terminal kept it off the screen. What this wizard asks for now is a pii entry NAME, which is not a secret
  * and needs no hiding - so the interface is `ask` and `say`, and `main.ts` lost the raw-mode reader with it.
  */
 interface WizardIO {
@@ -266,7 +266,7 @@ async function createEntry(
   if (baseUrl) entry.baseUrl = baseUrl;
   if (key.keyEntry) entry.keyEntry = key.keyEntry;
   // THROUGH THE READER'S OWN DOOR, before anything is written: a value this wizard could not have checked
-  // (an endpoint without http://, a variable name with a dash) is refused with the field named.
+  // (an endpoint without http://, a pii entry name with a dash) is refused with the field named.
   parseEntry(name, entry, path);
   config.providers[name] = entry;
   // THE FILE'S `default` IS THE BARE NAME - what `--provider` takes, and what `loombot`'s page writes too
@@ -283,7 +283,7 @@ async function createEntry(
   io.say(
     "  " +
       (entry.protocol === "bedrock"
-        ? "key  the AWS credential chain (no key variable)"
+        ? "key  the AWS credential chain (no key entry)"
         : keyLine(entry)),
   );
   io.say(
@@ -352,7 +352,7 @@ async function chooseExisting(
   return undefined;
 }
 
-/** The entry's key, as SET/NOT SET and the variable - never the secret. */
+/** The entry's key, as SET/NOT SET and the pii entry - never the secret. */
 function keyLine(entry: ProviderEntry): string {
   const key = resolveKey(entry, entry.protocol);
   return "key  " + (key.entry ?? "(none)") +

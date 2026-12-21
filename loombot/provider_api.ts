@@ -12,7 +12,7 @@
 // machine rather than around a form:
 //
 //   GET  /apis/provider         the state: the protocols, the services, the resolved spec, and the key as
-//                          SET / NOT SET with the variable's name and where it resolved from
+//                          SET / NOT SET with the pii entry's name and where it resolved from
 //   POST /apis/provider         write the config: an entry, and the default spec it makes
 //   POST /apis/provider/default POINT the default at an entry that is already saved, and answer AT ONCE
 //   POST /apis/provider/delete  remove an entry, and the default with it when the default names it
@@ -29,14 +29,14 @@
 // measured 2026-10-05) before the row moved. A pointer needs no verification to be honest.
 //
 // NO RESPONSE HERE CONTAINS A KEY, AND SINCE 2026-10-05 THERE IS NO KEY VALUE IN loombot TO SEND (Xiaohu's
-// ruling): `~/.loom/config.json` holds a variable NAME (`keyEntry`) and the secret lives in the environment of
-// the process that runs a session. What crosses this API is which entry, which protocol, which endpoint,
-// which variable - and whether that variable RESOLVED: `key: { set, source, varName, where }`, which is what
-// lets the page say "key set - the environment (SILICONFLOW_API_KEY)" without ever holding the thing itself.
+// ruling): `~/.loom/config.json` holds a pii entry NAME (`keyEntry`) and the secret lives in
+// `~/.loom/pii.json`. What crosses this API is which entry, which protocol, which endpoint, which pii
+// entry - and whether that entry RESOLVED: `key: { set, source, entry, where }`, which is what lets the
+// page say "key set - pii (SILICONFLOW_API_KEY)" without ever holding the thing itself.
 // `publicEntry` below still names every field it sends ONE BY ONE, precisely so a field added to the config
 // later cannot start travelling.
 //
-// THE VERIFY'S FAILURE MESSAGE IS STILL SCRUBBED (`redact`). A key read from the ENVIRONMENT can be echoed
+// THE VERIFY'S FAILURE MESSAGE IS STILL SCRUBBED (`redact`). A key read from the PII LIST can be echoed
 // back by a provider exactly as easily as one read from a file - an error body that repeats the
 // Authorization header is a real thing - and this particular string goes into a web page.
 //
@@ -84,7 +84,7 @@ import {
 } from "../loom/providers/config.ts";
 import { addPii, editPii, piiPath, piiRead, piiRows } from "../loom/pii.ts";
 import { makeProviderFrom, splitAtFirstAt } from "../loom/providers/factory.ts";
-// THE ENDPOINT AND THE KEY VARIABLE OF EACH PROTOCOL COME THROUGH `config.ts` (`PROTOCOL_INFO`), which
+// THE ENDPOINT AND THE KEY ENTRY OF EACH PROTOCOL COME THROUGH `config.ts` (`PROTOCOL_INFO`), which
 // takes both from the adapter that runs the session: the form states them as PLACEHOLDERS and never writes
 // them into an entry, so the ONE thing a second copy here could do is make the page and a terminal answer
 // differently about one protocol.
@@ -177,7 +177,7 @@ export interface ProviderState {
    * **WHAT EACH PROTOCOL OWNS**, keyed by protocol - and the ONLY vocabulary on the
    * form is the config file's own. A protocol is the entry's `protocol` field, and the two things that make
    * it usable against one service are the PROTOCOL's own: the endpoint its adapter calls when the entry
-   * names none, and the variable it reads a key from when the entry names none.
+   * names none, and the pii entry it reads a key from when the entry names none.
    *
    * IT TRAVELS IN THE STATE because the page cannot import an adapter, and it is what the form states as a
    * PLACEHOLDER: a default is SAID, and an entry holds only what a person chose. Every value is taken from
@@ -189,8 +189,8 @@ export interface ProviderState {
    * **THE WELL KNOWN SERVICES, ONE LIST PER PROTOCOL**: what the form suggests under
    * the baseUrl box, projected from the ONE table that defines them (`PROTOCOL_SERVICES` in `config.ts`,
    * the same table a terminal could draw from). A SERVICE IS NOT A PROTOCOL and nothing here can dispatch:
-   * every row is a label, an endpoint and the NAME of the key variable that goes with it, and choosing one
-   * writes the entry's `baseUrl` and `keyEntry` - which is what makes the endpoint and the variable one
+   * every row is a label, an endpoint and the NAME of the key's pii entry that goes with it, and choosing one
+   * writes the entry's `baseUrl` and `keyEntry` - which is what makes the endpoint and the key entry one
    * answer. A protocol with no service of its own travels as an empty list.
    */
   services: Record<string, ServicePreset[]>;
@@ -204,9 +204,9 @@ export interface ProviderState {
   /**
    * MACHINE-LEVEL NOTICES, drawn one line each under the form. EMPTY TODAY, and that is a fact about the
    * config rather than a gap: the two notices that used to be pushed here were states of a key VALUE sitting
-   * in the file next to a variable name - "the file's key wins", "a variable the entry names beats it" - and
-   * the file holds no value any more, so neither state is expressible. The lane stays because the page draws
-   * it and the next fact about the MACHINE (as opposed to about one entry) belongs here.
+   * in the file next to a `keyEntry` name - "the file's key wins", "a `keyEntry` the entry names beats it" -
+   * and the file holds no value any more, so neither state is expressible. The lane stays because the page
+   * draws it and the next fact about the MACHINE (as opposed to about one entry) belongs here.
    */
   notices: string[];
   /** bedrock: the static half of the diagnostics. Whether the chain RESOLVES is the verify call's answer. */
@@ -370,8 +370,9 @@ function entryOf(spec: string, config: LoomConfig): ProviderEntry | undefined {
  *      edit nobody has saved is verified AS EDITED (verifying the stored copy under a form that says
  *      something else is the same lie in a new place) — while a field the form does not show, bedrock's
  *      `region` and `profile` for instance, which the page only reads back, survives from the entry.
- *   3. AN ENTRY THAT IS NOT SAVED IS STILL VERIFIED, from the form alone: its endpoint and the variable its
- *      key lives in exist nowhere else yet. NOTHING IS WRITTEN — the entry is built here, in memory, and this
+ *   3. AN ENTRY THAT IS NOT SAVED IS STILL VERIFIED, from the form alone: its endpoint and the pii entry
+ *      its key lives in exist nowhere else yet. NOTHING IS WRITTEN — the entry is built here, in memory,
+ *      and this
  *      is the one function in this module a route may call with no write behind it.
  *
  * THE FIELDS ARE THE SAVE'S, READ THE SAVE'S WAY: a field the body does not mention KEEPS what the entry had,
@@ -896,7 +897,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
  * disagree about one protocol's endpoint.
  *
  * THE SHAPE IS THE PAGE'S and the prose is not: `about` is a one-line menu label for the terminal, and
- * the form states an endpoint and a variable, so only those two travel.
+ * the form states an endpoint and a key entry, so only those two travel.
  */
 function protocolDefaultsOf(): Record<string, { baseUrl?: string; keyEntry?: string }> {
   const out: Record<string, { baseUrl?: string; keyEntry?: string }> = {};
@@ -995,20 +996,18 @@ function describe(o: ProviderApiOpts): ProviderState {
     key = { set: !!r.value, source: r.source, entry: r.entry, where: keySourceLabel(r) };
   }
 
-  // **THE ONE NOTICE THIS FILE PUSHES** (card t20261108-160706-4711): the entry this machine runs names a
-  // key variable that is not in THIS PROCESS's environment, so a session would be called with whatever
+  // **THE ONE NOTICE THIS FILE PUSHES**: the entry this machine runs names a
+  // key that has no value in the pii list (`~/.loom/pii.json`), so a session would be called with whatever
   // `resolveKey` fell through to and answer `401 Token is invalid` - a sentence about a token the person never
   // had. The page draws this lane line by line under the model's row, which is where a person looks when the
   // model is the thing that is wrong.
   //
-  // IT SAYS START-AGAIN AND NOTHING ELSE DOES. Every other state the sheet reports takes effect on the next
-  // session with no restart - that is what a save in the page buys - but an environment variable belongs to a
-  // RUNNING process and cannot be changed under it. So this sentence is the one place the panel says restart,
-  // and it says it in product words: the variable's name, the shell, and the process.
+  // IT NEEDS NO RESTART. The pii list is read per lookup (`config.ts` `piiKeyLookup`), so a key added on this
+  // page or with `loom pii add` is what the next session uses.
   //
   // THE KEY IS STILL NOT STORED, and this is not a moment to start: there is no field for a value here
-  // (`ProviderState.key` carries SET and a NAME), no route accepts one, and the fix is in the shell because a
-  // key in a config file is a key in every backup and every screenshot.
+  // (`ProviderState.key` carries SET and a NAME), no route accepts one, and the fix is the key box or the
+  // pii list because a key in a config file is a key in every backup and every screenshot.
   const notices: string[] = [];
   const missingKey = missingKeyEntry(entry ?? undefined);
   if (missingKey) {
