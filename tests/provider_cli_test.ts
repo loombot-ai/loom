@@ -2,7 +2,7 @@
 // context window comes from, the wizard a bare `loom` runs, and the de-facto environment triple.
 //
 // WHAT THIS FILE IS FOR. Every one of these is a RULE rather than an implementation detail, and each was
-// a decision (Xiaohu, 2026-10-05):
+// a decision:
 //
 //   - `--provider NAME` SELECTS an ENTRY; `--provider protocol:model[@api-base]` is a ONE-OFF that saves
 //     nothing; an unknown name is refused naming BOTH the entries and the types;
@@ -33,8 +33,10 @@ import {
 import { ADAPTER_KEY_VARS } from "../loom/providers/keyvars.ts";
 import { runWizard } from "../loom/providers/wizard.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
+import { addPii, piiPath } from "../loom/pii.ts";
 import { childEnv } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { withPiiHome } from "./fixtures/pii_home.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -87,44 +89,52 @@ Deno.test("max-context and max-tokens: the FLAG, then the ENTRY, then the defaul
   assertEquals(sessionOptions(parseFlags([]), ctx).maxTokens, undefined);
 });
 
-Deno.test("the zero-config triple: OPENAI_API_KEY + OPENAI_BASE_URL + --model, with NO file", () => {
+Deno.test("the zero-config triple: OPENAI_API_KEY in the pii list + OPENAI_BASE_URL + --model, with NO file", async () => {
   const path = "/tmp/loom-zero/config.json";
   const env = (m: Record<string, string>) => (name: string) => m[name];
-  const key = env({ OPENAI_API_KEY: "sk-from-the-environment" });
-  const both = env({ OPENAI_API_KEY: "sk-x", OPENAI_BASE_URL: "http://localhost:9/v1" });
-  // THE DE-FACTO STANDARD TRIPLE: every OpenAI-compatible tool reads these names, so a machine that has
-  // exported them can run without writing anything.
-  const r = resolveProvider({ config: emptyConfig(), path, env: both, model: "gpt-4o-mini" });
-  assertEquals(r.ok && r.choice.spec, "env:gpt-4o-mini@http://localhost:9/v1");
-  assertEquals(r.ok && r.choice.source, "env", "reported as the environment, not as a file");
-  assertEquals(r.ok && r.choice.entry?.protocol, "openai");
-  // THE ENDPOINT EVERY OPENAI CLIENT DEFAULTS TO, when `OPENAI_BASE_URL` is unset - the one address this
-  // module invents, and it is the convention rather than a guess.
-  const bare = resolveProvider({ config: emptyConfig(), path, env: key, model: "gpt-4o-mini" });
-  assertEquals(bare.ok && bare.choice.spec, "env:gpt-4o-mini@" + OPENAI_DEFAULT_URL);
-  // IT IS A KEY LIKE ANY OTHER: the name joins the scrub list, because a credential the harness READ must
-  // not reach a process the agent chooses. `resolveKey` reports it from the ENVIRONMENT, honestly.
-  assertEquals(r.ok && r.choice.entry?.keyEnv, "OPENAI_API_KEY");
-  // NO MODEL IS GUESSABLE, and the refusal says which flag fixes it rather than asking for a file.
-  const noModel = resolveProvider({ config: emptyConfig(), path, env: key });
-  assert(!noModel.ok);
-  assertStringIncludes(noModel.message, "--model");
-  assertStringIncludes(noModel.message, "OPENAI_API_KEY");
-  // ...and with no key either, this is the ordinary "nothing chose a provider" case.
-  const nothing = resolveProvider({ config: emptyConfig(), path, env: () => undefined });
-  assert(!nothing.ok);
-  assertStringIncludes(nothing.message, "--provider is required");
-  // THE FILE STILL WINS over the environment: a configured machine is not silently re-pointed by a
-  // variable somebody exported for another tool.
-  const file = {
-    default: "local",
-    providers: {
-      local: { protocol: "openai" as const, model: "llama3", baseUrl: "http://localhost:1/v1" },
-    },
-  };
-  const fromFile = resolveProvider({ config: file, path, env: both, model: "gpt-4o-mini" });
-  assertEquals(fromFile.ok && fromFile.choice.name, "local");
-  assertEquals(fromFile.ok && fromFile.choice.source, "config");
+  const both = env({ OPENAI_BASE_URL: "http://localhost:9/v1" });
+  // THE DE-FACTO STANDARD TRIPLE, WITH THE KEY IN THE PII LIST: the pii entry OPENAI_API_KEY lives in
+  // ~/.loom/pii.json (its home pinned by `withPiiHome`), and the endpoint still comes from OPENAI_BASE_URL.
+  await withPiiHome({ OPENAI_API_KEY: "sk-from-the-pii-list" }, () => {
+    const r = resolveProvider({ config: emptyConfig(), path, env: both, model: "gpt-4o-mini" });
+    assertEquals(r.ok && r.choice.spec, "env:gpt-4o-mini@http://localhost:9/v1");
+    assertEquals(r.ok && r.choice.source, "env", "reported as the environment, not as a file");
+    assertEquals(r.ok && r.choice.entry?.protocol, "openai");
+    // THE ENDPOINT EVERY OPENAI CLIENT DEFAULTS TO, when `OPENAI_BASE_URL` is unset - the one address this
+    // module invents, and it is the convention rather than a guess.
+    const bare = resolveProvider({
+      config: emptyConfig(),
+      path,
+      env: env({}),
+      model: "gpt-4o-mini",
+    });
+    assertEquals(bare.ok && bare.choice.spec, "env:gpt-4o-mini@" + OPENAI_DEFAULT_URL);
+    // THE ENTRY NAMES THE PII ENTRY ITS KEY IS STORED UNDER, and nothing about the environment.
+    assertEquals(r.ok && r.choice.entry?.keyEntry, "OPENAI_API_KEY");
+    // NO MODEL IS GUESSABLE, and the refusal says which flag fixes it rather than asking for a file.
+    const noModel = resolveProvider({ config: emptyConfig(), path, env: both });
+    assert(!noModel.ok);
+    assertStringIncludes(noModel.message, "--model");
+    assertStringIncludes(noModel.message, "OPENAI_API_KEY");
+    // THE FILE STILL WINS over the zero-config triple: a configured machine is not silently re-pointed by a
+    // key somebody added to their pii list for another tool.
+    const file = {
+      default: "local",
+      providers: {
+        local: { protocol: "openai" as const, model: "llama3", baseUrl: "http://localhost:1/v1" },
+      },
+    };
+    const fromFile = resolveProvider({ config: file, path, env: both, model: "gpt-4o-mini" });
+    assertEquals(fromFile.ok && fromFile.choice.name, "local");
+    assertEquals(fromFile.ok && fromFile.choice.source, "config");
+  });
+  // WITH NO KEY IN THE PII LIST AT ALL this is the ordinary "nothing chose a provider" case: an
+  // OPENAI_API_KEY exported in the environment is not a key any more.
+  await withPiiHome({}, () => {
+    const nothing = resolveProvider({ config: emptyConfig(), path, env: both });
+    assert(!nothing.ok);
+    assertStringIncludes(nothing.message, "--provider is required");
+  });
 });
 
 Deno.test(
@@ -168,10 +178,10 @@ Deno.test(
       );
       // THE KEY IS ASKED AS A NAME, and nothing offers to take a value: the menu that used to be here
       // ("[1] paste it now  [2] name the variable holding it") went with the value it could store
-      // (Xiaohu, 2026-10-05), and the ONE question replaces it.
+      //, and the ONE question replaces it.
       assert(
-        asked.some((q) => q.includes("variable name") && q.includes("ANTHROPIC_API_KEY")),
-        "the variable's name is asked, with the protocol's own offered: " + asked.join("|"),
+        asked.some((q) => q.includes("pii entry name") && q.includes("ANTHROPIC_API_KEY")),
+        "the pii entry's name is asked, with the protocol's own offered: " + asked.join("|"),
       );
       assert(
         !asked.some((q) => q.toLowerCase().includes("paste") || q.toLowerCase().includes("key (")),
@@ -192,7 +202,7 @@ Deno.test(
         "anthropic",
         "what is written IS the protocol that was chosen",
       );
-      assertEquals(config.providers.anthropic.keyEnv, "ANTHROPIC_API_KEY");
+      assertEquals(config.providers.anthropic.keyEntry, "ANTHROPIC_API_KEY");
       // AND NO baseUrl IS WRITTEN: the PROTOCOL owns that address, and a URL in the file would be a value
       // nobody chose - `factory.ts` falls back to ANTHROPIC_URL when it builds the provider.
       assertEquals(
@@ -214,10 +224,10 @@ Deno.test(
 
 // THE FIVE ANSWERS A CREATE FLOW NEEDS NOW: openai (2), a model, its endpoint, the VARIABLE NAME, and the
 // entry name (empty takes the PROTOCOL's own). There is no menu any more and no key value is asked for - the
-// wizard configures the variable a key is IN and nothing else (Xiaohu, 2026-10-05).
+// wizard configures the variable a key is IN and nothing else.
 const FIVE = ["2", "gpt-4o-mini", "https://example.test/v1", "MY_OWN_KEY_VAR", ""];
 
-Deno.test("wizard: the key question asks for a VARIABLE NAME — no menu, no secret, and no key in the file", async () => {
+Deno.test("wizard: the key question asks for a PII ENTRY NAME — no menu, no secret, and no key in the file", async () => {
   // **THE RAW-MODE SECRET DOOR IS GONE** (Xiaohu, 2026-10-05: a key VALUE is not stored in the config), and
   // with it the four tests that pinned it: one for the hidden question, one for the terminal that could not
   // hide it, one for an IO with no secret door, and one for Ctrl-D at that question. What is left to pin is
@@ -228,8 +238,8 @@ Deno.test("wizard: the key question asks for a VARIABLE NAME — no menu, no sec
     assertEquals(wrote?.name, "openai");
     // THE QUESTION IS THE VARIABLE'S NAME, and it offers the protocol's own as its default - the same name
     // the page's one box states as a placeholder.
-    const q = asked.find((x) => x.startsWith("variable name"));
-    assert(q !== undefined, "the variable's name is asked: " + asked.join("|"));
+    const q = asked.find((x) => x.startsWith("pii entry name"));
+    assert(q !== undefined, "the pii entry's name is asked: " + asked.join("|"));
     assert(q!.includes("OPENAI_API_KEY"), "and the protocol's own is offered: " + q);
     // NOTHING ASKS FOR A KEY VALUE, and nothing claims to be hiding or echoing one: those two lines went with
     // the reader in main.ts.
@@ -244,7 +254,7 @@ Deno.test("wizard: the key question asks for a VARIABLE NAME — no menu, no sec
     // AND WHAT IS WRITTEN IS THE NAME: the file holds where the key is, never the key - which is the whole
     // point, since this file is readable text and the value is not in it.
     const config = readConfig({ home });
-    assertEquals(config.providers.openai.keyEnv, "MY_OWN_KEY_VAR");
+    assertEquals(config.providers.openai.keyEntry, "MY_OWN_KEY_VAR");
     assert(
       !("key" in config.providers.openai),
       "a key VALUE reached the file: " + JSON.stringify(config.providers.openai),
@@ -253,7 +263,7 @@ Deno.test("wizard: the key question asks for a VARIABLE NAME — no menu, no sec
     assertEquals(((await Deno.stat(configPath(home)!)).mode ?? 0) & 0o777, 0o600);
   });
   // AND AN EMPTY ANSWER TAKES THE PROTOCOL'S OWN, which is what the question offered in brackets: nothing is
-  // written for keyEnv and the adapter's variable is what a session reads - the entry an empty box on the page
+  // written for keyEntry and the adapter's variable is what a session reads - the entry an empty box on the page
   // produces. ITS OWN HOME, because the run above left an entry behind and a machine with entries is asked a
   // different question entirely (which one to use).
   await withHome(async (home) => {
@@ -262,7 +272,7 @@ Deno.test("wizard: the key question asks for a VARIABLE NAME — no menu, no sec
     // IT WRITES THE PROTOCOL'S OWN by name, which is what the question's brackets promised: the entry then
     // says out loud which variable a session reads rather than leaning on the adapter's convention - and no
     // secret is written either way.
-    assertEquals(readConfig({ home }).providers.openai.keyEnv, "OPENAI_API_KEY");
+    assertEquals(readConfig({ home }).providers.openai.keyEntry, "OPENAI_API_KEY");
     assert(
       !("key" in readConfig({ home }).providers.openai),
       "a key VALUE reached the file: " + asked.join("|"),
@@ -336,7 +346,7 @@ Deno.test("wizard: 'new' from the list runs the create flow, and an ended stdin 
     const config = readConfig({ home });
     assertEquals(config.providers.second.protocol, "openai");
     assertEquals(config.providers.second.model, "gpt-4o-mini");
-    assertEquals(config.providers.second.keyEnv, "MY_OWN_KEY_VAR");
+    assertEquals(config.providers.second.keyEntry, "MY_OWN_KEY_VAR");
     assert(
       !("key" in config.providers.second),
       "a key VALUE reached the file: " + JSON.stringify(config.providers.second),
@@ -371,7 +381,7 @@ Deno.test("cli: --help shows the ENTRY form, the two overrides, and neither reti
   assertEquals(code, 0);
   assertStringIncludes(text, "--provider NAME");
   assertStringIncludes(text, "--model ID");
-  // ONE OVERRIDE FLAG, NOT TWO (Xiaohu, 2026-10-05): pointing at another endpoint means using another
+  // ONE OVERRIDE FLAG, NOT TWO: pointing at another endpoint means using another
   // service, which is an ENTRY. The one-off spec keeps its `@URL`, so the throwaway case is still
   // covered; the help must not offer a flag the parser rejects.
   assertEquals(text.includes("--api-base"), false, "--help still lists the retired --api-base");
@@ -567,7 +577,7 @@ Deno.test("a key variable the entry names, missing from the shell: refused BY NA
                   protocol: "openai",
                   model: "some-model",
                   baseUrl: "http://127.0.0.1:" + port + "/v1",
-                  keyEnv: "LOOM_TEST_KEY_NOT_SET",
+                  keyEntry: "LOOM_TEST_KEY_NOT_SET",
                 },
               },
               default: "silicon",
@@ -602,7 +612,7 @@ Deno.test("a key variable the entry names, missing from the shell: refused BY NA
   }
 });
 
-Deno.test("the same entry with the variable exported: the run goes through, and the request IS made", async () => {
+Deno.test("the same entry with the key in the pii list: the run goes through, and the request IS made", async () => {
   // THE OTHER HALF OF ONE RULE, from the same stub that counted zero above: the check refuses the ABSENCE and
   // nothing else. What this run then does with a 400 is the adapter's business; what is pinned here is that a
   // request LEAVES - the refusal is not a blanket "no key, no run".
@@ -630,7 +640,7 @@ Deno.test("the same entry with the variable exported: the run goes through, and 
                   protocol: "openai",
                   model: "some-model",
                   baseUrl: "http://127.0.0.1:" + port + "/v1",
-                  keyEnv: "LOOM_TEST_KEY_SET",
+                  keyEntry: "LOOM_TEST_KEY_SET",
                 },
               },
               default: "silicon",
@@ -639,10 +649,12 @@ Deno.test("the same entry with the variable exported: the run goes through, and 
             2,
           ) + "\n",
         );
+        // THE KEY ITSELF IS IN THE HOME'S PII LIST (0600), where the run reads it by that name.
+        assertEquals(addPii("LOOM_TEST_KEY_SET", "sk-present", piiPath(home)!).code, 0);
         const r = await new Deno.Command(Deno.execPath(), {
           args: ["run", "-A", root + "loom/main.ts", "go"],
           cwd: workdir,
-          env: childEnv({ HOME: home, LOOM_TEST_KEY_SET: "sk-present" }),
+          env: childEnv({ HOME: home }),
           stdout: "piped",
           stderr: "piped",
         }).output();
@@ -662,7 +674,7 @@ Deno.test("the same entry with the variable exported: the run goes through, and 
 });
 
 Deno.test("an entry that names NO variable is never refused: it needs no key, so it runs", async () => {
-  // THE FOURTH ACCEPTANCE POINT: the check is driven by the entry's own `keyEnv`, so a provider that reads no
+  // THE FOURTH ACCEPTANCE POINT: the check is driven by the entry's own `keyEntry`, so a provider that reads no
   // variable at all - a `scripted:` entry here, a ChatGPT sign-in and a bedrock chain by the same rule - goes
   // straight through. A blanket "no key in this shell, no run" would fail exactly here.
   await withHome(async (home) => {

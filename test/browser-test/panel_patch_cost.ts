@@ -221,7 +221,7 @@ await Deno.writeTextFile(
           protocol: "openai",
           model: "rig-canned",
           baseUrl: "http://127.0.0.1:9/v1",
-          keyEnv: "RIG_MODEL_KEY",
+          keyEntry: "RIG_MODEL_KEY",
         },
       },
       default: "rig",

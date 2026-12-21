@@ -258,8 +258,11 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   // own number on his own machine. What still never appears is a SAVED value: the list draws shapes, and that rule is
   // untouched.
   assert(
-    doc.includes('id="piivalue" class="provfield" type="text"') && !doc.includes('type="password"'),
-    "the value box is masked on the edge's page: it has to be a field a person can read back",
+    doc.includes('id="piivalue" class="provfield" type="text"') &&
+      doc.split('type="password"').length - 1 === 1 &&
+      doc.includes('id="provkeyvalue" class="provfield" type="password"'),
+    "the sensitive value box has to be a field a person can read back; the document's ONE password field is " +
+      "the model form's key box",
   );
 
   // **AND THE ROW IS NOT IN THE DOCUMENT A HOME-SCREEN APP RUNS AT ALL** (owner's decision, 2026-11-24). It

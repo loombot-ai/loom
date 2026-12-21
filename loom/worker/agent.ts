@@ -1070,6 +1070,23 @@ export class AgentWorker extends Worker {
    * `AgentWorkerInit` say a provider used to be fixed for the worker whole life precisely so that no window
    * or cache ever changed under a transcript.
    */
+  /**
+   * RE-ASK THE ROLLOUT FOR THIS WORKER'S PROVIDER, at the top of a turn: it answers with the one it holds
+   * UNLESS THE PII LIST'S KEY FOR THIS SPEC HAS CHANGED, in which case it built a new one (`Rollout`
+   * `#providerFor`). So a key saved by `loom pii add`, the settings page or a hand edit reaches the next
+   * turn of a session that is already running - no restart and nothing to notify.
+   */
+  async #refreshProvider(): Promise<void> {
+    const build = this.init.providerFor;
+    const spec = this.init.providerSpec;
+    if (!build || !spec) return;
+    const now = await build(spec);
+    if (now !== this.#provider) {
+      this.#provider = now;
+      this.init.provider = now;
+    }
+  }
+
   async #adoptPending(): Promise<void> {
     const pending = this.#pendingModel;
     if (!pending) return;
@@ -1662,6 +1679,7 @@ export class AgentWorker extends Worker {
         // was measured: 34 minutes of `thinking` with no socket and no CPU, unkillable because the
         // promise never settled, so the loop's catch never ran and Ctrl-C had nothing to land on.
         await this.#adoptPending();
+        await this.#refreshProvider();
         // THE ONE PLACE A TRANSCRIPT LEAVES FOR A MODEL (card t20261124-051901-6a51).
         //
         // Every provider takes THIS array — `generate(messages, tools, opts)` — and rebuilds its own wire

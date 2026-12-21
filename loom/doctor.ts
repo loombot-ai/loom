@@ -661,17 +661,17 @@ async function clearOrphans(orphans: Finding[]): Promise<string> {
 
 /**
  * THE ONE FACT ABOUT THE MODEL THAT IS A CANNOT-RUN, and the only fact of its kind a person cannot see
- * anywhere else: the entry this machine's default names, and the key variable it names that is not in this
- * process's environment.
+ * anywhere else: the entry this machine's default names, and the pii ENTRY NAME it reads its key from that
+ * `~/.loom/pii.json` has no value for.
  *
- * IT IS THE SAME QUESTION `loom` REFUSES A RUN OVER (`providers/config.ts` `missingKeyVar`), asked once in
+ * IT IS THE SAME QUESTION `loom` REFUSES A RUN OVER (`providers/config.ts` `missingKeyEntry`), asked once in
  * one place, so the report and the refusal cannot answer differently about one machine.
  */
 export interface ProviderFact {
   /** The entry, as the config file names it. */
   entry: string;
-  /** The variable that entry's key is read from, and that this shell does not have. */
-  varName: string;
+  /** The PII ENTRY NAME that entry's key is read from, and that `~/.loom/pii.json` has no value for. */
+  piiName: string;
 }
 
 /**
@@ -685,7 +685,7 @@ export interface ProviderFact {
  */
 async function providerFact(): Promise<ProviderFact | undefined> {
   try {
-    const { configPath, loadConfig, missingKeyVar, resolveSpec } = await import(
+    const { configPath, loadConfig, missingKeyEntry, resolveSpec } = await import(
       "./providers/config.ts"
     );
     // `resolveSpec` and not `resolveProvider`: the doctor is about the FILE's answer, which is what a new
@@ -693,8 +693,8 @@ async function providerFact(): Promise<ProviderFact | undefined> {
     // claiming a model that no session of this machine would use would be worse than no row.
     const choice = resolveSpec({ config: loadConfig(), path: configPath() });
     if (!choice.ok) return undefined;
-    const varName = missingKeyVar(choice.choice.entry);
-    return varName ? { entry: choice.choice.name, varName } : undefined;
+    const piiName = missingKeyEntry(choice.choice.entry);
+    return piiName ? { entry: choice.choice.name, piiName } : undefined;
   } catch {
     return undefined;
   }
@@ -709,8 +709,8 @@ export function render(
     /** The user library, when it CANNOT be written: the one row a healthy library never prints. */
     library?: string;
     /**
-     * THE MODEL THIS MACHINE WOULD RUN, WHEN IT CANNOT RUN: an entry that names a key variable this shell
-     * does not have. Absent for a machine whose model needs no key at all (`bedrock`'s credential chain, a
+     * THE MODEL THIS MACHINE WOULD RUN, WHEN IT CANNOT RUN: an entry that names a pii entry this machine has
+     * no value for. Absent for a machine whose model needs no key at all (`bedrock`'s credential chain, a
      * `chatgpt` sign-in, `scripted`), and absent when the variable is there - so a healthy machine never
      * prints the row, which is the rule `library` above already follows.
      */
@@ -747,13 +747,13 @@ export function render(
   }
   if (opts.library !== undefined) out.push("LIBRARY   NOT WRITABLE — " + opts.library);
   // THE SAME FACT `loom` REFUSES A RUN OVER, in the table rather than in a paragraph (card
-  // t20261108-160706-4711): the variable's NAME is the whole of what a person needs, and the next step is
-  // that same sentence's - so a doctor run on the broken machine answers the question without starting
-  // anything.
+  // t20261108-160706-4711): the pii NAME is the whole of what a person needs, and the next step is that same
+  // sentence's - so a doctor run on the broken machine answers the question without starting anything.
   if (opts.provider !== undefined) {
     out.push(
-      "PROVIDER  " + opts.provider.entry + " needs " + opts.provider.varName +
-        ", and this shell does not have it — export it, then run loom again",
+      "PROVIDER  " + opts.provider.entry + " needs the pii entry " + opts.provider.piiName +
+        ", and ~/.loom/pii.json has no value for it — add it with `loom pii add " +
+        opts.provider.piiName + " <your key>`, then run loom again",
     );
   }
   // ONE ROW, AND ONLY WHEN IT WENT WRONG: the machine-readable file is written on every run, and a run
@@ -901,7 +901,7 @@ export async function sweepDeadRuns(
  * BAD, as one row of the report.
  */
 export async function doctorCommand(argv: string[]): Promise<number> {
-  // NO OPTIONS AT ALL (Xiaohu, 2026-10-05). The report is what a person sees and the JSON is what a machine
+  // NO OPTIONS AT ALL. The report is what a person sees and the JSON is what a machine
   // reads, and BOTH happen on every run - so there is nothing left for a flag to choose, and any word at all
   // is a run that did not do what was asked.
   if (argv.length > 0) {
@@ -926,14 +926,14 @@ export async function doctorCommand(argv: string[]): Promise<number> {
   // THE MACHINE QUESTION BEFORE THE WALK, not after: the check starts a repl child of its own, and a
   // snapshot taken while that child is alive would report it as a live process of ours.
   //
-  // IN THE WORKDIR, NOT A TEMP DIR (Xiaohu, 2026-10-05): the evidence lands in `.loom/doctor/`, loom's own
+  // IN THE WORKDIR, NOT A TEMP DIR: the evidence lands in `.loom/doctor/`, loom's own
   // dotfolder here, so the project root stays clean and the path is STABLE - which is what lets the release
   // gate stat that file from OUTSIDE the artifact, so the artifact never grades itself.
   const { runtimeCheck } = await import("./runtime_check.ts");
   const runtime = await runtimeCheck(workdir);
   const procs = await snapshot();
   const findings = await scan({ workdir, procs });
-  // THE MACHINE-READABLE FORM IS WRITTEN ON EVERY RUN, and not asked for with a flag (Xiaohu, 2026-10-05):
+  // THE MACHINE-READABLE FORM IS WRITTEN ON EVERY RUN, and not asked for with a flag:
   // `.loom/doctor/report.json`, beside the evidence the RUNTIME row leaves. A file nobody knows about is the
   // same as no file, so `loom --help` and loom-hq/docs/runner.md say where it goes.
   //
@@ -1057,7 +1057,7 @@ export async function doctorCommand(argv: string[]): Promise<number> {
         : "loom doctor: compressed nothing; the files are plain and readable.",
     );
   }
-  // THE EXIT CODE IS THE RUNTIME ROW'S ALONE (Xiaohu, 2026-10-05). A report that exited nonzero for an
+  // THE EXIT CODE IS THE RUNTIME ROW'S ALONE. A report that exited nonzero for an
   // orphan it merely FOUND would turn the release gate red on the build machine for a reason that has
   // nothing to do with the artifact, so the only failure here is "this build cannot run a repl HERE" - 1 -
   // and the same sentence the row printed also goes to STDERR, which is where the gate reads it.

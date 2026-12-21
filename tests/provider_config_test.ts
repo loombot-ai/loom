@@ -5,7 +5,7 @@
 // convenient - the file is private (0600, and its directory 0700), it is written atomically (a temp file and a
 // rename, so an interrupted save cannot leave a half-written config behind), a file that is WRONG says which
 // file and which field rather than quoting a JSON parser, the file NAMES the variable a key is read from and
-// NEVER HOLDS THE VALUE (Xiaohu, 2026-10-05), and such a name is kept out of every process the agent starts -
+// NEVER HOLDS THE VALUE, and such a name is kept out of every process the agent starts -
 // it is data a page writes, so no static list knows it.
 //
 // EVERY TEST PASSES ITS OWN HOME (`HomeArg`), and that is not a style choice: `deno test --parallel` runs
@@ -26,10 +26,14 @@ import {
   clearProviderRegistry,
   ConfigError,
   configPath,
+  keyEntryNames,
+  keyForSpec,
+  keySourceLabel,
   loadConfig,
-  missingKeyVar,
+  missingKeyEntry,
   noKeySentence,
   parseConfig,
+  piiKeyLookup,
   PROTOCOL_INFO,
   PROVIDER_OFFERED_PROTOCOLS,
   PROVIDER_PROTOCOLS,
@@ -43,7 +47,9 @@ import {
 } from "../loom/providers/config.ts";
 import { makeProvider } from "../loom/providers/factory.ts";
 import { ADAPTER_KEY_VARS, mustScrub } from "../loom/providers/keyvars.ts";
-import { inheritableEnv } from "../loom/repl/proc.ts";
+import { addPii, editPii, piiPath } from "../loom/pii.ts";
+import { withEnvWindow } from "./fixtures/env_window.ts";
+import { withPiiHome } from "./fixtures/pii_home.ts";
 import { UsageError } from "../loom/usage_error.ts";
 import { childEnv, withSpawned } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
@@ -69,7 +75,7 @@ Deno.test("config: a round trip keeps every field, and the path is <home>/.loom/
       region: "us-east-1",
       profile: "aws-work",
       baseUrl: "https://bedrock.us-east-1.amazonaws.com",
-      keyEnv: "BEDROCK_TEST_KEY",
+      keyEntry: "BEDROCK_TEST_KEY",
     } as const;
     const path = writeProvider("work", entry, { home });
     assertEquals(path, configPath(home));
@@ -83,7 +89,7 @@ Deno.test("config: a round trip keeps every field, and the path is <home>/.loom/
     writeProvider("local", local, { home });
     const both = readConfig({ home });
     assertEquals(Object.keys(both.providers).sort(), ["local", "work"]);
-    // AND NO KEY VALUE IS WRITTEN BY A ROUND TRIP (Xiaohu, 2026-10-05): the entry has no such field, and a
+    // AND NO KEY VALUE IS WRITTEN BY A ROUND TRIP: the entry has no such field, and a
     // write that invented one would be the thing this whole round removed.
     assert(
       !("key" in both.providers.work),
@@ -162,7 +168,7 @@ Deno.test("config: malformed JSON names the FILE, not a parser position", async 
   });
 });
 
-Deno.test("config: an unknown protocol, an unknown field and a bad keyEnv each name the file AND the field", () => {
+Deno.test("config: an unknown protocol, an unknown field and a bad keyEntry each name the file AND the field", () => {
   const path = "/tmp/loom-config-test/config.json";
   const protocol = assertThrows(
     () => parseConfig('{ "providers": { "local": { "protocol": "vllm" } } }', path),
@@ -181,10 +187,10 @@ Deno.test("config: an unknown protocol, an unknown field and a bad keyEnv each n
   // is a config that fails silently at the first turn instead of at the save.
   const name = assertThrows(
     () =>
-      parseConfig('{ "providers": { "a": { "protocol": "openai", "keyEnv": "MY KEY" } } }', path),
+      parseConfig('{ "providers": { "a": { "protocol": "openai", "keyEntry": "MY KEY" } } }', path),
     ConfigError,
   );
-  assertStringIncludes(name.message, "providers.a.keyEnv");
+  assertStringIncludes(name.message, "providers.a.keyEntry");
   // And a `providers` entry with no protocol at all - the field a page must always write.
   const missing = assertThrows(
     () => parseConfig('{ "providers": { "a": { "baseUrl": "http://x/v1" } } }', path),
@@ -277,7 +283,7 @@ Deno.test("precedence: THE COLON IS THE DISCRIMINATOR — a bare name is an ENTR
         protocol: "openai" as const,
         model: "deepseek-ai/DeepSeek-V3",
         baseUrl: "https://api.siliconflow.com/v1",
-        keyEnv: "SILICONFLOW_API_KEY",
+        keyEntry: "SILICONFLOW_API_KEY",
       },
       local: { protocol: "openai" as const, model: "llama3", baseUrl: "http://localhost:8000/v1" },
     },
@@ -288,7 +294,7 @@ Deno.test("precedence: THE COLON IS THE DISCRIMINATOR — a bare name is an ENTR
     named.ok && named.choice.spec,
     "siliconflow:deepseek-ai/DeepSeek-V3@https://api.siliconflow.com/v1",
   );
-  assertEquals(named.ok && named.choice.entry?.keyEnv, "SILICONFLOW_API_KEY");
+  assertEquals(named.ok && named.choice.entry?.keyEntry, "SILICONFLOW_API_KEY");
   assertEquals(named.ok && named.choice.source, "flag");
   // `--model` IS THE ONE OVERRIDE the command line has, and this is why it exists: the ENTRY supplies
   // the key (SILICONFLOW_API_KEY here) while the model changes for one run. The one-off CANNOT do this -
@@ -368,7 +374,11 @@ Deno.test("precedence: THE COLON IS THE DISCRIMINATOR — a bare name is an ENTR
     "siliconflow:another-model@https://api.siliconflow.com/v1",
   );
   assertEquals(page.ok && page.choice.source, "config");
-  assertEquals(page.ok && page.choice.entry?.keyEnv, "SILICONFLOW_API_KEY", "the entry came along");
+  assertEquals(
+    page.ok && page.choice.entry?.keyEntry,
+    "SILICONFLOW_API_KEY",
+    "the entry came along",
+  );
   // ...and a default naming a PROTOCOL needs no entry at all, which is the escape hatch for a machine that
   // wants one model and no names.
   const hatch = resolveProvider({
@@ -386,76 +396,173 @@ Deno.test("precedence: THE COLON IS THE DISCRIMINATOR — a bare name is an ENTR
   assertStringIncludes(neither.message, "scripted:/path/replay.json", "and the one-off shapes");
 });
 
-Deno.test("key precedence: the entry's keyEnv in the ENVIRONMENT, then the adapter's own variable, then nothing", () => {
-  const env = (m: Record<string, string>) => (name: string) => m[name];
-  // 1. The variable the entry NAMES, when it is set: the only key a config can point at (2026-10-05).
-  assertEquals(
-    resolveKey({ keyEnv: "MINE" }, "openai", env({ MINE: "from-env" })),
-    { value: "from-env", varName: "MINE", source: "env" },
-  );
-  // 2. Named but UNSET - the empty string included, which is what a cleared variable looks like: the answer is
-  // `none`, and the NAME is still the entry's, because that is the variable to export. There used to be a step
-  // here (the entry's own `key` in the file) and it is gone with the field, which is what makes this order
-  // three steps rather than four.
-  assertEquals(
-    resolveKey({ keyEnv: "MINE" }, "openai", env({ MINE: "" })),
-    { varName: "MINE", source: "none" },
-  );
-  // 3. Nothing in the entry: the adapter's own variable, which is what a bare `--provider` uses too.
-  assertEquals(
-    resolveKey({}, "anthropic", env({ ANTHROPIC_API_KEY: "k" })),
-    { value: "k", varName: "ANTHROPIC_API_KEY", source: "adapter" },
-  );
-  // 4. Nothing anywhere: `none`, with the variable the adapter would have read, so the caller can name it.
-  assertEquals(resolveKey({}, "openai", env({})), {
-    varName: "OPENAI_API_KEY",
-    source: "none",
+Deno.test("key precedence: the entry's keyEntry is a pii ENTRY NAME, else the adapter's own name, else nothing", async () => {
+  // 1. THE NAME THE ENTRY NAMES, when the list holds a value: the only key a config can point at - and it
+  // WINS over the protocol's default name, which is in the same list with another value.
+  await withPiiHome({ MINE: "from-pii", OPENAI_API_KEY: "the-default" }, () => {
+    assertEquals(
+      resolveKey({ keyEntry: "MINE" }, "openai"),
+      { value: "from-pii", entry: "MINE", source: "pii" },
+    );
+    // 3. NOTHING IN THE ENTRY: the adapter's own default NAME, the same one a bare `--provider` uses.
+    assertEquals(
+      resolveKey({}, "openai"),
+      { value: "the-default", entry: "OPENAI_API_KEY", source: "pii" },
+    );
   });
-  // ...and a protocol that reads no variable at all answers the same way without inventing one.
-  assertEquals(resolveKey({}, "bedrock", env({})), { varName: undefined, source: "none" });
+  // 2. NAMED BUT ABSENT: the answer is `none`, and the NAME is still the entry's - that is what has to be
+  // added to get a key.
+  await withPiiHome({}, () => {
+    assertEquals(resolveKey({ keyEntry: "MINE" }, "openai"), { entry: "MINE", source: "none" });
+    // 4. NOTHING ANYWHERE: `none`, with the name the adapter would have read, so the caller can say it.
+    assertEquals(resolveKey({}, "openai"), { entry: "OPENAI_API_KEY", source: "none" });
+    // ...and a protocol that reads no name at all answers the same way without inventing one.
+    assertEquals(resolveKey({}, "bedrock"), { source: "none" });
+  });
+  // THE PHRASE A PAGE OR A REPORT PRINTS, from the same two answers.
+  assertEquals(keySourceLabel({ value: "k", entry: "MINE", source: "pii" }), "pii");
+  assertEquals(keySourceLabel({ entry: "MINE", source: "none" }), "not set");
 });
-Deno.test("the scrub covers a keyEnv the CONFIG named, not only the static list", async () => {
-  // THE TRAP. `keyEnv` is data a page writes, so `providers/keyvars.ts`'s static list - which is what
-  // `tests/provider_keys_test.ts` guards - cannot contain it. The config loader registers it, and
-  // `repl/proc.ts` asks at spawn time.
-  const name = "CONFIG_TEST_PROVIDER_KEY";
-  await withHome((home) => {
-    Deno.env.set(name, "not-a-real-key");
+
+Deno.test("NO PROVIDER KEY IS READ FROM THE ENVIRONMENT: an exported OPENAI_API_KEY is ignored", async () => {
+  // THE MUTANT THIS KILLS: `resolveKey` (or `piiKeyLookup`) falling back to `Deno.env` when the pii list
+  // holds nothing. With both names EXPORTED and the list EMPTY, every answer is `none` - an exported value
+  // is not a key - and with a value in the list the list's wins.
+  await withEnvWindow(["OPENAI_API_KEY", "ANTHROPIC_API_KEY"], async () => {
+    Deno.env.set("OPENAI_API_KEY", "sk-from-the-shell");
+    Deno.env.set("ANTHROPIC_API_KEY", "sk-from-the-shell");
+    await withPiiHome({}, () => {
+      assertEquals(resolveKey({}, "openai"), { entry: "OPENAI_API_KEY", source: "none" });
+      assertEquals(resolveKey({}, "anthropic"), { entry: "ANTHROPIC_API_KEY", source: "none" });
+      assertEquals(
+        resolveKey({ keyEntry: "OPENAI_API_KEY" }, "openai").value,
+        undefined,
+        "an exported OPENAI_API_KEY answered for a pii entry of that name",
+      );
+      assertEquals(
+        missingKeyEntry({ protocol: "openai" }),
+        "OPENAI_API_KEY",
+        "an exported key must not silence the missing-entry refusal",
+      );
+    });
+    await withPiiHome({ OPENAI_API_KEY: "sk-from-pii" }, () => {
+      assertEquals(resolveKey({}, "openai"), {
+        value: "sk-from-pii",
+        entry: "OPENAI_API_KEY",
+        source: "pii",
+      });
+    });
+  });
+});
+
+Deno.test("piiKeyLookup: the pii entry's literal, and the home a registry was loaded from when none is named", () => {
+  return withHome((home) => {
+    const path = piiPath(home)!;
+    // BEFORE ANYTHING IS ADDED: the list does not exist and every name has no value.
+    assertEquals(piiKeyLookup(home)("OPENAI_API_KEY"), undefined);
+    assertEquals(addPii("OPENAI_API_KEY", "sk-pii-1234567890abcdef", path).code, 0);
+    assertEquals(piiKeyLookup(home)("OPENAI_API_KEY"), "sk-pii-1234567890abcdef");
+    // `loadConfig({ home })` PINS THE HOME: `piiKeyLookup()` with no argument is that one - the single home
+    // story every product caller reads.
+    loadConfig({ home });
     try {
-      writeConfig(
-        {
-          providers: {
-            mine: { protocol: "openai", baseUrl: "http://localhost:8000/v1", keyEnv: name },
-          },
-        },
-        { home },
-      );
-      // THE CONTROL, and without it the assertion below would pass against any static list that happened to
-      // name this variable: BEFORE the loader runs, the name IS inherited, which is the defect.
-      assert(
-        name in inheritableEnv(),
-        "this name must start out inherit-able, or nothing is being proved",
-      );
-      loadConfig({ home });
-      assert(
-        !(name in inheritableEnv()),
-        "a configured keyEnv reached the environment a repl child or an MCP command inherits",
-      );
-      assert(mustScrub(name), "the registered name is not scrubbed");
-      // A LIST, not a wipe - the other half of the same rule.
-      assert("PATH" in inheritableEnv(), "the scrub took the environment with it");
+      assertEquals(piiKeyLookup()("OPENAI_API_KEY"), "sk-pii-1234567890abcdef");
     } finally {
-      Deno.env.delete(name);
+      clearProviderRegistry();
+    }
+    // A NAME THE LIST DOES NOT HOLD has no value.
+    assertEquals(piiKeyLookup(home)("ANTHROPIC_API_KEY"), undefined);
+  });
+});
+
+Deno.test("keyEntryNames: a machine with NO entry still reads one name - a protocol default's, or the triple's", async () => {
+  // THE GAP THIS CLOSES: `providers` empty, so the entry loop sees nothing - and the two paths a machine
+  // with no entry runs are the zero-config triple (reads OPENAI_ENV_KEY_VAR) and a PROTOCOL-only `default`
+  // (reads that protocol's own name). Both names must be refused the `agent: true` flag like any entry's.
+  await withHome((home) => {
+    // NO FILE AT ALL: the zero-config triple is what answers.
+    assertEquals(keyEntryNames(home), ["OPENAI_API_KEY"]);
+    // A PROTOCOL-ONLY DEFAULT: it names no entry, and the machine would read that protocol's own name.
+    writeConfig({ default: "anthropic:claude-x", providers: {} }, { home });
+    assertEquals(keyEntryNames(home), ["ANTHROPIC_API_KEY"]);
+    writeConfig({ default: "openai:gpt-4o-mini", providers: {} }, { home });
+    assertEquals(keyEntryNames(home), ["OPENAI_API_KEY"]);
+    // ...and a protocol with no key name at all adds nothing.
+    writeConfig({ default: "scripted:/tmp/x.json", providers: {} }, { home });
+    assertEquals(keyEntryNames(home), []);
+    // AN ENTRY'S OWN name is what a file WITH an entry answers (its keyEntry, else its protocol's default).
+    writeConfig(
+      {
+        default: "work:gpt-4o-mini",
+        providers: {
+          work: { protocol: "openai", keyEntry: "WORK_KEY" },
+          bare: { protocol: "anthropic" },
+        },
+      },
+      { home },
+    );
+    assertEquals(keyEntryNames(home).sort(), ["ANTHROPIC_API_KEY", "WORK_KEY"]);
+    // AND A FILE THAT CANNOT BE READ answers empty - a broken config must not refuse every write.
+    Deno.writeTextFileSync(configPath(home)!, "{ not json");
+    assertEquals(keyEntryNames(home), []);
+  });
+});
+
+Deno.test("keyForSpec: the key a spec would be built with NOW, which is what a changed key rebuilds on", async () => {
+  // THE ONE INPUT THE ROTATION MECHANISM READS (`worker/rollout.ts` `#providerFor` compares it).
+  await withPiiHome({ OPENAI_API_KEY: "sk-one", ANTHROPIC_API_KEY: "sk-anth" }, (home) => {
+    const path = piiPath(home)!;
+    assertEquals(
+      keyForSpec("openai:m@http://127.0.0.1:1/v1"),
+      "sk-one",
+      "the protocol's default name",
+    );
+    assertEquals(keyForSpec("anthropic:claude-x"), "sk-anth");
+    assertEquals(
+      keyForSpec("bedrock:us.anthropic.claude"),
+      undefined,
+      "a protocol with no key name",
+    );
+    assertEquals(keyForSpec("scripted:/tmp/x.json"), undefined);
+    assertEquals(keyForSpec("vertex:claude"), undefined, "an unknown prefix");
+    // A CHANGED VALUE IS A DIFFERENT ANSWER - the whole of "a save reaches a running session".
+    assertEquals(editPii("OPENAI_API_KEY", "OPENAI_API_KEY", "sk-two", path).code, 0);
+    assertEquals(keyForSpec("openai:m@http://127.0.0.1:1/v1"), "sk-two");
+  });
+  // AN ENTRY'S OWN keyEntry IS WHAT IT RESOLVES BY.
+  await withPiiHome({ OPENAI_API_KEY: "the-default", MY_KEY: "sk-mine" }, (home) => {
+    writeConfig(
+      { providers: { svc: { protocol: "openai", baseUrl: "http://x/v1", keyEntry: "MY_KEY" } } },
+      { home },
+    );
+    loadConfig({ home });
+    try {
+      assertEquals(keyForSpec("svc:model@http://x/v1"), "sk-mine");
+    } finally {
       clearProviderRegistry();
     }
   });
 });
 
+Deno.test("mustScrub: a config's keyEntry is NOT scrubbed - the two static parts are the whole rule now", () => {
+  // **THE THIRD PART OF THE RULE IS GONE**. It scrubbed every name a config entry
+  // named, because a provider key WAS a variable an adapter read out of the environment. A key is a pii
+  // ENTRY now (`~/.loom/pii.json`, read by name, never by `Deno.env`) - so no configured name is a variable
+  // an agent's child could ever inherit, and the only names the scrub still owes are the static two.
+  assert(mustScrub("SILICONFLOW_API_KEY"), "a *_API_KEY name is still scrubbed");
+  assert(mustScrub("LOOM_SOMETHING"), "a LOOM_* name is still scrubbed");
+  assert(
+    !mustScrub("CONFIG_TEST_PROVIDER_KEY"),
+    "a configured keyEntry is no longer scrubbed - it is a pii name, not a variable",
+  );
+});
+
 /** `loom providers` for real, in a child with its own HOME - the output a person sees. */
 async function loomProviders(home: string, extra: Record<string, string> = {}) {
-  // `OPENAI_API_KEY`/`SILICONFLOW_API_KEY` are forced EMPTY so the report is a statement about the file
-  // rather than about what this machine happens to export. A caller may set one - which is how a test asks
-  // what the report says about a key that IS there, and the only place a key value can be any more.
+  // `OPENAI_API_KEY`/`SILICONFLOW_API_KEY` are forced EMPTY so a machine's own environment cannot reach the
+  // child at all. Since  the report reads no environment variable for a key (it reads the
+  // home's pii list), so these are belt-and-braces rather than the thing being tested; a caller that wants a
+  // key in the report adds it to the home's pii list.
   return await withSpawned(Deno.execPath(), {
     args: ["run", "-A", root + "loom/main.ts", "providers"],
     cwd: home,
@@ -471,7 +578,7 @@ async function loomProviders(home: string, extra: Record<string, string> = {}) {
 }
 
 Deno.test("config: a file that still holds a key VALUE is REFUSED, by name, with the fix", () => {
-  // **NO BACKWARD COMPATIBILITY, AND NOT SILENT EITHER** (Xiaohu, 2026-10-05). Once a key value is not stored
+  // **NO BACKWARD COMPATIBILITY, AND NOT SILENT EITHER**. Once a key value is not stored
   // in this file, a reader has three choices about a file that holds one: IGNORE the field (leaving a file
   // that visibly holds a key and a machine that says "no key set" - the silent break), MIGRATE it away
   // (deleting the only working copy on the machines that have one), or REFUSE IT BY NAME. This is the third,
@@ -489,7 +596,7 @@ Deno.test("config: a file that still holds a key VALUE is REFUSED, by name, with
   assertStringIncludes(refused.message, path);
   assertStringIncludes(refused.message, "providers.work.key");
   assertStringIncludes(refused.message, "not stored in this file any more");
-  assertStringIncludes(refused.message, "keyEnv");
+  assertStringIncludes(refused.message, "keyEntry");
   assertStringIncludes(refused.message, "Environment=");
   assertStringIncludes(refused.message, "delete this field");
   // AN EMPTY ONE IS REFUSED TOO: the field is GONE rather than merely empty, and a reader that accepted
@@ -517,18 +624,20 @@ Deno.test("loom providers: two entries, and NO key material anywhere in the outp
         siliconflow: {
           protocol: "openai",
           baseUrl: "https://api.siliconflow.com/v1",
-          keyEnv: "SILICONFLOW_API_KEY",
+          keyEntry: "SILICONFLOW_API_KEY",
         },
         local: {
           protocol: "openai",
           baseUrl: "http://localhost:8000/v1",
-          keyEnv: "CONFIG_TEST_LOCAL_KEY",
+          keyEntry: "CONFIG_TEST_LOCAL_KEY",
         },
       },
     }, { home });
-    // THE VALUE IS IN THE CHILD'S ENVIRONMENT, which is the only place a key lives now: the report names the
-    // variable and says SET, and the assertion at the end is that the secret itself never appears.
-    const r = await loomProviders(home, { SILICONFLOW_API_KEY: secret });
+    // THE VALUE IS IN THIS HOME'S PII LIST, which is the only place a provider key lives: the report names
+    // the ENTRY and says SET, and the assertion at the end is that the secret
+    // itself never appears.
+    assertEquals(addPii("SILICONFLOW_API_KEY", secret, piiPath(home)!).code, 0);
+    const r = await loomProviders(home);
     const all = r.out + r.err;
     assertEquals(r.code, 0, "a resolvable default is exit 0: " + all);
     assertStringIncludes(all, "loom providers - " + configPath(home));
@@ -539,9 +648,9 @@ Deno.test("loom providers: two entries, and NO key material anywhere in the outp
     );
     assertStringIncludes(all, "spec local:MODEL@http://localhost:8000/v1");
     assertStringIncludes(all, "SILICONFLOW_API_KEY");
-    // The ENVIRONMENT's key is what is being reported on here, and `SET` says so - naming the VARIABLE and
+    // The PII LIST's value is what is being reported on here, and `SET` says so - naming the pii ENTRY and
     // never the value.
-    assertStringIncludes(all, "SET (the environment)");
+    assertStringIncludes(all, "SET (pii)");
     assert(
       /CONFIG_TEST_LOCAL_KEY\s+NOT SET/.test(all),
       "an unset variable has to be reported as unset: " + all,
@@ -637,7 +746,7 @@ Deno.test("loombot resolves a session's MODEL from the file, and names the FILE 
       // NOTHING CONFIGURED: a session cannot start, and the message says how to fix it. The file it names
       // is THIS home's, not the operator's.
       //
-      // **AND IT NAMES NO FLAG** (Xiaohu, 2026-10-05). `--provider is required` is `loom`'s half of the
+      // **AND IT NAMES NO FLAG**. `--provider is required` is `loom`'s half of the
       // story - it is `resolveSpec`'s own default, pinned directly above and through the binary in
       // `tests/main_test.ts` - while LOOMBOT REFUSES that flag by name, and THIS is the first message a fresh
       // loombot shows anybody. A first answer that sends a person to a flag that answers "gone" is the one
@@ -741,9 +850,9 @@ Deno.test("PROTOCOL_INFO: every protocol has ONE line, and the endpoints and var
   assertEquals(PROTOCOL_INFO.openai.baseUrl, undefined);
   // AND THE VARIABLES COME FROM `keyvars.ts`, one table rather than two, so a name read in one place is
   // the name the scrub drops in the other.
-  assertEquals(PROTOCOL_INFO.anthropic.keyEnv, ADAPTER_KEY_VARS.anthropic);
-  assertEquals(PROTOCOL_INFO.bedrock.keyEnv, undefined, "bedrock resolves a chain instead");
-  assertEquals(PROTOCOL_INFO.scripted.keyEnv, undefined, "a script reads nothing");
+  assertEquals(PROTOCOL_INFO.anthropic.keyEntry, ADAPTER_KEY_VARS.anthropic);
+  assertEquals(PROTOCOL_INFO.bedrock.keyEntry, undefined, "bedrock resolves a chain instead");
+  assertEquals(PROTOCOL_INFO.scripted.keyEntry, undefined, "a script reads nothing");
 });
 
 Deno.test("a bedrock entry's diagnostics are ONE string, shared by the report and the page", async () => {
@@ -827,51 +936,63 @@ Deno.test("the OLD spellings `url` and `kind`: a file holding one is REFUSED, by
   });
 });
 
-Deno.test("missingKeyVar: the entry's OWN variable, and nothing else is consulted", () => {
+Deno.test("missingKeyEntry: the entry's OWN pii name, and nothing else is consulted", async () => {
   // THE RULE THE REFUSAL IS BUILT ON (card t20261108-160706-4711), as a table rather than a story: an entry
-  // that names a variable and does not have it is the refusal; everything else is not this function's
-  // business. THE FALLBACK IS THE POINT OF THE THIRD LINE - `resolveKey` would answer with the adapter's own
-  // variable, which is how a key for one service met an endpoint for another and answered `401 Token is
+  // that names a pii entry and has no value for it is the refusal; everything else is not this function's
+  // business. THE FALLBACK IS THE POINT OF THE FIFTH LINE - `resolveKey` would answer with the adapter's own
+  // name, which is how a key for one service met an endpoint for another and answered `401 Token is
   // invalid`.
-  const envOf = (m: Record<string, string>) => (n: string) => m[n];
-  assertEquals(missingKeyVar({ keyEnv: "A_KEY" }, envOf({})), "A_KEY", "named and absent");
-  assertEquals(
-    missingKeyVar({ keyEnv: "A_KEY" }, envOf({ A_KEY: "" })),
-    "A_KEY",
-    "`FOO=` is not a key",
-  );
-  assertEquals(
-    missingKeyVar({ keyEnv: "A_KEY" }, envOf({ A_KEY: "k" })),
-    undefined,
-    "named and present",
-  );
-  assertEquals(
-    missingKeyVar({}, envOf({ OPENAI_API_KEY: "k" })),
-    undefined,
-    "no keyEnv: the adapter's own variable is not this function's business",
-  );
-  assertEquals(
-    missingKeyVar({ keyEnv: "A_KEY" }, envOf({ OPENAI_API_KEY: "k" })),
-    "A_KEY",
-    "another key is not this entry's key",
-  );
-  assertEquals(missingKeyVar(undefined, envOf({})), undefined);
+  await withPiiHome({}, () => {
+    assertEquals(missingKeyEntry({ keyEntry: "A_KEY" }), "A_KEY", "named and absent");
+    assertEquals(
+      missingKeyEntry({ protocol: "openai" }),
+      "OPENAI_API_KEY",
+      "no keyEntry: the adapter's own default name, and it is the name to report",
+    );
+    assertEquals(
+      missingKeyEntry({}),
+      undefined,
+      "no name at all: no protocol to take a default from",
+    );
+    assertEquals(missingKeyEntry(undefined), undefined);
+  });
+  // PRESENT: not missing - and ANOTHER name with a value is not this entry's key.
+  await withPiiHome({ A_KEY: "k" }, () => {
+    assertEquals(missingKeyEntry({ keyEntry: "A_KEY" }), undefined, "named and present");
+    assertEquals(
+      missingKeyEntry({ keyEntry: "A_OTHER" }),
+      "A_OTHER",
+      "another key is not this entry's key",
+    );
+  });
+  await withPiiHome({ OPENAI_API_KEY: "k" }, () => {
+    assertEquals(
+      missingKeyEntry({ keyEntry: "A_KEY" }),
+      "A_KEY",
+      "a value under another name is not this entry's key",
+    );
+    assertEquals(
+      missingKeyEntry({ protocol: "openai" }),
+      undefined,
+      "the protocol's default name HAS a value",
+    );
+  });
 });
 
 Deno.test("noKeySentence: one sentence, the variable's name, and the door's own next step", () => {
-  // PRODUCT WORDS: no file path, no `keyEnv`, no mechanism - the name, the shell, and what to do after. The two
+  // PRODUCT WORDS: no file path, no `keyEntry`, no mechanism - the name, the shell, and what to do after. The two
   // doors differ in the LAST clause only, which is why it is a parameter: `loom` is a command somebody typed
   // and `loombot` is a process that has to be started again.
   const said = noKeySentence(
     "SILICONFLOW_API_KEY",
-    "export it in the shell you start loom from, then run loom again",
+    "add it with `loom pii add SILICONFLOW_API_KEY <your key>`, then run loom again",
   );
   assertEquals(
     said,
-    "SILICONFLOW_API_KEY is not set, so there is no key to send - export it in the shell you start loom from, then run loom again.",
+    "SILICONFLOW_API_KEY has no value in ~/.loom/pii.json, so there is no key to send - add it with `loom pii add SILICONFLOW_API_KEY <your key>`, then run loom again.",
   );
-  assert(!said.includes("keyEnv"), "the mechanism stays out of the sentence");
-  assert(!said.includes(".json"), "and so does the file");
+  assert(!said.includes("keyEntry"), "the mechanism stays out of the sentence");
+  assert(!said.includes("export"), "and so does the old shell-export advice");
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be

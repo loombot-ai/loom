@@ -84,7 +84,7 @@ const PROVIDER_BOOT = "var PROVIDER_BOOT = null;";
  * NAME, never a key (`provider_api.ts` publicEntry).
  *
  * THE ESCAPING IS THE SAME THREE CHARACTERS as the panel's, and for the same reason: a `baseUrl` or a
- * `keyEnv` is typed by a person, and `<` and the two line separators can end the script or the parse from
+ * `keyEntry` is typed by a person, and `<` and the two line separators can end the script or the parse from
  * a JSON string.
  */
 export function providerBootLine(state: unknown): string {

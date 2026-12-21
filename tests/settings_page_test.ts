@@ -658,8 +658,11 @@ Deno.test("the sensitive block: one sentence, a readable box, and nothing that c
     // typo in the one field where a typo is silent and permanent, so what is typed here has to be readable back.
     assert(
       open.includes('id="piivalue" class="provfield" type="text"') &&
-        !open.includes('type="password"'),
-      home + " page's value box is masked: it has to be a field a person can read back",
+        open.split('type="password"').length - 1 === 1 &&
+        open.includes('id="provkeyvalue" class="provfield" type="password"'),
+      home +
+        " page's value box is masked, or its one password field is not the key box: the value box has to " +
+        "be a field a person can read back, and the key box is the one that is masked",
     );
     assert(open.includes('id="piilist"'), home + " page has no sensitive list");
     assert(open.includes('id="piiadd"'), home + " page has no add form");

@@ -501,10 +501,21 @@ Deno.test("devices: the panel is a page under /settings, and the words about wha
     // AND THE THREE THINGS THE OLD FOLD SAID AND THE ONE SENTENCE MAY NOT: that the relay is not built, that a
     // revocation takes a KEY rather than a machine, and that the way back is a terminal's code. Each was either
     // false or mechanism, and a reworded return of any of them is what this half catches.
+    //
+    // **THE DEVICES SECTION ONLY** (2026-12-19): this used to be a substring search over the WHOLE document,
+    // and the model block's key row made that a false alarm - "the key itself", "pick a key from the list" are
+    // ordinary words about a provider's API key, in a different block, and a guard that forbids them document-
+    // wide is a guard against saying what the page is for. What it is about is the DEVICES block, so that is
+    // the slice it reads.
+    const devFrom = page.body.indexOf('id="settingsdevices"');
+    assert(devFrom > 0, "the devices section is not in the served bytes");
+    const devTo = page.body.indexOf('id="settingsconsent"');
+    const devices = devTo > devFrom ? page.body.slice(devFrom, devTo) : "";
+    assert(devices.length > 0, "the devices section has no end in the served bytes");
     for (const gone of ["relay", "not a machine", "key ", "table", "terminal"]) {
       assert(
-        !page.body.includes(gone),
-        "the fold's vocabulary is back in the served bytes: " + JSON.stringify(gone),
+        !devices.includes(gone),
+        "the fold's vocabulary is back in the devices section: " + JSON.stringify(gone),
       );
     }
     // AND IT IS THE SAME DOCUMENT AS /settings, byte for byte (routes.ts serves one page at three names, as

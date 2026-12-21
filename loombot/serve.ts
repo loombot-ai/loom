@@ -13,7 +13,7 @@
 // `loom --serve` is GONE: this binary is the only HTTP door, and the tests drive `serveRegistry` directly
 // rather than through a second entry point (`registry.ts` records the same thing).
 //
-// **LOOMBOT HAS ITS OWN COMMAND LINE, AND IT IS SHORT** (Xiaohu, 2026-10-05). The separator and the second
+// **LOOMBOT HAS ITS OWN COMMAND LINE, AND IT IS SHORT**. The separator and the second
 // half are GONE: `loombot` does not start `loom`, and the two are LAUNCHERS with different jobs. What is
 // left here is what a command line is the only place for - the port it binds, the names it answers to,
 // and the GRANTS AND CAPABILITIES every agent it starts runs with. Everything else has a home that is not
@@ -57,7 +57,7 @@ import {
   configPath,
   loadConfig,
   type LoomConfig,
-  missingKeyVar,
+  missingKeyEntry,
   noKeySentence,
   resolveProvider,
   resolveSpec,
@@ -163,7 +163,7 @@ const WHERE_THINGS_LIVE =
 /**
  * THE FLAGS THAT ARE NOT LOOMBOT'S, each with the sentence that says where the thing it named WENT.
  *
- * REFUSED RATHER THAN ANSWERED WITH "unknown option" (Xiaohu, 2026-10-05). Every name here was either a
+ * REFUSED RATHER THAN ANSWERED WITH "unknown option". Every name here was either a
  * loombot flag or reached loombot through the separator, so whoever types one has a working habit behind it --
  * and "unknown option --provider" is true, useless, and one step away from the fix, which is a PLACE TO GO
  * rather than a flag to spell differently. Checked against the RAW words before anything parses them,
@@ -218,7 +218,7 @@ function notALoombotFlag(typed: string): string {
 }
 
 /**
- * THE SEPARATOR IS GONE (Xiaohu, 2026-10-05): `loombot` and `loom` are TWO LAUNCHERS.
+ * THE SEPARATOR IS GONE: `loombot` and `loom` are TWO LAUNCHERS.
  *
  * The old shape was `loombot <loombot-args> -- <loom-args>`, and the reason it existed was real at the time:
  * loombot did not want a copy of loom's flag list, so everything after `--` was LOOM's, parsed by loom and
@@ -453,7 +453,7 @@ export function agentSessionOptions(
 }
 
 /**
- * LOOMBOT'S OWN WORDS FOR "NOTHING CHOSE A PROVIDER" (Xiaohu, 2026-10-05).
+ * LOOMBOT'S OWN WORDS FOR "NOTHING CHOSE A PROVIDER".
  *
  * The shared message (`config.ts` `noProviderMessage`) opens with `--provider is required`, and
  * `noModelMessage` says "pass --model MODEL_ID": both are true for `loom` and FALSE here, because loombot's
@@ -501,7 +501,7 @@ function noModelAtLoombot(why: { path?: string; name?: string }): string {
  *
  *     the file's `default`  >  nothing at all
  *
- * **THERE IS NO FLAG ANY MORE** (Xiaohu, 2026-10-05): `--provider` is refused by name (`ELSEWHERE`), and
+ * **THERE IS NO FLAG ANY MORE**: `--provider` is refused by name (`ELSEWHERE`), and
  * the panel WRITES the file this reads, so "which model is this machine on" has one answer a person can go
  * and look at - and a save in the page is that same answer changing under a running daemon.
  *
@@ -642,7 +642,7 @@ export async function main(argv: string[]): Promise<number> {
   }
   // THE CONFIG FILE, WHICH IS NOW TWO THINGS AT ONCE.
   //
-  // ONE: the key VARIABLES it names must not reach an agent. `keyEnv` is data a page writes, so no static
+  // ONE: the key VARIABLES it names must not reach an agent. `keyEntry` is data a page writes, so no static
   // list in `loom/providers/keyvars.ts` knows it, and a name nobody scrubs is a secret every process the
   // agent starts inherits. `loadConfig` is the door that registers them, and this is still the call that
   // does it.
@@ -657,7 +657,10 @@ export async function main(argv: string[]): Promise<number> {
   // the banner below; the per-session read is `sessionProvider`, on the moment a session is created.
   let bootConfig: LoomConfig | undefined;
   try {
-    bootConfig = loadConfig();
+    // THE HOME IS NAMED: `loadConfig` also remembers it as the home a pii key is looked up in
+    // (`config.ts` `registryHome`), so a loombot serving a home other than the process's reads THAT
+    // home's pii list.
+    bootConfig = loadConfig({ home });
   } catch (e) {
     console.error(
       "[loombot] " + (e instanceof Error ? e.message : String(e)) +
@@ -1020,7 +1023,7 @@ export async function main(argv: string[]): Promise<number> {
       // THE SAME ORIGIN THE RELAY ABOVE DIALS WITH, read once at the top of this function: the panel's
       // account view, a sign-in and a sign-out are all about the stack this machine is on.
       accountAt,
-      // NO `provider`, AND NOW NO SUCH OPTION AT ALL (Xiaohu, 2026-10-05): it was "the model the COMMAND
+      // NO `provider`, AND NOW NO SUCH OPTION AT ALL: it was "the model the COMMAND
       // LINE forced", loombot's command line has no --provider to force one with (`ELSEWHERE`), and the panel is
       // the one place a model is chosen. So the option itself is gone from `serveRegistry` (`routes.ts`),
       // along with the panel notice about a flag beating the file that only it could produce - the choice is
@@ -1130,13 +1133,13 @@ export async function main(argv: string[]): Promise<number> {
     // A WARNING RATHER THAN A REFUSAL: a loombot with no usable key still serves the page, the sessions that
     // do not need one, and the sheet where the model is chosen. What this line must not do is let somebody
     // discover it as a 401 in a conversation.
-    const bootKey = missingKeyVar(bootChoice.choice.entry);
+    const bootKey = missingKeyEntry(bootChoice.choice.entry);
     if (bootKey) {
       console.error(
         "[loombot] " +
           noKeySentence(
             bootKey,
-            "set it in the shell this loombot was started from, then start loombot again",
+            "add it on the settings page, or with `loom pii add " + bootKey + " <your key>`",
           ),
       );
     }
@@ -1196,7 +1199,7 @@ export async function main(argv: string[]): Promise<number> {
   // still the shape, because tapping six digits is the shape a phone can do - they are just printed by the
   // request below rather than here.
   //
-  // **AND A REQUEST FOR THE PAGE IS THE ONE THING THAT PRINTS ONE** (Xiaohu, 2026-10-05): a phone opens
+  // **AND A REQUEST FOR THE PAGE IS THE ONE THING THAT PRINTS ONE**: a phone opens
   // `/pairing` while somebody is standing at this machine, and the terminal may have scrolled past the code -
   // so the page re-prints the LIVE one, and never rotates it. `pairBanner` is reached from that page and from
   // nowhere else, which is what "no second caller" means; a second caller is the bug. THE PAGE IS TWO

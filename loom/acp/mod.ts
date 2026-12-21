@@ -57,7 +57,7 @@ export async function acpCommand(argv: string[]): Promise<number> {
   console.log = (...a: unknown[]) => console.error(...a);
   console.info = console.log;
 
-  const { configPath, emptyConfig, loadConfig, missingKeyVar, noKeySentence, resolveProvider } =
+  const { configPath, emptyConfig, loadConfig, missingKeyEntry, noKeySentence, resolveProvider } =
     await import(
       "../providers/config.ts"
     );
@@ -71,9 +71,11 @@ export async function acpCommand(argv: string[]): Promise<number> {
       path: configPath(),
     });
     if (!r.ok) throw new Error(r.message);
-    const missing = missingKeyVar(r.choice.entry);
+    const missing = missingKeyEntry(r.choice.entry);
     if (missing) {
-      throw new Error(noKeySentence(missing, "export it in the environment that starts loom acp"));
+      throw new Error(
+        noKeySentence(missing, "add it with `loom pii add " + missing + " <your key>`"),
+      );
     }
     return { spec: r.choice.spec, entry: r.choice.entry };
   };

@@ -659,7 +659,12 @@ const READ = `(() => {
         if (e.tagName === "INPUT" && e.type === "checkbox") continue;
         const s = getComputedStyle(e);
         bump(sizes, s.fontSize);
-        bump(leads, s.lineHeight);
+        // **A <select> DOES NOT REPORT ITS OWN LEADING** (2026-12-19): Chrome answers "normal" for a select's
+        // computed line-height however its CSS sets it - measured in a page of its own, a select given
+        // line-height: 24px still answers "normal" - so it is the browser's report about a UA-drawn control
+        // and not a fifth leading on this page. The claim that covers a select is the SIZE and FAMILY one
+        // below, which reads both; the model form's key row is a select of pii names.
+        if (e.tagName !== "SELECT" && e.tagName !== "OPTION") bump(leads, s.lineHeight);
         bump(families, s.fontFamily);
         if (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(e.tagName)) {
           controls.push({

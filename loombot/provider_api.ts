@@ -29,7 +29,7 @@
 // measured 2026-10-05) before the row moved. A pointer needs no verification to be honest.
 //
 // NO RESPONSE HERE CONTAINS A KEY, AND SINCE 2026-10-05 THERE IS NO KEY VALUE IN loombot TO SEND (Xiaohu's
-// ruling): `~/.loom/config.json` holds a variable NAME (`keyEnv`) and the secret lives in the environment of
+// ruling): `~/.loom/config.json` holds a variable NAME (`keyEntry`) and the secret lives in the environment of
 // the process that runs a session. What crosses this API is which entry, which protocol, which endpoint,
 // which variable - and whether that variable RESOLVED: `key: { set, source, varName, where }`, which is what
 // lets the page say "key set - the environment (SILICONFLOW_API_KEY)" without ever holding the thing itself.
@@ -65,7 +65,7 @@ import {
   keySourceLabel,
   loadConfig,
   type LoomConfig,
-  missingKeyVar,
+  missingKeyEntry,
   noKeySentence,
   PROTOCOL_INFO,
   PROTOCOL_SERVICES,
@@ -82,6 +82,7 @@ import {
   TOKEN_FIELDS,
   writeConfig,
 } from "../loom/providers/config.ts";
+import { addPii, editPii, piiPath, piiRead, piiRows } from "../loom/pii.ts";
 import { makeProviderFrom, splitAtFirstAt } from "../loom/providers/factory.ts";
 // THE ENDPOINT AND THE KEY VARIABLE OF EACH PROTOCOL COME THROUGH `config.ts` (`PROTOCOL_INFO`), which
 // takes both from the adapter that runs the session: the form states them as PLACEHOLDERS and never writes
@@ -120,7 +121,7 @@ interface PublicEntry {
   maxContext?: number;
   maxTokens?: number;
   baseUrl?: string;
-  keyEnv?: string;
+  keyEntry?: string;
   /** bedrock: the region and profile this entry pinned. */
   region?: string;
   profile?: string;
@@ -157,7 +158,7 @@ export interface ProviderState {
   /**
    * THE SPEC A NEW SESSION WOULD GET, or null when the file names no model.
    *
-   * NO `source` (Xiaohu, 2026-10-05): it existed to tell the page that the COMMAND LINE was beating the file,
+   * NO `source`: it existed to tell the page that the COMMAND LINE was beating the file,
    * which loombot can no longer do - so it would have read 'config' forever, and the panel's own wording had a
    * branch for a state nothing can reach.
    */
@@ -165,9 +166,15 @@ export interface ProviderState {
   entry: PublicEntry | null;
   /** What the panel's one control says: the model name, or null - and then it reads 'add model'. */
   label: string | null;
-  key: { set: boolean; source: KeySource; varName?: string; where: string };
+  key: { set: boolean; source: KeySource; entry?: string; where: string };
   /**
-   * **WHAT EACH PROTOCOL OWNS** (Xiaohu, 2026-10-05), keyed by protocol - and the ONLY vocabulary on the
+   * THE PII ENTRIES A PERSON MAY POINT AN ENTRY'S KEY AT: every name, with the SHAPE
+   * of its value and never the value - the same projection the sensitive block draws (`piiRows`). The model
+   * form's key row is a `<select>` over this.
+   */
+  pii: { name: string; shapes: readonly string[] }[];
+  /**
+   * **WHAT EACH PROTOCOL OWNS**, keyed by protocol - and the ONLY vocabulary on the
    * form is the config file's own. A protocol is the entry's `protocol` field, and the two things that make
    * it usable against one service are the PROTOCOL's own: the endpoint its adapter calls when the entry
    * names none, and the variable it reads a key from when the entry names none.
@@ -177,18 +184,18 @@ export interface ProviderState {
    * the adapter that runs the session (`PROTOCOL_INFO` in `config.ts`), so a protocol that drifts from that
    * code is not expressible here.
    */
-  protocolDefaults: Record<string, { baseUrl?: string; keyEnv?: string }>;
+  protocolDefaults: Record<string, { baseUrl?: string; keyEntry?: string }>;
   /**
-   * **THE WELL KNOWN SERVICES, ONE LIST PER PROTOCOL** (Xiaohu, 2026-10-05): what the form suggests under
+   * **THE WELL KNOWN SERVICES, ONE LIST PER PROTOCOL**: what the form suggests under
    * the baseUrl box, projected from the ONE table that defines them (`PROTOCOL_SERVICES` in `config.ts`,
    * the same table a terminal could draw from). A SERVICE IS NOT A PROTOCOL and nothing here can dispatch:
    * every row is a label, an endpoint and the NAME of the key variable that goes with it, and choosing one
-   * writes the entry's `baseUrl` and `keyEnv` - which is what makes the endpoint and the variable one
+   * writes the entry's `baseUrl` and `keyEntry` - which is what makes the endpoint and the variable one
    * answer. A protocol with no service of its own travels as an empty list.
    */
   services: Record<string, ServicePreset[]>;
   /**
-   * **WHAT APPLIES WHEN AN ENTRY DOES NOT CHOOSE** (Xiaohu, 2026-10-05), so the sheet states the number rather
+   * **WHAT APPLIES WHEN AN ENTRY DOES NOT CHOOSE**, so the sheet states the number rather
    * than inventing one: the window is a Loom-level default (`DEFAULT_MAX_CONTEXT`, the same constant
    * `flags.ts` falls back to), and the CAP has no single number - the adapter decides it, and `openai` sends
    * none at all - so the row and the form say 'the provider's own default' in words instead.
@@ -292,7 +299,7 @@ function publicEntry(
   if (entry?.maxContext) out.maxContext = entry.maxContext;
   if (entry?.maxTokens) out.maxTokens = entry.maxTokens;
   if (entry?.baseUrl) out.baseUrl = entry.baseUrl;
-  if (entry?.keyEnv) out.keyEnv = entry.keyEnv;
+  if (entry?.keyEntry) out.keyEntry = entry.keyEntry;
   if (entry?.region) out.region = entry.region;
   if (entry?.profile) out.profile = entry.profile;
   return out;
@@ -391,7 +398,7 @@ function formEntry(
   }
   const entry: ProviderEntry = stored ? { ...stored } : { protocol: protocol as ProviderProtocol };
   entry.protocol = protocol as ProviderProtocol;
-  for (const field of ["baseUrl", "keyEnv"] as const) {
+  for (const field of ["baseUrl", "keyEntry"] as const) {
     if (!(field in body)) continue;
     const value = text(body[field]);
     if (value === undefined) delete entry[field];
@@ -446,7 +453,9 @@ async function liveCall(spec: string, entry: ProviderEntry): Promise<VerifyResul
   try {
     // **THE ENTRY AND NOT THE REGISTRY**: `makeProvider` looks the name up in the process-wide config, which
     // is the file as loombot last loaded it — and what a verify press is about may be a form showing something
-    // the file does not say, or an entry the file does not hold yet.
+    // the file does not say, or an entry the file does not hold yet. THE KEY LOOKUP IS THE SERVER'S OWN HOME
+    // (the home pinned by the `loadConfig` this route ran), so a live call reads the pii list of the home
+    // this server serves.
     const provider = await makeProviderFrom(
       { ...entry, name: specName(spec) },
       spec,
@@ -490,6 +499,8 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
    * costs no tokens. Everything else is the minimal live call, and its failure is scrubbed of the key.
    */
   async function verifySpec(spec: string, entry: ProviderEntry): Promise<VerifyResult> {
+    // THE KEY IS LOOKED UP IN THE HOME THIS SERVER SERVES, not in the process's own: `o.home` is the
+    // home the page writes (`piiPath(o.home)`), and a test's temp home must not read the machine's list.
     const secret = resolveKey(entry, entry.protocol).value;
     let r: VerifyResult;
     if (entry.protocol === "bedrock") {
@@ -542,7 +553,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     const body = await jsonBody(req);
     if (!body) {
       return bad(
-        "expected a JSON object: { protocol, model, name?, baseUrl?, keyEnv?, maxContext?, " +
+        "expected a JSON object: { protocol, model, name?, baseUrl?, keyEntry?, maxContext?, " +
           "maxTokens?, region?, profile? }",
       );
     }
@@ -581,13 +592,13 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     // same way this file refuses a key VALUE (see `loom/providers/config.ts` `parseEntry`).
     const loose = body as Record<string, unknown>;
     if ("url" in body) return bad("url is not a provider field: the endpoint goes in baseUrl");
-    for (const field of ["baseUrl", "keyEnv", "region", "profile"] as const) {
+    for (const field of ["baseUrl", "keyEntry", "region", "profile"] as const) {
       if (!(field in body)) continue;
       const value = text(body[field]);
       if (value === undefined) delete entry[field];
       else entry[field] = value;
     }
-    // **THE TWO NUMBERS** (Xiaohu, 2026-10-05): the window compaction works against, and one turn's cap. They
+    // **THE TWO NUMBERS**: the window compaction works against, and one turn's cap. They
     // are whole POSITIVE counts of tokens; an EMPTY value clears one like every other field, and an ABSENT one
     // leaves whatever the entry had. Anything else is refused HERE rather than written into a file whose reader
     // would then have to guess - a 0 or a fraction silences compaction or sends a nonsense cap, and neither
@@ -609,16 +620,45 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
       }
       entry[field] = n;
     }
+    // **THE KEY'S VALUE, WHEN THE FORM SENT ONE**: a key lives in the pii list, so a
+    // value that arrives here is written THERE FIRST - `editPii` for a name that already exists, `addPii`
+    // for one that does not - and the config is written only if that succeeded. A REFUSAL IS THE ANSWER:
+    // its sentence travels back (`reason`) and NOTHING is written, neither the key nor the config.
+    const keyValue = text(body.keyValue);
+    if (keyValue !== undefined) {
+      const piiName = entry.keyEntry ?? text(body.keyEntry);
+      if (!piiName) {
+        return bad("keyValue needs keyEntry: the name the key is stored under in ~/.loom/pii.json");
+      }
+      const piiFile = piiPath(o.home);
+      if (!piiFile) return bad("there is no HOME, so there is no ~/.loom/pii.json to hold the key");
+      // A NAME ALREADY IN THE LIST IS REPLACED IN PLACE (`editPii`), a new one appended (`addPii`) - the
+      // rule the sensitive block's own editor follows, and it makes an 'add new…' typed over an existing
+      // name an update rather than a duplicate refusal.
+      let wrote: ReturnType<typeof addPii>;
+      try {
+        const known = piiRead(piiFile).some((e) => e.name === piiName);
+        // `agent: false` IS FORCED, whatever the entry had: a model key is never handed to the agent's code,
+        // and a value saved through this form is a model key (`config.ts` `keyEntryNames`).
+        wrote = known
+          ? editPii(piiName, piiName, keyValue, piiFile, false)
+          : addPii(piiName, keyValue, piiFile);
+      } catch (e) {
+        return bad(msgOf(e));
+      }
+      if (wrote.code !== 0) return bad(wrote.err ?? "the key was refused");
+      entry.keyEntry = piiName;
+    }
     // THE MODEL GOES ON THE ENTRY TOO, and that is what makes the picker work (Xiaohu, 2026-10-04). A model
     // lived only in the file's ONE `default` spec, so every other configured provider was remembered as
     // having no model - choosing it filled the form with an empty box and the save refused. The entry now
     // remembers what it was last saved with (a memory, not a decision: the SPEC is still what runs).
     entry.model = model;
-    // **THE KEY IS NOT WRITTEN THROUGH THIS DOOR, AND AN EXISTING ONE SURVIVES IT** (it came in with
-    // `existing` above). Nothing here writes key material and there is no route that would: a save writes
-    // a NAME and a spec, so there is nowhere in loombot a key VALUE could arrive.
+    // **THE CONFIG HOLDS A PII ENTRY NAME AND NEVER A VALUE.** A value that arrived with this save went to
+    // `~/.loom/pii.json` above (0600); nothing written here holds key material. An entry's existing key
+    // SURVIVES a save that sent no value (it came in with `existing`).
     config.providers[name] = entry;
-    // **THE DEFAULT MOVES ONLY WHEN THIS SAVE IS MAKING AN ENTRY THE RUNNING ONE** (Xiaohu, 2026-10-05):
+    // **THE DEFAULT MOVES ONLY WHEN THIS SAVE IS MAKING AN ENTRY THE RUNNING ONE**:
     // `setDefault: false` is how the page says 'this is an EDIT of an entry that already
     // exists, so leave what runs where it is'. Absent still means true, which is what every other caller means.
     const written = defaultSpec(name);
@@ -708,7 +748,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
   // POST /apis/provider/delete - remove an entry, and the default that names it
   // -------------------------------------------------------------------------------------------------
   /**
-   * **DELETE, AND THE DEFAULT WITH IT WHEN THE DEFAULT IS WHAT WENT** (Xiaohu, 2026-10-05).
+   * **DELETE, AND THE DEFAULT WITH IT WHEN THE DEFAULT IS WHAT WENT**.
    *
    * NO LIVE CALL HERE, unlike the two write routes: there is nothing left to ask. Deleting is the one write
    * whose result is a fact about a FILE, and spending a model call to confirm that an entry is gone would be
@@ -822,6 +862,13 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
 
   const handler = async (req: Request, url: URL): Promise<Response | null> => {
     const p = url.pathname;
+    // THE HOME THIS REQUEST IS ABOUT IS PINNED BEFORE ANY KEY LOOKUP (`config.ts` `registryHome`): every
+    // route here serves `o.home`, so the pii list read must be that home's.
+    try {
+      loadConfig({ home: o.home });
+    } catch {
+      /* a broken config: the route this belongs to reports it in its own words */
+    }
     if (p === "/apis/provider" && req.method === "GET") return Response.json(state());
     if (p === "/apis/provider" && req.method === "POST") return await save(req);
     if (p === "/apis/provider/default" && req.method === "POST") return await setDefault(req);
@@ -851,12 +898,12 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
  * THE SHAPE IS THE PAGE'S and the prose is not: `about` is a one-line menu label for the terminal, and
  * the form states an endpoint and a variable, so only those two travel.
  */
-function protocolDefaultsOf(): Record<string, { baseUrl?: string; keyEnv?: string }> {
-  const out: Record<string, { baseUrl?: string; keyEnv?: string }> = {};
+function protocolDefaultsOf(): Record<string, { baseUrl?: string; keyEntry?: string }> {
+  const out: Record<string, { baseUrl?: string; keyEntry?: string }> = {};
   for (const [protocol, info] of Object.entries(PROTOCOL_INFO)) {
-    const one: { baseUrl?: string; keyEnv?: string } = {};
+    const one: { baseUrl?: string; keyEntry?: string } = {};
     if (info.baseUrl) one.baseUrl = info.baseUrl;
-    if (info.keyEnv) one.keyEnv = info.keyEnv;
+    if (info.keyEntry) one.keyEntry = info.keyEntry;
     out[protocol] = one;
   }
   return out;
@@ -882,7 +929,10 @@ function describe(o: ProviderApiOpts): ProviderState {
   let config: LoomConfig;
   let warning: string | undefined;
   try {
-    config = readConfig({ home: o.home });
+    // `loadConfig` AND NOT `readConfig`: it also PINS THE HOME every key lookup reads (`config.ts`
+    // `registryHome`), so the state, the key checks and a session's own provider all read one pii list - the
+    // home this server serves.
+    config = loadConfig({ home: o.home });
   } catch (e) {
     config = emptyConfig();
     warning = msgOf(e);
@@ -898,6 +948,19 @@ function describe(o: ProviderApiOpts): ProviderState {
   // the ENTRY holds (no spec is consulted - see `savedList`).
   const saved = savedList(config);
   const protocolDefaults = protocolDefaultsOf();
+
+  // THE PII ENTRIES A KEY ROW MAY POINT AT: every name and the SHAPE of its value, never the value - the
+  // same projection the sensitive block draws (`piiRows`). A list that cannot be read answers empty here;
+  // the block that OWNS the list is where a broken file is loud.
+  const piiEntries = (): ProviderState["pii"] => {
+    const path = piiPath(o.home);
+    if (!path) return [];
+    try {
+      return piiRows(piiRead(path)).map((r) => ({ name: r.name, shapes: r.shapes }));
+    } catch {
+      return [];
+    }
+  };
 
   // THE FORM EDITS THE FILE. Its entry is the FILE's default when there is one - that is the line a save
   // rewrites - and otherwise whatever the running spec names, so a machine whose default is a built-in
@@ -923,13 +986,13 @@ function describe(o: ProviderApiOpts): ProviderState {
   }
 
   // THE KEY, AS SET / NOT SET. Resolution happens here and the VALUE never leaves this block: `set` is the
-  // only thing about the key that travels. There is nowhere else for the value to come from than the
-  // environment of THIS process (Xiaohu, 2026-10-05 - the file holds a variable name), which is also why
-  // nothing here can leak one.
+  // only thing about the key that travels. It is read from the pii list (`~/.loom/pii.json`) by the entry's
+  // `keyEntry`, which is a pii ENTRY NAME now (`config.ts` `resolveKey`), and the value is not in this file at
+  // all - which is why nothing here can leak one.
   let key: ProviderState["key"] = { set: false, source: "none", where: "not set" };
   if (entry) {
     const r = resolveKey(stored ?? {}, entry.protocol);
-    key = { set: !!r.value, source: r.source, varName: r.varName, where: keySourceLabel(r) };
+    key = { set: !!r.value, source: r.source, entry: r.entry, where: keySourceLabel(r) };
   }
 
   // **THE ONE NOTICE THIS FILE PUSHES** (card t20261108-160706-4711): the entry this machine runs names a
@@ -947,12 +1010,12 @@ function describe(o: ProviderApiOpts): ProviderState {
   // (`ProviderState.key` carries SET and a NAME), no route accepts one, and the fix is in the shell because a
   // key in a config file is a key in every backup and every screenshot.
   const notices: string[] = [];
-  const missingKey = missingKeyVar(entry ?? undefined);
+  const missingKey = missingKeyEntry(entry ?? undefined);
   if (missingKey) {
     notices.push(
       noKeySentence(
         missingKey,
-        "set it in the shell this loombot was started from, then start loombot again",
+        "put it in the key box on this page, or run `loom pii add " + missingKey + " <your key>`",
       ),
     );
   }
@@ -978,6 +1041,7 @@ function describe(o: ProviderApiOpts): ProviderState {
     entry,
     label: entry ? entry.model : null,
     key,
+    pii: piiEntries(),
     notices,
     bedrock,
     empty: running ? undefined : NO_MODEL_YET,

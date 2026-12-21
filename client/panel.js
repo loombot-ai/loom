@@ -1280,7 +1280,7 @@ function closeWarning() {
     "this same address again once loom is running again, because stopping it does not start it.";
 }
 /**
- * **THE MACHINE'S OWN BOX, FILLED ONCE AT LOAD** (Xiaohu, 2026-10-05): the control belongs to the DAEMON,
+ * **THE MACHINE'S OWN BOX, FILLED ONCE AT LOAD**: the control belongs to the DAEMON,
  * so it is drawn into a section of its own on /settings, under the one that configures a model - and NOT
  * into the model form, where it used to sit at the bottom, under 'add model'.
  * IT IS NOT IN THE SESSION LIST, and it is not on any other page: this is a machine-level action, and the
@@ -2714,8 +2714,8 @@ export function panelFirstPaint(currentId) {
  * 'embedProviderBoot') - so it happens at first paint rather than after a round trip. A machine that is
  * already configured never sees it, and a page that IS /settings is never sent to itself.
  *
- * THE FORM SPEAKS THE CONFIG FILE'S OWN LANGUAGE: name, protocol, model, baseUrl, keyEnv, then the two
- * numbers - and the ENDPOINT COMES BEFORE THE KEY VARIABLE because it DECIDES it (Xiaohu, 2026-10-05): a
+ * THE FORM SPEAKS THE CONFIG FILE'S OWN LANGUAGE: name, protocol, model, baseUrl, keyEntry, then the two
+ * numbers - and the ENDPOINT COMES BEFORE THE KEY VARIABLE because it DECIDES it: a
  * service is an endpoint first, and the key variable that goes with it follows. A PROTOCOL owns its default
  * endpoint and its default key variable, and both are stated as PLACEHOLDERS rather than written into the
  * form as values - a default nobody chose is a field in a file that says something untrue about who picked
@@ -3388,9 +3388,9 @@ function provProtocolServices(protocol) {
   return all[protocol] || [];
 }
 /**
- * **THE SUGGESTIONS ARE OUR OWN MENU NOW** (Xiaohu, 2026-10-05), and the whole reason is geometry: the native
+ * **THE SUGGESTIONS ARE OUR OWN MENU NOW**, and the whole reason is geometry: the native
  * datalist popup is drawn by the OS and NO CSS reaches it in any browser, so its width and its place were
- * never ours to correct - and his screenshot showed it covering the keyEnv field beside the box. What it did
+ * never ours to correct - and his screenshot showed it covering the keyEntry field beside the box. What it did
  * well is kept: the same table from the served answer (settingsState.provState.services<protocol>), one row per service, and
  * a row is a LABEL plus THE KEY VARIABLE NAME it brings. WHAT IT NEVER DID IS ALSO KEPT - it SUGGESTS and
  * never restricts, so a typed endpoint that matches nothing is still what gets saved, and nothing here
@@ -3415,7 +3415,7 @@ function provMenuMatch(typed) {
   var out = [];
   for (var i = 0; i < settingsState.provServices.length; i++) {
     var s = settingsState.provServices[i];
-    var text = s.label + " — key " + s.keyEnv;
+    var text = s.label + " — key " + s.keyEntry;
     if (!t || s.baseUrl.toLowerCase().indexOf(t) >= 0 || text.toLowerCase().indexOf(t) >= 0) {
       out.push(s);
     }
@@ -3436,7 +3436,7 @@ function provMenuDraw() {
     row.setAttribute("role", "option");
     row.setAttribute("aria-selected", "false");
     row.setAttribute("data-endpoint", s.baseUrl);
-    row.textContent = s.label + " — key " + s.keyEnv;
+    row.textContent = s.label + " — key " + s.keyEntry;
     row.title = s.baseUrl;
     // THE CARET STAYS IN THE BOX: a press that moved focus to the row would take the keyboard with it, and
     // this list exists to finish what somebody is typing in the INPUT.
@@ -3560,8 +3560,137 @@ function provUrlKey(e) {
   }
 }
 /**
- * **CHOOSING A SERVICE IS ONE ANSWER, NOT TWO** (Xiaohu, 2026-10-05): the endpoint in the box IS the
- * service, so the key variable that goes with it follows it - "choosing one fills BOTH baseUrl and keyEnv".
+ * **THE KEY ROW**: A PICKER OVER THE PII LIST, PLUS THE TWO BOXES THAT ADD ONE.
+ *
+ * A provider key is a pii ENTRY now - its value lives in ~/.loom/pii.json (0600) and the config holds only
+ * the name - so this row no longer asks for a variable NAME to export in a shell. The select lists the names
+ * this machine has (each option carrying the shape of its value and never the value), and its LAST option,
+ * PROV_KEY_NEW, is 'add new…': that shows the name box (prefilled with the protocol's own default name) and
+ * the value box. Picking an existing name offers the value box too, where EMPTY MEANS KEEP and a typed value
+ * REPLACES the stored one. The state lines beside the controls say what a save would do, in this page's words.
+ */
+var PROV_KEY_NEW = "__new__";
+/** The machine's pii entries as the server projected them: a name and the shapes of its value. */
+function provPiiList() {
+  var st = settingsState.provState;
+  return st && st.pii ? st.pii : [];
+}
+/** The shapes of one registered value, or null when the list does not hold that name. */
+function provPiiShapes(name) {
+  var list = provPiiList();
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].name === name) return list[i].shapes || [];
+  }
+  return null;
+}
+/** One option's words: the name and the shape its value leaves as - never the value. */
+function provKeyOptionLabel(row) {
+  var shapes = row.shapes && row.shapes.length ? row.shapes.join(" ") : "(not masked)";
+  return row.name + " — " + shapes;
+}
+/** REBUILD THE OPTIONS AND SELECT ONE. A name the list does not hold is kept as a 'not set' option, so an
+ * entry naming a key this machine does not have still shows the name it names rather than jumping to
+ * another one the moment the form opens. */
+function provDrawKeyOptions(chosen) {
+  var sel = document.getElementById("provenv");
+  if (!sel) return;
+  sel.textContent = "";
+  var list = provPiiList();
+  var held = false;
+  for (var i = 0; i < list.length; i++) {
+    var opt = document.createElement("option");
+    opt.value = list[i].name;
+    opt.textContent = provKeyOptionLabel(list[i]);
+    if (list[i].name === chosen) held = true;
+    sel.appendChild(opt);
+  }
+  if (chosen && chosen !== PROV_KEY_NEW && !held) {
+    var absent = document.createElement("option");
+    absent.value = chosen;
+    absent.textContent = chosen + " — not in ~/.loom/pii.json";
+    sel.appendChild(absent);
+    held = true;
+  }
+  var add = document.createElement("option");
+  add.value = PROV_KEY_NEW;
+  add.textContent = "add new…";
+  sel.appendChild(add);
+  sel.value = chosen && (held || chosen === PROV_KEY_NEW) ? chosen : PROV_KEY_NEW;
+}
+/** POINT THE ROW AT A NAME: the option for it when this machine has it, and 'add new…' with the name box
+ * filled when it does not (that is what choosing a service does - the protocol default is NAMED, not
+ * invented). */
+function provKeyPointAt(name) {
+  var has = !!name && provPiiShapes(name) !== null;
+  provDrawKeyOptions(has ? name : PROV_KEY_NEW);
+  provSet("provkeyname", has ? "" : (name || ""));
+  provKeyMode();
+}
+/** THE PROTOCOL'S OWN DEFAULT NAME, pointed at: a service or a protocol press fills the row with it. */
+function provKeyDefault(protocol) {
+  var info = provProtocolInfo(protocol);
+  provKeyPointAt(info && info.keyEntry ? info.keyEntry : "");
+}
+/** WHAT THE BOXES SAY RIGHT NOW: the name a save would store the key under, and the value typed in. */
+function provKeyPicked() {
+  var pick = provValue("provenv");
+  var isNew = pick === PROV_KEY_NEW || pick === "";
+  var name = isNew ? provValue("provkeyname").trim() : pick;
+  return { pick: pick, isNew: isNew, name: name, value: provValue("provkeyvalue").trim() };
+}
+/**
+ * WHAT A SAVE (OR A VERIFY) SENDS FOR THE KEY ROW: the name, and the value when one was typed.
+ *
+ * **AN UNTOUCHED ROW SENDS WHAT THE ENTRY ALREADY SAID** - its own `keyEntry`, or nothing at all when it named
+ * none. That is the difference between a DEFAULT and a CHOICE: the picker shows the protocol's default name
+ * for an entry that pins none, and a save that sent it would write a name into the file nobody chose - a save
+ * of an unchanged entry must put the entry back exactly as it was. Choosing a service (`provServiceChosen`)
+ * marks the row touched on purpose, because that press IS a choice.
+ */
+function provKeyForSave() {
+  if (settingsState.provTouched && settingsState.provTouched.provenv === true) {
+    var picked = provKeyPicked();
+    return { name: picked.name, value: picked.value, isNew: picked.isNew, touched: true };
+  }
+  return {
+    name: settingsState.provKeyWas || "",
+    value: "",
+    isNew: false,
+    touched: false,
+  };
+}
+/** THE NAME BOX BELONGS TO 'add new…' ONLY, the value box says what an empty one means, and the line under
+ * them says whether the picked name has a value in the pii list and what shape it leaves as. */
+function provKeyMode() {
+  var picked = provKeyPicked();
+  provShow("provkeyname", picked.isNew);
+  var value = document.getElementById("provkeyvalue");
+  if (value) {
+    value.placeholder = picked.isNew
+      ? "the key itself: stored in ~/.loom/pii.json (0600), never in the config file"
+      : "leave empty to keep the stored key; paste a new one to replace it";
+  }
+  var shapes = picked.name ? provPiiShapes(picked.name) : null;
+  if (!picked.name) {
+    provNote("provkeystate", "", false);
+  } else if (shapes) {
+    provNote(
+      "provkeystate",
+      "pii — " + picked.name +
+        (shapes.length ? " leaves as " + shapes.join(" ") : " is too short to mask"),
+      false,
+    );
+  } else {
+    provNote(
+      "provkeystate",
+      picked.name + " has no value in ~/.loom/pii.json yet — paste the key to store it there",
+      false,
+    );
+  }
+}
+/**
+ * **CHOOSING A SERVICE IS ONE ANSWER, NOT TWO**: the endpoint in the box IS the
+ * service, so the key variable that goes with it follows it - "choosing one fills BOTH baseUrl and keyEntry".
  *
  * WHAT IS TYPED IS STILL WHAT COUNTS: a value that matches no suggestion changes nothing beyond the box,
  * and a match marks BOTH fields as the person's own - so a later protocol press cannot clear a choice that
@@ -3574,7 +3703,7 @@ function provServiceChosen() {
     if (services[i].baseUrl !== typed) continue;
     settingsState.provTouched.provurl = true;
     settingsState.provTouched.provenv = true;
-    provSet("provenv", services[i].keyEnv);
+    provKeyPointAt(services[i].keyEntry);
     return;
   }
 }
@@ -3610,10 +3739,13 @@ function provPlaceholders(protocol) {
     } else if (protocol === "scripted") url.placeholder = "not used: this protocol runs a script";
     else url.placeholder = "the endpoint this protocol is called at";
   }
-  var env = document.getElementById("provenv");
+  // THE DEFAULT KEY NAME IS STATED IN THE NAME BOX's placeholder, because the select above it is a list of
+  // what this machine HAS and has no placeholder of its own.
+  var env = document.getElementById("provkeyname");
   if (env) {
-    if (info.keyEnv) env.placeholder = info.keyEnv;
-    else if (protocol === "bedrock") {
+    if (info.keyEntry) {
+      env.placeholder = "the name ~/.loom/pii.json stores this key under, e.g. " + info.keyEntry;
+    } else if (protocol === "bedrock") {
       env.placeholder = "not used: bedrock resolves its credentials from the chain";
     } else if (protocol === "scripted") env.placeholder = "not used: this protocol reads no key";
     else env.placeholder = "not used by this protocol";
@@ -3622,7 +3754,7 @@ function provPlaceholders(protocol) {
   if (model) {
     model.placeholder = PROV_MODEL_HINT[protocol] || "the model id this provider is called with";
   }
-  // **THE TWO NUMBERS** (Xiaohu, 2026-10-05), and their defaults are STATED rather than implied: the window's
+  // **THE TWO NUMBERS**, and their defaults are STATED rather than implied: the window's
   // number comes from the answer, and the cap's default has no number to state - the adapter decides it, and
   // openai sends none - so the box says that in words.
   var d = provWindowDefault();
@@ -3645,7 +3777,12 @@ function provChangedProtocol(protocol) {
   provCheckReset();
   if (!settingsState.provTouched.provmodel) provSet("provmodel", "");
   if (!settingsState.provTouched.provurl) provSet("provurl", "");
-  if (!settingsState.provTouched.provenv) provSet("provenv", "");
+  if (!settingsState.provTouched.provenv) {
+    provKeyDefault(protocol);
+    // THE OLD PROTOCOL'S NAME IS NOT THE NEW PROTOCOL'S: an untouched row therefore pins NOTHING on the
+    // next save (`provKeyForSave`), exactly as the endpoint box is emptied rather than carried over.
+    settingsSet({ provKeyWas: "" });
+  }
   provPlaceholders(protocol);
   provDrawServices(protocol);
 }
@@ -3949,7 +4086,9 @@ function provEditPressed(name) {
     settingsSet({ provProtocol: picked.protocol });
     provSet("provmodel", picked.model || "");
     provSet("provurl", picked.baseUrl || "");
-    provSet("provenv", picked.keyEnv || "");
+    provSet("provkeyvalue", "");
+    settingsSet({ provKeyWas: picked.keyEntry || "" });
+    provKeyPointAt(picked.keyEntry || provProtocolInfo(picked.protocol).keyEntry || "");
     provSet("provmaxctx", picked.maxContext ? String(picked.maxContext) : "");
     provSet("provmaxtok", picked.maxTokens ? String(picked.maxTokens) : "");
     provDrawProtocols(settingsState.provProtocol);
@@ -3979,7 +4118,9 @@ function provStartAdd() {
     provSet("provname", "");
     provSet("provmodel", "");
     provSet("provurl", "");
-    provSet("provenv", "");
+    provSet("provkeyvalue", "");
+    settingsSet({ provKeyWas: "" });
+    provKeyDefault(settingsState.provProtocol);
     // AND THE WINDOW, which belongs to the ENTRY: a new one starts with none rather than inheriting the last
     // entry's - the same rule the endpoint and the variable name already follow here.
     provSet("provmaxctx", "");
@@ -4299,26 +4440,25 @@ function drawProvider(state) {
     provSet("provname", e && e.name ? e.name : "");
     provSet("provmodel", e ? e.model : "");
     provSet("provurl", e && e.baseUrl ? e.baseUrl : "");
-    provSet("provenv", e && e.keyEnv ? e.keyEnv : "");
+    // THE KEY ROW IS FILLED FROM THE ENTRY'S OWN keyEntry, else from the PROTOCOL's default name - the pair
+    // of facts a session would resolve the key from. A value typed for an unsaved state goes with the draw.
+    provSet("provkeyvalue", "");
+    settingsSet({ provKeyWas: e && e.keyEntry ? e.keyEntry : "" });
+    // AN ENTRY THAT PINS NO NAME POINTS AT THE PROTOCOL'S DEFAULT - and with no entry at all (an empty
+    // machine) the protocol is the one the form just landed on, so the name box is filled from that too.
+    var keyProto = e && e.protocol ? e.protocol : settingsState.provProtocol;
+    provKeyPointAt(
+      (e && e.keyEntry) || (keyProto ? provProtocolInfo(keyProto).keyEntry : "") || "",
+    );
     // AN EMPTY BOX MEANS THE ENTRY DOES NOT PIN ONE, so an entry without a window shows an empty box rather
     // than the default written in as if somebody had chosen it.
     provSet("provmaxctx", e && e.maxContext ? String(e.maxContext) : "");
     provSet("provmaxtok", e && e.maxTokens ? String(e.maxTokens) : "");
   }
-  // THE KEY, AS SET / NOT SET, and NO VALUE EXISTS TO SHOW - there is nowhere in the answer for one and
-  // nowhere in the config to read one from (2026-10-05: the file holds a variable NAME). TWO FACTS ARE SAID
-  // and the second is the actionable one: WHICH VARIABLE, and whether it RESOLVED. 'the environment' is where
-  // a key lives, so 'not set yet' has to say where to put it rather than leave somebody hunting for a box
-  // that does not exist any more.
-  var keyVar = state.key && state.key.varName ? state.key.varName : "";
-  provNote(
-    "provkeystate",
-    state.key && state.key.set
-      ? "key set — " + state.key.where + (keyVar ? " (" + keyVar + ")" : "")
-      : "no key set yet" +
-        (keyVar ? " — start loombot with " + keyVar + " in its environment" : ""),
-    false,
-  );
+  // THE KEY ROW'S OWN LINE, said from what is PICKED: whether that name has a value in the pii list and what
+  // shape it leaves as. It replaced the old 'start loombot with X in its environment', which is not where a
+  // key lives any more.
+  provKeyMode();
   // A DRAW IS A FRESH FORM, unless the form is OPEN: what somebody has typed into an open form stays 'theirs',
   // so a protocol press after a draw still cannot move it. The placeholders that state each protocol's own
   // defaults are set from the state that just arrived either way.
@@ -4419,7 +4559,7 @@ async function provSave() {
     return;
   }
   // THE KEY IS A NAME AND TRAVELS AS ONE (2026-10-05): this form holds no secret, so a save sends none, and
-  // there is no second request to make afterwards. An EMPTY keyEnv box is sent as an empty string, which the
+  // there is no second request to make afterwards. An EMPTY keyEntry box is sent as an empty string, which the
   // route reads as 'clear this field' - the entry then names no variable and the PROTOCOL's own is used,
   // which is exactly what an empty box means.
   // **ADDING A MODEL MAKES IT THE RUNNING ONE; EDITING ONE LEAVES THE RUNNING ONE ALONE**. 'What should new
@@ -4428,6 +4568,21 @@ async function provSave() {
   // moves when this save is ADDING (the form is not addressed to an entry that exists), or when it is
   // RENAMING the entry that IS running - where leaving it alone would leave the default naming a name the
   // rename is about to remove.
+  // THE KEY ROW, READ ONCE HERE: the pii NAME a save would store the key under, and the VALUE typed in.
+  var keySave = provKeyForSave();
+  if (keySave.touched && keySave.isNew && !keySave.name) {
+    // 'add new…' IS A NAME TO FILL IN. A save that sent it empty would silently unpin the entry's key.
+    provNote(
+      "provcheck",
+      keySave.value
+        ? "a name is required for a new key: it is what ~/.loom/pii.json stores the key under"
+        : "pick a key from the list, or type a name for a new one",
+      true,
+    );
+    return;
+  }
+  var keyEntry = keySave.name;
+  var keyValue = keySave.value;
   var adding = settingsState.provName === null;
   var renaming = settingsState.provName !== null && settingsState.provName !== name;
   var movesDefault = adding || (renaming && settingsState.provName === provRunningName());
@@ -4437,7 +4592,10 @@ async function provSave() {
     protocol: settingsState.provProtocol,
     model: model,
     baseUrl: provValue("provurl"),
-    keyEnv: provValue("provenv"),
+    keyEntry: keyEntry,
+    // THE KEY'S VALUE, WHEN ONE WAS TYPED: the route writes `~/.loom/pii.json` FIRST and the config only
+    // after that succeeded, so a refused key is an answer with its sentence and nothing written.
+    ...(keyValue ? { keyValue: keyValue } : {}),
     // **THE ENTRY'S TWO NUMBERS TRAVEL AS TYPED**: an empty box is sent as '' and CLEARS the field - the entry
     // then does not choose, which is a different thing from choosing the default - and anything that is not a
     // whole positive count comes back refused by the route, in its own words, rather than being stored as
@@ -4550,7 +4708,9 @@ async function provVerify() {
     protocol: settingsState.provProtocol,
     model: provValue("provmodel"),
     baseUrl: provValue("provurl"),
-    keyEnv: provValue("provenv"),
+    // A KEY TYPED BUT NOT YET SAVED IS NOT IN THE PII LIST, so the check is made against the NAME alone -
+    // and an UNTOUCHED row sends what the entry already said, so a check changes no name either.
+    keyEntry: provKeyForSave().name,
   }, null);
   // THE EDITOR THAT ASKED IS GONE (or somebody has pressed again since): this answer belongs to nobody, and
   // showing it is precisely the leak - so it is DROPPED here, before it can touch a single element.
@@ -4686,6 +4846,27 @@ if (provAddButton) {
 // the protocol' - without it a protocol button could not clear a field nobody had typed in.
 for (var provWatchIndex = 0; provWatchIndex < PROV_PROTOCOL_FIELDS.length; provWatchIndex++) {
   provWatchField(PROV_PROTOCOL_FIELDS[provWatchIndex]);
+}
+// **THE KEY ROW'S OWN TWO LISTENERS**: the select is a LIST OF WHAT THIS MACHINE HAS,
+// so picking 'add new…' is what shows the name box, and the name box starts from the protocol's own default
+// name when it is empty - the same default choosing a service fills in. The name box redraws the state line.
+var provKeySelect = document.getElementById("provenv");
+if (provKeySelect) {
+  provKeySelect.onchange = function () {
+    settingsState.provTouched.provenv = true;
+    var picked = provKeyPicked();
+    if (picked.isNew && !provValue("provkeyname")) {
+      provSet("provkeyname", provProtocolInfo(settingsState.provProtocol).keyEntry || "");
+    }
+    provKeyMode();
+  };
+}
+var provKeyNameBox = document.getElementById("provkeyname");
+if (provKeyNameBox) {
+  provKeyNameBox.oninput = function () {
+    settingsState.provTouched.provenv = true;
+    provKeyMode();
+  };
 }
 // **THE ENDPOINT BOX IS WATCHED TWICE OVER TOO**, for the same reason as the model box below: 'typed in' is
 // what keeps a protocol press off it, and a value the server SUGGESTED carries the key variable that goes

@@ -21,6 +21,7 @@ import { join } from "@std/path";
 import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { piiPath } from "../loom/pii.ts";
+import { writeConfig } from "../loom/providers/config.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
@@ -285,6 +286,112 @@ Deno.test("sensitive info: the agent flag rides add and edit, and an edit withou
     });
     assertEquals(off.ok, true, "the edit was refused: " + off.said);
     assertEquals(off.rows[0].agent, false);
+  });
+});
+
+Deno.test("sensitive info: a name that is a configured model's key cannot be marked agent: true", async () => {
+  // **REFUSED FROM THE DATA**: a name an entry's `keyEntry` uses (or the protocol's own default name) is a
+  // MODEL KEY, and a key is never handed to the agent's code - so the checkbox cannot turn it on, by add or
+  // by edit (an edit onto such a name included).
+  await withServer(async (c) => {
+    writeConfig(
+      {
+        providers: {
+          svc: { protocol: "openai", baseUrl: "http://x/v1", keyEntry: "OPENAI_API_KEY" },
+        },
+      },
+      { home: c.home },
+    );
+    const refusedAdd = await write(c.base, {
+      what: "add",
+      name: "OPENAI_API_KEY",
+      value: "sk-abcdefgh12345678",
+      agent: true,
+    });
+    assertEquals(refusedAdd.ok, false, "a model key was marked agent: true");
+    assertStringIncludes(refusedAdd.said ?? "", "model");
+    assertEquals(refusedAdd.rows, [], "the refused add wrote the entry");
+    // THE SAME VALUE WITHOUT THE FLAG IS FINE - and the flag is off.
+    const plain = await write(c.base, {
+      what: "add",
+      name: "OPENAI_API_KEY",
+      value: "sk-abcdefgh12345678",
+    });
+    assertEquals(plain.ok, true, plain.said);
+    assertEquals(plain.rows[0].agent, false);
+    // THE CHECKBOX CANNOT FLIP IT ON EITHER, on an edit that names the same name...
+    const refusedEdit = await write(c.base, {
+      what: "edit",
+      name: "OPENAI_API_KEY",
+      to: "OPENAI_API_KEY",
+      agent: true,
+    });
+    assertEquals(refusedEdit.ok, false, "an edit marked a model key agent: true");
+    assertStringIncludes(refusedEdit.said ?? "", "model");
+    assertEquals(refusedEdit.rows[0].agent, false);
+    // ...AND ON A RENAME ONTO IT: the new name is the one that would carry the flag.
+    const other = await write(c.base, {
+      what: "add",
+      name: "cf",
+      value: "abcdefgh12345678",
+      agent: true,
+    });
+    assertEquals(other.ok, true, other.said);
+    assert(other.rows.find((r) => r.name === "cf")?.agent === true);
+    const ontoIt = await write(c.base, {
+      what: "edit",
+      name: "cf",
+      to: "OPENAI_API_KEY",
+      agent: true,
+    });
+    assertEquals(ontoIt.ok, false, "a rename onto a model key's name carried the flag");
+    assertStringIncludes(ontoIt.said ?? "", "model");
+    assertEquals(ontoIt.rows.find((r) => r.name === "cf")?.agent, true, "the refused edit wrote");
+  });
+});
+
+Deno.test("sensitive info: with NO config entry the name the machine would still read is a model key", async () => {
+  // THE TWO PATHS A MACHINE WITH NO ENTRY RUN (`fromEnvironment` / `fromDefault`): the zero-config triple
+  // reads OPENAI_API_KEY, and a protocol-only default reads that protocol's own name. Neither is in
+  // `providers`, so the refusal cannot be built from the entries alone.
+  await withServer(async (c) => {
+    // NO FILE AT ALL: the triple answers.
+    const triple = await write(c.base, {
+      what: "add",
+      name: "OPENAI_API_KEY",
+      value: "sk-abcdefgh12345678",
+      agent: true,
+    });
+    assertEquals(triple.ok, false, "the zero-config triple's key was marked agent: true");
+    assertStringIncludes(triple.said ?? "", "model");
+    assertEquals(triple.rows, [], "the refused add wrote the entry");
+    // ...and stored WITHOUT the flag it is fine.
+    const plain = await write(c.base, {
+      what: "add",
+      name: "OPENAI_API_KEY",
+      value: "sk-abcdefgh12345678",
+    });
+    assertEquals(plain.ok, true, plain.said);
+    assertEquals(plain.rows[0].agent, false);
+    // A PROTOCOL-ONLY DEFAULT: the file names no entry, and the name it reads is ANTHROPIC_API_KEY.
+    writeConfig({ default: "anthropic:claude-x", providers: {} }, { home: c.home });
+    const anthropic = await write(c.base, {
+      what: "add",
+      name: "ANTHROPIC_API_KEY",
+      value: "sk-anth-abcdefgh12345678",
+      agent: true,
+    });
+    assertEquals(anthropic.ok, false, "a protocol-only default's key was marked agent: true");
+    assertStringIncludes(anthropic.said ?? "", "model");
+    // A NAME THAT IS NOT THE MODEL'S KEY KEEPS THE FLAG.
+    const other = await write(c.base, {
+      what: "add",
+      name: "cf",
+      value: "abcdefgh12345678",
+      agent: true,
+    });
+    assertEquals(other.ok, true, other.said);
+    assert(other.rows.find((r) => r.name === "cf")?.agent === true);
   });
 });
 
