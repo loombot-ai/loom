@@ -21,7 +21,7 @@ import {
   VERSION,
 } from "../loom/library/task-board/tasks.ts";
 // help's OWN renderer, so what these tests parse is the text an agent reads rather than a copy of it.
-import { signature } from "../loom/repl/verbspecs.ts";
+import { renderSpec, signature } from "../loom/repl/verbspecs.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The five states, and so the five folder names. */
@@ -1648,6 +1648,22 @@ Deno.test("task board: the signature help PRINTS for a verb is one you can call"
     );
     assertStringIncludes(after.notes[0].text, NOTE);
   });
+});
+
+Deno.test("task board: help names the fields of a nested object, not just `object`", () => {
+  // help(update) printed `note: object` and help(create) printed `source: object`, so the fields a
+  // caller may pass (who?, text / who?, words?) appeared only when a call was refused.
+  const updateHelp = renderSpec({ ...spec.update, server: "board", name: "update" });
+  assertStringIncludes(updateHelp, "note: object (who?, text)");
+  const createHelp = renderSpec({ ...spec.create, server: "board", name: "create" });
+  assertStringIncludes(createHelp, "source: object (who?, words?)");
+  // An object with NO declared properties renders as plain `object`, never `object ()`.
+  const emptyHelp = renderSpec({
+    name: "empty",
+    inputSchema: { properties: { bag: { type: "object", properties: {} } } },
+  });
+  assertStringIncludes(emptyHelp, "  bag: object");
+  assert(!emptyHelp.includes("object ()"), "an empty properties object renders bare");
 });
 
 Deno.test("task board: a field a verb does not take is REFUSED by name, and the record is untouched", async () => {

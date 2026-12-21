@@ -133,7 +133,14 @@ export function renderSpec(t: ToolSpec): string {
   if (t.description) lines.push(`  ${t.description}`);
   const props = t.inputSchema?.properties ?? {};
   for (const [k, v] of Object.entries<Record<string, unknown>>(props)) {
-    lines.push(`  ${k}: ${v.type ?? "any"}${v.description ? ` — ${v.description}` : ""}`);
+    const innerFields = v.properties ? Object.keys(v.properties as Record<string, unknown>) : [];
+    const innerRequired = Array.isArray(v.required) ? v.required : [];
+    const inner = innerFields.length
+      ? ` (${innerFields.map((f) => innerRequired.includes(f) ? f : `${f}?`).join(", ")})`
+      : "";
+    lines.push(
+      `  ${k}: ${v.type ?? "any"}${inner}${v.description ? ` — ${v.description}` : ""}`,
+    );
   }
   // `@returns` and `@throws`, when the source declares them. Both are things the agent needs BEFORE it
   // writes the call: what the value is, and the condition that aborts instead of returning.

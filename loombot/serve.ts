@@ -51,8 +51,8 @@ import { NonceTable, SessionTable } from "./sessions.ts";
 // that is the point rather than a cost.
 import { type AgentFlags, agentOptions, checkFlagValues, type LoomArgs } from "../loom/flags.ts";
 // The machine's provider config: the model a session runs on (there is no flag for it any more), the
-// ENTRY the window and the turn cap come from (`agentSessionOptions`), and the key NAMES that must not
-// reach an agent (see `sessionProvider` and `main`).
+// ENTRY the window and the turn cap come from (`agentSessionOptions`), and the pii entry its key is read
+// from (see `sessionProvider` and `main`).
 import {
   configPath,
   loadConfig,
@@ -478,7 +478,7 @@ function noModelAtLoombot(why: { path?: string; name?: string }): string {
   return [
     "  " + none + ".",
     "  Set it on the page: open /settings, press 'add model' and pick a protocol and a model - paste a key",
-    "  or name the variable it lives in, then Save. It is written to " + file +
+    "  or name the pii entry it is stored under, then Save. It is written to " + file +
     ", and a new session",
     "  uses it straight away, with no restart.",
     "  There is no flag for this: loombot's command line configures nothing about the model, and the file",
@@ -640,21 +640,14 @@ export async function main(argv: string[]): Promise<number> {
     );
     return 2;
   }
-  // THE CONFIG FILE, WHICH IS NOW TWO THINGS AT ONCE.
+  // THE CONFIG FILE HOLDS THE MODEL a session runs on, when the command line did not give one. That is
+  // what this milestone added, and it moves the cost of a broken file from 'loombot does not start' to 'a
+  // SESSION does not start' - deliberately. A file that cannot be READ is a WARNING here and a REFUSAL AT
+  // THE SESSION (see `sessionProvider`), because the page, the panel and this server must all come up: the
+  // page is what fixes it, and a daemon that refused to boot would be a daemon with no way to repair itself.
   //
-  // ONE: the key VARIABLES it names must not reach an agent. `keyEntry` is data a page writes, so no static
-  // list in `loom/providers/keyvars.ts` knows it, and a name nobody scrubs is a secret every process the
-  // agent starts inherits. `loadConfig` is the door that registers them, and this is still the call that
-  // does it.
-  //
-  // TWO: it holds the MODEL a session runs on, when the command line did not give one. That is what this
-  // milestone added, and it moves the cost of a broken file from 'loombot does not start' to 'a SESSION does
-  // not start' - deliberately. A file that cannot be READ is a WARNING here and a REFUSAL AT THE SESSION
-  // (see `sessionProvider`), because the page, the panel and this server must all come up: the page is what
-  // fixes it, and a daemon that refused to boot would be a daemon with no way to repair itself.
-  //
-  // What the warning must not hide is which names went unregistered, and it says so. It reads ONCE, here, for
-  // the banner below; the per-session read is `sessionProvider`, on the moment a session is created.
+  // It reads ONCE, here, for the banner below; the per-session read is `sessionProvider`, on the moment a
+  // session is created.
   let bootConfig: LoomConfig | undefined;
   try {
     // THE HOME IS NAMED: `loadConfig` also remembers it as the home a pii key is looked up in
@@ -664,7 +657,6 @@ export async function main(argv: string[]): Promise<number> {
   } catch (e) {
     console.error(
       "[loombot] " + (e instanceof Error ? e.message : String(e)) +
-        "\n  (its key NAMES are not registered for this run; every statically known one still is)" +
         "\n  (and no session can start on it: fix the file, or move it aside)",
     );
   }
@@ -1145,12 +1137,13 @@ export async function main(argv: string[]): Promise<number> {
       `[loombot] a new session runs on ${bootChoice.choice.spec} ` +
         `(the default in ${configPath() ?? "~/.loom/config.json"})`,
     );
-    // **THE ONE THING ABOUT THIS START THAT CANNOT BE FIXED FROM THE PAGE** (card t20261108-160706-4711).
-    // The entry names a key variable this process's environment does not have, so the first session would
-    // call the provider with whatever resolution fell through to and answer `401 Token is invalid`. Said HERE,
+    // **A KEY WITH NO VALUE IN THE PII LIST, SAID ON THE WAY UP**.
+    // The entry names a key that is not in `~/.loom/pii.json`, so the first session would call the
+    // provider with whatever resolution fell through to and answer `401 Token is invalid`. Said HERE,
     // on the way up, because this is the moment a person is looking at the terminal they started it from - and
     // said in the panel too (`provider_api.ts` `notices`), since the same absence is what makes a session
-    // fail a minute later.
+    // fail a minute later. The pii list is read per lookup, so adding the key on the page takes effect for
+    // the next session with no restart.
     //
     // A WARNING RATHER THAN A REFUSAL: a loombot with no usable key still serves the page, the sessions that
     // do not need one, and the sheet where the model is chosen. What this line must not do is let somebody

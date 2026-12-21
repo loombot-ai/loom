@@ -278,7 +278,7 @@ export function turnBoundMs(streams: boolean | undefined): number {
  * number on a fake clock (`prewire_stall_test.ts`), not by passing a shorter one.
  *
  * **The OpenAI provider is deliberately out of scope.** It has no credential chain, no region
- * resolution and no signing: an API key is read from the environment and sent as a header, so it has
+ * resolution and no signing: an API key is read from the pii list and sent as a header, so it has
  * no pre-wire stage to stall in, and `FIRST_EVENT_MS` already covers the only wait it has.
  * If an OpenAI-compatible endpoint ever grows a token exchange, this is the bound to give it.
  */

@@ -120,10 +120,10 @@ function registryEntry(spec: string): (ProviderEntry & { name: string }) | undef
  * ONE CONFIGURED ENTRY -> A PROVIDER, with the key and the AWS inputs the ENTRY decided.
  *
  * The constructors are spelled out here rather than delegated to `inner`, because the one thing the prefix
- * path cannot express is a key that came from anywhere but the environment: `openai.ts` says a provider is
- * "given its key, never looks for it", and this is the caller that finally has a second source to give it
- * (`config.ts` `resolveKey` - the entry's `keyEntry` in the environment, the entry's `key`, then the adapter's
- * own variable). The dispatcher is the entry's `protocol`, which is the ADAPTER, not the name.
+ * path cannot express is a key that comes from an entry rather than the built-in prefix's own name:
+ * `openai.ts` says a provider is "given its key, never looks for it", and this is the caller that hands it
+ * one (`config.ts` `resolveKey` - the entry's `keyEntry`, a pii entry name in `~/.loom/pii.json`, else the
+ * adapter's own default name). The dispatcher is the entry's `protocol`, which is the ADAPTER, not the name.
  *
  * The REFUSALS are the same ones `inner` makes, for the same reason: a service that can only answer 401
  * without a key is refused BEFORE the first turn rather than in the middle of one. What is new is that they
@@ -189,7 +189,7 @@ async function fromEntry(
     case "chatgpt": {
       const { ChatgptProvider } = await import("./chatgpt.ts");
       // `key.value` is deliberately not passed: this provider authenticates with a FILE, and an entry's
-      // `keyEntry` naming a variable here would be a key nothing reads.
+      // `keyEntry` naming a pii entry here would be a key nothing reads.
       return new ChatgptProvider(model, { baseUrl });
     }
     case "scripted":

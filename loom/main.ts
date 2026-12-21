@@ -327,11 +327,8 @@ async function main(): Promise<number> {
   // HERE rather than left to `makeProvider`, so "you did not pick a model" is bad usage with the forms in
   // front of you, rather than a provider fault thrown after the workdir is resolved.
   //
-  // THE FILE IS READ FOR A SECOND REASON, and it is why a file that cannot be READ stops the run: it names
-  // the KEY VARIABLES that must not reach an agent (`keyEntry`), and those names are data — no static list
-  // knows them. `loadConfig` is the door that registers them (`providers/keyvars.ts`), so a run that
-  // shrugged at a broken file would be a run with an unknown scrub list. A MISSING file is not an error:
-  // that is a machine which configured nothing, and `--provider` alone is still enough.
+  // A MISSING file is not an error: that is a machine which configured nothing, and `--provider` alone is
+  // still enough. A file that exists and cannot be READ stops the run with its own message.
   const {
     configPath,
     emptyConfig,

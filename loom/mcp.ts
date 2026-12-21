@@ -586,9 +586,10 @@ export async function mountMcpServer(
       // matter: merging only the spec's silently dropped `TMPDIR`, which is the failure `session.ts`
       // documents at its call site.
       //
-      // Our environment WITHOUT its `LOOM_` variables (the provider key, an outer loom's bridge pair): the
-      // command is the agent's choice, exactly like a repl child's subprocesses, which never see them
-      // (`repl/proc.ts`). What the caller passes — the per-server bridge credential — still arrives.
+      // Our environment WITHOUT what the scrub rule drops (any `_API_KEY` name, and an outer loom's
+      // `LOOM_` bridge pair): the command is the agent's choice, exactly like a repl child's subprocesses,
+      // which never see them (`repl/proc.ts`). What the caller passes — the per-server bridge credential —
+      // still arrives.
       env: { ...inheritableEnv(), ...(opts.env ?? {}), ...(spec.env ?? {}) },
       cwd: spec.cwd ?? opts.cwd,
       // DRAINED into a file when there is a folder, dropped otherwise. A pipe nobody drains fills and

@@ -7,10 +7,10 @@
 //   1. A DEFAULT, so `loom` and (from milestone 2) `loombot` need no flag. `--provider` still wins.
 //   2. NAMES, so one machine can hold several providers (`local`, `work`, `gpu-box`) and a spec is
 //      `NAME:MODEL` rather than a protocol spelled out again on every command line.
-//   3. THE KEY, AS A NAME AND NEVER AS A VALUE: an entry NAMES the variable its key is
-//      read from (`keyEntry`, or the protocol's own when it names none) and holds no secret itself. This file is
-//      readable text under the home, while an environment variable is the one thing CI, containers and systemd
-//      can inject into a session and the one thing `keyvars.ts` keeps out of everything the agent starts.
+//   3. THE KEY, AS A NAME AND NEVER AS A VALUE: an entry NAMES the pii entry its key is
+//      read from (`keyEntry` in `~/.loom/pii.json`, or the protocol's own default name when it names
+//      none) and holds no secret itself. This file is readable text under the home, while the value is
+//      in `~/.loom/pii.json`.
 //
 // THE RULES THIS FILE HOLDS, and each one is a decision recorded in `tracking:provider-management`
 // DECIDED rather than a preference of this implementation:
@@ -18,12 +18,8 @@
 //   - PLAINTEXT AT 0600, NOT "encrypted". An app that can decrypt unattended is obfuscation; what an
 //     unattended process needs must sit where the same uid can read it. `~/.loom` is 0700 and the file is
 //     0600, on every write, whatever the umask says.
-//   - A KEY NAME THAT COMES FROM DATA MUST NOT REACH THE AGENT. `keyEntry` is written by a page, so no static
-//     list in `keyvars.ts` can cover it: `registerProviders` below REGISTERS every configured name into that
-//     file's set, and `repl/proc.ts` asks it at spawn time. A configured name is scrubbed exactly like
-//     `ANTHROPIC_API_KEY`, and the static floor stays either way.
 //   - NEVER IN A LOG LINE. There is no value here to print: `loom providers` reports SET / NOT SET and the
-//     VARIABLE NAME, which is the fact a person needs and the only one that is not the secret.
+//     PII ENTRY NAME, which is the fact a person needs and the only one that is not the secret.
 //   - THE FILE IS NOT IN THE WORKDIR. It is under the home the rest of loom already uses (`../home.ts`), so
 //     it is outside everything search, edit and read can reach.
 //
@@ -46,7 +42,7 @@ import { ADAPTER_KEY_VARS } from "./keyvars.ts";
 /**
  * THE PROTOCOLS AN ENTRY'S `protocol` MAY BE: exactly the prefixes `factory.ts` dispatches on. A PROTOCOL
  * is what speaks the wire - `openai`, `anthropic`, `bedrock`, `chatgpt`, `scripted` - and a VENDOR is not one: a
- * service is an endpoint and a key variable, which an ENTRY names for itself (Xiaohu, 2026-10-05: "a
+ * service is an endpoint and a key entry, which an ENTRY names for itself (Xiaohu, 2026-10-05: "a
  * protocol is not a vendor, and the vendor belongs in the endpoint field").
  *
  * ONE LIST: this is what an entry's field may SAY and what a one-off `--provider PROTOCOL:MODEL` may
@@ -75,7 +71,7 @@ export type ProviderProtocol = typeof PROVIDER_PROTOCOLS[number];
  *   - `openai` - ANY OpenAI-compatible server a person names. The protocol owns no endpoint on purpose:
  *     this IS "aim at your own server", so its entry must name one, and that field is what names the
  *     service. A service with a name of its own - SiliconFlow, DeepSeek, OpenAI itself - is THIS protocol
- *     plus its endpoint and its key variable, and the form offers those as a list (`PROTOCOL_SERVICES`
+ *     plus its endpoint and its key entry, and the form offers those as a list (`PROTOCOL_SERVICES`
  *     below), never as a protocol of its own.
  *   - `bedrock` - the AWS chain: the region and the profile decide, and there is no key to store.
  *
@@ -132,15 +128,13 @@ export const ANTHROPIC_URL = "https://api.anthropic.com";
 export const CHATGPT_URL = "https://chatgpt.com/backend-api/codex";
 
 /**
- * THE DE-FACTO STANDARD TRIPLE, for a machine that has written nothing and still wants to run: the key
- * variable every OpenAI-compatible tool already reads, the base-url variable beside it, and the endpoint
+ * THE DE-FACTO STANDARD TRIPLE, for a machine that has written nothing and still wants to run: the pii
+ * entry name every OpenAI-compatible tool already uses, the base-url variable beside it, and the endpoint
  * every OpenAI client falls back to when that variable is unset.
  *
- * `OPENAI_API_KEY` IS THE SAME NAME `openai.ts` READS (`OPENAI_KEY_VAR`), which is the whole point of the
- * convention: the zero-config path and the adapter's own fallback are ONE name, so a machine that exports
- * the standard variable needs no config file and no second spelling. It joins the scrub list like every other key
- * (`keyvars.ts`), for the same reason: a credential the harness read must not reach a process the agent
- * chooses.
+ * `OPENAI_API_KEY` IS THE SAME PII ENTRY NAME `openai.ts` READS (`OPENAI_KEY_VAR`), which is the whole
+ * point of the convention: the zero-config path and the adapter's own fallback are ONE name, so a machine
+ * that has the standard pii entry needs no config file and no second spelling.
  */
 export const OPENAI_ENV_KEY_VAR = "OPENAI_API_KEY";
 const OPENAI_ENV_BASE_VAR = "OPENAI_BASE_URL";
@@ -157,7 +151,8 @@ const ENV_ENTRY_NAME = "env";
  * ONE LINE ABOUT A PROTOCOL, for a menu, PLUS THE TWO DEFAULTS THE PROTOCOL OWNS.
  *
  * THE PROTOCOL IS THE VOCABULARY OF THE FIELD. The two things a service contributes - its endpoint and the
- * variable its key lives in - are what an ENTRY names, and `PROTOCOL_SERVICES` below is the one table of
+ * pii entry its key is read from - are what an ENTRY names, and `PROTOCOL_SERVICES` below is the one table
+ * of
  * WELL KNOWN services that fills them in for a person (Xiaohu, 2026-10-05: "can baseUrl be an input box
  * with a dropdown, carrying some presets, siliconflow for instance"). It is a list of SUGGESTIONS keyed by
  * protocol, never a protocol of its own: choosing one writes the entry's own `baseUrl` and `keyEntry`.
@@ -170,16 +165,15 @@ const ENV_ENTRY_NAME = "env";
  * OpenAI endpoint is still offered as a SUGGESTION under that protocol - see `PROTOCOL_SERVICES` - because
  * a placeholder is not a value.)
  *
- * `keyEntry` COMES FROM `ADAPTER_KEY_VARS` in `keyvars.ts`, ONE list rather than two: a name read in one
- * place and scrubbed in another is a name that drifts out of the scrub list. Absent means no variable at
- * all - `bedrock` resolves a chain (region and profile), and `scripted` reads nothing.
+ * `keyEntry` COMES FROM `ADAPTER_KEY_VARS` in `keyvars.ts`, ONE list rather than two. Absent means no pii
+ * entry at all - `bedrock` resolves a chain (region and profile), and `scripted` reads nothing.
  */
 interface ProtocolInfo {
   /** Absent = the adapter of this protocol has no default endpoint (`openai`: its entry must name one). */
   baseUrl?: string;
-  /** Absent = no variable (`bedrock` resolves a chain, `scripted` reads nothing). */
+  /** Absent = no pii entry (`bedrock` resolves a chain, `scripted` reads nothing). */
   keyEntry?: string;
-  /** ONE line, no history: what it is, its endpoint, its key variable. */
+  /** ONE line, no history: what it is, its endpoint, its pii entry. */
   about: string;
 }
 
@@ -209,13 +203,13 @@ export const PROTOCOL_INFO: Record<ProviderProtocol, ProtocolInfo> = {
  * THE WELL KNOWN SERVICES, ONE LIST PER PROTOCOL.
  *
  * A SERVICE IS NOT A PROTOCOL, and this table cannot pretend otherwise: it is KEYED by protocol, and every
- * row is a label, an endpoint and the NAME of the variable its key lives in - nothing else, and nothing
- * that could be dispatched. A vendor spelled as a protocol is what the day was lost to, and a table of
- * label/endpoint/keyEntry cannot repeat it: no branch anywhere asks whether a name is `siliconflow`.
+ * row is a label, an endpoint and the NAME of the pii entry its key is read from - nothing else, and
+ * nothing that could be dispatched. A vendor spelled as a protocol is what the day was lost to, and a table
+ * of label/endpoint/keyEntry cannot repeat it: no branch anywhere asks whether a name is `siliconflow`.
  *
  * IT IS DATA THE FORM FILLS ITSELF FROM: a `datalist` of suggestions under the baseUrl box, and choosing
- * one writes the entry's `baseUrl` and `keyEntry` - which is what makes the endpoint and the key variable
- * one answer rather than two (Xiaohu: "choosing one fills BOTH"). Typing is still what it was: any endpoint
+ * one writes the entry's `baseUrl` and `keyEntry` - which is what makes the endpoint and the key entry one
+ * answer rather than two (Xiaohu: "choosing one fills BOTH"). Typing is still what it was: any endpoint
  * a person names is accepted, because nothing here validates services.
  *
  * WHY THESE, for the openai protocol: the protocol's OWN service first, so the placeholder a form states is
@@ -229,7 +223,7 @@ export interface ServicePreset {
   label: string;
   /** The endpoint that service speaks this protocol at. */
   baseUrl: string;
-  /** The variable its key is read from - the SAME name the entry would carry in `keyEntry`. */
+  /** The pii entry its key is read from - the SAME name the entry would carry in `keyEntry`. */
   keyEntry: string;
 }
 
@@ -269,10 +263,10 @@ export const PROTOCOL_SERVICES: Record<ProviderProtocol, readonly ServicePreset[
  * answer "where", and a field that is silently ignored by one protocol is the failure this repo keeps
  * refusing.
  *
- * `keyEntry` IS THE ONLY KEY SOURCE THIS FILE HOLDS, and it is a variable NAME rather than the key itself
- * : the value lives in the environment of the process that runs a session - the name the
- * entry chose, or the protocol's own when it names none - so this file can be read by a page and an agent
- * alike and still hold no secret. `resolveKey` is its one reader.
+ * `keyEntry` IS THE ONLY KEY SOURCE THIS FILE HOLDS, and it is a PII ENTRY NAME rather than the key
+ * itself: the value lives in `~/.loom/pii.json` - the name the entry chose, or the protocol's own default
+ * when it names none - so this file can be read by a page and an agent alike and still hold no secret.
+ * `resolveKey` reads the pii list for it.
  */
 /**
  * THE TWO NUMBERS an entry may carry - the window compaction works against, and one turn's cap - NAMED
@@ -730,7 +724,7 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
   const source = raw as Record<string, unknown>;
   const o: Record<string, unknown> = { ...source };
   // **A FILE THAT STILL HOLDS A KEY VALUE IS REFUSED, NOT IGNORED**. A key VALUE is not
-  // stored in this file any more: an entry NAMES the variable in `keyEntry` instead. Ignoring the field would
+  // stored in this file any more: an entry NAMES the pii entry in `keyEntry` instead. Ignoring the field would
   // leave a file that visibly holds a key and a machine that says "no key set" - the silent break this repo
   // refuses everywhere else - so it is refused by name, with the two things to do about it. FIRST, before the
   // unknown-field check below: `key` is not in ENTRY_FIELDS any more, and this message is the one a person
@@ -847,9 +841,10 @@ export function readConfig(opts: { home?: HomeArg } = {}): LoomConfig {
 /**
  * READ, THEN REGISTER - the one call a process makes at start-up (`loom/main.ts`, `loombot/serve.ts`).
  *
- * The registration is the half that cannot be skipped: a `keyEntry` name in this file is a variable the agent
- * must not inherit, and no static list knows it. `readConfig` stays pure and this door has the side effect,
- * so a caller that only wants to look at the file does not silently widen the scrub list of its process.
+ * `readConfig` stays pure: it only reads the file. This door also installs the entries as this process's
+ * provider registry (`registerProviders`) and remembers the home pii keys are looked up in
+ * (`registryHome`), so a caller that only wants to look at the file does not change what the process
+ * resolves providers against.
  */
 export function loadConfig(opts: { home?: HomeArg } = {}): LoomConfig {
   const config = readConfig(opts);
@@ -1241,7 +1236,7 @@ function isProviderProtocol(name: string): boolean {
  *      name means what the file says. (`loom providers` prints every name claiming a protocol.)
  *   2. OTHERWISE THE FIRST SEGMENT IS A PROTOCOL, with an inline model: `openai:MODEL@URL`,
  *      `scripted:PATH.json`. This is the ONE-OFF SPEC - one run, nothing written, the key from the
- *      adapter's own variable - and `scripted:` is why it has to exist: every hermetic test in this repo
+ *      adapter's own pii entry - and `scripted:` is why it has to exist: every hermetic test in this repo
  *      runs on it, and so does the panel's own verify call.
  *   3. NEITHER, and the refusal names BOTH SETS: the entries in the file, and the protocols acceptable here.
  *
@@ -1266,8 +1261,8 @@ function fromFlag(flag: string, opts: ResolveOpts): SpecResult {
  * TO PASS A KEY HERE - that is a rule rather than an omission, and it must not grow one: argv is
  * world-readable (on Linux every process on the machine can read `/proc/<pid>/cmdline`, and every `ps`
  * snapshot prints it), which is exactly why loombot's master key became a FILE. The key comes from the
- * PROTOCOL'S OWN variable - `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, the AWS chain for bedrock, none at
- * all for scripted - which the adapter reads for itself in `factory.ts` `inner()`.
+ * PROTOCOL'S OWN pii entry - `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, the AWS chain for bedrock, none at
+ * all for scripted - which `factory.ts` `inner()` reads from the pii list.
  *
  * THE ENTRY PATH IS NOT CONSULTED, even when a file holds an entry of the same name: a colon means a
  * protocol.
@@ -1386,9 +1381,9 @@ function unknownNameMessage(name: string, config: LoomConfig, path?: string): st
  * SENTENCE OF ITS OWN: the `siliconflow` one was deleted with the kind it was about, because a paragraph
  * for one service is how a VENDOR came to be spelled as though it were the name of an entry.
  *
- * ONE LINE OF REASONING IS ALL A ONE-OFF CANNOT DO: it reads its key from the PROTOCOL'S own variable and
- * has nowhere to put one, which is why a provider whose key lives in a variable of its own can only be an
- * ENTRY. History is not an answer to "what do I type".
+ * ONE LINE OF REASONING IS ALL A ONE-OFF CANNOT DO: it reads its key from the PROTOCOL'S own pii entry
+ * and has nowhere to put one, which is why a provider whose key lives under a pii entry name of its own can
+ * only be an ENTRY. History is not an answer to "what do I type".
  */
 function notAProtocolMessage(name: string, path?: string): string {
   return [
@@ -1648,7 +1643,7 @@ async function entryLines(
   ];
   const indent = "  " + " ".repeat(14);
   if (entry.protocol === "bedrock") {
-    lines.push(indent + "key  the AWS credential chain (no key variable)");
+    lines.push(indent + "key  the AWS credential chain (no key entry)");
     lines.push(indent + await bedrockLine(entry));
   } else {
     const key = resolveKey(entry, entry.protocol);
