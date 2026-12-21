@@ -1702,6 +1702,43 @@ Deno.test("task board: a field a verb does not take is REFUSED by name, and the 
     );
   });
 });
+Deno.test("task board: a field INSIDE a note (or a source) it does not store is REFUSED, not dropped", async () => {
+  // Measured in an eval: update(id, { note: { tag: "review-pass", text } }) — and a note whose author
+  // was passed as `author` — returned ok. A note is stored as { who, text } only, so the tag and the
+  // author were gone without a word and the card read `- <at> (): ...`. A nested bag is held to the
+  // fields it declares, so those are refused by name rather than dropped.
+  await withBoard(async (dir) => {
+    const rec = await create({ dir, title: "Nested fields", why: WHY, acceptance: ["x"] });
+    const before = Deno.readTextFileSync(rec.path);
+    const board = recordsIn(dir);
+    const cases: { unknown: string; offered: string; call: () => Promise<unknown> }[] = [
+      {
+        unknown: "tag",
+        offered: "who, text",
+        call: () => update(rec.id, { dir, note: { tag: "review-pass", text: "looked at it" } }),
+      },
+      {
+        unknown: "author",
+        offered: "who, text",
+        call: () => update(rec.id, { dir, note: { author: "agent-a", text: "looked at it" } }),
+      },
+      {
+        unknown: "by",
+        offered: "who, words",
+        call: () => create({ dir, title: "T", why: WHY, acceptance: ["x"], source: { by: "a" } }),
+      },
+    ];
+    for (const { unknown, offered, call } of cases) {
+      const said = await refusalText(call);
+      assertEquals(said.code, "INVALID", unknown + " was accepted and dropped");
+      assertStringIncludes(said.message, unknown, "the refusal names the field: " + said.message);
+      assertStringIncludes(said.message, offered, "and the fields it does take: " + said.message);
+      assertEquals(recordsIn(dir), board, "a refused call wrote a record");
+      assertEquals(locksIn(dir), [], "a refused call took a lock");
+    }
+    assertEquals(Deno.readTextFileSync(rec.path), before, "a refused call rewrote the record");
+  });
+});
 Deno.test("task board: list(dir) is REFUSED or the SAME board — a bare string never reads another one", async () => {
   // The mirror of the readBoard test above, and the WORSE half of that mistake (t20261009-212755-a15a):
   // `list(dir)` — how anyone would spell `list({ dir })` — had its argument IGNORED and read
