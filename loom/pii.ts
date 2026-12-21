@@ -107,11 +107,11 @@ export function piiPath(home?: HomeArg): string | undefined {
   return dir ? join(dir, ".loom", "pii.json") : undefined;
 }
 
-/** THE CANONICAL FORM OF A VALUE: what the person typed, trimmed, with the separators a shape draws as
- * themselves - `-`, `.`, `(`, `)` and whitespace - removed. Every spelling of a value has the same
- * canonical form, so the floor is measured on it, once. */
+/** THE CANONICAL FORM OF A VALUE: what the person typed, trimmed and composed (NFC), with the separators a
+ * shape draws as themselves - `-`, `.`, `(`, `)` and whitespace - removed. Every spelling of a value has
+ * the same canonical form, so the floor is measured on it, once. */
 function canonicalOf(literal: string): string {
-  return literal.trim().replace(/[\s.()-]+/g, "");
+  return literal.trim().normalize("NFC").replace(/[\s.()-]+/g, "");
 }
 
 /** A VALUE THAT IS A NUMBER: a run of digits, with an optional leading `+` (a country code). ONE COPY:
@@ -136,7 +136,8 @@ function floorOf(canonical: string): number {
  *
  * THE CANONICAL FORM AND THE GROUPING TABLE ARE FOR NUMBERS: a NUMBER is masked in its flat and grouped
  * spellings; a value that is NOT a number, such as an API key `sk-ant-api03-xxxx` or a word typed with
- * dashes or spaces, is masked ONLY as typed (trimmed) - ONE form.
+ * dashes or spaces, is masked as typed (trimmed) AND in its other normalisation form (NFC and NFD) - the
+ * text may be in that one (#69) - and only the matched run is replaced, never the rest of the text rewritten.
  */
 export function variantsOf(literal: string): string[] {
   return spellingsOf(literal, canonicalOf(literal));
@@ -144,14 +145,18 @@ export function variantsOf(literal: string): string[] {
 
 /** `variantsOf`, with the canonical form already in hand: `formsOf` measures it before it comes here. The
  * canonical form and `GROUPING` apply ONLY when the canonical form is a number (`NUMERIC`, an optional
- * leading `+`); otherwise the typed (trimmed) value is the whole list. */
+ * leading `+`); otherwise the typed (trimmed) value and its other normalisation form are the list. */
 function spellingsOf(literal: string, canonical: string): string[] {
   const out: string[] = [];
   const add = (text: string) => {
     if (text && !out.includes(text)) out.push(text);
   };
   add(literal.trim());
-  if (!NUMERIC.test(canonical)) return out;
+  if (!NUMERIC.test(canonical)) {
+    add(literal.trim().normalize("NFC"));
+    add(literal.trim().normalize("NFD"));
+    return out;
+  }
   add(canonical);
   const digits = canonical.startsWith("+") ? canonical.slice(1) : canonical;
   for (const sizes of GROUPING[digits.length] ?? []) {
@@ -168,8 +173,7 @@ function spellingsOf(literal: string, canonical: string): string[] {
 
 /** The spellings of ONE entry that are actually replaced: every variant when the CANONICAL form reaches
  * the floor, and none when it does not - ONE check, because every variant has the same canonical form.
- * THE FLOOR IS MEASURED ON THE CANONICAL FORM; for a non-number only the typed form is masked, but the
- * floor still counts the canonical form - deliberate: over-strict, never a leak.
+ * THE FLOOR IS MEASURED ON THE CANONICAL FORM, composed, so the stored form cannot move a value over it.
  * Everything that reads the list ends up here (`piiForms`, `piiRows`, `registeredLines`). */
 export function formsOf(entry: PiiEntry): string[] {
   const canonical = canonicalOf(entry.literal);
@@ -201,7 +205,8 @@ export function piiRows(entries: readonly PiiEntry[]): PiiRow[] {
     placeholder: OPEN + entry.name + CLOSE,
     // EMPTY FOR A SHORT VALUE (`formsOf`): it is stored and handed to code, and it is not masked, so there is
     // no shape to draw and the page says so.
-    shapes: formsOf(entry).map(shapeOf),
+    // ONE LINE PER DISTINCT SHAPE: a value's NFC and NFD spellings draw the same shape once composed.
+    shapes: [...new Set(formsOf(entry).map((form) => shapeOf(form.normalize("NFC"))))],
     agent: entry.agent === true,
   }));
 }
