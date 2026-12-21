@@ -658,12 +658,6 @@ async function report(): Promise<void> {
     stray.length ? stray : controls.map((c) => c.tag + "/" + (c.id || c.cls) + " " + c.size),
     "20 / 16 / 14 / 12 only",
   );
-  holds(
-    "body and controls: ONE font family, the page's own, on every control",
-    new Set(controls.map((c) => c.family)).size === 1,
-    [...new Set(controls.map((c) => c.family))],
-    1,
-  );
   const fields = controls.filter((c) =>
     c.tag === "input" || c.tag === "select" || c.tag === "textarea"
   );
@@ -727,16 +721,17 @@ async function report(): Promise<void> {
   // monospace (what a machine wrote), the prose under a label in the proportional one. The typography design turns
   // the page around - `body` is the prose face, and the MONOSPACE face is the exception, spent on a literal a
   // machine wrote (a code span, a fence, the tool lane, a status line). A settings page has no literal on it, so
-  // every role here - the prose and the block labels and the controls the claims above read - wears the ONE prose
-  // face, and what this goes red on is a role that slips to monospace or to a third face.
-  const proseFaces = [...new Set(prose.map((r) => r.family))];
-  const labelFaces = [...new Set(blockLabels.map((r) => r.family))];
+  // EVERY role collected here - the prose, the block labels, the controls, the rows and the dialogs - wears the
+  // ONE prose face, and what this goes red on is a role that slips to monospace or to a third face.
+  const seenReadings = readings.filter((r) => r.seen);
+  const collected = [...seenReadings, ...controls];
+  const faces = [...new Set(collected.map((r) => r.family))];
   holds(
-    "prose and block labels: ONE face, the page's prose face, and nothing on this page is monospace",
-    proseFaces.length === 1 && labelFaces.length === 1 && proseFaces[0] === labelFaces[0] &&
-      /^ui-sans-serif/.test(proseFaces[0]) && /^ui-sans-serif/.test(labelFaces[0]),
-    { prose: proseFaces, label: labelFaces },
-    "prose, on both",
+    "every collected role and control: ONE face, the page's prose face, and nothing on this page is monospace",
+    seenReadings.length > 0 && collected.length > 0 && faces.length === 1 &&
+      /^ui-sans-serif/.test(faces[0]),
+    { faces, roles: [...new Set(seenReadings.map((r) => r.role))], controls: controls.length },
+    "ui-sans-serif on every role, no monospace",
   );
 
   // 5. ROW SECOND LINE: one size, one colour.

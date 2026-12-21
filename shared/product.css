@@ -405,15 +405,17 @@ html {
    about where it was seen: a code span set ABOVE the body's size drags the line box of the WHOLE line up
    with it, so a Chinese cell beside one short token reads at the code's size. A ratio, so it cannot exceed
    the prose whatever the prose is: 0.9em of the body is 14.4px beside 16px text, and 0.9em of anything
-   smaller stays smaller still. code.inline is the session's transcript span, .md code the file viewer's;
-   the board's card detail names its own (loom/library/task-board/src/board.css, 0.8125rem of a 14px
-   body) and is already under this. */
-code.inline,
-.md code {
+   smaller stays smaller still. code.inline is the session's transcript span; this rule reaches the
+   panel's transcript only, and the file viewer and board card are app pages on /theme.css, which does
+   not publish it (it sits outside every fence): each names its own inline code in its own sheet. */
+code.inline {
   font-size: 0.9em;
 }
-/* AN INLINE CODE SPAN IS A BOX, and it is the product one: the panel transcript, the file viewer and the
-   board card all draw it. It moved here from panel.css with the size rule beside it (2026-12-05).
+/* AN INLINE CODE SPAN IS A BOX, AND THIS ONE IS THE PANEL'S: `code.inline` is the session transcript's span
+   (client/markdown.js), and only pages that load shared/product.css receive this rule. The file viewer and
+   the board card are app pages that link /theme.css - which publishes only the fenced regions of this sheet,
+   not this rule - and each draws its own inline code in its own sheet (`.md code` in viewer.css, `#detail
+   .markdown code` in board.css). It moved here from panel.css with the size rule beside it (2026-12-05).
    AND IT IS THE MONOSPACE FACE: the page itself is the prose face (`--type-face-prose`, spent by `body` in
    shared/panel.css), so a fragment of code inside a sentence is named as the exception here, where the span's
    own rule already lives. The rest of the exceptions - a fence, the tool lane, a status line - are listed in
