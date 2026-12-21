@@ -597,7 +597,8 @@ Deno.test("config: a file that still holds a key VALUE is REFUSED, by name, with
   assertStringIncludes(refused.message, "providers.work.key");
   assertStringIncludes(refused.message, "not stored in this file any more");
   assertStringIncludes(refused.message, "keyEntry");
-  assertStringIncludes(refused.message, "Environment=");
+  assertStringIncludes(refused.message, "loom pii add NAME -");
+  assertStringIncludes(refused.message, "pii.json");
   assertStringIncludes(refused.message, "delete this field");
   // AN EMPTY ONE IS REFUSED TOO: the field is GONE rather than merely empty, and a reader that accepted
   // a `"key": ""` would be the back door this refusal closes.

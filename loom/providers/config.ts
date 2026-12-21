@@ -739,8 +739,8 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
     throw bad(
       path,
       at + ".key",
-      "a key VALUE is not stored in this file any more: name the variable in keyEntry and put the key in " +
-        "loombot's environment (systemd Environment=, launchctl, or the shell that starts loombot), then delete " +
+      "a key VALUE is not stored in this file any more: name the pii entry in keyEntry (default: the " +
+        "protocol's own name) and put the key in ~/.loom/pii.json with `loom pii add NAME -`, then delete " +
         "this field",
     );
   }
