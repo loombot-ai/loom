@@ -33,7 +33,7 @@ import type { AssistantTurn, ChatMessage, GenerateOptions, Provider } from "./ty
 import { awsCredentials, type AwsTarget, resolveRegion } from "./aws_creds.ts";
 import { ConfiguredRetryStrategy } from "@smithy/util-retry";
 import { NodeHttpHandler } from "@smithy/node-http-handler";
-import { ContentRefusal, isInvalidStatus, pairToolCalls, ProviderRejection } from "./rejection.ts";
+import { ContentRefusal, pairToolCalls, ProviderRejection } from "./rejection.ts";
 import {
   ATTEMPTS,
   backoffMs,
@@ -787,6 +787,7 @@ export class BedrockProvider implements Provider {
           // A refusal of the REQUEST leaves as a `ProviderRejection` — at stream start or mid-stream.
           const rejected = converseRejection(e);
           if (rejected) throw rejected;
+          sayWhatTheBodySaid(e);
           // A PROTOCOL-LEVEL FAILURE NAMES THE SPELLING THAT FIXES IT, and it is checked BEFORE the
           // mid-stream retry: an endpoint that speaks HTTP/1.1 only will refuse the H2 preface on every
           // attempt, so re-sending it is ten attempts spent learning the same thing. See
@@ -936,6 +937,23 @@ function httpProtocolError(e: unknown, http1: boolean): Error | undefined {
       `only, write bedrock:MODEL@URL#http=1.1`,
     { cause: e },
   );
+}
+
+/**
+ * AN ERROR BODY THE SDK COULD NOT NAME keeps its words only as fields on the error. A JSON body with no
+ * AWS error type and no `message` (a gateway's `{"error":"model-call cap reached"}`) becomes an error
+ * named `Unknown` whose message is the SDK's placeholder `UnknownError`, with the body's own fields
+ * copied onto it (`@smithy/core` `decorateServiceException`). Left so, a person read
+ * `provider error: UnknownError` and never the reason. The message becomes the body again, as JSON.
+ */
+function sayWhatTheBodySaid(e: unknown): void {
+  // deno-lint-ignore no-explicit-any
+  const err = e as any;
+  if (err?.message !== "UnknownError") return;
+  const body = Object.fromEntries(
+    Object.entries(err).filter(([k]) => !k.startsWith("$") && k !== "name" && k !== "message"),
+  );
+  if (Object.keys(body).length) err.message = JSON.stringify(body);
 }
 
 /** The message off an unknown throw, for a log line that has to say something. */
@@ -1211,8 +1229,13 @@ export function converseRejection(e: unknown): ProviderRejection | undefined {
   // MID-STREAM a refusal carries no HTTP status — it is an exception EVENT inside a 200 response, and the
   // SDK's error has no `$metadata` status at all (measured: `ValidationException`, `$fault: "client"`,
   // status undefined). Its modelled TYPE is then the structured signal, and it means what 400 means.
-  const status = err?.$metadata?.httpStatusCode ??
-    (err?.name === "ValidationException" ? 400 : undefined);
-  if (!isInvalidStatus(status)) return undefined;
+  //
+  // ONLY A `ValidationException` IS ABOUT THE REQUEST. Status alone is not: Converse models other 400s
+  // that no rewrite can cure (`ServiceQuotaExceededException`, `ConflictException`), and a gateway in
+  // front of it refusing for its own reason (a quota, a cap, a policy) answers 400 with a body of its own
+  // and no AWS error type at all. Repairing one of those rewrote the history as text, archived the
+  // originals and sent it twice more, to be refused the same way each time.
+  if (err?.name !== "ValidationException") return undefined;
+  const status = err?.$metadata?.httpStatusCode ?? 400;
   return new ProviderRejection(String(err?.message ?? e), "bedrock", status, { cause: e });
 }
