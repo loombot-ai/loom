@@ -176,6 +176,96 @@ Deno.test("pii: variantsOf is the whole machinery - typed, flat, grouped", () =>
   );
 });
 
+Deno.test("pii: a value is masked in BOTH Unicode normalisation forms (issue #69)", () => {
+  // `redactText` finds a form with `indexOf` on the text's own code units, and one accented letter is ONE
+  // code unit composed (NFC) and TWO decomposed (NFD): a value stored composed did not mask the same value
+  // written decomposed, and the other way round. `spellingsOf` adds the other form; the TEXT IS NEVER
+  // NORMALISED, so every byte that is not the value stays as it came.
+  const composed = "pässwörd";
+  const decomposed = composed.normalize("NFD");
+
+  // STORED COMPOSED, THE TEXT DECOMPOSED - and the text around the match is left byte for byte as it came.
+  assertEquals(
+    redactText("tool said: " + decomposed + " (end)", piiForms([entry("pw", composed)])),
+    "tool said: [[masked pw]] (end)",
+    "a value stored NFC did not mask its NFD spelling",
+  );
+  // STORED DECOMPOSED, THE TEXT COMPOSED.
+  assertEquals(
+    redactText("tool said: " + composed + " (end)", piiForms([entry("pw", decomposed)])),
+    "tool said: [[masked pw]] (end)",
+    "a value stored NFD did not mask its NFC spelling",
+  );
+  // THE FORMS THEMSELVES: the typed spelling first, then the other normalisation form, each once.
+  assertEquals(formsOf(entry("pw", composed)), [composed, decomposed]);
+  assertEquals(formsOf(entry("pw", decomposed)), [decomposed, composed]);
+  // THE REST OF THE TEXT IS NOT NORMALISED: another accented word in the same text, written decomposed,
+  // comes back decomposed - the mask replaced the one run it matched and touched no other byte.
+  const other = "naïve".normalize("NFD");
+  assertEquals(
+    redactText("a " + other + " b " + decomposed, piiForms([entry("pw", composed)])),
+    "a " + other + " b [[masked pw]]",
+    "the mask rewrote text it did not match",
+  );
+
+  // A PURE-ASCII VALUE GAINS NOTHING: NFC and NFD are the string that was typed, so it is still ONE form.
+  assertEquals(
+    formsOf(entry("key", "sk-ant-api03-abcdef")),
+    ["sk-ant-api03-abcdef"],
+    "an ASCII value has no other normalisation form",
+  );
+  assertEquals(
+    formsOf(entry("key", "my word-key")),
+    ["my word-key"],
+    "nor does one with a space and a dash",
+  );
+  // A NUMBER IS UNCHANGED: digits and an optional `+` are ASCII, so there is nothing to add to the typed,
+  // flat and grouped spellings.
+  assertEquals(variantsOf("123-456-7890"), ["123-456-7890", "1234567890", "123 456 7890"]);
+  assertEquals(
+    variantsOf("123456789").length,
+    5,
+    "9 has its two groupings, joined two ways, and no more",
+  );
+  assertEquals(
+    formsOf(entry("phone", "+1 415 555 0100")),
+    ["+1 415 555 0100", "+14155550100"],
+    "a +-prefixed number gains no spelling either",
+  );
+  // THE FLOOR IS MEASURED ON THE CANONICAL FORM, WHICH IS COMPOSED: the same value stored either way gets
+  // the same decision, and the decomposed spelling's longer code-unit count does not lift it over the floor.
+  assertEquals(formsOf(entry("pw", "Sécrét")), ["Sécrét", "Sécrét".normalize("NFD")]);
+  assertEquals(
+    formsOf(entry("pw", "Sécrét".normalize("NFD"))),
+    ["Sécrét".normalize("NFD"), "Sécrét"],
+    "stored decomposed, the same two forms",
+  );
+  assertEquals(formsOf(entry("pw", "pässw")), [], "five code points, under the floor");
+  assertEquals(
+    formsOf(entry("pw", "pässw".normalize("NFD"))),
+    [],
+    "the same five code points stored decomposed, and the same decision",
+  );
+});
+
+Deno.test("pii: piiRows draws ONE shape line for an accented value, though it has two forms (issue #69)", () => {
+  // THE PAGE'S OWN PROJECTION: the composed and the decomposed spelling are ONE value to a reader, and the
+  // page draws the shape of each form - so the shapes are deduplicated, in order, and composed first.
+  const accented = entry("pw", "Sécrét");
+  assertEquals(
+    formsOf(accented).length,
+    2,
+    "two forms: the composed spelling and the decomposed one",
+  );
+  assertEquals(
+    piiRows([accented])[0].shapes,
+    ["######"],
+    "one shape line for the value, not one per normalisation form",
+  );
+  // THE ASCII FIXTURES ARE UNCHANGED: a word-like value draws the shape it drew before.
+  assertEquals(piiRows([entry("key", "sk-ant-api03-abcdef")])[0].shapes, ["##-###-#####-######"]);
+});
+
 Deno.test("pii: a value CONTAINED in a longer number is not replaced", () => {
   // 8 digits, so no length grouping applies: one bare form, and the characters either side decide.
   const forms = piiForms([entry("sin", "12345678")]);
@@ -340,7 +430,11 @@ Deno.test("pii: the floor is 8 for a run of digits and 6 for anything else", () 
   assertEquals(redactText("the config file", piiForms([word])), "the [[masked pw]] file");
   assertEquals(formsOf(entry("pw", "confi")), [], "five characters is under the floor");
   assertEquals(formsOf(entry("pw", "confi9")), ["confi9"], "six characters, and not all digits");
-  assertEquals(formsOf(entry("pw", "pässwör")), ["pässwör"], "seven letters, masked");
+  assertEquals(
+    formsOf(entry("pw", "pässwör")),
+    ["pässwör", "pässwör".normalize("NFD")],
+    "seven letters, masked - as typed, then in the other normalisation form (issue #69)",
+  );
   assertEquals(formsOf(entry("pw", "pässw")), [], "five letters, not");
 
   // THE SHAPE IS WHERE THE SEPARATOR SET LIVES, and the canonical form removes exactly what a shape draws
