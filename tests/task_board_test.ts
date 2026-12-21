@@ -1740,6 +1740,14 @@ Deno.test("task board: a field INSIDE a note (or a source) it does not store is 
       update(rec.id, { dir, note: { tags: ["x"], text: "t" } })
     );
     assertStringIncludes(tagged.message, "update(id, { tags })", "a tag is pointed at the card");
+    // where the verb itself takes tags, its own list already says so: no pointer to another verb
+    const top = await refusalText(() =>
+      create({ dir, title: "T", why: WHY, acceptance: ["x"], tag: "x" })
+    );
+    assert(
+      !top.message.includes("update("),
+      "create's own refusal sent it to update: " + top.message,
+    );
     assertEquals(Deno.readTextFileSync(rec.path), before, "a refused call rewrote the record");
   });
 });

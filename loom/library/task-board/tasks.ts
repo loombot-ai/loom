@@ -1781,8 +1781,8 @@ function onlyFields(verb: string, opts: any): void {
 function refuseUnknown(what: string, bag: any, allowed: string[]): void {
   const unknown = Object.keys(bag).filter((k) => !allowed.includes(k));
   if (unknown.length === 0) return;
-  // A tag is the CARD's, never a note's: say where it lives rather than grow a field for it.
-  const tags = unknown.some((k) => k === "tag" || k === "tags")
+  // A tag is the CARD's, never a note's: where `tags` is not on offer, say where it lives.
+  const tags = !allowed.includes("tags") && unknown.some((k) => k === "tag" || k === "tags")
     ? " (tags are the card's: update(id, { tags }))"
     : "";
   throw err(

@@ -55,8 +55,8 @@ Every verb takes the same optional `dir`, so one module serves a repo board and 
   everywhere.
 - `update(id, {state?, title?, why?, acceptance?, links?, tags?, source?, owner?, worktree?, note?,
   dir?})` —
-  change what has changed, and append a `note` (`{who, text}`, and nothing else: a `tag` or an `author`
-  in it is refused, and tags are the card's own `tags`) to the record's history. A new `state`
+  change what has changed, and append a `note` (`{who, text}`; any other field in it, a `tag` included,
+  is refused, since tags are the card's own `tags`) to the record's history. A new `state`
   renames the record into that state's folder, which is the only way a state changes.
 
 The same functions are the module's exports, so a test or a script can
