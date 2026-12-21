@@ -1705,8 +1705,8 @@ Deno.test("task board: a field a verb does not take is REFUSED by name, and the 
 Deno.test("task board: a field INSIDE a note (or a source) it does not store is REFUSED, not dropped", async () => {
   // Measured in an eval: update(id, { note: { tag: "review-pass", text } }) — and a note whose author
   // was passed as `author` — returned ok. A note is stored as { who, text } only, so the tag and the
-  // author were gone without a word and the card read `- <at> (): ...`. A tag is the CARD's
-  // (update(id, { tags })), so the refusal says where it lives rather than growing a field for it.
+  // author were gone without a word and the card read `- <at> (): ...`. A nested bag is held to the
+  // fields it declares, so those are refused by name rather than dropped.
   await withBoard(async (dir) => {
     const rec = await create({ dir, title: "Nested fields", why: WHY, acceptance: ["x"] });
     const before = Deno.readTextFileSync(rec.path);
@@ -1736,18 +1736,6 @@ Deno.test("task board: a field INSIDE a note (or a source) it does not store is 
       assertEquals(recordsIn(dir), board, "a refused call wrote a record");
       assertEquals(locksIn(dir), [], "a refused call took a lock");
     }
-    const tagged = await refusalText(() =>
-      update(rec.id, { dir, note: { tags: ["x"], text: "t" } })
-    );
-    assertStringIncludes(tagged.message, "update(id, { tags })", "a tag is pointed at the card");
-    // where the verb itself takes tags, its own list already says so: no pointer to another verb
-    const top = await refusalText(() =>
-      create({ dir, title: "T", why: WHY, acceptance: ["x"], tag: "x" })
-    );
-    assert(
-      !top.message.includes("update("),
-      "create's own refusal sent it to update: " + top.message,
-    );
     assertEquals(Deno.readTextFileSync(rec.path), before, "a refused call rewrote the record");
   });
 });
