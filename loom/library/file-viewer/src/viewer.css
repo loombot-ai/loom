@@ -497,10 +497,9 @@ body.pdf main {
 }
 .md code {
   font-family: ui-monospace, Menlo, monospace;
-  /* THE SIZE IS NOT THIS PAGE'S (card t20261108-043648-5961): shared/theme.ts sets an inline code span
-     to 0.9em of the prose it sits in, for the panel's markdown everywhere -- this document links that
-     sheet at /theme.css. A number written here as well would be a second answer to the owner's ruling
-     (`代码片段也不应该比正文大`), and the one place the two could disagree is a table cell. */
+  /* NO SIZE HERE: shared/product.css sets an inline code span to 0.9em of the prose, but that rule sits
+     outside every fence, so /theme.css does not publish it to this page. With no size of its own the
+     span inherits the prose size: never larger than the prose it sits in. */
   background: var(--panel);
   padding: 0.1em 0.3em;
   border-radius: 3px;

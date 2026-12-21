@@ -1054,11 +1054,12 @@ Deno.test("web css: the table's scroll container is one statement, in the sheet 
 Deno.test("web css: an inline code span is never larger than the prose it sits in", () => {
   const inTheme: Array<{ sel: string; body: string }> = [];
   rulesIn(SHEET_TEXT.product, (sel, body) => inTheme.push({ sel, body }));
-  const code = inTheme.filter((r) => r.sel === "code.inline, .md code");
+  const inline = inTheme.filter((r) => r.sel === "code.inline");
+  const code = inline.filter((r) => /font-size/.test(r.body));
   assertEquals(
     code.length,
     1,
-    "one rule for both of the panel's prose spans: " + JSON.stringify(code.map((r) => r.sel)),
+    "one size rule for the panel's transcript span: " + JSON.stringify(code.map((r) => r.sel)),
   );
   assertStringIncludes(code[0].body.replace(/\s+/g, ""), "font-size:0.9em");
   assert(
@@ -1069,7 +1070,7 @@ Deno.test("web css: an inline code span is never larger than the prose it sits i
   // span keeps only its chip, and the viewer's page is asserted the same way in app_viewer_test.ts.
   const shell: string[] = [];
   rulesIn(SHEET_TEXT.product, (sel, body) => {
-    if (sel === "code.inline") shell.push(body);
+    if (sel === "code.inline" && !/font-size/.test(body)) shell.push(body);
   });
   assertEquals(shell.length, 1, "the transcript's span is drawn once: " + JSON.stringify(shell));
   assert(
@@ -1081,22 +1082,19 @@ Deno.test("web css: an inline code span is never larger than the prose it sits i
 /**
  * **THE PAGE IS THE PROSE FACE, AND ONLY A LITERAL A MACHINE WROTE IS MONOSPACE.**
  *
- * Two facts make that true by construction, and both are asserted here - not a copy of the rule's selector
- * list, which passes while the cascade is wrong:
+ * THIS TEST PINS THE DEFAULT AND THE SHELL'S RULES; WHICH ROLE IS WHICH FACE IS PINNED IN A REAL BROWSER:
  *
  *   the default   `body` spends `--type-face-prose`, so a reply's paragraph, heading, list, quote and table,
  *                 the person's own message, the drawer, the settings page and every control inherit prose
- *   the exception code, a fence, the tool lane and the `.meta` line under it, the notice's timestamp, and the
- *                 status row above the composer with its two cards spend `--type-face-mono`
+ *   the roles     each role's computed family is asserted by `test/browser-test/transcript_face_rig.ts`,
+ *                 which reads `getComputedStyle(el).fontFamily` (with size, weight and colour) off every
+ *                 role of a transcript the real CLI wrote and the real loombot served, at 390x844 and
+ *                 1280x900, light and dark
  *
  * AND NO LITERAL STACK IS WRITTEN IN THE SHELL: every `font-family` in panel.css is a token or `inherit` (a
  * literal in one rule is a face that stops following the token), and both tokens are declared in
  * shared/product.css's type-scale `:root` - a spend of an undeclared name is an invalid declaration, which is
  * the browser's own font and an owner's screen back where it started.
- *
- * WHAT EACH ROLE RESOLVES TO IS MEASURED IN A REAL BROWSER: `test/browser-test/transcript_face_rig.ts` reads
- * `getComputedStyle(el).fontFamily` (with size, weight and colour) off every role of a transcript the real
- * CLI wrote and the real loombot served, at 390x844 and 1280x900, light and dark, and asserts each one.
  */
 Deno.test("web css: the page is the prose face and only a literal a machine wrote is monospace", () => {
   const rules: Array<{ sel: string; body: string }> = [];
@@ -1115,27 +1113,6 @@ Deno.test("web css: the page is the prose face and only a literal a machine wrot
     "var(--type-face-prose)",
     "the page itself is the prose face, so a reply, a drawer row and a control inherit it",
   );
-  const spenders = rules.filter((r) => family(r.body) === "var(--type-face-mono)")
-    .flatMap((r) => r.sel.split(",").map((one) => one.replace(/\s+/g, " ").trim()));
-  for (
-    const literal of [
-      "code.inline",
-      "pre.code",
-      "pre.code code",
-      ".lang",
-      ".item.machine",
-      ".machine .meta",
-      ".notice .noticewhen",
-      "#statusrow",
-      "#statuscard",
-      "#agentcard",
-    ]
-  ) {
-    assert(
-      spenders.includes(literal),
-      literal + " keeps the monospace face: " + spenders.join(", "),
-    );
-  }
   // AND NOTHING WRITES A LITERAL STACK. A rule with `ui-monospace` in it is a second answer to what the face
   // is, and it stops following the token the moment the token moves.
   for (const r of inPanel) {

@@ -67,7 +67,7 @@ const REPLY = [
   "",
   "A paragraph with **bold words**, *slanted words*, a [link](https://example.com), and an inline `code()` span.",
   "",
-  "## Heading two",
+  "## Heading two with `inline()`",
   "",
   "- first bullet",
   "- second bullet with `x = 1`",
@@ -215,6 +215,7 @@ const ROLES: [string, string, "prose" | "mono"][] = [
   ["table cell", ".item.agent table.md td", "prose"],
   ["inline code in prose", ".item.agent .para code.inline", "mono"],
   ["inline code in a table cell", ".item.agent table.md td code.inline", "mono"],
+  ["inline code in a heading", ".item.agent h2.md code.inline", "mono"],
   ["fence", ".item.agent pre.code", "mono"],
   ["fence code", ".item.agent pre.code code", "mono"],
   ["fence language tag", ".item.agent pre.code .lang", "mono"],
@@ -225,6 +226,8 @@ const ROLES: [string, string, "prose" | "mono"][] = [
   ["the person's message", ".item.you .para", "prose"],
   ["status row", "#statusrow", "mono"],
   ["status row's agent count", "#agents", "mono"],
+  ["status card", "#statuscard", "mono"],
+  ["agent card", "#agentcard", "mono"],
 ];
 
 const READ = `JSON.stringify(${JSON.stringify(ROLES)}.map(([role, sel, want]) => {
@@ -314,9 +317,11 @@ try {
     await new Promise((r) => setTimeout(r, 350));
     const rows = JSON.parse(await evaluate<string>(chrome, READ)) as Row[];
     (extra.readings as Record<string, unknown>)[c.name] = rows;
-    const missing = rows.filter((r) => r.missing || !r.shown).map((r) =>
-      r.role + " (" + r.sel + ")"
-    );
+    // THE TWO CARDS ARE TOOLTIPS - display:none until opened - so `shown` is skipped for them; their
+    // computed family is still the sheet's.
+    const hiddenByDesign = new Set(["status card", "agent card"]);
+    const missing = rows.filter((r) => r.missing || (!r.shown && !hiddenByDesign.has(r.role)))
+      .map((r) => r.role + " (" + r.sel + ")");
     holds(
       c.name + ": every role of the transcript is on the page (" + rows.length + " of them)",
       missing.length === 0,
@@ -362,10 +367,11 @@ try {
     "prose",
   );
   holds(
-    "code is still code: a span inside a sentence, a fence, and the language tag the fence prints",
+    "code is still code: a span inside a sentence or a heading, a fence, and the language tag the fence prints",
     [
       of("inline code in prose"),
       of("inline code in a table cell"),
+      of("inline code in a heading"),
       of("fence"),
       of("fence code"),
       of("fence language tag"),
@@ -374,6 +380,7 @@ try {
     [
       "inline code in prose",
       "inline code in a table cell",
+      "inline code in a heading",
       "fence",
       "fence code",
       "fence language tag",
@@ -388,11 +395,16 @@ try {
     "ui-monospace, ...",
   );
   holds(
-    "the status row above the composer and the count in it are monospace",
-    [of("status row"), of("status row's agent count")].every((r) =>
-      String(r.family).startsWith(MONO)
+    "the status row above the composer, the count in it and the two cards it opens are monospace",
+    [of("status row"), of("status row's agent count"), of("status card"), of("agent card")].every(
+      (r) => String(r.family).startsWith(MONO),
     ),
-    [of("status row"), of("status row's agent count")].map((r) => r.role + " " + r.family),
+    [
+      of("status row"),
+      of("status row's agent count"),
+      of("status card"),
+      of("agent card"),
+    ].map((r) => r.role + " " + r.family),
     "ui-monospace, ...",
   );
   holds(
