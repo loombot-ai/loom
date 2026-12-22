@@ -33,7 +33,7 @@
 // a 900-byte file of blank lines is not. Size cannot tell those apart.
 import { dirname, join, relative } from "@std/path";
 import { PROMPT_DIR, TRACE_FILE } from "./layout.ts";
-import { GZIP_SUFFIX, isGzipKey, readRunFile, storedFormOf } from "./run_gzip.ts";
+import { GZIP_SUFFIX, isGzipKey, readRunFile, readRunRange, storedFormOf } from "./run_gzip.ts";
 
 /**
  * `history-<n>.jsonl`: what compaction n removed from this agent's transcript, in order.
@@ -459,17 +459,10 @@ export function summarize(ledgers: Ledger[]): Summary {
 
 async function accountOfRun(run: string, root: string, consent: Consent): Promise<RunAccount> {
   const refs = await segmentsOfRun(run);
-  const segments: Ledger[] = [];
-  for (const ref of refs) {
-    try {
-      segments.push(await readSegment(ref, consent));
-    } catch {
-      // A file that vanished between the walk and the read is not an error: the account is of what is
-      // there, and a pruned run must still be account-able. It is not skipped silently either — a
-      // zero-length entry with an unreadable reason would be a lie, so the segment simply is not
-      // counted, and the run's own segment total is what says so.
-    }
-  }
+  // THE FILES ARE INDEPENDENT: read them together (`readSegment` reads, parses and hashes each one whole).
+  const segments = (await Promise.all(
+    refs.map((ref) => readSegment(ref, consent).catch(() => null)),
+  )).filter((l): l is Ledger => l !== null);
   // "." when the account IS one run: `join(root, ".", rel)` is `join(root, rel)`, so a caller that
   // rebuilds the path from the account does not have to special-case a run rooted at itself.
   const rel = relative(root, run) || ".";
@@ -609,20 +602,25 @@ export async function verifyAccount(account: Account): Promise<Verified> {
       const path = join(account.root, run.run, l.rel);
       let bytes: Uint8Array;
       try {
-        bytes = await readRunFile(path);
+        // **THE RECORDED RANGE AND NOT THE FILE AROUND IT** (`run_gzip.ts` `readRunRange`, 2026-12-22): the
+        // object was the range, so a PLAIN file is seeked and read for exactly the range. A gzipped one
+        // cannot be seeked and is still read whole, as it was - what `readRunFile` did for BOTH kinds, which
+        // on the owner's 3.1 GB tree was every byte a second time.
+        bytes = await readRunRange(path, l.start, l.end);
       } catch (e) {
         v.bad.push({ rel: l.rel, run: run.run, why: "unreadable: " + String(e).split("\n")[0] });
         continue;
       }
-      if (bytes.length < l.end) {
+      // A SHORT ANSWER IS THE FILE ENDING INSIDE THE RANGE: `start + bytes.length` is its length then.
+      if (bytes.length < l.end - l.start) {
         v.bad.push({
           rel: l.rel,
           run: run.run,
-          why: `file is ${bytes.length} bytes, the account's range ends at ${l.end}`,
+          why: `file is ${l.start + bytes.length} bytes, the account's range ends at ${l.end}`,
         });
         continue;
       }
-      const got = await sha256(bytes.subarray(l.start, l.end));
+      const got = await sha256(bytes);
       if (got !== l.sha256) {
         v.bad.push({
           rel: l.rel,
@@ -633,32 +631,6 @@ export async function verifyAccount(account: Account): Promise<Verified> {
     }
   }
   return v;
-}
-
-/**
- * The stored bytes, gzipped — the number the card quotes as "256 MB of real conversation".
- *
- * A compressed figure is the only one that can be compared with a vendor's storage line, and the trace
- * tree compresses well because it is JSON with a repeated shape. Streaming, so the size of the tree does
- * not have to fit in memory.
- */
-export async function gzipOf(account: Account): Promise<number> {
-  const cs = new CompressionStream("gzip");
-  const writer = cs.writable.getWriter();
-  const feed = (async () => {
-    for (const run of account.runs) {
-      for (const l of run.segments) {
-        if (!l.decision.store) continue;
-        const bytes = await readRunFile(join(account.root, run.run, l.rel));
-        await writer.write(bytes.subarray(l.start, Math.min(l.end, bytes.length)));
-      }
-    }
-    await writer.close();
-  })();
-  let n = 0;
-  for await (const chunk of cs.readable) n += (chunk as Uint8Array).length;
-  await feed;
-  return n;
 }
 
 /**

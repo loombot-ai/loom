@@ -30,6 +30,7 @@ import {
   summarize,
   verifyAccount,
 } from "../loom/segments.ts";
+import { readRunRange } from "../loom/run_gzip.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const ON: Consent = { upload: true, at: "2026-10-18T00:00:00Z" };
@@ -325,6 +326,106 @@ Deno.test({
       await Deno.remove(run, { recursive: true });
     }
   },
+});
+
+// ============================== WHAT ONE READ COSTS ==============================
+//
+// (2026-12-22.) Both claims below are about HOW MANY BYTES THE ACCOUNT TAKES OFF DISK, which no answer
+// states - so the fixture counts the reads themselves. `Deno.readFile` is the WHOLE-FILE reader
+// (`run_gzip.ts` `readRunFile`): a test that sees it called while proving or measuring an account is a
+// test that saw a whole file read.
+
+/** `Deno.readFile` COUNTED for the length of one call: how many times it was asked, and how many at once. */
+async function countingReads<T>(
+  fn: () => Promise<T>,
+): Promise<{ readonly out: T; readonly calls: number; readonly most: number }> {
+  const real = Deno.readFile;
+  let calls = 0;
+  let inFlight = 0;
+  let most = 0;
+  Deno.readFile = ((...args: unknown[]) => {
+    calls += 1;
+    inFlight += 1;
+    most = Math.max(most, inFlight);
+    return (real as (...a: unknown[]) => Promise<Uint8Array>)(...args).finally(() => {
+      inFlight -= 1;
+    });
+  }) as unknown as typeof Deno.readFile;
+  try {
+    return { out: await fn(), calls, most };
+  } finally {
+    Deno.readFile = real;
+  }
+}
+
+Deno.test("segments: proving an account reads the recorded RANGE, not the whole file again", async () => {
+  const run = await fixture();
+  try {
+    const account = await accountOf(run, ON);
+    // THE PROOF READS ONLY THE RANGES (`run_gzip.ts` `readRunRange`): a plain file is seeked and read for
+    // exactly `[start, end)`, so the whole-file reader is asked for NOTHING. Before the range reader it was
+    // asked for all eight files, whole, a second time - and for the owner's 3.1 GB tree that was every byte
+    // of every trace twice.
+    const { out: v, calls } = await countingReads(() => verifyAccount(account));
+    assertEquals([v.checked, v.bad], [8, []]);
+    assertEquals(calls, 0, "verifyAccount read " + calls + " file(s) whole");
+  } finally {
+    await Deno.remove(run, { recursive: true });
+  }
+});
+
+Deno.test("segments: a run's files are read at once, not one after another", async () => {
+  const run = await fixture();
+  try {
+    // THE FIXTURE IS EIGHT SEGMENT FILES IN ONE RUN: the loop awaited one `readSegment` before the next -
+    // every byte of the tree one file at a time - and now they are read together.
+    const { out: account, most } = await countingReads(() => accountOf(run, ON));
+    assertEquals(account.runs[0].segments.length, 8);
+    assert(most > 1, "the files were read one at a time (" + most + " at once)");
+    // AND THE ORDER IS THE WALK'S, whatever order the reads finished in.
+    assertEquals(
+      account.runs[0].segments.map((l) => l.rel),
+      (await segmentsOfRun(run)).map((ref) => ref.rel),
+    );
+  } finally {
+    await Deno.remove(run, { recursive: true });
+  }
+});
+
+Deno.test("segments: a corrupt range in an account is a bad entry, not a RangeError", async () => {
+  const run = await fixture();
+  try {
+    const account = await accountOf(run, ON);
+    const one = account.runs[0].segments.find((l) => l.decision.store)!;
+    // AN ACCOUNT IS A SAVED FILE A PROOF IS ASKED TO TRUST, AND `end` IS A NUMBER IN IT: 1e12 is one a corrupt
+    // or hand-edited record holds. The proof must answer "this segment is bad" - not allocate a terabyte and
+    // die with a RangeError, which is what a read that sizes its buffer from `end - start` does on a gzip.
+    const corrupt = {
+      ...account,
+      runs: [{ ...account.runs[0], segments: [{ ...one, end: 1e12 }] }],
+    };
+    const v = await verifyAccount(corrupt);
+    assertEquals(v.checked, 1);
+    assertEquals(v.bad.length, 1, "the corrupt range was accepted: " + JSON.stringify(v.bad));
+    assertStringIncludes(v.bad[0].why, "the account's range ends at 1000000000000");
+    // AND THE NUMBER IT QUOTES IS THE FILE'S OWN, which a short range read knows: start + bytes. (The
+    // segment's range stops at its last message; the FILE runs to its trailing newline, one byte further.)
+    const size = (await Deno.stat(join(account.root, account.runs[0].run, one.rel))).size;
+    assertStringIncludes(v.bad[0].why, "file is " + size + " bytes");
+    // THE GZIP PATH IS THE ONE THAT CANNOT BE CLAMPED TO A STAT, so it is the one that was sizing a buffer
+    // from the account's number: the same absurd `end` over a gzip answers the file's bytes.
+    const gz = join(run, "root/trace/history-4.jsonl.gz");
+    const payload = new TextEncoder().encode("y".repeat(4096));
+    const gzipped = await new Response(
+      new Blob([payload as unknown as BlobPart]).stream().pipeThrough(
+        new CompressionStream("gzip"),
+      ),
+    ).arrayBuffer();
+    await Deno.writeFile(gz, new Uint8Array(gzipped));
+    assertEquals((await readRunRange(gz, 0, 1e12)).length, payload.length);
+  } finally {
+    await Deno.remove(run, { recursive: true });
+  }
 });
 
 function decisions(
