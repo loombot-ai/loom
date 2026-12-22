@@ -29,8 +29,10 @@ const SENTENCE = KEY + " has no value in ~/.loom/pii.json, so there is no key to
 /** A stub OpenAI endpoint that COUNTS: zero is the claim, and only something that would answer can make it. */
 function stub() {
   const requests: string[] = [];
+  const auth: (string | null)[] = [];
   const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
     requests.push(new URL(req.url).pathname);
+    auth.push(req.headers.get("authorization"));
     return new Response(JSON.stringify({ error: { message: "the stub answers nothing" } }), {
       status: 400,
       headers: { "content-type": "application/json" },
@@ -38,6 +40,7 @@ function stub() {
   });
   return {
     requests,
+    auth,
     url: "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port + "/v1",
     close: () => server.shutdown(),
   };
@@ -54,6 +57,22 @@ async function keylessHome(url: string): Promise<string> {
       providers: { nokey: { protocol: "openai", model: "m", baseUrl: url, keyEntry: KEY } },
       default: "nokey",
     }) + "\n",
+  );
+  return home;
+}
+
+/** A home whose config names ONE entry, `proxy`: a URL and NO `keyEntry` - a proxy, which needs no key. */
+async function proxyHome(url: string): Promise<string> {
+  const home = await scratchDir("front-end-home-");
+  const path = configPath(home)!;
+  await Deno.mkdir(dirname(path), { recursive: true });
+  await Deno.writeTextFile(
+    path,
+    JSON.stringify({
+      providers: { proxy: { protocol: "openai", model: "m", baseUrl: url } },
+      default: "proxy",
+    }) +
+      "\n",
   );
   return home;
 }
@@ -339,6 +358,95 @@ Deno.test("keyless, loombot: the session OPENS, its first message gets the sente
     assertEquals(addPii(KEY, "test-key-value", piiPath(home)!).code, 0);
     agent.send("continue");
     await until("a request once the key exists", () => llm.requests.length > 0);
+  } finally {
+    await reg.closeAll();
+    clearProviderRegistry();
+    await llm.close();
+  }
+});
+
+/** What an openai client sends with no key (`openai.ts` NO_KEY): the SDK refuses an empty one. */
+const NO_KEY_HEADER = "Bearer no-key-configured";
+
+// A PROXY NEEDS NO KEY, ON EVERY DOOR: a saved entry with a URL and no `keyEntry` runs keyless, exactly as the
+// one-off `PROTOCOL:MODEL@URL` does - the request reaches the endpoint, with no Authorization header.
+Deno.test("keyless PROXY entry, CLI task mode: the request is SENT, with no key", async () => {
+  const llm = stub();
+  try {
+    const r = await loom(["go"], await proxyHome(llm.url));
+    assert(!r.said.includes("has no value in ~/.loom/pii.json"), r.said);
+    assert(llm.requests.length > 0, "the request reached the proxy: " + r.said);
+    assertEquals(
+      llm.auth[0],
+      NO_KEY_HEADER,
+      "and carried no key - the placeholder a one-off @URL sends",
+    );
+  } finally {
+    await llm.close();
+  }
+});
+
+Deno.test("keyless PROXY entry, loom acp: the first prompt is SENT, with no key", async () => {
+  const llm = stub();
+  const home = await proxyHome(llm.url);
+  const s = await scriptFile([{ final: "never" }]);
+  const c = await acp(home, { LOOM_ACP_PROVIDER: "scripted:" + s });
+  try {
+    await c.call("initialize", { protocolVersion: 1, clientCapabilities: {} });
+    const sess = await c.call("session/new", { cwd: c.ws, mcpServers: [] });
+    const sessionId = sess.result?.sessionId;
+    const set = await c.call("session/set_config_option", {
+      sessionId,
+      configId: "model",
+      value: "proxy",
+    });
+    assertEquals(set.error, undefined, JSON.stringify(set));
+    const done = await c.call("session/prompt", {
+      sessionId,
+      prompt: [{ type: "text", text: "go" }],
+    });
+    assert(
+      !JSON.stringify(done).includes("has no value in ~/.loom/pii.json"),
+      JSON.stringify(done),
+    );
+    assert(llm.requests.length > 0, "the request reached the proxy: " + c.stderr());
+    assertEquals(
+      llm.auth[0],
+      NO_KEY_HEADER,
+      "and carried no key - the placeholder a one-off @URL sends",
+    );
+  } finally {
+    await c.close();
+    await llm.close();
+  }
+});
+
+Deno.test("keyless PROXY entry, loombot: the first message is SENT, with no key", async () => {
+  const llm = stub();
+  const home = await proxyHome(llm.url);
+  const workdir = await scratchDir("front-end-loombot-");
+  const parsed = parseLoombotArgv([], workdir);
+  if (parsed.kind !== "ok") throw new Error("this argv must parse");
+  const reg = new Registry({
+    home,
+    workdir,
+    sessionOptions: sessionOptionsFor(parsed.args.agent, { home }),
+  });
+  try {
+    const made = reg.create(workdir);
+    if (!made.ok) throw new Error(made.reason);
+    const agent = await reg.open(made.sess.id);
+    agent.send("hello");
+    await until(
+      "a request at the proxy",
+      () => llm.requests.length > 0,
+      () => JSON.stringify(reg.items(made.sess.id)),
+    );
+    assertEquals(
+      llm.auth[0],
+      NO_KEY_HEADER,
+      "and carried no key - the placeholder a one-off @URL sends",
+    );
   } finally {
     await reg.closeAll();
     clearProviderRegistry();

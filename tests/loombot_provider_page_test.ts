@@ -4244,11 +4244,6 @@ Deno.test("panel + api: the verify button reports WHAT THE FORM SHOWS, and names
       typeInto(rig, "provurl", inTheForm.url);
       typeInto(rig, "provmodel", "model-from-the-form");
       const before = await Deno.readTextFile(configPath(c.home)!);
-      // The protocol's own key name has a value, so the call is SENT (a keyless one is refused before it).
-      assertEquals(
-        addPii("OPENAI_API_KEY", "sk-verify-button-0123456789", piiPath(c.home)!).code,
-        0,
-      );
       await panel.provVerify();
       assertEquals(inTheForm.bodies.length, 1, "the form's own endpoint is what answered");
       assertEquals(inTheForm.bodies[0].model, "model-from-the-form", "with the model on screen");

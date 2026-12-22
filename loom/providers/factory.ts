@@ -162,11 +162,17 @@ async function fromEntry(
         `Set one in the config file, or write ${entry.name}:MODEL@URL`,
     );
   }
-  // A KEY THE ENTRY NAMES AND THE PII LIST DOES NOT HOLD: the provider is built anyway, after the refusals
+  // A KEY THE ENTRY NEEDS AND THE PII LIST DOES NOT HOLD: the provider is built anyway, after the refusals
   // about the entry's own SHAPE above, and refuses its first CALL (`KeylessProvider`). Every front end opens
   // its session the same way and meets the absence at the first prompt, through its own provider-error path
   // - nothing is sent.
-  if (missingKeyEntry(entry)) {
+  //
+  // A PROXY NEEDS NO KEY (Xiaohu, 2026-12-22): an entry with a URL (its `baseUrl`, or the spec's `@URL`) and no
+  // `keyEntry` of its own runs with no key, exactly as the one-off `PROTOCOL:MODEL@URL` does - whatever
+  // authenticates is in front of it. An entry that NAMES a `keyEntry` says it needs one, so a name with no
+  // value is still refused (the measured `401 Token is invalid`), and so is an entry with no URL and no key.
+  const needsKey = entry.keyEntry !== undefined || !baseUrl;
+  if (needsKey && missingKeyEntry(entry)) {
     return new KeylessProvider(
       () => missingKeyEntry(entry),
       () => fromEntry(entry, spec, maxTokens),
