@@ -270,9 +270,6 @@ function frontMatter(
  */
 export const FRONT_MATTER_FIELDS = ["name", "description", "as_of", "kind"] as const;
 
-/** One named one-line field of an entry's front matter. */
-export type FrontMatterField = (typeof FRONT_MATTER_FIELDS)[number];
-
 /**
  * The block's own text — THE SAME BOUNDARY `front_matter.ts` reads, written a second time on purpose. That
  * module exports the reader and not its boundary, and the question here ("did the reader PARSE this block,
