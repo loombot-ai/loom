@@ -304,7 +304,7 @@ async function buildNode(
       const got = await content(m.content, ctx.images);
       const res: J = {
         source_call_id: cid,
-        content: got.length || !m.meta?.error ? got : m.meta.error,
+        content: got.length || !m.meta?.error ? got : String(m.meta.error),
       };
       const rx: J = {};
       if (m.meta) rx.loom_meta = m.meta;

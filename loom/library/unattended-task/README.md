@@ -34,8 +34,8 @@ the task names (where none is named, your final reply).
   mentions — a count needs every instance, a "current" value the latest by date, "how long ago" date
   arithmetic. Do not answer from memory without searching. Give one specific best answer in the format asked,
   even when unsure.
-- **Material that will be gone when you are asked about it later:** copy it in verbatim, and add an index of
-  the facts, names and values in it; a summary drops the detail a later question asks for.
+- **Material that will be gone when you are asked about it later:** copy it verbatim into your notes, and add
+  an index of the facts, names and values in it; a summary drops the detail a later question asks for.
 - **A reply in an ongoing conversation:** every instruction, preference and fact given in EARLIER turns still
   binds; check the reply against each of them as well as the latest message.
 - **Before you finish**, re-read the task and check each requirement against what you produced: exact path,
