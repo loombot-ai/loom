@@ -509,6 +509,10 @@ export class Session {
       // A SESSION'S RUN IS A RUN FOLDER, read through `readRunFile` everywhere: its final files are kept
       // gzipped (`run_gzip.ts`). Only when the run folder IS where the workers write.
       compressFinal: opts.logDir === undefined,
+      // NO OPENING IN A RESUMED CONVERSATION — one with turns on disk — whose first message is long past. A
+      // `--task-file` SEED is not that: it is a NEW run whose earlier conversation is fixture, so its opening
+      // goes after the seed and right before the request, as in any task run.
+      opening: onDisk?.length ? undefined : opts.opening,
       provider: await makeProvider(opts.provider, opts.maxTokens, opts.providerKey),
       // A sub-agent's `{ provider }` is built by the SAME factory with the SAME `--max-tokens`: a
       // session flag, which each provider applies to its own model.
