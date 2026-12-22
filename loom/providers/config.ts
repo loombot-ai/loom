@@ -939,7 +939,7 @@ export function piiKeyLookup(home?: HomeArg): (name: string) => string | undefin
  *   1. `keyEntry`, when the entry names one;
  *   2. the ADAPTER'S own default name (`ADAPTER_KEY_VARS` - `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) when it
  *      names none;
- *   3. nothing - and then `missingKeyEntry` is what refuses the run, with a sentence naming the name.
+ *   3. nothing - and then `missingKeyEntry` names it, and the provider refuses its first call with it.
  */
 export function resolveKey(
   entry: { keyEntry?: string },
@@ -971,8 +971,9 @@ export function keySourceLabel(r: ResolvedKey): string {
  *
  * WHY THIS EXISTS, MEASURED 2026-11-08: an entry with no key was CALLED anyway and answered
  * `401 Token is invalid` - a sentence about a token the person never had, with no next step and no mention
- * of the name that was actually missing. So the name is said BEFORE the run: `loom` and `loom acp` refuse
- * with it, `loombot` warns with it at boot and on its page.
+ * of the name that was actually missing. So the name is said BEFORE anything is sent: the provider built for
+ * such an entry refuses its first call with it, on every front end (`factory.ts` `KeylessProvider`), and
+ * `loombot` also warns with it at boot and on its page.
  *
  * IT IS THE ENTRY'S OWN `keyEntry`, OR THE ADAPTER'S OWN DEFAULT NAME, AND NOTHING ELSE. A protocol with no
  * default name at all (`bedrock`, `chatgpt`, `scripted`) is not this function's business and returns
@@ -1179,6 +1180,41 @@ export function resolveSpec(
   opts: { flag?: string; config: LoomConfig; path?: string; noModel?: ResolveOpts["noModel"] },
 ): SpecResult {
   return resolveProvider({ ...opts, env: () => undefined });
+}
+
+/**
+ * **WHICH PROVIDER RUNS, FOR EVERY FRONT END** - the CLI (`main.ts`), `loom acp` (`acp/mod.ts`) and loombot
+ * (`loombot/serve.ts` `sessionProvider`, `loombot/registry.ts` `setModel`) all call this, and none keeps a
+ * copy. A door's own POLICY sits on top of it (loombot's fallback to the default, its own `noModel` words;
+ * the CLI's first-run wizard), never a second resolution.
+ *
+ * A ONE-OFF SPEC NEVER READS THE FILE, and that is a RULE rather than an optimisation: a flag containing ":"
+ * or "@" (`PROTOCOL:MODEL[@URL]`) needs no entry and no `default`, so a machine whose `~/.loom/config.json`
+ * is broken (or holds a field this build refuses) can still run a hermetic `scripted:` test or a one-off
+ * against another endpoint. Measured: a real config carrying a field the reader refused failed every
+ * `scripted:` run in the suite until this rule existed. A bare name and an absent flag DO read it (the entry
+ * has to be found; `default` is the point), and a file that cannot be read THROWS its `ConfigError`.
+ *
+ * NO KEY CHECK HERE: a keyless entry RESOLVES, and its provider refuses the first call
+ * (`factory.ts` `KeylessProvider`), so every door meets the absence at the same moment.
+ */
+export function chooseProvider(opts: {
+  flag?: string;
+  model?: string;
+  home?: HomeArg;
+  env?: ResolveOpts["env"];
+  noModel?: ResolveOpts["noModel"];
+} = {}): SpecResult {
+  const flag = opts.flag?.trim();
+  const oneOff = !!flag && (flag.includes(":") || flag.includes("@"));
+  return resolveProvider({
+    flag,
+    model: opts.model,
+    config: oneOff ? emptyConfig() : loadConfig({ home: opts.home }),
+    path: configPath(opts.home),
+    ...(opts.env ? { env: opts.env } : {}),
+    ...(opts.noModel ? { noModel: opts.noModel } : {}),
+  });
 }
 
 /** ONE PROVIDER, RESOLVED - the choice every caller wants, built in one place. */

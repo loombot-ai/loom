@@ -54,12 +54,12 @@ import { type AgentFlags, agentOptions, checkFlagValues, type LoomArgs } from ".
 // ENTRY the window and the turn cap come from (`agentSessionOptions`), and the pii entry its key is read
 // from (see `sessionProvider` and `main`).
 import {
+  chooseProvider,
   configPath,
   loadConfig,
   type LoomConfig,
   missingKeyEntry,
   noKeySentence,
-  resolveProvider,
   resolveSpec,
   type SpecChoice,
 } from "../loom/providers/config.ts";
@@ -518,24 +518,36 @@ function noModelAtLoombot(why: { path?: string; name?: string }): string {
  * that refuses to start and says why.
  */
 export function sessionProvider(opts: { home?: HomeArg; model?: string } = {}): SpecChoice {
-  const path = configPath(opts.home);
-  let config: LoomConfig;
-  try {
-    config = loadConfig({ home: opts.home });
-  } catch (e) {
-    throw new UsageError(
+  // **THE WORDS ARE LOOMBOT'S OWN** (`noModelAtLoombot`): the shared message teaches `--provider`, which this
+  // door refuses by name, and this is the first thing a person with nothing configured reads.
+  // **THE RESOLUTION IS THE SHARED ONE** (`config.ts` `chooseProvider`, which the CLI and `loom acp` call
+  // too): a stored choice is written in the flag spelling (`registry.setModel`), so a one-off
+  // `PROTOCOL:MODEL` reads no config file. NO ENVIRONMENT TRIPLE (`env: none`): a server does not adopt a
+  // key out of its own environment for sessions nobody pointed at it. A CHOICE MADE FOR THIS CONVERSATION
+  // WINS; what is loombot's own is the fallback below.
+  const none = () => undefined;
+  const fileUnreadable = (e: unknown) =>
+    new UsageError(
       "loombot: no session can start - the provider config cannot be read.\n  " +
         (e instanceof Error ? e.message : String(e)),
     );
+  let chosen;
+  if (opts.model) {
+    try {
+      chosen = chooseProvider({ flag: opts.model, home: opts.home, env: none });
+    } catch {
+      chosen = undefined; // the default below says why the file cannot be read
+    }
   }
-  // **THE WORDS ARE LOOMBOT'S OWN** (`noModelAtLoombot`): the shared message teaches `--provider`, which this
-  // door refuses by name, and this is the first thing a person with nothing configured reads.
-  // A CHOICE MADE FOR THIS CONVERSATION WINS, and goes through the one function both doors resolve a
-  // provider with (`resolveProvider`: the flag, else the file default). The DOORS differ in which spellings
-  // reach it - the flag takes an entry name, the file default takes a spec - so a stored choice is written
-  // in the flag spelling (`registry.setModel`).
-  const chosen = opts.model ? resolveProvider({ config, path, flag: opts.model }) : undefined;
-  const choice = chosen?.ok ? chosen : resolveSpec({ config, path, noModel: noModelAtLoombot });
+  let choice;
+  if (chosen?.ok) choice = chosen;
+  else {
+    try {
+      choice = chooseProvider({ home: opts.home, env: none, noModel: noModelAtLoombot });
+    } catch (e) {
+      throw fileUnreadable(e);
+    }
+  }
   // A STORED CHOICE THAT NO LONGER RESOLVES DOES NOT REFUSE THE START: the conversation opens on the default
   // rather than becoming unopenable because a model was renamed or a tap was removed out from under it. The
   // refusal belongs where the choice is MADE, not where it is obeyed - `specResolves` below is what the page

@@ -545,14 +545,15 @@ Deno.test("an entry spelled `url`: the RUN is refused, BY NAME, and nothing is w
 });
 
 /**
- * THE KEY VARIABLE, CHECKED BEFORE ANYTHING IS SENT (card t20261108-160706-4711).
+ * THE KEY, CHECKED BEFORE ANYTHING IS SENT (card t20261108-160706-4711) - at the FIRST PROMPT, the one timing
+ * every front end shares (`providers/factory.ts` `KeylessProvider`).
  *
  * MEASURED 2026-11-08: a machine whose shell had not exported the variable its entry named answered
  * `[loom] provider error: 401 Token is invalid.` and exited - a sentence about a token the person never had,
  * with no next step. So the assertion is NOT the exit code: it is the COUNT at a stub endpoint. Zero requests
  * is the whole claim, and it can only be made against something that would have answered.
  */
-Deno.test("a key variable the entry names, missing from the shell: refused BY NAME, and nothing is sent", async () => {
+Deno.test("a key the entry names, missing from the pii list: the first prompt is refused BY NAME, and nothing is sent", async () => {
   const requests: string[] = [];
   const stub = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
     requests.push(new URL(req.url).pathname);
@@ -593,10 +594,20 @@ Deno.test("a key variable the entry names, missing from the shell: refused BY NA
           stdout: "piped",
           stderr: "piped",
         }).output();
-        const err = new TextDecoder().decode(r.stderr);
+        const err = new TextDecoder().decode(r.stdout) + new TextDecoder().decode(r.stderr);
         assertEquals(r.code, 1, "the run was refused, with the code a machine fault gets: " + err);
-        assertStringIncludes(err, "LOOM_TEST_KEY_NOT_SET");
-        assertStringIncludes(err, "run loom again");
+        // AT THE FIRST PROMPT, AS A PROVIDER ERROR (`factory.ts` `KeylessProvider`): the session opened,
+        // the first call refused before building a request, and task mode exits 1 on it as on any other.
+        assertStringIncludes(
+          err,
+          "provider error: LOOM_TEST_KEY_NOT_SET has no value in ~/.loom/pii.json, so there is no key to " +
+            "send - add it with `loom pii add LOOM_TEST_KEY_NOT_SET <your key>`.",
+        );
+        assertEquals(
+          err.split("LOOM_TEST_KEY_NOT_SET has no value").length - 1,
+          1,
+          "said ONCE - a missing key is not retried: " + err,
+        );
         assert(!err.includes("401"), "nothing about a token the person never had: " + err);
         assertEquals(
           requests.length,

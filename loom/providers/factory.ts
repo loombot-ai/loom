@@ -26,7 +26,15 @@
 import type { Provider } from "./types.ts";
 import { ScriptedProvider } from "./scripted.ts";
 import { UsageError } from "../usage_error.ts";
-import { configuredProvider, piiKeyLookup, type ProviderEntry, resolveKey } from "./config.ts";
+import {
+  configuredProvider,
+  missingKeyEntry,
+  noKeySentence,
+  piiKeyLookup,
+  type ProviderEntry,
+  resolveKey,
+} from "./config.ts";
+import { ANTHROPIC_LIMITS, BEDROCK_LIMITS, OPENAI_LIMITS } from "./attachment_limits.ts";
 import type { AwsTarget } from "./aws_creds.ts";
 
 /**
@@ -148,15 +156,20 @@ async function fromEntry(
   }
   // The spec's own `@URL` beats the entry's `baseUrl`: it is the more specific of the two, typed for this run.
   const baseUrl = specUrl || entry.baseUrl || "";
+  if (entry.protocol === "openai" && !baseUrl) {
+    throw new UsageError(
+      `bad provider: ${spec} — the entry '${entry.name}' has no baseUrl and the spec has no @URL. ` +
+        `Set one in the config file, or write ${entry.name}:MODEL@URL`,
+    );
+  }
+  // A KEY THE ENTRY NAMES AND THE PII LIST DOES NOT HOLD: the provider is built anyway, after the refusals
+  // about the entry's own SHAPE above, and refuses its first CALL (`KeylessProvider`). Every front end opens
+  // its session the same way and meets the absence at the first prompt, through its own provider-error path
+  // - nothing is sent.
+  if (missingKeyEntry(entry)) return new KeylessProvider(entry, spec, maxTokens);
   const key = resolveKey(entry, entry.protocol);
   switch (entry.protocol) {
     case "openai": {
-      if (!baseUrl) {
-        throw new UsageError(
-          `bad provider: ${spec} — the entry '${entry.name}' has no baseUrl and the spec has no @URL. ` +
-            `Set one in the config file, or write ${entry.name}:MODEL@URL`,
-        );
-      }
       const { OpenAIProvider } = await import("./openai.ts");
       return new OpenAIProvider(model, baseUrl, key.value);
     }
@@ -507,4 +520,58 @@ export function splitAnthropicSpec(rest: string): { model: string; baseUrl: stri
     );
   }
   return { model, baseUrl };
+}
+
+/**
+ * THE ONE KEY CHECK, FOR EVERY FRONT END: an entry whose key (its `keyEntry`, else the protocol's own name)
+ * has no value in `~/.loom/pii.json` is a provider that REFUSES EACH CALL with `noKeySentence`, before any
+ * request is built - so nothing reaches the endpoint (`tests/provider_cli_test.ts` counts ZERO requests).
+ *
+ * WHY AT THE CALL AND NOT AT STARTUP: the CLI, `loom acp` and loombot each refused at a different moment
+ * (exit before `Session.open`, `setModel`, nothing at all), and a door that forgot the check sent the request
+ * with whatever key resolution fell through to - MEASURED 2026-11-08, `401 Token is invalid`. Here the check
+ * is where the request would be made, so no door can skip it, and each door reports it the way it reports
+ * any provider error: task mode exits 1, a conversation parks with the sentence and stays open.
+ *
+ * THE LIST IS RE-READ ON EVERY CALL, so `loom pii add NAME KEY` and "continue" works with no restart: the
+ * first call that finds the key builds the real provider and hands every later call to it.
+ *
+ * NOT RETRYABLE: a plain `Error` with no status and no throttle name, so `retry.ts` `withTurnDeadline`
+ * propagates it on the first attempt and `worker/agent.ts` reports it once.
+ */
+export class MissingKeyError extends Error {
+  constructor(readonly keyEntry: string) {
+    super(noKeySentence(keyEntry, "add it with `loom pii add " + keyEntry + " <your key>`"));
+    this.name = "MissingKeyError";
+  }
+}
+
+class KeylessProvider implements Provider {
+  #real?: Provider;
+  readonly attachmentLimits;
+  constructor(
+    private readonly entry: ProviderEntry & { name: string },
+    private readonly spec: string,
+    private readonly maxTokens?: number,
+  ) {
+    this.attachmentLimits = entry.protocol === "anthropic"
+      ? ANTHROPIC_LIMITS
+      : entry.protocol === "bedrock" || entry.protocol === "scripted"
+      ? BEDROCK_LIMITS
+      : OPENAI_LIMITS;
+  }
+  get streams(): boolean | undefined {
+    return this.#real?.streams;
+  }
+  discardClient(): void {
+    this.#real?.discardClient?.();
+  }
+  async generate(...a: Parameters<Provider["generate"]>): ReturnType<Provider["generate"]> {
+    if (!this.#real) {
+      const missing = missingKeyEntry(this.entry);
+      if (missing) throw new MissingKeyError(missing);
+      this.#real = await fromEntry(this.entry, this.spec, this.maxTokens);
+    }
+    return await this.#real.generate(...a);
+  }
 }

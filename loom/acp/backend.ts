@@ -51,7 +51,12 @@ export interface BackendConfig {
 interface Entry {
   cwd: string;
   servers: AcpMcpServer[];
+  /** The RESOLVED spec, once something resolved: what the session advertises, and whether it can open. */
   spec?: string;
+  /** The choice AS GIVEN - an entry name, a one-off, or `undefined` for the default - resolved again at the
+   * open. Never the resolved spec: an entry's is `NAME:MODEL`, which the resolver reads as a one-off
+   * naming no protocol. */
+  pick?: string;
   live?: LiveSession;
 }
 
@@ -112,7 +117,12 @@ export class LoomBackend implements Backend {
     } catch {
       spec = undefined; // no default: the client must pick one (set_config_option) before prompting
     }
-    this.#entries.set(sessionId, { cwd: p.cwd, servers: p.mcpServers, spec });
+    this.#entries.set(sessionId, {
+      cwd: p.cwd,
+      servers: p.mcpServers,
+      spec,
+      pick: this.cfg.defaultSpec,
+    });
     return Promise.resolve({ sessionId, model: spec ? modelValueOfSpec(spec) : "" });
   }
 
@@ -125,7 +135,10 @@ export class LoomBackend implements Backend {
         "the model can only be chosen before the first prompt",
       );
     }
-    e.spec = this.cfg.resolve(value).spec; // throws a sentence for an unknown or keyless one
+    // Throws a sentence for an unknown one. A KEYLESS one is accepted: its first prompt answers the provider
+    // error carrying the pii sentence (`providers/factory.ts` `KeylessProvider`), as every front end does.
+    e.spec = this.cfg.resolve(value).spec;
+    e.pick = value;
     return Promise.resolve();
   }
 
@@ -163,7 +176,7 @@ export class LoomBackend implements Backend {
         "no model: start `loom acp --provider ...`, set LOOM_ACP_PROVIDER, configure a default, or set the `model` config option",
       );
     }
-    const { spec, entry } = this.cfg.resolve(e.spec);
+    const { spec, entry } = this.cfg.resolve(e.pick);
     const sessionFile = this.cfg.traceDir
       ? join(this.cfg.traceDir, id, "conversation.jsonl")
       : sessionPath(undefined, e.cwd);

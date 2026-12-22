@@ -9,12 +9,7 @@
 // library. Two binaries, one library, and the tests exercise `serveRegistry` directly rather than through a
 // second entry point — `loom --serve` is GONE, and a comment promising it was stale.
 import { type HomeArg, homeOf } from "../loom/home.ts";
-import {
-  configPath,
-  loadConfig,
-  type LoomConfig,
-  resolveProvider,
-} from "../loom/providers/config.ts";
+import { chooseProvider } from "../loom/providers/config.ts";
 import { dirname, join, resolve } from "@std/path";
 import { type Handoff, Session as Agent } from "../loom/session.ts";
 import {
@@ -357,7 +352,7 @@ interface Session {
    * `setModel` accepts `openai:switched@http://127.0.0.1:9/v1` and returns ok, so this is the flag own
    * grammar and not just a name - my earlier comment here said "an entry name" and was too narrow.
    *
-   * It resolves through `resolveProvider`, the one function both doors resolve a provider with; the doors
+   * It resolves through `chooseProvider`, the one function every door resolves a provider with; the doors
    * differ in which spellings REACH it, which is why this is stored in the flag own spelling rather than the
    * config default one. A choice that no longer resolves falls back to the default instead of making the
    * conversation unopenable (see `sessionProvider`).
@@ -1048,13 +1043,14 @@ export class Registry {
     if (!sess) return { ok: false, message: "no such session" };
     // REFUSED HERE, WHERE IT CAN BE READ, not at the next start - and with the resolution a start makes
     // (`resolveProvider`: flag, else the file default), so a spec that passes here is a spec that starts.
-    let config: LoomConfig;
+    // THE SHARED RESOLVER (`config.ts` `chooseProvider`), the one a start makes: a one-off
+    // `PROTOCOL:MODEL` reads no config file, so a broken file cannot refuse it.
+    let verdict;
     try {
-      config = loadConfig({ home: this.opts.home });
+      verdict = chooseProvider({ flag: spec, home: this.opts.home, env: () => undefined });
     } catch (e) {
       return { ok: false, message: e instanceof Error ? e.message : String(e) };
     }
-    const verdict = resolveProvider({ config, path: configPath(this.opts.home), flag: spec });
     if (!verdict.ok) return { ok: false, message: verdict.message };
     const file = this.modelFile(sess);
     await Deno.mkdir(join(sess.path, SESSIONS_DIR, sess.id), { recursive: true });

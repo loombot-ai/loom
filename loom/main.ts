@@ -326,39 +326,18 @@ async function main(): Promise<number> {
   //
   // A MISSING file is not an error: that is a machine which configured nothing, and `--provider` alone is
   // still enough. A file that exists and cannot be READ stops the run with its own message.
-  const {
-    configPath,
-    emptyConfig,
-    loadConfig,
-    missingKeyEntry,
-    noKeySentence,
-    OPENAI_ENV_KEY_VAR,
-    resolveProvider,
-  } = await import(
-    "./providers/config.ts"
-  );
+  const { chooseProvider, OPENAI_ENV_KEY_VAR } = await import("./providers/config.ts");
   // ONE CLOSURE, because the WIZARD writes the file and the answer then has to be asked for again:
   // `--provider NAME` (an entry)  >  the file's `default`  >  the de-facto OPENAI_API_KEY triple  >  a
   // message that teaches all three. `--model` overrides the model that produced, and that is the ONE
   // override the command line has: pointing at another ENDPOINT means using another service, which is an
-  // entry rather than a flag.
+  // entry rather than a flag. The resolution itself - and the one-off rule that a `PROTOCOL:MODEL` flag
+  // reads no config file - is `chooseProvider`'s, shared with `loom acp` and loombot.
   //
-  // A ONE-OFF SPEC NEVER READS THE FILE, and that is a RULE rather than an optimisation: it needs nothing
-  // from it - no entry, no `default` - so a machine whose `~/.loom/config.json` is broken (or holds an
-  // entry this build refuses) can still run a hermetic `scripted:` test or a one-off against another
-  // endpoint. A BARE NAME does read it, because the entry has to be found; so does an absent flag, which
-  // is the whole point of `default`. Measured: a real `~/.loom/config.json` carrying a field the reader
-  // refuses failed every `scripted:` run in the suite until this line existed.
-  const resolveOnce = () => {
-    const flag = args.provider?.trim();
-    const oneOff = flag !== undefined && flag !== "" && (flag.includes(":") || flag.includes("@"));
-    return resolveProvider({
-      flag,
-      model: args.model,
-      config: oneOff ? emptyConfig() : loadConfig(),
-      path: configPath(),
-    });
-  };
+  // A KEYLESS ENTRY IS NOT REFUSED HERE: the session opens, and its provider refuses the FIRST CALL with
+  // the pii sentence (`providers/factory.ts` `KeylessProvider`) - task mode exits 1 on it, a conversation
+  // shows it and stays open. Nothing is sent either way.
+  const resolveOnce = () => chooseProvider({ flag: args.provider, model: args.model });
   let chosen;
   try {
     chosen = resolveOnce();
@@ -396,37 +375,6 @@ async function main(): Promise<number> {
       console.error(chosen.message);
       return 2;
     }
-  }
-
-  // **THE KEY IS CHECKED BEFORE ANYTHING CAN BE SENT** (card t20261108-160706-4711). An entry that NAMES a
-  // pii entry `~/.loom/pii.json` has no value for cannot run: resolution would fall through to the
-  // adapter's own default name (`providers/config.ts` `resolveKey`), so the provider gets a key for a
-  // different service aimed at this one's endpoint - and answers, MEASURED 2026-11-08, `401 Token is
-  // invalid`, a sentence about a token the person never had, with no next step and no mention of the name
-  // that was actually missing.
-  //
-  // IT STOPS THE RUN WITH EXIT 1, ABOVE `Session.open`: there is no session, no root and no provider object
-  // yet, so the request cannot be made - `tests/provider_cli_test.ts` asserts that by counting requests at a
-  // stub endpoint and requiring ZERO. Exit 1 rather than 2 for the reason the library check below gives: the
-  // command is not wrong, the machine cannot do what it asks.
-  //
-  // THE REFUSAL IS DRIVEN BY THE ENTRY'S OWN `keyEntry` AND NOTHING ELSE, so nothing that needs no key is
-  // refused here: a `scripted:` provider, a `chatgpt` sign-in and a `bedrock` chain all resolve with no
-  // `keyEntry` and go straight through (`missingKeyEntry`'s comment is where that rule is argued).
-  //
-  // AND IT IS A SENTENCE ABOUT THE PII LIST RATHER THAN ABOUT THIS FILE: the key goes in `~/.loom/pii.json`
-  // (0600, `loom pii add NAME KEY`), never here (`providers/config.ts` `parseEntry` names the field), since
-  // a key in a config file is a key in every backup and every screenshot.
-  const missingKey = missingKeyEntry(chosen.choice.entry);
-  if (missingKey) {
-    console.error(
-      "[loom] " +
-        noKeySentence(
-          missingKey,
-          "add it with `loom pii add " + missingKey + " <your key>`, then run loom again",
-        ),
-    );
-    return 1;
   }
 
   if (chosen.choice.source === "env") {
