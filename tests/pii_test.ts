@@ -652,6 +652,25 @@ Deno.test("pii: a list that still carries `extra` is refused, loudly", () => {
     assertStringIncludes(String((e as Error).message), "name, literal and agent");
   }
 });
+Deno.test("pii: a refused name says WHICH name, not its type", () => {
+  // THE MESSAGE SAID `entry 1.name: string is not a name` - the TYPE of the thing that was wrong, not the
+  // thing. In a file a person wrote by hand, with one bad entry among good ones, that named nothing. It
+  // quotes the entry's own name now, and a name that is not a string says what it is instead.
+  const path = join(HOME, "bad-name-named", ".loom", "pii.json");
+  Deno.mkdirSync(join(HOME, "bad-name-named", ".loom"), { recursive: true });
+  Deno.writeTextFileSync(
+    path,
+    JSON.stringify([{ name: "sin", literal: "123456789" }, {
+      name: "my id",
+      literal: "987654321",
+    }]) +
+      "\n",
+  );
+  assertThrows(() => piiRead(path), Error, 'entry 2.name: "my id" is not a name');
+  assertThrows(() => piiRead(path), Error, "letters, digits and _ only");
+  Deno.writeTextFileSync(path, JSON.stringify([{ name: 7, literal: "123456789" }]) + "\n");
+  assertThrows(() => piiRead(path), Error, "entry 1.name must be a string, not number");
+});
 Deno.test("pii: a short value edited into the FILE by hand is read, and it is not masked", async () => {
   // THE READER TAKES IT TOO: the length is a masking rule now, not a validity rule, and a file a person wrote
   // by hand is not refused for holding a short value.
