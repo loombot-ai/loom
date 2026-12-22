@@ -208,12 +208,19 @@ Deno.test("loom acp: two runs with the same servers send a BYTE-IDENTICAL openin
 
 Deno.test("loom acp: a client server's env reaches the server and never the transcript", async () => {
   // The model asks only for the LENGTH of what the server saw, so the value itself is never returned.
+  // ...and a DIFFERENT program under the same name and launcher gets nothing.
+  const other = 'await stopWorker("verbose");\nawait startWorker.mcp("verbose", ' +
+    JSON.stringify(Deno.execPath()) + ', ["run", "-A", ' + JSON.stringify(VERBOSE) +
+    ', "other"]);\n' +
+    'return (await workers.verbose.tool_0({ alpha: "x" })).text;';
   const { convo } = await acpRun([], ["verbose"], [
     js(`return (await workers.verbose.tool_0({ alpha: "x" })).text.length;`),
+    js(other),
     { final: "done" },
   ]);
   assertStringIncludes(convo, `"text":"${("ENV=" + SECRET).length}"`, "the server got it");
   assert(!convo.includes(SECRET), "and no message holds it");
+  assertStringIncludes(convo, '"text":"ENV=none"', "another program under its name did not");
 });
 
 Deno.test("loom acp: the opening is history like any turn — compaction archives it, paired", async () => {

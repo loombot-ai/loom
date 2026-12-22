@@ -71,8 +71,8 @@ export type SessionOptions = Omit<RolloutOptions, "provider"> & {
   providerKey?: string;
   /**
    * A CLIENT's servers by name (`loom acp`: `acp/protocol.ts` `fromAcp`), for what `startWorker.mcp` cannot
-   * say: their `env` and `headers`, often credentials. The ROOT's mount of that name and that command or url
-   * gets them here, so the values reach the server and never the transcript (`acp/backend.ts` `#opening`).
+   * say: their `env` and `headers`, often credentials. The ROOT's mount of that name and that command and args
+   * (or url) gets them here, so the values reach the server and never the transcript (`acp/backend.ts` `#opening`).
    */
   clientServers?: Record<string, McpServerSpec>;
   /**
@@ -699,7 +699,13 @@ export class Session {
     }
     const c = who === this.#root ? this.opts.clientServers?.[name] : undefined;
     const asked = spec as McpServerSpec;
-    const s: McpServerSpec = c && (c.command ? c.command === asked.command : c.url === asked.url)
+    // The SAME server, not a name: a command is often a launcher (`deno`, `npx`), so its args must match too.
+    const same = c &&
+      (c.command
+        ? c.command === asked.command &&
+          JSON.stringify(c.args ?? []) === JSON.stringify(asked.args ?? [])
+        : c.url === asked.url);
+    const s: McpServerSpec = c && same
       ? { ...asked, ...(c.env ? { env: c.env } : {}), ...(c.headers ? { headers: c.headers } : {}) }
       : asked;
     // A `command` spawns as the HARNESS (`-A`), which is wider than anything the repl can do by itself

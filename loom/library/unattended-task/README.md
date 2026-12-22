@@ -1,6 +1,6 @@
 ---
 name: unattended-task
-description: Read when the first message is the whole task and nobody will answer a question - a batch job, a scheduled run, an evaluation - so what counts is what the run leaves behind, not what it says.
+description: Read when the first message is the whole task and nobody will answer a question - a batch job, a scheduled run - so what counts is what the run leaves behind, not what it says.
 as_of: 2026-12-22
 ---
 
@@ -17,7 +17,7 @@ the task names (where none is named, your final reply).
   pass; add or run tests to check the fix.
 - **Read before you call.** Read the files the task names. Before calling a tool the task provides, read its
   signature (`help(workers.<name>.<tool>)`, or the CLI's own help) and use its exact argument names and value
-  formats: a call may be recorded and judged, so an error can count against you. A search or list tool may
+  formats: a wrong call may not be undoable. A search or list tool may
   return only part of the matches — when the task says "all", check you got all (other filters, paging, a
   broader query).
 - **Qualify before you change.** Check each candidate record against EVERY condition of the task (dates,
