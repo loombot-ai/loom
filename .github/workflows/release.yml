@@ -117,8 +117,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: deno task release:r2 --version "$GITHUB_REF_NAME"
       # **AND THE TAP'S TWO LINES, FROM THE BYTES** (2026-12-19): `brew_version` downloads the artifact this
-      # job just published to the bucket, hashes THOSE bytes and writes the formula's url, version and sha256
-      # (a 404 stops it and it writes nothing). The tap is a SEPARATE repository: this clones it with
+      # job just published to the bucket, hashes THOSE bytes and writes the formula's url and sha256 - the url
+      # carries the version, written out twice, because `brew audit --strict` rejects a `version` line (a 404
+      # stops it and it writes nothing). The tap is a SEPARATE repository: this clones it with
       # TAP_TOKEN - a fine-grained PAT with contents:write on loombot-ai/homebrew-tap only, because deploy
       # keys are disabled on this org's repositories - and pushes one commit. The tap's own CI is what runs
       # the real `brew install`; this step only moves the formula to the bytes that were just published.
