@@ -247,6 +247,48 @@ Deno.test("mcp: a tool error surfaces to the agent as a catchable exception", as
   }
 });
 
+// MCP's `tools/call` carries ONE object, so a positional call has nothing to map onto: it is refused, naming
+// the shape that works, and nothing reaches the server (before, it arrived as `{}` and "succeeded").
+Deno.test("mcp: a positional call is refused by name, not sent as {}", async () => {
+  const workdir = await scratchDir("loom-mcp-positional-");
+  const rollout = new Rollout({
+    maxContext: DEFAULT_MAX_CONTEXT,
+    workdir,
+    task: "call a tool positionally",
+    provider: new ScriptedProvider([
+      {
+        tool: "repl_run",
+        args: {
+          code:
+            "const out = []; for (const f of [() => workers.mini.add(2, 40), () => workers.mini.shout('hi')]) " +
+            "{ try { out.push('SENT ' + JSON.stringify(await f())) } catch (e) { out.push('CAUGHT: ' + e.message) } } " +
+            "return out.join(' | ')",
+        },
+      },
+      { final: "done" },
+    ]),
+  });
+  const client = await mountMcpServer(rollout.bridge, "mini", {
+    command: "deno",
+    args: ["run", "-A", SERVER],
+  }, { owner: UNOWNED });
+  try {
+    const seen = agentSaw((await rollout.run()).transcript);
+    assertStringIncludes(
+      seen,
+      "CAUGHT: add takes one object: add({ a, b }) — it was called with 2 positional arguments, and nothing was sent",
+    );
+    assertStringIncludes(
+      seen,
+      "CAUGHT: shout takes one object: shout({ s }) — it was called with 1 positional argument,",
+    );
+    assert(!seen.includes("SENT"), seen);
+  } finally {
+    await client.close();
+    await rollout.close();
+  }
+});
+
 Deno.test("mcp: an image result is SAVED and named in files — read()able in the SAME turn", async () => {
   // `callTool` once filtered `content` to text, so an image was dropped silently; then it saved the image
   // and appended "saved to PATH" and how to look at it, which the agent had to READ before it could write the
