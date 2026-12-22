@@ -19,6 +19,8 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 const repo = fromFileUrl(import.meta.resolve("../"));
 const WHO = fromFileUrl(import.meta.resolve("./fixtures/who_mcp_server.ts"));
 const PUSHER = fromFileUrl(import.meta.resolve("./fixtures/pushing_mcp_server.ts"));
+const VERBOSE = fromFileUrl(import.meta.resolve("./fixtures/verbose_mcp_server.ts"));
+const SECRET = "s3cr3t-value";
 
 type Msg = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
@@ -89,8 +91,10 @@ async function acpRun(flags: string[], servers: string[], steps: unknown[]): Pro
         command: Deno.execPath(),
         args: n === "pusher"
           ? ["run", "-A", PUSHER, "--on-list"]
+          : n === "verbose"
+          ? ["run", "-A", VERBOSE]
           : ["run", "-A", WHO, n.toUpperCase()],
-        env: [],
+        env: n === "verbose" ? [{ name: "SECRET_TOKEN", value: SECRET }] : [],
       })),
     });
     const sessionId = (sess.result as Msg).sessionId as string;
@@ -120,11 +124,15 @@ async function acpRun(flags: string[], servers: string[], steps: unknown[]): Pro
   }
 }
 
-/** The opening's messages, in order, and the text of its one call's result. */
+/** The opening's messages, in order, and each call's result text by call id. */
 function opening(msgs: Stored[]) {
-  const mine = msgs.filter((m) => m.about?.kind === "opening" || m.tool_call_id === "loom_opening");
-  const result = mine.find((m) => m.role === "tool");
-  return { mine, result, text: result ? text(result) : "" };
+  const mine = msgs.filter((m) =>
+    m.about?.kind === "opening" || /^loom_opening_/.test(m.tool_call_id ?? "")
+  );
+  const results = new Map(
+    mine.filter((m) => m.role === "tool").map((m) => [m.tool_call_id, text(m)]),
+  );
+  return { mine, results };
 }
 
 function text(m: Stored): string {
@@ -134,15 +142,20 @@ function text(m: Stored): string {
 Deno.test("loom acp: the client's servers COUNT against the root's budget, and one past it is its own refusal", async () => {
   // Three slots: the root's repl, which runs the opening, and two servers.
   const { msgs } = await acpRun(["--max-processes", "3"], ["a", "b", "c"], [{ final: "done" }]);
-  const { text } = opening(msgs);
-  // Started CONCURRENTLY, so which of the three loses the race for the last slot is not fixed.
-  assertEquals(text.match(/^workers\.[abc]: 1 tool$/gm)?.length, 2, "two fit");
+  const { mine, results } = opening(msgs);
   assertEquals(
-    text.match(/^Error: process budget exhausted: .* before starting '[abc]'$/gm)?.length,
-    1,
-    "and the third is refused by the budget, as its own call's error, hiding no other report",
+    [...results.values()].filter((r) => /^workers\.[abc]: 1 tool\n/.test(r)).length,
+    2,
+    "two fit",
   );
-  assertStringIncludes(text, "name: unattended-task", "the read still ran");
+  const refused = mine.filter((m) => m.meta?.error);
+  assertEquals(refused.length, 1, "the third is refused, as its own call's error");
+  assertStringIncludes(refused[0].meta.error, "process budget exhausted");
+  assertStringIncludes(
+    results.get("loom_opening_4")!,
+    "name: unattended-task",
+    "the read still ran",
+  );
   assertEquals(msgs.filter((m) => m.from === "agent").length, 1, "and the session went on");
 });
 
@@ -150,50 +163,57 @@ Deno.test("loom acp: the opening is ONE harness turn before the first message, a
   const self = 'await stopWorker("a");\nreturn await startWorker.mcp("a", ' +
     JSON.stringify(Deno.execPath()) + ', ["run", "-A", ' + JSON.stringify(WHO) + ', "A"]);';
   const { msgs } = await acpRun([], ["a"], [js(self), { final: "done" }]);
-  const { mine, result, text: got } = opening(msgs);
+  const { mine, results } = opening(msgs);
   const first = msgs.findIndex((m) => m.from === "human");
   assertEquals(mine.map((m) => [m.role, m.from]), [
     ["user", "loom"],
     ["assistant", "loom"],
     ["tool", "tool"],
+    ["tool", "tool"],
   ]);
   assert(mine.every((m) => msgs.indexOf(m) < first), "all of it before the client's first message");
-  const entry = join(repo, "loom/library/unattended-task");
-  assertEquals(
-    JSON.parse(mine[1].tool_calls[0].function.arguments).code,
-    [
-      "const settled = (p) => p.catch((e) => String(e));",
-      "return await Promise.all([",
-      `  settled(startWorker.mcp("a", ${JSON.stringify(Deno.execPath())}, ["run","-A",${
-        JSON.stringify(WHO)
-      },"A"])),`,
-      `  settled(read(${JSON.stringify(entry)})),`,
-      "]);",
-    ].join("\n"),
-  );
+  assertEquals(mine[1].tool_calls.map((c: Stored) => JSON.parse(c.function.arguments).code), [
+    `return await startWorker.mcp("a", ${JSON.stringify(Deno.execPath())}, ["run","-A",${
+      JSON.stringify(WHO)
+    },"A"]);`,
+    `return await read(${JSON.stringify(join(repo, "loom/library/unattended-task"))});`,
+  ]);
   // The model's OWN start of the same server, through the same verb, after stopping the opening's.
-  const own = text(msgs.filter((m) => m.role === "tool" && m.tool_call_id !== "loom_opening")[0]);
-  assertStringIncludes(own, "workers.a: 1 tool");
-  assert(got.startsWith(own + "\nread("), "the same report, byte for byte, then the read");
-  assert(!("elapsed_ms" in result!.meta), "no time: it differs run to run");
-  assertEquals(result!.meta.returned, true);
+  const own = msgs.filter((m) => m.role === "tool" && !/^loom_opening_/.test(m.tool_call_id))[0];
+  assertStringIncludes(text(own), "workers.a: 1 tool");
+  assertEquals(results.get("loom_opening_1"), text(own), "the same report, byte for byte");
+  for (const m of mine.filter((m) => m.role === "tool")) {
+    assert(!("elapsed_ms" in m.meta), "no time: it differs run to run");
+  }
+  assert(typeof own.meta.elapsed_ms === "number", "while the model's own call keeps it");
 });
 
 Deno.test("loom acp: the opening reads the task entry from the system library", async () => {
   const { msgs } = await acpRun([], [], [{ final: "done" }]);
-  const { text } = opening(msgs);
-  assert(text.startsWith("read("), "no servers: the read alone");
-  assertStringIncludes(text, "name: unattended-task");
+  const { results } = opening(msgs);
+  assertEquals([...results.keys()], ["loom_opening_1"], "no servers: the read alone");
+  assertStringIncludes(results.get("loom_opening_1")!, "name: unattended-task");
 });
 
-Deno.test("loom acp: two runs with the same servers send a BYTE-IDENTICAL opening", async () => {
+Deno.test("loom acp: two runs with the same servers send a BYTE-IDENTICAL opening, a capped report included", async () => {
   const bytes = async () => {
-    const { msgs } = await acpRun([], ["a", "b"], [{ final: "done" }]);
+    const { msgs } = await acpRun([], ["verbose", "b"], [{ final: "done" }]);
     return JSON.stringify(opening(msgs).mine.map(({ at: _, ...m }) => m));
   };
   const [one, two] = [await bytes(), await bytes()];
+  assertStringIncludes(one, "not shown (4000-char cap)");
   assertStringIncludes(one, "workers.b: 1 tool");
   assertEquals(one, two);
+});
+
+Deno.test("loom acp: a client server's env reaches the server and never the transcript", async () => {
+  // The model asks only for the LENGTH of what the server saw, so the value itself is never returned.
+  const { convo } = await acpRun([], ["verbose"], [
+    js(`return (await workers.verbose.tool_0({ alpha: "x" })).text.length;`),
+    { final: "done" },
+  ]);
+  assertStringIncludes(convo, `"text":"${("ENV=" + SECRET).length}"`, "the server got it");
+  assert(!convo.includes(SECRET), "and no message holds it");
 });
 
 Deno.test("loom acp: the opening is history like any turn — compaction archives it, paired", async () => {
@@ -206,7 +226,9 @@ Deno.test("loom acp: the opening is history like any turn — compaction archive
   assert(msgs.some((m) => m.about?.kind === "compaction"), "it compacted");
   assert(!msgs.some((m) => m.about?.kind === "opening"), "the opening left the live context");
   assertStringIncludes(archived, '"about":{"kind":"opening"}', "and is in the archive");
-  assertStringIncludes(archived, '"tool_call_id":"loom_opening"', "answered");
+  for (const id of ["loom_opening_1", "loom_opening_2"]) {
+    assertStringIncludes(archived, `"tool_call_id":"${id}"`, "answered");
+  }
 });
 
 Deno.test("a session NOT under ACP has no opening: its first message is the task", async () => {

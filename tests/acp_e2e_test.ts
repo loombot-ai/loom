@@ -117,14 +117,16 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
     const updates = got.filter((m) => m.method === "session/update").map((m) =>
       (m.params as Msg).update as Msg
     );
-    // THE OPENING streams first, as the call it is: one repl_run whose result is the client server's load report.
-    assertEquals(updates.slice(0, 2).map((u) => u.sessionUpdate), [
+    // THE OPENING streams first, as the calls it is: the client server's start (its load report), then the read.
+    assertEquals(updates.slice(0, 4).map((u) => u.sessionUpdate), [
       "tool_call",
+      "tool_call",
+      "tool_call_update",
       "tool_call_update",
     ]);
     assertEquals(updates[0].title, "repl_run");
-    assertStringIncludes(String((updates[1].rawOutput as Msg).output), "workers.mini: ");
-    const turn = updates.slice(2);
+    assertStringIncludes(String((updates[2].rawOutput as Msg).output), "workers.mini: ");
+    const turn = updates.slice(4);
     const kinds = turn.map((u) => u.sessionUpdate);
     // the MCP call the repl code made is streamed INSIDE its repl_run: opened after it, closed before its result
     assertEquals(kinds, [
@@ -162,17 +164,18 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
     assertEquals(calls.map((c: Msg) => c.function_name), [
       "repl_run",
       "repl_run",
+      "repl_run",
       "workers.mini.add",
       "repl_sh",
     ]);
     assertEquals(
-      ((calls[2] as Msg).extra as Msg).loom_parent_call_id,
-      (calls[1] as Msg).tool_call_id,
+      ((calls[3] as Msg).extra as Msg).loom_parent_call_id,
+      (calls[2] as Msg).tool_call_id,
     );
     const results = traj.steps.flatMap((s: Msg) =>
       ((s.observation as Msg | undefined)?.results as Msg[]) ?? []
     );
-    assertEquals(results.length, 4);
+    assertEquals(results.length, 5);
     // ...and the opening's step says the harness took it, as a field.
     const first = traj.steps.find((s: Msg) => (s.tool_calls as Msg[] | undefined)?.length) as Msg;
     assertEquals((first.extra as Msg).loom, { from: "loom", about: { kind: "opening" } });

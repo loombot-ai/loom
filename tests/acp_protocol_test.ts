@@ -7,8 +7,8 @@ import { assert, assertEquals } from "@std/assert";
 import {
   AcpServer,
   type Backend,
+  fromAcp,
   modelValueOfSpec,
-  mountCall,
   project,
   promptText,
   RPC,
@@ -204,23 +204,28 @@ Deno.test("project: a sub-agent's calls are labelled with _meta.loom, prefixed i
   });
 });
 
-Deno.test("mountCall: the startWorker.mcp call an agent would write; env and headers become its option", () => {
+Deno.test("fromAcp: the startWorker.mcp call an agent would write, and the spec with the env and headers it cannot", () => {
   assertEquals(
-    mountCall({ name: "a", command: "srv", args: ["-x"], env: [{ name: "K", value: "v" }] }),
-    'startWorker.mcp("a", "srv", ["-x"], {"env":{"K":"v"}})',
+    fromAcp({ name: "a", command: "srv", args: ["-x"], env: [{ name: "K", value: "v" }] }),
+    {
+      name: "a",
+      spec: { command: "srv", args: ["-x"], env: { K: "v" } },
+      call: 'startWorker.mcp("a", "srv", ["-x"])',
+    },
   );
+  assertEquals(fromAcp({ name: "a", command: "srv", env: [] }).call, 'startWorker.mcp("a", "srv")');
   assertEquals(
-    mountCall({ name: "a", command: "srv", env: [] }),
-    'startWorker.mcp("a", "srv")',
-  );
-  assertEquals(
-    mountCall({
+    fromAcp({
       type: "http",
       name: "b",
       url: "http://h/mcp",
       headers: [{ name: "Authorization", value: "x" }],
     }),
-    'startWorker.mcp("b", "http://h/mcp", [], {"headers":{"Authorization":"x"}})',
+    {
+      name: "b",
+      spec: { url: "http://h/mcp", headers: { Authorization: "x" } },
+      call: 'startWorker.mcp("b", "http://h/mcp")',
+    },
   );
 });
 

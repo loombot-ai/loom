@@ -9,6 +9,7 @@
 // Spec: https://agentclientprotocol.com (protocol version 1). Shapes checked against the Python SDK
 // `agent-client-protocol` 1.1.0, which is what Harbor's `acp_runner.py` speaks.
 import type { ChatMessage } from "../providers/types.ts";
+import type { McpServerSpec } from "../mcp.ts";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -28,7 +29,7 @@ export class RpcError extends Error {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// MCP servers: ACP's shape -> the `startWorker.mcp` call that starts one
+// MCP servers: ACP's shape -> loom's `McpServerSpec` (`../mcp.ts`) and the `startWorker.mcp` call that starts one
 
 export interface AcpMcpServer {
   type?: "http" | "sse" | "stdio";
@@ -41,23 +42,23 @@ export interface AcpMcpServer {
 }
 
 /**
- * The call that starts one ACP server the way an agent would — `startWorker.mcp` — so its value is the load
- * report a self-mount gets, and a refusal (the budget, a bad spec) is that call's own error. A stdio
- * server's `env` and an http server's `headers` become the option of that name. Deterministic: the same
- * server gives the same bytes, which the prompt cache needs. `initialize` advertises `sse: false`, so an
- * SSE server is not special-cased: its url is tried as Streamable HTTP and the failure is the call's own.
+ * One ACP server as loom's `McpServerSpec`, and the `startWorker.mcp` call that starts it the way an agent
+ * would — so its value is the load report a self-mount gets, and a refusal (the budget, a bad spec) is that
+ * call's own error. The call carries no env or header VALUES: a client's are often credentials, so the harness
+ * adds them to the root's mount of that server (`SessionOptions.clientServers`) and they never reach the
+ * transcript. `initialize` advertises `sse: false`, so an SSE server is tried as Streamable HTTP and fails there.
  */
-export function mountCall(s: AcpMcpServer): string {
+export function fromAcp(s: AcpMcpServer): { name: string; spec: McpServerSpec; call: string } {
+  const name = String(s?.name ?? "");
+  const pairs = (xs?: { name: string; value: string }[]) =>
+    Object.fromEntries((xs ?? []).map((p) => [String(p.name), String(p.value)]));
   const remote = s.type === "http" || s.type === "sse" || Boolean(s.url && !s.command);
-  const extra = Object.fromEntries(
-    ((remote ? s.headers : s.env) ?? []).map((p) => [String(p.name), String(p.value)]),
-  );
-  const opts = Object.keys(extra).length ? { [remote ? "headers" : "env"]: extra } : undefined;
-  const args = remote ? [] : s.args ?? [];
-  const argv = [String(s.name ?? ""), (remote ? s.url : s.command) ?? ""] as unknown[];
-  if (args.length || opts) argv.push(args);
-  if (opts) argv.push(opts);
-  return `startWorker.mcp(${argv.map((x) => JSON.stringify(x)).join(", ")})`;
+  const spec: McpServerSpec = remote
+    ? { url: s.url ?? "", headers: pairs(s.headers) }
+    : { command: s.command ?? "", args: s.args ?? [], env: pairs(s.env) };
+  const argv: unknown[] = [name, spec.url ?? spec.command];
+  if (spec.args?.length) argv.push(spec.args);
+  return { name, spec, call: `startWorker.mcp(${argv.map((x) => JSON.stringify(x)).join(", ")})` };
 }
 
 // ---------------------------------------------------------------------------------------------------------

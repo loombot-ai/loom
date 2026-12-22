@@ -16,8 +16,8 @@ import type { UsageLine } from "../traces.ts";
 import {
   type AcpMcpServer,
   type Backend,
+  fromAcp,
   modelValueOfSpec,
-  mountCall,
   RPC,
   RpcError,
   type StopReason,
@@ -192,6 +192,7 @@ export class LoomBackend implements Backend {
       provider: spec,
       task: "",
       opening: this.#opening(e.servers),
+      clientServers: Object.fromEntries(e.servers.map(fromAcp).map((s) => [s.name, s.spec])),
       sessionFile,
       mode: "interactive",
     }, {
@@ -208,31 +209,27 @@ export class LoomBackend implements Backend {
   }
 
   /**
-   * THE OPENING (`AgentWorker.#opening`): the code the root runs in its repl as one turn before the client's
-   * first message — `startWorker.mcp` for each client server (`mountCall`) and a `read` of the system
-   * library's `TASK_ENTRY`, concurrently. So the client's servers are the ROOT's exactly as if it had started
-   * them, because it did: each costs it one slot, it can stop and restart it, its exit notice and pushes reach
-   * it, and a sub-agent does not see it. Each value is what that call gives an agent — the load report a
-   * self-mount gets, or a refusal (the budget included) as its error's text, so one refusal hides no other
-   * report and the session goes on.
+   * THE OPENING (`AgentWorker.#opening`): the calls the root runs in its repl as one turn before the client's
+   * first message — `startWorker.mcp` for each client server (`fromAcp`), then a `read` of the system
+   * library's `TASK_ENTRY`. So the client's servers are the ROOT's exactly as if it had started them, because
+   * it did: each costs it one slot, it can stop and restart it, its exit notice and pushes reach it, and a
+   * sub-agent does not see it. Each result is what that call gives an agent — the load report a self-mount
+   * gets, or a refusal (the budget included) as its own error — and the session goes on.
    *
    * The entry is read only when this run's system library has it: a candidate library under evaluation
    * (`LOOM_SYSTEM_LIBRARY`) may not.
    */
-  #opening(servers: AcpMcpServer[]): string | undefined {
+  #opening(servers: AcpMcpServer[]): string[] {
     const entry = join(this.cfg.systemLibraryDir ?? BUILTIN_DIR, TASK_ENTRY);
     let has = false;
     try {
       has = Deno.statSync(join(entry, "README.md")).isFile;
     } catch { /* absent */ }
-    const calls = [...servers.map(mountCall), ...(has ? [`read(${JSON.stringify(entry)})`] : [])];
-    if (!calls.length) return undefined;
     return [
-      "const settled = (p) => p.catch((e) => String(e));",
-      "return await Promise.all([",
-      ...calls.map((c) => `  settled(${c}),`),
-      "]);",
-    ].join("\n");
+      ...servers.map((s) => fromAcp(s).call),
+      ...(has ? [`read(${JSON.stringify(entry)})`] : []),
+    ]
+      .map((c) => `return await ${c};`);
   }
 
   async prompt(sessionId: string, text: string, emit: (u: Update) => void) {

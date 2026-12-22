@@ -469,13 +469,13 @@ suite, after a change of this kind:
 - **Every MCP server has ONE owner agent, and it is charged one slot** (2026-12-19). `#mountServer` refuses a
   mount with no agent. An ACP client's `mcpServers` are the ROOT's own because the root STARTS them: the
   opening (`acp/backend.ts` `#opening`, `worker/agent.ts` `#opening`) is one harness turn before the first
-  message whose one `repl_run` calls `startWorker.mcp` for each, concurrently — counted against the root's
-  budget, stoppable and restartable by it, and a refusal (the budget included) is that call's error text in
-  the result, never a failed session. A sub-agent does not see them; a child that needs one starts its own.
-  A server's push or exit notice to a root that has no task and no user message yet stays in its queue until
-  the first message: such a root's first `read` is `read(true)` (`firstReadAwaitsUser`, set by
-  `Rollout.start`), so a push starts no turn of its own; what arrives during the opening joins the first
-  message's turn. `UNOWNED` survives
+  message whose `repl_run` calls run `startWorker.mcp` for each, one after another — counted against the root's
+  budget, stoppable and restartable by it, and a refusal (the budget included) is that call's own error, never
+  a failed session. Their `env`/`headers` reach `#mountServer` from `clientServers`, never through the code.
+  A sub-agent does not see them; a child that needs one starts its own. A server's push or exit notice to a
+  root that has no task and no user message yet stays in its queue until the first message: such a root's
+  first `read` is `read(true)` (`firstReadAwaitsUser`, set by `Rollout.start`), so a push starts no turn of
+  its own; what arrives during the opening joins the first message's turn. `UNOWNED` survives
   only for test fixtures that `bridge.mount` tools with no process. **A mount whose owner went terminal during
   the connect is closed, not registered** (the `who.terminal` check right before `#clients.set`): `closeAll`
   reads `#clients` only, so keep that check and the `set` in one synchronous step.

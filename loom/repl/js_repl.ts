@@ -1581,14 +1581,14 @@ async function startMcp(
   name: string,
   command: string,
   args?: string[],
-  opts: { data?: boolean; env?: Record<string, string>; headers?: Record<string, string> } = {},
+  opts: { data?: boolean } = {},
 ): Promise<string> {
   checkName("mcp", name);
   await freeStaleWorker("mcp", name);
   // The declared spec IS the allow-list, as it is for `startWorker.agent`: an option that is dropped
   // silently is the `read({start})` bug — a plausible name, no error, and a caller believing something
-  // was set. `env` reaches a command's process and `headers` a url's requests — each refused on the other.
-  onlyOptions("startWorker.mcp", opts, ["data", "env", "headers"]);
+  // was set. There is one option.
+  onlyOptions("startWorker.mcp", opts, ["data"]);
   if (typeof command !== "string" || !command) {
     throw new Error(
       `startWorker.mcp(${
@@ -1614,26 +1614,12 @@ async function startMcp(
   // TYPED, because the two branches are one shape with alternatives in it: spelled as bare literals the
   // union is closed over whichever keys each branch happens to set, and `spec.url` stops being a property.
   const spec: McpServerSpec = /^https?:\/\//.test(command)
-    ? {
-      url: command,
-      ...(opts.data === true ? { data: true } : {}),
-      ...(opts.headers ? { headers: opts.headers } : {}),
-    }
+    ? { url: command, ...(opts.data === true ? { data: true } : {}) }
     : {
       command,
       ...(args && args.length ? { args } : {}),
       ...(opts.data === true ? { data: true } : {}),
-      ...(opts.env ? { env: opts.env } : {}),
     };
-  if (spec.url ? opts.env : opts.headers) {
-    throw new Error(
-      `startWorker.mcp(${JSON.stringify(name)}, …): ${
-        spec.url
-          ? "env is for a command's process; a url takes headers"
-          : "headers are for a url; a command takes env"
-      }.`,
-    );
-  }
   if (spec.url && args && args.length) {
     throw new Error(
       `startWorker.mcp(${JSON.stringify(name)}, url): a remote server takes no args.`,
@@ -1860,12 +1846,6 @@ for (
           "the server's command — a path, or a name on PATH; or an https:// url for a remote server",
         ),
         args: z.array(z.string()).optional().describe("arguments to the command, if it needs any"),
-        env: z.record(z.string(), z.string()).optional().describe(
-          "environment variables for a command's process, over the harness's own",
-        ),
-        headers: z.record(z.string(), z.string()).optional().describe(
-          "HTTP headers sent with every request to a remote server",
-        ),
         data: z.boolean().optional().describe(
           "true if this app keeps DURABLE data — something that must survive the run (a leaderboard, a settings file). The harness then creates ~/.loom/app-data/<name> and passes it as LOOM_APP_DATA_DIR; omit it and that variable is ABSENT, which is how the app is told it keeps nothing durable. Per-run state needs nothing declared: TMPDIR is already the run's own scratch, swept with the run",
         ),

@@ -88,8 +88,8 @@ export interface RolloutOptions {
    */
   providerFor?: (spec: string) => Promise<Provider>;
   task: string;
-  /** A `repl_run` body the ROOT runs as one harness turn before its first message (`AgentWorker.#opening`). */
-  opening?: string;
+  /** `repl_run` bodies the ROOT runs as one harness turn before its first message (`AgentWorker.#opening`). */
+  opening?: string[];
   system?: string;
   /**
    * The SYSTEM skill tree, read where it lies. Defaults to this build's `loom/library/`.

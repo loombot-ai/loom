@@ -446,8 +446,8 @@ interface AgentWorkerInit extends WorkerInit {
   /** My FIRST read is `read(true)`, as after an interrupt: a push before the user's first message waits for it.
    * Set by `Rollout.start` for a root with no task, so a push before the first message starts no turn. */
   firstReadAwaitsUser?: boolean;
-  /** A `repl_run` body the harness runs as ONE turn before my first message (`#opening`). */
-  opening?: string;
+  /** `repl_run` bodies the harness runs as ONE turn before my first message (`#opening`). */
+  opening?: string[];
   /** MY provider — the root's, or the one my spawn named (`Rollout.#childModel`). FIXED FOR MY LIFE EXCEPT AT A
    * TURN BOUNDARY (Xiaohu, 2026-10-11): `setPendingModel` lets my owner hand me a different model, and I adopt
    * it at the top of my next turn, where nothing is in flight. So a window and a cache CAN change under my
@@ -881,7 +881,7 @@ export class AgentWorker extends Worker {
    * anything in this one.
    */
   #answeredThisTurn = false;
-  /** While `#opening` runs: its call is never promoted (it answers with its own result) and keeps no time. */
+  /** While `#opening` runs: a call is never promoted (it answers with its own result) and keeps no time. */
   #inOpening = false;
   /**
    * Resolves the moment a `repl_run` in THIS turn answers, so a `wait` dispatched beside it stops
@@ -1640,7 +1640,7 @@ export class AgentWorker extends Worker {
     let msgs = this.#take(await this.read(this.#firstReadAwaitsUser));
     // THE OPENING goes BEFORE that first message, then the first message and whatever arrived meanwhile (a
     // server it started may push while it connects) are one turn, as they would have been without it.
-    if (msgs !== null && this.init.opening) {
+    if (msgs !== null && this.init.opening?.length) {
       await this.#opening(this.init.opening);
       msgs = this.#take([...msgs, ...this.inputQueue.drain()]);
     }
@@ -2078,14 +2078,20 @@ export class AgentWorker extends Worker {
 
   /**
    * THE OPENING (`AgentWorkerInit.opening`): one turn the HARNESS takes before the first message — a notice,
-   * then one `repl_run` call REALLY dispatched as the model's are, and its real result; from then on ordinary
-   * history (persisted, cached, compacted, archived). Its messages carry `from: "loom"`, `about: { kind:
-   * "opening" }`. Fixed id, fixed code, no `elapsed_ms`: two runs send the same bytes (the prompt cache). ONE
-   * call, because concurrent execs in one repl count each other's open fetches as their `resources`.
+   * then one assistant turn of `repl_run` calls REALLY dispatched as the model's are, and their real results;
+   * from then on ordinary history (persisted, cached, compacted, archived). Its messages carry `from: "loom"`,
+   * `about: { kind: "opening" }`. Fixed ids, fixed code, no `elapsed_ms`: two runs send the same bytes (the
+   * prompt cache). ONE AT A TIME, each its own call: concurrent execs in one repl count each other's open
+   * fetches as their `resources`, and one exec holding every report would pass the repl's output cap, whose
+   * preview names this run's log path — either way the bytes would differ from run to run.
    */
-  async #opening(code: string): Promise<void> {
+  async #opening(codes: string[]): Promise<void> {
     const about = { kind: "opening" as const };
-    const calls: ToolCall[] = [{ id: "loom_opening", name: "repl_run", arguments: { code } }];
+    const calls: ToolCall[] = codes.map((code, i) => ({
+      id: `loom_opening_${i + 1}`,
+      name: "repl_run",
+      arguments: { code },
+    }));
     this.#push({ role: "user", from: "loom", about, at: Date.now(), content: OPENING_NOTE });
     this.#push({
       role: "assistant",
@@ -2101,7 +2107,7 @@ export class AgentWorker extends Worker {
     });
     this.#inOpening = true;
     try {
-      await this.#answer(calls);
+      for (const c of calls) await this.#answer([c]);
     } finally {
       this.#inOpening = false;
     }

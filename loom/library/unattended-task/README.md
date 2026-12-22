@@ -42,4 +42,4 @@ the task names (where none is named, your final reply).
   binds; check the reply against each of them as well as the latest message.
 - **Before you finish**, re-read the task and check each requirement against what you produced: exact path,
   file name, format, field names and units; that the output exists with the right contents; that the code runs
-  and its tests pass. Do only what was asked — no extra READMEs, summaries, demo scripts or library entries.
+  and its tests pass. Do only what was asked — no extra READMEs, summaries or demo scripts.
