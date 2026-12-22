@@ -518,6 +518,64 @@ code.inline {
   line-height: var(--lh-label);
   color: var(--dim);
 }
+/* **A BUTTON, A TAB AND A BLOCK'S NOTE ARE VOCABULARY, AND THEY LIVED IN THE PANEL'S OWN SHEET** (2026-12-22,
+   loom issue #100). `shared/panel.css` is the chrome of the one document that is a shell, and the relay door's
+   page loads that sheet beside this one, so the door drew these rules out of a file it should not load at all -
+   and the day it stops loading it, they are gone. They are the same rules, word for word, moved inside the
+   published fence: `/theme.css` is what a page that is not loom's own document links, and it is the fence that
+   publishes a rule to it. */
+button {
+  background: var(--line);
+  color: var(--fg);
+  border: 0;
+  border-radius: 4px;
+  padding: var(--sp-2) var(--sp-3);
+  font: inherit;
+  cursor: pointer;
+}
+/* .45, the number .blockacts > .act:disabled already uses, so the page has ONE disabled weight rather than two
+   that differ by nothing anybody chose. cursor:default was already right here -- a disabled composer button has
+   never shown a pointer. */
+button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+/* A TAB IS A ROW OF THE THEME'S MENU NOW (card t20261021-063446-f637), not a chip of its own: the row's
+   face, its padding, its hover and the marker for the tab on screen all come from shared/theme.ts's
+   .loom-menu-panel, which is what makes this menu and the agent menu and an app's own header menu look like
+   one product. What is left here is the two facts that are a TAB's rather than a row's: its title is written
+   by an app and may be long, so it WRAPS (the theme's rows are nowrap), and a channel that is down is read
+   as a colour. "You are looking at this one" is the theme's [aria-current="true"] -- markTabs sets the
+   attribute, and the class it used to set as well ("here") was deleted with the rule that read it. */
+.tab {
+  position: relative;
+  white-space: normal;
+}
+/* The name may be long; it wraps inside the menu instead of widening the row. */
+.tab > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* A tab whose CHANNEL IS DOWN does not look normal. The COLOUR says it now -- the status words that used
+   to say it went on 2026-10-20 (client/conversation.js) -- and it is the same orange as the dot beside the
+   label, so one broken connection is one signal instead of a border and a dot that disagree. It was
+   --danger-fg, which is this page's word for "failed": an app whose socket has gone has not failed, it is
+   unreachable, and it comes back on its own when a page dials in again. */
+.tab.gone {
+  color: var(--notice);
+}
+/* **A BLOCK'S PROSE IS PROSE BY INHERITANCE** (owner, 2026-11-28: the account page was still entirely monospace
+   - and since the page's `body` (panel.css) spends `--type-face-prose`, the page itself IS the prose face). So a paragraph or a
+   note under a block label states only what is ITS OWN here: the size, the line-height and the dim ink. The face
+   arrives the way the colour does, and naming it again would be a second answer to a question `body` has already
+   answered. A surface that does not load a sheet cannot be given its rules by it (measured in production,
+   2026-12-03), so each surface's own sheet states what it needs. */
+.blocksaid {
+  margin: 0;
+  font-size: var(--type-label);
+  line-height: var(--lh-label);
+  color: var(--dim);
+}
 /* **A FIELD**: every input, button and select on the page takes this, which is what stops an input from falling back
    to the user agent's own font - the defect this file was written for. */
 .field {
