@@ -2895,12 +2895,14 @@ function tick() {
     client.tick();
   } catch (e) {
     failed = String((e && e.message) || e);
+    // AND THE THROW IS NOT SWALLOWED: if it is deterministic, every tick now throws in the same place and the
+    // chain lives while page code stops partway through - so devtools is where a person sees it, not only a
+    // probe. What throws in `onStatus` is the bug behind the report; this is what makes it readable.
+    console.error("tick threw", e);
   }
   // THE LAST TICK'S OUTCOME, AND ONLY THE LAST: a good tick clears what the one before it wrote, so a rig
   // reading this can tell a throw NOW from one an hour ago - the way `__dial.threw` is reset by the next dial.
-  try {
-    globalThis.__tickError = failed;
-  } catch { /* probe only */ }
+  globalThis.__tickError = failed;
 }
 
 /**
