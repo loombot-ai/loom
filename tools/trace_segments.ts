@@ -7,7 +7,6 @@
 //   deno task traces:segments --from a.json --verify   # re-read the RAW traces and re-check a saved one
 //   deno task traces:segments <path> --at <rel>   # dump the bytes at one segment's offsets
 //   deno task traces:segments <path> --no-consent # the product's default posture: nothing is stored
-//   deno task traces:segments <path> --gzip       # also report the stored bytes gzipped
 //   deno task traces:segments <path> --skipped    # count the trace-named files that are NOT segments
 //   deno task traces:segments <path> --overlap    # READING, not a rule: bytes two segments share
 //
@@ -29,7 +28,6 @@ import {
   type Account,
   accountOf,
   type Consent,
-  gzipOf,
   type Ledger,
   mayUpload,
   overlaps,
@@ -192,7 +190,7 @@ async function countSkipped(
 }
 
 const args = parseArgs(Deno.args, {
-  boolean: ["json", "verify", "no-consent", "gzip", "skipped", "overlap", "quiet"],
+  boolean: ["json", "verify", "no-consent", "skipped", "overlap", "quiet"],
   string: ["out", "from", "at"],
   alias: { q: "quiet" },
 });
@@ -274,13 +272,6 @@ console.log(
   "  unparsed     " + account.runs.flatMap((r) => r.segments).reduce((n, l) => n + l.unparsed, 0) +
     " line(s) that are not messages",
 );
-
-if (args.gzip) {
-  const z = await gzipOf(account);
-  console.log(
-    "  gzipped      " + mb(z) + "   (the stored bytes, compressed — what a bucket would bill)",
-  );
-}
 
 if (args.skipped) {
   const k = await countSkipped(account.root, account);

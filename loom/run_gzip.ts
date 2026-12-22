@@ -288,12 +288,19 @@ export function isAppendStream(path: string): boolean {
 
 /** Which form of a run file is on disk: the plain path when it is there, else `path.gz`; null for neither. */
 export async function storedFormOf(path: string): Promise<{ path: string; gz: boolean } | null> {
-  for (const [p, gz] of [[path, false], [path + GZIP_SUFFIX, true]] as const) {
-    try {
-      if ((await Deno.stat(p)).isFile) return { path: p, gz };
-    } catch { /* not this form */ }
-  }
+  if (await isFileAt(path)) return { path, gz: false };
+  if (await isFileAt(path + GZIP_SUFFIX)) return { path: path + GZIP_SUFFIX, gz: true };
   return null;
+}
+
+/** Is there a file at this path? The one question `storedFormOf` asks of both forms, and the one the
+ * append-stream reader asks of the `.gz` beside a plain file. */
+export async function isFileAt(path: string): Promise<boolean> {
+  try {
+    return (await Deno.stat(path)).isFile;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -421,6 +428,62 @@ export async function readRunFile(path: string): Promise<Uint8Array<ArrayBuffer>
       throw new Deno.errors.NotFound(`no such file: ${path} (nor ${path + GZIP_SUFFIX})`);
     }
     throw e;
+  }
+}
+
+/**
+ * THE BYTES A RUN FILE HOLDS AT `[start, end)` AND NOT THE REST OF IT.
+ *
+ * A SEGMENT'S RANGE IS WHAT WAS STORED, SO IT IS WHAT PROVING ONE READS: `readRunFile` hands back the whole
+ * file, and `verifyAccount` re-read one per segment it held - a 3.1 GB session tree, read whole a second
+ * time. A PLAIN FILE IS SEEKED AND READ FOR THE RANGE (`plainRange`), which is the whole of the saving; a
+ * gzipped one cannot be seeked and is still read whole, as it was. Fewer bytes than asked for mean the file
+ * ends inside the range, and `start + bytes.length` is its length then.
+ */
+export async function readRunRange(
+  path: string,
+  start: number,
+  end: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (end <= start) return new Uint8Array(0);
+  const form = isGzipKey(path) ? { path, gz: true } : await storedFormOf(path);
+  if (form === null) {
+    throw new Deno.errors.NotFound("no such file: " + path + " (nor " + path + GZIP_SUFFIX + ")");
+  }
+  // A GZIP CANNOT BE SEEKED, AND AN APPEND STREAM WITH BOTH FORMS IS A RULE ABOUT TWO FILES
+  // (`readRunFile`'s `isMergedLeftover`, whose `.gz` half comes FIRST): both answer through the whole-file
+  // reader and the range is cut out of it.
+  if (form.gz || (isAppendStream(path) && (await isFileAt(path + GZIP_SUFFIX)))) {
+    const all = await readRunFile(path);
+    return all.subarray(Math.min(start, all.length), Math.min(end, all.length));
+  }
+  return await plainRange(form.path, start, end);
+}
+
+/** `[start, end)` of a plain file, read in place. The range is clamped to the file, so a corrupt `end`
+ * asks for the bytes the file has rather than allocating from the account's own number. */
+async function plainRange(
+  path: string,
+  start: number,
+  end: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const size = (await Deno.stat(path)).size;
+  const from = Math.min(start, size);
+  const want = Math.min(end, size) - from;
+  if (want <= 0) return new Uint8Array(0);
+  const buf = new Uint8Array(want);
+  const file = await Deno.open(path, { read: true });
+  try {
+    await file.seek(from, Deno.SeekMode.Start);
+    let got = 0;
+    while (got < want) {
+      const n = await file.read(buf.subarray(got));
+      if (n === null || n === 0) break;
+      got += n;
+    }
+    return got === want ? buf : buf.subarray(0, got);
+  } finally {
+    file.close();
   }
 }
 
