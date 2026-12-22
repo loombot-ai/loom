@@ -7,25 +7,35 @@
  * TWO LINES CHANGE: this URL (which also carries the version - it is where brew reads the formula's version
  * from) and the sha256 under it." A step that is typed by hand is a step that does not happen.
  *
+ * THE FORMULA'S SHAPE (2026-12-21, homebrew-tap audit): there is NO `version` line - `brew audit --strict`
+ * rejects `version X.Y.Z` as redundant with the version scanned from the URL, and wants `url` before it. The
+ * url therefore carries the version twice, `.../vX.Y.Z/loom-bundle-X.Y.Z.tar.gz`; this script reads the current
+ * version from that url (refusing a `version` line, a duplicated url or sha256 line, or two occurrences that
+ * disagree) and writes the whole literal url line back, derived from the version it was given, with the sha256
+ * line under it. The parser and the writer's guard live in tools/brew_check.ts, so the tested copy is the one
+ * the release runs.
+ *
  * WHAT IT DOES, in the order that makes a wrong answer impossible:
- *   1. derives the artifact url from the version, exactly as the formula does (BASE_URL + loom-bundle-<v>.tar.gz)
+ *   1. derives the artifact url from the version, exactly as the formula does
+ *      (HOST + /v<v>/loom-bundle-<v>.tar.gz)
  *   2. DOWNLOADS it. A non-200 stops here, naming the url and the status, and writes NOTHING - there is no
  *      path in this script that invents a hash for an artifact that is not there.
- *   3. hashes the bytes it downloaded, and writes that sha256 into the formula
+ *   3. hashes the bytes it downloaded, and writes that url line and the sha256 into the formula
  *   4. re-reads the formula and checks the version and the sha it just wrote
  *
  *   deno run -A tools/brew_version.ts 0.3.18 ../homebrew-tap
  *   deno run -A tools/brew_version.ts 0.3.18 ../homebrew-tap --check   verify only: write nothing
  *
- * IT REFUSES RATHER THAN GUESSES: a formula whose url line no longer interpolates #{version} is an error, not
- * something to overwrite (a second literal holding the version is the bug tools/brew_check.ts was written for).
+ * IT REFUSES RATHER THAN GUESSES: a formula whose url line is not the host's `vX.Y.Z/loom-bundle-X.Y.Z.tar.gz`
+ * with both occurrences agreeing, that still interpolates `#{version}`, that carries a `version` line, or that
+ * has more than one url or sha256 line is an error, not something to overwrite (a second literal holding the
+ * version is the bug tools/brew_check.ts was written for).
  *
  * THE FORMULA IS THE ONLY FILE IT TOUCHES. Committing and pushing the tap is a separate, deliberate act -
  * this script does not run git.
  */
 
-/** The one host the tap names. Same constant as tools/brew_check.ts; if the artifacts move, both move. */
-const BASE_URL = "https://downloads.loombot.dev";
+import { HOST, inspect, rewriteFormula } from "./brew_check.ts";
 
 function usage(): never {
   console.error("usage: brew_version <X.Y.Z> <path-to-tap-checkout> [--check]");
@@ -53,7 +63,7 @@ function parse(argv: string[]): { version: string; tap: string; check: boolean }
 
 /** The url the formula's own words derive. */
 function urlFor(version: string): string {
-  return BASE_URL + "/v" + version + "/loom-bundle-" + version + ".tar.gz";
+  return HOST + "/v" + version + "/loom-bundle-" + version + ".tar.gz";
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {
@@ -72,22 +82,19 @@ try {
   Deno.exit(1);
 }
 
-// THE URL LINE MUST STILL DERIVE FROM version. Overwriting a formula whose url is a frozen literal would
-// paper over exactly the bug that made brew install answer 404 in 0.3.6.
-const urlLine = /^\s*url "([^"]+)"/m.exec(formula)?.[1];
-if (urlLine === undefined) {
-  console.error(
-    "no url line in " + formulaPath + " - re-read the formula before trusting this script",
-  );
-  Deno.exit(1);
+// READ THE FORMULA THROUGH THE SAME GUARD AS --check: exactly one url line, one sha256 line, no `version` line,
+// and a url that is the host's with both occurrences of the version agreeing. A formula that has drifted fails
+// loudly instead of being half-edited.
+function readFields(text: string): { version: string; url: string; sha: string } {
+  try {
+    return inspect(text);
+  } catch (e) {
+    console.error((e as Error).message);
+    Deno.exit(1);
+  }
 }
-if (!urlLine.includes("v#{version}") || !urlLine.includes("bundle-#{version}")) {
-  console.error(
-    "THE URL DOES NOT DERIVE FROM THE VERSION - a second literal is in the formula:\n  url " +
-      urlLine,
-  );
-  Deno.exit(1);
-}
+const fields = readFields(formula);
+console.log("formula  v" + fields.version);
 
 const url = urlFor(args.version);
 console.log("version  " + args.version);
@@ -108,12 +115,10 @@ const sha = await sha256(bytes);
 console.log("bytes    " + (bytes.length / 1024 / 1024).toFixed(2) + " MiB, sha256 " + sha);
 
 if (args.check) {
-  const haveSha = /^\s*sha256 "([0-9a-f]{64})"/m.exec(formula)?.[1];
-  const haveVersion = /^\s*version "([^"]+)"/m.exec(formula)?.[1];
-  if (haveSha !== sha || haveVersion !== args.version) {
+  if (fields.sha !== sha || fields.version !== args.version) {
     console.error(
-      "\nTHE FORMULA IS BEHIND - it says " + haveVersion + " / " + haveSha + ", the bytes are " +
-        args.version + " / " + sha + "\n  (--check wrote nothing)",
+      "\nTHE FORMULA IS BEHIND - it says " + fields.version + " / " + fields.sha +
+        ", the bytes are " + args.version + " / " + sha + "\n  (--check wrote nothing)",
     );
     Deno.exit(1);
   }
@@ -121,36 +126,28 @@ if (args.check) {
   Deno.exit(0);
 }
 
-// 3. THE TWO LINES, AND ONLY THE TWO LINES. Each must match exactly once, so a formula that has drifted
-// fails loudly instead of being half-edited.
-// A LINE IS A FIELD, NOT A MENTION: the formula's prose says "version" and "sha256" in comments, so the
-// anchor is the start of the line plus at most one indent - which is how a Homebrew formula writes them.
-const versionLine = /^[ \t]{0,2}version "[^"]+"$/m;
-const shaLine = /^[ \t]{0,2}sha256 "[0-9a-f]{64}"$/m;
-for (const [name, re] of [["version", versionLine], ["sha256", shaLine]] as const) {
-  const n = formula.split(re).length - 1;
-  if (n !== 1) {
-    console.error("expected exactly one " + name + " line in " + formulaPath + ", found " + n);
-    Deno.exit(1);
-  }
+// 3. WRITE THE TWO LINES, AND ONLY THOSE TWO (rewriteFormula re-runs the guard).
+let next: string;
+try {
+  next = rewriteFormula(formula, args.version, sha);
+} catch (e) {
+  console.error((e as Error).message);
+  Deno.exit(1);
 }
-const next = formula
-  .replace(versionLine, () => '  version "' + args.version + '"')
-  .replace(shaLine, () => '  sha256 "' + sha + '"');
-
 await Deno.writeTextFile(formulaPath, next);
 
 // 4. RE-READ WHAT IS ON DISK. A write that is not read back is a write you are guessing about.
 const written = await Deno.readTextFile(formulaPath);
-const gotVersion = /^\s*version "([^"]+)"/m.exec(written)?.[1];
-const gotSha = /^\s*sha256 "([0-9a-f]{64})"/m.exec(written)?.[1];
-if (gotVersion !== args.version || gotSha !== sha) {
+const got = readFields(written);
+if (got.version !== args.version || got.url !== url || got.sha !== sha) {
   console.error(
-    "the formula on disk does not read back as written: " + gotVersion + " / " + gotSha,
+    "the formula on disk does not read back as written: " + got.url + " / " + got.sha,
   );
   Deno.exit(1);
 }
-console.log("wrote    " + formulaPath + "\n         version " + gotVersion + ", sha256 " + gotSha);
+console.log(
+  "wrote    " + formulaPath + "\n         version " + got.version + ", sha256 " + got.sha,
+);
 console.log(
   "\nnext: brew install --formula " + formulaPath +
     "   (the tap's CI does this on push), then commit the tap.",
