@@ -412,17 +412,18 @@ Deno.test("segments: a corrupt range in an account is a bad entry, not a RangeEr
     // segment's range stops at its last message; the FILE runs to its trailing newline, one byte further.)
     const size = (await Deno.stat(join(account.root, account.runs[0].run, one.rel))).size;
     assertStringIncludes(v.bad[0].why, "file is " + size + " bytes");
-    // THE GZIP PATH IS THE ONE THAT CANNOT BE CLAMPED TO A STAT, so it is the one that was sizing a buffer
-    // from the account's number: the same absurd `end` over a gzip answers the file's bytes.
-    const gz = join(run, "root/trace/history-4.jsonl.gz");
+    // A GZIPPED SEGMENT IS THE ONE THAT CANNOT BE CLAMPED TO A STAT, so it is the one that could be sizing a
+    // buffer from the account's number: the same absurd `end` over a gzip answers the file's bytes - and it
+    // is asked for by the segment's OWN name, the plain one, with the `.gz` sibling on disk beside it.
+    const segment = join(run, "root/trace/history-4.jsonl");
     const payload = new TextEncoder().encode("y".repeat(4096));
     const gzipped = await new Response(
       new Blob([payload as unknown as BlobPart]).stream().pipeThrough(
         new CompressionStream("gzip"),
       ),
     ).arrayBuffer();
-    await Deno.writeFile(gz, new Uint8Array(gzipped));
-    assertEquals((await readRunRange(gz, 0, 1e12)).length, payload.length);
+    await Deno.writeFile(segment + ".gz", new Uint8Array(gzipped));
+    assertEquals((await readRunRange(segment, 0, 1e12)).length, payload.length);
   } finally {
     await Deno.remove(run, { recursive: true });
   }
