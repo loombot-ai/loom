@@ -166,7 +166,13 @@ async function fromEntry(
   // about the entry's own SHAPE above, and refuses its first CALL (`KeylessProvider`). Every front end opens
   // its session the same way and meets the absence at the first prompt, through its own provider-error path
   // - nothing is sent.
-  if (missingKeyEntry(entry)) return new KeylessProvider(entry, spec, maxTokens);
+  if (missingKeyEntry(entry)) {
+    return new KeylessProvider(
+      () => missingKeyEntry(entry),
+      () => fromEntry(entry, spec, maxTokens),
+      entry.protocol,
+    );
+  }
   const key = resolveKey(entry, entry.protocol);
   switch (entry.protocol) {
     case "openai": {
@@ -174,17 +180,8 @@ async function fromEntry(
       return new OpenAIProvider(model, baseUrl, key.value);
     }
     case "anthropic": {
-      const { AnthropicProvider, KEY_VAR } = await import("./anthropic.ts");
-      // Refused HERE, before a turn, exactly as `inner` refuses it: api.anthropic.com without a key can only
-      // answer 401, and a proxy (`@URL`, or the entry's baseUrl) may authenticate for us.
-      if (!key.value && !baseUrl) {
-        const name = key.entry ?? KEY_VAR;
-        throw new UsageError(
-          `bad provider: anthropic:${model} — ${name} has no value in ~/.loom/pii.json. ` +
-            `Add your Anthropic API key with \`loom pii add ${name} <your key>\`, or give a proxy that ` +
-            `needs none as anthropic:MODEL@URL`,
-        );
-      }
+      // A missing key was met above (`KeylessProvider`), proxy or not — the one rule every front end follows.
+      const { AnthropicProvider } = await import("./anthropic.ts");
       return new AnthropicProvider(model, { baseUrl, apiKey: key.value, maxTokens });
     }
     case "bedrock": {
@@ -272,13 +269,13 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
     const rest = spec.slice("anthropic:".length);
     const { model, baseUrl } = splitAnthropicSpec(rest);
     const apiKey = adapterKey(KEY_VAR);
-    // Refused HERE, before a turn: api.anthropic.com without a key can only answer 401. A proxy (`@URL`)
-    // may authenticate for us, so there the key is optional and sent only when set.
+    // api.anthropic.com without a key can only answer 401, so it is met at the FIRST CALL, as an entry's is
+    // (`KeylessProvider`). A proxy (`@URL`) may authenticate for us, so there the key is optional.
     if (!apiKey && !baseUrl) {
-      throw new UsageError(
-        `bad provider: anthropic:${rest} — ${KEY_VAR} has no value in ~/.loom/pii.json. ` +
-          `Add your Anthropic API key with \`loom pii add ${KEY_VAR} <your key>\`, or give a proxy that ` +
-          `needs none as anthropic:MODEL@URL`,
+      return new KeylessProvider(
+        () => adapterKey(KEY_VAR) ? undefined : KEY_VAR,
+        () => inner(spec, maxTokens),
+        "anthropic",
       );
     }
     return new AnthropicProvider(model, { baseUrl, apiKey, maxTokens });
@@ -550,13 +547,15 @@ class KeylessProvider implements Provider {
   #real?: Provider;
   readonly attachmentLimits;
   constructor(
-    private readonly entry: ProviderEntry & { name: string },
-    private readonly spec: string,
-    private readonly maxTokens?: number,
+    /** The pii name still missing, or undefined once it has a value. */
+    private readonly missing: () => string | undefined,
+    /** The real provider, built on the first call that finds the key. */
+    private readonly build: () => Promise<Provider>,
+    protocol: string,
   ) {
-    this.attachmentLimits = entry.protocol === "anthropic"
+    this.attachmentLimits = protocol === "anthropic"
       ? ANTHROPIC_LIMITS
-      : entry.protocol === "bedrock" || entry.protocol === "scripted"
+      : protocol === "bedrock" || protocol === "scripted"
       ? BEDROCK_LIMITS
       : OPENAI_LIMITS;
   }
@@ -568,9 +567,9 @@ class KeylessProvider implements Provider {
   }
   async generate(...a: Parameters<Provider["generate"]>): ReturnType<Provider["generate"]> {
     if (!this.#real) {
-      const missing = missingKeyEntry(this.entry);
+      const missing = this.missing();
       if (missing) throw new MissingKeyError(missing);
-      this.#real = await fromEntry(this.entry, this.spec, this.maxTokens);
+      this.#real = await this.build();
     }
     return await this.#real.generate(...a);
   }

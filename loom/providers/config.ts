@@ -953,7 +953,7 @@ export function resolveKey(
 
 /** THE PII NAME AN ENTRY'S KEY IS STORED UNDER: its own `keyEntry`, else the protocol's default - or nothing
  * when the protocol has none (`bedrock`, `chatgpt`, `scripted`). ONE COPY, for `resolveKey`,
- * `missingKeyEntry` and the rollout's key check. */
+ * `missingKeyEntry` and, through it, the first-call key check (`factory.ts` `KeylessProvider`). */
 export function keyNameOf(
   entry: { keyEntry?: string; protocol?: ProviderProtocol } | undefined,
   protocol?: ProviderProtocol,

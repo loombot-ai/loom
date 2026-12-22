@@ -29,7 +29,7 @@ import {
 import { assembleConverse, toConverse } from "../loom/providers/bedrock.ts";
 import { ANTHROPIC_LIMITS } from "../loom/providers/attachment_limits.ts";
 import { cachePositions, cacheTtls, lastAssistantIndex } from "../loom/providers/cache_points.ts";
-import { makeProvider, splitAnthropicSpec } from "../loom/providers/factory.ts";
+import { makeProvider, MissingKeyError, splitAnthropicSpec } from "../loom/providers/factory.ts";
 import { withPiiHome } from "./fixtures/pii_home.ts";
 import { ProviderRejection } from "../loom/providers/rejection.ts";
 import { ATTEMPTS, RETRY_AFTER_MAX_MS, retryAfterMs } from "../loom/providers/retry.ts";
@@ -789,9 +789,11 @@ Deno.test("factory: anthropic:MODEL needs the ANTHROPIC_API_KEY pii entry before
   // ONE HOME PER CASE, never nested: `withPiiHome` loads and then CLEARS the registry (and the home that
   // came with it), so a case inside another case would be reading the process's own list again.
   //
-  // (1) AN EMPTY LIST: refused BEFORE any request, naming the pii entry.
+  // (1) AN EMPTY LIST: the provider is built (a session opens, on every front end), and its FIRST CALL is
+  // refused before any request, naming the pii entry (`factory.ts` `KeylessProvider`).
   await withPiiHome({}, async () => {
-    const e = await assertRejects(() => makeProvider("anthropic:claude-opus-4-1"), UsageError);
+    const p = await makeProvider("anthropic:claude-opus-4-1");
+    const e = await assertRejects(() => p.generate([user("hi")], []), MissingKeyError);
     assertStringIncludes(e.message, "ANTHROPIC_API_KEY has no value in ~/.loom/pii.json");
   });
   // (2) WITH THE VALUE IN THE LIST: a proxy spec sends it, and the protocol's own endpoint is called with it.
