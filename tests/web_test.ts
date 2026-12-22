@@ -5,6 +5,7 @@
 // projection contract, and the one behavioural difference from the terminal.
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { PAGE, projectRich, welcomeItem } from "../loombot/web.ts";
+import { pairingRoute } from "../loombot/auth.ts";
 import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { MACHINE_SETTINGS_PAGE } from "../shared/settings_view.ts";
 
@@ -1333,6 +1334,133 @@ Deno.test("web css: the page sheet the spacing scan skips says so, in its own fi
       "comes out deliberately, which is the moment to decide",
   );
 });
+/**
+ * **THE PAIRING PAGE IS THE PROSE FACE, AND ITS SHEET WRITES NO LITERAL STACK** (issue #86, 2026-12-21).
+ *
+ * IT IS ASSERTED ON THE PAGE THAT IS SERVED, not on auth.ts's source: `pairingRoute()` builds the document
+ * (its `<style>` is THEME.text followed by the sheet `pairingPage` writes), so what is read here is the
+ * bytes a browser gets - and the test cannot pass on a sheet the page stopped carrying.
+ *
+ * **AND THE TWO HALVES ARE SPLIT AT THE PAIRING SHEET'S OWN FIRST LINE.** THEME.text is also served at
+ * /theme.css to app pages and carries the published block rules; a literal size or face added to one of
+ * THOSE is the shell's to answer for, not this page's, so the scans below read only what the pairing sheet
+ * wrote. The one claim that reads the theme half is the last: the names the sheet spends ARE declared
+ * there, because a var() of an undeclared name is an invalid declaration - the browser's own font and
+ * size, never a fallback.
+ *
+ * loombot/auth.ts's sheet was the LAST one in the tree set in a literal monospace stack from `body` down:
+ * 14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace for the title, the hint, the button and the note.
+ * Now `body` spends --type-face-prose at --type-body/--lh-body (16px/1.5), every size is one of the four
+ * --type-* tokens, no rule writes a face of its own, and the ONE monospace run is the code box - six
+ * digits a terminal printed and a person types back, at --type-title (20px), clear of the 16px below
+ * which iOS zooms a focused control. Every other control inherits the body's 16px.
+ *
+ * MEASURED IN A REAL CHROME, 390x844, light and dark: body, h1, the hint, the button and the note compute
+ * to the prose stack (16px/24px; the label 14px/19.6px, weight 600, upper case, .08em), the code box to
+ * the monospace stack at 20px, and the document does not scroll sideways (scrollWidth 390 = clientWidth).
+ */
+Deno.test("web css: the pairing page is the prose face and its sheet writes no literal stack", async () => {
+  const res = await pairingRoute(new Request("http://127.0.0.1/pairing/"), false);
+  const style = /<style>([\s\S]*?)<\/style>/.exec(await res.text())?.[1] ?? "";
+  const at = style.indexOf("/* THIS SHEET IS");
+  assert(at > 0, "the served page puts THEME.text above the pairing sheet's own first line");
+  const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");
+  const pair = strip(style.slice(at));
+  // A COMMENT TERMINATOR WRITTEN INSIDE A COMMENT CLOSES IT EARLY and the rule after it is lost -
+  // measured, that swallowed the whole `body` rule and the page came back in the browser's own Times.
+  assert(!pair.includes("*/"), "no comment terminator survives the strip of the pairing sheet");
+  const decls = (sel: string) =>
+    new RegExp("(^|\\n)" + sel.replace(/[.[\]]/g, "\\$&") + " \\{([^}]*)\\}").exec(pair)?.[2] ?? "";
+  const body = decls("body");
+  assertStringIncludes(
+    body,
+    "font-family:var(--type-face-prose)",
+    "the page itself is the prose face",
+  );
+  assertStringIncludes(body, "line-height:var(--lh-body)", "and --lh-body: 16px/1.5");
+  // NO LITERAL STACK, IN THE PAIRING SHEET ONLY: a stack typed into a rule is a second answer to what
+  // the face is, and it stops following the token the moment the token moves.
+  for (const m of pair.matchAll(/font-family\s*:\s*([^;}]+)/g)) {
+    assert(
+      ["inherit", "var(--type-face-prose)", "var(--type-face-mono)"].includes(m[1].trim()),
+      "the pairing sheet names a face by token or inherits it, never a literal stack: font-family:" +
+        m[1],
+    );
+  }
+  // EVERY SIZE IS ONE OF THE FOUR TOKENS AND THE SHORTHAND ONLY EVER `inherit`s - which says nothing yet
+  // about WHICH token a role takes, so the roles are pinned exactly below.
+  for (const m of pair.matchAll(/font-size\s*:\s*([^;}]+)/g)) {
+    assert(
+      /^var\(--type-(title|body|label|meta)\)$/.test(m[1].trim()),
+      "the pairing sheet's font-size:" + m[1] + " is one of the four --type-* tokens",
+    );
+  }
+  for (const m of pair.matchAll(/(^|[;\s])font\s*:\s*([^;}]+)/g)) {
+    assertEquals(m[2].trim(), "inherit", "the pairing sheet's font shorthand only ever inherits");
+  }
+  // **AND EACH ROLE TAKES ITS OWN TOKEN, AND NO OTHER RULE NAMES A SIZE.** "One of the four" above would
+  // still pass on a button demoted to --type-label or an input to --type-meta - 14px and 12px, and 12px on
+  // the code box is the size iOS zooms a focused text-entry field at (it zooms FIELDS, not buttons). So the
+  // three rules that name a size take the one their role calls for, an input and a button inherit the
+  // body's 16px through `font:inherit`, and a rule that is not in this map may not write a size at all.
+  const sized: Record<string, string> = {
+    "body": "--type-body",
+    "h1": "--type-label",
+    "input.digits": "--type-title",
+  };
+  for (const m of pair.matchAll(/(^|\n)([^\n{}]+) \{([^}]*)\}/g)) {
+    const sel = m[2].trim(), rule = m[3];
+    if (!rule.includes("font-size")) continue;
+    assert(sized[sel], "the pairing sheet's " + sel + " rule sets a font-size of its own: " + rule);
+    assertStringIncludes(rule, "font-size:var(" + sized[sel] + ")", sel + " is " + sized[sel]);
+  }
+  // AND THE THREE ARE THERE TO BE FOUND: a rule regex that matched nothing would pass the loop above.
+  for (const sel of Object.keys(sized)) {
+    assertStringIncludes(
+      decls(sel),
+      "font-size:var(" + sized[sel] + ")",
+      sel + " spends the size token its role calls for",
+    );
+  }
+  for (const sel of ["input", "button"]) {
+    assertStringIncludes(decls(sel), "font:inherit", sel + " inherits the body's 16px");
+    assert(!decls(sel).includes("font-size"), sel + " carries no font-size of its own");
+  }
+  // AND THE PROSE RULES NAME NO FACE AND NO SIZE AT ALL: both inherit from `body`.
+  for (const sel of ["p.hint", "p.err"]) {
+    assert(
+      !/font(-size|-family)?\s*:/.test(decls(sel)),
+      sel + " names no face and no size of its own",
+    );
+  }
+  // THE CODE BOX IS THE PAGE'S ONE MONOSPACE RUN: six digits a terminal printed are a literal.
+  assertStringIncludes(
+    decls("input.digits"),
+    "font-family:var(--type-face-mono)",
+    "six digits are a literal a machine wrote",
+  );
+  // AND THE NAMES IT SPENDS ARE DECLARED IN THE THEME TEXT THE SAME PAGE SERVES ABOVE IT: read off the
+  // served bytes, not an import, so this is what a browser got.
+  const theme = strip(style.slice(0, at));
+  for (
+    const name of [
+      "--type-face-prose:",
+      "--type-face-mono:",
+      "--type-title:",
+      "--type-body:",
+      "--type-label:",
+      "--lh-body:",
+      "--lh-label:",
+    ]
+  ) {
+    assertStringIncludes(
+      theme,
+      name,
+      name + " is declared in the theme text the served page carries",
+    );
+  }
+});
+
 // A COMPOSER THE APP PANEL HAS HIDDEN IS NEVER MEASURED (Xiaohu, reported 2026-10-02, from a phone).
 //
 // On a phone the panel does not sit beside the conversation, it replaces it: the media query in

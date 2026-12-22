@@ -598,7 +598,8 @@ export function isLoopback(host: string): boolean {
  *
  * **THE CODE BOX IS `min-width:0` TO STOP IT OVERFLOWING A PHONE.** Measured in Safari at 390x844: the box ran
  * 61px past the right edge and the button was off screen (see the rule below). The font-size is untouched at
- * 20px, and must stay at or above the 16px a focused control needs so iOS does not zoom on focus.
+ * 20px (--type-title), well above the 16px below which iOS zooms a focused text-entry field. Everything else
+ * on the page inherits body's --type-body (16px), which is the body size this page is read at.
  *
  * **AND IT IS TOLD WHETHER THE DOOR SHOWED A CODE, RATHER THAN GUESSING** (2026-11-08). That is the one
  * fact the script cannot read for itself: a request the guard sent here is served WITHOUT a code, because
@@ -618,14 +619,27 @@ ${THEME.text}
 /* THIS SHEET IS loombot's THIRD PAGE SHEET, AND IT IS NOT THE SHELL'S (2026-10-09). web_test.ts's spacing
    guard reads SHEET_TEXT.product and SHEET_TEXT.panel and NAMES them; this one is out of its scope deliberately, not by
    oversight, and the reason is structural: the scale is declared in the SHELL sheet's own :root
-   (shared/sheet_text.ts, --sp-1..5), while THEME_CSS - the only sheet interpolated above - publishes colours
-   and three letter sizes and no --sp-*. So this page cannot spend a step of the scale without moving the
+   (shared/sheet_text.ts, --sp-1..5), while THEME_CSS - the only sheet interpolated above - publishes the
+   palette and the type scale's :root (the two faces, the --type-* sizes and the --lh-* line heights, which
+   every rule below spends) and no --sp-*. So this page cannot spend a step of the scale without moving the
    scale out of the shell sheet, which is a decision about where the rhythm is PUBLISHED (THEME_CSS is also
-   served at /theme.css, to apps) - not a sweep of this file. Nothing below is checked by any test, so the
-   allowlist marker it looks for would be a claim about a test that never looks: do not add one. */
-body { margin:0; font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--bg); color:var(--fg) }
+   served at /theme.css, to apps) - not a sweep of this file.
+
+   **WHAT IS CHECKED, AND WHAT IS NOT.** The faces and the sizes ARE, by a test of the page that is actually
+   served: tests/web_test.ts renders pairingRoute() and reads this sheet out of those bytes - the body's face
+   and size, every font-size, the font shorthand, the absence of a literal stack, and the code box as the one
+   monospace run. THE SPACING IS NOT, because no --sp-* reaches this page, so the allowlist marker the
+   spacing scan looks for would be a claim about a test that never looks here: do not add one.
+
+   AND THE PAGE WEARS THE PROSE FACE (issue #86, 2026-12-21): the body rule spends --type-face-prose at
+   --type-body/--lh-body, so the label, the hint, the button and the note are prose by INHERITANCE and no
+   rule names a face for them. The sheet writes NO literal font stack: the one monospace run is the code box,
+   a literal the terminal printed and the person types back, and it spends --type-face-mono. */
+body { margin:0; font-family:var(--type-face-prose); font-size:var(--type-body); line-height:var(--lh-body); background:var(--bg); color:var(--fg) }
 main { max-width:460px; margin:0 auto; padding:12vh 24px }
-h1 { font-size:15px; letter-spacing:.06em; text-transform:uppercase; color:var(--head); font-weight:normal; margin:0 0 14px }
+/* THE LABEL IS THE SHELL'S .blocklab, rule for rule: --type-label at --lh-label, weight 600, .08em of
+   letter-spacing, uppercase, --head. A page title of one short uppercase line is a label, not a heading. */
+h1 { font-size:var(--type-label); line-height:var(--lh-label); letter-spacing:.08em; text-transform:uppercase; color:var(--head); font-weight:600; margin:0 0 14px }
 p.hint { color:var(--dim); margin:0 0 18px }
 /* NO form SELECTOR: there is no <form> on this page any more, so half of that selector could never match.
    The script drives the three exchanges itself, and a POST to /pairing is a 405 (tests/loombot_pairing_test.ts). */
@@ -641,11 +655,14 @@ p.hint { color:var(--dim); margin:0 0 18px }
 /* min-width:0 IS LOAD-BEARING, and this is the phone fix (Xiaohu, 2026-10-05). A flex item is
    min-width:auto, and an <input> with no size attribute has a ~20-character intrinsic minimum: 409px at
    20px type with .4em of letter-spacing. flex:1 could not shrink it, so at 390px the box ran 61px off the
-   right edge and the button was off screen entirely. The font-size stays 20px - well clear of the 16px a
-   focused control needs on iOS. */
+   right edge and the button was off screen entirely. The font-size stays --type-title (20px) - well clear
+   of the 16px below which iOS zooms a focused text-entry field - and this is the page's ONE monospace run. */
 input { flex:1; min-width:0; background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:8px; font:inherit }
 input:focus { outline:none; border-color:var(--line-hover) }
-input.digits { letter-spacing:.4em; font-size:20px; text-align:center }
+/* text-indent CANCELS THE TRAILING LETTER-SPACE (measured in Chrome: with .4em of letter-spacing the ink of
+   six digits sits 3.64px LEFT of the box's centre, because the spacing is added after the last digit too -
+   and a text-indent shifts a CENTRED line by half its value, so .4em moves it 4px, residual 0.36px). */
+input.digits { font-family:var(--type-face-mono); letter-spacing:.4em; text-indent:.4em; font-size:var(--type-title); text-align:center }
 button { background:var(--line); color:var(--fg); border:0; border-radius:4px; padding:8px 14px; font:inherit; cursor:pointer }
 button:hover { color:var(--ok) }
 button:disabled { opacity:.5; cursor:default }
@@ -655,8 +672,8 @@ button:disabled { opacity:.5; cursor:default }
    script wears it instead. NO ALLOWLIST MARKER HERE - see the note at the top of this sheet: nothing in this sheet
    is read by the spacing guard, so the marker would claim a test that never looks. The 8px and 14px below are
    numbers this page ALREADY uses (the row gap and an input padding; the h1 margin below itself), not steps.
-   No font-size here on purpose: it inherits the page itself, and the one control a person
-   TYPES in, the code box, stays at 20px - clear of the 16px below which iOS zooms a control on focus. */
+   No font-size here on purpose: it inherits the page's own --type-body (16px), and the one control a person
+   TYPES in - the code box - spends --type-title (20px). */
 p.err { color:var(--danger-fg); background:var(--danger-bg); border-radius:6px; padding:8px; margin:14px 0 0 }
 </style></head><body>
 <main>
