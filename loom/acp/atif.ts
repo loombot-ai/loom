@@ -300,7 +300,12 @@ async function buildNode(
       steps.push(st);
     } else if (m.role === "tool") {
       const cid = m.tool_call_id;
-      const res: J = { source_call_id: cid, content: await content(m.content, ctx.images) };
+      // A call that THREW has no value: its error (`meta.error`) is the observation, as `project` shows it.
+      const got = await content(m.content, ctx.images);
+      const res: J = {
+        source_call_id: cid,
+        content: got.length || !m.meta?.error ? got : m.meta.error,
+      };
       const rx: J = {};
       if (m.meta) rx.loom_meta = m.meta;
       if (ts) rx.at = ts;

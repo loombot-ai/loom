@@ -183,6 +183,30 @@ Deno.test("project: root prose, a call, and its result", () => {
   assert(!("_meta" in call), "a root call carries no agent label");
 });
 
+Deno.test("project: a repl call that THREW shows its error, not an empty result", () => {
+  const u = project([
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{
+        id: "c1_0",
+        type: "function",
+        function: { name: "repl_run", arguments: "{}" },
+      }],
+    },
+    {
+      role: "tool",
+      tool_call_id: "c1_0",
+      content: [],
+      meta: { error: "Error: boom", message: "error (see the message with it)" },
+    },
+  ]);
+  const res = u[1] as Update;
+  assertEquals(res.status, "failed");
+  assertEquals((res.rawOutput as Msg).output, "Error: boom");
+  assertEquals(res.content, [{ type: "content", content: { type: "text", text: "Error: boom" } }]);
+});
+
 Deno.test("project: a sub-agent's calls are labelled with _meta.loom, prefixed ids, and no prose", () => {
   const u = project([
     {

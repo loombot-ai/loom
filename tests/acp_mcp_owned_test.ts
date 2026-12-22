@@ -30,6 +30,8 @@ interface Run {
   msgs: Stored[];
   /** Every compaction archive the run wrote, joined. */
   archived: string;
+  /** `loom-trajectory.json`, parsed. */
+  trajectory: Stored;
 }
 
 /** One session over `loom acp`: open it with `servers`, send one prompt, return the conversation file. */
@@ -113,6 +115,7 @@ async function acpRun(flags: string[], servers: string[], steps: unknown[]): Pro
       convo,
       msgs: convo.trim().split("\n").map((l) => JSON.parse(l)),
       archived: archived.join("\n"),
+      trajectory: JSON.parse(await Deno.readTextFile(join(traces, "loom-trajectory.json"))),
     };
   } finally {
     await w.close().catch(() => {});
@@ -141,7 +144,9 @@ function text(m: Stored): string {
 
 Deno.test("loom acp: the client's servers COUNT against the root's budget, and one past it is its own refusal", async () => {
   // Three slots: the root's repl, which runs the opening, and two servers.
-  const { msgs } = await acpRun(["--max-processes", "3"], ["a", "b", "c"], [{ final: "done" }]);
+  const { msgs, trajectory } = await acpRun(["--max-processes", "3"], ["a", "b", "c"], [{
+    final: "done",
+  }]);
   const { mine, results } = opening(msgs);
   assertEquals(
     [...results.values()].filter((r) => /^workers\.[abc]: 1 tool\n/.test(r)).length,
@@ -151,6 +156,10 @@ Deno.test("loom acp: the client's servers COUNT against the root's budget, and o
   const refused = mine.filter((m) => m.meta?.error);
   assertEquals(refused.length, 1, "the third is refused, as its own call's error");
   assertStringIncludes(refused[0].meta.error, "process budget exhausted");
+  // Shown as any repl call that threw is shown: the error, not an empty result.
+  const observed = trajectory.steps.flatMap((st: Stored) => st.observation?.results ?? [])
+    .find((r: Stored) => r.source_call_id === refused[0].tool_call_id);
+  assertEquals(observed.content, refused[0].meta.error);
   assertStringIncludes(
     results.get("loom_opening_4")!,
     "name: unattended-task",

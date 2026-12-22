@@ -191,9 +191,13 @@ export function project(messages: ChatMessage[], agent?: AgentLabel): Update[] {
         });
       }
     } else if (m.role === "tool") {
-      const text = textOf(m.content);
-      const failed =
-        !!(m.meta && typeof m.meta === "object" && (m.meta as Record<string, unknown>).error);
+      const error = m.meta && typeof m.meta === "object"
+        ? (m.meta as Record<string, unknown>).error
+        : undefined;
+      const failed = !!error;
+      // A repl call that THREW has no value, so its content is empty and the error is in `meta.error` (the
+      // model reads it on the meta line); the client is shown that error rather than an empty result.
+      const text = textOf(m.content) || (failed ? String(error) : "");
       out.push({
         sessionUpdate: "tool_call_update",
         toolCallId: callIdOf(String(m.tool_call_id), agent),
