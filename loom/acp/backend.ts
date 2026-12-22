@@ -37,7 +37,6 @@ export interface BackendConfig {
   resolve: (
     spec: string | undefined,
   ) => { spec: string; entry?: { maxContext?: number; maxTokens?: number } };
-  shell?: string;
   /** Where each session's conversation, run folder and trajectory go (`LOOM_ACP_TRACE_DIR`); absent = `<cwd>/.loom`. */
   traceDir?: string;
   /** The system library root (`LOOM_SYSTEM_LIBRARY`, possibly composed with `LOOM_EXTRA_LIBRARY`). */
@@ -177,7 +176,6 @@ export class LoomBackend implements Backend {
       task: "",
       sessionFile,
       mode: "interactive",
-      shell: this.cfg.shell,
     }, {
       trajectory: this.#trajectoryOf(id),
       sessionId: id,

@@ -10,7 +10,6 @@
 //
 // Configuration: the flags `loom` takes, plus the environment a client that can set nothing else needs
 // (`./README.md` "Environment" says why each one exists).
-import { detectShell } from "../detect_shell.ts";
 import { flushOnSignal } from "../flush_on_signal.ts";
 import { parseFlags, UsageError } from "../flags.ts";
 import { ensureUserLibrary, userLibrary } from "../library.ts";
@@ -110,7 +109,6 @@ export async function acpCommand(argv: string[]): Promise<number> {
     args,
     defaultSpec: args.provider ?? env("LOOM_ACP_PROVIDER"),
     resolve,
-    shell: args["repl-sh"] === false ? undefined : await detectShell(),
     traceDir: env("LOOM_ACP_TRACE_DIR"),
     systemLibraryDir: composed.systemLibraryDir,
     ttlSec,

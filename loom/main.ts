@@ -11,7 +11,6 @@
 // wrong: an unknown flag, a refused value, no task). 1 is everything else that stops a run:
 // a harness fault (provider/bridge failure, --task-ttl, a throw from run or close). 3 is the
 // provider REFUSING the content (a safety filter; `ContentRefusal`) — neither an answer nor a fault.
-import { detectShell } from "./detect_shell.ts";
 import { flushOnSignal, signalled } from "./flush_on_signal.ts";
 import { agentOptions, checkFlagValues, type LoomArgs, parseFlags, UsageError } from "./flags.ts";
 import { type Handoff, Session } from "./session.ts";
@@ -194,7 +193,6 @@ interface OpenCtx {
   task: string;
   sessionFile: string;
   mode: RunMode;
-  shell?: string;
   obs?: { onHandoff: (h: Handoff) => void; onProgress: () => void };
   /** A `.jsonl` `--task-file`'s messages BEFORE its request: the first session only, like the task. */
   seed?: { path: string; messages: ChatMessage[] };
@@ -226,7 +224,6 @@ export function sessionOptions(
     ...(ctx.seed ? { seed: ctx.seed } : {}),
     // The person is at a TERMINAL only when this is interactive; task mode is a pipe, and says nothing.
     ...(ctx.mode === "interactive" ? { frontEnd: "terminal" as const } : {}),
-    shell: ctx.shell,
     // Both are the same signal — "look at the transcript again". Interactive only: task-mode
     // stdout is the result channel a gym parses.
     onHandoff: ctx.obs?.onHandoff,
@@ -550,7 +547,6 @@ async function main(): Promise<number> {
   let sessionFile = sessionPath(args.resume, workdir);
   // Resolved once, not per session: it cannot change under a running process, and it is a
   // subprocess — so it is skipped entirely when commands are not permitted.
-  const shell = args["repl-sh"] === false ? undefined : await detectShell();
   let first = true;
   // THE SESSION THIS RUN ENDS IN, set on the one exit that ends an INTERACTIVE run, and reported after the
   // loop below. The loop rather than the exit because a `/new` changes the session mid-run: what belongs on
@@ -579,7 +575,6 @@ async function main(): Promise<number> {
       task: first ? task : "",
       sessionFile,
       mode,
-      shell,
       obs,
       ...(first && seed ? { seed } : {}),
     }, chosen.choice.entry);
