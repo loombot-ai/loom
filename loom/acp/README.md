@@ -16,7 +16,7 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
   opening**: one turn loom takes before the client's first message, whose real `repl_run` calls start the
   client's `mcpServers` with `startWorker.mcp` (`protocol.ts` `fromAcp`), one call each. A session with a time
   limit (`--task-ttl` / `LOOM_ACP_TTL_SEC`) is a TASK, and its opening then also reads the system library's
-  `unattended-task` entry (`worker/rollout.ts` `#opening`, which does the same for CLI task mode). So the servers are THE ROOT'S OWN — each costs it one slot, it can
+  `unattended-task` entry (`library.ts` `taskEntryRead`; CLI task mode adds the same read, `main.ts`). So the servers are THE ROOT'S OWN — each costs it one slot, it can
   `stopWorker` and restart one, and **sub-agents do not see them** — and each result is the load report a
   self-mount gets; a refusal, the budget included, is that call's own error, and the session goes on. A
   server's `env` and `headers` are not in the code: the harness adds them to the root's mount of that server
