@@ -283,6 +283,25 @@ Deno.test("client: a quiet page says nothing for 29 seconds and one word at the 
  * beat of its own (`heartbeatMs`), which would put a page's number in place of `relay/protocol.ts`
  * `HEARTBEAT_MS` - the number the machine's own liveness is derived from.
  */
+Deno.test("the page has one interval, and it is a probe's, not a beat", async () => {
+  const page = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
+  const timers = page.match(/setInterval\(/g) ?? [];
+  assertEquals(
+    timers.length,
+    1,
+    "client/platform.relay.js has " + timers.length + " intervals, not one",
+  );
+  const at = page.indexOf("setInterval(");
+  assert(
+    page.slice(Math.max(0, at - 600), at + 600).includes("PROBE_TICK_MS"),
+    "the page's only interval is not the probe's: a beat has come back",
+  );
+  assert(
+    !/heartbeatMs\s*[:=]/.test(page),
+    "the page overrides the wire's heartbeat: the beat belongs to relay/protocol.ts HEARTBEAT_MS",
+  );
+});
+
 /**
  * AND ONE TICK'S THROW CANNOT END THE CHAIN - the third report of a page that sat at `connecting…` with
  * `link NOT ready` until it was reloaded (2026-12-22). `tick` (`client/platform.relay.js`) is the only thing
@@ -326,24 +345,5 @@ Deno.test("a tick that throws cannot end the chain: the next is armed first, and
   assert(
     /globalThis\.__tickError\s*=/.test(body),
     "a tick that threw leaves no word where a rig can read it",
-  );
-});
-
-Deno.test("the page has one interval, and it is a probe's, not a beat", async () => {
-  const page = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
-  const timers = page.match(/setInterval\(/g) ?? [];
-  assertEquals(
-    timers.length,
-    1,
-    "client/platform.relay.js has " + timers.length + " intervals, not one",
-  );
-  const at = page.indexOf("setInterval(");
-  assert(
-    page.slice(Math.max(0, at - 600), at + 600).includes("PROBE_TICK_MS"),
-    "the page's only interval is not the probe's: a beat has come back",
-  );
-  assert(
-    !/heartbeatMs\s*[:=]/.test(page),
-    "the page overrides the wire's heartbeat: the beat belongs to relay/protocol.ts HEARTBEAT_MS",
   );
 });
