@@ -503,28 +503,12 @@ strong {
 .t-fn {
   color: var(--fn);
 }
-button {
-  background: var(--line);
-  color: var(--fg);
-  border: 0;
-  border-radius: 4px;
-  padding: var(--sp-2) var(--sp-3);
-  font: inherit;
-  cursor: pointer;
-}
-/* .45, the number .blockacts > .act:disabled already uses, so the page has ONE disabled weight rather than two
-   that differ by nothing anybody chose. cursor:default was already right here -- a disabled composer button has
-   never shown a pointer. */
-button:disabled {
-  opacity: .45;
-  cursor: default;
-}
 /* THE COMPOSER HAS NO BUTTON: Enter sends and Shift+Enter makes a line (inp.onkeydown, client/conversation.js), a
    send while the socket is not open is QUEUED rather than lost, and the STOP is in the workspace's own ⋯
    menu (2026-09-29). What a button block here would have to keep in mind: the rest state was generic and
    the four states were named by ID on purpose -- button:enabled:hover is (0,2,1), the exact weight of
    .blockacts > .act, and being later in this sheet it would win that tie and repaint the panel's action buttons.
-   The button:disabled rule above stays: the panel's action buttons are still buttons. */
+   The button:disabled rule stays -- it is in shared/product.css now: the panel's action buttons are still buttons. */
 /* ABOVE the prompt, as the CLI has it — not beside it. Sharing the row cost a fixed 120px of width that a
    phone does not have, so the textarea was squeezed by a element that is usually empty. Reserving nothing is
    the point: ':empty' collapses it entirely, so a resting session gives the full width to the input and the
@@ -1047,35 +1031,6 @@ body[data-app="on"] #bar {
   body[data-app="on"] #bar {
     display: none;
   }
-}
-/* A TAB IS A ROW OF THE THEME'S MENU NOW (card t20261021-063446-f637), not a chip of its own: the row's
-   face, its padding, its hover and the marker for the tab on screen all come from shared/theme.ts's
-   .loom-menu-panel, which is what makes this menu and the agent menu and an app's own header menu look like
-   one product. What is left here is the two facts that are a TAB's rather than a row's: its title is written
-   by an app and may be long, so it WRAPS (the theme's rows are nowrap), and a channel that is down is read
-   as a colour. "You are looking at this one" is the theme's [aria-current="true"] -- markTabs sets the
-   attribute, and the class it used to set as well ("here") was deleted with the rule that read it. */
-.tab {
-  position: relative;
-  white-space: normal;
-}
-/* The name may be long; it wraps inside the menu instead of widening the row. */
-.tab > :first-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-/* A tab whose CHANNEL IS DOWN does not look normal. The COLOUR says it now -- the status words that used
-   to say it went on 2026-10-20 (client/conversation.js) -- and it is the same orange as the dot beside the
-   label, so one broken connection is one signal instead of a border and a dot that disagree. It was
-   --danger-fg, which is this page's word for "failed": an app whose socket has gone has not failed, it is
-   unreachable, and it comes back on its own when a page dials in again. */
-.tab.gone {
-  color: var(--notice);
-}
-unreachable,
-and it comes back on its own when a page dials in again. */ .tab.gone {
-  border-color: var(--notice);
-  color: var(--notice);
 }
 /* THE TWO STATES A TAB'S DOT HAS, and they are the CHANNEL's: up while the app has a socket to loombot, down
    when it has not. Whether anyone is LOOKING is not a third state and is not drawn at all (Xiaohu,
@@ -1828,18 +1783,6 @@ main h2 {
 /* **THE BLOCK'S ONE PARAGRAPH, AT THE BODY'S SIZE** (the owner, 2026-11-26): it is the only paragraph on this page,
    and it is prose a person reads rather than a note beside a control - so it is --type-body and the same --dim as every
    other piece of explanatory text. No heading over it, no bullets, no bold inside it: what it says is the rule. */
-/* **A BLOCK'S PROSE IS PROSE BY INHERITANCE** (owner, 2026-11-28: the account page was still entirely monospace
-   - and since `body` above spends `--type-face-prose`, the page itself IS the prose face). So a paragraph or a
-   note under a block label states only what is ITS OWN here: the size, the line-height and the dim ink. The face
-   arrives the way the colour does, and naming it again would be a second answer to a question `body` has already
-   answered. A surface that does not load a sheet cannot be given its rules by it (measured in production,
-   2026-12-03), so each surface's own sheet states what it needs. */
-.blocksaid {
-  margin: 0;
-  font-size: var(--type-label);
-  line-height: var(--lh-label);
-  color: var(--dim);
-}
 /* **A ONE-LINE FACT ABOUT THE ROWS UNDER IT** (the owner, 2026-11-27): the model block had no sentence saying that
    pressing a name does anything, so it says that and nothing else.
    MUTED, AND AT THE BODY'S SIZE (corrected 2026-11-28): it was drawn at the meta line's 12 while the sensitive

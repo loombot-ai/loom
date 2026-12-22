@@ -255,3 +255,52 @@ Deno.test("app theme: every var() the published sheet spends is declared by it o
       "browser: " + [...new Set(undeclared)].sort().join(" "),
   );
 });
+
+/**
+ * **THE VOCABULARY THE RELAY DOOR DRAWS WITH IS IN THE PUBLISHED SHEET** (2026-12-22, loom issue #100). The
+ * relay door's `page.css` is `sharedPageCss + product.css + panel.css`, and `panel.css` is loom's own SHELL —
+ * the chrome of the one document that is a shell — so the door drops it. Three things the door was drawing
+ * with lived only there and are vocabulary rather than shell: a `button`, the tab row (`.tab`, its first
+ * child, and the colour of a channel that is down) and a block's note (`.blocksaid`). They are in
+ * `shared/product.css` from then on, INSIDE a fence — which is what makes `/theme.css` carry them to a page
+ * that is not loom's own document.
+ *
+ * A FENCE AND NOT JUST "IN THE FILE": a rule product.css states outside a fence is published to nobody, and
+ * the door is a page that links the published sheet.
+ */
+Deno.test("app theme: the vocabulary the door draws with is in product.css, fenced, and nowhere else", async () => {
+  const PANEL = await Deno.readTextFile(new URL("shared/panel.css", ROOT));
+  for (
+    const selector of [
+      "button",
+      "button:disabled",
+      ".tab",
+      ".tab > :first-child",
+      ".tab.gone",
+      ".blocksaid",
+    ]
+  ) {
+    const at = ruleAt(PRODUCT, selector);
+    assertEquals(at >= 0, true, "shared/product.css does not state `" + selector + "`");
+    assertEquals(
+      published(at),
+      true,
+      "`" + selector + "` is OUTSIDE every published fence, so /theme.css does not carry it",
+    );
+    assertEquals(
+      ruleAt(PANEL, selector),
+      -1,
+      "`" + selector + "` is still in shared/panel.css: one sheet defines it, not two",
+    );
+  }
+});
+
+/**
+ * Where a sheet states this SELECTOR as a whole rule's subject, or -1. Read from the START OF A LINE and not
+ * by `indexOf`, because `.loom-menu-panel button:disabled {` is a different rule about a different thing, and
+ * because the fence is an OFFSET - the rule has to be inside one, not merely present.
+ */
+function ruleAt(css: string, selector: string): number {
+  const m = new RegExp("^" + selector.replace(/[.+]/g, "\\$&") + " \\{", "m").exec(css);
+  return m === null ? -1 : m.index;
+}
