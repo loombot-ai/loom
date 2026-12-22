@@ -368,8 +368,10 @@ Deno.test("CLI: a task run whose last turn is answered ends while a live child i
     s.pipeTo(new WritableStream({ write: (b) => keep(new TextDecoder().decode(b)) })).catch(
       () => {},
     );
-  void drain(child.stdout, (t) => out += t);
-  void drain(child.stderr, (t) => err += t);
+  const drained = Promise.all([
+    drain(child.stdout, (t) => out += t),
+    drain(child.stderr, (t) => err += t),
+  ]);
   const said = () => `stdout: ${JSON.stringify(out.slice(0, 300))}\nstderr: ${err.slice(-600)}`;
   try {
     const code = await Promise.race([
@@ -380,6 +382,13 @@ Deno.test("CLI: a task run whose last turn is answered ends while a live child i
       await killTree(child);
       throw new Error("the run did not exit within 45s of --task-ttl 30 — it is wedged: " + said());
     }
+    // THE PIPES TO EOF before reading them, as the test above does (f7f96b4f): `status` can settle before
+    // the last chunk is drained, and under the suite's load this read `stdout: ""` from a run that had
+    // printed DONE and exited 0. Bounded, so a descendant that kept the pipe open fails the assertion
+    // below rather than hanging the test.
+    let bound: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([drained, new Promise((r) => bound = setTimeout(r, 10_000))]);
+    clearTimeout(bound);
     assertEquals(
       code,
       0,
