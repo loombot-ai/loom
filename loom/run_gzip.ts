@@ -439,6 +439,10 @@ export async function readRunFile(path: string): Promise<Uint8Array<ArrayBuffer>
  * time. A PLAIN FILE IS SEEKED AND READ FOR THE RANGE (`plainRange`), which is the whole of the saving; a
  * gzipped one cannot be seeked and is still read whole, as it was. Fewer bytes than asked for mean the file
  * ends inside the range, and `start + bytes.length` is its length then.
+ *
+ * THE NAME IS ALWAYS A SEGMENT'S - `parseSegmentPath` admits `trace.jsonl` and `history-N.jsonl` and nothing
+ * else - so the form is `storedFormOf`'s answer and nothing beside it: a segment is never named `.gz`, and an
+ * append stream (`isAppendStream`: `usage.jsonl`, `stdout`, `stderr`) is never a segment.
  */
 export async function readRunRange(
   path: string,
@@ -446,15 +450,13 @@ export async function readRunRange(
   end: number,
 ): Promise<Uint8Array<ArrayBuffer>> {
   if (end <= start) return new Uint8Array(0);
-  const form = isGzipKey(path) ? { path, gz: true } : await storedFormOf(path);
+  const form = await storedFormOf(path);
   if (form === null) {
     throw new Deno.errors.NotFound("no such file: " + path + " (nor " + path + GZIP_SUFFIX + ")");
   }
-  // A GZIP CANNOT BE SEEKED, AND AN APPEND STREAM WITH BOTH FORMS IS A RULE ABOUT TWO FILES
-  // (`readRunFile`'s `isMergedLeftover`, whose `.gz` half comes FIRST): both answer through the whole-file
-  // reader and the range is cut out of it.
-  if (form.gz || (isAppendStream(path) && (await isFileAt(path + GZIP_SUFFIX)))) {
-    const all = await readRunFile(path);
+  // A GZIP CANNOT BE SEEKED: read whole and the range cut out of it, as it was before this reader.
+  if (form.gz) {
+    const all = await readRunFile(form.path);
     return all.subarray(Math.min(start, all.length), Math.min(end, all.length));
   }
   return await plainRange(form.path, start, end);
