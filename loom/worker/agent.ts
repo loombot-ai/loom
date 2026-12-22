@@ -373,7 +373,7 @@ A body can be one line, and that is the whole of it: \`return await read("src/da
     // differing by everything — which is the shape this repo has spent a day removing. The command
     // case is covered here; arbitrary JS that hangs is what `repl_stop` is for.
     killAfterSec: z.number().optional().describe(
-      "Seconds, after which the COMMAND is killed — the shell and every process it started, not just the shell; the repl and its variables survive. A bounded command OWNS everything it starts: what it backgrounds is killed when it ends, on time or not (without this, a background job runs until the repl stops; for a lasting server or watcher use startWorker.shell). No default: nothing stops a command otherwise. You get whatever it printed before the kill, plus `[killed after Ns]`.",
+      "Seconds, after which the COMMAND is killed — the shell and every process it started, not just the shell; the repl and its variables survive. A bounded command OWNS everything it starts: what it backgrounds is killed when it ends, on time or not (without this, a background job runs until the repl stops; for a lasting server or watcher use startWorker.shell). The run's end stops every repl and every job it started, nohup or not. No default: nothing else stops a command. You get whatever it printed before the kill, plus `[killed after Ns]`.",
     ),
   }).describe(
     `Run a shell command line in the repl, returning its output AS TEXT — stderr appended, \`[exit N]\` on failure.
