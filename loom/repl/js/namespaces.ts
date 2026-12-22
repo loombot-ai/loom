@@ -7,7 +7,7 @@
 // catalogue as an ARGUMENT — it always did, and that is what let this half move at all.
 
 import { attachHelp, toolFn } from "./help.ts";
-import { type ToolSpec } from "../verbspecs.ts";
+import { member, type ToolSpec } from "../verbspecs.ts";
 
 /**
  * What one worker IS, beside the surface it exposes: its KIND, and where its output goes.
@@ -95,9 +95,11 @@ export function buildWorkers(
 
 /** One SERVER worker's surface: what you can call under it, and where its output goes. */
 function serverHelp(name: string, ns: Record<string, unknown>, ended?: string): string {
-  return `workers.${name} (${kindOfWorker(name)}${endedNote(ended)}): ${
-    Object.keys(ns).sort().join(", ")
-  }\n  ${whereItLogs(name)}${
+  // A name that is not an identifier is listed in the bracket form it is called with: ["files.read"].
+  const names = Object.keys(ns).sort().map((k) => member(k).replace(/^\./, ""));
+  return `workers.${name} (${kindOfWorker(name)}${endedNote(ended)}): ${names.join(", ")}\n  ${
+    whereItLogs(name)
+  }${
     Object.hasOwn(ns, "status") && !Object.keys(ns).includes("status")
       ? `\n  workers.${name}.status() is its live state: running, exited, failed or stopped`
       : ""

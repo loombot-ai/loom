@@ -1058,6 +1058,43 @@ Deno.test("mcp: the VERB dispatches an https:// command to the remote transport"
   }
 });
 
+// MCP allows a tool name that is not a JavaScript identifier (`files.read`). `workers.mini.files.read` reads
+// `.read` off undefined, so the mount report and `help` print the form that calls it: mini["files.read"](...).
+Deno.test("mcp: a dotted tool name is reported and listed in the bracket form that calls it", async () => {
+  const workdir = await scratchDir("loom-mcp-dotted-");
+  const session = await Session.open({
+    maxContext: DEFAULT_MAX_CONTEXT,
+    task: "probe",
+    workdir,
+    provider: "scripted:" + await scriptFile(workdir, [
+      {
+        tool: "repl_run",
+        args: {
+          code:
+            `const report = await startWorker.mcp("mini", "deno", ["run", "-A", "${SERVER}", "--dotted"]);
+                 const called = (await workers.mini["files.read"]({ path: "/x" })).text;
+                 return [report, help(workers.mini), called].join("\\n---\\n");`,
+        },
+      },
+      { final: "done" },
+    ]),
+    rolloutTtlSec: 60,
+  });
+  try {
+    const saw = agentSaw((await session.rollout.run()).transcript);
+    assertStringIncludes(saw, 'mini["files.read"]({ path? })', "the mount report's signature");
+    assertStringIncludes(
+      saw,
+      'add, chart, chart_file, ["files.read"], report',
+      "help(workers.mini)",
+    );
+    assertStringIncludes(saw, "read /x", "and the printed form is the one that calls it");
+    assert(!saw.includes("mini.files.read"), saw);
+  } finally {
+    await session.close();
+  }
+});
+
 Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and all", async () => {
   // The DEFECT this pins, and it was a documented intention. Both mount verbs returned bare NAMES, and
   // `mountMcp` said so in its own doc comment: "Returns the tool names, so the surface is learned from
