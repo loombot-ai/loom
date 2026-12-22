@@ -51,9 +51,6 @@ import { PEER_TAG_PREFIX, RELAY_SUBPROTOCOL } from "./protocol.ts";
  */
 export const ADMISSION_DOMAIN = "loom relay admission v1";
 
-/** `ADMISSION_DOMAIN` as bytes: the base every `info` below is built from. */
-export const ADMISSION_INFO = new TextEncoder().encode(ADMISSION_DOMAIN);
-
 /** The token's length in bytes, before base64url. */
 export const ADMISSION_TOKEN_BYTES = 32;
 

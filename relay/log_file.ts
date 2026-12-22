@@ -41,10 +41,6 @@ export const RELAY_LOG_BYTES = 1024 * 1024;
 /** THE BOUND: how many generations exist - `relay.log` and `relay.log.1`. */
 export const RELAY_LOG_FILES = 2;
 
-/** The bound as one sentence, so the number is stated wherever it is documented. */
-export const RELAY_LOG_BOUND =
-  `${RELAY_LOG_BYTES} bytes x ${RELAY_LOG_FILES} files (relay.log + relay.log.1), the oldest rotated out by rename`;
-
 /**
  * An ISO instant, millisecond precision - what every record starts with.
  *

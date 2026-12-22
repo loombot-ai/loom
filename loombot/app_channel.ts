@@ -157,11 +157,6 @@ export function appAnswered(key: string, frame: Record<string, unknown>): boolea
   return true;
 }
 
-/** What an app is waiting to answer — for a test that needs to see the queue rather than trust it. */
-export function appQueue(key: string): { flying: boolean; queued: number } {
-  return { flying: inFlight.has(key), queued: waiting.get(key)?.length ?? 0 };
-}
-
 /**
  * THE PLAYER SOCKET FOR ONE APP - the app's own server, and the only participant that can answer a page.
  *
