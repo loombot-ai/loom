@@ -641,7 +641,22 @@ export async function mountMcpServer(
         description: t.description,
         inputSchema: t.inputSchema,
         returns: TOOL_RETURNS,
-        fn: (kwargs: Record<string, unknown>) => conn.callTool(t.name, kwargs),
+        // MCP has no positional arguments: `tools/call` carries ONE object, so a positional call is refused,
+        // naming the shape that works, and nothing is sent.
+        fn: (kwargs: Record<string, unknown>, positional: unknown[]) => {
+          if (positional.length) {
+            const keys = Object.keys(t.inputSchema?.properties ?? {}).join(", ");
+            throw new Error(
+              `${t.name} takes one object: ${t.name}(${
+                keys ? `{ ${keys} }` : "{}"
+              }) — it was called with ` +
+                `${positional.length} positional argument${
+                  positional.length === 1 ? "" : "s"
+                }, and nothing was sent`,
+            );
+          }
+          return conn.callTool(t.name, kwargs);
+        },
       })),
       opts.owner,
     );
