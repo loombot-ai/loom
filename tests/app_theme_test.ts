@@ -301,6 +301,8 @@ Deno.test("app theme: the vocabulary the door draws with is in product.css, fenc
  * because the fence is an OFFSET - the rule has to be inside one, not merely present.
  */
 function ruleAt(css: string, selector: string): number {
-  const m = new RegExp("^" + selector.replace(/[.+]/g, "\\$&") + " \\{", "m").exec(css);
+  const m = new RegExp("^" + selector.replace(/[.+*?()[\]|{}^$\\]/g, "\\$&") + " \\{", "m").exec(
+    css,
+  );
   return m === null ? -1 : m.index;
 }
