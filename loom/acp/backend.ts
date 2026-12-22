@@ -25,10 +25,7 @@ import {
   type Usage,
 } from "./protocol.ts";
 import { LiveSession, PROVIDER_ERROR_NOTICE } from "./live.ts";
-import { BUILTIN_DIR } from "../library.ts";
-
-/** The system-library entry the opening reads: advice for a run whose first message is the whole task. */
-export const TASK_ENTRY = "unattended-task";
+import { taskEntryRead } from "../library.ts";
 
 /** The JSON-RPC error code of a prompt that ended on a provider error (in the implementation-defined range). */
 export const PROVIDER_ERROR_CODE = -32001;
@@ -191,7 +188,16 @@ export class LoomBackend implements Backend {
       workdir: e.cwd,
       provider: spec,
       task: "",
-      opening: this.#opening(e.servers),
+      // THE OPENING (`AgentWorker.#opening`): `startWorker.mcp` for each client
+      // server, one turn before the client's first message. So they are the ROOT's exactly as if it had started
+      // them, because it did: each costs it one slot, it can stop and restart it, its pushes and exit notice
+      // reach it, and a sub-agent does not see it. Each result is the load report a self-mount gets, or a
+      // refusal (the budget included) as that call's own error, and the session goes on.
+      opening: [
+        ...e.servers.map((s) => `return await ${fromAcp(s).call};`),
+        // A time limit makes the session a TASK (`TASK_ENTRY`), so its entry is read too.
+        ...(this.cfg.ttlSec ? taskEntryRead(this.cfg.systemLibraryDir) : []),
+      ],
       clientServers: Object.fromEntries(e.servers.map(fromAcp).map((s) => [s.name, s.spec])),
       sessionFile,
       mode: "interactive",
@@ -206,30 +212,6 @@ export class LoomBackend implements Backend {
     live.flush();
     live.buffered = [];
     return live;
-  }
-
-  /**
-   * THE OPENING (`AgentWorker.#opening`): the calls the root runs in its repl as one turn before the client's
-   * first message — `startWorker.mcp` for each client server (`fromAcp`), then a `read` of the system
-   * library's `TASK_ENTRY`. So the client's servers are the ROOT's exactly as if it had started them, because
-   * it did: each costs it one slot, it can stop and restart it, its exit notice and pushes reach it, and a
-   * sub-agent does not see it. Each result is what that call gives an agent — the load report a self-mount
-   * gets, or a refusal (the budget included) as its own error — and the session goes on.
-   *
-   * The entry is read only when this run's system library has it: a candidate library under evaluation
-   * (`LOOM_SYSTEM_LIBRARY`) may not.
-   */
-  #opening(servers: AcpMcpServer[]): string[] {
-    const entry = join(this.cfg.systemLibraryDir ?? BUILTIN_DIR, TASK_ENTRY);
-    let has = false;
-    try {
-      has = Deno.statSync(join(entry, "README.md")).isFile;
-    } catch { /* absent */ }
-    return [
-      ...servers.map((s) => fromAcp(s).call),
-      ...(has ? [`read(${JSON.stringify(entry)})`] : []),
-    ]
-      .map((c) => `return await ${c};`);
   }
 
   async prompt(sessionId: string, text: string, emit: (u: Update) => void) {

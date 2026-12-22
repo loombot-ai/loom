@@ -151,6 +151,25 @@ const DEFAULT_USER_LIBRARY_NOTE = "~/.loom/library";
 export const BUILTIN_DIR = rootPath("loom/library/");
 
 /**
+ * THE ENTRY A TASK READS FIRST: advice for a run whose first message is the whole job and nobody will answer.
+ * A task is what a run with a TIME LIMIT is, on either front end — CLI task mode always has one, `loom acp`
+ * when the client sets one — so both put `taskEntryRead` in the root's opening (`AgentWorker.#opening`), and
+ * an interactive session reads nothing.
+ */
+export const TASK_ENTRY = "unattended-task";
+
+/** The opening call that reads `TASK_ENTRY` — or none when this system library lacks it (a candidate under evaluation may). */
+export function taskEntryRead(systemLibraryDir: string = BUILTIN_DIR): string[] {
+  const entry = join(systemLibraryDir, TASK_ENTRY);
+  try {
+    if (Deno.statSync(join(entry, "README.md")).isFile) {
+      return [`return await read(${JSON.stringify(entry)});`];
+    }
+  } catch { /* absent */ }
+  return [];
+}
+
+/**
  * The personal root: every workdir on this machine sees it, and it is the ONE library an entry is kept
  * in.
  *

@@ -1640,7 +1640,8 @@ export class AgentWorker extends Worker {
     let msgs = this.#take(await this.read(this.#firstReadAwaitsUser));
     // THE OPENING goes BEFORE that first message, then the first message and whatever arrived meanwhile (a
     // server it started may push while it connects) are one turn, as they would have been without it.
-    if (msgs !== null && this.init.opening?.length) {
+    // Not on a RESUMED conversation: its first message is long past.
+    if (msgs !== null && this.init.opening?.length && !this.init.resume?.length) {
       await this.#opening(this.init.opening);
       msgs = this.#take([...msgs, ...this.inputQueue.drain()]);
     }
