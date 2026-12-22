@@ -2890,13 +2890,17 @@ function tick() {
   // and a tick that landed in it would end the chain for good - no statuses, no heartbeat, a page that
   // looks alive and is not. A tick with no client is a no-op, and the chain outlives it.
   if (client === null) return;
+  let failed = null;
   try {
     client.tick();
   } catch (e) {
-    try {
-      globalThis.__tickError = String((e && e.message) || e);
-    } catch { /* probe only */ }
+    failed = String((e && e.message) || e);
   }
+  // THE LAST TICK'S OUTCOME, AND ONLY THE LAST: a good tick clears what the one before it wrote, so a rig
+  // reading this can tell a throw NOW from one an hour ago - the way `__dial.threw` is reset by the next dial.
+  try {
+    globalThis.__tickError = failed;
+  } catch { /* probe only */ }
 }
 
 /**

@@ -309,12 +309,22 @@ Deno.test("a tick that throws cannot end the chain: the next is armed first, and
     armed < called,
     "the next tick is armed AFTER client.tick(): a throw out of page code ends the chain",
   );
+  // AND BEFORE THE NULL-CLIENT RETURN: a tick that lands in the macrotask with no client is the trap that
+  // ended the chain once already, so an arm below that return is the same bug wearing the other hat.
+  const absent = body.search(/^[ \t]*if \(client === null\) return;/m);
+  assert(absent > 0, "tick() does not return early on a null client: " + body);
+  assert(
+    armed < absent,
+    "the next tick is armed AFTER the null-client return: a tick with no client ends the chain",
+  );
   assert(
     /try\s*\{[^}]*client\.tick\(\)/.test(body),
     "client.tick() is not inside a try: one throw from page code ends the chain",
   );
+  // THE ASSIGNMENT AND NOT THE WORD: the comment above the arm says `__tickError` too, so what is asserted
+  // is the guarded write itself - cleared by a good tick, and set to the failure by a bad one.
   assert(
-    body.includes("__tickError"),
+    /globalThis\.__tickError\s*=/.test(body),
     "a tick that threw leaves no word where a rig can read it",
   );
 });
