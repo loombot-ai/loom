@@ -12,7 +12,13 @@
 // (`./README.md` "Environment" says why each one exists).
 import { detectShell } from "../detect_shell.ts";
 import { flushOnSignal } from "../flush_on_signal.ts";
-import { checkFlagValues, parseFlags, taskTtlRaw, UsageError } from "../flags.ts";
+import {
+  checkFlagValues,
+  parseFlags,
+  taskTtlEnvRefusal,
+  taskTtlRaw,
+  UsageError,
+} from "../flags.ts";
 import { ensureUserLibrary, userLibrary } from "../library.ts";
 import { homeDir } from "../home.ts";
 import { replChild } from "../repl/repl.ts";
@@ -83,7 +89,7 @@ export async function acpCommand(argv: string[]): Promise<number> {
   const env = (k: string) => Deno.env.get(k)?.trim() || undefined;
   // ONE time limit, parsed as task mode parses it: `--task-ttl`, else LOOM_TASK_TTL for a client that can set
   // only the environment (it computes the limit per task).
-  const badValue = checkFlagValues(args, "loom acp");
+  const badValue = checkFlagValues(args, "loom acp") ?? taskTtlEnvRefusal(args, "loom acp");
   if (badValue) throw new UsageError(badValue);
   const ttlRaw = taskTtlRaw(args);
   const ttlSec = ttlRaw === undefined ? undefined : Number(ttlRaw);
