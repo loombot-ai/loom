@@ -652,6 +652,37 @@ Deno.test("pii: a list that still carries `extra` is refused, loudly", () => {
     assertStringIncludes(String((e as Error).message), "name, literal and agent");
   }
 });
+Deno.test("pii: a list written under the OLD name rule is read under the new names, not refused", async () => {
+  // Before 0.3.22 a name could hold `-` and start with a digit; such a list was refused at read, and every
+  // session failed at its start. It reads under the new names instead (`-` -> `_`, a leading digit gets a
+  // `_`), in memory - the file is left as it is - and every value still masks.
+  const dir = join(HOME, "old-names", ".loom");
+  const path = join(dir, "pii.json");
+  await Deno.mkdir(dir, { recursive: true });
+  const old = JSON.stringify([{ name: "sin-bc", literal: "123456789" }, {
+    name: "2nd-id",
+    literal: "987654321",
+  }]);
+  await Deno.writeTextFile(path, old);
+  assertEquals(piiRead(path), [entry("sin_bc", "123456789"), entry("_2nd_id", "987654321")]);
+  assertEquals(await Deno.readTextFile(path), old, "a READ does not write");
+  assertEquals(redactText("sin 123456789", piiForms(piiRead(path))), "sin [[masked sin_bc]]");
+  // The one old list that cannot be read by itself - two names that read as one - is refused, naming it.
+  for (const names of [["a-b", "a_b"], ["a-b-c", "a_b-c"]]) {
+    await Deno.writeTextFile(
+      path,
+      JSON.stringify([{ name: names[0], literal: "123456789" }, {
+        name: names[1],
+        literal: "987654321",
+      }]),
+    );
+    assertThrows(() => piiRead(path), Error, "must be renamed by hand — it reads as");
+  }
+  // And a name no rule ever allowed is still refused - BY NAME, which the message used to leave out.
+  await Deno.writeTextFile(path, JSON.stringify([{ name: "my id", literal: "123456789" }]));
+  assertThrows(() => piiRead(path), Error, 'entry 1.name: "my id" is not a name');
+});
+
 Deno.test("pii: a short value edited into the FILE by hand is read, and it is not masked", async () => {
   // THE READER TAKES IT TOO: the length is a masking rule now, not a validity rule, and a file a person wrote
   // by hand is not refused for holding a short value.

@@ -191,6 +191,12 @@ Deno.test("config: an unknown protocol, an unknown field and a bad keyEntry each
     ConfigError,
   );
   assertStringIncludes(name.message, "providers.a.keyEntry");
+  // A name the OLD pii rule allowed reads as the entry it is renamed to (`piiName`), so the key is still found.
+  assertEquals(
+    parseConfig('{ "providers": { "a": { "protocol": "openai", "keyEntry": "my-key" } } }', path)
+      .providers?.a?.keyEntry,
+    "my_key",
+  );
   // And a `providers` entry with no protocol at all - the field a page must always write.
   const missing = assertThrows(
     () => parseConfig('{ "providers": { "a": { "baseUrl": "http://x/v1" } } }', path),

@@ -36,7 +36,7 @@
 
 import { basename, dirname, join } from "@std/path";
 import { type HomeArg, homeOf } from "../home.ts";
-import { PII_NAME, piiPath, piiRead } from "../pii.ts";
+import { PII_NAME, piiName, piiPath, piiRead } from "../pii.ts";
 import { ADAPTER_KEY_VARS } from "./keyvars.ts";
 
 /**
@@ -797,7 +797,9 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
     }
     entry[field] = v;
   }
-  // `keyEntry` IS A PII ENTRY NAME, so it is checked by the pii name's own rule (`PII_NAME`).
+  // `keyEntry` IS A PII ENTRY NAME, so it is read by the pii name's own rule (`piiName`) - an old name
+  // reads as the entry it was renamed to.
+  if (entry.keyEntry) entry.keyEntry = piiName(entry.keyEntry) ?? entry.keyEntry;
   if (entry.keyEntry && !PII_NAME.test(entry.keyEntry)) {
     throw bad(
       path,

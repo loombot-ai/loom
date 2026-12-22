@@ -75,6 +75,22 @@ const MIN_WORD_FORM_CHARS = 6;
  * a `keyEntry`. */
 export const PII_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/** The name rule BEFORE 0.3.22: `-` allowed, a leading digit allowed. */
+const OLD_PII_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+/**
+ * A name as it is used now: itself when it fits `PII_NAME`; a name that fit the OLD rule RENAMED (`-`
+ * becomes `_`, a leading digit gets a `_` in front); `undefined` for a name no rule allowed. A list or a
+ * provider config written before 0.3.22 is read this way rather than refused, because refusing it failed
+ * every session at its start. In memory only: the next `loom pii` write stores the new names. ONE copy,
+ * so a pii entry and the `keyEntry` that names it cannot rename apart.
+ */
+export function piiName(name: string): string | undefined {
+  if (PII_NAME.test(name)) return name;
+  if (OLD_PII_NAME.test(name)) return name.replaceAll("-", "_").replace(/^(?=[0-9])/, "_");
+  return undefined;
+}
+
 /** One registered value. `literal` is what the person typed, trimmed - the one thing kept; every other
  * spelling is an interpretation of it (`variantsOf`). */
 export interface PiiEntry {
@@ -348,12 +364,26 @@ export function piiRead(path: string): PiiEntry[] {
         );
       }
     }
-    const name = o.name;
-    if (typeof name !== "string" || !PII_NAME.test(name)) {
+    const name = typeof o.name === "string" ? piiName(o.name) : undefined;
+    if (name === undefined) {
       throw new Error(
-        where + ".name: " + describe(name) +
+        where + ".name: " +
+          (typeof o.name === "string" ? JSON.stringify(o.name) : describe(o.name)) +
           " is not a name — letters, digits and _ only, not starting with a digit: the name is also the" +
           " environment variable LOOM_PI_<name>",
+      );
+    }
+    // Two names that read as one (`a-b` beside `a_b`) is the one old list that cannot be read by itself.
+    if (
+      name !== o.name &&
+      (entries.some((e) => e.name === name) ||
+        raw.some((v) => (v as { name?: unknown } | null)?.name === name))
+    ) {
+      throw new Error(
+        where + ".name: " + JSON.stringify(o.name) + " must be renamed by hand — it reads as " +
+          JSON.stringify(name) +
+          ", which is taken: a name is letters, digits and _ only (the environment" +
+          " variable LOOM_PI_<name>)",
       );
     }
     if (entries.some((e) => e.name === name)) {
