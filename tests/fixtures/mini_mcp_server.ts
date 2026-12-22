@@ -108,6 +108,19 @@ const TOOLS = [
   },
 ];
 
+// `--dotted`: one more tool, with a DOTTED name — which MCP allows and a JavaScript member expression does
+// not, so it is reached as workers.mini["files.read"](...) and the help must print it that way. A flag, so
+// the tests that pin the six-tool surface are not touched.
+if (Deno.args.includes("--dotted")) {
+  TOOLS.push(
+    {
+      name: "files.read",
+      description: "a tool whose name is not an identifier",
+      inputSchema: { type: "object", properties: { path: { type: "string" } } },
+    } as (typeof TOOLS)[number],
+  );
+}
+
 const encoder = new TextEncoder();
 
 function reply(rid: unknown, result: unknown): void {
@@ -178,6 +191,8 @@ async function main(): Promise<void> {
         out = String((args.a as number) + (args.b as number));
       } else if (name === "shout") {
         out = String(args.s).toUpperCase();
+      } else if (name === "files.read") {
+        out = "read " + String(args.path);
       } else if (name === "rows") {
         // Text AND structuredContent, the way a server with an output schema answers: loom
         // hands the structure over as `data`, so the agent never parses the text for it.

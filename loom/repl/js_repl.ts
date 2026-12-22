@@ -29,6 +29,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 // The verb specs are SHARED with the harness, which renders their signatures into the system prompt.
 // See `verbspecs.ts` for why they cannot live in this file.
 import {
+  member,
   NATIVE_SPECS,
   renderLoomHelp,
   renderSpec,
@@ -1434,7 +1435,8 @@ function startReport(
     ` — help(${root}.${ns}.<tool>) for one signature, help(${root}.${ns}) for every name.`;
   const shown: string[] = [];
   let room = START_REPORT_TAIL - prefix.length - suffix.length - 24; // 24: ", +NNN more"
-  for (const n of dropped) {
+  for (const d of dropped) {
+    const n = member(d).replace(/^\./, ""); // ["files.read"], the form that calls it
     if (room - n.length - 2 < 0) break;
     shown.push(n);
     room -= n.length + 2;

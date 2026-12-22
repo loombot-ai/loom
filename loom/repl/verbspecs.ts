@@ -102,6 +102,15 @@ export function spec(
   };
 }
 
+/**
+ * How a tool NAME is reached under its namespace: `.add`, or `["files.read"]` for a name that is not a
+ * JavaScript identifier. An MCP server may name a tool `files.read`, and `workers.x.files.read` reads `.read`
+ * off `undefined` — so the bracket form is the one the help and the mount report print.
+ */
+export function member(name: string): string {
+  return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? "." + name : "[" + JSON.stringify(name) + "]";
+}
+
 export function signature(t: ToolSpec): string {
   const props = t.inputSchema?.properties ?? {};
   const required: string[] = t.inputSchema?.required ?? [];
@@ -115,7 +124,7 @@ export function signature(t: ToolSpec): string {
   // An MCP tool passes no `positional`, so everything lands in the braces exactly as before.
   // `await` leads, because that is where it has to be typed — a note after the parameters would be read
   // after the call was already written.
-  return `${t.async ? "await " : ""}${t.server ? `${t.server}.` : ""}${t.name}(${
+  return `${t.async ? "await " : ""}${t.server ? t.server + member(t.name) : t.name}(${
     parts.join(", ")
   })`;
 }
