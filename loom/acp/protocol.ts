@@ -28,7 +28,7 @@ export class RpcError extends Error {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// MCP servers: ACP's shape -> loom's `McpServerSpec` (`../mcp.ts`)
+// MCP servers: ACP's shape -> the `startWorker.mcp` call that starts one
 
 export interface AcpMcpServer {
   type?: "http" | "sse" | "stdio";
@@ -40,40 +40,24 @@ export interface AcpMcpServer {
   headers?: { name: string; value: string }[];
 }
 
-export interface LoomMcpSpec {
-  command?: string;
-  args?: string[];
-  env?: Record<string, string>;
-  url?: string;
-  headers?: Record<string, string>;
-}
-
 /**
- * One ACP server as loom mounts it — or the reason it cannot be. loom speaks stdio and Streamable HTTP;
- * the deprecated HTTP+SSE transport was deleted from loom (`mcp.ts`), so an `sse` server is refused by
- * name rather than mounted as something it is not, and `initialize` advertises `sse: false`.
+ * The call that starts one ACP server the way an agent would — `startWorker.mcp` — so its value is the load
+ * report a self-mount gets, and a refusal (the budget, a bad spec) is that call's own error. A stdio
+ * server's `env` and an http server's `headers` become the option of that name. Deterministic: the same
+ * server gives the same bytes, which the prompt cache needs. `initialize` advertises `sse: false`, so an
+ * SSE server is not special-cased: its url is tried as Streamable HTTP and the failure is the call's own.
  */
-export function toLoomSpec(
-  s: AcpMcpServer,
-): { name: string; spec: LoomMcpSpec } | { name: string; refused: string } {
-  const name = String(s?.name ?? "").trim();
-  if (!name) return { name: "", refused: "an MCP server needs a name" };
-  const pairs = (xs?: { name: string; value: string }[]) =>
-    Object.fromEntries((xs ?? []).map((p) => [String(p.name), String(p.value)]));
-  if (s.type === "sse") {
-    return { name, refused: "the SSE transport is not spoken by loom (Streamable HTTP is)" };
-  }
-  if (s.type === "http" || (s.url && !s.command)) {
-    if (!s.url) return { name, refused: "an http server needs a url" };
-    const headers = pairs(s.headers);
-    return { name, spec: { url: s.url, ...(Object.keys(headers).length ? { headers } : {}) } };
-  }
-  if (!s.command) return { name, refused: "a stdio server needs a command" };
-  const env = pairs(s.env);
-  return {
-    name,
-    spec: { command: s.command, args: s.args ?? [], ...(Object.keys(env).length ? { env } : {}) },
-  };
+export function mountCall(s: AcpMcpServer): string {
+  const remote = s.type === "http" || s.type === "sse" || Boolean(s.url && !s.command);
+  const extra = Object.fromEntries(
+    ((remote ? s.headers : s.env) ?? []).map((p) => [String(p.name), String(p.value)]),
+  );
+  const opts = Object.keys(extra).length ? { [remote ? "headers" : "env"]: extra } : undefined;
+  const args = remote ? [] : s.args ?? [];
+  const argv = [String(s.name ?? ""), (remote ? s.url : s.command) ?? ""] as unknown[];
+  if (args.length || opts) argv.push(args);
+  if (opts) argv.push(opts);
+  return `startWorker.mcp(${argv.map((x) => JSON.stringify(x)).join(", ")})`;
 }
 
 // ---------------------------------------------------------------------------------------------------------

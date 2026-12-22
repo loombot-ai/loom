@@ -8,11 +8,11 @@ import {
   AcpServer,
   type Backend,
   modelValueOfSpec,
+  mountCall,
   project,
   promptText,
   RPC,
   specOfModelValue,
-  toLoomSpec,
   type Update,
 } from "../loom/acp/protocol.ts";
 
@@ -204,25 +204,24 @@ Deno.test("project: a sub-agent's calls are labelled with _meta.loom, prefixed i
   });
 });
 
-Deno.test("toLoomSpec: stdio env and http headers become records; SSE is refused by name", () => {
+Deno.test("mountCall: the startWorker.mcp call an agent would write; env and headers become its option", () => {
   assertEquals(
-    toLoomSpec({ name: "a", command: "srv", args: ["-x"], env: [{ name: "K", value: "v" }] }),
-    {
-      name: "a",
-      spec: { command: "srv", args: ["-x"], env: { K: "v" } },
-    },
+    mountCall({ name: "a", command: "srv", args: ["-x"], env: [{ name: "K", value: "v" }] }),
+    'startWorker.mcp("a", "srv", ["-x"], {"env":{"K":"v"}})',
   );
   assertEquals(
-    toLoomSpec({
+    mountCall({ name: "a", command: "srv", env: [] }),
+    'startWorker.mcp("a", "srv")',
+  );
+  assertEquals(
+    mountCall({
       type: "http",
       name: "b",
       url: "http://h/mcp",
       headers: [{ name: "Authorization", value: "x" }],
     }),
-    { name: "b", spec: { url: "http://h/mcp", headers: { Authorization: "x" } } },
+    'startWorker.mcp("b", "http://h/mcp", [], {"headers":{"Authorization":"x"}})',
   );
-  const sse = toLoomSpec({ type: "sse", name: "c", url: "http://h/sse" });
-  assert("refused" in sse);
 });
 
 Deno.test("model values: provider/model <-> provider:model, an entry name unchanged", () => {

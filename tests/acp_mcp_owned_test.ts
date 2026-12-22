@@ -2,14 +2,17 @@
 //
 // They were mounted OWNERLESS before the root existed: visible to every agent, charged to no budget, and
 // the root could neither stop one ("not yours: it belongs to another agent ((harness))") nor hear it exit.
-// Now `LoomBackend` mounts them for the root after `start()`, so they obey the one rule every server does.
-// A refusal stays SOFT — a "Not mounted" line in the first prompt — because the client's user cannot fix
-// the call.
+// Now the root STARTS them itself, in THE OPENING (`LoomBackend.#opening`, `AgentWorker.#opening`): one
+// harness turn before the client's first message whose `repl_run`s call `startWorker.mcp` for each, so they
+// obey the one rule every server does, and their results are the load reports a self-mount gets. A refusal
+// is that call's own error and the session goes on, because the client's user cannot fix the call.
 //
 // Real `loom acp` subprocess, real stdio servers (`fixtures/who_mcp_server.ts`), scripted model.
 
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
+import { walk } from "@std/fs";
+import { readRunText } from "../loom/run_gzip.ts";
 import { childEnv } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -18,9 +21,17 @@ const WHO = fromFileUrl(import.meta.resolve("./fixtures/who_mcp_server.ts"));
 const PUSHER = fromFileUrl(import.meta.resolve("./fixtures/pushing_mcp_server.ts"));
 
 type Msg = Record<string, unknown>;
+// deno-lint-ignore no-explicit-any
+type Stored = Record<string, any>;
+interface Run {
+  convo: string;
+  msgs: Stored[];
+  /** Every compaction archive the run wrote, joined. */
+  archived: string;
+}
 
 /** One session over `loom acp`: open it with `servers`, send one prompt, return the conversation file. */
-async function acpRun(flags: string[], servers: string[], steps: unknown[]): Promise<string> {
+async function acpRun(flags: string[], servers: string[], steps: unknown[]): Promise<Run> {
   const dir = await scratchDir("acp-owned-");
   const ws = join(dir, "ws");
   const traces = join(dir, "logs");
@@ -88,7 +99,17 @@ async function acpRun(flags: string[], servers: string[], steps: unknown[]): Pro
       prompt: [{ type: "text", text: "go" }],
     });
     assertEquals((done.result as Msg)?.stopReason, "end_turn", JSON.stringify(done));
-    return await Deno.readTextFile(join(traces, sessionId, "conversation.jsonl"));
+    const convo = await Deno.readTextFile(join(traces, sessionId, "conversation.jsonl"));
+    const archived: string[] = [];
+    // A compaction archive is `history-N.jsonl`, gzipped once written (`run_gzip.ts`): read either form.
+    for await (const f of walk(dir, { match: [/history-\d+\.jsonl(\.gz)?$/] })) {
+      archived.push(await readRunText(f.path.replace(/\.gz$/, "")));
+    }
+    return {
+      convo,
+      msgs: convo.trim().split("\n").map((l) => JSON.parse(l)),
+      archived: archived.join("\n"),
+    };
   } finally {
     await w.close().catch(() => {});
     const status = await child.status;
@@ -99,20 +120,124 @@ async function acpRun(flags: string[], servers: string[], steps: unknown[]): Pro
   }
 }
 
-Deno.test("loom acp: the client's servers COUNT against the root's budget, and one past it is a soft 'Not mounted'", async () => {
-  const convo = await acpRun(["--max-processes", "2"], ["a", "b", "c"], [{ final: "done" }]);
-  // Mounted in PARALLEL, so which of the three loses the race for the last slot is not fixed.
-  assertEquals(convo.match(/- workers\.[abc]: who/g)?.length, 2, "two fit");
-  assertStringIncludes(convo, "Not mounted:");
+/** The opening's messages, in order, and the text of its one call's result. */
+function opening(msgs: Stored[]) {
+  const mine = msgs.filter((m) => m.about?.kind === "opening" || m.tool_call_id === "loom_opening");
+  const result = mine.find((m) => m.role === "tool");
+  return { mine, result, text: result ? text(result) : "" };
+}
+
+function text(m: Stored): string {
+  return (m.content as Stored[]).filter((b) => b.type === "text").map((b) => b.text).join("");
+}
+
+Deno.test("loom acp: the client's servers COUNT against the root's budget, and one past it is its own refusal", async () => {
+  // Three slots: the root's repl, which runs the opening, and two servers.
+  const { msgs } = await acpRun(["--max-processes", "3"], ["a", "b", "c"], [{ final: "done" }]);
+  const { text } = opening(msgs);
+  // Started CONCURRENTLY, so which of the three loses the race for the last slot is not fixed.
+  assertEquals(text.match(/^workers\.[abc]: 1 tool$/gm)?.length, 2, "two fit");
   assertEquals(
-    convo.match(/- [abc]: process budget exhausted/g)?.length,
+    text.match(/^Error: process budget exhausted: .* before starting '[abc]'$/gm)?.length,
     1,
-    "and the third is refused by the budget",
+    "and the third is refused by the budget, as its own call's error, hiding no other report",
   );
+  assertStringIncludes(text, "name: unattended-task", "the read still ran");
+  assertEquals(msgs.filter((m) => m.from === "agent").length, 1, "and the session went on");
+});
+
+Deno.test("loom acp: the opening is ONE harness turn before the first message, and its report IS a self-mount's", async () => {
+  const self = 'await stopWorker("a");\nreturn await startWorker.mcp("a", ' +
+    JSON.stringify(Deno.execPath()) + ', ["run", "-A", ' + JSON.stringify(WHO) + ', "A"]);';
+  const { msgs } = await acpRun([], ["a"], [js(self), { final: "done" }]);
+  const { mine, result, text: got } = opening(msgs);
+  const first = msgs.findIndex((m) => m.from === "human");
+  assertEquals(mine.map((m) => [m.role, m.from]), [
+    ["user", "loom"],
+    ["assistant", "loom"],
+    ["tool", "tool"],
+  ]);
+  assert(mine.every((m) => msgs.indexOf(m) < first), "all of it before the client's first message");
+  const entry = join(repo, "loom/library/unattended-task");
+  assertEquals(
+    JSON.parse(mine[1].tool_calls[0].function.arguments).code,
+    [
+      "const settled = (p) => p.catch((e) => String(e));",
+      "return await Promise.all([",
+      `  settled(startWorker.mcp("a", ${JSON.stringify(Deno.execPath())}, ["run","-A",${
+        JSON.stringify(WHO)
+      },"A"])),`,
+      `  settled(read(${JSON.stringify(entry)})),`,
+      "]);",
+    ].join("\n"),
+  );
+  // The model's OWN start of the same server, through the same verb, after stopping the opening's.
+  const own = text(msgs.filter((m) => m.role === "tool" && m.tool_call_id !== "loom_opening")[0]);
+  assertStringIncludes(own, "workers.a: 1 tool");
+  assert(got.startsWith(own + "\nread("), "the same report, byte for byte, then the read");
+  assert(!("elapsed_ms" in result!.meta), "no time: it differs run to run");
+  assertEquals(result!.meta.returned, true);
+});
+
+Deno.test("loom acp: the opening reads the task entry from the system library", async () => {
+  const { msgs } = await acpRun([], [], [{ final: "done" }]);
+  const { text } = opening(msgs);
+  assert(text.startsWith("read("), "no servers: the read alone");
+  assertStringIncludes(text, "name: unattended-task");
+});
+
+Deno.test("loom acp: two runs with the same servers send a BYTE-IDENTICAL opening", async () => {
+  const bytes = async () => {
+    const { msgs } = await acpRun([], ["a", "b"], [{ final: "done" }]);
+    return JSON.stringify(opening(msgs).mine.map(({ at: _, ...m }) => m));
+  };
+  const [one, two] = [await bytes(), await bytes()];
+  assertStringIncludes(one, "workers.b: 1 tool");
+  assertEquals(one, two);
+});
+
+Deno.test("loom acp: the opening is history like any turn — compaction archives it, paired", async () => {
+  const steps = [];
+  for (let i = 0; i < 20; i++) {
+    steps.push({ ...js("return " + i + ";"), usage: { input: 2600, output: 20, cacheRead: 0 } });
+  }
+  steps.push({ final: "done", usage: { input: 2600, output: 20, cacheRead: 0 } });
+  const { msgs, archived } = await acpRun(["--max-context", "3000"], ["a"], steps);
+  assert(msgs.some((m) => m.about?.kind === "compaction"), "it compacted");
+  assert(!msgs.some((m) => m.about?.kind === "opening"), "the opening left the live context");
+  assertStringIncludes(archived, '"about":{"kind":"opening"}', "and is in the archive");
+  assertStringIncludes(archived, '"tool_call_id":"loom_opening"', "answered");
+});
+
+Deno.test("a session NOT under ACP has no opening: its first message is the task", async () => {
+  const dir = await scratchDir("acp-owned-");
+  try {
+    const script = join(dir, "script.json");
+    await Deno.writeTextFile(script, JSON.stringify([{ final: "done" }]));
+    const out = await new Deno.Command(Deno.execPath(), {
+      args: ["run", "-A", join(repo, "loom/main.ts"), "go", "--provider", `scripted:${script}`],
+      cwd: dir,
+      env: childEnv({ HOME: dir }),
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    assertEquals(out.code, 0, new TextDecoder().decode(out.stderr).slice(-2000));
+    let trace = "";
+    for await (const f of walk(dir, { match: [/root\/trace\/trace\.jsonl(\.gz)?$/] })) {
+      trace = await readRunText(f.path.replace(/\.gz$/, ""));
+    }
+    const msgs: Stored[] = trace.trim().split("\n").map((l) => JSON.parse(l));
+    assertEquals(msgs.filter((m) => m.role !== "system").map((m) => [m.role, m.from]), [
+      ["user", "human"],
+      ["assistant", "agent"],
+    ]);
+  } finally {
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
 });
 
 Deno.test("loom acp: the client's server is the ROOT's — it can stop it", async () => {
-  const convo = await acpRun([], ["a"], [
+  const { convo } = await acpRun([], ["a"], [
     js(
       "const shown = help(workers.a);\n" +
         "let stop; try { stop = await stopWorker('a'); } catch (e) { stop = 'REFUSED ' + e.message; }\n" +
@@ -131,11 +256,9 @@ Deno.test("loom acp: the client's server is the ROOT's — it can stop it", asyn
 Deno.test("loom acp: a server that pushes WHILE it mounts starts no turn before the client's prompt", async () => {
   // ONE scripted step. Woken by the push before the prompt, the root would spend it on a turn nobody
   // asked for, and the prompt's own turn would find the script empty.
-  const convo = await acpRun([], ["pusher"], [{ final: "done" }]);
+  const { convo, msgs } = await acpRun([], ["pusher"], [{ final: "done" }]);
   assertStringIncludes(convo, "LOG-PUSH-1", "the push still reaches the root, with the prompt");
-  const turns = convo.trim().split("\n").map((l) => JSON.parse(l)).filter((m) =>
-    m.role === "assistant"
-  );
+  const turns = msgs.filter((m) => m.role === "assistant" && m.from === "agent");
   assertEquals(turns.length, 1, "one turn: the client's");
   assertStringIncludes(JSON.stringify(turns[0]), "done");
 });

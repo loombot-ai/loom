@@ -117,7 +117,15 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
     const updates = got.filter((m) => m.method === "session/update").map((m) =>
       (m.params as Msg).update as Msg
     );
-    const kinds = updates.map((u) => u.sessionUpdate);
+    // THE OPENING streams first, as the call it is: one repl_run whose result is the client server's load report.
+    assertEquals(updates.slice(0, 2).map((u) => u.sessionUpdate), [
+      "tool_call",
+      "tool_call_update",
+    ]);
+    assertEquals(updates[0].title, "repl_run");
+    assertStringIncludes(String((updates[1].rawOutput as Msg).output), "workers.mini: ");
+    const turn = updates.slice(2);
+    const kinds = turn.map((u) => u.sessionUpdate);
     // the MCP call the repl code made is streamed INSIDE its repl_run: opened after it, closed before its result
     assertEquals(kinds, [
       "agent_message_chunk",
@@ -129,26 +137,23 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
       "tool_call_update",
       "agent_message_chunk",
     ]);
-    assertEquals(updates[1].title, "repl_run");
-    assertEquals(updates[2].title, "workers.mini.add");
-    assertEquals(updates[2].rawInput, { a: 2, b: 3 });
-    const mcpMeta = (updates[2]._meta as Msg).loom as Msg;
+    assertEquals(turn[1].title, "repl_run");
+    assertEquals(turn[2].title, "workers.mini.add");
+    assertEquals(turn[2].rawInput, { a: 2, b: 3 });
+    const mcpMeta = (turn[2]._meta as Msg).loom as Msg;
     assertEquals([mcpMeta.via, mcpMeta.server, mcpMeta.tool], ["mcp", "mini", "add"]);
     assertEquals(
       mcpMeta.parentToolCallId,
-      updates[1].toolCallId,
+      turn[1].toolCallId,
       "labelled with the repl_run it ran inside",
     );
-    assertEquals(updates[3].toolCallId, updates[2].toolCallId);
-    assertStringIncludes(String((updates[3].rawOutput as Msg).output), "5");
-    assertEquals(updates[4].toolCallId, updates[1].toolCallId);
-    assertStringIncludes(String((updates[4].rawOutput as Msg).output), "5");
-    assertEquals(updates[5].title, "repl_sh");
-    assertStringIncludes(String((updates[6].rawOutput as Msg).output), "hi");
-    assertEquals((updates[7].content as Msg).text, "done");
-    // the client's MCP server was announced to the agent in the prompt it read
-    const convo = await Deno.readTextFile(join(traces, sessionId, "conversation.jsonl"));
-    assertStringIncludes(convo, "workers.mini");
+    assertEquals(turn[3].toolCallId, turn[2].toolCallId);
+    assertStringIncludes(String((turn[3].rawOutput as Msg).output), "5");
+    assertEquals(turn[4].toolCallId, turn[1].toolCallId);
+    assertStringIncludes(String((turn[4].rawOutput as Msg).output), "5");
+    assertEquals(turn[5].title, "repl_sh");
+    assertStringIncludes(String((turn[6].rawOutput as Msg).output), "hi");
+    assertEquals((turn[7].content as Msg).text, "done");
 
     // loom's own ATIF: the same two calls, each with its observation, and per-call metrics from usage.jsonl
     const traj = JSON.parse(await Deno.readTextFile(join(traces, "loom-trajectory.json")));
@@ -156,17 +161,22 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
     const calls = traj.steps.flatMap((s: Msg) => (s.tool_calls as Msg[] | undefined) ?? []);
     assertEquals(calls.map((c: Msg) => c.function_name), [
       "repl_run",
+      "repl_run",
       "workers.mini.add",
       "repl_sh",
     ]);
     assertEquals(
-      ((calls[1] as Msg).extra as Msg).loom_parent_call_id,
-      (calls[0] as Msg).tool_call_id,
+      ((calls[2] as Msg).extra as Msg).loom_parent_call_id,
+      (calls[1] as Msg).tool_call_id,
     );
     const results = traj.steps.flatMap((s: Msg) =>
       ((s.observation as Msg | undefined)?.results as Msg[]) ?? []
     );
-    assertEquals(results.length, 3);
+    assertEquals(results.length, 4);
+    // ...and the opening's step says the harness took it, as a field.
+    const first = traj.steps.find((s: Msg) => (s.tool_calls as Msg[] | undefined)?.length) as Msg;
+    assertEquals((first.extra as Msg).loom, { from: "loom", about: { kind: "opening" } });
+    assertEquals(first.metrics, undefined, "it made no model call");
     assertEquals(traj.final_metrics.total_completion_tokens, 16);
   } finally {
     await w.close().catch(() => {});

@@ -17,14 +17,18 @@ import {
   type AcpMcpServer,
   type Backend,
   modelValueOfSpec,
+  mountCall,
   RPC,
   RpcError,
   type StopReason,
-  toLoomSpec,
   type Update,
   type Usage,
 } from "./protocol.ts";
 import { LiveSession, PROVIDER_ERROR_NOTICE } from "./live.ts";
+import { BUILTIN_DIR } from "../library.ts";
+
+/** The system-library entry the opening reads: advice for a run whose first message is the whole task. */
+export const TASK_ENTRY = "unattended-task";
 
 /** The JSON-RPC error code of a prompt that ended on a provider error (in the implementation-defined range). */
 export const PROVIDER_ERROR_CODE = -32001;
@@ -169,7 +173,7 @@ export class LoomBackend implements Backend {
     return (this.cfg.startedAt ?? Date.now()) + this.cfg.ttlSec * 1000 - Date.now();
   }
 
-  async #open(id: string, e: Entry): Promise<{ live: LiveSession; note: string }> {
+  async #open(id: string, e: Entry): Promise<LiveSession> {
     if (!e.spec) {
       throw new RpcError(
         RPC.INVALID_REQUEST,
@@ -187,6 +191,7 @@ export class LoomBackend implements Backend {
       workdir: e.cwd,
       provider: spec,
       task: "",
+      opening: this.#opening(e.servers),
       sessionFile,
       mode: "interactive",
     }, {
@@ -195,49 +200,39 @@ export class LoomBackend implements Backend {
       version: this.cfg.version,
       log: this.cfg.log,
     });
-    // THE CLIENT'S MCP SERVERS are the ROOT's, exactly as if the root had called `startWorker.mcp` for each:
-    // mounted through that layer after `start()` and before the first prompt, each costs the root one slot,
-    // the root can stop and restart it, and its exit notice and its pushes reach the root. A sub-agent does
-    // NOT see them: a child that needs one starts its own. A refusal — the budget included — is a line under
-    // "Not mounted" and the session goes on: the client's user cannot fix the call, so it must not end it.
-    //
-    // All at once, since each can take ~30 s (connect + list); the budget still holds, because a connecting
-    // mount counts as spent. What a server pushes, or an exit it reports, while they connect waits in the
-    // root's queue until the client's first prompt and arrives with it: a root with no task parks its first
-    // wait for the USER (`firstReadAwaitsUser`), so it runs no turn the client did not ask for.
-    const root = live.session.start();
-    const refused: string[] = [];
-    const specs: [string, unknown][] = [];
-    for (const s of e.servers) {
-      const t = toLoomSpec(s);
-      if ("refused" in t) refused.push(`${t.name || "(unnamed)"}: ${t.refused}`);
-      else specs.push([t.name, t.spec]);
-    }
-    const got = await Promise.allSettled(
-      specs.map(([n, s]) => live.session.rollout.bridge.mcp!.mount(n, s, root)),
-    );
-    const lines: string[] = [];
-    got.forEach((r, i) => {
-      const name = specs[i][0];
-      if (r.status === "fulfilled") {
-        lines.push(`- workers.${name}: ${r.value.map((x) => x.name).join(", ") || "(no tools)"}`);
-      } else {
-        refused.push(`${name}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
-      }
-    });
-    for (const r of refused) this.cfg.log(`[loom acp] mcp server not mounted: ${r}`);
+    live.session.start();
     // The root's opening handoff (it parks at once, with nothing to do) happened inside `start()`.
     live.flush();
     live.buffered = [];
-    const note = lines.length || refused.length
-      ? [
-        "[loom acp] The client started these MCP servers for this session, already mounted as workers " +
-        "(call them from repl code; help(workers.<name>) prints each signature):",
-        ...lines,
-        ...(refused.length ? ["Not mounted:", ...refused.map((r) => `- ${r}`)] : []),
-      ].join("\n")
-      : "";
-    return { live, note };
+    return live;
+  }
+
+  /**
+   * THE OPENING (`AgentWorker.#opening`): the code the root runs in its repl as one turn before the client's
+   * first message — `startWorker.mcp` for each client server (`mountCall`) and a `read` of the system
+   * library's `TASK_ENTRY`, concurrently. So the client's servers are the ROOT's exactly as if it had started
+   * them, because it did: each costs it one slot, it can stop and restart it, its exit notice and pushes reach
+   * it, and a sub-agent does not see it. Each value is what that call gives an agent — the load report a
+   * self-mount gets, or a refusal (the budget included) as its error's text, so one refusal hides no other
+   * report and the session goes on.
+   *
+   * The entry is read only when this run's system library has it: a candidate library under evaluation
+   * (`LOOM_SYSTEM_LIBRARY`) may not.
+   */
+  #opening(servers: AcpMcpServer[]): string | undefined {
+    const entry = join(this.cfg.systemLibraryDir ?? BUILTIN_DIR, TASK_ENTRY);
+    let has = false;
+    try {
+      has = Deno.statSync(join(entry, "README.md")).isFile;
+    } catch { /* absent */ }
+    const calls = [...servers.map(mountCall), ...(has ? [`read(${JSON.stringify(entry)})`] : [])];
+    if (!calls.length) return undefined;
+    return [
+      "const settled = (p) => p.catch((e) => String(e));",
+      "return await Promise.all([",
+      ...calls.map((c) => `  settled(${c}),`),
+      "]);",
+    ].join("\n");
   }
 
   async prompt(sessionId: string, text: string, emit: (u: Update) => void) {
@@ -252,11 +247,10 @@ export class LoomBackend implements Backend {
         "loom acp: the task time limit (--task-ttl / LOOM_TASK_TTL) has already run out",
       );
     }
-    let note = "";
-    if (!e.live) ({ live: e.live, note } = await this.#open(sessionId, e));
+    e.live ??= await this.#open(sessionId, e);
     const live = e.live;
     const turn = await live.turn(
-      note ? `${note}\n\n${text}` : text,
+      text,
       emit,
       left === undefined ? undefined : {
         deadline: Date.now() + left,

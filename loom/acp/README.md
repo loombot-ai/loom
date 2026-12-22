@@ -12,11 +12,14 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
   persistence, the MCP-call record, `loom-trajectory.json` and the projection; one turn (`turn`), cancel, and
   close. Task mode (`main.ts`) runs `Session.run()` under it.
 - `backend.ts` — **`LoomBackend`**: one `LiveSession` per ACP session, opened at the first prompt (so the model
-  can be chosen first), the client's `mcpServers` mounted as THE ROOT'S OWN servers, exactly as if it had called
-  `startWorker.mcp` (in parallel; each costs the root one slot, the root can `stopWorker` and restart it, and
-  one that fails, the budget included, is a "Not mounted:" line, not an error; **sub-agents do not see
-  them** — a child that needs one starts its own with `startWorker.mcp`), a prompt's usage
-  from `usage.jsonl`, and how a turn ended as a stop reason.
+  can be chosen first), a prompt's usage from `usage.jsonl`, and how a turn ended as a stop reason. And **the
+  opening**: one turn loom takes before the client's first message, whose one real `repl_run` starts the
+  client's `mcpServers` with `startWorker.mcp` (`protocol.ts` `mountCall`; concurrently) and reads the
+  system library's `unattended-task` entry. So the servers are THE ROOT'S OWN — each costs it one slot, it can
+  `stopWorker` and restart one, and **sub-agents do not see them** — and the result is the load report a
+  self-mount gets; a refusal, the budget included, is that call's error text, and the session goes on. The
+  turn is ordinary history (compacted, archived, cached); its messages carry `from: "loom"`,
+  `about: { kind: "opening" }`, and its result no `elapsed_ms`, so it is byte-identical across runs.
 - `atif.ts` — **loom's own ATIF export**: the run folder -> `loom-trajectory.json` (ATIF-v1.7), sub-agents as
   `subagent_trajectories`.
 - `library_env.ts` — `LOOM_SYSTEM_LIBRARY` and `LOOM_EXTRA_LIBRARY`, composed into one system root.

@@ -467,13 +467,15 @@ suite, after a change of this kind:
   it reads), and the mount name IS the app name: `app_mcp.ts` may spell its own `--app`, and nothing checks
   the two agree.
 - **Every MCP server has ONE owner agent, and it is charged one slot** (2026-12-19). `#mountServer` refuses a
-  mount with no agent. An ACP client's `mcpServers` are the ROOT's own, mounted after `start()` exactly as if the
-  root had called `startWorker.mcp` (`acp/backend.ts`): in parallel, counted against the root's budget,
-  stoppable and restartable by it, and a server that fails (the budget included) is a "Not mounted:" line with
-  its reason in the first request, never a failed session. A sub-agent does not see them; a child that needs
-  one starts its own. A server's push or exit notice to a root that has no task and no user message yet stays
-  in its queue until the first message: such a root's first `read` is `read(true)` (`firstReadAwaitsUser`, set
-  by `Rollout.start`), so ACP's mount window starts no turn. `UNOWNED` survives
+  mount with no agent. An ACP client's `mcpServers` are the ROOT's own because the root STARTS them: the
+  opening (`acp/backend.ts` `#opening`, `worker/agent.ts` `#opening`) is one harness turn before the first
+  message whose one `repl_run` calls `startWorker.mcp` for each, concurrently — counted against the root's
+  budget, stoppable and restartable by it, and a refusal (the budget included) is that call's error text in
+  the result, never a failed session. A sub-agent does not see them; a child that needs one starts its own.
+  A server's push or exit notice to a root that has no task and no user message yet stays in its queue until
+  the first message: such a root's first `read` is `read(true)` (`firstReadAwaitsUser`, set by
+  `Rollout.start`), so a push starts no turn of its own; what arrives during the opening joins the first
+  message's turn. `UNOWNED` survives
   only for test fixtures that `bridge.mount` tools with no process. **A mount whose owner went terminal during
   the connect is closed, not registered** (the `who.terminal` check right before `#clients.set`): `closeAll`
   reads `#clients` only, so keep that check and the `set` in one synchronous step.

@@ -286,7 +286,9 @@ async function buildNode(
         }
       }
       if (calls.length) st.tool_calls = calls;
-      if (!archived && m.at) {
+      // A turn the HARNESS took (the opening) made no model call: say so, and match it to no usage row.
+      if (m.about) lx.about = m.about;
+      if (!archived && m.at && m.from !== "loom") {
         const u = pool?.take(Number(m.at), 5_000);
         if (u) {
           st.metrics = metrics(u);
