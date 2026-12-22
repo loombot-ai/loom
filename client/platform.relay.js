@@ -2878,12 +2878,25 @@ export function startRemote() {
 }
 
 function tick() {
+  // THE NEXT TICK IS ARMED FIRST, AND ONE TICK'S THROW CANNOT END THE CHAIN (2026-12-22). Third report of a
+  // page that sat at `connecting...` with `link NOT ready` until it was reloaded: this chain is the only
+  // thing that redials out of `waiting`, and `client.tick()` reaches this page's own `onStatus`
+  // (`relay/peer/client.ts`), so one exception out of page code ended every tick after it - no redial, no
+  // status, the row where the throw found it. A page that fails to tick has to be able to say so, which is
+  // what `__tickError` is here, for the reason `__dial.threw` is.
+  setTimeout(tick, TICK_MS);
   // THE CHAIN DOES NOT DIE WITH A NULL CLIENT (card t20261025-052106-b591). Between the deadline's
   // drop of a hung socket and the redial window's first dial there is a macrotask with no client at all,
   // and a tick that landed in it would end the chain for good - no statuses, no heartbeat, a page that
   // looks alive and is not. A tick with no client is a no-op, and the chain outlives it.
-  if (client !== null) client.tick();
-  setTimeout(tick, TICK_MS);
+  if (client === null) return;
+  try {
+    client.tick();
+  } catch (e) {
+    try {
+      globalThis.__tickError = String((e && e.message) || e);
+    } catch { /* probe only */ }
+  }
 }
 
 /**

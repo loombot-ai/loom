@@ -283,6 +283,42 @@ Deno.test("client: a quiet page says nothing for 29 seconds and one word at the 
  * beat of its own (`heartbeatMs`), which would put a page's number in place of `relay/protocol.ts`
  * `HEARTBEAT_MS` - the number the machine's own liveness is derived from.
  */
+/**
+ * AND ONE TICK'S THROW CANNOT END THE CHAIN - the third report of a page that sat at `connecting…` with
+ * `link NOT ready` until it was reloaded (2026-12-22). `tick` (`client/platform.relay.js`) is the only thing
+ * that redials out of `waiting` (`relay/peer.ts`), and `client.tick()` reaches that page's own `onStatus`
+ * callback (`relay/peer/client.ts`), so ONE exception out of page code ended every tick after it: no more
+ * redials, no more statuses, the row frozen where the throw found it.
+ *
+ * A SOURCE SHAPE, because the thing being refused is a shape and not today's behaviour: a chain armed AFTER
+ * the call is the bug whether or not the callback throws this week, and a call outside a try is the same bug
+ * waiting for one.
+ */
+Deno.test("a tick that throws cannot end the chain: the next is armed first, and the call is guarded", async () => {
+  const page = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
+  const at = page.indexOf("function tick()");
+  assert(at > 0, "client/platform.relay.js has no tick()");
+  const body = page.slice(at, page.indexOf("\n}", at) + 2);
+  // THE STATEMENTS AND NOT THE WORDS: a comment may say `client.tick()` (the one above the arm does), so both
+  // are found as the LINE each is, the way the page writes them.
+  const armed = body.search(/^[ \t]*setTimeout\(tick, TICK_MS\);/m);
+  const called = body.search(/^[ \t]*(?:if \([^\n]*\) )?client\.tick\(\);/m);
+  assert(armed > 0, "tick() does not arm the next tick: " + body);
+  assert(called > 0, "tick() does not call client.tick(): " + body);
+  assert(
+    armed < called,
+    "the next tick is armed AFTER client.tick(): a throw out of page code ends the chain",
+  );
+  assert(
+    /try\s*\{[^}]*client\.tick\(\)/.test(body),
+    "client.tick() is not inside a try: one throw from page code ends the chain",
+  );
+  assert(
+    body.includes("__tickError"),
+    "a tick that threw leaves no word where a rig can read it",
+  );
+});
+
 Deno.test("the page has one interval, and it is a probe's, not a beat", async () => {
   const page = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
   const timers = page.match(/setInterval\(/g) ?? [];
