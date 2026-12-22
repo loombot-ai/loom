@@ -349,9 +349,16 @@ export function piiRead(path: string): PiiEntry[] {
       }
     }
     const name = o.name;
-    if (typeof name !== "string" || !PII_NAME.test(name)) {
+    if (typeof name !== "string") {
+      throw new Error(where + ".name must be a string, not " + describe(name));
+    }
+    if (!PII_NAME.test(name)) {
+      // QUOTED, NOT TYPED: `describe(name)` printed "string is not a name" - the TYPE of the thing that was
+      // wrong, and never the thing. In a file a person wrote by hand, with one bad entry among good ones,
+      // that named nothing. `JSON.stringify` also shows a stray newline or quote in the name instead of
+      // hiding it.
       throw new Error(
-        where + ".name: " + describe(name) +
+        where + ".name: " + JSON.stringify(name) +
           " is not a name — letters, digits and _ only, not starting with a digit: the name is also the" +
           " environment variable LOOM_PI_<name>",
       );
