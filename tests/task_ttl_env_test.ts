@@ -50,12 +50,13 @@ Deno.test("CLI task mode: LOOM_TASK_TTL is its time limit when --task-ttl is not
   assert(r.ms < 25_000, `the 3 s limit ended it, not the 30 s sleep: ${r.ms}ms`);
 });
 
-Deno.test("LOOM_TASK_TTL that is not a positive number is refused, as --task-ttl 0 is", async () => {
-  const r = await loom(["go", "--provider", "scripted:/nonexistent.json"], {
-    LOOM_TASK_TTL: "soon",
-  });
-  assertEquals(r.code, 2, r.stderr);
-  assertStringIncludes(r.stderr, "LOOM_TASK_TTL=soon is not a time limit");
+Deno.test("LOOM_TASK_TTL that is not a positive finite number is refused, as --task-ttl 0 is", async () => {
+  // `Infinity` is the one that would pass a bare `> 0` and then remove the clock.
+  for (const v of ["soon", "0", "-5", "Infinity"]) {
+    const r = await loom(["go", "--provider", "scripted:/nonexistent.json"], { LOOM_TASK_TTL: v });
+    assertEquals(r.code, 2, v + ": " + r.stderr);
+    assertStringIncludes(r.stderr, `LOOM_TASK_TTL=${v} is not a time limit`);
+  }
 });
 
 Deno.test("the OLD name LOOM_ACP_TTL_SEC refuses to start, naming the new one — on both front ends", async () => {

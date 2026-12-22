@@ -214,7 +214,8 @@ export function checkFlagValues(args: LoomArgs, who: string): string | undefined
     return `${who}: LOOM_ACP_TTL_SEC is no longer read — set ${TASK_TTL_ENV} (or pass --task-ttl) instead.`;
   }
   const envTtl = args["task-ttl"] === undefined ? taskTtlRaw(args) : undefined;
-  if (envTtl !== undefined && !(Number(envTtl) > 0)) {
+  // FINITE, as the flag's check below requires: `Infinity` passes `> 0` and then removes the clock.
+  if (envTtl !== undefined && !(Number.isFinite(Number(envTtl)) && Number(envTtl) > 0)) {
     return `${who}: ${TASK_TTL_ENV}=${envTtl} is not a time limit — pass a positive number of seconds.`;
   }
   if (args["task-ttl"] !== undefined && num(args["task-ttl"]) === 0) {
