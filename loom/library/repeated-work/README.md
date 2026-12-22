@@ -2,12 +2,12 @@
 name: repeated-work
 description: "Read when something has to be waited on, polled, or done more than once — which shape to use, and why waiting is usually the WRONG move when other work is pending"
 keywords: heartbeat, liveness, 心跳, 存活, 轮询
-as_of: "2026-12-18"
+as_of: "2026-12-22"
 ---
 
 # Work that repeats, and waiting for work that has not finished
 
-**Pick the shape from the table below — and when something is running and other work is pending, do the other work instead of waiting.** The three shapes that start something which outlives the call — a background process, being woken on a schedule with `startWorker.shell`, and stopping what you started — are in [schedules-and-stopping.md](schedules-and-stopping.md); read it before starting any of them.
+**Pick the shape from the table below — and when something is running and other work is pending, do the other work instead of waiting.** The three shapes that start something which outlives the call — a background process, being woken on a schedule with `startWorker.shell`, and stopping what you started — are in [schedules-and-stopping.md](schedules-and-stopping.md); read it before starting any of them. None of them outlives the run; the same file says what to do when something must.
 
 A `repl_run` sends **one value, when its body ends**. So a callback cannot report for you: by the time a `setTimeout` fires, the body that scheduled it has already returned and there is nothing left to send. Everything below follows from that.
 

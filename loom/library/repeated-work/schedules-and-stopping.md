@@ -28,6 +28,24 @@ pid = r.stdout.trim(); // a bare assignment, so a later call still has it
 
 **This is the case for `startWorker.shell` over a backgrounded `sh`**: a worker has a NAME, so `stopWorker("hourly")` is a real kill with nothing to remember and nothing to match on.
 
+## Something that must still be running AFTER the run — a server a later check needs
+
+**Nothing you start outlives the run.** Its end stops every repl's process group, and with it a backgrounded `sh` (`nohup` included) and a `startWorker.shell` worker with everything it started. Measured: a `nohup … &` child and a shell worker's child were both gone 2.5 s after the session closed; a child that had called `setsid()` itself survived, 3 runs of 3.
+
+So when a task is checked after you finish and the check needs a server running, the first choice is that the check starts it — a test fixture, a start script the task names. When it must be you, start it in a session of its own, so the run's end does not reach it:
+
+```js
+await sh("setsid nohup ./serve --port 8080 > serve.log 2>&1 < /dev/null & echo $!"); // Linux
+```
+
+macOS has no `setsid` command; python does the same, backgrounded the same way:
+
+```js
+await sh("nohup python3 -c 'import os,sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' ./serve --port 8080 > serve.log 2>&1 < /dev/null & echo $!");
+```
+
+In a plain `sh()`, not with `killAfterSec`: a bounded call sweeps its group when it ends, which can be before the child has left it. A process started this way belongs to nobody — keep its PID — and keep its command line and its files out of `loom.tmpdir`, which is swept with the run (and a later loom start in this workdir stops an orphan whose command line names a finished run's folder).
+
 ## Be woken on a schedule — `startWorker.shell`
 
 A shell worker runs a command and **every line it prints reaches you as a message**, even while you are parked. That is the one thing `sh` cannot do, since `sh` reports once, when the `repl_run` it is inside ends.
