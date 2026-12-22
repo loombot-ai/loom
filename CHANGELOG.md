@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **`LOOM_ACP_TTL_SEC` is now `LOOM_TASK_TTL`, and task mode reads it too.** It is the environment form of
+  `--task-ttl` (the flag still wins), parsed once for both front ends: `loom acp` and CLI task mode. The old
+  name is not read: a process that finds `LOOM_ACP_TTL_SEC` set refuses to start and names the new variable,
+  so a client still setting it has to switch rather than silently run without a limit.
+
 ## 0.3.22 — 2026-12-21
 
 **A PII VALUE REACHES THE SHELL AS `LOOM_PI_<name>`, THE PAGE IS THE PROSE FACE WITH MONOSPACE FOR LITERALS, AND THE THREE TEXT SIZES HAVE ONE NAME SET.**

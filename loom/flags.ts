@@ -117,6 +117,18 @@ export type LoomArgs = ReturnType<typeof parseFlags>;
 /** A flag that is a NUMBER on the wire but arrives as a string. */
 const num = (v: string | undefined) => v === undefined ? undefined : Number(v);
 
+/** The task time limit's environment form, for a client that can set only the environment. */
+export const TASK_TTL_ENV = "LOOM_TASK_TTL";
+
+/**
+ * THE TASK TIME LIMIT, as written — `--task-ttl`, else `LOOM_TASK_TTL` — or undefined. ONE parse for every
+ * front end: task mode and `loom acp` read the same two names, and `checkFlagValues` refuses a bad value of
+ * either.
+ */
+export function taskTtlRaw(args: LoomArgs): string | undefined {
+  return args["task-ttl"] ?? (Deno.env.get(TASK_TTL_ENV)?.trim() || undefined);
+}
+
 /**
  * PROD MODE: what the environment says, and — when it says nothing — WHICH SHAPE THIS PROGRAM IS.
  *
@@ -196,6 +208,15 @@ export function checkFlagValues(args: LoomArgs, who: string): string | undefined
   // clock at all, because `parseArgs` reads `--task-ttl -5` as the flag followed by an unknown option
   // `-5` and `main` already refuses that with exit 2. I first wrote that a negative "fires the timer
   // immediately, which is a bound" — plausible, and not what happens.
+  // THE OLD NAME IS REFUSED, not read: `LOOM_ACP_TTL_SEC` became `LOOM_TASK_TTL` when task mode began to read
+  // it too. A client still setting it would otherwise run with no limit at all, and say nothing.
+  if (Deno.env.get("LOOM_ACP_TTL_SEC") !== undefined) {
+    return `${who}: LOOM_ACP_TTL_SEC is no longer read — set ${TASK_TTL_ENV} (or pass --task-ttl) instead.`;
+  }
+  const envTtl = args["task-ttl"] === undefined ? taskTtlRaw(args) : undefined;
+  if (envTtl !== undefined && !(Number(envTtl) > 0)) {
+    return `${who}: ${TASK_TTL_ENV}=${envTtl} is not a time limit — pass a positive number of seconds.`;
+  }
   if (args["task-ttl"] !== undefined && num(args["task-ttl"]) === 0) {
     return (
       `${who}: --task-ttl 0 is not a way to say 'no limit'. Omit the flag for the default ` +
@@ -317,7 +338,7 @@ export function agentOptions(
     // with it, because in 118 measured eval runs no agent ever passed one and its only remaining
     // callers were tests working around a shared test fixture. TIME is now the single bounding
     // concept for the whole tree: `--task-ttl` here, and `{ttlSec}` on a spawn.
-    rolloutTtlSec: num(args["task-ttl"]),
+    rolloutTtlSec: num(taskTtlRaw(args)),
     maxInlineImages: num(args["max-inline-imgs"]),
     // THE FLAG, THEN THE ENTRY, THEN THE ADAPTER'S OWN DEFAULT (2026-10-05): both numbers are properties
     // of a MODEL, so the entry that names the model may carry them, and the flag overrides for one run.

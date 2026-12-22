@@ -68,6 +68,7 @@ terminal there is nothing to do, which is an error.
                        conversation matches the disk
   --task-ttl SEC       wall clock for the whole run, the ONLY bound the harness
                        has (task mode default ${DEFAULT_TTL_SEC}; interactive: none).
+                       LOOM_TASK_TTL sets it when the flag is not given.
                        Exceeding it is exit 1
   --add-dir DIR        another package the agent may READ AND WRITE, beyond the
                        workdir; repeatable

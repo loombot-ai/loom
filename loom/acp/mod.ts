@@ -12,7 +12,7 @@
 // (`./README.md` "Environment" says why each one exists).
 import { detectShell } from "../detect_shell.ts";
 import { flushOnSignal } from "../flush_on_signal.ts";
-import { parseFlags, UsageError } from "../flags.ts";
+import { checkFlagValues, parseFlags, taskTtlRaw, UsageError } from "../flags.ts";
 import { ensureUserLibrary, userLibrary } from "../library.ts";
 import { homeDir } from "../home.ts";
 import { replChild } from "../repl/repl.ts";
@@ -29,7 +29,7 @@ ACP agent) spawns this and drives sessions over JSON-RPC. Every session is a
 full loom session in the client's cwd; nothing about the agent differs.
 
 Environment: LOOM_ACP_PROVIDER (or --provider), LOOM_ACP_TRACE_DIR,
-LOOM_ACP_TTL_SEC (or --task-ttl), LOOM_SYSTEM_LIBRARY, LOOM_EXTRA_LIBRARY, and the
+LOOM_TASK_TTL (or --task-ttl), LOOM_SYSTEM_LIBRARY, LOOM_EXTRA_LIBRARY, and the
 provider's credentials.`;
 
 /** A writer that puts each message on stdout as ONE line, whole, in call order. */
@@ -81,15 +81,12 @@ export async function acpCommand(argv: string[]): Promise<number> {
   };
 
   const env = (k: string) => Deno.env.get(k)?.trim() || undefined;
-  // ONE time limit: `--task-ttl`, the flag task mode reads, or LOOM_ACP_TTL_SEC for a client that can set only
-  // the environment (Harbor's agent computes it per task).
-  const ttlRaw = args["task-ttl"] ?? env("LOOM_ACP_TTL_SEC");
+  // ONE time limit, parsed as task mode parses it: `--task-ttl`, else LOOM_TASK_TTL for a client that can set
+  // only the environment (it computes the limit per task).
+  const badValue = checkFlagValues(args, "loom acp");
+  if (badValue) throw new UsageError(badValue);
+  const ttlRaw = taskTtlRaw(args);
   const ttlSec = ttlRaw === undefined ? undefined : Number(ttlRaw);
-  if (ttlSec !== undefined && !(ttlSec > 0)) {
-    throw new UsageError(
-      `loom acp: the time limit must be a positive number of seconds, not ${ttlRaw}`,
-    );
-  }
   const extras = (env("LOOM_EXTRA_LIBRARY") ?? "").split(":").map((s) => s.trim()).filter(Boolean);
   const composed = await composeSystemLibrary(
     env("LOOM_SYSTEM_LIBRARY"),
