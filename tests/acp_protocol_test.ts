@@ -282,7 +282,13 @@ Deno.test("mountCalls: one call starts every server at once and answers a short 
     ),
   );
   assert(!calls[0].includes('startWorker.mcp("s"'));
-  assertEquals(calls[1], "return loomOpening[0];");
+  // In the CLIENT's order: "a" before "s".
+  assert(calls[0].indexOf('"a: "') < calls[0].indexOf('"s: not started'));
+  // A server that failed to start answers its report call by THROWING its error, as a self-mount would.
+  assertEquals(
+    calls[1],
+    'if (loomStarted[0].status === "rejected") throw loomStarted[0].reason;\nreturn loomStarted[0].value;',
+  );
   assertEquals(mountCalls([]), []);
 });
 

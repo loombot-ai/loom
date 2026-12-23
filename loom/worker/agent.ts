@@ -2081,9 +2081,10 @@ export class AgentWorker extends Worker {
    * then one assistant turn of `repl_run` calls REALLY dispatched as the model's are, and their real results;
    * from then on ordinary history (persisted, cached, compacted, archived). Its messages carry `from: "loom"`,
    * `about: { kind: "opening" }`. Fixed ids, fixed code, no `elapsed_ms`: two runs send the same bytes (the
-   * prompt cache). ONE AT A TIME, each its own call: concurrent execs in one repl count each other's open
-   * fetches as their `resources`, and one exec holding every report would pass the repl's output cap, whose
-   * preview names this run's log path — either way the bytes would differ from run to run.
+   * prompt cache). The calls run ONE AT A TIME (work that should be concurrent goes inside one call, as the
+   * mounts do: `acp/protocol.ts` `mountCalls`): concurrent execs in one repl count each other's open fetches as
+   * their `resources`, and one exec holding every report would pass the repl's output cap, whose preview names
+   * this run's log path — either way the bytes would differ from run to run.
    */
   async #opening(codes: string[]): Promise<void> {
     const about = { kind: "opening" as const };

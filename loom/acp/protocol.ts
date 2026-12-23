@@ -72,31 +72,33 @@ export function fromAcp(
 
 /**
  * THE OPENING'S MOUNTS, as `repl_run` bodies: ONE call that starts every server CONCURRENTLY and answers a short,
- * stable list (each name, started or why not), then one call per started server that answers its load report -
- * the very string `startWorker.mcp` returned, kept in `loomOpening` - so each result stays under the repl's
- * output cap, and a slow or dead server holds no other back.
+ * stable list in the client's order (each name, started or why not), keeping the outcomes in `loomStarted`;
+ * then one call per server loom tried to start, answering its load report - the very string `startWorker.mcp`
+ * returned - or throwing its very error, as a self-mount would. Each result stays under the repl's output cap,
+ * and a slow or dead server holds no other back.
  */
 export function mountCalls(servers: ReturnType<typeof fromAcp>[]): string[] {
   if (!servers.length) return [];
   const started = servers.filter((s): s is Extract<typeof s, { call: string }> => "call" in s);
-  const said = (s: (typeof servers)[number]) =>
-    "refused" in s ? JSON.stringify(`${s.name}: not started — ${s.refused}`) : "";
+  const said = (s: (typeof servers)[number]) => {
+    if ("refused" in s) return `  ${JSON.stringify(`${s.name}: not started — ${s.refused}`)},`;
+    const i = started.indexOf(s);
+    return `  ${
+      JSON.stringify(s.name + ": ")
+    } + (loomStarted[${i}].status === "fulfilled" ? "started" : "not started — " + (loomStarted[${i}].reason?.message ?? loomStarted[${i}].reason)),`;
+  };
   return [
     [
-      "const loomStarted = await Promise.allSettled([",
+      "globalThis.loomStarted = await Promise.allSettled([",
       ...started.map((s) => `  ${s.call},`),
       "]);",
-      'globalThis.loomOpening = loomStarted.map((r) => r.status === "fulfilled" ? r.value : String(r.reason));',
       "return [",
-      ...started.map((s, i) =>
-        `  ${
-          JSON.stringify(s.name + ": ")
-        } + (loomStarted[${i}].status === "fulfilled" ? "started" : "not started — " + (loomStarted[${i}].reason?.message ?? loomStarted[${i}].reason)),`
-      ),
-      ...servers.filter((s) => "refused" in s).map((s) => `  ${said(s)},`),
+      ...servers.map(said),
       "];",
     ].join("\n"),
-    ...started.map((_, i) => `return loomOpening[${i}];`),
+    ...started.map((_, i) =>
+      `if (loomStarted[${i}].status === "rejected") throw loomStarted[${i}].reason;\nreturn loomStarted[${i}].value;`
+    ),
   ];
 }
 

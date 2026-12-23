@@ -30,7 +30,7 @@ const MOUNT_A = mountCalls([
   fromAcp({ name: "a", command: Deno.execPath(), args: ["run", "-A", WHO, "A"], env: [] }),
 ]);
 /** The task entry's read, addressed from the system root the repl was given - no install's absolute path. */
-const READ_ENTRY = 'return await read(loom.libraries[0] + "/unattended-task");';
+const READ_ENTRY = 'return await read(loom.libraries[0] + "/unattended-task/README.md");';
 const DEAF = fromFileUrl(import.meta.resolve("./fixtures/deaf_mcp_server.ts"));
 
 type Msg = Record<string, unknown>;
@@ -234,7 +234,16 @@ function codes(msgs: Stored[]): string[] {
 Deno.test("opening, ACP WITH a time limit: the mounts, then the task entry's read", async () => {
   const { msgs } = await acpRun(["--task-ttl", "600"], ["a"], [{ final: "done" }]);
   assertEquals(codes(msgs), [...MOUNT_A, READ_ENTRY]);
-  assertStringIncludes(opening(msgs).results.get("loom_opening_3")!, "name: unattended-task");
+  const read = opening(msgs).results.get("loom_opening_3")!;
+  assertStringIncludes(read, "name: unattended-task");
+  // THE SAME BYTES ON EVERY INSTALL: neither the call nor its result names where this tree lies.
+  // (The mounts name the CLIENT's server commands, which here happen to live in this tree.)
+  for (const bytes of [codes(msgs).at(-1)!, read]) {
+    assert(
+      !bytes.includes(repo.replace(/\/$/, "")),
+      "an install path leaked: " + bytes.slice(0, 200),
+    );
+  }
 });
 
 Deno.test("opening, ACP with NO time limit: the mounts alone, and none at all without servers", async () => {
