@@ -2074,16 +2074,28 @@ export class AgentWorker extends Worker {
    * THE OPENING (`AgentWorkerInit.opening`): one turn the HARNESS takes before the first message — a notice,
    * then one assistant turn of `repl_run` calls REALLY dispatched as the model's are, and their real results;
    * from then on ordinary history (persisted, cached, compacted, archived). Its messages carry `from: "loom"`,
-   * `about: { kind: "opening" }`. Fixed ids, fixed code, no `elapsed_ms`: two runs send the same bytes (the
-   * prompt cache). The calls run ONE AT A TIME (work that should be concurrent goes inside one call, as the
+   * `about: { kind: "opening" }`. Fixed ids (numbered past the highest earlier opening id), fixed code, no
+   * `elapsed_ms`: two runs of one history send the same bytes (the prompt cache). The calls run ONE AT A TIME (work that should be concurrent goes inside one call, as the
    * mounts do: `acp/protocol.ts` `mountCalls`): concurrent execs in one repl count each other's open fetches as
    * their `resources`, and one exec holding every report would pass the repl's output cap, whose preview names
    * this run's log path — either way the bytes would differ from run to run.
    */
   async #opening(codes: string[]): Promise<void> {
     const about = { kind: "opening" as const };
+    // NUMBERED PAST the highest opening id already in the history (a loaded session has one opening per earlier
+    // process, and a compaction may keep a later one without the earlier), so no call id is used twice in one
+    // conversation: a provider refuses a request that repeats one. Still fixed for a given history, so two runs
+    // of it send the same bytes.
+    const before = Math.max(
+      0,
+      ...this.transcript.flatMap((m) =>
+        ((m.tool_calls ?? []) as { id?: string }[]).map((c) =>
+          Number(/^loom_opening_(\d+)$/.exec(c.id ?? "")?.[1] ?? 0)
+        )
+      ),
+    );
     const calls: ToolCall[] = codes.map((code, i) => ({
-      id: `loom_opening_${i + 1}`,
+      id: `loom_opening_${before + i + 1}`,
       name: "repl_run",
       arguments: { code },
     }));

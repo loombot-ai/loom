@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A loaded `loom acp` session no longer repeats its opening's call ids.** Each process runs a new opening of the
+  client's mounts; its calls are now numbered past the highest opening id already in the history, where they started again
+  at `loom_opening_1` and a provider refuses a request that repeats a call id.
 - **The result loom supplies for a call whose own never landed is the harness's.** A crash between a call and its
   result is repaired on load (and in the request, by the pairing guard) with a tool result `from: "loom"`,
   `about: { kind: "no-result" }`, and `loom acp` replays
