@@ -1044,27 +1044,6 @@ export function trim(msgs: ChatMessage[]): ChatMessage[] {
 }
 
 /**
- * WAS THIS `repl_run` CODE RUN, AND DID IT ANSWER? True when an assistant turn in `history` called `repl_run` with
- * exactly `code` AND a `tool` reply to that call carries a REAL result — not `NO_RESULT`, the words `trim` supplies
- * for a call a crash cut off before its result. A front end asks it of the conversation it opens, for an opening call
- * that is made once per conversation (`library.ts` `TASK_ENTRY_CALL`): a call with no real result is made again, so
- * the model reads the result rather than only "no result was recorded". Trimmed or not, the answer is the same.
- */
-export function answered(history: ChatMessage[], code: string): boolean {
-  const ids = new Set<string>();
-  for (const m of history) {
-    for (const c of m.role === "assistant" ? m.tool_calls ?? [] : []) {
-      try {
-        if (JSON.parse(c.function?.arguments ?? "").code === code) ids.add(c.id);
-      } catch { /* not a repl_run body */ }
-    }
-  }
-  return history.some((m) =>
-    m.role === "tool" && ids.has(m.tool_call_id) && m.content !== NO_RESULT
-  );
-}
-
-/**
  * ARCHIVE A CONVERSATION BESIDE ITSELF: `conversation.jsonl` becomes `<kind>-<stamp>.jsonl` in the same
  * folder, and the archive's path comes back. `undefined` when there was nothing on disk to move.
  *

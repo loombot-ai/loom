@@ -158,24 +158,22 @@ export const BUILTIN_DIR = rootPath("loom/library/");
  */
 const TASK_ENTRY = "unattended-task";
 
-/** The `repl_run` code that reads `TASK_ENTRY`. ADDRESSED FROM THE SYSTEM ROOT the repl was given (`loom.libraries[0]`,
- * `libraryRoots`), never by this install's absolute path: the bytes are then the same on every machine, which the
- * prompt cache needs. The entry's README FILE, not its folder: a folder's read opens with a line naming its absolute
- * path. Exported for the front ends, which ask their history whether it was made (`sessions.ts` `answered`). */
-export const TASK_ENTRY_CALL = `return await read(loom.libraries[0] + ${
-  JSON.stringify("/" + TASK_ENTRY + "/README.md")
-});`;
-
-/** The opening call that reads `TASK_ENTRY` — or none when this system library lacks it (a candidate under evaluation
- * may), or when the conversation already `made` it (a resumed or loaded one: once per conversation). Whether it was
- * made is the CALLER's to say, from the history it holds. */
-export function taskEntryRead(systemLibraryDir: string = BUILTIN_DIR, made = false): string[] {
+/** The opening call that reads `TASK_ENTRY` — or none when this system library lacks it (a candidate under evaluation may). */
+export function taskEntryRead(systemLibraryDir: string = BUILTIN_DIR): string[] {
   // Only where the repl's FIRST library root IS this system root (`libraryRoots` lists it only when it has a root
-  // README), so `loom.libraries[0]` can only mean it.
-  if (made || !hasRoot(systemLibraryDir)) return [];
+  // README), so `loom.libraries[0]` below can only mean it.
+  if (!hasRoot(systemLibraryDir)) return [];
+  const entry = join(systemLibraryDir, TASK_ENTRY);
   try {
-    if (Deno.statSync(join(systemLibraryDir, TASK_ENTRY, "README.md")).isFile) {
-      return [TASK_ENTRY_CALL];
+    if (Deno.statSync(join(entry, "README.md")).isFile) {
+      // ADDRESSED FROM THE SYSTEM ROOT the repl was given (`loom.libraries[0]`, `libraryRoots`), never by this
+      // install's absolute path: the bytes are then the same on every machine, which the prompt cache needs.
+      // The entry's README FILE, not its folder: a folder's read opens with a line naming its absolute path.
+      return [
+        `return await read(loom.libraries[0] + ${
+          JSON.stringify("/" + TASK_ENTRY + "/README.md")
+        });`,
+      ];
     }
   } catch { /* absent */ }
   return [];

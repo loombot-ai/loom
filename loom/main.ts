@@ -24,7 +24,6 @@ import {
 import { type Handoff, Session } from "./session.ts";
 import { replChild } from "./repl/repl.ts";
 import {
-  answered,
   endingNotice,
   isConversationTaskFile,
   listSessions,
@@ -37,7 +36,7 @@ import {
 import type { ChatMessage } from "./providers/types.ts";
 // The library owns the default because the PROMPT sentence is built there; the USAGE text below reads the
 // same constant, and `flags.ts` seeds the flag from it, so no door can default differently.
-import { ensureUserLibrary, TASK_ENTRY_CALL, taskEntryRead, userLibrary } from "./library.ts";
+import { ensureUserLibrary, taskEntryRead, userLibrary } from "./library.ts";
 import { homeDir } from "./home.ts";
 import { AGENT_LOG, rootAgentDir } from "./layout.ts";
 import { join } from "@std/path";
@@ -238,14 +237,10 @@ export function sessionOptions(
       ? { rolloutTtlSec: Number(taskTtlRaw(args)) }
       : {}),
     // A time limit makes the run a TASK, and a task's opening reads its entry (`taskEntryRead`): task mode always
-    // has one (`--task-ttl` or the default), an interactive run only when `--task-ttl` is given. Once per
-    // conversation: a resumed one whose history already made the read, and got its result, does not make it again
-    // (`sessions.ts` `answered`: a read a crash cut off before its result is made again).
+    // has one (`--task-ttl` or the default), an interactive run only when `--task-ttl` is given. Never in a resumed
+    // conversation, whose first message is long past.
     ...(ctx.mode === "task" || args["task-ttl"] !== undefined
-      ? {
-        opening: (history: ChatMessage[]) =>
-          taskEntryRead(undefined, answered(history, TASK_ENTRY_CALL)),
-      }
+      ? { opening: (resumed: boolean) => resumed ? [] : taskEntryRead() }
       : {}),
     ...(ctx.seed ? { seed: ctx.seed } : {}),
     // The person is at a TERMINAL only when this is interactive; task mode is a pipe, and says nothing.

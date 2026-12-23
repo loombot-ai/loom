@@ -82,7 +82,8 @@ names). The history is replayed as `session/update`s before the answer — the p
 `user_message_chunk`, the agent's as `agent_message_chunk`, each call as `tool_call` + `tool_call_update` (the
 opening's calls and results too: they are history); a user-role line the person did not write (the opening's
 note, a compaction notice) is not replayed — and the session then goes on in the same file. The request's `mcpServers`
-are mounted exactly as `session/new`'s are (for the root, before the first prompt). An id with no conversation
+are mounted exactly as `session/new`'s are (for the root, in its opening before the first prompt); a loaded
+session's opening is those mounts only, never the task entry's read. An id with no conversation
 is refused (`-32002`), and so is one that is not a plain folder name (`-32602`): unlike `--resume`, a load
 never starts a conversation. An id already open is `-32600`, a relative `cwd` `-32602`, and a file there that does
 not load `-32603`. A loaded session runs on this process's default model (`--provider` / `LOOM_ACP_PROVIDER`), not
