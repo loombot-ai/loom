@@ -507,7 +507,9 @@ export class Session {
       // A sub-agent's `{ provider }` is built by the SAME factory with the SAME `--max-tokens`: a
       // session flag, which each provider applies to its own model.
       providerSpec: opts.provider,
-      providerFor: (spec) => makeProvider(spec, opts.maxTokens, opts.providerKey),
+      // `--provider-key` is the SESSION's own spec's key, never a sub-agent's other spec (another protocol or URL).
+      providerFor: (spec) =>
+        makeProvider(spec, opts.maxTokens, spec === opts.provider ? opts.providerKey : undefined),
       task: opts.task ?? "",
       resume: resumed,
       // ONE saver, called from two hooks. Duplicating this logic is how the compaction mark got

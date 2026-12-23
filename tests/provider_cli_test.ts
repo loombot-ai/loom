@@ -598,7 +598,7 @@ Deno.test("a key the entry names, missing from the pii list: sent with no key, a
         assertStringIncludes(
           err,
           "rejected the request (401): loom sent no key — keyEntry LOOM_TEST_KEY_NOT_SET has no value in " +
-            "pii. Set keyEntry on provider entry silicon, or put OPENAI_API_KEY in pii.",
+            "pii. Put LOOM_TEST_KEY_NOT_SET in pii.",
         );
         assert(requests.length > 0, "nothing was refused locally: the request was sent");
       } finally {

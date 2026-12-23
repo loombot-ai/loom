@@ -284,7 +284,8 @@ Deno.test("auth rejection, CLI: what loom sent, and the fix — entry, named-but
     const named = await loom(["go"], await entryHome({ baseUrl: llm.url, keyEntry: KEY }));
     assertStringIncludes(
       named.said,
-      rejected(llm.url, `no key — keyEntry ${KEY} has no value in pii.`),
+      rejected(llm.url, `no key — keyEntry ${KEY} has no value in pii. Put ${KEY} in pii.`),
+      "a named key never falls back to the default, so the default is not offered",
     );
     const keyed = await loom(
       ["go"],
@@ -292,8 +293,11 @@ Deno.test("auth rejection, CLI: what loom sent, and the fix — entry, named-but
     );
     assertStringIncludes(
       keyed.said,
-      rejected(llm.url, `the key ${KEY}.`),
-      "the NAME of what was sent",
+      rejected(
+        llm.url,
+        `the key ${KEY}. ${KEY} was refused: replace its value in pii, or set keyEntry on provider entry e to another key.`,
+      ),
+      "the NAME of what was sent, and that its value is what to change",
     );
     assert(!keyed.said.includes("sk-wrong-0123456789"), "never its value");
     const oneOff = await loom(
@@ -367,6 +371,24 @@ Deno.test("auth rejection, loombot: the first message shows what loom sent and t
   } finally {
     await reg.closeAll();
     clearProviderRegistry();
+    await llm.close();
+  }
+});
+
+Deno.test("key: --provider-key with a config ENTRY is a usage error (the entry names its own key)", async () => {
+  const llm = stub();
+  try {
+    const r = await loom(
+      ["go", "--provider", "e", "--provider-key", "MY_KEY"],
+      await entryHome({ baseUrl: llm.url }),
+    );
+    assertEquals(r.code, 2, r.said);
+    assertStringIncludes(
+      r.said,
+      "--provider-key is for a one-off --provider spec; 'e' is a config entry",
+    );
+    assertEquals(llm.requests, [], "nothing sent");
+  } finally {
     await llm.close();
   }
 });

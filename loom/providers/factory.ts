@@ -75,6 +75,12 @@ export async function makeProvider(
 ): Promise<Provider> {
   // ONE wrap site, at the single exit, so a provider added later cannot forget it.
   const entry = registryEntry(spec);
+  if (entry && providerKey) {
+    throw new UsageError(
+      `--provider-key is for a one-off --provider spec; '${entry.name}' is a config entry and names its own key - ` +
+        `set its keyEntry instead`,
+    );
+  }
   if (entry) return await fromEntry(entry, spec, maxTokens);
   return await inner(spec, maxTokens, providerKey);
 }
@@ -572,10 +578,18 @@ export function explainAuth(
       const empty = !t.sent && t.named
         ? ` — ${t.named.how} ${t.named.name} has no value in pii`
         : "";
+      // THE FIX FITS WHAT WAS SENT: a refused key needs another value; a named key with none needs one under
+      // THAT name (a named key never falls back to the default); only when nothing was named is the default
+      // one way, beside naming a key.
       const where = t.entry
-        ? `Set keyEntry on provider entry ${t.entry}`
-        : "Pass --provider-key NAME";
-      const fix = where + (fallback ? `, or put ${fallback} in pii` : "") + ".";
+        ? `set keyEntry on provider entry ${t.entry}`
+        : "pass --provider-key NAME";
+      const fix = t.sent
+        ? `${t.sent} was refused: replace its value in pii, or ${where} to another key.`
+        : t.named
+        ? `Put ${t.named.name} in pii.`
+        : where[0].toUpperCase() + where.slice(1) +
+          (fallback ? `, or put ${fallback} in pii` : "") + ".";
       throw new Error(
         `${
           t.url || t.protocol

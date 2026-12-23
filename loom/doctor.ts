@@ -664,8 +664,8 @@ async function clearOrphans(orphans: Finding[]): Promise<string> {
  * anywhere else: the entry this machine's default names, and the pii ENTRY NAME it reads its key from that
  * `~/.loom/pii.json` has no value for.
  *
- * IT IS THE SAME QUESTION `loom` REFUSES A RUN OVER (`providers/config.ts` `missingKeyEntry`), asked once in
- * one place, so the report and the refusal cannot answer differently about one machine.
+ * IT IS THE SAME QUESTION loombot's startup line and settings page ask (`providers/config.ts` `missingKeyEntry`):
+ * information, never a refusal - a run sends what resolved, and a rejection says what it sent.
  */
 export interface ProviderFact {
   /** The entry, as the config file names it. */
