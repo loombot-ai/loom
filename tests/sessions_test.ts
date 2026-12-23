@@ -168,7 +168,7 @@ Deno.test("sessionPath: one rule — a name resumes if it exists and starts if i
   const ws = await scratchDir("loom-sessions-");
   const dir = join(ws, ".loom", "sessions");
 
-  // No flag: a FRESH id, in every mode — see the test below for why that is the default now.
+  // No flag: a FRESH id — see the test below.
   const fresh = sessionPath(undefined, ws);
   assert(fresh.startsWith(dir), fresh);
   assert(fresh.endsWith(".jsonl"), fresh);
@@ -895,8 +895,7 @@ Deno.test({
     assertStringIncludes(again.err, 'resuming "say something" (work)');
     assert(!again.err.includes("started"), `a second run must resume, not start: ${again.err}`);
 
-    // A BARE --resume: the LAST session here, which is the one just used. It is the only spelling for that
-    // now, and it is what the absent flag used to mean.
+    // A BARE --resume: the LAST session here, which is the one just used.
     const last = await run("--resume");
     assertEquals(last.code, 0, last.err);
     assertStringIncludes(last.err, 'resuming "say something" (work)');
