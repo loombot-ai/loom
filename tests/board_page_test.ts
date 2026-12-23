@@ -2085,8 +2085,7 @@ Deno.test("board page: connecting, open, then NOT ANSWERING — said in both pla
   assertStringIncludes(p.els("channel").text(), "the app is not answering");
   assertStringIncludes(p.els("channel").text(), "no player is connected to this app");
   assertEquals(p.rows().length, BOARD.length, "and the board it read is still on screen");
-  // BACK TO THE APP THAT IS THERE, and the ladder starts over - which is the assertion this block used to
-  // end on, and it is still the test's own: one read that succeeds puts the ladder back at a second.
+  // BACK TO THE APP THAT IS THERE, and the ladder starts over: one read that succeeds puts the ladder back at a second.
   app.status = 0;
   app.why = "";
   await p.connect();

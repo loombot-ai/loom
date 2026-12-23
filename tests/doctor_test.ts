@@ -26,11 +26,10 @@ import { happensWithin, until } from "./poll.ts";
 import { scriptArgs } from "./fixtures/tui_pty.ts";
 
 /**
- * `loom-doctor` must find what nobody will reap, and must NOT touch two things that look like it: a
+ * `loom --doctor` must find what nobody will reap, and must NOT touch two things that look like it: a
  * job somebody parked, and a process no marker proves is ours.
  *
- * The last tests are about the COMMAND — `loom --doctor`, which was the `loom-doctor` binary from
- * 2026-09-23 to 2026-10-05 — and they are SUBPROCESSES, because an entry point is a process. Nothing
+ * The last tests are about the COMMAND — `loom --doctor` — and they are SUBPROCESSES, because an entry point is a process. Nothing
  * above them would notice the CLI failing to parse the flag, or a report that acted on what it found.
  *
  * EVERY TEST HERE SPAWNS A REAL PROCESS AND ASSERTS ON PID IDENTITY, because the two cheap alternatives

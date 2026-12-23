@@ -414,7 +414,7 @@ async function bandRun(maxContext: number, charsPerToken: number) {
   // end of the turn that measured past maxContext * 0.7 (the same 0.7 the assertions below spell out), and
   // the cut is computed before a summary is asked for. The driver stops feeding the agent there.
   //
-  // It used to stop when the COMPACTOR was asked for the summary, which reads like the same moment and is a
+  // Not when the COMPACTOR is asked for the summary, which reads like the same moment and is a
   // turn or two later — that request goes out after the cut, the archive write, and a worker start. Every
   // paste the driver sent in between rides in the tail, because applyCompaction splices
   // transcript.slice(cut) off a LIVE array: a message appended after the cut was computed is kept, not
@@ -751,8 +751,8 @@ Deno.test("a resumed transcript is measured before it is sent", async () => {
 Deno.test("compaction: the HARD mark is not starved by MIN_GROWTH", async () => {
   // The case: context reaches 0.9 of the window in FEWER than MIN_GROWTH messages — one big `read`,
   // one long tool result. `MIN_GROWTH` exists so compaction cannot thrash (measured: seven times in
-  // one short run), but it used to gate the hard path too, so the one moment compaction is not
-  // optional was the moment it was refused. Falsified by restoring the unconditional guard: the
+  // one short run), and it must not gate the hard path, the one moment compaction is not
+  // optional. Falsified by restoring the unconditional guard: the
   // transcript then carries no summary and this fails.
   //
   // Four turns is well under MIN_GROWTH = 12 even counting tool results.

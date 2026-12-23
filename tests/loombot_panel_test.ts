@@ -1808,9 +1808,8 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
     p.drawPanel(c.reg.list(), c.other.id);
 
     await control(() => rowOf(c.sess.id), "delete")!.onclick!();
-    // **THE CARD ASKS, AND THE PRESS THAT ANSWERS IT IS THE CARD'S OWN** (2026-12-05): the delete used to
-    // call `confirm()`, which is synchronous, so the act ran inside the same press. It opens the page one
-    // card now - the same one every other destructive press uses - so the question is asserted on the card
+    // **THE CARD ASKS, AND THE PRESS THAT ANSWERS IT IS THE CARD'S OWN** (2026-12-05): the delete opens the page
+    // one card - the same one every other destructive press uses - so the question is asserted on the card
     // and the act on the card's action.
 
     const ask = p.dialog();

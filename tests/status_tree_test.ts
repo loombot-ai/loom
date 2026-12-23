@@ -143,9 +143,7 @@ Deno.test("status: a live sub-agent is counted, a finished one is not", () => {
   // `terminal` is the distinction: a finished worker is a RECORD and holds no process. Counting
   // records would report load that has already gone, which is the opposite of useful.
   //
-  // This used to spawn a code worker. Those are gone — `sh` covered every measured use of
-  // `spawn_exec`, and `spawn_deno` was never called once in any trace — so a sub-agent is the only
-  // child there is to count.
+  // A sub-agent is the only child to count.
   return statusAfter([
     {
       tool: "repl_run",

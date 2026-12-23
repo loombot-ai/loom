@@ -1124,8 +1124,8 @@ Deno.test("prompt: parallel work and the one-value rule are both taught", async 
 });
 
 Deno.test("prompt: every skill is LISTED, with a path, and the root promises no verb to get them", async () => {
-  // The measured failure this exists for: discovery used to be a lister the agent had to mount and
-  // call, and across four GAIA trials plus a local repro it called it ZERO times — while a skill
+  // The measured failure this exists for: given a lister to mount and call, an agent
+  // across four GAIA trials plus a local repro it called it ZERO times — while a skill
   // written for the obstacle it was failing sat unread in its own prompt. Asked outright it managed
   // the whole two-step path first try, so capability was never the barrier; the barrier is that a
   // skill's value cannot be judged before reading it, so "should I look?" is unanswerable.
@@ -1574,15 +1574,8 @@ Deno.test("edit: a non-string anchor or replacement is REFUSED with the join, be
 });
 
 Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", async () => {
-  // One shape for every callable the agent acquires. An MCP server arrives as `workers.<server>.<tool>`;
-  // a loaded module used to arrive as BARE GLOBALS, so "what can I call?" had an answer for one and
-  // none at all for the other.
-  //
-  // The shadowing half is the reason this is a simplification rather than a rename. It used to
-  // `Object.assign(globalThis, mod)`, so a module exporting `load` or `sh` replaced them permanently —
-  // measured, and unrecoverable without `repl_stop`, since the verb needed to load anything else was
-  // gone. That needed a `RESERVED` deny-list; under a namespace it cannot happen, and the deny-list is
-  // deleted. This test is what that one became.
+  // One shape for every callable the agent acquires. An MCP server arrives as `workers.<server>.<tool>`,
+  // a loaded module as `tools.<name>.*`. Under a namespace a module cannot replace a verb.
   //
   // The fixture exports the two names most worth stealing: `mount` (which would take the verb
   // namespace) and `sh` (which would take the global). Neither is reachable — the module's own `mount`
@@ -1618,8 +1611,7 @@ Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", 
   ]);
   const seen = agentSaw(result.transcript);
   // It reports a SURFACE, not an array of names — `startReport` in js_repl.ts carries why. The head
-  // clause is where the non-callable exports go, which is the one thing the old name array said that a
-  // list of signatures cannot: `mount = 1` and `sh = 2` are reachable as values and have no signature.
+  // clause is where the non-callable exports go, a list of signatures cannot carry them: `mount = 1` and `sh = 2` are reachable as values and have no signature.
   assertStringIncludes(
     seen,
     "tools.pdf: 1 tool, plus 2 non-callable: mount, sh",
@@ -1919,12 +1911,6 @@ Deno.test("loadTools: a big surface is CAPPED, and says what it dropped and how 
   await Deno.remove(workdir, { recursive: true });
 });
 Deno.test("tools: NO name is RESERVED — a module called `mount` loads and is reachable", async () => {
-  // **This test INVERTED with the apps rename, and the inversion IS the change.** It used to assert that
-  // `mount` was refused: `tools.mount` was attached NON-ENUMERABLY over the very object that held the
-  // mounted namespaces, so a module or server by that name was shadowed and unreachable, with
-  // `Object.keys(tools)` unable to show the collision either. `RESERVED_TOOL_NAMES` was the guard, at
-  // this end and in `Session.#mountServer`.
-  //
   // The verbs are GLOBALS now, so neither root holds one: no verb, no field, nothing to shadow — and the
   // list and BOTH of its enforcement sites are deleted. So every name an agent might pick has to work,
   // which is what this pins from the agent's side. A mutant that keeps a reserved list fails here.
@@ -2036,7 +2022,7 @@ Deno.test("prompt: stopping is NAMED in the prompt, in every capability form", a
     assertStringIncludes(
       p,
       "there is no sweep",
-      `allowSh=${allowSh}: the prompt says stopWorker takes a name`,
+      `allowSh=${allowSh}: the prompt says there is no sweep`,
     );
   }
 });
@@ -2087,8 +2073,8 @@ export async function findNote(
 });
 
 Deno.test("mount: the undocumented fallback says WHICH of its causes applies", async () => {
-  // The fallback used to end every case with "its source could not be read for JSDoc", including the
-  // case where `/doc` answered perfectly well. The two ask opposite things of the agent reading it —
+  // The fallback names its actual cause, not "its source could not be read for JSDoc" when `/doc`
+  // answered. The two ask opposite things of the agent reading it —
   // write the documentation, or stop expecting derived docs in this run — so asserting the wrong one is
   // worse than saying nothing. See `undocumentedWhy` in `js_repl.ts`.
   //
@@ -2204,7 +2190,7 @@ Deno.test("repl: every callable the repl installs answers `help(x)`", async () =
         for (const k of Object.keys(startWorker)) {
           if (undoc(startWorker[k])) missing.push('startWorker.' + k);
         }
-        // A stdin worker's own surface, from a REAL worker: there is no handle to construct any more, so
+        // A stdin worker's own surface, from a REAL worker: there is no handle to construct, so
         // this starts one — which is also what makes it honest, since workers.<name> is built by the start.
         await startWorker.shell('probe', 'sleep 30');
         if (undoc(workers.probe)) missing.push('workers.probe');
@@ -2411,8 +2397,7 @@ Deno.test("repl: a documented OPTION is one the body actually reads", async () =
   assertStringIncludes(agentSaw(result.transcript), "OPTIONS AGREE");
 
   // Close the loop on the FORWARDED ones. The repl cannot see the harness that consumes them, so each is
-  // verified by a BEHAVIOUR test that passes the option from a real repl and watches it take effect. This
-  // used to grep rollout.ts for `opts.<member>`, which says the file mentions it, not that it works; the
+  // verified by a BEHAVIOUR test that passes the option from a real repl and watches it take effect. The
   // list below says which test proves each one, and a newly forwarded option fails here until it has one.
   //   sh.killAfterSec               repl_sh_test "repl_sh killAfterSec kills the command, keeps the partial output, and says so"
   //   startWorker.agent.procBudget  rollout_e2e_agent_test "e2e: a budget-1 agent is a leaf"
@@ -2782,8 +2767,7 @@ Deno.test("describe: status says THINKING while a provider call is in flight", a
 
 // COVERED NOW, and elsewhere: the precedence when BOTH a promoted exec and an open call are live is
 // pinned by "a live provider call wins the word, even while a repl is mid-exec" in
-// `tests/status_tree_test.ts`. The rule it asserts is the REVERSE of the one this comment used to
-// describe as untestable — `thinking` shadows `running`, because an exec still going beside an open
+// `tests/status_tree_test.ts`. The rule: `thinking` shadows `running`, because an exec still going beside an open
 // call has been promoted and is not what the turn is waiting on
 // (`bugs/merged/thinking-is-masked-by-any-busy-repl.md`).
 //
@@ -2946,8 +2930,7 @@ Deno.test("interrupt: it comes back to the PROMPT, even with a child filling the
   try {
     const root = rollout.start();
     await waitFor(() => calls === 1);
-    // Stand in for what a live child does: leave machine messages sitting in the queue. They are
-    // the input `read()` used to resume on.
+    // Stand in for what a live child does: leave machine messages sitting in the queue.
     root.inputQueue.push({
       from: "w-9",
       name: "kid",
@@ -3348,8 +3331,8 @@ Deno.test("--add-dir: a second package is READABLE, WRITABLE, and named in the p
 // ── the log LAYOUT: the folder tree mirrors the worker tree ───────────────────
 
 Deno.test("repl_stop on a busy repl reports the exec as unfinished, not successful", async () => {
-  // close() used to resolve the waiter with `true` and a null error, which is the shape of a
-  // SUCCESSFUL exec — so killing a repl mid-exec looked like the code had completed fine.
+  // `true` with a null error is the shape of a SUCCESSFUL exec, so killing a repl mid-exec must not
+  // resolve the waiter that way.
   const workdir = await scratchDir("loom-kill-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -3940,8 +3923,7 @@ Deno.test("value: read() gives LINES to text, THROWS on unsendable bytes, and a 
   // belongs in the same place for the same reason. read() already reads the bytes to decide text from bytes, so
   // it can answer both questions at the call site, where the error names the call that caused it.
   //
-  // It used to be checked only in the harness, which returned a text block three layers later. That obeyed
-  // the letter of the backstop rule and missed its point: the MECHANISM gives the good error, the backstop
+  // Checked only in the harness, it would return a text block three layers later: the MECHANISM gives the good error, the backstop
   // stays silent. Reporting a real mistake through the silent path needed a special case to say anything.
   //
   // So this test pins BOTH halves of the house rule at once.

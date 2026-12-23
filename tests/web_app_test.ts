@@ -1864,9 +1864,9 @@ Deno.test("a page carried as a frame scrolls its own transcript, and never reads
  * one place an app cannot work at the edge - an app's socket is bridged through the page that frames it, and
  * a tab has no such page - and the sandbox has no allow-popups, so a target=_blank click opens nothing.
  *
- * MUTANTS, each confirmed to fail here: an anchor in the menu (the menu is asserted to carry no
- * `id="appopen"`, no `<a`, and no `target="_blank"`); Hide taken out of the menu; a per-tab arrow; the frame
- * left pointing at an app that is not on screen.
+ * MUTANTS, each confirmed to fail here: an anchor in the menu (the menu is asserted to carry no `<a`
+ * and no `target="_blank"`); Hide taken out of the menu; a per-tab arrow; the frame left pointing at an
+ * app that is not on screen.
  */
 Deno.test("web top row: the apps menu is the apps and Hide, no tab carries an arrow, and nothing there opens a tab", async () => {
   // Inside the panel, only the grip comes before the frame POOL's container.

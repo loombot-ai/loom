@@ -57,7 +57,6 @@ Deno.test("openai: tool_calls pass through UNTOUCHED — agent.ts already builds
   // The other half of the coupling, observed: the message a REAL agent turn writes to its transcript,
   // put through the adapter. If agent.ts stops serialising the arguments, an object reaches the wire and
   // every request 400s — so the arguments must arrive as a JSON STRING that decodes to what was called.
-  // (This used to grep agent.ts for `arguments: JSON.stringify(c.arguments)`, which a reformat breaks.)
   const { result } = await run([js("return 1"), { final: "done" }]);
   const built = result.transcript.find((m) =>
     (m as { tool_calls?: unknown[] }).tool_calls?.length
@@ -72,11 +71,9 @@ Deno.test("openai: tool_calls pass through UNTOUCHED — agent.ts already builds
 
 Deno.test("openai: an image in a TOOL result rides in the tool message, not relocated", () => {
   // A returned `read()` Attachment comes back with its own call, so a tool result can carry an image. It stays
-  // there. A branch used to move it into a following user message for `api.openai.com`, whose `tool`
-  // role takes text parts only — deleted, because the two paths loom runs (vLLM, measured; Bedrock, by
-  // construction) both accept it natively, and the OpenAI restriction was never exercised live. Without
-  // the branch, OpenAI answers with a 400 naming the field, which is loud; dropping the image would
-  // have been the silent failure. ONE message out, image included.
+  // there: the two paths loom runs (vLLM, measured; Bedrock, by construction) both accept it natively.
+  // `api.openai.com` answers with a 400 naming the field, which is loud; dropping the image would be the
+  // silent failure. ONE message out, image included.
   // With the call it answers: a result that answers no call is re-shaped by the pairing guard
   // (`providers/rejection.ts`), which is not what this test is about.
   const out = toMessages([
