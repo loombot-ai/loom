@@ -111,6 +111,23 @@ const TOOLS = [
 // `--dotted`: one more tool, with a DOTTED name — which MCP allows and a JavaScript member expression does
 // not, so it is reached as workers.mini["files.read"](...) and the help must print it that way. A flag, so
 // the tests that pin the six-tool surface are not touched.
+// `--shapes`: one more tool whose arguments state a FORMAT and an ENUM, so a test can see the start report
+// carry them. A flag, for the same reason as `--dotted` below.
+if (Deno.args.includes("--shapes")) {
+  TOOLS.push(
+    {
+      name: "since",
+      description: "list what changed after a moment",
+      inputSchema: {
+        type: "object",
+        properties: {
+          after: { type: "string", format: "date-time", description: "the moment" },
+          order: { type: "string", enum: ["asc", "desc"] },
+        },
+      },
+    } as (typeof TOOLS)[number],
+  );
+}
 if (Deno.args.includes("--dotted")) {
   TOOLS.push(
     {

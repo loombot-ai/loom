@@ -1071,6 +1071,37 @@ Deno.test("mcp: a dotted tool name is reported and listed in the bracket form th
   }
 });
 
+Deno.test("mcp: the start report carries each argument's FORMAT and ENUM, beside its type", async () => {
+  // A format and an enum are what an agent otherwise guesses from the description, or learns from a
+  // refusal: the report is the call that should have told it.
+  const workdir = await scratchDir("loom-mcp-shapes-");
+  const session = await Session.open({
+    maxContext: DEFAULT_MAX_CONTEXT,
+    workdir,
+    provider: "scripted:" + await scriptFile(workdir, [
+      {
+        tool: "repl_run",
+        args: {
+          code:
+            `return await startWorker.mcp("mini", "deno", ["run", "-A", "${SERVER}", "--shapes"]);`,
+        },
+      },
+      { final: "done" },
+    ]),
+  });
+  try {
+    const saw = agentSaw((await oneTask(session, "probe")).transcript);
+    assertStringIncludes(
+      saw,
+      "after: string (date-time) — the moment",
+      "the format, beside the type",
+    );
+    assertStringIncludes(saw, 'order: string — one of "asc" | "desc"', "the enum, as values");
+  } finally {
+    await session.close();
+  }
+});
+
 Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and all", async () => {
   // The DEFECT this pins, and it was a documented intention. Both mount verbs returned bare NAMES, and
   // `mountMcp` said so in its own doc comment: "Returns the tool names, so the surface is learned from

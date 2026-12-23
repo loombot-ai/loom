@@ -147,8 +147,16 @@ export function renderSpec(t: ToolSpec): string {
     const inner = innerFields.length
       ? ` (${innerFields.map((f) => innerRequired.includes(f) ? f : `${f}?`).join(", ")})`
       : "";
+    // THE VALUE'S SHAPE where the schema states one: a `format` beside the type, an `enum` as the values it
+    // may take - what an agent would otherwise guess from the description, or from a refusal.
+    const format = typeof v.format === "string" ? ` (${v.format})` : "";
+    const values = Array.isArray(v.enum)
+      ? `${v.description ? ";" : " —"} one of ${v.enum.map((e) => JSON.stringify(e)).join(" | ")}`
+      : "";
     lines.push(
-      `  ${k}: ${v.type ?? "any"}${inner}${v.description ? ` — ${v.description}` : ""}`,
+      `  ${k}: ${v.type ?? "any"}${format}${inner}${
+        v.description ? ` — ${v.description}` : ""
+      }${values}`,
     );
   }
   // `@returns` and `@throws`, when the source declares them. Both are things the agent needs BEFORE it
