@@ -111,8 +111,17 @@ const TOOLS = [
 // `--dotted`: one more tool, with a DOTTED name — which MCP allows and a JavaScript member expression does
 // not, so it is reached as workers.mini["files.read"](...) and the help must print it that way. A flag, so
 // the tests that pin the six-tool surface are not touched.
+if (Deno.args.includes("--dotted")) {
+  TOOLS.push(
+    {
+      name: "files.read",
+      description: "a tool whose name is not an identifier",
+      inputSchema: { type: "object", properties: { path: { type: "string" } } },
+    } as (typeof TOOLS)[number],
+  );
+}
 // `--shapes`: one more tool whose arguments state a FORMAT and an ENUM, so a test can see the start report
-// carry them. A flag, for the same reason as `--dotted` below.
+// carry them. A flag, for the same reason as `--dotted` above.
 if (Deno.args.includes("--shapes")) {
   TOOLS.push(
     {
@@ -122,18 +131,10 @@ if (Deno.args.includes("--shapes")) {
         type: "object",
         properties: {
           after: { type: "string", format: "date-time", description: "the moment" },
-          order: { type: "string", enum: ["asc", "desc"] },
+          order: { type: "string", enum: ["asc", "desc"], description: "which end first" },
+          hour: { type: "integer", enum: Array.from({ length: 24 }, (_, i) => i) },
         },
       },
-    } as (typeof TOOLS)[number],
-  );
-}
-if (Deno.args.includes("--dotted")) {
-  TOOLS.push(
-    {
-      name: "files.read",
-      description: "a tool whose name is not an identifier",
-      inputSchema: { type: "object", properties: { path: { type: "string" } } },
     } as (typeof TOOLS)[number],
   );
 }

@@ -137,6 +137,9 @@ export function signature(t: ToolSpec): string {
  * back, so both routes — `help(x)` in the repl, `verbHelps` in the prompt — run this one function over
  * these one specs.
  */
+/** How many of an `enum`'s values a rendered argument line shows before it says how many more there are. */
+const ENUM_SHOWN = 10;
+
 export function renderSpec(t: ToolSpec): string {
   const lines = [signature(t)];
   if (t.description) lines.push(`  ${t.description}`);
@@ -147,16 +150,18 @@ export function renderSpec(t: ToolSpec): string {
     const inner = innerFields.length
       ? ` (${innerFields.map((f) => innerRequired.includes(f) ? f : `${f}?`).join(", ")})`
       : "";
-    // THE VALUE'S SHAPE where the schema states one: a `format` beside the type, an `enum` as the values it
-    // may take - what an agent would otherwise guess from the description, or from a refusal.
+    // THE VALUE'S SHAPE where the schema states one: an `enum`'s values IN PLACE of the type (the first
+    // ENUM_SHOWN, so one long list cannot push its tool out of a capped start report), a `format` beside
+    // it - what an agent would otherwise guess from the description, or from a refusal.
     const format = typeof v.format === "string" ? ` (${v.format})` : "";
-    const values = Array.isArray(v.enum)
-      ? `${v.description ? ";" : " —"} one of ${v.enum.map((e) => JSON.stringify(e)).join(" | ")}`
-      : "";
+    const values = Array.isArray(v.enum) && v.enum.length
+      ? v.enum.slice(0, ENUM_SHOWN).map((e) => JSON.stringify(e)).join(" | ") +
+        (v.enum.length > ENUM_SHOWN ? ` | … ${v.enum.length - ENUM_SHOWN} more` : "")
+      : undefined;
     lines.push(
-      `  ${k}: ${v.type ?? "any"}${format}${inner}${
+      `  ${k}: ${values ?? v.type ?? "any"}${format}${inner}${
         v.description ? ` — ${v.description}` : ""
-      }${values}`,
+      }`,
     );
   }
   // `@returns` and `@throws`, when the source declares them. Both are things the agent needs BEFORE it

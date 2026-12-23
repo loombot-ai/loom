@@ -1096,7 +1096,16 @@ Deno.test("mcp: the start report carries each argument's FORMAT and ENUM, beside
       "after: string (date-time) — the moment",
       "the format, beside the type",
     );
-    assertStringIncludes(saw, 'order: string — one of "asc" | "desc"', "the enum, as values");
+    assertStringIncludes(
+      saw,
+      'order: "asc" | "desc" — which end first',
+      "the enum's values, as the type",
+    );
+    assertStringIncludes(
+      saw,
+      "hour: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | … 14 more",
+      "a long enum, cut",
+    );
   } finally {
     await session.close();
   }
