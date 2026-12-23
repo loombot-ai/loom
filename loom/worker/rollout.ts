@@ -222,6 +222,12 @@ export interface RolloutOptions {
    * (`AgentWorker.persistTrace`), so no rollout hook is needed for a sub-agent's.
    */
   onTurn?: () => void;
+  /**
+   * EVERY agent's transcript, as it changes (`AgentWorkerInit.onAppend` / `onReset`): the root's and every
+   * sub-agent's and compactor's. How a front end that shows sub-agents' work hears it, rather than re-reading.
+   */
+  onAppend?: (worker: AgentWorker, message: ChatMessage) => void;
+  onReset?: (worker: AgentWorker) => void;
   /** The ROOT's reply-picture snapshotter (`WorkerInit.shownFor`, `loom/shown.ts`). Root-only. */
   shownFor?: (text: string) => Record<string, string> | undefined;
   /** Called as the ROOT works, for a driver that wants to show what happens between
@@ -1065,6 +1071,8 @@ export class Rollout {
     return {
       loomDir,
       compressFinal: this.opts.compressFinal === true,
+      onAppend: this.opts.onAppend,
+      onReset: this.opts.onReset,
       // The RUN's home, so every agent of the run reads the same `~/.loom/pii.json` (`../pii.ts`) - the
       // list of values that must not leave the machine is this person's, not this workdir's.
       home: this.#home,
@@ -1298,6 +1306,8 @@ export class Rollout {
       id,
       name: "root",
       onTurn: () => this.opts.onTurn?.(),
+      onAppend: this.opts.onAppend,
+      onReset: this.opts.onReset,
       shownFor: this.opts.shownFor,
       workdir: this.opts.workdir,
       token: crypto.randomUUID().replaceAll("-", ""),

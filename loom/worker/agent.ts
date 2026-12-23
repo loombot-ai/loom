@@ -560,6 +560,18 @@ interface AgentWorkerInit extends WorkerInit {
    * phase the hang happened in could not be established.
    */
   onTurn?: () => void;
+  /**
+   * A message entered my transcript (`#push`), and is already in my trace on disk. The ONE append event: a
+   * reader that shows the transcript projects from here and never re-reads it on a timer.
+   */
+  onAppend?: (worker: AgentWorker, message: ChatMessage) => void;
+  /**
+   * My transcript was CHANGED in place (a compaction's swap, a refused request rewritten as text, an emptied
+   * conversation): a reader drops what it holds of it and starts again from `transcript`. Nothing that was
+   * appended is announced a second time. After a compaction the trace is already rewritten; after the other
+   * two it is rewritten by the next append (an emptied conversation's file is the caller's to move first).
+   */
+  onReset?: (worker: AgentWorker) => void;
 
   /**
    * The pictures a reply shows the HUMAN (`loom/shown.ts`): called with the reply's text as it lands, and
@@ -745,11 +757,31 @@ export class AgentWorker extends Worker {
   /** Whose `~/.loom/pii.json` this agent reads — `WorkerInit.home`, the run's (`../home.ts`). */
   #home: string | undefined;
 
-  /** AND THIS IS THE ONE WAY INTO THE TRANSCRIPT: every message - whatever its role - is masked as it
-   * enters (`../pii.ts` `piiMaskMessage`; the why is in that file's header). A list that cannot be read
-   * THROWS here, and the turn fails rather than storing the value. */
+  /**
+   * AND THIS IS THE ONE WAY INTO THE TRANSCRIPT: every message - whatever its role - is masked as it enters
+   * (`../pii.ts` `piiMaskMessage`; the why is in that file's header). A list that cannot be read THROWS here,
+   * and the turn fails rather than storing the value.
+   *
+   * WRITTEN AT ONCE, THEN ANNOUNCED: the message goes to my trace on disk (one appended line) before
+   * `onAppend` fires, so a SIGKILL — a harness's way of ending a trial, with no close to rely on — loses only
+   * the message still being written.
+   */
   #push(message: ChatMessage): void {
-    this.transcript.push(piiMaskMessage(message, this.#home));
+    const masked = piiMaskMessage(message, this.#home);
+    this.transcript.push(masked);
+    this.persistTrace();
+    this.#tell(() => this.init.onAppend?.(this, masked));
+  }
+
+  /** A reader's callback, never the agent's fault: one that throws is logged and the turn goes on. */
+  #tell(fn: () => void): void {
+    try {
+      fn();
+    } catch (e) {
+      this.logs.writeLine(
+        `[loom] a transcript reader failed: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
   }
 
   /**
@@ -1143,13 +1175,12 @@ export class AgentWorker extends Worker {
     // an edited prompt. `#steps` restarting at 0 is fine — an interactive root has no
     // step budget (rollout.ts).
     // MASKED THROUGH THE SAME HELPER AS EVERY OTHER MESSAGE (`#push`): the system prompt is one, and a
-    // resumed history is masked again here, which costs one pass and means nothing can enter unmasked.
-    this.transcript = [];
-    this.#push({
+    // resumed history is masked again here, which costs one pass and means nothing can enter unmasked. Not
+    // `#push` itself: nothing reads me yet, and my first append writes the whole trace.
+    this.transcript = [{
       role: "system",
       content: init.system ?? buildSystem(init.caps, init.context, init.addDirs, init.frontEnd),
-    });
-    for (const m of init.resume ?? []) this.#push(m);
+    }, ...(init.resume ?? [])].map((m) => piiMaskMessage(m, this.#home));
     // A RESUMED transcript has to be measured before it is sent, not after.
     //
     // Compaction triggers on `#usage.lastInput`, which is only set from a completed provider call —
@@ -1254,10 +1285,9 @@ export class AgentWorker extends Worker {
   /**
    * Bring my trace file up to my transcript. Returns whether it now holds it; never throws.
    *
-   * Called where the root's conversation is saved — after each turn is appended, and after a quarantine —
-   * and at every HANDOFF (`emitHandoff`), because the last assistant reply before an agent parks lands
-   * after the turn's save and before anything else would trigger one. At close `writeTraces` calls it
-   * once more, which writes whatever is left (normally nothing) instead of the whole file again.
+   * Called on every append (`#push`) and after a compaction's swap, and again at every HANDOFF
+   * (`emitHandoff`), which retries a save that failed. At close `writeTraces` calls it once more, which writes
+   * whatever is left (normally nothing) instead of the whole file again.
    */
   persistTrace(): boolean {
     return this.#trace.save(this.transcript, this.compactions, this.quarantines);
@@ -1296,7 +1326,7 @@ export class AgentWorker extends Worker {
     // array (the trace writer, the session writer, loombot's item projection).
     const system = this.transcript[0];
     this.transcript.length = 0;
-    if (system) this.#push(system);
+    if (system) this.transcript.push(system);
     // ZERO is the absence of a measurement here, not a measurement: `#contextTokens` reads it, and the
     // stale 120k of the conversation just emptied would make the pre-turn compaction check fire on the
     // two-message conversation that replaced it — forking a summariser to replace nothing.
@@ -1308,6 +1338,7 @@ export class AgentWorker extends Worker {
     // The trace is the CURRENT transcript, and this is a shorter one: its next save rewrites the file.
     // Deliberately not saved HERE — the caller is about to move the conversation file itself, and a
     // write in that window is the one thing that could archive an empty file over a real history.
+    this.#tell(() => this.init.onReset?.(this));
     return true;
   }
 
@@ -1640,13 +1671,11 @@ export class AgentWorker extends Worker {
       // verified in bedrock.ts and openai.ts) rather than spreading, so an extra key never reaches
       // an API. Resume tolerates it for the same reason — `ChatMessage` is `Record<string, any>`.
       const at = Date.now();
-      for (const m of msgs) this.#push({ ...stored(m), at });
-      // Appended, so no longer only in `#taken`: the same synchronous step, so no frame sees them twice.
+      // Out of `#taken` BEFORE they are appended: each append is announced as it lands (`onAppend`), and a
+      // reader then must not find the same message in both places.
       this.#taken = [];
+      for (const m of msgs) this.#push({ ...stored(m), at });
       this.#steps++;
-      // The transcript just grew, so persist it: a kill after this point costs at most the turn in
-      // flight rather than the whole conversation.
-      this.persistTrace();
       this.init.onTurn?.();
 
       for (const m of msgs) {
@@ -2115,7 +2144,6 @@ export class AgentWorker extends Worker {
     } finally {
       this.#inOpening = false;
     }
-    this.persistTrace();
     this.init.onTurn?.();
   }
 
@@ -2320,13 +2348,16 @@ export class AgentWorker extends Worker {
       // Spliced IN PLACE: the field is readonly and other readers hold this same array
       // (traces, /prompt, the session writer).
       this.transcript.length = 0;
-      for (const m of next) this.#push(m);
+      this.transcript.push(...next.map((m) => piiMaskMessage(m, this.#home)));
       this.#compactedAt = this.transcript.length;
       // Counted where the swap HAPPENS, not where it is attempted: a summary bigger than what it
       // replaces is discarded (below), and the session writer must not rewrite the file for a
       // compaction that never took effect.
       this.#swaps++;
       this.#staleSinceSwap = true;
+      // The whole trace, rewritten for the new count, THEN the readers told.
+      this.persistTrace();
+      this.#tell(() => this.init.onReset?.(this));
       this.init.onProgress?.();
     } else {
       this.logs.writeLine(
@@ -2750,6 +2781,9 @@ export class AgentWorker extends Worker {
     // cannot go out in the clear.
     for (const [i, m] of changes) this.transcript[i] = piiMaskMessage(m, this.#home);
     this.#quarantines = n;
+    // Earlier messages changed in place: readers start again from the transcript (the notice's append below
+    // rewrites the trace, which a changed count makes whole).
+    this.#tell(() => this.init.onReset?.(this));
     const whole = from <= 1;
     // What the model can no longer see as itself. The bytes are in the archive, but the MODEL sees words
     // where a picture, a document or a structured tool call was, for the rest of the session — so neither
@@ -2773,8 +2807,6 @@ export class AgentWorker extends Worker {
     }, so loom rewrote it as plain text and sent it again. The originals are archived; the model now sees ${lost}.`;
     this.output.notice(person + "\n");
     this.logs.writeLine(text);
-    // Persist now: the file must stop holding the poison even if the turn never returns.
-    this.persistTrace();
     this.init.onTurn?.();
     return true;
   }

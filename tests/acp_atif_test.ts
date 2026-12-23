@@ -1,5 +1,5 @@
 /**
- * `loom-trajectory.json` is REPLACED, never rewritten in place: it is rewritten every couple of seconds while a
+ * `loom-trajectory.json` is REPLACED, never rewritten in place: it is rewritten on every append while a
  * session runs, and a kill during an in-place write would leave truncated JSON — the one file a client reads.
  */
 import { assert, assertEquals, assertNotEquals } from "@std/assert";

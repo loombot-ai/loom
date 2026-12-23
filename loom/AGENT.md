@@ -15,7 +15,8 @@ conversation file and its run folders live on disk. A change aimed at the wrong 
 
 ## No polling
 
-**No polling.** React to the event where the change happens: the append, the exit, the message, the close. A
+**No polling.** React to the event where the change happens: the append (a transcript's is `AgentWorker.#push`,
+announced as `onAppend` / `onReset`), the exit, the message, the close. A
 timer that re-checks state needs a comment, at the timer, saying why no event exists (an external process
 that sends no notification, a protocol that is itself polling). A single timeout, a heartbeat that IS the
 protocol, and a clock a person reads are not polls. A fixed sleep that stands in for an event (a page "settling")
