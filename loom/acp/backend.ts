@@ -251,7 +251,6 @@ export class LoomBackend implements Backend {
       ...(this.cfg.systemLibraryDir ? { systemLibraryDir: this.cfg.systemLibraryDir } : {}),
       workdir: e.cwd,
       provider: spec,
-      task: "",
       // THE OPENING (`AgentWorker.#opening`): `startWorker.mcp` for each client server, concurrently, one turn
       // before the client's first message (`mountCalls`). So they are the ROOT's exactly as if it had started them,
       // because it did: each costs it one slot, it can stop and restart it, its pushes and exit notice reach it,
@@ -263,7 +262,6 @@ export class LoomBackend implements Backend {
         servers.flatMap((s) => "spec" in s ? [[s.name, s.spec]] : []),
       ),
       sessionFile,
-      mode: "interactive",
       // ALWAYS a client: the ACP client shows the replies, whoever is (or is not) at it.
       frontEnd: "client",
     }, {

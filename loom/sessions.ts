@@ -46,8 +46,7 @@ const CONVO = "conversation.jsonl";
  * that ambiguity the CLI's problem — it would address whichever of the two it found first. The flag takes
  * the id, which is the folder, which is unique by construction.
  *
- * **NO `mode` PARAMETER**, because the mode decides nothing here: a task run and an interactive one both
- * start fresh when nothing was asked, and a task run that explicitly asks for a session gets it. The
+ * **Nothing asked is a fresh conversation.** The
  * alternative — an absent flag meaning "the newest" — makes a clean slate something a caller obtains by
  * having no way to ask for it.
  *

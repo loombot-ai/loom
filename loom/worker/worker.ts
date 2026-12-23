@@ -15,8 +15,8 @@ import type { WorkerKind } from "../provenance.ts";
 /**
  * HOW LONG A RUN THAT HAS NOTHING LEFT TO SAY WAITS FOR WORK OF ITS OWN — the quiescence grace.
  *
- * `read()` ends an `endOnIdle` worker (a task-mode root, and only ever a root) the moment it parks
- * IDLE, which is what makes `rollout.run()` resolve exactly once. AND IDLE IS NOT REACHED WHILE MY OWN
+ * `read()` ends an `endOnIdle` worker (only ever a root) the moment it parks
+ * IDLE, which is what lets `Session.end()` finish a turn and then stop. AND IDLE IS NOT REACHED WHILE MY OWN
  * WORK IS STILL GOING: `AgentWorker.hasLiveWork` is true while any of my repls is mid-exec, so a
  * PROMOTED exec — one that already outran its wait window, whose value "will arrive later as a message"
  * — parks me instead. That is deliberate and load-bearing (`tests/rollout_e2e_repl_test.ts` holds it:
@@ -151,10 +151,9 @@ export interface WorkerInit {
    */
   home?: HomeArg;
   /**
-   * Going idle ENDS this worker: `read()` returns null instead of parking, so `run()` resolves exactly
-   * once. Derived from the run's `mode` in one place (`rollout.ts`, where the root is built) and set for
-   * a TASK-mode root only — an interactive root and every sub-agent, whatever the mode, park and wait to
-   * be woken. Worker-scoped on purpose, which is why it is not called `mode`.
+   * Going idle ENDS this worker: `read()` returns null instead of parking. Set only by `Session.end()`, on a
+   * live root, to mean "no more input is coming"; until then a root and every sub-agent park and wait to be
+   * woken.
    */
   endOnIdle?: boolean;
   /**
@@ -162,7 +161,7 @@ export interface WorkerInit {
    * for what it bounds and why. A TEST SEAM, like `replWaitMs` and `replMaxWaitMs`: two minutes of wall
    * clock is not a test, and a test that waits it out is a test of the constant rather than of the bound.
    *
-   * Unset — every worker but a task-mode root, and every production run — means NO OPINION, and the
+   * Unset — every worker, and every production run — means NO OPINION, and the
    * grace then comes from the environment or from the shipped default.
    */
   quiesceGraceMs?: number;
@@ -178,7 +177,7 @@ export interface WorkerInit {
    * A provider error that outlived its retry budget ENDS this worker with exit 1, instead of being
    * handed back to be retried.
    *
-   * Set from the same place and today by the same test (`mode === "task"`), but a SEPARATE field
+   * Set for a compaction fork only (`rollout.ts` `#compactorFor`). A SEPARATE field from `endOnIdle`
    * because it is a separate question: this one is about what a 503 MEANS, not about when a loop ends.
    */
   fatalOnProviderError?: boolean;
@@ -280,8 +279,6 @@ export abstract class Worker {
     is: "running",
   };
   #handedOff = false;
-  /** When I was built, for the ONE reader that asks how long I have been ALIVE — see `aliveForSec`. */
-  readonly #startedAt = Date.now();
   /** `WorkerInit.quiesceGraceMs` — no opinion when unset, as `quiesceGraceMs()` explains. */
   readonly #quiesceGrace?: number;
   /** Set while parked, so stop()/reaping can release a blocked read(). */
@@ -411,19 +408,6 @@ export abstract class Worker {
   get quietForSec(): number | undefined {
     if (!this.#handedOff || !this.lastHandoff) return undefined;
     return (Date.now() - this.lastHandoff.at) / 1000;
-  }
-  /**
-   * Seconds since I was BUILT — how long I have been alive, where `quietForSec` says how long I have
-   * been silent. One reader, and it is why this exists: `Rollout.#reportLeftRunning` names the work a run
-   * ends past its quiescence grace, and a child that has never handed off has no `quietForSec` to report
-   * — `undefined` before the first handoff, by design, because 'how long quiet' has no meaning yet. 'How
-   * long it had been going' does.
-   *
-   * A GETTER rather than a wire field, deliberately: nothing on the wire reads it, and this reader is the
-   * only one it has.
-   */
-  get aliveForSec(): number {
-    return (Date.now() - this.#startedAt) / 1000;
   }
 
   /**
@@ -561,7 +545,7 @@ export abstract class Worker {
    * Non-empty queue → return it. Empty → hand off (that flush IS the handoff), park,
    * and resolve when something arrives.
    *
-   * Returns null when going idle ends the rollout (a task-mode root) or the worker was
+   * Returns null when going idle ends the rollout (an `endOnIdle` root) or the worker was
    * stopped while parked — either way the caller stops looping.
    */
   async read(awaitUser = false): Promise<Message[] | null> {
@@ -587,7 +571,7 @@ export abstract class Worker {
     }
     this.emitHandoff();
     // Only end when genuinely idle: parked means a descendant is still working, and
-    // a task-mode root must outlive its children.
+    // an `endOnIdle` root must outlive its children.
     if (this.endOnIdle && this.status === "idle") return null;
     // THE GRACE, armed for exactly the state that line just refused to end on: my turn is over and
     // something under me is STILL GOING — work of my own that has not spoken, or a CHILD I delegated to

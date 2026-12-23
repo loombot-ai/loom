@@ -131,8 +131,6 @@ async function rig(
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: home,
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
     }),
   });
   const box = { started: 0, stopped: 0 };

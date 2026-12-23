@@ -380,7 +380,7 @@ export class LiveSession {
   /**
    * ONE INTERACTIVE TURN (`loom acp`'s prompt): `Session.send`, then the root's handoff. A PARKED handoff means
    * something under it is still going (a sub-agent, a promoted exec), so its next one is awaited within the
-   * quiescence grace a task-mode root gets (`Worker.read`).
+   * quiescence grace an `endOnIdle` root gets (`Worker.read`).
    */
   async turn(text: string, emit: (u: Update) => void): Promise<Turn> {
     if (this.#owed !== undefined) {

@@ -101,8 +101,6 @@ async function withServer(fn: (f: Door) => Promise<void>): Promise<void> {
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
       maxContext: DEFAULT_MAX_CONTEXT,
     }),
   });

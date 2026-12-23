@@ -33,6 +33,7 @@ import { sendAndSettle, testProvider } from "./rollout_fixtures.ts";
 import { until } from "./poll.ts";
 
 import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
+import { begin, runToPark } from "./fixtures/one_task.ts";
 
 /** A transcript with a tool-call turn at `callAt`, answered at `callAt + 1`. */
 function withCall(n: number, callAt: number): ChatMessage[] {
@@ -439,7 +440,6 @@ async function bandRun(maxContext: number, charsPerToken: number) {
     },
   };
   const rollout = new Rollout({
-    task: "",
     workdir,
     logDir: join(workdir, "logs"),
     provider: testProvider(provider),
@@ -447,7 +447,6 @@ async function bandRun(maxContext: number, charsPerToken: number) {
     resume,
     compactionTtlMs: 10_000,
     maxContext,
-    mode: "interactive",
   });
   const root = rollout.start();
   try {
@@ -666,8 +665,6 @@ Deno.test("compaction rewrites the session file, so a resume loads the compacted
   const session = await Session.open({
     workdir,
     provider: `scripted:${sp}`,
-    task: "",
-    mode: "interactive",
     sessionFile: file,
     // 200K, so `usage.input` of 200K clears HARD (180K) and compaction is AWAITED. The soft path
     // alone would race: it summarises in the background and swaps at the next safe point, which a
@@ -729,13 +726,12 @@ Deno.test("a resumed transcript is measured before it is sent", async () => {
   }
   const rollout = new Rollout({
     workdir,
-    task: "carry on",
     provider: new ScriptedProvider([{ final: "ok" }]),
     resume,
     maxContext: 1000,
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "carry on");
     // Read before any provider call has happened: the estimate is already in place, so the
     // pre-loop check can act on it.
     assert(
@@ -767,12 +763,11 @@ Deno.test("compaction: the HARD mark is not starved by MIN_GROWTH", async () => 
     // BIG, because a summary is only applied when it is smaller than what it replaces — one short
     // message summarised into anything at all is refused, and that rule is tested separately. This
     // test is about the GATE, so the slice has to be worth replacing.
-    task: `fill the context fast ${"x".repeat(4000)}`,
     provider: new ScriptedProvider(script),
     maxContext: 100_000,
   });
   try {
-    await rollout.run();
+    await runToPark(rollout, `fill the context fast ${"x".repeat(4000)}`);
     const root = rollout.root!;
     assert(root.transcript.length > 1, "the transcript should not be empty");
     const second = root.transcript[1] as { content?: { text?: string }[] | string };
@@ -803,7 +798,6 @@ Deno.test("compaction: the DEFAULT window compacts, because no run is allowed no
   const past = { input: Math.round(DEFAULT_MAX_CONTEXT * 0.98), output: 10 };
   const rollout = new Rollout({
     workdir,
-    task: "fill the default window " + "x".repeat(4000),
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: 'return "one"' }, usage: past },
       { final: "done", usage: past },
@@ -811,7 +805,7 @@ Deno.test("compaction: the DEFAULT window compacts, because no run is allowed no
     maxContext: DEFAULT_MAX_CONTEXT,
   });
   try {
-    await rollout.run();
+    await runToPark(rollout, "fill the default window " + "x".repeat(4000));
     const root = rollout.root!;
     const second = root.transcript[1] as { content?: { text?: string }[] | string };
     const text = typeof second.content === "string"
@@ -838,7 +832,7 @@ Deno.test("compaction: a window of 0 is refused, at both doors", async () => {
   const provider = new ScriptedProvider([{ final: "never reached" }]);
   for (const bad of [0, -1, Number("abc")]) {
     assertThrows(
-      () => new Rollout({ workdir, task: "go", provider, maxContext: bad }),
+      () => new Rollout({ workdir, provider, maxContext: bad }),
       Error,
       "must be a positive number of tokens",
       `maxContext ${bad} must be refused, not treated as a mode`,
@@ -853,7 +847,6 @@ Deno.test("compaction: a window of 0 is refused, at both doors", async () => {
     () =>
       Session.open({
         workdir,
-        task: "go",
         provider: "scripted:" + script,
         maxContext: 0,
       }),
@@ -888,14 +881,12 @@ async function heldCompaction() {
     resume.push({ role: i % 2 ? "assistant" : "user", content: `old-${i} ` + "x".repeat(400) });
   }
   const rollout = new Rollout({
-    task: "",
     workdir,
     logDir: join(workdir, "logs"),
     provider: testProvider(provider),
     resume,
     compactionTtlMs: 20_000,
     maxContext: 100_000,
-    mode: "interactive",
   });
   const root = rollout.start();
   // One turn to put the context past the hard mark; it hands off and parks.
@@ -1003,7 +994,7 @@ Deno.test("a root that ENDS between the drain and the append still reports the m
 });
 
 /**
- * A task-mode root RESUMED from 80 messages, at 0.95 of a 100k window by default (the resume estimate is
+ * A root RESUMED from 80 messages and sent one, at 0.95 of a 100k window by default (the resume estimate is
  * chars / 4), so the compaction before its first turn is at the HARD mark and awaited. Every main call is
  * recorded, and each reports usage past the hard mark; `fork` answers the compactor.
  */
@@ -1034,7 +1025,6 @@ async function hardResume(fork: (m: ChatMessage[]) => Promise<AssistantTurn>, ch
     },
   };
   const rollout = new Rollout({
-    task: "go",
     workdir,
     logDir: join(workdir, "logs"),
     provider: testProvider(provider),
@@ -1044,7 +1034,7 @@ async function hardResume(fork: (m: ChatMessage[]) => Promise<AssistantTurn>, ch
   });
   const t0 = Date.now();
   try {
-    await rollout.run();
+    await runToPark(rollout, "go");
     return { main, forks, ms: Date.now() - t0, compactions: rollout.root!.compactions };
   } finally {
     await rollout.close();
@@ -1073,9 +1063,9 @@ Deno.test("a HARD compaction is spliced in BEFORE the request it was awaited for
 });
 
 Deno.test("a loop that has ENDED does not start a compaction", async () => {
-  // `read()` returning null means the run is over (a task-mode root went idle, or a stop released it), and
+  // `read()` returning null means the run is over (an `endOnIdle` root went idle, or a stop released it), and
   // the loop still ran `#maybeCompact` before leaving — so a run ending past the mark spawned a compactor for
-  // a conversation with no next turn, and a task run's `done` waited for it: up to the whole compaction
+  // a conversation with no next turn, and an ending root's `done` waited for it: up to the whole compaction
   // clock (180s in production). Here the fork takes 2s and the run must not.
   // MUTANT: drop the `if (msgs === null) break;` before the post-read `#maybeCompact()`.
   const slow = () =>
@@ -1121,14 +1111,12 @@ Deno.test("a swap is not followed by a second compaction on the measurement it m
     },
   };
   const rollout = new Rollout({
-    task: "",
     workdir,
     logDir: join(workdir, "logs"),
     provider: testProvider(provider),
     resume,
     maxContext: 100_000,
     compactionTtlMs: 10_000,
-    mode: "interactive",
   });
   const root = rollout.start();
   try {
@@ -1187,14 +1175,12 @@ function thirtyOld(): ChatMessage[] {
 
 function stateRollout(workdir: string, provider: Provider, resume: ChatMessage[]) {
   return new Rollout({
-    task: "",
     workdir,
     logDir: join(workdir, "logs"),
     provider,
     resume,
     maxContext: 100_000,
     compactionTtlMs: 20_000,
-    mode: "interactive",
   });
 }
 

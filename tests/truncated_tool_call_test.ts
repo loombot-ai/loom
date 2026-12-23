@@ -18,6 +18,7 @@ import type { ChatMessage } from "../loom/providers/types.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { answered, begin } from "./fixtures/one_task.ts";
 
 /**
  * A call cut off MID-STRING, which is the shape the card measured (`Unterminated string in JSON at
@@ -183,16 +184,14 @@ Deno.test("openai: a TRUNCATED tool call is never run, is answered, and the sess
       })
   );
   const rollout = new Rollout({
-    task: "do the thing",
     workdir,
     logDir: join(workdir, "logs"),
     provider: s.provider,
     maxContext: DEFAULT_MAX_CONTEXT,
-    mode: "task",
   });
   try {
-    const root = rollout.start();
-    for (let i = 0; i < 600 && !(root.lastHandoff && root.status !== "running"); i++) {
+    const root = begin(rollout, "do the thing");
+    for (let i = 0; i < 600 && !answered(root); i++) {
       await new Promise((r) => setTimeout(r, 20));
     }
     const r = rollout.result();

@@ -81,14 +81,12 @@ async function fixture(): Promise<Fixture> {
     const reg = new Registry({
       home,
       workdir,
-      // PRODUCTION SHAPE, on purpose: the provider and the mode, no `sessionFile`, and a `workdir` that is not
+      // PRODUCTION SHAPE, on purpose: the provider, no `sessionFile`, and a `workdir` that is not
       // the registry's. A fixture that spelled the session's directory here would be testing itself.
       sessionOptions: () => ({
         maxContext: DEFAULT_MAX_CONTEXT,
         workdir: decoy,
         provider: "scripted:" + script,
-        task: "",
-        mode: "interactive",
       }),
     });
     made.push(reg);
@@ -922,8 +920,6 @@ async function heldStart(opts: { fail?: boolean } = {}) {
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:" + script,
-      task: "",
-      mode: "interactive",
     }),
     openSession: async (o) => {
       entered = true;

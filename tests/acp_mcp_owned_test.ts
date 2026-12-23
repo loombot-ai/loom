@@ -235,10 +235,8 @@ Deno.test("opening, CLI INTERACTIVE: none — the first message is the person's"
   await Deno.writeTextFile(script, JSON.stringify([{ final: "answered" }]));
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "",
     workdir: dir,
     provider: "scripted:" + script,
-    mode: "interactive",
     home: dir,
   });
   try {
@@ -264,10 +262,8 @@ Deno.test("opening: a call that outlasts the repl's wait ceiling still answers I
   await Deno.writeTextFile(script, JSON.stringify([{ final: "answered" }]));
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "",
     workdir: dir,
     provider: "scripted:" + script,
-    mode: "interactive",
     home: dir,
     opening: ['await new Promise((r) => setTimeout(r, 1500));\nreturn "slow-but-in-place";'],
     // The ceiling a model's call is promoted at, far below the call's 1.5 s.

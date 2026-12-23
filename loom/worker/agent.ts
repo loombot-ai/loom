@@ -552,8 +552,8 @@ interface AgentWorkerInit extends WorkerInit {
   /**
    * Called after each turn is appended to the transcript — the seam a DURABLE transcript needs.
    *
-   * Distinct from `onHandoff`, which fires when the worker goes IDLE or TERMINAL. A task-mode run never
-   * idles between turns, so a handoff-driven save writes nothing until the run ENDS — and a run that is
+   * Distinct from `onHandoff`, which fires when the worker goes IDLE or TERMINAL. A root working through
+   * many turns does not idle between them, so a handoff-driven save writes nothing until the run ENDS — and a run that is
    * SIGKILLed (a wedged agent in a container, killed by an operator or a harness) therefore leaves no
    * transcript at all. Measured 2026-09-20: two wedged eval trials left an empty root trace (then
    * `main.jsonl`), so the
@@ -1334,7 +1334,7 @@ export class AgentWorker extends Worker {
   }
 
   /** A promoted exec is live work: it keeps me `parked` instead of `idle`, so neither
-   * the reaper nor a task-mode root's quiescence check can end the run under it. */
+   * the reaper nor an `endOnIdle` root's quiescence check can end the run under it. */
   protected override get hasLiveWork(): boolean {
     for (const r of this.#repls.values()) if (r.busy) return true;
     return false;
@@ -1956,8 +1956,8 @@ export class AgentWorker extends Worker {
         // THE ONE PLACE A CONTENT REFUSAL IS HANDLED, whichever provider raised it (`ContentRefusal`).
         // Nothing here or upstream retries it — the same content is refused again — so it differs from
         // any other provider error only in what it SAYS and in what it is recorded as: the notice names
-        // the provider's refusal and why "continue" will not help, and `refusal` is what a task run's
-        // outcome (`RolloutResult.outcome`) and a compaction's fallback read.
+        // the provider's refusal and why "continue" will not help, and `refusal` is what `loom acp`'s `refusal` stop reason
+        // (`acp/live.ts`) and a compaction's fallback read.
         this.#refusal = e instanceof ContentRefusal ? e : undefined;
         this.output.notice(
           (e instanceof ContentRefusal
@@ -1967,8 +1967,8 @@ export class AgentWorker extends Worker {
         // A provider error is usually TRANSIENT — a 429 or a 503 that outlived the retry
         // budget — so whether it should be fatal depends on whether anyone can retry.
         //
-        // A TASK run has nobody: no further input is coming, and a gym needs the non-zero exit to
-        // score it. Fail. Read through `fatalOnProviderError` rather than `endOnIdle`, so this branch
+        // A compaction fork has nobody: no further input is coming, and its parent falls back at once.
+        // Fail. Read through `fatalOnProviderError` rather than `endOnIdle`, so this branch
         // names the policy it is applying instead of borrowing the lifetime flag.
         //
         // A conversation has you. Failing there makes a rate limit unrecoverable: the
@@ -1984,7 +1984,7 @@ export class AgentWorker extends Worker {
         continue;
       } finally {
         // ALWAYS, including on a throw: a pending interval keeps the process alive, which would make a
-        // short task-mode run hang after its work was done — the same trap `withTurnDeadline` documents
+        // short run hang after its work was done — the same trap `withTurnDeadline` documents
         // for its timer. Two hand-placed clears in divergent branches is the shape that leaks one.
         if (ticker !== undefined) clearInterval(ticker);
       }
@@ -2060,13 +2060,13 @@ export class AgentWorker extends Worker {
       // handoff does not promote partials — an agent's response is a complete line.
       if (turn.text) this.output.write({ type: "text", text: turn.text + "\n" });
       msgs = this.#take(await this.read());
-      // `null` is the END — a task-mode root gone idle, or a stop releasing me — so there is no next turn
-      // for a summary to serve. Compacting anyway spawned a compactor for a finished conversation, and a
-      // task run's `done` waited for it (up to the whole compaction clock: 180s in production).
+      // `null` is the END — an `endOnIdle` root gone idle, or a stop releasing me — so there is no next turn
+      // for a summary to serve. Compacting anyway spawned a compactor for a finished conversation, and an
+      // ending root's `done` waited for it (up to the whole compaction clock: 180s in production).
       if (msgs === null) break;
       await this.#maybeCompact();
     }
-    // read() returned null: the tree is quiescent (task-mode root) or we were
+    // read() returned null: the tree is quiescent (an `endOnIdle` root) or we were
     // reaped. The final handoff has already been emitted by read().
     this.settleDone();
   }

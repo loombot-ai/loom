@@ -238,7 +238,7 @@ export class ShellWorker extends Worker {
         }, DRAIN_GRACE_MS);
       }),
     ]);
-    // Always cleared: a pending timer holds the event loop, which is what would make a short task-mode
+    // Always cleared: a pending timer holds the event loop, which is what would make a short
     // run hang after its work was done. Same reason `#pipe` disarms in a `finally`.
     if (grace !== undefined) clearTimeout(grace);
     // No `if (this.terminal) return` here. There was one, labelled "purged or reaped mid-run", and

@@ -425,7 +425,7 @@ export class StreamSilenceError extends TurnDeadlineError {
  * which is exactly what it was before streaming.
  *
  * The timer is ALWAYS cleared, including when the call throws — a pending timer keeps the process
- * alive and would make a short task-mode run hang after its work was done. An event arriving AFTER
+ * alive and would make a short run hang after its work was done. An event arriving AFTER
  * the attempt settled re-arms nothing, for the same reason.
  *
  * The signal is aborted before rejecting, so the underlying request is actually cancelled rather than
@@ -812,7 +812,7 @@ export async function withTurnDeadline<T>(
  * first byte — measured pre-wire cost on this machine is under 2ms warm (`PREWIRE_MS`).
  *
  * The timer is ALWAYS cleared, including when the call throws: a pending timer keeps the process alive
- * and would make a short task-mode run hang after its work was done. Same trap as
+ * and would make a short run hang after its work was done. Same trap as
  * `oneBoundedAttempt`, which this deliberately mirrors — including REJECTING BEFORE ABORTING, so the
  * caller gets `PreWireStallError` rather than the inner call's own `AbortError`, and including the
  * fresh controller per call with the caller's signal relayed onto it, so Ctrl-C still reaches a
@@ -868,7 +868,7 @@ export async function withPreWireDeadline<T>(
  * Say on screen that a wedged turn is being retried. **stderr, for `backoffMs`'s reasons**, which are
  * worth restating because the pull to make this an Activity event is strong: a provider is constructed
  * before any Rollout exists, so threading an observer down here would pass a callback through three
- * layers that otherwise do not know each other — and this must be visible in task-mode and gym runs,
+ * layers that otherwise do not know each other — and this must be visible in gym runs,
  * which have no Activity stream at all. Grey via `\x1b[2m` directly, not `cli/mod.ts`'s `dim`, because
  * a provider must not import the terminal driver.
  *
@@ -1010,7 +1010,7 @@ export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> 
  * the sleep. They are one function now, so a retry cannot be reported as something other than what
  * happens. It goes to **stderr**, not the Activity stream: a provider is constructed before any
  * Rollout exists, so threading an observer down here would pass a callback through three layers that
- * otherwise do not know each other — and it should be visible in task-mode runs too. Grey, like every
+ * otherwise do not know each other — and it should be visible in runs with no Activity stream too. Grey, like every
  * other bit of machinery on screen, because at full contrast ten retries read as ten errors;
  * `\x1b[2m` directly rather than `cli/mod.ts`'s `dim`, because a provider must not import the terminal
  * driver — that would drag ink into gym runs, which is what the lazy `await import` exists to avoid.

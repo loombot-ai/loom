@@ -41,6 +41,7 @@ import { fileUnder, happensWithin, until } from "./poll.ts";
 import { quitGraceMs } from "../loom/session.ts";
 import { spawnAcp } from "../loom/acp/client.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { begin, runToPark } from "./fixtures/one_task.ts";
 
 /**
  * The checkout this file lives in — from THIS FILE's url, and never from `Deno.cwd()`.
@@ -163,7 +164,7 @@ Deno.test("withTurnDeadline: the retry gets a FRESH signal, so it can actually s
   }, { ms: 60, label: "the model" });
   assertEquals(calls, 2, "the second attempt must happen");
   assertEquals(abortedAtEntry, [false, false], "neither attempt may start on an aborted signal");
-  // THE POINT: the wedge is recovered from automatically. Before this, a task-mode root FAILED here.
+  // THE POINT: the wedge is recovered from automatically. Without the retry, the turn fails here.
   assertEquals(turn.text, "recovered");
 });
 
@@ -297,61 +298,43 @@ Deno.test("withTurnDeadline: the caller's own interrupt still reaches the reques
 });
 
 /**
- * The deadline reaches the AGENT LOOP, and each mode does what it documents.
- *
- * A TASK root fails (a gym scores the non-zero exit); an interactive root parks, because failing
+ * The deadline reaches the AGENT LOOP, and the root does what it documents: it parks, because failing
  * there would make a hiccup unrecoverable — the next thing typed would be refused with "w-1 (root) is
- * failed". Both are asserted, because the hang this replaces produced NEITHER: the promise never
- * settled, so the catch never ran and no mode did anything at all.
+ * failed". Asserted because the hang this replaces did not even park: the promise never settled, so the
+ * catch never ran.
  */
-for (const mode of ["task", "interactive"] as const) {
-  Deno.test(`a wedged provider is abandoned and reported (${mode} mode)`, async () => {
-    const p = new WedgedProvider();
-    const rollout = new Rollout({
-      maxContext: DEFAULT_MAX_CONTEXT,
-      task: "probe",
-      workdir: await scratchDir("loom-hang-"),
-      provider: p as unknown as ScriptedProvider,
-      firstEventMs: 150,
-      mode,
-    });
-    const root = rollout.start();
-    if (mode === "interactive") root.send("go");
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline && !root.lastHandoff) await new Promise((r) => setTimeout(r, 20));
-    const text = JSON.stringify(root.lastHandoff ?? {});
-    // The message names the deadline, so the user learns what happened rather than seeing "aborted".
-    assertStringIncludes(text, "did not respond within");
-    // This is also the pin on `fatalOnProviderError`: it is the field `agent.ts` reads here, derived
-    // from the mode beside `endOnIdle` rather than borrowed from it.
-    assertEquals(
-      root.terminal,
-      mode === "task",
-      mode === "interactive"
-        ? "an interactive root must park: saying 'continue' retries the same transcript"
-        : "a TASK root must fail, so a harness sees a non-zero exit",
-    );
-    // THE RETRY REACHES THE REAL LOOP, and only once PER TURN — asserted here and not only at the unit
-    // level, because `AgentWorker` builds its own `AbortController` per turn and passes it as `signal`.
-    // If that interacted badly with the retry (a stale signal, or the loop's own abort counting as a
-    // caller interrupt) the retry would silently vanish or double, and the handoff text above would be
-    // identical either way.
-    //
-    // TURNS x 5, and the turn count differs by mode — measured, not assumed. Task mode attempts the task
-    // turn and then FAILS, so 1 x 5 = 5. Interactive attempts the task turn, parks, and attempts the
-    // "go" send too, so 2 x 5 = 10. The factor of five is the claim (`TURN_RETRIES` = 4, so five
-    // attempts per turn); the multiplicand is just how many turns each mode gets to, and writing 3 for
-    // both is how this assertion would have passed vacuously in one mode while hiding a doubled retry
-    // in the other.
-    const turnsAttempted = mode === "interactive" ? 2 : 1;
-    assertEquals(
-      p.calls,
-      turnsAttempted * 5,
-      "each wedged turn is retried exactly four times through withTurnDeadline",
-    );
-    await rollout.close();
+Deno.test("a wedged provider is abandoned and reported, and the root parks", async () => {
+  const p = new WedgedProvider();
+  const rollout = new Rollout({
+    maxContext: DEFAULT_MAX_CONTEXT,
+    workdir: await scratchDir("loom-hang-"),
+    provider: p as unknown as ScriptedProvider,
+    firstEventMs: 150,
   });
-}
+  const root = begin(rollout, "go");
+  const deadline = Date.now() + 10_000;
+  // Until the handoff that names the deadline.
+  const said = () => JSON.stringify(root.lastHandoff ?? {}).includes("did not respond within");
+  while (Date.now() < deadline && !said()) await new Promise((r) => setTimeout(r, 20));
+  const text = JSON.stringify(root.lastHandoff ?? {});
+  // The message names the deadline, so the user learns what happened rather than seeing "aborted".
+  assertStringIncludes(text, "did not respond within");
+  assert(!root.terminal, "the root must park: saying 'continue' retries the same transcript");
+  // THE RETRY REACHES THE REAL LOOP, and only once PER TURN — asserted here and not only at the unit
+  // level, because `AgentWorker` builds its own `AbortController` per turn and passes it as `signal`.
+  // If that interacted badly with the retry (a stale signal, or the loop's own abort counting as a
+  // caller interrupt) the retry would silently vanish or double, and the handoff text above would be
+  // identical either way.
+  //
+  // ONE TURN x 5: the "go" turn. The factor of five is the claim
+  // (`TURN_RETRIES` = 4, so five attempts per turn).
+  assertEquals(
+    p.calls,
+    5,
+    "each wedged turn is retried exactly four times through withTurnDeadline",
+  );
+  await rollout.close();
+});
 
 Deno.test("every provider turn's latency is logged, which is what makes a stall bound derivable", async () => {
   // The gap this closes: NOTHING recorded per-turn model latency. `handoff.log` lines have no
@@ -362,7 +345,6 @@ Deno.test("every provider turn's latency is logged, which is what makes a stall 
   const logDir = join(workdir, "logs");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     logDir,
     // Two tool turns and a final: three provider calls, so the count is a real assertion and not
@@ -381,7 +363,7 @@ Deno.test("every provider turn's latency is logged, which is what makes a stall 
     ]),
   });
   try {
-    await rollout.run();
+    await runToPark(rollout, "probe");
     const log = await Deno.readTextFile(join(logDir, "root", "log", "handoff.log"));
     // The 1-hour part of a write, when there was one (cache_points.ts cacheTtls): how a stride write
     // under 1h shows in the log. MUTANT: drop the "of which 1h" clause in agent.ts — this fails.
@@ -448,10 +430,8 @@ Deno.test("Ctrl-D with a live shell worker quits promptly and leaves nothing beh
   );
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: `scripted:${script}`,
-    mode: "interactive",
     replWaitMs: 300,
   });
   const root = session.start();
@@ -545,7 +525,6 @@ Deno.test("a wedged compactor is bounded by its clock, and the session survives 
 
   const logDir = join(workdir, "logs");
   const rollout = new Rollout({
-    task: "",
     workdir,
     logDir,
     provider: testProvider(wedging),
@@ -556,7 +535,6 @@ Deno.test("a wedged compactor is bounded by its clock, and the session survives 
     // nothing and the session would have survived anyway. At the hard mark the loop AWAITS it, which is
     // where a missing bound wedges the run.
     maxContext: 210_000,
-    mode: "interactive",
   });
   try {
     const root = rollout.start();
@@ -648,11 +626,9 @@ Deno.test("stop(): a wedged provider call is ABORTED, so teardown does not wait 
   };
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "",
     workdir,
     logDir: join(workdir, "logs"),
     provider: testProvider(wedged),
-    mode: "interactive",
   });
   try {
     const root = rollout.start();
@@ -700,10 +676,8 @@ Deno.test("end(): a turn stuck in a repl exec is bounded too, where aborting a c
   );
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: `scripted:${script}`,
-    mode: "interactive",
     replWaitMs: 200,
   });
   try {
@@ -962,7 +936,6 @@ Deno.test("a shell worker whose command backgrounds a process still hands off", 
     maxContext: DEFAULT_MAX_CONTEXT,
     // Without a task the root never takes a turn, so nothing is spawned and the assertions below
     // pass or fail for reasons unrelated to what they name.
-    task: "probe",
     workdir,
     logDir,
     provider: new ScriptedProvider([
@@ -983,7 +956,7 @@ Deno.test("a shell worker whose command backgrounds a process still hands off", 
   });
   try {
     const t0 = Date.now();
-    await rollout.run();
+    await runToPark(rollout, "probe");
     const ms = Date.now() - t0;
     const worker = [...rollout.workers.values()].find((w) => w.kind === "shell");
     assert(worker, "the shell worker must have been created");
@@ -1029,7 +1002,6 @@ Deno.test("the drain bound keeps output ordered before the handoff", async () =>
     maxContext: DEFAULT_MAX_CONTEXT,
     // Without a task the root never takes a turn, so nothing is spawned and the assertions below
     // pass or fail for reasons unrelated to what they name.
-    task: "probe",
     workdir,
     logDir,
     provider: new ScriptedProvider([
@@ -1049,7 +1021,7 @@ Deno.test("the drain bound keeps output ordered before the handoff", async () =>
     maxProcesses: 8,
   });
   try {
-    const result = await rollout.run();
+    const result = await runToPark(rollout, "probe");
     const worker = [...rollout.workers.values()].find((w) => w.kind === "shell");
     assert(worker, "the shell worker must have been created");
     assertEquals(worker.status, "exited", "it must reach a terminal state");
@@ -1275,12 +1247,11 @@ Deno.test("a sub-agent mid-provider-call is exactly {kind: agent, status: thinki
   };
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: testProvider(hangingChild),
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "probe");
     root.send("go");
     // WAIT for the child to be thinking rather than asserting into a race — the worker exists before its
     // first provider call is in flight, and that gap is how a version of the shell-worker test above
@@ -1376,13 +1347,14 @@ Deno.test("interrupt: a message typed BEFORE Ctrl-C is consumed when the loop re
   const { provider, calls } = stallingRollout({ stallOn: "FIRST", seen });
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir: await scratchDir("loom-interrupt-input-"),
     provider,
     replWaitMs: 300,
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "probe");
+    // "go" arrives while the first turn is out, as the person would type it, so the exec is promoted.
+    await until("the first call to go out", () => calls() >= 1, () => `calls=${calls()}`, 15_000);
     root.send("go");
     await until(
       "the promoted exec to be running with a second call already out",
@@ -1422,13 +1394,14 @@ Deno.test("interrupt: a queue of only HANDOFFS still parks, so Ctrl-C can reach 
   const { provider, calls } = stallingRollout({ stallOn: "STALL" });
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir: await scratchDir("loom-interrupt-handoff-"),
     provider,
     replWaitMs: 300,
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "probe");
+    // "go" arrives while the first turn is out, as the person would type it, so the exec is promoted.
+    await until("the first call to go out", () => calls() >= 1, () => `calls=${calls()}`, 15_000);
     root.send("go");
     await until(
       "the promoted exec to be running with a second call already out",
@@ -1492,7 +1465,7 @@ Deno.test("interrupt: a queue of only HANDOFFS still parks, so Ctrl-C can reach 
 });
 
 /**
- * A child agent whose provider call never answers until aborted, under an interactive root whose own calls
+ * A child agent whose provider call never answers until aborted, under a conversation's root whose own calls
  * are recorded. Shared by the two teardown tests below: both are about what a `stop()` sets moving AFTER it.
  */
 async function thinkingChild() {
@@ -1513,11 +1486,9 @@ async function thinkingChild() {
   };
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "",
     workdir,
     logDir: join(workdir, "logs"),
     provider: testProvider(provider),
-    mode: "interactive",
   });
   const root = rollout.start();
   const handoffs: { status: string; text: string }[] = [];
@@ -1582,11 +1553,9 @@ Deno.test("stop() ends a `wait` in flight, so its timer does not hold the proces
   const workdir = await scratchDir("loom-stop-wait-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "",
     workdir,
     logDir: join(workdir, "logs"),
     provider: new ScriptedProvider([{ tool: "wait", args: { seconds: 20 } }, { final: "done" }]),
-    mode: "interactive",
   });
   try {
     const root = rollout.start();
@@ -1626,7 +1595,6 @@ Deno.test("an interrupt that lands after the call ANSWERED stops the turn: its n
     },
   };
   const rollout = new Rollout({
-    task: "go",
     workdir,
     logDir: join(workdir, "logs"),
     provider: testProvider(provider),
@@ -1635,8 +1603,8 @@ Deno.test("an interrupt that lands after the call ANSWERED stops the turn: its n
     onHandoff: (h) => said.push(h.blocks.map((b) => (b.type === "text" ? b.text : "")).join("")),
   });
   try {
-    root = rollout.start();
-    await rollout.run();
+    root = begin(rollout, "go");
+    await runToPark(rollout, "");
     assertEquals(
       n,
       1,
@@ -1665,7 +1633,6 @@ Deno.test("an interrupt that lands while the turn's provider is being BUILT does
   let calls = 0;
   let root: ReturnType<Rollout["start"]> | undefined;
   const rollout = new Rollout({
-    task: "go",
     workdir,
     logDir: join(workdir, "logs"),
     provider: testProvider({
@@ -1683,9 +1650,9 @@ Deno.test("an interrupt that lands while the turn's provider is being BUILT does
     onHandoff: (h) => said.push(h.blocks.map((b) => (b.type === "text" ? b.text : "")).join("")),
   });
   try {
-    root = rollout.start();
+    root = begin(rollout, "go");
     root.adoptModelAtNextTurn("test:adopted", DEFAULT_MAX_CONTEXT);
-    await rollout.run();
+    await runToPark(rollout, "");
     assertEquals(calls, 0, "the turn failed before any call was sent");
     const all = said.join("\n");
     assertStringIncludes(all, "provider error: could not build the adopted provider");
@@ -1812,12 +1779,10 @@ Deno.test("compaction: a refused compactor falls back to truncating like any fai
   });
   const logDir = join(workdir, "logs");
   const rollout = new Rollout({
-    task: "",
     workdir,
     logDir,
     provider: p,
     maxContext: 210_000,
-    mode: "interactive",
   });
   try {
     const root = rollout.start();

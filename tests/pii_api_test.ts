@@ -50,8 +50,6 @@ async function withServer(fn: (c: Ctx) => Promise<void>): Promise<void> {
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: join(root, "not-a-workspace"),
       provider: "scripted:" + join(root, "unused.json"),
-      task: "",
-      mode: "interactive",
     }),
   });
   const server = serveRegistry(reg, 0, { ...AUTH, scope: home, hostname: "127.0.0.1", home });

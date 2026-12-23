@@ -40,6 +40,7 @@ import {
   type Step,
 } from "./fixtures/fake_streams.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { answered, begin } from "./fixtures/one_task.ts";
 
 /** The request with its prompt-cache marks taken off. The cache is always on (round-2 D3), and a test of a
  * block's SHAPE is not a test of where the marks go — the `cache:` and `ttl:` tests pin those. */
@@ -686,25 +687,23 @@ Deno.test("rejection: classified by status, never by words — a throttle is not
   );
 });
 
-/** One task-mode root over `history` — the agent's own quarantine path, not a unit of it. */
-async function runTask(p: AnthropicProvider, history: ChatMessage[], workdir: string) {
+/** One root sent one message, over `history` — the agent's own quarantine path, not a unit of it. */
+async function oneTurn(p: AnthropicProvider, history: ChatMessage[], workdir: string) {
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "carry on",
     workdir,
     logDir: join(workdir, "logs"),
     provider: p,
-    mode: "task",
     resume: history,
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "carry on");
     const deadline = Date.now() + 15_000;
-    while (Date.now() < deadline && !(root.lastHandoff && root.status !== "running")) {
+    while (Date.now() < deadline && !answered(root)) {
       await new Promise((r) => setTimeout(r, 20));
     }
     assert(
-      root.lastHandoff && root.status !== "running",
+      answered(root),
       "the root never finished: " + root.status,
     );
     return {
@@ -745,7 +744,7 @@ Deno.test("poison: a refused image in an Anthropic history is REWRITTEN as text 
         },
         { role: "assistant", from: "agent", content: "A big picture." },
       ];
-      const run = await runTask(aimed(srv), history, dir);
+      const run = await oneTurn(aimed(srv), history, dir);
       // The picture is OLDER than the last answer, so the refused request added nothing structured: the
       // whole history is rewritten, in one repair (`refused_turn.ts`).
       assertEquals(srv.bodies.length, 2, "one refusal, one retry");

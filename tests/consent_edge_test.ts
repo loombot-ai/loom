@@ -53,8 +53,6 @@ Deno.test("consent from the edge: a phone reaches the route with the door's mark
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: home,
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
     }),
   });
   const server = serveRegistry(reg, 0, {

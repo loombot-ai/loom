@@ -246,12 +246,10 @@ Deno.test("teardown: Rollout.close stops one DEPTH at a time, deepest first", as
       generate: () => Promise.reject(new Error("never called")),
     } as unknown as Provider;
     const rollout = new Rollout({
-      task: "",
       workdir: dir,
       logDir: join(dir, "logs"),
       provider,
       maxContext: DEFAULT_MAX_CONTEXT,
-      mode: "interactive",
     });
     const events: string[] = [];
     const root = await spawnRecorder(dir, events, "r");
@@ -310,14 +308,12 @@ Deno.test("purging the same worker TWICE at once does not drop a sibling from th
   const workdir = await scratchDir("loom-purge-twice-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "",
     workdir,
     logDir: join(workdir, "logs"),
     provider: {
       attachmentLimits: TEST_LIMITS,
       generate: () => new Promise(() => {}),
     } as unknown as Provider,
-    mode: "interactive",
     maxProcesses: 10,
   });
   try {

@@ -17,6 +17,7 @@ import {
   steady,
   streamCases,
 } from "./fixtures/stream_stall_cases.ts";
+import { answered, begin } from "./fixtures/one_task.ts";
 
 // Registered HERE, so the suite's per-file timing files these cases under this file (`Register`).
 streamCases(openai, (t) => Deno.test(t));
@@ -37,17 +38,15 @@ Deno.test({
     const workdir = await scratchDir("loom-stream-agent-");
     const rollout = new Rollout({
       maxContext: DEFAULT_MAX_CONTEXT,
-      task: "probe",
       workdir,
       provider: openai.provider(srv.url),
       firstEventMs: 500,
       silenceMs: 400,
-      mode: "task",
     });
     try {
-      const root = rollout.start();
+      const root = begin(rollout, "probe");
       const by = Date.now() + 15_000;
-      while (Date.now() < by && !root.lastHandoff) await new Promise((r) => setTimeout(r, 20));
+      while (Date.now() < by && !answered(root)) await new Promise((r) => setTimeout(r, 20));
       // A HANG IS A HANG. Falling out of that loop used to be read by the next line as a wrong answer —
       // "the handoff does not say late start" — about a turn that never handed anything off, which is a
       // claim the test cannot make and a reviewer cannot check. 15 s is a hang detector with ~15x the
@@ -93,17 +92,15 @@ Deno.test({
     const workdir = await scratchDir("loom-stream-restart-");
     const rollout = new Rollout({
       maxContext: DEFAULT_MAX_CONTEXT,
-      task: "probe",
       workdir,
       provider,
       firstEventMs: FIRST_R,
       silenceMs: 300,
-      mode: "task",
     });
     try {
-      const root = rollout.start();
+      const root = begin(rollout, "probe");
       const by = Date.now() + 15_000;
-      while (Date.now() < by && !root.lastHandoff) await new Promise((r) => setTimeout(r, 20));
+      while (Date.now() < by && !answered(root)) await new Promise((r) => setTimeout(r, 20));
       // A HANG IS A HANG. Falling out of that loop used to be read by the next line as a wrong answer —
       // "the handoff does not say late start" — about a turn that never handed anything off, which is a
       // claim the test cannot make and a reviewer cannot check. 15 s is a hang detector with ~15x the
@@ -146,17 +143,15 @@ Deno.test({
     const workdir = await scratchDir("loom-stream-refused-");
     const rollout = new Rollout({
       maxContext: DEFAULT_MAX_CONTEXT,
-      task: "probe",
       workdir,
       provider,
       firstEventMs: 200,
       silenceMs: 200,
-      mode: "task",
     });
     try {
-      const root = rollout.start();
+      const root = begin(rollout, "probe");
       const by = Date.now() + 15_000;
-      while (Date.now() < by && !root.lastHandoff) await new Promise((r) => setTimeout(r, 20));
+      while (Date.now() < by && !answered(root)) await new Promise((r) => setTimeout(r, 20));
       // A HANG IS A HANG. Falling out of that loop used to be read by the next line as a wrong answer —
       // "the handoff does not say late start" — about a turn that never handed anything off, which is a
       // claim the test cannot make and a reviewer cannot check. 15 s is a hang detector with ~15x the

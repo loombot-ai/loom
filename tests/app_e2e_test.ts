@@ -186,13 +186,9 @@ async function withRig(
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:" + scriptFile,
-      task,
-      mode: "interactive" as const,
       // The library entry, so the agent's repl can copy the SHIPPED example — the documented way to
       // start an app ("copy it, rename the events"), and what keeps the example from rotting.
       addDirs: [LIB],
-      // INTERACTIVE with a TTL, so the root parks between steps instead of ending the run while its app
-      // MCP is still up and holding the only copy of the app's bytes.
     }),
   });
   const reg = registry.create(dir);
@@ -203,6 +199,7 @@ async function withRig(
   const host = "127.0.0.1:" + port;
   await Deno.writeTextFile(scriptFile, JSON.stringify(script({ port, id, dir })));
   const session = await registry.open(id);
+  session.send(task);
   const worker = session.rollout.root!;
   const opens: Browser[] = [];
   const r: Rig = {

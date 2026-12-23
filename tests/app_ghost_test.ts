@@ -74,13 +74,11 @@ async function withRig(
   const scriptFile = join(root, "script.json");
   const registry = new Registry({
     home,
-    // INTERACTIVE, so the root parks between steps instead of ending the run while its app MCP is up.
+    // A CONVERSATION (a Session is given no task), so the root parks between steps instead of ending the run while its app MCP is up.
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:" + scriptFile,
-      task: "own the " + APP + " app",
-      mode: "interactive",
     }),
   });
   const reg = registry.create(dir);
@@ -91,6 +89,7 @@ async function withRig(
   const host = "127.0.0.1:" + port;
   await Deno.writeTextFile(scriptFile, JSON.stringify(steps({ dir, id, host })));
   const session = await registry.open(id);
+  session.send("own the " + APP + " app");
   const worker = session.rollout.root as AgentWorker;
   const r: Rig = {
     id,
@@ -270,7 +269,6 @@ async function withAppServer(fn: (c: AppServer) => Promise<void>): Promise<void>
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:" + script,
-      task: "",
     }),
   });
   const dir = join(root, "repo");

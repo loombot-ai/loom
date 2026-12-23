@@ -433,13 +433,12 @@ Deno.test({
     const workdir = await scratchDir("loom-channel-mount-");
     const session = await Session.open({
       maxContext: DEFAULT_MAX_CONTEXT,
-      task: "probe",
       workdir,
       provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
-      mode: "interactive",
     });
     try {
       const root = session.start();
+      session.send("probe");
       const tools = await session.rollout.bridge.mcp!.mount("channel", {
         command: "deno",
         args: ["run", "-A", CHANNEL_MCP, CH, "1"],

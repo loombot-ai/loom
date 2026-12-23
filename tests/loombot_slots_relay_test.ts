@@ -89,8 +89,6 @@ Deno.test("the document route tells a phone from the machine", async () => {
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: home,
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
     }),
   });
   // THE STACK IS HANDED TO THE SERVER, not set on the process (2026-10-17): `serveRegistry` takes `accountAt`

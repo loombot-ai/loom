@@ -49,7 +49,6 @@ async function withServer(
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:" + script,
-      task: "",
     }),
   });
   const path = join(root, "repo");

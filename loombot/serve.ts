@@ -416,8 +416,6 @@ export function agentSessionOptions(
     // The old code spelled the session path at this call site and `list()` spelled another, which is exactly
     // how a CLI-made conversation came to be opened at a path that did not exist and greeted as new.
     workdir: "",
-    task: "",
-    mode: "interactive",
   };
 }
 

@@ -72,7 +72,6 @@ async function withServer(
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:[]",
-      task: "",
     }),
   });
   const open = (rel: string) => {

@@ -270,10 +270,8 @@ export async function openTui(
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     // No task: a conversation, which is what the TUI is for. main.ts passes "" the same way.
-    task: "",
     workdir: dir,
     provider: "scripted:" + join(dir, "script.json"),
-    mode: "interactive",
     onProgress: obs.onProgress,
     onHandoff: obs.onHandoff,
   });

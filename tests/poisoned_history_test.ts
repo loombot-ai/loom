@@ -5,6 +5,7 @@
 // guard and blank text never reach the wire, the session file is rewritten, content refusals. The
 // repair itself (rewrite what the refused request added as text, widen once, cap, too-long compacts) is
 // `refused_turn_test.ts`.
+import type { AgentWorker } from "../loom/worker/agent.ts";
 import { assert, assertEquals, assertInstanceOf, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { imageBlock } from "../loom/blocks.ts";
@@ -53,6 +54,7 @@ import {
   withFakeAws,
 } from "./fixtures/fake_rejecting_providers.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { answered, begin } from "./fixtures/one_task.ts";
 
 const b64 = (u: Uint8Array) => btoa(Array.from(u, (c) => String.fromCharCode(c)).join(""));
 
@@ -84,29 +86,27 @@ function untrimmed(dir: string, msgs: ChatMessage[]): ChatMessage[] {
   return readSession(file);
 }
 
-/** Run one task-mode root against `provider` resuming `history`; returns the root once it handed off. */
-async function runTask(
+/** Run one root sent one message, against `provider` resuming `history`; returns the root once it handed off. */
+async function oneTurn(
   provider: Provider,
   history: ChatMessage[],
   workdir: string,
 ): Promise<{ transcript: ChatMessage[]; handoff: string; status: string; logDir: string }> {
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "carry on",
     workdir,
     logDir: join(workdir, "logs"),
     provider,
-    mode: "task",
     resume: history,
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "carry on");
     const deadline = Date.now() + 15_000;
-    while (Date.now() < deadline && !(root.lastHandoff && root.status !== "running")) {
+    while (Date.now() < deadline && !answered(root)) {
       await new Promise((r) => setTimeout(r, 20));
     }
     assert(
-      root.lastHandoff && root.status !== "running",
+      answered(root),
       "the root never finished within 15s — a hang, not a verdict: " + root.status + " " +
         JSON.stringify(root.lastHandoff ?? {}).slice(0, 300),
     );
@@ -237,13 +237,14 @@ Deno.test("poison: a tool call with no result mid-history is repaired before sen
       said("hi"),
     ]);
     assertEquals(history.length, 6, "precondition: the orphan is in what is sent");
-    const run = await runTask(
+    const run = await oneTurn(
       new BedrockProvider("test-model", 16),
       history,
       dir,
     );
     assertEquals(fake.answers, ["ok"], "the orphan must never reach the wire");
-    assertEquals(run.status, "idle", run.handoff); // a task root that answered parks idle
+    assertEquals(run.status, "idle", run.handoff); // the root answered and parked
+    assert(!run.handoff.includes("provider error"), run.handoff);
     assertEquals(
       run.transcript[2].tool_calls[0].id,
       "t1",
@@ -277,7 +278,7 @@ Deno.test("poison: a tool call with no result mid-history is repaired before sen
 // ---------------------------------------------------------------------------------------------------
 // What must NOT be treated as poison.
 
-Deno.test("poison: a rejection naming no block, with NO attachment, fails exactly as before", async () => {
+Deno.test("poison: a rejection naming no block, with NO attachment, ends the turn with the provider's words", async () => {
   // THE FALLBACK MAY ONLY GUESS BETWEEN ATTACHMENTS (`rejection.ts` `unlocatedCulprit`), so the proof
   // that it is not a general "quarantine something" is a request with none. It used to be this test's
   // two junk images — and that case is now REPAIRED on purpose (the oldest picture goes), which is what
@@ -292,7 +293,7 @@ Deno.test("poison: a rejection naming no block, with NO attachment, fails exactl
         said("Noted."),
       ]);
       const before = JSON.stringify(history);
-      const run = await runTask(
+      const run = await oneTurn(
         new BedrockProvider("test-model", 16),
         history,
         dir,
@@ -302,7 +303,7 @@ Deno.test("poison: a rejection naming no block, with NO attachment, fails exactl
         [BEDROCK.couldNotProcessImage],
         "exactly one request: no retry without a culprit",
       );
-      assertEquals(run.status, "failed");
+      assertEquals(run.status, "idle"); // handed back: "continue" may retry it
       assertStringIncludes(
         run.handoff,
         "provider error: The model returned the following errors: Could not process image",
@@ -327,8 +328,8 @@ Deno.test("poison: a throttle is NOT poison, even one whose words name a message
   try {
     const history = [human("hello"), said("hi")];
     const before = JSON.stringify(history);
-    const run = await runTask(new OpenAIProvider("m", fake.url, undefined), history, dir);
-    assertEquals(run.status, "failed");
+    const run = await oneTurn(new OpenAIProvider("m", fake.url, undefined), history, dir);
+    assertEquals(run.status, "idle"); // handed back: "continue" may retry it
     // Throttled through every round (`TURN_RETRIES`), and said so, with the status.
     assertStringIncludes(run.handoff, "provider error: the model was still throttled after");
     assertStringIncludes(run.handoff, "HTTP 429");
@@ -363,13 +364,14 @@ Deno.test("poison: blank text from an older session file never reaches the wire"
       said("\n"),
       human([{ type: "text", text: "" }]),
     ]);
-    const run = await runTask(
+    const run = await oneTurn(
       new BedrockProvider("test-model", 16),
       history,
       dir,
     );
     assertEquals(fake.answers, ["ok"]);
     assertEquals(run.status, "idle", run.handoff);
+    assert(!run.handoff.includes("provider error"), run.handoff);
   });
 });
 
@@ -380,9 +382,9 @@ Deno.test("poison: blank text from an older session file never reaches the wire"
  * The signature refusal NAMES the turn it is about (`messages.N.content.M`), and the repair must take the
  * reasoning of THAT turn out — in one pass, not one unrelated block per call.
  *
- * Measured in the issue's runs (Bedrock, Claude Sonnet 5.5, task mode): 36-37 of 42 model calls were this
- * same error and the task never recovered, because the repair removed the block a `messages.N.content.M`
- * path names — which here is the turn's TEXT — and the next request carried the stale signature again.
+ * Without it a run repeats this same error on nearly every call (36-37 of 42 on Bedrock, Claude Sonnet 5.5)
+ * and never recovers: a repair that removes the block a `messages.N.content.M` path names — here the
+ * turn's TEXT — leaves the stale signature in the next request.
  *
  * MUTANT, measured failing here: `converseRejection` locating the path before the signature rule (the
  * reasoning stays, and the second answer is the same refusal).
@@ -419,9 +421,9 @@ Deno.test("poison: openai — a 400 naming NOTHING on a request with NO attachme
   try {
     const history = resumed(dir, [human("hello"), said("hi")]);
     const before = JSON.stringify(history);
-    const run = await runTask(new OpenAIProvider("m", fake.url, undefined), history, dir);
+    const run = await oneTurn(new OpenAIProvider("m", fake.url, undefined), history, dir);
     assertEquals(fake.answers, ["Something about this request."], "exactly one request: no retry");
-    assertEquals(run.status, "failed");
+    assertEquals(run.status, "idle"); // handed back: "continue" may retry it
     assertEquals(JSON.stringify(run.transcript.slice(1, 3)), before, "nothing was touched");
   } finally {
     await fake.close();
@@ -475,9 +477,10 @@ Deno.test("attach: a .md in the history is TEXT, so an OpenAI endpoint never ref
       human([{ type: "text", text: "read this file" }, block]),
       said("Read it."),
     ]);
-    const run = await runTask(new OpenAIProvider("m", fake.url, undefined), history, dir);
+    const run = await oneTurn(new OpenAIProvider("m", fake.url, undefined), history, dir);
     assertEquals(fake.answers, ["ok"], "ONE answer: there was nothing to quarantine");
     assertEquals(run.status, "idle", run.handoff);
+    assert(!run.handoff.includes("provider error"), run.handoff);
     const body = JSON.stringify(fake.bodies[0].messages);
     assertStringIncludes(
       body,
@@ -538,9 +541,10 @@ Deno.test("poison: openai — a tool call with no result mid-history is repaired
       { role: "tool", from: "tool", tool_call_id: "t2", name: "repl_list", content: "none" },
       said("ok"),
     ]);
-    const run = await runTask(new OpenAIProvider("m", fake.url, undefined), history, dir);
+    const run = await oneTurn(new OpenAIProvider("m", fake.url, undefined), history, dir);
     assertEquals(fake.answers, ["ok"], "the orphan must never reach the wire");
     assertEquals(run.status, "idle", run.handoff);
+    assert(!run.handoff.includes("provider error"), run.handoff);
   } finally {
     await fake.close();
     await Deno.remove(dir, { recursive: true }).catch(() => {});
@@ -608,8 +612,6 @@ Deno.test("poison: the session file is rewritten — a resume does not bring the
     const session = await Session.open({
       workdir: dir,
       provider: "bedrock:test-model",
-      task: "",
-      mode: "interactive",
       sessionFile: file,
       maxContext: DEFAULT_MAX_CONTEXT,
       maxProcesses: 8,
@@ -645,20 +647,18 @@ Deno.test("a dispatch that throws answers its own call — no orphan, no crash",
   const dir = await scratchDir("loom-poison-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "go",
     workdir: dir,
     logDir: join(dir, "logs"),
     provider: new ScriptedProvider([{ tool: "repl_list", args: {} }, { final: "after" }]),
-    mode: "task",
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "go");
     // The seam: `#dispatch` looks the handler up on the instance, so this is the handler that runs.
     (root as unknown as Record<string, unknown>).repl_list = () => {
       throw new Error("boom: a handler threw");
     };
     const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline && !(root.lastHandoff && root.status !== "running")) {
+    while (Date.now() < deadline && !answered(root)) {
       await new Promise((r) => setTimeout(r, 20));
     }
     assertEquals(root.status, "idle", JSON.stringify(root.lastHandoff ?? {}).slice(0, 300));
@@ -693,17 +693,15 @@ Deno.test("a resumed history with one big image does NOT compact before its firs
     ]);
     const rollout = new Rollout({
       maxContext: DEFAULT_MAX_CONTEXT,
-      task: "carry on",
       workdir: dir,
       logDir: join(dir, "logs"),
       provider: new BedrockProvider("test-model", 16),
-      mode: "task",
       resume: history,
     });
     try {
-      const root = rollout.start();
+      const root = begin(rollout, "carry on");
       const deadline = Date.now() + 15_000;
-      while (Date.now() < deadline && !(root.lastHandoff && root.status !== "running")) {
+      while (Date.now() < deadline && !answered(root)) {
         await new Promise((r) => setTimeout(r, 20));
       }
       assertEquals(
@@ -799,9 +797,7 @@ Deno.test("estimate: a PDF costs 3,000 tokens a page; a text document its charac
 //
 // A CONTENT REFUSAL — a provider's safety filter declining the content — is ONE loom-level outcome
 // (`ContentRefusal`, loom/providers/rejection.ts), whichever provider says it: never retried, one notice
-// saying "continue" resends the same content, a compaction that falls back saying it was a refusal, and
-// a task run that ends `refused` (exit 3, meta.json `outcome`) so an eval does not count it as a wrong
-// answer. Decided 2026-09-28 (session review item 7). Each provider is driven through its REAL client
+// saying "continue" resends the same content, and a compaction that falls back saying it was a refusal. Decided 2026-09-28 (session review item 7). Each provider is driven through its REAL client
 // against a local fake, so "no retry was sent" is a count of requests the server actually received.
 
 // deno-lint-ignore no-explicit-any
@@ -1080,8 +1076,8 @@ function refusing(refusals: number) {
   return { provider: testProvider(p), seen };
 }
 
-async function settled(root: { status: string; lastHandoff?: unknown }) {
-  for (let i = 0; i < 600 && !(root.lastHandoff && root.status !== "running"); i++) {
+async function settled(root: AgentWorker) {
+  for (let i = 0; i < 600 && !answered(root); i++) {
     await new Promise((r) => setTimeout(r, 20));
   }
 }
@@ -1090,12 +1086,10 @@ Deno.test('agent: a refusal is handled in one place — no retry, the notice, pa
   const workdir = await scratchDir("loom-refusal-agent-");
   const { provider, seen } = refusing(1);
   const rollout = new Rollout({
-    task: "",
     workdir,
     logDir: join(workdir, "logs"),
     provider,
     maxContext: DEFAULT_MAX_CONTEXT,
-    mode: "interactive",
   });
   try {
     const root = rollout.start();
@@ -1130,61 +1124,10 @@ Deno.test('agent: a refusal is handled in one place — no retry, the notice, pa
   }
 });
 
-Deno.test("task: a refused root ends with the outcome `refused` and exit 3 — not a wrong answer (0), not a fault (1)", async () => {
-  const workdir = await scratchDir("loom-refusal-task-");
-  const { provider, seen } = refusing(99);
-  const rollout = new Rollout({
-    task: "tell me something filtered",
-    workdir,
-    logDir: join(workdir, "logs"),
-    provider,
-    maxContext: DEFAULT_MAX_CONTEXT,
-    mode: "task",
-  });
-  try {
-    const root = rollout.start();
-    await settled(root);
-    const r = rollout.result();
-    assertEquals(seen.length, 1, "not retried in a task run either");
-    // MUTANT: exitCode 1 for every failed root (the code before this) — this is 1.
-    assertEquals(r.exitCode, 3);
-    assertEquals(r.outcome, "refused");
-    assertEquals(r.refusal?.provider, "bedrock");
-    assertEquals(r.refusal?.signal, "stopReason: content_filtered");
-  } finally {
-    await rollout.close();
-    await Deno.remove(workdir, { recursive: true }).catch(() => {});
-  }
-});
-
-Deno.test("task: any OTHER provider error in a task run stays `failed`, exit 1", async () => {
-  const workdir = await scratchDir("loom-refusal-fault-");
-  const p = testProvider({ generate: () => Promise.reject(new Error("INJECTED 503")) });
-  const rollout = new Rollout({
-    task: "anything",
-    workdir,
-    logDir: join(workdir, "logs"),
-    provider: p,
-    maxContext: DEFAULT_MAX_CONTEXT,
-    mode: "task",
-  });
-  try {
-    await settled(rollout.start());
-    const r = rollout.result();
-    // MUTANT: `refused` whenever the root failed — this is 3.
-    assertEquals(r.exitCode, 1);
-    assertEquals(r.outcome, "failed");
-    assertEquals(r.refusal, undefined);
-  } finally {
-    await rollout.close();
-    await Deno.remove(workdir, { recursive: true }).catch(() => {});
-  }
-});
-
-Deno.test("task: an OpenAI EMPTY turn is an ordinary provider error — `failed`, exit 1, sent once", async () => {
+Deno.test("an OpenAI EMPTY turn is an ordinary provider error — said as one, sent once", async () => {
   // No path of its own: parseCompletion throws the same kind of Error bedrock.ts and anthropic.ts throw
-  // for an empty turn, and the agent's one catch treats it as any other provider error. Before, this was
-  // an empty reply the task run stored and ended on — exit 0, scored as an answer.
+  // for an empty turn, and the agent's one catch treats it as any other provider error: a notice, and no
+  // empty reply stored as the answer.
   const workdir = await scratchDir("loom-openai-empty-");
   const s = openAIServing(() =>
     completionSseResponse({
@@ -1192,20 +1135,21 @@ Deno.test("task: an OpenAI EMPTY turn is an ordinary provider error — `failed`
     })
   );
   const rollout = new Rollout({
-    task: "anything",
     workdir,
     logDir: join(workdir, "logs"),
     provider: s.provider,
     maxContext: DEFAULT_MAX_CONTEXT,
-    mode: "task",
   });
   try {
-    await settled(rollout.start());
-    const r = rollout.result();
-    // MUTANT: drop the empty-turn check in parseCompletion — the run ends on an empty reply, not 1.
-    assertEquals(r.exitCode, 1);
-    assertEquals(r.outcome, "failed");
-    assertEquals(r.refusal, undefined, "an empty turn is not a refusal");
+    const root = begin(rollout, "anything");
+    await settled(root);
+    // MUTANT: drop the empty-turn check in parseCompletion — an empty assistant reply is stored instead.
+    assertStringIncludes(JSON.stringify(root.lastHandoff), "[loom] provider error");
+    assert(
+      !root.transcript.some((m) => m.role === "assistant"),
+      "no empty reply was stored as an answer",
+    );
+    assertEquals(root.refusal, undefined, "an empty turn is not a refusal");
     assertEquals(s.calls(), 1, "not retried");
   } finally {
     await rollout.close();

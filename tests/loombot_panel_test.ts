@@ -941,8 +941,6 @@ Deno.test("new session: the page starts one WITH the first request, and says why
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:none",
-      task: "",
-      mode: "interactive",
     }),
   });
   const srv = serveRegistry(reg, 0, { ...AUTH, scope: dir, hostname: "127.0.0.1" });
@@ -1090,8 +1088,6 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
     sessionOptions: () => ({
       workdir: "",
       provider: "scripted:none",
-      task: "",
-      mode: "interactive",
       maxContext: DEFAULT_MAX_CONTEXT,
     }),
   });
@@ -1415,8 +1411,6 @@ async function withPanel(
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:" + script,
-      task: "",
-      mode: "interactive",
     }),
   });
   // ONE WORKDIR, so `name` is only what this file calls the session — its folder is under `scope`, which
@@ -2113,7 +2107,6 @@ async function servedPages(
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:none",
-      task: "",
     }),
   });
   const rows = names.map((name) => {

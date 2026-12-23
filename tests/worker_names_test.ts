@@ -47,14 +47,13 @@ async function withRig(steps: Step[], fn: (r: Rig) => Promise<void>): Promise<vo
   const live = await LiveSession.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: dir,
-    task: "probe",
     provider: "scripted:" + join(dir, "script.json"),
     // INTERACTIVE, so the root parks instead of ending the run while its children are still up.
-    mode: "interactive",
     maxProcesses: 16,
   }, { version: "test", log: () => {} });
   const session = live.session;
   const root = session.start();
+  session.send("probe");
   const all = (who: AgentWorker) => JSON.stringify(who.transcript.slice(1));
   const tail = (who: AgentWorker) =>
     who.transcript.slice(-4).map((m) => JSON.stringify(m).slice(0, 600)).join("\n");

@@ -4231,7 +4231,6 @@ async function withChain(
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:" + script,
-      task: "",
     }),
   });
   const ws = join(root, "ws");

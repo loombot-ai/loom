@@ -150,10 +150,7 @@ export function sessionOptions(
     // Non-null because `main` refuses a missing `--provider` as bad usage before reaching here. The
     // assertion is the type system's price for validating in the one place that can print usage.
     provider: args.provider!,
-    // No task: the root waits for the person, and the first message is typed (`chat`).
-    task: "",
     sessionFile: ctx.sessionFile,
-    mode: "interactive",
     frontEnd: "terminal",
     // Both are the same signal — "look at the transcript again".
     onHandoff: ctx.obs?.onHandoff,

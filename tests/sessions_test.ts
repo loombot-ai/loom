@@ -42,6 +42,7 @@ import { existsSync } from "@std/fs";
 import { NO_RESULT } from "../loom/providers/rejection.ts";
 import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 import { atTerminal, ptySupport } from "./fixtures/tui_pty.ts";
+import { oneTask } from "./fixtures/one_task.ts";
 
 // The conversation file inside a session folder, spelled out so a layout change breaks a
 // test rather than silently passing against the wrong path.
@@ -695,11 +696,9 @@ Deno.test("session: a run that said nothing leaves no folder behind", async () =
   const { Session } = await import("../loom/session.ts");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "",
     workdir,
     provider: `scripted:${script}`,
     // A conversation: parks for input instead of ending, which is the state a human quits out of.
-    mode: "interactive",
   });
   session.start(); // what the driver does before the first projection
   await session.close(); // ...and Ctrl-D with nothing typed
@@ -1047,14 +1046,13 @@ Deno.test("shown: two IDENTICAL replies naming a file that changed between them 
   const { Session } = await import("../loom/session.ts");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "take a screenshot, fix it, take another",
     workdir,
     provider: "scripted:" + script,
     sessionFile: file,
   });
   const tmp = session.rollout.tmpDir;
   await Deno.symlink(tmp, join(workdir, "tmp"));
-  await session.close(await session.rollout.run());
+  await session.close(await oneTask(session, "take a screenshot, fix it, take another"));
   assertEquals(existsSync(tmp), false, "the run's TMPDIR is gone, as it always is at close");
 
   const replies = loadSession(file).filter((m) => m.role === "assistant" && m.content === same);
@@ -1090,12 +1088,11 @@ Deno.test("session: a resume after a crash mid-tool-call does not strand every l
   const { Session } = await import("../loom/session.ts");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "second",
     workdir,
     provider: "scripted:" + script,
     sessionFile: file,
   });
-  await session.close(await session.rollout.run());
+  await session.close(await oneTask(session, "second"));
   const texts = loadSession(file).map((m) => m.content);
   // The orphan is REPAIRED rather than cut (`trim`): the call stays, answered by `NO_RESULT`.
   assertEquals(
@@ -1219,12 +1216,11 @@ Deno.test("session: a bare close() writes meta.json — no caller has to pass a 
   const { Session } = await import("../loom/session.ts");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "go",
     workdir,
     provider: "scripted:" + script,
     sessionFile: join(workdir, ".loom", "sessions", "s", CONVO),
   });
-  await session.rollout.run();
+  await oneTask(session, "go");
   await session.close();
   const meta = JSON.parse(await Deno.readTextFile(join(session.runDir, "meta.json")));
   assertEquals(meta.outcome, "completed", "the rollout's own result, not a blank");
@@ -1247,12 +1243,11 @@ Deno.test("session: close still tears the run down when writing the traces FAILS
   const { Session } = await import("../loom/session.ts");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "go",
     workdir,
     provider: "scripted:" + script,
     sessionFile: join(workdir, ".loom", "sessions", "s", CONVO),
   });
-  const result = await session.rollout.run();
+  const result = await oneTask(session, "go");
   const tmp = session.rollout.tmpDir;
   // `writeTraces` ends by writing `<runDir>/meta.json`; a directory there makes that write fail (EISDIR on
   // the rename) and nothing before it does.

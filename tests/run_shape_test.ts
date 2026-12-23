@@ -40,6 +40,7 @@ import { Session } from "../loom/session.ts";
 import { Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { runToPark } from "./fixtures/one_task.ts";
 
 const ACCOUNT = "u_4cd9acd137b0ac9b";
 const DEVICE = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -155,13 +156,12 @@ Deno.test({
       const rollout = new Rollout({
         workdir,
         logDir: run,
-        task: "do six things " + "x".repeat(4000),
         provider: new ScriptedProvider(turns(6, "runs") as never),
         maxContext: 100_000,
       });
       let archive = "";
       try {
-        await rollout.run();
+        await runToPark(rollout, "do six things " + "x".repeat(4000));
         const root = rollout.root!;
         assert(root.compactions >= 1, "the run never reached the trigger");
         const summary = (root.transcript[1] as { content: { text: string }[] }).content
@@ -322,8 +322,6 @@ Deno.test({
     const session = await Session.open({
       workdir,
       provider: "scripted:" + script,
-      task: "",
-      mode: "interactive",
       maxContext: 200_000,
       maxProcesses: 8,
     });

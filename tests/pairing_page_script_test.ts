@@ -38,8 +38,6 @@ async function servedPage(path = "/pairing"): Promise<string> {
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
       maxContext: DEFAULT_MAX_CONTEXT,
     }),
   });

@@ -67,7 +67,6 @@ const provider = testProvider({
 });
 
 const rollout: Rollout = new Rollout({
-  task: "ROOT: crash",
   workdir,
   logDir,
   provider,
@@ -77,4 +76,4 @@ const rollout: Rollout = new Rollout({
   firstEventMs: 600_000,
   allowSh: true,
 });
-rollout.start();
+rollout.start().send("ROOT: crash", "user", "user");

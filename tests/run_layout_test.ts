@@ -18,6 +18,7 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { ProviderRejection } from "../loom/providers/rejection.ts";
 import { js, RoutedProvider } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
+import { runToPark } from "./fixtures/one_task.ts";
 
 const ls = (dir: string) => [...Deno.readDirSync(dir)].map((e) => e.name).sort();
 
@@ -55,7 +56,6 @@ async function layoutRun() {
     maxProcesses: 8,
     replWaitMs: 30_000,
     allowSh: true,
-    task: "ROOT: work",
     provider: new RoutedProvider({
       "ROOT: work": [
         // A does its work and is then STOPPED BY THE ROOT, which is what the second spawn NEEDS: a
@@ -87,7 +87,7 @@ async function layoutRun() {
       "KID B: work": [js("console.log('B PROGRESS'); return 'b';"), { final: "b done" }],
     }),
   });
-  const result = await rollout.run();
+  const result = await runToPark(rollout, "ROOT: work");
   await writeTraces(runDir, {
     finalText: result.finalText,
     steps: result.steps,
@@ -116,7 +116,6 @@ Deno.test("usage: every model call appends its tokens to <agent>/trace/usage.jso
     maxContext: DEFAULT_MAX_CONTEXT,
     maxProcesses: 8,
     replWaitMs: 30_000,
-    task: "ROOT: work",
     // `ScriptedProvider`, not `RoutedProvider`: a step's `usage` is passed straight through by the
     // former (`scripted.ts`), so these are the numbers the provider WOULD have reported and the file's
     // job is to carry them unchanged.
@@ -126,7 +125,7 @@ Deno.test("usage: every model call appends its tokens to <agent>/trace/usage.jso
     }]),
   });
   try {
-    await rollout.run();
+    await runToPark(rollout, "ROOT: work");
     const file = join(runDir, "root", "trace", "usage.jsonl");
     assert(existsSync(file), "the file exists WITHOUT the run being closed: " + file);
     const rows = lines(file);
@@ -172,9 +171,8 @@ Deno.test("usage: every model call appends its tokens to <agent>/trace/usage.jso
  * carry no token fields — a refused request reported no usage, and `input: 0` would be a claim that it
  * read nothing.
  *
- * A CONVERSATION, not a task: a task run treats a provider error as FATAL (`fatalOnProviderError`) and
- * ends, so it could only ever produce one line — the failing one. A conversation hands the error back and
- * waits for the person, which is what makes a second attempt possible here at all.
+ * A root hands a provider error back and waits for the person, which is what makes a second attempt
+ * possible here at all.
  *
  * MUTANT, measured failing here: the `#usageLog.add` in the catch (the file holds one line, the answer).
  */
@@ -187,9 +185,6 @@ Deno.test("usage: a failed attempt appends a line with status, httpStatus and at
     maxContext: DEFAULT_MAX_CONTEXT,
     maxProcesses: 8,
     replWaitMs: 30_000,
-    // EMPTY, and that is what makes it a CONVERSATION: a task run treats a provider error as fatal.
-    task: "",
-    mode: "interactive",
     provider: new ScriptedProvider([
       { throws: new ProviderRejection("the request is invalid", "bedrock", 400, undefined) },
       { final: "done", usage: { input: 7, output: 9, cacheRead: 0, cacheWrite: 0 } },
@@ -412,16 +407,15 @@ Deno.test("layout: an MCP server's stderr lands in the mounting agent's mcp/<nam
   await Deno.writeTextFile(script, JSON.stringify([{ final: "idle" }]));
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + script,
-    mode: "interactive",
   });
   const runDir = session.runDir;
   try {
     // STARTED first: a mount can only happen during a turn in production, so the root — whose folder
     // the server is written into — always exists by then.
     const root = session.start();
+    session.send("probe");
     const tools = await session.rollout.bridge.mcp!.mount("mini", {
       command: wrapper,
       args: [server],
@@ -475,8 +469,6 @@ Deno.test("layout: the compaction archive is the agent's own, and its POINTER re
   const session = await Session.open({
     workdir,
     provider: "scripted:" + scriptFile,
-    task: "",
-    mode: "interactive",
     maxContext: 200_000,
     maxProcesses: 8,
   });
@@ -590,7 +582,6 @@ Deno.test("layout: a sub-agent STOPPED with stopWorker still gets its trace at c
     maxProcesses: 8,
     replWaitMs: 30_000,
     allowSh: true,
-    task: "ROOT: work",
     provider: new RoutedProvider({
       "ROOT: work": [
         js(
@@ -603,7 +594,7 @@ Deno.test("layout: a sub-agent STOPPED with stopWorker still gets its trace at c
     }),
   });
   try {
-    const result = await rollout.run();
+    const result = await runToPark(rollout, "ROOT: work");
     assertEquals(
       [...rollout.workers.values()].some((w) => w.name === "kid"),
       false,
@@ -712,7 +703,6 @@ async function twoAgents() {
     maxContext: DEFAULT_MAX_CONTEXT,
     replWaitMs: 30_000,
     allowSh: true,
-    task: "ROOT: turns",
     provider: new RoutedProvider({
       "ROOT: turns": [
         js("await startWorker.agent('kid', '.', 'KID: turns'); return 'SPAWNED';"),
@@ -728,7 +718,7 @@ async function twoAgents() {
 Deno.test("every agent's trace is on disk BEFORE close, and close does not rewrite it", async () => {
   const { rollout, runDir, workdir } = await twoAgents();
   try {
-    const result = await rollout.run();
+    const result = await runToPark(rollout, "ROOT: turns");
     const root = join(runDir, "root", "trace", "trace.jsonl");
     const kid = join(runDir, "root", "agents", "kid", "trace", "trace.jsonl");
     // Nothing has closed and nothing called writeTraces: this is what a crash would leave.

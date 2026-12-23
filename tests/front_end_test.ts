@@ -99,11 +99,9 @@ Deno.test("front end: the ROOT is told and a SUB-AGENT is not", async () => {
   });
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "",
     workdir,
     logDir: join(workdir, "logs"),
     provider,
-    mode: "interactive",
     frontEnd: "web",
   });
   try {
@@ -191,8 +189,6 @@ async function reopen(prev: FrontEnd | undefined | null, now: FrontEnd | undefin
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     provider: "scripted:" + script,
-    task: "",
-    mode: "interactive",
     sessionFile: file,
     ...(now ? { frontEnd: now } : {}),
   });

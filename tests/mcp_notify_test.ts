@@ -29,15 +29,14 @@ Deno.test("mcp: an unsolicited notification reaches the agent", async () => {
   const workdir = await scratchDir("loom-mcp-push-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
-    mode: "interactive",
   });
   try {
     // START first: that is what creates the root, and it is the real order too — a mount arrives from repl
     // code, which only runs inside a turn (`bridge.ts` -> `Session.#mountServer`).
     const root = session.start();
+    session.send("probe");
     const tools = await session.rollout.bridge.mcp!.mount("probe", {
       command: "deno",
       args: ["run", "-A", PUSHER],
@@ -74,10 +73,8 @@ Deno.test("mcp: a push before a no-task root's first message waits for it, in on
   const workdir = await scratchDir("loom-mcp-push-first-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [{ final: "answered" }]),
-    mode: "interactive",
     frontEnd: "web",
   });
   try {

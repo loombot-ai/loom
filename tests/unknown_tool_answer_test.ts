@@ -11,6 +11,7 @@ import { NATIVE_ARGS } from "../loom/worker/agent.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { answered, begin } from "./fixtures/one_task.ts";
 
 Deno.test("an unknown tool is answered with the tools that exist and where read() lives", async () => {
   const workdir = await scratchDir("loom-unknown-tool-");
@@ -44,16 +45,14 @@ Deno.test("an unknown tool is answered with the tools that exist and where read(
     "sk-test",
   );
   const rollout = new Rollout({
-    task: "read notes.md",
     workdir,
     logDir: join(workdir, "logs"),
     provider,
     maxContext: DEFAULT_MAX_CONTEXT,
-    mode: "task",
   });
   try {
-    const root = rollout.start();
-    for (let i = 0; i < 600 && !(root.lastHandoff && root.status !== "running"); i++) {
+    const root = begin(rollout, "read notes.md");
+    for (let i = 0; i < 600 && !answered(root); i++) {
       await new Promise((r) => setTimeout(r, 20));
     }
     assertEquals(bodies.length, 2, "the turn after the unknown call went out");

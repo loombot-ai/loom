@@ -87,7 +87,6 @@ export interface RolloutOptions {
    * session is built by the same factory with the same flags. Called once per distinct spec.
    */
   providerFor?: (spec: string) => Promise<Provider>;
-  task: string;
   /** `repl_run` bodies the ROOT runs as one harness turn before its first message (`AgentWorker.#opening`). */
   opening?: string[];
   system?: string;
@@ -189,15 +188,6 @@ export interface RolloutOptions {
   maxInlineBytes?: number;
   maxInlineImages?: number;
   /**
-   * Which of the two products this run is. **`"interactive"`**: a person at a keyboard, so the root
-   * parks and waits for input, and a provider error that outlived its retries is handed back to be
-   * retried by saying "continue". **`"task"`**: the root ends at its first park, and that same provider
-   * error is fatal. Neither has a wall clock: the deadline is the client's.
-   *
-   * Defaults to `"task"` — see `DEFAULT_RUN_MODE`, which is the only place that is decided.
-   */
-  mode?: RunMode;
-  /**
    * The capability grant, applied identically to every repl in the tree — the code in all of them
    * comes from the same agent, so there is no principled reason to split it by location. It also
    * gates `startWorker.shell`, which is the same capability with a longer life — granting subprocesses
@@ -226,8 +216,8 @@ export interface RolloutOptions {
   /**
    * After each ROOT turn — the hook a durable transcript needs.
    *
-   * `onHandoff` fires at idle or terminal, and a task-mode root never idles between turns, so a
-   * handoff-driven save writes nothing until the run ends. Only the root is wired, because the file this
+   * `onHandoff` fires at idle or terminal, and a root working through many turns does not idle between
+   * them, so a handoff-driven save writes nothing until that work ends. Only the root is wired, because the file this
    * feeds is the root CONVERSATION. Every agent's TRACE is saved per turn by the agent itself
    * (`AgentWorker.persistTrace`), so no rollout hook is needed for a sub-agent's.
    */
@@ -257,31 +247,23 @@ export interface RolloutOptions {
   tmpHandOff?: boolean;
 }
 
-type RunOutcome = "completed" | "refused" | "failed" | "cancelled";
+type RunOutcome = "completed" | "failed" | "cancelled";
 
 export interface RolloutResult {
   finalText: string;
   steps: number;
   transcript: unknown[];
-  /** Non-zero only for harness faults, never for agent outcomes (runner-and-gym §A) — and 3 for
-   * `refused`, which is neither (loom-hq/docs/runner.md §Exit code). */
+  /** Non-zero only for harness faults, never for agent outcomes (runner-and-gym §A). */
   exitCode: number;
   /**
    * How the run ENDED, as a category an eval can count — `meta.json`'s `outcome`:
    *
    *     completed   the root ended on its own; right or wrong is the verifier's business   exit 0
-   *     refused     the root's last model call was a content refusal (`ContentRefusal`)   exit 3
-   *     failed      any other harness fault: a provider error, a crashed loop            exit 1
+   *     failed      a harness fault: the root's loop crashed                             exit 1
    *     cancelled   a signal or `session/cancel` ended it (`Session.#close`, never `result()`) — the signal's own
    *                 status, or the client's
-   *
-   * `refused` is its own category because it is neither an answer nor a fault: the provider declined
-   * THIS content, deterministically (12/12 trials of one eval), so scoring it as a wrong answer blames the
-   * agent and scoring it as a harness fault invites a retry that is refused the same way.
    */
   outcome: RunOutcome;
-  /** The refusal, when `outcome` is `refused` — its provider, signal and words. */
-  refusal?: { provider: string; signal: string; message: string };
   handoffs: Extract<Message, { kind: "handoff" }>[];
 }
 
@@ -423,27 +405,6 @@ export const DEFAULT_MAX_PROCESSES = 32; // The AGENTS' OWN quota rather than th
 // rather than stop them, because nothing forces the choice — a quota large enough that nobody spends it is not
 // generous, it is unspent attention, and `idle` is not `done`: a finished worker still holds a slot.
 /**
- * The two products loom is, under ONE pair of names.
- *
- * One vocabulary: a run is INTERACTIVE or it is a TASK.
- *
- * `endOnIdle` survives and is not a third name — it is worker-scoped, false for every CHILD whatever
- * the run's mode, and `Session.end()` sets it on a live interactive root to mean "no more input is
- * coming". Calling that field `mode` would tell a reader children carry the run's mode, which they
- * must not.
- */
-export type RunMode = "interactive" | "task";
-
-/**
- * Which mode a run is when nobody says — and this is the ONE place it is decided.
- *
- * `"task"` (the run ends when the root first goes idle) is what a bare `new Rollout({...})` gets: the tests and
- * `tools/trace_e2e.ts`. Every front end passes `"interactive"`: the CLI (`main.ts`), `loom acp` (`acp/backend.ts`)
- * and loombot.
- */
-export const DEFAULT_RUN_MODE: RunMode = "task";
-
-/**
  * The context window a door assumes when nobody names one.
  *
  * **200K is the standard Claude window, and being wrong LOW is the cheap direction**: it compacts
@@ -539,13 +500,6 @@ export class Rollout {
    */
   readonly libraryError?: string;
   /**
-   * The ONE reading of `mode`, normalised once against `DEFAULT_RUN_MODE`.
-   *
-   * Same discipline as `#globalUpdate` above, for the same reason: three sites read the old boolean for
-   * themselves, so an absent option was a decision in three places.
-   */
-  readonly #mode: RunMode;
-  /**
    * THE TRACE SINK FOR THIS RUN, resolved at most once — `#traceSink` below.
    *
    * ONE SINK AND NOT ONE PER AGENT, because the credential is the MACHINE's and a run is one machine: its
@@ -583,7 +537,6 @@ export class Rollout {
     const ensured = ensureUserLibrary(this.#userLib);
     this.libraryError = ensured.ok ? undefined : ensured.message;
 
-    this.#mode = opts.mode ?? DEFAULT_RUN_MODE;
     // First, before anything that could want it: the scratch dir itself. See the field.
     this.#tmpDir = opts.tmpDir ?? makeRunTmpDir();
     // THE LIBRARY SECTION, built once: two roots, both properties of the RUN rather than of a workdir -
@@ -1058,8 +1011,7 @@ export class Rollout {
    * consent off the answer is `undefined` and every one of them is handed exactly what it was handed before
    * this existed.
    *
-   * SYNC, because `start()` is: a run's root is built by a synchronous call (`run()`, and an interactive
-   * driver before it paints), and the two reads behind this — the consent record and the credential — are
+   * SYNC, because `start()` is: a run's root is built by a synchronous call (a driver, before it paints), and the two reads behind this — the consent record and the credential — are
    * small files read synchronously everywhere else in loom (`providers/config.ts` readConsentSection is the
    * precedent). Nothing here is on a hot path: it happens once per run, per worker tree.
    */
@@ -1333,9 +1285,8 @@ export class Rollout {
    *
    * Idempotent: a second call used to build a SECOND root, overwrite `this.root`, and leave
    * the first one running with a repl and a slice of the budget that nothing would ever
-   * reclaim. Two drivers can reasonably both want the root (`run()` calls this, and an
-   * interactive driver calls it before rendering), so returning the existing one is the only
-   * safe reading.
+   * reclaim. Two drivers can reasonably both want the root, so returning the existing one is the
+   * only safe reading.
    */
   start(): AgentWorker {
     if (this.root) return this.root;
@@ -1350,9 +1301,9 @@ export class Rollout {
       shownFor: this.opts.shownFor,
       workdir: this.opts.workdir,
       token: crypto.randomUUID().replaceAll("-", ""),
-      task: this.opts.task,
-      // No task: nothing is mine to do until the user speaks, so my first wait is for them.
-      firstReadAwaitsUser: !this.opts.task,
+      // A root is a conversation: nothing is mine to do until the user speaks, so my first wait is for them.
+      task: "",
+      firstReadAwaitsUser: true,
       opening: this.opts.opening,
       provider: this.opts.provider,
       providerSpec: this.#rootSpec,
@@ -1406,18 +1357,7 @@ export class Rollout {
       frontEnd: this.opts.frontEnd,
       context: this.#context,
       maxContext: this.opts.maxContext,
-      // One-shot: going idle ends the rollout, so run() resolves exactly once and the
-      // CLI contract is unchanged. An interactive root parks and waits for the user.
-      // The root's ENDING and its error POLICY, both derived from the mode here and nowhere else.
-      //
-      // Two fields rather than one read twice: `endOnIdle` is about lifetime (end at the first park),
-      // `fatalOnProviderError` about what a 503 that outlived its retries means (exit 1, or hand it
-      // back so "continue" retries it). They agree today, and they are not the same question — keying
-      // the second on the first is how two runs of one task came to differ on a provider error with
-      // nothing in the code naming that as a decision.
-      endOnIdle: this.#mode === "task",
       quiesceGraceMs: this.opts.quiesceGraceMs,
-      fatalOnProviderError: this.#mode === "task",
       // The root's budget IS the rollout's ceiling for AGENT work, since every descendant's budget is
       // reserved out of it.
       //
@@ -1453,64 +1393,10 @@ export class Rollout {
     return this.root;
   }
 
-  async run(): Promise<RolloutResult> {
-    // Hold the worker `start()` returns rather than reading `this.root` back: it is the same
-    // object, and it is the one place that knows the root now exists.
-    const root = this.start();
-    // NO CLOCK: the run ends when the root does. Its deadline is the client's, and a signal or a cancel
-    // ends it through `close()`.
-    await root.done;
-    this.#reportLeftRunning();
-    return this.result();
-  }
-
-  /**
-   * WHAT THE RUN ENDED WITH, when it ended while something was still going: a repl of its own still
-   * mid-exec, or a CHILD that had not spoken.
-   *
-   * There is one way to reach this: the loop was parked with something still live under it and the
-   * quiescence grace ran out (`Worker.read()`, `QUIESCE_GRACE_DEFAULT_MS` — which carries the
-   * measurement for the child case). It is the honest other half of ending the run anyway — past the
-   * grace the work is NOT waited for, nothing more arrives from it, and `close()` kills it — and
-   * without a line here, "the answer and nothing else" and "the answer, with live work silently
-   * abandoned" come out looking identical. Which matters because `main.ts` prints the answer and exits
-   * 0 either way: the operator, and whoever reads the log afterwards, are the only readers of this.
-   *
-   * FROM HERE rather than from the worker, because this is the layer that can NAME the work:
-   * `root.repls` carries each repl's name and how long it has been mid-exec, and `root.children` the
-   * workers — each with its kind and how long it has been ALIVE (`Worker.aliveForSec`; a child that
-   * never spoke has no `quietForSec`, which is `undefined` before a first handoff by design).
-   *
-   * A LIVE BRANCH IS NAMED BY ITS TOP: `status !== 'idle'` is the same test the grace used
-   * (`#childrenIdle`, `worker.ts`), so a child that is itself parked on a live grandchild appears here
-   * as one non-idle child — the name to start from, not a count to sum.
-   */
-  #reportLeftRunning(): void {
-    const busy = this.root?.repls.filter((r) => r.running) ?? [];
-    const children = this.root?.children.filter((c) => !c.terminal && c.status !== "idle") ?? [];
-    if (busy.length === 0 && children.length === 0) return;
-    const what = [
-      ...busy.map((r) => `repl:${r.name} (mid-exec ${(r.busyForSec ?? 0).toFixed(1)}s)`),
-      ...children.map((c) => `worker:${c.name} (${c.kind}, alive ${c.aliveForSec.toFixed(1)}s)`),
-    ].join(", ");
-    const n = busy.length + children.length;
-    const line = `[loom] the run ended with ${n} still going: ${what} — ` +
-      `not waited for, so nothing they would have said can arrive; close() stops them`;
-    // BOTH SINKS, for the reason `settleAll` gives: the log is what a post-mortem reads, and the line
-    // on stderr is for whoever is watching the run end.
-    this.root?.logs.writeLine(line);
-    console.error(line);
-  }
-
-  /** Snapshot the run so far — what run() returns, and what an interactive
-   * session reports when the user disconnects. */
+  /** Snapshot the run so far — what a session reports when it closes. */
   result(): RolloutResult {
     const last = this.handoffs.at(-1);
-    // A root that FAILED on a content refusal (`fatalOnProviderError`: a task run's) ends `refused`, not
-    // `failed` — the one reading of `AgentWorker.refusal` that decides an outcome.
-    const failed = this.root?.status === "failed";
-    const refusal = failed ? this.root?.refusal : undefined;
-    const outcome: RunOutcome = !failed ? "completed" : refusal ? "refused" : "failed";
+    const outcome: RunOutcome = this.root?.status === "failed" ? "failed" : "completed";
     return {
       finalText: last
         ? last.blocks.filter((b) => b.type === "text").map((b) => (b as { text: string }).text)
@@ -1522,19 +1408,10 @@ export class Rollout {
       // message. That is a legitimate rollout with nothing in it, not an error.
       steps: this.root?.steps ?? 0,
       transcript: this.root?.transcript ?? [],
-      // Agent outcomes exit 0; a ROOT that ended `failed` is a harness fault. Only two things end the
-      // root that way: a provider error that outlived its retries in a task run (`fatalOnProviderError`,
-      // agent.ts) and a crashed loop. This once read a wall-clock flag alone, so a task run whose every model call failed printed
-      // `[loom] provider error: ...` as its answer and exited 0 — a gym scored a harness fault as a
-      // trial. A failed DESCENDANT still does not propagate: only the root's own status is read here.
-      // A REFUSAL is the third kind, exit 3: neither an answer nor a fault (`RolloutResult.outcome`).
-      exitCode: outcome === "completed" ? 0 : outcome === "refused" ? 3 : 1,
+      // Agent outcomes exit 0; a ROOT that ended `failed` is a harness fault, and the one thing that ends it
+      // that way is a crashed loop. A failed DESCENDANT does not propagate: only the root's own status is read.
+      exitCode: outcome === "completed" ? 0 : 1,
       outcome,
-      ...(refusal
-        ? {
-          refusal: { provider: refusal.provider, signal: refusal.signal, message: refusal.message },
-        }
-        : {}),
       handoffs: this.handoffs,
     };
   }

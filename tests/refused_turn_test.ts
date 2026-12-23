@@ -24,6 +24,7 @@ import {
   withFakeAws,
 } from "./fixtures/fake_rejecting_providers.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { answered, begin } from "./fixtures/one_task.ts";
 
 // deno-lint-ignore no-explicit-any -- decoded JSON request bodies.
 type Json = any;
@@ -67,8 +68,8 @@ function resumed(dir: string, msgs: ChatMessage[]): ChatMessage[] {
   return loadSession(file);
 }
 
-/** One task-mode root resuming `history` against `provider`, until it hands off. */
-async function runTask(
+/** One root sent one message, resuming `history` against `provider`, until it hands off. */
+async function oneTurn(
   provider: Provider,
   history: ChatMessage[],
   workdir: string,
@@ -77,22 +78,20 @@ async function runTask(
 ): Promise<{ transcript: ChatMessage[]; handoff: string; status: string; logDir: string }> {
   const rollout = new Rollout({
     maxContext,
-    task: "carry on",
     workdir,
     logDir: join(workdir, "logs"),
     provider,
-    mode: "task",
     resume: history,
     ...(home ? { home } : {}),
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "carry on");
     const deadline = Date.now() + 15_000;
-    while (Date.now() < deadline && !(root.lastHandoff && root.status !== "running")) {
+    while (Date.now() < deadline && !answered(root)) {
       await new Promise((r) => setTimeout(r, 20));
     }
     assert(
-      root.lastHandoff && root.status !== "running",
+      answered(root),
       "the root never finished within 15s — a hang, not a verdict: " + root.status,
     );
     return {
@@ -182,7 +181,7 @@ for (const [label, accepted, wire] of [["run 1", 8, 17], ["run 2", 9, 19]] as co
         // The shape the refusal named: wire `wire` (0-based) block 1 is the dotted call.
         const { messages } = toConverse([{ role: "system", content: "s" }, ...history]);
         assertEquals(messages[wire].content[1].toolUse.name, wireToolName(DOTTED));
-        const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+        const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
         assertEquals(fake.answers, ["ok"], "PREVENTION: zero refusals");
         assertEquals(run.status, "idle", run.handoff);
         // The transcript keeps the name the model really used.
@@ -197,7 +196,7 @@ for (const [label, accepted, wire] of [["run 1", 8, 17], ["run 2", 9, 19]] as co
       { refuse: refuseNames((n) => !n.includes("workers")) },
       async (fake, dir) => {
         const history = resumed(dir, webarena(accepted));
-        const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+        const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
         // ONE refusal, ONE repair, then accepted. Not 5,347.
         assertEquals(fake.answers, [nameRefusal(wire, 1), "ok"]);
         assertEquals(fake.bodies.length, 2);
@@ -245,7 +244,7 @@ Deno.test("shape: an oversized image JUST READ (in a tool result) — only the n
       said("", { tool_calls: [call("r1", "repl_run")] }),
       result("r1", "repl_run", [{ type: "text", text: "here it is" }, image(big)]),
     ]);
-    const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
     assertEquals(fake.answers.length, 2, JSON.stringify(fake.answers));
     assertStringIncludes(fake.answers[0], "image dimensions exceed");
     assertEquals(fake.answers[1], "ok");
@@ -276,7 +275,7 @@ Deno.test("shape: a refusal naming NOTHING (OpenAI-compatible mime mismatch) tak
       said("A small picture."),
       human([{ type: "text", text: "and this one?" }, image(fresh)]),
     ]);
-    const run = await runTask(new OpenAIProvider("m", fake.url, undefined), history, dir);
+    const run = await oneTurn(new OpenAIProvider("m", fake.url, undefined), history, dir);
     assertEquals(fake.answers, [OPENAI.mimeMismatch, "ok"]);
     assertEquals(run.status, "idle", run.handoff);
     assert(
@@ -312,7 +311,7 @@ Deno.test("shape: a sixth document — the refused request's new one goes, and t
       said("Read them."),
       human([{ type: "text", text: "one more" }, doc("e")]),
     ]);
-    const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
     assertEquals(fake.answers, [BEDROCK.tooManyDocuments, "ok"]);
     assert(run.transcript.some((m) => textOf(m).includes("the document e (csv")));
   });
@@ -325,7 +324,7 @@ Deno.test("shape: an OLD poison (resumed session) — nothing new to rewrite, so
       human([{ type: "text", text: "what is in this picture?" }, image(big)]),
       said("A very large picture."),
     ]);
-    const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
     assertEquals(fake.answers.length, 2, JSON.stringify(fake.answers));
     assertStringIncludes(fake.answers[0], "image exceeds 5 MB maximum");
     assertEquals(fake.answers[1], "ok");
@@ -354,7 +353,7 @@ Deno.test("shape: a stale signature (issue #3) — the delta rewrite does not cu
       said("done", { reasoning: { text: "", signature: "SIG-AFTER" } }),
       human("one more"),
     ]);
-    const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
     // Refused, delta rewritten (SIG-AFTER goes, SIG-STALE stays), refused, whole history, accepted.
     assertEquals(fake.answers, [refusal, refusal, "ok"]);
     assertEquals(run.status, "idle", run.handoff);
@@ -389,7 +388,7 @@ Deno.test("shape: a provider tightens a rule mid-session (no toolUse at all now)
       result("a", "repl_run", "1"),
       said("Done."),
     ]);
-    const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
     assertEquals(fake.answers, [BEDROCK.blank(1, 0), "ok"], "the delta had nothing to rewrite");
     assertEquals(run.status, "idle", run.handoff);
   });
@@ -416,7 +415,7 @@ Deno.test("shape: blank text — prevented on the wire, and a rewrite never prod
 // ---------------------------------------------------------------------------------------------------
 // THE CAP: a refusal no rewrite can cure fails cleanly, ONCE, with the provider's words.
 
-Deno.test("cap: a refusal that repeats after the rewrites fails once — 3 requests, never a loop", async () => {
+Deno.test("cap: a refusal that repeats after the rewrites ends the turn once — 3 requests, never a loop", async () => {
   const words = "The model returned the following errors: something about the system prompt";
   await withConverse({ refuse: () => words }, async (fake, dir) => {
     const history = resumed(dir, [
@@ -426,10 +425,10 @@ Deno.test("cap: a refusal that repeats after the rewrites fails once — 3 reque
       said("", { tool_calls: [call("b", DOTTED)] }),
       result("b", DOTTED, "[loom] unknown tool"),
     ]);
-    const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
     // The first request, the delta rewrite, the whole-history rewrite. Then the turn fails.
     assertEquals(fake.bodies.length, 3, JSON.stringify(fake.answers));
-    assertEquals(run.status, "failed", run.handoff);
+    assertEquals(run.status, "idle", run.handoff); // handed back: "continue" may retry it
     assertStringIncludes(run.handoff, words, "the provider's own words");
     assertStringIncludes(run.handoff, "repaired the request 2 times");
     await new Promise((r) => setTimeout(r, 200));
@@ -437,16 +436,16 @@ Deno.test("cap: a refusal that repeats after the rewrites fails once — 3 reque
   });
 });
 
-Deno.test("cap: a plain-text conversation refused fails at once — there is nothing a rewrite could change", async () => {
+Deno.test("cap: a plain-text conversation refused ends the turn at once — there is nothing a rewrite could change", async () => {
   const words = "The model returned the following errors: no";
   await withConverse({ refuse: () => words }, async (fake, dir) => {
-    const run = await runTask(
+    const run = await oneTurn(
       new BedrockProvider("test-model", 16),
       resumed(dir, [human("go"), said("ok")]),
       dir,
     );
     assertEquals(fake.bodies.length, 1);
-    assertEquals(run.status, "failed", run.handoff);
+    assertEquals(run.status, "idle", run.handoff); // handed back: "continue" may retry it
     assertStringIncludes(run.handoff, words);
   });
 });
@@ -473,7 +472,7 @@ Deno.test("a 400 that is not a validation error is not repaired — the turn end
       said("", { tool_calls: [call("a", "repl_run")] }),
       result("a", "repl_run", "1"),
     ]);
-    const run = await runTask(
+    const run = await oneTurn(
       new BedrockProvider("test-model", 16, true, awsTarget(url)),
       history,
       dir,
@@ -483,7 +482,7 @@ Deno.test("a 400 that is not a validation error is not repaired — the turn end
       1,
       "sent once: a rewrite cannot cure a refusal that is not about the request",
     );
-    assertEquals(run.status, "failed", run.handoff);
+    assertEquals(run.status, "idle", run.handoff); // handed back: "continue" may retry it
     assertStringIncludes(run.handoff, "model-call cap reached", "the provider's own words");
     assertEquals(notices(run.transcript).length, 0, "no rewrite notice");
     assert(run.transcript.some((m) => m.tool_calls?.length), "the tool call is still a tool call");
@@ -526,7 +525,7 @@ Deno.test("cap: a compaction does not use up a rewrite — too long, then an OLD
     msgs.push(human("now check"));
     msgs.push(said("", { tool_calls: [call("c1", "repl_run")] }));
     msgs.push(result("c1", "repl_run", "done"));
-    const run = await runTask(new BedrockProvider("test-model", 16), resumed(dir, msgs), dir);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), resumed(dir, msgs), dir);
     assertEquals(run.status, "idle", run.handoff + " " + JSON.stringify(fake.answers));
     assertEquals(fake.answers.at(-1), "ok");
     assert(fake.answers.includes(pictures), "the picture refusal happened");
@@ -550,8 +549,8 @@ Deno.test("cap: a provider that refuses EVERY request as too long stops after tw
         msgs.push(human("more " + k + " " + "z".repeat(3000)));
         msgs.push(said("b" + k));
       }
-      const run = await runTask(new BedrockProvider("test-model", 16), resumed(dir, msgs), dir);
-      assertEquals(run.status, "failed", run.handoff);
+      const run = await oneTurn(new BedrockProvider("test-model", 16), resumed(dir, msgs), dir);
+      assertEquals(run.status, "idle", run.handoff); // handed back: "continue" may retry it
       assertStringIncludes(run.handoff, "Input is too long for requested model.");
       assertStringIncludes(
         run.handoff,
@@ -585,7 +584,7 @@ for (
       const msgs = longHistory();
       msgs.push(human([{ type: "text", text: "look" }, image(png(10, 10))]));
       msgs.push(said("seen"));
-      const run = await runTask(new BedrockProvider("test-model", 16), resumed(dir, msgs), dir);
+      const run = await oneTurn(new BedrockProvider("test-model", 16), resumed(dir, msgs), dir);
       assertEquals(fake.answers[0], sentence);
       assertEquals(fake.answers.at(-1), "ok", JSON.stringify(fake.answers));
       assertEquals(run.status, "idle", run.handoff);
@@ -637,7 +636,7 @@ Deno.test("notice: the provider's words are QUOTED and capped; the archive keeps
       said("", { tool_calls: [call("a", "repl_run")] }),
       result("a", "repl_run", [{ type: "text", text: "shot" }, image(png(10, 10))]),
     ]);
-    const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
     assertEquals(run.status, "idle", run.handoff);
     const [notice] = notices(run.transcript);
     const text = textOf(notice);
@@ -667,16 +666,15 @@ Deno.test("adversarial: interactive, a provider refusing EVERY request — bound
       result("b", DOTTED, "[loom] unknown tool"),
     ]);
     const rollout = new Rollout({
-      task: "carry on",
       workdir: dir,
       logDir: join(dir, "logs"),
       provider: new BedrockProvider("test-model", 16),
       maxContext: 200_000,
-      mode: "interactive",
       resume: history,
     });
     try {
       const root = rollout.start();
+      root.send("carry on");
       /** Until the fake has seen no new request for two polls in a row. */
       const settle = async () => {
         let n = -1;
@@ -713,7 +711,7 @@ Deno.test("adversarial: a refusal right after a compaction (resumed with a summa
       said("", { tool_calls: [call("r1", "repl_run")], reasoning: { text: "", signature: "S" } }),
       result("r1", "repl_run", [{ type: "text", text: "here" }, image(big)]),
     ]);
-    const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
     assertEquals(fake.answers.length, 2, JSON.stringify(fake.answers));
     assertEquals(run.status, "idle", run.handoff);
     assert(run.transcript.some((m) => m.about?.kind === "compaction"), "the summary is kept");
@@ -732,7 +730,7 @@ Deno.test("adversarial: the bad picture is in the person's NEWEST message — on
       said("ready"),
       human([{ type: "text", text: "what is in this?" }, image(big)]),
     ]);
-    const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
     assertEquals(fake.answers.length, 2, JSON.stringify(fake.answers));
     assertEquals(run.status, "idle", run.handoff);
     const uses = (fake.bodies[1].messages as Json[]).flatMap((m) => m.content).filter((b: Json) =>
@@ -770,7 +768,7 @@ Deno.test("pii: the refused-turn REWRITE is masked like a push", async () => {
       }),
       result("r1", "repl_run", [{ type: "text", text: "here it is" }, image(big)]),
     ]);
-    const run = await runTask(new BedrockProvider("test-model", 16), history, dir, 200_000, home);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir, 200_000, home);
     assertEquals(fake.answers.length, 2, JSON.stringify(fake.answers));
     // THE REWRITTEN MESSAGES CARRY THE MARKER, and the retry does not carry the value either.
     assertStringIncludes(JSON.stringify(run.transcript), "[[masked file]]");

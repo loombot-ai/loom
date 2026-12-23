@@ -17,6 +17,7 @@ import {
 import { compressFinal, readRunText } from "../loom/run_gzip.ts";
 import { Session } from "../loom/session.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { oneTask } from "./fixtures/one_task.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-11-01T12:00:00Z");
@@ -358,7 +359,6 @@ Deno.test("prune: a Session prunes NOTHING at its close and sweeps no other run'
   const session = await Session.open({
     workdir,
     provider: "scripted:" + script,
-    task: "say ok",
     sessionFile: convo,
     maxContext: 200_000,
     maxProcesses: 8,
@@ -366,7 +366,7 @@ Deno.test("prune: a Session prunes NOTHING at its close and sweeps no other run'
   const rec = JSON.parse(Deno.readTextFileSync(join(session.runDir, "run.json")));
   assertEquals(rec.pid, Deno.pid, "run.json is on disk before the run does anything");
   assertEquals(rec.sealedAt, undefined, "and a running run is not sealed");
-  await session.rollout.run();
+  await oneTask(session, "say ok");
   await session.close();
   const mine = session.runDir.slice(folder.length + 1) + "/";
   assertEquals(
@@ -404,8 +404,6 @@ Deno.test("prune: a close takes its own run's folder and NEVER a sibling run's r
   const session = await Session.open({
     workdir,
     provider: "scripted:" + script,
-    task: "",
-    mode: "interactive",
     sessionFile: convo,
     maxContext: 200_000,
     maxProcesses: 8,
@@ -422,8 +420,6 @@ Deno.test("prune: a close takes its own run's folder and NEVER a sibling run's r
   const alone = await Session.open({
     workdir: solo.workdir,
     provider: "scripted:" + soloScript,
-    task: "",
-    mode: "interactive",
     sessionFile: solo.convo,
     maxContext: 200_000,
     maxProcesses: 8,

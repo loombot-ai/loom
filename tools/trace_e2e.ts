@@ -210,15 +210,17 @@ async function upload(origin: string, credPath: string, statePath: string): Prom
     // THE ONE OPTION THAT MAKES THIS A CHAIN: the run root. It is what the session door passes and what
     // nothing else does, and the root agent's folder — so the archive's — hangs off it.
     logDir: run,
-    task: `do six things ${"x".repeat(4000)}`,
     provider: new ScriptedProvider(script),
     maxContext: 100_000,
   });
   let archive = "";
   let compactions = 0;
   try {
-    await rollout.run();
-    const root = rollout.root!;
+    // One message and no more input: the root ends at the park after it (what `Session.end()` sets).
+    const root = rollout.start();
+    root.send(`do six things ${"x".repeat(4000)}`, "user", "user");
+    root.endOnIdle = true;
+    await root.done;
     compactions = root.compactions;
     const summary = (root.transcript[1] as { content: { text: string }[] }).content
       .map((b) => b.text).join("");

@@ -45,6 +45,7 @@ import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { onFakeClock } from "./fixtures/fake_clock.ts";
 import { FakeTime } from "@std/testing/time";
+import { answered, begin } from "./fixtures/one_task.ts";
 
 /** The fake clock's speed for the cases with no real I/O on the path (a wedged promise, a timer): 1000 fake ms a
  * wall-clock ms, so five rounds of the shipped `PREWIRE_MS` (50 s) replay in about 50 ms. */
@@ -299,18 +300,16 @@ Deno.test("the agent loop drops the provider's client on every fired deadline", 
     // never-compact mode any more, so every Rollout states its own window even when the test is about
     // something else entirely.
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir: await scratchDir("loom-prewire-"),
     provider: p as unknown as ScriptedProvider,
     firstEventMs: FIRST_EVENT_MS, // never reached: the provider's own pre-wire bound fires first
-    mode: "task",
   });
   // The turn spends five rounds of the SHIPPED `PREWIRE_MS` (50 s), on a fake clock at `IO` (about a second).
   const time = new FakeTime(undefined, { advanceRate: IO });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "probe");
     const deadline = Date.now() + 10 * 5 * PREWIRE_MS;
-    while (Date.now() < deadline && !root.lastHandoff) await new Promise((r) => setTimeout(r, 20));
+    while (Date.now() < deadline && !answered(root)) await new Promise((r) => setTimeout(r, 20));
     // A HANG IS A HANG, and the counts are the evidence: falling out of that loop used to be read by the
     // line below as "the handoff does not say 'never reached the wire'" — a claim about the product made
     // from a turn that never finished, which a loaded machine produces and nobody can check. Ten times
