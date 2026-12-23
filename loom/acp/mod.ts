@@ -21,6 +21,7 @@ import {
 import { ensureUserLibrary, userLibrary } from "../library.ts";
 import { homeDir } from "../home.ts";
 import { replChild } from "../repl/repl.ts";
+import { startNotes, sweepAtStart } from "../start_notes.ts";
 import { VERSION } from "../version.ts";
 import { AcpServer } from "./protocol.ts";
 import { LoomBackend } from "./backend.ts";
@@ -94,6 +95,9 @@ export async function acpCommand(argv: string[]): Promise<number> {
     return 1;
   }
   replChild();
+  // The start sweeps the CLI makes, through the same call: only DEAD runs' leftovers (`sweepAtStart` says why a
+  // live concurrent session is never touched). Its lines and failures go to stderr; stdout is the protocol.
+  await sweepAtStart(Deno.cwd(), startNotes().note);
   const backend = new LoomBackend({
     args,
     defaultSpec: args.provider ?? env("LOOM_ACP_PROVIDER"),

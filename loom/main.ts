@@ -40,7 +40,7 @@ import { ensureUserLibrary, taskEntryRead, userLibrary } from "./library.ts";
 import { homeDir } from "./home.ts";
 import { AGENT_LOG, rootAgentDir } from "./layout.ts";
 import { join } from "@std/path";
-import { startNotes } from "./start_notes.ts";
+import { startNotes, sweepAtStart } from "./start_notes.ts";
 import {
   DEFAULT_MAX_CONTEXT,
   DEFAULT_MAX_PROCESSES,
@@ -453,38 +453,9 @@ async function main(): Promise<number> {
   const notes = startNotes();
   const startNote = notes.note;
 
-  // THE ONE SWEEP THAT HAPPENS WITHOUT BEING ASKED, and it is here rather than in a daemon or a cron for
-  // the reason `bugs/merged/leaked-slack-mcp-trees.md` gives: SIGKILL runs no handler, so the only place
-  // a leak can be reclaimed is the NEXT start. It acts only where a dead run of THIS workdir is provable
-  // — see `sweepDeadRuns` — and reports what it did, because a process disappearing silently is the
-  // thing that made this bug take three days to notice. Before the UI exists, so a line cannot land in
-  // the middle of an ink frame.
-  try {
-    const { sweepDeadRuns } = await import("./doctor.ts");
-    const swept = await sweepDeadRuns(workdir);
-    for (const line of swept.lines) console.error(line);
-  } catch (e) {
-    // Never fatal, and never silent either: a sweep that cannot run fails the same way at every start.
-    startNote("[loom] start-time cleanup of dead runs failed: " + (e as Error).message);
-  }
-
-  // THE SAME ARGUMENT FOR DISK: the temp dirs of runs that are over.
-  //
-  // A quit removes its own and gives up after a second (`TMP_REMOVE_MS`), and a killed run removes nothing,
-  // so the leftovers can only be reclaimed here — 259 of them were in the temp root when this was written,
-  // one holding 3.86M files left by killed test suites and costing an unrelated `find` 12 seconds.
-  // AWAITED UP TO `START_SWEEP_BUDGET_MS` (300 ms), THEN LEFT IN THE BACKGROUND. Fired-and-forgotten, it
-  // never finished in a task run: `Deno.exit` came ~0.4 s later and a dead run's dir survived three task
-  // starts in a row (`tracking:on-disk-layout`, P5). What is left past the budget still
-  // dies with the process, so a huge sweep costs a start 300 ms, not its length. The REMOVAL lines are
-  // silent here on purpose — `loom` is a full-screen ink app a moment from now; `loombot` passes a log, its
-  // stderr being its log (`loom/tmpdir.ts`). A FAILURE is not silent (`startNote`, above).
-  try {
-    const { sweepStaleRunDirsAtStart } = await import("./tmpdir.ts");
-    await sweepStaleRunDirsAtStart({ warn: startNote });
-  } catch (e) {
-    startNote("[loom] start-time cleanup of stale temp dirs failed: " + (e as Error).message);
-  }
+  // THE START SWEEPS (`start_notes.ts` `sweepAtStart`, the same call `loom acp` makes): dead runs' leftovers
+  // in this workdir and stale run temp dirs. Before the UI exists, so a line cannot land in an ink frame.
+  await sweepAtStart(workdir, startNote);
 
   const invocation = await resolveTask(args);
   if (invocation === null) {

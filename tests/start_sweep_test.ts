@@ -1,12 +1,14 @@
-// THE START-TIME CLEANUP, measured from the outside: `loom` and `loombot` sweep the temp dirs of runs that are
-// over (`loom/tmpdir.ts`), and a start now WAITS for that sweep up to `START_SWEEP_BUDGET_MS` (C4 in
+// THE START-TIME CLEANUP, measured from the outside: `loom`, `loom acp` and `loombot` sweep the temp dirs of
+// runs that are over (`loom/tmpdir.ts`), and a start now WAITS for that sweep up to `START_SWEEP_BUDGET_MS` (C4 in
 // `tracking:on-disk-layout`). Fired and not awaited, it never finished in a task run: a dead
 // run's dir survived three task starts in a row (P5). And a sweep that FAILS says why, once, on stderr and in
 // the run's log, where it used to be a bare `failed++`.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { START_SWEEP_BUDGET_MS, sweepStaleRunDirsAtStart, writeOwner } from "../loom/tmpdir.ts";
-import { childEnv } from "./spawned.ts";
+import { childEnv, reapTree, unusedSleepSeconds } from "./spawned.ts";
+import { spawnAcp } from "../loom/acp/client.ts";
+import { recordSpawn, snapshot as psSnapshot } from "../loom/doctor.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { startNotes } from "../loom/start_notes.ts";
 import { notice, resetStore, snapshot } from "../loom/cli/store.ts";
@@ -157,30 +159,72 @@ Deno.test("start sweep: a removal that FAILS says why, once, on the failure chan
   }
 });
 
-Deno.test("start sweep: a task run says a cleanup it cannot get past, once, on stderr and in the run's log", async () => {
-  // THE WIRING, through a real task run: that `main.ts` sweeps at all, that it hands the failure to
-  // `startNote` — stderr while nothing is drawn, the run's log once the run exists — and that a failed
-  // cleanup never fails the run.
-  //
-  // STAGED SO THAT NO CLOCK IS INVOLVED: the temp root the child is given cannot be LISTED, which is the
-  // one failure the sweep reaches BEFORE the `ps` snapshot that makes every other outcome a race with
-  // `START_SWEEP_BUDGET_MS`. The child still makes its own run temp dir inside that root — creating one
-  // needs write and search, not read — so this is a task run that really ran, not a start that died
-  // before the run began. Verified: `DONE` in its stdout, exit 0.
-  //
-  // THE ROOT IS THE TEST'S OWN. Nothing here reads or writes another run's temp dir; the only directory
-  // the child is told about is the one this test made and chmods.
+/** A `loom acp` on a scripted model in a workdir of its own, with its own temp root and HOME. */
+async function acpRun(root: string, steps: unknown[] = [{ final: "DONE" }]) {
+  const workdir = await Deno.realPath(await scratchDir("loom-startsweep-wd-"));
+  const home = await scratchDir("loom-startsweep-home-");
+  const script = join(home, "script.json");
+  await Deno.writeTextFile(script, JSON.stringify(steps));
+  const acp = spawnAcp({
+    cwd: workdir,
+    args: ["--provider", "scripted:" + script],
+    env: childEnv({ TMPDIR: root, HOME: home }),
+  });
+  return { acp, workdir, home };
+}
+
+// STAGED SO THAT NO CLOCK IS INVOLVED, in both door tests below: the temp root the child is given cannot be
+// LISTED, which is the one failure the sweep reaches BEFORE the `ps` snapshot that makes every other outcome a
+// race with `START_SWEEP_BUDGET_MS`. The child still makes its own run temp dir inside that root — creating one
+// needs write and search, not read — so the run really ran. THE ROOT IS THE TEST'S OWN.
+
+Deno.test("start sweep: `loom acp` sweeps at its start, and says a cleanup it cannot get past once, on stderr", async () => {
+  // THE WIRING through `loom acp` (`start_notes.ts` `sweepAtStart`, the call the CLI makes too): that it sweeps
+  // at all, that a failure is one line on STDERR — stdout is the protocol and carries nothing else — and that a
+  // failed cleanup never fails the session.
+  const root = await scratchDir("loom-startsweep-unlistable-");
+  let r: Awaited<ReturnType<typeof acpRun>> | undefined;
+  try {
+    await Deno.chmod(root, 0o300);
+    r = await acpRun(root);
+    const sid = await r.acp.open();
+    const done = await r.acp.prompt(sid, "go");
+    assertEquals(
+      (done.result as Record<string, unknown>)?.stopReason,
+      "end_turn",
+      JSON.stringify(done),
+    );
+    assertStringIncludes(r.acp.answer(sid), "DONE");
+    assertEquals(
+      (await r.acp.close()).code,
+      0,
+      "a failed sweep must never fail the server: " + r.acp.err(),
+    );
+    assertEquals(r.acp.stray, [], "stdout carried a line that is not JSON-RPC");
+    const lines = r.acp.err().split("\n").filter((l) => l.includes("start-time cleanup"));
+    assertEquals(lines.length, 1, "exactly one line about the failure:\n" + r.acp.err());
+    assertStringIncludes(lines[0], "[loom] start-time cleanup could not remove " + root + ": ");
+    assert(/denied|not permitted|os error/i.test(lines[0]), "no reason in: " + lines[0]);
+  } finally {
+    await Deno.chmod(root, 0o755).catch(() => {});
+    for (const d of [root, r?.workdir, r?.home]) {
+      if (d) await Deno.remove(d, { recursive: true }).catch(() => {});
+    }
+  }
+});
+
+Deno.test("start sweep: the CLI writes a cleanup it cannot get past into the run's log, once", async () => {
+  // KEPT ON THE CLI because it is the CLI's: `main.ts` hands the start notes to the run's own log
+  // (`notes.toRunLog`), and `loom acp` has no one run to log into (its sessions come later, and several).
+  // Task mode is the only way to start the CLI without a terminal. The stderr half is the ACP test above.
   const root = await scratchDir("loom-startsweep-unlistable-");
   let r: Awaited<ReturnType<typeof taskRun>> | undefined;
   try {
     await Deno.chmod(root, 0o300);
     r = await taskRun(root);
     assertEquals(r.code, 0, "a failed sweep must never fail the run: " + r.err);
-    assertStringIncludes(r.out, "DONE");
     const lines = r.err.split("\n").filter((l) => l.includes("start-time cleanup"));
     assertEquals(lines.length, 1, "exactly one line about the failure:\n" + r.err);
-    assertStringIncludes(lines[0], "[loom] start-time cleanup could not remove " + root + ": ");
-    assert(/denied|not permitted|os error/i.test(lines[0]), "no reason in: " + lines[0]);
     const logs = await runLogs(r.workdir);
     assertEquals(logs.length, 1, "one run, one log");
     assertEquals(
@@ -192,6 +236,107 @@ Deno.test("start sweep: a task run says a cleanup it cannot get past, once, on s
     await Deno.chmod(root, 0o755).catch(() => {});
     for (const d of [root, r?.workdir, r?.home]) {
       if (d) await Deno.remove(d, { recursive: true }).catch(() => {});
+    }
+  }
+});
+
+/** An orphan (`ppid 1`) whose argv names `path`: `sh -c 'sleep N; : path'`, its spawner already gone. */
+async function orphanNaming(secs: number, path: string): Promise<{ pid: number; marker: string }> {
+  const marker = "sleep " + secs + "; : " + path;
+  const out = await new Deno.Command("sh", {
+    args: ["-c", "sh -c '" + marker + "' >/dev/null 2>&1 & echo $!"],
+    stdout: "piped",
+    stderr: "null",
+  }).output();
+  const pid = Number(new TextDecoder().decode(out.stdout).trim());
+  assert(Number.isInteger(pid) && pid > 0, "the spawner must report a pid");
+  for (let i = 0; i < 40; i++) {
+    const p = (await psSnapshot()).find((x) => x.pid === pid);
+    if (p && p.ppid <= 1) break;
+    await new Promise((res) => setTimeout(res, 50));
+  }
+  return { pid, marker };
+}
+
+const alive = (pid: number) => {
+  try {
+    Deno.kill(pid, "SIGCONT");
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+Deno.test("start sweep: a second `loom acp` in a workdir sweeps a DEAD run's leftover there and leaves a LIVE concurrent session alone", async () => {
+  // THE SAFETY CLAIM, end to end: an editor's `loom acp` (A) is serving in a workdir — mid-session, a repl up —
+  // when another loom (B) starts in the same workdir. B's start sweep must take what a dead run left and nothing
+  // of A's. Two orphans that name the workdir, identical but for their record: one recorded by an owner that is
+  // GONE (a SIGKILLed run's leak — swept), one recorded by A, which is ALIVE (left alone). Plus A itself: its
+  // repl answers again afterwards with the same pid, and its marked temp dir is still there.
+  const root = await scratchDir("loom-startsweep-live-root-");
+  const replPid = { tools: [{ name: "repl_run", args: { code: "return Deno.pid" } }] };
+  const a = await acpRun(root, [replPid, { final: "one" }, replPid, { final: "two" }]);
+  const home = a.home;
+  let b: ReturnType<typeof spawnAcp> | undefined;
+  let dead = 0, live = 0;
+  /** The pid the repl answered `return Deno.pid` with, in the session's updates from `from`. */
+  const pidOf = (acp: typeof a.acp, sid: string, from: number) =>
+    acp.updates(sid, from).filter((u) => u.sessionUpdate === "tool_call_update")
+      .map((u) => (u.rawOutput as { output?: string } | undefined)?.output).find(Boolean);
+  try {
+    const sidA = await a.acp.open();
+    assertEquals((await a.acp.prompt(sidA, "first")).error, undefined);
+    const repl1 = pidOf(a.acp, sidA, 0);
+    assert(repl1 && alive(Number(repl1)), "A's repl is up: " + JSON.stringify(a.acp.updates(sidA)));
+    const aDirs = [...Deno.readDirSync(root)].map((e) => e.name);
+    assert(
+      aDirs.length > 0,
+      "A made a marked temp dir in its root, or the temp half proves nothing",
+    );
+
+    const corpse = new Deno.Command("sh", { args: ["-c", "exit 0"] }).spawn();
+    await corpse.status;
+    const secs = await unusedSleepSeconds(41_000, 9_000, 1, 1);
+    const d = await orphanNaming(secs, a.workdir);
+    const l = await orphanNaming(secs + 1, a.workdir);
+    dead = d.pid;
+    live = l.pid;
+    const dir = join(home, ".loom", "state", "spawns");
+    recordSpawn(dead, { workdir: a.workdir, marker: d.marker, owner: corpse.pid, dir });
+    recordSpawn(live, { workdir: a.workdir, marker: l.marker, owner: a.acp.child.pid, dir });
+
+    // B: the same workdir, HOME and temp root — what a second editor window, or a CLI, would share with A.
+    b = spawnAcp({
+      cwd: a.workdir,
+      args: ["--provider", "scripted:" + join(home, "script.json")],
+      env: childEnv({ TMPDIR: root, HOME: home }),
+    });
+    assert(await b.open(), "B serves");
+    assertEquals((await b.close()).code, 0, b.err());
+    assertStringIncludes(b.err(), "swept a leftover of a dead run: pid " + dead);
+    for (let i = 0; i < 40 && alive(dead); i++) await new Promise((res) => setTimeout(res, 50));
+    assertEquals(alive(dead), false, "the dead run's leftover survived B's start:\n" + b.err());
+    assertEquals(alive(live), true, "B's start killed a process recorded by the LIVE session A");
+
+    const from = a.acp.got.length;
+    const again = await a.acp.prompt(sidA, "second");
+    assertEquals(
+      (again.result as Record<string, unknown>)?.stopReason,
+      "end_turn",
+      JSON.stringify(again),
+    );
+    assertEquals(pidOf(a.acp, sidA, from), repl1, "A's repl is the same process after B's start");
+    for (const n of aDirs) {
+      assert(await exists(join(root, n)), "B's start removed A's temp dir " + n);
+    }
+    assertEquals((await a.acp.close()).code, 0, a.acp.err());
+  } finally {
+    await a.acp.close().catch(() => {});
+    await b?.close().catch(() => {});
+    if (dead) await reapTree(dead);
+    if (live) await reapTree(live);
+    for (const x of [root, a.workdir, home]) {
+      await Deno.remove(x, { recursive: true }).catch(() => {});
     }
   }
 });

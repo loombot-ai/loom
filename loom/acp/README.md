@@ -32,7 +32,9 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
   collected `session/update`s, stderr, a bounded wait per call, signals, and a close that drains and returns the
   exit status. Used by `tests/` and `tools/` (`smoke.ts`, `agent-ab/`) and by nothing in loom.
 - `mod.ts` — **`acpCommand`**: flags and environment, stdout reserved for the protocol, signals through the CLI's
-  own `flushOnSignal`.
+  own `flushOnSignal`. Before the protocol starts it makes the CLI's own checks through the CLI's own code: a
+  refused flag value (`checkFlagValues`, e.g. `--max-context 0`) exits 2, and the start sweeps
+  (`start_notes.ts` `sweepAtStart`: dead runs' leftovers in the cwd, stale run temp dirs) report on stderr.
 
 ## Environment
 
@@ -82,8 +84,7 @@ is refused (`-32002`), and so is one that is not a plain folder name (`-32602`):
 never starts a conversation.
 
 SEEDING a run is the same verb: write the seed in loom's conversation format as a NEW session there, load it,
-and send the last line as the prompt — `promptSeeded` in `client.ts` does exactly that from a `.jsonl` (the
-format `--task-file` takes, refused by the same rules).
+and send the last line as the prompt.
 
 ## How a turn ends
 
