@@ -6,7 +6,6 @@
 // The file holds NON-SYSTEM messages only, so line 0 is the first user message. Loading
 // is then `[buildSystem(caps), ...lines]` with no discard rule, which is what makes a
 // resumed conversation pick up an edited system prompt.
-import { NO_RESULT } from "./providers/rejection.ts";
 import { basename, join, resolve } from "@std/path";
 import { appendWhole } from "./append.ts";
 import type { ChatMessage } from "./providers/types.ts";
@@ -16,6 +15,7 @@ import {
   hasSubstance,
   labelsRequest,
   lastRequest,
+  noResult,
   requestCount,
   UNCONVERTED_LABEL,
   UnconvertedConversationError,
@@ -855,8 +855,8 @@ export function readSession(path: string): ChatMessage[] {
  * stop between an assistant's `tool_calls` and its `tool` replies, and a provider refuses a history with
  * a call that has no result. Cutting the open turn would drop every message after it.
  *
- * Each missing result is SUPPLIED, right after the results that did land, in the words the send-time
- * pairing guard uses (`providers/rejection.ts` `NO_RESULT`) — so the model's context, the file (which
+ * Each missing result is SUPPLIED, right after the results that did land, as the harness's `noResult` — the
+ * one the send-time pairing guard uses (`providers/rejection.ts`) — so the model's context, the file (which
  * `Session.open` rewrites when this changes the length) and the request all say the same thing, and
  * nothing the model or the person wrote is dropped. The guard stays as the backstop for whatever reaches
  * a provider without passing through here. Returns the input array itself when nothing was open.
@@ -878,13 +878,7 @@ export function trim(msgs: ChatMessage[]): ChatMessage[] {
     if (out) {
       out.push(...msgs.slice(i, j));
       for (const c of open) {
-        out.push({
-          role: "tool",
-          from: "tool",
-          name: c.function?.name ?? c.name,
-          tool_call_id: c.id,
-          content: NO_RESULT,
-        });
+        out.push(noResult(c.id, c.function?.name ?? c.name));
       }
     }
     i = j - 1;

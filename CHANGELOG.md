@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The result loom supplies for a call whose own never landed is the harness's.** A crash between a call and its
+  result is repaired on load (and in the request, by the pairing guard) with a tool result `from: "loom"`,
+  `about: { kind: "no-result" }`, and `loom acp` replays
+  that call as `failed`. A stored repair from an earlier loom (`from: "tool"`) is read as written.
 - **A `Rollout`'s root is always a conversation.** `RolloutOptions.mode`, `RunMode`, `DEFAULT_RUN_MODE`,
   `RolloutOptions.task`, `SessionOptions.task` and `Rollout.run()` are deleted: the root waits for its first message,
   hands a provider error back for "continue", and ends when `Session.end()` says no more input is coming. With them

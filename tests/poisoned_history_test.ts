@@ -6,6 +6,7 @@
 // repair itself (rewrite what the refused request added as text, widen once, cap, too-long compacts) is
 // `refused_turn_test.ts`.
 import type { AgentWorker } from "../loom/worker/agent.ts";
+import { noResult } from "../loom/provenance.ts";
 import { assert, assertEquals, assertInstanceOf, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { imageBlock } from "../loom/blocks.ts";
@@ -16,7 +17,6 @@ import { AnthropicProvider } from "../loom/providers/anthropic.ts";
 import { converseRejection as converseErr } from "../loom/providers/bedrock.ts";
 import {
   ContentRefusal,
-  NO_RESULT,
   pairToolCalls,
   ProviderRejection,
   refusalNotice,
@@ -585,7 +585,7 @@ Deno.test("pairing guard: a stray result becomes a labelled user message; a miss
   const p = pairToolCalls(t);
   assertEquals(p.messages.map((m) => m.role), ["system", "user", "assistant", "tool", "tool"]);
   assertStringIncludes(p.messages[1].content, "orphan");
-  assertEquals(p.messages[4], { role: "tool", tool_call_id: "a", content: NO_RESULT });
+  assertEquals(p.messages[4], noResult("a"));
   assertEquals(p.origin, [0, 1, 2, 3, -1]);
   const ok: ChatMessage[] = [t[0], { role: "user", content: "hi" }];
   assert(

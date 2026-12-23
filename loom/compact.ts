@@ -18,6 +18,7 @@
 // turn's `tool_call_id`. Cut between them and the provider sees a call with no result and rejects
 // the request — not a degraded conversation, a failed one.
 import type { ChatMessage } from "./providers/types.ts";
+import { harnessMessage } from "./provenance.ts";
 
 /**
  * The largest cut ≤ `target` that leaves no tool call unanswered.
@@ -195,24 +196,20 @@ export function applyCompaction(
  * compaction that already happened (Xiaohu, 2026-10-18). The pointer is the part with a use.
  */
 export function summaryMessage(text: string, archivePath: string): ChatMessage {
+  // Who wrote it, as a field: the text's `[loom]` is for the model (`../provenance.ts`).
+  const said = {
+    type: "text" as const,
+    // The summary FIRST, the pointer LAST. The pointer is the one sentence with a use (Xiaohu, 2026-11-08).
+    text: `[loom] Summary of what happened:\n${text}\n\n` +
+      `The full text is in ${archivePath} — read any of it with ` +
+      `code if you need a detail this summary omits (read() opens it by this name once it is kept ` +
+      `gzipped, as .gz beside it).`,
+  };
   return {
-    role: "user",
-    // Who wrote it, as a field: the text's `[loom]` is for the model (`../provenance.ts`).
-    from: "loom",
-    about: { kind: "compaction" },
+    ...harnessMessage({ kind: "compaction" }, "user", [said]),
     // WHEN, because the page has to place this among the messages and the notices (`loombot/web_items.ts`) -
     // and because that moment is the floor under which a notice describes a turn nobody can see any more.
-    // Its sibling `refused-turn` message has carried this stamp all along (`worker/agent.ts`); this one did
-    // not, so the page had no date for the compaction at all.
     at: Date.now(),
-    content: [{
-      type: "text",
-      // The summary FIRST, the pointer LAST. The pointer is the one sentence with a use (Xiaohu, 2026-11-08).
-      text: `[loom] Summary of what happened:\n${text}\n\n` +
-        `The full text is in ${archivePath} — read any of it with ` +
-        `code if you need a detail this summary omits (read() opens it by this name once it is kept ` +
-        `gzipped, as .gz beside it).`,
-    }],
   };
 }
 

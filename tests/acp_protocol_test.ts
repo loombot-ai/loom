@@ -17,6 +17,7 @@ import {
   specOfModelValue,
   type Update,
 } from "../loom/acp/protocol.ts";
+import { harnessMessage, noResult } from "../loom/provenance.ts";
 
 type Msg = Record<string, unknown>;
 
@@ -207,6 +208,40 @@ Deno.test("project: a repl call that THREW shows its error, not an empty result"
   assertEquals(res.status, "failed");
   assertEquals((res.rawOutput as Msg).output, "Error: boom");
   assertEquals(res.content, [{ type: "content", content: { type: "text", text: "Error: boom" } }]);
+});
+
+Deno.test("project: a result the harness supplied for a call that never got one is a FAILED call", () => {
+  const call = (id: string) => ({
+    role: "assistant",
+    from: "agent",
+    content: "",
+    tool_calls: [{ id, type: "function", function: { name: "repl_run", arguments: "{}" } }],
+  });
+  const u = replay([
+    call("lost"),
+    noResult("lost", "repl_run"),
+    call("kept"),
+    // A tool message the harness did not write is a real result, whatever its words.
+    { role: "tool", from: "tool", tool_call_id: "kept", content: noResult("").content },
+  ]);
+  const statuses = u.filter((x) => x.sessionUpdate === "tool_call_update").map((
+    x,
+  ) => [x.toolCallId, x.status]);
+  // MUTANT: drop the `callResult` test from `project`'s `failed` — the first is "completed".
+  assertEquals(statuses, [["lost", "failed"], ["kept", "completed"]]);
+});
+
+Deno.test("replay: the harness's own words are not replayed as the person's, nor its turn as the reply", () => {
+  const u = replay([
+    { role: "user", from: "human", content: "hello" },
+    { ...harnessMessage({ kind: "front-end" }, "user", "[loom] resumed in the terminal"), at: 1 },
+    { ...harnessMessage({ kind: "opening" }, "assistant", "set up"), at: 1 },
+    { role: "assistant", from: "agent", content: "hi" },
+  ]);
+  assertEquals(u, [
+    { sessionUpdate: "user_message_chunk", content: { type: "text", text: "hello" } },
+    { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "hi" } },
+  ]);
 });
 
 Deno.test("project: a sub-agent's calls are labelled with _meta.loom, prefixed ids, and no prose", () => {
