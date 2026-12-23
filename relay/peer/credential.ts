@@ -1,14 +1,10 @@
 // THE PHONE'S OWN CREDENTIAL: WHERE IT COMES FROM, WHERE IT LIVES, AND HOW IT IS RENEWED.
 //
-// WHAT CHANGED, IN ONE PARAGRAPH. A phone used to be handed the machine's own line - its url, its DEVICE KEY
-// and the machine's lease - and it proved itself to the relay by deriving the same admission token the machine
-// derives. The account page hands it something else: a ONE-TIME TICKET on a link, which this module exchanges
-// for a CLIENT lease that names the
-// device and an expiry MINUTES away, plus this phone's own `clientId` - which the ACCOUNT keeps as the name of
-// this phone and the signed lease does not carry. The device
-// key is not in any of it, and the
-// phone never needs it: it dials with `clientLeaseProtocols(lease)` and pins the device BY ID (a hash of the
-// key, which is what `deviceId` is).
+// The account page hands a phone a ONE-TIME TICKET on a link, which this module exchanges for a CLIENT
+// lease that names the device and an expiry MINUTES away, plus this phone's own `clientId` - which the
+// ACCOUNT keeps as the name of this phone and the signed lease does not carry. The device key is not in any
+// of it, and the phone never needs it: it dials with `clientLeaseProtocols(lease)` and pins the device BY
+// ID (a hash of the key, which is what `deviceId` is).
 //
 // WHY A SMALL SYNCHRONOUS STORE AND NOT IndexedDB (where the pairing line lives): the credential is small, it
 // is replaced wholesale every few minutes, and it must be readable SYNCHRONOUSLY at boot - a page that has to
@@ -16,13 +12,11 @@
 // spent the moment it is claimed, so what is stored is a lease that expires; a credential left on a phone that
 // is never used again is worth minutes, not a week.
 //
-// WHICH STORE IS THE CALLER'S, AND IT IS NOT THIS FILE'S ANSWER (`CredentialStore` below). This paragraph and
-// the interface both said `localStorage` until 2026-10-20, and the phone's page passed `sessionStorage` from
-// then until 2026-10-31. A LEASE IS NOW AN AUTHORISATION FOR THE BROWSER AND NOT FOR A TAB (card
-// t20261031-194335-9947): it is in `localStorage`, shared by every tab, and bounded by its own `exp` - because
-// the owner's overnight tab lost its `sessionStorage` and could not even ask for a new lease, since the device
-// id lived in that store beside it. The two-bug hunt of 2026-10-17 found the writer and the reader disagreeing
-// about exactly this, which is why the store is a parameter at all.
+// WHICH STORE IS THE CALLER'S, AND IT IS NOT THIS FILE'S ANSWER (`CredentialStore` below). A LEASE
+// IS AN AUTHORISATION FOR THE BROWSER AND NOT FOR A TAB (card t20261031-194335-9947): it is in
+// `localStorage`, shared by every tab, and bounded by its own `exp` - because a tab's `sessionStorage` can
+// be lost overnight, and with it the means to ask for a new lease. The writer and the reader must agree on
+// the store, which is why it is a parameter at all.
 //
 // EVERYTHING HERE TAKES WHAT IT NEEDS AS AN ARGUMENT - the storage, the fetch, the clock, the account's origin
 // - because a page is the one place in this repository that cannot be tested by running it: `relay/peer/`'s
@@ -54,12 +48,9 @@ import { SEAM } from "../seam.generated.ts";
 /**
  * THE KEYS. ONE CREDENTIAL PER DEVICE, and this is only the PREFIX of the key it names.
  *
- * IT USED TO BE ONE KEY FOR EVERYTHING, and the comment here said so: "One phone, one relay, one credential
- * at a time." That is true of one PHONE and false of one BROWSER: two tabs on the same origin share
- * `localStorage`, so the second machine a person opened OVERWROTE the first one - and the first tab, on its
- * next reload, silently became the second machine. THE DEVICE IS PART OF THE KEY (`:<deviceId>`), and that
- * key is the ONLY one read or written here: the plain key it grew out of is not consulted at all any more,
- * so a store still holding one is ignored rather than half-believed. Which device a tab is looking at is NOT
+ * THE DEVICE IS PART OF THE KEY (`:<deviceId>`), because two tabs on the same origin share `localStorage`:
+ * one key for every machine would let the second machine a person opened overwrite the first. That key is
+ * the ONLY one read or written here; a plain `loom-relay-credential` in a store is ignored. Which device a tab is looking at is NOT
  * STORED AT ALL: it is in the address (`deviceFromPanelPath` below), so two tabs on two machines never
  * consult one answer, and a tab the browser discarded can always rebuild it.
  */
@@ -116,8 +107,6 @@ interface Answer {
  * THE MACHINE A PANEL'S ADDRESS NAMES, or null when the address names none. `relay.loombot.ai/server/<id>/`
  * IS THE PANEL (card t20261031-194335-9947), and this is the ONLY way the page learns which machine it is for:
  * the device id is in no store at all, so a tab the browser discarded overnight can always rebuild it.
- *
- * AN ADDRESS CANNOT BE DISCARDED.
  *
  * THE ALPHABET IS CHECKED, and it is the relay's own (`loom-hq` `apps/loom-relay/routing.ts` `isRoutingKey`):
  * a device id is a DNS label, so anything else - a traversal, an encoded slash, a junk segment - is an address

@@ -622,8 +622,8 @@ export async function main(argv: string[]): Promise<number> {
     );
     return 2;
   }
-  // THE CONFIG FILE HOLDS THE MODEL a session runs on. That moves the cost of a broken file from 'loombot does not start' to 'a
-  // SESSION does not start' - deliberately. A file that cannot be READ is a WARNING here and a REFUSAL AT
+  // THE CONFIG FILE HOLDS THE MODEL a session runs on. That moves the cost of a broken file from
+  // 'loombot does not start' to 'a SESSION does not start' - deliberately. A file that cannot be READ is a WARNING here and a REFUSAL AT
   // THE SESSION (see `sessionProvider`), because the page, the panel and this server must all come up: the
   // page is what fixes it, and a daemon that refused to boot would be a daemon with no way to repair itself.
   //

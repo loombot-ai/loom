@@ -1931,8 +1931,9 @@ export function panelParked() {
  * exists to avoid.
  */
 /**
- * THE STATE WORD A ROW IS ABOUT: the row's `state`, or `closed` for a row without one. ONE function, because a row arrives through three doors (the snapshot, a frame that carries rows, and the
- * answer to a press) and all three must spell the same word; `panelStatus` and `panelLearnState` both read it here.
+ * THE STATE WORD A ROW IS ABOUT: the row's `state`, or `closed` for a row without one. ONE function,
+ * because a row arrives through three doors (the snapshot, a frame that carries rows, and the answer to a
+ * press) and all three must spell the same word; `panelStatus` and `panelLearnState` both read it here.
  */
 function panelRowState(w) {
   return typeof w.state === "string" ? w.state : "closed";

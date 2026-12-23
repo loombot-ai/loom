@@ -163,9 +163,8 @@ export function viaRelay(req: Request, mark: string | undefined): boolean {
 /**
  * The session value this request presents, from the cookie, or undefined.
  *
- * THE NAME IS THE INSTANCE'S (`cookieName`) and it is the only thing read: `loom_token` is not a fallback, not
- * for one release — a browser still holding one presents nothing as far as this loop is concerned, which is
- * the fail-closed direction. A `?token=` or `?code=` in the query is not a credential either.
+ * THE NAME IS THE INSTANCE'S (`cookieName`) and it is the only thing read: a browser holding any other
+ * cookie presents nothing as far as this loop is concerned, which is the fail-closed direction. A `?token=` or `?code=` in the query is not a credential either.
  *
  * **The query string is not consulted, deliberately.** A token in a URL is a token in the history, the
  * `Referer` and the logs, so there is no one-time exchange to make there (see the header comment). The
@@ -478,9 +477,7 @@ export function loginRefusal(nowMs = Date.now()): Response | undefined {
   if (nowMs >= LOGIN_FAILURES.untilMs) return undefined;
   const secs = Math.max(1, Math.ceil((LOGIN_FAILURES.untilMs - nowMs) / 1000));
   return new Response(
-    // NOTHING TO CHECK ANY MORE (2026-10-05): this used to end "or check the token loombot was started
-    // with", and there is no token to check - a device holds a key, and nobody types a secret any more.
-    // Waiting is the only thing true for every caller.
+    // Waiting is the only advice true for every caller: a device holds a key, and nobody types a secret.
     "429 too many attempts\n\nWait " + secs + "s and try again.\n",
     {
       status: 429,
@@ -548,11 +545,8 @@ export function isLoopback(host: string): boolean {
  * THE PAIRING PAGE: the terminal's six-digit code, a key made ON THIS DEVICE, and a way in for a browser
  * that cannot run the script.
  *
- * **THE PAGE NOW CARRIES A SCRIPT, AND THAT IS THE WHOLE CHANGE** (2026-10-05). It used to argue the other
- * way - "a form that posts to a URL is the whole interaction, and JavaScript could only make it fail in more
- * ways" - and that was true while a code bought a session. It cannot be true any more: the credential a device
- * holds is a PRIVATE KEY that must never leave it, so the key has to be generated here, by this page, and only
- * its public half goes to the server. What the page buys for it: `extractable: false`, so the key is not
+ * **THE PAGE CARRIES A SCRIPT** because the credential a device holds is a PRIVATE KEY that must never
+ * leave it, so the key has to be generated here, by this page, and only its public half goes to the server. What the page buys for it: `extractable: false`, so the key is not
  * readable even by script running on this origin, and a store (IndexedDB) that keeps it across navigations.
  *
  * **NO SECOND UNAUTHENTICATED ROUTE.** The script is INLINE rather than a `/pairing.js`, because a separate
@@ -568,11 +562,8 @@ export function isLoopback(host: string): boolean {
  * script's own constants, and it is handed no credential of any kind. The code a person types is read by the
  * script and sent straight to `enrollRoute` — it never passes through this string.
  *
- * **THE PAGE SAYS WHAT TO DO, AND NOTHING ABOUT HOW IT WORKS** (2026-10-05). It used to open with a second
- * sentence narrating the mechanism at the person: "This browser then becomes a DEVICE of this loombot: it
- * generates a key of its own that never leaves it, and the server is told only the public half." That is the
- * design, and it is described ABOVE; what the page keeps is the instruction and the two facts that change what
- * a person does - five minutes, once.
+ * **THE PAGE SAYS WHAT TO DO, AND NOTHING ABOUT HOW IT WORKS**: the design is described ABOVE; what the
+ * page keeps is the instruction and the two facts that change what a person does - five minutes, once.
  *
  * **THE INSTRUCTION IS HIDDEN IN THE SERVED BYTES, AND THE SCRIPT PUTS IT UP** (Xiaohu's flash, 2026-10-05).
  * Every time he reopened loom on his phone, this page appeared for under a second before the chat page did. The
@@ -652,10 +643,8 @@ input.digits { font-family:var(--type-face-mono); letter-spacing:.4em; text-inde
 button { background:var(--line); color:var(--fg); border:0; border-radius:4px; padding:8px 14px; font:inherit; cursor:pointer }
 button:hover { color:var(--ok) }
 button:disabled { opacity:.5; cursor:default }
-/* p.err IS APPLIED, AND THAT IS THE CHOICE TAKEN (2026-10-05): an error used to keep the HINT styling - --dim,
-   the quietest thing here - because this rule had no wearer. Deleting it would have left a refusal reading as
-   an instruction, which is the same failure as telling somebody a correct code was refused, so sayErr() in the
-   script wears it instead. NO ALLOWLIST MARKER HERE - see the note at the top of this sheet: nothing in this sheet
+/* p.err IS APPLIED: sayErr() in the script wears it, because an error in the HINT styling would read as an
+   instruction, which is the same failure as telling somebody a correct code was refused. NO ALLOWLIST MARKER HERE - see the note at the top of this sheet: nothing in this sheet
    is read by the spacing guard, so the marker would claim a test that never looks. The 8px and 14px below are
    numbers this page ALREADY uses (the row gap and an input padding; the h1 margin below itself), not steps.
    No font-size here on purpose: it inherits the page's own --type-body (16px), and the one control a person

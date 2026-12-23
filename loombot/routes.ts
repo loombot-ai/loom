@@ -2261,8 +2261,7 @@ export function serveRegistry(
     // MACHINE rather than about one session, and all of them behind the guard above (saving a model is not
     // something an unauthenticated caller gets to do, and the state names paths and a variable NAME).
     // Everything they enforce lives in `provider_api.ts`: a save ends in a live call, and a delete takes the
-    // file's default with it when the default named what went. The sixth - `POST /apis/provider/key` - was deleted
-    // on 2026-10-17: it had no caller anywhere in the tree (see `provider_api.ts`'s header).
+    // file's default with it when the default named what went.
     //
     // THE LIST IS SPELLED OUT, so A NEW ROUTE THERE IS DEAD UNTIL IT IS NAMED HERE - measured 2026-10-05, when
     // `/apis/provider/delete` answered 404 from this file while `provider_api.ts` was serving it happily.

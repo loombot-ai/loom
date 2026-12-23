@@ -43,7 +43,7 @@ import {
   screenshot,
   setCookie,
 } from "./lib/cdp.ts";
-import { evidence, retired } from "./lib/rig.ts";
+import { evidence } from "./lib/rig.ts";
 import { AUTH, sessionCookie } from "../../tests/authed.ts";
 import { Registry } from "../../loombot/registry.ts";
 import { parseLoombotArgv, serveRegistry, sessionOptionsFor } from "../../loombot/serve.ts";
@@ -381,11 +381,6 @@ try {
       rows[name] = String(read.rowHTML || "");
     }
   }
-  retired(
-    "the state words, the dot, the door and the word counts of the 2026-11-09 row",
-    "718cf8c6, a3238282",
-    "the row is one name in every state, and the state is the phone's ink and aria-pressed (see EXPECT)",
-  );
 
   // RECONNECTING AND LINK-DOWN ARE ONE ROW BY DESIGN, AND EVERYTHING ELSE IS A DIFFERENT ROW. The markup says it
   // exactly; the pictures say it for the eye - a rig that photographed one state four times would pass every claim

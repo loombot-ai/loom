@@ -3316,7 +3316,7 @@ export function assetSrc(came) {
  * `/theme.css` it links. The socket lands on whatever origin the document is at, at the document's own path
  * plus `/ws` - so the document's path has to be ONE THIS EDGE ROUTES, and `/server/<id>/...` is the only shape it
  * routes by (`apps/loom-relay/routing.ts` `routeOf`). The edge admits that socket as the class's fourth
- * member and the machine admits it by the page token spliced into its own bytes.
+ * member.
  *
  * WHY NOT A LEASE IN THE ADDRESS, which is the obvious place to put one: a navigation has no header to carry a
  * credential, and a query is not inherited by a subresource - so `app.js` would arrive with nothing at all. The

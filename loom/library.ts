@@ -349,8 +349,7 @@ export function keywordProblems(name: string, keywords: readonly string[]): stri
  * What is wrong with ONE entry file's front matter, one line per finding — `[]` for an entry that is fine.
  *
  * `file` is the entry's own file name (`README.md` or `AGENT.md`), kept because a caller prints these
- * lines under the path they belong to; NO rule below reads it any more. The one that did demanded `as_of`
- * of an entry whose old name called it a fact, and `as_of` is now required of every entry.
+ * lines under the path they belong to; no rule below reads it.
  */
 export function frontMatterProblems(body: string): string[] {
   const block = body.match(FM_BLOCK)?.[1];
