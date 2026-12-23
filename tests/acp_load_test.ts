@@ -1,5 +1,5 @@
 /**
- * `session/load` OVER `loom acp` (and seeding through it): a real `loom acp` subprocess, a scripted model whose
+ * `session/load` OVER `loom acp`: a real `loom acp` subprocess, a scripted model whose
  * `{"sent": true}` step answers with the messages it was SENT, so what the model read is asserted rather than
  * inferred from the file. What is pinned:
  *
@@ -9,9 +9,7 @@
  *     `user_message_chunk`, the agent's as `agent_message_chunk`, each call as `tool_call` + `tool_call_update`;
  *   - the next prompt is answered with that history in the model's context, once, and the request once;
  *   - the request's `mcpServers` are mounted for a loaded session as for a new one;
- *   - an unknown id (and one that is not a plain folder name) is refused with a JSON-RPC error;
- *   - seeding (`promptSeeded` in `loom/acp/client.ts`): a `.jsonl` written as a NEW session under
- *     LOOM_ACP_TRACE_DIR, loaded, and its last line sent as the prompt — seed and request reach the model once.
+ *   - an unknown id (and one that is not a plain folder name) is refused with a JSON-RPC error.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
@@ -39,8 +37,8 @@ const HISTORY: ChatMessage[] = [
   { role: "assistant", content: "Remembered.", from: "agent" },
 ];
 
-/** A `loom acp` on a scripted model; `traces` sets LOOM_ACP_TRACE_DIR. */
-async function rig(steps: unknown[], traces = false) {
+/** A `loom acp` on a scripted model. */
+async function rig(steps: unknown[]) {
   const dir = await scratchDir("acp-load-");
   const ws = join(dir, "ws");
   await Deno.mkdir(ws, { recursive: true });
@@ -52,7 +50,6 @@ async function rig(steps: unknown[], traces = false) {
     env: childEnv({
       LOOM_ACP_PROVIDER: `scripted:${script}`,
       HOME: dir,
-      ...(traces ? { LOOM_ACP_TRACE_DIR: join(dir, "logs") } : {}),
     }),
   });
   return { dir, ws, acp };
@@ -196,44 +193,6 @@ Deno.test("session/load refuses an unknown id, and an id that is not a folder na
     // nothing was opened: the id is still unknown to session/prompt
     const p = await acp.prompt("no-such-session", "hi");
     assertEquals((p.error as Msg)?.code, -32602);
-  } finally {
-    const status = await acp.close();
-    assertEquals(status.code, 0, acp.err().slice(-2000));
-    assertEquals(acp.stray, []);
-  }
-});
-
-Deno.test("promptSeeded: a .jsonl seed becomes a NEW stored session, is loaded, and seed + request reach the model once", async () => {
-  const { dir, acp } = await rig([{ sent: true }], true);
-  const seedFile = join(dir, "seed.jsonl");
-  await Deno.writeTextFile(
-    seedFile,
-    [...HISTORY, { role: "user", content: "now say the word", from: "human" }]
-      .map((m) => JSON.stringify(m)).join("\n") + "\n",
-  );
-  try {
-    await acp.initialize();
-    const { sessionId, done } = await acp.promptSeeded(seedFile);
-    assertEquals((done.result as Msg)?.stopReason, "end_turn", JSON.stringify(done.error));
-    const all = acp.updates(sessionId);
-    // the seed was replayed to the client (once), the request was not part of it
-    assertEquals(
-      all.filter((u) => u.sessionUpdate === "user_message_chunk").length,
-      1,
-      JSON.stringify(all),
-    );
-    const texts = sentTexts(String((all.at(-1)!.content as Msg).text));
-    assertEquals(count(texts, "remember the word PLUM"), 1, JSON.stringify(texts));
-    assertEquals(count(texts, "PLUM-RESULT"), 1);
-    assertEquals(count(texts, "now say the word"), 1);
-    // written as a NEW session where this process keeps them (LOOM_ACP_TRACE_DIR/<id>/)
-    const stored = (await Deno.readTextFile(join(dir, "logs", sessionId, "conversation.jsonl")))
-      .trim()
-      .split("\n").map((l) => JSON.parse(l) as ChatMessage);
-    assertEquals(stored[0].content, "remember the word PLUM");
-    // the request once in what the PERSON said (the scripted reply quotes it back, so it is not counted)
-    const said = stored.filter((m) => m.role === "user").map((m) => JSON.stringify(m.content));
-    assertEquals(count(said, "now say the word"), 1, JSON.stringify(said));
   } finally {
     const status = await acp.close();
     assertEquals(status.code, 0, acp.err().slice(-2000));

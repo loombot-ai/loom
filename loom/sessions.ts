@@ -169,8 +169,7 @@ export function stamp(): string {
   return new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "");
 }
 
-/** A new session id: the FOLDER a new conversation is written to (also how a driver names a seeded one). */
-export function newId(): string {
+function newId(): string {
   return `${stamp()}-${crypto.randomUUID().slice(0, 4)}`;
 }
 

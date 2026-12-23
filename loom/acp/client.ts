@@ -12,8 +12,7 @@
  * bound is a HANG DETECTOR, its number a guess. `close()` ends input, waits for the exit, drains both pipes
  * and returns the status; a session ends at end of input or a signal, never on its own answer.
  */
-import { fromFileUrl, join } from "@std/path";
-import { loadTaskConversation, newId, sessionPath, writeSession } from "../sessions.ts";
+import { fromFileUrl } from "@std/path";
 // What the client SPAWNS, imported so `tools/test_changed.ts`'s graph joins every user of this client to the
 // code it drives (a subprocess is not an import edge).
 import "./mod.ts";
@@ -37,7 +36,7 @@ export interface AcpSpawn {
 const MAIN = fromFileUrl(import.meta.resolve("../main.ts"));
 
 /** Reject with `what` unless `p` settles within `ms`; the timer is cleared either way. */
-export function bounded<T>(p: Promise<T>, what: string, ms: number): Promise<T> {
+function bounded<T>(p: Promise<T>, what: string, ms: number): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     p,
@@ -46,8 +45,6 @@ export function bounded<T>(p: Promise<T>, what: string, ms: number): Promise<T> 
     }),
   ]).finally(() => clearTimeout(t));
 }
-
-export type AcpClient = Awaited<ReturnType<typeof spawnAcp>>;
 
 export function spawnAcp(o: AcpSpawn) {
   const ms = o.waitMs ?? 60_000;
@@ -107,24 +104,24 @@ export function spawnAcp(o: AcpSpawn) {
     for (const f of failOnEnd.splice(0)) f(ended);
   });
   /** `p`, failing as soon as stdout ends, and bounded. */
-  const live = <T>(p: Promise<T>, what: string, wait: number) =>
+  const live = <T>(p: Promise<T>, what: string) =>
     bounded(
       Promise.race([
         p,
         new Promise<T>((_, rej) => ended ? rej(ended) : failOnEnd.push(rej)),
       ]),
       what,
-      wait,
+      ms,
     );
   const send = (m: Msg) =>
     w.write(enc.encode(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n")).catch(() => {});
 
   /** A request; resolves with the whole response (`result` or `error`), bounded. */
-  const call = (method: string, params: unknown, wait = ms): Promise<Msg> => {
+  const call = (method: string, params: unknown): Promise<Msg> => {
     const id = nextId++;
     const p = new Promise<Msg>((r) => answered.set(id, r));
     void send({ id, method, params });
-    return live(p, method, wait);
+    return live(p, method);
   };
   const result = async (method: string, params: unknown): Promise<Msg> => {
     const r = await call(method, params);
@@ -132,12 +129,9 @@ export function spawnAcp(o: AcpSpawn) {
     return r.result as Msg;
   };
   const notify = (method: string, params: unknown) => void send({ method, params });
-  /** The first message from now on that `pred` accepts — or one already read, when `past` is true. */
-  const until = (pred: (m: Msg) => boolean, what: string, past = false, wait = ms) => {
-    const seen = past ? got.find(pred) : undefined;
-    if (seen) return Promise.resolve(seen);
-    return live(new Promise<Msg>((res) => waiters.push({ pred, res })), what, wait);
-  };
+  /** The first message from now on that `pred` accepts, bounded. */
+  const until = (pred: (m: Msg) => boolean, what: string) =>
+    live(new Promise<Msg>((res) => waiters.push({ pred, res })), what);
   const err = () => errText.join("");
   /** `session/update` payloads, optionally one session's, from message index `from`. */
   const updates = (sessionId?: string, from = 0): Msg[] =>
@@ -158,39 +152,13 @@ export function spawnAcp(o: AcpSpawn) {
     await initialize();
     return await newSession(cwd, mcpServers);
   };
-  const setModel = (sessionId: string, value: string) =>
-    result("session/set_config_option", { sessionId, configId: "model", value });
-  const prompt = (sessionId: string, text: string, wait = ms) =>
-    call("session/prompt", { sessionId, prompt: [{ type: "text", text }] }, wait);
-  /** Where the server keeps a session: LOOM_ACP_TRACE_DIR/<id>/ when it has one, else `<cwd>/.loom/sessions/<id>/`.
-   * KEEP IN STEP with the server's own rule, `backend.ts` `storedFile` - seeding writes where a load looks. */
-  const traceDir = o.env.LOOM_ACP_TRACE_DIR ??
-    (o.clearEnv ? undefined : Deno.env.get("LOOM_ACP_TRACE_DIR"));
-  const storedFile = (id: string, cwd: string) =>
-    traceDir ? join(traceDir, id, "conversation.jsonl") : sessionPath(id, cwd);
-  /**
-   * SEEDING: run a conversation that already happened, then its last line. `conversation` is a `.jsonl` in loom's
-   * own format (what `--task-file` takes, refused by the same rules, `loadTaskConversation`): everything but its
-   * last message is written as a NEW session where the server looks (`storedFile`), `session/load`ed — the
-   * server replays it and goes on in it — and the last message is sent as the prompt. So the model reads the seed
-   * once and the request once. After `initialize`.
-   */
-  const promptSeeded = async (
-    conversation: string,
-    opts: { cwd?: string; mcpServers?: unknown[]; wait?: number } = {},
-  ): Promise<{ sessionId: string; done: Msg }> => {
-    const cwd = opts.cwd ?? o.cwd;
-    const { seed, request } = loadTaskConversation(conversation);
-    const sessionId = newId();
-    writeSession(storedFile(sessionId, cwd), seed);
-    await result("session/load", { sessionId, cwd, mcpServers: opts.mcpServers ?? [] });
-    return { sessionId, done: await prompt(sessionId, request, opts.wait) };
-  };
+  const prompt = (sessionId: string, text: string) =>
+    call("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
 
   /** End input, wait for the exit (bounded; SIGKILL past it), drain both pipes: the exit status. */
-  const close = async (wait = ms): Promise<Deno.CommandStatus> => {
+  const close = async (): Promise<Deno.CommandStatus> => {
     await w.close().catch(() => {});
-    const status = await bounded(child.status, "loom acp's exit after end of input", wait)
+    const status = await bounded(child.status, "loom acp's exit after end of input", ms)
       .catch(async (e) => {
         try {
           child.kill("SIGKILL");
@@ -222,9 +190,7 @@ export function spawnAcp(o: AcpSpawn) {
     initialize,
     newSession,
     open,
-    setModel,
     prompt,
-    promptSeeded,
     signal,
     close,
   };
