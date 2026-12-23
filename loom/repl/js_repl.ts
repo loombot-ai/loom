@@ -986,14 +986,11 @@ async function runSh(
   // which the `ps` walk this replaced could not find: `(sleep 999 &); sleep 30` escaped it and held the pipe.
   // When the shell exits, on time or not, whatever is left in the group is SIGKILLed at once (`OwnedGroup`
   // sweeps at the leader's exit, while the stragglers still reserve the id), and the entry goes after that.
-  // `signal: AbortSignal.timeout(...)` used to be here with a comment claiming Deno reaped the whole tree;
-  // that claim is FALSE, measured 2026-09-23 on macOS + Deno 2: `sh("sleep 33301 & sleep 33302 & wait",
+  // NOT `signal: AbortSignal.timeout(...)`: Deno does not reap the whole tree (measured on macOS + Deno 2: `sh("sleep 33301 & sleep 33302 & wait",
   // {killAfterSec: 3})` killed the shell and left pids 4191 and 4192 alive with `ppid 1` a minute past the
-  // deadline, and since they inherited the PIPED stdout/stderr, `.output()` never resolved — the 900s
-  // `deno task check` report.
+  // deadline, and since they inherited the PIPED stdout/stderr, `.output()` never resolved).
   //
-  // stdin is NULL. fd 0 of this process is at EOF anyway (its only line was the credentials), so this is
-  // belt and braces rather than the guard it was when fd 0 was the request pipe (tracking:repl-sh-inherits-request-pipe).
+  // stdin is NULL: fd 0 of this process is at EOF anyway (its only line was the credentials).
   const bounded = !!opts.killAfterSec;
   const child = new Deno.Command("sh", {
     args: ["-c", cmd],
@@ -1123,9 +1120,7 @@ function paramSource(fn: (...a: unknown[]) => unknown): string {
  *
  * Three things fall out of the namespace:
  *
- *  - **Nothing can shadow the harness's globals any more.** `load` used to `Object.assign(globalThis,
- *    mod)`, so a module exporting `load` or `sh` replaced them permanently — measured, unrecoverable
- *    without `repl_stop`.
+ *  - **Nothing can shadow the harness's globals**: a module's exports live under its own name.
  *  - **Loading again is idempotent as an ADDRESS**, because the namespace is keyed by name rather than
  *    merged into one flat scope: an edited file replaces its own namespace and nothing else. What it does
  *    NOT do is unload the old instance, which stays resident with its timers and anything it spawned.
@@ -1430,13 +1425,8 @@ function startReport(
 /**
  * The one name check every WORKER verb runs, before anything is spawned.
  *
- * **There is no RESERVED name, and that is the point of the globals.** `tools.mount` used to be attached
- * over the very object that held the mounted namespaces, so a server called `mount` ran, held a child
- * process, reported its tools and was unreachable — with `Object.keys` unable to show the collision
- * either, the shadowing member being non-enumerable. `RESERVED_TOOL_NAMES` was the guard, checked here and
- * again in `Session.#mountServer`. With the verbs GLOBAL, `workers` carries no verb and no field, so there
- * is nothing left to shadow: the list and both of its enforcement sites are deleted, and a worker may be
- * named `mount`.
+ * **There is no RESERVED name, and that is the point of the globals**: `workers` carries no verb and no
+ * field, so nothing can be shadowed and a worker may be named anything, `mount` included.
  *
  * **Cross-CATEGORY collisions are gone by construction**, which is what splitting the namespace bought: a
  * loaded module lands in `tools.*` and a worker in `workers.*`, so the refusal for "already a local

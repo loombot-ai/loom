@@ -255,7 +255,7 @@ export function aboutWorker(m: ChatMessage, kind: WorkerKind): string | undefine
 
 /**
  * What a conversation from before `from` existed is called where it is LISTED (a session row, a
- * workspace's history): it cannot be opened, and nothing in loom converts it any more.
+ * workspace's history): it cannot be opened, and nothing converts it.
  */
 export const UNCONVERTED_LABEL =
   "(an old-format conversation, from before loom recorded who wrote each message — not opened)";

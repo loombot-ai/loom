@@ -4,9 +4,7 @@
 // been going for hours. A 503 ("Bedrock is unable to process your request") killed a live rollout
 // mid-task, and the harness treats a provider error as fatal by design.
 //
-// This file used to contain the MECHANISM too — `fetchWithRetry`, a loop around `fetch` that
-// classified statuses, backed off, and rebuilt drained response bodies. Both SDKs retry, and theirs
-// know more than ours did: the AWS one classifies throttling separately from server errors and shares
+// The MECHANISM is the SDKs': the AWS one classifies throttling separately from server errors and shares
 // a retry quota across calls, so a rate-limited fleet does not each independently hammer the endpoint.
 // (That quota is per CLIENT, and a throttle that outlasts the ladder replaces the Bedrock client —
 // `withTurnDeadline`'s `onDeadline` — so the most it can cost is one fast round; see `TURN_RETRIES`.)

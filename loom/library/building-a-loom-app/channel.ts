@@ -783,7 +783,7 @@ export function channel(init: ChannelInit): Channel {
         // right for a close nothing here asked for — and `watching` is left alone, because a close is no
         // evidence about who is on the page.
         //
-        // THE LADDER is for an ABNORMAL close is loombot going away or
+        // THE LADDER is for an ABNORMAL close: loombot going away or
         // restarting, where the route may not be there yet. When the ladder runs out the app closes with
         // loombot (`bridgeGone`) — it does not outlive the restart (Xiaohu's ruling, 2026-10-27).
         if (ev.code === 1000) {

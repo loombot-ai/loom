@@ -697,7 +697,7 @@ Deno.test("a configured entry with no baseUrl is refused by NAME, before any tur
 });
 
 Deno.test("loombot resolves a session's MODEL from the file, and names the FILE when there is none", async () => {
-  // **THE OTHER DOOR, AND THE WHOLE OF ITS ANSWER** : the file's
+  // **THE OTHER DOOR, AND THE WHOLE OF ITS ANSWER**: the file's
   // `default`, else nothing at all - and "nothing at all" is NOT a refusal to boot. What is asserted
   // here is what `serve.ts` `sessionProvider` answers, with its own HOME, because that is the function a
   // session's creation calls. The PANEL writes this file,

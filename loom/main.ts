@@ -445,10 +445,9 @@ async function main(): Promise<number> {
   // and it buys a single home for everything a run writes — without it, unnamed runs needed a
   // second root (`.loom/runs/`) and "where are the logs" had two answers.
   //
-  // No try: `sessionPath` cannot fail any more. Every spelling now resolves to a path — a name that
-  // exists is resumed, a name that does not is started, and an absent flag means the newest
-  // conversation here (interactive) or a fresh one (task). The two throws it used to have were the two
-  // behaviours that are gone: `--resume last` with nothing saved, and a bare name that had to exist.
+  // No try: `sessionPath` cannot fail. Every spelling resolves to a path — a name that exists is resumed,
+  // a name that does not is started, and an absent flag means the newest conversation here (interactive)
+  // or a fresh one (task).
   let sessionFile = sessionPath(args.resume, workdir);
   // Resolved once, not per session: it cannot change under a running process, and it is a
   // subprocess — so it is skipped entirely when commands are not permitted.

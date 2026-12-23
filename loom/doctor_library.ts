@@ -39,11 +39,6 @@ export interface LibRoot {
 
 /**
  * One `README.md` (an entry's own file) or `AGENT.md` (beside code) inside an entry folder.
- *
- * IT CARRIED A `file: EntryFileName` UNTIL 2026-11-08 (card `t20261108-193153-57a1`), read by exactly one
- * rule — "a MEMORY declares `as_of`" — and `as_of` is now required of every entry, so nothing read the name
- * any more and the field went with the rule. A union type was there because a hand-written union went stale
- * the moment a third name was added; there is nothing left for it to hold.
  */
 interface EntryFile {
   path: string;
@@ -378,8 +373,7 @@ export function checkDates(entries: Entry[], now: number): Group {
   const ageFloor = day(now - MAX_AS_OF_AGE_DAYS * 86_400_000);
   for (const e of entries) {
     for (const f of e.files) {
-      // EVERY entry file, not the one whose old name called the entry a FACT (card
-      // t20261108-193153-57a1): `as_of` is required of all of them now, so the loop has no filter.
+      // `as_of` is required of every entry file, so the loop has no filter.
       const a = f.fm.as_of;
       if (!a) {
         items.push({

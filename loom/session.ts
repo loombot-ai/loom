@@ -633,12 +633,8 @@ export class Session {
    * `/mcp/mount`, both pointing HERE for the rule — while no check was ever written. Documented
    * security is worse than absent security: it is believed. This makes them true.
    *
-   * **What changed when declared servers went away.** The gate used to exempt a server declared in
-   * `<entry>/mcp.json`, on the ground that the bound was who WROTE the declaration rather than what it
-   * ran. There is no declaration any more: every command reaches here because agent code named it, so
-   * there is nothing left to exempt and the exemption is gone. The cost is real and is stated in the
-   * refusal — a `--no-repl-sh` run can no longer start a local server at all, only a remote one — and it
-   * is the honest side of the trade, because the alternative is a flag that means nothing.
+   * Every command reaches here because agent code named it, so nothing is exempt: a `--no-repl-sh` run
+   * cannot start a local server at all, only a remote one, and the refusal says so.
    *
    * `url` stays ungated, and after 2026-09-22 there is nothing left that could gate it: `allowNet`
    * is gone, so gating a remote server would be a NEW rule rather than the enforcement of a promised

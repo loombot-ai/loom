@@ -616,7 +616,7 @@ Deno.test("sessionPath: there is no bad usage left to turn into one line", () =>
   }
 });
 
-Deno.test("cli: an unknown flag FAILS, and the renamed one says what it became", async () => {
+Deno.test("cli: an unknown flag FAILS, exit 2", async () => {
   // A capability flag that fails open is the one typo that must never be silent. Measured the moment
   // `--no-allow-run` became `--no-repl-sh`: the old spelling was accepted, ignored, and the run
   // proceeded WITH subprocesses enabled — the opposite of what whoever typed it wanted. Same shape for

@@ -718,8 +718,7 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     throw bad(path, at, "must be an object, not " + describe(raw));
   }
-  const source = raw as Record<string, unknown>;
-  const o: Record<string, unknown> = { ...source };
+  const o = raw as Record<string, unknown>;
   for (const field of Object.keys(o)) {
     if (!ENTRY_FIELDS.includes(field)) {
       throw bad(
@@ -1342,8 +1341,7 @@ function fromEnvironment(opts: ResolveOpts): SpecResult {
     };
   }
   // THE ENDPOINT HERE IS THE VARIABLE OR THE OPENAI DEFAULT, and it is the one address this module
-  // invents: there is no flag for it any more (2026-10-05), and a machine that wants another service
-  // names an entry - which is the point.
+  // invents: there is no flag for it, and a machine that wants another service names an entry.
   const baseUrl = env(OPENAI_ENV_BASE_VAR) || OPENAI_DEFAULT_URL;
   const entry: ProviderEntry = {
     protocol: "openai",

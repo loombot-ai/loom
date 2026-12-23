@@ -106,7 +106,7 @@ Deno.test("an env var is set inline in the command", async () => {
 
 Deno.test("sh rejects an env option rather than ignoring it", async () => {
   // `onlyOptions` refuses an option `sh` does not take: a silently-dropped one would leave an agent believing
-  // a variable was set. The same guard catches a typo like `timeOut` or a `cwd`.
+  // a variable was set. The same guard catches a typo like `timeOut`.
   const { result } = await run([
     js(
       "try { await sh('true', { env: { A: 'b' } }); return 'accepted'; } catch (e) { return String(e.message).slice(0, 60); }",

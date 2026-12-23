@@ -3,12 +3,8 @@
 // ONE verb opens a file (`read`), and the file's own bytes decide whether what comes back is numbered
 // text or an Attachment.
 //
-// **WHAT LEFT THIS FILE, and why.** It used to hold the sendable check — a boolean plus the refusal — on
-// the ground that it was where a file became an Attachment. It is not the only place a file becomes a
-// BLOCK: the harness builds them too (`../../blocks.ts`), and it decided the type again, its own way. Two
-// answers to one question is what produced the bug `sendable.ts` exists to prevent (a PDF sent as
-// `image/png`), so on 2026-10-18 the question moved to `../sendable.ts` `classify`, and `read` and the
-// backstop now get the SAME answer from the SAME call. What is left here is the value and nothing else.
+// The sendable check is `../sendable.ts` `classify`, so `read` and the harness's own blocks get the SAME
+// answer from the SAME call. What is here is the value and nothing else.
 //
 // THE AUDIENCE RULE, which is the whole reason the verb was never called `show`: an Attachment reaches
 // YOU, or a child. ![alt](path) in your reply reaches the HUMAN — and so does the viewer, which is why
