@@ -540,57 +540,47 @@ Deno.test("e2e: one fast `repl_run` releases a slow sibling instead of blinding 
 });
 
 Deno.test("e2e: a turn's tool calls all run AT ONCE, and answer in call order", async () => {
-  // This was a `for … await`, so two 800ms execs in one turn cost 1.6s and the second did not even
-  // start until the first came back. Dispatched together they cost one wait — measured here by the
-  // clock, because that IS the property; anything else would pin the implementation instead.
+  // This was a `for … await`, so two execs in one turn ran one after the other and the second did not
+  // even start until the first came back. The property is that they RUN TOGETHER, so that is what is asked,
+  // with no clock in the criterion: each exec announces itself with a file and then waits until the OTHER
+  // one's file exists. Only two execs that are running at the same time can both see the other - run in
+  // series, the first waits alone and gives up. (It used to be a wall-clock ratio, overlapped vs serial,
+  // which still failed under load: 0.86x on 2026-12-20.)
   //
-  // Measured RELATIVE to the two execs' own elapsed times, not against a fixed millisecond bound.
-  // `ms < 1500` was the bug: the two bodies sleep 800 ms each, so the bound sat in the narrow gap
-  // between overlapped (~920 ms idle) and serial (>=1600 ms) — a 0.94x margin over the sleeps alone.
-  // Under two concurrent suites the same overlapped run took 1316 ms, and it failed at 1711, 1789,
-  // 1551 and once 26365 ms while the execs still overlapped perfectly. A bound below the cost of the
-  // work it measures asserts the machine is fast, not that loom is concurrent.
-  //
-  // The ratio is scale-free and so cannot be broken by load: had the execs run one after the other,
-  // the wall clock could not be less than the SUM of their own elapsed times. Overlapped it is about
-  // half that. Measured 0.507-0.515 idle and 0.504-0.530 under contention — the same number, which is
-  // the point — against a 0.75 bound that still fails loudly for anything serial (1.0 or worse).
-  const t0 = Date.now();
+  // The wait is the directory's own event (`Deno.watchFs`), and its bound is a liveness bound only: an exec
+  // that has waited `MEET_MS` returns ALONE, which is the failure, instead of hanging the turn.
+  const MEET_MS = 20_000;
+  const meet = (me: string, other: string) =>
+    [
+      "await Deno.mkdir('meet', { recursive: true });",
+      "const w = Deno.watchFs('meet');",
+      "await Deno.writeTextFile('meet/" + me + "', '');",
+      "const there = async () => { try { await Deno.stat('meet/" + other +
+      "'); return true; } catch { return false; } };",
+      "let met = await there();",
+      "const bound = setTimeout(() => { try { w.close(); } catch { /* closed */ } }, " + MEET_MS +
+      ");",
+      "if (!met) for await (const _ of w) { if (await there()) { met = true; break; } }",
+      "clearTimeout(bound);",
+      "try { w.close(); } catch { /* closed */ }",
+      "return met ? 'MET-" + me + "' : 'ALONE-" + me + "';",
+    ].join("\n");
   const { result } = await run([
     {
       tools: [
+        { name: "repl_run", args: { code: meet("A", "B") } },
         {
           name: "repl_run",
-          args: { code: "await new Promise(r => setTimeout(r, 800)); return 'A'" },
-        },
-        {
-          name: "repl_run",
-          args: {
-            code: "await new Promise(r => setTimeout(r, 800)); return 'B'",
-            name: "second",
-            create: true,
-          },
+          args: { code: meet("B", "A"), name: "second", create: true },
         },
       ],
     },
     { final: "ok" },
-  ], { replWaitMs: 30000, rolloutTtlSec: 30 });
-  const ms = Date.now() - t0;
+  ], { replWaitMs: 30000, rolloutTtlSec: 40 });
 
   const seen = agentSaw(result.transcript);
-  assertStringIncludes(seen, "A");
-  assertStringIncludes(seen, "B");
-  // The execs' own elapsed times, as the agent was told them — the denominator of the ratio.
-  const elapsed = metas(result.transcript)
-    .map((m) => m.elapsed_ms as number)
-    .filter((n) => typeof n === "number");
-  assertEquals(elapsed.length, 2, "both execs reported an elapsed time");
-  const serial = elapsed[0] + elapsed[1];
-  assert(
-    ms < serial * 0.75,
-    `two overlapping execs must cost far less than running them in series: ${ms}ms wall vs ${serial}ms ` +
-      `serial (${(ms / serial).toFixed(2)}x; overlapped is ~0.5x, serial is >=1x)`,
-  );
+  assertStringIncludes(seen, "MET-A", "A saw B start while it was running: " + seen.slice(-400));
+  assertStringIncludes(seen, "MET-B", "B saw A start while it was running: " + seen.slice(-400));
 
   // Call order in the transcript, whichever finished first: a provider needs every tool_call
   // answered, and reading them in the order they were asked is what keeps the turn legible.
@@ -599,8 +589,8 @@ Deno.test("e2e: a turn's tool calls all run AT ONCE, and answer in call order", 
   const textOfTool = (m: unknown) =>
     // deno-lint-ignore no-explicit-any
     ((m as any).content as { type: string; text?: string }[]).map((b) => b.text ?? "").join("");
-  assertStringIncludes(textOfTool(tools[0]), "A");
-  assertStringIncludes(textOfTool(tools[1]), "B");
+  assertStringIncludes(textOfTool(tools[0]), "MET-A");
+  assertStringIncludes(textOfTool(tools[1]), "MET-B");
 });
 
 // ── tracking:repl-protocol-shares-stdio — §4, through a real repl on a real bridge ─────────────────────
