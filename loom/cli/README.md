@@ -44,7 +44,7 @@ Those are all the same bug, and a layout engine is the answer to it.
 
 It is bounded by three rules. `cli/` is the **only** folder allowed a third-party dependency;
 nothing in `worker/` or `repl/` may import from here; and `main.ts` loads `mod.ts` lazily, so a
-Harbor trial never resolves React. Verified: `deno run --cached-only` on the one-shot path does not
+Harbor trial (`loom acp`) never resolves React. Verified: `deno run --cached-only` on that path does not
 touch it, and both gym samples score 1.0 with ink installed.
 
 ## What ink does NOT do here: read keys
@@ -449,9 +449,10 @@ for sending a literal slash, and an unknown word is rejected with the nearest ma
 - **`onHandoff`** — where progress goes. The CLI logs it; a web UI would push it over a socket. It
   is the same handoff a parent worker receives.
 - **A way in** — `session.send(line)` per user turn.
-- **An ending** — `session.end()`. EOF is one-shot semantics: the root's next park ends the run
-  rather than waiting for a user who has left.
+- **An ending** — `session.end()`: the root's next park ends the run rather than waiting for a user
+  who has left.
+- **A first message**, optionally — `chat(session, first)` submits it once the input is live, as if it
+  had been typed (`loom "message"`).
 
-In a conversation **stdout is a UI**, so the renderer writes freely. In one-shot mode stdout carries
-the result and a gym parses it, which is why `main.ts` prints `finalText` only when not interactive
-— and why the whole of this folder stays unloaded in that case.
+**stdout is a UI**, so the renderer writes freely. A run whose stdout is a result is `loom acp`'s, and
+never loads this folder.
