@@ -129,6 +129,10 @@ export function signature(t: ToolSpec): string {
   })`;
 }
 
+/** How many of an `enum`'s values an argument line shows, so one long list cannot push its tool out of a
+ * capped start report. */
+const ENUM_SHOWN = 10;
+
 /**
  * What `help(verb)` PRINTS — and therefore what the system prompt carries for each verb.
  *
@@ -147,8 +151,16 @@ export function renderSpec(t: ToolSpec): string {
     const inner = innerFields.length
       ? ` (${innerFields.map((f) => innerRequired.includes(f) ? f : `${f}?`).join(", ")})`
       : "";
+    // An enum's values replace the type (the first ENUM_SHOWN); a format goes beside it.
+    const format = typeof v.format === "string" ? ` (${v.format})` : "";
+    const values = Array.isArray(v.enum) && v.enum.length
+      ? v.enum.slice(0, ENUM_SHOWN).map((e) => JSON.stringify(e)).join(" | ") +
+        (v.enum.length > ENUM_SHOWN ? ` | … ${v.enum.length - ENUM_SHOWN} more` : "")
+      : undefined;
     lines.push(
-      `  ${k}: ${v.type ?? "any"}${inner}${v.description ? ` — ${v.description}` : ""}`,
+      `  ${k}: ${values ?? v.type ?? "any"}${format}${inner}${
+        v.description ? ` — ${v.description}` : ""
+      }`,
     );
   }
   // `@returns` and `@throws`, when the source declares them. Both are things the agent needs BEFORE it
