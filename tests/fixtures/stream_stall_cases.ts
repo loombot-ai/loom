@@ -311,6 +311,32 @@ export const FIRST_R = 3_000;
  */
 export type Register = (t: Deno.TestDefinition) => void;
 
+/**
+ * RUN `body` ON A FAKE CLOCK that only the body moves, under a REAL ceiling. The ceiling is armed before the
+ * clock is faked (`within` arms it synchronously while the body is parked at its `await null`), so a body
+ * waiting on an event that never comes fails with `what` instead of hanging on a clock no one moves; and the
+ * clock is restored in `finally`, which runs even when the ceiling fires and the body is still parked.
+ */
+export async function onFrozenClock(
+  what: string,
+  body: (clock: FakeTime) => Promise<void>,
+): Promise<void> {
+  let time: FakeTime | undefined;
+  try {
+    await within(
+      15_000,
+      what,
+      (async () => {
+        await null;
+        time = new FakeTime();
+        await body(time);
+      })(),
+    );
+  } finally {
+    time?.restore();
+  }
+}
+
 /** The stream cases every provider runs: steady, silent, no start, Esc. */
 export function streamCases(k: Kind, test: Register): void {
   test({
@@ -389,20 +415,38 @@ export function streamCases(k: Kind, test: Register): void {
   test({
     ...loose,
     name: `${k.name} stream: SILENCE mid-answer is a StreamSilenceError after the silence bound`,
-    fn: () =>
-      withKind(k, () => k.answer(["half ", "an ", "answer "], 0, "hang"), async (srv, p) => {
-        const t0 = Date.now();
-        const err = await within(10_000, "a stream gone silent", turn(p, undefined, 0))
-          .then(() => null, (e) => e);
-        const took = Date.now() - t0;
-        assertInstanceOf(err, StreamSilenceError);
-        assertEquals(err.ms, SILENCE, "the bound that fired is the SILENCE bound");
-        assert(err.events >= 3, `it saw the ${err.events} events that arrived`);
-        // Fired by silence, not by the first-event clock: well before FIRST from the start.
-        assert(took >= SILENCE * 0.9, `fired after ${took}ms, before the silence bound`);
-        assert(took < FIRST, `fired after ${took}ms — that is the first-event bound, not silence`);
-        assertEquals(srv.bodies.length, 1);
-      }),
+    // ON A CLOCK THE TEST MOVES: it stands still until the third word is reported, then moves to one SILENCE
+    // after the latest event, so which bound fires is decided by the events and not by how fast a loaded
+    // machine delivers them.
+    fn: () => {
+      let seen = 0, last = 0, wake = () => {};
+      return withKind(
+        k,
+        () => k.answer(["half ", "an ", "answer "], 0, "hang"),
+        (srv, p) =>
+          onFrozenClock("a stream gone silent", async (clock) => {
+            const t0 = Date.now();
+            let firedAt: number | undefined;
+            const pending = turn(p, undefined, 0, FIRST, SILENCE, () => {
+              seen++;
+              last = Date.now();
+              wake();
+            }).then(() => null, (e) => e).finally(() => (firedAt = Date.now(), wake()));
+            while (firedAt === undefined) {
+              const due = last + SILENCE - Date.now();
+              if (seen >= 3 && due > 0) await clock.tickAsync(due);
+              else await new Promise<void>((r) => wake = r);
+            }
+            const err = await pending;
+            assertInstanceOf(err, StreamSilenceError);
+            assertEquals(err.ms, SILENCE, "the bound that fired is the SILENCE bound");
+            assert(err.events >= 3, `it saw the ${err.events} events that arrived`);
+            assertEquals(firedAt - last, SILENCE, "it fired one SILENCE after the last event");
+            assert(firedAt - t0 < FIRST, "and before the first-event bound could have");
+            assertEquals(srv.bodies.length, 1);
+          }),
+      );
+    },
   });
 
   test({
@@ -423,22 +467,39 @@ export function streamCases(k: Kind, test: Register): void {
   test({
     ...loose,
     name: `${k.name} stream: a first event that never comes is caught by the FIRST-event bound`,
-    fn: () =>
-      withKind(k, () => k.silentStart(), async (srv, p) => {
-        const t0 = Date.now();
-        const err = await within(10_000, "a stream that never starts", turn(p, undefined, 0))
-          .then(() => null, (e) => e);
-        const took = Date.now() - t0;
-        assertInstanceOf(err, TurnDeadlineError);
-        assert(!(err instanceof StreamSilenceError), "no event arrived, so it is not a silence");
-        assertEquals(err.ms, FIRST);
-        // Not the silence bound armed from the start: that would have fired at SILENCE.
-        assert(
-          took >= FIRST * 0.9,
-          `fired after ${took}ms, before the ${FIRST}ms first-event bound`,
-        );
-        assertEquals(srv.bodies.length, 1);
-      }),
+    // ON A CLOCK THE TEST MOVES, and only once the request has ARRIVED (the server's script is called for
+    // it): a loaded machine cannot let the bound fire before the request is even on the server.
+    fn: () => {
+      let arrived = () => {};
+      const there = new Promise<void>((r) => arrived = r);
+      return withKind(
+        k,
+        () => (arrived(), k.silentStart()),
+        (srv, p) =>
+          onFrozenClock("a stream that never starts", async (clock) => {
+            let settled = false;
+            const pending = turn(p, undefined, 0).then(() => null, (e) => e).finally(() =>
+              settled = true
+            );
+            await there;
+            // Not the silence bound armed from the start: that would have fired at SILENCE.
+            await clock.tickAsync(FIRST - 1);
+            assert(
+              !settled,
+              `settled ${FIRST - 1} fake ms in, before the ${FIRST}ms first-event bound`,
+            );
+            await clock.tickAsync(1);
+            const err = await pending;
+            assertInstanceOf(err, TurnDeadlineError);
+            assert(
+              !(err instanceof StreamSilenceError),
+              "no event arrived, so it is not a silence",
+            );
+            assertEquals(err.ms, FIRST);
+            assertEquals(srv.bodies.length, 1);
+          }),
+      );
+    },
   });
 
   test({
@@ -453,8 +514,14 @@ export function streamCases(k: Kind, test: Register): void {
     fn: () =>
       withKind(k, () => k.answer(steady(400), 100, "done"), async (srv, p) => {
         const ac = new AbortController();
-        const pending = turn(p, ac.signal).then(() => null, (e) => e);
-        await new Promise((r) => setTimeout(r, 350));
+        // MID-STREAM IS AN EVENT: the abort goes in once the first word has been reported.
+        let started = () => {};
+        const first = new Promise<void>((r) => started = r);
+        const pending = turn(p, ac.signal, undefined, FIRST, SILENCE, () => started()).then(
+          () => null,
+          (e) => e,
+        );
+        await first;
         ac.abort(new DOMException("interrupted", "AbortError"));
         const err = await within(15_000, "an interrupted stream", pending);
         assert(err, "an interrupted stream must reject");

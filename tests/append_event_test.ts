@@ -92,12 +92,21 @@ Deno.test("a compaction's swap is announced as a reset, after the trace is rewri
     for (let i = 0; i < 30 && root.compactions === 0; i++) {
       await sendAndSettle(root, "x".repeat(6_000));
     }
-    assertEquals(root.compactions, 1, "the run compacted");
-    // At the reset the file holds the transcript it left, summary first (the system prompt lives in prompt/).
-    // MUTANT: announce before `persistTrace()` in the swap — the file still holds the long transcript.
-    assertEquals(resets.length, 1);
-    const at = resets[0];
-    assertEquals(at, { lines: at.transcript - 1, transcript: at.transcript, first: "compaction" });
+    // AT LEAST ONE, AND ONE RESET PER SWAP: a compaction runs BEHIND the root, so how many turns pile onto
+    // the tail it keeps depends on how fast the fork answers - enough of them and that tail alone is over
+    // the HARD mark, so the swap is followed at once by a second compaction. The count is the machine's.
+    assert(root.compactions >= 1, "the run compacted");
+    assertEquals(resets.length, root.compactions, "one reset per swap");
+    // At each reset the file holds the transcript it left, summary first (the system prompt lives in
+    // prompt/). MUTANT: announce before `persistTrace()` in the swap — the file still holds the long
+    // transcript.
+    for (const at of resets) {
+      assertEquals(at, {
+        lines: at.transcript - 1,
+        transcript: at.transcript,
+        first: "compaction",
+      });
+    }
   } finally {
     await rollout.close();
   }
@@ -159,7 +168,8 @@ Deno.test("a sub-agent's and a compactor's appends reach the Rollout's listener,
     for (let i = 0; i < 30 && root.compactions === 0; i++) {
       await sendAndSettle(root, "x".repeat(6_000));
     }
-    assertEquals(root.compactions, 1, "the run compacted");
+    // At least one: how many depends on how fast the fork answers (the test above says why).
+    assert(root.compactions >= 1, "the run compacted");
     const by = (pred: (w: AgentWorker) => boolean) => heard.filter((h) => pred(h.worker));
     const kid = by((w) => w.name === "kid");
     // A compaction fork's folder is `compact/<n>/` under its parent's (`layout.ts`).
