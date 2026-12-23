@@ -115,7 +115,7 @@ function sameFiles(a: Map<string, Uint8Array>, b: Map<string, Uint8Array>): bool
  *
  * WHY SYNCHRONOUS, and so computed AT REGISTRATION rather than on first ask like `etagOf`: the strip's
  * answer is built synchronously (`routes.ts` `appEntries` — the nudge compares the serialized bytes, and
- * making it a promise would reach the 250ms push loop), and `register` is synchronous on purpose — every
+ * making it a promise would reach every push), and `register` is synchronous on purpose — every
  * check before the one `set`. A sync digest fits both: no await, nothing interleaves, and the ~12 ms per
  * registration the cap comment already budgets is paid once per registration — a publish or a refine, a
  * human-scale event, not a hot path. `node:crypto` rather than `crypto.subtle` for the same reason
@@ -319,6 +319,9 @@ export class RegisteredApps {
    */
   onReplaced?: (sessionId: string, reg: Registration) => void;
 
+  /** The set of registrations changed (one added, replaced or gone): what the page's app strip is drawn from. */
+  onChange?: () => void;
+
   /**
    * Where this loombot answers, from `serveRegistry` once the port is real.
    */
@@ -492,6 +495,7 @@ export class RegisteredApps {
     mine.set(id, next);
     this.#byWs.set(sessionId, mine);
     if (had && !sameBytes) this.onReplaced?.(sessionId, next);
+    this.onChange?.();
     return {
       name,
       id,
@@ -528,6 +532,7 @@ export class RegisteredApps {
     if (!had || had.owner !== who.worker || had.server !== who.server) return false;
     mine.delete(id);
     if (mine.size === 0) this.#byWs.delete(sessionId);
+    this.onChange?.();
     return true;
   }
 
@@ -573,6 +578,7 @@ export class RegisteredApps {
     const mine = this.#byWs.get(sessionId);
     if (!mine?.delete(id)) return false;
     if (mine.size === 0) this.#byWs.delete(sessionId);
+    this.onChange?.();
     return true;
   }
 
@@ -591,6 +597,7 @@ export class RegisteredApps {
       }
     }
     if (mine.size === 0) this.#byWs.delete(sessionId);
+    if (gone) this.onChange?.();
     return gone;
   }
 
@@ -599,6 +606,7 @@ export class RegisteredApps {
   dropSession(sessionId: string): number {
     const n = this.#byWs.get(sessionId)?.size ?? 0;
     this.#byWs.delete(sessionId);
+    if (n) this.onChange?.();
     return n;
   }
 

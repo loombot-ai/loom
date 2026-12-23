@@ -180,6 +180,8 @@ export interface CodexSignInOpts {
   status?: (exe: string) => Promise<CodexStatus>;
   /** Is `codex` on PATH? A TEST says no so the "not installed" sentence can be read. */
   which?: (name: string) => string | null;
+  /** A login this route started has ended (its file landed, or it gave up): what the model's state is drawn from. */
+  onEnd?: () => void;
 }
 
 export interface CodexSignInRoute {
@@ -413,14 +415,11 @@ export function codexSignInApi(o: CodexSignInOpts): CodexSignInRoute {
     run = { child, at: now, mtime };
     // THE EXIT IS WHAT ENDS IT when nothing lands: a login that failed (or succeeded and wrote the file) is no
     // longer signing in, and the CLI's own answer is then the whole truth.
-    child.status.then(
-      () => {
-        if (run && run.child === child) run = null;
-      },
-      () => {
-        if (run && run.child === child) run = null;
-      },
-    );
+    const ended = () => {
+      if (run && run.child === child) run = null;
+      o.onEnd?.();
+    };
+    child.status.then(ended, ended);
     return Response.json(await state());
   }
 

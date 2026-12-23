@@ -1,7 +1,7 @@
 // WHAT A STATE FRAME COSTS, from both ends of one function: the projection behind it (card `a1e2`) and the
 // bytes in front of it (card `f41b`).
 //
-// WHY THESE ARE TESTS AND NOT A BENCHMARK. The two claims are "a tick that finds nothing changed projects
+// WHY THESE ARE TESTS AND NOT A BENCHMARK. The two claims are "a push that finds nothing changed projects
 // nothing" and "a peer that cannot inflate still gets JSON", and neither is visible in a diff: the first is a
 // COUNT (of `registry.items` calls, which is the projection) and the second is a FORMAT on the wire. Both are
 // asserted against a real loombot on a real port, with the numbers taken the way a page takes them: this file
@@ -34,7 +34,7 @@ function conversation(): Record<string, unknown>[] {
 /**
  * A real loombot with two sessions on long conversations, both OPEN — which is the case the projection cost is
  * about: a closed session's projection is already memoised on its file, while an open one's is a function of an
- * in-memory transcript and was rebuilt on every tick.
+ * in-memory transcript, rebuilt only when its key moves.
  *
  * `items` counts the projections, because that is the number the first card is made of.
  */
@@ -166,7 +166,7 @@ Deno.test("frame cost: an idle page is projected ZERO times, where it used to be
   });
 });
 
-Deno.test("frame cost: the pages of ONE session share one projection per tick", async () => {
+Deno.test("frame cost: the pages of ONE session share one projection per push", async () => {
   await withLoombot(async (c) => {
     const a = await openPage(c.base, c.one);
     await firstState(a.states);
@@ -174,9 +174,9 @@ Deno.test("frame cost: the pages of ONE session share one projection per tick", 
     await firstState(b.states);
     // A CHANGE, which is the only thing that may cost a projection: the transcript is what the frame is a
     // function of, so appending to it is exactly a reply landing.
-    const transcript = c.reg.sessions.get(c.one)!.agent!.rollout.root!.transcript;
+    const root = c.reg.sessions.get(c.one)!.agent!.rollout.root!;
     const before = c.items();
-    transcript.push({ role: "assistant", from: "agent", content: "a new line", at: Date.now() });
+    root.pushMessage({ role: "assistant", from: "agent", content: "a new line", at: Date.now() });
     await sleep(600);
     const spent = c.items() - before;
     assert(spent >= 1, "the change was projected");
@@ -191,17 +191,10 @@ Deno.test("frame cost: a page that connects while the frame is held still gets i
     // The first socket warms the held frame; the second is the LOAD and the SWITCH a person actually does.
     const first = await openPage(c.base, c.one);
     await firstState(first.states);
-    // SEVERAL, because one measurement of a 250 ms tick can land anywhere in it: what must not happen is a
-    // first frame waiting for a change, and the whole tick is the outer bound.
+    // SEVERAL: what must not happen is a first frame waiting for a change; the socket's open pushes it.
     for (let n = 0; n < 3; n++) {
-      const started = performance.now();
       const page = await openPage(c.base, n % 2 === 0 ? c.one : c.two);
       const frame = JSON.parse(await firstState(page.states, 2000));
-      const ms = performance.now() - started;
-      assert(
-        ms < 1000,
-        "the first frame came on a tick, not on a change (" + Math.round(ms) + "ms)",
-      );
       assert(frame.items.length > 40, "and it is the whole state, not a placeholder");
       page.sock.close();
       await sleep(120);
@@ -216,8 +209,8 @@ Deno.test("frame cost: a peer that never announced `inflate` receives JSON, exac
     // vocabulary it always saw.
     const page = await openPage(c.base, c.one);
     await firstState(page.states);
-    const transcript = c.reg.sessions.get(c.one)!.agent!.rollout.root!.transcript;
-    transcript.push({ role: "assistant", from: "agent", content: "a reply", at: Date.now() });
+    const root = c.reg.sessions.get(c.one)!.agent!.rollout.root!;
+    root.pushMessage({ role: "assistant", from: "agent", content: "a reply", at: Date.now() });
     await sleep(700);
     assertEquals(page.at.blobs.length, 0, "not one binary frame");
     const last = JSON.parse(page.states.at(-1)!) as { items: { blocks?: unknown[] }[] };
@@ -241,8 +234,8 @@ Deno.test("frame cost: a peer that can inflate gets ONE binary frame, smaller, s
     const textsBefore = plain.at.text.length;
     const bytesBefore = able.at.blobs.length;
 
-    const transcript = c.reg.sessions.get(c.one)!.agent!.rollout.root!.transcript;
-    transcript.push({
+    const root = c.reg.sessions.get(c.one)!.agent!.rollout.root!;
+    root.pushMessage({
       role: "assistant",
       from: "agent",
       content: "the same words to both",
@@ -281,11 +274,11 @@ Deno.test("frame cost: two changes in quick succession leave the capable peer on
     const able = await openPage(c.base, c.one, { watch: true, inflate: true });
     await firstState(able.states);
     await sleep(400);
-    const transcript = c.reg.sessions.get(c.one)!.agent!.rollout.root!.transcript;
+    const root = c.reg.sessions.get(c.one)!.agent!.rollout.root!;
     const said = plain.at.text.length;
     const bytes = able.at.blobs.length;
-    transcript.push({ role: "assistant", from: "agent", content: "first", at: Date.now() });
-    transcript.push({ role: "assistant", from: "agent", content: "second", at: Date.now() + 1 });
+    root.pushMessage({ role: "assistant", from: "agent", content: "first", at: Date.now() });
+    root.pushMessage({ role: "assistant", from: "agent", content: "second", at: Date.now() + 1 });
     await sleep(1200);
     assert(able.at.blobs.length > bytes, "the capable peer was sent the change");
     const last = await inflate(able.at.blobs.at(-1)!);

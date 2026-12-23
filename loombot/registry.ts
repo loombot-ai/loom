@@ -319,25 +319,6 @@ interface Session {
   /** Open only while someone is talking to it. `undefined` means "on the panel, not loaded". */
   agent?: Agent;
   /**
-   * When this session last went from closed to RUNNING — the running group's sort key, most recent first.
-   *
-   * Stamped in exactly one place: the branch of `open()` that CREATES a session. The already-open branch,
-   * which is what the socket hits per frame and what a click on a running session reaches, stamps nothing,
-   * so a running row never moves (Xiaohu, 2026-09-25: "If I click on a running agent, don't change it's
-   * position, keep the position stable"). 0 until the first start in this process.
-   */
-  startedAt: number;
-  /**
-   * When this session last went from running to CLOSED — the closed group's sort key, most recent first.
-   *
-   * Stamped by `close()` when it stops a RUNNING session, by the root's own ending when it dies on its own
-   * (see `open()`), and by `create()` — a session you have just made is the most recent thing on the panel.
-   * SEEDED at `adopt` from the last write to the conversation on disk, so after a loombot restart — when every
-   * session is closed — the closed group comes back in the order the agents last worked, not in index order.
-   * A running agent's saves never re-seed it: it is read once.
-   */
-  stoppedAt: number;
-  /**
    * THE MODEL THIS CONVERSATION RESUMES ON, when someone chose one for IT rather than taking the config
    * default. Nullish means "no choice of its own" and is the ordinary case.
    *
@@ -508,25 +489,6 @@ export type SessionRow = SessionSummary;
 // `stamp` is `sessions.ts`'s own (20261001T035309), imported rather than respelled: the CLI's ids, the run
 // folders and these ids are one spelling of one idea.
 /**
- * When this session's conversation was last written, or 0 if there is none.
- *
- * The SEED for `stoppedAt`, read once per session at adopt, so the closed group's order survives a restart
- * of this process. Takes the conversation FILE rather than the directory, so the path is spelled in one place
- * (`conversationFile`) and this cannot come to disagree with the file `list()` reads. `statSync` rather
- * than `listSessions`: mtime is exactly what `listSessions` reports as `at`, without loading every message
- * of every conversation at startup to get it.
- */
-function lastWriteOnDisk(file: string): number {
-  try {
-    return Deno.statSync(file).mtime?.getTime() ?? 0;
-  } catch {
-    // No conversation yet, or a directory that has gone: a session with nothing written in it sorts at the
-    // bottom until somebody opens it, which is where a never-used row belongs.
-    return 0;
-  }
-}
-
-/**
  * THE ID AS THE ORDER'S LAST WORD, DESCENDING: a tie on a millisecond is broken towards the LATER-created
  * session, which is the direction the group already reads in (most recent at the top).
  *
@@ -545,36 +507,15 @@ function idLast(a: string, b: string): number {
 }
 
 /**
- * WHEN THIS SESSION WAS LAST USED — the sorting key both surfaces read (card t20261123-213253-de24).
+ * WHEN THIS SESSION WAS LAST USED — the sorting key both surfaces read: its last MESSAGE, which is the
+ * conversation file's mtime and the row's own `at` (the same number the CLI orders `--resume` by), or its
+ * creation when nothing has been written in it yet.
  *
- * THE NEWEST OF THE THREE THINGS THAT ARE A SESSION BEING USED AT ALL:
- *   • a MESSAGE, which is the conversation file's mtime and is the row's own `at` (`summary`, from
- *     `listSessions`' listing — the same number the CLI orders `--resume` by);
- *   • an OPEN, `startedAt`, stamped in `open()` when a session goes from closed to running;
- *   • a CLOSE, `stoppedAt`, stamped by `close()`, by the root ending on its own, by `create()`, and SEEDED
- *     at `adopt` from the last write on disk.
- *
- * CREATION IS THE FALLBACK, and only for a session that has never been used: a row somebody made and left
- * still has a place, and it is the one its creation deserves rather than the bottom of the list.
- *
- * **WHY THE MAXIMUM AND NOT ONE FIELD, WHICH IS THE BUG THIS REPLACES.** `stoppedAt` alone ordered the closed
- * group by the last CLOSE *this process saw*, so a conversation the CLI resumed an hour ago — a write
- * loombot never watched, because it was not a transition in `close()` — kept the stamp it was ADOPTED with,
- * possibly ten days old. That session then sat under one made three days ago and never opened at all, which
- * is exactly what the owner reported. `startedAt` alone is meaningless for a session nobody has opened
- * since this daemon started, which is most of them after a restart.
- *
- * **AND IT KEEPS XIAOHU'S 2026-09-25 RULE**: clicking a running session still moves nothing, because the
- * already-open branch of `open()` stamps nothing and a press writes no message. What orders the rows is the
- * WORK in them.
+ * ONLY WORK MOVES A ROW (Xiaohu, 2026-12-23: a finished turn moves its row up; a click never does). Opening,
+ * viewing, selecting and stopping a session write no message, so none of them changes this number.
  */
-function lastUsed(
-  sess: { startedAt: number; stoppedAt: number },
-  wroteAt: number,
-  created: number,
-): number {
-  const used = Math.max(wroteAt, sess.startedAt, sess.stoppedAt);
-  return used > 0 ? used : created;
+function lastUsed(wroteAt: number, created: number): number {
+  return Math.max(wroteAt, created);
 }
 
 /**
@@ -599,6 +540,21 @@ function lastUsed(
  */
 export class Registry {
   readonly sessions = new Map<string, Session>();
+  /**
+   * SOMETHING A READER DRAWS CHANGED: a row, a session's transcript, handoff or progress, an app registration.
+   * `routes.ts` sets it to its one push (`nudge`), which runs once per microtask turn however often this is called.
+   */
+  onChange: () => void = () => {};
+
+  /**
+   * A ROW MOVED ON DISK OR IN MEMORY (a turn ended and was saved, a session started, stopped or changed): the
+   * directory listing is read again by the next push rather than served from its one-second memo, then the
+   * readers are told.
+   */
+  private rowsChanged(): void {
+    this.listings.clear();
+    this.onChange();
+  }
 
   /**
    * APPS THAT REGISTERED THEMSELVES — held here because this is the one object both halves can reach:
@@ -630,8 +586,6 @@ export class Registry {
    * the map of id -> path it used to be, because the path was always this one directory's.
    */
   private readonly retired = new Set<string>();
-  /** The last stamp `tick()` handed out. */
-  private clock = 0;
   /**
    * THE LAST REV HANDED OUT, and what each row said when it was: the counter behind a row's `rev`, which
    * says why it is a counter. Bumped in `list()` only, for a row whose FORM has changed since it was last
@@ -657,7 +611,7 @@ export class Registry {
    *
    * One sink per file, held for the life of the process, and the IDENTITY matters rather than the
    * behaviour: `web_items.ts` memoises a picture's key against the sink it was resolved with, so a fresh
-   * closure per frame would decode and hash every picture four times a second and buy nothing. A file's
+   * closure per frame would decode and hash every picture on every push and buy nothing. A file's
    * `shown/` folder is a function of the file, so one entry cannot come to mean another conversation's.
    */
   private readonly pictureSinks = new Map<string, ImageSnapshots>();
@@ -726,6 +680,8 @@ export class Registry {
     },
   ) {
     this.home = homeOf(opts.home) ?? null;
+    // An app registering or leaving is a change the page's strip draws.
+    this.registered.onChange = () => this.onChange();
     // THE ONE DIRECTORY THIS LOOMBOT WORKS IN, resolved once (a leading `~` is HOME, as `sessionDir` means
     // it): `<workdir>/.loom/sessions/` is the whole list of sessions, so without a directory there is
     // nothing on the disk to read and nothing to keep.
@@ -817,10 +773,6 @@ export class Registry {
           (e instanceof Error ? e.message : String(e)),
       };
     }
-    // THE ROW YOU JUST MADE IS THE MOST RECENT ONE, so it takes a stamp: `adopt` seeds `stoppedAt` from the
-    // disk, and a session with nothing written in it yet would otherwise sort at the bottom of the closed
-    // group until its own page opened it.
-    sess.stoppedAt = this.tick();
     return { ok: true, sess };
   }
 
@@ -830,7 +782,7 @@ export class Registry {
    * **LAZY CREATION IS WHY THIS EXISTS AT ALL**: a session comes into existence WITH its first request,
    * so that request is its name from the moment there is a session to name — no placeholder, no window in
    * which a row is called something else. It is recorded HERE rather than derived later because a LIVE
-   * transcript holds a queued message one tick after `send`, and a row that reads "(unnamed)" for a
+   * transcript holds a queued message only after `send` is taken up, and a row that reads "(unnamed)" for a
    * second after you pressed send is exactly the flicker this avoids.
    *
    * `from: "derived"` is the honest label — nobody typed this name into a box — and it is what makes a
@@ -861,8 +813,8 @@ export class Registry {
    * half of the verb, not an error. The stored `from` field is what makes both halves safe: a name the user
    * set is never overwritten, by this, by the derive-on-read, or by the summarizer that is coming.
    *
-   * Nothing is pushed and no tab is told. A name is not something a conversation depends on, and the panel
-   * redraws itself from `list()` on the next read.
+   * Nothing is pushed from here: the request that renamed it is followed by the server's one push
+   * (`routes.ts` `nudge`), and the panel redraws the row from `list()`.
    */
   rename(
     id: string,
@@ -986,8 +938,6 @@ export class Registry {
     const sess: Session = {
       id,
       path,
-      startedAt: 0,
-      stoppedAt: lastWriteOnDisk(this.conversationFile({ id, path })),
     };
     sess.model = this.readChosenModel(sess);
     this.sessions.set(id, sess);
@@ -1221,9 +1171,8 @@ export class Registry {
     // TWO GROUPS, AND WITHIN EACH ONE THE MOST RECENTLY USED FIRST (card t20261123-213253-de24).
     // Running first, then — below the panel's divider — the closed ones, because that is the one grouping
     // Xiaohu asked for on 2026-09-25 and a person reads "what is up" before "what was". Inside a group the
-    // key is `lastUsed`: a message, an open or a close, whichever is newest, and creation only for a session
-    // nobody has used. It used to be `startedAt` for one group and `stoppedAt` for the other — see
-    // `lastUsed` for the reported case that got wrong. Sorted on the sessions rather than on the summaries,
+    // key is `lastUsed`: the last message, or creation for a session nobody has written in. Sorted on the
+    // sessions rather than on the summaries,
     // because the summary a browser is sent carries no timestamp of its own: the order IS the information,
     // and the group is `running`.
     //
@@ -1249,7 +1198,7 @@ export class Registry {
         row,
         k: {
           group: this.isRunning(sess) ? 1 : 0,
-          at: lastUsed(sess, row.at, row.created),
+          at: lastUsed(row.at, row.created),
         },
       }))
       .sort((x, y) => (y.k.group - x.k.group) || (y.k.at - x.k.at) || idLast(x.sess.id, y.sess.id))
@@ -1270,12 +1219,13 @@ export class Registry {
    * the row a browser is sent carries no stamp of its own: the order IS the information (see `open()`).
    */
   /**
-   * THE SESSIONS IN ONE DIRECTORY, READ ONCE A SECOND RATHER THAN ONCE PER ROW PER TICK.
+   * THE SESSIONS IN ONE DIRECTORY, READ AT MOST ONCE A SECOND RATHER THAN ONCE PER ROW PER PUSH, and again at once
+   * when a row moved (`rowsChanged`).
    *
    * MEASURED 2026-11-09 while the daemon sat at 100% CPU with a panel open: `listSessions(workdir)` takes
    * 34 ms over the 14 sessions in `/Users/xxie/Workspace`, and `summary()` called it ONCE PER SESSION on
-   * every tick - six sessions meant six identical reads, and `pushClients` runs at 4 Hz, so the tick alone
-   * spent 814 ms of every second re-reading the same directory. A fresh daemon with no browser attached
+   * every panel push - six sessions meant six identical reads, and at four pushes a second that alone spent
+   * 814 ms of every second re-reading the same directory. A fresh daemon with no browser attached
    * measured 3.4% CPU, which is what says the cost is in this path and not in idling.
    *
    * A SECOND IS THE RIGHT WINDOW: a row's times and turn count are prose about a conversation, not a
@@ -1449,10 +1399,8 @@ export class Registry {
    * Idempotent and safe to call per socket message: an already-open session is returned as-is, which is what
    * makes "click a session and start working" cost nothing after the first message.
    *
-   * **ONLY THE BRANCH THAT CREATES A SESSION IS A START, and only it stamps `startedAt`.** This is called for
-   * EVERY socket frame and for every click on a row, so the already-open branch has to be free of side
-   * effects on the order: stamping there is the bug Xiaohu reported twice — first as rows jumping during a
-   * turn (2026-09-24), then as a click on a RUNNING session still sending it to the top (2026-09-25).
+   * **NOTHING HERE TOUCHES THE ORDER.** This is called for EVERY socket frame and for every click on a row, and
+   * the order is the work in a session (`lastUsed`), which an open does not write.
    *
    * A session whose root has ENDED (`failed`, `stopped`, `exited`) counts as not open: it is replaced by a
    * fresh one, resumed from the same conversation file, and that is a start. Such a session cannot be sent
@@ -1487,9 +1435,8 @@ export class Registry {
     // teardown, so without this a click during a stop would open a second session over the conversation file
     // the first is still writing. Its failure is not this start's: the old session is gone either way.
     await this.closing.get(sess.id)?.catch(() => {});
-    // A dead session is torn down first. Not stamped, because it is not running — its root ending already
-    // did (below). `teardown` and NOT `close()`: this start is already in `starting`, and `close()` waits
-    // for the start in `starting` — so calling it here would be this start waiting for itself.
+    // A dead session is torn down first. `teardown` and NOT `close()`: this start is already in `starting`,
+    // and `close()` waits for the start in `starting` — so calling it here would be this start waiting for itself.
     if (sess.agent) await this.teardown(sess);
     // **THE SESSION'S OWN MODEL GOES IN HERE** (2026-10-11), or a choice made for this conversation reaches
     // nothing: `sessionOptions` is the ONE door a start resolves its provider through (`serve.ts`
@@ -1523,19 +1470,31 @@ export class Registry {
       onHandoff: (h) => {
         this.recordNotices(sess, h);
         given.onHandoff?.(h);
+        this.rowsChanged();
+      },
+      onProgress: () => {
+        given.onProgress?.();
+        this.onChange();
+      },
+      onAppend: (w, m) => {
+        given.onAppend?.(w, m);
+        this.onChange();
+      },
+      onReset: (w) => {
+        given.onReset?.(w);
+        this.rowsChanged();
       },
     });
     const root = agent.start();
     sess.agent = agent;
-    sess.startedAt = this.tick();
+    this.rowsChanged();
     // RUNNING -> CLOSED WITHOUT A CLICK: the root ended on its own (a crash, or a provider error in a mode
     // that is fatal). The row leaves the running group the moment that happens — `isRunning` reads the
-    // root — so it is stamped then, and lands at the top of the closed group like any other stop. Guarded
-    // on identity so an ending CAUSED by `close()` (which clears `sess.agent` first) stamps nothing here:
-    // `close()` has already decided whether that ending is a stop.
+    // root. Guarded on identity so an ending CAUSED by `close()` (which clears `sess.agent` first) is
+    // `close()`'s own to report.
     root.done.then(() => {
       if (sess.agent !== agent) return;
-      sess.stoppedAt = this.tick();
+      this.rowsChanged();
       // **WHAT WAS STILL QUEUED IS NOT HANDED BACK** (owner, 2026-11-29: `消息丢了也就丢了` - a message sent to an
       // agent that then ended is lost, and that is the accepted answer). The handback existed to put those words
       // back in the composer, and it was a second path for pictures, order and an acknowledgement to get wrong.
@@ -1559,18 +1518,6 @@ export class Registry {
     return Boolean(sess.agent) && !sess.agent!.rollout.root?.terminal;
   }
 
-  /**
-   * A stamp for a transition: wall-clock ms, but strictly increasing within this registry.
-   *
-   * Wall clock so a stop stamped now compares against the disk seeds `adopt` read (`stoppedAt`); strictly
-   * increasing because two transitions in one millisecond would otherwise tie, and a tie leaves the order
-   * to whatever the Map's insertion order happens to be.
-   */
-  private tick(): number {
-    this.clock = Math.max(Date.now(), this.clock + 1);
-    return this.clock;
-  }
-
   /** Close a session back to its file. The conversation survives; the processes do not.
    *
    * `report`, when a shutdown is collecting one, is what makes the quit say what it killed — one RUN node
@@ -1578,11 +1525,10 @@ export class Registry {
   async close(
     id: string,
     report?: ShutdownReport,
-    { shutdown = false }: { shutdown?: boolean } = {},
   ): Promise<boolean> {
     const sess = this.sessions.get(id);
     if (!sess) return false;
-    return await this.closeSess(sess, report, { shutdown });
+    return await this.closeSess(sess, report);
   }
 
   /**
@@ -1602,7 +1548,6 @@ export class Registry {
   private async closeSess(
     sess: Session,
     report?: ShutdownReport,
-    { shutdown = false }: { shutdown?: boolean } = {},
   ): Promise<boolean> {
     // Only the END of an in-flight start or close matters here; its failure is reported by whoever began it.
     for (let p = this.starting.get(sess); p; p = this.starting.get(sess)) await p.catch(() => {});
@@ -1610,7 +1555,7 @@ export class Registry {
       await this.closing.get(sess.id)?.catch(() => {});
       return false;
     }
-    const closing = this.teardown(sess, report, { shutdown });
+    const closing = this.teardown(sess, report);
     this.closing.set(sess.id, closing);
     try {
       return await closing;
@@ -1623,19 +1568,14 @@ export class Registry {
   private async teardown(
     sess: Session,
     report?: ShutdownReport,
-    { shutdown = false }: { shutdown?: boolean } = {},
   ): Promise<boolean> {
     const id = sess.id;
     const s = sess.agent;
     if (!s) return false;
-    // RUNNING -> CLOSED: the row goes to the top of the closed group. Stamped only when it WAS running — a
-    // session whose root already ended was stamped by that ending, and stopping the corpse is not a second
-    // stop. NOT at shutdown: the stamps live in this process's memory and die with it, and a restarted
-    // loombot orders the closed group from the disk seed instead (`adopt`).
-    if (this.isRunning(sess) && !shutdown) sess.stoppedAt = this.tick();
     // Cleared BEFORE awaiting: `close()` cascades stop() through the worker tree and can take a moment,
     // and a socket arriving in that window must not be handed a Agent that is being torn down.
     sess.agent = undefined;
+    this.rowsChanged();
     // THE MODEL MEMORY GOES WITH THE AGENT. `sessionOptions` remembers the spec a session was resolved onto
     // for the SAME RUN's later questions; once the agent is gone, the next start is a new run and must
     // resolve afresh. That is what makes "change the model, then restart that session" true - and why this
@@ -1657,11 +1597,12 @@ export class Registry {
     // that skip a teardown — a session that threw on its way down would otherwise leave a tab whose
     // process is dead, which is the exact state ruling 2 exists to make impossible.
     this.registered.dropSession(id);
+    this.rowsChanged();
     return true;
   }
 
   async closeAll(report?: ShutdownReport): Promise<void> {
-    for (const id of [...this.sessions.keys()]) await this.close(id, report, { shutdown: true });
+    for (const id of [...this.sessions.keys()]) await this.close(id, report);
     // And the rows `forget` has already let go of: their close may still be waiting on a start, and a
     // shutdown that returned before it would leave that start's processes behind loombot.
     await Promise.all([...this.detached].map((p) => p.catch(() => {})));
@@ -1804,11 +1745,11 @@ export class Registry {
    *
    * **A memo, not state.** The key is the path plus mtime plus size, so the only thing it can hand back
    * is what the current bytes project to; it cannot drift from the file the way a kept copy could. It
-   * earns its place because `serve.ts` asks for this projection on every 250ms tick in order to decide
-   * whether anything changed, and re-parsing a megabyte of JSONL four times a second for a conversation
-   * nobody is adding to is a cost that only appears once somebody has a long session.
+   * earns its place because the push asks for this projection on every change in order to decide whether
+   * anything changed, and re-parsing a megabyte of JSONL on each one for a conversation nobody is adding to is a
+   * cost that only appears once somebody has a long session.
    *
-   * mtime granularity is filesystem-dependent, so a rewrite landing inside one tick AND leaving the byte
+   * mtime granularity is filesystem-dependent, so a rewrite landing inside one mtime step AND leaving the byte
    * count identical would be missed until the next write. Nothing in THIS process writes a closed
    * agent's file — `close()` clears the session first — so the only writer is another loom, and its
    * next append fixes it.
@@ -1905,8 +1846,8 @@ export class Registry {
       // what the file is — rather than drawing a blank history or guessing who wrote what.
       //
       // AND SO IS A FILE THAT DOES NOT PARSE — a torn last line from a writer killed mid-append, or a hand
-      // edit. IT IS CAUGHT RATHER THAN RETHROWN because this runs on the push loop's timer: measured, a throw took
-      // one tick, taking every session's agents with it, because one tab was watching one closed
+      // edit. IT IS CAUGHT RATHER THAN RETHROWN because this runs inside the push: measured, a throw there took
+      // the process down, taking every session's agents with it, because one tab was watching one closed
       // session. Memoised like any projection, so the next write to the file is looked at afresh.
       const text = e instanceof UnconvertedConversationError
         ? e.message

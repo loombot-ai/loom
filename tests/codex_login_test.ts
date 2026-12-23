@@ -125,6 +125,7 @@ function rig(
     verdict?: CodexStatus;
     which?: () => string | null;
     spawn?: (exe: string) => CodexLoginChild;
+    onEnd?: () => void;
   } = {},
 ) {
   const asks: string[] = [];
@@ -141,6 +142,7 @@ function rig(
       spawns.push(exe);
       return (o.spawn ?? (() => fakeChild().child))(exe);
     },
+    onEnd: o.onEnd,
   });
   return { api, asks, spawns };
 }
@@ -273,6 +275,21 @@ Deno.test("codex sign-in: a second press while one is running starts NOTHING, an
   assertEquals(first.state, "signing-in");
   assertEquals(second.state, "signing-in");
   assertEquals(third.state, "signing-in", "and a plain GET sees the same sign-in");
+  r.api.stop();
+});
+
+Deno.test("codex sign-in: the login's exit is told once (`onEnd`), which is what loombot pushes the page on", async () => {
+  const { dir } = await codexHome();
+  let exit: (v: { code: number }) => void = () => {};
+  const child: CodexLoginChild = { status: new Promise((r) => exit = r), kill() {} };
+  let ended = 0;
+  const r = rig(dir, { spawn: () => child, onEnd: () => ended++ });
+  assertEquals((await call(r.api, "POST")).state, "signing-in");
+  assertEquals(ended, 0, "nothing is told while the login runs");
+  exit({ code: 0 });
+  await child.status;
+  await Promise.resolve();
+  assertEquals(ended, 1, "and its exit is told once");
   r.api.stop();
 });
 

@@ -1841,11 +1841,8 @@ function applyRow(held, row) {
   return row;
 }
 /**
- * WHERE A ROW THE PAGE HAS JUST BEEN TOLD ABOUT GOES. The server sends the rows running-first, and sorts each
- * group by a stamp it does not put IN the row (`Registry.list`), so this puts a new row at the TOP of its own
- * group — which is right for the three cases a frame carries: a session just created (newest), one that just
- * started (newest started), one that just stopped (newest stopped). A mistake here costs a row its position
- * until the next full read, never a row.
+ * WHERE A ROW THE PAGE HAS JUST BEEN TOLD ABOUT GOES BEFORE THE SERVER'S ORDER PLACES IT: the top of its own
+ * group. A frame's `order` (and the `/open` answer's) then moves it to where `Registry.list` put it.
  */
 function panelPlace(next, row) {
   var at = next.length;
@@ -2040,8 +2037,8 @@ function panelNoneNode() {
  * rows again — ~200 nodes for a dot and a word — which is the DOM half of the cost the frame's rows just
  * removed from the wire. Now it builds the row that moved and leaves the other nineteen alone.
  *
- * THE ORDER IS CHECKED RATHER THAN ASSUMED. The server sorts the rows and does not send the stamp it sorts
- * by, so `panelPlace` puts a row from a frame where its group says it goes and this pass moves only the nodes
+ * THE ORDER IS CHECKED RATHER THAN ASSUMED. The server sorts the rows and sends that order with each frame
+ * (`panelApplyFrame`'s `order`), and this pass moves only the nodes
  * that are actually out of place — in the common case, a status flip that keeps its row where it was, NOTHING
  * moves and no node is created except that one row's.
  *
@@ -2130,7 +2127,7 @@ function panelShow(rows, currentId, changed) {
  * A FRAME THAT CHANGES NOTHING DRAWS NOTHING: `applyRow` refusing every row (all older) and no id gone is the
  * ordinary case for a duplicate, and a redraw there would be the cost this exists to remove.
  */
-export function panelApplyFrame(rows, gone) {
+export function panelApplyFrame(rows, gone, order) {
   var next = panelRowsSeen.slice();
   var changed = {};
   var touched = false;
@@ -2175,6 +2172,23 @@ export function panelApplyFrame(rows, gone) {
       touched = true;
       break;
     }
+  }
+  // THE SERVER'S ORDER, when the frame carries it (`loombot/routes.ts` `pushClients`): every row goes where
+  // `Registry.list` put it, so a row a turn moved up is drawn up. A row the order does not name goes last.
+  if (order) {
+    var rank = {};
+    for (var o = 0; o < order.length; o++) rank[order[o]] = o;
+    var before = next.map(function (r) {
+      return r.id;
+    }).join();
+    next.sort(function (x, y) {
+      return (rank[x.id] ?? next.length) - (rank[y.id] ?? next.length);
+    });
+    if (
+      next.map(function (r) {
+        return r.id;
+      }).join() !== before
+    ) touched = true;
   }
   if (!touched) return;
   panelShow(next, panelCurrentSeen, changed);
@@ -2286,7 +2300,7 @@ function panelOpenSaid(id, text) {
  * (Xiaohu, 2026-09-25): the route is idempotent anyway, and a page that does not ask cannot be wrong.
  * The same line is what makes the machine's own home the harmless case rather than a special one — there
  * the document that was loaded has already opened the session, so this is a second `open()` of a running
- * one: the row it already is, and no stamp (`loombot/registry.ts` `startedAt`).
+ * one: the row it already is, in the place it already was (`loombot/registry.ts` `lastUsed`).
  *
  * CALLED FROM `switchTo` AND NOWHERE ELSE. A press that loads a document needs none of this — the server
  * starts the session as it serves the page — and a row this page has never seen is not the page's to
@@ -2313,6 +2327,7 @@ export async function panelOpen(id) {
   panelOpening = id;
   panelRedrawRow(id);
   var row = null;
+  var order;
   var said = "";
   try {
     var res = await authedFetch("/session/" + encodeURIComponent(id) + "/open", { method: "POST" });
@@ -2338,8 +2353,10 @@ export async function panelOpen(id) {
         var got = await res.json().catch(function () {
           return null;
         });
-        if (got && got.ok && got.row && got.row.id === id) row = got.row;
-        else said = "the machine answered the start without this session's row";
+        if (got && got.ok && got.row && got.row.id === id) {
+          row = got.row;
+          order = got.order;
+        } else said = "the machine answered the start without this session's row";
       }
     }
   } catch (e) {
@@ -2351,7 +2368,7 @@ export async function panelOpen(id) {
   // it has already drawn the truth — so this redraws nothing.
   if (panelOpening !== id) return;
   panelOpening = null;
-  if (row) panelApplyFrame([row], null);
+  if (row) panelApplyFrame([row], null, order);
   // A REFUSAL IS SAID, NEVER SWALLOWED (card t20261024-181820-e632): the row goes back to what the machine
   // last said it is — true — and the sentence goes where a person reads. The difference between "pressed
   // and nothing happened" and an answer.

@@ -1616,7 +1616,7 @@ function frameText(data) {
   // neither is not a state this page can be in. `panelApplyFrame` treats a missing list as empty, which is
   // what an older machine's bare name now is: nothing to apply, and no read.
   if (msg.event === "sessions") {
-    panelApplyFrame(msg.rows, msg.gone);
+    panelApplyFrame(msg.rows, msg.gone, msg.order);
     // AND THE ROW ABOVE THE COMPOSER READS IT TOO (card t20261107-033909-4884): this frame is what says a
     // session stopped or started again, and the word is the half of that a person reads. Without this line
     // the panel learned `closed` and the row went on showing the state of a moment that had passed.

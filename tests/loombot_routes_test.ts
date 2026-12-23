@@ -423,12 +423,10 @@ Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answe
   // started nothing and sat under the divider still labelled `closed` while its conversation was on screen.
   //
   // AND THE DELICATE HALF IS THE SECOND PRESS. Xiaohu (2026-09-25): pressing a RUNNING agent must not move
-  // its row. `registry.open` stamps `startedAt` only in the branch that CREATES a session, so a second
-  // press is answered with the row it already is — and the stamp assertion below is what pins that, rather
-  // than the row merely looking right.
+  // its row. The order is the work in a session (`registry.ts` `lastUsed`), which a press does not write,
+  // so a second press is answered with the row it already is, in the place it already was.
   //
-  // WOULD BREAK: a stamp taken on the already-open branch (the row jumps to the top on a press that should
-  // not move it), a 500 for an id this registry does not hold (a stale row reads as loombot failing), a row
+  // WOULD BREAK: an open that touches the order (the row jumps on a press that should not move it), a 500 for an id this registry does not hold (a stale row reads as loombot failing), a row
   // in the answer that is not the panel's own shape (the page would draw nothing), or a second call that
   // answers differently from the first (the page cannot tell "started" from "already there").
   await withServer(async (c) => {
@@ -442,18 +440,14 @@ Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answe
     const [a, b, shut] = ids;
     await c.reg.open(a);
     await c.reg.open(b);
-    // THE PREMISE, in the panel's own order: two running (newest start first, above the divider) and one
-    // closed (below it).
+    // THE PREMISE, in the panel's own order: two running (newest first, above the divider) and one closed
+    // (below it). Nothing is said in any of them, so creation orders each group.
     assertEquals(
       c.reg.list().map((r) => r.id),
       [b, a, shut],
       "two running rows, then the closed one",
     );
     assertEquals(c.reg.list().map((r) => r.running), [true, true, false]);
-    const stamp = (id: string) => c.reg.sessions.get(id)!.startedAt;
-    const wasB = stamp(b);
-    const wasA = stamp(a);
-    assert(wasB > wasA, "b started after a, which is why it is on top: " + wasB + " vs " + wasA);
 
     // ① THE PRESS: one POST, and the row comes back started.
     const opened = await post(c.base, "/session/" + encodeURIComponent(shut) + "/open");
@@ -462,6 +456,11 @@ Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answe
     const row = opened.json.row as Record<string, unknown>;
     assertEquals(row.id, shut);
     assertEquals(row.running, true, "the answer says the row is running");
+    assertEquals(
+      opened.json.order,
+      c.reg.list().map((r) => r.id),
+      "and carries the list's order, so the page places the row where the server did",
+    );
     assertNotEquals(row.status, "closed", "and no longer says closed: " + JSON.stringify(row));
     // THE SHAPE IS THE PANEL'S OWN ROW — every field `GET /apis/sessions` sends, because the page hands this
     // straight to the renderer. A projection of its own here would be a second answer to "what is a row".
@@ -478,29 +477,25 @@ Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answe
       "and the same rev, so the page cannot see two accounts of one row",
     );
 
-    // ② THE PROPERTY: NO RUNNING ROW MOVED. The started row is newest and goes to the top of the running
-    // group; the rows that were already there keep their places AND their stamps.
+    // ② THE PROPERTY: NO RUNNING ROW MOVED. The started row crosses into the running group, in its own place —
+    // it is the newest of the three, so first — and the rows that were already there keep theirs.
     assertEquals(
       c.reg.list().map((r) => r.id),
       [shut, b, a],
-      "the started row on top, the rest in place",
+      "the started row in its place, the rest in place",
     );
-    assertEquals(stamp(a), wasA, "a running row keeps its start stamp");
-    assertEquals(stamp(b), wasB, "both of them");
 
-    // ③ A SECOND AND THIRD PRESS, now that it is running: the same answer, and NOTHING MOVES.
-    //
-    // THE STAMP IS READ BEFORE THEM, which is the whole of this assertion: a number read after the press
-    // and compared with itself can never fail, and that is exactly the shape of a test that proves
-    // nothing. `startedAt` is the row's place in the running group, so an unchanged number IS "its row
-    // did not move".
-    const started = stamp(shut);
+    // ③ PRESSES ON THE RUNNING ROWS, the bottom one included: the same answer, and NOTHING MOVES.
     const again = await post(c.base, "/session/" + encodeURIComponent(shut) + "/open");
     assertEquals(again.json, opened.json, "an already-running session is answered with what it is");
-    assertEquals(stamp(shut), started, "and no start is stamped on the already-open branch");
     const third = await post(c.base, "/session/" + encodeURIComponent(shut) + "/open");
     assertEquals(third.json, opened.json, "every time");
-    assertEquals(stamp(shut), started, "still nothing stamped, on the third press");
+    for (const id of [a, b, a]) {
+      assertEquals(
+        (await post(c.base, "/session/" + encodeURIComponent(id) + "/open")).status,
+        200,
+      );
+    }
     assertEquals(
       c.reg.list().map((r) => r.id),
       [shut, b, a],
