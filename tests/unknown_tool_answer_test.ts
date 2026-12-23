@@ -10,7 +10,6 @@ import type { ChatMessage } from "../loom/providers/types.ts";
 import { NATIVE_ARGS } from "../loom/worker/agent.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
-import { ttlFloor } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("an unknown tool is answered with the tools that exist and where read() lives", async () => {
@@ -49,7 +48,6 @@ Deno.test("an unknown tool is answered with the tools that exist and where read(
     workdir,
     logDir: join(workdir, "logs"),
     provider,
-    rolloutTtlSec: ttlFloor(30),
     maxContext: DEFAULT_MAX_CONTEXT,
     mode: "task",
   });

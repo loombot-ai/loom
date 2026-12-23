@@ -930,7 +930,7 @@ Deno.test({
         },
         { final: "done" },
       ];
-      const { rollout, result } = await drive(m, {
+      const { rollout } = await drive(m, {
         provider: new ScriptedProvider(rootScript as never),
         providerSpec: ROOT_SPEC,
         task: "root things " + "x".repeat(2000),
@@ -939,7 +939,6 @@ Deno.test({
             ? Promise.resolve(new ScriptedProvider(turns(8, "kid") as never) as Provider)
             : Promise.reject(new Error("no provider for spec " + spec)),
       });
-      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
 
       // IT REALLY COMPACTED, in the only place it could: the child's own folder, by the child's own counter.
       const kid: { compactions: number } | undefined = [...rollout.workers.values()]
@@ -1025,10 +1024,9 @@ Deno.test({
       // each tool turn is two of them — so this is ~4 compactions, and the assertion is `>= 2` rather than
       // `== 2` on purpose: how many a script of this length buys is the harness's business, and a test that
       // pinned the count would go red for a threshold tweak that broke nothing.
-      const { rollout, result } = await drive(m, {
+      const { rollout } = await drive(m, {
         provider: new ScriptedProvider(turns(20, "twice") as never),
       });
-      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
       const root = rollout.root!;
       assert(
         root.compactions >= 2,
@@ -1089,8 +1087,7 @@ Deno.test({
     const service = traceService();
     try {
       const m = await machine({ origin: service.url });
-      const { rollout, result } = await drive(m, { provider: failingSummariser(turns(6, "lost")) });
-      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
+      const { rollout } = await drive(m, { provider: failingSummariser(turns(6, "lost")) });
       const root = rollout.root!;
 
       // THE TRIGGER WAS REACHED, read off the file it wrote rather than off `root.compactions`: that getter
@@ -1156,7 +1153,6 @@ Deno.test({
 
       // THE RUN SURVIVED IT. `captureSegment` catches everything, so a store that said no costs the
       // compaction nothing; the trigger reports the outcome and the turn goes on.
-      assertEquals(result.timedOut, false);
       assertEquals(result.exitCode, 0, "a refused upload failed the run");
       assert(root.transcript.length > 1, "the transcript was lost, not the upload");
 
@@ -1234,7 +1230,6 @@ Deno.test({
     });
     const root = rollout.root!;
     assert(root.compactions >= 1, "the run never reached the trigger");
-    assertEquals(result.timedOut, false);
     assertEquals(result.exitCode, 0, "a dead socket failed the run");
 
     // WHAT IT SAYS IS DENO'S OWN WORD FOR A DEAD SOCKET, and this is the card's own trap: `fetch` gives a
@@ -1374,7 +1369,6 @@ Deno.test({
           [{ tool: "repl_run", args: { code: `return "worked"` } }, { final: "done" }] as never,
         ),
       });
-      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
       assertEquals(result.exitCode, 0);
       // THE PREMISE, off the agent's own counter: nothing compacted, so the compaction seam never fired
       // and no archive exists. Before the run's-end seam this run sent NOTHING.
@@ -1428,10 +1422,9 @@ Deno.test({
       // compaction and each tool turn is two of them, so this is ~4 compactions. The assertion is `>= 3`
       // rather than `== 3` on purpose — how many a script of this length buys is the harness's business —
       // and every number below is computed from what the run really made.
-      const { rollout, result } = await drive(m, {
+      const { rollout } = await drive(m, {
         provider: new ScriptedProvider(turns(30, "three") as never),
       });
-      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
       const root = rollout.root!;
       assert(root.compactions >= 3, `the run compacted ${root.compactions} time(s)`);
 
@@ -1537,7 +1530,7 @@ Deno.test({
         `Deno.writeTextFileSync(${JSON.stringify(observed)}, JSON.stringify(page.keys ?? []));`,
         `return String((page.keys ?? []).length);`,
       ].join("\n");
-      const { result } = await drive(m, {
+      await drive(m, {
         provider: new ScriptedProvider([
           {
             tool: "repl_run",
@@ -1579,7 +1572,6 @@ await Promise.resolve(stopped);`,
             )
             : Promise.reject(new Error("no provider for spec " + spec)),
       });
-      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
       // THE CHILD REALLY RAN, AND IT REALLY HAD NOT FINISHED: its transcript is two lines — the task and
       // the `wait` call it parked on — so what ended it was its parent, not the end of its own script.
       const kidTrace = join(m.run, "root", "agents", KID, "trace", "trace.jsonl");
@@ -1688,7 +1680,6 @@ Deno.test({
             )
             : Promise.reject(new Error("no provider for spec " + spec)),
       });
-      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
       assertEquals(result.exitCode, 0);
 
       // N+1 SEGMENTS FOR A RUN WITH N SUB-AGENTS: here N = 1, so TWO objects — the root's own live trace
@@ -1762,7 +1753,7 @@ Deno.test({
         `Deno.writeTextFileSync(${JSON.stringify(observed)}, JSON.stringify(page.keys ?? []));`,
         `return String((page.keys ?? []).length);`,
       ].join("\n");
-      const { result } = await drive(m, {
+      await drive(m, {
         provider: new ScriptedProvider([
           {
             tool: "repl_run",
@@ -1786,7 +1777,6 @@ Deno.test({
             )
             : Promise.reject(new Error("no provider for spec " + spec)),
       });
-      assertEquals(result.timedOut, false, "the run was cut short, so this proves nothing");
 
       // THE CHILD HAD NOT FINISHED — what ended it was its parent — and the store already held its trace.
       const keys = JSON.parse(await Deno.readTextFile(observed)) as string[];
@@ -1907,7 +1897,6 @@ Deno.test({
       endOfRunUploadMs: 40,
     });
     const took = Date.now() - t0;
-    assertEquals(result.timedOut, false, "a stuck upload cut the run short");
     assertEquals(result.exitCode, 0, "a stuck upload failed the run");
     assert(took < 5_000, `the run's end took ${took} ms, so the ceiling did not bound it`);
 

@@ -39,24 +39,23 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
 
 ## Environment
 
-| Variable              | Why a flag does not do                                                        |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `LOOM_ACP_PROVIDER`   | the model and its endpoint differ per run; `--provider` wins when given       |
-| `LOOM_ACP_TRACE_DIR`  | where the client collects logs; also turns on `loom-trajectory.json`          |
-| `LOOM_TASK_TTL`       | the time limit, computed per task by the client; `--task-ttl` wins when given |
-| `LOOM_SYSTEM_LIBRARY` | a candidate system library, per job                                           |
-| `LOOM_EXTRA_LIBRARY`  | `:`-separated entry folders added to it, per benchmark                        |
+| Variable              | Why a flag does not do                                                  |
+| --------------------- | ----------------------------------------------------------------------- |
+| `LOOM_ACP_PROVIDER`   | the model and its endpoint differ per run; `--provider` wins when given |
+| `LOOM_ACP_TRACE_DIR`  | where the client collects logs; also turns on `loom-trajectory.json`    |
+| `LOOM_SYSTEM_LIBRARY` | a candidate system library, per job                                     |
+| `LOOM_EXTRA_LIBRARY`  | `:`-separated entry folders added to it, per benchmark                  |
 
 Everything else is a flag `loom` already takes (`--library`, `--model`, `--no-repl-sh`), or loom's own
 environment (`LOOM_QUIESCE_GRACE_MS`, the provider's credentials).
 
 ## Under a client's deadline
 
-Harbor sends no `session/cancel` and no signal on its agent timeout (the container is torn down). So the time
-limit counts from process start and, when it runs out, ends the turn (`_meta.loom.timedOut`) and closes the
-session. Every agent's trace is saved as soon as its transcript grows, and `loom-trajectory.json` is rewritten at
-once on a new call and every 2 s otherwise, so a SIGKILL still leaves both. SIGTERM, SIGINT, SIGHUP and end of
-input close every session in full.
+loom has no time limit of its own: the client's deadline applies. `--task-ttl`, `LOOM_TASK_TTL` and the older
+`LOOM_ACP_TTL_SEC` are refused (exit 2) with that sentence, so a client still setting one learns where its deadline went.
+SIGTERM, SIGINT, SIGHUP and end of input close every session in full. Every agent's trace is saved as soon as its
+transcript grows, and `loom-trajectory.json` is rewritten at once on a new call and every 2 s otherwise, so a
+SIGKILL still leaves both.
 
 ## Where `loom-trajectory.json` goes
 
@@ -93,13 +92,12 @@ and send the last line as the prompt.
 
 ## How a turn ends
 
-| Ending                                | Task mode | `loom acp`                                                      |
-| ------------------------------------- | --------- | --------------------------------------------------------------- |
-| completed                             | exit 0    | `stopReason: "end_turn"`                                        |
-| the provider refused the content      | exit 3    | `stopReason: "refusal"`                                         |
-| a provider error outlived its retries | exit 1    | JSON-RPC error `-32001` on `session/prompt`, notices in `data`  |
-| the time limit                        | exit 1    | `stopReason: "end_turn"`, `_meta.loom.timedOut`, session closed |
-| `session/cancel`                      | —         | `stopReason: "cancelled"`                                       |
+| Ending                                | Task mode | `loom acp`                                                     |
+| ------------------------------------- | --------- | -------------------------------------------------------------- |
+| completed                             | exit 0    | `stopReason: "end_turn"`                                       |
+| the provider refused the content      | exit 3    | `stopReason: "refusal"`                                        |
+| a provider error outlived its retries | exit 1    | JSON-RPC error `-32001` on `session/prompt`, notices in `data` |
+| `session/cancel`                      | —         | `stopReason: "cancelled"`                                      |
 
 ACP has no "error" stop reason, hence the JSON-RPC error. An ACP session is interactive, so the error does not
 end it: the next prompt retries from the same transcript.

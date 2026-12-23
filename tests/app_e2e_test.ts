@@ -200,7 +200,6 @@ async function withRig(
       addDirs: [LIB],
       // INTERACTIVE with a TTL, so the root parks between steps instead of ending the run while its app
       // MCP is still up and holding the only copy of the app's bytes.
-      rolloutTtlSec: 180,
     }),
   });
   const reg = registry.create(dir);

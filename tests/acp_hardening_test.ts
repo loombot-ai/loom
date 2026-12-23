@@ -1,12 +1,10 @@
 /**
  * `loom acp` UNDER A CLIENT'S DEADLINE, AND WITH A LIBRARY FROM THE ENVIRONMENT.
  *
- * Harbor sends no `session/cancel` and no signal on its agent timeout — the container is torn down — so
- * loom has to end itself first, and whatever kills it must still find the trace on disk. Pinned here, each
- * against the real CLI and a scripted provider whose second step is a `repl_sh sleep 30`:
+ * loom has no time limit of its own: the client's deadline applies, and whatever ends the process must still
+ * find the trace on disk. Pinned here, each against the real CLI and a scripted provider whose second step is
+ * a `repl_sh sleep 30`:
  *
- *   - LOOM_TASK_TTL ends the turn (the prompt answers, `_meta.loom.timedOut`) and closes the session:
- *     the conversation, the trace with the in-flight call, and `loom-trajectory.json` are written;
  *   - SIGTERM mid-call: the process exits and leaves the same three;
  *   - SIGKILL mid-call: nothing can run, and the trace and the trajectory are on disk anyway (live writes);
  *   - LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_SYSTEM_LIBRARY replaces it;
@@ -79,46 +77,6 @@ async function trajectoryCalls(traces: string): Promise<string[]> {
     ((s.tool_calls as Msg[] | undefined) ?? []).map((c) => String(c.function_name))
   );
 }
-
-Deno.test("LOOM_TASK_TTL ends the turn before the client's deadline, and the session's records are written", async () => {
-  const r = await rig({ LOOM_TASK_TTL: "4" }, SLEEPY);
-  try {
-    const sid = await r.open();
-    const t0 = Date.now();
-    const res = await r.call("session/prompt", {
-      sessionId: sid,
-      prompt: [{ type: "text", text: "go" }],
-    });
-    const took = Date.now() - t0;
-    assert(
-      took < 20_000,
-      `the TTL is what ended this, so it is near 4s, not the 30s sleep: ${took}ms`,
-    );
-    const loomMeta = ((res.result as Msg)._meta as Msg).loom as Msg;
-    assertEquals(loomMeta.timedOut, true);
-    const thoughts = r.got.filter((m) =>
-      ((m.params as Msg | undefined)?.update as Msg | undefined)?.sessionUpdate ===
-        "agent_thought_chunk"
-    );
-    assertStringIncludes(JSON.stringify(thoughts), "LOOM_TASK_TTL");
-    // closed: the conversation file holds the in-flight call, and so do the trace and the trajectory
-    assertStringIncludes(
-      await Deno.readTextFile(join(r.traces, sid, "conversation.jsonl")),
-      "sleep 30",
-    );
-    assertStringIncludes(await traceOf(r.traces, sid), "sleep 30");
-    assertEquals((await trajectoryCalls(r.traces)).includes("repl_sh"), true);
-    // a second prompt on a closed session is refused, not hung
-    const again = await r.call("session/prompt", {
-      sessionId: sid,
-      prompt: [{ type: "text", text: "more" }],
-    });
-    assert(again.error, "a prompt after the TTL is an error");
-  } finally {
-    const status = await r.close();
-    assertEquals(status.code, 0, r.err().slice(-2000));
-  }
-});
 
 Deno.test("SIGTERM mid-call: loom acp exits and leaves the trace, the in-flight call and loom-trajectory.json", async () => {
   const r = await rig({}, SLEEPY);

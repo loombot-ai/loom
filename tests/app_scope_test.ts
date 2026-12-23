@@ -77,7 +77,6 @@ async function withRig(steps: Step[], fn: (r: Rig) => Promise<void>): Promise<vo
     provider: "scripted:" + join(dir, "script.json"),
     // INTERACTIVE, so the root PARKS on a `{final}` instead of ending the run while its workers are up.
     mode: "interactive",
-    rolloutTtlSec: 120,
   });
   const root = session.start();
   const texts = (who: AgentWorker, role: string, prefix?: string) =>

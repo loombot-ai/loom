@@ -171,14 +171,9 @@ Deno.test("exit codes: a task run whose model call fails permanently (HTTP 400) 
   });
   try {
     const url = "http://127.0.0.1:" + server.addr.port + "/v1";
-    const r = await loom(["task", "--task-ttl", "60"], undefined, "openai:m@" + url);
+    const r = await loom(["task"], undefined, "openai:m@" + url);
     assertEquals(r.code, 1, "a provider error must not report success: " + r.out + r.err);
     assertStringIncludes(r.out + r.err, "INJECTED permanent 400");
-    assertEquals(
-      r.err.includes("--task-ttl exceeded"),
-      false,
-      "it failed on the error, not the clock",
-    );
     assertEquals(calls > 0, true, "the endpoint was reached");
   } finally {
     await server.shutdown();
@@ -239,8 +234,6 @@ Deno.test("cli: a task whose model filters the content exits 3 and meta.json rec
         new URL("../loom/main.ts", import.meta.url).pathname,
         "--provider",
         "openai:m@http://127.0.0.1:" + server.addr.port + "/v1",
-        "--task-ttl",
-        "60",
         "task",
       ],
       cwd: workdir,
@@ -339,7 +332,7 @@ Deno.test("cli: a .jsonl --task-file seeds the FIRST request — its messages, t
   try {
     const [r, txt] = await Promise.all([
       loom(
-        ["--task-file", "seed.jsonl", "--task-ttl", "60"],
+        ["--task-file", "seed.jsonl"],
         undefined,
         endpoint,
         writeSeed([...SEED, REQUEST]),
@@ -363,7 +356,7 @@ Deno.test("cli: a .jsonl --task-file seeds the FIRST request — its messages, t
       // MUTANT: `isConversationTaskFile` sniffs the content (`JSON.parse` of the first line succeeds) — this
       // run seeds a conversation and its first request has six messages, not two.
       loom(
-        ["--task-file", "seed.txt", "--task-ttl", "60"],
+        ["--task-file", "seed.txt"],
         undefined,
         endpoint,
         writeSeed([...SEED, TXT_REQUEST], "seed.txt"),

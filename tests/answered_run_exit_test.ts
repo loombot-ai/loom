@@ -11,16 +11,16 @@
  *      requires `!hasLiveWork` — which a promoted exec is, deliberately (its value must be able to wake
  *      the run for one more turn). A body that never settles sends no message, so nothing could wake it.
  *
- * The run was still alive at 200s with its answer on disk, and the only thing left was `--task-ttl`
- * (3600s) — which then reports `timed_out`, exit 1, for a run that had answered. An hour of wall clock
+ * The run was still alive at 200s with its answer on disk, and the only thing left was the run's time
+ * limit (3600s, since deleted) — which then reported `timed_out`, exit 1, for a run that had answered. An hour of wall clock
  * for a trial a gym pays for, scored as a failure. The fix is the QUIESCENCE GRACE (`Worker.read()`).
  *
  * EVERY TEST HERE IS BOUNDED, and that is not decoration: this defect's own failure mode is "the
  * process never returns", so an unbounded assertion here would be the bug wearing a test's clothes.
- * Each one fails on a clock it names — the run's own `rolloutTtlSec`, or `--task-ttl` — rather than
- * hanging.
+ * Each one fails on a clock it names — `bounded` below, or the CLI tests' 45 s — rather than hanging: loom
+ * has no clock of its own any more, so the bound is the test's.
  */
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { childEnv, killTree } from "./spawned.ts";
 import { RoutedProvider, run, type Step, testProvider } from "./rollout_fixtures.ts";
@@ -33,6 +33,24 @@ const root = fromFileUrl(import.meta.resolve("../"));
 const GRACE_MS = 400;
 
 /** `p`, or `ms` elapsing, whichever is first — so a pipe a descendant holds open fails an assertion instead of hanging. */
+/** THE RED BOUND for an in-process run: one that never returns FAILS here, naming the bound, instead of hanging. */
+async function bounded<T>(p: Promise<T>, ms: number): Promise<T> {
+  let bound: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      p,
+      new Promise<never>((_, no) =>
+        bound = setTimeout(
+          () => no(new Error(`the run did not return within ${ms} ms — it is wedged`)),
+          ms,
+        )
+      ),
+    ]);
+  } finally {
+    clearTimeout(bound);
+  }
+}
+
 async function within(p: Promise<unknown>, ms: number): Promise<void> {
   let bound: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([p, new Promise((r) => bound = setTimeout(r, ms))]);
@@ -48,35 +66,32 @@ Deno.test("a task run whose last turn is answered ends while its own exec is sti
   // and the run ended normally" — a test that would pass for the wrong reason.
   let replsWhenTheLoopEnded: { name: string; running: boolean }[] | undefined;
   try {
-    const { result, rollout } = await run([
-      {
-        tool: "repl_run",
-        args: { code: "await new Promise(() => {}); return 'never';", name: "slow", create: true },
-      },
-      { final: "done" },
-    ], {
-      replWaitMs: 100,
-      // The hang backstop SHORT, so the exec is promoted at 300ms rather than at `REPL_MAX_WAIT_MS`
-      // (120s). What is pinned is the ending, not the wait window, and 120s of promotion is not a test.
-      replMaxWaitMs: 300,
-      afterStart: (worker) => {
-        void worker.done.then(() => {
-          replsWhenTheLoopEnded = worker.repls.map((r) => ({ name: r.name, running: r.running }));
-        });
-      },
-      // THE RED BOUND, through `rollout:` rather than the named option, because the fixture FLOORS a
-      // named `rolloutTtlSec` to 300s ("a backstop, not a deadline") — and this one IS a deadline: with
-      // the grace not firing, this clock is what ends the run, at the run's failure rather than in it.
-      rollout: { rolloutTtlSec: 20, quiesceGraceMs: GRACE_MS },
-    });
-
-    // The clock must NOT be what ended this. A run that needed its own TTL has, by definition, thrown
-    // away the answer it had already produced (exit 1, `timed_out`) — which is the defect.
-    assertEquals(
-      result.timedOut,
-      false,
-      "the run ended on its own clock instead of on its answer — the park was never released",
+    const { result, rollout } = await bounded(
+      run([
+        {
+          tool: "repl_run",
+          args: {
+            code: "await new Promise(() => {}); return 'never';",
+            name: "slow",
+            create: true,
+          },
+        },
+        { final: "done" },
+      ], {
+        replWaitMs: 100,
+        // The hang backstop SHORT, so the exec is promoted at 300ms rather than at `REPL_MAX_WAIT_MS`
+        // (120s). What is pinned is the ending, not the wait window, and 120s of promotion is not a test.
+        replMaxWaitMs: 300,
+        afterStart: (worker) => {
+          void worker.done.then(() => {
+            replsWhenTheLoopEnded = worker.repls.map((r) => ({ name: r.name, running: r.running }));
+          });
+        },
+        rollout: { quiesceGraceMs: GRACE_MS },
+      }),
+      20_000,
     );
+
     assertEquals(result.exitCode, 0, "an answered run is exit 0, however its exec ended");
     assertEquals(result.finalText.trim(), "done", "the answer the run had already produced");
     // ...and it really was still going, or the two assertions above are about a run that had nothing left.
@@ -139,11 +154,6 @@ Deno.test("cli: the answered run exits while an exec is still going, and says wh
       "do the thing",
       "--provider",
       "scripted:" + script,
-      // THE RED BOUND. Post-fix the run is over in seconds; pre-fix the TTL is the only thing that ends
-      // it, and it ends it as a TIMEOUT (exit 1) with the answer already on stdout. 30s leaves the
-      // healthy path — a cold start, a 5s look, the grace, close — several times its cost even loaded.
-      "--task-ttl",
-      "30",
     ],
     cwd: workdir,
     stdin: "null",
@@ -167,15 +177,16 @@ Deno.test("cli: the answered run exits while an exec is still going, and says wh
   ]);
   const said = () => `stdout: ${JSON.stringify(out.slice(0, 300))}\nstderr: ${err.slice(-600)}`;
   try {
-    // THE OUTER BOUND, so a run that never returns is a FAILED TEST and not a hung suite: it is above
-    // the TTL by enough that the TTL, not this, is what ends a red — and the message says which.
+    // THE RED BOUND, so a run that never returns is a FAILED TEST and not a hung suite. Post-fix the run is
+    // over in seconds; 45 s leaves the healthy path — a cold start, a 5s look, the grace, close — several times
+    // its cost even loaded.
     const code = await Promise.race([
       child.status.then((s) => s.code),
       new Promise<null>((r) => setTimeout(() => r(null), 45_000)),
     ]);
     if (code === null) {
       await killTree(child);
-      throw new Error("the run did not exit within 45s of --task-ttl 30 — it is wedged: " + said());
+      throw new Error("the run did not exit within 45s — it is wedged: " + said());
     }
     // THE PIPES TO EOF before reading them: `status` can settle before the last chunk is drained, and
     // under the suite's load this read `stdout: ""` from a run that had printed DONE and exited 0
@@ -192,10 +203,6 @@ Deno.test("cli: the answered run exits while an exec is still going, and says wh
     // silently discarded exec do not look identical on the way out.
     assertStringIncludes(err, "repl:slow", "what it left running must be named: " + said());
     assertStringIncludes(err, "mid-exec", "and how long it had been going: " + said());
-    assert(
-      err.includes("--task-ttl exceeded") === false,
-      "it must not have needed the clock — that is exit 1 in the shipped product: " + said(),
-    );
   } finally {
     // The child is gone by here (or was killed above), so this cannot race a writer still inside it
     // (`teardown-must-wait-for-the-child`).
@@ -222,8 +229,8 @@ async function waitGone(child: Deno.ChildProcess): Promise<void> {
  *   3. `read()` parks, and the quiescence grace was armed only for work of the ROOT's own
  *      (`hasLiveWork && #childrenIdle()`), so a live child left it unbounded. A child spawned from a
  *      repl has no clock of its own either (`Rollout.spawn` arms one only when the spawner passed
- *      `ttlSec`), so nothing but the run's own `--task-ttl` remained: MEASURED exit 1 at 21.4 s =
- *      `--task-ttl 20`, `[loom] --task-ttl exceeded`, the answer thrown away — the harness fault the
+ *      `ttlSec`), so nothing but the run's own time limit remained (since deleted): MEASURED exit 1 at
+ *      21.4 s on a 20 s limit, the answer thrown away — the harness fault the
  *      grace exists to avoid, one object over.
  *
  * A LIVE CHILD IS NOW INSIDE THE GRACE, and what is NOT lost with it is the WAKER: `#parkUntilReady`
@@ -240,34 +247,28 @@ Deno.test("a task run whose last turn is answered ends while a CHILD is still al
   // finished and the park was idle" — a test that would pass for the wrong reason.
   let childrenWhenTheLoopEnded: { name: string; kind: string; status: string }[] | undefined;
   try {
-    const { result } = await run([
-      {
-        tool: "repl_run",
-        args: { code: "await startWorker.shell('bg', 'sleep 100000'); return 'bg started';" },
-      },
-      { final: "done" },
-    ], {
-      afterStart: (worker) => {
-        void worker.done.then(() => {
-          childrenWhenTheLoopEnded = worker.children.map((c) => ({
-            name: c.name,
-            kind: c.kind,
-            status: c.status,
-          }));
-        });
-      },
-      // THE RED BOUND, through `rollout:` rather than the named option, because the fixture FLOORS a
-      // named `rolloutTtlSec` to 300s ("a backstop, not a deadline") and this one IS a deadline: with
-      // the child outside the grace, this clock is what ends the run — at the run's failure, exit 1,
-      // rather than in it.
-      rollout: { rolloutTtlSec: 5, quiesceGraceMs: GRACE_MS },
-    });
-
-    assertEquals(
-      result.timedOut,
-      false,
-      "the run ended on its own clock instead of on its answer — the park was never released",
+    const { result } = await bounded(
+      run([
+        {
+          tool: "repl_run",
+          args: { code: "await startWorker.shell('bg', 'sleep 100000'); return 'bg started';" },
+        },
+        { final: "done" },
+      ], {
+        afterStart: (worker) => {
+          void worker.done.then(() => {
+            childrenWhenTheLoopEnded = worker.children.map((c) => ({
+              name: c.name,
+              kind: c.kind,
+              status: c.status,
+            }));
+          });
+        },
+        rollout: { quiesceGraceMs: GRACE_MS },
+      }),
+      20_000,
     );
+
     assertEquals(result.exitCode, 0, "an answered run is exit 0, whatever it left alive");
     assertEquals(result.finalText.trim(), "done", "the answer the run had already produced");
     // ...and the child really was alive and non-idle, or the assertions above are about a run that had
@@ -293,28 +294,30 @@ Deno.test("a task run whose last turn is answered ends while a CHILD is still al
 });
 
 Deno.test("a child that speaks inside the grace still wakes the run for one more turn", async () => {
-  const { result } = await run([
-    {
-      // ALIVE, SPEAKS once at ~0.5s, then stays alive and SILENT — so the one message this run can be
-      // woken by is the child's line. It deliberately does not exit: a shell worker hands off again when
-      // its program ends, so a child that exited would buy a second turn and the answer below would no
-      // longer say which wake it came from.
-      tool: "repl_run",
-      args: {
-        code:
-          "await startWorker.shell('bg', 'sleep 0.5; echo HELLO; sleep 100000'); return 'bg started';",
+  const { result } = await bounded(
+    run([
+      {
+        // ALIVE, SPEAKS once at ~0.5s, then stays alive and SILENT — so the one message this run can be
+        // woken by is the child's line. It deliberately does not exit: a shell worker hands off again when
+        // its program ends, so a child that exited would buy a second turn and the answer below would no
+        // longer say which wake it came from.
+        tool: "repl_run",
+        args: {
+          code:
+            "await startWorker.shell('bg', 'sleep 0.5; echo HELLO; sleep 100000'); return 'bg started';",
+        },
       },
-    },
-    { final: "first answer" },
-    { final: "after the child spoke" },
-  ], {
-    // The grace OUTLASTS the child's silence, so the third turn can only come from its message: with
-    // the wake broken the run still ends, at ~3 s, on the first answer — the assertion on `finalText`
-    // is what fails, and 20 s is the outer red bound that says the run returned at all.
-    rollout: { rolloutTtlSec: 20, quiesceGraceMs: 3_000 },
-  });
+      { final: "first answer" },
+      { final: "after the child spoke" },
+    ], {
+      // The grace OUTLASTS the child's silence, so the third turn can only come from its message: with
+      // the wake broken the run still ends, at ~3 s, on the first answer — the assertion on `finalText`
+      // is what fails, and 20 s is the outer red bound that says the run returned at all.
+      rollout: { quiesceGraceMs: 3_000 },
+    }),
+    20_000,
+  );
 
-  assertEquals(result.timedOut, false, "a child's handoff is not a timeout");
   assertEquals(result.exitCode, 0, "the child spoke, the run answered again, and it ended on that");
   assertEquals(
     result.finalText.trim(),
@@ -327,9 +330,8 @@ Deno.test("a child that speaks inside the grace still wakes the run for one more
  * THE SAME ENDING, IN THE PROCESS THAT SHIPS — through `loom/main.ts`, with the CLI's own flags.
  *
  * In-process tests prove the loop; this proves the RUN, which is what a gym scores: exit code, the
- * answer on stdout, and the line on stderr. `--task-ttl 30` is the RED BOUND and not a workaround —
- * before the fix it is the only thing that ends this run, and it ends it as a TIMEOUT (exit 1) with
- * the answer already printed.
+ * answer on stdout, and the line on stderr. The test's own 45 s is the RED BOUND: before the fix nothing
+ * in loom ends this run.
  */
 Deno.test("CLI: a task run whose last turn is answered ends while a live child is under it", async () => {
   const workdir = await scratchDir("loom-live-child-cli-");
@@ -354,8 +356,6 @@ Deno.test("CLI: a task run whose last turn is answered ends while a live child i
       "do the thing",
       "--provider",
       "scripted:" + script,
-      "--task-ttl",
-      "30",
     ],
     cwd: workdir,
     stdin: "null",
@@ -385,7 +385,7 @@ Deno.test("CLI: a task run whose last turn is answered ends while a live child i
     ]);
     if (code === null) {
       await killTree(child);
-      throw new Error("the run did not exit within 45s of --task-ttl 30 — it is wedged: " + said());
+      throw new Error("the run did not exit within 45s — it is wedged: " + said());
     }
     // THE PIPES TO EOF before reading them, as the test above does (f7f96b4f): `status` can settle before
     // the last chunk is drained, and under the suite's load this read `stdout: ""` from a run that had
@@ -400,10 +400,6 @@ Deno.test("CLI: a task run whose last turn is answered ends while a live child i
     assertStringIncludes(out, "DONE", "the answer the run had already produced: " + said());
     assertStringIncludes(err, "worker:bg", "what it left must be named: " + said());
     assertStringIncludes(err, "alive", "and how long it had been going: " + said());
-    assert(
-      err.includes("--task-ttl exceeded") === false,
-      "it must not have needed the clock — that is exit 1 in the shipped product: " + said(),
-    );
   } finally {
     await waitGone(child);
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
@@ -525,36 +521,30 @@ Deno.test("a SUB-AGENT that never reports is inside the same grace", async () =>
         return answer;
       },
     });
-    const { result } = await run(rootScript, {
-      // The root's park is what is being measured, so the child is allowed to park too — it only has
-      // to be non-idle, which live work of its own makes true within its first turn. BOTH WAITS STAY
-      // SHORT, and deliberately: with the gate the ending no longer races them, and short ones exercise
-      // the PROMOTED path — the one this test went red on under load — every time it runs.
-      replWaitMs: 100,
-      replMaxWaitMs: 300,
-      afterStart: (worker) => {
-        root = worker;
-        void worker.done.then(() => {
-          childrenWhenTheLoopEnded = worker.children.map((c) => ({
-            name: c.name,
-            kind: c.kind,
-            status: c.status,
-          }));
-        });
-      },
-      // THE RED BOUND, and a REAL one: going through `rollout:` (`...opts.rollout` spreads LAST in the
-      // fixture) bypasses the 300 s floor a NAMED `rolloutTtlSec` gets, so 8 s is honoured — the clock
-      // that would end this run if the grace never fired. It was NOT what failed this test: measured,
-      // the run was over in 730-860 ms of the 8 s, which is how the red was known to be about the
-      // report rather than about the wall clock.
-      rollout: { rolloutTtlSec: 8, quiesceGraceMs: SUB_AGENT_GRACE_MS, provider: gated },
-    });
-
-    assertEquals(
-      result.timedOut,
-      false,
-      "the run ended on its own clock instead of on its answer — the park was never released",
+    const { result } = await bounded(
+      run(rootScript, {
+        // The root's park is what is being measured, so the child is allowed to park too — it only has
+        // to be non-idle, which live work of its own makes true within its first turn. BOTH WAITS STAY
+        // SHORT, and deliberately: with the gate the ending no longer races them, and short ones exercise
+        // the PROMOTED path — the one this test went red on under load — every time it runs.
+        replWaitMs: 100,
+        replMaxWaitMs: 300,
+        afterStart: (worker) => {
+          root = worker;
+          void worker.done.then(() => {
+            childrenWhenTheLoopEnded = worker.children.map((c) => ({
+              name: c.name,
+              kind: c.kind,
+              status: c.status,
+            }));
+          });
+        },
+        // THE RED BOUND is the 8 s below: the run is over in 730-860 ms when the grace fires (measured).
+        rollout: { quiesceGraceMs: SUB_AGENT_GRACE_MS, provider: gated },
+      }),
+      8_000,
     );
+
     assertEquals(result.exitCode, 0, "an answered run is exit 0, whatever child it left");
     // ...and the child really was there and still going when the loop ended, which is the state the
     // grace exists for. Without this, the assertion below could pass on a run that had nothing left.

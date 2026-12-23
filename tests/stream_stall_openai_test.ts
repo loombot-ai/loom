@@ -6,7 +6,6 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
-import { ttlFloor } from "./rollout_fixtures.ts";
 import type { Provider } from "../loom/providers/types.ts";
 import { type StreamServer } from "./fixtures/fake_streams.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
@@ -41,7 +40,6 @@ Deno.test({
       task: "probe",
       workdir,
       provider: openai.provider(srv.url),
-      rolloutTtlSec: ttlFloor(30),
       firstEventMs: 500,
       silenceMs: 400,
       mode: "task",
@@ -98,7 +96,6 @@ Deno.test({
       task: "probe",
       workdir,
       provider,
-      rolloutTtlSec: ttlFloor(30),
       firstEventMs: FIRST_R,
       silenceMs: 300,
       mode: "task",
@@ -152,7 +149,6 @@ Deno.test({
       task: "probe",
       workdir,
       provider,
-      rolloutTtlSec: ttlFloor(30),
       firstEventMs: 200,
       silenceMs: 200,
       mode: "task",

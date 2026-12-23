@@ -185,17 +185,14 @@ export interface RolloutOptions {
   /** Where worker and repl logs go. Defaults to `<workdir>/.loom/logs`; a Session points
    * it at the current run's folder so two runs cannot overwrite each other's logs. */
   logDir?: string;
-  /** Whole-run wall clock, the only harness clock. Defaults to 1 h for a task-mode run
-   * and to none when interactive (a human is present and can stop it). */
-  rolloutTtlSec?: number;
   /** Context budget per payload; past it, output spills to a file + head/tail preview. */
   maxInlineBytes?: number;
   maxInlineImages?: number;
   /**
    * Which of the two products this run is. **`"interactive"`**: a person at a keyboard, so the root
-   * parks and waits for input, there is no wall clock at all, and a provider error that outlived its
-   * retries is handed back to be retried by saying "continue". **`"task"`**: nobody is there, so the
-   * root ends at its first park, a TTL is the backstop, and that same provider error is fatal.
+   * parks and waits for input, and a provider error that outlived its retries is handed back to be
+   * retried by saying "continue". **`"task"`**: the root ends at its first park, and that same provider
+   * error is fatal. Neither has a wall clock: the deadline is the client's.
    *
    * Defaults to `"task"` — see `DEFAULT_RUN_MODE`, which is the only place that is decided.
    */
@@ -275,7 +272,7 @@ export interface RolloutOptions {
   tmpHandOff?: boolean;
 }
 
-type RunOutcome = "completed" | "refused" | "failed" | "timed_out";
+type RunOutcome = "completed" | "refused" | "failed";
 
 export interface RolloutResult {
   finalText: string;
@@ -284,14 +281,12 @@ export interface RolloutResult {
   /** Non-zero only for harness faults, never for agent outcomes (runner-and-gym §A) — and 3 for
    * `refused`, which is neither (loom-hq/docs/runner.md §Exit code). */
   exitCode: number;
-  timedOut: boolean;
   /**
    * How the run ENDED, as a category an eval can count — `meta.json`'s `outcome`:
    *
    *     completed   the root ended on its own; right or wrong is the verifier's business   exit 0
    *     refused     the root's last model call was a content refusal (`ContentRefusal`)   exit 3
    *     failed      any other harness fault: a provider error, a crashed loop            exit 1
-   *     timed_out   `--task-ttl`                                                         exit 1
    *
    * `refused` is its own category because it is neither an answer nor a fault: the provider declined
    * THIS content, deterministically (12/12 trials of one eval), so scoring it as a wrong answer blames the
@@ -466,9 +461,6 @@ export type RunMode = "interactive" | "task";
  * means task mode, no task plus a TTY means interactive), so it never reads this.
  */
 export const DEFAULT_RUN_MODE: RunMode = "task";
-
-/** Wall clock for a TASK run. Interactive gets `Infinity`: somebody is there to stop it. */
-export const DEFAULT_TTL_SEC = 3600;
 
 /**
  * The context window a door assumes when nobody names one.
@@ -1233,10 +1225,9 @@ export class Rollout {
       1,
       typeof opts.procBudget === "number" ? Math.floor(opts.procBudget) : defaultBudget,
     );
-    // A per-child CLOCK, replacing the per-child step budget (`maxSteps`, deleted). ONE bounding
-    // concept for the whole tree instead of two: roots were bounded by time (`rolloutTtlSec`) and
-    // children by turns, so a reader had to know which kind of worker they were looking at to know
-    // what would stop it. Time is also the bound that matters for a blocking compaction — what hurts
+    // A per-child CLOCK, replacing the per-child step budget (`maxSteps`, deleted). It replaced a
+    // second concept: children were bounded by turns, so a reader had to know which kind of worker they
+    // were looking at to know what would stop it. (The ROOT has no clock: its deadline is the client's.) Time is also the bound that matters for a blocking compaction — what hurts
     // is how long the parent stalls, not how many attempts the child made.
     const ttlSec = typeof opts.ttlSec === "number" && opts.ttlSec > 0 ? opts.ttlSec : undefined;
     // BEFORE anything is reserved: a malformed spec, an unbuildable provider or a budget above the model's
@@ -1492,46 +1483,11 @@ export class Rollout {
     // Hold the worker `start()` returns rather than reading `this.root` back: it is the same
     // object, and it is the one place that knows the root now exists.
     const root = this.start();
-    let timedOut = false;
-    // The root has no step budget by design, so this clock is its ONLY backstop
-    // against a model that never stops. Unattended runs must not be unbounded.
-    const ttl = this.opts.rolloutTtlSec ??
-      (this.#mode === "interactive" ? Infinity : DEFAULT_TTL_SEC);
-    if (ttl && Number.isFinite(ttl)) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([
-        root.done.finally(() => clearTimeout(timer)),
-        new Promise<void>((r) => {
-          timer = setTimeout(() => {
-            timedOut = true;
-            r();
-          }, ttl * 1000);
-        }),
-      ]);
-    } else {
-      await root.done;
-    }
-    // A BACKSTOP HAS TO STOP SOMETHING. Racing the TTL only decides when `run()` RETURNS; without
-    // this the tree is still live as it does — the turn loop still looping, repls still up, shell
-    // workers still running whatever they were running. Measured before this line: a 25s TTL expired
-    // and `run()` returned `timedOut: true` with the root `parked` and a shell worker `running`
-    // its `sleep 30`, which outlived the call that was supposed to be the bound on it.
-    //
-    // The CLI never noticed because `main.ts` calls `session.close()` in a `finally` and that
-    // cascades `stop()` depth-first — so this is not a leak you can reproduce through `loom`. It is
-    // a leak for a programmatic caller that treats a resolved `run()` as "the run is over", which is
-    // exactly what the resolved promise says. `tests/rollout_fixtures.ts` closes in a `finally` too;
-    // the one in-repo caller that would leak is any future one written to that reasonable belief.
-    //
-    // Only on the TTL path: `root.done` resolving means the tree already went quiescent on its own,
-    // and calling `stop()` there would be killing something already finished.
-    if (timedOut) {
-      await root.stop();
-    } else {
-      this.#reportLeftRunning();
-    }
-
-    return this.result(timedOut);
+    // NO CLOCK: the run ends when the root does. Its deadline is the client's, and a signal or a cancel
+    // ends it through `close()` (`flags.ts` `NO_TIME_LIMIT`).
+    await root.done;
+    this.#reportLeftRunning();
+    return this.result();
   }
 
   /**
@@ -1554,9 +1510,6 @@ export class Rollout {
    * A LIVE BRANCH IS NAMED BY ITS TOP: `status !== 'idle'` is the same test the grace used
    * (`#childrenIdle`, `worker.ts`), so a child that is itself parked on a live grandchild appears here
    * as one non-idle child — the name to start from, not a count to sum.
-   *
-   * NOT on the TTL path: `root.stop()` has just closed those repls and workers, so the list would be
-   * empty by the time this could ask — and `--task-ttl exceeded` is already the line for that ending.
    */
   #reportLeftRunning(): void {
     const busy = this.root?.repls.filter((r) => r.running) ?? [];
@@ -1577,19 +1530,13 @@ export class Rollout {
 
   /** Snapshot the run so far — what run() returns, and what an interactive
    * session reports when the user disconnects. */
-  result(timedOut = false): RolloutResult {
+  result(): RolloutResult {
     const last = this.handoffs.at(-1);
     // A root that FAILED on a content refusal (`fatalOnProviderError`: a task run's) ends `refused`, not
     // `failed` — the one reading of `AgentWorker.refusal` that decides an outcome.
     const failed = this.root?.status === "failed";
-    const refusal = failed && !timedOut ? this.root?.refusal : undefined;
-    const outcome: RunOutcome = timedOut
-      ? "timed_out"
-      : !failed
-      ? "completed"
-      : refusal
-      ? "refused"
-      : "failed";
+    const refusal = failed ? this.root?.refusal : undefined;
+    const outcome: RunOutcome = !failed ? "completed" : refusal ? "refused" : "failed";
     return {
       finalText: last
         ? last.blocks.filter((b) => b.type === "text").map((b) => (b as { text: string }).text)
@@ -1601,15 +1548,13 @@ export class Rollout {
       // message. That is a legitimate rollout with nothing in it, not an error.
       steps: this.root?.steps ?? 0,
       transcript: this.root?.transcript ?? [],
-      // Agent outcomes exit 0; a wall-clock kill is a harness fault, and so is a ROOT that ended
-      // `failed`. Only two things end the root that way, both harness faults: a provider error that
-      // outlived its retries in a task run (`fatalOnProviderError`, agent.ts) and a crashed loop. This
-      // read `timedOut` alone, so a task run whose every model call failed printed
+      // Agent outcomes exit 0; a ROOT that ended `failed` is a harness fault. Only two things end the
+      // root that way: a provider error that outlived its retries in a task run (`fatalOnProviderError`,
+      // agent.ts) and a crashed loop. This once read a wall-clock flag alone, so a task run whose every model call failed printed
       // `[loom] provider error: ...` as its answer and exited 0 — a gym scored a harness fault as a
       // trial. A failed DESCENDANT still does not propagate: only the root's own status is read here.
       // A REFUSAL is the third kind, exit 3: neither an answer nor a fault (`RolloutResult.outcome`).
       exitCode: outcome === "completed" ? 0 : outcome === "refused" ? 3 : 1,
-      timedOut,
       outcome,
       ...(refusal
         ? {

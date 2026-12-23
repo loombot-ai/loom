@@ -12,7 +12,6 @@ import { join } from "@std/path";
 import { Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
-import { ttlFloor } from "./rollout_fixtures.ts";
 import { FRONT_END_LINE, type FrontEnd } from "../loom/worker/system_prompt.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -96,7 +95,6 @@ async function forkRun(
     workdir,
     logDir,
     provider: testProvider(provider),
-    rolloutTtlSec: ttlFloor(30),
     compactionTtlMs: 10_000,
     maxContext: 210_000,
     mode: "interactive",
@@ -432,7 +430,6 @@ Deno.test("at the HARD mark the fork's full-transcript prompt still FITS the win
     provider: testProvider(provider),
     system,
     resume,
-    rolloutTtlSec: ttlFloor(30),
     compactionTtlMs: 10_000,
     maxContext,
     mode: "interactive",

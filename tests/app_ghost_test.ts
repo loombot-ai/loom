@@ -81,7 +81,6 @@ async function withRig(
       provider: "scripted:" + scriptFile,
       task: "own the " + APP + " app",
       mode: "interactive",
-      rolloutTtlSec: 180,
     }),
   });
   const reg = registry.create(dir);

@@ -41,7 +41,7 @@ import { converseTextResponse } from "./fixtures/fake_streams.ts";
 import { Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
-import { TEST_LIMITS, ttlFloor } from "./rollout_fixtures.ts";
+import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { onFakeClock } from "./fixtures/fake_clock.ts";
 import { FakeTime } from "@std/testing/time";
@@ -302,7 +302,6 @@ Deno.test("the agent loop drops the provider's client on every fired deadline", 
     task: "probe",
     workdir: await scratchDir("loom-prewire-"),
     provider: p as unknown as ScriptedProvider,
-    rolloutTtlSec: ttlFloor(30),
     firstEventMs: FIRST_EVENT_MS, // never reached: the provider's own pre-wire bound fires first
     mode: "task",
   });

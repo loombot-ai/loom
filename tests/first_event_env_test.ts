@@ -18,7 +18,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { FIRST_EVENT_MS, firstEventMs, TURN_RETRIES } from "../loom/providers/retry.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
-import { testProvider, ttlFloor } from "./rollout_fixtures.ts";
+import { testProvider } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const VAR = "LOOM_FIRST_EVENT_MS";
@@ -140,7 +140,6 @@ Deno.test("LOOM_FIRST_EVENT_MS moves the deadline the AGENT LOOP arms, not just 
       task: "probe",
       workdir: await scratchDir("loom-first-event-"),
       provider: p as never,
-      rolloutTtlSec: ttlFloor(30),
       mode: "task",
     });
     try {

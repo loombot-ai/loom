@@ -35,7 +35,7 @@ import {
   imageTokens,
   PDF_TOKENS_PER_PAGE,
 } from "../loom/estimate.ts";
-import { testProvider, ttlFloor } from "./rollout_fixtures.ts";
+import { testProvider } from "./rollout_fixtures.ts";
 import {
   anthropicAnswer,
   completionSseResponse,
@@ -96,7 +96,6 @@ async function runTask(
     workdir,
     logDir: join(workdir, "logs"),
     provider,
-    rolloutTtlSec: ttlFloor(30),
     mode: "task",
     resume: history,
   });
@@ -650,7 +649,6 @@ Deno.test("a dispatch that throws answers its own call — no orphan, no crash",
     workdir: dir,
     logDir: join(dir, "logs"),
     provider: new ScriptedProvider([{ tool: "repl_list", args: {} }, { final: "after" }]),
-    rolloutTtlSec: ttlFloor(30),
     mode: "task",
   });
   try {
@@ -699,7 +697,6 @@ Deno.test("a resumed history with one big image does NOT compact before its firs
       workdir: dir,
       logDir: join(dir, "logs"),
       provider: new BedrockProvider("test-model", 16),
-      rolloutTtlSec: ttlFloor(30),
       mode: "task",
       resume: history,
     });
@@ -1097,7 +1094,6 @@ Deno.test('agent: a refusal is handled in one place — no retry, the notice, pa
     workdir,
     logDir: join(workdir, "logs"),
     provider,
-    rolloutTtlSec: ttlFloor(30),
     maxContext: DEFAULT_MAX_CONTEXT,
     mode: "interactive",
   });
@@ -1142,7 +1138,6 @@ Deno.test("task: a refused root ends with the outcome `refused` and exit 3 — n
     workdir,
     logDir: join(workdir, "logs"),
     provider,
-    rolloutTtlSec: ttlFloor(30),
     maxContext: DEFAULT_MAX_CONTEXT,
     mode: "task",
   });
@@ -1170,7 +1165,6 @@ Deno.test("task: any OTHER provider error in a task run stays `failed`, exit 1",
     workdir,
     logDir: join(workdir, "logs"),
     provider: p,
-    rolloutTtlSec: ttlFloor(30),
     maxContext: DEFAULT_MAX_CONTEXT,
     mode: "task",
   });
@@ -1202,7 +1196,6 @@ Deno.test("task: an OpenAI EMPTY turn is an ordinary provider error — `failed`
     workdir,
     logDir: join(workdir, "logs"),
     provider: s.provider,
-    rolloutTtlSec: ttlFloor(30),
     maxContext: DEFAULT_MAX_CONTEXT,
     mode: "task",
   });

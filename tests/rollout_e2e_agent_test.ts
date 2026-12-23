@@ -25,7 +25,6 @@ import {
   terminalChild,
   TEST_LIMITS,
   textOf,
-  ttlFloor,
   untilTerminal,
   waitFor,
 } from "./rollout_fixtures.ts";
@@ -45,7 +44,7 @@ Deno.test("e2e: a second repl runs in parallel with a busy one", async () => {
     js("return 'fast done'", "fast", true), // a NAMED session: not blocked
     { final: "waiting" },
     { final: "ok" },
-  ], { replWaitMs: 333, rolloutTtlSec: 30, procBudget: 8 });
+  ], { replWaitMs: 333, procBudget: 8 });
   const seen = agentSaw(result.transcript);
   assertStringIncludes(seen, "fast done", "the named repl was not blocked by the busy one");
   // The slow one outran the wait, so its value arrives as a message — labelled with ITS repl.
@@ -100,7 +99,7 @@ Deno.test("e2e: repl_stop kills a wedged repl; the next exec gets a fresh one", 
     { tool: "repl_stop", args: {} },
     js("return 'alive again'"),
     { final: "ok" },
-  ], { replWaitMs: 333, rolloutTtlSec: 30 });
+  ], { replWaitMs: 333 });
   assertStringIncludes(metaText(result.transcript), "still running");
   assertStringIncludes(agentSaw(result.transcript), "alive again");
 });
@@ -201,7 +200,7 @@ Deno.test("e2e: a sub-agent's budget is reserved from its parent's, and defaults
     js(`await startWorker.agent('kid', '.', 'KID: idle');
         return 'spawned'`),
     { final: "ok" },
-  ], { procBudget: 8, rolloutTtlSec: 30 });
+  ], { procBudget: 8 });
   const kid = [...rollout.workers.values()].find((w) => w.name === "kid");
   assert(kid, "the sub-agent should exist");
   // An absolute default, not a share: the same task delegated deeper gets the same budget.
@@ -238,7 +237,7 @@ Deno.test("e2e: a budget-1 agent is a leaf — its repl uses the whole quota", a
     js(`await startWorker.agent('leaf', '.', 'LEAF: try to spawn', { procBudget: 1 })`),
     { final: "waiting" },
     { final: "ok" },
-  ], { procBudget: 4, rolloutTtlSec: 30 });
+  ], { procBudget: 4 });
   const leaf = [...rollout.workers.values()].find((w) => w.name === "leaf");
   assertEquals(leaf!.procBudget, 1);
   // One repl fills it, so there is nothing left to spawn with — a leaf by
@@ -657,39 +656,13 @@ Deno.test("e2e: a worker reaching a terminal status releases its process and log
   assertEquals(alive, false, "the repl subprocess should be reaped");
 });
 
-Deno.test("e2e: rolloutTtlSec is the root's backstop and defaults to an hour", async () => {
-  const forever = {
-    attachmentLimits: TEST_LIMITS,
-    generate: () => Promise.resolve({ text: "", toolCalls: [] }),
-  };
-  const workdir = await scratchDir("loom-ttl-");
-  const rollout = new Rollout({
-    maxContext: DEFAULT_MAX_CONTEXT,
-    workdir,
-    provider: forever,
-    task: "loop",
-    rolloutTtlSec: 1,
-    mode: "interactive", // parks instead of ending, so only the clock stops it
-  });
-  try {
-    const started = Date.now();
-    const result = await rollout.run();
-    assertEquals(result.timedOut, true);
-    assertEquals(result.exitCode, 1, "a wall-clock kill is a HARNESS fault, not an agent outcome");
-    assert(Date.now() - started < 15_000);
-  } finally {
-    await rollout.close();
-  }
-});
-
 /**
  * A HANG DETECTOR for this test's two setup waits. NOT a deadline, and not part of the criterion.
  *
  * What this test waits for, twice, is a THREE-PROCESS BOOT: root, then mid, then slow, each a full
  * deno process. Nothing in the assertion is a duration -- the criterion is that slow is terminal AND
  * released after mid.stop(), which has no ceiling of its own. The 5s it waited with was a guess
- * BELOW that distribution, and it is also the exact value this suite reserves for a wait where the
- * clock IS the point (ttlFloor's TTL_IS_THE_POINT = 5, rollout_fixtures.ts).
+ * BELOW that distribution.
  *
  * MEASURED 2026-10-18 (8-core box, DENO_V8_FLAGS=--no-concurrent-recompilation):
  *   - the 5s waitFor timed out 24/24 with 8 copies of this file at once, and 6/6 at 6 copies:
@@ -705,8 +678,7 @@ Deno.test("e2e: rolloutTtlSec is the root's backstop and defaults to an hour", a
  * 60s is the tests/poll.ts default -- the suite's single waiting primitive: 12x the worst seen in the
  * gate and 5.2x the worst seen under a load deliberately heavier than it. No ceiling is PROVABLY safe
  * for a process boot, so this is the suite's hang-detector scale rather than a proof: a red at 60s
- * means a real hang, and the wall clock is still caught by the run's own backstop,
- * rolloutTtlSec: ttlFloor(30) = 300s, asserted by result.timedOut.
+ * means a real hang.
  */
 const SETUP_HANG_MS = 60_000;
 
@@ -731,7 +703,6 @@ Deno.test("e2e: a worker's children cannot outlive it", async () => {
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "ROOT: delegate",
-    rolloutTtlSec: ttlFloor(30),
     provider: new RoutedProvider({
       "ROOT: delegate": [
         {
@@ -777,7 +748,6 @@ Deno.test("e2e: a worker's children cannot outlive it", async () => {
     await waitFor(() => named("slow") !== undefined && !named("slow")!.terminal, SETUP_HANG_MS);
     await named("mid")!.stop();
     const result = await running;
-    assertEquals(result.timedOut, false, "must not need the wall clock to finish");
     // The root SAW the ending, by looking: the status a killed agent reaches is `stopped`, because a
     // kill is external. This is the assertion that would catch `stop()` leaving a worker non-terminal.
     assertStringIncludes(agentSaw(result.transcript), "mid is stopped");
@@ -1187,7 +1157,6 @@ Deno.test("e2e: ending a turn with a child still running PARKS and is woken", as
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "ROOT: delegate",
-    rolloutTtlSec: ttlFloor(30),
     provider: new RoutedProvider({
       "ROOT: delegate": [
         { tool: "repl_run", args: { code: `await startWorker.agent('t', '.', 'KID: work')` } },
@@ -1289,7 +1258,7 @@ Deno.test("e2e: every machine message is labelled kind:name", async () => {
         return 'mine';`),
     { final: "waiting" },
     { final: "done" },
-  ], { procBudget: 8, replWaitMs: 333, rolloutTtlSec: 30 });
+  ], { procBudget: 8, replWaitMs: 333 });
   const all = textOf(result.transcript, "user");
   assertStringIncludes(all, "[loom] repl:default", "own output, by repl name");
   assert(!/\[loom\] repl '/.test(all), "the quoted form is gone");
@@ -1377,7 +1346,6 @@ Deno.test("e2e: wait() returns as soon as a child reports, and does NOT hand off
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "ROOT: delegate",
-    rolloutTtlSec: ttlFloor(30),
     provider: new RoutedProvider({
       "ROOT: delegate": [
         { tool: "repl_run", args: { code: `await startWorker.agent('slow', '.', 'KID: work')` } },
@@ -1459,7 +1427,6 @@ Deno.test("e2e: a report QUEUED before wait() is called ends it at once, and is 
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: await scratchDir("loom-wait-queued-"),
     task: "ROOT: delegate",
-    rolloutTtlSec: ttlFloor(30),
     provider: reportRace(1500, [{ tool: "wait", args: { seconds: 10 } }]),
   });
   try {
@@ -1483,7 +1450,6 @@ Deno.test("e2e: a report already DELIVERED before wait() is called does not end 
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: await scratchDir("loom-wait-delivered-"),
     task: "ROOT: delegate",
-    rolloutTtlSec: ttlFloor(30),
     provider: reportRace(0, [
       {
         tool: "repl_run",
@@ -1521,7 +1487,7 @@ Deno.test("e2e: a promoted exec's VALUE ends a wait — it is what the agent is 
         return "the answer";`),
     { tool: "wait", args: { seconds: 30 } },
     { final: "got it" },
-  ], { replWaitMs: 333, rolloutTtlSec: 30 });
+  ], { replWaitMs: 333 });
 
   const meta = metaText(result.transcript);
   assertStringIncludes(meta, '"woke_for":"a message"');
@@ -1542,7 +1508,7 @@ Deno.test("e2e: a promoted exec FINISHING is an event, so a wait on a silent one
         await new Promise(r => setTimeout(r, 1000));`),
     { tool: "wait", args: { seconds: 30 } },
     { final: "done" },
-  ], { replWaitMs: 333, rolloutTtlSec: 30 });
+  ], { replWaitMs: 333 });
 
   const meta = metaText(result.transcript);
   assertStringIncludes(meta, '"woke_for":"a message"', "completion must wake the wait");
@@ -1559,7 +1525,7 @@ Deno.test("e2e: a promoted exec FINISHING is an event, so a wait on a silent one
  * Found by a sub-agent finishing the `ttlSec` work, and it is the reason this could not be left: `finish()`
  * calls `emitHandoff()` and `stop()` did not. That was invisible while `stop()` only meant teardown or an
  * explicit `purge()` — nobody is parked in either case. `ttlSec` makes `stop()` a ROUTINE ending, and then
- * the gap means a parent parked on a bounded child waits out `rolloutTtlSec` (an hour by default) for an
+ * the gap means a parent parked on a bounded child waits out whatever bounds the run (then an hour) for an
  * ending that already happened.
  *
  * `#armTtl`'s comment claimed the opposite: "the parent sees a terminal worker and can read its handoff,
@@ -1577,7 +1543,7 @@ Deno.test("e2e: a ttlSec expiry HANDS OFF, so the parent learns of it without po
         ${untilTerminal("bounded")}
         return "child ended"`),
     { final: "done" },
-  ], { rolloutTtlSec: 40 });
+  ]);
 
   // A HANDOFF is the claim, not the status. `status()` would have reported `stopped` before this fix too —
   // by POLLING, which is exactly what `wait()` exists to remove. What was missing is the message.
@@ -1613,7 +1579,7 @@ Deno.test("e2e: a worker that ended on its own hands off ONCE, even when stopped
         ${untilTerminal("once")}
         return "ended"`),
     { final: "done" },
-  ], { rolloutTtlSec: 30 });
+  ]);
 
   const handoffs = handoffText(result.transcript);
   // The TERMINAL handoff, not the name: a shell worker legitimately hands off TWICE — once carrying
@@ -1640,7 +1606,7 @@ Deno.test("e2e: a repl that DIES is released — gone from repl_list, and its pr
     { tool: "repl_list", args: {} },
     js("return 'second lives'", "second", true),
     { final: "ok" },
-  ], { procBudget: 1, rolloutTtlSec: 30 });
+  ], { procBudget: 1 });
   const saw = agentSaw(result.transcript);
   // The death itself was never the silent part.
   assertStringIncludes(saw, "repl died");
@@ -1664,7 +1630,7 @@ Deno.test("e2e: a FRESH namespace under an old name says so in the reply; reuse 
     { tool: "repl_stop", args: {} },
     js("return typeof helper"),
     { final: "ok" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   const saw = agentSaw(result.transcript);
   const meta = metaText(result.transcript);
   assertStringIncludes(saw, "first", "the second exec must REUSE the namespace");
@@ -1691,7 +1657,7 @@ Deno.test("e2e: a named repl whose process DIED is refused on the same terms as 
     js("Deno.exit(9)", "build"),
     js("return 'RAN: ' + typeof keeper", "build"),
     { final: "done" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   const meta = metaText(result.transcript);
   const saw = agentSaw(result.transcript);
   assertStringIncludes(meta, "repl:build is GONE");

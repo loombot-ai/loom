@@ -1411,7 +1411,7 @@ export class Session {
    * every turn (`AgentWorker.persistTrace`, `tracking:session-review-2026-09` item 3), with or without a
    * close. What close adds is what a turn cannot know — the run's `meta.json`, each agent's `meta.json`
    * and `prompt/` — plus whatever the last turn left unsaved. ALWAYS (round-2 D1, option (b)): a `result`
-   * passed in is used — `main.ts` passes `run()`'s, which knows whether the TTL fired — and without one the
+   * passed in is used — `main.ts` passes `run()`'s, which knows how the run ended — and without one the
    * rollout's own `result()` is, so no caller can forget and write nothing. That was the mode: loombot shipped
    * passing none, and 0 of 6 web runs had a `meta.json`.
    *
@@ -1443,7 +1443,6 @@ export class Session {
       }, {
         provider: this.opts.provider,
         workdir: this.opts.workdir,
-        timed_out: r.timedOut,
         // The run's ENDING as a category (`RolloutResult.outcome`): what an eval counts, so a content
         // refusal reads as `refused` and not as a wrong answer or a generic fault.
         outcome: r.outcome,

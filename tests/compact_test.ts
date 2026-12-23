@@ -445,7 +445,6 @@ async function bandRun(maxContext: number, charsPerToken: number) {
     provider: testProvider(provider),
     system,
     resume,
-    rolloutTtlSec: 120,
     compactionTtlMs: 10_000,
     maxContext,
     mode: "interactive",
@@ -830,7 +829,7 @@ Deno.test("compaction: the DEFAULT window compacts, because no run is allowed no
 Deno.test("compaction: a window of 0 is refused, at both doors", async () => {
   // The other half of the same item: 0 meant NEVER COMPACT, and it meant it by falling through
   // `?? 0` deep inside the agent rather than by anything at the call site saying so. It is refused
-  // rather than clamped to `DEFAULT_MAX_CONTEXT`, on the `--task-ttl 0` precedent: somebody who passes
+  // rather than clamped to `DEFAULT_MAX_CONTEXT`: somebody who passes
   // 0 believes something about this run, and substituting a window would give them a different run
   // than they asked for.
   //
@@ -896,7 +895,6 @@ async function heldCompaction() {
     logDir: join(workdir, "logs"),
     provider: testProvider(provider),
     resume,
-    rolloutTtlSec: 120,
     compactionTtlMs: 20_000,
     maxContext: 100_000,
     mode: "interactive",

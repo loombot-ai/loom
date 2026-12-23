@@ -32,7 +32,6 @@ import { FakeTime } from "@std/testing/time";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { UsageError } from "../loom/usage_error.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
-import { ttlFloor } from "./rollout_fixtures.ts";
 import {
   anthropicAnswer,
   type AnthropicServer,
@@ -695,7 +694,6 @@ async function runTask(p: AnthropicProvider, history: ChatMessage[], workdir: st
     workdir,
     logDir: join(workdir, "logs"),
     provider: p,
-    rolloutTtlSec: ttlFloor(30),
     mode: "task",
     resume: history,
   });

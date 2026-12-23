@@ -55,20 +55,6 @@ export const js = (code: string, name?: string, create?: boolean): Step => ({
   args: name ? { code, name, ...(create ? { create: true } : {}) } : { code },
 });
 
-/**
- * The floor a test's hang backstop is raised to — see the call site in `run()` for why.
- *
- * 300 s is >10x the worst legitimate run measured under two concurrent suites (29 s), where the old
- * 30 s left 1.03x. Anything at or below `TTL_IS_THE_POINT` is passed through untouched, because a
- * test asserting that the clock FIRES has to be allowed a short one.
- */
-const TTL_IS_THE_POINT = 5;
-const TTL_FLOOR_SEC = 300;
-export function ttlFloor(sec?: number): number | undefined {
-  if (sec === undefined) return undefined;
-  return sec <= TTL_IS_THE_POINT ? sec : Math.max(sec, TTL_FLOOR_SEC);
-}
-
 export async function run(script: Step[], opts: {
   tools?: Record<string, MountedTool[]>;
   task?: string;
@@ -79,7 +65,6 @@ export async function run(script: Step[], opts: {
   shellIdleFlushMs?: number;
   maxInlineBytes?: number;
   maxInlineImages?: number;
-  rolloutTtlSec?: number;
   allowSh?: boolean;
   /** Files to write into the workdir before the run — for anything the agent must `mount` or read. */
   files?: Record<string, string>;
@@ -131,23 +116,6 @@ export async function run(script: Step[], opts: {
     shellIdleFlushMs: opts.shellIdleFlushMs,
     maxInlineBytes: opts.maxInlineBytes,
     maxInlineImages: opts.maxInlineImages,
-    // FLOORED, not passed through: a test's `rolloutTtlSec` is a HANG BACKSTOP, and every caller
-    // picked a number (20, 30, 40, 60) that reads as "comfortably more than this test needs" on an
-    // idle machine. Under `--parallel` with a second suite alongside, the same tests were measured
-    // at up to 29 s — against a 30 s kill, a 1.03x margin — and the clock then fired mid-run and
-    // failed the assertion that the run had NOT needed the wall clock. Two tests died that way
-    // ("must not need the wall clock to finish", and an `elapsed_ms` of 30003 where the TTL cut an
-    // exec short).
-    //
-    // The floor keeps the backstop real while removing it from the measurement: a genuinely wedged
-    // test still fails, in five minutes rather than hanging the suite forever. The one test that
-    // ASSERTS the TTL fires passes `rolloutTtlSec: 1` and needs it honoured, so a value that small is
-    // deliberate and is left alone — the floor applies only where a test asked for a backstop, not
-    // where it asked for a deadline.
-    //
-    // Why a floor here rather than 40 edited call sites: this is the one place they all funnel
-    // through, so the class is fixed once and a new test cannot reintroduce it by copying a neighbour.
-    rolloutTtlSec: ttlFloor(opts.rolloutTtlSec),
     allowSh: opts.allowSh,
     ...opts.rollout,
   });

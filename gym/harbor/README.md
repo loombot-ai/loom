@@ -166,7 +166,7 @@ adapter), `verifier/test-stdout.txt` the scorer's evidence (each benchmark's sta
 `result.json` carries `loom_return_code` and loom's final text under `agent_result.metadata`.
 
 **A harness fault is now a trial EXCEPTION, not a zero.** loom exits 1 for a fault (a provider error
-that outlived its retries, a crashed loop, `--task-ttl`) and 2 for bad usage (`8036e28`, `fcd014f`), and
+that outlived its retries, a crashed loop) and 2 for bad usage (`8036e28`, `fcd014f`), and
 the adapter raises `NonZeroAgentExitCodeError` on either; Harbor still runs the verifier. Measured with
 `-m bedrock/us.anthropic.no-such-model-v1:0`: on a loom from BEFORE `8036e28` the trial read
 `Exceptions 0, correctness 0.0` with `loom_return_code 0` — the provider error scored as an answer;

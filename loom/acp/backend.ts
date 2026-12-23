@@ -4,9 +4,9 @@
 // turn, its usage, its trajectory, and how it ended as a stop reason — or a JSON-RPC error for a provider error
 // that outlived its retries (ACP has no "error" stop reason; task mode exits 1 for the same thing).
 //
-// A CLIENT'S DEADLINE: Harbor sends no `session/cancel` and no signal on its agent timeout (measured: the
-// container is torn down), so `ttlSec` (`--task-ttl` / `LOOM_TASK_TTL`), counted from process start, ends the
-// turn and closes the session first; live persistence covers a SIGKILL.
+// NO TIME LIMIT OF ITS OWN: the client's deadline applies. `session/cancel` ends the turn; SIGTERM, SIGINT and
+// SIGHUP end it and close every session (`../flush_on_signal.ts`); a SIGKILL leaves what live persistence already
+// wrote (`./live.ts`).
 import { join } from "@std/path";
 import { agentOptions, type LoomArgs } from "../flags.ts";
 import { loadSession as loadStored, sessionPath } from "../sessions.ts";
@@ -44,9 +44,6 @@ export interface BackendConfig {
   traceDir?: string;
   /** The system library root (`LOOM_SYSTEM_LIBRARY`, possibly composed with `LOOM_EXTRA_LIBRARY`). */
   systemLibraryDir?: string;
-  /** Wall clock for the whole process, from `startedAt`: the turn in flight is ended and the session closed. */
-  ttlSec?: number;
-  startedAt?: number;
   version: string;
   log: (line: string) => void;
 }
@@ -234,12 +231,6 @@ export class LoomBackend implements Backend {
     );
   }
 
-  /** Milliseconds left on the TTL, or undefined when there is none. */
-  #left(): number | undefined {
-    if (!this.cfg.ttlSec) return undefined;
-    return (this.cfg.startedAt ?? Date.now()) + this.cfg.ttlSec * 1000 - Date.now();
-  }
-
   async #open(id: string, e: Entry): Promise<LiveSession> {
     if (!e.spec) {
       throw new RpcError(
@@ -289,26 +280,11 @@ export class LoomBackend implements Backend {
   async prompt(sessionId: string, text: string, emit: (u: Update) => void) {
     const e = this.#entry(sessionId);
     if (e.live?.closed) {
-      throw new RpcError(RPC.INVALID_REQUEST, "this session has ended (its time limit ran out)");
-    }
-    const left = this.#left();
-    if (left !== undefined && left <= 0) {
-      throw new RpcError(
-        RPC.INVALID_REQUEST,
-        "loom acp: the task time limit (--task-ttl / LOOM_TASK_TTL) has already run out",
-      );
+      throw new RpcError(RPC.INVALID_REQUEST, "this session has ended");
     }
     e.live ??= await this.#open(sessionId, e);
     const live = e.live;
-    const turn = await live.turn(
-      text,
-      emit,
-      left === undefined ? undefined : {
-        deadline: Date.now() + left,
-        notice:
-          `[loom] the task time limit (--task-ttl / LOOM_TASK_TTL, ${this.cfg.ttlSec}s) was exceeded — the turn was ended and the session closed`,
-      },
-    );
+    const turn = await live.turn(text, emit);
     const usage = await usageBetween(live.session.runDir, turn.startedAt, Date.now() + 1);
     await live.writeTrajectory();
     const trajectory = this.#trajectoryOf(sessionId);
@@ -316,7 +292,6 @@ export class LoomBackend implements Backend {
       runDir: live.session.runDir,
       ...(turn.notices.length ? { notices: turn.notices } : {}),
       ...(turn.leftRunning ? { leftRunning: true } : {}),
-      ...(turn.end === "timed_out" ? { timedOut: true } : {}),
       ...(trajectory ? { trajectory } : {}),
     };
     // HOW THE TURN ENDED (the mapping task mode makes into an exit code, `worker/rollout.ts` `result`): a refusal is

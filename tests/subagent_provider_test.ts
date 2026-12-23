@@ -87,7 +87,6 @@ async function go(
   const built: string[] = [];
   const out = await run([], {
     procBudget: 10,
-    rolloutTtlSec: 60,
     files: { "sub/README": "a child's directory", ...extra.files },
     afterStart: extra.afterStart as never,
     rollout: {

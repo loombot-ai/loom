@@ -36,7 +36,7 @@ import { OpenAIProvider } from "../loom/providers/openai.ts";
  * strengthens the inequality being pinned. */
 const BASE_MS_FOR_TEST = 500;
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
-import { TEST_LIMITS, testProvider, ttlFloor } from "./rollout_fixtures.ts";
+import { TEST_LIMITS, testProvider } from "./rollout_fixtures.ts";
 import { fileUnder, happensWithin, until } from "./poll.ts";
 import { quitGraceMs } from "../loom/session.ts";
 import { spawnAcp } from "../loom/acp/client.ts";
@@ -312,7 +312,6 @@ for (const mode of ["task", "interactive"] as const) {
       task: "probe",
       workdir: await scratchDir("loom-hang-"),
       provider: p as unknown as ScriptedProvider,
-      rolloutTtlSec: ttlFloor(30),
       firstEventMs: 150,
       mode,
     });
@@ -380,7 +379,6 @@ Deno.test("every provider turn's latency is logged, which is what makes a stall 
         usage: { input: 5, output: 2, cacheRead: 1000, cacheWrite: 40, cacheWrite1h: 30 },
       },
     ]),
-    rolloutTtlSec: 30,
   });
   try {
     await rollout.run();
@@ -454,7 +452,6 @@ Deno.test("Ctrl-D with a live shell worker quits promptly and leaves nothing beh
     workdir,
     provider: `scripted:${script}`,
     mode: "interactive",
-    rolloutTtlSec: 60,
     replWaitMs: 300,
   });
   const root = session.start();
@@ -552,7 +549,6 @@ Deno.test("a wedged compactor is bounded by its clock, and the session survives 
     workdir,
     logDir,
     provider: testProvider(wedging),
-    rolloutTtlSec: ttlFloor(30),
     // The compactor's clock, shortened: a real bound, no wall-clock cost to the suite.
     compactionTtlMs: 400,
     // HARD (0.9), not SOFT (0.7), and the distinction is the whole test: at the soft mark the
@@ -656,7 +652,6 @@ Deno.test("stop(): a wedged provider call is ABORTED, so teardown does not wait 
     workdir,
     logDir: join(workdir, "logs"),
     provider: testProvider(wedged),
-    rolloutTtlSec: 60,
     mode: "interactive",
   });
   try {
@@ -709,7 +704,6 @@ Deno.test("end(): a turn stuck in a repl exec is bounded too, where aborting a c
     workdir,
     provider: `scripted:${script}`,
     mode: "interactive",
-    rolloutTtlSec: 60,
     replWaitMs: 200,
   });
   try {
@@ -931,15 +925,14 @@ Deno.test("a shell worker whose command backgrounds a process still hands off", 
       },
       { final: "done" },
     ]),
-    // Well under the grandchild's 45s: if this rollout only ends by TTL, the assertions below fail
+    // Well under the grandchild's 45s: a run that waits for the grandchild fails the 15 s assertion below
     // rather than passing slowly, which is what makes the bound the thing under test.
-    rolloutTtlSec: 20,
     replWaitMs: 300,
     maxProcesses: 8,
   });
   try {
     const t0 = Date.now();
-    const result = await rollout.run();
+    await rollout.run();
     const ms = Date.now() - t0;
     const worker = [...rollout.workers.values()].find((w) => w.kind === "shell");
     assert(worker, "the shell worker must have been created");
@@ -953,7 +946,6 @@ Deno.test("a shell worker whose command backgrounds a process still hands off", 
     );
     // And the run was not rescued by the wall clock — the failure mode this replaces ended exactly
     // this way, so a test that tolerated it would not discriminate.
-    assertEquals(result.timedOut, false, "the TTL must not be what ended this run");
     assert(ms < 15_000, `the run took ${ms}ms; the drain was not bounded by the command's exit`);
 
     // The line written BEFORE the shell exited is still delivered: bounding the drain must not cost
@@ -1002,7 +994,6 @@ Deno.test("the drain bound keeps output ordered before the handoff", async () =>
       { tool: "wait", args: { seconds: 8 } },
       { final: "done" },
     ]),
-    rolloutTtlSec: 40,
     replWaitMs: 300,
     maxProcesses: 8,
   });
@@ -1060,72 +1051,6 @@ Deno.test("the drain grace is generous enough to be invisible and short enough t
     DRAIN_GRACE_MS <= 5_000,
     `long enough to read as a stall on every exit: ${DRAIN_GRACE_MS}ms`,
   );
-});
-
-/**
- * The TTL must STOP the tree, not merely stop waiting for it.
- *
- * `run()` races `root.done` against the clock, which decides when the call RETURNS. Measured before
- * the fix: the TTL expired, `run()` resolved `timedOut: true`, and the root was still `parked`
- * with a shell worker still `running` — the backstop bounded the wait and nothing else.
- *
- * The CLI hides this: `main.ts` calls `session.close()` in a `finally`, which cascades. So the
- * assertion is deliberately on the state at the moment `run()` RETURNS, before any `close()` — that
- * is what a programmatic caller sees, and treating a resolved `run()` as "the run is over" is the
- * reasonable belief that would leak a process tree per trial.
- */
-Deno.test("the TTL stops the tree, not just the wait", async () => {
-  const workdir = await scratchDir("loom-ttl-stop-");
-  const logDir = join(workdir, "logs");
-  const rollout = new Rollout({
-    maxContext: DEFAULT_MAX_CONTEXT,
-    // Without a task the root never takes a turn, so nothing is spawned and the assertions below
-    // pass or fail for reasons unrelated to what they name.
-    task: "probe",
-    workdir,
-    logDir,
-    provider: new ScriptedProvider([
-      {
-        tool: "repl_run",
-        // Never settles, so the root cannot go quiescent and the TTL is the only way out. A live repl
-        // exec also keeps a subprocess up, which is what makes "was anything stopped" observable.
-        args: { code: "await new Promise(() => {}); return 'never';" },
-      },
-      { final: "done" },
-    ]),
-    rolloutTtlSec: 2,
-    replWaitMs: 200,
-    replMaxWaitMs: 400,
-    maxProcesses: 8,
-  });
-  try {
-    const result = await rollout.run();
-    assertEquals(result.timedOut, true, "the TTL must be what ended this run");
-    // THE PROPERTY, read BEFORE close(): every worker is terminal by the time run() returns.
-    const live = [...rollout.workers.values()].filter((w) => !w.terminal);
-    assertEquals(
-      live.map((w) => `${w.name}:${w.status}`),
-      [],
-      "run() returned on the TTL with workers still live — the backstop stopped nothing",
-    );
-    // And the root's own repl subprocess is released, not merely marked. `released` is the flag
-    // `stop()` sets; without the stop it is false with the repl still up.
-    assert(rollout.root, "the root must exist");
-    assertEquals(rollout.root.released, true, "the root's processes must be released by the TTL");
-    // AWAITED, not merely started. `released` is set synchronously by `stop()`, so it cannot tell an
-    // awaited stop from a fire-and-forget one — measured: `void root.stop()` survived a
-    // `released`-only assertion. `replCount` can: a repl is removed as it closes, so zero here means
-    // the teardown had actually finished by the time `run()` returned rather than merely being under
-    // way with subprocesses still up.
-    assertEquals(
-      rollout.root.replCount,
-      0,
-      "run() returned while the root still held repls — stop() was not awaited",
-    );
-  } finally {
-    await rollout.close();
-    await Deno.remove(workdir, { recursive: true }).catch(() => {});
-  }
 });
 
 Deno.test({
@@ -1302,7 +1227,6 @@ Deno.test("a sub-agent mid-provider-call is exactly {kind: agent, status: thinki
     task: "probe",
     workdir,
     provider: testProvider(hangingChild),
-    rolloutTtlSec: ttlFloor(30),
   });
   try {
     const root = rollout.start();
@@ -1404,7 +1328,6 @@ Deno.test("interrupt: a message typed BEFORE Ctrl-C is consumed when the loop re
     task: "probe",
     workdir: await scratchDir("loom-interrupt-input-"),
     provider,
-    rolloutTtlSec: ttlFloor(40),
     replWaitMs: 300,
   });
   try {
@@ -1451,7 +1374,6 @@ Deno.test("interrupt: a queue of only HANDOFFS still parks, so Ctrl-C can reach 
     task: "probe",
     workdir: await scratchDir("loom-interrupt-handoff-"),
     provider,
-    rolloutTtlSec: ttlFloor(40),
     replWaitMs: 300,
   });
   try {
@@ -1544,7 +1466,6 @@ async function thinkingChild() {
     workdir,
     logDir: join(workdir, "logs"),
     provider: testProvider(provider),
-    rolloutTtlSec: 60,
     mode: "interactive",
   });
   const root = rollout.start();
@@ -1844,7 +1765,6 @@ Deno.test("compaction: a refused compactor falls back to truncating like any fai
     workdir,
     logDir,
     provider: p,
-    rolloutTtlSec: ttlFloor(30),
     maxContext: 210_000,
     mode: "interactive",
   });

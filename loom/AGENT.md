@@ -89,11 +89,11 @@ named for the task rather than for the agent gets overwritten by somebody else's
 `$TMPDIR/commitmsg2.txt` already existed from another agent, and a commit landed carrying a FOREIGN message over
 content that was otherwise correct.
 
-## A task run ends at the PARK, not at `--task-ttl`
+## A task run ends at the PARK
 
 `Worker.read()` ends an `endOnIdle` worker (a task-mode root, and only ever a root) the moment it parks, and
 `AgentWorker.hasLiveWork` is true while any repl is MID-EXEC - deliberately, so a promoted exec's value can
-wake the run. The three endings, and only the first is a success:
+wake the run. The two endings, and only the first is a success:
 
 1. **the park** - the run exits 0 with its answer. `QUIESCE_GRACE_DEFAULT_MS` is **120 s** (`worker.ts`),
    overridable by `Rollout` option `quiesceGraceMs` or `LOOM_QUIESCE_GRACE_MS` (the only door a SPAWNED loom
@@ -101,14 +101,12 @@ wake the run. The three endings, and only the first is a success:
    OF THE ROOT'S OWN** - a shell worker or sub-agent spawned from a repl has no clock of its own, so a run
    whose last turn is answered waits the same 120 s for it and then ends, naming what it left (`worker:bg
    (shell, alive 300.1 s)` beside the `repl:<name> (mid-exec ...)` form). Measured for the child case: answer
-   at 1.8 s, and before this bound, exit 1 at 21.4 s on `--task-ttl 20` with the answer thrown away. The
+   at 1.8 s, and before this bound, exit 1 at 21.4 s on a 20 s time limit with the answer thrown away. The
    grace bounds the WAIT and not the waker: a child that speaks inside the window still wakes the run for
    one more turn.
-2. **`Rollout.run()`'s race against `rolloutTtlSec`** - this is `--task-ttl`, and it is a HARNESS FAULT:
-   `timed_out`, exit 1, and the answer it had already printed is thrown away. **`--task-ttl` is a timeout,
-   not a completion** - do not use a small one as a hang workaround, and do not score a run by exit code
-   alone. `--task-ttl 0` is REFUSED (`flags.ts`), not honoured as "no limit".
-3. **`Session.close()`** - the teardown in `main.ts`'s `finally`, unreachable until (1) or (2) resolves.
+2. **`Session.close()`** - the teardown in `main.ts`'s `finally` (or a signal's, `flush_on_signal.ts`),
+   unreachable until (1) resolves unless a signal arrives. There is NO wall clock: the deadline is the client's
+   (`flags.ts` `NO_TIME_LIMIT`), so a run that never parks runs until the client stops it.
    That is why a wedged run shows a live repl child in `ps` rather than a stuck teardown.
 
 **And the strings that DESCRIBE this bound are part of it**, which is the whole of t20261019-112542-0602: the

@@ -9,7 +9,7 @@
 // Exit code: 0 for every agent outcome — a spent step budget, a wrong answer — because
 // scoring is the gym's job (loom-hq/docs/runner.md §Exit code). 2 is BAD USAGE (the command was
 // wrong: an unknown flag, a refused value, no task). 1 is everything else that stops a run:
-// a harness fault (provider/bridge failure, --task-ttl, a throw from run or close). 3 is the
+// a harness fault (provider/bridge failure, a throw from run or close). 3 is the
 // provider REFUSING the content (a safety filter; `ContentRefusal`) — neither an answer nor a fault.
 import { flushOnSignal, signalled } from "./flush_on_signal.ts";
 import {
@@ -17,8 +17,7 @@ import {
   checkFlagValues,
   type LoomArgs,
   parseFlags,
-  taskTtlEnvRefusal,
-  taskTtlRaw,
+  timeLimitRefusal,
   UsageError,
 } from "./flags.ts";
 import { type Handoff, Session } from "./session.ts";
@@ -41,12 +40,7 @@ import { homeDir } from "./home.ts";
 import { AGENT_LOG, rootAgentDir } from "./layout.ts";
 import { join } from "@std/path";
 import { startNotes, sweepAtStart } from "./start_notes.ts";
-import {
-  DEFAULT_MAX_CONTEXT,
-  DEFAULT_MAX_PROCESSES,
-  DEFAULT_TTL_SEC,
-  type RunMode,
-} from "./worker/rollout.ts";
+import { DEFAULT_MAX_CONTEXT, DEFAULT_MAX_PROCESSES, type RunMode } from "./worker/rollout.ts";
 import { DEFAULT_MAX_INLINE_IMAGES } from "./worker/output.ts";
 
 // Bedrock's output cap from its import-free file, NOT from `bedrock.ts`, which would load the AWS SDK into
@@ -73,10 +67,6 @@ terminal there is nothing to do, which is an error.
                        LAST message must be a user message - the request this
                        run answers. NOT checked: that the
                        conversation matches the disk
-  --task-ttl SEC       wall clock for the whole run, the ONLY bound the harness
-                       has (task mode default ${DEFAULT_TTL_SEC}; interactive: none).
-                       LOOM_TASK_TTL sets it when the flag is not given.
-                       Exceeding it is exit 1
   --add-dir DIR        another package the agent may READ AND WRITE, beyond the
                        workdir; repeatable
   --library DIR        THE USER LIBRARY for this run: read AND written, created
@@ -232,10 +222,6 @@ export function sessionOptions(
     task: ctx.task,
     sessionFile: ctx.sessionFile,
     mode: ctx.mode,
-    // Task mode's limit is the flag or `LOOM_TASK_TTL`; interactive reads only the flag.
-    ...(ctx.mode === "task" && taskTtlRaw(args) !== undefined
-      ? { rolloutTtlSec: Number(taskTtlRaw(args)) }
-      : {}),
     ...(ctx.seed ? { seed: ctx.seed } : {}),
     // A TERMINAL in both modes: task mode's reply is text on its stdout too, and neither has an app layer.
     frontEnd: "terminal",
@@ -406,7 +392,7 @@ async function main(): Promise<number> {
   // knows about the file; nothing downstream has to.
   args.provider = chosen.choice.spec;
 
-  // The VALUE refusals — `--task-ttl 0`, and a `--max-context` that is not a window — live in
+  // The VALUE refusals — a `--max-context` that is not a window, a number that is not one — live in
   // `flags.ts` beside the spec, with the reason each is refused rather than clamped. Both doors call
   // this, so `loombot` cannot come to accept a window `loom` refuses; only the `loom:` prefix is ours.
   const badValue = checkFlagValues(args, "loom");
@@ -460,9 +446,9 @@ async function main(): Promise<number> {
     return 2;
   }
   const { task, mode, seed } = invocation;
-  // TASK MODE reads its limit from `LOOM_TASK_TTL` too, so only task mode answers for it (`taskTtlEnvRefusal`).
+  // A harness's old time-limit variable is refused where it used to be read (`timeLimitRefusal`): task mode.
   if (mode === "task") {
-    const badEnv = taskTtlEnvRefusal(args, "loom");
+    const badEnv = timeLimitRefusal("loom");
     if (badEnv) {
       console.error(badEnv);
       return 2;
@@ -616,7 +602,6 @@ async function main(): Promise<number> {
         // Interactive already printed every handoff as it happened; only the TASK
         // contract says "the final text goes to stdout".
         console.log(result.finalText);
-        if (result.timedOut) console.error("[loom] --task-ttl exceeded");
         if (result.refusal) console.error("[loom] outcome: refused — " + result.refusal.message);
         return result.exitCode;
       }
@@ -641,7 +626,6 @@ async function main(): Promise<number> {
         }
         result = await session.end();
       }
-      if (result.timedOut) console.error("[loom] --task-ttl exceeded");
       if (!outcome.switchTo) {
         endedFile = sessionFile;
         exitCode = result.exitCode;

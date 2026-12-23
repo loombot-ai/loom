@@ -19,7 +19,7 @@ import type { SessionOptions } from "./session.ts";
 import { UsageError } from "./usage_error.ts";
 /** Re-exported: `flags.ts` is where a caller of the parser reaches for it. */
 export { UsageError };
-import { DEFAULT_MAX_CONTEXT, DEFAULT_TTL_SEC } from "./worker/rollout.ts";
+import { DEFAULT_MAX_CONTEXT } from "./worker/rollout.ts";
 
 /**
  * The flag SPEC, which is a declaration and not logic — so it sits on its own rather than as the first
@@ -54,7 +54,6 @@ export function parseFlags(argv: string[]) {
       "max-tokens",
       "max-context",
       "max-processes",
-      "task-ttl",
       "max-inline-imgs",
     ],
     // Repeatable, so `--add-dir a --add-dir b` collects rather than the last one winning.
@@ -98,17 +97,20 @@ export function parseFlags(argv: string[]) {
      * Measured the moment `--no-allow-run` became `--no-repl-sh`: the old spelling was accepted,
      * ignored, and the run proceeded **with subprocesses enabled** — the exact opposite of what
      * whoever typed it wanted. A capability flag that fails open is the one kind of typo that must
-     * never be silent, and every other flag here has the same shape of consequence (a `--task-ttl`
-     * misspelling means no wall clock at all).
+     * never be silent, and every other flag here has the same shape of consequence.
      *
      * No special case for a flag that was RENAMED or MOVED, and no exception for the ones that left for
      * `--doctor`: `--help` lists what exists, and a per-name hint is migration scaffolding that
      * outlives the migration. `--doctor` had one for a day (2026-09-23) and it is deleted with the rest
      * of them (`tracking:tools-and-workers-split`) — an unknown option is this CLI's standing answer to
-     * a name that is gone.
+     * a name that is gone. The ONE exception is `--task-ttl`, because what replaced it is not a flag
+     * (`timeLimitRefusal`): a harness still passing it must be told where its deadline went.
      */
     unknown: (arg: string) => {
       if (!arg.startsWith("-")) return true; // a positional: the task
+      if (arg === "--task-ttl" || arg.startsWith("--task-ttl=")) {
+        throw new UsageError(`--task-ttl is not read: ${NO_TIME_LIMIT}.`);
+      }
       throw new UsageError(`unknown option ${arg}. Run 'loom --help' for the list.`);
     },
   });
@@ -120,33 +122,21 @@ export type LoomArgs = ReturnType<typeof parseFlags>;
 /** A flag that is a NUMBER on the wire but arrives as a string. */
 const num = (v: string | undefined) => v === undefined ? undefined : Number(v);
 
-/** The task time limit's environment form, for a client that can set only the environment. */
-export const TASK_TTL_ENV = "LOOM_TASK_TTL";
+/** What replaced the time limit, said wherever one of its names is set. */
+export const NO_TIME_LIMIT =
+  "no time limit: the client's own deadline applies; on SIGTERM loom ends the turn and closes cleanly";
 
 /**
- * THE TASK TIME LIMIT, as written — `--task-ttl`, else `LOOM_TASK_TTL` — or undefined. ONE parse for every
- * front end: task mode and `loom acp` read the same two names, and `checkFlagValues` refuses a bad value of
- * either.
+ * THE TIME LIMIT'S ENVIRONMENT NAMES ARE REFUSED, not ignored: a harness that still sets one expects a clock loom no
+ * longer has, and would otherwise lose the run to its own deadline without a word. Checked where the limit used to be
+ * READ - CLI task mode and `loom acp` - so a stale variable in a person's shell profile does not stop an interactive
+ * `loom` or loombot. `LOOM_ACP_TTL_SEC` (the older name) gets the same answer: it is the same clock.
  */
-export function taskTtlRaw(args: LoomArgs): string | undefined {
-  return args["task-ttl"] ?? (Deno.env.get(TASK_TTL_ENV)?.trim() || undefined);
-}
-
-/**
- * The refusal the ENVIRONMENT form owes, checked only where the limit is READ — CLI task mode and `loom acp`;
- * an interactive `loom` and loombot read no limit from the environment, so a stale variable in a shell
- * profile does not stop them. The OLD NAME is refused, not read: `LOOM_ACP_TTL_SEC` became `LOOM_TASK_TTL`
- * when task mode began to read it too, and a client still setting it would otherwise run with no limit and
- * say nothing. A value must be FINITE as well as positive (the flag's own check, `checkFlagValues`):
- * `Infinity` passes `> 0` and then removes the clock.
- */
-export function taskTtlEnvRefusal(args: LoomArgs, who: string): string | undefined {
-  if (Deno.env.get("LOOM_ACP_TTL_SEC") !== undefined) {
-    return `${who}: LOOM_ACP_TTL_SEC is no longer read — set ${TASK_TTL_ENV} (or pass --task-ttl) instead.`;
-  }
-  const v = args["task-ttl"] === undefined ? taskTtlRaw(args) : undefined;
-  if (v !== undefined && !(Number.isFinite(Number(v)) && Number(v) > 0)) {
-    return `${who}: ${TASK_TTL_ENV}=${v} is not a time limit — pass a positive number of seconds.`;
+export function timeLimitRefusal(who: string): string | undefined {
+  for (const name of ["LOOM_TASK_TTL", "LOOM_ACP_TTL_SEC"]) {
+    if (Deno.env.get(name) !== undefined) {
+      return `${who}: ${name} is not read: ${NO_TIME_LIMIT}. Unset it.`;
+    }
   }
   return undefined;
 }
@@ -211,33 +201,6 @@ export function resolveProd(
  * prints its own.
  */
 export function checkFlagValues(args: LoomArgs, who: string): string | undefined {
-  // `--task-ttl 0` is REFUSED, not honoured as "no limit". `rollout.ts` guards its clock with
-  // `if (ttl && Number.isFinite(ttl))`, and 0 is falsy — so it fell through to an unbounded
-  // `await root.done`. Measured: a task-mode run with a wedged turn and `--task-ttl 0` was still alive
-  // at 20s with no clock at all, and would have run forever.
-  //
-  // That is the exact opposite of what this flag promises. Its own `--help` text calls it "the ONLY
-  // bound the harness has" and `loom-hq/docs/runner.md` repeats it in bold, so a value that silently removes
-  // the bound is a documentation lie rather than an escape hatch — and it removes it on the UNATTENDED
-  // path, where nobody is watching. Interactive has no TTL by design because you are sitting there; a
-  // gym trial has nobody, and this is where a hung run burns a container until an outer harness kills it.
-  //
-  // Refused rather than clamped: someone who types 0 means something, and quietly substituting an hour
-  // would be a different run than they asked for. Someone who genuinely wants effectively-no-limit can
-  // pass a large number and SEE that they did.
-  //
-  // Only 0 is checked here, and the reason is measured rather than assumed: a negative never reaches a
-  // clock at all, because `parseArgs` reads `--task-ttl -5` as the flag followed by an unknown option
-  // `-5` and `main` already refuses that with exit 2. I first wrote that a negative "fires the timer
-  // immediately, which is a bound" — plausible, and not what happens.
-  if (args["task-ttl"] !== undefined && num(args["task-ttl"]) === 0) {
-    return (
-      `${who}: --task-ttl 0 is not a way to say 'no limit'. Omit the flag for the default ` +
-      `(${DEFAULT_TTL_SEC}s in task mode, none interactive), or pass the seconds you want, e.g. ` +
-      `--task-ttl 3600.`
-    );
-  }
-
   // `--max-context 0` is REFUSED, and so is a negative or a non-number, because there is no value of
   // this flag left that turns compaction off. 0 used to, by falling through `?? 0` deep inside the agent
   // — so the flag carried a mode nothing at the call site named, and any door that forgot the option got
@@ -245,25 +208,21 @@ export function checkFlagValues(args: LoomArgs, who: string): string | undefined
   // alive: without it a run does not go faster, it dies at the provider's context limit, and a
   // context-length error is not transient so no retry can save the session.
   //
-  // Refused rather than clamped to `DEFAULT_MAX_CONTEXT`, on the `--task-ttl 0` precedent above:
-  // somebody who types 0 means something, and handing them a 200K window instead is a different run
+  // Refused rather than clamped to `DEFAULT_MAX_CONTEXT`: somebody who types 0 means something, and handing them a 200K window instead is a different run
   // than they asked for. Somebody who wants compaction to be effectively unreachable passes a large
   // number and SEES that they did.
   //
-  // Unlike `--task-ttl`, the NEGATIVE case is reachable here: `--max-context=-5` is a single argv word,
+  // The NEGATIVE case is reachable here: `--max-context=-5` is a single argv word,
   // so parseArgs reads `-5` as this flag's value rather than as an unknown option. `Number.isFinite`
   // covers the third form, `--max-context abc`, which arrives as NaN — and NaN is the worst of the
   // three, because every threshold comparison against it is false and compaction is off again, by a
   // route no message would have named.
-  // NOT A NUMBER AT ALL — `--task-ttl 10m`, `--max-processes lots` — is refused for every numeric flag,
-  // because `Number()` makes it NaN and NaN reaches each consumer as a different silent mode: the TTL guard
-  // `if (ttl && Number.isFinite(ttl))` in `rollout.ts` is false, so `--task-ttl 10m` removed the clock
-  // exactly as `0` did; a NaN process budget passed agent.ts's `procFree < 1` (unlimited repls) and failed
+  // NOT A NUMBER AT ALL — `--max-processes lots` — is refused for every numeric flag, because `Number()`
+  // makes it NaN and NaN reaches each consumer as a different silent mode: a NaN process budget passed agent.ts's `procFree < 1` (unlimited repls) and failed
   // rollout.ts's `procFree >= cost` (no workers ever); a NaN `--max-tokens` went to Bedrock as the cap.
   // A negative is refused on the same grounds: none of these has a meaning below zero.
   for (
     const flag of [
-      "task-ttl",
       "max-tokens",
       "max-processes",
       "max-inline-imgs",
@@ -274,8 +233,8 @@ export function checkFlagValues(args: LoomArgs, who: string): string | undefined
     const n = num(raw);
     if (n === undefined || !Number.isFinite(n) || n < 0 || String(raw).trim() === "") {
       return `${who}: --${flag} ${JSON.stringify(raw)} is not a number of ${
-        flag === "task-ttl" ? "seconds" : flag === "max-tokens" ? "tokens" : "items"
-      } — pass a plain non-negative number (e.g. --${flag} ${flag === "task-ttl" ? "3600" : "8"}).`;
+        flag === "max-tokens" ? "tokens" : "items"
+      } — pass a plain non-negative number (e.g. --${flag} 8).`;
     }
   }
 
@@ -350,9 +309,8 @@ export function agentOptions(
     // No step budget anywhere. `--max-steps` went first, because it could only ever bound the ROOT's
     // own turns and so named a tree-wide limit it did not have; the per-child `maxSteps` option went
     // with it, because in 118 measured eval runs no agent ever passed one and its only remaining
-    // callers were tests working around a shared test fixture. TIME is now the single bounding
-    // concept for the whole tree: `--task-ttl` here, and `{ttlSec}` on a spawn.
-    rolloutTtlSec: num(args["task-ttl"]),
+    // callers were tests working around a shared test fixture. The ROOT has no bound of its own either:
+    // its deadline is the client's (`NO_TIME_LIMIT`), and a child's is the `{ttlSec}` its spawner gives.
     maxInlineImages: num(args["max-inline-imgs"]),
     // THE FLAG, THEN THE ENTRY, THEN THE ADAPTER'S OWN DEFAULT (2026-10-05): both numbers are properties
     // of a MODEL, so the entry that names the model may carry them, and the flag overrides for one run.

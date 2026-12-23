@@ -168,7 +168,7 @@ def _exit_fault(rc: int | None) -> str | None:
     loom's contract (docs/runner.md; on `next` from 8036e28 and fcd014f): **0** the task ran to its
     end, whatever the answer — a wrong answer is the verifier's business; **1** a harness fault — a
     provider error that outlived its retries (before 8036e28 that exited 0 and was scored as a trial),
-    a crashed loop, `--task-ttl`, any unclassed throw; **2** bad usage, which from this adapter means
+    a crashed loop, any unclassed throw; **2** bad usage, which from this adapter means
     the ADAPTER built a wrong command line; **3** the provider REFUSED the content (a safety filter —
     `ContentRefusal` in loom/providers/rejection.ts), which is neither an answer nor a fault and is
     raised as its own class, `ContentRefusedError`. Anything else (137, 143) is the process being killed.
@@ -178,7 +178,7 @@ def _exit_fault(rc: int | None) -> str | None:
     if rc == REFUSED_RC:
         return "loom exited 3: the provider refused this content (a safety filter), not an answer"
     if rc == 1:
-        return "loom exited 1: a harness fault (provider error, crashed loop or --task-ttl), not an answer"
+        return "loom exited 1: a harness fault (provider error or crashed loop), not an answer"
     if rc == 2:
         return "loom exited 2: bad usage — the adapter passed loom a command line it refuses"
     return f"loom exited {rc}: killed or crashed outside loom's own exit codes"

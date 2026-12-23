@@ -103,7 +103,6 @@ Deno.test("front end: the ROOT is told and a SUB-AGENT is not", async () => {
     workdir,
     logDir: join(workdir, "logs"),
     provider,
-    rolloutTtlSec: 60,
     mode: "interactive",
     frontEnd: "web",
   });

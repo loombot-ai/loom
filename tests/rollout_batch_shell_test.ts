@@ -12,16 +12,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { AgentWorker } from "../loom/worker/agent.ts";
 import { until } from "./poll.ts";
-import {
-  agentSaw,
-  js,
-  metas,
-  metaText,
-  run,
-  terminalChild,
-  textOf,
-  ttlFloor,
-} from "./rollout_fixtures.ts";
+import { agentSaw, js, metas, metaText, run, terminalChild, textOf } from "./rollout_fixtures.ts";
 import { describeProcs, processesMatching, unusedSleepSeconds } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { UNOWNED } from "../loom/worker/bridge.ts";
@@ -67,7 +58,7 @@ Deno.test("batch: FAST + FAST — both answer, nothing is promoted", async () =>
       ],
     },
     { final: "ok" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   const seen = agentSaw(result.transcript);
   assertStringIncludes(seen, "A");
   assertStringIncludes(seen, "B");
@@ -106,7 +97,7 @@ Deno.test("batch: SLOW + SLOW — one shared wait, and still no promotion", asyn
       ],
     },
     { final: "ok" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   const ms = Date.now() - t0;
   const seen = agentSaw(result.transcript);
   assertStringIncludes(seen, "A");
@@ -140,7 +131,7 @@ Deno.test("batch: OVER THE BACKSTOP + slow — the hang guard promotes both", as
     },
     { final: "parking" },
     { final: "ok" },
-  ], { replWaitMs: 200, replMaxWaitMs: 600, rolloutTtlSec: 40 });
+  ], { replWaitMs: 200, replMaxWaitMs: 600 });
   const meta = metaText(result.transcript);
   assertStringIncludes(
     meta,
@@ -178,7 +169,7 @@ Deno.test("batch: SLOW + SLOW with something QUEUED — the message promotes bot
     },
     { final: "parking" },
     { final: "ok" },
-  ], { replWaitMs: 200, rolloutTtlSec: 40 });
+  ], { replWaitMs: 200 });
   assertStringIncludes(
     metaText(result.transcript),
     "still running",
@@ -189,7 +180,7 @@ Deno.test("batch: SLOW + SLOW with something QUEUED — the message promotes bot
 Deno.test("batch: repl_run + wait — the fast value releases the parked wait", async () => {
   // A REGRESSION, and it was total: `wait` parks on the input queue, but a fast `repl_run`'s value
   // goes to its own tool result and never enters the queue. So nothing woke the wait, `Promise.all`
-  // could not return the turn, and this exact case burned the whole 60s `rolloutTtlSec` while the
+  // could not return the turn, and this exact case burned the whole 60s run clock while the
   // agent saw NOTHING — the value was in a finished reply that never got handed over.
   //
   // Asserted on wall clock as well as content, because content alone passes if the turn merely
@@ -203,7 +194,7 @@ Deno.test("batch: repl_run + wait — the fast value releases the parked wait", 
       ],
     },
     { final: "ok" },
-  ], { replWaitMs: 200, rolloutTtlSec: 60 });
+  ], { replWaitMs: 200 });
   const ms = Date.now() - t0;
   assertStringIncludes(agentSaw(result.transcript), "FAST", "the value must reach the agent");
   assert(ms < 20_000, `the wait must not hold the turn open (took ${ms}ms)`);
@@ -223,7 +214,7 @@ Deno.test("shell: every line it prints WAKES the agent, while the agent is parke
         return "started";`),
     { tool: "wait", args: { seconds: 10 } },
     { final: "heard it" },
-  ], { rolloutTtlSec: 30, procBudget: 8 });
+  ], { procBudget: 8 });
 
   const meta = metas(result.transcript);
   const waited = meta.find((m) => m.woke_for !== undefined)!;
@@ -254,7 +245,7 @@ Deno.test("shell: stdin reaches the PIPE, and a live one must be purged", async 
     { tool: "wait", args: { seconds: 5 } },
     js(`await stopWorker("echoer"); return "purged";`),
     { final: "done" },
-  ], { rolloutTtlSec: 30, procBudget: 8 });
+  ], { procBudget: 8 });
 
   assertStringIncludes(textOf(result.transcript, "user"), "hello pipe");
   assert(Date.now() - t0 < 15_000, `a purged process must not hold the run: ${Date.now() - t0}ms`);
@@ -288,7 +279,7 @@ Deno.test("shell: a PROMPT with no newline arrives before the process exits", as
     // loaded machine delivered the flush later than that (measured 2026-10-09).
     { tool: "wait", args: { seconds: 15 } },
     { final: "done" },
-  ], { rolloutTtlSec: 40, procBudget: 8, shellIdleFlushMs: FLUSH_MS });
+  ], { procBudget: 8, shellIdleFlushMs: FLUSH_MS });
 
   // The whole point: it arrived while the process was still running, not at exit.
   assertStringIncludes(
@@ -334,7 +325,7 @@ Deno.test("shell: the idle flush does not wait for the process to end", async ()
     { tool: "wait", args: { seconds: 2 } },
     js(`await stopWorker("slowprompter"); return "purged";`),
     { final: "done" },
-  ], { rolloutTtlSec: 40, procBudget: 8, shellIdleFlushMs: FLUSH_MS });
+  ], { procBudget: 8, shellIdleFlushMs: FLUSH_MS });
 
   assertStringIncludes(
     textOf(result.transcript, "user"),
@@ -376,7 +367,7 @@ Deno.test("shell: a fragment already delivered at close is not re-sent by a pend
     // Long enough to outlast the 5 s timer, so a stray second delivery has somewhere to land.
     { tool: "wait", args: { seconds: 9 } },
     { final: "done" },
-  ], { rolloutTtlSec: 40, procBudget: 8 });
+  ], { procBudget: 8 });
 
   const seen = textOf(result.transcript, "user");
   assertStringIncludes(seen, "bye");
@@ -404,7 +395,7 @@ Deno.test("shell: a shell worker costs ONE process, not a sub-agent's budget", a
         return "spawned";`),
     { tool: "wait", args: { seconds: 8 } },
     { final: "done" },
-  ], { rolloutTtlSec: 30, procBudget: 8 });
+  ], { procBudget: 8 });
 
   const counter = [...rollout.workers.values()].find((w) => w.name === "counter");
   assert(counter, "a finished shell worker is still a record");
@@ -452,7 +443,7 @@ Deno.test("shell: a burst's lines all arrive, whole, in at most one message per 
     // collected by the next exec’s return value.
     { tool: "wait", args: { seconds: 10 } },
     { final: "done" },
-  ], { rolloutTtlSec: 30, procBudget: 8 });
+  ], { procBudget: 8 });
 
   // An output message is a header block (`[loom] shell:<name>\n`) followed by the lines it carried —
   // one message per READ — so the payloads are the blocks after the header. Matched on the exact header
@@ -555,7 +546,7 @@ Deno.test("shell: purging it kills what the command started, not just the shell"
           await stopWorker("orphans");
           return "purged";`),
       { final: "done" },
-    ], { rolloutTtlSec: 40, procBudget: 8 });
+    ], { procBudget: 8 });
     // The exec's own VALUE, not `agentSaw`: it arrives as this call's tool result, or as a
     // `[loom] repl:` message if it was promoted, so both sides are read. And the check RAN — an exec
     // that dies on a SyntaxError reports through the meta, which is where that is visible.
@@ -597,7 +588,7 @@ Deno.test("shell: it exits with a handoff, and its finished RECORD still says wh
     }
     return 'status=' + (await workers.quick.status());`),
     { final: "done" },
-  ], { rolloutTtlSec: 30, procBudget: 8 });
+  ], { procBudget: 8 });
 
   // The LINES, asserted where they actually arrive: a shell worker's stdout is a MESSAGE, not a tool
   // result. These read `agentSaw` before, and passed for the wrong reason — the listing echoed the
@@ -648,7 +639,6 @@ Deno.test("load: a namespace SURVIVES a catalogue push", async () => {
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "go",
-    rolloutTtlSec: ttlFloor(20),
     provider: new ScriptedProvider([
       // Held open, so the mount below lands BETWEEN this exec and the next rather than racing it.
       {
@@ -710,7 +700,6 @@ Deno.test("shell: a burst is not pushed into a parent that has already gone term
     { tool: "wait", args: { seconds: 2 } },
     { final: "done" },
   ], {
-    rolloutTtlSec: 30,
     procBudget: 12,
     replWaitMs: 300,
     routes: {
@@ -795,7 +784,7 @@ Deno.test("shell: a worker purged mid-run does not emit a second, contradictory 
         await stopWorker("chatty");
         return "purged";`),
     { final: "done" },
-  ], { rolloutTtlSec: 30, procBudget: 8, replWaitMs: 300 });
+  ], { procBudget: 8, replWaitMs: 300 });
   // The record is gone from the tree (that is what purge does), so the assertion is that the run
   // completed and nothing survived it — a second handoff from a purged worker would have gone to a
   // parent that had already read its last message.
@@ -835,7 +824,6 @@ Deno.test("help(workers) names each worker's KIND, and describe() is what emits 
         return help(workers);`),
     { final: "done" },
   ], {
-    rolloutTtlSec: 30,
     procBudget: 8,
     routes: { CHILDTASK: [{ final: "napped" }] },
   });

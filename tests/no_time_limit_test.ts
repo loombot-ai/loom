@@ -1,8 +1,7 @@
-// THE TASK TIME LIMIT'S ENVIRONMENT FORM, `LOOM_TASK_TTL` — read by BOTH front ends through one parse
-// (`flags.ts` `taskTtlRaw`), and the old name `LOOM_ACP_TTL_SEC` refused at startup rather than read.
+// NO TIME LIMIT: `--task-ttl`, `LOOM_TASK_TTL` and `LOOM_ACP_TTL_SEC` are REFUSED (exit 2) with the sentence that
+// names what replaced them (`flags.ts` `NO_TIME_LIMIT`), never ignored — a harness still setting one expects a clock.
 //
 // Subprocesses only: the suite runs every file in ONE process, so setting a variable here would reach them all.
-
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { childEnv } from "./spawned.ts";
@@ -12,7 +11,7 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 const repo = fromFileUrl(import.meta.resolve("../"));
 
 async function loom(args: string[], env: Record<string, string>, stdin = "") {
-  const dir = await scratchDir("task-ttl-env-");
+  const dir = await scratchDir("no-time-limit-");
   const child = new Deno.Command(Deno.execPath(), {
     args: ["run", "-A", join(repo, "loom/main.ts"), ...args],
     cwd: dir,
@@ -36,51 +35,42 @@ async function loom(args: string[], env: Record<string, string>, stdin = "") {
   };
 }
 
-async function script(steps: unknown[]): Promise<string> {
-  const dir = await scratchDir("task-ttl-script-");
-  const p = join(dir, "s.json");
-  await Deno.writeTextFile(p, JSON.stringify(steps));
-  return p;
-}
+const SAID =
+  "no time limit: the client's own deadline applies; on SIGTERM loom ends the turn and closes cleanly";
 
-Deno.test("CLI task mode: LOOM_TASK_TTL is its time limit when --task-ttl is not given", async () => {
-  const s = await script([{ tool: "repl_sh", args: { cmd: "sleep 30" } }, { final: "done" }]);
-  const r = await loom(["go", "--provider", `scripted:${s}`], { LOOM_TASK_TTL: "3" });
-  assertEquals(r.code, 1, r.stderr);
-  assertStringIncludes(r.stderr, "--task-ttl exceeded");
-  assert(r.ms < 25_000, `the 3 s limit ended it, not the 30 s sleep: ${r.ms}ms`);
-});
-
-Deno.test("LOOM_TASK_TTL that is not a positive finite number is refused, as --task-ttl 0 is", async () => {
-  // `Infinity` is the one that would pass a bare `> 0` and then remove the clock.
-  for (const v of ["soon", "0", "-5", "Infinity"]) {
-    const r = await loom(["go", "--provider", "scripted:/nonexistent.json"], { LOOM_TASK_TTL: v });
-    assertEquals(r.code, 2, v + ": " + r.stderr);
-    assertStringIncludes(r.stderr, `LOOM_TASK_TTL=${v} is not a time limit`);
+Deno.test("--task-ttl is refused with exit 2 and the replacement, on both front ends, in either spelling", async () => {
+  // MUTANT: drop the `--task-ttl` case from parseFlags' `unknown` - the generic "unknown option" is said instead.
+  for (
+    const args of [["go", "--task-ttl", "60"], ["go", "--task-ttl=60"], ["acp", "--task-ttl", "60"]]
+  ) {
+    const r = await loom([...args, "--provider", "scripted:/nonexistent.json"], {});
+    assertEquals(r.code, 2, args.join(" ") + ": " + r.stderr);
+    assertStringIncludes(r.stderr, "--task-ttl is not read: " + SAID);
   }
 });
 
-Deno.test("the OLD name LOOM_ACP_TTL_SEC refuses to start, naming the new one — on both front ends", async () => {
-  const cli = await loom(["go", "--provider", "scripted:/nonexistent.json"], {
-    LOOM_ACP_TTL_SEC: "60",
-  });
-  assertEquals(cli.code, 2, cli.stderr);
-  assertStringIncludes(cli.stderr, "LOOM_ACP_TTL_SEC is no longer read — set LOOM_TASK_TTL");
-  const acp = await loom(["acp", "--provider", "scripted:/nonexistent.json"], {
-    LOOM_ACP_TTL_SEC: "60",
-  });
-  assertEquals(acp.code, 2, acp.stderr);
-  assertStringIncludes(acp.stderr, "LOOM_ACP_TTL_SEC is no longer read — set LOOM_TASK_TTL");
+Deno.test("LOOM_TASK_TTL and LOOM_ACP_TTL_SEC are refused with exit 2 and the replacement — task mode and loom acp", async () => {
+  // MUTANT: return undefined from timeLimitRefusal - each run starts (and fails on the missing script, exit 2 with
+  // another message, or runs) without naming the replacement.
+  for (const name of ["LOOM_TASK_TTL", "LOOM_ACP_TTL_SEC"]) {
+    for (const front of [["go"], ["acp"]]) {
+      const r = await loom([...front, "--provider", "scripted:/nonexistent.json"], {
+        [name]: "600",
+      });
+      assertEquals(r.code, 2, name + " " + front[0] + ": " + r.stderr);
+      assertStringIncludes(r.stderr, `${name} is not read: ${SAID}. Unset it.`);
+    }
+  }
 });
 
-// WHERE THE LIMIT IS NOT READ, NEITHER VARIABLE IS CHECKED: an interactive `loom` and loombot take no limit from
-// the environment, so a stale `LOOM_ACP_TTL_SEC` or a bad `LOOM_TASK_TTL` in a shell profile must not stop them.
-const STALE = { LOOM_ACP_TTL_SEC: "60", LOOM_TASK_TTL: "Infinity" };
+// WHERE THE LIMIT WAS NEVER READ, NEITHER VARIABLE IS CHECKED: an interactive `loom` and loombot took no limit from
+// the environment, so a stale `LOOM_ACP_TTL_SEC` or `LOOM_TASK_TTL` in a shell profile must not stop them.
+const STALE = { LOOM_ACP_TTL_SEC: "60", LOOM_TASK_TTL: "60" };
 
-Deno.test("loombot parses its flags with a stale LOOM_ACP_TTL_SEC and a bad LOOM_TASK_TTL set", async () => {
+Deno.test("loombot parses its flags with a stale LOOM_ACP_TTL_SEC and LOOM_TASK_TTL set", async () => {
   const code = `import { parseLoombotArgv } from ${JSON.stringify(join(repo, "loombot/serve.ts"))};
     console.log(JSON.stringify(parseLoombotArgv([])));`;
-  const dir = await scratchDir("task-ttl-env-");
+  const dir = await scratchDir("no-time-limit-");
   const out = await new Deno.Command(Deno.execPath(), {
     args: ["eval", "--config", join(repo, "deno.json"), code],
     cwd: dir,
@@ -96,13 +86,13 @@ Deno.test("loombot parses its flags with a stale LOOM_ACP_TTL_SEC and a bad LOOM
 
 const noPty = await ptySupport();
 Deno.test({
-  name: "interactive loom STARTS with a stale LOOM_ACP_TTL_SEC and a bad LOOM_TASK_TTL set",
+  name: "interactive loom STARTS with a stale LOOM_ACP_TTL_SEC and LOOM_TASK_TTL set",
   // A TERMINAL is what makes a run interactive: the shared pty rig (`fixtures/tui_pty.ts`, BSD and util-linux
   // `script` alike). Skipped where no pty can be had, and says why.
   ignore: noPty !== null,
   sanitizeResources: false,
   fn: async () => {
-    const dir = await scratchDir("task-ttl-env-");
+    const dir = await scratchDir("no-time-limit-");
     const steps = join(dir, "s.json");
     await Deno.writeTextFile(steps, "[]");
     const pty = await Pty.open({
@@ -129,9 +119,7 @@ Deno.test({
         "the welcome banner",
       );
       assert(
-        !(await pty.someRow((r) =>
-          r.includes("no longer read") || r.includes("is not a time limit")
-        )),
+        !(await pty.someRow((r) => r.includes("is not read"))),
         "and nothing refused it",
       );
     } finally {

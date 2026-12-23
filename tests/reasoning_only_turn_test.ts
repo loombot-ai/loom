@@ -17,7 +17,6 @@ import { ContentRefusal } from "../loom/providers/rejection.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import type { AssistantTurn, GenerateOptions } from "../loom/providers/types.ts";
-import { ttlFloor } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** What a parser throws, or a failure if it returned. */
@@ -151,7 +150,6 @@ async function taskRun(provider: Counted) {
     maxContext: DEFAULT_MAX_CONTEXT,
     maxProcesses: 8,
     replWaitMs: 30_000,
-    rolloutTtlSec: ttlFloor(60),
     // A TASK run, the one the bug ended: a provider error there is fatal (`fatalOnProviderError`).
     task: "ROOT: solve the puzzle",
     provider,

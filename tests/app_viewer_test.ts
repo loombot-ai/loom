@@ -276,7 +276,7 @@ interface Rig {
  * THE SESSION IS OPENED THROUGH THE REGISTRY, which is the only path that installs loombot's app layer on
  * its bridge: built by hand with `Session.open` the mount below dies with `NO_APP_LAYER`, because there is
  * nobody to register with (`tests/app_register_test.ts` asserts that refusal). `addDirs` carries the
- * library entry so the agent's repl may reach the server it is asked to start, and `rolloutTtlSec` keeps
+ * library entry so the agent's repl may reach the server it is asked to start, and interactive mode keeps
  * the root PARKED between steps instead of ending the run while the app MCP still holds the only copy of
  * the rendered bytes.
  */
@@ -300,7 +300,6 @@ async function withRig(
       task: "put files on the page with the viewer app",
       mode: "interactive" as const,
       addDirs: [LIB],
-      rolloutTtlSec: 180,
     }),
   });
   const reg = registry.create(dir);

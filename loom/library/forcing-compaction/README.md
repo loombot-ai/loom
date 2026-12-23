@@ -38,7 +38,7 @@ for (let i = 0; i < 20; i++) {
 steps.push({ final: "done", usage: { input: 2600, output: 20, cacheRead: 0 } });
 ```
 
-    loom "<task>" --provider scripted:steps.json --max-context 3000 --task-ttl 200
+    loom "<task>" --provider scripted:steps.json --max-context 3000
 
 Three constraints, all of which will silently stop it firing:
 

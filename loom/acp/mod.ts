@@ -11,13 +11,7 @@
 // Configuration: the flags `loom` takes, plus the environment a client that can set nothing else needs
 // (`./README.md` "Environment" says why each one exists).
 import { flushOnSignal } from "../flush_on_signal.ts";
-import {
-  checkFlagValues,
-  parseFlags,
-  taskTtlEnvRefusal,
-  taskTtlRaw,
-  UsageError,
-} from "../flags.ts";
+import { checkFlagValues, parseFlags, timeLimitRefusal, UsageError } from "../flags.ts";
 import { ensureUserLibrary, userLibrary } from "../library.ts";
 import { homeDir } from "../home.ts";
 import { replChild } from "../repl/repl.ts";
@@ -34,8 +28,9 @@ ACP agent) spawns this and drives sessions over JSON-RPC. Every session is a
 full loom session in the client's cwd; nothing about the agent differs.
 
 Environment: LOOM_ACP_PROVIDER (or --provider), LOOM_ACP_TRACE_DIR,
-LOOM_TASK_TTL (or --task-ttl), LOOM_SYSTEM_LIBRARY, LOOM_EXTRA_LIBRARY, and the
-provider's credentials.`;
+LOOM_SYSTEM_LIBRARY, LOOM_EXTRA_LIBRARY, and the provider's credentials.
+There is no time limit: the client's own deadline applies; on SIGTERM loom
+ends the turn and closes cleanly.`;
 
 /** A writer that puts each message on stdout as ONE line, whole, in call order. */
 export function lineWriter(
@@ -50,8 +45,6 @@ export function lineWriter(
 }
 
 export async function acpCommand(argv: string[]): Promise<number> {
-  // The TTL is counted from here: the client's clock started when it spawned us.
-  const startedAt = Date.now();
   const args = parseFlags(argv);
   if (args.help) {
     console.error(ACP_USAGE);
@@ -72,12 +65,8 @@ export async function acpCommand(argv: string[]): Promise<number> {
   };
 
   const env = (k: string) => Deno.env.get(k)?.trim() || undefined;
-  // ONE time limit, parsed as task mode parses it: `--task-ttl`, else LOOM_TASK_TTL for a client that can set
-  // only the environment (it computes the limit per task).
-  const badValue = checkFlagValues(args, "loom acp") ?? taskTtlEnvRefusal(args, "loom acp");
+  const badValue = checkFlagValues(args, "loom acp") ?? timeLimitRefusal("loom acp");
   if (badValue) throw new UsageError(badValue);
-  const ttlRaw = taskTtlRaw(args);
-  const ttlSec = ttlRaw === undefined ? undefined : Number(ttlRaw);
   const extras = (env("LOOM_EXTRA_LIBRARY") ?? "").split(":").map((s) => s.trim()).filter(Boolean);
   const composed = await composeSystemLibrary(
     env("LOOM_SYSTEM_LIBRARY"),
@@ -101,8 +90,6 @@ export async function acpCommand(argv: string[]): Promise<number> {
     resolve,
     traceDir: env("LOOM_ACP_TRACE_DIR"),
     systemLibraryDir: composed.systemLibraryDir,
-    ttlSec,
-    startedAt,
     version: VERSION,
     log: (line) => console.error(line),
   });

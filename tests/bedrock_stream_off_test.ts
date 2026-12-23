@@ -25,7 +25,6 @@ import {
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
-import { ttlFloor } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** A complete non-streamed Converse reply, as the service returns it. */
@@ -238,7 +237,6 @@ async function usageRows(provider: ScriptedProvider) {
     maxContext: DEFAULT_MAX_CONTEXT,
     maxProcesses: 8,
     replWaitMs: 30_000,
-    rolloutTtlSec: ttlFloor(60),
     task: "ROOT: work",
     provider,
   });

@@ -25,18 +25,18 @@ import type { WorkerKind } from "../provenance.ts";
  * AND IT WAS UNBOUNDED — TWICE OVER, and the second one was an omission rather than a decision. A body
  * that never settles (`await new Promise(() => {})`) sends no message and never ends, so the park was a
  * promise nobody resolves. Measured on 5a7aed3 through the real CLI: a run whose final answer was on
- * disk at 121.9s was still alive at 200s, and nothing else ended it before `--task-ttl` (3600s) — which
+ * disk at 121.9s was still alive at 200s, and nothing else ended it before the time limit loom had then (3600s) — which
  * then reports a TIMEOUT, exit 1, with the answer already written. A gym paid an hour for a trial that
  * had answered, and scored it as a failure.
  *
  * AND THE FIRST GRACE WAS ARMED ONLY FOR WORK OF THE ROOT'S OWN (`hasLiveWork && #childrenIdle()`), on
- * the reading that a delegation will hand off and `--task-ttl` is its bound. Neither half survives a run
+ * the reading that a delegation will hand off and the run's time limit (since deleted) is its bound. Neither half survives a run
  * that has ANSWERED. A child spawned from a repl has NO clock of its own — `Rollout.spawn` arms one only
- * when the spawner passed `ttlSec`, and `startWorker.shell` passes none — so `--task-ttl` is not the
- * child's bound, it is the HARNESS FAULT this grace exists to avoid. Measured 2026-10-19, card
+ * when the spawner passed `ttlSec`, and `startWorker.shell` passes none — so a run-wide clock was not the
+ * child's bound, it was the HARNESS FAULT this grace exists to avoid. Measured 2026-10-19, card
  * t20261019-092208-0ddc, the same CLI shape with `startWorker.shell('bg', 'sleep 100000')` as the child
- * instead of a repl exec: the answer was on disk at 1.8s and the process lived to 21.4s = `--task-ttl 20`,
- * exit 1, `[loom] --task-ttl exceeded` — the very ending the grace had been added to remove. And what a
+ * instead of a repl exec: the answer was on disk at 1.8s and the process lived to 21.4s = a 20 s time limit,
+ * exit 1, the answer thrown away — the very ending the grace had been added to remove. And what a
  * child's handoff is FOR is to wake the run for ONE MORE TURN; the grace bounds the WAIT and does not
  * touch the waker, so a child that speaks inside the window wakes the run exactly as before.
  *
@@ -893,7 +893,7 @@ export abstract class Worker {
     // while `stop()` only ever meant teardown or an explicit `stopWorker()` — nobody was waiting in either case.
     // `ttlSec` made `stop()` a ROUTINE ending and exposed it: measured twice on the branch that added it, a
     // parent parked on an expired child was NEVER woken (it sat out the whole 300s hang backstop; in
-    // production that is `rolloutTtlSec`, default an hour), and the child's buffered output was discarded,
+    // production there is no clock at all), and the child's buffered output was discarded,
     // because `emitHandoff` is what calls `output.flush()` and `release()` only drops the handle.
     // `#armTtl`'s own comment claimed the opposite — "the parent sees a terminal worker and can read its
     // handoff, the same shape as any other ending" — so an agent had to POLL `status()` to notice, which is
