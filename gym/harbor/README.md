@@ -140,54 +140,19 @@ run against the pristine source. An always-throwing suite, which "catches" every
 
 ## Running these with loom itself
 
-```bash
-PYTHONPATH=$PWD harbor run -p gym/harbor/overlap-slow-work -c gym/harbor/overlap-slow-work/config.yaml \
-  --agent loom_harbor.agent:LoomAgent --ak allow_sh=true \
-  -m bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0 -o ~/hb-jobs
-```
+Harbor's built-in `acp` agent (`--agent acp`) runs an ACP agent in the trial's container, one session per trial;
+for loom that agent is `loom acp` ([`loom/acp/README.md`](../../loom/acp/README.md): the trace under
+`LOOM_ACP_TRACE_DIR`, `loom-trajectory.json`, how a turn ends). `harbor` is not on PATH on Xiaohu's laptop: it is
+a `uv` tool at `~/.local/bin/harbor` (0.22.0), and a 0.23.0 lives at `~/.loom-eval/venv/bin/harbor`.
 
-`loom_harbor/agent.py` is the ONE loom adapter (a second, `eval/harbor_loom/loom_agent.py`, was deleted
-on 2026-09-25). `PYTHONPATH=$PWD` from the repo root is what makes `loom_harbor.agent` importable —
-Harbor lives in its own venv. `harbor` is not on PATH on Xiaohu's laptop: it is a `uv` tool at
-`~/.local/bin/harbor` (0.22.0), and a 0.23.0 lives at `~/.loom-eval/venv/bin/harbor`. Both work.
-
-#### Verified end to end, 2026-09-25
-
-Run from the worktree `chore/one-harbor-adapter` on top of `next` at `4412a85`, the exact command above,
-Docker 29.5.2, AWS credentials from the host profile:
-
-| harbor | reward | wall | trial output |
-| --- | --- | --- | --- |
-| 0.23.0 | `correctness 1.0, overlap 1.0`, 0 exceptions, `wall_span` 20.01s | 36.1s (`time`; Harbor: 33s) | `~/hb-jobs/2026-09-25__08-37-28/overlap-slow-work__dHn8ZB7/` |
-| 0.22.0 | `correctness 1.0, overlap 1.0`, 0 exceptions | 35.9s (Harbor: 33s) | `~/hb-jobs/2026-09-25__08-38-10/` |
-
-In the trial folder, `agent/<session>/` is loom's own trace (moved from `/app/.loom/sessions` by the
-adapter), `verifier/test-stdout.txt` the scorer's evidence (each benchmark's start/end), and
-`result.json` carries `loom_return_code` and loom's final text under `agent_result.metadata`.
-
-**A harness fault is now a trial EXCEPTION, not a zero.** loom exits 1 for a fault (a provider error
-that outlived its retries, a crashed loop) and 2 for bad usage (`8036e28`, `fcd014f`), and
-the adapter raises `NonZeroAgentExitCodeError` on either; Harbor still runs the verifier. Measured with
-`-m bedrock/us.anthropic.no-such-model-v1:0`: on a loom from BEFORE `8036e28` the trial read
-`Exceptions 0, correctness 0.0` with `loom_return_code 0` — the provider error scored as an answer;
-on `next` it reads `Exceptions 1 (NonZeroAgentExitCodeError)`, `loom_return_code 1`, message
-`[loom] provider error: The provided model identifier is invalid.` (`~/hb-jobs/2026-09-25__08-37-10/`).
-
-Measured 2026-09-16, and two things about that command line are load-bearing.
-
-**`--ak allow_sh=true` is REQUIRED here, and without it the score is quietly meaningless.** The
-adapter defaults it off, correctly — loom's own tasks depend on the repl being unable to reach a
-seeded fixture outside the workdir. But every property in the table above is a property of test
-commands the agent RUNS, recorded by a PATH shim over `deno`. An agent that cannot spawn a
-subprocess writes no shim lines at all, so there is nothing to score. Without the flag loom read
-`bench/alpha.ts` and `bench/beta.ts`, reimplemented their digests in the repl, and wrote a correct
-`report.txt`: **`correctness 1.0` with `"runs": []` and `wall_span 0`.** That is the honest reading
-of the artefact and a useless measurement of the behaviour. With the flag, the same model scored
-`correctness 1.0, overlap 1.0` — `alpha` and `beta` starting 0.1ms apart, `wall_span` 20.02s for two
-20-second benchmarks.
-
-A scorer that cannot tell "did the right thing" from "was never able to try" is worth fixing; until
-then, treat `"runs": []` as **inconclusive, not zero**.
+**The agent has to be able to run commands, or the score is quietly meaningless.** Commands are on by default
+(`--repl-sh`); a run started with `--no-repl-sh` cannot score. Every property
+in the table above is a property of test commands the agent RUNS, recorded by a PATH shim over `deno`. An agent
+that cannot spawn a subprocess writes no shim lines at all, so there is nothing to score. Measured 2026-09-16, with commands off:
+loom read `bench/alpha.ts` and `bench/beta.ts`, reimplemented their digests in the repl, and wrote a
+correct `report.txt`: **`correctness 1.0` with `"runs": []` and `wall_span 0`.** With it, the same model scored
+`correctness 1.0, overlap 1.0` — `alpha` and `beta` starting 0.1ms apart, `wall_span` 20.02s for two 20-second
+benchmarks. Treat `"runs": []` as **inconclusive, not zero**.
 
 **Why these images pin `denoland/deno:2.9.6` (bumped from 2.1.4).** The pin is against *drift* — an
 image moving under a task changes what the fixture's suite does — and not to any particular version.

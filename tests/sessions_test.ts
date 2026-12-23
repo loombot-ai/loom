@@ -14,10 +14,8 @@ import {
   appendSession,
   archiveSession,
   endingNotice,
-  isConversationTaskFile,
   listSessions,
   loadSession,
-  loadTaskConversation,
   NAME_MAX_CHARS,
   NAME_MAX_WORDS,
   normalizeName,
@@ -42,8 +40,8 @@ import { MAX_PER_REPLY, readSnapshot, snapshotReply } from "../loom/shown.ts";
 import { projectRich } from "../loombot/web_items.ts";
 import { existsSync } from "@std/fs";
 import { NO_RESULT } from "../loom/providers/rejection.ts";
-import { UsageError } from "../loom/usage_error.ts";
 import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
+import { atTerminal, ptySupport } from "./fixtures/tui_pty.ts";
 
 // The conversation file inside a session folder, spelled out so a layout change breaks a
 // test rather than silently passing against the wrong path.
@@ -170,7 +168,7 @@ Deno.test("sessionPath: one rule — a name resumes if it exists and starts if i
   const ws = await scratchDir("loom-sessions-");
   const dir = join(ws, ".loom", "sessions");
 
-  // No flag: a FRESH id, in every mode — see the test below for why that is the default now.
+  // No flag: a FRESH id — see the test below.
   const fresh = sessionPath(undefined, ws);
   assert(fresh.startsWith(dir), fresh);
   assert(fresh.endsWith(".jsonl"), fresh);
@@ -857,16 +855,24 @@ Deno.test("archiveSession: the history is ARCHIVED, and the conversation starts 
   assertEquals(archiveSession(file, "cleared"), undefined);
 });
 
-Deno.test("cli: --resume resumes, a bare --resume takes the last, and NO flag starts a new one", async () => {
-  // The product rule end to end, through the real CLI, because every piece of it lives at a different
-  // layer: `sessionPath` decides the path, `main.ts` announces which happened and which session the run was
-  // in, and the flag's PRESENCE (absent, bare, valued) is the whole difference between the three.
-  const ws = await scratchDir("loom-cli-session-");
-  const script = join(ws, "script.json");
-  await Deno.writeTextFile(script, JSON.stringify([{ final: "ok" }]));
-  const run = async (...extra: string[]) => {
-    const out = await new Deno.Command(Deno.execPath(), {
-      args: [
+const noPty = await ptySupport();
+if (noPty) console.log("sessions CLI pty test SKIPPED: " + noPty);
+
+Deno.test({
+  name: "cli: --resume resumes, a bare --resume takes the last, and NO flag starts a new one",
+  ignore: noPty !== null,
+  sanitizeResources: false,
+  fn: async () => {
+    // The product rule end to end, through the real CLI, because every piece of it lives at a different
+    // layer: `sessionPath` decides the path, `main.ts` announces which happened and which session the run was
+    // in, and the flag's PRESENCE (absent, bare, valued) is the whole difference between the three.
+    const ws = await scratchDir("loom-cli-session-");
+    const script = join(ws, "script.json");
+    await Deno.writeTextFile(script, JSON.stringify([{ final: "ANSWERED-OK" }]));
+    // At a terminal (`loom` is a conversation at one): the first message, its answer, then Ctrl-D.
+    const run = (...extra: string[]) =>
+      atTerminal(ws, [
+        Deno.execPath(),
         "run",
         "-A",
         new URL("../loom/main.ts", import.meta.url).pathname,
@@ -874,45 +880,35 @@ Deno.test("cli: --resume resumes, a bare --resume takes the last, and NO flag st
         "--provider",
         `scripted:${script}`,
         ...extra,
-      ],
-      cwd: ws,
-      stdout: "piped",
-      stderr: "piped",
-    }).output();
-    return { code: out.code, err: new TextDecoder().decode(out.stderr) };
-  };
+      ], { converse: "ANSWERED-OK" });
 
-  // AN ID THAT DOES NOT EXIST YET STARTS that session, and says so — this is the line that makes the typo
-  // visible, since the alternative reading of a silent success is "my history is gone".
-  const first = await run("--resume", "work");
-  assertEquals(first.code, 0, first.err);
-  assertStringIncludes(first.err, "started 'work'");
+    // AN ID THAT DOES NOT EXIST YET STARTS that session, and says so — this is the line that makes the typo
+    // visible, since the alternative reading of a silent success is "my history is gone".
+    const first = await run("--resume", "work");
+    assertEquals(first.code, 0, first.err);
+    assertStringIncludes(first.err, "started 'work'");
 
-  // The same id again RESUMES it, and says WHICH session and BY WHAT NAME — the CLI half of the shared
-  // naming mechanism, and the line that tells a person which conversation they are in.
-  const again = await run("--resume", "work");
-  assertEquals(again.code, 0, again.err);
-  assertStringIncludes(again.err, 'resuming "say something" (work)');
-  assert(!again.err.includes("started"), `a second run must resume, not start: ${again.err}`);
+    // The same id again RESUMES it, and says WHICH session and BY WHAT NAME — the CLI half of the shared
+    // naming mechanism, and the line that tells a person which conversation they are in.
+    const again = await run("--resume", "work");
+    assertEquals(again.code, 0, again.err);
+    assertStringIncludes(again.err, 'resuming "say something" (work)');
+    assert(!again.err.includes("started"), `a second run must resume, not start: ${again.err}`);
 
-  // A BARE --resume: the LAST session here, which is the one just used. It is the only spelling for that
-  // now, and it is what the absent flag used to mean.
-  const last = await run("--resume");
-  assertEquals(last.code, 0, last.err);
-  assertStringIncludes(last.err, 'resuming "say something" (work)');
+    // A BARE --resume: the LAST session here, which is the one just used.
+    const last = await run("--resume");
+    assertEquals(last.code, 0, last.err);
+    assertStringIncludes(last.err, 'resuming "say something" (work)');
 
-  // NO FLAG: a NEW conversation, in a task run as much as in an interactive one. It must not inherit — a
-  // trial's transcript is its prompt, and two runs of one task must not differ because the first happened.
-  const bare = await run();
-  assertEquals(bare.code, 0, bare.err);
-  assert(!bare.err.includes("resuming"), `no flag must not resume anything: ${bare.err}`);
-  // A plain task run ALSO says nothing about a session, and that is the contract rather than an
-  // oversight: its stdout is a result a gym parses, and the "this was a new conversation" line is for a
-  // person at a keyboard (`args.resume !== undefined || mode === "interactive"`).
-  assert(!bare.err.includes("started"), `a task run announces nothing: ${bare.err}`);
+    // NO FLAG: a NEW conversation. It must not inherit, and it says it is new.
+    const bare = await run();
+    assertEquals(bare.code, 0, bare.err);
+    assert(!bare.err.includes("resuming"), `no flag must not resume anything: ${bare.err}`);
+    assertStringIncludes(bare.err, "started a new conversation");
 
-  // And the run that named nothing made a SECOND session rather than resuming the first.
-  assertEquals(listSessions(ws).length, 2, listSessions(ws).map((x) => x.id).join(", "));
+    // And the run that named nothing made a SECOND session rather than resuming the first.
+    assertEquals(listSessions(ws).length, 2, listSessions(ws).map((x) => x.id).join(", "));
+  },
 });
 // ---- ![alt](path) in a reply: the SNAPSHOT the human is shown (loom/shown.ts) -------------------------
 
@@ -1058,7 +1054,7 @@ Deno.test("shown: two IDENTICAL replies naming a file that changed between them 
   });
   const tmp = session.rollout.tmpDir;
   await Deno.symlink(tmp, join(workdir, "tmp"));
-  await session.close(await session.run());
+  await session.close(await session.rollout.run());
   assertEquals(existsSync(tmp), false, "the run's TMPDIR is gone, as it always is at close");
 
   const replies = loadSession(file).filter((m) => m.role === "assistant" && m.content === same);
@@ -1099,7 +1095,7 @@ Deno.test("session: a resume after a crash mid-tool-call does not strand every l
     provider: "scripted:" + script,
     sessionFile: file,
   });
-  await session.close(await session.run());
+  await session.close(await session.rollout.run());
   const texts = loadSession(file).map((m) => m.content);
   // The orphan is REPAIRED rather than cut (`trim`): the call stays, answered by `NO_RESULT`.
   assertEquals(
@@ -1228,7 +1224,7 @@ Deno.test("session: a bare close() writes meta.json — no caller has to pass a 
     provider: "scripted:" + script,
     sessionFile: join(workdir, ".loom", "sessions", "s", CONVO),
   });
-  await session.run();
+  await session.rollout.run();
   await session.close();
   const meta = JSON.parse(await Deno.readTextFile(join(session.runDir, "meta.json")));
   assertEquals(meta.outcome, "completed", "the rollout's own result, not a blank");
@@ -1256,7 +1252,7 @@ Deno.test("session: close still tears the run down when writing the traces FAILS
     provider: "scripted:" + script,
     sessionFile: join(workdir, ".loom", "sessions", "s", CONVO),
   });
-  const result = await session.run();
+  const result = await session.rollout.run();
   const tmp = session.rollout.tmpDir;
   // `writeTraces` ends by writing `<runDir>/meta.json`; a directory there makes that write fail (EISDIR on
   // the rename) and nothing before it does.
@@ -1330,55 +1326,6 @@ Deno.test("shown: a TORN snapshot (a crash mid-write) is rewritten by the next r
   );
 });
 
-// A `.jsonl` --task-file (`loadTaskConversation`): loom's own conversation.jsonl, read by the resume's rules, but a pairing
-// the resume would HEAL is refused here — a fixture has no crash to excuse it — as a UsageError naming the
-// file's LINE. `tracking:task-file-conversation-history` traps 1 and 5.
-const H_USER = { role: "user", from: "human", content: "read notes.md, then write the summary" };
-const H_CALL = {
-  role: "assistant",
-  from: "agent",
-  content: "",
-  tool_calls: [{ id: "t1", type: "function", function: { name: "repl_run", arguments: "{}" } }],
-};
-const H_RESULT = {
-  role: "tool",
-  from: "tool",
-  name: "repl_run",
-  tool_call_id: "t1",
-  content: "notes",
-};
-const H_REPLY = { role: "assistant", from: "agent", content: "Read it; summary next." };
-
-/** Write `lines` (objects are JSON-encoded, strings kept as they are) and load them as a history. */
-function historyOf(lines: (Record<string, unknown> | string)[]): () => unknown {
-  const dir = scratchDirSync("loom-history-");
-  const file = join(dir, "conversation.jsonl");
-  Deno.writeTextFileSync(
-    file,
-    lines.map((l) => typeof l === "string" ? l : JSON.stringify(l)).join("\n") + "\n",
-  );
-  return () => {
-    try {
-      return loadTaskConversation(file);
-    } finally {
-      Deno.removeSync(dir, { recursive: true });
-    }
-  };
-}
-
-/** The UsageError a history is refused with — asserting it IS one (exit 2), not a fault. */
-function refusal(load: () => unknown): string {
-  try {
-    load();
-  } catch (e) {
-    assert(e instanceof UsageError, "a refused history is bad USAGE, got " + e);
-    return e.message;
-  }
-  throw new Error("the history was accepted");
-}
-
-const H_REQUEST = { role: "user", from: "human", content: "now also add a test" };
-
 /**
  * AN IMAGE INSIDE A SUB-ITEM IS STILL ATTACHED. This is a REGRESSION the nesting change (2026-10-22)
  * introduced, not an old gap: before it, every item of a list was a top-level item, so `walk(it.children)`
@@ -1402,112 +1349,6 @@ Deno.test("shown: an image in a NESTED list item is still snapshotted", async ()
     { "nested.png": shown["nested.png"] },
     "the same picture under an ordered list's sub-item resolves to the same snapshot",
   );
-});
-
-Deno.test("loadTaskConversation: a paired conversation loads as written; its LAST message is the request", () => {
-  // MUTANT: `seed: msgs` (keep the request in the seed) — the request would be sent twice.
-  assertEquals(historyOf([H_USER, H_CALL, H_RESULT, "", H_REPLY, H_REQUEST])(), {
-    seed: [H_USER, H_CALL, H_RESULT, H_REPLY],
-    request: "now also add a test",
-  });
-  // One user message is a conversation with nothing before its request; text parts are joined.
-  assertEquals(historyOf([H_REQUEST])(), { seed: [], request: "now also add a test" });
-  const parts = {
-    ...H_REQUEST,
-    content: [{ type: "text", text: "a" }, { type: "text", text: "b" }],
-  };
-  assertEquals(historyOf([parts])(), { seed: [], request: "a\nb" });
-  // The rule is the NAME: MUTANT `return true` / sniffing — a .txt (or .json, or no extension) is text.
-  assertEquals(isConversationTaskFile("seed.jsonl"), true);
-  assertEquals(isConversationTaskFile("dir.jsonl/task.md"), false);
-  for (const p of ["task.txt", "task.json", "task", "seed.jsonl.txt"]) {
-    assertEquals(isConversationTaskFile(p), false, p);
-  }
-});
-
-Deno.test("loadTaskConversation: broken pairing and bad ids are USAGE errors naming the file's line", () => {
-  // MUTANT (each): delete the matching check in `loadTaskConversation` — the unanswered call then loads (the
-  // resume would have healed it), and a missing/reused id pairs by accident or reaches the wire.
-  const cases: [string, (Record<string, unknown> | string)[], string][] = [
-    [
-      "unanswered call",
-      [H_USER, H_CALL, H_REPLY],
-      "line 2 calls a tool (id t1) whose result is not",
-    ],
-    [
-      "stray result",
-      [H_USER, H_RESULT, H_REPLY],
-      "line 2 is a tool result (tool_call_id t1) that answers no call",
-    ],
-    [
-      "result for another id",
-      [H_USER, H_CALL, { ...H_RESULT, tool_call_id: "t9" }],
-      "line 2 calls a tool (id t1)",
-    ],
-    [
-      "result with no id",
-      [H_USER, H_CALL, { ...H_RESULT, tool_call_id: undefined }],
-      "line 3 is a tool result with no tool_call_id",
-    ],
-    [
-      "call with no id",
-      [H_USER, { ...H_CALL, tool_calls: [{ type: "function", function: { name: "x" } }] }],
-      "line 2 has a tool call with no id",
-    ],
-    [
-      "reused id",
-      [H_USER, H_CALL, H_RESULT, H_USER, H_CALL, H_RESULT],
-      "line 5 reuses tool call id t1 (first used on line 2)",
-    ],
-    ["blank lines still count", [H_USER, "", "", H_CALL, H_REPLY], "line 4 calls a tool"],
-    ["not JSON", [H_USER, "{oops"], "line 2 is not JSON"],
-    ["not a message", [H_USER, "[1]"], "line 2 is not a message"],
-    ["a system message", [{ role: "system", content: "p" }, H_USER], "line 1 is a system message"],
-    ["empty", [""], "holds no messages"],
-    // MUTANT: drop the last-is-user check — the seed's own last turn would be sent as the request.
-    [
-      "ends in an assistant reply",
-      [H_USER, H_REPLY],
-      "line 2 is the last message and its role is assistant",
-    ],
-    [
-      "ends in a tool result",
-      [H_USER, H_CALL, "", H_RESULT],
-      "line 4 is the last message and its role is tool",
-    ],
-    [
-      "request is not text",
-      [{ ...H_REQUEST, content: [{ type: "image", data: "x" }] }],
-      "line 1 is the request, and its content is not text",
-    ],
-    [
-      "request is empty",
-      [H_USER, H_REPLY, { ...H_REQUEST, content: " " }],
-      "line 3 is the request, and it is empty",
-    ],
-  ];
-  for (const [what, lines, says] of cases) {
-    const msg = refusal(historyOf(lines));
-    assertStringIncludes(msg, "--task-file ", what);
-    assertStringIncludes(msg, says, what + ": " + msg);
-  }
-  // Unreadable is usage too, and says which flag.
-  assertStringIncludes(
-    refusal(() => loadTaskConversation("/nonexistent/loom-history.jsonl")),
-    "cannot read --task-file",
-  );
-});
-
-Deno.test("loadTaskConversation: an old-format line is the resume's own refusal, at the FILE's line", () => {
-  const e = (() => {
-    try {
-      historyOf([H_USER, "", { role: "user", content: "no from" }])();
-    } catch (e) {
-      return e;
-    }
-  })();
-  assert(e instanceof UnconvertedConversationError, String(e));
-  assertEquals(e.line, 3, "the blank line counts: line 3 of the file, not message 2");
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be

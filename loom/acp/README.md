@@ -8,16 +8,16 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
 - `protocol.ts` — **the wire, pure**: `AcpServer` over a `Backend` interface, and `project`, a transcript slice ->
   `session/update`s (root prose as `agent_message_chunk`, every tool call as `tool_call` + `tool_call_update`, a
   sub-agent's calls labelled with `_meta.loom`). No harness import, so its test drives it with a fake backend.
-- `live.ts` — **`LiveSession`, the session lifecycle both front ends share**: `Session.open` plus live trace
+- `live.ts` — **`LiveSession`, an ACP session's lifecycle**: `Session.open` plus live trace
   persistence, the MCP-call record, `loom-trajectory.json` and the projection; one turn (`turn`), cancel, and
-  close. Task mode (`main.ts`) runs `Session.run()` under it.
+  close.
 - `backend.ts` — **`LoomBackend`**: one `LiveSession` per ACP session, opened at the first prompt (so the model
   can be chosen first), a prompt's usage from `usage.jsonl`, and how a turn ended as a stop reason. And **the
   opening**: one turn loom takes before the client's first message, whose real `repl_run` calls start the
   client's `mcpServers` with `startWorker.mcp` (`protocol.ts` `fromAcp`, `mountCalls`): one call starts them all at
   once and answers which started (a server loom cannot start, SSE or a spec with no command or url, is named
   there with its reason), then one call per started server answers its load report. That is the whole opening:
-  loom has no task mode of its own, and a run that is unattended says so in its own instruction. So the servers are THE ROOT'S OWN — each costs it one slot, it can
+  a run that is unattended says so in its own instruction. So the servers are THE ROOT'S OWN — each costs it one slot, it can
   `stopWorker` and restart one, and **sub-agents do not see them** — and each result is the load report a
   self-mount gets; a refusal, the budget included, is that call's own error, and the session goes on. A
   server's `env` and `headers` are not in the code: the harness adds them to the root's mount of that server
@@ -29,7 +29,7 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
 - `library_env.ts` — `LOOM_SYSTEM_LIBRARY` and `LOOM_EXTRA_LIBRARY`, composed into one system root.
 - `client.ts` — **`spawnAcp`, the repo's own ACP client**: `loom acp` as a subprocess, newline JSON-RPC, the
   collected `session/update`s, stderr, a bounded wait per call, signals, and a close that drains and returns the
-  exit status. Used by `tests/` and `tools/` (`smoke.ts`, `agent-ab/`) and by nothing in loom.
+  exit status. Used by `tests/` and `tools/smoke.ts` and by nothing in loom.
 - `mod.ts` — **`acpCommand`**: flags and environment, stdout reserved for the protocol, signals through the CLI's
   own `flushOnSignal`. Before the protocol starts it makes the CLI's own checks through the CLI's own code: a
   refused flag value (`checkFlagValues`, e.g. `--max-context 0`) exits 2. The CLI's start sweeps
@@ -66,7 +66,7 @@ container — so under Harbor that SIGKILL is the ending to plan for.
 One file per session. The first session opened writes `<LOOM_ACP_TRACE_DIR>/loom-trajectory.json`, the path a
 single-session client (Harbor: one session per trial) finds without knowing the id; every later session writes
 `<LOOM_ACP_TRACE_DIR>/<sessionId>/loom-trajectory.json`. `_meta.loom.trajectory` names each prompt's file. It is
-replaced atomically (temp file, then rename). Task mode writes it when `LOOM_TRAJECTORY=<path>` is set.
+replaced atomically (temp file, then rename).
 
 ## MCP calls from repl code
 
@@ -96,13 +96,13 @@ and send the last line as the prompt.
 
 ## How a turn ends
 
-| Ending                                | Task mode           | `loom acp`                                                         |
-| ------------------------------------- | ------------------- | ------------------------------------------------------------------ |
-| completed                             | exit 0              | `stopReason: "end_turn"`                                           |
-| the provider refused the content      | exit 3              | `stopReason: "refusal"`                                            |
-| a provider error outlived its retries | exit 1              | JSON-RPC error `-32001` on `session/prompt`, notices in `data`     |
-| `session/cancel`                      | —                   | `stopReason: "cancelled"`                                          |
-| SIGTERM / SIGINT / SIGHUP             | the signal's status | the prompt in flight answers `cancelled`; then the signal's status |
+| Ending                                | `loom acp`                                                         |
+| ------------------------------------- | ------------------------------------------------------------------ |
+| completed                             | `stopReason: "end_turn"`                                           |
+| the provider refused the content      | `stopReason: "refusal"`                                            |
+| a provider error outlived its retries | JSON-RPC error `-32001` on `session/prompt`, notices in `data`     |
+| `session/cancel`                      | `stopReason: "cancelled"`                                          |
+| SIGTERM / SIGINT / SIGHUP             | the prompt in flight answers `cancelled`; then the signal's status |
 
 ACP has no "error" stop reason, hence the JSON-RPC error. An ACP session is interactive, so the error does not
 end it: the next prompt retries from the same transcript.

@@ -210,13 +210,6 @@ Deno.test("cli: --doctor is a flag of loom AGAIN, and --doctor-kill is gone for 
   assertEquals(help.code, 0, "--doctor --help must be accepted: " + help.err);
   assertStringIncludes(help.out, "--doctor");
   assertEquals(help.out.includes("scanned"), false, "--help must not run the report");
-  assertStringIncludes(help.out, "--task-file");
-  // A .jsonl --task-file is a conversation, and the one thing it cannot check — said where the sample
-  // author reads it (trap 2). MUTANT: drop the .jsonl sentence from USAGE; restore a --history line.
-  assertStringIncludes(help.out, "FILE ending in .jsonl is a CONVERSATION");
-  assertStringIncludes(help.out, "LAST message must be a user message");
-  assertStringIncludes(help.out, "NOT checked: that the");
-  assertStringIncludes(help.out, "conversation matches the disk");
   assertEquals(help.out.includes("--history"), false, "--help still lists the removed --history");
   // The same control for --max-inline-bytes, deleted beside a prompt that hard-codes "about 8 KB".
   assertEquals(

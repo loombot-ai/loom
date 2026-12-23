@@ -472,18 +472,6 @@ export const LEDGER: Record<string, Judgment> = {
       "duplicate: both take the module's loose `opts?: any` and validate at runtime, so naming the shape " +
       "would have been an alias nobody could check, which is why the attempt was reverted.",
   },
-  "duplicate: model, arm, kind": {
-    verdict: "derived",
-    why:
-      "tools/agent-ab/spec.ts declares GROUP_BY once: the default, the validator, the GroupByDim type and " +
-      "the assertion in agent_ab_test.ts:34 all read it (card t20261018-191257-a822).",
-  },
-  "duplicate: library, code, file": {
-    verdict: "derived",
-    why:
-      "TASK_KINDS (tools/agent-ab/spec.ts) is the validator's list AND the analyzer's report order " +
-      "(analyze.ts summarize), and TaskKind derives from it.",
-  },
   "duplicate: maxContext, maxTokens": {
     verdict: "derived",
     why:
@@ -494,22 +482,6 @@ export const LEDGER: Record<string, Judgment> = {
     verdict: "derived",
     why: "ENDABLE (relay/protocol.ts) is the pair both `disconnected` and `redialAtOnce` end a " +
       "connection from; they were four spellings of the pair, eight lines apart.",
-  },
-  "shadow-union: arm | kind | model": {
-    verdict: "derived",
-    why: "GroupByDim is `(typeof GROUP_BY)[number]`, so the spec's groupBy type cannot spell the " +
-      "dimensions by hand (tools/agent-ab/spec.ts).",
-  },
-  "shadow-union: code | file | library": {
-    verdict: "derived",
-    why: "TaskKind is `(typeof TASK_KINDS)[number]`: the spec's kind type, the validator and the " +
-      "analyzer's tabulation are one list (tools/agent-ab/spec.ts, analyze.ts).",
-  },
-  "shadow-union: global | system": {
-    verdict: "derived",
-    why:
-      "TaskRoot is `(typeof TASK_ROOTS)[number]`, and the validator tests TASK_ROOTS: the union and " +
-      "the list were two spellings of where a library entry comes from (tools/agent-ab/spec.ts).",
   },
   "shadow-union: document | image": {
     verdict: "derived",

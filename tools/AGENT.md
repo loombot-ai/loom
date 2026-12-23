@@ -12,9 +12,8 @@ When writing a path here: say WHICH TREE it is in (`loom-hq/apps/loom-relay/tool
 ## What is here, and what actually runs it (measured 2026-10-19)
 
 23 `.ts` at the top level, `tools/hooks/` (two POSIX `sh` files, no extension - `deno fmt`/`deno lint` never
-touch them), `tools/agent-ab/` (9 `.ts`, one of them the rig's own test, + fixtures + its own README) and `tools/sessreview/` (5 `.ts` +
-README). 45 files in all, and **only a task or a README turns most of them into a door somebody walks
-through**.
+touch them) and `tools/sessreview/` (5 `.ts` + README). **Only a task or a README turns most of them into a
+door somebody walks through**.
 
 `deno.json` runs these, and the task name IS the documented door:
 
@@ -32,7 +31,7 @@ through**.
 
 Everything else here is hand-run on purpose, from its own header or its README: `account_e2e.ts`,
 `bedrock_cache_probe.ts`, `codex_auth_shape.ts` (a sign-in probe: prints the SHAPE of Codex
-CLI's `auth.json` — keys, JWT claims, `exp` — and never a token byte), `agent-ab/*` (`README.md:11-15`), `sessreview/*` (`README.md`), `fake_store.ts`
+CLI's `auth.json` — keys, JWT claims, `exp` — and never a token byte), `sessreview/*` (`README.md`), `fake_store.ts`
 (imported by `trace_upload.ts`), `client_build.ts` (imported by `page_build.ts`), and the four below.
 
 ## The four files nothing in the tree names
@@ -48,8 +47,7 @@ If you keep one, put a usage line in its header; that is what makes it a rig and
 
 **A census will call these dead, and it is right about reachability and wrong about purpose.** The rule,
 paid for twice (2026-10-05 and again tonight): before deleting a candidate, ask WHO RUNS IT and whether it
-produced anything still cited. Ten `.ts` here have neither an importer nor a `deno.json` task; the suite
-still discovers `tools/agent-ab/agent_ab_test.ts`, so the rest of `agent-ab/` is reached through it.
+produced anything still cited. Ten `.ts` here have neither an importer nor a `deno.json` task.
 
 ## `check_tree.ts` - the type gate
 

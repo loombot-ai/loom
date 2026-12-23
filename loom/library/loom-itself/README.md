@@ -2,7 +2,7 @@
 name: loom-itself
 description: Read when someone asks what loom IS - its two entry points and which one they want, how a session differs from a browser tab, where the library sits, and what the pieces on the wire are called. The facts a loom agent needs to answer questions about loom without guessing.
 keywords: what is loom, loombot, loom CLI, entry points, session, self
-as_of: 2026-11-08
+as_of: 2026-12-22
 ---
 
 # loom, and the two ways in
@@ -19,7 +19,7 @@ artifacts and in the auto-update check. One harness, two words: `loom` and `loom
 | -------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | how it runs    | one process, your terminal                                                            | one process, serving a page                                            |
 | sessions       | **exactly one**, and it ends with the process                                         | **many**, each its own session with its own repl                       |
-| input          | a task (solves it and exits) or a conversation (a line is a message, Ctrl-D finishes) | the page: several sessions side by side, each with its history on disk |
+| input          | a conversation (a line is a message, Ctrl-D finishes); `loom "x"` sends x first        | the page: several sessions side by side, each with its history on disk |
 | reachable from | nowhere else - it is yours in that terminal                                           | another device, through the relay (phone, another machine)             |
 | named by       | `--provider`, `--library`, `--add-dir`                                                | the page, plus a pairing code for a second device                      |
 

@@ -6,8 +6,7 @@
 // The file holds NON-SYSTEM messages only, so line 0 is the first user message. Loading
 // is then `[buildSystem(caps), ...lines]` with no discard rule, which is what makes a
 // resumed conversation pick up an edited system prompt.
-import { NO_RESULT, pairToolCalls } from "./providers/rejection.ts";
-import { UsageError } from "./usage_error.ts";
+import { NO_RESULT } from "./providers/rejection.ts";
 import { basename, join, resolve } from "@std/path";
 import { appendWhole } from "./append.ts";
 import type { ChatMessage } from "./providers/types.ts";
@@ -15,7 +14,6 @@ import {
   assertAuthored,
   firstRequest,
   hasSubstance,
-  isAuthored,
   labelsRequest,
   lastRequest,
   requestCount,
@@ -849,139 +847,6 @@ export function readSession(path: string): ChatMessage[] {
   // REFUSED, not guessed at: a file from before `from` existed says what the file is (`../provenance.ts`).
   assertAuthored(msgs, path);
   return msgs;
-}
-
-/**
- * A `--task-file` whose name ends in `.jsonl` is a CONVERSATION (`isConversationTaskFile`): loom's own
- * `conversation.jsonl`, read by the same rules a resume reads it by — one message per line, every message
- * carrying its `from` (an old-format file is the same `UnconvertedConversationError` `readSession` throws)
- * — so a fixture can be recorded from a real session and trimmed rather than hand-written. Its LAST
- * message is the live request (`request`, sent as the task); everything before it (`seed`) is put where a
- * restored conversation goes, so starting from it is a RESUME followed by that request.
- *
- * STRICTER than a resume in one way, on purpose. A resume HEALS an unanswered tool call (`trim` supplies a
- * result saying none was recorded) because a crash is the ordinary way a real file gets one. A fixture has
- * no crash to excuse it: an unanswered call, a result that answers nothing, or a missing/duplicate id is a
- * mistake in the sample, and healing it would quietly change what the sample says happened. So every one
- * is a `UsageError` (exit 2) naming the file's LINE (1-based, counting every line, blank ones included) —
- * never a request the provider refuses. The pairing rule is the send-time guard's own (`pairToolCalls`),
- * so the loader and the wire cannot disagree about what "paired" means. A file whose last message is not
- * a USER message with text in it has no request to send, and is refused the same way.
- *
- * NOT checked, and cannot be: that the conversation agrees with the disk the run starts on. A seeded turn
- * that read a file is only true if the fixture holds that file — the sample author's job (`loom --help`).
- */
-/** The rule, by EXTENSION only — the content is never sniffed, so a `.txt` holding JSON stays text. */
-export function isConversationTaskFile(path: string): boolean {
-  return path.endsWith(".jsonl");
-}
-
-export function loadTaskConversation(path: string): { seed: ChatMessage[]; request: string } {
-  const bad = (what: string) => new UsageError(`--task-file ${path}: ${what}`);
-  let body: string;
-  try {
-    body = Deno.readTextFileSync(path);
-  } catch (e) {
-    throw new UsageError(`cannot read --task-file ${path}: ${e instanceof Error ? e.message : e}`);
-  }
-  const msgs: ChatMessage[] = [];
-  const lineOf: number[] = [];
-  body.split("\n").forEach((text, i) => {
-    if (!text.trim()) return;
-    let m: unknown;
-    try {
-      m = JSON.parse(text);
-    } catch (e) {
-      throw bad(`line ${i + 1} is not JSON (${e instanceof Error ? e.message : e})`);
-    }
-    if (!m || typeof m !== "object" || Array.isArray(m)) {
-      throw bad(`line ${i + 1} is not a message`);
-    }
-    msgs.push(m as ChatMessage);
-    lineOf.push(i + 1);
-  });
-  if (!msgs.length) throw bad("holds no messages — a conversation ends in the request to send");
-  for (let k = 0; k < msgs.length; k++) {
-    // The resume rule, with the FILE's line rather than the message's index.
-    if (!isAuthored(msgs[k])) throw new UnconvertedConversationError(path, lineOf[k]);
-    // A conversation file never holds the prompt: it is rebuilt at every start, which is what lets an
-    // edited one take effect. One here would be sent as a second system message.
-    if (msgs[k].role === "system") {
-      throw bad(
-        `line ${
-          lineOf[k]
-        } is a system message; a conversation file holds none (the prompt is rebuilt)`,
-      );
-    }
-  }
-  // IDS first: the pairing rule matches by id, so a missing or reused one would pair by accident.
-  const seen = new Map<string, number>();
-  for (let k = 0; k < msgs.length; k++) {
-    const m = msgs[k];
-    if (m.role === "tool" && (typeof m.tool_call_id !== "string" || !m.tool_call_id)) {
-      throw bad(`line ${lineOf[k]} is a tool result with no tool_call_id`);
-    }
-    const calls: { id?: unknown }[] = m.role === "assistant" ? m.tool_calls ?? [] : [];
-    for (const c of calls) {
-      if (typeof c.id !== "string" || !c.id) {
-        throw bad(`line ${lineOf[k]} has a tool call with no id`);
-      }
-      const was = seen.get(c.id);
-      if (was !== undefined) {
-        throw bad(`line ${lineOf[k]} reuses tool call id ${c.id} (first used on line ${was})`);
-      }
-      seen.set(c.id, lineOf[k]);
-    }
-  }
-  const paired = pairToolCalls(msgs);
-  if (paired.messages !== msgs) {
-    for (let o = 0; o < paired.messages.length; o++) {
-      const from = paired.origin[o];
-      if (from === -1) {
-        // A synthesised result: the call it answers belongs to the nearest assistant turn above it.
-        const id = paired.messages[o].tool_call_id;
-        const at = msgs.findIndex((m) =>
-          (m.tool_calls ?? []).some((c: { id: string }) => c.id === id)
-        );
-        throw bad(
-          `line ${
-            lineOf[at]
-          } calls a tool (id ${id}) whose result is not on the lines right after it`,
-        );
-      }
-      if (paired.rewritten.has(o)) {
-        throw bad(
-          `line ${lineOf[from]} is a tool result (tool_call_id ${
-            msgs[from].tool_call_id
-          }) that answers no call right before it`,
-        );
-      }
-    }
-  }
-  // The LIVE request: the last message, and it must be the person's. Anything else — an assistant
-  // reply, a tool result — leaves nothing to send, and guessing one would be a request nobody wrote.
-  const last = msgs[msgs.length - 1];
-  const at = lineOf[msgs.length - 1];
-  if (last.role !== "user") {
-    throw bad(
-      `line ${at} is the last message and its role is ${last.role}; the last must be a USER message — the request this run answers`,
-    );
-  }
-  // Sent as the task, which is text: a string, or text parts (joined). An image or other part has no
-  // task form, so it is refused rather than dropped.
-  const parts: { type?: string; text?: unknown }[] = Array.isArray(last.content)
-    ? last.content
-    : [];
-  const request = typeof last.content === "string"
-    ? last.content
-    : parts.length && parts.every((p) => p?.type === "text" && typeof p.text === "string")
-    ? parts.map((p) => p.text).join("\n")
-    : undefined;
-  if (request === undefined) {
-    throw bad(`line ${at} is the request, and its content is not text (a string or text parts)`);
-  }
-  if (!request.trim()) throw bad(`line ${at} is the request, and it is empty`);
-  return { seed: msgs.slice(0, -1), request };
 }
 
 /**

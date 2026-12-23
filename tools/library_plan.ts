@@ -407,10 +407,9 @@ export const RULE_ONLY: Category[] = [
   {
     folder: "tools",
     repo: "loom",
-    reader:
-      "the person changing the build and the harness — build, test_changed, package, agent-ab",
+    reader: "the person changing the build and the harness — build, test_changed, package",
     description:
-      "Read before changing the build or the harness — page_build, test_changed, package, the agent-ab runs.",
+      "Read before changing the build or the harness — page_build, test_changed, package.",
     intro: "",
     areas: ["tools"],
   },

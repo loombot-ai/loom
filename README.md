@@ -96,7 +96,9 @@ deno task test:changed  # the same tool as `test`, by its old name
 # the agent starts one with startWorker.mcp(name, command), and the library entry that needs
 # a server carries the call to copy
 cd /some/workdir
-deno run -A <loom>/loom/main.ts "your task" --provider openai:<model>@<endpoint>
+deno run -A <loom>/loom/main.ts "your first message" --provider openai:<model>@<endpoint>
+#   a conversation at this terminal; with nobody at the keyboard, use `loom acp` and a client
+#   (loom/acp/README.md; `loom/acp/client.ts` runs one task as one prompt)
 #   scripted (hermetic): --provider scripted:PATH.json
 #   bedrock:            --provider bedrock:<model-id>   (AWS_* env)
 #   anthropic:          --provider anthropic:<model>    (ANTHROPIC_API_KEY; @URL for a proxy)
@@ -268,7 +270,7 @@ README links to is in this tree.
   (`harbor init`), the container environment, the verifier phase and rubric checks (`harbor check`),
   and — crucially — native `[[environment.mcp_servers]]` declarations. Loom does not ship an
   evaluation harness; what is left to build is the part only we can: a `BaseInstalledAgent` that
-  installs Deno + loom into a task container and runs the CLI, plus mocked domain servers on
+  installs Deno + loom into a task container and runs one `loom acp` session, plus mocked domain servers on
   `servers/stdio.ts`.
 - **Time/clock control** — seeded `now` per domain server; `libfaketime` for the strong-isolation
   tier.

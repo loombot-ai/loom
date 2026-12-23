@@ -138,7 +138,6 @@ Deno.test("loombot: a flag that is not its own is refused with WHERE THAT THING 
     ],
     [["--max-context=0"], "--max-context is not a loombot flag", "maxContext"],
     [["--resume", "other"], "--resume is not a loombot flag", "conversation.jsonl"],
-    [["--task-file", "t.md"], "--task-file is not a loombot flag", "conversation you talk to"],
   ];
   for (const [argv, names, where] of cases) {
     const msg = refused(argv);

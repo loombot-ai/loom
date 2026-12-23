@@ -282,7 +282,7 @@ const REPL_MAX_WAIT_MS = 120_000;
  * model separately.
  *
  * A const rather than a flag, for the same reason as the backstop above: there is no deployment whose
- * correct value differs, no gym task set it (checked), and the Harbor adapter never passed it. Tests
+ * correct value differs, and no gym task set it (checked). Tests
  * override it through `replWaitMs` to exercise promotion without waiting five seconds.
  *
  * It is DEFAULTED where it is used, on `Repl.run`, and nowhere else — a second `?? REPL_WAIT_MS` on the

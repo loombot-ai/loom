@@ -5,14 +5,26 @@
 - **`POST /apis/provider` refuses any field it does not take, by name, and writes nothing.** The page's
   save sends only the fields the route reads. A transcript stored before image results were labelled
   `[attachment N]` may now show its old `[img N]` label as text.
-- **A signal or a cancel ends the turn and the run's records say so.** SIGTERM, SIGINT and SIGHUP — in CLI task mode,
-  interactive `loom`, `loom acp` and loombot — and an ACP `session/cancel` followed by end of input now write
+- **CLI task mode is gone: `loom "x"` opens the conversation with x as its first message.** The argument is sent
+  as if it had been typed (a `/command` is a command), the conversation stays open, and Ctrl-D ends it;
+  `loom --resume <id> "x"` continues that conversation with x. A pipe on stdin is no longer the task: the
+  conversation reads it as typed lines and ends at its end. `--task-file` (text or a `.jsonl` seed) is deleted
+  and is now an unknown option (exit 2). Gone with task mode: the answer on stdout, its exit codes 1 (a provider
+  error past its retries) and 3 (a content refusal), `LOOM_TRAJECTORY`, the `.jsonl` seed and its
+  `[loom] --task-file: …` lines, and `meta.json`'s `task` key. **To run a task unattended, use `loom acp` and a
+  client** (an editor, Harbor's `acp` agent): the same endings are ACP's `end_turn`, `refusal` and a JSON-RPC
+  error (`loom/acp/README.md`). A seed is a resume: write it as a session, then `loom --resume <id> "<request>"` or
+  ACP `session/load`.
+- **`loom_harbor/` is gone** (the in-repo Harbor adapter and the Claude Code baseline agent): run loom under Harbor
+  with its built-in `acp` agent and `loom acp`.
+- **`tools/agent-ab` is gone.**
+- **A signal or a cancel ends the turn and the run's records say so.** SIGTERM, SIGINT and SIGHUP — in
+  `loom`, `loom acp` and loombot — and an ACP `session/cancel` followed by end of input now write
   `meta.json` with `outcome: "cancelled"` (and `signal: "SIGTERM"` etc. for a signal) instead of `completed`.
   `loom acp` on a signal or at end of input first cancels every session's turn, so the prompt in flight is answered
   `stopReason: "cancelled"` before the process goes; the trajectory and `usage.jsonl` are written as before.
 - **The system prompt's front-end line is one per interface: web, terminal, client.** `loom acp` always says
-  `client` ("A client program shows your replies, and a person may answer them."); the CLI says `terminal` in both
-  modes. The resume notice names a client front end too.
+  `client` ("A client program shows your replies, and a person may answer them."); the CLI says `terminal`. The resume notice names a client front end too.
 - **The opening no longer reads the `unattended-task` entry**, and the entry left the system library. A run that is
   unattended says so in its own instruction. `loom acp`'s opening is the client's MCP mounts and nothing else.
 - **loom has no time limit of its own** (`--task-ttl` is gone): the client's deadline applies.

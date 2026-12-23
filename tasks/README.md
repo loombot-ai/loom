@@ -160,7 +160,7 @@ What it would take, and this is the whole change:
 | Where                  | What                                                                                           |
 | ---------------------- | ---------------------------------------------------------------------------------------------- |
 | `loom/main.ts`         | `--child-env KEY=VAL` (repeatable) → `Deno.env.set` for each, before `Session.open`            |
-| `loom_harbor/agent.py` | run the harness with `LD_PRELOAD=""`, and pass `--child-env LD_PRELOAD=<libfaketime>` for kids |
+| the `loom acp` launch  | run the harness with `LD_PRELOAD=""`, and pass `--child-env LD_PRELOAD=<libfaketime>` for kids |
 | the task's `task.toml` | put `FAKETIME` back                                                                            |
 
 `FAKETIME` can stay container-wide: it is inert without the preload, so the verifier keeps its seed

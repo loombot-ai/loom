@@ -15,6 +15,7 @@ import { RUNTIME_FILES, stageBundles } from "../tools/package.ts";
 import { ASSET_PREFIX, type PageAssets } from "../loombot/page_assets.ts";
 import { enrollDeviceAt, signIn } from "./authed.ts";
 import { childEnv, killTree } from "./spawned.ts";
+import { spawnAcp } from "../loom/acp/client.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
@@ -114,11 +115,21 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loombot b
         { final: "done" },
       ]),
     );
-    const turn = await deno(
-      ["run", "-A", join(staged.dir, "loom.js"), "--provider", "scripted:" + script, "go"],
-      work,
-    );
-    assertEquals(turn.code, 0, turn.err);
+    // Over `loom.js acp`, the bundle's way to run a task with nobody at the keyboard.
+    const acp = spawnAcp({
+      command: [Deno.execPath(), "run", "-A", join(staged.dir, "loom.js")],
+      args: ["--provider", "scripted:" + script],
+      cwd: work,
+      env: {},
+    });
+    try {
+      const sid = await acp.open();
+      const done = await acp.prompt(sid, "go");
+      assertEquals((done.result as { stopReason?: string })?.stopReason, "end_turn", acp.err());
+    } finally {
+      const status = await acp.close();
+      assertEquals(status.code, 0, acp.err());
+    }
     assertEquals(await Deno.readTextFile(join(work, "ran.txt")), "yes");
 
     // loombot carries its pages as a module (page_assets.json): the version answer proves the graph loaded.

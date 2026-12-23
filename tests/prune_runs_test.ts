@@ -366,7 +366,7 @@ Deno.test("prune: a Session prunes NOTHING at its close and sweeps no other run'
   const rec = JSON.parse(Deno.readTextFileSync(join(session.runDir, "run.json")));
   assertEquals(rec.pid, Deno.pid, "run.json is on disk before the run does anything");
   assertEquals(rec.sealedAt, undefined, "and a running run is not sealed");
-  await session.run();
+  await session.rollout.run();
   await session.close();
   const mine = session.runDir.slice(folder.length + 1) + "/";
   assertEquals(

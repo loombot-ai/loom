@@ -49,7 +49,6 @@ export function parseFlags(argv: string[]) {
       // THE PII NAME A ONE-OFF `--provider PROTOCOL:MODEL@URL`'s key is read from (a config entry names its own,
       // `keyEntry`). Absent: the protocol's default name. A name with no value sends no key.
       "provider-key",
-      "task-file",
       "max-tokens",
       "max-context",
       "max-processes",
@@ -92,7 +91,7 @@ export function parseFlags(argv: string[]) {
      * No per-name hint: `--help` lists what exists.
      */
     unknown: (arg: string) => {
-      if (!arg.startsWith("-")) return true; // a positional: the task
+      if (!arg.startsWith("-")) return true; // a positional: the first message
       throw new UsageError(`unknown option ${arg}. Run 'loom --help' for the list.`);
     },
   });

@@ -1,6 +1,6 @@
 /**
- * AN ACP CLIENT FOR `loom acp`, FOR THE REPO'S OWN HARNESSES — the tests under `tests/` and the tools under
- * `tools/` (`smoke.ts`, `agent-ab/`) that drive a whole loom run. Nothing in loom imports it: a client is what
+ * AN ACP CLIENT FOR `loom acp`, FOR THE REPO'S OWN HARNESSES — the tests under `tests/` and `tools/smoke.ts`,
+ * which drive a whole loom run. Nothing in loom imports it: a client is what
  * an editor or Harbor is, and this is the smallest one that can stand in for them. It lives beside the server
  * (`protocol.ts`) so a change to the wire and a change to its one in-repo client are the same diff, and so
  * `tests/` and `tools/` can both import it without either importing the other.

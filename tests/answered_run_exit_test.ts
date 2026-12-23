@@ -16,22 +16,18 @@
  *
  * EVERY TEST HERE IS BOUNDED, and that is not decoration: this defect's own failure mode is "the
  * process never returns", so an unbounded assertion here would be the bug wearing a test's clothes.
- * Each one fails on a clock it names — `bounded` below, or the CLI tests' 45 s — rather than hanging: loom
- * has no clock of its own any more, so the bound is the test's.
+ * Each one fails on a clock it names — `bounded` below — rather than hanging: loom has no clock of its own
+ * any more, so the bound is the test's. (The CLI half — the PROCESS exiting after its answer — went with CLI task
+ * mode: `loom acp` ends at end of input, and `loom` at Ctrl-D.)
  */
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { fromFileUrl, join } from "@std/path";
-import { childEnv, killTree } from "./spawned.ts";
 import { RoutedProvider, run, type Step, testProvider } from "./rollout_fixtures.ts";
 import { until } from "./poll.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
-
-const root = fromFileUrl(import.meta.resolve("../"));
+import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 /** The grace both tests run under. Short enough to be free, long enough to be a window. */
 const GRACE_MS = 400;
 
-/** `p`, or `ms` elapsing, whichever is first — so a pipe a descendant holds open fails an assertion instead of hanging. */
 /** THE RED BOUND for an in-process run: one that never returns FAILS here, naming the bound, instead of hanging. */
 async function bounded<T>(p: Promise<T>, ms: number): Promise<T> {
   let bound: ReturnType<typeof setTimeout> | undefined;
@@ -48,12 +44,6 @@ async function bounded<T>(p: Promise<T>, ms: number): Promise<T> {
   } finally {
     clearTimeout(bound);
   }
-}
-
-async function within(p: Promise<unknown>, ms: number): Promise<void> {
-  let bound: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([p, new Promise((r) => bound = setTimeout(r, ms))]);
-  clearTimeout(bound);
 }
 
 Deno.test("a task run whose last turn is answered ends while its own exec is still going", async () => {
@@ -113,114 +103,10 @@ Deno.test("a task run whose last turn is answered ends while its own exec is sti
   }
 });
 
-Deno.test("cli: the answered run exits while an exec is still going, and says what it left", async () => {
-  // THE SAME CLAIM, THROUGH THE REAL ENTRY POINT, because "the process returns" is the whole of the
-  // card and no in-process test can observe it: `main.ts` awaits `session.close()` and then
-  // `Deno.exit()`, so one promise nobody settles anywhere in that chain is a process that lives for an
-  // hour. `LOOM_QUIESCE_GRACE_MS` is the only door a SPAWNED loom has to a shorter grace — the same
-  // reason and the same shape as `LOOM_QUIT_GRACE_MS` (`session.ts`).
-  const workdir = await scratchDir("loom-answered-cli-");
-  const home = join(workdir, "home");
-  await Deno.mkdir(home, { recursive: true });
-  const script = join(workdir, "script.json");
-  // TWO CALLS IN ONE TURN, and the fast one is what promotes the slow one (`#answeredThisTurn`): with a
-  // single exec nothing hands the turn back, so it would sit out the full 120s wait window. This is
-  // `rollout_e2e_repl_test.ts`'s proven fixture, at the CLI's own 5s look.
-  await Deno.writeTextFile(
-    script,
-    JSON.stringify([
-      {
-        tools: [
-          { name: "repl_run", args: { code: "return 'FAST'" } },
-          {
-            name: "repl_run",
-            args: {
-              code: "await new Promise(() => {}); return 'never'",
-              name: "slow",
-              create: true,
-            },
-          },
-        ],
-      },
-      { final: "DONE" },
-    ]),
-  );
-  const child = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      join(root, "loom", "main.ts"),
-      "do the thing",
-      "--provider",
-      "scripted:" + script,
-    ],
-    cwd: workdir,
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
-    // `childEnv` pins the knobs a sibling file moves and gives the child its own HOME, so nothing here
-    // can reach the real `~/.loom`. The caller's keys win, so the grace below is the one used.
-    env: childEnv({ HOME: home, LOOM_QUIESCE_GRACE_MS: String(GRACE_MS) }),
-  }).spawn();
-  // BOTH PIPES ARE READ, and as they arrive: an unread pipe is one way to wedge a child, and awaiting EOF
-  // would make an assertion message wait for the process this test has not finished with.
-  let out = "";
-  let err = "";
-  const drain = (s: ReadableStream<Uint8Array>, keep: (t: string) => void) =>
-    s.pipeTo(new WritableStream({ write: (b) => keep(new TextDecoder().decode(b)) })).catch(
-      () => {},
-    );
-  const drained = Promise.all([
-    drain(child.stdout, (t) => out += t),
-    drain(child.stderr, (t) => err += t),
-  ]);
-  const said = () => `stdout: ${JSON.stringify(out.slice(0, 300))}\nstderr: ${err.slice(-600)}`;
-  try {
-    // THE RED BOUND, so a run that never returns is a FAILED TEST and not a hung suite. Post-fix the run is
-    // over in seconds; 45 s leaves the healthy path — a cold start, a 5s look, the grace, close — several times
-    // its cost even loaded.
-    const code = await Promise.race([
-      child.status.then((s) => s.code),
-      new Promise<null>((r) => setTimeout(() => r(null), 45_000)),
-    ]);
-    if (code === null) {
-      await killTree(child);
-      throw new Error("the run did not exit within 45s — it is wedged: " + said());
-    }
-    // THE PIPES TO EOF before reading them: `status` can settle before the last chunk is drained, and
-    // under the suite's load this read `stdout: ""` from a run that had printed DONE and exited 0
-    // (2026-12-18, once the quit got fast enough to exit right after the write). Bounded, so a
-    // descendant that kept the pipe open fails the assertion below rather than hanging the test.
-    await within(drained, 10_000);
-    assertEquals(
-      code,
-      0,
-      "the answered run must exit 0: an exec that never speaks is not a failed trial. " + said(),
-    );
-    assertStringIncludes(out, "DONE", "the answer the run had already produced: " + said());
-    // THE REPORT: past the grace the work is abandoned, and the line names it, so "answered" and a
-    // silently discarded exec do not look identical on the way out.
-    assertStringIncludes(err, "repl:slow", "what it left running must be named: " + said());
-    assertStringIncludes(err, "mid-exec", "and how long it had been going: " + said());
-  } finally {
-    // The child is gone by here (or was killed above), so this cannot race a writer still inside it
-    // (`teardown-must-wait-for-the-child`).
-    await waitGone(child);
-    await Deno.remove(workdir, { recursive: true }).catch(() => {});
-  }
-});
-
-/** The child is over — reaped by `status`, which is also what makes the pipes above report EOF. */
-async function waitGone(child: Deno.ChildProcess): Promise<void> {
-  try {
-    await child.status;
-  } catch { /* already gone */ }
-}
 /**
  * THE SAME PARK, ONE OBJECT OVER: a live CHILD the run never waited for.
  *
- * THE SHAPE, measured 2026-10-19 through the real CLI (`loom/main.ts`, a scripted provider, the same
- * argv the test below uses) with `startWorker.shell('bg', 'sleep 100000')` instead of a repl exec:
+ * THE SHAPE, measured 2026-10-19 through the real CLI (`loom/main.ts`, a scripted provider) with `startWorker.shell('bg', 'sleep 100000')` instead of a repl exec:
  *
  *   1. turn 1 starts a shell worker whose program is alive and silent, and which never hands off —
  *      a shell worker has no loom surface, so it reports `running` until its program exits.
@@ -324,85 +210,6 @@ Deno.test("a child that speaks inside the grace still wakes the run for one more
   );
 });
 
-/**
- * THE SAME ENDING, IN THE PROCESS THAT SHIPS — through `loom/main.ts`, with the CLI's own flags.
- *
- * In-process tests prove the loop; this proves the RUN, which is what a gym scores: exit code, the
- * answer on stdout, and the line on stderr. The test's own 45 s is the RED BOUND: before the fix nothing
- * in loom ends this run.
- */
-Deno.test("CLI: a task run whose last turn is answered ends while a live child is under it", async () => {
-  const workdir = await scratchDir("loom-live-child-cli-");
-  const home = join(workdir, "home");
-  await Deno.mkdir(home, { recursive: true });
-  const script = join(workdir, "script.json");
-  await Deno.writeTextFile(
-    script,
-    JSON.stringify([
-      {
-        tool: "repl_run",
-        args: { code: "await startWorker.shell('bg', 'sleep 100000'); return 'bg started';" },
-      },
-      { final: "DONE" },
-    ]),
-  );
-  const child = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      join(root, "loom", "main.ts"),
-      "do the thing",
-      "--provider",
-      "scripted:" + script,
-    ],
-    cwd: workdir,
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
-    // `childEnv` pins the knobs a sibling file moves and gives the child its own HOME, so nothing here
-    // can reach the real `~/.loom`. The caller's keys win, so the grace below is the one used.
-    env: childEnv({ HOME: home, LOOM_QUIESCE_GRACE_MS: String(GRACE_MS) }),
-  }).spawn();
-  // BOTH PIPES ARE READ, and as they arrive: an unread pipe is one way to wedge a child, and awaiting
-  // EOF would make an assertion message wait for the process this test has not finished with.
-  let out = "";
-  let err = "";
-  const drain = (s: ReadableStream<Uint8Array>, keep: (t: string) => void) =>
-    s.pipeTo(new WritableStream({ write: (b) => keep(new TextDecoder().decode(b)) })).catch(
-      () => {},
-    );
-  const drained = Promise.all([
-    drain(child.stdout, (t) => out += t),
-    drain(child.stderr, (t) => err += t),
-  ]);
-  const said = () => `stdout: ${JSON.stringify(out.slice(0, 300))}\nstderr: ${err.slice(-600)}`;
-  try {
-    const code = await Promise.race([
-      child.status.then((s) => s.code),
-      new Promise<null>((r) => setTimeout(() => r(null), 45_000)),
-    ]);
-    if (code === null) {
-      await killTree(child);
-      throw new Error("the run did not exit within 45s — it is wedged: " + said());
-    }
-    // THE PIPES TO EOF before reading them, as the test above does (f7f96b4f): `status` can settle before
-    // the last chunk is drained, and under the suite's load this read `stdout: ""` from a run that had
-    // printed DONE and exited 0. Bounded, so a descendant that kept the pipe open fails the assertion
-    // below rather than hanging the test.
-    await within(drained, 10_000);
-    assertEquals(
-      code,
-      0,
-      "an answered run is exit 0: a live worker is not a failed trial. " + said(),
-    );
-    assertStringIncludes(out, "DONE", "the answer the run had already produced: " + said());
-    assertStringIncludes(err, "worker:bg", "what it left must be named: " + said());
-    assertStringIncludes(err, "alive", "and how long it had been going: " + said());
-  } finally {
-    await waitGone(child);
-    await Deno.remove(workdir, { recursive: true }).catch(() => {});
-  }
-});
 /**
  * THE GRACE THE SUB-AGENT TEST BELOW RUNS UNDER — LOWER than `GRACE_MS`, and the drop is the reading.
  *

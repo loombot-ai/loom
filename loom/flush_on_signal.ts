@@ -41,7 +41,7 @@ export function parkForSignal(): Promise<never> {
  * mid-turn lost the whole turn, the user's own message included. Four session folders from one day held
  * repl logs and no transcript for exactly that reason.
  *
- * Registered for BOTH modes: a task-mode gym trial is if anything more likely to be killed (a harness
+ * Registered by every door: a `loom acp` gym trial is if anything more likely to be killed (a harness
  * timeout) than an interactive session, and the first version of this only covered the interactive
  * path — which is why the test caught nothing.
  *

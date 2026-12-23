@@ -190,9 +190,6 @@ const ELSEWHERE: Record<string, string> = {
     "\n  A session is started from the page or opened from the list, and its history is" +
     "\n  <workdir>/.loom/sessions/<id>/conversation.jsonl; 'loom --resume <id>' in that directory opens" +
     "\n  the same one.",
-  "task-file":
-    "loombot: --task-file is not a loombot flag — a loombot agent is a conversation you talk to in the" +
-    "\n  browser, not a one-shot run with a task. Start a session and type the request there.",
 };
 
 /**

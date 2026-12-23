@@ -2,7 +2,7 @@
 name: forcing-compaction
 description: "Read before making loom compact deterministically — for a test, a gym sample, or reproducing a context bug — and before trying to trigger compaction with a big transcript, which does not work."
 keywords: 上下文, 压缩, context window
-as_of: 2026-09-27
+as_of: 2026-12-22
 ---
 
 # Forcing compaction on purpose
@@ -38,7 +38,10 @@ for (let i = 0; i < 20; i++) {
 steps.push({ final: "done", usage: { input: 2600, output: 20, cacheRead: 0 } });
 ```
 
-    loom "<task>" --provider scripted:steps.json --max-context 3000
+    deno run -A loom/acp/client.ts loom acp --provider scripted:steps.json --max-context 3000 -- "<task>"
+
+(`loom acp` through the repo's one-prompt client — a run with nobody at the keyboard. `loom "<task>" ...` at a
+terminal works the same way and leaves the conversation open.)
 
 Three constraints, all of which will silently stop it firing:
 

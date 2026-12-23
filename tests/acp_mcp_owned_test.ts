@@ -21,7 +21,6 @@ import { childEnv } from "./spawned.ts";
 import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
-const repo = fromFileUrl(import.meta.resolve("../"));
 const WHO = fromFileUrl(import.meta.resolve("./fixtures/who_mcp_server.ts"));
 const PUSHER = fromFileUrl(import.meta.resolve("./fixtures/pushing_mcp_server.ts"));
 const VERBOSE = fromFileUrl(import.meta.resolve("./fixtures/verbose_mcp_server.ts"));
@@ -223,74 +222,11 @@ function codes(msgs: Stored[]): string[] {
   return (call?.tool_calls ?? []).map((c: Stored) => JSON.parse(c.function.arguments).code);
 }
 
-// WHICH CALLS THE OPENING HOLDS: the client's mounts, and nothing else. loom has no task mode of its own to
-// add a read for - a run that is unattended says so in its own instruction.
+// WHICH CALLS THE OPENING HOLDS: the client's mounts, and nothing else - a run that is unattended says so in its
+// own instruction.
 Deno.test("opening, ACP: the client's mounts alone, and none at all without servers", async () => {
   assertEquals(codes((await acpRun([], ["a"], [{ final: "done" }])).msgs), MOUNT_A);
   assertEquals(codes((await acpRun([], [], [{ final: "done" }])).msgs), []);
-});
-
-Deno.test("opening, CLI TASK mode: none - the task is the first message", async () => {
-  const dir = await scratchDir("acp-owned-");
-  try {
-    const msgs = await cli(dir, ["go"], [{ final: "done" }]);
-    assertEquals(msgs.filter((m) => m.role !== "system").map((m) => [m.role, m.from]), [
-      ["user", "human"],
-      ["assistant", "agent"],
-    ]);
-    assertEquals(codes(msgs), []);
-  } finally {
-    await Deno.remove(dir, { recursive: true }).catch(() => {});
-  }
-});
-
-/** One CLI run in `dir` (its own HOME), and the root trace of the NEWEST run folder there. */
-async function cli(dir: string, args: string[], steps: unknown[]): Promise<Stored[]> {
-  const script = join(dir, `script-${crypto.randomUUID()}.json`);
-  await Deno.writeTextFile(script, JSON.stringify(steps));
-  const out = await new Deno.Command(Deno.execPath(), {
-    args: ["run", "-A", join(repo, "loom/main.ts"), "--provider", `scripted:${script}`, ...args],
-    cwd: dir,
-    env: childEnv({ HOME: dir }),
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
-  assertEquals(out.code, 0, new TextDecoder().decode(out.stderr).slice(-2000));
-  const traces: string[] = [];
-  for await (const f of walk(dir, { match: [/root\/trace\/trace\.jsonl(\.gz)?$/] })) {
-    traces.push(f.path);
-  }
-  const newest = traces.sort().at(-1)!.replace(/\.gz$/, "");
-  return (await readRunText(newest)).trim().split("\n").map((l) => JSON.parse(l));
-}
-
-Deno.test("opening, CLI task mode SEEDED by a .jsonl --task-file: none - the seed, then the request", async () => {
-  const dir = await scratchDir("acp-owned-");
-  try {
-    const seed = [
-      { role: "user", from: "human", content: "SEEDED: earlier question" },
-      { role: "assistant", from: "agent", content: "SEEDED: earlier answer" },
-      { role: "user", from: "human", content: "THE REQUEST" },
-    ];
-    await Deno.writeTextFile(
-      join(dir, "seed.jsonl"),
-      seed.map((m) => JSON.stringify(m)).join("\n") + "\n",
-    );
-    const msgs = await cli(dir, ["--task-file", "seed.jsonl"], [{ final: "done" }]);
-    assertEquals(msgs.filter((m) => m.role !== "system").map((m) => [m.role, m.from]), [
-      ["user", "human"],
-      ["assistant", "agent"],
-      ["user", "human"],
-      ["assistant", "agent"],
-    ]);
-    assertStringIncludes(
-      JSON.stringify(msgs.filter((m) => m.from === "human").at(-1)),
-      "THE REQUEST",
-    );
-    assertEquals(codes(msgs), []);
-  } finally {
-    await Deno.remove(dir, { recursive: true }).catch(() => {});
-  }
 });
 
 Deno.test("opening, CLI INTERACTIVE: none — the first message is the person's", async () => {

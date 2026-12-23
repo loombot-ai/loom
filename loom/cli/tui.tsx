@@ -146,7 +146,12 @@ export interface Terminal {
   stop?: () => void;
 }
 
-export function chat(session: Session, term: Terminal = {}): Promise<ChatOutcome> {
+/**
+ * The conversation on screen until it is left. `first` is `loom "message"`'s message: submitted once the
+ * input is live, exactly as if it had been typed and Enter pressed (`submit`), so a slash command is a
+ * command and a turn is a turn.
+ */
+export function chat(session: Session, first = "", term: Terminal = {}): Promise<ChatOutcome> {
   const outcome: ChatOutcome = {};
   // Start the root before rendering. `send` would start it lazily, so this only ever showed up
   // when you opened loom and quit WITHOUT typing: no root, and `end()` had nothing to report.
@@ -154,7 +159,7 @@ export function chat(session: Session, term: Terminal = {}): Promise<ChatOutcome
   // A box for ink's own `clear`, because the tree needs it and it does not exist until `render`
   // returns. Only the overlay uses it — see `overlay` in `App`.
   const ctl: Ctl = { stop: term.stop ?? (() => Deno.kill(Deno.pid, "SIGTSTP")) };
-  const app = render(<App session={session} outcome={outcome} ctl={ctl} />, {
+  const app = render(<App session={session} outcome={outcome} ctl={ctl} first={first} />, {
     // We manage input ourselves; ink's own Ctrl-C handling would exit mid-message.
     exitOnCtrlC: false,
     // Only what was given: a key present as `undefined` would replace ink's default stream with nothing.
@@ -184,10 +189,11 @@ export function chat(session: Session, term: Terminal = {}): Promise<ChatOutcome
 type Ctl = { clear?: () => void; stop: () => void };
 
 function App(
-  { session, outcome, ctl }: {
+  { session, outcome, ctl, first }: {
     session: Session;
     outcome: ChatOutcome;
     ctl: Ctl;
+    first: string;
   },
 ) {
   const store = useSyncExternalStore(subscribe, snapshot);
@@ -530,6 +536,11 @@ function App(
       }
     };
     // Installed once for the life of the conversation, on purpose — see the refs above.
+  }, []);
+
+  // `loom "message"`: submitted ONCE, after the input above is live — Enter on a line nobody had to type.
+  useEffect(() => {
+    if (first) void submit(first);
   }, []);
 
   async function submit(text: string) {

@@ -10,6 +10,7 @@ import { childEnv, reapTree, unusedSleepSeconds } from "./spawned.ts";
 import { spawnAcp } from "../loom/acp/client.ts";
 import { recordSpawn, snapshot as psSnapshot } from "../loom/doctor.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { atTerminal, ptySupport } from "./fixtures/tui_pty.ts";
 import { startNotes } from "../loom/start_notes.ts";
 import { notice, resetStore, snapshot } from "../loom/cli/store.ts";
 
@@ -39,31 +40,28 @@ async function age(dir: string): Promise<void> {
 
 const exists = (p: string) => Deno.stat(p).then(() => true, () => false);
 
-/** A real task run through `loom/main.ts`, scripted provider, with its OWN temp root and HOME. */
-async function taskRun(root: string) {
+/** One CLI conversation at a terminal (`atTerminal`) with `TMPDIR` at `root`: its first message, the answer, Ctrl-D. */
+async function cliRun(root: string) {
   const workdir = await scratchDir("loom-startsweep-wd-");
   const home = await scratchDir("loom-startsweep-home-");
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "DONE" }]));
-  const out = await new Deno.Command(Deno.execPath(), {
-    args: ["run", "-A", join(repo, "loom", "main.ts"), "--provider", "scripted:" + script, "task"],
-    cwd: workdir,
-    env: childEnv({ TMPDIR: root, HOME: home }),
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
-  const dec = new TextDecoder();
-  return {
-    code: out.code,
-    out: dec.decode(out.stdout),
-    err: dec.decode(out.stderr),
+  const r = await atTerminal(
     workdir,
-    home,
-  };
+    [
+      Deno.execPath(),
+      "run",
+      "-A",
+      join(repo, "loom", "main.ts"),
+      "--provider",
+      "scripted:" + script,
+      "task",
+    ],
+    { env: { TMPDIR: root, HOME: home }, converse: "DONE" },
+  );
+  return { code: r.code, err: r.err, workdir, home };
 }
 
-/** Every `root/log/handoff.log` under the workdir's session folders: the run's own log. */
 async function runLogs(workdir: string): Promise<string[]> {
   const found: string[] = [];
   const sessions = join(workdir, ".loom", "sessions");
@@ -213,31 +211,39 @@ Deno.test("start sweep: `loom acp` sweeps at its start, and says a cleanup it ca
   }
 });
 
-Deno.test("start sweep: the CLI writes a cleanup it cannot get past into the run's log, once", async () => {
-  // KEPT ON THE CLI because it is the CLI's: `main.ts` hands the start notes to the run's own log
-  // (`notes.toRunLog`), and `loom acp` has no one run to log into (its sessions come later, and several).
-  // Task mode is the only way to start the CLI without a terminal. The stderr half is the ACP test above.
-  const root = await scratchDir("loom-startsweep-unlistable-");
-  let r: Awaited<ReturnType<typeof taskRun>> | undefined;
-  try {
-    await Deno.chmod(root, 0o300);
-    r = await taskRun(root);
-    assertEquals(r.code, 0, "a failed sweep must never fail the run: " + r.err);
-    const lines = r.err.split("\n").filter((l) => l.includes("start-time cleanup"));
-    assertEquals(lines.length, 1, "exactly one line about the failure:\n" + r.err);
-    const logs = await runLogs(r.workdir);
-    assertEquals(logs.length, 1, "one run, one log");
-    assertEquals(
-      logs[0].split("\n").filter((l) => l === lines[0]).length,
-      1,
-      "the run's log has the line once",
-    );
-  } finally {
-    await Deno.chmod(root, 0o755).catch(() => {});
-    for (const d of [root, r?.workdir, r?.home]) {
-      if (d) await Deno.remove(d, { recursive: true }).catch(() => {});
+const noPty = await ptySupport();
+if (noPty) console.log("start sweep CLI pty test SKIPPED: " + noPty);
+
+Deno.test({
+  name: "start sweep: the CLI writes a cleanup it cannot get past into the run's log, once",
+  ignore: noPty !== null,
+  sanitizeResources: false,
+  fn: async () => {
+    // KEPT ON THE CLI because it is the CLI's: `main.ts` hands the start notes to the run's own log
+    // (`notes.toRunLog`), and `loom acp` has no one run to log into (its sessions come later, and several).
+    // Run at a terminal, the only way the CLI starts. The stderr half is the ACP test above.
+    const root = await scratchDir("loom-startsweep-unlistable-");
+    let r: Awaited<ReturnType<typeof cliRun>> | undefined;
+    try {
+      await Deno.chmod(root, 0o300);
+      r = await cliRun(root);
+      assertEquals(r.code, 0, "a failed sweep must never fail the run: " + r.err);
+      const lines = r.err.split("\n").filter((l) => l.includes("start-time cleanup"));
+      assertEquals(lines.length, 1, "exactly one line about the failure:\n" + r.err);
+      const logs = await runLogs(r.workdir);
+      assertEquals(logs.length, 1, "one run, one log");
+      assertEquals(
+        logs[0].split("\n").filter((l) => l === lines[0]).length,
+        1,
+        "the run's log has the line once",
+      );
+    } finally {
+      await Deno.chmod(root, 0o755).catch(() => {});
+      for (const d of [root, r?.workdir, r?.home]) {
+        if (d) await Deno.remove(d, { recursive: true }).catch(() => {});
+      }
     }
-  }
+  },
 });
 
 /** An orphan (`ppid 1`) whose argv names `path`: `sh -c 'sleep N; : path'`, its spawner already gone. */
@@ -552,7 +558,7 @@ Deno.test("start sweep: a failure that lands AFTER the interactive UI is up is d
   }
 });
 
-Deno.test("start notes: with no UI attached a note is stderr (task mode, loombot)", () => {
+Deno.test("start notes: with no UI attached a note is stderr (loom acp, loombot)", () => {
   const stderr: string[] = [];
   const notes = startNotes((line) => stderr.push(line));
   notes.note("[loom] start-time cleanup could not remove X: denied");

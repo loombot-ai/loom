@@ -1023,15 +1023,6 @@ export class AgentWorker extends Worker {
   get quarantines(): number {
     return this.#quarantines;
   }
-  #firstRequestTokens?: number;
-  /**
-   * What my FIRST provider call that reported usage was billed as input — the context it read, cache
-   * included, the same sum as `lastInput`. Kept because `lastInput` is overwritten every turn and a run
-   * started from a `.jsonl` `--task-file` records the conversation's real size from it (`Session.taskRecord`).
-   */
-  get firstRequestTokens(): number | undefined {
-    return this.#firstRequestTokens;
-  }
   /** A swap has happened since `lastInput` was measured, so that number describes a transcript that no
    * longer exists. Cleared by the next provider call that reports usage. See `#contextTokens`. */
   #staleSinceSwap = false;
@@ -1878,7 +1869,6 @@ export class AgentWorker extends Worker {
             ...(turn.usage.cacheWrite1h ? { cacheWrite1h: turn.usage.cacheWrite1h } : {}),
             output: turn.usage.output,
           });
-          this.#firstRequestTokens ??= this.#usage.lastInput;
           this.#staleSinceSwap = false;
         }
         const llmMs = Date.now() - t0;

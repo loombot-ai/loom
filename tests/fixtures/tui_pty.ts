@@ -896,3 +896,58 @@ export async function driveOverlay(
     throw e;
   }
 }
+
+/** What `atTerminal` saw: the exit code, the child's whole stderr, and the screen's rows at the end. */
+export type TerminalRun = { code: number; err: string; screen: string[] };
+
+/**
+ * ONE `argv` AT A TERMINAL, for a test that needs loom's EXIT CODE and STDERR as well as a pty on stdin
+ * (`loom` refuses to run without one). The child's stderr goes to a file and its exit status is echoed into
+ * another, so neither has to be read off the screen. `converse`: screen text to wait for (the welcome, an
+ * answer) before Ctrl-D ends the conversation; absent, the child is expected to exit on its own.
+ */
+export async function atTerminal(
+  cwd: string,
+  argv: string[],
+  { env = {}, converse, cols = 120, rows = 30 }: {
+    env?: Record<string, string>;
+    converse?: string;
+    cols?: number;
+    rows?: number;
+  } = {},
+): Promise<TerminalRun> {
+  const tag = crypto.randomUUID();
+  const errFile = join(cwd, `stderr-${tag}.txt`);
+  const codeFile = join(cwd, `code-${tag}.txt`);
+  const exists = (p: string) => Deno.stat(p).then(() => true, () => false);
+  const pty = await Pty.open({
+    cwd,
+    cols,
+    rows,
+    argv: [
+      "/bin/sh",
+      "-c",
+      argv.map(shq).join(" ") + " 2>" + shq(errFile) + "; echo $? >" + shq(codeFile),
+    ],
+    env: { TERM: "xterm-256color", NO_COLOR: "1", CI: "true", ...env },
+  });
+  try {
+    if (converse) {
+      await pty.waitFor(() => pty.someRow((row) => row.includes(converse)), 60, converse);
+      await pty.settle();
+      await pty.write("\u0004");
+    }
+    await pty.waitFor(() => exists(codeFile), 60, "the child's exit");
+    const screen = await pty.rows();
+    const run = {
+      code: Number((await Deno.readTextFile(codeFile)).trim()),
+      err: await Deno.readTextFile(errFile),
+      screen,
+    };
+    await Deno.remove(errFile).catch(() => {});
+    await Deno.remove(codeFile).catch(() => {});
+    return run;
+  } finally {
+    await pty.close();
+  }
+}
