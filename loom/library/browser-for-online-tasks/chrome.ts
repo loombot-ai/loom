@@ -81,7 +81,7 @@ export async function launch(opts?: LaunchOptions) {
       const next = await Promise.race([reader.read(), late]);
       if (next === null) break;
       if (next.done) throw new Error("chrome exited before it exposed a debugging port");
-      said = (said + next.value).slice(-200);
+      said += next.value;
       if (/(^|\n)DevTools listening on ws:\/\//.test(said)) {
         reader.releaseLock();
         text.pipeTo(new WritableStream()).catch(() => {});
@@ -89,6 +89,9 @@ export async function launch(opts?: LaunchOptions) {
         const v = await (await fetch(at, { signal: AbortSignal.timeout(CDP_TIMEOUT_MS) })).json();
         return v["Browser"] || "chrome";
       }
+      // TRIMMED AFTER THE TEST, so a chunk holding the line and more after it is still seen whole: what is kept
+      // is only enough to join a line split across two chunks.
+      said = said.slice(-200);
     }
   } finally {
     clearTimeout(timer);
