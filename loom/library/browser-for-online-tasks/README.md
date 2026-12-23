@@ -41,7 +41,7 @@ namespace closes the browser too.
     const c = await loadTools('chrome', '<library>/browser-for-online-tasks/chrome.ts');
     await c.launch({ headless: false, url: 'about:blank' });   // headed: headless is more likely to be flagged
     await c.attach();                                          // /json/new -> websocket, Page+Runtime enabled
-    await c.goto('https://example.com/form', 8000);
+    await c.goto('https://example.com/form');                   // returns on the page's load event
     await c.ev('JSON.stringify({webdriver: navigator.webdriver})');   // expect false
     await c.ev(F('var el=document.querySelector("#email"); ...; return true;'));
     await c.wait(1000);                                        // sleeps IN the page, not in Deno

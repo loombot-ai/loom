@@ -21,8 +21,11 @@ let ws: WebSocket | null = null;
 let tab: { webSocketDebuggerUrl: string } | null = null;
 let msgId = 0;
 const pending = new Map();
+/** Who waits for a CDP EVENT (a message with a `method` and no `id`), by its method: `once` below. */
+const hearers = new Map<string, Set<(params: unknown) => void>>();
 let port = 9333;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** How long one CDP call, one event and Chrome's startup each get before they are an error. */
+const CDP_TIMEOUT_MS = 30000;
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 function rpc(method: string, params?: Record<string, unknown>): Promise<CdpReply> {
@@ -35,7 +38,25 @@ function rpc(method: string, params?: Record<string, unknown>): Promise<CdpReply
         pending.delete(id);
         reject(new Error("timeout " + method));
       }
-    }, 30000);
+    }, CDP_TIMEOUT_MS);
+  });
+}
+
+/** The next CDP event called `method`, as a promise - asked BEFORE the call that causes it, so it cannot be missed. */
+function once(method: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const set = hearers.get(method) ?? new Set();
+    hearers.set(method, set);
+    const timer = setTimeout(() => {
+      set.delete(hear);
+      reject(new Error("timeout waiting for " + method));
+    }, CDP_TIMEOUT_MS);
+    const hear = (params: unknown) => {
+      clearTimeout(timer);
+      set.delete(hear);
+      resolve(params);
+    };
+    set.add(hear);
   });
 }
 
@@ -52,16 +73,31 @@ export async function launch(opts?: LaunchOptions) {
   if (o.headless) args.push("--headless=new");
   else args.push("--window-size=1280,900");
   args.push(o.url || "about:blank");
-  proc = new Deno.Command(CHROME, { args: args, stdout: "null", stderr: "null" }).spawn();
-  for (let i = 0; i < 80; i++) {
-    await sleep(250);
-    try {
-      const r = await fetch("http://127.0.0.1:" + port + "/json/version");
-      if (r.ok) {
-        const v = await r.json();
+  proc = new Deno.Command(CHROME, { args: args, stdout: "null", stderr: "piped" }).spawn();
+  // THE PORT IS UP WHEN CHROME SAYS SO: it prints `DevTools listening on ws://...` on stderr once the debugging
+  // server is bound (RAN 2026-12-20, Chrome 159 on macOS, headless). This used to ask `/json/version` every
+  // 250 ms, which could also be answered by whatever ELSE held the port. The rest of stderr is drained, so a
+  // chatty Chrome never blocks on a full pipe.
+  const text = proc.stderr.pipeThrough(new TextDecoderStream());
+  const reader = text.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((r) => timer = setTimeout(() => r(null), CDP_TIMEOUT_MS));
+  let said = "";
+  try {
+    for (;;) {
+      const next = await Promise.race([reader.read(), late]);
+      if (next === null) break;
+      if (next.done) throw new Error("chrome exited before it exposed a debugging port");
+      said += next.value;
+      if (/(^|\n)DevTools listening on ws:\/\//.test(said)) {
+        reader.releaseLock();
+        text.pipeTo(new WritableStream()).catch(() => {});
+        const v = await (await fetch("http://127.0.0.1:" + port + "/json/version")).json();
         return v["Browser"] || "chrome";
       }
-    } catch { /* nothing to do */ }
+    }
+  } finally {
+    clearTimeout(timer);
   }
   throw new Error("chrome never exposed a debugging port");
 }
@@ -86,6 +122,10 @@ export async function attach() {
   });
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
+    if (m.method && !m.id) {
+      for (const hear of [...(hearers.get(m.method) ?? [])]) hear(m.params);
+      return;
+    }
     if (m.id && pending.has(m.id)) {
       const p = pending.get(m.id);
       pending.delete(m.id);
@@ -98,9 +138,17 @@ export async function attach() {
   return true;
 }
 
-export async function goto(url: string, settleMs?: number) {
-  await rpc("Page.navigate", { url: url });
-  await sleep(settleMs || 3000);
+/**
+ * NAVIGATE, AND RETURN WHEN THE PAGE HAS LOADED: CDP's `Page.loadEventFired`, the page's own `load`. It used
+ * to sleep a fixed three seconds, which was too long for most pages and too short for a slow one. A page that
+ * draws more after `load` is waited for with `ev` on the thing it draws, or `wait(ms)`.
+ */
+export async function goto(url: string) {
+  const loaded = once("Page.loadEventFired");
+  loaded.catch(() => {});
+  const r = await rpc("Page.navigate", { url: url }) as { errorText?: string };
+  if (r.errorText) throw new Error("navigation failed: " + r.errorText);
+  await loaded;
   return true;
 }
 
