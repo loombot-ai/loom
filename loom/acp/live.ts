@@ -1,8 +1,7 @@
 // A loom `Session` WATCHED from outside — the owner of a `loom acp` session's lifecycle: `./backend.ts` opens it,
 // runs turns on it, cancels and closes it. What it adds to the Session:
-//   - LIVE PERSISTENCE: every agent's trace is saved as soon as its transcript grows (an assistant message whose
-//     call is still running included), so a SIGKILL leaves it;
-//   - `loom-trajectory.json` (`./atif.ts`), rewritten at once on a new tool call and every 2 s otherwise;
+//   - `loom-trajectory.json` (`./atif.ts`), rewritten on every append to any agent's transcript (the agent has
+//     already written that message to its trace, `AgentWorker.#push`), so a SIGKILL leaves both;
 //   - the MCP calls the agents' repl code makes (`ToolBridge.onToolCall`), recorded for that trajectory;
 //   - the projection of what the transcripts gained into ACP `session/update`s (`./protocol.ts` `project`).
 // Nothing here changes what the agent does: the loop, prompt, repl, library and sub-agents are the Session's.
@@ -16,10 +15,6 @@ import { quiesceGraceMs } from "../worker/worker.ts";
 import { type AgentLabel, callIdOf, modelValueOfSpec, project, type Update } from "./protocol.ts";
 import { MCP_CALLS_FILE, writeLoomTrajectory } from "./atif.ts";
 
-/** How often the transcripts are re-read while a turn runs (a sub-agent has no progress callback of its own). */
-const TICK_MS = 250;
-/** How often `loom-trajectory.json` is rewritten while something changes; a NEW tool call writes it at once. */
-const ATIF_EVERY_MS = 2_000;
 /** An MCP result's text is cut here on the wire and in the record. */
 const MCP_TEXT_CAP = 20_000;
 /** How long a cancelled turn is given to hand off before the cancelled prompt answers anyway. */
@@ -92,7 +87,6 @@ export class LiveSession {
   readonly open = new Map<string, string[]>();
   readonly handoffs: Handoff[] = [];
   #wake?: () => void;
-  #progress?: () => void;
   /** Where updates go: a turn's emitter, or the buffer between turns. */
   emit: (u: Update) => void = (u) => this.buffered.push(u);
   buffered: Update[] = [];
@@ -102,11 +96,9 @@ export class LiveSession {
   readonly mcpParent = new Map<string, string | undefined>();
   /** An MCP call's END, held until the call it ran inside answers (see `flush`). */
   readonly deferred = new Map<string, Update[]>();
-  #dirty = false;
-  #atifAt = 0;
   #atifBusy?: Promise<void>;
-  #atifTimer?: ReturnType<typeof setTimeout>;
-  #urgent = false;
+  /** Something changed while a trajectory write was in flight: write once more when it ends. */
+  #again = false;
   #cancel?: () => void;
   /** A cancelled turn that had not handed off when its cancel was answered: the handoff count to wait past. */
   #owed?: number;
@@ -124,9 +116,15 @@ export class LiveSession {
         opts.onHandoff?.(h);
         live.#wake?.();
       },
-      onProgress: () => {
-        opts.onProgress?.();
-        live.#progress?.();
+      // THE APPEND EVENT, from every agent: project what it gained, and write the trajectory.
+      onAppend: (w, m) => {
+        opts.onAppend?.(w, m);
+        live.flush();
+      },
+      onReset: (w) => {
+        opts.onReset?.(w);
+        live.seen.set(String(w.id), w.transcript.length);
+        live.#changed();
       },
     });
     // THE MCP CALLS REPL CODE MAKES: queued, projected by `flush` after the transcript calls they are made inside,
@@ -179,13 +177,14 @@ export class LiveSession {
         },
       );
     } catch { /* a record that cannot be written is not a reason to fail the call */ }
-    this.#dirty = true;
+    this.#changed();
   }
 
-  /** Persist and project whatever every agent's transcript gained since the last look, and the MCP calls. */
+  /** Project whatever every agent's transcript gained since the last look, and the MCP calls. */
   flush(): void {
     const rollout = this.session.rollout;
     const root = rollout.root as AnyWorker;
+    let grew = this.mcp.length > 0;
     for (const w of rollout.workers.values() as Iterable<AnyWorker>) {
       const transcript = w?.transcript as ChatMessage[] | undefined;
       if (!Array.isArray(transcript)) continue;
@@ -212,18 +211,11 @@ export class LiveSession {
       }
       const fresh = transcript.slice(from);
       this.seen.set(w.id, transcript.length);
-      // LIVE PERSISTENCE: the transcript grew, so its trace goes to disk now.
-      try {
-        w.persistTrace?.();
-      } catch { /* the next save will say so */ }
-      this.#dirty = true;
+      grew = true;
       const label = isRoot ? undefined : this.labels.get(w.id);
       for (const u of project(fresh, label)) {
         const open = this.open.get(w.id) ?? [];
-        if (u.sessionUpdate === "tool_call") {
-          open.push(String(u.toolCallId));
-          this.#urgent = true;
-        }
+        if (u.sessionUpdate === "tool_call") open.push(String(u.toolCallId));
         if (u.sessionUpdate === "tool_call_update") {
           const i = open.indexOf(String(u.toolCallId));
           if (i >= 0) open.splice(i, 1);
@@ -280,7 +272,7 @@ export class LiveSession {
         else this.emit(end);
       }
     }
-    this.#maybeAtif();
+    if (grew) this.#changed();
   }
 
   /** Inner calls whose repl call never answered (cancelled, timed out) still get their end. */
@@ -289,34 +281,20 @@ export class LiveSession {
     this.deferred.clear();
   }
 
-  #maybeAtif(): void {
-    if (!this.#dirty || this.closed || !this.cfg.trajectory) return;
-    const wait = ATIF_EVERY_MS - (Date.now() - this.#atifAt);
-    if (this.#urgent || wait <= 0) {
-      if (this.#atifBusy) {
-        // a write is running: one more after it, so the newest state lands
-        if (!this.#atifTimer) this.#atifTimer = setTimeout(() => this.#trailing(), 50);
-        return;
-      }
-      this.#urgent = false;
-      void this.writeTrajectory();
-    } else if (!this.#atifTimer) {
-      this.#atifTimer = setTimeout(() => this.#trailing(), wait);
-    }
-  }
-
-  #trailing(): void {
-    this.#atifTimer = undefined;
-    this.#maybeAtif();
+  /** A transcript or an MCP record changed: rewrite the trajectory now, or once more after the write in flight. */
+  #changed(): void {
+    if (this.closed || !this.cfg.trajectory) return;
+    if (this.#atifBusy) this.#again = true;
+    else void this.writeTrajectory();
   }
 
   /** Rewrite `loom-trajectory.json` — at most one write at a time; waits for one in flight, then writes. */
   async writeTrajectory(): Promise<void> {
     const out = this.cfg.trajectory;
     if (!out) return;
-    if (this.#atifBusy) await this.#atifBusy;
-    this.#dirty = false;
-    this.#atifAt = Date.now();
+    // A loop, not one wait: the write that ends may start the next one itself (`#again`).
+    while (this.#atifBusy) await this.#atifBusy;
+    this.#again = false;
     this.#atifBusy = writeLoomTrajectory(this.session.runDir, {
       sessionId: this.cfg.sessionId ?? "",
       version: this.cfg.version,
@@ -326,7 +304,10 @@ export class LiveSession {
       () => {},
       (err) => this.cfg.log(`[loom] loom-trajectory.json not written: ${(err as Error).message}`),
     )
-      .finally(() => (this.#atifBusy = undefined));
+      .finally(() => {
+        this.#atifBusy = undefined;
+        if (this.#again) this.#changed();
+      });
     await this.#atifBusy;
   }
 
@@ -397,7 +378,6 @@ export class LiveSession {
     this.emit = emit;
     const startedAt = Date.now();
     const before = this.handoffs.length;
-    const unwatch = this.#watch();
     let seen = before;
     let cancelled = false;
     let leftRunning = false;
@@ -415,7 +395,8 @@ export class LiveSession {
       // so its late answer cannot end the NEXT turn.
       if (cancelled && !(await this.#drain(seen, CANCEL_SETTLE_MS))) this.#owed = seen;
     } finally {
-      unwatch();
+      this.flush();
+      this.#releaseDeferred();
     }
     const { end, notices } = this.#turnEnd(before);
     for (const n of notices) {
@@ -440,20 +421,6 @@ export class LiveSession {
     this.#cancel?.();
   }
 
-  /** Flush on the tick and on the root's progress while something runs; the returned stop flushes once more. */
-  #watch(): () => void {
-    // A poll, and why no event replaces it: only the ROOT reports progress (`#progress` below); a sub-agent
-    // has no progress callback that reaches here, so its transcript's appends are seen only by re-reading.
-    const tick = setInterval(() => this.flush(), TICK_MS);
-    this.#progress = () => this.flush();
-    return () => {
-      clearInterval(tick);
-      this.#progress = undefined;
-      this.flush();
-      this.#releaseDeferred();
-    };
-  }
-
   /**
    * `Session.close(result)`, then the trajectory once more. The SAME promise to every caller: a second close (main's
    * `finally` while a signal's close is writing) waits for the first, as `Session.close` makes it.
@@ -466,8 +433,7 @@ export class LiveSession {
 
   async #close(result?: RolloutResult): Promise<void> {
     this.closed = true;
-    if (this.#atifTimer) clearTimeout(this.#atifTimer);
-    this.flush(); // persists every grown transcript, the in-flight assistant message included
+    this.flush();
     // A FAILED CLOSE IS RETHROWN, after the trajectory: a trace that could not be written is the caller's to report.
     let failure: unknown;
     try {

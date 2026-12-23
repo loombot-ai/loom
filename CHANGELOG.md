@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Every message an agent appends is on disk at once, and `loom acp` hears it as it happens.** The agent writes each
+  message to its trace before announcing it (`onAppend`; a compaction or an emptied conversation is `onReset`), and
+  `loom acp` projects updates and rewrites `loom-trajectory.json` on that event: the 250 ms re-read of every
+  transcript and the 2 s trajectory throttle are gone.
 - **`loom-trajectory.json` says how the conversation was entered**: `extra.loom_entry` is `{ state, trimmed_calls }`,
   `fresh`, `resumed` or `trimmed` (a crash left calls with no result, and these are the ones loom answered), from
   `run.json`'s new `entry`.

@@ -55,9 +55,9 @@ loom has no time limit of its own: the client's deadline applies.
 SIGTERM, SIGINT, SIGHUP and end of input END THE TURN first — every session is cancelled as `session/cancel`
 cancels it, and each prompt in flight is answered `cancelled` (`mod.ts` `closeAll`) — then close every session in
 full: `meta.json` says `outcome: "cancelled"` (and `signal` for a signal), beside `usage.jsonl` and
-`loom-trajectory.json`. A SIGKILL cannot be caught: every agent's trace is saved as soon as its transcript grows,
-`usage.jsonl` gets a line per model call, and `loom-trajectory.json` is rewritten at once on a new call and every
-2 s otherwise, so a SIGKILL loses at most the turn in flight, about 2 s of trajectory, and the close-time summary.
+`loom-trajectory.json`. A SIGKILL cannot be caught: every message an agent appends is in its trace before anything hears of it,
+`usage.jsonl` gets a line per model call, and `loom-trajectory.json` is rewritten on that append, so a SIGKILL loses
+at most the message still being written, a trajectory write in flight, and the close-time summary.
 Harbor's own timeout path sends the agent no cancel and no SIGTERM — it cancels its exec and then removes the
 container — so under Harbor that SIGKILL is the ending to plan for.
 
