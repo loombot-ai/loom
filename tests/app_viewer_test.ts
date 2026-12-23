@@ -630,21 +630,10 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
       );
       assertEquals(r.session.busy, false, "with no turn left in flight");
 
-      // ── AND NEITHER DOES A PAGE GOING AWAY (2026-09-24) ──
+      // ── AND NEITHER DOES A PAGE GOING AWAY ──
       //
-      // This app asked to be told "nobody is looking" for one day, and Xiaohu killed it: "or the fileview
-      // still notifies the agent when no-one is viewing? If so, why do we want the file viewer to notify?"
-      // Zero browsers is a tab switch, a folded panel, a reload or a person walking away —
-      // indistinguishable — and the notice cost its owner a turn whose most obvious action was to stop an
-      // app somebody was reading. The notice itself is DELETED for every app (2026-10-20).
-      //
-      // **AND THE DEPARTURE IS NO LONGER A SIGNAL AT ALL** (card t20261024-022904-fb60). It used to be: a
-      // page held a socket, so the last one closing was an event loombot could see, and it closed the player
-      // with a reason the app read (`channel.ts` set `watching` false and dialled straight back in). A page
-      // has no socket now, so there is nothing to close, nothing to report and NOTHING TO WAKE — which is
-      // the whole of what this half of the test can still assert, and it is asserted rather than assumed.
-      // WHAT CEASED WITH IT, by name: the `viewers` count on this projection, the "the last page left (no
-      // viewers left)" log line, and `watching()` ever going back to false. Nothing replaced them.
+      // Zero browsers is a tab switch, a folded panel, a reload or a person walking away — indistinguishable —
+      // and a page holds no socket, so there is nothing to close, nothing to report and NOTHING TO WAKE.
       await new Promise((res) => setTimeout(res, 500));
       assertEquals(
         r.pushes(),

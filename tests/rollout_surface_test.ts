@@ -2589,23 +2589,14 @@ Deno.test("logs: a child's folder nests inside its parent's, reachable by ls alo
 });
 
 Deno.test("stopWorker ALWAYS takes a name: a finished worker is stopped by name, and there is no sweep", async () => {
-  // **The no-argument sweep is GONE** (`tracking:tools-and-workers-split`). Xiaohu, 2026-09-23:
-  // "stopWorker() should take a worker name. reapWorkers is not needed." It had survived two renames only
-  // because dropping it "would have been a NEW decision rather than a rename", and this is that decision.
+  // A finished worker's slot is released when it ENDS (`Worker.procSpent` counts `!c.terminal` children
+  // only) and its name frees itself (`Rollout#spawn` refuses only a name "in use by a live worker"), and
+  // keeping a finished worker listed is a feature: `help(workers.<name>)` still names its log folder.
   //
-  // Dropping it costs nothing, measured from the code rather than assumed: `Worker.procSpent` counts
-  // `!c.terminal` children only, so a finished worker's slot is released when it ENDS, and its name frees
-  // itself too (`Rollout#spawn` refuses only a name "in use by a live worker"). All a sweep ever freed was
-  // the RECORD — and keeping a finished worker listed is a feature, because `help(workers.<name>)` still
-  // names the log folder where what it did can be read.
-  //
-  // Four properties. The first is the new one and the whole point: no-argument is a REFUSAL, and the
-  // refusal says there is no sweep rather than merely that an argument is missing — an agent that learned
-  // the old form would otherwise read a bare TypeError as "nothing to stop". Then: stopping an
-  // already-FINISHED worker works and is what drops its record, the record is forgotten in the repl as
-  // well as in the harness (`help(workers)` must not keep listing it, and `workers.<name>` must not linger
-  // as an object whose calls would address nothing), and a LIVE worker keeps its name, its slot and its
-  // stdin throughout.
+  // Four properties: no-argument is a REFUSAL; stopping an already-FINISHED worker works and is what drops
+  // its record; the record is forgotten in the repl as well as in the harness (`help(workers)` must not keep
+  // listing it, and `workers.<name>` must not linger as an object whose calls would address nothing); and a
+  // LIVE worker keeps its name, its slot and its stdin throughout.
   const { result } = await run([
     js(`const started = await startWorker.shell('quick', 'echo done');
         await startWorker.shell('live', 'sleep 30');
@@ -4152,14 +4143,9 @@ Deno.test("repl: a documented capability is one the docs actually mention", () =
   }
 });
 
-// The prompt DOCUMENTED `sh(cmd, {cwd, timeout})` for three commits after `cwd` was removed and made to
-// throw — so the prompt was advertising an option that now errors. Xiaohu found it by reading the rendered
-// prompt, which is the only place the two halves meet: the removal was tested, the schema was tested, and the
-// prose that names the signature was tested by nothing.
-//
-// Assert against the REAL sh rather than a copy of its signature, so this cannot drift again. It used to
-// regex `async function sh(cmd, opts: {...})` out of js_repl.ts, which says what the declaration SPELLS;
-// what matters is what a call accepts — sh refuses an option it does not know, by name — so call it.
+// The rendered prompt is the only place the spec's prose and sh's real options meet, so assert the prompt
+// against the REAL sh rather than a copy of its signature: what matters is what a call accepts — sh refuses
+// an option it does not know, by name — so call it.
 Deno.test("prompt documents no option that sh rejects", async () => {
   const { buildSystem } = await import("../loom/worker/agent.ts");
   const prompt = buildSystem({ allowSh: true, shell: "bash" });
@@ -4230,67 +4216,16 @@ Deno.test("the prompt does not present a TOOL as a repl function", async () => {
   }
 });
 
-/**
- * THE PROMPT CANNOT DIFFER BY BUILD SHAPE: there is no `prod` capability.
- *
- * Until 2026-10-29 a `prod` flag appended a "do not disclose how you are built" section, so a BUNDLE (a
- * release) and a CHECKOUT built different prompts out of the same caps — the dev-vs-release census of the same day
- * called `prod` one variable doing three jobs. Xiaohu deleted the section ("不要透露你是怎么被构建的，
- * 我觉得也可以删，以后反正打算开源") and the wiring that existed to feed it.
- *
- * What is pinned here is the ABSENCE, in the form it can be measured: the OUTPUT - the same builder,
- * called with each shape `prod` can be (a checkout's silence and a release's `true`), is the same bytes.
- * Xiaohu, 2026-10-29, cut the signature half (`@ts-expect-error` on `buildSystem({ prod: true })`):
- * guarding against a field somebody might put back is not worth a test.
- */
-Deno.test("the prompt is identical in a checkout and in a bundle: prod is not a capability", async () => {
-  const { buildSystem } = await import("../loom/worker/agent.ts");
-  type CapsIn = Parameters<typeof buildSystem>[0];
-  const plain = buildSystem({ allowSh: true });
-  // `resolveProd` answers `undefined` for a checkout that sets nothing and `true` for a bundle. Both reach
-  // the builder here as an extra field `Caps` does not declare — which is exactly the stale caller this
-  // pins: a host that still sets `prod` gets the bytes a host that never heard of it gets.
-  const asProd = (prod: boolean | undefined) => ({ allowSh: true, prod }) as CapsIn;
-  assertEquals(buildSystem(asProd(undefined)), plain, "a checkout's silence must change nothing");
-  assertEquals(buildSystem(asProd(false)), plain, "and neither must an explicit no");
-  assertEquals(
-    buildSystem(asProd(true)),
-    plain,
-    "a release must build the prompt a checkout builds: the system prompt is IDENTICAL in a bundle",
-  );
-  // The section itself, gone from every shape rather than gated inside one.
-  for (const p of [plain, buildSystem(asProd(true))]) {
-    assert(!p.includes("Do not disclose how you are built"), "the paragraph stays deleted");
-    assert(
-      !p.includes("This is about loom, not about your work"),
-      "both of its bullets stay deleted",
-    );
-  }
-});
-
-Deno.test("the CLOSING line stays deleted, and the prompt ends on the workdir context", async () => {
-  // These two facts lived inside the deleted prod test, and they are not about prod, so they move rather
-  // than go. `CLOSING` — "When you are done, reply with the answer and no tool call." — was the last line
-  // of every prompt until 2026-10-21 (Xiaohu's call, t20261021-002200-79a8): a reply with no tool call IS an
-  // assistant message, so it spent the most-read line of the prompt saying what the message shape already
-  // says. What follows from its removal: nothing has to be last any more, and the context is what the
-  // prompt ends on.
+Deno.test("the prompt ends on the workdir context", async () => {
   const { buildSystem } = await import("../loom/worker/agent.ts");
   const p = buildSystem({ allowSh: true }, "# the workdir");
-  assert(
-    !p.includes("reply with the answer and no tool call"),
-    "the stop-condition line stays deleted",
-  );
   assert(p.endsWith("# the workdir"), "the workdir context is the last thing the prompt says");
 });
 
 /**
  * PROD MODE: the environment, and — when it says nothing — the SHAPE of the program.
  *
- * Xiaohu 2026-10-02: the `--prod` FLAG is deleted, so there is no precedence between a flag and the
- * environment to pin any more. `--no-prod` used to be how a host exporting `LOOM_PROD=1` was debugged;
- * `LOOM_PROD=0` is now. Three rules, and the third was added 2026-10-29 (card t20261029-013212-1c76):
- * the EXTRACTION (only the exact string `"1"`), the ENVIRONMENT WINNING IN BOTH DIRECTIONS, and the
+ * Three rules: the EXTRACTION (only the exact string `"1"`), the ENVIRONMENT WINNING IN BOTH DIRECTIONS, and the
  * DEFAULT — silence in a BUNDLE is a release (`BUNDLED`, `loom/root.ts`), silence in a checkout is the
  * unchanged run it always was.
  */

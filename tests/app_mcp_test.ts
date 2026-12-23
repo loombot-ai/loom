@@ -232,7 +232,7 @@ interface Rig {
   /**
    * The WORKSPACE the server runs in — `Deno.cwd()` for the child, which is what the default state path is
    * relative to. A different directory from `dir` on purpose: the app's source and the app's generated state
-   * are different things and used to be the same one.
+   * are different things.
    */
   workspace: string;
   /** Where its state really lands: `<tmp>/<app>/channel-state.json` — `TMPDIR`, which loom points at the
@@ -275,8 +275,7 @@ async function rig(
 ): Promise<Rig> {
   const dir = await scratchDir("loom-app-mcp-");
   // 32 hex characters — the credential exactly as loombot mints one, and the fake bridge hands it back in the
-  // registration response. It is written NOWHERE: the `.player` file this rig used to create, at 0600, went
-  // with loombot's scan on 2026-09-24, and nothing on the app's side reads a file for it any more.
+  // registration response. It is written NOWHERE: nothing on the app's side reads a file for it.
   const token = Array.from(crypto.getRandomValues(new Uint8Array(16)))
     .map((b) => b.toString(16).padStart(2, "0")).join("");
   // The app's DIRECTORY: the SHIPPED example's rules, plus the page that travels in the registration.
@@ -293,10 +292,9 @@ async function rig(
   }
   await Deno.writeTextFile(dir + "/index.html", "<h1>" + APP + "</h1>");
   // THE WORKSPACE, WHICH IS NOT THE APP'S SOURCE DIRECTORY — and keeping them apart is what lets this file
-  // pin where state goes. `app_mcp.ts` puts its per-run state under `TMPDIR` (since 2026-10-01), which loom
+  // pin where state goes. `app_mcp.ts` puts its per-run state under `TMPDIR`, which loom
   // points at the RUN's own scratch directory for every server it starts; the rig supplies one of its own
-  // rather than depending on whatever this test process inherited. It wrote into `--dir` until 2026-09-24,
-  // which put a generated file inside two SHIPPED example directories.
+  // rather than depending on whatever this test process inherited.
   const workspace = await scratchDir("loom-app-mcp-ws-");
   const tmp = await scratchDir("loom-app-mcp-tmp-");
   // A PATH UNDER A REGULAR FILE: `mkdir` answers NotADirectory and so does every write, which is a disk that
@@ -880,8 +878,7 @@ Deno.test("app_mcp: a state file it cannot write is logged, never fatal", () =>
  * while nobody is on the page, and it redials within milliseconds of any close it did not cause. So the app
  * reports the one word there is — a page's REQUEST says someone has been there (a page announces itself
  * with `ready`) — and before it the answer is null: UNKNOWN, which is not the same as NO. **And there is no
- * FALSE** (card t20261024-022904-fb60): loombot used to say "the last browser left" by closing the player,
- * and it counts no pages now, so nothing can take the answer back. Asserted through the tool an agent
+ * FALSE**: loombot counts no pages, so nothing can take the answer back. Asserted through the tool an agent
  * actually calls, because that tool is the whole surface this fact exists for.
  */
 Deno.test("app_mcp: state() says whether a page has SPOKEN — and a page closing never takes it back", () =>
@@ -923,11 +920,6 @@ Deno.test("app_mcp: state() says whether a page has SPOKEN — and a page closin
 /**
  * IT REGISTERS, then plays with the credential it was handed — and nothing is written down.
  *
- * This replaces "it connects as `?player` with the file's contents", which read the `.player` file and
- * asserted its 32 hex characters and its 0600 mode. That file is gone (2026-09-24, with loombot's scan), so
- * the claim moves one step earlier: the server HANDED OVER a manifest, was told a credential, and used that
- * — and the negative is unchanged, because a check that admits everything would pass the positive too.
- *
  * MUTANT: have the fake answer `register` with a different token and the rig's own wait for a player socket
  * times out; have it answer `{ok: false}` and the process exits 2 before the handshake.
  */
@@ -949,7 +941,7 @@ Deno.test("app_mcp: it registers, plays with the credential it was handed, and w
       "the channel's own code is not an asset: " + JSON.stringify(r.route.registered[0].files),
     );
     // NO SECRET ON DISK, anywhere in the app directory. MUTANT: write the token to `.player` after
-    // registering — as this server did until 2026-09-24 — and this fails.
+    // registering, and this fails.
     const listing: string[] = [];
     for await (const e of Deno.readDir(r.dir)) listing.push(e.name);
     assertEquals(
@@ -1026,32 +1018,25 @@ Deno.test("app_mcp: the FIRST registration reveals; rules, send and publish do n
   }));
 
 /**
- * `--no-reveal` IS DELETED (Xiaohu, 2026-10-20): whether to reveal is LOOMBOT's business, not the app's and
- * not the agent's, and starting an app IS asking to see it. So THE OLD MUTANT IS THE SPECIFICATION: the
- * start always reveals, and an argv that still spells the flag changes nothing. `publish({reveal: true})`
- * still works later, which is the other half of the rule.
+ * Starting an app IS asking to see it: the start always reveals, and `publish({reveal: true})` can ask again
+ * later. Whether to reveal is LOOMBOT's business, not the app's and not the agent's.
  */
-Deno.test("app_mcp: a start always asks to be seen, flag or no flag, and publish({reveal:true}) still can", () =>
-  withRig(
-    async (r) => {
-      const reveals = () => r.route.registered.filter((g) => g.reveal).length;
-      assertEquals(
-        [r.route.registered.length, reveals()],
-        [1, 1],
-        "the start asks, flag or no flag",
-      );
-      const res = await r.rpc("tools/call", { name: "publish", arguments: { reveal: true } });
-      assert(!res.result.isError, JSON.stringify(res.result));
-      assertEquals(
-        [r.route.registered.length, reveals()],
-        [2, 2],
-        "and a publish can still ask again",
-      );
-    },
-    undefined,
-    false,
-    ["--no-reveal"],
-  ));
+Deno.test("app_mcp: a start always asks to be seen, and publish({reveal:true}) still can", () =>
+  withRig(async (r) => {
+    const reveals = () => r.route.registered.filter((g) => g.reveal).length;
+    assertEquals(
+      [r.route.registered.length, reveals()],
+      [1, 1],
+      "the start asks",
+    );
+    const res = await r.rpc("tools/call", { name: "publish", arguments: { reveal: true } });
+    assert(!res.result.isError, JSON.stringify(res.result));
+    assertEquals(
+      [r.route.registered.length, reveals()],
+      [2, 2],
+      "and a publish can still ask again",
+    );
+  }));
 
 /**
  * STEP 2: a DECISION becomes a notification — the one path from this process to a model.
@@ -1223,17 +1208,8 @@ Deno.test("app_mcp: an illegal verdict is the tool's error — nothing applied, 
  * NO NOTICE ON A DEPARTURE, AND THE RECONNECT IS NOT OPTIONAL: the app is never told, and its owner never
  * spends a turn on a human changing tabs.
  *
- * **This is the defect that replaced the debounce, and then the notice itself.** loombot's panel shows ONE app
- * at a time, so switching tabs closes the previous app's socket — and every close woke the owning agent.
- * Three of them reached one agent in one evening (a human reading files in the viewer while a sub-agent
- * played a board in another tab), each one a turn spent to learn that somebody changed tabs. Xiaohu,
- * 2026-09-24: "the mcp can decide whether or not notification is needed for each loom app. I think this is a
- * better design than my debounce suggestion." The opt-in that answered that was deleted outright on
- * 2026-10-20, once it was measured that NO shipped app had ever turned it on: a departure produced one call
- * into the app (the parameter called `notifyWhenIdle`, whose answer nothing read) and one line in its log,
- * and nothing reached a model. **THE CALL WENT TOO** (card t20261024-022904-fb60): loombot closes no app
- * socket when a page goes, so what is left of that moment is the log line — asserted below — and no hook a
- * test could count.
+ * loombot's panel shows ONE app at a time, so switching tabs must not spend a turn on the owning agent to
+ * learn that somebody changed tabs. What is left of that moment is the app's log line, asserted below.
  *
  * WHAT MUST STILL HAPPEN, because "do not tell my agent" is not "go away": the channel dials straight back
  * in, the state survives, and a returning browser finds a live app.
@@ -1265,16 +1241,16 @@ Deno.test("app_mcp: a closed tab is never announced, and the channel comes back 
       () => "playerCloses=" + JSON.stringify(r.route.playerCloses) + "\n" + r.out.join("\n"),
     );
     // A GRACE WINDOW, so this is an absence of NOTIFICATIONS and not an absence of time. The redial above
-    // is the event the old code notified ON, so by here the notification would already have been written.
+    // is the moment a notification would follow, so by here one would already have been written.
     await new Promise((res) => setTimeout(res, 500));
     assertEquals(
       r.notes(),
       [],
-      "an app that did not ask must not wake its agent for a closed tab: " +
+      "a closed tab must not wake the agent: " +
         JSON.stringify(r.notes()),
     );
     const st = await r.state();
-    assertEquals(st.live, true, "the channel is up, which is the half that is NOT opt-in");
+    assertEquals(st.live, true, "the channel is up");
     assertEquals(st.state, { count: 3, limit: 10, raises: 0 }, "with the state it held all along");
     // AND A RETURNING PAGE STILL WORKS: told nothing, lost nothing.
     const second = await r.browser();
@@ -1292,10 +1268,8 @@ Deno.test("app_mcp: a closed tab is never announced, and the channel comes back 
  * and the app still works.
  *
  * Found by using the app, not by testing it — four unmount-and-remount cycles in twenty minutes, one per
- * closed tab. The old behaviour passed every test in this file: loombot closes the player socket when the
- * last browser goes (`loombot/serve.ts`: "no viewers left"), the server notified the agent and then sat
- * there with no socket, so the next page load got a working-LOOKING app whose clicks reached nobody —
- * and the agent had no channel left to be told that on. Both halves of the failure are asserted here:
+ * closed tab: a server that notified the agent and then sat there with no socket, so the next page load got
+ * a working-LOOKING app whose clicks reached nobody. Both halves of the failure are asserted here:
  *
  *   the channel is BACK    `players.size` and the `state` tool agree that it is live;
  *   the app WORKS          the returning page's `hello` gets the state it left, and a bump is answered
@@ -1380,11 +1354,9 @@ Deno.test("app_mcp: a RETURNING browser finds a live app — state intact, mecha
  * same name for the rules' state. Nothing collided only because loombot's own reader read a non-board as a
  * new game; an app with a channel server AND a `move` event had two writers and no warning from either.
  *
- * **loombot has written nothing in an app directory since 2026-09-22**, when its board moved out to a library
- * example (`loombot/game.ts`, deleted; `example-ttt/rules.ts`, its replacement). So the COLLISION cannot
- * happen any more — and the invariant this test pins is the one that outlives it: the channel writes its
- * own state file and touches nothing else in a directory it shares with a page, an agent and whatever the
- * next feature puts there. The board below is now just a file this server has no business writing.
+ * The invariant this test pins: the channel writes its own state file and touches nothing else in a
+ * directory it shares with a page, an agent and whatever the next feature puts there. The board below is
+ * just a file this server has no business writing.
  */
 Deno.test("app_mcp: the channel writes its OWN state file, and never loombot's state.json", () =>
   withRig(async (r) => {
@@ -1432,9 +1404,7 @@ Deno.test("app_mcp: the channel writes its OWN state file, and never loombot's s
  * A CORRUPT STATE FILE MUST NOT MAKE AN UNPLAYABLE APP, and the file is written by hand often enough to
  * matter: an agent editing it, a truncated redirect, a disk that filled mid-write.
  *
- * This property came from the deleted route tests, where the file was `game.json` and loombot validated it
- * ("a malformed game.json falls back to tic-tac-toe"). The config-file-per-app it guarded is gone; the
- * guard belongs to whoever reads state at boot, which is `loadApp` here — one `.catch(() => undefined)`
+ * The guard belongs to whoever reads state at boot, which is `loadApp` here — one `.catch(() => undefined)`
  * that this test is the only thing holding in place. MUTANT: dropping that catch makes the handshake throw
  * and the mount fail, so the app is not degraded, it is absent.
  */

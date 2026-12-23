@@ -9,9 +9,6 @@ import type { AgentWorker } from "../loom/worker/agent.ts";
 import { AUTH, authedFetch } from "./authed.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
-// **`pageToken` IS DELETED** (card t20261024-022904-fb60): a page is admitted by the session cookie and
-// there is nothing spliced into an app's bytes to read out of it.
-
 /**
  * THE END-TO-END TEST FOR LOOM APPS — both halves, no fakes.
  *
@@ -28,8 +25,7 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  *   a Deno WebSocket carrying the session cookie                                 the browser, with no browser
  *   the real `?player` verification, constant-time, above the auth guard         a wrong token is a plain 401
  *
- * THE SEVEN STEPS (`tracking:loom-apps-as-mcp`, last section; step 1 rewritten 2026-09-24 when the scan
- * was deleted — `tracking:apps-register-themselves`):
+ * THE SEVEN STEPS (`tracking:loom-apps-as-mcp`, last section):
  *
  *   1. an agent WRITES the app's files and the SERVER hands them to loombot; no directory is scanned and no
  *      `.player` file exists anywhere
@@ -70,9 +66,8 @@ const MODEL_FLOOR_MS = 2026;
  * Were ten mechanical clicks answered in MILLISECONDS? Two claims, on the distribution rather than on
  * its worst sample: the TYPICAL click (the median) is under 250ms, and NO click reaches the model floor.
  *
- * It used to be `worst < 250`. A full gate that overlapped another agent's `deno test` failed it with
- * [1340, 836, 1037, 1337, 309, 2, 3, 2, 1, 1]: the first five paid for a loaded machine warming up, the
- * last five were ~2ms, and none came near a model call — so the old bound was measuring the machine.
+ * Not `worst < 250`: under another agent's `deno test` the first five of ten were 309-1340ms (a loaded
+ * machine warming up) and the last five ~2ms, so the worst sample measures the machine.
  * What this test is about is that no click waits on a turn, and a turn is >= MODEL_FLOOR_MS every time,
  * which fails both halves (`mechanical latency: a click routed through a model fails`, below).
  */
@@ -183,10 +178,8 @@ async function withRig(
   await Deno.mkdir(dir, { recursive: true });
   const scriptFile = join(root, "script.json");
   // **THE SESSION IS OPENED THROUGH THE REGISTRY, which is what installs loombot's app layer on its bridge.**
-  // Built by hand with `Session.open` — as this rig did until 2026-09-24 — it has no layer, and the mount
-  // below dies with `NO_APP_LAYER` because there is nobody to register with. That is the one structural
-  // change the scan's deletion forced on this file: registration is now the only way an app exists, so the
-  // rig has to be the shape loombot really uses (`tests/app_register_test.ts` asserts the layerless refusal).
+  // Built by hand with `Session.open` it has no layer, and the mount below dies with `NO_APP_LAYER`
+  // because there is nobody to register with (`tests/app_register_test.ts` asserts the layerless refusal).
   const registry = new Registry({
     home,
     sessionOptions: () => ({
@@ -246,8 +239,6 @@ async function withRig(
         body.apps.map((a) => [a.name, { player: a.player }]),
       );
     },
-    // **`leaving` IS DELETED WITH THE ROUTE** (card t20261024-022904-fb60): the panel filed a note so a
-    // departure could be labelled, a page has no socket, and there is no departure to label.
     browser: (appId = APP) => {
       // A PAGE IS ONE `fetch` (card t20261024-022904-fb60): `POST __event` under the app's own address,
       // carried by the session cookie every request from a browser carries. No token, no `?cred`, no socket
@@ -316,10 +307,6 @@ function writeApp(): string {
     'for (const f of ["src/index.html", "src/app.js", "src/tally.css", "rules.ts"]) {',
     '  await Deno.copyFile("' + EXAMPLE + '/" + f, dir + "/" + f.replace("src/", ""));',
     "}",
-    // A COPY OF THE SHIPPED EXAMPLE, UNEDITED. Until 2026-10-20 this took an `asks` flag and rewrote the
-    // example's `notifyWhenIdle` line, so one test could drive an app that ASKED to be told nobody was
-    // looking. That notice was deleted (no shipped app ever asked for one) and with it the only reason a
-    // test ever edited these bytes before mounting them.
     "const names = [];",
     "for await (const e of Deno.readDir(dir)) names.push(e.name);",
     'return names.sort().join(",");',
@@ -374,9 +361,8 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
         r.saw().includes("app.js,index.html,rules.ts,tally.css"),
         "the agent's own listing of what it wrote: " + r.saw(),
       );
-      // THE FILES ALONE ARE NOT AN APP, which is what the deleted scan used to make them: no tab, and no
-      // credential file was minted by anybody. MUTANT: restore `AppStore.list()` in the `/apps` route and
-      // the first assertion fails here, before a single server has started.
+      // THE FILES ALONE ARE NOT AN APP: no tab, and no credential file was minted by anybody. MUTANT: list
+      // the directory in the `/apps` route and the first assertion fails here, before a server has started.
       assertEquals(await r.tabs(), {}, "a directory is not an app until its server registers it");
       await assertRejects(
         () => Deno.stat(join(r.dir, ".loom", "apps", APP, ".player")),
@@ -390,10 +376,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       await r.said("STEP2:");
       // FOUR tools — the fixed three, plus the decision tool the shipped example's rules declare — read
       // off the mount report, which also proves the agent was told what each TAKES at the moment it
-      // mounted the channel. The fixed set was two until 2026-09-24, when `publish` arrived with
-      // registration (`tracking:apps-register-themselves`, ruling 3); it was three until 2026-10-24
-      // (card t20261024-055349-6a18), when the tally's answer stopped being taught as a generic `send` —
-      // whose frame reaches no page — and became the app's own verb with a reply.
+      // mounted the channel.
       assert(
         r.tail().includes("workers.tally: 4 tools") &&
           r.tail().includes("tally.send({ action, data? })"),
@@ -418,9 +401,9 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       );
       // AND THE CREDENTIAL IT PLAYED WITH IS STILL ON NOBODY'S DISK. Asserted AFTER the socket was admitted,
       // not just after the files were written: loombot minted it into memory and handed it back over the
-      // bridge (`registered.ts`), so a `.player` appearing here would mean something had started persisting
-      // a secret again. MUTANT: have `app_mcp.ts` write `player` to `<dir>/.player` after registering — as
-      // it did until 2026-09-24 — and this fails while every other assertion stays green.
+      // bridge (`registered.ts`), so a `.player` appearing here would mean something persists a secret.
+      // MUTANT: have `app_mcp.ts` write `player` to `<dir>/.player` after registering, and this fails while
+      // every other assertion stays green.
       await assertRejects(
         () => Deno.stat(join(r.dir, ".loom", "apps", APP, ".player")),
         Deno.errors.NotFound,
@@ -439,8 +422,8 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       const hi = await b.ask("hello");
       assertEquals(hi.action, "state");
       assertEquals(hi.data, { count: 0, limit: 10, raises: 0 });
-      // **AND THE TAB ROUTE NO LONGER COUNTS A BROWSER** (card t20261024-022904-fb60): there is no page
-      // socket to count, so `viewers` is gone from the projection rather than left at 0 for ever.
+      // **THE TAB ROUTE DOES NOT COUNT A BROWSER**: there is no page socket to count, so the projection
+      // has no `viewers`.
       assertEquals(
         (await r.tabs())[APP],
         { player: true },
@@ -510,9 +493,8 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // **A DECISION IS NOT ANSWERABLE IN A REQUEST** (README.md; `channel.ts` `APP_CALL_MS`), and this is
       // what that looks like from a page: `raise` was TAKEN and answered `ack` — the app had nothing to say
       // yet, because its rule handed the question to the agent. What reaches the page is the agent's
-      // `verdict` call, folded by the app's own rules, and the one way a page sees new state now is to READ
-      // it: the granted limit arrives in the frame this page draws, where `raise_granted` used to arrive as
-      // a frame pushed at it. Two frames became one read, and the number on the page is the same number.
+      // `verdict` call, folded by the app's own rules, and a page sees new state by READING it: the granted
+      // limit arrives in the frame this page draws.
       assertEquals(
         b.got[asked].frame.action,
         "ack",
@@ -582,12 +564,9 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // itself out and say so. `player_left` reached this page as the answer to its own request; the
       // assertion above is that answer arriving — nothing was cut off, because there is nothing to cut.
       assertEquals(r.session.mountedServers, []);
-      // AND THE APP LEAVES THE STRIP, which is the change the scan's deletion made to this step: the app
-      // exists exactly as long as its MCP (ruling 2), so stopping the server takes the tab with it and
-      // `web.ts` folds the panel. It used to report `{player: false, viewers: 1}` — a tab with a viewer and
-      // nothing behind it — because the DIRECTORY was still there to be scanned; that state is what the page
-      // had to shout about, and it can no longer happen. The page still learns from the `player_left` answer
-      // above, which is why being TOLD is asserted before this.
+      // AND THE APP LEAVES THE STRIP: the app exists exactly as long as its MCP (ruling 2), so stopping the
+      // server takes the tab with it and `web.ts` folds the panel. The page learns from the `player_left`
+      // answer above, which is why being TOLD is asserted before this.
       let after = await r.tabs();
       await until(
         "the tab route to drop the app when its server stopped",
@@ -630,13 +609,11 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
  * What makes it end-to-end rather than a unit case: the player socket here is closed by REAL loombot, for
  * the real reason, and the proof that the channel came back is the TAB ROUTE — `player: true` with
  * `player: true`, read from the same peer set the queue sends on. A fake route can show the reconnect; only
- * loombot can show that loombot admitted it. (`viewers: 0` used to be the second half of that sentence; there
- * is no browser to count since 2026-10-24 — card t20261024-022904-fb60.)
+ * loombot can show that loombot admitted it.
  *
  * Four claims, and the agent is a real agent in all of them:
  *
- *   1. the departure PUSHES NOTHING AT IT — the notice that used to is deleted (2026-10-20, and no shipped
- *      app had ever asked for it) — while the channel stays up and says so to loombot;
+ *   1. the departure PUSHES NOTHING AT IT, while the channel stays up and says so to loombot;
  *   2. it may LEAVE THE APP MOUNTED — `stopWorker` is the only teardown, and a tool call still answers;
  *   3. the returning browser gets the state it left, and its clicks are still mechanical (no push);
  *   4. a decision from the SECOND browser still reaches the agent, and its answer still reaches the page.
@@ -670,7 +647,7 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
     async (r) => {
       await r.said("WRITTEN:");
       // Nothing to prepare: the credential arrives with the registration the mount makes, and there is no
-      // file for this test to lay down. (It called `AppStore.ensurePlayer` here until 2026-09-24.)
+      // file for this test to lay down.
       r.session.send("the human is looking at the tab: mount the channel");
       await r.said("MOUNTED:");
       let tabs = await r.tabs();
@@ -694,13 +671,6 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
         first.send("bump");
         await first.next("the redraw for bump " + i, (f) => f.data?.count === i, from);
       }
-      // THE PANEL, SAYING WHY, exactly as `sayLeaving` does: the note is filed and ANSWERED before the frame
-      // that holds the socket is torn down. That ordering is the whole reliability argument — a beacon sent
-      // into a closing document races the browser, and one awaited loopback round trip does not.
-      // **THE PANEL'S NOTE IS DELETED WITH THE ROUTE IT POSTED TO** (card t20261024-022904-fb60), and so is
-      // "the browser leaves": there is no page socket to close, so a page that goes away is a page that
-      // stops asking. What the departure claim survives AS is the rest of this test — the channel is still
-      // up, nothing was pushed, and the browser that comes back gets the state it left.
 
       // ── CLAIM 1: THE CHANNEL SURVIVED, and loombot itself is what says so: a player, no viewers ──
       let after = await r.tabs();
@@ -722,8 +692,7 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       // ── CLAIM 2: the agent keeps it mounted, and its tools still answer ──
       //
       // AND IT HAS TO BE ASKED. Nothing woke it when the browser left, so the way it learns that the human
-      // is gone is the tool call below — `state()` answers `watching`, which is what the deleted notice
-      // used to push at it.
+      // is gone is the tool call below — `state()` answers `watching`.
       r.session.send("I have closed the app's tab for now: is it still there?");
       await r.said("KEPT:");
       assertEquals(
@@ -754,8 +723,8 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       const from = second.got.length;
       second.send("bump");
       await second.next("the returning browser's bump", (f) => f.data?.count === 4, from);
-      // A grace window, then: a returning browser must not cost a model call either — and with the departure
-      // notice gone, this agent's context has been touched by nothing at all so far.
+      // A grace window, then: a returning browser must not cost a model call either — and this agent's
+      // context has been touched by nothing at all so far.
       await new Promise((res) => setTimeout(res, 500));
       assertEquals(
         r.pushes(),
@@ -792,17 +761,8 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
  * NO NOTICE ON A DEPARTURE, END TO END: nothing is pushed at the agent when the last browser leaves, and
  * its context does not grow by anything at all.
  *
- * **This is the test for the design that replaced a debounce — and then the notice.** loombot's panel shows
- * ONE app at a time, so a switch between two app tabs closes the previous app's socket, and every close
- * woke the owning agent. Three reached one agent in one evening: a human reading files in the viewer
- * while a sub-agent played a board in another tab, each notification a turn spent to learn that somebody
- * changed tabs. Xiaohu, 2026-09-24: "the mcp can decide whether or not notification is needed for each
- * loom app. I think this is a better design than my debounce suggestion." The opt-in that answered it was
- * deleted outright on 2026-10-20, once it was measured that no shipped app had ever turned it on.
- *
  * What makes this end-to-end rather than a unit case is that NOTHING along the real path invents a
- * notification — the panel files a note, real loombot closes the player with it, the real channel server
- * reads it and says nothing, and a real agent's context does not grow.
+ * notification — real loombot, the real channel server, and a real agent whose context does not grow.
  *
  * THE HALF THAT IS NOT OPTIONAL, asserted here too, because "do not tell my agent" must not become "go
  * away": the channel dials back in, the tab route says so, and the state survives.
@@ -849,9 +809,6 @@ Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", as
       await b.next("the redraw for the bump", (f) => f.data?.count === 1, from);
       const contextBefore = r.root.transcript.length;
       assertEquals(r.pushes(), [], "nothing has woken it yet");
-      // The panel files its note — a cause loombot CAN name — and the tab goes.
-      // (the panel's leaving note is deleted with its route — see the test above, and a page that goes away
-      // is a page that stops asking: there is no socket left to close)
 
       // ── THE CHANNEL CAME BACK, which is the half that is not opt-in ──
       let after = await r.tabs();
@@ -866,7 +823,7 @@ Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", as
       assertEquals(
         after[APP],
         { player: true },
-        "and there is no browser count beside it any more",
+        "the tab route projects the player alone",
       );
 
       // ── AND NOBODY WAS WOKEN. A grace window, so this is an absence of PUSHES and not of time: the redial
@@ -888,11 +845,8 @@ Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", as
       r.session.send("is anybody looking at the app?");
       await r.said("ASKED:");
       const said = r.saw();
-      // **AND `WATCHING` IS NO LONGER SOMETHING THIS PROCESS CAN TELL IT.** It went false when loombot closed
-      // the player socket because the last browser left; there are no browser sockets, so there is no last
-      // one and no close (card t20261024-022904-fb60). What the field still means is what it says — a page
-      // HAS spoken to this app — and it answers TRUE for ever after the first one. The half that is gone is
-      // named here rather than asserted as if it were there.
+      // **`WATCHING` MEANS A PAGE HAS SPOKEN TO THIS APP**, and it answers TRUE for ever after the first
+      // one: there are no browser sockets, so there is no last one to leave.
       assert(
         said.includes("WATCHING=true CHANNEL=true COUNT=1"),
         "state() must answer the question no notification asked: " + r.tail(),

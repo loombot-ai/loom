@@ -882,9 +882,8 @@ Deno.test("e2e: the agent can open a SYSTEM skill, which lives outside the workd
     const res = await rollout.run();
     const system = String((res.transcript[0] as { content: string }).content);
     assertStringIncludes(system, "README.md", "the root is named");
-    // Individual skills ARE named now, which reverses what this line asserted until 2026-09-13. The
-    // roots-only prompt was constant-length and never acted on: a mounted lister went uncalled in four
-    // GAIA trials and a local repro. Length proportional to skill count is the price of being read.
+    // Individual skills ARE named: a roots-only prompt was never acted on (a mounted lister went uncalled in
+    // four GAIA trials and a local repro). Length proportional to skill count is the price of being read.
     assertStringIncludes(system, "reading-code", "and every skill is listed, by name");
     const seen = agentSaw(res.transcript);
     assert(!seen.includes("NotCapable"), `a global skill must be readable:\n${seen}`);

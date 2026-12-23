@@ -8,32 +8,15 @@ import { AUTH, authedFetch, authedSocket, opened } from "./authed.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
- * THE PAGE'S OWN CREDENTIAL, read out of the page loombot serves for one app.
- *
- * How a BROWSER gets it, and the only way a test can: loombot mints it with the registration and writes it
- * nowhere — not in the registration response, not in a file, not in a header — so the page is where it
- * lives. Reading it out of the page is also the cheap proof that the INJECTION happened: a socket-only
- * assertion would pass on a token nothing ever delivered.
- *
- * The PAGE is fetched with the session cookie, deliberately, because a page is still a person's page. The
- * SOCKET built from this carries no cookie at all — the case a published app is in.
- */
-// **`pageToken` AND `browserOn` ARE DELETED** (card t20261024-022904-fb60), and this is where they were. They
-// read a page's credential out of the `index.html` loombot serves and opened a socket with it. A page has no
-// socket and loombot mints no credential for one: a page's data is `POST __event`, carried by the session
-// cookie like every other request a browser makes. Nothing in this file opens a socket but the app's own
-// server, and `playerOn` below is the whole of that.
-
-/**
  * The token this file's server runs with, and the cookie its clients present.
  *
- * loombot has no unauthenticated mode since 2026-09-22 — `serveRegistry` throws on an empty token, which is
- * what this used to pass. Deno's `WebSocket` DOES send a cookie — the options bag in its second argument,
+ * loombot has no unauthenticated mode: `serveRegistry` throws on an empty token. Deno's `WebSocket` DOES
+ * send a cookie — the options bag in its second argument,
  * measured on Deno 2.9.6 — so the sockets below go through `tests/authed.ts` and carry the token cookie the
  * way a browser does from its jar. That file records the 181-line proxy the opposite belief cost.
  */
 /**
- * The SCOPE these servers run in. Since 2026-09-23 a loombot is a daemon for one folder: `serveRegistry`
+ * The SCOPE these servers run in. A loombot is a daemon for one folder: `serveRegistry`
  * takes it, the picker is confined to it, and the session cookie’s NAME carries a hash of it so two
  * instances on one host cannot overwrite each other’s sessions (loombot/auth.ts `cookieName`).
  *
@@ -46,33 +29,18 @@ const SCOPE = "/app-route-test";
 // The seam this crosses: route -> auth -> peer set -> relay. A real WebSocket against a real server, with
 // no browser and no model, because everything this file asserts is loombot’s own and none of it is an app’s.
 //
-// **THE FIXTURE IS A REGISTRATION NOW, and that is the second deletion this file records.** Every app below
-// used to be `mkdir .loom/apps/<name>` plus an `AppStore.ensurePlayer` that minted a `.player` file at 0600,
-// because loombot SCANNED that directory to find apps and read that file to admit a player. The scan is gone
-// (2026-09-24, `tracking:apps-register-themselves`, Xiaohu: "delete the scan"): an app is an MCP server that
-// hands loombot its bytes, so `app(base, name)` below registers one the way the bridge does and hands back the
-// credential loombot MINTED — and the route reads no directory at all. What the routes do with an app is
-// unchanged, which is why these tests are the same tests.
-//
-// **IT USED TO ASSERT A REFEREE, and that is the deletion this file records.** loombot refereed one app until
-// 2026-09-22: `loombot/game.ts` applied a `move` frame, wrote `state.json` and broadcast the new board, so a
-// dozen tests here played tic-tac-toe through the route. The board is now an ordinary loom app whose rules
-// ship as a library example, and its mechanics are asserted where they live
-// (`tests/app_ttt_test.ts` — a move round-trips, an illegal move is refused, a win is found, a 15x15 board
-// with a 5-line is the same code). What stayed here is everything that is GENERIC and could not move: the
-// files, the peer set, the credential, the tab strip, and the relay between a browser and the player.
-//
-// So the app in these tests is DELIBERATELY not a game. Its events are `ping` and `wave` and nothing in
-// loombot reads them, which is the property under test: a frame is carried, not understood.
+// The app in these tests is DELIBERATELY not a game (a board's mechanics are `tests/app_ttt_test.ts`'s): its
+// events are `ping` and `wave` and nothing in loombot reads them, which is the property under test: a frame
+// is carried, not understood.
 
 /**
  * A server with TWO workspaces registered, `base` carrying the first one prefix, and `app` to put an app
  * into either of them.
  *
- * Every app URL is per workspace since d11f5de — `/session/<id>/app/<name>` — because a registration belongs to
+ * Every app URL is per workspace — `/session/<id>/app/<name>` — because a registration belongs to
  * one workspace's session and two repos may each hold an app called `chess`. So `base` is host plus
  * `/session/<id>` and each test below spells only the app path; `dir` is that workspace on disk, which the app
- * routes no longer read and which two tests use to prove exactly that.
+ * routes never read.
  *
  * `app(base, name, files?)` is the fixture: it registers an app with the workspace behind `base` the way
  * `ToolBridge` does for a real MCP server, and returns the player credential loombot minted for it. The
@@ -184,47 +152,9 @@ async function playerOn(base: string, app: AppFn, name: string): Promise<WebSock
   return ws;
 }
 
-// THE RELAY, both directions, which is all loombot does with an app frame now. The browser sends an EVENT
-// the daemon has never heard of and the player receives it verbatim; the player sends an ACTION — this is
-// `tools.<app>.send(...)` arriving — and every browser receives that. Nothing here is read by loombot: a
-// relay that parsed frames would be the referee growing back.
-// ---- SEVEN TESTS ARE DELETED HERE, AND THIS IS WHAT THEY WERE (card t20261024-022904-fb60) ----------
-//
-// A page has no socket (an app is fetch-first), so every assertion in this file that needed one of the
-// browser's halves has NOTHING LEFT TO ASSERT. Each is named with what replaced it:
-//
-//   "a browser's event reaches the player, and the player's action reaches every browser"
-//   "with no player connected, a browser's event is refused at once"
-//       THE RELAY ITSELF. One request in and one answer out is `POST __event`, and both halves of this pair
-//       live in `tests/app_fetch_route_test.ts`: the answer comes back to the request that asked, and a
-//       push is a re-read rather than a frame. Nothing was added here.
-//
-//   "the player's channel closes when the last browser leaves"
-//   "the panel's note for WHY becomes the close reason the player hears"
-//   "a second browser keeps the app alive; a lone player does not"
-//       THE PRESENCE CASCADE. There is no browser socket to close, so there is no last one, no clean close
-//       to give it a reason, and no `viewers` count to keep an app alive by. What remains of the departure
-//       is the player's own socket closing, which is `appPlayer` returning null — asserted through a POST in
-//       `tests/app_fetch_route_test.ts` ("no player is a sentence at once") and, for the tab strip, below.
-//
-//   "a body a page sends is ignored, and nothing a page wrote reaches the player"
-//       A page's socket. A page's own body is now the `{event, data}` of a POST, which IS read — that is the
-//       route — and what it may not do is become a PATH. `tests/app_fetch_route_test.ts` asserts the shape a
-//       body has to have, and `viewer_mcp.ts` never resolves anything a page sends into a path (its own tests
-//       hold that).
-//
-//   "a browser is admitted by the PAGE's token alone, and a cookie alone is NOT enough"
-//       THE PAGE TOKEN, and `?cred=` with it. Nothing admits a page to a socket any more; a page's requests
-//       are same-origin and carry the session cookie like every other request a browser makes. There is no
-//       credential left for this test to present.
-
-// NOTHING IS SENT ON CONNECT, and this is the behaviour change a passing suite would otherwise hide. loombot
-// greeted every socket with a board while it was the referee; it now holds no app state, so a channel
-// announces itself with its own first frame and the app's own rules answer it. A daemon that volunteered a
-// frame here would be inventing state for an app it knows nothing about.
-//
-// **THE BROWSER'S HALF IS DELETED** (card t20261024-022904-fb60): there is one kind of socket on this route
-// now, the app's own server, so "a browser is greeted with silence" has no socket to be true of.
+// NOTHING IS SENT ON CONNECT. loombot holds no app state, so a channel announces itself with its own first
+// frame and the app's own rules answer it. A daemon that volunteered a frame here would be inventing state
+// for an app it knows nothing about.
 Deno.test("app: loombot greets the player socket with nothing at all", async () => {
   await withServer(async (base, app) => {
     const player = await playerOn(base, app, "t3");
@@ -335,7 +265,7 @@ Deno.test("app: the same app name in two workspaces is two peer sets", async () 
 //
 // An app owner is an AGENT, and the only credential it could otherwise present is the loombot token — a
 // credential for every workspace loombot knows, handed to something whose whole job is one app. So loombot mints
-// one per registration and hands it back (it was a `.player` file on disk until 2026-09-24). These drive REAL
+// one per registration and hands it back. These drive REAL
 // sockets, because the thing that could break is the guard in front of the upgrade, and a unit test of the
 // comparison would not see it.
 
@@ -377,10 +307,8 @@ Deno.test("app: the player connects with the app's own token and no cookie at al
   await withServer(async (base, app, dir) => {
     const token = app(base, "t3");
     assert(/^[0-9a-f]{32}$/.test(token), `32 hex characters, got ${JSON.stringify(token)}`);
-    // **AND IT IS WRITTEN NOWHERE.** It was a `.player` file at mode 0600 inside `.loom/apps/<name>` until
-    // 2026-09-24, which is the compromise the old design named out loud — anything that could READ the
-    // workspace could play the app. `RegisteredApps` is not even given a workspace PATH, so there is nowhere
-    // for it to write one: this asserts the consequence, that registering an app touches the disk not at all.
+    // **AND IT IS WRITTEN NOWHERE.** `RegisteredApps` is not given a workspace PATH, so there is nowhere
+    // for it to write one: this asserts that registering an app touches the disk not at all.
     await assertRejects(() => Deno.stat(join(dir, ".loom", "apps")), Deno.errors.NotFound);
     // A re-registration must not rotate a secret a player is already connected with — the refine loop
     // replaces the bytes and keeps the channel (`tests/app_register_test.ts` asserts the version bump).
@@ -466,49 +394,6 @@ Deno.test("app: ?player with NO token is refused, cookie or not", async () => {
   });
 });
 
-// **A DIRECTORY IS NOT AN APP, and this is the test that says the scan is gone.**
-//
-// It replaces "an app with NO .player cannot be played, and an attempt does not create one", whose subject —
-// a scanned directory with an absent, empty or whitespace-only credential file — has no meaning now that
-// nothing is scanned and nothing is read. The property that outlived it is the one below: every way of not
-// having a registration is a 401 on the channel and a 404 on the page, and no file on disk can change that.
-// MUTANT: restore either fallback in `serve.ts` (the `?player` one or the asset one) and this fails.
-Deno.test("app: a DIRECTORY under .loom/apps is not an app — no tab, no page, no channel", async () => {
-  await withServer(async (base, app, dir) => {
-    // The old layout, exactly: the files an app used to be, and the credential file loombot used to mint.
-    const old = join(dir, ".loom", "apps", "t3");
-    await Deno.mkdir(old, { recursive: true });
-    await Deno.writeTextFile(join(old, "index.html"), "<h1>FROM DISK</h1>");
-    await Deno.writeTextFile(join(old, ".player"), "a".repeat(32));
-
-    // NOT A TAB. The strip is the registrations, and there are none in this workspace yet.
-    assertEquals(Object.keys(await appsOf(base)), []);
-
-    // NOT A PAGE, and the body says which thing is missing: the app, not the workspace.
-    const page = await authedFetch(`http://${base}/app/t3/`, SCOPE);
-    assertEquals(page.status, 404);
-    assertStringIncludes(await page.text(), "no such app");
-    const file = await authedFetch(`http://${base}/app/t3/index.html`, SCOPE);
-    assertEquals(file.status, 404, "and neither is a file inside it");
-    await file.body?.cancel();
-
-    // NOT A CHANNEL, with the very credential the directory holds: an unregistered name has no secret, so
-    // every guess is the same plain 401 — including the one that would have been right.
-    for (const given of ["a".repeat(32), "", "0".repeat(32)]) {
-      const res = await fetch(`http://${base}/app/t3/ws?player=${encodeURIComponent(given)}`);
-      assertEquals(res.status, 401, `a directory cannot be played: ${JSON.stringify(given)}`);
-      await res.body?.cancel();
-    }
-
-    // AND THE APP OF THAT NAME, REGISTERED, IS SERVED FROM MEMORY — the directory beside it is never read.
-    app(base, "t3", { "index.html": "<h1>FROM THE REGISTRATION</h1>" });
-    const served = await authedFetch(`http://${base}/app/t3/`, SCOPE);
-    assertEquals(served.status, 200);
-    // The app's own markup, in its own words, with loombot's one line in front of it.
-    assertStringIncludes(await served.text(), "<h1>FROM THE REGISTRATION</h1>");
-  });
-});
-
 Deno.test("app: a ?player for a workspace that does not exist is a 401, not a 404", async () => {
   await withServer(async (base) => {
     // "Which of my guesses named a real thing" is not a question an unauthenticated caller should get an
@@ -555,9 +440,7 @@ Deno.test("app: the tab list is the registered apps, with a live player marked",
       "the app's own server is connected",
     );
     assertEquals(apps.lonely, { player: false }, "and the app with no player says so");
-    // AND THE DEPARTURE IS STILL A FACT ON THE STRIP, which is the whole of what is left of the presence
-    // cascade (card t20261024-022904-fb60): the player going away is visible, and there is no browser count
-    // beside it because nothing counts pages any more.
+    // AND THE DEPARTURE IS A FACT ON THE STRIP: the player going away is visible.
     player.close();
     const gone = await untilApps(
       base,

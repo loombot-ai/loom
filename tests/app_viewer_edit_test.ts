@@ -4,10 +4,6 @@
  * `tests/app_mcp_test.ts` uses), with a Deno WebSocket as the page — and its PAGE's modes against a fake
  * DOM. (`tests/app_viewer_test.ts` is the other half: the viewer mounted on a real loombot.)
  *
- * The text editor was its own library entry until 2026-09-25, when Xiaohu merged it into the viewer: "user
- * clicks Edit to go to edit mode, clicks Save to go back to viewer mode, and the agent is notified
- * automatically." This file began as the editor's own test file.
- *
  * What is pinned, one claim per test, each with the mutant that turned it red recorded in the commit:
  *
  *   files.ts    a text file reads as text + the hash of the BYTES; a path resolves to its realpath INSIDE
@@ -1742,8 +1738,6 @@ function answerBody(event: string, data: Record<string, unknown>): Record<string
       data: { path: String(data.path ?? ""), hash: "h2", bytes: 11, lines: 1 },
     };
   }
-  // (the `expand`/`children` pair is gone with the tree screen — card t20261026-023551-35ae: a click on
-  // a folder is `open_path` like every other row, and the tests place the listing frame with `app.next`)
   // THE CLOSE BUTTON, as the real pair answers it: the app ends itself and says so before it goes.
   if (event === "close") return { action: "player_left", data: { reason: "the Close button" } };
   // `dirty` and `gone` change the app's own bookkeeping and produce no frame at all; `channel.ts` answers
@@ -2493,12 +2487,9 @@ Deno.test("viewer page: a re-read of the file being edited keeps the editor; a d
 });
 
 /**
- * **WHY AN EDIT CANNOT HAPPEN IS ON THE PAGE, IN EVERY CASE THAT HAS A REASON** — including read-only, which
- * used to say NOTHING ("no Edit button is enough", Xiaohu 2026-10-01). THAT RULE DIED WITH THE BUTTON: the
- * Edit item is inside a CLOSED menu now, so its absence cannot be read off the header and the meta group's
- * `noedit` line is what carries the meaning (card t20261020-181818-5573: "check it is there in every
- * read-only case, not just the two today's button covered"). The item itself is drawn DISABLED instead of
- * being taken away: `paint` sets `disabled` on all four rows of the menu.
+ * read-only included. The Edit item is inside a CLOSED menu, so its absence cannot be read off the header
+ * and the meta group's `noedit` line is what carries the meaning. The item itself is drawn DISABLED instead
+ * of being taken away: `paint` sets `disabled` on all four rows of the menu.
  * Mutant: app.js back to `d.readonly ? "" : d.noEdit || ""` fails the first assertEquals.
  */
 Deno.test("viewer page: read-only and not-editable both say WHY, the Edit item is disabled, and neither edits", async () => {

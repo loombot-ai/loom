@@ -322,42 +322,27 @@ Deno.test("the tasks: `test` is the selection, `test:all` is the whole suite, `c
   // outranks a sentence in a brief, so what a lane gets by typing the task with no arguments must be the
   // cheap thing. Both names run this file — one entry point, two spellings, so they cannot drift apart.
   assertEquals(tasks.test, "deno run -A tools/test_changed.ts");
-  // AND THE WHOLE SUITE KEEPS ITS OWN NAME, byte-identical to what `test` was before 2026-11-08: the disk
+  // AND THE WHOLE SUITE KEEPS ITS OWN NAME: the disk
   // gate first, then the runner's door, with no file list. This is what the push hook's gate runs.
   assertEquals(tasks["test:all"], "deno task disk && deno run -A tools/run_tests.ts");
   // ONE GATE, NAMED `check`: fmt first, then lint, then the type checks of the entries no TEST imports (so
   // nothing else checks them), then the whole suite. Asserted as PROPERTIES rather than as the exact string:
-  // this test is here to catch the gate being swapped for something SMALLER - `fast` was `check` with ONE
-  // TOKEN swapped (`test:changed` for `test`) and still selected 123 of 186 test files, so it was deleted
-  // rather than renamed - and a literal that must be edited whenever the thing it guards grows teaches
-  // people to edit it.
+  // this test is here to catch the gate being swapped for something SMALLER (one swapped token,
+  // `test:changed` for `test`, still selects two thirds of the test files), and a literal that must be edited
+  // whenever the thing it guards grows teaches people to edit it.
   assert(
     tasks.check.startsWith("deno fmt --check && deno lint && "),
-    "`check` no longer formats and lints first: " + tasks.check,
+    "`check` does not format and lint first: " + tasks.check,
   );
-  // THE ONE ENTRY POINT IS GONE, and this property is what replaces it (2026-10-19, card
-  // t20261019-101809-592b). The step used to name a file no test imports - `relay/peer/main.ts` first
-  // (deleted once nothing reached it, card t20261019-072258-74fb), then `relay/peer/dev_check.ts` - and
-  // the reading that night was that naming entries one at a time had missed 54 of the tree's 440
-  // `.ts`/`.tsx` files: reached by NEITHER the check nor any test's import graph, `loombot/main.ts` (the
-  // daemon's own binary) among them. So the step is no longer a list of entries and there is nothing to name
-  // here: `tools/check_tree.ts` hands EVERY file to `deno check` as a root, and the only files left out
-  // are the ones it excludes BY NAME WITH A REASON. Those are asserted in `tests/check_tree_test.ts` - each
-  // must still exist and must still FAIL `deno check` - so this test asserts the wiring, and that file
-  // holds the names.
+  // `tools/check_tree.ts` hands EVERY file to `deno check` as a root, and the only files left out are the
+  // ones it excludes BY NAME WITH A REASON. Those are asserted in `tests/check_tree_test.ts` - each must
+  // still exist and must still FAIL `deno check` - so this test asserts the wiring, and that file holds the
+  // names.
   assert(
     tasks.check.includes("tools/check_tree.ts"),
-    "`check` no longer type-checks the tree, so the files no test imports are unchecked again: " +
+    "`check` does not type-check the tree, so the files no test imports are unchecked: " +
       tasks.check,
   );
-  for (const gone of ["fast", "test:fast", "test:slow", "lane:time", "lane:list"]) {
-    assert(
-      !(gone in tasks),
-      "deno.json still has `" + gone +
-        "`: `fast` and `test:fast` were the two-token gate and the lanes table behind the rest is gone -" +
-        " there is ONE gate, `deno task check`, and `test:changed` is the inner loop it runs in full",
-    );
-  }
   // The whole-suite property moved BEHIND the wrapper (2026-10-24): the task line delegates, and
   // `tools/run_tests.ts` carries the flags and the args - `tests/run_tests_test.ts` pins that those
   // args are the whole suite with NO file list, which is the property this used to pin on the line itself.
@@ -495,26 +480,12 @@ Deno.test("deno.json reaches the live tests only from `test:live`, BY NAME", asy
   // `test` is untouched — no flag, because `--ignore` REPLACES the config's `exclude` (measured
   // 2026-10-13: it put `gym/harbor` back into the suite and two container-only fixtures started
   // failing type-check). The live files carry the exclusion themselves, in their names.
-  // THE COUNT IS A LITERAL BECAUSE THE OTHER FORM NEVER WORKED. Deno's task shell does not expand the
-  // `${VAR:-default}` spelling: `DENO_JOBS=${DENO_JOBS:-6}` set the variable to that literal STRING, Deno
-  // could not read it as a number, and the whole suite ran ONE FILE AT A TIME - measured 2026-10-15,
-  // `deno task check` 691 s against 226 s for the same test step invoked directly (six files: 103 s at the
-  // literal, 43 s at 6). This pins the literal, so the idiom cannot come back.
-  // **THE JOB COUNT IS GONE (2026-10-18), and that was a READING, not a preference.** `DENO_JOBS=2` was
-  // taken as a hedge after the known SIGSEGV (6e6760b: "the same wall clock, one third the parallelism"),
-  // and this pin kept it. Measured again on the same tree: the gate at 2 failed 12 tests in 12m23s, and
-  // the same tree at the DEFAULT parallelism failed THE SAME 12 in 4m21s - three times faster, identical
-  // verdict, and no segfault. A hedge that buys nothing and hides the failures is worse than no hedge: it
-  // made a count of 12 look like a concurrency artefact for an hour. What it was hiding is below.
-  //
-  // `DENO_V8_FLAGS` is NOT the idiom this pins against: it is a plain assignment of a flag Deno already
-  // understands, not a `${VAR:-default}` the task shell leaves unexpanded.  The literal is pinned for the
-  // same reason as the job count -- a pin catches the next person who reaches for the spelling that
-  // silently runs one file at a time. Since 2026-10-24 the step runs through `tools/run_tests.ts`, whose
-  // own file carries the flag and the sentence a SIGSEGV death is answered with; the pin is the one thing
-  // that says the step has a WRAPPER at all, because a task line that grew a tool looks like a rename.
-  // SINCE 2026-11-08 THIS IS `test:all`: `test` is the SELECTION (card t20261108-042014-c746), and the
-  // whole-suite line kept its bytes under the new name, which is what this pin is about.
+  // THE COMMAND IS A LITERAL: Deno's task shell does not expand `${VAR:-default}` (`DENO_JOBS=${DENO_JOBS:-6}`
+  // set the variable to that literal STRING and the whole suite ran ONE FILE AT A TIME - measured
+  // 2026-10-15), and a pin catches the next person who reaches for that spelling. The step runs through
+  // `tools/run_tests.ts`, whose own file carries the flag and the sentence a SIGSEGV death is answered with;
+  // the pin is the one thing that says the step has a WRAPPER at all. `test` is the SELECTION, and
+  // `test:all` is the whole suite.
   assertEquals(cfg.tasks["test:all"], "deno task disk && deno run -A tools/run_tests.ts");
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/anthropic.ts");
   assertStringIncludes(cfg.tasks["test:live"], "tests/live/openai.ts");

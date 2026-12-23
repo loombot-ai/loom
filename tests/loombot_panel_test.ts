@@ -966,8 +966,7 @@ Deno.test("new session: the page starts one WITH the first request, and says why
 
     const { document, byId, make } = fakeDom();
     // THE PAGE'S OWN ELEMENTS, from the bytes just fetched: a browser hands the script exactly the ids the
-    // document carries, so this rig cannot drift from the page (it listed them by hand until 2026-10-22,
-    // when `/` stopped being a page with eight elements).
+    // document carries, so this rig cannot drift from the page.
     for (const id of [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])) {
       byId.set(id, make("div"));
     }
@@ -1314,10 +1313,8 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   (byId.get("panel")!.onclick as (e: unknown) => void)({ target: link });
   assertEquals(body.dataset.drawer, "closed", "a link in the panel closes it");
 
-  // AND A PICK IN THE APP MENU IS THE SAME EXIT -- which it was not until 2026-10-09. #appmenu is NOT
-  // inside #panel, so it was never bound: a tab clicked there switched the app UNDER a drawer that stayed
-  // open, and the scrim (fixed, --bg at 70%) went on covering the app that had just arrived. Xiaohu read
-  // that as "the board is grey", and a reload cleared it because a phone STARTS closed.
+  // AND A PICK IN THE APP MENU IS THE SAME EXIT. #appmenu is NOT inside #panel, so a tab clicked there must
+  // close the drawer itself, or the scrim (fixed, --bg at 70%) goes on covering the app that just arrived.
   //
   // WHAT A FINGER LANDS ON IS THE LABEL INSIDE THE ANCHOR, not the anchor: the tab below is clicked at the
   // span, which is what makes the walk UP do the finding. The separator is the dots button on a row again

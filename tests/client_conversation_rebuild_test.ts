@@ -254,11 +254,9 @@ Deno.test(
 );
 
 /**
- * **A SOCKET WHOSE RIDE IS GONE IS REPLACED EVEN THOUGH IT STILL SAYS OPEN** (2026-11-07, MEASURED).
+ * **A SOCKET WHOSE RIDE IS GONE IS REPLACED EVEN THOUGH IT STILL SAYS OPEN** (MEASURED 2026-11-07).
  *
- * THE OWNER'S REPORT WAS `我发现现在我每次发消息relay都重连` - every send reconnected the relay - and it was this
- * clause's absence: an `if (ws.readyState === WebSocket.OPEN) return;` added to the subscription that morning,
- * on the reading that an OPEN socket can still carry a frame. It cannot be trusted, and this is why: on the
+ * An OPEN `readyState` cannot be trusted: on the
  * relay home the conversation socket is a tunnel exchange (`client/platform.relay.js` `openConversationSocket`)
  * whose `readyState` is the peer's own state (`relay/peer_ws.ts`), and it stays OPEN until its stream ends and
  * `finish(1006)` runs - so through the whole window in which its ride is gone it says OPEN. `carriedOn()`

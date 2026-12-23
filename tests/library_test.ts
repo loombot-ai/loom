@@ -333,12 +333,9 @@ Deno.test("skills: the listing stops at depth 1, so a category costs one line an
   });
 });
 
-Deno.test("skills: the user library is ALWAYS writable — there is no switch left", () => {
-  // `--no-global-update`, `--global-update` and `DEFAULT_GLOBAL_UPDATE` retired on 2026-10-05. A run
-  // that must not write the machine's library NAMES ITS OWN (`--library`), which REPLACES it, so there
-  // is no second answer left for a flag to give and the sentence is the same at every door.
-  // `tests/global_update_test.ts` pins the property that switch existed for - a run that cannot see the
-  // machine's personal library - through the mechanism that gives it now.
+Deno.test("skills: the user library is ALWAYS writable", () => {
+  // A run that must not write the machine's library NAMES ITS OWN (`--library`), which REPLACES it, so the
+  // sentence is the same at every door (`tests/global_update_test.ts` pins the isolation).
   withHome(() => {
     const silent = contextFor();
     assertEquals(

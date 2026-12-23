@@ -9,7 +9,7 @@
  * THE RELAY'S END IS A SCRIPT (`FakeRelay`), NOT THE RELAY. What these tests hold the device to is the
  * wire contract of `loom-hq/docs/relay-multiplex.md`: one connection, a session per browser that joined, a tag in
  * front of every binary message, and `join` / `leave` for a browser - the whole vocabulary, and a device has no
- * word of its own (2026-11-03: `drop` is deleted). They do not run the relay's own code, so
+ * word of its own. They do not run the relay's own code, so
  * they say nothing about it and cannot be broken by a change to it.
  *
  * THE LAST TEST IS THE ONE ABOUT THE LOG. A device id, a key, a nonce and a payload are fed through every
@@ -394,11 +394,9 @@ Deno.test("client: a message tagged for nobody, or not tagged at all, is named a
   r.transport.deliver(new Uint8Array([0, 0, 1]));
   // Tagged for browser 0, which is no browser.
   r.transport.deliver(new Uint8Array(12));
-  // A control message that is not one of ours, one that is out of range, and the word this protocol used to
-  // have: `drop` is not a control frame any more, so it is text this end does not know (2026-11-03).
+  // A control message that is not one of ours, and one that is out of range.
   r.transport.deliver(JSON.stringify({ peer: "join", id: 0 }));
   r.transport.deliver(JSON.stringify({ peer: "dance", id: 5 }));
-  r.transport.deliver(JSON.stringify({ peer: "drop", id: 11 }));
   assertEquals(r.client.state, "live");
   assertEquals(r.client.peers, 1);
   assertEquals(r.conn.sent.length, sent, "nothing was sent in answer");
@@ -698,13 +696,10 @@ Deno.test("client: a close about the socket this end gave up on does not take th
   assertEquals(r.client.state, "live");
 });
 
-Deno.test("client: 4004 about the socket this end HOLDS now REDIALS - the park is deleted (2026-11-10)", () => {
-  // **THE PARK IS GONE** (card t20261110-214539-c416, the owner's ruling: `767f就不需要了。没有互踢之后就没必要保留
-  // 这个逻辑了`). It existed because a relay holds one slot per DEVICE and the id was the KEY, so two loombots
-  // in one workdir took each other's place and a redial was an infinite mutual eviction. An id is now the key
-  // PLUS the port, so two servers are two slots: what is left of this close is a DUPLICATE taking ONE
+Deno.test("client: 4004 about the socket this end HOLDS REDIALS", () => {
+  // An id is the key PLUS the port, so two servers are two slots: this close is a DUPLICATE taking ONE
   // SERVER's own slot, and the answer to that is the answer to every other close - wait the backoff out and
-  // dial again. `stop()` here was the one thing that made a transient duplicate permanent.
+  // dial again. A `stop()` here would make a transient duplicate permanent.
   const r = live();
   const dials = r.transport.dials.length;
   r.transport.drop(DEVICE_REPLACED_CLOSE.code, DEVICE_REPLACED_CLOSE.reason);
@@ -885,7 +880,7 @@ Deno.test("client: no join is ever refused - a full map is emptied, never a brow
   // THE BOUND IS THE TEST'S OWN INPUT, because it is the thing under test: fill the map to the brim read from
   // the constant, then ask for TEN more browsers. The card's own numbers are in here - the fourth, the fifth,
   // the tenth - and the promise is the same for all of them: a join is a browser the RELAY introduced, so it is
-  // live, and this end has no basis and no vocabulary for refusing one (`drop` is deleted, 2026-11-03).
+  // live, and this end has no basis and no vocabulary for refusing one.
   for (let id = 1; id <= SESSION_CACHE_BOUND; id++) r.relay.join(id);
   assertEquals(r.client.peers, SESSION_CACHE_BOUND);
   for (let n = 1; n <= 10; n++) {

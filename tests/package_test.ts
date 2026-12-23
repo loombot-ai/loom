@@ -5,8 +5,7 @@
  * `tools/package.ts` (ENTRIES) ship the SAME two programs by two different routes: one leaves a launcher
  * that needs Deno plus the checkout, the other bundles them into the one .tar.gz a release is. If one gains
  * a third program and the other does not, whichever path was forgotten becomes the path nobody can use -
- * silently, because both keep working for the two they know. (`loom-doctor` was the third until 2026-10-05:
- * the doctor is `loom --doctor` now, so the artifact AND the launcher went together.) `tools/package.ts`
+ * silently, because both keep working for the two they know. `tools/package.ts`
  * refuses to build when they disagree, and this file asserts the same thing from the outside, so the check
  * itself cannot be deleted unnoticed.
  *
@@ -384,8 +383,8 @@ Deno.test("package: the workflow and install.sh read the pin instead of naming a
  * the argv it was handed, so the exec line is asserted exactly - and the stub is a shell script, so this
  * needs no bundling, no compile and no network (a few milliseconds).
  *
- * WHAT IS TESTED IS A RANGE, not a pin: `>= <pin>, < <next major>`. It was a pin until 2026-10-22, when
- * Xiaohu asked why a newer minor is refused - it is not defensible, and a newer major is. The versions
+ * WHAT IS TESTED IS A RANGE, not a pin: `>= <pin>, < <next major>` - a newer minor is accepted, and a newer
+ * major is not. The versions
  * below are derived FROM THE PIN rather than written as literals, so bumping the pin cannot quietly turn
  * these cases into a test of nothing. The two that carry the weight are numeric: `2.10.x` against a
  * `2.9.7` pin is ACCEPTED even though it sorts BELOW `2.9.7` as a string, and `3.0.0` is REFUSED

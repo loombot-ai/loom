@@ -290,13 +290,6 @@ Deno.test("tui: <Static> is never unmounted — the pager is a SIBLING, not a re
   );
 });
 
-// `tui: quitting while busy is not the keyboard's path any more` WAS HERE, AND IT IS DELETED (2026-11-24).
-// Its whole assertion was `assertStringIncludes(Deno.readTextFileSync(loom/main.ts), "if (session.busy)")`:
-// the source line, re-stated in a test. It cannot fail on a behaviour - the line is there or the file was
-// edited - and the behaviour it stood for (a keypress no longer reaching that exit) is pinned in
-// `tui_render_test.ts` ("Ctrl-D mid-turn is DECLINED"), which its own comment named. Criterion (b)
-// IMPLEMENTATION DETAIL: a test that reads a source file for a string is a second copy of the source.
-
 Deno.test("store: two sends in one held turn both draw as queued, and each draws once after the drain", async () => {
   // The bug the old single echo had: `session.send` pushes onto the root's input queue, drained at the
   // next turn boundary, and the echo held ONE string — so a second send overwrote the first, which was

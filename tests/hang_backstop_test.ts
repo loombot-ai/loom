@@ -790,8 +790,7 @@ Deno.test("SIGINT flushes the transcript and then actually kills loom", async ()
       { final: "done" },
     ]),
   );
-  // Driven through `loom acp` (task mode until 2026-12-20): the turn starts at `session/prompt`, so the old
-  // trap — a task-mode run that read a held stdin to EOF and never started — has no counterpart here.
+  // Driven through `loom acp`: the turn starts at `session/prompt`.
   // No `LOOM_ACP_TRACE_DIR`: the session writes under `<cwd>/.loom/sessions/<id>/`, the tree the poll watches.
   const acp = spawnAcp({
     cwd: workdir,
@@ -1154,7 +1153,7 @@ Deno.test({
         { final: "done" },
       ]),
     );
-    // Through `loom acp` (task mode until 2026-12-20): one session, one prompt. No `LOOM_ACP_TRACE_DIR`, so the
+    // Through `loom acp`: one session, one prompt. No `LOOM_ACP_TRACE_DIR`, so the
     // session writes under `<cwd>/.loom/sessions/<id>/`, which is why `cwd` is the temp dir. The client keeps
     // stderr as it ARRIVES (`acp.err()`), never by awaiting EOF — an assertion message is evaluated eagerly.
     const acp = spawnAcp({

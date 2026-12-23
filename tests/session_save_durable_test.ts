@@ -349,7 +349,7 @@ Deno.test("loom: a full disk during a run does not exit the process", async () =
   );
   const preload = join(workdir, "full_disk.ts");
   await Deno.writeTextFile(preload, FULL_DISK);
-  // Through `loom acp` (task mode until 2026-12-20), which does not exit on its answer: "does not exit" is
+  // Through `loom acp`, which does not exit on its answer: "does not exit" is
   // now that the prompt ANSWERS `end_turn`, the same process then still answers a request, and it exits 0
   // when its input ends.
   const acp = spawnAcp({

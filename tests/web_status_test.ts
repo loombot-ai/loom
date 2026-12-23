@@ -117,13 +117,11 @@ Deno.test("registry+web: a picture lands on the machinery that made it, not an e
 /**
  * The status line carries the CONTEXT reading, in the CLI's shape, and its WORD is the root's own status.
  *
- * Asked for by Xiaohu, 2026-09 (and narrowed by him on 2026-10-10, when both rows lost the percentage and
- * kept the pair): the terminal row showed `ctx 222k/500k 44%` and the page showed nothing, so the one
- * number that says how close a conversation is to compaction was invisible in the browser.
+ * Asked for by Xiaohu, 2026-09: the terminal row showed `ctx 222k/500k 44%` and the page showed nothing, so the
+ * one number that says how close a conversation is to compaction was invisible in the browser.
  *
- * The word was the page's own until 2026-10-05 -- "thinking…" whenever the frame said `busy` -- and this
- * row and the agent card could then name one root two ways in one instant. It is now the frame's `status`,
- * which IS `root.status` (routes.ts), the word the card, the panel row and the CLI all draw.
+ * The word is the frame's `status`, which IS `root.status` (routes.ts), the word the card, the panel row and
+ * the CLI all draw.
  */
 Deno.test("web status: the context reading is composed like the CLI row, and zeroes are dropped", () => {
   const { deliver, nodes } = runPage();
@@ -278,9 +276,8 @@ Deno.test("web status: the agent count is drawn beside ctx, and its card lists t
     "compaction: 71% cache hit over 3 compactions",
   ]);
   // THE PAIR, FROM ONE FRAME: the row's first part IS the word the card draws for that root. Nothing else
-  // makes them agree -- until 2026-10-05 they were two vocabularies, and at an instant like this one the row
-  // read "thinking…" while the card read "running" about one turn. MUTANT: drop `status` from pushFrame
-  // (routes.ts) and the row says nothing here; compose it from `busy` again and it says "thinking…".
+  // makes them agree. MUTANT: drop `status` from pushFrame (routes.ts) and the row says nothing here; compose
+  // it from `busy` and it says "thinking…".
   assertEquals(cells[4], "running", "the card's root word");
   assertEquals(
     nodes.status.textContent,

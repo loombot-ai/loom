@@ -228,10 +228,8 @@ Deno.test(
 const FIVE = ["2", "gpt-4o-mini", "https://example.test/v1", "MY_OWN_KEY_VAR", ""];
 
 Deno.test("wizard: the key question asks for a PII ENTRY NAME — no menu, no secret, and no key in the file", async () => {
-  // **THE RAW-MODE SECRET DOOR IS GONE** (Xiaohu, 2026-10-05: a key VALUE is not stored in the config), and
-  // with it the four tests that pinned it: one for the hidden question, one for the terminal that could not
-  // hide it, one for an IO with no secret door, and one for Ctrl-D at that question. What is left to pin is
-  // the NEW question and the same two invariants - what is ASKED, and what is WRITTEN.
+  // What is pinned: the question, and the two invariants - what is ASKED, and what is WRITTEN (a key VALUE is
+  // not stored in the config).
   await withHome(async (home) => {
     const { io, asked, said } = fakeIO(FIVE);
     const wrote = await runWizard({ ...io, home });

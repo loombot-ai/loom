@@ -1,11 +1,9 @@
 // THE JUDGE FOR FRONT MATTER — the thing the card said was missing.
 //
-// FOUR readers read `name`/`description` out of a README.md's front matter, and until 2026-10-09 nothing
-// put them on the SAME bytes: `search` (loom/search.ts), `loom --doctor` (loom/doctor_library.ts), the
+// FOUR readers read `name`/`description` out of a README.md's front matter, and this file puts them on
+// the SAME bytes: `search` (loom/search.ts), `loom --doctor` (loom/doctor_library.ts), the
 // library listing that goes into the prompt (loom/library.ts) and the task board's own dependency-free
-// reader (loom/library/task-board/tasks.ts, which can import nothing). The first three were hand-rolled
-// and had drifted; on the probe bytes kept in the library entry `hand-rolled-vs-the-real-thing` two of
-// them answered differently for one file, and one of those answers fed the doctor's TF-IDF summary.
+// reader (loom/library/task-board/tasks.ts, which can import nothing).
 // A drift no test compares does not go RED — it just gives two answers — so this file is that
 // comparison, and `want` in it comes from outside: an independent YAML parser (ruby 2.6.10's Psych,
 // `ruby -ryaml -e 'p YAML.load(ARGF.read)'`, run on these very bytes on 2026-10-09) and @std/yaml.

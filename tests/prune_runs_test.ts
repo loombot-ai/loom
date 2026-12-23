@@ -345,9 +345,8 @@ Deno.test("prune: the dry run deletes nothing; a path-named or missing conversat
 });
 
 Deno.test("prune: a Session prunes NOTHING at its close and sweeps no other run's scratch - it SEALS its own run", async () => {
-  // THE AUTOMATIC PRUNE IS GONE (2026-12-18). Eleven sealed runs 40 days old, two outside the newest ten:
-  // the old stop pruned those two, and the old start took every older run's `tmp/`. Now both stay exactly
-  // as they were, and what the close does to its OWN run is seal it, with its root trace kept gzipped.
+  // THERE IS NO AUTOMATIC PRUNE. Eleven sealed runs 40 days old, two outside the newest ten: all of them stay
+  // exactly as they were, and what the close does to its OWN run is seal it, with its root trace kept gzipped.
   const { workdir, folder, convo } = await folderFor("session");
   const old = mkRuns(folder, 11, 40, Date.now());
   writeConvo(convo, [compactionLine(folder, old[10])]);

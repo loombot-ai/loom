@@ -1,9 +1,7 @@
 /**
  * THE HEAD EXISTS ONCE. `loombot` serves three pages - the session page (`shared/web_page_html.ts` PAGE, which
- * is also `/` and a client's picker), the settings page and the door's pairing page (`auth.ts`) - and until 2026-10-16
- * three of them built the head as a byte-identical copy and the fourth (`auth.ts`) had drifted: no `lang`,
- * and no `interactive-widget=resizes-content`, so the pairing page was the one page whose input bar the
- * phone keyboard could push off the screen.
+ * is also `/` and a client's picker), the settings page and the door's pairing page (`auth.ts`) - and all of
+ * them build the head from one constructor.
  *
  * WHY A TEST RATHER THAN THE CONSTRUCTOR ALONE. `brand_icon.ts` puts it exactly: "a page that forgot them
  * would still WORK ... so the miss would be INVISIBLE rather than loud". A constructor makes the head one

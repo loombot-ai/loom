@@ -10,11 +10,10 @@ import {
 /**
  * The BOARD example's rules: `loom/library/building-a-loom-app/example-ttt/rules.ts`.
  *
- * **This file is where loombot's referee went.** Until 2026-09-22 a board lived in `loombot/game.ts` and the
- * daemon applied `move` frames itself; `tests/app_route_test.ts` asserted that, and those assertions are
- * here now — a move that round-trips, an illegal move refused, a win found, a bigger board with a longer
- * line. What is NOT here is the routing: a frame reaching a peer is still that file’s subject, and it
- * tests it against a generic app, because loombot no longer knows what a board is.
+ * **This file holds the board's mechanics**: a move that round-trips, an illegal move refused, a win found,
+ * a bigger board with a longer line. What is NOT here is the routing: a frame reaching a peer is
+ * `tests/app_route_test.ts`'s subject, tested against a generic app, because loombot does not know what a
+ * board is.
  *
  * **Unit-level on purpose.** The mechanics are pure functions of a position, so a socket would add a
  * process and two timeouts to every assertion and prove nothing more; what needs a live channel is the

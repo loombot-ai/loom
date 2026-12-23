@@ -113,7 +113,7 @@ export class El {
   srcWrites: string[] = [];
   /**
    * An iframe with no src has an about:blank document and a cross-origin one has none to give: the fake
-   * starts NULL, and it STAYS null now — the page no longer reads it (2026-10-02). It is kept because the
+   * starts NULL, and it STAYS null — the page does not read it. It is kept because the
    * guard's absence is what a test asserts: nothing in the frame's document may have a listener on it.
    */
   contentDocument: Doc | null = null;

@@ -20,10 +20,8 @@
  *   - `relayWords` trusting a code the far end did not choose - a 1006 has no words, it has an absence (test 2);
  *   - `closeStep` saying "the device went away; dial again", or a rate limit, or this tab's own retired twin, as
  *     if it were a refusal a person must act on (test 3);
- *   - `closeStep` stopping the page on a code the RELAY sent - 1008 `SESSION_ENDED`, "the device ended this
- *     session", the sentence a third tab got for a machine that had merely run out of room. The sentence, the
- *     constant and the frame that produced it are deleted (2026-11-03, card t20261103-162746-54c1), and
- *     `tests/client_socket_limit_test.ts` holds the whole `CLOSE_CODES` table to one `say`;
+ *   - `closeStep` stopping the page on a code the RELAY sent (`tests/client_socket_limit_test.ts` holds the
+ *     whole `CLOSE_CODES` table to one `say`);
  *   - the page handing a person the peer's log line, `socket closed: code=…`, as if it were the relay's sentence
  *     (test 4);
  *   - `#status` going on saying `connecting…` over a page that has already said why it has no link (test 5) -
@@ -89,15 +87,7 @@ function commentsRemoved(text: string): string {
   return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 }
 
-// THE TEST THAT STOOD HERE - "the page's own clock says it did not finish connecting - it does not blame the
-// relay (R10)" - IS GONE WITH ITS SUBJECT (card t20261029-022715-5649). It pinned the sentence a page clock ended
-// with (`HANDSHAKE_EXPIRED_SENTENCE`, "this page did not finish connecting; reload to try again") and the fact
-// that the sentence was said through `refusalAct` with no press. Both went when the clock did: a page that
-// concludes a dial failed is deciding something only the relay knows, and a terminal sentence with no control is
-// the owner's report ("只有刷新能救"). R10's OTHER HALF OUTLIVES IT and is its own test below: no sentence in
-// this page may claim the relay refused it.
-
-Deno.test("no sentence in this page claims a refusal - the half of R10 that outlived its clock", async () => {
+Deno.test("no sentence in this page claims a refusal (R10)", async () => {
   const text = await source("platform.relay.js");
   // CODE, NOT PROSE: the comments around the sentences quote the old words on purpose, because the next reader
   // has to know which words were wrong and why.

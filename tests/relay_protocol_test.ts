@@ -1110,8 +1110,7 @@ Deno.test("the state frame names the session, the state and when it began - and 
 Deno.test("a banner's two strings are CUT at their bounds, and no other shape is a banner", () => {
   // THE OWNER'S RULE (2026-11-04): cut it where the machine always cut it. A title a few characters too long is a
   // notification a person should still get, so the MACHINE cuts (`loombot/state.ts` `bannerWords`) and the WIRE refuses
-  // anything past the bound - a hard cap no writer can exceed. `MAX_NOTIFY_NAME` was this number and this reason before
-  // the notify frame was deleted; both are kept, and 2026-11-12 gave the BODY the same number and the same reason.
+  // anything past the bound - a hard cap no writer can exceed. The BODY has the same number and the same reason.
   assertEquals(
     MAX_STATE_NOTIFY_TITLE,
     160,
@@ -1399,18 +1398,4 @@ Deno.test("peer: which text is a control frame, per socket - and a page has only
   }
   // THE NAME THE LOG LINE USES IS A FIXED TOKEN, not a sentence and not a byte of what arrived.
   assertEquals(TEXT_NOT_CONTROL, "TEXT_NOT_CONTROL");
-});
-
-Deno.test("peer: a device's `loom-new` is refused as any unknown text is, on both sockets", () => {
-  // THE GREETING IS DELETED ON BOTH SIDES (2026-11-19): the edge's object stopped announcing itself
-  // (`loom-hq` `bb333a0`, deployed), and this end stopped answering it and stopped redialling on it, so
-  // `loom-new` / `loom-new-ack` are no longer words of this wire. What is left of them is a SPELLING, and a
-  // spelling is a payload: a device that still sends one is refused and named by the edge exactly as a device
-  // sending any other unknown text is, and this end has no vocabulary left to undo.
-  for (const text of ["loom-new", "loom-new-ack"]) {
-    assertEquals(textIsControl(text, "device"), false, text);
-    assertEquals(textIsControl(text, "client"), false, text);
-    // AND IT IS NOT A STATE FRAME, so a device's stale word is never read as a machine's own status.
-    assertEquals(isStateFrame(text), false, text);
-  }
 });

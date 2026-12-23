@@ -97,9 +97,7 @@ moved to; the check is `deno check <the file itself>`.
 
 `loom-hq/apps/loom-relay/tests/fixtures/` holds `relay_fakes.ts`, `relay_peer_fakes.ts` and
 `relay_worker_fakes.ts`. loom's own `relay_fakes.ts` and `relay_peer_fakes.ts` are LIVE here (six loom test
-files import `relay_fakes.ts`, three import `relay_peer_fakes.ts`), so neither is a relic — but they ARE copies, and the third one's fate is the rule:
-**loom's `relay_worker_fakes.ts` was DELETED on 2026-10-19 (`9a46327`)** because only loom-hq's copy had
-importers. Ask which copy has a CALLER before touching either, and never write into loom-hq from here.
+files import `relay_fakes.ts`, three import `relay_peer_fakes.ts`), so neither is a relic — but they ARE copies. Ask which copy has a CALLER before touching either, and never write into loom-hq from here.
 
 ## Before you call a change here done
 
@@ -118,25 +116,13 @@ importers. Ask which copy has a CALLER before touching either, and never write i
 
 Each was checked against the tree, not against another entry.
 
-- **`porting-python-fixtures-to-deno` — REFUTED for this directory.** The six `*_mcp_server.py` it ported
-  are GONE (`find tests -name "*.py"` is empty) and `tests/no_python_test.ts` now fails any new one. Its
+- **`porting-python-fixtures-to-deno` — REFUTED for this directory.** There is no `*.py` here
+  (`tests/no_python_test.ts` fails any new one). Its
   only `path` evidence is the glob `tests/fixtures/*_mcp_server.py`, which the inventory accepts because the
   DIRECTORY exists — **an entry standing in this area by a path that does not exist** (the
   glob-checked-by-its-directory class, third sighting). What survives has no code here: Python's spaced JSON
   (still asserted literally by `tests/mcp_test.ts:150`), code-point vs code-unit escaping, and Deno's
   ~200 ms slower child startup moving a delta assertion. LEFT, as a technique.
-- **`rewrite-scroll-event-vs-atbottom` — REFUTED in address, one line salvaged.** Its addresses are all
-  gone: `loombot/web_panel_js.ts` (DELETED; the guard lives in `client/panel.js:3486-3494`),
-  `relay/peer/main.ts` (DELETED 2026-10-19, which takes the whole `document.open()`-rewrite half with it),
-  `tests/loombot_disk_history_and_push_test.ts` (does not exist), and commit `0a03903` (not an object in this
-  repo — the branch was never pushed). The surviving line is in the traps above.
-- **`a-file-nothing-imports-passes-every-gate` and `relay-worker-decisions` LEFT THIS AREA TONIGHT, and that
-  is the count.** Both had `tests/fixtures/relay_worker_fakes.ts` as their FIRST path token; `9a46327`
-  deleted that file and the inventory dropped them to `basename`, so this area reads **8** today where it
-  read **9** at `9a46327^`. The first entry says so itself: "`library:inventory` went 4 -> 5 unjudged the
-  moment `relay_client_fakes.ts` went, and `relay-worker-decisions` fell from `path` to `basename` on the
-  strength of a path that survived." Neither belongs here: one is a repo-wide property whose fix is
-  `tools/check_tree.ts`, the other is loom-hq's relay Worker.
 - **CONFIRMED, and the rule is now in the fixture's own comment**: `xterm-headless-screen-is-a-viewport`
   (`tui_pty.ts:341-350` states it), `teardown-must-wait-for-the-child` (`3e04dde` is in this history and the
   wait is there), and `an-awaited-module-body-lands-after-its-siblings` (`board_page_board.ts`'s header
@@ -172,8 +158,8 @@ inside it — five such entries, twelve processes, the oldest fourteen days old,
 was reporting. So `Pty.open` now starts `pty_watch.ts`: a separate process whose stdin is a pipe with
 exactly one writer (the test process) and which kills the wrapper's tree when that pipe ends. The end of a
 pipe is the kernel closing a dead process's descriptors, so it covers SIGKILL, a timeout kill and a crash;
-a process group alone would not do it: `detached: true` does give a child a group of its own (it was
-believed impossible until 2026-12-18, see `loom/proctree.ts`), but a group still needs somebody ALIVE to
+a process group alone would not do it: `detached: true` does give a child a group of its own (see
+`loom/proctree.ts`), but a group still needs somebody ALIVE to
 send the signal, and the case here is the sender being dead.
 `tests/pty_reap_test.ts` holds it, and it finds the supervisor's pid by ARGV, never by name.
 

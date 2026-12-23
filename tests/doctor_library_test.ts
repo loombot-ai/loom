@@ -128,8 +128,7 @@ Deno.test("dates: missing, malformed, future and implausibly old as_of are repor
     "README.md",
   );
   entry(lib, "fine", { name: "fine", description: "d", as_of: "2026-09-20" }, "x", "README.md");
-  // A day ahead is how a UTC date looks from a machine behind it — flagged until 2026-10-02, when this
-  // system library spent an evening reporting three correct entries as "in the future".
+  // A day ahead is how a UTC date looks from a machine behind it, so it is not flagged.
   const ahead = (() => {
     const d = new Date(NOW + 86_400_000);
     const p = (n: number) => String(n).padStart(2, "0");

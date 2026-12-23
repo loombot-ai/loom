@@ -997,8 +997,7 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
 /**
  * A TITLE IS WHAT THE TAB SAYS, and renaming does not disturb what is open. The strip shows the title, else
  * the name; the href and the frame are built from the id. A re-registration that only changed the title
- * keeps the version (loombot/registered.ts), so the frame is not reloaded. (The panel had a bar repeating the
- * label, relabelled here too; it went on 2026-09-26, and the selected tab is the one place the label is.)
+ * keeps the version (loombot/registered.ts), so the frame is not reloaded.
  *
  * MUTANT, confirmed to fail here: tabEl showing app.name (the label assertion).
  */
@@ -1790,20 +1789,14 @@ Deno.test("web app menu: no apps, no control", async () => {
     "and the open menu closes rather than showing a rule alone",
   );
 });
-// **A NEW DOCUMENT OF THE PAGE IS A READER ARRIVING, WHOEVER LOADED IT** (2026-10-20, board
-// t20261019-100130-7e52). There were TWO cases here, and this file could not tell them apart on its own: the
-// BROWSER loading the page again (a refresh, a navigation), and the RELAY SHELL WRITING it over the page
-// already on screen (`document.open()`, marking each write with `document.body.dataset.relayWrites`). The
-// second case is GONE with `relay/peer/main.ts` (deleted 2026-10-19): no file in the tree writes a document
-// over a live one, the mark has no writer left, and `client/panel.js` neither reads it nor remembers a place
-// across documents any more. THE REASON THIS TEST EXISTS is still the phone report of 2026-10-09
-// ("刷新页面后聊天历史翻到了最开始，不是最后"): a FRESH DOCUMENT must go to the NEWEST message, and a reader who
-// has scrolled up must not be pulled back to it by the frames that follow.
+// **A NEW DOCUMENT OF THE PAGE IS A READER ARRIVING** (phone report, 2026-10-09: "刷新页面后聊天历史翻到了最开始，不是最后"):
+// a FRESH DOCUMENT must go to the NEWEST message, and a reader who has scrolled up must not be pulled back to
+// it by the frames that follow.
 //
 // MUTANTS, each run and RED against this test: the page opening with `atBottom` false (the first
 // assertion), and the state render scrolling whoever is there instead of only a reader at the bottom (the
-// second). The third is the case the note used to cover and nothing covers now: a SECOND document of the same
-// tab in the same sessionStorage opens at the newest message, because there is nothing left to remember.
+// second). A SECOND document of the same tab in the same sessionStorage opens at the newest message too,
+// because the page remembers no place across documents.
 Deno.test("web: a page the browser loaded lands on the newest message", async () => {
   const apps = [{ name: "paper", player: true, viewers: 1, version: 1, reveal: 0 }];
   const store = new Map<string, string>(); // ONE tab: the same sessionStorage across both documents
@@ -1906,18 +1899,13 @@ Deno.test("a page carried as a frame scrolls its own transcript, and never reads
   assertEquals(shell.scrolls, [], "and the shell's window is never asked to move anybody");
 });
 /**
- * THE APPS MENU IS THE APPS AND ONE ACTION, AND THERE IS NO LINK TO A NEW BROWSER TAB IN IT (card
- * t20261024-open-in-tab). It carried one until 2026-10-24: a real `<a target="_blank" rel="noopener">` to
- * the app on screen's own URL, and that was the MENU's way out of the frame — the sandbox has no
- * allow-popups, so from inside an app a target=_blank click opens nothing (measured 2026-09-24). It went
- * because a tab is the one place an app cannot work at the edge: there an app's socket is bridged through
- * the page that frames it, and a tab has no such page — so it would render and never connect. A control
- * that works on this machine and cannot work at the edge is worse than no control (Xiaohu: "keeping
- * something unused accumulates bugs").
+ * THE APPS MENU IS THE APPS AND ONE ACTION, AND THERE IS NO LINK TO A NEW BROWSER TAB IN IT: a tab is the
+ * one place an app cannot work at the edge - an app's socket is bridged through the page that frames it, and
+ * a tab has no such page - and the sandbox has no allow-popups, so a target=_blank click opens nothing.
  *
- * MUTANTS, each confirmed to fail here: the #appopen anchor put back in the markup (the menu is asserted to
- * carry no `id="appopen"`, no `<a`, and no `target="_blank"`); Hide taken out of the menu; the per-tab
- * arrow restored; the frame left pointing at an app that is not on screen.
+ * MUTANTS, each confirmed to fail here: an anchor in the menu (the menu is asserted to carry no
+ * `id="appopen"`, no `<a`, and no `target="_blank"`); Hide taken out of the menu; a per-tab arrow; the frame
+ * left pointing at an app that is not on screen.
  */
 Deno.test("web top row: the apps menu is the apps and Hide, no tab carries an arrow, and nothing there opens a tab", async () => {
   // THE BAR IS GONE: inside the panel, only the grip comes before the frame POOL's container.
@@ -1961,8 +1949,8 @@ Deno.test("web top row: the apps menu is the apps and Hide, no tab carries an ar
     PAGE.indexOf('<div id="app"') < PAGE.indexOf('<div id="appmenu"'),
     "the menu comes after #app, so it paints over it by document order",
   );
-  // AND NO LINK, AND NOTHING THAT ASKS FOR A TAB. #appopen was here until 2026-10-24; the menu is the rows
-  // of #tabs and one button, so a link anywhere inside it is that control coming back.
+  // AND NO LINK, AND NOTHING THAT ASKS FOR A TAB: the menu is the rows of #tabs and one button, so a link
+  // anywhere inside it is a way out of the frame.
   assert(
     !menu.includes("appopen"),
     "the open-in-a-tab control is gone from the markup, not hidden",

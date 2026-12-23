@@ -12,7 +12,7 @@
  *
  * WHY NOT A PROCESS GROUP, which is the neat fix and the one this repo wanted. `kill(-pgid)` reaps a
  * group in one call, and `Deno.Command`'s `detached: true` DOES make one (it `setsid`s the child —
- * written here as impossible until 2026-12-18; `loom/proctree.ts` has the measurement). But a group
+ * `loom/proctree.ts` has the measurement). But a group
  * still needs somebody ALIVE to send the signal, so it answers the crash case only in combination with
  * something like this file.
  *

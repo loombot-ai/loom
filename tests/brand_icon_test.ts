@@ -194,11 +194,10 @@ Deno.test("the home-screen icon is the landing page's file, loombot declares no 
 });
 
 Deno.test("the three heads carry the same icon line, and they carry it from one place", async () => {
-  // TWO HEADS, AND THAT IS THE WHOLE TREE NOW: the page at `/`, `/session/<id>` and the three settings addresses is
-  // one file, and the door's pairing page is the other. It was three until 2026-10-23 - `loombot/settings_page.ts`
-  // built a head of its own for a settings PAGE that the sheet replaced (card t20261022-t20261023-024629-d583),
-  // and four before that. A page that forgot the icon would still WORK - the browser asks for /favicon.ico by
-  // itself and loombot answers its 204 - so the miss would be invisible, which is what this test is for.
+  // TWO HEADS: the page at `/`, `/session/<id>` and the three settings addresses is one file, and the
+  // door's pairing page is the other. A page that forgot the icon would still WORK - the browser asks for
+  // /favicon.ico by itself and loombot answers its 204 - so the miss would be invisible, which is what this
+  // test is for.
   const heads: Record<string, string> = {
     "shared/web_page_html.ts": "the page at /, /session/<id> and the three settings addresses",
     "loombot/auth.ts": "the door's pairing page",

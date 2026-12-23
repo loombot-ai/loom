@@ -681,8 +681,7 @@ Deno.test("web: Interrupt is in the ⋯ menu, live only mid-turn, and an interru
   assertEquals(page.sockets(), 2);
   page.openSocket();
   // THE WATCH ASK IS NOT ONE OF THESE. It rides every open by design (`client/conversation.js` `onOpen`,
-  // card t20261019-213042-a6d0) and it is the page's own business, not the queue's. THE VISIBILITY REPORT THAT USED
-  // TO RIDE WITH IT IS GONE (card t20261028-041748-2963) - no heartbeat on either side - so the only frame a
+  // card t20261019-213042-a6d0) and it is the page's own business, not the queue's. So the only frame a
   // reconnect flushes besides the ask is the typed message, and never the interrupt.
   const flushed = sent.map((s) => JSON.parse(s).type).filter((t) => t !== "watch")
     .slice(1);
@@ -958,10 +957,8 @@ Deno.test("web input: a kill still happens when the editor command is refused or
  *
  *   1. NO CLOCK. The rig's `clock()` reads the timer the page installed, and there is none.
  *   2. A NUDGE IS A NUDGE, and `{"event":"apps"}` redraws the strip from a fresh SERVER answer.
- *      **`sessions` IS THE EXCEPTION SINCE 2026-10-22** (card t20261022-t20261023-031657-add6): it carries
- *      the rows that moved and the ids that are gone, so a status flip costs NO read at all. The bare name
- *      used to be answered with a full read and is not any more (2026-10-30, the test below): nothing sends
- *      it, and the two tests after this one are what measure the half that stayed.
+ *      **`sessions` IS THE EXCEPTION**: it carries the rows that moved and the ids that are gone, so a status
+ *      flip costs NO read at all; the two tests after this one measure it.
  *   3. AN UNKNOWN EVENT IS IGNORED, which is what makes a tab left open across this deploy keep working.
  */
 Deno.test("web: the conversation page has no poll clock, and the nudges are what redraw it", async () => {

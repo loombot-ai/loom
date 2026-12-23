@@ -630,8 +630,7 @@ Deno.test("layout: a sub-agent STOPPED with stopWorker still gets its trace at c
 // O(new messages), rewritten only when compaction or a quarantine changed history, never throwing into a
 // turn — and close finishes the run's files without dumping the transcripts a second time. Here rather
 // than in a file of their own because they assert the same thing this file does, what a run leaves on
-// disk. (The other reason was the lanes' wall budget — a new file could tip it and only an idle-machine
-// calibration should move it — and both went with `tools/lanes.ts`, deleted 2026-10-01.)
+// disk.
 const read = (p: string) => Deno.readTextFileSync(p);
 const ino = (p: string) => Deno.statSync(p).ino;
 const sys = { role: "system", content: "PROMPT" };

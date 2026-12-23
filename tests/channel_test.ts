@@ -331,11 +331,6 @@ Deno.test("channel: a CLEAN close is one line in the log, and it dials back in",
       false,
       "there is no notice to send on a departure: " + r.out.raw(),
     );
-    // **AND NOTHING IS HANDED TO THE APP**. `wantsIdle()` — the parameter named `notifyWhenIdle`, whose
-    // answer decided `notifications/app/idle` and, after that push was deleted, dropped the viewer's stale
-    // dirty flag — used to be CALLED here, exactly once per departure. It is deleted (2026-10-20) with the
-    // `show` refusal it backed up, so what is left of this moment is the log line asserted above and the
-    // redial: there is no hook left for a test to count, which is why the count is gone rather than zero.
 
     // GRACEFUL UNMOUNT, which the route sees as the code it is documented to send.
     await r.ch.unmount("player unmounted by the test");

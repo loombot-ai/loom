@@ -3,8 +3,8 @@
 // three actions - list, revoke, revoke all - as tests that are not optional).
 //
 // WHY A FILE OF ITS OWN. The store's own properties are in devices_test.ts (the file, its mode, its
-// fail-closed reading) and the door's are in pairing_enroll_test.ts. THIS file is about the half that did not
-// exist until 2026-10-06: the three routes and the section that reaches them. Every claim here is about a REAL
+// fail-closed reading) and the door's are in pairing_enroll_test.ts. THIS file is about the three routes and
+// the section that reaches them. Every claim here is about a REAL
 // SERVER answering a real request, because the ones that matter cannot be proved from a store:
 //
 //   1. NO SESSION MEANS REFUSAL - for the list and for both writes. A revocation surface an unauthenticated
