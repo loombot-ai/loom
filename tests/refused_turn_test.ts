@@ -26,6 +26,7 @@ import {
 } from "./fixtures/fake_rejecting_providers.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { answered, begin } from "./fixtures/one_task.ts";
+import { within } from "./fixtures/stream_stall_cases.ts";
 
 // deno-lint-ignore no-explicit-any -- decoded JSON request bodies.
 type Json = any;
@@ -78,32 +79,18 @@ function handoffWaiter() {
   let wake = () => {};
   return {
     hook: () => wake(),
-    answered: async (root: AgentWorker, from: number) => {
-      let ceiling: ReturnType<typeof setTimeout> | undefined;
-      const hung = new Promise<never>((_, reject) => {
-        ceiling = setTimeout(
-          () =>
-            reject(
-              new Error(
-                "the root never answered within 15s — a hang, not a verdict: " + root.status,
-              ),
-            ),
-          15_000,
-        );
-      });
-      try {
-        while (!(root.steps > from && answered(root))) {
-          await Promise.race([new Promise<void>((r) => wake = r), hung]);
-        }
-      } finally {
-        clearTimeout(ceiling);
-      }
-    },
+    answered: (root: AgentWorker, from: number) =>
+      within(
+        15_000,
+        "the root to answer (a hang, not a verdict)",
+        (async () => {
+          while (!(root.steps > from && answered(root))) await new Promise<void>((r) => wake = r);
+        })(),
+      ),
   };
 }
 
 /** One root sent one message, resuming `history` against `provider`, until it hands off. */
-
 async function oneTurn(
   provider: Provider,
   history: ChatMessage[],

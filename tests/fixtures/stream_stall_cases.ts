@@ -266,14 +266,16 @@ export function turn(
   sent?: (s: AbortSignal) => void,
 ) {
   return withTurnDeadline(
-    (s, onWire, onEvent, onRestart, onRefused) =>
-      p.generate([{ role: "user", content: [{ type: "text", text: "hi" }] }], [], {
-        signal: (sent?.(s), s),
+    (s, onWire, onEvent, onRestart, onRefused) => {
+      sent?.(s);
+      return p.generate([{ role: "user", content: [{ type: "text", text: "hi" }] }], [], {
+        signal: s,
         onWire,
         onEvent: seen ? () => (onEvent(), seen()) : onEvent,
         onRestart,
         onRefused,
-      }),
+      });
+    },
     {
       ms,
       silenceMs,
@@ -316,8 +318,9 @@ export type Register = (t: Deno.TestDefinition) => void;
 /**
  * RUN `body` ON A FAKE CLOCK that only the body moves, under a REAL ceiling. The ceiling is armed before the
  * clock is faked (`within` arms it synchronously while the body is parked at its `await null`), so a body
- * waiting on an event that never comes fails with `what` instead of hanging on a clock no one moves; and the
- * clock is restored in `finally`, which runs even when the ceiling fires and the body is still parked.
+ * waiting on an event that never comes fails with `what` instead of hanging on a clock no one moves. The
+ * clock is restored TWICE over: inside the body's own `finally`, before `within` clears its real ceiling, and
+ * in the outer `finally`, for when the ceiling fires and the body is still parked.
  */
 export async function onFrozenClock(
   what: string,
