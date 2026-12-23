@@ -11,9 +11,6 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
 - `live.ts` — **`LiveSession`, an ACP session's lifecycle**: `Session.open` plus live trace
   persistence, the MCP-call record, `loom-trajectory.json` and the projection; one turn (`turn`), cancel, and
   close.
-- `client.ts` — **the repo's own ACP client** (`spawnAcp`) for its tests and tools, and, as a command, ONE task
-  as ONE prompt: `deno run -A loom/acp/client.ts <loom command...> acp [flags...] -- <task>` prints the reply and
-  exits with the code in the table below. `loom_harbor` runs a trial with it.
 - `backend.ts` — **`LoomBackend`**: one `LiveSession` per ACP session, opened at the first prompt (so the model
   can be chosen first), a prompt's usage from `usage.jsonl`, and how a turn ended as a stop reason. And **the
   opening**: one turn loom takes before the client's first message, whose real `repl_run` calls start the
@@ -99,13 +96,13 @@ and send the last line as the prompt.
 
 ## How a turn ends
 
-| Ending                                | `loom acp`                                                         | `client.ts` as a command (`exitCodeOf`) |
-| ------------------------------------- | ------------------------------------------------------------------ | --------------------------------------- |
-| completed                             | `stopReason: "end_turn"`                                           | exit 0                                  |
-| the provider refused the content      | `stopReason: "refusal"`                                            | exit 3                                  |
-| a provider error outlived its retries | JSON-RPC error `-32001` on `session/prompt`, notices in `data`     | exit 1                                  |
-| `session/cancel`                      | `stopReason: "cancelled"`                                          | exit 1                                  |
-| SIGTERM / SIGINT / SIGHUP             | the prompt in flight answers `cancelled`; then the signal's status | exit 1                                  |
+| Ending                                | `loom acp`                                                         |
+| ------------------------------------- | ------------------------------------------------------------------ |
+| completed                             | `stopReason: "end_turn"`                                           |
+| the provider refused the content      | `stopReason: "refusal"`                                            |
+| a provider error outlived its retries | JSON-RPC error `-32001` on `session/prompt`, notices in `data`     |
+| `session/cancel`                      | `stopReason: "cancelled"`                                          |
+| SIGTERM / SIGINT / SIGHUP             | the prompt in flight answers `cancelled`; then the signal's status |
 
 ACP has no "error" stop reason, hence the JSON-RPC error. An ACP session is interactive, so the error does not
 end it: the next prompt retries from the same transcript.
