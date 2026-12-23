@@ -85,8 +85,11 @@ folder. `parseSpec` reports every problem at once.
   must occur exactly once (else setup fails — an arm cannot silently equal the control); `patch` a unified diff.
 - `tree: "<rev>"` — a loom TREE: `git archive <rev>` of this repo into `OUT/arms/NAME/tree`, then `patch` and
   `edits` on it; the library defaults to that tree's.
-- `command` — the loom argv, `{tree}` substituted (default `deno run -A --config {tree}/deno.json
-  {tree}/loom/main.ts`); `env` — extra environment.
+- `command` — the loom argv that `acp` is appended to, `{tree}` substituted (default `deno run -A --config
+  {tree}/deno.json {tree}/loom/main.ts`); `env` — extra environment. **A trial is one `loom acp` session** (the task
+  is its one prompt; it was a task-mode run until 2026-12-20), so a `tree` arm must be a rev that has `loom acp`.
+  `result.json`'s `code` keeps task mode's meaning (0 completed, 1 failed or timed out, 3 refused) and
+  `stopReason` is the prompt's own; `answer.txt` is the reply's text.
 
 Setup writes `OUT/arms/NAME.diff` against the first arm and lists the differing files: read it before a batch.
 

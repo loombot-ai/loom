@@ -21,7 +21,7 @@ export interface ArmSpec {
   edits?: Edit[];
   /** The system library the arm runs with: `from` (default: `<tree>/loom/library`), then a patch/edits. */
   library?: { from?: string; patch?: string; edits?: Edit[] };
-  /** The loom command; {tree} is the arm's tree. Default: deno run -A --config {tree}/deno.json {tree}/loom/main.ts */
+  /** The loom command, before `acp`; {tree} is the arm's tree. Default: deno run -A --config {tree}/deno.json {tree}/loom/main.ts */
   command?: string[];
   /** Extra environment for the trial (never credentials — those come from AGENT_AB_AWS_PROFILE). */
   env?: Record<string, string>;

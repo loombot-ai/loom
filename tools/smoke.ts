@@ -11,8 +11,11 @@
 // Each case asserts an OBSERVABLE OUTCOME, never wording: a real model paraphrases, so asserting on its
 // prose is how a smoke test becomes noise that gets disabled.
 
+import { spawnAcp } from "../loom/acp/client.ts";
+
 const MODEL = Deno.env.get("SMOKE_MODEL") ?? "bedrock:us.anthropic.claude-opus-5";
-const LOOM = new URL("../loom/main.ts", import.meta.url).pathname;
+/** A whole case's bound: one real-model turn, with its tool calls. A hang detector, not a measurement. */
+const TURN_MS = 15 * 60_000;
 
 type Case = {
   name: string;
@@ -209,16 +212,28 @@ async function run(c: Case) {
   const dir = await Deno.makeTempDir({ prefix: "smoke-" });
   if (c.setup) await c.setup(dir);
   const t0 = Date.now();
-  const cmd = new Deno.Command(Deno.execPath(), {
-    args: ["run", "-A", LOOM, c.task, "--provider", MODEL, "--add-dir", dir],
+  // ONE ACP SESSION, ONE PROMPT (`loom acp`; this was a task-mode run until 2026-12-20). The answer is the
+  // reply's `agent_message_chunk` text, which is what task mode printed on stdout. No LOOM_ACP_TRACE_DIR, so
+  // the session lives under `<dir>/.loom/sessions/` exactly as the task run's did.
+  const acp = spawnAcp({
     cwd: dir,
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
+    args: ["--provider", MODEL, "--add-dir", dir],
+    env: {},
+    waitMs: TURN_MS,
   });
-  const out = await cmd.output();
-  const text = new TextDecoder().decode(out.stdout);
-  const err = new TextDecoder().decode(out.stderr);
+  let text = "";
+  let refused = "";
+  try {
+    const sid = await acp.open();
+    const done = await acp.prompt(sid, c.task);
+    if (done.error) refused = `the prompt failed: ${JSON.stringify(done.error).slice(0, 300)}`;
+    text = acp.answer(sid);
+  } catch (e) {
+    refused = String(e).slice(0, 300);
+  } finally {
+    await acp.close().catch(() => {});
+  }
+  const err = acp.err();
 
   // The trace, found rather than assumed: the session id is generated per run.
   const trace: Msg[] = [];
@@ -246,7 +261,7 @@ async function run(c: Case) {
 
   // A SILENT STALL is its own failure, checked for every case: exit 0 having done nothing is exactly the
   // bug this file was written for, and no per-case assertion would catch it on a task it half-answered.
-  let problem = c.check({ text, trace, files });
+  let problem = refused || c.check({ text, trace, files });
   if (!problem && assistantTurns(trace) === 0) problem = "the model produced no assistant turn";
   if (!problem && /never closed|left as text/.test(err)) {
     problem = `loom reported a malformed block: ${err.match(/\[loom\][^\n]*/)?.[0] ?? ""}`;

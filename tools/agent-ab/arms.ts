@@ -114,6 +114,7 @@ export interface BuiltArm {
   tree: string;
   /** The system library template (copied per trial). */
   library: string;
+  /** The argv `acp` is appended to: each trial is one `loom acp` session (`trial.ts` `acpTrial`). */
   command: string[];
   env: Record<string, string>;
 }
