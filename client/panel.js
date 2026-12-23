@@ -4288,11 +4288,8 @@ async function provCodexRefresh() {
 function provCodexWatch() {
   if (settingsState.provCodexTimer) return;
   settingsSet({ provCodexTicks: 0 });
-  // A POLL, AND WHY NO EVENT REPLACES IT YET: this page's socket carries a `provider` frame (`loombot/routes.ts`
-  // `pushClients`), but a sign-in is not part of what that frame watches, and two of the three ways a sign-in
-  // ends are seen only when this route is READ (`loombot/codex_signin.ts` `state`): the credential file
-  // landing while `codex login` still runs (loombot stats its mtime then; it does not watch it) and the
-  // five-minute bound. The login child's exit is the third, and an event, but only on loombot's side.
+  // A POLL: the sign-in's end is not in any pushed frame (`routes.ts` `pushClients` compares the provider
+  // config only), and two of its ends — the credential landing, the five-minute bound — are seen only on a read.
   var timer = setInterval(function () {
     settingsSet({ provCodexTicks: settingsState.provCodexTicks + 1 });
     if (
