@@ -7,8 +7,8 @@
  * exports `GIT_INDEX_FILE=.git/index` instead. Every child of the gate inherits it, and **`-C <dir>` does
  * NOT beat `GIT_DIR`**: the variable wins, so the directory argument is silently ignored.
  *
- * WHAT THAT DID, in the two tests that build git fixtures with `git -C <tmpdir> init/add/commit`
- * (`tests/doctor_library_test.ts`, `tools/agent-ab/agent_ab_test.ts`): under a push they acted on the
+ * WHAT THAT DID, in the tests that built git fixtures with `git -C <tmpdir> init/add/commit`
+ * (`tests/doctor_library_test.ts`): under a push they acted on the
  * WORKTREE and not on the fixture. `git add -A` REPLACED the worktree's index with the fixture's file list —
  * so the whole real tree read as untracked, plus `M loom/library/README.md` and `D loom/verbs.ts` — and
  * `git commit` put the fixture's own commits (`first`, `change a`, `drop gone`, `more`, `refs`, `x`) on its

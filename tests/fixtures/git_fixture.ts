@@ -1,8 +1,7 @@
 /**
  * THE GIT FIXTURES THE SUITE BUILDS, in ONE place — so the rule that keeps them inside their own temp dir
- * cannot be got right in one file and forgotten in the next. It was got wrong in two: this helper was copied
- * as a private `git()` in `tests/doctor_library_test.ts` and as `gitRepo()`'s loop in
- * `tools/agent-ab/agent_ab_test.ts`, and BOTH handed a real repository the fixture's index and commits.
+ * cannot be got right in one file and forgotten in the next. It was got wrong where it was copied: as a private
+ * `git()` in `tests/doctor_library_test.ts`, which handed a real repository the fixture's index and commits.
  *
  * THE RULE, measured: an inherited `GIT_DIR`/`GIT_INDEX_FILE` — which a git hook exports into every child of
  * `deno task check`, and `tools/hooks/pre-push` runs it — BEATS `git -C <dir>`. `gitIn()` therefore spawns

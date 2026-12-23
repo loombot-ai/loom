@@ -29,7 +29,7 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
 - `library_env.ts` — `LOOM_SYSTEM_LIBRARY` and `LOOM_EXTRA_LIBRARY`, composed into one system root.
 - `client.ts` — **`spawnAcp`, the repo's own ACP client**: `loom acp` as a subprocess, newline JSON-RPC, the
   collected `session/update`s, stderr, a bounded wait per call, signals, and a close that drains and returns the
-  exit status. Used by `tests/` and `tools/` (`smoke.ts`, `agent-ab/`) and by nothing in loom.
+  exit status. Used by `tests/` and `tools/smoke.ts` and by nothing in loom.
 - `mod.ts` — **`acpCommand`**: flags and environment, stdout reserved for the protocol, signals through the CLI's
   own `flushOnSignal`. Before the protocol starts it makes the CLI's own checks through the CLI's own code: a
   refused flag value (`checkFlagValues`, e.g. `--max-context 0`) exits 2. The CLI's start sweeps

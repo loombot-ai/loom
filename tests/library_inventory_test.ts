@@ -154,7 +154,7 @@ Deno.test("report: every area is printed, and each number says which sentence it
   const at = await repo();
   try {
     // 25 areas, which is more than the top-20 slice the report used to print: the 21st to the 25th fell
-    // off the end, and `tools/agent-ab/` and `tools/sessreview/` are that shape in the real library.
+    // off the end, and `tools/sessreview/` is that shape in the real library.
     for (let i = 0; i < 25; i++) {
       await Deno.mkdir(at + "/tools/a" + i, { recursive: true });
       await Deno.writeTextFile(at + "/tools/a" + i + "/f.ts", "// x\n");
