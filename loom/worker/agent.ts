@@ -3025,7 +3025,9 @@ export class AgentWorker extends Worker {
       wake: () => !this.#inOpening && (this.inputQueue.length > 0 || this.#answeredThisTurn),
       // Both undefined unless a test set them, and then `Repl.run`'s own defaults apply.
       waitMs: this.#replWaitMs,
-      maxWaitMs: this.#replMaxWaitMs,
+      // NO CEILING during the opening either, for the same reason: past it the call would be promoted. Its own
+      // bounds are inside it (a mount's handshake and tool list), and the run's time limit is above it.
+      maxWaitMs: this.#inOpening ? Infinity : this.#replMaxWaitMs,
       // The payload, straight from the tool argument to the child's formal parameter: nothing here
       // inspects, escapes or embeds it. Undefined when the call carried none (`JSON.stringify` drops
       // the field, so a body without one gets no `literal` at all rather than an empty string).

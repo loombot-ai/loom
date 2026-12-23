@@ -422,6 +422,36 @@ Deno.test("opening, CLI INTERACTIVE (no time limit): none — the first message 
   }
 });
 
+Deno.test("opening: a call that outlasts the repl's wait ceiling still answers IN PLACE, never promoted", async () => {
+  const dir = await scratchDir("acp-owned-");
+  const script = join(dir, "script.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ final: "answered" }]));
+  const session = await Session.open({
+    maxContext: DEFAULT_MAX_CONTEXT,
+    task: "",
+    workdir: dir,
+    provider: "scripted:" + script,
+    mode: "interactive",
+    home: dir,
+    opening: ['await new Promise((r) => setTimeout(r, 1500));\nreturn "slow-but-in-place";'],
+    // The ceiling a model's call is promoted at, far below the call's 1.5 s.
+    replWaitMs: 100,
+    replMaxWaitMs: 300,
+  });
+  try {
+    const root = session.start();
+    session.send("hello");
+    await until("the turn", () => root.transcript.some((m) => m.from === "agent") && !session.busy);
+    const result = root.transcript.find((m) =>
+      m.role === "tool" && m.tool_call_id === "loom_opening_1"
+    );
+    assertStringIncludes(JSON.stringify(result?.content), "slow-but-in-place");
+  } finally {
+    await session.close();
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+});
+
 Deno.test("loom acp: two runs with the same servers send a BYTE-IDENTICAL opening, a capped report included", async () => {
   const bytes = async () => {
     const { msgs } = await acpRun([], ["verbose", "b"], [{ final: "done" }]);
