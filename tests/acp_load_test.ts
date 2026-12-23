@@ -37,8 +37,8 @@ const HISTORY: ChatMessage[] = [
   { role: "assistant", content: "Remembered.", from: "agent" },
 ];
 
-/** A `loom acp` on a scripted model. */
-async function rig(steps: unknown[]) {
+/** A `loom acp` on a scripted model; `flags` go after `loom acp`. */
+async function rig(steps: unknown[], flags: string[] = []) {
   const dir = await scratchDir("acp-load-");
   const ws = join(dir, "ws");
   await Deno.mkdir(ws, { recursive: true });
@@ -46,7 +46,7 @@ async function rig(steps: unknown[]) {
   await Deno.writeTextFile(script, JSON.stringify(steps));
   const acp = spawnAcp({
     cwd: ws,
-    args: ["--library", join(dir, "lib")],
+    args: ["--library", join(dir, "lib"), ...flags],
     env: childEnv({
       LOOM_ACP_PROVIDER: `scripted:${script}`,
       HOME: dir,
@@ -107,9 +107,12 @@ Deno.test("session/load replays a stored conversation, mounts the client's serve
     const done = await acp.prompt("20261220T000000-old1", "which word?");
     assertEquals((done.result as Msg)?.stopReason, "end_turn", JSON.stringify(done.error));
     const updates = acp.updates("20261220T000000-old1", from);
-    // the mounted server answered the repl call: mounted on LOAD, as `session/new` mounts
-    const call = updates.find((u) => u.sessionUpdate === "tool_call_update");
-    assertStringIncludes(String((call?.rawOutput as Msg | undefined)?.output), "5");
+    // mounted on LOAD, in the opening, as `session/new` mounts: its summary first, then the model's call answered
+    const results = updates.filter((u) => u.sessionUpdate === "tool_call_update").map((u) =>
+      String((u.rawOutput as Msg | undefined)?.output)
+    );
+    assertEquals(results[0], "mini: started");
+    assertStringIncludes(results.at(-1)!, "5");
     const texts = sentTexts(
       updates.filter((u) => u.sessionUpdate === "agent_message_chunk").map((u) =>
         String((u.content as Msg).text)
@@ -198,6 +201,63 @@ Deno.test("session/load, then a model chosen for the loaded session, then a prom
     assertStringIncludes(acp.answer("old2", from), "from the chosen model");
   } finally {
     assertEquals((await acp.close()).code, 0, acp.err().slice(-2000));
+  }
+});
+
+const MINI = [{ name: "mini", command: Deno.execPath(), args: ["run", "-A", mini], env: [] }];
+const READ = "name: unattended-task";
+
+Deno.test("load + opening: a TASK session whose history has no opening gets one - the mounts, then the entry's read", async () => {
+  const { ws, acp } = await rig([{ sent: true }], ["--task-ttl", "600"]);
+  writeSession(join(ws, ".loom", "sessions", "old3", "conversation.jsonl"), HISTORY);
+  try {
+    await acp.initialize();
+    const loaded = await acp.call("session/load", { sessionId: "old3", cwd: ws, mcpServers: MINI });
+    assertEquals(loaded.error, undefined, JSON.stringify(loaded));
+    const from = acp.got.length;
+    await acp.prompt("old3", "go on");
+    const texts = sentTexts(acp.answer("old3", from));
+    assertEquals(count(texts, "mini: started"), 1, "the mounts, reported");
+    assertEquals(count(texts, READ), 1, "the entry read once");
+    assert(
+      texts.indexOf("Remembered.") < texts.findIndex((x) => x.includes(READ)),
+      "after the history",
+    );
+  } finally {
+    assertEquals((await acp.close()).code, 0, acp.err().slice(-2000));
+  }
+});
+
+Deno.test("load + opening: a history that HAS an opening gets the mounts again (a new process) and no second read", async () => {
+  const dir = await scratchDir("acp-load-");
+  const ws = join(dir, "ws");
+  await Deno.mkdir(ws, { recursive: true });
+  const env = (steps: unknown[]) => {
+    const script = join(dir, `script-${crypto.randomUUID()}.json`);
+    Deno.writeTextFileSync(script, JSON.stringify(steps));
+    return childEnv({ LOOM_ACP_PROVIDER: `scripted:${script}`, HOME: dir });
+  };
+  const args = ["--library", join(dir, "lib"), "--task-ttl", "600"];
+  const first = spawnAcp({ cwd: ws, args, env: env([{ final: "first answer" }]) });
+  let id = "";
+  try {
+    id = await first.open(ws, MINI);
+    assertEquals(((await first.prompt(id, "start")).result as Msg)?.stopReason, "end_turn");
+  } finally {
+    assertEquals((await first.close()).code, 0, first.err().slice(-2000));
+  }
+  const second = spawnAcp({ cwd: ws, args, env: env([{ sent: true }]) });
+  try {
+    await second.initialize();
+    const loaded = await second.call("session/load", { sessionId: id, cwd: ws, mcpServers: MINI });
+    assertEquals(loaded.error, undefined, JSON.stringify(loaded));
+    const from = second.got.length;
+    await second.prompt(id, "go on");
+    const texts = sentTexts(second.answer(id, from));
+    assertEquals(count(texts, "mini: started"), 2, "mounted, and reported, in each process");
+    assertEquals(count(texts, READ), 1, "the entry read in the first process only");
+  } finally {
+    assertEquals((await second.close()).code, 0, second.err().slice(-2000));
   }
 });
 
