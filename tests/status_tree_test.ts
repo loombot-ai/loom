@@ -12,6 +12,7 @@ import type { Worker } from "../loom/worker/worker.ts";
 import { agentStats, cacheRate } from "../loombot/agent_stats.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { runToPark } from "./fixtures/one_task.ts";
 
 /** Drive a scripted conversation to its first park, then read the row. */
 async function statusAfter(script: unknown[]) {
@@ -21,8 +22,6 @@ async function statusAfter(script: unknown[]) {
   const session = await Session.open({
     workdir,
     provider: `scripted:${file}`,
-    task: "",
-    mode: "interactive",
     maxContext: 120_000,
     maxProcesses: 24,
   });
@@ -215,8 +214,6 @@ Deno.test("status: my own live exec is ME running, not a descendant working", as
   const session = await Session.open({
     workdir,
     provider: `scripted:${file}`,
-    task: "",
-    mode: "interactive",
     maxContext: 120_000,
     maxProcesses: 24,
   });
@@ -303,7 +300,6 @@ Deno.test("status: a live provider call wins the word, even while a repl is mid-
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "hold a call open over a promoted exec",
     provider,
     // The promotion seam: a 100 ms grace, so the slow exec is promoted once the fast one has answered
     // rather than at `REPL_MAX_WAIT_MS`.
@@ -311,7 +307,7 @@ Deno.test("status: a live provider call wins the word, even while a repl is mid-
     maxProcesses: 8,
   });
   const fake = (r: Rollout) => ({ rollout: r, contextLimit: 120_000 }) as unknown as Session;
-  const running = rollout.run();
+  const running = runToPark(rollout, "hold a call open over a promoted exec");
   try {
     // Two samples, because a precedence has two directions and one of them is the over-tightening
     // mistake: a repl busy with NO call open must still read `running`, or `thinking` has swallowed a
@@ -593,9 +589,7 @@ Deno.test("agent stats: a real rollout counts a sub-agent in when it starts and 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "say ok",
     provider,
-    mode: "interactive",
     maxProcesses: 8,
   });
   const until = async (what: string, ok: () => boolean) => {
@@ -607,6 +601,7 @@ Deno.test("agent stats: a real rollout counts a sub-agent in when it starts and 
   };
   try {
     const root = rollout.start();
+    root.send("say ok");
     await until("the root to answer", () => root.usage.turns > 0);
     assertEquals(agentStats(rollout).live, 1, "the root alone");
 

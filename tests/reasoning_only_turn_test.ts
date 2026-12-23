@@ -18,6 +18,7 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import type { AssistantTurn, GenerateOptions } from "../loom/providers/types.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { runToPark } from "./fixtures/one_task.ts";
 
 /** What a parser throws, or a failure if it returned. */
 function thrown(f: () => unknown): unknown {
@@ -141,7 +142,7 @@ const exhausted = () =>
 const lines = (path: string) =>
   Deno.readTextFileSync(path).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
 
-async function taskRun(provider: Counted) {
+async function oneTurn(provider: Counted) {
   const workdir = await scratchDir("loom-reasoning-only-");
   const runDir = join(workdir, "run-20261215T000000");
   const rollout = new Rollout({
@@ -150,12 +151,10 @@ async function taskRun(provider: Counted) {
     maxContext: DEFAULT_MAX_CONTEXT,
     maxProcesses: 8,
     replWaitMs: 30_000,
-    // A TASK run, the one the bug ended: a provider error there is fatal (`fatalOnProviderError`).
-    task: "ROOT: solve the puzzle",
     provider,
   });
   try {
-    const result = await rollout.run();
+    const result = await runToPark(rollout, "ROOT: solve the puzzle");
     const usage = join(runDir, "root", "trace", "usage.jsonl");
     return { result, usage: existsSync(usage) ? lines(usage) : [] };
   } finally {
@@ -169,7 +168,7 @@ Deno.test("agent: a reasoning-only turn at the cap is sent again and the task co
     { throws: exhausted() },
     { final: "solved", usage: { input: 10, output: 900, cacheRead: 5000, cacheWrite: 0 } },
   ]);
-  const { result, usage } = await taskRun(provider);
+  const { result, usage } = await oneTurn(provider);
   assertEquals(result.outcome, "completed", "the run survives the reasoning-only turn");
   assertEquals(result.exitCode, 0);
   assertEquals(result.finalText, "solved");
@@ -185,16 +184,14 @@ Deno.test("agent: a reasoning-only turn at the cap is sent again and the task co
   assertEquals(usage[1].retryOf, 1);
 });
 
-Deno.test("agent: a model that does it every time ends the run after a bounded number of attempts, saying so", async () => {
+Deno.test("agent: a model that does it every time is given up on after a bounded number of attempts, saying so", async () => {
   const provider = new Counted([
     { throws: exhausted() },
     { throws: exhausted() },
     { throws: exhausted() },
     { final: "never reached" },
   ]);
-  const { result, usage } = await taskRun(provider);
-  assertEquals(result.outcome, "failed");
-  assertEquals(result.exitCode, 1);
+  const { result, usage } = await oneTurn(provider);
   assertEquals(provider.calls, REASONING_RETRIES + 1, "bounded: no call past the retry budget");
   assertEquals(usage.length, REASONING_RETRIES + 1);
   const said = JSON.stringify(result.handoffs) + result.finalText;
@@ -206,7 +203,7 @@ Deno.test("agent: a model that does it every time ends the run after a bounded n
   assertStringIncludes(said, `the same on all ${REASONING_RETRIES + 1} attempts`);
 });
 
-Deno.test("agent: any other empty turn still fails the task on the first attempt", async () => {
+Deno.test("agent: any other empty turn is a provider error on the first attempt", async () => {
   const provider = new Counted([
     {
       throws: new Error(
@@ -215,19 +212,18 @@ Deno.test("agent: any other empty turn still fails the task on the first attempt
     },
     { final: "never reached" },
   ]);
-  const { result } = await taskRun(provider);
-  assertEquals(result.outcome, "failed");
+  const { result } = await oneTurn(provider);
   assertEquals(provider.calls, 1, "not re-sent");
   assertStringIncludes(JSON.stringify(result.handoffs) + result.finalText, "stopReason: end_turn");
 });
 
-Deno.test("agent: a content refusal is still not re-sent and still ends as refused", async () => {
+Deno.test("agent: a content refusal is still not re-sent", async () => {
   const provider = new Counted([
     { throws: new ContentRefusal("bedrock", "stopReason: content_filtered") },
     { final: "never reached" },
   ]);
-  const { result } = await taskRun(provider);
-  assertEquals(result.outcome, "refused");
+  const { result } = await oneTurn(provider);
+  assertStringIncludes(JSON.stringify(result.handoffs), "content_filtered");
   assertEquals(provider.calls, 1);
 });
 

@@ -32,7 +32,7 @@
  *    `temp dir 1.0s GAVE UP — left behind <path> (rm -rf to reclaim)`, and there a path a person can
  *    `rm -rf` is the difference between a leak and a note.
  * 2. AT THE NEXT START the stale dirs go (`sweepStaleRunDirs`): awaited up to `START_SWEEP_BUDGET_MS`, so a
- *    task run finishes the common small sweep before it exits, then left running in the background, so a
+ *    short run finishes the common small sweep before it exits, then left running in the background, so a
  *    big one never holds a start. A removal that fails says why, once (`failureLine`).
  *    There were 259 abandoned `loom-run-*` dirs in the temp root when this was written, and an unrelated
  *    `find` over that folder took 12 s because of the big one.
@@ -398,8 +398,8 @@ async function psOrNull(): Promise<Proc[] | null> {
 /**
  * How long a START waits for the sweep before carrying on without it (C4, decided 2026-09-25).
  *
- * A task run leaves through `Deno.exit` ~0.4 s after it starts, so an unawaited sweep never finishes in a
- * task run: a dead run's temp dir survived three task starts in a
+ * A short run can leave through `Deno.exit` ~0.4 s after it starts, so an unawaited sweep never finishes in
+ * it: a dead run's temp dir survived three short starts in a
  * row (`tracking:on-disk-layout`, P5). Awaited, the same sweep removed it in 238 ms, `ps`
  * included. 300 ms covers that common case, and a sweep with a lot to do (the 3.86M-file dir) keeps going in
  * the background instead of holding the start.

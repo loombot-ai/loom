@@ -73,12 +73,11 @@ async function withRig(steps: Step[], fn: (r: Rig) => Promise<void>): Promise<vo
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: dir,
-    task: "probe",
     provider: "scripted:" + join(dir, "script.json"),
-    // INTERACTIVE, so the root PARKS on a `{final}` instead of ending the run while its workers are up.
-    mode: "interactive",
+    // A CONVERSATION (a Session is given no task), so the root PARKS on a `{final}` instead of ending the run while its workers are up.
   });
   const root = session.start();
+  session.send("probe");
   const texts = (who: AgentWorker, role: string, prefix?: string) =>
     who.transcript.filter((m) =>
       m.role === role &&

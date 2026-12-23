@@ -10,6 +10,7 @@ import { DEFAULT_MAX_CONTEXT, resolveLoomDir } from "../loom/worker/rollout.ts";
 import { js, run, textOf } from "./rollout_fixtures.ts";
 import { LOOM_FACTS } from "../loom/repl/verbspecs.ts";
 import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
+import { runToPark } from "./fixtures/one_task.ts";
 
 const exists = (p: string) => Deno.stat(p).then(() => true, () => false);
 
@@ -100,10 +101,9 @@ Deno.test("a HUMAN run has NO workdir library — never its own, and never a pro
           final: "done",
         }] as never,
       ) as never,
-      task: "probe",
     });
     try {
-      const result = await r.run();
+      const result = await runToPark(r, "probe");
       assertEquals(
         probed(result.transcript),
         "PROBE:READ false|WROTE|BESIDE NotCapable",
@@ -370,8 +370,6 @@ Deno.test("a sub-agent's COMPACTOR is given the same loom folder, so the fork's 
       provider: new ScriptedProvider(
         Array.from({ length: 8 }, () => ({ final: "ok" })) as never,
       ) as never,
-      task: "idle",
-      mode: "interactive",
     });
     try {
       const root = r.start();

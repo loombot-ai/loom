@@ -26,6 +26,7 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { runToPark } from "./fixtures/one_task.ts";
 
 /** A complete non-streamed Converse reply, as the service returns it. */
 const RES = {
@@ -237,11 +238,10 @@ async function usageRows(provider: ScriptedProvider) {
     maxContext: DEFAULT_MAX_CONTEXT,
     maxProcesses: 8,
     replWaitMs: 30_000,
-    task: "ROOT: work",
     provider,
   });
   try {
-    await rollout.run();
+    await runToPark(rollout, "ROOT: work");
     const text = await Deno.readTextFile(join(runDir, "root", "trace", "usage.jsonl"));
     return text.trim().split("\n").map((l) => JSON.parse(l));
   } finally {

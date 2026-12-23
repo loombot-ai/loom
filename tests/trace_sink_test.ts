@@ -48,6 +48,7 @@ import {
   traceSinkFor,
 } from "../loom/trace_sink.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { runToPark } from "./fixtures/one_task.ts";
 
 const USER = '{"role":"user","content":"do the thing"}';
 const ASSIST = '{"role":"assistant","content":"done","tool_calls":[]}';
@@ -606,14 +607,13 @@ Deno.test({
         // door passes and what nothing else does, and the root agent's folder - so the archive's - hangs
         // off it.
         logDir: run,
-        task: `do six things ${"x".repeat(4000)}`,
         provider: new ScriptedProvider(script),
         maxContext: 100_000,
       });
       let archive = "";
       let compactions = 0;
       try {
-        await rollout.run();
+        await runToPark(rollout, `do six things ${"x".repeat(4000)}`);
         const root = rollout.root!;
         compactions = root.compactions;
         // THE ARCHIVE THE SUMMARY HANDS THE AGENT: the file a person (or the agent) is told to read for
@@ -804,7 +804,6 @@ async function drive(
   const rollout = new Rollout({
     workdir: m.workdir,
     logDir: m.run,
-    task: o.task ?? "do the things " + "x".repeat(4000),
     provider: o.provider,
     maxContext: o.maxContext ?? 100_000,
     providerSpec: o.providerSpec,
@@ -814,7 +813,7 @@ async function drive(
     ...(o.quiesceGraceMs === undefined ? {} : { quiesceGraceMs: o.quiesceGraceMs }),
   });
   try {
-    const result = await rollout.run();
+    const result = await runToPark(rollout, o.task ?? "do the things " + "x".repeat(4000));
     return { rollout, result };
   } finally {
     await rollout.close();

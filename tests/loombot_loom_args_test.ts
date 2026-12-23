@@ -102,11 +102,6 @@ Deno.test("loombot: the grants and capabilities it takes reach every agent", asy
     const opts = agentSessionOptions(args.agent, "scripted:none");
     assertEquals(opts.maxInlineImages, 3);
     assertEquals(opts.allowSh, false);
-    assertEquals(
-      opts.mode,
-      "interactive",
-      "loombot still decides the mode: an agent here is a conversation",
-    );
     assertEquals(opts.workdir, "", "and leaves the workdir to the scope the process started in");
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => {});

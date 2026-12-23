@@ -25,6 +25,7 @@ import { until } from "./poll.ts";
 // THE WORKDIR DIES AT THE END OF THE FILE THAT CALLED `run()` — see `fixtures/scratch.ts` for why not here:
 // `run()` returns `workdir` because callers assert on files the agent wrote.
 import { scratchDir } from "./fixtures/scratch.ts";
+import { begin, runToPark } from "./fixtures/one_task.ts";
 
 // End-to-end: a real Rollout, real subprocess repls, real bridge. Scripted
 // provider so the assertions are about the harness, not a model.
@@ -79,7 +80,7 @@ export async function run(script: Step[], opts: {
   resume?: any[];
   /**
    * Runs after the root exists and BEFORE its turns - the one seam where a test can hand the root
-   * something (a model to adopt, say). `Rollout.start()` is idempotent and `run()` calls it, so this is
+   * something (a model to adopt, say). `Rollout.start()` is idempotent and `begin`/`runToPark` call it, so this is
    * the same root the turns will use.
    */
   afterStart?: (root: ReturnType<Rollout["start"]>) => void;
@@ -108,7 +109,6 @@ export async function run(script: Step[], opts: {
         : new ScriptedProvider(script);
       return base;
     })(),
-    task: opts.task ?? "do the thing",
     resume: opts.resume,
     maxProcesses: opts.procBudget ?? opts.maxProcesses,
     replWaitMs: opts.replWaitMs ?? 30_000,
@@ -123,9 +123,9 @@ export async function run(script: Step[], opts: {
     rollout.bridge.mount(server, tools, UNOWNED);
   }
   try {
-    const root = rollout.start();
+    const root = begin(rollout, opts.task ?? "do the thing");
     opts.afterStart?.(root);
-    const result = await rollout.run();
+    const result = await runToPark(rollout, "");
     return { result, rollout, workdir, ticks: () => ticks };
   } finally {
     await rollout.close();

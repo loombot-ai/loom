@@ -115,14 +115,12 @@ async function withRig(
   const scriptFile = join(root, "script.json");
   const registry = new Registry({
     home,
-    // INTERACTIVE, so the root parks between steps instead of ending the run while its app MCP is up.
+    // A CONVERSATION (a Session is given no task), so the root parks between steps instead of ending the run while its app MCP is up.
     // `workdir` and `sessionFile` are the Registry to override — that is the point of opening through it.
     sessionOptions: () => ({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:" + scriptFile,
-      task: "own the " + APP + " app",
-      mode: "interactive",
     }),
   });
   const reg = registry.create(dir);
@@ -136,6 +134,7 @@ async function withRig(
   // layer for this workspace. Built by hand with `Session.open` it would have no layer, and every
   // registration below would meet `NO_APP_LAYER`: that path is the LAST test in this file, on purpose.
   const session = await registry.open(id);
+  session.send("own the " + APP + " app");
   const opens: Browser[] = [];
   const worker = session.rollout.root!;
   const r: Rig = {
@@ -401,7 +400,6 @@ async function withRoutes(
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:[]",
-      task: "",
     }),
   });
   const reg = registry.create(dir);
@@ -828,11 +826,10 @@ Deno.test("with no app layer, registering is refused and the refusal says why", 
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: dir,
-    task: "try to publish a UI",
     provider: "scripted:" + join(dir, "script.json"),
-    mode: "interactive",
   });
   const root = session.start();
+  session.send("try to publish a UI");
   try {
     await until(
       "the agent to finish its turn",

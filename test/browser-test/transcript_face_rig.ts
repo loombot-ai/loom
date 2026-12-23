@@ -190,8 +190,6 @@ const reg = new Registry({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: ws,
     provider: "scripted:" + quiet,
-    task: "",
-    mode: "interactive" as const,
   }),
 });
 void parsed;

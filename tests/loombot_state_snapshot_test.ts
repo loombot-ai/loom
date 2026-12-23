@@ -76,8 +76,6 @@ async function withSession(
     sessionOptions: () => ({
       workdir: "",
       provider: "scripted:" + script,
-      task: "",
-      mode: "interactive",
       maxContext: DEFAULT_MAX_CONTEXT,
     }),
   });
@@ -412,8 +410,6 @@ async function withWordSession(
     sessionOptions: () => ({
       workdir: "",
       provider: spec(),
-      task: "",
-      mode: "interactive",
       maxContext: DEFAULT_MAX_CONTEXT,
     }),
   });

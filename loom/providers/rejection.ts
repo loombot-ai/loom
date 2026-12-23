@@ -89,8 +89,8 @@ export function isTooLong(message: string): boolean {
  * filtered, and a reworded version filtered too; Anthropic's docs say re-sending "will result in continued
  * refusals". So nothing retries it: the provider layer throws this from its PARSER (after every retry
  * loop), the agent's quarantine path ignores it, and the agent says so in one notice (`refusalNotice`)
- * and parks like any other provider error — or, in a task run, ends with the distinct outcome `refused`
- * (`RolloutResult.outcome`, exit 3), so an eval counts it as a refusal and not as a wrong answer.
+ * and parks like any other provider error; `loom acp` ends that turn with the `refusal` stop reason
+ * (`acp/live.ts`), so an eval counts it as a refusal and not as a wrong answer.
  *
  * Decided by Xiaohu, 2026-09-28 (session review item 7, open decisions item 2(b)).
  */

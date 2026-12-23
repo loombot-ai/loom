@@ -15,10 +15,8 @@ async function promptOf(extra: Record<string, unknown>): Promise<string> {
   await Deno.writeTextFile(script, "[]");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "",
     workdir: dir,
     provider: "scripted:" + script,
-    mode: "interactive",
     home: dir,
     ...extra,
   });

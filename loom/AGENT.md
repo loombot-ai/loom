@@ -1,6 +1,6 @@
 ---
 name: loom
-description: Read before changing anything under loom/ - where a run keeps its files and which shapes upload, the park a task run ends at, the trace account, search's contract, the library loader, the repl's verb surface, the doctor, the providers' cache and attachment rules, and the source scans an edit here can turn red.
+description: Read before changing anything under loom/ - where a run keeps its files and which shapes upload, the park an ending root stops at, the trace account, search's contract, the library loader, the repl's verb surface, the doctor, the providers' cache and attachment rules, and the source scans an edit here can turn red.
 as_of: 2026-10-19
 ---
 
@@ -86,13 +86,13 @@ named for the task rather than for the agent gets overwritten by somebody else's
 `$TMPDIR/commitmsg2.txt` already existed from another agent, and a commit landed carrying a FOREIGN message over
 content that was otherwise correct.
 
-## A task run ends at the PARK
+## An ending root stops at the PARK
 
-`Worker.read()` ends an `endOnIdle` worker (a task-mode root, and only ever a root) the moment it parks, and
+`Worker.read()` ends an `endOnIdle` worker (a root `Session.end()` was called on, and only ever a root) the moment it parks, and
 `AgentWorker.hasLiveWork` is true while any repl is MID-EXEC - deliberately, so a promoted exec's value can
 wake the run. The two endings, and only the first is a success:
 
-1. **the park** - the run exits 0 with its answer. `QUIESCE_GRACE_DEFAULT_MS` is **120 s** (`worker.ts`),
+1. **the park** - the run ends with its answer. `QUIESCE_GRACE_DEFAULT_MS` is **120 s** (`worker.ts`),
    overridable by `Rollout` option `quiesceGraceMs` or `LOOM_QUIESCE_GRACE_MS` (the only door a SPAWNED loom
    has). Measured: answer at 121.6 s, exit 0 at 241.5 s. **THE GRACE COVERS A LIVE CHILD AS WELL AS AN EXEC
    OF THE ROOT'S OWN** - a shell worker or sub-agent spawned from a repl has no clock of its own, so a run

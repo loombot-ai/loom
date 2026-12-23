@@ -48,7 +48,7 @@ export type { Handoff };
  * `provider` is the one genuine difference: a **spec string** at the CLI boundary
  * (`openai:MODEL` | `bedrock:MODEL_ID` | `anthropic:MODEL` | `scripted:PATH.json`), resolved to a `Provider` here.
  */
-export type SessionOptions = Omit<RolloutOptions, "provider"> & {
+export type SessionOptions = Omit<RolloutOptions, "provider" | "task"> & {
   provider: string;
   /** Override the folder the agent tree hangs off. Defaults to the run directory itself: the root
    * agent's folder is `<runDir>/root/` and everything else nests inside it (`loom/layout.ts`). There
@@ -62,8 +62,7 @@ export type SessionOptions = Omit<RolloutOptions, "provider"> & {
   /**
    * A durable conversation (`sessions.ts`). One path does both jobs: the root's transcript
    * is appended here after every handoff, **and** an existing file is resumed — so a driver
-   * that wants to continue passes the same path it saved to. Unset writes nothing, which is
-   * a task-mode run's default.
+   * that wants to continue passes the same path it saved to. Unset writes nothing.
    */
   sessionFile?: string;
   /** `--provider-key NAME`: the pii name a one-off `--provider` spec's key is read from (`factory.ts` `makeProvider`). */
@@ -478,7 +477,6 @@ export class Session {
       // `--provider-key` is the SESSION's own spec's key, never a sub-agent's other spec (another protocol or URL).
       providerFor: (spec) =>
         makeProvider(spec, opts.maxTokens, spec === opts.provider ? opts.providerKey : undefined),
-      task: opts.task ?? "",
       resume: resumed,
       // ONE saver, called from two hooks. Duplicating this logic is how the compaction mark got
       // quietly reset once already (see the comment below), so the per-turn and per-handoff paths
@@ -486,8 +484,8 @@ export class Session {
       // A root handoff is the moment the agent has stopped producing, so the file is always
       // turn-aligned: a crash costs at most the turn in flight, never half a turn.
       // EVERY TURN, not only at idle: `onHandoff` fires when the root goes idle or terminal, and a
-      // task-mode run never idles between turns — so a handoff-driven save writes nothing until the run
-      // ends, and a SIGKILLed run leaves no transcript at all. Measured 2026-09-20: two wedged eval
+      // root working through many turns does not idle between them — so a handoff-driven save writes nothing
+      // until that work ends, and a SIGKILLed run leaves no transcript at all. Measured 2026-09-20: two wedged eval
       // trials left an empty transcript, so the phase the hang happened in could not be established.
       onTurn: saveConversation,
       // THE PICTURES A REPLY SHOWS THE HUMAN, snapshotted as the reply LANDS: the first moment loom holds it,
@@ -1373,7 +1371,7 @@ export class Session {
       this.#saveNow?.();
       const r = result ?? this.rollout.result();
       // A SIGNAL IS AN ENDING, and the summary says so: `cancelled`, by that signal — unless the root had already
-      // ended on its own (a task run whose answer was in). The handler's close is the one that writes this.
+      // ended on its own (the root had already ended). The handler's close is the one that writes this.
       const signal = signalled();
       // So `completed` beside a `signal` is true: the root finished on its own and the signal came during the close.
       const outcome = signal && !this.rollout.root?.terminal ? "cancelled" : r.outcome;
@@ -1384,11 +1382,9 @@ export class Session {
       }, {
         provider: this.opts.provider,
         workdir: this.opts.workdir,
-        // The run's ENDING as a category (`RolloutResult.outcome`): what an eval counts, so a content
-        // refusal reads as `refused` and not as a wrong answer or a generic fault.
+        // The run's ENDING as a category (`RolloutResult.outcome`): what an eval counts.
         outcome,
         ...(signal ? { signal } : {}),
-        ...(r.refusal ? { refusal: r.refusal } : {}),
         workers: [...this.rollout.workers.values()].map((w) => w.describe()),
         // One cost number for the whole run, including workers that were purged — the per-worker
         // list cannot provide it, because purging removes the record along with what it spent.

@@ -267,8 +267,6 @@ async function withPanel(
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: home,
       provider: "scripted:" + script,
-      task: "",
-      mode: "interactive",
     }),
   });
   const box = { started: 0, stopped: 0, on: false };

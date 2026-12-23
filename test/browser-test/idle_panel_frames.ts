@@ -90,8 +90,6 @@ const reg = new Registry({
   sessionOptions: () => ({
     workdir: "",
     provider: "scripted:" + script,
-    task: "",
-    mode: "interactive",
     maxContext: DEFAULT_MAX_CONTEXT,
   }),
 });

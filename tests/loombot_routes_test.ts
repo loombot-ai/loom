@@ -84,8 +84,6 @@ async function withServer(
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: join(root, "not-a-workspace"),
       provider: provider ?? "scripted:" + script,
-      task: "",
-      mode: "interactive",
       ...extra,
     }),
   });
@@ -288,8 +286,6 @@ Deno.test("routes: the page names the directory a session works in", async () =>
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: join(root, "not-a-workspace"),
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
     }),
   });
   const server = serveRegistry(reg, 0, { ...AUTH, scope: home, hostname: "127.0.0.1", home });
@@ -1362,8 +1358,6 @@ Deno.test("routes: a first send's pasted images are held to the CONFIGURED --max
         maxContext: DEFAULT_MAX_CONTEXT,
         workdir: c.home,
         provider: "scripted:" + join(c.root, "s.json"),
-        task: "",
-        mode: "interactive",
         maxInlineImages: 2,
       });
       try {
@@ -1463,8 +1457,6 @@ Deno.test("routes: a paste before the session's root exists gets the session's p
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: c.home,
       provider: "openai:m@http://127.0.0.1:1/v1",
-      task: "",
-      mode: "interactive",
     });
     assertEquals(ws.agent.rollout.root, undefined, "the premise: no root yet");
     const upload = async (bytes: Uint8Array<ArrayBuffer>, name: string) => {
@@ -1650,8 +1642,6 @@ async function idFixture(): Promise<Fx> {
           maxContext: DEFAULT_MAX_CONTEXT,
           workdir: join(root, "not-a-workspace"),
           provider: "scripted:" + script,
-          task: "",
-          mode: "interactive",
         }),
       });
       made.push(reg);
@@ -1936,8 +1926,6 @@ function gatedRegistry(fx: Fx) {
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: join(fx.root, "not-a-workspace"),
       provider: "scripted:" + join(fx.root, "s.json"),
-      task: "",
-      mode: "interactive",
     }),
     openSession: async (o) => {
       const s = await Session.open(o);

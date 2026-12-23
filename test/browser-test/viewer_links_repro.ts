@@ -108,8 +108,6 @@ async function main(): Promise<void> {
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:" + scriptFile,
-      task: "put a file with links on the page",
-      mode: "interactive" as const,
       addDirs: [LIB],
     }),
   });
@@ -135,7 +133,7 @@ async function main(): Promise<void> {
   );
 
   // OPENING THE SESSION IS WHAT RUNS THE SCRIPT: the turn mounts the viewer and shows the file.
-  await registry.open(id);
+  (await registry.open(id)).send("put a file with links on the page");
   const base = "http://" + host + "/session/" + id + "/app/" + encodeURIComponent(APP);
   const report: Record<string, unknown> = { host, id, expect };
   let chrome: Awaited<ReturnType<typeof launchChrome>> | undefined;

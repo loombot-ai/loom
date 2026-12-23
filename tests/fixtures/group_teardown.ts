@@ -130,7 +130,6 @@ if (mode === "repl_stop") {
   );
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir: dir,
     provider,
   });
@@ -168,12 +167,10 @@ if (mode === "repl_stop") {
   const w = shell("w-2", "shell", root);
   w.start();
   const rollout = new Rollout({
-    task: "",
     workdir: dir,
     logDir: join(dir, "logs"),
     provider,
     maxContext: DEFAULT_MAX_CONTEXT,
-    mode: "interactive",
   });
   for (const x of [root, w]) rollout.workers.set(x.id, x);
   teardown = () => rollout.close(new ProcScan());

@@ -47,8 +47,6 @@ async function withServer(fn: (base: string, codes: PairCode) => Promise<void>):
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
       maxContext: DEFAULT_MAX_CONTEXT,
     }),
   });
@@ -357,8 +355,6 @@ Deno.test("pairing: the NAME check is WIRED — an undeclared Host is refused, -
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
       maxContext: DEFAULT_MAX_CONTEXT,
     }),
   });
@@ -461,8 +457,6 @@ Deno.test("pairing: the NAME check reaches the APP socket — an undeclared Host
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:" + script,
-      task: "",
-      mode: "interactive",
       maxContext: DEFAULT_MAX_CONTEXT,
     }),
   });

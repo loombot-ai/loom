@@ -1,13 +1,13 @@
 /**
- * A TASK RUN WHOSE LAST TURN IS ANSWERED ENDS — even while a repl exec of its own, or a CHILD it
- * delegated to, is still going.
+ * A RUN WITH NO MORE INPUT COMING (`endOnIdle`, which `Session.end()` sets) ENDS ONCE ITS LAST TURN IS
+ * ANSWERED — even while a repl exec of its own, or a CHILD it delegated to, is still going.
  *
  * THE SHAPE, measured 2026-10-19 through the real CLI (`loom/main.ts`, a scripted provider):
  *
  *   1. turn 1 runs `repl_run` with a body that never settles. It outruns its wait window and is
  *      PROMOTED — the turn is handed back and the model is told "its output will arrive as messages".
  *   2. the model gives its final answer ("done"), which reaches `conversation.jsonl`.
- *   3. `read()` then parks, because `endOnIdle` ends a task-mode root only when it is IDLE, and `idle`
+ *   3. `read()` then parks, because `endOnIdle` ends a root only when it is IDLE, and `idle`
  *      requires `!hasLiveWork` — which a promoted exec is, deliberately (its value must be able to wake
  *      the run for one more turn). A body that never settles sends no message, so nothing could wake it.
  *
@@ -16,11 +16,10 @@
  *
  * EVERY TEST HERE IS BOUNDED, and that is not decoration: this defect's own failure mode is "the
  * process never returns", so an unbounded assertion here would be the bug wearing a test's clothes.
- * Each one fails on a clock it names — `bounded` below — rather than hanging: loom has no clock of its own
- * any more, so the bound is the test's. (The CLI half — the PROCESS exiting after its answer — went with CLI task
- * mode: `loom acp` ends at end of input, and `loom` at Ctrl-D.)
+ * Each one fails on a clock it names — `bounded` below — rather than hanging: loom has no clock of its own,
+ * so the bound is the test's.
  */
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals } from "@std/assert";
 import { RoutedProvider, run, type Step, testProvider } from "./rollout_fixtures.ts";
 import { until } from "./poll.ts";
 import { removeScratchAtEnd } from "./fixtures/scratch.ts";
@@ -46,61 +45,49 @@ async function bounded<T>(p: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-Deno.test("a task run whose last turn is answered ends while its own exec is still going", async () => {
-  const said: string[] = [];
-  const real = console.error;
-  console.error = (...a: unknown[]) => void said.push(a.map(String).join(" "));
+Deno.test("a run whose last turn is answered ends while its own exec is still going", async () => {
   // THE STATE AT THE MOMENT THE LOOP ENDED, read before `close()`: after it, the repls are gone and the
   // assertion below could not tell "the run ended while the exec was going" from "the exec finished first
   // and the run ended normally" — a test that would pass for the wrong reason.
   let replsWhenTheLoopEnded: { name: string; running: boolean }[] | undefined;
-  try {
-    const { result, rollout } = await bounded(
-      run([
-        {
-          tool: "repl_run",
-          args: {
-            code: "await new Promise(() => {}); return 'never';",
-            name: "slow",
-            create: true,
-          },
+  const { result, rollout } = await bounded(
+    run([
+      {
+        tool: "repl_run",
+        args: {
+          code: "await new Promise(() => {}); return 'never';",
+          name: "slow",
+          create: true,
         },
-        { final: "done" },
-      ], {
-        replWaitMs: 100,
-        // The hang backstop SHORT, so the exec is promoted at 300ms rather than at `REPL_MAX_WAIT_MS`
-        // (120s). What is pinned is the ending, not the wait window, and 120s of promotion is not a test.
-        replMaxWaitMs: 300,
-        afterStart: (worker) => {
-          void worker.done.then(() => {
-            replsWhenTheLoopEnded = worker.repls.map((r) => ({ name: r.name, running: r.running }));
-          });
-        },
-        rollout: { quiesceGraceMs: GRACE_MS },
-      }),
-      20_000,
-    );
+      },
+      { final: "done" },
+    ], {
+      replWaitMs: 100,
+      // The hang backstop SHORT, so the exec is promoted at 300ms rather than at `REPL_MAX_WAIT_MS`
+      // (120s). What is pinned is the ending, not the wait window, and 120s of promotion is not a test.
+      replMaxWaitMs: 300,
+      afterStart: (worker) => {
+        void worker.done.then(() => {
+          replsWhenTheLoopEnded = worker.repls.map((r) => ({ name: r.name, running: r.running }));
+        });
+      },
+      rollout: { quiesceGraceMs: GRACE_MS },
+    }),
+    20_000,
+  );
 
-    assertEquals(result.exitCode, 0, "an answered run is exit 0, however its exec ended");
-    assertEquals(result.finalText.trim(), "done", "the answer the run had already produced");
-    // ...and it really was still going, or the two assertions above are about a run that had nothing left.
-    assertEquals(
-      replsWhenTheLoopEnded,
-      [{ name: "slow", running: true }],
-      "the exec must still be mid-exec when the loop ends, or nothing was pinned",
-    );
-    assertStringIncludes(
-      said.join("\n"),
-      "repl:slow",
-      "what the run left running must be named on the way out: " + JSON.stringify(said),
-    );
-    // AND THE TREE WENT WITH IT. `run()` returns only after `close()`, which is the fixture's `finally`
-    // — the same path `main.ts` takes (`session.close()` in ITS `finally`) — so the abandoned exec's
-    // process is gone rather than left behind the way a killed run leaves one.
-    assertEquals(rollout.root?.repls.length, 0, "close() stops what the run left");
-  } finally {
-    console.error = real;
-  }
+  assertEquals(result.exitCode, 0, "an answered run is exit 0, however its exec ended");
+  assertEquals(result.finalText.trim(), "done", "the answer the run had already produced");
+  // ...and it really was still going, or the two assertions above are about a run that had nothing left.
+  assertEquals(
+    replsWhenTheLoopEnded,
+    [{ name: "slow", running: true }],
+    "the exec must still be mid-exec when the loop ends, or nothing was pinned",
+  );
+  // AND THE TREE WENT WITH IT. `run()` returns only after `close()`, which is the fixture's `finally`
+  // — the same path `main.ts` takes (`session.close()` in ITS `finally`) — so the abandoned exec's
+  // process is gone rather than left behind the way a killed run leaves one.
+  assertEquals(rollout.root?.repls.length, 0, "close() stops what the run left");
 });
 
 /**
@@ -122,59 +109,42 @@ Deno.test("a task run whose last turn is answered ends while its own exec is sti
  * exactly as it did before. Both halves are pinned below, and every test fails on a clock it names
  * rather than hanging — a wedged run is this defect's own failure mode.
  */
-Deno.test("a task run whose last turn is answered ends while a CHILD is still alive", async () => {
-  const said: string[] = [];
-  const real = console.error;
-  console.error = (...a: unknown[]) => void said.push(a.map(String).join(" "));
+Deno.test("a run whose last turn is answered ends while a CHILD is still alive", async () => {
   // THE STATE AT THE MOMENT THE LOOP ENDED, read before `close()`: after it the workers are gone, and
   // the assertion below could not tell "the run ended with the child still going" from "the child had
   // finished and the park was idle" — a test that would pass for the wrong reason.
   let childrenWhenTheLoopEnded: { name: string; kind: string; status: string }[] | undefined;
-  try {
-    const { result } = await bounded(
-      run([
-        {
-          tool: "repl_run",
-          args: { code: "await startWorker.shell('bg', 'sleep 100000'); return 'bg started';" },
-        },
-        { final: "done" },
-      ], {
-        afterStart: (worker) => {
-          void worker.done.then(() => {
-            childrenWhenTheLoopEnded = worker.children.map((c) => ({
-              name: c.name,
-              kind: c.kind,
-              status: c.status,
-            }));
-          });
-        },
-        rollout: { quiesceGraceMs: GRACE_MS },
-      }),
-      20_000,
-    );
+  const { result } = await bounded(
+    run([
+      {
+        tool: "repl_run",
+        args: { code: "await startWorker.shell('bg', 'sleep 100000'); return 'bg started';" },
+      },
+      { final: "done" },
+    ], {
+      afterStart: (worker) => {
+        void worker.done.then(() => {
+          childrenWhenTheLoopEnded = worker.children.map((c) => ({
+            name: c.name,
+            kind: c.kind,
+            status: c.status,
+          }));
+        });
+      },
+      rollout: { quiesceGraceMs: GRACE_MS },
+    }),
+    20_000,
+  );
 
-    assertEquals(result.exitCode, 0, "an answered run is exit 0, whatever it left alive");
-    assertEquals(result.finalText.trim(), "done", "the answer the run had already produced");
-    // ...and the child really was alive and non-idle, or the assertions above are about a run that had
-    // nothing left under it.
-    assertEquals(
-      childrenWhenTheLoopEnded,
-      [{ name: "bg", kind: "shell", status: "running" }],
-      "the child must still be going when the loop ends, or nothing was pinned",
-    );
-    assertStringIncludes(
-      said.join("\n"),
-      "worker:bg",
-      "what the run left must be named on the way out: " + JSON.stringify(said),
-    );
-    assertStringIncludes(
-      said.join("\n"),
-      "alive",
-      "and how long it had been going: " + JSON.stringify(said),
-    );
-  } finally {
-    console.error = real;
-  }
+  assertEquals(result.exitCode, 0, "an answered run is exit 0, whatever it left alive");
+  assertEquals(result.finalText.trim(), "done", "the answer the run had already produced");
+  // ...and the child really was alive and non-idle, or the assertions above are about a run that had
+  // nothing left under it.
+  assertEquals(
+    childrenWhenTheLoopEnded,
+    [{ name: "bg", kind: "shell", status: "running" }],
+    "the child must still be going when the loop ends, or nothing was pinned",
+  );
 });
 
 Deno.test("a child that speaks inside the grace still wakes the run for one more turn", async () => {
@@ -241,7 +211,7 @@ const SUB_AGENT_SPAWN_CEILING_MS = 20_000;
  *
  * `AgentWorker` and `ShellWorker` differ in everything except the one thing the grace reads: a child
  * that is still working is not `idle` — a sub-agent parked on its own promoted exec is `running`, and
- * one awaiting the model is `thinking` — so a task run that has answered must not wait for either of
+ * one awaiting the model is `thinking` — so a run that has answered must not wait for either of
  * them for ever. This one is delegated, answers nothing, and its own turn leaves an exec of its own
  * mid-flight, so nothing under the root can progress without new input that is never coming.
  *
@@ -253,9 +223,6 @@ const SUB_AGENT_SPAWN_CEILING_MS = 20_000;
  * event; `SUB_AGENT_GRACE_MS` is then free to be small.
  */
 Deno.test("a SUB-AGENT that never reports is inside the same grace", async () => {
-  const said: string[] = [];
-  const real = console.error;
-  console.error = (...a: unknown[]) => void said.push(a.map(String).join(" "));
   // WHAT THE RUN ENDED WITH, read at that moment and not after `close()`, for the reason the test
   // above gives: after it the tree is gone, and the assertion could not tell "the run ended with the
   // child still going" from "the grace was left covering nothing".
@@ -266,110 +233,100 @@ Deno.test("a SUB-AGENT that never reports is inside the same grace", async () =>
   // WHAT THE WAIT SAW — how long the child took to appear, or the wait's own message when it never did.
   // Only ever read on a red, and it is the first thing a reader of one needs.
   let waited = "the gate never ran";
-  try {
-    // THE TWO SCRIPTS, keyed by the task whose messages they answer. `routes` builds this same
-    // `RoutedProvider` inside the fixture; it is built here because the PROVIDER is the seam this test
-    // needs — an answer with no tool call is the only thing that ends a turn, and that is where an
-    // ending can be held back.
-    const rootScript: Step[] = [
+  // THE TWO SCRIPTS, keyed by the task whose messages they answer. `routes` builds this same
+  // `RoutedProvider` inside the fixture; it is built here because the PROVIDER is the seam this test
+  // needs — an answer with no tool call is the only thing that ends a turn, and that is where an
+  // ending can be held back.
+  const rootScript: Step[] = [
+    {
+      tool: "repl_run",
+      args: { code: "await startWorker.agent('sub', '.', 'hold this'); return 'delegated';" },
+    },
+    { final: "done" },
+  ];
+  const routed = new RoutedProvider({
+    // The same array is handed to `run()` below, which is the fixture's signature; the provider here
+    // is the one this run answers from.
+    "do the thing": rootScript,
+    // THE CHILD'S OWN TURNS, keyed by a string in its task, so the two agents do not race for one
+    // script: one repl exec that never settles, in a repl of its own.
+    "hold this": [
       {
         tool: "repl_run",
-        args: { code: "await startWorker.agent('sub', '.', 'hold this'); return 'delegated';" },
-      },
-      { final: "done" },
-    ];
-    const routed = new RoutedProvider({
-      // The same array is handed to `run()` below, which is the fixture's signature; the provider here
-      // is the one this run answers from.
-      "do the thing": rootScript,
-      // THE CHILD'S OWN TURNS, keyed by a string in its task, so the two agents do not race for one
-      // script: one repl exec that never settles, in a repl of its own.
-      "hold this": [
-        {
-          tool: "repl_run",
-          args: {
-            code: "await new Promise(() => {}); return 'never'",
-            name: "stuck",
-            create: true,
-          },
+        args: {
+          code: "await new Promise(() => {}); return 'never'",
+          name: "stuck",
+          create: true,
         },
-      ],
-    });
-    // THE GATE. An answer with no tool call ends the root's turn, and a run that has answered is what
-    // the grace is about — so it is not produced until the child the root delegated to EXISTS AND IS
-    // GOING, read with the same predicate the report itself reads (`!terminal && !== "idle"`).
-    //
-    // The exec's promotion backstop (`replMaxWaitMs` below, 300 ms) is what makes this necessary: it
-    // hands the turn back while `startWorker.agent` is still inside the parent's repl, so without the
-    // gate the run can be parked, grace-expired and over before the child exists — which is the red
-    // this test was found on, not a slow machine. The ceiling is the only clock left in the
-    // synchronisation, and it is a hang detector whose message is KEPT for the assertion below rather
-    // than thrown, so a red names what was waited for and what the tree looked like instead.
-    const gated = testProvider({
-      async generate(messages: unknown[]) {
-        const answer = await routed.generate(messages);
-        if (answer.toolCalls?.length) return answer;
-        const w = root;
-        if (!w) return answer;
-        const t0 = Date.now();
-        try {
-          await until(
-            "the sub-agent the root delegated to to EXIST and be going",
-            () => w.children.some((c) => c.name === "sub" && !c.terminal && c.status !== "idle"),
-            () => "children: " + JSON.stringify(w.children.map((c) => c.name + ":" + c.status)),
-            SUB_AGENT_SPAWN_CEILING_MS,
-          );
-          waited = "the child was going after " + (Date.now() - t0) + "ms";
-        } catch (e) {
-          waited = e instanceof Error ? e.message : String(e);
-        }
-        return answer;
       },
-    });
-    const { result } = await bounded(
-      run(rootScript, {
-        // The root's park is what is being measured, so the child is allowed to park too — it only has
-        // to be non-idle, which live work of its own makes true within its first turn. BOTH WAITS STAY
-        // SHORT, and deliberately: with the gate the ending no longer races them, and short ones exercise
-        // the PROMOTED path — the one this test went red on under load — every time it runs.
-        replWaitMs: 100,
-        replMaxWaitMs: 300,
-        afterStart: (worker) => {
-          root = worker;
-          void worker.done.then(() => {
-            childrenWhenTheLoopEnded = worker.children.map((c) => ({
-              name: c.name,
-              kind: c.kind,
-              status: c.status,
-            }));
-          });
-        },
-        // THE RED BOUND is the 8 s below: the run is over in 730-860 ms when the grace fires (measured).
-        rollout: { quiesceGraceMs: SUB_AGENT_GRACE_MS, provider: gated },
-      }),
-      8_000,
-    );
+    ],
+  });
+  // THE GATE. An answer with no tool call ends the root's turn, and a run that has answered is what
+  // the grace is about — so it is not produced until the child the root delegated to EXISTS AND IS
+  // GOING, read with the same predicate the report itself reads (`!terminal && !== "idle"`).
+  //
+  // The exec's promotion backstop (`replMaxWaitMs` below, 300 ms) is what makes this necessary: it
+  // hands the turn back while `startWorker.agent` is still inside the parent's repl, so without the
+  // gate the run can be parked, grace-expired and over before the child exists — which is the red
+  // this test was found on, not a slow machine. The ceiling is the only clock left in the
+  // synchronisation, and it is a hang detector whose message is KEPT for the assertion below rather
+  // than thrown, so a red names what was waited for and what the tree looked like instead.
+  const gated = testProvider({
+    async generate(messages: unknown[]) {
+      const answer = await routed.generate(messages);
+      if (answer.toolCalls?.length) return answer;
+      const w = root;
+      if (!w) return answer;
+      const t0 = Date.now();
+      try {
+        await until(
+          "the sub-agent the root delegated to to EXIST and be going",
+          () => w.children.some((c) => c.name === "sub" && !c.terminal && c.status !== "idle"),
+          () => "children: " + JSON.stringify(w.children.map((c) => c.name + ":" + c.status)),
+          SUB_AGENT_SPAWN_CEILING_MS,
+        );
+        waited = "the child was going after " + (Date.now() - t0) + "ms";
+      } catch (e) {
+        waited = e instanceof Error ? e.message : String(e);
+      }
+      return answer;
+    },
+  });
+  const { result } = await bounded(
+    run(rootScript, {
+      // The root's park is what is being measured, so the child is allowed to park too — it only has
+      // to be non-idle, which live work of its own makes true within its first turn. BOTH WAITS STAY
+      // SHORT, and deliberately: with the gate the ending no longer races them, and short ones exercise
+      // the PROMOTED path — the one this test went red on under load — every time it runs.
+      replWaitMs: 100,
+      replMaxWaitMs: 300,
+      afterStart: (worker) => {
+        root = worker;
+        void worker.done.then(() => {
+          childrenWhenTheLoopEnded = worker.children.map((c) => ({
+            name: c.name,
+            kind: c.kind,
+            status: c.status,
+          }));
+        });
+      },
+      // THE RED BOUND is the 8 s below: the run is over in 730-860 ms when the grace fires (measured).
+      rollout: { quiesceGraceMs: SUB_AGENT_GRACE_MS, provider: gated },
+    }),
+    8_000,
+  );
 
-    assertEquals(result.exitCode, 0, "an answered run is exit 0, whatever child it left");
-    // ...and the child really was there and still going when the loop ended, which is the state the
-    // grace exists for. Without this, the assertion below could pass on a run that had nothing left.
-    assertEquals(
-      childrenWhenTheLoopEnded,
-      [{ name: "sub", kind: "agent", status: "running" }],
-      "the delegated child must still be going when the run ends — " + waited,
-    );
-    // WHAT THE RUN SAID LAST IS NOT ASSERTED HERE, deliberately: a sub-agent HANDS OFF as it parks, and
-    // every one of those handoffs is a message that buys the root another turn — the waker, working. So
-    // the root's script can run out before the run ends, and the ending is what this test is about.
-    assertStringIncludes(
-      said.join("\n"),
-      "worker:sub",
-      "a sub-agent still going must be named on the way out too (" + waited + "): " +
-        JSON.stringify(said),
-    );
-  } finally {
-    console.error = real;
-  }
+  assertEquals(result.exitCode, 0, "an answered run is exit 0, whatever child it left");
+  // ...and the child really was there and still going when the loop ended, which is the state the
+  // grace exists for. Without this, the assertion below could pass on a run that had nothing left.
+  assertEquals(
+    childrenWhenTheLoopEnded,
+    [{ name: "sub", kind: "agent", status: "running" }],
+    "the delegated child must still be going when the run ends — " + waited,
+  );
+  // WHAT THE RUN SAID LAST IS NOT ASSERTED HERE, deliberately: a sub-agent HANDS OFF as it parks, and
+  // every one of those handoffs is a message that buys the root another turn — the waker, working. So
+  // the root's script can run out before the run ends, and the ending is what this test is about.
 });
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be

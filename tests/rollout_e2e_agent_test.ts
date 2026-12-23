@@ -29,6 +29,7 @@ import {
   waitFor,
 } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { runToPark } from "./fixtures/one_task.ts";
 
 Deno.test("e2e: a second repl runs in parallel with a busy one", async () => {
   const { result } = await run([
@@ -307,7 +308,6 @@ Deno.test("e2e: a sub-agent is opaque — the parent sees its response, not its 
     // as well as the type.
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "ROOT: delegate the count",
     provider: new RoutedProvider({
       "ROOT: delegate the count": [
         {
@@ -325,7 +325,7 @@ Deno.test("e2e: a sub-agent is opaque — the parent sees its response, not its 
     // deno-lint-ignore no-explicit-any
   } as any);
   try {
-    const result = await rollout.run();
+    const result = await runToPark(rollout, "ROOT: delegate the count");
     const injected = handoffText(result.transcript);
     assertStringIncludes(injected, "the count is three"); // its response crosses over
     assert(
@@ -368,7 +368,6 @@ Deno.test("e2e: stdin to a SUB-AGENT is a new REQUEST, and the schema says so", 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "ROOT: steer the child",
     provider: new RoutedProvider({
       // FIRST deliberately: once the steer lands, the child's transcript holds both keys and the router
       // takes the first match — so this is the route that answers the new request.
@@ -397,7 +396,7 @@ Deno.test("e2e: stdin to a SUB-AGENT is a new REQUEST, and the schema says so", 
     // deno-lint-ignore no-explicit-any
   } as any);
   try {
-    const result = await rollout.run();
+    const result = await runToPark(rollout, "ROOT: steer the child");
     const seen = agentSaw(result.transcript);
     // THE SCHEMA, as the agent reads it before calling. Both kinds named, and what a sub-agent does with
     // it — a request at a turn boundary, which is why it steers instead of interrupting.
@@ -465,7 +464,6 @@ Deno.test("e2e: attachments ride into a child — in the task and on stdin — w
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "ROOT: send the kid pictures",
     provider: new Recording({
       // FIRST: once the steer lands the kid's transcript holds both keys, and the first match answers.
       "LOOK2: this one too": [{ final: "KID SAW TWO" }],
@@ -495,7 +493,7 @@ Deno.test("e2e: attachments ride into a child — in the task and on stdin — w
     // deno-lint-ignore no-explicit-any
   } as any);
   try {
-    const result = await rollout.run();
+    const result = await runToPark(rollout, "ROOT: send the kid pictures");
     const seen = agentSaw(result.transcript);
     assertStringIncludes(
       seen,
@@ -565,7 +563,6 @@ Deno.test("e2e: sending to a finished AGENT errors instead of vanishing", async 
     // as well as the type.
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "ROOT: spawn a short-lived agent",
     provider: new RoutedProvider({
       "ROOT: spawn a short-lived agent": [
         {
@@ -583,7 +580,7 @@ Deno.test("e2e: sending to a finished AGENT errors instead of vanishing", async 
     // deno-lint-ignore no-explicit-any
   } as any);
   try {
-    const result = await rollout.run();
+    const result = await runToPark(rollout, "ROOT: spawn a short-lived agent");
     const seen = agentSaw(result.transcript);
     assertStringIncludes(seen, "REFUSED:");
     // The error NAMES the status, which is what makes it actionable. A TTL kill is `stopped` — a clock is
@@ -608,10 +605,9 @@ Deno.test("e2e: an unexpected throw in the loop fails the worker instead of hang
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     provider: broken,
-    task: "go",
   });
   try {
-    const result = await rollout.run(); // must RESOLVE, not hang
+    const result = await runToPark(rollout, "go"); // must RESOLVE, not hang
     assertEquals(rollout.root!.status, "failed");
     assertStringIncludes(result.finalText, "worker crashed");
   } finally {
@@ -702,7 +698,6 @@ Deno.test("e2e: a worker's children cannot outlive it", async () => {
     // as well as the type.
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "ROOT: delegate",
     provider: new RoutedProvider({
       "ROOT: delegate": [
         {
@@ -741,7 +736,7 @@ Deno.test("e2e: a worker's children cannot outlive it", async () => {
     // deno-lint-ignore no-explicit-any
   } as any);
   try {
-    const running = rollout.run();
+    const running = runToPark(rollout, "ROOT: delegate");
     // The grandchild must be live before its parent ends — otherwise there is no orphan and the test
     // would pass by asserting nothing.
     const named = (n: string) => [...rollout.workers.values()].find((w) => w.name === n);
@@ -780,14 +775,13 @@ Deno.test("e2e: a provider error parks a conversation instead of killing it", as
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "do a thing",
     provider: flaky,
-    mode: "interactive", // a conversation: someone is there to retry
     onHandoff: (h) =>
       handoffs.push(h.blocks.map((b) => (b.type === "text" ? b.text : "")).join("")),
   });
   try {
     const root = rollout.start();
+    root.send("do a thing");
     // The error is handed off, and the worker survives it.
     await waitFor(() => handoffs.some((h) => h.includes("provider error")));
     assert(!root.terminal, "the root must NOT be terminal");
@@ -811,9 +805,7 @@ Deno.test("e2e: opening a conversation and quitting without typing is not an err
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "",
     provider: new ScriptedProvider([{ final: "never asked" }]),
-    mode: "interactive",
   });
   try {
     const result = rollout.result();
@@ -834,7 +826,6 @@ Deno.test("e2e: Deno.makeTempFile() works in a repl, and lands outside the workd
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "make a temp file",
     provider: new ScriptedProvider([
       {
         tool: "repl_run",
@@ -847,7 +838,7 @@ Deno.test("e2e: Deno.makeTempFile() works in a repl, and lands outside the workd
     ]),
   });
   try {
-    const seen = agentSaw((await rollout.run()).transcript);
+    const seen = agentSaw((await runToPark(rollout, "make a temp file")).transcript);
     assertStringIncludes(seen, "made ");
     assert(!seen.includes("NotCapable"), `temp files must work now:\n${seen}`);
     // Not inside the workdir: scratch should not litter the repo.
@@ -866,7 +857,6 @@ Deno.test("e2e: the agent can open a SYSTEM skill, which lives outside the workd
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "read the system skill",
     provider: new ScriptedProvider([
       {
         tool: "repl_run",
@@ -879,7 +869,7 @@ Deno.test("e2e: the agent can open a SYSTEM skill, which lives outside the workd
     ]),
   });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "read the system skill");
     const system = String((res.transcript[0] as { content: string }).content);
     assertStringIncludes(system, "README.md", "the root is named");
     // Individual skills ARE named: a roots-only prompt was never acted on (a mounted lister went uncalled in
@@ -915,12 +905,11 @@ Deno.test("e2e: the loop compacts when context passes the threshold", async () =
     // (`compact_test.ts` owns that rule). `usage` puts this run past the hard mark on its second
     // turn, when the head is one short message — so without the padding the first attempt is
     // correctly discarded and the assertion below reads as "compaction never ran".
-    task: `do six things ${"x".repeat(4000)}`,
     provider: new ScriptedProvider(script),
     maxContext: 100_000,
   });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, `do six things ${"x".repeat(4000)}`);
     const root = rollout.root!;
     const system = String((root.transcript[0] as { content: string }).content);
     assertStringIncludes(system, "code-mode agent", "the system prompt survived compaction");
@@ -966,14 +955,13 @@ Deno.test("e2e: no compaction while the run still fits its window", async () => 
   const rollout = new Rollout({
     maxContext: 2_000_000,
     workdir,
-    task: "one thing",
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: `return "x"` }, usage: { input: 900_000, output: 1 } },
       { final: "done", usage: { input: 900_000, output: 1 } },
     ]),
   });
   try {
-    await rollout.run();
+    await runToPark(rollout, "one thing");
     const text = JSON.stringify(rollout.root!.transcript);
     assert(!text.includes("Summary of what happened:"), "nothing should have been compacted");
   } finally {
@@ -1030,9 +1018,9 @@ Deno.test("e2e: a SUB-AGENT compacts too, with its own archive", async () => {
       return Promise.resolve({ text: "root done", toolCalls: [], usage: big });
     },
   };
-  const rollout = new Rollout({ workdir, task: "delegate", provider, maxContext: 100_000 });
+  const rollout = new Rollout({ workdir, provider, maxContext: 100_000 });
   try {
-    await rollout.run();
+    await runToPark(rollout, "delegate");
     const kid = [...rollout.workers.values()].find((w) => w.name === "kid") as AgentWorker;
     assert(kid, "the sub-agent was created");
 
@@ -1155,7 +1143,6 @@ Deno.test("e2e: ending a turn with a child still running PARKS and is woken", as
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "ROOT: delegate",
     provider: new RoutedProvider({
       "ROOT: delegate": [
         { tool: "repl_run", args: { code: `await startWorker.agent('t', '.', 'KID: work')` } },
@@ -1168,7 +1155,7 @@ Deno.test("e2e: ending a turn with a child still running PARKS and is woken", as
     }),
   });
   try {
-    await rollout.run();
+    await runToPark(rollout, "ROOT: delegate");
     const t = handoffText(rollout.root!.transcript);
     assertStringIncludes(t, "TESTS PASSED", "the child's report arrived after the empty turn");
     assertStringIncludes(t, "agent:t", "labelled with who spoke");
@@ -1284,11 +1271,10 @@ Deno.test("e2e: a skill listed in the prompt can be READ straight from its path"
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "find out what skills exist",
     provider: new ScriptedProvider([{ tool: "repl_run", args: { code } }, { final: "found them" }]),
   });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "find out what skills exist");
     const seen = agentSaw(res.transcript);
     assert(!seen.includes("NotCapable"), `the tree must be readable from the repl:\n${seen}`);
     // A real body, and the content is the skill's own rather than an empty file.
@@ -1311,7 +1297,6 @@ Deno.test("e2e: loadTools() namespaces a file's exports, and re-reads it after a
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "use the tool",
     provider: new ScriptedProvider([
       // Cwd-relative, and the exports land under the name given.
       {
@@ -1329,7 +1314,7 @@ Deno.test("e2e: loadTools() namespaces a file's exports, and re-reads it after a
     ]),
   });
   try {
-    const seen = agentSaw((await rollout.run()).transcript);
+    const seen = agentSaw((await runToPark(rollout, "use the tool")).transcript);
     assertStringIncludes(seen, "first", "the exports are callable under their namespace");
     assertStringIncludes(seen, "second", "and an edited file loads again rather than being cached");
   } finally {
@@ -1344,7 +1329,6 @@ Deno.test("e2e: wait() returns as soon as a child reports, and does NOT hand off
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "ROOT: delegate",
     provider: new RoutedProvider({
       "ROOT: delegate": [
         { tool: "repl_run", args: { code: `await startWorker.agent('slow', '.', 'KID: work')` } },
@@ -1359,7 +1343,7 @@ Deno.test("e2e: wait() returns as soon as a child reports, and does NOT hand off
     }),
   });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "ROOT: delegate");
     const meta = metaText(res.transcript);
     assertStringIncludes(meta, '"woke_for":"a message"', "it woke for the child, not the cap");
     const waited = Number(meta.match(/"waited_ms":(\d+)/)![1]);
@@ -1425,11 +1409,10 @@ Deno.test("e2e: a report QUEUED before wait() is called ends it at once, and is 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: await scratchDir("loom-wait-queued-"),
-    task: "ROOT: delegate",
     provider: reportRace(1500, [{ tool: "wait", args: { seconds: 10 } }]),
   });
   try {
-    const { transcript } = await rollout.run();
+    const { transcript } = await runToPark(rollout, "ROOT: delegate");
     const { call, reports } = positions(transcript);
     assertEquals(reports.length, 1, "the report reaches the root exactly once");
     assert(reports[0] > call, "and it was still QUEUED when wait started, or this tested nothing");
@@ -1448,7 +1431,6 @@ Deno.test("e2e: a report already DELIVERED before wait() is called does not end 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: await scratchDir("loom-wait-delivered-"),
-    task: "ROOT: delegate",
     provider: reportRace(0, [
       {
         tool: "repl_run",
@@ -1458,7 +1440,7 @@ Deno.test("e2e: a report already DELIVERED before wait() is called does not end 
     ]),
   });
   try {
-    const { transcript } = await rollout.run();
+    const { transcript } = await runToPark(rollout, "ROOT: delegate");
     const { call, reports } = positions(transcript);
     assertEquals(reports.length, 1, "the report reaches the root exactly once");
     assert(reports[0] < call, "and it was in the request that produced the wait");

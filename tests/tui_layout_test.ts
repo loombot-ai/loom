@@ -224,7 +224,7 @@ Deno.test("status: the row is built, never truncated", async () => {
 
 Deno.test("retry: the backoff notice is grey", async () => {
   // Ten retries at full contrast read as ten errors. It is machinery, so it is dim — and it must stay
-  // on stderr, where task-mode and gym runs can still see it. Observed on the notice backoffMs actually
+  // on stderr, where gym runs can still see it. Observed on the notice backoffMs actually
   // PRINTS, and on the module graph retry.ts loads — it used to slice retry.ts's text from its first
   // `console.error(` and search for the escape codes and an import line.
   const { backoffMs } = await import("../loom/providers/retry.ts");
@@ -316,13 +316,11 @@ Deno.test("store: two sends in one held turn both draw as queued, and each draws
   };
   const workdir = await scratchDir("loom-tui-queued-");
   const rollout = new Rollout({
-    task: "",
     workdir,
     logDir: workdir + "/logs",
     // deno-lint-ignore no-explicit-any
     provider: provider as any,
     maxContext: DEFAULT_MAX_CONTEXT,
-    mode: "interactive",
   });
   resetStore();
   const yous = () =>

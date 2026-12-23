@@ -57,8 +57,6 @@ async function loombotFixture(): Promise<Loombot> {
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: join(root, "not-a-workspace"),
       provider: "scripted:" + script,
-      task: "",
-      mode: "interactive",
     }),
   });
   const dir = join(home, "a-workspace");

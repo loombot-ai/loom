@@ -144,8 +144,6 @@ async function withServer(fn: (base: string, scope: string) => Promise<void>): P
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
       maxContext: DEFAULT_MAX_CONTEXT,
     }),
   });

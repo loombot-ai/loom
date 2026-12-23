@@ -328,8 +328,6 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
       maxContext: 100000,
       workdir: home,
       provider: "scripted:none",
-      task: "",
-      mode: "interactive",
     }),
   });
   const server = serveRegistry(reg, 0, { ...AUTH, scope: home, hostname: "127.0.0.1", home });

@@ -20,6 +20,7 @@ import { FIRST_EVENT_MS, firstEventMs, TURN_RETRIES } from "../loom/providers/re
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
 import { testProvider } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { answered, begin } from "./fixtures/one_task.ts";
 
 const VAR = "LOOM_FIRST_EVENT_MS";
 
@@ -127,7 +128,7 @@ Deno.test("LOOM_FIRST_EVENT_MS moves the deadline the AGENT LOOP arms, not just 
   // THE INTEGRATION SHAPE. `firstEventMs()` returning 1500 proves nothing about a turn: `agent.ts` has to
   // READ it where it builds `withTurnDeadline`'s `ms`, and it must do so on the branch a buffering proxy
   // takes — `streams` unset, i.e. "this provider streams" — because that is the branch where the 8-minute
-  // non-stream number is NOT chosen. A provider that never answers must then fail in ~1.5 s, not 120 s.
+  // non-stream number is NOT chosen. A provider that never answers must then end the turn in ~1.5 s per attempt, not 120 s.
   //
   // The bound is asserted by TIME and by the message, because either alone can pass for the wrong reason:
   // a turn that failed instantly for an unrelated reason would satisfy the clock, and the message alone
@@ -137,20 +138,21 @@ Deno.test("LOOM_FIRST_EVENT_MS moves the deadline the AGENT LOOP arms, not just 
     const p = new BufferingProvider();
     const rollout = new Rollout({
       maxContext: DEFAULT_MAX_CONTEXT,
-      task: "probe",
       workdir: await scratchDir("loom-first-event-"),
       provider: p as never,
-      mode: "task",
     });
     try {
       const t0 = Date.now();
-      const root = rollout.start();
+      const root = begin(rollout, "probe");
       const by = Date.now() + 30_000;
-      while (Date.now() < by && !root.terminal) await new Promise((r) => setTimeout(r, 20));
+      while (Date.now() < by && !answered(root)) await new Promise((r) => setTimeout(r, 20));
       const ms = Date.now() - t0;
       const text = JSON.stringify(root.lastHandoff ?? {});
-      assert(root.terminal, `the turn never ended; the env bound did not reach the loop (${ms}ms)`);
-      // Each attempt is bounded at 1.5 s and `TURN_RETRIES` is 4, so a task-mode turn is five attempts (7.5 s).
+      assert(
+        answered(root),
+        `the turn never ended; the env bound did not reach the loop (${ms}ms)`,
+      );
+      // Each attempt is bounded at 1.5 s and `TURN_RETRIES` is 4, so one turn is five attempts (7.5 s).
       // Anything near the shipped 120 s is the failure this test exists to catch, and the ceiling is set
       // well under it so a mutant HANGS into a failure rather than passing on a slow machine.
       assert(ms < 20_000, `the turn took ${ms}ms — the env bound did not reach withTurnDeadline`);

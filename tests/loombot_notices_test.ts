@@ -115,8 +115,6 @@ async function fixture(provider: string): Promise<Fix> {
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: join(root, "not-a-workspace"),
     provider,
-    task: "",
-    mode: "interactive" as const,
   });
   const reg = new Registry({ workdir: root, home, sessionOptions });
   return {

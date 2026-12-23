@@ -174,12 +174,10 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
     assert(groupAlive(shellPid!), "the shell worker does not lead a process group of its own");
 
     const rollout = new Rollout({
-      task: "",
       workdir: dir,
       logDir: join(dir, "logs"),
       provider,
       maxContext: DEFAULT_MAX_CONTEXT,
-      mode: "interactive",
     });
     for (const w of [root, scout, shell]) rollout.workers.set(w.id, w);
 
@@ -360,12 +358,10 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
   try {
     await Deno.mkdir(join(dir, "shell"), { recursive: true });
     const rollout = new Rollout({
-      task: "",
       workdir: dir,
       logDir: join(dir, "logs"),
       provider,
       maxContext: DEFAULT_MAX_CONTEXT,
-      mode: "interactive",
       // THIS test is about the removal running last and being VISIBLE while it runs, so it has to be
       // allowed to finish — the bound is the next test's subject. Without this the default 1s budget would
       // abandon 8,000 files on a loaded machine and the assertion below ("it really was removed") would
@@ -547,12 +543,10 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
   let removal: Promise<void> | undefined;
   try {
     const rollout = new Rollout({
-      task: "",
       workdir: dir,
       logDir: join(dir, "logs"),
       provider,
       maxContext: DEFAULT_MAX_CONTEXT,
-      mode: "interactive",
       tmpRemoveMs: BUDGET_MS,
       // `tmpHandOff: false` — this test is the FALLBACK's claim, for a host that cannot hand a tree to a
       // background `rm` (no `rm`). The handoff itself is the test below.
@@ -636,12 +630,10 @@ Deno.test("shutdown: a tree too big for the budget is HANDED OFF to a background
   let removal: Promise<void> | undefined;
   try {
     const rollout = new Rollout({
-      task: "",
       workdir: dir,
       logDir: join(dir, "logs"),
       provider,
       maxContext: DEFAULT_MAX_CONTEXT,
-      mode: "interactive",
       tmpRemoveMs: BUDGET_MS,
       // `tmpHandOff` LEFT AT ITS DEFAULT (true) on purpose: that is what a real quit does.
     });

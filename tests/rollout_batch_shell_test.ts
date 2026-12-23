@@ -16,6 +16,7 @@ import { agentSaw, js, metas, metaText, run, terminalChild, textOf } from "./rol
 import { describeProcs, processesMatching, unusedSleepSeconds } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { UNOWNED } from "../loom/worker/bridge.ts";
+import { runToPark } from "./fixtures/one_task.ts";
 
 /**
  * The idle-flush interval the three withheld-prompt cases INJECT, in place of the shipped
@@ -638,7 +639,6 @@ Deno.test("load: a namespace SURVIVES a catalogue push", async () => {
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([
       // Held open, so the mount below lands BETWEEN this exec and the next rather than racing it.
       {
@@ -658,7 +658,7 @@ Deno.test("load: a namespace SURVIVES a catalogue push", async () => {
   });
   try {
     // Mount AFTER the repl exists, which is what re-pushes the catalogue to it.
-    const run1 = rollout.run();
+    const run1 = runToPark(rollout, "go");
     await new Promise((r) => setTimeout(r, 400));
     rollout.bridge.mount("weather", [{
       server: "weather",

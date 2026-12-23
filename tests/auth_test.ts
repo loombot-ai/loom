@@ -182,8 +182,6 @@ Deno.test("auth: the SOCKET upgrade is guarded, not just the page", async () => 
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: dir,
       provider: `scripted:${script}`,
-      task: "",
-      mode: "interactive",
     }),
   });
   // Port 0 lets the OS choose, so a busy port cannot make this flaky.
@@ -410,8 +408,6 @@ Deno.test("auth: guessing is free five times, then the door waits, and a success
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
       maxContext: DEFAULT_MAX_CONTEXT,
     }),
   });

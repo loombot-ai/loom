@@ -376,8 +376,6 @@ Deno.test("scope: GET /apis/server answers loopback only, because it is how the 
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
     }),
   });
   const srv = serveRegistry(reg, 0, { ...AUTH, scope: dir });
@@ -435,8 +433,6 @@ Deno.test("scope: /apis/server reports the server id, its port and its link (202
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
     }),
   });
   const relay: RelayBox = {
@@ -498,8 +494,6 @@ Deno.test("scope: two instances have DIFFERENT cookie names, so neither ends the
         maxContext: DEFAULT_MAX_CONTEXT,
         workdir: "",
         provider: "scripted:[]",
-        task: "",
-        mode: "interactive",
       }),
     });
     // TWO INSTANCES ARE TWO TABLES: a session id is found in the table that minted it, so a shared table here

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A `Rollout`'s root is always a conversation.** `RolloutOptions.mode`, `RunMode`, `DEFAULT_RUN_MODE`,
+  `RolloutOptions.task`, `SessionOptions.task` and `Rollout.run()` are deleted: the root waits for its first message,
+  hands a provider error back for "continue", and ends when `Session.end()` says no more input is coming. With them
+  go the run outcome `refused` (exit 3) and `meta.json`'s `refusal` key; `loom acp` reports a refusal as the
+  `refusal` stop reason, as before.
 - **`POST /apis/provider` refuses any field it does not take, by name, and writes nothing.** The page's
   save sends only the fields the route reads. A transcript stored before image results were labelled
   `[attachment N]` may now show its old `[img N]` label as text.

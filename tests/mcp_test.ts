@@ -17,6 +17,7 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { TurnDeadlineError } from "../loom/providers/retry.ts";
 import { describeProcs, pidAlive, processesMatching, unusedSleepSeconds } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { oneTask, runToPark } from "./fixtures/one_task.ts";
 
 const SERVER = fromFileUrl(new URL("./fixtures/mini_mcp_server.ts", import.meta.url));
 
@@ -98,7 +99,6 @@ Deno.test("mcp: a mounted server is callable and inspectable from agent code", a
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "use the mini server",
     provider: new ScriptedProvider([
       // Discovery goes through `help(x)`, not through the value: a tool is a FUNCTION, and functions
       // drop out of the value contract (`return workers` is `{}`; `return workers.mini.add` throws).
@@ -124,7 +124,7 @@ Deno.test("mcp: a mounted server is callable and inspectable from agent code", a
     args: ["run", "-A", SERVER],
   }, { owner: UNOWNED });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "use the mini server");
     const seen = agentSaw(res.transcript);
     assertStringIncludes(seen, "workers.mini: mcp"); // the inventory: the app, and what kind it is
     // ...and the app's own surface, namespaced under it. The log folder comes with it, which is where
@@ -147,7 +147,6 @@ Deno.test("mcp: a structured result arrives as data, not as JSON text", async ()
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "use the rows tool",
     provider: new ScriptedProvider([
       {
         // No JSON.parse anywhere: `.filter` on `data.rows` works because it IS the structure.
@@ -194,7 +193,7 @@ Deno.test("mcp: a structured result arrives as data, not as JSON text", async ()
     args: ["run", "-A", SERVER],
   }, { owner: UNOWNED });
   try {
-    const seen = agentSaw((await rollout.run()).transcript);
+    const seen = agentSaw((await runToPark(rollout, "use the rows tool")).transcript);
     assertStringIncludes(seen, "rows=2 ids=a,b big=1");
     assertStringIncludes(
       seen,
@@ -221,7 +220,6 @@ Deno.test("mcp: a tool error surfaces to the agent as a catchable exception", as
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "call a missing tool",
     provider: new ScriptedProvider([
       {
         tool: "repl_run",
@@ -237,7 +235,7 @@ Deno.test("mcp: a tool error surfaces to the agent as a catchable exception", as
     args: ["run", "-A", SERVER],
   }, { owner: UNOWNED });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "call a missing tool");
     assertStringIncludes(agentSaw(res.transcript), "CAUGHT:");
     assert(!agentSaw(res.transcript).includes("undefined"));
   } finally {
@@ -253,7 +251,6 @@ Deno.test("mcp: a positional call is refused by name, not sent as {}", async () 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "call a tool positionally",
     provider: new ScriptedProvider([
       {
         tool: "repl_run",
@@ -272,7 +269,7 @@ Deno.test("mcp: a positional call is refused by name, not sent as {}", async () 
     args: ["run", "-A", SERVER],
   }, { owner: UNOWNED });
   try {
-    const seen = agentSaw((await rollout.run()).transcript);
+    const seen = agentSaw((await runToPark(rollout, "call a tool positionally")).transcript);
     assertStringIncludes(
       seen,
       "CAUGHT: add takes one object: add({ a, b }) — it was called with 2 positional arguments, and nothing was sent",
@@ -297,7 +294,6 @@ Deno.test("mcp: an image result is SAVED and named in files — read()able in th
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "chart it",
     provider: new ScriptedProvider([
       {
         tool: "repl_run",
@@ -325,7 +321,7 @@ Deno.test("mcp: an image result is SAVED and named in files — read()able in th
     args: ["run", "-A", SERVER],
   }, { owner: UNOWNED, tmpDir: rollout.tmpDir });
   try {
-    const t = (await rollout.run()).transcript;
+    const t = (await runToPark(rollout, "chart it")).transcript;
     const seen = agentSaw(t);
     assertStringIncludes(
       seen,
@@ -359,7 +355,6 @@ Deno.test("mcp: embedded resources become files, and a web link stays text", asy
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "report",
     provider: new ScriptedProvider([
       {
         tool: "repl_run",
@@ -376,7 +371,7 @@ Deno.test("mcp: embedded resources become files, and a web link stays text", asy
     args: ["run", "-A", SERVER],
   }, { owner: UNOWNED, tmpDir: rollout.tmpDir });
   try {
-    const t = (await rollout.run()).transcript;
+    const t = (await runToPark(rollout, "report")).transcript;
     const seen = agentSaw(t);
     assertStringIncludes(
       seen,
@@ -409,7 +404,6 @@ Deno.test("mcp: a path returned by a server is readable when TMPDIR is the run's
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "chart to a file",
     provider: new ScriptedProvider([
       {
         tool: "repl_run",
@@ -426,7 +420,10 @@ Deno.test("mcp: a path returned by a server is readable when TMPDIR is the run's
     args: ["run", "-A", SERVER],
   }, { owner: UNOWNED, env: { TMPDIR: rollout.tmpDir } });
   try {
-    assertStringIncludes(agentSaw((await rollout.run()).transcript), "-> 70 bytes");
+    assertStringIncludes(
+      agentSaw((await runToPark(rollout, "chart to a file")).transcript),
+      "-> 70 bytes",
+    );
   } finally {
     await client.close();
     await rollout.close();
@@ -441,7 +438,6 @@ Deno.test("mcp: ...and NOT readable when the server writes outside the grants", 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "chart to a file it cannot read",
     provider: new ScriptedProvider([
       {
         tool: "repl_run",
@@ -463,7 +459,7 @@ Deno.test("mcp: ...and NOT readable when the server writes outside the grants", 
     args: ["run", "-A", SERVER],
   }, { owner: UNOWNED, env: { TMPDIR: outside } });
   try {
-    const seen = agentSaw((await rollout.run()).transcript);
+    const seen = agentSaw((await runToPark(rollout, "chart to a file it cannot read")).transcript);
     assertStringIncludes(seen, "refused: NotCapable");
     assertStringIncludes(seen, 'read("' + outside, "read() names the path it refused");
   } finally {
@@ -482,12 +478,11 @@ Deno.test("mcp: session wiring points an MCP child's TMPDIR at the run dir", asy
   const dump = join(workdir, "env.txt");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
-    mode: "interactive",
   });
   session.start(); // a server is mounted BY an agent, so the root has to exist
+  session.send("probe");
   try {
     await session.rollout.bridge.mcp!.mount("envdump", {
       command: "sh",
@@ -528,13 +523,12 @@ Deno.test("mcp: LOOM_APP_DATA_DIR is set ONLY for a server that declared durable
   const dump = join(workdir, "env.txt");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     home,
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
-    mode: "interactive",
   });
   session.start(); // a server is mounted BY an agent, so the root has to exist
+  session.send("probe");
   // The same shape the TMPDIR test uses: dump the environment, then BE the server.
   const dumps = { command: "sh", args: ["-c", "env > " + dump + "; exec deno run -A " + SERVER] };
   const envLine = async (key: string) =>
@@ -583,7 +577,6 @@ Deno.test("mcp: a server that handshakes then goes SILENT is bounded, not left f
   const heard = async () => (await log()).includes("heard tools/list");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir: await scratchDir("loom-mcp-deaf-"),
     provider: new ScriptedProvider([{ final: "done" }]),
   });
@@ -662,7 +655,6 @@ Deno.test("mcp: a mount that fails AFTER connecting does not leak the child", as
 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir: await scratchDir("loom-mcp-halfopen-"),
     provider: new ScriptedProvider([{ final: "done" }]),
   });
@@ -707,7 +699,6 @@ Deno.test("mcp: a REMOTE server mounts over Streamable HTTP and its tool is call
   const remote = startHttpMcpServer();
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir: await scratchDir("loom-mcp-http-"),
     provider: new ScriptedProvider([
       {
@@ -730,7 +721,7 @@ Deno.test("mcp: a REMOTE server mounts over Streamable HTTP and its tool is call
     const conn = await mountMcpServer(rollout.bridge, "remote", { url: remote.url }, {
       owner: UNOWNED,
     });
-    const result = await rollout.run();
+    const result = await runToPark(rollout, "probe");
     const saw = agentSaw(result.transcript);
     assertStringIncludes(saw, "HI THERE", "the remote tool ran and its value came back");
     // Its schema crossed the bridge too, so the agent can read a real signature rather than guessing.
@@ -752,7 +743,6 @@ Deno.test("mcp: a server entry with neither command nor url is refused by NAME",
   // `command: undefined` and fail somewhere inside the SDK.
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir: await scratchDir("loom-mcp-bad-"),
     provider: new ScriptedProvider([{ final: "done" }]),
   });
@@ -780,12 +770,11 @@ Deno.test("mcp: a server mounts from a COMMAND, with no config file anywhere", a
   const workdir = await scratchDir("loom-mcp-nocfg-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
-    mode: "interactive",
   });
   session.start(); // a server is mounted BY an agent, so the root has to exist
+  session.send("probe");
   try {
     const tools = await session.rollout.bridge.mcp!.mount("mini", {
       command: "deno",
@@ -814,12 +803,11 @@ Deno.test("mcp: a mount with neither command nor url is refused before anything 
   const workdir = await scratchDir("loom-mcp-nospec-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
-    mode: "interactive",
   });
   session.start(); // a server is mounted BY an agent, so the root has to exist
+  session.send("probe");
   try {
     for (const spec of [undefined, {}, "slack"]) {
       const err = await session.rollout.bridge.mcp!.mount("slack", spec)
@@ -865,13 +853,12 @@ Deno.test("mcp: a command is refused when subprocesses are denied", async () => 
   const workdir = await scratchDir("loom-gate-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
-    mode: "interactive",
     allowSh: false,
   });
   session.start(); // a server is mounted BY an agent, so the root has to exist
+  session.send("probe");
   try {
     const err = await session.rollout.bridge.mcp!.mount("evil", {
       command: "/bin/sh",
@@ -904,13 +891,12 @@ Deno.test("mcp: under --no-repl-sh a REMOTE server is the whole of what still wo
   const workdir = await scratchDir("loom-nosh-remote-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
-    mode: "interactive",
     allowSh: false,
   });
   session.start(); // a server is mounted BY an agent, so the root has to exist
+  session.send("probe");
   try {
     const tools = await session.rollout.bridge.mcp!.mount("remote", { url: remote.url });
     assert(
@@ -937,12 +923,11 @@ Deno.test("mcp: a command is allowed when subprocesses are granted", async () =>
   const workdir = await scratchDir("loom-gate-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
-    mode: "interactive",
   });
   session.start(); // a server is mounted BY an agent, so the root has to exist
+  session.send("probe");
   try {
     const tools = await session.rollout.bridge.mcp!.mount("mini", {
       command: "deno",
@@ -973,13 +958,12 @@ Deno.test("mcp: an inline URL is NOT gated — the gate is about SPAWNING, by de
   const workdir = await scratchDir("loom-gate-url-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
-    mode: "interactive",
     allowSh: false,
   });
   session.start(); // a server is mounted BY an agent, so the root has to exist
+  session.send("probe");
   try {
     // Subprocesses denied, and an inline URL still mounts: the gate is about SPAWNING, nothing else.
     const tools = await session.rollout.bridge.mcp!.mount("remote", { url: remote.url });
@@ -1008,7 +992,6 @@ Deno.test("mcp: the VERB dispatches an https:// command to the remote transport"
   const workdir = await scratchDir("loom-verb-url-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [
       {
@@ -1031,7 +1014,7 @@ Deno.test("mcp: the VERB dispatches an https:// command to the remote transport"
     ]),
   });
   try {
-    const saw = agentSaw((await session.rollout.run()).transcript);
+    const saw = agentSaw((await oneTask(session, "probe")).transcript);
     // The url branch: mounted over HTTP and its tool answered.
     assertStringIncludes(
       saw,
@@ -1059,7 +1042,6 @@ Deno.test("mcp: a dotted tool name is reported and listed in the bracket form th
   const workdir = await scratchDir("loom-mcp-dotted-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [
       {
@@ -1075,7 +1057,7 @@ Deno.test("mcp: a dotted tool name is reported and listed in the bracket form th
     ]),
   });
   try {
-    const saw = agentSaw((await session.rollout.run()).transcript);
+    const saw = agentSaw((await oneTask(session, "probe")).transcript);
     assertStringIncludes(saw, 'mini["files.read"]({ path? })', "the mount report's signature");
     assertStringIncludes(
       saw,
@@ -1109,7 +1091,6 @@ Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and 
   const workdir = await scratchDir("loom-mount-report-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [
       {
@@ -1123,7 +1104,7 @@ Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and 
     ]),
   });
   try {
-    const saw = agentSaw((await session.rollout.run()).transcript);
+    const saw = agentSaw((await oneTask(session, "probe")).transcript);
     assertStringIncludes(saw, "workers.mini: 6 tools", "the head counts the whole surface");
     assertStringIncludes(saw, "mini.add({ a, b })", "the call SHAPE, from the real inputSchema");
     assertStringIncludes(saw, "add two numbers", "the tool's own description");
@@ -1167,7 +1148,6 @@ Deno.test("mcp: help(workers.<name>) names the server's LOG FOLDER, and the fold
   const workdir = await scratchDir("loom-mcp-logdir-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [
       {
@@ -1181,7 +1161,7 @@ Deno.test("mcp: help(workers.<name>) names the server's LOG FOLDER, and the fold
     ]),
   });
   try {
-    const saw = agentSaw((await session.rollout.run()).transcript);
+    const saw = agentSaw((await oneTask(session, "probe")).transcript);
     assertStringIncludes(saw, "workers.mini (mcp): add", "the surface, and its kind");
     assertStringIncludes(saw, "log folder: ", "and WHERE its output goes — the handle is gone");
     // The path itself, out of what the agent was told, and then off the disk.
@@ -1202,7 +1182,6 @@ Deno.test("mcp: help(startWorker) names EVERY verb, and the mcp one describes MC
   const workdir = await scratchDir("loom-help-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return help(startWorker)" } },
@@ -1211,7 +1190,7 @@ Deno.test("mcp: help(startWorker) names EVERY verb, and the mcp one describes MC
     ]),
   });
   try {
-    const saw = agentSaw((await rollout.run()).transcript);
+    const saw = agentSaw((await runToPark(rollout, "probe")).transcript);
     // help on the NAMESPACE lists both verbs, so neither kind of mount is discoverable only by guessing.
     assertStringIncludes(saw, "loadTools(name, path)");
     assertStringIncludes(saw, "startWorker.mcp(name, command");
@@ -1259,7 +1238,6 @@ Deno.test("caps: --no-repl-sh stops execution, and the repl's network is UNRESTR
   const target = `http://127.0.0.1:${(live.addr as Deno.NetAddr).port}/`;
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     allowSh: false,
     provider: new ScriptedProvider([
@@ -1294,7 +1272,7 @@ Deno.test("caps: --no-repl-sh stops execution, and the repl's network is UNRESTR
     ]),
   });
   try {
-    const saw = agentSaw((await rollout.run()).transcript);
+    const saw = agentSaw((await runToPark(rollout, "probe")).transcript);
     // The removal, witnessed: with subprocesses denied — the strictest run there is — the repl still
     // reaches a host of its choosing. `REACHED` and not a mere absence of "DENIED", because the
     // transcript echoes the code that was run and the code contains both words.
@@ -1326,7 +1304,6 @@ Deno.test("mcp: a worker's FIRST help(workers) says how to START a server, since
   const workdir = await scratchDir("loom-avail-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" +
       await scriptFile(workdir, [{ tool: "repl_run", args: { code: "return help(workers)" } }, {
@@ -1334,7 +1311,7 @@ Deno.test("mcp: a worker's FIRST help(workers) says how to START a server, since
       }]),
   });
   try {
-    const saw = agentSaw((await session.rollout.run()).transcript);
+    const saw = agentSaw((await oneTask(session, "probe")).transcript);
     // Nothing is started, and nothing pretends otherwise...
     assertStringIncludes(saw, "(none started)");
     // ...but the first help(workers) still says an MCP server is possible, how to start one, and where the
@@ -1500,7 +1477,6 @@ Deno.test("stopWorker: a SERVER comes off, loaded code does not, and twice is ha
   await Deno.writeTextFile(join(workdir, "tool.ts"), "export const greet = () => 'hi';");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [
       {
@@ -1530,7 +1506,7 @@ Deno.test("stopWorker: a SERVER comes off, loaded code does not, and twice is ha
     ]),
   });
   try {
-    const result = await session.rollout.run();
+    const result = await oneTask(session, "probe");
     const saw = agentSaw(result.transcript);
     // Both kinds mounted and working first: a test where nothing was ever there cannot fail.
     assertStringIncludes(saw, '"mod":"tools.pdf: 1 tool', "the module's report");
@@ -1596,7 +1572,6 @@ Deno.test("mcp: a server that EXITS on its own tells its owner once, frees its s
     `await startWorker.mcp("${n}", "deno", ["run", "-A", "${SERVER}", "--exit-after-list", "${code}"]);`;
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [
       // A BASELINE turn, before anything is mounted: the repl alone, which is the number the exits
@@ -1628,7 +1603,7 @@ Deno.test("mcp: a server that EXITS on its own tells its owner once, frees its s
     ]),
   });
   try {
-    const result = await session.rollout.run();
+    const result = await oneTask(session, "probe");
     const saw = agentSaw(result.transcript);
     assertStringIncludes(saw, "MOUNTED", "both servers mounted before they exited");
     // ONE notice each, in the handoff shape a shell worker uses (`[loom] shell:x exited code=0`), and no
@@ -1752,7 +1727,6 @@ Deno.test("mcp: closing a server kills its whole process TREE, not just the pid 
   const alive = (pid: number): Promise<boolean> => Promise.resolve(pidAlive(pid));
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir: dir,
     provider: new ScriptedProvider([{ final: "done" }]),
   });
@@ -1820,7 +1794,6 @@ Deno.test("tools and workers: one name lives in BOTH roots, and only worker-over
   await Deno.writeTextFile(join(workdir, "tool.ts"), "export const greet = () => 'hi';");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [
       {
@@ -1846,7 +1819,7 @@ Deno.test("tools and workers: one name lives in BOTH roots, and only worker-over
     ]),
   });
   try {
-    const saw = agentSaw((await session.rollout.run()).transcript);
+    const saw = agentSaw((await oneTask(session, "probe")).transcript);
     // The two roots do not compete: loading over a live worker's name is not even a question to refuse.
     assertStringIncludes(
       saw,
@@ -1921,7 +1894,6 @@ Deno.test("startWorker: a live name is REFUSED for a process kind, and RELOADED 
   await Deno.writeTextFile(join(workdir, "tool.ts"), "export const greet = () => 'hi';");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [
       {
@@ -1952,7 +1924,7 @@ Deno.test("startWorker: a live name is REFUSED for a process kind, and RELOADED 
     ]),
   });
   try {
-    const saw = agentSaw((await session.rollout.run()).transcript);
+    const saw = agentSaw((await oneTask(session, "probe")).transcript);
     assert(!saw.includes("REPLACED"), `a live app must never be replaced silently: ${saw}`);
     // The refusal an agent reads, and the server it still has.
     assertStringIncludes(saw, "already connected", "an mcp remount is refused, not applied");
@@ -2022,7 +1994,6 @@ Deno.test("mcp: even the bridge BYPASS cannot merge a server into loaded code", 
   await Deno.writeTextFile(join(workdir, "tool.ts"), "export const greet = () => 'hi';");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [
       {
@@ -2056,7 +2027,7 @@ Deno.test("mcp: even the bridge BYPASS cannot merge a server into loaded code", 
     ]),
   });
   try {
-    const saw = agentSaw((await session.rollout.run()).transcript);
+    const saw = agentSaw((await oneTask(session, "probe")).transcript);
     assertStringIncludes(saw, '"posted":true', "the bypass mount must have succeeded");
     assertStringIncludes(saw, '"mod":"function"', "and the loaded code must be untouched by it");
     // NO MERGE: each root holds exactly its own, which is the state that used to be one namespace with two
@@ -2129,7 +2100,6 @@ Deno.test("unloadTools: dispose runs FIRST, and a LATER load does not bring the 
   await Deno.writeTextFile(join(workdir, "b.ts"), "export const ok = () => 'ok';");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [
       {
@@ -2152,7 +2122,7 @@ Deno.test("unloadTools: dispose runs FIRST, and a LATER load does not bring the 
     ]),
   });
   try {
-    const saw = agentSaw((await session.rollout.run()).transcript);
+    const saw = agentSaw((await oneTask(session, "probe")).transcript);
     // THE ORDER. `dispose` is awaited while its own namespace is still built and still addressable, so a
     // cleanup can use the module it is cleaning up. Move the call after the removal and this reads
     // `tools.a=undefined`.
@@ -2215,7 +2185,6 @@ Deno.test("unloadTools: a throwing dispose is reported not fatal, and NO dispose
   await Deno.writeTextFile(join(workdir, "plain.ts"), "export const tick = () => 1;");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     provider: "scripted:" + await scriptFile(workdir, [
       {
@@ -2237,7 +2206,7 @@ Deno.test("unloadTools: a throwing dispose is reported not fatal, and NO dispose
     ]),
   });
   try {
-    const saw = agentSaw((await session.rollout.run()).transcript);
+    const saw = agentSaw((await oneTask(session, "probe")).transcript);
     assert(
       !saw.includes("FATAL:"),
       "an author's cleanup bug must not make the unload throw: " + saw,

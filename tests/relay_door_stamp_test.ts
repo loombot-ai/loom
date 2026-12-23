@@ -87,8 +87,6 @@ Deno.test("guard: the door's stamp is the panel, and the same request off the do
     sessionOptions: () => ({
       workdir: home,
       provider: "scripted:[]",
-      task: "",
-      mode: "interactive",
       maxContext: DEFAULT_MAX_CONTEXT,
     }),
   });

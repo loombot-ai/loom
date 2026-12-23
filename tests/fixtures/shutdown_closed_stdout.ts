@@ -31,12 +31,10 @@ const provider = {
   },
 } as never;
 const rollout = new Rollout({
-  task: "",
   workdir: dir,
   logDir: join(dir, "logs"),
   provider,
   maxContext: DEFAULT_MAX_CONTEXT,
-  mode: "interactive",
 });
 const logDir = join(dir, "sh");
 await Deno.mkdir(logDir, { recursive: true });

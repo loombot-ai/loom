@@ -33,6 +33,7 @@ import { fromFileUrl } from "@std/path";
 import { mountMcpServer } from "../loom/mcp.ts";
 import { type ToolBridge, UNOWNED } from "../loom/worker/bridge.ts";
 import { gzipBytes } from "../loom/run_gzip.ts";
+import { runToPark } from "./fixtures/one_task.ts";
 
 const enc = new TextEncoder();
 const line = (o: unknown) => JSON.stringify(o) + "\n";
@@ -271,7 +272,6 @@ async function compactingRun(compress: boolean): Promise<{ run: string; summary:
     workdir,
     logDir: run,
     compressFinal: compress,
-    task: `fill the context fast ${"x".repeat(4000)}`,
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: 'return "one"' }, usage: huge },
       { final: "done", usage: huge },
@@ -280,7 +280,7 @@ async function compactingRun(compress: boolean): Promise<{ run: string; summary:
   });
   let summary = "";
   try {
-    await rollout.run();
+    await runToPark(rollout, `fill the context fast ${"x".repeat(4000)}`);
     const second = rollout.root!.transcript[1] as { content?: { text?: string }[] | string };
     summary = typeof second.content === "string"
       ? second.content

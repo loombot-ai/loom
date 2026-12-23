@@ -161,8 +161,6 @@ Deno.test("session: a save that fails does not end the run — retried once, lat
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir,
       provider: "scripted:" + script,
-      task: "",
-      mode: "interactive",
       sessionFile: file,
     });
   const session = await opened();
@@ -282,8 +280,6 @@ Deno.test("worker: a handoff callback that throws does not end the run", async (
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     provider: "scripted:" + script,
-    task: "",
-    mode: "interactive",
     sessionFile: file,
     onHandoff: () => {
       threw++;

@@ -75,8 +75,6 @@ export async function fixture(steps?: unknown[]): Promise<Fix> {
     maxContext: o?.model ? SWITCHED_MAX_CONTEXT : DEFAULT_MAX_CONTEXT,
     workdir: join(root, "not-a-workspace"),
     provider: o?.model ?? `scripted:${script}`,
-    task: "",
-    mode: "interactive" as const,
   });
   const reg = new Registry({ workdir: root, home, sessionOptions });
   return {

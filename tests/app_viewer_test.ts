@@ -276,8 +276,8 @@ interface Rig {
  * THE SESSION IS OPENED THROUGH THE REGISTRY, which is the only path that installs loombot's app layer on
  * its bridge: built by hand with `Session.open` the mount below dies with `NO_APP_LAYER`, because there is
  * nobody to register with (`tests/app_register_test.ts` asserts that refusal). `addDirs` carries the
- * library entry so the agent's repl may reach the server it is asked to start, and interactive mode keeps
- * the root PARKED between steps instead of ending the run while the app MCP still holds the only copy of
+ * library entry so the agent's repl may reach the server it is asked to start, and a Session's root, a conversation, stays
+ * PARKED between steps instead of ending the run while the app MCP still holds the only copy of
  * the rendered bytes.
  */
 async function withRig(
@@ -297,8 +297,6 @@ async function withRig(
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir: "",
       provider: "scripted:" + scriptFile,
-      task: "put files on the page with the viewer app",
-      mode: "interactive" as const,
       addDirs: [LIB],
     }),
   });
@@ -310,6 +308,7 @@ async function withRig(
   const host = "127.0.0.1:" + port;
   await Deno.writeTextFile(scriptFile, JSON.stringify(script({ dir, above, id, host })));
   const session = await registry.open(id);
+  session.send("put files on the page with the viewer app");
   const worker = session.rollout.root!;
   const opens: Browser[] = [];
   const r: Rig = {

@@ -10,7 +10,7 @@ import { BUILTIN_DIR } from "../loom/library.ts";
 import { dispatch } from "../loom/cli/commands.ts";
 import { fromFileUrl, join } from "@std/path";
 import type { Provider } from "../loom/providers/types.ts";
-import { DEFAULT_MAX_CONTEXT, DEFAULT_RUN_MODE, Rollout } from "../loom/worker/rollout.ts";
+import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { addPii, editPii, piiPath } from "../loom/pii.ts";
 import { clearProviderRegistry, loadConfig } from "../loom/providers/config.ts";
@@ -35,12 +35,14 @@ import {
   replText,
   RoutedProvider,
   run,
+  sendAndSettle,
   terminalChild,
   TEST_LIMITS,
   waitFor,
 } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { UNOWNED } from "../loom/worker/bridge.ts";
+import { begin, runToPark } from "./fixtures/one_task.ts";
 
 Deno.test("value: several results in one exec are labelled by the shape, not by a tag", async () => {
   const { result } = await run([
@@ -85,7 +87,6 @@ Deno.test("value: read() returns an Attachment for an image; a template literal 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return ['chart:', await read('dot.png'), 'done']" } },
       // An Attachment is a VALUE, never text: interpolating one is the mistake the old marker string
@@ -104,7 +105,7 @@ Deno.test("value: read() returns an Attachment for an image; a template literal 
     ]),
   });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "go");
     const tool = res.transcript.find((m) => (m as { role: string }).role === "tool")!;
     // deno-lint-ignore no-explicit-any
     const blocks = (tool as any).content as { type: string; text?: string }[];
@@ -237,7 +238,6 @@ Deno.test("value: read() THROWS in the repl on a path it cannot read, and resolv
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return await read('/etc/passwd')" } },
       { tool: "repl_run", args: { code: "return await read('nope.png')" } },
@@ -248,7 +248,7 @@ Deno.test("value: read() THROWS in the repl on a path it cannot read, and resolv
     ]),
   });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "go");
     const t = res.transcript;
     const seen = metaText(t) + "\n" + replText(t);
     assertStringIncludes(seen, 'read("/etc/passwd")', "the error names the path it refused");
@@ -292,7 +292,6 @@ Deno.test("value: a PROMOTED value keeps its images, with the labels carrying th
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     replWaitMs: 333,
     maxProcesses: 8,
     provider: new ScriptedProvider([
@@ -311,7 +310,7 @@ Deno.test("value: a PROMOTED value keeps its images, with the labels carrying th
     ]),
   });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "go");
     // deno-lint-ignore no-explicit-any
     const msg = (res.transcript as any[]).find((m) =>
       m.role === "user" && Array.isArray(m.content) &&
@@ -349,7 +348,6 @@ Deno.test("value: past the image cap the first four are SENT and the fifth is NA
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([
       {
         tool: "repl_run",
@@ -368,7 +366,7 @@ Deno.test("value: past the image cap the first four are SENT and the fifth is NA
     ]),
   });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "go");
     // deno-lint-ignore no-explicit-any
     const tools = (res.transcript as any[]).filter((m) => m.role === "tool");
     const imagesIn = (m: { content: unknown }) =>
@@ -472,7 +470,6 @@ Deno.test("value: tool discovery survives the contract, via help(x)", async () =
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return Object.keys(tools)" } },
       { tool: "repl_run", args: { code: "return help(workers.weather.forecast)" } },
@@ -488,7 +485,7 @@ Deno.test("value: tool discovery survives the contract, via help(x)", async () =
     // deno-lint-ignore no-explicit-any
   }] as any, UNOWNED);
   try {
-    const meta = metaText((await rollout.run()).transcript);
+    const meta = metaText((await runToPark(rollout, "go")).transcript);
     assertStringIncludes(meta, "weather", "the namespace is listable");
     assertStringIncludes(meta, "forecast({ city? })", "and a tool's signature is readable");
     assertStringIncludes(meta, "Forecast for a city");
@@ -504,9 +501,7 @@ Deno.test("prompt: it warns that each repl has its own variables", async () => {
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "",
     provider: new ScriptedProvider([{ final: "x" }]),
-    mode: "interactive",
   });
   try {
     const system = String(
@@ -535,9 +530,7 @@ Deno.test("prompt: it names wait() as the way to wait", async () => {
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "",
     provider: new ScriptedProvider([{ final: "x" }]),
-    mode: "interactive",
   });
   try {
     const system = String((rollout.start().transcript[0] as { content: string }).content);
@@ -563,9 +556,7 @@ Deno.test("prompt: it says a round trip costs the same whatever the code does", 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "",
     provider: new ScriptedProvider([{ final: "x" }]),
-    mode: "interactive",
   });
   try {
     const system = String((rollout.start().transcript[0] as { content: string }).content);
@@ -600,9 +591,7 @@ Deno.test("prompt: sh is offered only where commands are allowed", async () => {
     const rollout = new Rollout({
       maxContext: DEFAULT_MAX_CONTEXT,
       workdir,
-      task: "",
       provider: new ScriptedProvider([{ final: "x" }]),
-      mode: "interactive",
       allowSh,
     });
     try {
@@ -2739,7 +2728,6 @@ Deno.test("describe: status says THINKING while a provider call is in flight", a
     // as well as the type.
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "think",
     provider: {
       attachmentLimits: TEST_LIMITS,
       async generate() {
@@ -2751,7 +2739,7 @@ Deno.test("describe: status says THINKING while a provider call is in flight", a
     // deno-lint-ignore no-explicit-any
   } as any);
 
-  const running = rollout.run();
+  const running = runToPark(rollout, "think");
   for (let i = 0; i < 200 && sawDuring !== "thinking"; i++) {
     await new Promise((r) => setTimeout(r, 5));
     sawDuring = rollout.root?.describe().status;
@@ -2819,9 +2807,7 @@ Deno.test("rollout: start() twice returns the SAME root, not a second one", asyn
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "",
     provider: new ScriptedProvider([{ final: "one" }]),
-    mode: "interactive",
   });
   try {
     const a = rollout.start();
@@ -2868,14 +2854,13 @@ Deno.test("interrupt: Esc aborts the turn in flight and the session survives", a
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "something slow",
     provider: hanging,
-    mode: "interactive",
     onHandoff: (h) =>
       handoffs.push(h.blocks.map((b) => (b.type === "text" ? b.text : "")).join("")),
   });
   try {
     const root = rollout.start();
+    root.send("something slow");
     await waitFor(() => calls === 1);
 
     const { aborted, execRunning } = root.interrupt();
@@ -2921,14 +2906,13 @@ Deno.test("interrupt: it comes back to the PROMPT, even with a child filling the
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "something slow",
     provider,
-    mode: "interactive",
     onHandoff: (h) =>
       handoffs.push(h.blocks.map((b) => (b.type === "text" ? b.text : "")).join("")),
   });
   try {
     const root = rollout.start();
+    root.send("something slow");
     await waitFor(() => calls === 1);
     // Stand in for what a live child does: leave machine messages sitting in the queue.
     root.inputQueue.push({
@@ -2975,9 +2959,7 @@ Deno.test("interrupt: with nothing in flight it says so rather than pretending",
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "",
     provider: new ScriptedProvider([{ final: "idle" }]),
-    mode: "interactive",
   });
   try {
     const root = rollout.start();
@@ -2997,9 +2979,7 @@ Deno.test("interrupt: one pressed while idle is not carried into the next turn",
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "",
     provider: new ScriptedProvider([{ final: "first" }, { final: "second" }]),
-    mode: "interactive",
     onHandoff: (h) =>
       handoffs.push(h.blocks.map((b) => (b.type === "text" ? b.text : "")).join("")),
   });
@@ -3063,12 +3043,11 @@ Deno.test("quit: a wedged sub-agent does not stop the session being torn down", 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "ROOT: delegate",
     provider,
-    mode: "interactive",
   });
   try {
     const root = rollout.start();
+    root.send("ROOT: delegate");
     await waitFor(() => root.children.some((c) => c.name === "stuck"));
     await waitFor(() => root.status === "parked");
     // The precondition for the hang: parked is not idle, so `end()` would wait for a child that
@@ -3096,7 +3075,6 @@ Deno.test("/jobs: the model is ONE line for the whole tree, not one per worker",
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "spawn one",
     provider: new RoutedProvider({
       "spawn one": [
         { tool: "repl_run", args: { code: 'return await startWorker.agent("bg", ".", "wait")' } },
@@ -3105,7 +3083,7 @@ Deno.test("/jobs: the model is ONE line for the whole tree, not one per worker",
     }),
   });
   try {
-    await rollout.run();
+    await runToPark(rollout, "spawn one");
     const result = await dispatch("/jobs", {
       session: fakeSession(rollout, "deepseek:deepseek-ai/DeepSeek-V3"),
       arg: "",
@@ -3134,7 +3112,6 @@ Deno.test("/jobs: a child is shown under its AGENT, never under a repl", async (
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "spawn one",
     // The child is unkeyed here, so it hands off once and PARKS — alive when /jobs runs.
     provider: new RoutedProvider({
       "spawn one": [
@@ -3144,7 +3121,7 @@ Deno.test("/jobs: a child is shown under its AGENT, never under a repl", async (
     }),
   });
   try {
-    await rollout.run();
+    await runToPark(rollout, "spawn one");
     const result = await dispatch("/jobs", { session: fakeSession(rollout), arg: "" });
     // `/jobs` is a REPORT, so it comes back as a page for the pager, not as a log line.
     const lines = (result?.page ?? "").split("\n");
@@ -3220,13 +3197,12 @@ Deno.test("a live exec's AGE is visible to the agent and to a human, and stopRep
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "hang one",
     provider,
     replWaitMs: 200,
     maxProcesses: 8,
   });
   try {
-    await rollout.run();
+    await runToPark(rollout, "hang one");
     // 1. WHAT THE AGENT SEES. One clock per repl, and the key says which: the hung one is timed by how
     // long it has been running, the one that answered by how long it has been quiet. Both directions
     // matter — `idle_for_sec` on a busy repl is what made a 13.5-hour exec look freshly quiet.
@@ -3288,7 +3264,6 @@ Deno.test("--add-dir: a second package is READABLE, WRITABLE, and named in the p
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "do the thing",
     provider: new ScriptedProvider([
       js(
         `const read = await Deno.readTextFile("${join(other, "pkg.txt")}");` +
@@ -3305,7 +3280,7 @@ Deno.test("--add-dir: a second package is READABLE, WRITABLE, and named in the p
   try {
     // `run()` starts the root itself — calling `start()` first would consume a scripted turn and
     // leave `run()` with nothing, which is how this test spent its first draft reading an empty log.
-    const result = await rollout.run();
+    const result = await runToPark(rollout, "do the thing");
 
     // The PROMPT half, read off the transcript the run actually used.
     const system = String((rollout.root!.transcript[0] as { content: string }).content);
@@ -3337,7 +3312,6 @@ Deno.test("repl_stop on a busy repl reports the exec as unfinished, not successf
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "start something slow",
     provider: new ScriptedProvider([
       // Outruns the 1s exec timeout AND gives the wait a reason to end, so it is promoted and the repl
       // stays busy. The child is load-bearing: with an idle queue the turn would not come back. A SHELL
@@ -3355,7 +3329,7 @@ Deno.test("repl_stop on a busy repl reports the exec as unfinished, not successf
     replWaitMs: 333,
   });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "start something slow");
     const tools = res.transcript.filter((m) => (m as { role: string }).role === "tool");
     // deno-lint-ignore no-explicit-any
     const text = (m: any) => m.content.map((b: any) => b.text).join("");
@@ -3382,12 +3356,11 @@ Deno.test("a worker name is free again once the worker is gone", async () => {
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([{ final: "idle" }]),
     maxProcesses: 12,
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "go");
     const live = await rollout.spawn({ name: "twin", task: "x" }, root);
     const clash = await assertRejects(
       () => rollout.spawn({ name: "twin", task: "x" }, root),
@@ -3422,12 +3395,11 @@ Deno.test("ttlSec stops a child on its own clock, and is a backstop not a failur
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([{ final: "idle" }]),
     maxProcesses: 8,
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "go");
     const child = await rollout.spawn({ name: "brief", task: "x", opts: { ttlSec: 0.2 } }, root);
     assertEquals(child.terminal, false, "alive when spawned");
     await waitFor(() => child.terminal, 5000);
@@ -3445,12 +3417,11 @@ Deno.test("no ttlSec means no clock — a child is not silently bounded", async 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([{ final: "idle" }]),
     maxProcesses: 8,
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "go");
     const child = await rollout.spawn({ name: "open", task: "x" }, root);
     await new Promise((r) => setTimeout(r, 600));
     assertEquals(child.terminal, false, "still alive well past any short default");
@@ -3467,13 +3438,12 @@ Deno.test("eviction tells the agent, and only live children are candidates", asy
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([{ final: "idle" }]),
     // Root budget 6 = exactly two sub-agents at DEFAULT_SUB_BUDGET (3), so the THIRD spawn must evict.
     maxProcesses: 6,
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "go");
     // Both children must be idle to be evictable; a scripted `final` turn parks them there. The FIRST parks
     // before the second is spawned, so it is the longest idle by construction: started together, either could
     // hand off first by a millisecond, and the victim was then the other one (1 run in 80 measured).
@@ -3507,14 +3477,13 @@ Deno.test("a budget exhausted with no idle children does not advise purging a fi
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([{ final: "idle" }]),
     // One sub-agent at DEFAULT_SUB_BUDGET (3) fills this exactly, so the second spawn is genuinely
     // stuck rather than merely tight.
     maxProcesses: 3,
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "go");
     const only = await rollout.spawn({ name: "one", task: "x" }, root);
     // RUNNING, not idle, so it is not an eviction candidate and the budget is genuinely stuck.
     assertEquals(only.status === "idle", false, "a fresh child is not idle yet");
@@ -3607,7 +3576,6 @@ async function bridgePost(
 function bridgeRollout(workdir: string): Rollout {
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     workdir,
     logDir: join(workdir, "logs"),
     // Never consulted: these tests drive the bridge, not a turn loop. `[]` means the root parks
@@ -3615,7 +3583,7 @@ function bridgeRollout(workdir: string): Rollout {
     provider: new ScriptedProvider([{ final: "idle" }]),
     maxProcesses: 8,
   });
-  rollout.start(); // registers the root's token, which is what authenticates below
+  begin(rollout, "probe"); // registers the root's token, which is what authenticates below
   return rollout;
 }
 
@@ -3668,12 +3636,10 @@ Deno.test("a child dir that IS granted still works, and relative dirs are untouc
   const granted = await scratchDir("loom-granted-ok-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "",
     workdir,
     logDir: join(workdir, "logs"),
     provider: new ScriptedProvider([{ final: "done" }]),
     addDirs: [granted],
-    mode: "interactive",
   });
   try {
     const root = rollout.start();
@@ -3877,14 +3843,13 @@ Deno.test("value: a PDF becomes a DOCUMENT block, not an image", async () => {
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return ['the figure:', await read('figure.pdf')]" } },
       { final: "ok" },
     ]),
   });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "go");
     // deno-lint-ignore no-explicit-any
     const blocks = (res.transcript as any[]).filter((m) => Array.isArray(m.content))
       .flatMap((m) => m.content);
@@ -3947,7 +3912,6 @@ Deno.test("value: read() gives LINES to text, THROWS on unsendable bytes, and a 
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return ['eps:', await read('plot.eps')]" } },
       { tool: "repl_run", args: { code: "return ['blob:', await read('blob.bin')]" } },
@@ -3959,7 +3923,7 @@ Deno.test("value: read() gives LINES to text, THROWS on unsendable bytes, and a 
     ]),
   });
   try {
-    const res = await rollout.run();
+    const res = await runToPark(rollout, "go");
     // deno-lint-ignore no-explicit-any
     const tools = (res.transcript as any[]).filter((m) =>
       m.role === "tool" && Array.isArray(m.content)
@@ -4200,16 +4164,11 @@ Deno.test('prod mode: only "1" enables it, silence is a checkout and a bundle is
   }
 });
 
-Deno.test("mode: a Rollout with no mode is a TASK run, and both consequences follow", () => {
-  // `DEFAULT_RUN_MODE` is the one place the answer is decided, and every door except the CLI is a
-  // machine — a gym trial, a Harbor run, a test, `new Rollout({...})` — so "task" is the honest default.
-  //
-  // Asserted DIRECTLY because the alternative signal is awful: flipping the constant to "interactive"
-  // makes task-mode tests wait out the TTL instead of failing, so the suite reports a 300s hang rather
-  // than a wrong default. Measured that way once; this test fails in milliseconds instead.
+Deno.test("a root is a conversation: it waits for the first message, answers it, and parks", async () => {
+  // `start()`'s root is the only kind there is, so this is the whole of its ending policy: it does not end at
+  // a park until `Session.end()` sets `endOnIdle`, and it never fails on a provider error.
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
     // The CHECKOUT this file belongs to, spelled from its own URL — never the process cwd. That cwd is
     // shared by every test FILE (`deno test --parallel` is ONE process with one isolate per file), so a
     // sibling that moved it — or moved it and DELETED the directory, which is what a temp dir is —
@@ -4219,16 +4178,17 @@ Deno.test("mode: a Rollout with no mode is a TASK run, and both consequences fol
     workdir: fromFileUrl(new URL("..", import.meta.url)),
     provider: new ScriptedProvider([{ final: "ok" }]),
   });
-  const root = rollout.start();
-  assertEquals(DEFAULT_RUN_MODE, "task");
-  // The two things the mode decides at the root, named separately on purpose: when the loop ends, and
-  // what a provider error that outlived its retries MEANS.
-  assertEquals(root.endOnIdle, true, "a task run ends at its first park");
-  assertEquals(
-    root.fatalOnProviderError,
-    true,
-    "a task run has nobody to retry a 503, so it fails",
-  );
+  try {
+    const root = rollout.start();
+    assertEquals([root.endOnIdle, root.fatalOnProviderError], [false, false]);
+    await waitFor(() => root.status === "idle", 5000, "the root to wait for its first message");
+    assertEquals(root.steps, 0, "no turn before a message");
+    await sendAndSettle(root, "probe");
+    assertEquals(rollout.result().finalText, "ok");
+    assert(!root.terminal, "it parks after answering, waiting for the next message");
+  } finally {
+    await rollout.close();
+  }
 });
 
 Deno.test("a key changed in the pii list rebuilds the provider for the next child, and only then", async () => {
@@ -4248,7 +4208,6 @@ Deno.test("a key changed in the pii list rebuilds the provider for the next chil
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
-    task: "go",
     provider: new ScriptedProvider([{ final: "ROOT" }]),
     providerSpec: SPEC,
     providerFor: (spec: string) => {
@@ -4257,7 +4216,7 @@ Deno.test("a key changed in the pii list rebuilds the provider for the next chil
     },
   });
   try {
-    const root = rollout.start();
+    const root = begin(rollout, "go");
     const kid = (name: string) =>
       rollout.spawn({
         kind: "agent",
