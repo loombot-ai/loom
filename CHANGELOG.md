@@ -15,8 +15,8 @@
   client** (an editor, Harbor's `acp` agent): the same endings are ACP's `end_turn`, `refusal` and a JSON-RPC
   error (`loom/acp/README.md`). A seed is a resume: write it as a session, then `loom --resume <id> "<request>"` or
   ACP `session/load`.
-- **The in-repo Harbor adapter is gone** (`loom_harbor/agent.py`): run loom under Harbor with its built-in `acp`
-  agent and `loom acp`. `loom_harbor/` keeps only the Claude Code baseline (`claude_code_npm.py`).
+- **`loom_harbor/` is gone** (the in-repo Harbor adapter and the Claude Code baseline agent): run loom under Harbor
+  with its built-in `acp` agent and `loom acp`.
 - **`tools/agent-ab` is gone.**
 - **A signal or a cancel ends the turn and the run's records say so.** SIGTERM, SIGINT and SIGHUP — in
   `loom`, `loom acp` and loombot — and an ACP `session/cancel` followed by end of input now write

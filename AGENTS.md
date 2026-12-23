@@ -155,9 +155,7 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   `worker/docspec.ts` reads it with `deno doc`. Requiring a dependency to document three throwaway
   functions is what that rule avoids. Wherever a description exists in exactly one of those two
   places, there is nothing to keep in step.
-- **TypeScript only**, with one exception: `loom_harbor/claude_code_npm.py`, the Claude Code baseline, because
-  Harbor _imports_ an agent class. It is an installer over Harbor's own Claude Code agent — no evaluation logic.
-  Python otherwise appears only in author-chosen MCP servers and task verifiers, and returns later as
+- **TypeScript only.** Python appears only in author-chosen MCP servers and task verifiers, and returns later as
   a `--repl python` deployment flag (one runtime per agent, never two at once) — and as
   `sh("python …")`, which already works.
 - A code session is a **`Repl`** (not "Runtime") and it is a **component, not a Worker** — which is
