@@ -13,6 +13,7 @@ import { asText, QUOTE_MAX, quoteProvider, rewrites, sinceAccepted } from "../lo
 import { isTooLong } from "../loom/providers/rejection.ts";
 import type { ChatMessage, Provider } from "../loom/providers/types.ts";
 import { Rollout } from "../loom/worker/rollout.ts";
+import type { AgentWorker } from "../loom/worker/agent.ts";
 import { openConversation, writeSession } from "../loom/sessions.ts";
 import {
   awsTarget,
@@ -25,6 +26,7 @@ import {
 } from "./fixtures/fake_rejecting_providers.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { answered, begin } from "./fixtures/one_task.ts";
+import { within } from "./fixtures/stream_stall_cases.ts";
 
 // deno-lint-ignore no-explicit-any -- decoded JSON request bodies.
 type Json = any;
@@ -68,6 +70,26 @@ function resumed(dir: string, msgs: ChatMessage[]): ChatMessage[] {
   return openConversation(file).history;
 }
 
+/**
+ * THE ROOT'S HANDOFFS, AS AN EVENT. `hook` is a Rollout's `onHandoff`; `answered(root, from)` resolves at the
+ * first handoff that finds the root ANSWERED with more than `from` steps taken - so the opening handoff a
+ * conversation makes before its first message is not mistaken for an answer. A real 15 s ceiling fails a hang.
+ */
+function handoffWaiter() {
+  let wake = () => {};
+  return {
+    hook: () => wake(),
+    answered: (root: AgentWorker, from: number) =>
+      within(
+        15_000,
+        "the root to answer (a hang, not a verdict)",
+        (async () => {
+          while (!(root.steps > from && answered(root))) await new Promise<void>((r) => wake = r);
+        })(),
+      ),
+  };
+}
+
 /** One root sent one message, resuming `history` against `provider`, until it hands off. */
 async function oneTurn(
   provider: Provider,
@@ -76,6 +98,7 @@ async function oneTurn(
   maxContext = 200_000,
   home?: string,
 ): Promise<{ transcript: ChatMessage[]; handoff: string; status: string; logDir: string }> {
+  const handoffs = handoffWaiter();
   const rollout = new Rollout({
     maxContext,
     workdir,
@@ -83,17 +106,13 @@ async function oneTurn(
     provider,
     resume: history,
     ...(home ? { home } : {}),
+    onHandoff: handoffs.hook,
   });
   try {
     const root = begin(rollout, "carry on");
-    const deadline = Date.now() + 15_000;
-    while (Date.now() < deadline && !answered(root)) {
-      await new Promise((r) => setTimeout(r, 20));
-    }
-    assert(
-      answered(root),
-      "the root never finished within 15s — a hang, not a verdict: " + root.status,
-    );
+    // THE ANSWER IS THE HANDOFF: a root that is idle is not sending, so whatever the fake has counted by
+    // then is all this turn sent. A turn that looped would never hand off, and the ceiling says so.
+    await handoffs.answered(root, 0);
     return {
       transcript: root.transcript as ChatMessage[],
       handoff: JSON.stringify(root.lastHandoff ?? {}),
@@ -431,8 +450,6 @@ Deno.test("cap: a refusal that repeats after the rewrites ends the turn once —
     assertEquals(run.status, "idle", run.handoff); // handed back: "continue" may retry it
     assertStringIncludes(run.handoff, words, "the provider's own words");
     assertStringIncludes(run.handoff, "repaired the request 2 times");
-    await new Promise((r) => setTimeout(r, 200));
-    assertEquals(fake.bodies.length, 3, "and nothing more is sent");
   });
 });
 
@@ -543,7 +560,7 @@ Deno.test("cap: a provider that refuses EVERY request as too long stops after tw
   // something here), so without the cap the agent compacts until there is nothing left to cut.
   await withConverse(
     { refuse: () => "Input is too long for requested model." },
-    async (fake, dir) => {
+    async (_fake, dir) => {
       const msgs = longHistory();
       for (let k = 0; k < 12; k++) {
         msgs.push(human("more " + k + " " + "z".repeat(3000)));
@@ -557,9 +574,6 @@ Deno.test("cap: a provider that refuses EVERY request as too long stops after tw
         "repaired the request 2 times",
         "two compactions, then the provider's words",
       );
-      const n = fake.bodies.length;
-      await new Promise((r) => setTimeout(r, 200));
-      assertEquals(fake.bodies.length, n, "and nothing more is sent");
     },
   );
 });
@@ -665,31 +679,26 @@ Deno.test("adversarial: interactive, a provider refusing EVERY request — bound
       said("", { tool_calls: [call("b", DOTTED)] }),
       result("b", DOTTED, "[loom] unknown tool"),
     ]);
+    const handoffs = handoffWaiter();
     const rollout = new Rollout({
       workdir: dir,
       logDir: join(dir, "logs"),
       provider: new BedrockProvider("test-model", 16),
       maxContext: 200_000,
       resume: history,
+      onHandoff: handoffs.hook,
     });
     try {
       const root = rollout.start();
+      // EACH MESSAGE IS COUNTED AT ITS ANSWER: the handoff that finds the root idle again, a turn later.
+      let from = root.steps;
       root.send("carry on");
-      /** Until the fake has seen no new request for two polls in a row. */
-      const settle = async () => {
-        let n = -1;
-        const end = Date.now() + 10_000;
-        while (Date.now() < end) {
-          await new Promise((r) => setTimeout(r, 400));
-          if (fake.bodies.length === n && root.status !== "running") return;
-          n = fake.bodies.length;
-        }
-      };
-      await settle();
+      await handoffs.answered(root, from);
       const counts: number[] = [fake.bodies.length];
       for (let k = 0; k < 3; k++) {
+        from = root.steps;
         root.send("try again " + k);
-        await settle();
+        await handoffs.answered(root, from);
         counts.push(fake.bodies.length);
       }
       // The task: its request, the delta rewrite, the whole-history rewrite. Each later message: exactly

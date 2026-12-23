@@ -802,18 +802,40 @@ export type OverlayReport = {
 
 type OverlayOptions = {
   open?: string;
-  /** Seconds to let the agent keep working while the overlay is up. */
-  hold?: number;
+  /**
+   * Text the agent will answer while the overlay is up: `q` waits until it is in the conversation on disk,
+   * which is the event, rather than for a fixed time a loaded machine can outlast.
+   */
+  heldUntil?: string;
   /** A message sent just before the overlay opens, so output has to be HELD while it is up. */
   second?: string;
   cols?: number;
   rows?: number;
 };
 
+/** Does any `.jsonl` file under `dir` hold `text`? A missing folder holds nothing yet. */
+function onDisk(dir: string, text: string): boolean {
+  try {
+    for (const e of Deno.readDirSync(dir)) {
+      const p = join(dir, e.name);
+      if (
+        e.isDirectory
+          ? onDisk(p, text)
+          : e.name.endsWith(".jsonl") && Deno.readTextFileSync(p).includes(text)
+      ) {
+        return true;
+      }
+    }
+  } catch {
+    // Not there yet, or a file that moved while it was being read: the next look decides.
+  }
+  return false;
+}
+
 /** One scripted conversation, driven under a pty: type, open an overlay, press `q`, then a key. */
 export async function driveOverlay(
   script: unknown[],
-  { open = "/jobs", hold = 0, second = "", cols = 100, rows = 30 }: OverlayOptions = {},
+  { open = "/jobs", heldUntil = "", second = "", cols = 100, rows = 30 }: OverlayOptions = {},
 ): Promise<OverlayReport> {
   const dir = await scratchDir("loom_tui_pty_");
   try {
@@ -862,7 +884,13 @@ export async function driveOverlay(
       await pty.pump(0.5);
       const opened = await pty.look();
       const openedAlt = await pty.alternate();
-      if (hold) await pty.pump(hold);
+      if (heldUntil) {
+        await pty.waitFor(
+          () => onDisk(join(dir, ".loom"), heldUntil),
+          60,
+          "the answer to be written while the overlay is up",
+        );
+      }
 
       await pty.write("q");
       await pty.waitFor(() => pty.modesSeen().includes("1049l"), 15, "the primary screen");

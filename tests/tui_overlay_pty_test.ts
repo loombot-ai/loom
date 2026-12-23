@@ -87,7 +87,7 @@ Deno.test({
         args: { code: "await new Promise((r) => setTimeout(r, 3000)); return 1;" },
       },
       { text: held },
-    ], { hold: 8, second: "keep working" });
+    ], { heldUntil: held, second: "keep working" });
     assertEquals(r.modes_seen, ["1049h", "1049l"], "one switch out and one back");
     assert(
       !r.opened.text.some((l) => l.includes(held)),
