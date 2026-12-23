@@ -174,7 +174,8 @@ export class LoomBackend implements Backend {
     try {
       history = loadStored(file);
     } catch (e) {
-      throw new RpcError(RPC.INVALID_PARAMS, `session/load: ${e instanceof Error ? e.message : e}`);
+      // The id and cwd were good and the file is there: a file that does not load is not the client's params.
+      throw new RpcError(RPC.INTERNAL, `session/load: ${e instanceof Error ? e.message : e}`);
     }
     let spec: string | undefined;
     try {

@@ -350,6 +350,9 @@ Deno.test("load + opening: a read with no REAL result (a crash cut it off, or tr
     for (const id of ["cut", "nores", "real"]) {
       const loaded = await acp.call("session/load", { sessionId: id, cwd: ws, mcpServers: [] });
       assertEquals(loaded.error, undefined, JSON.stringify(loaded));
+      // THE REPLAY'S RULE: the opening's call is history, so it is replayed beside the conversation's own (k1).
+      const replayed = acp.updates(id).filter((u) => u.sessionUpdate === "tool_call").length;
+      assertEquals(replayed, 2, `${id}: k1 and the opening's read, replayed`);
       const from = acp.got.length;
       await acp.prompt(id, "go on");
       reads[id] = count(sentTexts(acp.answer(id, from)), READ);
@@ -379,6 +382,27 @@ Deno.test("session/load refuses an unknown id, and an id that is not a folder na
   } finally {
     const status = await acp.close();
     assertEquals(status.code, 0, acp.err().slice(-2000));
+    assertEquals(acp.stray, []);
+  }
+});
+
+Deno.test("session/load refuses an open session (-32600) and a relative cwd (-32602); a file that will not load is -32603", async () => {
+  const { ws, acp } = await rig([]);
+  const corrupt = join(ws, ".loom", "sessions", "corrupt", "conversation.jsonl");
+  await Deno.mkdir(join(corrupt, ".."), { recursive: true });
+  await Deno.writeTextFile(corrupt, JSON.stringify(HISTORY[0]) + "\n{not json\n");
+  try {
+    const open = await acp.open(ws);
+    const again = await acp.call("session/load", { sessionId: open, cwd: ws, mcpServers: [] });
+    assertEquals((again.error as Msg)?.code, -32600, JSON.stringify(again));
+    const rel = await acp.call("session/load", { sessionId: "corrupt", cwd: "ws", mcpServers: [] });
+    assertEquals((rel.error as Msg)?.code, -32602, JSON.stringify(rel));
+    // The id and cwd are good and the file is there; that it does not parse is not the client's params.
+    const bad = await acp.call("session/load", { sessionId: "corrupt", cwd: ws, mcpServers: [] });
+    assertEquals((bad.error as Msg)?.code, -32603, JSON.stringify(bad));
+    assertStringIncludes(String((bad.error as Msg).message), "session/load: ");
+  } finally {
+    assertEquals((await acp.close()).code, 0, acp.err().slice(-2000));
     assertEquals(acp.stray, []);
   }
 });
