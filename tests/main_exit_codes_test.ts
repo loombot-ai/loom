@@ -379,8 +379,7 @@ Deno.test("cli: a .jsonl --task-file seeds the FIRST request — its messages, t
     const first = bodies.find((b) => JSON.stringify(b).includes("NEW REQUEST"));
     assert(first, "no request carried the .jsonl run's request");
     const sent = first.messages;
-    // Between the seed and the request: the TASK's opening (a notice, the entry read, its result) — a seed is
-    // a new task run, not a resume (`Session.open`).
+    // The seed, then the request: this tree's task opening reads nothing, so there is none.
     assertEquals(sent.map((m) => m.role), [
       "system",
       "user",
@@ -388,14 +387,12 @@ Deno.test("cli: a .jsonl --task-file seeds the FIRST request — its messages, t
       "tool",
       "assistant",
       "user",
-      "assistant",
-      "tool",
-      "user",
     ]);
     assertStringIncludes(JSON.stringify(sent[1].content), "SEEDED: read notes.md");
     assertStringIncludes(JSON.stringify(sent[3].content), "SEEDED notes");
-    assertStringIncludes(JSON.stringify(sent[7].content), "unattended-task");
-    assertStringIncludes(JSON.stringify(sent[8].content), "NEW REQUEST: also add a test");
+    // (The system prompt's library listing names the entry; nothing after it reads it.)
+    assert(!JSON.stringify(sent.slice(1)).includes("unattended-task"), "no read of the entry");
+    assertStringIncludes(JSON.stringify(sent[5].content), "NEW REQUEST: also add a test");
     assertEquals(
       JSON.stringify(sent).split("NEW REQUEST").length - 1,
       1,
@@ -404,15 +401,9 @@ Deno.test("cli: a .jsonl --task-file seeds the FIRST request — its messages, t
     // The .txt run: ONE user message whose text is the file, JSON and all.
     const asText = bodies.find((b) => JSON.stringify(b).includes("TXT REQUEST"));
     assert(asText, "no request carried the .txt run's content");
-    // (after the task's opening: its notice, the entry read and its result)
-    assertEquals(asText.messages.map((m) => m.role), [
-      "system",
-      "user",
-      "assistant",
-      "tool",
-      "user",
-    ]);
-    assertStringIncludes(JSON.stringify(asText.messages[4].content), "SEEDED: read notes.md");
+    // No opening in this tree: the system prompt, then the task.
+    assertEquals(asText.messages.map((m) => m.role), ["system", "user"]);
+    assertStringIncludes(JSON.stringify(asText.messages[1].content), "SEEDED: read notes.md");
     assertEquals(txt.err.includes("seeded"), false, "a .txt is not a conversation: " + txt.err);
     // The seed's size, on stderr and in meta.json.
     // MUTANT: drop `this.#firstRequestTokens ??= ...` in agent.ts — firstRequestTokens is null.
@@ -427,12 +418,8 @@ Deno.test("cli: a .jsonl --task-file seeds the FIRST request — its messages, t
     assertEquals(meta.history, undefined, "the old key is gone");
     // Provenance by OFFSET: the root trace's first `messages` lines ARE the file, the rest the run's own.
     assertEquals(trace.slice(0, 4), SEED);
-    assertEquals(trace.slice(4, 7).map((m) => (m as { from?: string }).from), [
-      "loom",
-      "loom",
-      "tool",
-    ]);
-    assertStringIncludes(JSON.stringify(trace[7]), "NEW REQUEST");
+    // No opening in this tree: the request follows the seed directly.
+    assertStringIncludes(JSON.stringify(trace[4]), "NEW REQUEST");
     assertEquals(
       JSON.stringify(trace).split("NEW REQUEST").length - 1,
       1,

@@ -29,8 +29,6 @@ const SECRET = "s3cr3t-value";
 const MOUNT_A = mountCalls([
   fromAcp({ name: "a", command: Deno.execPath(), args: ["run", "-A", WHO, "A"], env: [] }),
 ]);
-/** The task entry's read, addressed from the system root the repl was given - no install's absolute path. */
-const READ_ENTRY = 'return await read(loom.libraries[0] + "/unattended-task/README.md");';
 const DEAF = fromFileUrl(import.meta.resolve("./fixtures/deaf_mcp_server.ts"));
 
 type Msg = Record<string, unknown>;
@@ -268,19 +266,10 @@ function codes(msgs: Stored[]): string[] {
 
 // WHICH CALLS THE OPENING HOLDS, by the four combinations: the mounts are ACP's (only a client mounts
 // servers); the entry read is a TASK's, and a task is a run with a time limit, on either front end.
-Deno.test("opening, ACP WITH a time limit: the mounts, then the task entry's read", async () => {
+Deno.test("opening, ACP WITH a time limit: the mounts alone - this tree's opening reads no entry", async () => {
   const { msgs } = await acpRun(["--task-ttl", "600"], ["a"], [{ final: "done" }]);
-  assertEquals(codes(msgs), [...MOUNT_A, READ_ENTRY]);
-  const read = opening(msgs).results.get("loom_opening_3")!;
-  assertStringIncludes(read, "name: unattended-task");
-  // THE SAME BYTES ON EVERY INSTALL: neither the call nor its result names where this tree lies.
-  // (The mounts name the CLIENT's server commands, which here happen to live in this tree.)
-  for (const bytes of [codes(msgs).at(-1)!, read]) {
-    assert(
-      !bytes.includes(repo.replace(/\/$/, "")),
-      "an install path leaked: " + bytes.slice(0, 200),
-    );
-  }
+  assertEquals(codes(msgs), MOUNT_A);
+  assert(!JSON.stringify(opening(msgs).mine).includes("unattended-task"), "no read of the entry");
 });
 
 Deno.test("opening, ACP with NO time limit: the mounts alone, and none at all without servers", async () => {
@@ -288,7 +277,7 @@ Deno.test("opening, ACP with NO time limit: the mounts alone, and none at all wi
   assertEquals(codes((await acpRun([], [], [{ final: "done" }])).msgs), []);
 });
 
-Deno.test("opening, CLI TASK mode (always a time limit): the entry's read alone, before the task", async () => {
+Deno.test("opening, CLI TASK mode: NO opening in this tree - the task is the first message", async () => {
   const dir = await scratchDir("acp-owned-");
   try {
     const script = join(dir, "script.json");
@@ -307,14 +296,10 @@ Deno.test("opening, CLI TASK mode (always a time limit): the entry's read alone,
     }
     const msgs: Stored[] = trace.trim().split("\n").map((l) => JSON.parse(l));
     assertEquals(msgs.filter((m) => m.role !== "system").map((m) => [m.role, m.from]), [
-      ["user", "loom"],
-      ["assistant", "loom"],
-      ["tool", "tool"],
       ["user", "human"],
       ["assistant", "agent"],
     ]);
-    assertEquals(codes(msgs), [READ_ENTRY]);
-    assertStringIncludes(opening(msgs).results.get("loom_opening_1")!, "name: unattended-task");
+    assertEquals(codes(msgs), []);
   } finally {
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
@@ -340,7 +325,7 @@ async function cli(dir: string, args: string[], steps: unknown[]): Promise<Store
   return (await readRunText(newest)).trim().split("\n").map((l) => JSON.parse(l));
 }
 
-Deno.test("opening, CLI task mode SEEDED by a .jsonl --task-file: after the seed, right before the request", async () => {
+Deno.test("opening, CLI task mode SEEDED by a .jsonl --task-file: no opening in this tree, the seed then the request", async () => {
   // A seed is a NEW run whose earlier conversation is fixture — not a resume — so it is a task like any other.
   const dir = await scratchDir("acp-owned-");
   try {
@@ -357,9 +342,6 @@ Deno.test("opening, CLI task mode SEEDED by a .jsonl --task-file: after the seed
     assertEquals(msgs.filter((m) => m.role !== "system").map((m) => [m.role, m.from]), [
       ["user", "human"],
       ["assistant", "agent"],
-      ["user", "loom"],
-      ["assistant", "loom"],
-      ["tool", "tool"],
       ["user", "human"],
       ["assistant", "agent"],
     ]);
@@ -367,7 +349,7 @@ Deno.test("opening, CLI task mode SEEDED by a .jsonl --task-file: after the seed
       JSON.stringify(msgs.filter((m) => m.from === "human").at(-1)),
       "THE REQUEST",
     );
-    assertEquals(codes(msgs), [READ_ENTRY]);
+    assertEquals(codes(msgs), []);
   } finally {
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
@@ -381,8 +363,8 @@ Deno.test("opening, a RESUMED conversation (--resume): no second opening — its
     const msgs = await cli(dir, ["again", "--resume"], [{ final: "second" }]);
     assertEquals(
       msgs.filter((m) => m.about?.kind === "opening").length,
-      2,
-      "the first run's two messages, once",
+      0,
+      "this tree's CLI task mode has no opening, first run or second",
     );
     assertEquals(msgs.filter((m) => m.role !== "system").map((m) => [m.role, m.from]).slice(-2), [
       ["user", "human"],

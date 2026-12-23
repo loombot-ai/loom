@@ -36,7 +36,7 @@ import {
 import type { ChatMessage } from "./providers/types.ts";
 // The library owns the default because the PROMPT sentence is built there; the USAGE text below reads the
 // same constant, and `flags.ts` seeds the flag from it, so no door can default differently.
-import { ensureUserLibrary, taskEntryRead, userLibrary } from "./library.ts";
+import { ensureUserLibrary, userLibrary } from "./library.ts";
 import { homeDir } from "./home.ts";
 import { AGENT_LOG, rootAgentDir } from "./layout.ts";
 import { join } from "@std/path";
@@ -236,9 +236,6 @@ export function sessionOptions(
     ...(ctx.mode === "task" && taskTtlRaw(args) !== undefined
       ? { rolloutTtlSec: Number(taskTtlRaw(args)) }
       : {}),
-    // A time limit makes the run a TASK, and a task's opening reads its entry (`taskEntryRead`): task mode always
-    // has one (`--task-ttl` or the default), an interactive run only when `--task-ttl` is given.
-    ...(ctx.mode === "task" || args["task-ttl"] !== undefined ? { opening: taskEntryRead() } : {}),
     ...(ctx.seed ? { seed: ctx.seed } : {}),
     // The person is at a TERMINAL only when this is interactive; task mode is a task, with or without a limit.
     frontEnd: ctx.mode === "interactive" ? "terminal" : "task",

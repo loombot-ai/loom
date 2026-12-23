@@ -26,7 +26,6 @@ import {
   type Usage,
 } from "./protocol.ts";
 import { LiveSession, PROVIDER_ERROR_NOTICE } from "./live.ts";
-import { taskEntryRead } from "../library.ts";
 
 /** The JSON-RPC error code of a prompt that ended on a provider error (in the implementation-defined range). */
 export const PROVIDER_ERROR_CODE = -32001;
@@ -195,11 +194,7 @@ export class LoomBackend implements Backend {
       // because it did: each costs it one slot, it can stop and restart it, its pushes and exit notice reach it,
       // and a sub-agent does not see it. Each server's load report is what a self-mount gets; a refusal (the
       // budget, or a spec loom cannot start) is said by name, and the session goes on.
-      opening: [
-        ...mountCalls(servers),
-        // A time limit makes the session a TASK, so its entry is read too (`taskEntryRead`).
-        ...(this.cfg.ttlSec ? taskEntryRead(this.cfg.systemLibraryDir) : []),
-      ],
+      opening: mountCalls(servers),
       clientServers: Object.fromEntries(
         servers.flatMap((s) => "spec" in s ? [[s.name, s.spec]] : []),
       ),

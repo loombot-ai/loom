@@ -81,8 +81,8 @@ Deno.test("task mode: LOOM_TRAJECTORY writes the loom acp trajectory, with every
   const calls = t.steps.flatMap((s: Record<string, unknown>) =>
     ((s.tool_calls as Record<string, unknown>[] | undefined) ?? []).map((c) => c.function_name)
   );
-  // The first is the OPENING's read of the task entry: task mode always has a time limit, so it is a task.
-  assertEquals(calls, ["repl_run", "repl_run", "repl_sh"]);
+  // No opening in this tree: the task's own calls only.
+  assertEquals(calls, ["repl_run", "repl_sh"]);
   assertStringIncludes(JSON.stringify(t.steps.at(-1)), "the answer is 5");
 });
 
