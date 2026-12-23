@@ -38,7 +38,7 @@ around it.** A rollout could run with no MCP servers, no traces and no saved tra
 the session's, and they are exactly what an interface has to decide.
 
 ```
-CLI  ·  Harbor adapter  ·  (a web UI)        drivers — pick one
+CLI  ·  loom acp  ·  (a web UI)              drivers — pick one
   │  open() / run() / send() / close()
   ▼
 Session ─────────────────────────────────    the surroundings

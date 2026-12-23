@@ -155,9 +155,8 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   `worker/docspec.ts` reads it with `deno doc`. Requiring a dependency to document three throwaway
   functions is what that rule avoids. Wherever a description exists in exactly one of those two
   places, there is nothing to keep in step.
-- **TypeScript only**, with one exception: `loom_harbor/`, because Harbor _imports_ the agent class.
-  That folder stays a translator — no evaluation logic, no second harness. It holds loom's ONE Harbor
-  adapter (`agent.py`) and the Claude Code baseline it is compared against (`claude_code_npm.py`).
+- **TypeScript only**, with one exception: `loom_harbor/claude_code_npm.py`, the Claude Code baseline, because
+  Harbor _imports_ an agent class. It is an installer over Harbor's own Claude Code agent — no evaluation logic.
   Python otherwise appears only in author-chosen MCP servers and task verifiers, and returns later as
   a `--repl python` deployment flag (one runtime per agent, never two at once) — and as
   `sh("python …")`, which already works.
@@ -604,8 +603,8 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   **constant** — and the only write loom does outside the workdir. NOTHING isolates `HOME` per trial (only the
   unit tests do, via `withHome`), so an entry written by one trial is read by the next and the
   library being measured stops being the one that was passed in — the same argument that deleted the
-  install-time copy — so a MEASURED run must deny it, and Harbor does, passing `--no-global-update`
-  unconditionally rather than inheriting a default (`loom_harbor/agent.py`). **Opt-in was tried and
+  install-time copy — so a MEASURED run must deny it, passing `--no-global-update`
+  rather than inheriting a default. **Opt-in was tried and
   reverted**: `--allow-global-update` (e47a6ac, 2026-09-13) argued defaults must fail safe, and the
   measurement went the other way — `~/.loom/library` reached 39 entries in six days, every one written
   by an agent through the CLI with no flag passed, so a deny default removes the capability from every
