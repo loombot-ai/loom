@@ -260,10 +260,10 @@ export class LoomBackend implements Backend {
       // and a sub-agent does not see it. Each server's load report is what a self-mount gets; a refusal (the
       // budget, or a spec loom cannot start) is said by name, and the session goes on.
       // The mounts in EVERY process, a loaded session's too (they live in this process, and each load reports
-      // them); the entry's read once per conversation: a TASK (a time limit) whose history has no opening yet.
-      opening: (had) => [
+      // them); the entry's read once per conversation: a TASK (a time limit) whose history has not made it yet.
+      opening: (history) => [
         ...mountCalls(servers),
-        ...(this.cfg.ttlSec && !had ? taskEntryRead(this.cfg.systemLibraryDir) : []),
+        ...(this.cfg.ttlSec ? taskEntryRead(this.cfg.systemLibraryDir, history) : []),
       ],
       clientServers: Object.fromEntries(
         servers.flatMap((s) => "spec" in s ? [[s.name, s.spec]] : []),

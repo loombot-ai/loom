@@ -238,9 +238,9 @@ export function sessionOptions(
       : {}),
     // A time limit makes the run a TASK, and a task's opening reads its entry (`taskEntryRead`): task mode always
     // has one (`--task-ttl` or the default), an interactive run only when `--task-ttl` is given. Once per
-    // conversation: a resumed one whose history already has an opening reads nothing again.
+    // conversation: a resumed one whose history already made the read does not make it again.
     ...(ctx.mode === "task" || args["task-ttl"] !== undefined
-      ? { opening: (had: boolean) => had ? [] : taskEntryRead() }
+      ? { opening: (history: ChatMessage[]) => taskEntryRead(undefined, history) }
       : {}),
     ...(ctx.seed ? { seed: ctx.seed } : {}),
     // The person is at a TERMINAL only when this is interactive; task mode is a pipe, and says nothing.

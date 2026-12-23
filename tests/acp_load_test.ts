@@ -214,8 +214,13 @@ Deno.test("load + opening: a TASK session whose history has no opening gets one 
     await acp.initialize();
     const loaded = await acp.call("session/load", { sessionId: "old3", cwd: ws, mcpServers: MINI });
     assertEquals(loaded.error, undefined, JSON.stringify(loaded));
+    const replayed = acp.updates("old3").filter((u) => u.sessionUpdate === "tool_call").length;
+    assertEquals(replayed, 1, "the replay holds the history's one call, not the opening's");
     const from = acp.got.length;
     await acp.prompt("old3", "go on");
+    // THE OPENING streams in the PROMPT's turn, after the replay: the mount start, its report, the read.
+    const opened = acp.updates("old3", from).filter((u) => u.sessionUpdate === "tool_call").length;
+    assertEquals(opened, 3, "the opening's three calls, streamed in the prompt");
     const texts = sentTexts(acp.answer("old3", from));
     assertEquals(count(texts, "mini: started"), 1, "the mounts, reported");
     assertEquals(count(texts, READ), 1, "the entry read once");
@@ -256,6 +261,46 @@ Deno.test("load + opening: a history that HAS an opening gets the mounts again (
     const texts = sentTexts(second.answer(id, from));
     assertEquals(count(texts, "mini: started"), 2, "mounted, and reported, in each process");
     assertEquals(count(texts, READ), 1, "the entry read in the first process only");
+  } finally {
+    assertEquals((await second.close()).code, 0, second.err().slice(-2000));
+  }
+});
+
+Deno.test("load + opening: a session opened WITHOUT a time limit, loaded as a TASK, reads the entry then", async () => {
+  // Its history has an opening (the mounts), but not the read: once per conversation is about the READ.
+  const dir = await scratchDir("acp-load-");
+  const ws = join(dir, "ws");
+  await Deno.mkdir(ws, { recursive: true });
+  const env = (steps: unknown[]) => {
+    const script = join(dir, `script-${crypto.randomUUID()}.json`);
+    Deno.writeTextFileSync(script, JSON.stringify(steps));
+    return childEnv({ LOOM_ACP_PROVIDER: `scripted:${script}`, HOME: dir });
+  };
+  const lib = ["--library", join(dir, "lib")];
+  const first = spawnAcp({ cwd: ws, args: lib, env: env([{ final: "first answer" }]) });
+  let id = "";
+  try {
+    id = await first.open(ws, MINI);
+    assertEquals(((await first.prompt(id, "start")).result as Msg)?.stopReason, "end_turn");
+  } finally {
+    assertEquals((await first.close()).code, 0, first.err().slice(-2000));
+  }
+  const second = spawnAcp({
+    cwd: ws,
+    args: [...lib, "--task-ttl", "600"],
+    env: env([{ sent: true }]),
+  });
+  try {
+    await second.initialize();
+    const loaded = await second.call("session/load", { sessionId: id, cwd: ws, mcpServers: MINI });
+    assertEquals(loaded.error, undefined, JSON.stringify(loaded));
+    const from = second.got.length;
+    await second.prompt(id, "go on");
+    assertEquals(
+      count(sentTexts(second.answer(id, from)), READ),
+      1,
+      "read now, as the task it has become",
+    );
   } finally {
     assertEquals((await second.close()).code, 0, second.err().slice(-2000));
   }

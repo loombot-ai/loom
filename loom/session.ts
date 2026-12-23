@@ -53,10 +53,11 @@ export type SessionOptions = Omit<RolloutOptions, "provider" | "opening"> & {
   provider: string;
   /**
    * THE OPENING THIS PROCESS TAKES before the first message (`AgentWorker.#opening`), asked of the front end with
-   * whether the conversation it opens ALREADY HAS ONE (a resume, an ACP `session/load`). What lives in the process
-   * (a client's MCP mounts) is needed again; what lives in the history (the task entry's read) is not.
+   * the conversation it opens (empty for a new one or a `--task-file` seed; a resume's or an ACP `session/load`'s
+   * history). What lives in the process (a client's MCP mounts) is needed again; what lives in the history (the
+   * task entry's read, `taskEntryRead`) is not.
    */
-  opening?: (hadOpening: boolean) => string[];
+  opening?: (history: ChatMessage[]) => string[];
   /** Override the folder the agent tree hangs off. Defaults to the run directory itself: the root
    * agent's folder is `<runDir>/root/` and everything else nests inside it (`loom/layout.ts`). There
    * is no `logs/` level any more — a conversation lives with its own logs. */
@@ -515,10 +516,10 @@ export class Session {
       // A SESSION'S RUN IS A RUN FOLDER, read through `readRunFile` everywhere: its final files are kept
       // gzipped (`run_gzip.ts`). Only when the run folder IS where the workers write.
       compressFinal: opts.logDir === undefined,
-      // THE FRONT END SAYS what this process opens with, told whether the conversation on disk already had an
-      // opening (`SessionOptions.opening`). A `--task-file` SEED is not a resume: it is a NEW run whose earlier
-      // conversation is fixture, so it has none, and its opening goes after the seed, right before the request.
-      opening: opts.opening?.(onDisk?.some((m) => m.about?.kind === "opening") ?? false),
+      // THE FRONT END SAYS what this process opens with, given the conversation on disk (`SessionOptions.opening`).
+      // A `--task-file` SEED is not a resume: it is a NEW run whose earlier conversation is fixture, so it is not
+      // passed, and its opening goes after the seed, right before the request.
+      opening: opts.opening?.(onDisk ?? []),
       provider: await makeProvider(opts.provider, opts.maxTokens, opts.providerKey),
       // A sub-agent's `{ provider }` is built by the SAME factory with the SAME `--max-tokens`: a
       // session flag, which each provider applies to its own model.

@@ -1,3 +1,4 @@
+import type { ChatMessage } from "./providers/types.ts";
 import { AGENT_FILE, ENTRY_FILE_SET, ENTRY_FILES, README_FILE } from "./entry_files.ts";
 import { parse } from "@std/yaml";
 // The LIBRARY — what a workdir teaches an agent, discovered from the filesystem.
@@ -158,8 +159,12 @@ export const BUILTIN_DIR = rootPath("loom/library/");
  */
 const TASK_ENTRY = "unattended-task";
 
-/** The opening call that reads `TASK_ENTRY` — or none when this system library lacks it (a candidate under evaluation may). */
-export function taskEntryRead(systemLibraryDir: string = BUILTIN_DIR): string[] {
+/** The opening call that reads `TASK_ENTRY` — or none when this system library lacks it (a candidate under evaluation
+ * may), or when `history` already made this very call (a resumed or loaded conversation: once per conversation). */
+export function taskEntryRead(
+  systemLibraryDir: string = BUILTIN_DIR,
+  history: ChatMessage[] = [],
+): string[] {
   // Only where the repl's FIRST library root IS this system root (`libraryRoots` lists it only when it has a root
   // README), so `loom.libraries[0]` below can only mean it.
   if (!hasRoot(systemLibraryDir)) return [];
@@ -169,11 +174,19 @@ export function taskEntryRead(systemLibraryDir: string = BUILTIN_DIR): string[] 
       // ADDRESSED FROM THE SYSTEM ROOT the repl was given (`loom.libraries[0]`, `libraryRoots`), never by this
       // install's absolute path: the bytes are then the same on every machine, which the prompt cache needs.
       // The entry's README FILE, not its folder: a folder's read opens with a line naming its absolute path.
-      return [
-        `return await read(loom.libraries[0] + ${
-          JSON.stringify("/" + TASK_ENTRY + "/README.md")
-        });`,
-      ];
+      const call = `return await read(loom.libraries[0] + ${
+        JSON.stringify("/" + TASK_ENTRY + "/README.md")
+      });`;
+      const made = history.some((m) =>
+        m.tool_calls?.some((c: { function: { arguments: string } }) => {
+          try {
+            return JSON.parse(c.function.arguments).code === call;
+          } catch {
+            return false;
+          }
+        })
+      );
+      return made ? [] : [call];
     }
   } catch { /* absent */ }
   return [];
