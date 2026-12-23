@@ -129,7 +129,8 @@ export function signature(t: ToolSpec): string {
   })`;
 }
 
-/** How many of an `enum`'s values a rendered argument line shows before it says how many more there are. */
+/** How many of an `enum`'s values an argument line shows, so one long list cannot push its tool out of a
+ * capped start report. */
 const ENUM_SHOWN = 10;
 
 /**

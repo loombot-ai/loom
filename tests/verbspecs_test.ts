@@ -2,7 +2,7 @@ import { assertStringIncludes } from "@std/assert";
 import { renderSpec } from "../loom/repl/verbspecs.ts";
 
 Deno.test("renderSpec: an argument's format sits beside its type, and an enum's values replace it", () => {
-  // What `help(workers.<name>.<tool>)` prints, and so what `startWorker.mcp`'s report carries (`startReport`).
+  // What `help(workers.<name>.<tool>)` prints; that a start report is this text is `mcp_test.ts`'s to pin.
   const out = renderSpec({
     server: "mini",
     name: "since",
