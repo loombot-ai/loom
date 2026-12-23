@@ -33,8 +33,10 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
   exit status. Used by `tests/` and `tools/` (`smoke.ts`, `agent-ab/`) and by nothing in loom.
 - `mod.ts` — **`acpCommand`**: flags and environment, stdout reserved for the protocol, signals through the CLI's
   own `flushOnSignal`. Before the protocol starts it makes the CLI's own checks through the CLI's own code: a
-  refused flag value (`checkFlagValues`, e.g. `--max-context 0`) exits 2, and the start sweeps
-  (`start_notes.ts` `sweepAtStart`: dead runs' leftovers in the cwd, stale run temp dirs) report on stderr.
+  refused flag value (`checkFlagValues`, e.g. `--max-context 0`) exits 2. The CLI's start sweeps
+  (`start_notes.ts` `sweepAtStart`: dead runs' leftovers in a workdir, stale run temp dirs) run once per distinct
+  session cwd, at that cwd's first `session/new` or `session/load`, in the background (nothing waits on them,
+  not even `initialize`), and report on stderr; the process's own cwd is not swept, as no session names it.
 
 ## Environment
 

@@ -28,6 +28,7 @@ import {
 } from "./protocol.ts";
 import { LiveSession, PROVIDER_ERROR_NOTICE } from "./live.ts";
 import { TASK_ENTRY_CALL, taskEntryRead } from "../library.ts";
+import { sweepAtStart } from "../start_notes.ts";
 
 /** The JSON-RPC error code of a prompt that ended on a provider error (in the implementation-defined range). */
 export const PROVIDER_ERROR_CODE = -32001;
@@ -109,6 +110,8 @@ export async function usageBetween(runDir: string, from: number, to: number): Pr
 
 export class LoomBackend implements Backend {
   #entries = new Map<string, Entry>();
+  /** The start sweep of each session cwd this process has seen (`#sweep`), so `close` can wait for them. */
+  #swept = new Map<string, Promise<void>>();
   /** The session that writes the top-level `<traceDir>/loom-trajectory.json`: the FIRST one opened. */
   #topSession?: string;
 
@@ -122,6 +125,7 @@ export class LoomBackend implements Backend {
     } catch {
       spec = undefined; // no default: the client must pick one (set_config_option) before prompting
     }
+    this.#sweep(p.cwd);
     this.#entries.set(sessionId, {
       cwd: p.cwd,
       servers: p.mcpServers,
@@ -183,6 +187,7 @@ export class LoomBackend implements Backend {
     } catch {
       spec = undefined;
     }
+    this.#sweep(p.cwd);
     this.#entries.set(id, {
       cwd: p.cwd,
       servers: p.mcpServers,
@@ -339,6 +344,17 @@ export class LoomBackend implements Backend {
   }
 
   /** Close every session (the signal and end-of-input path): `Session.close` writes the traces and conversation. */
+  /**
+   * THE CLI'S START SWEEPS (`start_notes.ts` `sweepAtStart`), ONCE PER DISTINCT SESSION CWD: a session names its
+   * workdir, and that is where a dead run's leftovers are (the process's own cwd is only where the client spawned
+   * it, so it is not swept). IN THE BACKGROUND: nothing waits on it — it spares live sessions and this process's
+   * own tree — so neither `initialize` nor the session's answer is held by its `ps`. Its lines go to the log
+   * (stderr). `close` waits for it, so a process never exits with a sweep half done.
+   */
+  #sweep(cwd: string): void {
+    if (!this.#swept.has(cwd)) this.#swept.set(cwd, sweepAtStart(cwd, this.cfg.log));
+  }
+
   async close(): Promise<void> {
     const results = await Promise.allSettled(
       [...this.#entries.values()].filter((e) => e.live).map((e) =>
@@ -350,5 +366,6 @@ export class LoomBackend implements Backend {
         this.cfg.log(`[loom acp] close failed: ${(r.reason as Error)?.message ?? r.reason}`);
       }
     }
+    await Promise.all(this.#swept.values()); // never rejects: `sweepAtStart` says its failures
   }
 }

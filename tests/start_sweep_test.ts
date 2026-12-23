@@ -341,6 +341,80 @@ Deno.test("start sweep: a second `loom acp` in a workdir sweeps a DEAD run's lef
   }
 });
 
+Deno.test("start sweep: `loom acp` answers while a cwd's sweep is held, and sweeps each NEW session cwd exactly once", async () => {
+  // HELD WITHOUT A CLOCK: the child's PATH starts with a `ps` that records its call and waits for a file this test
+  // creates, then is the real one. The sweep's first act is `ps` (`doctor.ts` `sweepDeadRuns`), so until the
+  // file exists no sweep can finish. Each cwd holds a DEAD run's recorded leftover; a sweep of a cwd is seen as
+  // its leftover gone. After ws1's sweep a second leftover is planted there, and a THIRD session in ws1 must not
+  // take it: one sweep per distinct cwd, per process.
+  const root = await scratchDir("loom-startsweep-cwds-root-");
+  const home = await scratchDir("loom-startsweep-cwds-home-");
+  const bin = await scratchDir("loom-startsweep-cwds-bin-");
+  const ws1 = await Deno.realPath(await scratchDir("loom-startsweep-ws1-"));
+  const ws2 = await Deno.realPath(await scratchDir("loom-startsweep-ws2-"));
+  const release = join(bin, "release");
+  const calls = join(bin, "calls");
+  const realPs = new TextDecoder().decode(
+    (await new Deno.Command("sh", { args: ["-c", "command -v ps"], stdout: "piped" }).output())
+      .stdout,
+  ).trim();
+  await Deno.writeTextFile(
+    join(bin, "ps"),
+    `#!/bin/sh\necho x >> '${calls}'\nwhile [ ! -f '${release}' ]; do sleep 0.02; done\nexec '${realPs}' "$@"\n`,
+  );
+  await Deno.chmod(join(bin, "ps"), 0o755);
+  const script = join(home, "script.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ final: "DONE" }]));
+  const secs = await unusedSleepSeconds(41_000, 9_000, 1, 1);
+  const spawns = join(home, ".loom", "state", "spawns");
+  const planted: number[] = [];
+  const plant = async (ws: string, k: number) => {
+    const o = await orphanNaming(secs + k, ws);
+    // Its OWN dead owner: a pidfile's header names one workdir, so two cwds' records in one file would be one cwd's.
+    recordSpawn(o.pid, { workdir: ws, marker: o.marker, owner: await deadPid(), dir: spawns });
+    planted.push(o.pid);
+    return o.pid;
+  };
+  const d1 = await plant(ws1, 0);
+  const d2 = await plant(ws2, 1);
+  const acp = spawnAcp({
+    cwd: ws1,
+    args: ["--provider", "scripted:" + script],
+    env: childEnv({ TMPDIR: root, HOME: home, PATH: bin + ":" + Deno.env.get("PATH") }),
+    waitMs: 30_000,
+  });
+  const sweptLines = (pid: number) =>
+    acp.err().split("\n").filter((l) =>
+      l.includes("swept a leftover of a dead run: pid " + pid + " ")
+    ).length;
+  const until = async (ok: () => boolean | Promise<boolean>, what: string) => {
+    for (let i = 0; i < 400 && !(await ok()); i++) await new Promise((res) => setTimeout(res, 25));
+    assert(await ok(), what + "\n" + acp.err());
+  };
+  try {
+    await acp.initialize();
+    await acp.newSession(ws1);
+    await until(() => exists(calls), "ws1's session started its sweep (the held ps was called)");
+    // Both answers are in while that sweep sits in its `ps`: nothing waited on it.
+    assert(!(await exists(release)) && alive(d1), "the sweep cannot have finished yet");
+    Deno.writeTextFileSync(release, "");
+    await until(() => sweptLines(d1) === 1, "ws1's sweep took ws1's dead leftover");
+    const d1b = await plant(ws1, 2);
+    await acp.newSession(ws2);
+    await acp.newSession(ws1);
+    assertEquals((await acp.close()).code, 0, acp.err()); // close waits for every sweep it started
+    assertEquals([sweptLines(d1), sweptLines(d2), sweptLines(d1b)], [1, 1, 0], acp.err());
+    assertEquals(alive(d1b), true, "a third session in an already-swept cwd swept it again");
+    assertEquals(acp.stray, []);
+  } finally {
+    await acp.close().catch(() => {});
+    for (const pid of planted) await reapTree(pid);
+    for (const x of [root, home, bin, ws1, ws2]) {
+      await Deno.remove(x, { recursive: true }).catch(() => {});
+    }
+  }
+});
+
 Deno.test("start sweep: a start that runs out of budget leaves the sweep running, and it finishes", async () => {
   // THE BOUNDED WAIT — C4's whole point: the start pays its budget and not the sweep's LENGTH, and what
   // it leaves behind still finishes the removal.
