@@ -314,7 +314,6 @@ Deno.test("status: a live provider call wins the word, even while a repl is mid-
     // rather than at `REPL_MAX_WAIT_MS`.
     replWaitMs: 100,
     maxProcesses: 8,
-    rolloutTtlSec: 300,
   });
   const fake = (r: Rollout) => ({ rollout: r, contextLimit: 120_000 }) as unknown as Session;
   const running = rollout.run();
@@ -603,7 +602,6 @@ Deno.test("agent stats: a real rollout counts a sub-agent in when it starts and 
     provider,
     mode: "interactive",
     maxProcesses: 8,
-    rolloutTtlSec: 60,
   });
   const until = async (what: string, ok: () => boolean) => {
     const deadline = Date.now() + 20_000;

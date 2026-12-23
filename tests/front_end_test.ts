@@ -1,7 +1,7 @@
 // The ROOT agent is told which front end it talks through, in one line of its system prompt — and nothing
 // else is: a sub-agent's person is its parent. Pinned here: each front end's line, the ABSENT case being
 // byte-identical to the prompt from before the option existed, root-only (a child and the root's own
-// compactor), the wiring at both doors (main.ts "terminal" when interactive, nothing in task mode), and
+// compactor), the wiring at every door (main.ts "terminal" in either mode; loom acp "client", always), and
 // the resume notice in both directions and its absence when unchanged or unknown.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
@@ -12,12 +12,33 @@ import { Session, type SessionOptions } from "../loom/session.ts";
 import { appendSession, readSession } from "../loom/sessions.ts";
 import { parseFlags } from "../loom/flags.ts";
 import { sessionOptions } from "../loom/main.ts";
+import { LoomBackend } from "../loom/acp/backend.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { testProvider } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const WEB = FRONT_END_LINE.web;
 const TERMINAL = FRONT_END_LINE.terminal;
+const CLIENT = FRONT_END_LINE.client;
+const EVERY: FrontEnd[] = ["web", "terminal", "client"];
+
+Deno.test("front end: the three interfaces' lines, byte for byte — web and terminal unchanged", () => {
+  // Written out, so a reword of any line is a decision this test makes visible. web and terminal are the
+  // lines from before `client` existed, unchanged.
+  // MUTANT: reword any entry of FRONT_END_LINE. Its equality fails.
+  assertEquals(
+    WEB,
+    "You are talking to a person through the loombot web page; they may not be at this machine. Show a file " +
+      "rather than naming a path — `![alt](path)` for an image, or the file viewer.",
+  );
+  assertEquals(
+    TERMINAL,
+    "You are talking to a person in a terminal on this machine. A terminal cannot draw an image — " +
+      "`![alt](path)` in your reply shows only as its text and path, so name the path; the web-only library " +
+      "entries (apps, the file viewer) do not work here.",
+  );
+  assertEquals(CLIENT, "A client program shows your replies, and a person may answer them.");
+});
 
 function systemOf(m: ChatMessage[]): string {
   assertEquals(m[0].role, "system");
@@ -25,18 +46,21 @@ function systemOf(m: ChatMessage[]): string {
 }
 
 Deno.test("front end: each one's line is in the prompt, and only its own", () => {
-  // MUTANT: swap the two entries of FRONT_END_LINE's lookup (web -> terminal). Both asserts fail.
-  const web = buildSystem({ allowSh: true }, "", [], "web");
-  const term = buildSystem({ allowSh: true }, "", [], "terminal");
-  assertStringIncludes(web, WEB);
-  assert(!web.includes(TERMINAL), "the web prompt must not also carry the terminal line");
-  assertStringIncludes(term, TERMINAL);
-  assert(!term.includes(WEB), "the terminal prompt must not also carry the web line");
+  // MUTANT: swap two entries of FRONT_END_LINE's lookup (web -> terminal). The asserts for both fail.
+  for (const fe of EVERY) {
+    const told = buildSystem({ allowSh: true }, "", [], fe);
+    assertStringIncludes(told, FRONT_END_LINE[fe], fe);
+    for (const other of EVERY) {
+      if (other !== fe) {
+        assert(!told.includes(FRONT_END_LINE[other]), fe + " must not carry " + other);
+      }
+    }
+  }
   // What the lines claim, so an edit that drops a claim is seen: the web page draws a markdown image, the
   // terminal does not, and neither names an address (ruling 4: no URL or port).
   assertStringIncludes(WEB, "![alt](path)");
   assertStringIncludes(TERMINAL, "name the path");
-  for (const line of [WEB, TERMINAL]) {
+  for (const line of [WEB, TERMINAL, CLIENT]) {
     assert(!/https?:|localhost|127\.0\.0\.1|:\d{2,5}\b/.test(line), "no URL or port: " + line);
     assert(!line.includes("\n"), "ONE line");
   }
@@ -54,7 +78,7 @@ Deno.test("front end: ABSENT is byte-identical to the prompt without the option,
   for (const [caps, ctx, dirs] of shapes) {
     const absent = buildSystem(caps, ctx, dirs);
     assertEquals(buildSystem(caps, ctx, dirs, undefined), absent);
-    for (const fe of ["web", "terminal"] as FrontEnd[]) {
+    for (const fe of EVERY) {
       const told = buildSystem(caps, ctx, dirs, fe);
       assertEquals(
         told.replace("\n\n" + FRONT_END_LINE[fe], ""),
@@ -62,7 +86,7 @@ Deno.test("front end: ABSENT is byte-identical to the prompt without the option,
         "only the line differs: " + fe,
       );
     }
-    assert(!absent.includes(WEB) && !absent.includes(TERMINAL));
+    for (const fe of EVERY) assert(!absent.includes(FRONT_END_LINE[fe]), fe);
     assert(!/front end|loombot web page|in a terminal on this machine/.test(absent));
   }
 });
@@ -79,7 +103,6 @@ Deno.test("front end: the ROOT is told and a SUB-AGENT is not", async () => {
     workdir,
     logDir: join(workdir, "logs"),
     provider,
-    rolloutTtlSec: 60,
     mode: "interactive",
     frontEnd: "web",
   });
@@ -98,16 +121,49 @@ Deno.test("front end: the ROOT is told and a SUB-AGENT is not", async () => {
   }
 });
 
-Deno.test("front end: main.ts says terminal for an interactive run and nothing in task mode", () => {
-  // MUTANT: drop the frontEnd spread from sessionOptions. The first assert fails.
+Deno.test("front end: main.ts says terminal in both modes - one line per interface, never per mode", () => {
+  // MUTANT: make task mode pass nothing again (`ctx.mode === "interactive" ? ... : {}`). The task assert fails.
   const args = parseFlags(["--provider", "scripted:x.json"]);
   const ctx = { workdir: "/w", task: "", sessionFile: "/w/c.jsonl" };
   assertEquals(sessionOptions(args, { ...ctx, mode: "interactive" }).frontEnd, "terminal");
-  assertEquals(sessionOptions(args, { ...ctx, mode: "task" }).frontEnd, undefined);
-  assert(
-    !("frontEnd" in sessionOptions(args, { ...ctx, mode: "task" })),
-    "task mode passes NOTHING",
-  );
+  assertEquals(sessionOptions(args, { ...ctx, mode: "task" }).frontEnd, "terminal");
+});
+
+/** The system prompt `loom acp`'s root was given — read from the run's `prompt/system-*.md`. */
+async function acpSystemPrompt(): Promise<string> {
+  const dir = await scratchDir("loom-frontend-acp-");
+  const script = join(dir, "s.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ final: "ACK" }]));
+  const backend = new LoomBackend({
+    args: parseFlags([]),
+    defaultSpec: "scripted:" + script,
+    resolve: (spec) => ({ spec: spec ?? "scripted:" + script }),
+    traceDir: join(dir, "traces"),
+    version: "test",
+    log: () => {},
+  });
+  try {
+    const { sessionId } = await backend.newSession({ cwd: dir, mcpServers: [] });
+    await backend.prompt(sessionId, "hello", () => {});
+    await backend.close();
+    const session = join(dir, "traces", sessionId);
+    const run = [...Deno.readDirSync(session)].find((e) => e.name.startsWith("run-"))!.name;
+    const prompt = [...Deno.readDirSync(join(session, run, "prompt"))].find((e) =>
+      e.name.startsWith("system-")
+    )!.name;
+    return Deno.readTextFileSync(join(session, run, "prompt", prompt));
+  } finally {
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+}
+
+Deno.test("front end: loom acp tells the root a client shows its replies", async () => {
+  // MUTANT: drop the frontEnd line from LoomBackend.#open. The first assert fails.
+  const sys = await acpSystemPrompt();
+  assertStringIncludes(sys, CLIENT);
+  for (const fe of ["web", "terminal"] as const) {
+    assert(!sys.includes(FRONT_END_LINE[fe]), fe);
+  }
 });
 
 // ── the resume notice ─────────────────────────────────────────────────────────
@@ -197,6 +253,32 @@ Deno.test("resume notice: terminal -> web says so the other way round", async ()
   }
 });
 
+Deno.test("resume notice: the client front end is named, and read back from run.json", async () => {
+  // MUTANT: restore lastFrontEnd's web|terminal filter. The client -> terminal case says nothing.
+  const cases: [FrontEnd, FrontEnd, string][] = [
+    [
+      "web",
+      "client",
+      "[loom] resumed in a client program; this conversation was last open in the loombot web page.",
+    ],
+    [
+      "client",
+      "terminal",
+      "[loom] resumed in a terminal; this conversation was last open in a client program.",
+    ],
+  ];
+  for (const [prev, now, said] of cases) {
+    const r = await reopen(prev, now);
+    try {
+      const n = r.notices();
+      assertEquals(n.length, 1, prev + " -> " + now);
+      assertStringIncludes(text(n[0]), said);
+    } finally {
+      await r.done();
+    }
+  }
+});
+
 Deno.test("resume notice: NOTHING when unchanged, unknown, or this run names no front end", async () => {
   // MUTANT: drop "now === was" from frontEndNotice's guard. The unchanged cases then say "resumed in a
   // terminal; ... last open in a terminal".
@@ -204,8 +286,9 @@ Deno.test("resume notice: NOTHING when unchanged, unknown, or this run names no 
     ["web", "web", "unchanged (web)"],
     ["terminal", "terminal", "unchanged (terminal)"],
     [null, "terminal", "the previous run has no run.json: it predates the record"],
-    [undefined, "web", "the previous run recorded no front end (task mode, or before this)"],
-    ["web", undefined, "this run names none (task mode)"],
+    [undefined, "web", "the previous run recorded no front end (written before this)"],
+    ["web", undefined, "this run names none (a test opening a session directly)"],
+    ["pager" as FrontEnd, "web", "the previous run recorded a front end this build does not know"],
   ];
   for (const [prev, now, why] of cases) {
     const r = await reopen(prev, now);

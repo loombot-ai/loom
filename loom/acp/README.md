@@ -16,9 +16,8 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
   opening**: one turn loom takes before the client's first message, whose real `repl_run` calls start the
   client's `mcpServers` with `startWorker.mcp` (`protocol.ts` `fromAcp`, `mountCalls`): one call starts them all at
   once and answers which started (a server loom cannot start, SSE or a spec with no command or url, is named
-  there with its reason), then one call per started server answers its load report. A session with a time
-  limit (`--task-ttl` / `LOOM_TASK_TTL`) is a TASK, and its opening then also reads the system library's
-  `unattended-task` entry (`library.ts` `taskEntryRead`; CLI task mode adds the same read, `main.ts`). So the servers are THE ROOT'S OWN — each costs it one slot, it can
+  there with its reason), then one call per started server answers its load report. That is the whole opening:
+  loom has no task mode of its own, and a run that is unattended says so in its own instruction. So the servers are THE ROOT'S OWN — each costs it one slot, it can
   `stopWorker` and restart one, and **sub-agents do not see them** — and each result is the load report a
   self-mount gets; a refusal, the budget included, is that call's own error, and the session goes on. A
   server's `env` and `headers` are not in the code: the harness adds them to the root's mount of that server
@@ -40,24 +39,27 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
 
 ## Environment
 
-| Variable              | Why a flag does not do                                                        |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `LOOM_ACP_PROVIDER`   | the model and its endpoint differ per run; `--provider` wins when given       |
-| `LOOM_ACP_TRACE_DIR`  | where the client collects logs; also turns on `loom-trajectory.json`          |
-| `LOOM_TASK_TTL`       | the time limit, computed per task by the client; `--task-ttl` wins when given |
-| `LOOM_SYSTEM_LIBRARY` | a candidate system library, per job                                           |
-| `LOOM_EXTRA_LIBRARY`  | `:`-separated entry folders added to it, per benchmark                        |
+| Variable              | Why a flag does not do                                                  |
+| --------------------- | ----------------------------------------------------------------------- |
+| `LOOM_ACP_PROVIDER`   | the model and its endpoint differ per run; `--provider` wins when given |
+| `LOOM_ACP_TRACE_DIR`  | where the client collects logs; also turns on `loom-trajectory.json`    |
+| `LOOM_SYSTEM_LIBRARY` | a candidate system library, per job                                     |
+| `LOOM_EXTRA_LIBRARY`  | `:`-separated entry folders added to it, per benchmark                  |
 
 Everything else is a flag `loom` already takes (`--library`, `--model`, `--no-repl-sh`), or loom's own
 environment (`LOOM_QUIESCE_GRACE_MS`, the provider's credentials).
 
 ## Under a client's deadline
 
-Harbor sends no `session/cancel` and no signal on its agent timeout (the container is torn down). So the time
-limit counts from process start and, when it runs out, ends the turn (`_meta.loom.timedOut`) and closes the
-session. Every agent's trace is saved as soon as its transcript grows, and `loom-trajectory.json` is rewritten at
-once on a new call and every 2 s otherwise, so a SIGKILL still leaves both. SIGTERM, SIGINT, SIGHUP and end of
-input close every session in full.
+loom has no time limit of its own: the client's deadline applies.
+SIGTERM, SIGINT, SIGHUP and end of input END THE TURN first — every session is cancelled as `session/cancel`
+cancels it, and each prompt in flight is answered `cancelled` (`mod.ts` `closeAll`) — then close every session in
+full: `meta.json` says `outcome: "cancelled"` (and `signal` for a signal), beside `usage.jsonl` and
+`loom-trajectory.json`. A SIGKILL cannot be caught: every agent's trace is saved as soon as its transcript grows,
+`usage.jsonl` gets a line per model call, and `loom-trajectory.json` is rewritten at once on a new call and every
+2 s otherwise, so a SIGKILL loses at most the turn in flight, about 2 s of trajectory, and the close-time summary.
+Harbor's own timeout path sends the agent no cancel and no SIGTERM — it cancels its exec and then removes the
+container — so under Harbor that SIGKILL is the ending to plan for.
 
 ## Where `loom-trajectory.json` goes
 
@@ -83,7 +85,7 @@ names). The history is replayed as `session/update`s before the answer — the p
 opening's calls and results too: they are history); a user-role line the person did not write (the opening's
 note, a compaction notice) is not replayed — and the session then goes on in the same file. The request's `mcpServers`
 are mounted exactly as `session/new`'s are (for the root, in its opening before the first prompt); a loaded
-session's opening is those mounts only, never the task entry's read. An id with no conversation
+session's opening is those mounts, as a new one's is. An id with no conversation
 is refused (`-32002`), and so is one that is not a plain folder name (`-32602`): unlike `--resume`, a load
 never starts a conversation. An id already open is `-32600`, a relative `cwd` `-32602`, and a file there that does
 not load `-32603`. A loaded session runs on this process's default model (`--provider` / `LOOM_ACP_PROVIDER`), not
@@ -94,13 +96,13 @@ and send the last line as the prompt.
 
 ## How a turn ends
 
-| Ending                                | Task mode | `loom acp`                                                      |
-| ------------------------------------- | --------- | --------------------------------------------------------------- |
-| completed                             | exit 0    | `stopReason: "end_turn"`                                        |
-| the provider refused the content      | exit 3    | `stopReason: "refusal"`                                         |
-| a provider error outlived its retries | exit 1    | JSON-RPC error `-32001` on `session/prompt`, notices in `data`  |
-| the time limit                        | exit 1    | `stopReason: "end_turn"`, `_meta.loom.timedOut`, session closed |
-| `session/cancel`                      | —         | `stopReason: "cancelled"`                                       |
+| Ending                                | Task mode           | `loom acp`                                                         |
+| ------------------------------------- | ------------------- | ------------------------------------------------------------------ |
+| completed                             | exit 0              | `stopReason: "end_turn"`                                           |
+| the provider refused the content      | exit 3              | `stopReason: "refusal"`                                            |
+| a provider error outlived its retries | exit 1              | JSON-RPC error `-32001` on `session/prompt`, notices in `data`     |
+| `session/cancel`                      | —                   | `stopReason: "cancelled"`                                          |
+| SIGTERM / SIGINT / SIGHUP             | the signal's status | the prompt in flight answers `cancelled`; then the signal's status |
 
 ACP has no "error" stop reason, hence the JSON-RPC error. An ACP session is interactive, so the error does not
 end it: the next prompt retries from the same transcript.

@@ -274,7 +274,6 @@ export async function openTui(
     workdir: dir,
     provider: "scripted:" + join(dir, "script.json"),
     mode: "interactive",
-    rolloutTtlSec: 120,
     onProgress: obs.onProgress,
     onHandoff: obs.onHandoff,
   });

@@ -111,7 +111,6 @@ async function main(): Promise<void> {
       task: "put a file with links on the page",
       mode: "interactive" as const,
       addDirs: [LIB],
-      rolloutTtlSec: 180,
     }),
   });
   const reg = registry.create(dir);

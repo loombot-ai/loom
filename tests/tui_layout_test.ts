@@ -329,7 +329,6 @@ Deno.test("store: two sends in one held turn both draw as queued, and each draws
     // deno-lint-ignore no-explicit-any
     provider: provider as any,
     maxContext: DEFAULT_MAX_CONTEXT,
-    rolloutTtlSec: 60,
     mode: "interactive",
   });
   resetStore();

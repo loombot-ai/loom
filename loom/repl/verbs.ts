@@ -4,8 +4,7 @@
  * Two consumers need this list and must not disagree: `js_repl.ts` binds the verbs into the repl's
  * global scope, and `buildSystem` (worker/system_prompt.ts) prints them — with `help(verb)`'s own text,
  * `verbHelps` below — into the system prompt so the agent knows what it can call. `help()` takes a NAME,
- * so a verb nothing names is one the agent can only find by guessing it exists — which is how `readLib`
- * (since removed) shipped fully specced and undiscoverable.
+ * so a verb nothing names is one the agent can only find by guessing it exists.
  *
  * Why a third module rather than `agent.ts` importing `js_repl.ts`: that file is a subprocess ENTRY
  * POINT with a stdin loop, so importing it into the harness starts the repl protocol — and installs the

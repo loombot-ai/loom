@@ -3,10 +3,10 @@
 /**
  * Set the INSTANT a signal lands, before the flush starts — see `signalled` below.
  */
-let wasSignalled = false;
+let wasSignalled: Deno.Signal | undefined;
 
 /**
- * HAS THIS PROCESS BEEN SIGNALLED TO DIE?
+ * HAS THIS PROCESS BEEN SIGNALLED TO DIE? The signal, or `undefined`.
  *
  * A signal listener SUPPRESSES the default action, so the only thing that ends a signalled process is the
  * re-raise at the end of the handler below — which can only happen AFTER `await close()` has written the
@@ -16,10 +16,21 @@ let wasSignalled = false;
  * dying, which is how #64's CI failed at ~298ms with `a signalled loom must not report success`.
  *
  * So the top level asks this before it exits: after a signal there is NO exit code to report, and it waits
- * for the re-raise rather than racing it.
+ * for the re-raise rather than racing it. And the run's summary says it ended by this signal (`Session.#close`:
+ * `outcome: "cancelled"`, `signal`), because the close the handler runs is the one that writes it.
  */
-export function signalled(): boolean {
+export function signalled(): Deno.Signal | undefined {
   return wasSignalled;
+}
+
+/**
+ * Wait, for ever, for the signal handler to end the process. NOT A POLL: nothing is checked. The interval only keeps
+ * the event loop alive — a pending promise alone does not, and an `await` with nothing left to do exits 0 — until
+ * the handler's re-raise ends the process by the signal.
+ */
+export function parkForSignal(): Promise<never> {
+  setInterval(() => {}, 60_000);
+  return new Promise<never>(() => {});
 }
 
 /**
@@ -52,8 +63,11 @@ export function signalled(): boolean {
  * Three switches meant one `kill` running three concurrent `close()` calls, two of them on sessions
  * already torn down.
  */
+/** The signals a flush answers - and that the TUI keeps ink's `signal-exit` off (`cli/tui.tsx` `chat`). */
+export const FLUSH_SIGNALS = ["SIGTERM", "SIGHUP", "SIGINT"] as const;
+
 export function flushOnSignal(close: () => Promise<void>): () => void {
-  const sigs = ["SIGTERM", "SIGHUP", "SIGINT"] as Deno.Signal[];
+  const sigs: Deno.Signal[] = [...FLUSH_SIGNALS];
   // Per-signal, so the re-raise below can be the signal that actually arrived.
   const handlers = new Map<Deno.Signal, () => void>();
   const remove = () => {
@@ -64,25 +78,29 @@ export function flushOnSignal(close: () => Promise<void>): () => void {
     }
     handlers.clear();
   };
+  // The default action, once nothing is listening: the process dies with the status a shell expects for `sig`.
+  const reraise = (sig: Deno.Signal) => {
+    remove();
+    try {
+      Deno.kill(Deno.pid, sig);
+    } catch {
+      Deno.exit(130); // no permission to signal ourselves; the old behaviour is the fallback
+    }
+  };
   let flushing = false;
   for (const sig of sigs) {
-    // GUARDED: a second Ctrl-C while the flush is still writing must not start a second one, and it
-    // must not be swallowed either — the re-raise at the end is what ends the process.
+    // GUARDED: a second signal while the flush is still writing does not start a second one — it ENDS THE
+    // PROCESS NOW, by that signal. The flush can take seconds (`loom acp` waits for its cancelled prompts), and
+    // the person or client who signals again is saying they will not wait for it. (The TUI keeps ink's
+    // `signal-exit` from re-sending a signal it saw: `cli/tui.tsx` `chat`.)
     const h = () => {
-      if (flushing) return;
+      if (flushing) return reraise(sig);
       flushing = true;
-      wasSignalled = true;
+      wasSignalled = sig;
       void (async () => {
         // AWAITED before re-raising, or the write loses the race with the process ending.
         await close().catch(() => {});
-        remove();
-        // The default action, now that nothing is listening: the process dies with the status a shell
-        // expects for this signal.
-        try {
-          Deno.kill(Deno.pid, sig);
-        } catch {
-          Deno.exit(130); // no permission to signal ourselves; the old behaviour is the fallback
-        }
+        reraise(sig);
       })();
     };
     handlers.set(sig, h);

@@ -362,7 +362,6 @@ Deno.test("e2e: a run folder outside the workdir: a sub-agent reads its own mark
       { final: "done" },
     ], {
       procBudget: 8,
-      rolloutTtlSec: 60,
       rollout: { logDir: runRoot },
       routes: {
         "KID: big": [
@@ -434,14 +433,13 @@ Deno.test("e2e: an exec that outruns the wait is WAITED for when nothing else is
   const { result } = await run([
     js("await new Promise(r => setTimeout(r, 999)); return 'finished late'"),
     { final: "ok" },
-  ], { replWaitMs: 333, rolloutTtlSec: 30 });
+  ], { replWaitMs: 333 });
 
   const meta = metaText(result.transcript);
   assert(!meta.includes("still running"), `it should have been waited for, not promoted: ${meta}`);
   // The output is still delivered as a MESSAGE (that never depended on promotion) — but in position,
   // right after the call that produced it.
   assertStringIncludes(agentSaw(result.transcript), "finished late");
-  assertEquals(result.timedOut, false, "quiescence should end this, not the wall clock");
 });
 
 Deno.test("e2e: a slow exec IS promoted once there is something to hand the turn back for", async () => {
@@ -452,7 +450,7 @@ Deno.test("e2e: a slow exec IS promoted once there is something to hand the turn
         await new Promise(r => setTimeout(r, 999)); return 'finished late'`),
     { final: "waiting for it" }, // parks: the promoted exec must keep the run alive
     { final: "ok" },
-  ], { replWaitMs: 333, rolloutTtlSec: 30 });
+  ], { replWaitMs: 333 });
 
   const meta = metaText(result.transcript);
   assertStringIncludes(meta, "still running");
@@ -481,7 +479,7 @@ Deno.test("e2e: a repl runs a second exec while the first is still pending", asy
     js("return 'second exec'"), // SAME repl, first still pending
     { final: "waiting" },
     { final: "ok" },
-  ], { replWaitMs: 333, rolloutTtlSec: 30 });
+  ], { replWaitMs: 333 });
 
   const meta = metaText(result.transcript);
   assert(!meta.includes("is busy"), `the second exec must not be refused: ${meta}`);
@@ -526,7 +524,7 @@ Deno.test("e2e: one fast `repl_run` releases a slow sibling instead of blinding 
       ],
     },
     { final: "ok" },
-  ], { replWaitMs: 200, rolloutTtlSec: 40 });
+  ], { replWaitMs: 200 });
 
   const seen = agentSaw(result.transcript);
   assertStringIncludes(seen, "FAST", "the quick value must reach the agent");
@@ -577,7 +575,7 @@ Deno.test("e2e: a turn's tool calls all run AT ONCE, and answer in call order", 
       ],
     },
     { final: "ok" },
-  ], { replWaitMs: 30000, rolloutTtlSec: 40 });
+  ], { replWaitMs: 30000 });
 
   const seen = agentSaw(result.transcript);
   assertStringIncludes(seen, "MET-A", "A saw B start while it was running: " + seen.slice(-400));

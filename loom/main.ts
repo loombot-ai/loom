@@ -9,18 +9,10 @@
 // Exit code: 0 for every agent outcome — a spent step budget, a wrong answer — because
 // scoring is the gym's job (loom-hq/docs/runner.md §Exit code). 2 is BAD USAGE (the command was
 // wrong: an unknown flag, a refused value, no task). 1 is everything else that stops a run:
-// a harness fault (provider/bridge failure, --task-ttl, a throw from run or close). 3 is the
+// a harness fault (provider/bridge failure, a throw from run or close). 3 is the
 // provider REFUSING the content (a safety filter; `ContentRefusal`) — neither an answer nor a fault.
-import { flushOnSignal, signalled } from "./flush_on_signal.ts";
-import {
-  agentOptions,
-  checkFlagValues,
-  type LoomArgs,
-  parseFlags,
-  taskTtlEnvRefusal,
-  taskTtlRaw,
-  UsageError,
-} from "./flags.ts";
+import { flushOnSignal, parkForSignal, signalled } from "./flush_on_signal.ts";
+import { agentOptions, checkFlagValues, type LoomArgs, parseFlags, UsageError } from "./flags.ts";
 import { type Handoff, Session } from "./session.ts";
 import { replChild } from "./repl/repl.ts";
 import {
@@ -36,17 +28,12 @@ import {
 import type { ChatMessage } from "./providers/types.ts";
 // The library owns the default because the PROMPT sentence is built there; the USAGE text below reads the
 // same constant, and `flags.ts` seeds the flag from it, so no door can default differently.
-import { ensureUserLibrary, taskEntryRead, userLibrary } from "./library.ts";
+import { ensureUserLibrary, userLibrary } from "./library.ts";
 import { homeDir } from "./home.ts";
 import { AGENT_LOG, rootAgentDir } from "./layout.ts";
 import { join } from "@std/path";
 import { startNotes, sweepAtStart } from "./start_notes.ts";
-import {
-  DEFAULT_MAX_CONTEXT,
-  DEFAULT_MAX_PROCESSES,
-  DEFAULT_TTL_SEC,
-  type RunMode,
-} from "./worker/rollout.ts";
+import { DEFAULT_MAX_CONTEXT, DEFAULT_MAX_PROCESSES, type RunMode } from "./worker/rollout.ts";
 import { DEFAULT_MAX_INLINE_IMAGES } from "./worker/output.ts";
 
 // Bedrock's output cap from its import-free file, NOT from `bedrock.ts`, which would load the AWS SDK into
@@ -73,10 +60,6 @@ terminal there is nothing to do, which is an error.
                        LAST message must be a user message - the request this
                        run answers. NOT checked: that the
                        conversation matches the disk
-  --task-ttl SEC       wall clock for the whole run, the ONLY bound the harness
-                       has (task mode default ${DEFAULT_TTL_SEC}; interactive: none).
-                       LOOM_TASK_TTL sets it when the flag is not given.
-                       Exceeding it is exit 1
   --add-dir DIR        another package the agent may READ AND WRITE, beyond the
                        workdir; repeatable
   --library DIR        THE USER LIBRARY for this run: read AND written, created
@@ -232,19 +215,9 @@ export function sessionOptions(
     task: ctx.task,
     sessionFile: ctx.sessionFile,
     mode: ctx.mode,
-    // Task mode's limit is the flag or `LOOM_TASK_TTL`; interactive reads only the flag.
-    ...(ctx.mode === "task" && taskTtlRaw(args) !== undefined
-      ? { rolloutTtlSec: Number(taskTtlRaw(args)) }
-      : {}),
-    // A time limit makes the run a TASK, and a task's opening reads its entry (`taskEntryRead`): task mode always
-    // has one (`--task-ttl` or the default), an interactive run only when `--task-ttl` is given. Never in a resumed
-    // conversation, whose first message is long past.
-    ...(ctx.mode === "task" || args["task-ttl"] !== undefined
-      ? { opening: (resumed: boolean) => resumed ? [] : taskEntryRead() }
-      : {}),
     ...(ctx.seed ? { seed: ctx.seed } : {}),
-    // The person is at a TERMINAL only when this is interactive; task mode is a pipe, and says nothing.
-    ...(ctx.mode === "interactive" ? { frontEnd: "terminal" as const } : {}),
+    // A TERMINAL in both modes: task mode's reply is text on its stdout too, and neither has an app layer.
+    frontEnd: "terminal",
     // Both are the same signal — "look at the transcript again". Interactive only: task-mode
     // stdout is the result channel a gym parses.
     onHandoff: ctx.obs?.onHandoff,
@@ -412,7 +385,7 @@ async function main(): Promise<number> {
   // knows about the file; nothing downstream has to.
   args.provider = chosen.choice.spec;
 
-  // The VALUE refusals — `--task-ttl 0`, and a `--max-context` that is not a window — live in
+  // The VALUE refusals — a `--max-context` that is not a window, a number that is not one — live in
   // `flags.ts` beside the spec, with the reason each is refused rather than clamped. Both doors call
   // this, so `loombot` cannot come to accept a window `loom` refuses; only the `loom:` prefix is ours.
   const badValue = checkFlagValues(args, "loom");
@@ -466,14 +439,6 @@ async function main(): Promise<number> {
     return 2;
   }
   const { task, mode, seed } = invocation;
-  // TASK MODE reads its limit from `LOOM_TASK_TTL` too, so only task mode answers for it (`taskTtlEnvRefusal`).
-  if (mode === "task") {
-    const badEnv = taskTtlEnvRefusal(args, "loom");
-    if (badEnv) {
-      console.error(badEnv);
-      return 2;
-    }
-  }
 
   // The terminal layer, only when there is a terminal to drive. A TASK run — which is what a gym does —
   // prints one string and never needs a renderer or a line editor.
@@ -622,7 +587,6 @@ async function main(): Promise<number> {
         // Interactive already printed every handoff as it happened; only the TASK
         // contract says "the final text goes to stdout".
         console.log(result.finalText);
-        if (result.timedOut) console.error("[loom] --task-ttl exceeded");
         if (result.refusal) console.error("[loom] outcome: refused — " + result.refusal.message);
         return result.exitCode;
       }
@@ -647,7 +611,6 @@ async function main(): Promise<number> {
         }
         result = await session.end();
       }
-      if (result.timedOut) console.error("[loom] --task-ttl exceeded");
       if (!outcome.switchTo) {
         endedFile = sessionFile;
         exitCode = result.exitCode;
@@ -737,9 +700,6 @@ if (import.meta.main) {
   // time. So this frame never reaches the exit: it is PARKED, the loop is held open (a pending promise does
   // not hold it — an unresolved `await` with nothing left to do exits 0, which is the same bug), and the
   // handler ends the process by re-raising as soon as the flush has finished.
-  if (signalled()) {
-    setInterval(() => {}, 60_000);
-    await new Promise<never>(() => {});
-  }
+  if (signalled()) await parkForSignal();
   Deno.exit(code);
 }

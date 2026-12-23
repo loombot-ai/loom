@@ -41,9 +41,8 @@ const IDLE_FLUSH_MS = 5_000;
  * Measured, which is why this is a bound and not a comment: `startWorker.shell("bg", "sleep 30 & echo
  * started")` handed off after 0 lines and never finished. `#child.status` resolved in 27ms;
  * stdout was still open at 8s and would have stayed open for the `sleep`'s full 30s. Through the
- * harness that read as the worker being `running` for the whole run: a 25s TTL expired with the
- * root `parked` and the worker `running`, and the rollout was scored `timedOut: true` — a
- * harness fault for a command that had succeeded in 27ms.
+ * harness that read as the worker being `running` for the whole run: 25 s later the root was still
+ * `parked` and the worker `running` — a harness fault for a command that had succeeded in 27ms.
  *
  * Only ever armed once the command has EXITED, so it is not a cap on output: a legitimately chatty
  * long-running command streams for hours without this timer existing. What it bounds is the window

@@ -2,10 +2,17 @@
 
 ## Unreleased
 
-- **`LOOM_ACP_TTL_SEC` is now `LOOM_TASK_TTL`, and task mode reads it too.** It is the environment form of
-  `--task-ttl` (the flag still wins), parsed once for both front ends: `loom acp` and CLI task mode. The old
-  name is not read: a process that finds `LOOM_ACP_TTL_SEC` set refuses to start and names the new variable,
-  so a client still setting it has to switch rather than silently run without a limit.
+- **A signal or a cancel ends the turn and the run's records say so.** SIGTERM, SIGINT and SIGHUP — in CLI task mode,
+  interactive `loom`, `loom acp` and loombot — and an ACP `session/cancel` followed by end of input now write
+  `meta.json` with `outcome: "cancelled"` (and `signal: "SIGTERM"` etc. for a signal) instead of `completed`.
+  `loom acp` on a signal or at end of input first cancels every session's turn, so the prompt in flight is answered
+  `stopReason: "cancelled"` before the process goes; the trajectory and `usage.jsonl` are written as before.
+- **The system prompt's front-end line is one per interface: web, terminal, client.** `loom acp` always says
+  `client` ("A client program shows your replies, and a person may answer them."); the CLI says `terminal` in both
+  modes. The resume notice names a client front end too.
+- **The opening no longer reads the `unattended-task` entry**, and the entry left the system library. A run that is
+  unattended says so in its own instruction. `loom acp`'s opening is the client's MCP mounts and nothing else.
+- **loom has no time limit of its own** (`--task-ttl` is gone): the client's deadline applies.
 - **A `loom acp` session is stored under its ACP session id, and `loom --resume <id>` opens it from the CLI.**
   `session/new` writes the conversation to `<cwd>/.loom/sessions/<id>/conversation.jsonl` (the id is the UUID
   `session/new` answered with), so session listings show an ACP session by that id rather than a timestamped name,

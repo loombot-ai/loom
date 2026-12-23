@@ -37,7 +37,6 @@ import {
   run,
   terminalChild,
   TEST_LIMITS,
-  ttlFloor,
   waitFor,
 } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
@@ -87,7 +86,6 @@ Deno.test("value: read() returns an Attachment for an image; a template literal 
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "go",
-    rolloutTtlSec: ttlFloor(20),
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return ['chart:', await read('dot.png'), 'done']" } },
       // An Attachment is a VALUE, never text: interpolating one is the mistake the old marker string
@@ -241,7 +239,6 @@ Deno.test("value: read() THROWS in the repl on a path it cannot read, and resolv
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "go",
-    rolloutTtlSec: ttlFloor(20),
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return await read('/etc/passwd')" } },
       { tool: "repl_run", args: { code: "return await read('nope.png')" } },
@@ -298,7 +295,6 @@ Deno.test("value: a PROMOTED value keeps its images, with the labels carrying th
     workdir,
     task: "go",
     replWaitMs: 333,
-    rolloutTtlSec: ttlFloor(30),
     maxProcesses: 8,
     provider: new ScriptedProvider([
       // The terminal child makes the queue actionable, so this is promoted at the 1s ceiling and its
@@ -355,7 +351,6 @@ Deno.test("value: past the image cap the first four are SENT and the fifth is NA
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "go",
-    rolloutTtlSec: ttlFloor(20),
     provider: new ScriptedProvider([
       {
         tool: "repl_run",
@@ -479,7 +474,6 @@ Deno.test("value: tool discovery survives the contract, via help(x)", async () =
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "go",
-    rolloutTtlSec: ttlFloor(20),
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return Object.keys(tools)" } },
       { tool: "repl_run", args: { code: "return help(workers.weather.forecast)" } },
@@ -1320,7 +1314,7 @@ Deno.test("help: the render is CACHED, and invalidated when real specs replace a
           a.startsWith('await read(path, {') ? 'REQUIRED-CORRECT' : 'OPTIONALITY-WRONG:' + a.split(NL)[0],
         ].join(' ')`),
     { final: "done" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   assert(
     !metaText(result.transcript).includes("error"),
     `the check itself must run: ${agentSaw(result.transcript).slice(0, 300)}`,
@@ -1373,7 +1367,7 @@ Deno.test("help: every callable is DESCRIBED, not merely present", async () => {
         await stopWorker('probe');
         return bad.length ? 'UNDESCRIBED: ' + bad.join(', ') : 'ALL DESCRIBED';`),
     { final: "done" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   assert(
     !metaText(result.transcript).includes("error"),
     `the check itself must run: ${agentSaw(result.transcript).slice(0, 300)}`,
@@ -1409,7 +1403,7 @@ Deno.test("help: every documented PARAMETER of the derived verbs carries a type"
         }
         return untyped.length ? 'UNTYPED: ' + untyped.join(', ') : 'ALL TYPED';`),
     { final: "done" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   assert(
     !metaText(result.transcript).includes("error"),
     `the check itself must run: ${agentSaw(result.transcript).slice(0, 300)}`,
@@ -1852,7 +1846,7 @@ Deno.test("help: a LOADED verb prints only arguments a caller can pass, and the 
         try { Deno.statSync('./tasks'); stray = 'a call fell back to the default ./tasks'; } catch {}
         return { wrong, sigs, calls, open, stray };`),
     { final: "done" },
-  ], { rolloutTtlSec: 60 });
+  ]);
   const seen = agentSaw(result.transcript);
   assert(
     !metaText(result.transcript).includes("error"),
@@ -2160,7 +2154,6 @@ export async function findNote(
 }
 `,
     },
-    rolloutTtlSec: 30,
   });
   const saw = agentSaw(result.transcript);
   assertStringIncludes(
@@ -2213,7 +2206,6 @@ Deno.test("mount: the undocumented fallback says WHICH of its causes applies", a
       "onlyclass.ts": "/** The only export, and not a shape deno doc maps. */\n" +
         "export class Widget { render() {} }\n",
     },
-    rolloutTtlSec: 30,
   });
   const saw = agentSaw(result.transcript);
   // 1. `/doc` answered and named `note`, so the source WAS read and the message must not blame it.
@@ -2251,7 +2243,7 @@ Deno.test("native: a wrongly-typed argument is REFUSED, not silently coerced", a
     { tool: "repl_run", args: { code: 123 } },
     { tool: "repl_stop", args: { name: 7 } },
     { final: "done" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   const meta = metaText(result.transcript);
   assertStringIncludes(meta, "[loom] wait: seconds");
   assertStringIncludes(meta, "expected number");
@@ -2311,7 +2303,7 @@ Deno.test("repl: every callable the repl installs answers `help(x)`", async () =
         await stopWorker('probe');
         return missing.length ? 'MISSING: ' + missing.join(', ') : 'ALL DOCUMENTED';`),
     { final: "done" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   assertStringIncludes(agentSaw(result.transcript), "ALL DOCUMENTED");
 });
 
@@ -2399,7 +2391,7 @@ Deno.test("repl: a documented signature matches the function's REAL parameters",
         await stopWorker('probe');
         return bad.length ? 'DRIFT: ' + bad.join(' | ') : 'SIGNATURES AGREE';`),
     { final: "done" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   // FIRST: the body must have RUN. A parse error echoes the source back, so any sentinel the code
   // contains would also appear in the failure — this is the assertion that cannot be faked.
   assert(
@@ -2498,7 +2490,7 @@ Deno.test("repl: a documented OPTION is one the body actually reads", async () =
         return (bad.length ? 'DRIFT: ' + bad.join(' | ') : 'OPTIONS AGREE') +
           (skipped.length ? ' [forwarded, unverifiable here: ' + skipped.join(', ') + ']' : '');`),
     { final: "done" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   assert(
     !metaText(result.transcript).includes("error"),
     `the check itself must run: ${agentSaw(result.transcript).slice(0, 400)}`,
@@ -2608,7 +2600,6 @@ Deno.test("logs: a child's folder nests inside its parent's, reachable by ls alo
     { final: "done" },
   ], {
     procBudget: 8,
-    rolloutTtlSec: 60,
     routes: {
       "KID: work": [
         js("console.log('CHILD PROGRESS LINE'); return 'kid value';"),
@@ -2680,7 +2671,7 @@ Deno.test("stopWorker ALWAYS takes a name: a finished worker is stopped by name,
         return out;`,
     ),
     { final: "done" },
-  ], { procBudget: 8, rolloutTtlSec: 60 });
+  ], { procBudget: 8 });
   const seen = agentSaw(result.transcript);
   // The START REPORT first: a shell worker has no tool signatures to return, so what it owes the caller is
   // the surface it just created — the two members, what arrives without being asked for, and where the rest
@@ -2759,7 +2750,6 @@ Deno.test("logs: a stopped worker's folder SURVIVES, and help said where it was"
     { final: "done" },
   ], {
     procBudget: 8,
-    rolloutTtlSec: 60,
     routes: {
       "KID: work": [
         js("console.log('EVIDENCE'); return 1;"),
@@ -2809,7 +2799,7 @@ Deno.test("logs: stdout and stderr are separate FILES, for a repl and a shell wo
     js(`await startWorker.shell('noisy', 'echo shell-out; echo shell-err >&2'); return 'started';`),
     { tool: "wait", args: { seconds: 10 } },
     { final: "done" },
-  ], { procBudget: 8, rolloutTtlSec: 60, allowSh: true });
+  ], { procBudget: 8, allowSh: true });
 
   const dir = rollout.root!.describe().logDir;
   const out = Deno.readTextFileSync(join(dir, "repl", "default", "stdout"));
@@ -2835,7 +2825,7 @@ Deno.test("describe: a settled root reports one lifecycle word and no second axi
   // nor executing — and absence had to mean three different things: "cannot have one" (a shell worker
   // has no provider call), "has none right now" (an agent between two tool calls), and "never again"
   // (terminal). One question now has one answer, and `thinking` is a WorkerStatus.
-  const { rollout } = await run([{ final: "done" }], { rolloutTtlSec: 30 });
+  const { rollout } = await run([{ final: "done" }]);
   const d = rollout.root!.describe();
   // `stopped`, not `idle`: the helper awaits the whole rollout, and ending one stops its root. That is
   // a TERMINAL state and it is stored, which is why it outranks every derived answer.
@@ -3207,7 +3197,6 @@ Deno.test("quit: a wedged sub-agent does not stop the session being torn down", 
       false,
       "Ctrl-C is the root's turn only, and it has none",
     );
-    assertEquals(rollout.result().timedOut, false, "result() answers without waiting");
   } finally {
     await rollout.close();
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
@@ -3354,7 +3343,6 @@ Deno.test("a live exec's AGE is visible to the agent and to a human, and stopRep
     provider,
     replWaitMs: 200,
     maxProcesses: 8,
-    rolloutTtlSec: 300,
   });
   try {
     await rollout.run();
@@ -3546,8 +3534,8 @@ Deno.test("a worker name is free again once the worker is gone", async () => {
   }
 });
 Deno.test("ttlSec stops a child on its own clock, and is a backstop not a failure", async () => {
-  // The per-child bound that replaced `maxSteps`. Time is now the ONE bounding concept for the tree:
-  // `--task-ttl` for the root, `{ttlSec}` for a child. A step budget bounded a proxy; this bounds the
+  // The per-child bound that replaced `maxSteps`. A child is bounded by
+  // `{ttlSec}`; the root has no clock (its deadline is the client's). A step budget bounded a proxy; this bounds the
   // thing that actually hurts, which is how long a parent waits.
   const workdir = await scratchDir("loom-ttl-");
   const rollout = new Rollout({
@@ -3687,9 +3675,8 @@ Deno.test("the wait description promises no nothing-is-running special case", ()
 Deno.test("wait(seconds) is a CEILING, and is honoured with nothing of yours running", async () => {
   // The capability `notify` took with it. A returned value cannot be sent by a `setTimeout` callback —
   // the body already returned — so "check the deploy in five minutes" had no expression at all. It does
-  // not need one: `wait` already returns at its timeout, and the only thing in the way was the
-  // "nothing of yours is outstanding" refusal — which has since been removed outright, so a bare
-  // `wait()` and a stated duration now behave identically.
+  // not need one: `wait` returns at its timeout whether or not anything of yours is outstanding, so a
+  // bare `wait()` and a stated duration behave identically.
   //
   // This pins the IDLE case only — that `seconds` is honoured rather than refused. It is deliberately
   // NOT called an alarm: nothing promises the full duration elapses, and the early-return half is
@@ -3697,7 +3684,7 @@ Deno.test("wait(seconds) is a CEILING, and is honoured with nothing of yours run
   const { result } = await run([
     { tool: "wait", args: { seconds: 1 } }, // nothing running: still honoured
     { final: "woke up" },
-  ], { rolloutTtlSec: 30 });
+  ]);
   const [meta] = metas(result.transcript);
   assertEquals(meta.woke_for, "the timeout");
   assert(meta.waited_ms >= 900, `it must actually wait: ${meta.waited_ms}ms`);
@@ -3745,7 +3732,6 @@ function bridgeRollout(workdir: string): Rollout {
     // Never consulted: these tests drive the bridge, not a turn loop. `[]` means the root parks
     // immediately instead of racing the assertions.
     provider: new ScriptedProvider([{ final: "idle" }]),
-    rolloutTtlSec: 30,
     maxProcesses: 8,
   });
   rollout.start(); // registers the root's token, which is what authenticates below
@@ -3805,7 +3791,6 @@ Deno.test("a child dir that IS granted still works, and relative dirs are untouc
     workdir,
     logDir: join(workdir, "logs"),
     provider: new ScriptedProvider([{ final: "done" }]),
-    rolloutTtlSec: ttlFloor(30),
     addDirs: [granted],
     mode: "interactive",
   });
@@ -4012,7 +3997,6 @@ Deno.test("value: a PDF becomes a DOCUMENT block, not an image", async () => {
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "go",
-    rolloutTtlSec: ttlFloor(20),
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return ['the figure:', await read('figure.pdf')]" } },
       { final: "ok" },
@@ -4084,7 +4068,6 @@ Deno.test("value: read() gives LINES to text, THROWS on unsendable bytes, and a 
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "go",
-    rolloutTtlSec: ttlFloor(20),
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return ['eps:', await read('plot.eps')]" } },
       { tool: "repl_run", args: { code: "return ['blob:', await read('blob.bin')]" } },
@@ -4239,7 +4222,6 @@ Deno.test("value: img and show are GONE, with no hint and no alias — a plain R
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "go",
-    rolloutTtlSec: ttlFloor(20),
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return ['old:', img('f.png')]" } },
       { tool: "repl_run", args: { code: "return ['new:', await read('f.png')]" } },
@@ -4502,7 +4484,6 @@ Deno.test("a key changed in the pii list rebuilds the provider for the next chil
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     task: "go",
-    rolloutTtlSec: ttlFloor(20),
     provider: new ScriptedProvider([{ final: "ROOT" }]),
     providerSpec: SPEC,
     providerFor: (spec: string) => {

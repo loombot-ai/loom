@@ -4,9 +4,9 @@
 // turn, its usage, its trajectory, and how it ended as a stop reason — or a JSON-RPC error for a provider error
 // that outlived its retries (ACP has no "error" stop reason; task mode exits 1 for the same thing).
 //
-// A CLIENT'S DEADLINE: Harbor sends no `session/cancel` and no signal on its agent timeout (measured: the
-// container is torn down), so `ttlSec` (`--task-ttl` / `LOOM_TASK_TTL`), counted from process start, ends the
-// turn and closes the session first; live persistence covers a SIGKILL.
+// NO TIME LIMIT OF ITS OWN: the client's deadline applies. `session/cancel` ends the turn; SIGTERM, SIGINT and
+// SIGHUP end it and close every session (`../flush_on_signal.ts`) when a client sends them; a SIGKILL — which is how
+// a harness that tears its container down ends the process — leaves what live persistence already wrote (`./live.ts`).
 import { join } from "@std/path";
 import { agentOptions, type LoomArgs } from "../flags.ts";
 import { loadSession as loadStored, sessionPath } from "../sessions.ts";
@@ -27,7 +27,6 @@ import {
   type Usage,
 } from "./protocol.ts";
 import { LiveSession, PROVIDER_ERROR_NOTICE } from "./live.ts";
-import { taskEntryRead } from "../library.ts";
 import { sweepAtStart } from "../start_notes.ts";
 
 /** The JSON-RPC error code of a prompt that ended on a provider error (in the implementation-defined range). */
@@ -45,9 +44,6 @@ export interface BackendConfig {
   traceDir?: string;
   /** The system library root (`LOOM_SYSTEM_LIBRARY`, possibly composed with `LOOM_EXTRA_LIBRARY`). */
   systemLibraryDir?: string;
-  /** Wall clock for the whole process, from `startedAt`: the turn in flight is ended and the session closed. */
-  ttlSec?: number;
-  startedAt?: number;
   version: string;
   log: (line: string) => void;
 }
@@ -64,6 +60,8 @@ interface Entry {
   live?: LiveSession;
   /** A LOADED session's stored conversation, which it goes on in; absent = a new one (`#open` picks it). */
   sessionFile?: string;
+  /** Its LAST turn was cancelled: then that is how the session ended, and its summary says so (`close`). */
+  cancelled?: boolean;
 }
 
 /**
@@ -235,12 +233,6 @@ export class LoomBackend implements Backend {
     );
   }
 
-  /** Milliseconds left on the TTL, or undefined when there is none. */
-  #left(): number | undefined {
-    if (!this.cfg.ttlSec) return undefined;
-    return (this.cfg.startedAt ?? Date.now()) + this.cfg.ttlSec * 1000 - Date.now();
-  }
-
   async #open(id: string, e: Entry): Promise<LiveSession> {
     if (!e.spec) {
       throw new RpcError(
@@ -265,20 +257,15 @@ export class LoomBackend implements Backend {
       // because it did: each costs it one slot, it can stop and restart it, its pushes and exit notice reach it,
       // and a sub-agent does not see it. Each server's load report is what a self-mount gets; a refusal (the
       // budget, or a spec loom cannot start) is said by name, and the session goes on.
-      // The mounts in EVERY process, a loaded session's too (they live in this process, and each load reports
-      // them); the entry's read only for a NEW task session (a time limit), never a loaded one.
-      // A LOADED session is one even when its stored file holds no turns (`e.sessionFile` is set only by a load).
-      opening: (resumed) => [
-        ...mountCalls(servers),
-        ...(this.cfg.ttlSec && !resumed && e.sessionFile === undefined
-          ? taskEntryRead(this.cfg.systemLibraryDir)
-          : []),
-      ],
+      // In EVERY process, a loaded session's too: they live in this process, and each load reports them.
+      opening: mountCalls(servers),
       clientServers: Object.fromEntries(
         servers.flatMap((s) => "spec" in s ? [[s.name, s.spec]] : []),
       ),
       sessionFile,
       mode: "interactive",
+      // ALWAYS a client: the ACP client shows the replies, whoever is (or is not) at it.
+      frontEnd: "client",
     }, {
       trajectory: this.#trajectoryOf(id),
       sessionId: id,
@@ -295,26 +282,12 @@ export class LoomBackend implements Backend {
   async prompt(sessionId: string, text: string, emit: (u: Update) => void) {
     const e = this.#entry(sessionId);
     if (e.live?.closed) {
-      throw new RpcError(RPC.INVALID_REQUEST, "this session has ended (its time limit ran out)");
-    }
-    const left = this.#left();
-    if (left !== undefined && left <= 0) {
-      throw new RpcError(
-        RPC.INVALID_REQUEST,
-        "loom acp: the task time limit (--task-ttl / LOOM_TASK_TTL) has already run out",
-      );
+      throw new RpcError(RPC.INVALID_REQUEST, "this session has ended");
     }
     e.live ??= await this.#open(sessionId, e);
     const live = e.live;
-    const turn = await live.turn(
-      text,
-      emit,
-      left === undefined ? undefined : {
-        deadline: Date.now() + left,
-        notice:
-          `[loom] the task time limit (--task-ttl / LOOM_TASK_TTL, ${this.cfg.ttlSec}s) was exceeded — the turn was ended and the session closed`,
-      },
-    );
+    const turn = await live.turn(text, emit);
+    e.cancelled = turn.cancelled;
     const usage = await usageBetween(live.session.runDir, turn.startedAt, Date.now() + 1);
     await live.writeTrajectory();
     const trajectory = this.#trajectoryOf(sessionId);
@@ -322,7 +295,6 @@ export class LoomBackend implements Backend {
       runDir: live.session.runDir,
       ...(turn.notices.length ? { notices: turn.notices } : {}),
       ...(turn.leftRunning ? { leftRunning: true } : {}),
-      ...(turn.end === "timed_out" ? { timedOut: true } : {}),
       ...(trajectory ? { trajectory } : {}),
     };
     // HOW THE TURN ENDED (the mapping task mode makes into an exit code, `worker/rollout.ts` `result`): a refusal is
@@ -355,12 +327,19 @@ export class LoomBackend implements Backend {
     if (!this.#swept.has(cwd)) this.#swept.set(cwd, sweepAtStart(cwd, this.cfg.log));
   }
 
+  /** `session/cancel` for every session: what a close does FIRST (`acp/mod.ts`), so each prompt in flight is answered. */
+  cancelAll(): void {
+    for (const e of this.#entries.values()) e.live?.cancel();
+  }
+
   /** Close every session (the signal and end-of-input path): `Session.close` writes the traces and conversation. */
   async close(): Promise<void> {
     const results = await Promise.allSettled(
-      [...this.#entries.values()].filter((e) => e.live).map((e) =>
-        e.live!.close(e.live!.session.rollout.result())
-      ),
+      [...this.#entries.values()].filter((e) => e.live).map((e) => {
+        const r = e.live!.session.rollout.result();
+        // HOW IT ENDED: a session whose last turn was cancelled ended cancelled (a signal says so on its own).
+        return e.live!.close(e.cancelled ? { ...r, outcome: "cancelled" } : r);
+      }),
     );
     for (const r of results) {
       if (r.status === "rejected") {

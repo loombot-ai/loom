@@ -711,10 +711,7 @@ Deno.test("acp: a refused flag VALUE is exit 2 with the CLI's own message, befor
     spawnAcp({ cwd: workdir, args: ["--provider", `scripted:${script}`, ...extra], env: {} });
   try {
     for (
-      const bad of [["--max-context", "0"], ["--max-context", "abc"], ["--max-context=-5"], [
-        "--task-ttl",
-        "0",
-      ]]
+      const bad of [["--max-context", "0"], ["--max-context", "abc"], ["--max-context=-5"]]
     ) {
       const want = checkFlagValues(parseFlags(bad), "loom acp");
       assert(want, "the CLI refuses " + bad.join(" "));

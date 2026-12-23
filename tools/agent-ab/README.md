@@ -45,7 +45,7 @@ Every trial gets its own HOME holding a COPY of the setup-time snapshot of `~/.l
 as `work.diff`), its own copy of the arm's system library passed as `--library` (which IS the trial's user
 library - writable, and the only one it has, so `--no-global-update` is gone and the isolation it bought
 survives as a replacement),
-`--task-ttl`, and a cleared environment: PATH, HOME, TMPDIR, DENO_DIR (the real cache) and the AWS keys. Folder
+its `ttlSec` as the client's deadline (loom has no time limit of its own), and a cleared environment: PATH, HOME, TMPDIR, DENO_DIR (the real cache) and the AWS keys. Folder
 names are opaque hashes, because the HOME path is printed in the prompt. `setup` hashes the real roots
 (`~/.loom/library`, the main checkout's `.loom/library`, and any `realRoots`); `verify` re-hashes them — run it
 after every batch and do not edit those libraries while one runs.

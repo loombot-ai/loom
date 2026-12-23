@@ -24,7 +24,12 @@ const ATIF_EVERY_MS = 2_000;
 /** An MCP result's text is cut here on the wire and in the record. */
 const MCP_TEXT_CAP = 20_000;
 /** How long a cancelled turn is given to hand off before the cancelled prompt answers anyway. */
-const CANCEL_SETTLE_MS = 5_000;
+export const CANCEL_SETTLE_MS = 5_000;
+/**
+ * How long the NEXT prompt waits, silently, for a cancelled turn that missed that settle to hand off (30 s) before it
+ * sends its own text — longer than the settle, because a late handoff that lands inside the new turn would end it.
+ */
+const OWED_SETTLE_MS = CANCEL_SETTLE_MS * 6;
 
 /** An MCP tool result as text: loom's repl-facing shape ({text, files}), then MCP's own ({content: [parts]}). */
 export function mcpText(result: unknown): string {
@@ -61,7 +66,7 @@ export interface LiveConfig {
 type AnyWorker = any;
 
 /** How a turn ended, read off the Session — what task mode maps to an exit code and `loom acp` to a stop reason. */
-export type TurnEnd = "completed" | "refused" | "provider_error" | "timed_out";
+export type TurnEnd = "completed" | "refused" | "provider_error";
 
 /** A provider error that outlived its retries, as the agent loop reports it (`worker/agent.ts`): a handoff notice. */
 export const PROVIDER_ERROR_NOTICE = "[loom] provider error:";
@@ -327,9 +332,8 @@ export class LiveSession {
   }
 
   /** How the turn ended, from the handoffs since `from` (an index into `handoffs`) and the root's state. */
-  #turnEnd(from: number, timedOut: boolean): { end: TurnEnd; notices: string[] } {
+  #turnEnd(from: number): { end: TurnEnd; notices: string[] } {
     const notices = this.handoffs.slice(from).flatMap((h) => h.notices ?? []);
-    if (timedOut) return { end: "timed_out", notices };
     const root = this.session.rollout.root as AnyWorker;
     // The root's refusal is its LAST call's; the notice says it was this turn's.
     if (root?.refusal && notices.some((n) => n.startsWith(REFUSAL_NOTICE))) {
@@ -377,24 +381,15 @@ export class LiveSession {
   /**
    * ONE INTERACTIVE TURN (`loom acp`'s prompt): `Session.send`, then the root's handoff. A PARKED handoff means
    * something under it is still going (a sub-agent, a promoted exec), so its next one is awaited within the
-   * quiescence grace a task-mode root gets (`Worker.read`). `ttl.deadline` (epoch ms) is the time limit: the turn
-   * is ended and the session closed, with `ttl.notice` said.
+   * quiescence grace a task-mode root gets (`Worker.read`).
    */
-  async turn(
-    text: string,
-    emit: (u: Update) => void,
-    ttl?: { deadline: number; notice: string },
-  ): Promise<Turn> {
-    const deadline = ttl?.deadline;
+  async turn(text: string, emit: (u: Update) => void): Promise<Turn> {
     if (this.#owed !== undefined) {
       // the previous turn was cancelled and had not handed off: finish it first, silently
       const owed = this.#owed;
       this.#owed = undefined;
       this.emit = () => {};
-      await this.#drain(
-        owed,
-        deadline === undefined ? CANCEL_SETTLE_MS * 6 : deadline - Date.now(),
-      );
+      await this.#drain(owed, OWED_SETTLE_MS);
       this.flush();
       this.buffered = [];
     }
@@ -406,21 +401,15 @@ export class LiveSession {
     const unwatch = this.#watch();
     let seen = before;
     let cancelled = false;
-    let timedOut = false;
     let leftRunning = false;
     try {
       this.session.send(text);
       for (;;) {
         const parked = seen > before && this.handoffs[seen - 1]?.status === "parked";
-        const left = deadline === undefined ? undefined : deadline - Date.now();
-        const grace = parked ? quiesceGraceMs() : undefined;
-        const ms = left === undefined ? grace : grace === undefined ? left : Math.min(left, grace);
-        const status = await this.#handoffAfter(seen, ms, true);
+        const status = await this.#handoffAfter(seen, parked ? quiesceGraceMs() : undefined, true);
         if (status === "cancelled") cancelled = true;
-        else if (status === "timeout") {
-          if (left !== undefined && left <= (grace ?? Infinity)) timedOut = true;
-          else leftRunning = true;
-        } else seen = this.handoffs.length;
+        else if (status === "timeout") leftRunning = true;
+        else seen = this.handoffs.length;
         if (status !== "parked") break;
       }
       // A CANCELLED TURN IS STOPPED, NOT ABANDONED: any model call it starts is aborted until the root hands off,
@@ -429,15 +418,7 @@ export class LiveSession {
     } finally {
       unwatch();
     }
-    const { end, notices } = this.#turnEnd(before, timedOut);
-    if (timedOut) {
-      notices.push(ttl!.notice);
-      this.session.interrupt();
-      await this.close(this.session.rollout.result()).catch((err) =>
-        this.cfg.log(`[loom] close failed: ${(err as Error).message}`)
-      );
-      this.flush();
-    }
+    const { end, notices } = this.#turnEnd(before);
     for (const n of notices) {
       emit({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: n } });
     }
@@ -461,7 +442,7 @@ export class LiveSession {
   }
 
   /**
-   * TASK MODE: the Session's own `run()` (its TTL, its ending, its result — so the exit code is unchanged), watched.
+   * TASK MODE: the Session's own `run()` (its ending, its result — so the exit code is unchanged), watched.
    */
   async runTask(): Promise<RolloutResult> {
     this.emit = () => {}; // no transport: nothing is projected anywhere

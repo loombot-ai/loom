@@ -900,7 +900,7 @@ export class AgentWorker extends Worker {
    * after. A deferred covers both, since a promise already resolved wins the race immediately.
    *
    * Measured before this existed: `repl_run('return "FAST"')` + `wait()` in one turn ran for the
-   * full 60s `rolloutTtlSec` and the agent saw NOTHING — the fast value sat in a finished tool
+   * test's full 60s and the agent saw NOTHING — the fast value sat in a finished tool
    * result that `Promise.all` would not return until `wait` timed out ten minutes later.
    */
   #answered = Promise.withResolvers<void>();
@@ -3050,7 +3050,7 @@ export class AgentWorker extends Worker {
       // Both undefined unless a test set them, and then `Repl.run`'s own defaults apply.
       waitMs: this.#replWaitMs,
       // NO CEILING during the opening either, for the same reason: past it the call would be promoted. Its own
-      // bounds are inside it (a mount's handshake and tool list), and the run's time limit is above it. An
+      // bounds are inside it (a mount's handshake and tool list), and the client's deadline is above it. An
       // interrupt does NOT end this wait, so EVERY opening body must carry its own bound.
       maxWaitMs: this.#inOpening ? Infinity : this.#replMaxWaitMs,
       // The payload, straight from the tool argument to the child's formal parameter: nothing here

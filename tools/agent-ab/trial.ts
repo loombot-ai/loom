@@ -115,24 +115,23 @@ export interface TrialResult {
 /**
  * HOW A TRIAL ENDED, as the exit code task mode gave it (loom/acp/README.md "How a turn ends"), so `batch`'s
  * resume rule (a trial whose result says 0 is kept) and `analysis.jsonl`'s `exit` keep their meaning: a
- * prompt that answered `end_turn` is 0 unless the time limit ended it (`_meta.loom.timedOut`, 1); a refusal is
- * 3; a JSON-RPC error (a provider error past its retries), no answer, or a process that did not exit 0 is 1.
+ * prompt that answered `end_turn` is 0; a refusal is 3; a JSON-RPC error (a provider error past its retries), no answer, or a process that did not exit 0 is 1.
  */
 function trialCode(done: Record<string, unknown> | undefined, exit: number): number {
   const result = done?.result as
-    | { stopReason?: string; _meta?: { loom?: { timedOut?: boolean } } }
+    | { stopReason?: string }
     | undefined;
   if (!result) return 1;
   if (result.stopReason === "refusal") return 3;
-  if (result.stopReason !== "end_turn" || result._meta?.loom?.timedOut) return 1;
+  if (result.stopReason !== "end_turn") return 1;
   return exit === 0 ? 0 : 1;
 }
 
 /**
  * ONE TRIAL OVER `loom acp` (it was a task-mode run until 2026-12-20): one session, the task as its one prompt,
  * then end of input, which closes the session and writes its run folder (`meta.json`, the trace) under
- * `<work>/.loom/sessions/` — where `findRun` has always looked. The bound is the trial's own TTL plus a minute:
- * loom ends the turn at the TTL itself, so the bound only catches a loom that did not.
+ * `<work>/.loom/sessions/` — where `findRun` has always looked. The trial's `ttlSec` is the CLIENT's
+ * deadline (loom has no time limit of its own): a prompt that has not answered by then is a trial with no answer.
  */
 async function acpTrial(
   command: string[],
@@ -148,7 +147,7 @@ async function acpTrial(
     env,
     clearEnv: true,
     args: flags,
-    waitMs: (ttlSec + 60) * 1000,
+    waitMs: ttlSec * 1000,
   });
   let done: Record<string, unknown> | undefined;
   let answer = "";
@@ -222,8 +221,6 @@ export async function trial(
     providerOf(spec, model),
     "--library",
     lib,
-    "--task-ttl",
-    String(spec.ttlSec),
   ], spec.ttlSec);
   const res: TrialResult = {
     task: taskId,

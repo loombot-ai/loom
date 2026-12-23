@@ -101,7 +101,6 @@ Deno.test("a HUMAN run has NO workdir library — never its own, and never a pro
         }] as never,
       ) as never,
       task: "probe",
-      rolloutTtlSec: 60,
     });
     try {
       const result = await r.run();
@@ -146,7 +145,6 @@ Deno.test("a SUB-AGENT in a worktree runs on the RUN user library — the same o
     ], {
       procBudget: 8,
       rollout: { home },
-      rolloutTtlSec: 60,
       files: {
         ".loom/worktrees/wt/README": "a worktree-shaped directory",
       },
@@ -204,7 +202,6 @@ Deno.test("a SUB-AGENT given an explicit loomDir names NO library — the RUN us
     ], {
       procBudget: 8,
       rollout: { home },
-      rolloutTtlSec: 60,
       files: {
         "projA/.loom/library/proj-entry/README.md": BODY,
         "projB/README": "another tree",
@@ -264,7 +261,6 @@ Deno.test("a GRANDCHILD runs on the SAME user library — no loomDir's tree, and
     ], {
       procBudget: 10,
       rollout: { home },
-      rolloutTtlSec: 60,
       files: {
         "projA/.loom/library/proj-entry/README.md": BODY,
         "projB/sub/README": "the grandchild's directory",
@@ -308,7 +304,6 @@ Deno.test("a relative loomDir is REFUSED through the verb, and nothing is spawne
     ], {
       procBudget: 4,
       rollout: { home },
-      rolloutTtlSec: 60,
       routes: { "KID: never": [{ final: "no" }] },
     });
     const t = JSON.stringify(result.transcript);
@@ -377,7 +372,6 @@ Deno.test("a sub-agent's COMPACTOR is given the same loom folder, so the fork's 
       ) as never,
       task: "idle",
       mode: "interactive",
-      rolloutTtlSec: 60,
     });
     try {
       const root = r.start();
@@ -514,7 +508,6 @@ Deno.test("loom: libraries are the roots the prompt names, workdir its own — r
     ], {
       procBudget: 8,
       rollout: { home, tmpDir: scratch },
-      rolloutTtlSec: 60,
       files: { ".loom/worktrees/wt/README": "a worktree-shaped directory" },
       routes: {
         "KID: lib": [
@@ -633,7 +626,6 @@ Deno.test("in: loom.libraries is the roots the prompt names — root and sub-age
     ], {
       procBudget: 8,
       rollout: { home },
-      rolloutTtlSec: 60,
       files: {
         ".loom/worktrees/wt/README": "a worktree-shaped directory",
         ".loom/library/kw-probe/README.md":

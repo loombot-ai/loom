@@ -226,7 +226,7 @@ that never answers is caught three ways now:
     TURN_RETRIES   = 4         each fired bound is retried four times, with the client dropped
 
 The argument that used to be here — "an interactive run has somebody there to press `Esc`, and an
-unattended one is bounded by `rolloutTtlSec`" — was answered by measurement: **22 stalls in 3,292
+unattended one is bounded by its deadline" — was answered by measurement: **22 stalls in 3,292
 logged turns (0.67%)**, each up to six minutes, and twice costing a sub-agent its entire context
 because nobody was watching a child. `Esc` only helps where someone is looking.
 

@@ -17,7 +17,6 @@ import { OpenAIProvider, parseCompletion } from "../loom/providers/openai.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
-import { ttlFloor } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
@@ -188,7 +187,6 @@ Deno.test("openai: a TRUNCATED tool call is never run, is answered, and the sess
     workdir,
     logDir: join(workdir, "logs"),
     provider: s.provider,
-    rolloutTtlSec: ttlFloor(30),
     maxContext: DEFAULT_MAX_CONTEXT,
     mode: "task",
   });

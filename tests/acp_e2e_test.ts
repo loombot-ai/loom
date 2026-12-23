@@ -71,7 +71,7 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
 
     const updates = acp.updates();
     // THE OPENING streams first, as the calls it is: every client server started at once, then each one's load
-    // report (no time limit here, so no task entry is read).
+    // report.
     assertEquals(updates.slice(0, 4).map((u) => u.sessionUpdate), [
       "tool_call",
       "tool_call",

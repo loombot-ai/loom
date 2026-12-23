@@ -75,7 +75,6 @@ const rollout: Rollout = new Rollout({
   compactionTtlMs: 10_000,
   // The hung calls must still be hung when the kill lands, not timed out by the first-event clock.
   firstEventMs: 600_000,
-  rolloutTtlSec: 600,
   allowSh: true,
 });
 rollout.start();

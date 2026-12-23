@@ -16,7 +16,7 @@ import { TraceFile, writeTraces } from "../loom/traces.ts";
 import { sha8 } from "../loom/layout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { ProviderRejection } from "../loom/providers/rejection.ts";
-import { js, RoutedProvider, ttlFloor } from "./rollout_fixtures.ts";
+import { js, RoutedProvider } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 
 const ls = (dir: string) => [...Deno.readDirSync(dir)].map((e) => e.name).sort();
@@ -54,7 +54,6 @@ async function layoutRun() {
     maxContext: DEFAULT_MAX_CONTEXT,
     maxProcesses: 8,
     replWaitMs: 30_000,
-    rolloutTtlSec: ttlFloor(60),
     allowSh: true,
     task: "ROOT: work",
     provider: new RoutedProvider({
@@ -117,7 +116,6 @@ Deno.test("usage: every model call appends its tokens to <agent>/trace/usage.jso
     maxContext: DEFAULT_MAX_CONTEXT,
     maxProcesses: 8,
     replWaitMs: 30_000,
-    rolloutTtlSec: ttlFloor(60),
     task: "ROOT: work",
     // `ScriptedProvider`, not `RoutedProvider`: a step's `usage` is passed straight through by the
     // former (`scripted.ts`), so these are the numbers the provider WOULD have reported and the file's
@@ -189,7 +187,6 @@ Deno.test("usage: a failed attempt appends a line with status, httpStatus and at
     maxContext: DEFAULT_MAX_CONTEXT,
     maxProcesses: 8,
     replWaitMs: 30_000,
-    rolloutTtlSec: ttlFloor(60),
     // EMPTY, and that is what makes it a CONVERSATION: a task run treats a provider error as fatal.
     task: "",
     mode: "interactive",
@@ -592,7 +589,6 @@ Deno.test("layout: a sub-agent STOPPED with stopWorker still gets its trace at c
     maxContext: DEFAULT_MAX_CONTEXT,
     maxProcesses: 8,
     replWaitMs: 30_000,
-    rolloutTtlSec: ttlFloor(60),
     allowSh: true,
     task: "ROOT: work",
     provider: new RoutedProvider({
@@ -716,7 +712,6 @@ async function twoAgents() {
     logDir: runDir,
     maxContext: DEFAULT_MAX_CONTEXT,
     replWaitMs: 30_000,
-    rolloutTtlSec: ttlFloor(60),
     allowSh: true,
     task: "ROOT: turns",
     provider: new RoutedProvider({

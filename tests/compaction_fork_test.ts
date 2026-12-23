@@ -12,7 +12,6 @@ import { join } from "@std/path";
 import { Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
-import { ttlFloor } from "./rollout_fixtures.ts";
 import { FRONT_END_LINE, type FrontEnd } from "../loom/worker/system_prompt.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -96,7 +95,6 @@ async function forkRun(
     workdir,
     logDir,
     provider: testProvider(provider),
-    rolloutTtlSec: ttlFloor(30),
     compactionTtlMs: 10_000,
     maxContext: 210_000,
     mode: "interactive",
@@ -229,17 +227,18 @@ Deno.test("the ROOT's fork is told the root's FRONT END too, so its system promp
   // Rollout.#common, which does NOT carry it — so unless the root's compactor is handed it explicitly, the
   // fork's system prompt is the root's minus one line and the cache misses from token zero, silently.
   // MUTANT: drop the frontEnd argument from the root's #compactorFor call. The equality fails.
-  const { rollout, logDir, seen } = await forkRun("a short summary", undefined, {
-    frontEnd: "terminal",
-  });
-  try {
-    const at = seen.findIndex((s) => s.compaction);
-    assert(at > 0, "no compaction fired, so this test proves nothing");
-    assertStringIncludes(seen[at - 1].messages[0].content as string, FRONT_END_LINE.terminal);
-    assertEquals(seen[at].messages[0].content, seen[at - 1].messages[0].content);
-  } finally {
-    await rollout.close();
-    await Deno.remove(join(logDir, ".."), { recursive: true }).catch(() => {});
+  // The client line too: it is one entry of the same table, and the fork is handed whichever the root has.
+  for (const frontEnd of ["terminal", "client"] as FrontEnd[]) {
+    const { rollout, logDir, seen } = await forkRun("a short summary", undefined, { frontEnd });
+    try {
+      const at = seen.findIndex((s) => s.compaction);
+      assert(at > 0, "no compaction fired, so this test proves nothing");
+      assertStringIncludes(seen[at - 1].messages[0].content as string, FRONT_END_LINE[frontEnd]);
+      assertEquals(seen[at].messages[0].content, seen[at - 1].messages[0].content);
+    } finally {
+      await rollout.close();
+      await Deno.remove(join(logDir, ".."), { recursive: true }).catch(() => {});
+    }
   }
 });
 
@@ -431,7 +430,6 @@ Deno.test("at the HARD mark the fork's full-transcript prompt still FITS the win
     provider: testProvider(provider),
     system,
     resume,
-    rolloutTtlSec: ttlFloor(30),
     compactionTtlMs: 10_000,
     maxContext,
     mode: "interactive",

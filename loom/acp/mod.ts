@@ -11,19 +11,14 @@
 // Configuration: the flags `loom` takes, plus the environment a client that can set nothing else needs
 // (`./README.md` "Environment" says why each one exists).
 import { flushOnSignal } from "../flush_on_signal.ts";
-import {
-  checkFlagValues,
-  parseFlags,
-  taskTtlEnvRefusal,
-  taskTtlRaw,
-  UsageError,
-} from "../flags.ts";
+import { checkFlagValues, parseFlags, UsageError } from "../flags.ts";
 import { ensureUserLibrary, userLibrary } from "../library.ts";
 import { homeDir } from "../home.ts";
 import { replChild } from "../repl/repl.ts";
 import { VERSION } from "../version.ts";
 import { AcpServer } from "./protocol.ts";
 import { LoomBackend } from "./backend.ts";
+import { CANCEL_SETTLE_MS } from "./live.ts";
 import { composeSystemLibrary } from "./library_env.ts";
 
 export const ACP_USAGE =
@@ -34,8 +29,12 @@ ACP agent) spawns this and drives sessions over JSON-RPC. Every session is a
 full loom session in the client's cwd; nothing about the agent differs.
 
 Environment: LOOM_ACP_PROVIDER (or --provider), LOOM_ACP_TRACE_DIR,
-LOOM_TASK_TTL (or --task-ttl), LOOM_SYSTEM_LIBRARY, LOOM_EXTRA_LIBRARY, and the
-provider's credentials.`;
+LOOM_SYSTEM_LIBRARY, LOOM_EXTRA_LIBRARY, and the provider's credentials.
+There is no time limit: the client's own deadline applies; on SIGTERM loom
+ends the turn and closes cleanly.`;
+
+/** How long a close waits for the prompts it cancelled to be answered: twice the cancel's own settle (10 s). */
+const ANSWER_BOUND_MS = CANCEL_SETTLE_MS * 2;
 
 /** A writer that puts each message on stdout as ONE line, whole, in call order. */
 export function lineWriter(
@@ -50,8 +49,6 @@ export function lineWriter(
 }
 
 export async function acpCommand(argv: string[]): Promise<number> {
-  // The TTL is counted from here: the client's clock started when it spawned us.
-  const startedAt = Date.now();
   const args = parseFlags(argv);
   if (args.help) {
     console.error(ACP_USAGE);
@@ -72,12 +69,8 @@ export async function acpCommand(argv: string[]): Promise<number> {
   };
 
   const env = (k: string) => Deno.env.get(k)?.trim() || undefined;
-  // ONE time limit, parsed as task mode parses it: `--task-ttl`, else LOOM_TASK_TTL for a client that can set
-  // only the environment (it computes the limit per task).
-  const badValue = checkFlagValues(args, "loom acp") ?? taskTtlEnvRefusal(args, "loom acp");
+  const badValue = checkFlagValues(args, "loom acp");
   if (badValue) throw new UsageError(badValue);
-  const ttlRaw = taskTtlRaw(args);
-  const ttlSec = ttlRaw === undefined ? undefined : Number(ttlRaw);
   const extras = (env("LOOM_EXTRA_LIBRARY") ?? "").split(":").map((s) => s.trim()).filter(Boolean);
   const composed = await composeSystemLibrary(
     env("LOOM_SYSTEM_LIBRARY"),
@@ -101,8 +94,6 @@ export async function acpCommand(argv: string[]): Promise<number> {
     resolve,
     traceDir: env("LOOM_ACP_TRACE_DIR"),
     systemLibraryDir: composed.systemLibraryDir,
-    ttlSec,
-    startedAt,
     version: VERSION,
     log: (line) => console.error(line),
   });
@@ -111,18 +102,33 @@ export async function acpCommand(argv: string[]): Promise<number> {
     version: VERSION,
   });
 
-  // Closing writes every session's trace; the composed library copy goes after (a session reads it until then).
+  // Lines are dispatched WITHOUT awaiting their answers, so a `session/cancel` can overtake the prompt it
+  // cancels; each is held here until it is answered.
+  const answering = new Set<Promise<void>>();
+  const dispatch = (line: string) => {
+    const p = server.line(line).catch(() => {}).finally(() => answering.delete(p));
+    answering.add(p);
+  };
+
+  // A CLOSE ENDS THE TURN IN FLIGHT FIRST — a signal's and end of input's alike: every session is cancelled as
+  // `session/cancel` cancels it, and the prompts in flight are ANSWERED (`cancelled`, within the cancel's own
+  // settle) before anything closes. Then every session's trace and summary; the composed library copy goes after
+  // (a session reads it until then).
   let closing: Promise<void> | undefined;
-  const closeAll =
-    () => (closing ??= backend.close().finally(() =>
-      composed.scratch
-        ? Deno.remove(composed.scratch, { recursive: true }).catch(() => {})
-        : undefined
-    ));
+  const closeAll = () => (closing ??= (async () => {
+    backend.cancelAll();
+    let bound: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      // A SNAPSHOT: the prompts in flight when the close began. A line dispatched after it is not waited for.
+      Promise.all([...answering]),
+      new Promise((r) => bound = setTimeout(r, ANSWER_BOUND_MS)),
+    ]);
+    clearTimeout(bound);
+    await backend.close();
+    if (composed.scratch) await Deno.remove(composed.scratch, { recursive: true }).catch(() => {});
+  })());
   flushOnSignal(closeAll);
 
-  // Lines are dispatched WITHOUT awaiting their answers, so a `session/cancel` can overtake the prompt it
-  // cancels. End of input: nobody is left to read an answer, so closing stops whatever still runs.
   const dec = new TextDecoder();
   let buf = "";
   for await (const chunk of Deno.stdin.readable) {
@@ -131,7 +137,7 @@ export async function acpCommand(argv: string[]): Promise<number> {
     while ((nl = buf.indexOf("\n")) >= 0) {
       const line = buf.slice(0, nl);
       buf = buf.slice(nl + 1);
-      void server.line(line);
+      dispatch(line);
     }
   }
   if (buf.trim()) await server.line(buf);

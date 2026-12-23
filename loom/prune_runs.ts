@@ -73,7 +73,7 @@ export interface RunStart {
   pid: number;
   startedAt: string;
   provider?: string;
-  /** The front end the run was opened through (`SessionOptions.frontEnd`). Absent for task mode, and for
+  /** The front end the run was opened through (`SessionOptions.frontEnd`). Absent when none was passed, and for
    * every run written before it was recorded — which is why absent means UNKNOWN, never "the same". */
   frontEnd?: FrontEnd;
   /** When its session closed it, every worker released and every final file compressed (`sealRun`). */
@@ -239,8 +239,8 @@ function lastRootCompactionRun(conversation: string, folder: string): string | u
 /**
  * The front end the conversation in `folder` was last open through: the NEWEST run folder other than
  * `except` (the run starting now), read from its run.json. `undefined` when that is unknown — no earlier
- * run, a run with no run.json (it predates the record), or one that recorded none (task mode, or written
- * before `frontEnd` was). Only the newest counts: an older run's front end is not where it was LAST open.
+ * run, a run with no run.json (it predates the record), or one that recorded none (written before
+ * `frontEnd` was, or by a caller that passes none). Only the newest counts: an older run's front end is not where it was LAST open.
  */
 export function lastFrontEnd(folder: string, except?: string): FrontEnd | undefined {
   let newest: string | undefined;
@@ -254,7 +254,8 @@ export function lastFrontEnd(folder: string, except?: string): FrontEnd | undefi
   }
   if (newest === undefined) return undefined;
   const fe = readRunStart(join(folder, newest))?.frontEnd;
-  return fe === "web" || fe === "terminal" ? fe : undefined;
+  // As recorded: `frontEndNotice` is what knows the front ends, and says nothing for one it does not.
+  return fe;
 }
 
 function readRunStart(run: string): RunStart | undefined {

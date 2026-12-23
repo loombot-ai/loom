@@ -45,7 +45,7 @@ Deno.test("gym/harness: a promoted exec keeps running after the turn hands back"
   const { result } = await run([
     js(`await new Promise((r) => setTimeout(r, 900)); return "LATE VALUE";`),
     { final: "handed back while it ran" },
-  ] as never, { replWaitMs: 150, rolloutTtlSec: 30 });
+  ] as never, { replWaitMs: 150 });
 
   // The value must arrive as a message AFTER the handoff — that is what promotion means.
   const saw = JSON.stringify(result);

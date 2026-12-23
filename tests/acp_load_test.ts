@@ -205,10 +205,9 @@ Deno.test("session/load, then a model chosen for the loaded session, then a prom
 });
 
 const MINI = [{ name: "mini", command: Deno.execPath(), args: ["run", "-A", mini], env: [] }];
-const READ = "name: unattended-task";
 
-Deno.test("load + opening: a loaded session's opening is the client's mounts only - never the entry's read, even as a TASK", async () => {
-  const { ws, acp } = await rig([{ sent: true }], ["--task-ttl", "600"]);
+Deno.test("load + opening: a loaded session's opening is the client's mounts", async () => {
+  const { ws, acp } = await rig([{ sent: true }]);
   writeSession(join(ws, ".loom", "sessions", "old3", "conversation.jsonl"), HISTORY);
   try {
     await acp.initialize();
@@ -223,13 +222,12 @@ Deno.test("load + opening: a loaded session's opening is the client's mounts onl
     assertEquals(opened, 2, "the mounts' two calls, streamed in the prompt");
     const texts = sentTexts(acp.answer("old3", from));
     assertEquals(count(texts, "mini: started"), 1, "the mounts, reported");
-    assertEquals(count(texts, READ), 0, "no entry read in a loaded session");
   } finally {
     assertEquals((await acp.close()).code, 0, acp.err().slice(-2000));
   }
 });
 
-Deno.test("load + opening: a history that HAS an opening gets the mounts again (a new process) and no second read", async () => {
+Deno.test("load + opening: a history that HAS an opening gets the mounts again (a new process)", async () => {
   const dir = await scratchDir("acp-load-");
   const ws = join(dir, "ws");
   await Deno.mkdir(ws, { recursive: true });
@@ -238,7 +236,7 @@ Deno.test("load + opening: a history that HAS an opening gets the mounts again (
     Deno.writeTextFileSync(script, JSON.stringify(steps));
     return childEnv({ LOOM_ACP_PROVIDER: `scripted:${script}`, HOME: dir });
   };
-  const args = ["--library", join(dir, "lib"), "--task-ttl", "600"];
+  const args = ["--library", join(dir, "lib")];
   const first = spawnAcp({ cwd: ws, args, env: env([{ final: "first answer" }]) });
   let id = "";
   try {
@@ -256,38 +254,14 @@ Deno.test("load + opening: a history that HAS an opening gets the mounts again (
     await second.prompt(id, "go on");
     const texts = sentTexts(second.answer(id, from));
     assertEquals(count(texts, "mini: started"), 2, "mounted, and reported, in each process");
-    assertEquals(count(texts, READ), 1, "the entry read in the first process only");
   } finally {
     assertEquals((await second.close()).code, 0, second.err().slice(-2000));
   }
 });
 
-Deno.test("load + opening: a loaded session whose stored file holds NO turns still never reads the entry", async () => {
-  const { ws, acp } = await rig([{ sent: true }], ["--task-ttl", "600"]);
-  const file = join(ws, ".loom", "sessions", "empty1", "conversation.jsonl");
-  await Deno.mkdir(join(ws, ".loom", "sessions", "empty1"), { recursive: true });
-  await Deno.writeTextFile(file, "");
-  try {
-    await acp.initialize();
-    const loaded = await acp.call("session/load", {
-      sessionId: "empty1",
-      cwd: ws,
-      mcpServers: MINI,
-    });
-    assertEquals(loaded.error, undefined, JSON.stringify(loaded));
-    const from = acp.got.length;
-    await acp.prompt("empty1", "go on");
-    const texts = sentTexts(acp.answer("empty1", from));
-    assertEquals(count(texts, "mini: started"), 1, "the mounts");
-    assertEquals(count(texts, READ), 0, "a load is a load, however short its file");
-  } finally {
-    assertEquals((await acp.close()).code, 0, acp.err().slice(-2000));
-  }
-});
-
 Deno.test("load: a stored opening is replayed AS HISTORY - its call beside the conversation's own", async () => {
-  const { ws, acp } = await rig([{ sent: true }], ["--task-ttl", "600"]);
-  const code = 'return await read(loom.libraries[0] + "/unattended-task/README.md");';
+  const { ws, acp } = await rig([{ sent: true }]);
+  const code = "return 'OPENED'";
   writeSession(join(ws, ".loom", "sessions", "withread", "conversation.jsonl"), [
     ...HISTORY,
     {
@@ -318,10 +292,7 @@ Deno.test("load: a stored opening is replayed AS HISTORY - its call beside the c
     });
     assertEquals(loaded.error, undefined, JSON.stringify(loaded));
     const replayed = acp.updates("withread").filter((u) => u.sessionUpdate === "tool_call").length;
-    assertEquals(replayed, 2, "k1 and the opening's read, replayed");
-    const from = acp.got.length;
-    await acp.prompt("withread", "go on");
-    assertEquals(count(sentTexts(acp.answer("withread", from)), READ), 0, "and not made again");
+    assertEquals(replayed, 2, "k1 and the opening's call, replayed");
   } finally {
     assertEquals((await acp.close()).code, 0, acp.err().slice(-2000));
   }

@@ -13,6 +13,7 @@ import { mcpLogDir, rootAgentDir } from "./layout.ts";
 import { snapshotReply } from "./shown.ts";
 import { appendSession, readSession, runDir, stamp, trim, writeSession } from "./sessions.ts";
 import { writeTraces } from "./traces.ts";
+import { signalled } from "./flush_on_signal.ts";
 import { lastFrontEnd, sealRun, writeRunStart } from "./prune_runs.ts";
 import { Rollout, type RolloutOptions, type RolloutResult } from "./worker/rollout.ts";
 import type { AgentWorker } from "./worker/agent.ts";
@@ -49,14 +50,8 @@ export type { Handoff };
  * `provider` is the one genuine difference: a **spec string** at the CLI boundary
  * (`openai:MODEL` | `bedrock:MODEL_ID` | `anthropic:MODEL` | `scripted:PATH.json`), resolved to a `Provider` here.
  */
-export type SessionOptions = Omit<RolloutOptions, "provider" | "opening"> & {
+export type SessionOptions = Omit<RolloutOptions, "provider"> & {
   provider: string;
-  /**
-   * THE OPENING THIS PROCESS TAKES before the first message (`AgentWorker.#opening`), asked of the front end with
-   * whether the conversation is RESUMED (turns on disk: `--resume`, an ACP `session/load`). What lives in the
-   * process (a client's MCP mounts) is needed in a resumed one too; nothing else is.
-   */
-  opening?: (resumed: boolean) => string[];
   /** Override the folder the agent tree hangs off. Defaults to the run directory itself: the root
    * agent's folder is `<runDir>/root/` and everything else nests inside it (`loom/layout.ts`). There
    * is no `logs/` level any more — a conversation lives with its own logs. */
@@ -96,8 +91,9 @@ export type SessionOptions = Omit<RolloutOptions, "provider" | "opening"> & {
    * prompt (`FRONT_END_LINE`, `worker/system_prompt.ts`).
    *
    * Session-only for the same reason as `apps`: a fact about the SURROUNDINGS. loombot passes `"web"`
-   * (`loombot/registry.ts`), an interactive `loom` passes `"terminal"` (`main.ts`), and task mode, tests and
-   * harbor pass nothing — absent is a prompt byte-identical to one from before this existed. It reaches the
+   * (`loombot/registry.ts`), `loom` passes `"terminal"` in either mode (`main.ts`), `loom acp` always passes
+   * `"client"` (`acp/backend.ts`), and a test that
+   * opens a session directly may pass nothing — absent is a prompt byte-identical to one from before this existed. It reaches the
    * ROOT only (`Rollout.start`); a sub-agent's person is its parent. No URL or port (ruling 4 of
    * `tracking:apps-register-themselves`), and loombot's bind address is not what a remote person uses.
    *
@@ -116,17 +112,24 @@ export type SessionOptions = Omit<RolloutOptions, "provider" | "opening"> & {
   seed?: { path: string; messages: ChatMessage[] };
 };
 
+/** Where each front end is, as the resume notice names it. */
+const WHERE: Record<FrontEnd, string> = {
+  web: "the loombot web page",
+  terminal: "a terminal",
+  client: "a client program",
+};
+
 /**
  * The harness notice for a conversation reopened through a different front end than it was last open in —
- * or `undefined` when there is nothing to say: either side unknown (a task run, or a previous run whose
- * run.json predates the record) or the same front end.
+ * or `undefined` when there is nothing to say: either side unknown (a caller that names none, or a previous
+ * run whose run.json predates the record) or the same front end.
  */
 export function frontEndNotice(
   now: FrontEnd | undefined,
   was: FrontEnd | undefined,
 ): ChatMessage | undefined {
-  if (!now || !was || now === was) return undefined;
-  const where = (fe: FrontEnd) => fe === "web" ? "the loombot web page" : "a terminal";
+  if (!now || !was || now === was || !Object.hasOwn(WHERE, was)) return undefined;
+  const where = (fe: FrontEnd) => WHERE[fe];
   const text = `[loom] resumed in ${where(now)}; this conversation was last open in ${where(was)}.`;
   return {
     role: "user",
@@ -515,10 +518,6 @@ export class Session {
       // A SESSION'S RUN IS A RUN FOLDER, read through `readRunFile` everywhere: its final files are kept
       // gzipped (`run_gzip.ts`). Only when the run folder IS where the workers write.
       compressFinal: opts.logDir === undefined,
-      // THE FRONT END SAYS what this process opens with, told whether the conversation is resumed
-      // (`SessionOptions.opening`). A `--task-file` SEED is not a resume: it is a NEW run whose earlier conversation
-      // is fixture (it needs an empty file), so its opening goes after the seed, right before the request.
-      opening: opts.opening?.(Boolean(onDisk?.length)),
       provider: await makeProvider(opts.provider, opts.maxTokens, opts.providerKey),
       // A sub-agent's `{ provider }` is built by the SAME factory with the SAME `--max-tokens`: a
       // session flag, which each provider applies to its own model.
@@ -1413,7 +1412,7 @@ export class Session {
    * every turn (`AgentWorker.persistTrace`, `tracking:session-review-2026-09` item 3), with or without a
    * close. What close adds is what a turn cannot know — the run's `meta.json`, each agent's `meta.json`
    * and `prompt/` — plus whatever the last turn left unsaved. ALWAYS (round-2 D1, option (b)): a `result`
-   * passed in is used — `main.ts` passes `run()`'s, which knows whether the TTL fired — and without one the
+   * passed in is used — `main.ts` passes `run()`'s, which knows how the run ended — and without one the
    * rollout's own `result()` is, so no caller can forget and write nothing. That was the mode: loombot shipped
    * passing none, and 0 of 6 web runs had a `meta.json`.
    *
@@ -1438,6 +1437,11 @@ export class Session {
     try {
       this.#saveNow?.();
       const r = result ?? this.rollout.result();
+      // A SIGNAL IS AN ENDING, and the summary says so: `cancelled`, by that signal — unless the root had already
+      // ended on its own (a task run whose answer was in). The handler's close is the one that writes this.
+      const signal = signalled();
+      // So `completed` beside a `signal` is true: the root finished on its own and the signal came during the close.
+      const outcome = signal && !this.rollout.root?.terminal ? "cancelled" : r.outcome;
       await writeTraces(this.opts.runDir, {
         finalText: r.finalText,
         steps: r.steps,
@@ -1445,10 +1449,10 @@ export class Session {
       }, {
         provider: this.opts.provider,
         workdir: this.opts.workdir,
-        timed_out: r.timedOut,
         // The run's ENDING as a category (`RolloutResult.outcome`): what an eval counts, so a content
         // refusal reads as `refused` and not as a wrong answer or a generic fault.
-        outcome: r.outcome,
+        outcome,
+        ...(signal ? { signal } : {}),
         ...(r.refusal ? { refusal: r.refusal } : {}),
         workers: [...this.rollout.workers.values()].map((w) => w.describe()),
         // One cost number for the whole run, including workers that were purged — the per-worker

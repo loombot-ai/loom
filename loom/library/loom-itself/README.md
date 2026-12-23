@@ -26,7 +26,7 @@ old name even to explain the rename.
 | sessions       | **exactly one**, and it ends with the process                                         | **many**, each its own session with its own repl                       |
 | input          | a task (solves it and exits) or a conversation (a line is a message, Ctrl-D finishes) | the page: several sessions side by side, each with its history on disk |
 | reachable from | nowhere else - it is yours in that terminal                                           | another device, through the relay (phone, another machine)             |
-| named by       | `--provider`, `--library`, `--add-dir`, `--task-ttl`                                  | the page, plus a pairing code for a second device                      |
+| named by       | `--provider`, `--library`, `--add-dir`                                                | the page, plus a pairing code for a second device                      |
 
 So: **a question about one conversation in a terminal is `loom`; a question about switching between
 sessions, or reaching this machine from a phone, is `loombot`.** Neither is a subset of the other in

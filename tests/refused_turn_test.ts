@@ -14,7 +14,6 @@ import { isTooLong } from "../loom/providers/rejection.ts";
 import type { ChatMessage, Provider } from "../loom/providers/types.ts";
 import { Rollout } from "../loom/worker/rollout.ts";
 import { loadSession, writeSession } from "../loom/sessions.ts";
-import { ttlFloor } from "./rollout_fixtures.ts";
 import {
   awsTarget,
   BEDROCK,
@@ -82,7 +81,6 @@ async function runTask(
     workdir,
     logDir: join(workdir, "logs"),
     provider,
-    rolloutTtlSec: ttlFloor(30),
     mode: "task",
     resume: history,
     ...(home ? { home } : {}),
@@ -693,7 +691,6 @@ Deno.test("adversarial: interactive, a provider refusing EVERY request — bound
       workdir: dir,
       logDir: join(dir, "logs"),
       provider: new BedrockProvider("test-model", 16),
-      rolloutTtlSec: ttlFloor(30),
       maxContext: 200_000,
       mode: "interactive",
       resume: history,

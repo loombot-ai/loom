@@ -25,6 +25,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import process from "node:process";
+import { FLUSH_SIGNALS } from "../flush_on_signal.ts";
 import { Box, render, type RenderOptions, Static, Text, useApp, useStdin, useStdout } from "ink";
 import type { Session } from "../session.ts";
 import { type CommandResult, dispatch, forModel, parseCommand } from "./commands.ts";
@@ -167,7 +169,15 @@ export function chat(session: Session, term: Terminal = {}): Promise<ChatOutcome
       (term.stdout ? Boolean(term.stdout.isTTY) : Deno.stdout.isTerminal()),
   });
   ctl.clear = app.clear;
-  return app.waitUntilExit().then(() => outcome);
+  // A SIGNAL IS loom's TO HANDLE (`flush_on_signal.ts`), NOT ink's. ink installs `signal-exit`, which counts only
+  // `node:process` listeners - not loom's `Deno.addSignalListener` ones - so, believing itself alone, it unmounts and
+  // RE-SENDS the signal to this process while loom is still flushing. A `node:process` listener of our own makes it
+  // stand down; it does what ink's would have (unmount, so the terminal is handed back) and nothing else.
+  const onSignal = () => app.unmount();
+  for (const s of FLUSH_SIGNALS) process.on(s, onSignal);
+  return app.waitUntilExit().finally(() => {
+    for (const s of FLUSH_SIGNALS) process.off(s, onSignal);
+  }).then(() => outcome);
 }
 
 /** What `App` needs from outside the tree: ink's `clear` (set once `render` returns) and the stop. */

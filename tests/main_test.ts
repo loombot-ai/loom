@@ -91,47 +91,6 @@ Deno.test("cli: no --provider is BAD USAGE (exit 2), not a default to somebody's
   await Deno.remove(home, { recursive: true }).catch(() => {});
 });
 
-Deno.test("cli: --task-ttl 0 is BAD USAGE, because it is the one value that removes the clock", async () => {
-  // `rollout.ts` guards its TTL with `if (ttl && Number.isFinite(ttl))` and 0 is falsy, so 0 fell
-  // through to an unbounded `await root.done`. Measured before this check: a task-mode run with a wedged
-  // turn and `--task-ttl 0` was still alive at 20s with no clock at all.
-  //
-  // It matters because of WHERE it applies. Interactive has no TTL by design — somebody is sitting there
-  // — so the flag is the unattended path's only bound, which is what `--help` and `loom-hq/docs/runner.md` both
-  // claim in as many words. A value that silently removes it makes that claim false.
-  const script = await scratchDir("loom-ttl0-");
-  await Deno.writeTextFile(join(script, "s.json"), JSON.stringify([{ final: "done" }]));
-  const run = async (args: string[]) => {
-    const cmd = new Deno.Command(Deno.execPath(), {
-      args: ["run", "-A", root + "loom/main.ts", ...args],
-      stdout: "piped",
-      stderr: "piped",
-      cwd: script,
-    });
-    const { code, stderr } = await cmd.output();
-    return { code, err: new TextDecoder().decode(stderr) };
-  };
-  // UNCHANGED SPELLING, and that is the point of the one-off spec: `scripted:PATH` is a PROTOCOL with an
-  // inline model, so every hermetic test in this repo still runs exactly as it did (2026-10-05).
-  const provider = ["--provider", `scripted:${join(script, "s.json")}`];
-  try {
-    const zero = await run(["go", ...provider, "--task-ttl", "0"]);
-    assertEquals(zero.code, 2, "--task-ttl 0 must be exit 2 (bad usage), not a run with no clock");
-    // The message has to say what to do instead, or it reports a rule without a remedy.
-    assertStringIncludes(zero.err, "--task-ttl 0");
-    assertStringIncludes(zero.err, "no limit");
-
-    // THE OTHER HALF, and the mutant-killing one: an ordinary value must still work, and omitting the
-    // flag must still work. A check that refused every `--task-ttl` would pass the assertions above.
-    const five = await run(["go", ...provider, "--task-ttl", "5"]);
-    assertEquals(five.code, 0, `a real --task-ttl must still run: ${five.err.slice(0, 200)}`);
-    const none = await run(["go", ...provider]);
-    assertEquals(none.code, 0, `omitting --task-ttl must still run: ${none.err.slice(0, 200)}`);
-  } finally {
-    await Deno.remove(script, { recursive: true }).catch(() => {});
-  }
-});
-
 Deno.test("cli: --help does not resolve a provider SDK", async () => {
   // The laziness is the point, and a static import would restore it silently: `--help` must not pay for
   // the AWS SDK or the openai client. Checked on the MODULE GRAPH deno builds for main.ts rather than by
@@ -155,12 +114,12 @@ Deno.test("cli: --help does not resolve a provider SDK", async () => {
 });
 
 Deno.test("cli: --max-context must be a positive window, because 0 used to mean never compact", async () => {
-  // The `--task-ttl 0` case above, one flag over, and with the same shape of consequence. `--max-context 0`
+  // `--max-context 0`
   // was honoured: it set the window to 0, `#maybeCompact` opened with `if (!max) return`, and the run had
   // no compaction at all — so it did not go faster, it grew until the provider refused the request, and a
   // context-length error is not transient so no retry could save the session.
   //
-  // Refused rather than clamped, for the reason `--task-ttl 0` is: somebody who types 0 means something.
+  // Refused rather than clamped: somebody who types 0 means something.
   // The answer is that it is no longer a thing they can mean (audit item 9 in
   // `tracking:modes-in-loom`), and exit 2 is how loom says a command was wrong rather
   // than that a run failed.
@@ -324,11 +283,10 @@ Deno.test("cli: --doctor is a flag of loom AGAIN, and --doctor-kill is gone for 
 });
 
 Deno.test("flags: a numeric flag that is not a number is REFUSED, not turned into NaN", async () => {
-  // --task-ttl 10m became NaN, and rollout.ts's `if (ttl && Number.isFinite(ttl))` then ran with NO clock —
-  // the mode --task-ttl 0 is refused for. A NaN --max-processes gave unlimited repls and no workers.
+  // A NaN --max-processes gave unlimited repls and no workers.
   const { checkFlagValues, parseFlags } = await import("../loom/flags.ts");
   for (
-    const [flag, v] of [["task-ttl", "10m"], ["max-processes", "lots"], ["max-tokens", "32k"], [
+    const [flag, v] of [["max-processes", "lots"], ["max-tokens", "32k"], [
       "max-inline-imgs",
       "",
     ]]
@@ -340,7 +298,7 @@ Deno.test("flags: a numeric flag that is not a number is REFUSED, not turned int
     );
   }
   for (
-    const [flag, v] of [["task-ttl", "5"], ["max-processes", "4"], ["max-tokens", "8192"], [
+    const [flag, v] of [["max-processes", "4"], ["max-tokens", "8192"], [
       "max-inline-imgs",
       "2",
     ]]

@@ -15,7 +15,6 @@ import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { Session } from "../loom/session.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { TurnDeadlineError } from "../loom/providers/retry.ts";
-import { ttlFloor } from "./rollout_fixtures.ts";
 import { describeProcs, pidAlive, processesMatching, unusedSleepSeconds } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -587,7 +586,6 @@ Deno.test("mcp: a server that handshakes then goes SILENT is bounded, not left f
     task: "probe",
     workdir: await scratchDir("loom-mcp-deaf-"),
     provider: new ScriptedProvider([{ final: "done" }]),
-    rolloutTtlSec: ttlFloor(30),
   });
   const time = new FakeTime();
   try {
@@ -667,7 +665,6 @@ Deno.test("mcp: a mount that fails AFTER connecting does not leak the child", as
     task: "probe",
     workdir: await scratchDir("loom-mcp-halfopen-"),
     provider: new ScriptedProvider([{ final: "done" }]),
-    rolloutTtlSec: ttlFloor(30),
   });
   try {
     // A server that speaks the handshake and then refuses `tools/list`.
@@ -728,7 +725,6 @@ Deno.test("mcp: a REMOTE server mounts over Streamable HTTP and its tool is call
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: ttlFloor(30),
   });
   try {
     const conn = await mountMcpServer(rollout.bridge, "remote", { url: remote.url }, {
@@ -759,7 +755,6 @@ Deno.test("mcp: a server entry with neither command nor url is refused by NAME",
     task: "probe",
     workdir: await scratchDir("loom-mcp-bad-"),
     provider: new ScriptedProvider([{ final: "done" }]),
-    rolloutTtlSec: ttlFloor(30),
   });
   try {
     await mountMcpServer(rollout.bridge, "typo", {}, { owner: UNOWNED });
@@ -1075,7 +1070,6 @@ Deno.test("mcp: the VERB dispatches an https:// command to the remote transport"
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: 60,
   });
   try {
     const saw = agentSaw((await session.rollout.run()).transcript);
@@ -1120,7 +1114,6 @@ Deno.test("mcp: a dotted tool name is reported and listed in the bracket form th
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: 60,
   });
   try {
     const saw = agentSaw((await session.rollout.run()).transcript);
@@ -1169,7 +1162,6 @@ Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and 
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: 60,
   });
   try {
     const saw = agentSaw((await session.rollout.run()).transcript);
@@ -1228,7 +1220,6 @@ Deno.test("mcp: help(workers.<name>) names the server's LOG FOLDER, and the fold
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: 60,
   });
   try {
     const saw = agentSaw((await session.rollout.run()).transcript);
@@ -1259,7 +1250,6 @@ Deno.test("mcp: help(startWorker) names EVERY verb, and the mcp one describes MC
       { tool: "repl_run", args: { code: "return help(startWorker.mcp)" } },
       { final: "done" },
     ]),
-    rolloutTtlSec: ttlFloor(30),
   });
   try {
     const saw = agentSaw((await rollout.run()).transcript);
@@ -1343,7 +1333,6 @@ Deno.test("caps: --no-repl-sh stops execution, and the repl's network is UNRESTR
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: ttlFloor(30),
   });
   try {
     const saw = agentSaw((await rollout.run()).transcript);
@@ -1384,7 +1373,6 @@ Deno.test("mcp: a worker's FIRST help(workers) says how to START a server, since
       await scriptFile(workdir, [{ tool: "repl_run", args: { code: "return help(workers)" } }, {
         final: "done",
       }]),
-    rolloutTtlSec: 30,
   });
   try {
     const saw = agentSaw((await session.rollout.run()).transcript);
@@ -1581,7 +1569,6 @@ Deno.test("stopWorker: a SERVER comes off, loaded code does not, and twice is ha
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: 60,
   });
   try {
     const result = await session.rollout.run();
@@ -1680,7 +1667,6 @@ Deno.test("mcp: a server that EXITS on its own tells its owner once, frees its s
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: 60,
   });
   try {
     const result = await session.rollout.run();
@@ -1810,7 +1796,6 @@ Deno.test("mcp: closing a server kills its whole process TREE, not just the pid 
     task: "probe",
     workdir: dir,
     provider: new ScriptedProvider([{ final: "done" }]),
-    rolloutTtlSec: ttlFloor(30),
   });
   const conn = await mountMcpServer(rollout.bridge, "wrapped", { command: "sh", args: [wrapper] }, {
     owner: UNOWNED,
@@ -1900,7 +1885,6 @@ Deno.test("tools and workers: one name lives in BOTH roots, and only worker-over
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: 60,
   });
   try {
     const saw = agentSaw((await session.rollout.run()).transcript);
@@ -2007,7 +1991,6 @@ Deno.test("startWorker: a live name is REFUSED for a process kind, and RELOADED 
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: 60,
   });
   try {
     const saw = agentSaw((await session.rollout.run()).transcript);
@@ -2114,7 +2097,6 @@ Deno.test("mcp: even the bridge BYPASS cannot merge a server into loaded code", 
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: 60,
   });
   try {
     const saw = agentSaw((await session.rollout.run()).transcript);
@@ -2211,7 +2193,6 @@ Deno.test("unloadTools: dispose runs FIRST, and a LATER load does not bring the 
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: 60,
   });
   try {
     const saw = agentSaw((await session.rollout.run()).transcript);
@@ -2297,7 +2278,6 @@ Deno.test("unloadTools: a throwing dispose is reported not fatal, and NO dispose
       },
       { final: "done" },
     ]),
-    rolloutTtlSec: 60,
   });
   try {
     const saw = agentSaw((await session.rollout.run()).transcript);

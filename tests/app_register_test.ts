@@ -127,7 +127,6 @@ async function withRig(
       provider: "scripted:" + scriptFile,
       task: "own the " + APP + " app",
       mode: "interactive",
-      rolloutTtlSec: 180,
     }),
   });
   const reg = registry.create(dir);
@@ -872,7 +871,6 @@ Deno.test("with no app layer, registering is refused and the refusal says why", 
     task: "try to publish a UI",
     provider: "scripted:" + join(dir, "script.json"),
     mode: "interactive",
-    rolloutTtlSec: 120,
   });
   const root = session.start();
   try {
