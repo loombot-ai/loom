@@ -1881,7 +1881,7 @@ Deno.test("a page carried as a frame scrolls its own transcript, and never reads
     "the transcript is what the page follows, and it goes to its end",
   );
   // THE READER SCROLLS UP IN THE TRANSCRIPT: its own event is the reading, and it is the same event inside a
-  // frame as in a tab. The shell's window says nothing at all, because nothing listens to it any more.
+  // frame as in a tab. The shell's window says nothing at all, because nothing listens to it.
   page.scrollY(3000);
   page.logScroll();
   shell.scrollY(3000);

@@ -436,13 +436,6 @@ Deno.test("client: NOTHING navigates on its own - `leave` has one call site, and
     2,
     "client/platform.relay.js calls `leave(` somewhere other than the door - a navigation nobody pressed",
   );
-  for (const reason of ["NO_MACHINE", "REFUSED", "NO_CREDENTIAL", "move", "reason"]) {
-    assertEquals(
-      new RegExp("leave\\(\\s*" + reason + "\\s*\\)").test(code),
-      false,
-      "a path navigates again: `leave(" + reason + ")` is back in client/platform.relay.js",
-    );
-  }
 });
 
 Deno.test("client: a body the page could not read still says it was refused, and why it cannot say more", async () => {

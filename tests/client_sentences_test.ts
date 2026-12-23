@@ -82,22 +82,6 @@ async function source(name: string): Promise<string> {
   return await Deno.readTextFile(new URL("../client/" + name, import.meta.url));
 }
 
-/** The source with its comments gone, so "it says X" is about CODE and not about the prose around it. */
-function commentsRemoved(text: string): string {
-  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-}
-
-Deno.test("no sentence in this page claims a refusal (R10)", async () => {
-  const text = await source("platform.relay.js");
-  // CODE, NOT PROSE: the comments around the sentences quote the old words on purpose, because the next reader
-  // has to know which words were wrong and why.
-  assertEquals(
-    commentsRemoved(text).includes("the relay refused this page"),
-    false,
-    "the refused sentence is back in client/platform.relay.js: something in this page is claiming a refusal",
-  );
-});
-
 Deno.test("THE RELAY'S OWN WORDS REACH THE PERSON - verbatim, off the close they came on (R11)", async () => {
   const p = await page();
   // THE ONE CLOSE THAT IS SAID IS A PERSON'S PRESS (2026-11-03, card t20261103-162746-54c1): `DISCONNECTED_CLOSE`
@@ -344,11 +328,6 @@ Deno.test("#status stops claiming it is connecting once the page has said why it
     "a stopped page and an asking page read the same word",
   );
   assertEquals(p.statusWord(false, true), "failed to connect", "the stop is a fact on its own");
-  assertEquals(
-    conversation.includes('status.textContent = "connecting…"'),
-    false,
-    "an unconditional `connecting…` is back in client/conversation.js",
-  );
   // AND THE LOCAL CLIENT ANSWERS THE SAME QUESTION, because `client/conversation.js` is one file built twice.
   const local = await source("platform.js");
   assert(

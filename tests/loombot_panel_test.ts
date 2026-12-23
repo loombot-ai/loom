@@ -640,7 +640,7 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
   // **THE QUESTION IS THE CARD'S NOW** (2026-12-05): this rig has no dialog in its fake DOM, so what is
   // asserted is that the card was OPENED and that the act is waiting for its answer - `posted` stays empty
   // until the card's action is pressed. The full press-through lives in the delete test below.
-  assertEquals(asked.length, 0, "the browser is not asked any more");
+  assertEquals(asked.length, 0, "the browser is not asked");
   assertEquals(posted.filter((p) => p.includes("/delete")).length, 0, "and nothing is posted yet");
   // **AND THE ACT WAITS FOR THE CARD** (2026-12-05): nothing is posted until the card's action is pressed, and
   // this rig has no dialog to press. The press-through is the delete test below, which runs the real card.
@@ -1076,7 +1076,7 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
   // restart ended the session, or the device was revoked — and the page you left open keeps re-reading a server
   // that keeps refusing it.
   //
-  // **THIS IS THE CASE WHERE THERE IS NOTHING TO SIGN WITH** (2026-10-06). A 401 is no longer a logout: the
+  // **THIS IS THE CASE WHERE THERE IS NOTHING TO SIGN WITH** (2026-10-06). A 401 is not a logout: the
   // panel renews the session with the device key this browser holds (client/device.js) and stays
   // where it is. The door is what is left when that is impossible, and this browser holds no key at all -
   // the empty device store passed below is what makes that the case under test rather than a guess about
@@ -1084,11 +1084,7 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
   // this file.
   //
   // WOULD BREAK: no redirect and the page is a frozen screenshot of a session you no longer have. The
-  // clearInterval half of this is HISTORY (2026-10-20, card t20261020-015916-ab90): the page used to start the
-  // panel's poll, so the door had to stop it. THE PAGE NOW STARTS NO TIMER AT ALL -- the poll is deleted from
-  // client/pages/home.js and a re-read on visibilitychange/focus took its place -- so what keeps the address
-  // from being re-assigned every 3 seconds is that there is no 3-second tick, and the assertions below say so
-  // in both halves.
+  // page starts no timer, so nothing re-assigns the address on a tick; the assertions below say so.
   // The scope this server runs in: a temp directory, and the same one the index sits in. It decides the
   // cookie's NAME as well as the picker's root (loombot/auth.ts `cookieName`), so the client below has to mint
   // against it — which is what a browser does by reading the name out of its jar.

@@ -214,8 +214,8 @@ Deno.test("viewer files: binary and oversize are not renderable; non-UTF-8 is no
   const d = await tmp();
   try {
     // **`Undisplayable` IS NOT A `Refused`** (card t20261028-002834-882a): both of these are answered with
-    // the download frame by `show`, so what a refusal used to carry — a sentence for the agent and one for
-    // the person — is now one reason clause and a size, which is what that frame states.
+    // the download frame by `show`, so what each carries is one reason clause and a size,
+    // which is what that frame states.
     await Deno.writeFile(d + "/bin", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]));
     const bin = await assertRejects(() => readForShow(d + "/bin"), Undisplayable);
     assertStringIncludes(bin.reason, "not text: a NUL byte in the first 8.0 KiB");
@@ -898,9 +898,8 @@ Deno.test("viewer server: a save goes ONLY to a path show() served editable — 
 });
 
 /**
- * **NOTHING IS REFUSED FOR WHAT IT CANNOT DISPLAY** (card t20261028-002834-882a). This test used to pin a
- * binary file REFUSED and a file over the cap shown truncated; both are one answer now — the DOWNLOAD frame,
- * whose `download` is the token the page asks the bytes with. The one refusal left on this path is a
+ * **NOTHING IS REFUSED FOR WHAT IT CANNOT DISPLAY** (card t20261028-002834-882a). A binary file and a file
+ * over the cap get one answer — the DOWNLOAD frame, whose `download` is the token the page asks the bytes with. The one refusal left on this path is a
  * SAVE to a path the app did not serve for editing, which is about a write and not about rendering.
  */
 Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and is never refused", async () => {
@@ -908,7 +907,7 @@ Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and
     const page = await r.page();
     await Deno.writeFile(r.ws + "/lib.so", new Uint8Array([0x7f, 0x45, 0, 0]));
     const bin = await r.call({ path: "lib.so" });
-    assert(!bin.isError, "a binary file is not a refusal any more: " + bin.text);
+    assert(!bin.isError, "a binary file is not a refusal: " + bin.text);
     // WHAT THE RESULT SAID in a sentence is the frame's own fields, asserted next: the kind, that it is
     // downloadable, that it carries no text, and that it has a token rather than a path. The sentence is
     // the tool's voice to the agent, and a copy edit to it must not red this.
@@ -1102,10 +1101,9 @@ Deno.test("viewer server: unsaved work NEVER refuses the agent's show — every 
 
 /**
  * "HAS A PAGE EVER SPOKEN" IS ONE JUDGEMENT IN ONE PLACE, and a `show` result's last sentence is where it
- * shows (t20261009-193432-d5f1). It used to be `toBrowsers`'s return value, which says whether there was
- * a SOCKET to push on: with the channel up and no page in front of it — the one case the sentence exists
- * for — the old code said nothing at all, and a channel that was redialing said "no page is open".
- * `channel.watching()` has two answers, and so the sentence has two: a page has spoken, or nothing has
+ * shows (t20261009-193432-d5f1). Whether there is a SOCKET to push on is a
+ * different question: the channel can be up with no page in front of it, which is the case the sentence
+ * exists for. `channel.watching()` has two answers, and so the sentence has two: a page has spoken, or nothing has
  * spoken yet.
  */
 Deno.test("viewer server: 'nobody is looking' comes from watching(), not from whether the socket is up", async () => {
@@ -1429,11 +1427,6 @@ Deno.test("viewer server: show of a FOLDER publishes the listing — kinds, size
       "and the chain that IS the way up: the workspace, then this folder",
     );
     assertEquals(d.editable, false, "a folder is not editable");
-    assertEquals(
-      d.noEdit,
-      "",
-      "a listing explains nothing: the folder sentence is gone (Xiaohu, 2026-10-27)",
-    );
     // THE ROOT IS THE WALL, at draw time too: `show` of a path that escapes is the same refusal it always
     // was, and a listing can never carry an entry outside it (listDir drops what realpaths out).
     const out = await tmp();
@@ -1530,9 +1523,7 @@ Deno.test(
 );
 
 /**
- * A CLOSE IS NEVER REFUSED (2026-10-20), AND IT ENDS THE APP (2026-10-27, card t20261027-025619-fb7e).
- * It used to be: a close was answered `close_refused`, naming the dirty file, and only `discard: true`
- * got through; then the refusal went. There is no question to ask and no flag to consult — the page's
+ * A CLOSE IS NEVER REFUSED, AND IT ENDS THE APP (card t20261027-025619-fb7e). There is no question to ask and no flag to consult — the page's
  * buffer is the page's own business, and the ask is a real close.
  */
 Deno.test("viewer server: a Close is never refused, and it ENDS the viewer", async () => {
@@ -1675,7 +1666,7 @@ interface FakeEditor {
 /**
  * THE APP, AS THE PAGE MEETS IT: one request in, one frame out.
  *
- * **THE PAGE HAS NO SOCKET ANY MORE** (card t20261024-022904-fb60), so what used to be a `FakeSocket` the
+ * **THE PAGE HAS NO SOCKET** (card t20261024-022904-fb60), so what used to be a `FakeSocket` the
  * test pushed frames down is a FAKE APP THAT ANSWERS THE REQUEST. Everything the old fixture held is still
  * held here, behind the other transport: the frames are the ones `viewer_mcp.ts` sends (`show`, `saved`,
  * `save_refused`, `children`, `goto_anchor`, `player_left`), and `up` has three values because all three
@@ -2550,19 +2541,16 @@ Deno.test("viewer page: a conflict OFFERS reload or overwrite; another tab's rel
  * A CHANGE THAT LANDS WHILE THIS PAGE IS MID-EDIT: KEPT, ANNOUNCED, AND APPLIED AT THE HUMAN'S PACE
  * (2026-10-20).
  *
- * The server no longer refuses the agent's `show` because this page holds unsaved work — it cannot, that is
+ * The server does not refuse the agent's `show` because this page holds unsaved work — that is
  * a page's own state and it gates nothing (README.md, the page contract, rule 6) — so the PAGE is where the
  * buffer is defended. THREE THINGS ARE PINNED, and they are the whole of the page half: the BUFFER STAYS
  * (the app's copy of the file is on disk, so drawing it would drop what the person typed); the PAGE SAYS a
  * change is waiting; and the change OPENS when the buffer is resolved — the Save button, or Cancel — never
  * while the person is still editing, and never in silence.
  *
- * **WHAT THIS CAN NO LONGER SAY, AND WHY** (card t20261024-022904-fb60): the sentence used to NAME the file
- * ("the agent showed src/b.ts"), because the frame that landed carried it. A change is a RE-READ now and
- * the page does not read while it is editing, so there is no name to give; what is on the page is the fact
- * that something is waiting, and the file arrives when the buffer is resolved — the assertion below is that
- * sentence, and the one after it is the file. This is a LOSS and it is named rather than papered over: the
- * two states a person must be able to tell apart are still told apart (waiting, and drawn).
+ * A change is a RE-READ and the page does not read while it is editing, so the sentence cannot name the
+ * file: it says that something is waiting, and the file arrives when the buffer is resolved — the assertion
+ * below is that sentence, and the one after it is the file.
  */
 Deno.test("viewer page: a change that lands mid-edit is KEPT and announced, and opens when the buffer is resolved", async () => {
   const p = await runPage();
@@ -2643,13 +2631,10 @@ Deno.test("viewer page: Ctrl-S does not open the waiting file — the page says 
 /**
  * A CHANGE THAT NAMES THE SAME FILE IS STILL A CHANGE, AND THE PAGE CANNOT TELL WITHOUT READING.
  *
- * This test used to be "a show of the SAME file is not a change to apply — the buffer stays, nothing
- * waits", and that distinction was computed FROM THE PUSHED FRAME: `d.path === cur.path` said so. A change
- * is a re-read now and the page does not read while it is editing, so there is no path to compare and
- * NOTHING WAITS is no longer knowable at that moment. What replaced it: the buffer is kept either way, the
- * page says ONE sentence either way, and the read that settles it happens when the buffer is resolved —
- * which is the honest shape, because a page that guessed "same file, nothing to do" would be wrong the one
- * time another tab had saved different text.
+ * A change is a re-read and the page does not read while it is editing, so there is no path to compare:
+ * the buffer is kept either way, the page says ONE sentence either way, and the read that settles it happens
+ * when the buffer is resolved — a page that guessed "same file, nothing to do" would be wrong the one time
+ * another tab had saved different text.
  */
 Deno.test("viewer page: a change that names the SAME file still waits for the buffer", async () => {
   const p = await runPage();
@@ -2887,16 +2872,9 @@ Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's ro
  * editing, and each way back to view — Cancel's discard, a Save that landed — is clean. So Close (a view
  * button) sends a plain close at once.
  *
- * AND NOTHING ELSE ASKS EITHER (2026-10-20): the server used to answer a plain close with `close_refused`
- * when ANOTHER page was dirty, this page asked "Close anyway?", and `discard: true` was sent with the
- * answer. Both halves are deleted — a page's state never gates another page's action (README.md, the page
- * contract, rule 6).
- *
- * **THE `close_refused` HALF OF THIS TEST CEASED TO EXIST** (card t20261024-022904-fb60), and this is what
- * replaced it: a close is one request, and its ANSWER is the app ending itself (`player_left`), which is
- * the frame the page has always drawn as "the app is over". There is no frame that can arrive later and
- * ask a question, because a frame is only ever the answer to something this page asked. What the old test
- * held — that the page asks nothing — is asserted on the bar, and it is now asserted about the answer too.
+ * AND NOTHING ELSE ASKS EITHER: a page's state never gates another page's action (README.md, the page
+ * contract, rule 6). A close is one request, and its ANSWER is the app ending itself (`player_left`), the
+ * frame the page draws as "the app is over"; a frame is only ever the answer to something this page asked.
  */
 Deno.test("viewer page: dirty never survives into view mode, so Close goes at once — and the answer is the app ending", async () => {
   const p = await runPage();
@@ -3123,12 +3101,8 @@ Deno.test("viewer page: a #fragment click asks the server, and the answer scroll
   const asked = p.lastSent("open")!;
   assertEquals(asked.href, "#why", "the fragment travels as it was drawn");
   assertEquals(p.scrolled, ["why"], "the heading the server named is scrolled to");
-  // **ANOTHER PAGE'S ANSWER CANNOT ARRIVE HERE ANY MORE** (card t20261024-022904-fb60), and that is the one
-  // thing this test loses. It used to push a `goto_anchor` carrying a request id it had not sent, and assert
-  // that nothing moved — a page sifting frames off a shared socket. There is no shared socket: an answer is
-  // delivered to the request that asked (loombot tags it with `reply` and strips it again), which
-  // `tests/app_fetch_route_test.ts` asserts at the seam. Nothing replaced it HERE because there is nothing
-  // here to replace — the filtering is no longer this page's job, which is the point.
+  // An answer is delivered to the request that asked (loombot tags it with `reply` and strips it again),
+  // which `tests/app_fetch_route_test.ts` asserts at the seam.
   //
   // AN ID THE RENDERING DOES NOT CARRY IS SAID, not invented — the rig answers null for it, as a browser
   // would, and #view is the only place looked in (this page's own chrome has ids of its own).

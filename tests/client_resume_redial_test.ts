@@ -9,15 +9,12 @@
 // that bites it is `relay_worker_test.ts` "a redial under its own tag retires the vanished twin and takes the
 // place".
 //
-// NO CLOCK IS ASKED ANYTHING (card t20261029-022715-5649). The gate used to take the absence, measure it against
-// a ten-second wall, and do NOTHING when it was shorter - and a page that never hid had no absence to measure at
-// all. Both were measured red on the real page against the production relay on 2026-10-29. What the gate takes
-// now is the link's state, read at the instant the browser reports the return.
+// NO CLOCK IS ASKED ANYTHING (card t20261029-022715-5649). What the gate takes is the link's state, read at the
+// instant the browser reports the return.
 //
 // THE MUTANTS THIS FILE EXISTS TO FAIL, named so a reviewer can check them one at a time:
 //
-//   a third input on the gate      -> "the gate asks the link two questions" (length 2), and a wall or a clock
-//                                     put back is "the absence wall and the handshake clock are gone, by name".
+//   a third input on the gate      -> "the gate asks the link two questions" (length 2).
 //   a gate that always holds       -> the 11s silent-socket case never dials, and the 400ms one never does either.
 //   a blind teardown               -> the pong case: a link that ANSWERS the ping is kept, untouched.
 //   a 4003 that ends the page      -> "the relay says there is no machine": the sentence is said ONCE and the
@@ -248,11 +245,8 @@ Deno.test(
     sanitizeOps: false,
     sanitizeResources: false,
     fn: async () => {
-      // THE CARD'S OWN CASE, AND THIS FILE'S SHARPEST REVERSAL. This test used to pin the opposite ("a 2s
-      // absence does not redial - a tab switch costs nothing"). That wall was measured red on the real page
-      // against the production relay on 2026-10-29: the relay reported the machine's departure (the close it
-      // sent was `4002 "the device went away; dial again"`) INSIDE a short switch, and the page held because
-      // the absence was under ten seconds. A tab switch is not a different kind of return - it is a return.
+      // THE CARD'S OWN CASE: the relay can report the machine's departure (`4002 "the device went away; dial
+      // again"`) INSIDE a short tab switch. A tab switch is not a different kind of return - it is a return.
       const rig = await joinedPage<ResumePage>("resume-redial-short");
       try {
         rig.doc.visibilityState = "hidden";
@@ -508,7 +502,7 @@ Deno.test(
         doc.visibilityState = "hidden";
         doc.fire();
         const step = page.resumeOnVisible();
-        // AND IT DIALS (card t20261028-042133-a642, case (b); this assertion used to read "hold"). A page that
+        // AND IT DIALS (card t20261028-042133-a642, case (b)). A page that
         // holds a lease, no link and nothing dialling is the state a page that GAVE UP is in - and the whole
         // promise of the card is that such a page ends up with a working link instead of a person's refresh.
         assertEquals(step.act, "redial", "nothing held and nothing dialling is a dead link");

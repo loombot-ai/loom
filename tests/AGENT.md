@@ -287,11 +287,3 @@ The dated measurements live in the personal library, and these are the ones this
 `a-setup-wait-below-a-process-boot`, `server-accept-is-not-client-open`, `git-hook-exports-git-dir`,
 `importing-a-test-file-registers-its-tests`, `a-gate-whose-count-depends-on-the-machine`,
 `test-flakes-get-fixed-in-the-test`, `one-process-cwd-breaks-tests-in-the-suite`, `suite-flakes-that-are-not-inter-file`.
-
-**Refuted or drifted on 2026-10-19, and kept as evidence of its own** - each of these was checked against the
-tree, not against another entry: `a-flaky-test-may-be-telling-the-truth` and `test-flakes-get-fixed-in-the-test`
-(the `js_repl.ts` line numbers drifted by 1-15), `one-process-cwd-breaks-tests-in-the-suite`,
-`suite-flakes-that-are-not-inter-file`, `the-lease-test-vector-is-a-published-key`, `loombot-panel-rig`,
-`probe-the-loombot-panel-in-chrome`, `measuring-an-app-pages-layout-in-chrome` and
-`loombot-page-icons-and-the-loombot-mark` (the mark is 1795 bytes in loom-hq, not the 706 `shared/brand_icon.ts:5`
-records).

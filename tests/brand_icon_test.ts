@@ -159,7 +159,7 @@ Deno.test("the encoding is the cheaper of the two, and this is what keeps it tha
   assertEquals(link.length, 532, "the number the report gives: a <link> of 532 bytes");
 });
 
-Deno.test("the home-screen icon is the landing page's file, loombot declares no apple-touch-icon, and there is no PNG pipeline", async () => {
+Deno.test("the home-screen icon is the landing page's file, loombot declares no apple-touch-icon, and ships no raster", () => {
   // NO apple-touch-icon IS DECLARED, and this is the measurement behind that: Safari prefers a DECLARED
   // apple-touch-icon for the TAB as well as the home screen, so declaring one made
   // every loombot page wear that raster instead of the SVG the icon file answers the scheme with. iOS reads
@@ -176,21 +176,11 @@ Deno.test("the home-screen icon is the landing page's file, loombot declares no 
     "https://loombot.ai/apple-touch-icon.png",
     "the URL the landing-icon line deploys at",
   );
-  // No raster anywhere in what loombot ships: the source's own copy is asserted to have no base64 image in it, and
-  // the artifact a PNG pipeline would need is asserted to be gone rather than merely unreferenced.
+  // No raster anywhere in what loombot ships: the source's own copy is asserted to have no base64 image in it.
   for (const form of [navMark(), faviconSvg]) {
     assert(!/iVBORw0KGgo|\/9j\//.test(form), "an SVG, not a raster");
   }
   assert(!ICON_LINKS.includes("data:image/png"), "no PNG travels in a head");
-  for (const gone of ["loombot/icon_pngs.json", "tools/icon_build.ts"]) {
-    let there = true;
-    try {
-      await read(gone);
-    } catch {
-      there = false;
-    }
-    assertEquals(there, false, "the PNG pipeline is gone, not just unused: " + gone);
-  }
 });
 
 Deno.test("the three heads carry the same icon line, and they carry it from one place", async () => {

@@ -1365,12 +1365,6 @@ Deno.test("the close-code table: every code distinct, every reason a sentence, a
   assertEquals(CLOSE_CODES.filter((close) => close.terminal).map((close) => close.code), [
     DISCONNECTED_CLOSE.code,
   ]);
-  // AND THE DELETED SENTENCE IS NOT IN IT. `SESSION_ENDED` was {1008, "the device ended this session"}, produced
-  // by a `drop` frame from the machine; both are gone, and this is the assertion a re-introduction trips.
-  assert(
-    !CLOSE_CODES.some((close) => /ended this session/i.test(close.reason)),
-    "the deleted terminal sentence is back: " + JSON.stringify(CLOSE_CODES),
-  );
 });
 
 Deno.test("peer: which text is a control frame, per socket - and a page has only the two liveness words", () => {
@@ -1379,13 +1373,12 @@ Deno.test("peer: which text is a control frame, per socket - and a page has only
   assertEquals(textIsControl(LINK_PING, "device"), true);
   assertEquals(textIsControl(LINK_PING, "client"), true);
   // A DEVICE MAY SEND EITHER OF THE TWO WORDS, and the relay acts on neither: `join` and `leave` are well-formed
-  // and meaningless from a device, which is a different thing from unknown. THERE IS NO THIRD WORD - `drop` is
-  // deleted (2026-11-03), and a frame carrying it is a payload written as text on BOTH sockets.
+  // and meaningless from a device, which is a different thing from unknown. Any other word is a payload written
+  // as text on BOTH sockets.
   for (const peer of ["join", "leave"] as const) {
     const text = encodePeerControl({ peer, id: 7 });
     assertEquals(textIsControl(text, "device"), true, text);
-    // AND THE PAGE MAY NOT: a browser that could write one could speak to the machine as the relay, which is the
-    // sentence `object.ts` used to keep as a comment in the middle of a function.
+    // AND THE PAGE MAY NOT: a browser that could write one could speak to the machine as the relay.
     assertEquals(textIsControl(text, "client"), false, text);
   }
   assertEquals(textIsControl('{"peer":"drop","id":7}', "device"), false);

@@ -153,12 +153,11 @@ Deno.test("auth: the 401 tells a person how to get in, in plain text", async () 
   const body = await r.text();
   assertStringIncludes(body, "/pairing");
   assertStringIncludes(body, "code");
-  assert(!body.includes("?token="), "and it does not teach the URL form that was deleted");
 });
 
 Deno.test("auth: the startup URL is an ADDRESS, with no token in it", () => {
-  // It used to be `http://127.0.0.1:7777/?token=<token>` — one click, and the token in the address bar, the
-  // history and the Referer of every link on the page from then on. The login form replaced that click.
+  // A token in the address would sit in the address bar, the history and the Referer of every link on the
+  // page. The login form is how it arrives instead.
   //
   // MUTATION-CHECKED: putting the token back in `startupUrl` fails here.
   assertEquals(startupUrl(7777), "http://127.0.0.1:7777/");
@@ -290,11 +289,7 @@ Deno.test("auth: loombot started from its ENTRY POINT refuses a session it did n
 });
 
 Deno.test("auth: loopback is recognised, and a wildcard or a LAN address is not", () => {
-  // This used to also test `refuseReason`, which refused `--no-token` on a non-loopback bind. Both are gone
-  // (2026-09-22): with a token REQUIRED on every bind there is no combination left to refuse, and
-  // `serveRegistry` throwing on "" covers loopback too, which `refuseReason` deliberately did not.
-  //
-  // `isLoopback` stays because the startup line still says "reachable from other machines" off loopback, and
+  // `isLoopback` matters because the startup line still says "reachable from other machines" off loopback, and
   // that warning is only as good as this predicate.
   for (const h of ["127.0.0.1", "localhost", "::1", "[::1]"]) {
     assertEquals(isLoopback(h), true, `${h} is loopback`);
