@@ -28,6 +28,8 @@ export async function open(port) {
     stdout: "null",
     stderr: "piped",
   }).spawn();
+  // A TIMER, BECAUSE NO EVENT SAYS THE PORT IS UP: safaridriver prints nothing on either stream when it starts
+  // listening, and has no readiness flag (`safaridriver --help`).
   for (let i = 0; i < 40; i++) {
     await new Promise((res) => setTimeout(res, 250));
     try {
@@ -50,13 +52,13 @@ export async function newSession() {
   return v.capabilities ? v.capabilities.browserVersion : sid;
 }
 
-export async function goto(url, settleMs) {
+// Navigate To answers once the page has LOADED (W3C WebDriver, page load strategy "normal", the default).
+export async function goto(url) {
   await req("/session/" + sid + "/url", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ url: url }),
   });
-  await new Promise((res) => setTimeout(res, settleMs || 2500));
   return true;
 }
 

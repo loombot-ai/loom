@@ -4305,9 +4305,8 @@ async function provCodexRefresh() {
 function provCodexWatch() {
   if (settingsState.provCodexTimer) return;
   settingsSet({ provCodexTicks: 0 });
-  // A POLL, AND WHY NO EVENT REPLACES IT: nothing tells this page that a sign-in ended. loombot works the state out
-  // only when the route is read (`loombot/codex_signin.ts` `state`: a stat of the credential file's mtime, and the
-  // five-minute bound against the clock), and nothing pushes it: no socket frame carries it.
+  // A POLL: the sign-in's end is not in any pushed frame (`routes.ts` `pushClients` compares the provider
+  // config only), and two of its ends — the credential landing, the five-minute bound — are seen only on a read.
   var timer = setInterval(function () {
     settingsSet({ provCodexTicks: settingsState.provCodexTicks + 1 });
     if (
