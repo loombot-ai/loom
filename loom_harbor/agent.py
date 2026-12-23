@@ -165,11 +165,11 @@ class ContentRefusedError(NonZeroAgentExitCodeError):
 def _exit_fault(rc: int | None) -> str | None:
     """What loom's exit code says about the TRIAL — None when the verifier's score is the whole story.
 
-    loom's contract (docs/runner.md; on `next` from 8036e28 and fcd014f): **0** the task ran to its
-    end, whatever the answer — a wrong answer is the verifier's business; **1** a harness fault — a
-    provider error that outlived its retries (before 8036e28 that exited 0 and was scored as a trial),
-    a crashed loop, any unclassed throw; **2** bad usage, which from this adapter means
-    the ADAPTER built a wrong command line; **3** the provider REFUSED the content (a safety filter —
+    The codes are `loom/acp/client.ts` `exitCodeOf`'s, the same CLI task mode used to give: **0** the
+    prompt ended its turn, whatever the answer — a wrong answer is the verifier's business; **1** a
+    harness fault — a provider error that outlived its retries, no answer, a `loom acp` that did not exit
+    0; **2** bad usage of the client itself, which from this adapter means the ADAPTER built a wrong
+    command line; **3** the provider REFUSED the content (a safety filter —
     `ContentRefusal` in loom/providers/rejection.ts), which is neither an answer nor a fault and is
     raised as its own class, `ContentRefusedError`. Anything else (137, 143) is the process being killed.
     """
@@ -436,9 +436,14 @@ class LoomAgent(BaseInstalledAgent):
             *(_lock_argv(self._supports_lock)),
             f"{LOOM_DIR}/main.ts",
         ]
+        # THE TRIAL IS ONE `loom acp` SESSION, its instruction the one prompt: loom's own one-prompt client
+        # (`loom/acp/client.ts`, uploaded with the tree) spawns `<loom> acp`, prints the reply and exits with
+        # the codes `_exit_fault` reads.
+        client = [*loom[:-1], f"{LOOM_DIR}/acp/client.ts"]
         argv = [
+            *client,
             *loom,
-            instruction,
+            "acp",
             # No `--workdir`: loom works where it was STARTED, so the wrapper `cd`s. See below.
             # The tree `install` uploaded, read in place. Passing it explicitly rather than relying on
             # the default keeps the trial honest: the prompt names, and the sandbox grants, the very
@@ -450,6 +455,8 @@ class LoomAgent(BaseInstalledAgent):
             # Defaults OFF — see `__init__` for why, and for where a network denial belongs now that
             # loom has no flag for it.
             *([] if self._allow_sh else ["--no-repl-sh"]),
+            "--",
+            instruction,
             # NO `--no-global-update` ANY MORE (2026-10-05): the flag retired with the decision that
             # "隔离" is `--library`'s job. The `--library` above is LOAD-BEARING for exactly the reason
             # that flag existed: it names the USER library, which REPLACES ~/.loom/library rather than

@@ -1,6 +1,7 @@
 /**
- * AN ACP CLIENT FOR `loom acp`, FOR THE REPO'S OWN HARNESSES — the tests under `tests/` and the tools under
- * `tools/` (`smoke.ts`, `agent-ab/`) that drive a whole loom run. Nothing in loom imports it: a client is what
+ * AN ACP CLIENT FOR `loom acp`, FOR THE REPO'S OWN HARNESSES — the tests under `tests/`, the tools under
+ * `tools/` (`smoke.ts`, `agent-ab/`) that drive a whole loom run, and `loom_harbor/`, which runs it as a
+ * command (`main` below). Nothing in loom imports it: a client is what
  * an editor or Harbor is, and this is the smallest one that can stand in for them. It lives beside the server
  * (`protocol.ts`) so a change to the wire and a change to its one in-repo client are the same diff, and so
  * `tests/` and `tools/` can both import it without either importing the other.
@@ -204,3 +205,57 @@ export function spawnAcp(o: AcpSpawn) {
     close,
   };
 }
+
+/**
+ * ONE PROMPT'S ENDING AS AN EXIT CODE — the codes CLI task mode gave before `loom acp` was the only way to run a
+ * task unattended, which a harness's results still read (`loom/acp/README.md` "How a turn ends"): `end_turn`
+ * with a clean exit is 0, a `refusal` is 3, and anything else — a JSON-RPC error (a provider error past its
+ * retries), no answer, a `loom acp` that did not exit 0 — is 1.
+ */
+export function exitCodeOf(done: Msg | undefined, exit: number): number {
+  const result = done?.result as { stopReason?: string } | undefined;
+  if (!result) return 1;
+  if (result.stopReason === "refusal") return 3;
+  if (result.stopReason !== "end_turn") return 1;
+  return exit === 0 ? 0 : 1;
+}
+
+/** The longest a `setTimeout` can wait: a bound past it fires at once. */
+const NO_BOUND_MS = 2 ** 31 - 1;
+
+/**
+ * `deno run -A loom/acp/client.ts <loom command...> acp [flags...] -- <task>`: ONE `loom acp` session in the cwd,
+ * the task as its ONE prompt, then end of input. The reply's text goes to stdout, `loom acp`'s stderr to stderr,
+ * and the exit code is `exitCodeOf`. The command before `acp` is the one `spawnAcp` takes, so a harness passes
+ * the same `deno run` flags (`--config`, `--cached-only`) it runs loom with. No deadline of its own: the
+ * caller's applies (loom has none either).
+ */
+async function main(argv: string[]): Promise<number> {
+  const at = argv.indexOf("acp");
+  const end = argv.indexOf("--", at);
+  if (at < 1 || end < 0 || end !== argv.length - 2) {
+    console.error("usage: client.ts <loom command...> acp [flags...] -- <task>");
+    return 2;
+  }
+  const acp = spawnAcp({
+    command: argv.slice(0, at),
+    args: argv.slice(at + 1, end),
+    cwd: Deno.cwd(),
+    env: {},
+    waitMs: NO_BOUND_MS,
+  });
+  let done: Msg | undefined;
+  try {
+    const sid = await acp.open();
+    done = await acp.prompt(sid, argv[end + 1]);
+    console.log(acp.answer(sid));
+  } catch (e) {
+    console.error("[client] " + String(e).slice(0, 300));
+  }
+  const status = await acp.close().catch(() => ({ code: 1 }));
+  await Deno.stderr.write(new TextEncoder().encode(acp.err()));
+  if (done?.error) console.error("[client] the prompt failed: " + JSON.stringify(done.error));
+  return exitCodeOf(done, status.code);
+}
+
+if (import.meta.main) Deno.exit(await main(Deno.args));

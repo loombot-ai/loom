@@ -13,10 +13,10 @@ Run it from the repo root with `PYTHONPATH=$PWD`, so `loom_harbor.agent` imports
 
 ## Files
 
-| File                 | What it does                                                                                                                                                                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `agent.py`           | **`LoomAgent(BaseInstalledAgent)`** — `install()` uploads `loom/` + `deno.json` + `deno.lock` and type-checks it in place; `run()` invokes the CLI with the task's instruction, a translated `mcpServers` config, and a trace dir.         |
-| `claude_code_npm.py` | **`ClaudeCodeNpm(ClaudeCode)`** — the Claude Code BASELINE, not loom: Harbor's own adapter with an npm/Node 22 installer, because its Bun binary segfaults under x86 emulation. `harbor run -a loom_harbor.claude_code_npm:ClaudeCodeNpm`. |
+| File                 | What it does                                                                                                                                                                                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent.py`           | **`LoomAgent(BaseInstalledAgent)`** — `install()` uploads `loom/` + `deno.json` + `deno.lock` and type-checks it in place; `run()` runs ONE `loom acp` session through `loom/acp/client.ts`, the instruction its one prompt, with a translated `mcpServers` config and a trace dir. |
+| `claude_code_npm.py` | **`ClaudeCodeNpm(ClaudeCode)`** — the Claude Code BASELINE, not loom: Harbor's own adapter with an npm/Node 22 installer, because its Bun binary segfaults under x86 emulation. `harbor run -a loom_harbor.claude_code_npm:ClaudeCodeNpm`.                                          |
 
 ## Why this is the only Python in the repo
 

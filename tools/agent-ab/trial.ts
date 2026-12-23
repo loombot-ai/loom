@@ -1,7 +1,8 @@
 // Setup, one trial, and a parallel batch. ISOLATION, per trial: its own HOME holding a COPY of the snapshot
 // of ~/.loom/library, its own workdir (fixtures for a file task; a DETACHED worktree at the pinned commit for
 // a code task, removed after), its own copy of the arm's library as the run's USER library (`--library`),
-// which REPLACES `~/.loom/library`, and AWS keys
+// which REPLACES `~/.loom/library` - that replacement is the isolation `--no-global-update` used to buy,
+// and the flag retired on 2026-10-05), and AWS keys
 // passed in the environment so nothing reads ~/.aws. DENO_DIR is pinned to the real cache so a trial does
 // not re-download loom's dependencies.
 import { join } from "@std/path";
@@ -9,13 +10,13 @@ import { armDiff, buildArm, hashRoots, loadArm, realRoots, REPO, run, treeHash }
 import { costOf, findRun } from "./analyze.ts";
 import { writeFixtures } from "./grade.ts";
 import { providerOf, type Spec } from "./spec.ts";
-import { spawnAcp } from "../../loom/acp/client.ts";
+import { exitCodeOf, spawnAcp } from "../../loom/acp/client.ts";
 
 const REAL_HOME = Deno.env.get("HOME")!;
 
 /**
  * The AWS profile trials run under: AGENT_AB_AWS_PROFILE, else the ambient AWS_PROFILE, else the default
- * chain. Never hard-coded — a named profile's static key goes stale.
+ * chain. Never hard-coded — a named profile's static key goes stale (the old `bedrock` one did).
  */
 export const awsProfile = () =>
   Deno.env.get("AGENT_AB_AWS_PROFILE") || Deno.env.get("AWS_PROFILE") || undefined;
@@ -104,7 +105,7 @@ export interface TrialResult {
   model: string;
   n: number;
   dir: string;
-  /** Task mode's exit code for how the trial ended (`trialCode`): 0 completed, 1 failed or timed out, 3 refused. */
+  /** How the trial ended as an exit code (`loom/acp/client.ts` `exitCodeOf`): 0 completed, 1 failed or timed out, 3 refused. */
   code: number;
   /** The prompt's ACP stop reason, when it answered one. */
   stopReason?: string;
@@ -112,22 +113,7 @@ export interface TrialResult {
 }
 
 /**
- * HOW A TRIAL ENDED, as the exit code task mode gave it (loom/acp/README.md "How a turn ends"), so `batch`'s
- * resume rule (a trial whose result says 0 is kept) and `analysis.jsonl`'s `exit` keep their meaning: a
- * prompt that answered `end_turn` is 0; a refusal is 3; a JSON-RPC error (a provider error past its retries), no answer, or a process that did not exit 0 is 1.
- */
-function trialCode(done: Record<string, unknown> | undefined, exit: number): number {
-  const result = done?.result as
-    | { stopReason?: string }
-    | undefined;
-  if (!result) return 1;
-  if (result.stopReason === "refusal") return 3;
-  if (result.stopReason !== "end_turn") return 1;
-  return exit === 0 ? 0 : 1;
-}
-
-/**
- * ONE TRIAL OVER `loom acp`: one session, the task as its one prompt,
+ * ONE TRIAL OVER `loom acp` (it was a task-mode run until 2026-12-20): one session, the task as its one prompt,
  * then end of input, which closes the session and writes its run folder (`meta.json`, the trace) under
  * `<work>/.loom/sessions/` — where `findRun` has always looked. The trial's `ttlSec` is the CLIENT's
  * deadline (loom has no time limit of its own): a prompt that has not answered by then is a trial with no answer.
@@ -159,7 +145,7 @@ async function acpTrial(
   }
   const status = await acp.close().catch(() => ({ code: 1 }));
   return {
-    code: trialCode(done, status.code),
+    code: exitCodeOf(done, status.code),
     stopReason: (done?.result as { stopReason?: string } | undefined)?.stopReason,
     answer,
     stderr: acp.err(),
