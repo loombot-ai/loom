@@ -316,7 +316,7 @@ function askOpponent(s) {
  * WHAT IS NOT HERE IS AS MUCH OF THE LESSON AS WHAT IS. There is no `played` case: that is what the app
  * PUSHES when the agent's `move` tool lands, a push is not a request's answer, and a page with no socket
  * is never handed one — the re-read that follows is, and `fold` above reads what it needs out of the
- * state it carries. And there is no `illegal` case because there is no `illegal` action anywhere any more:
+ * state it carries. And there is no `illegal` case because there is no `illegal` action anywhere:
  * an illegal move is the TOOL'S error, returned to the agent that made the call, and this page is never
  * told it happened. There is no `player_left` frame to wait for either except the answer to this page's
  * own `quit`: an app that stops is a request that FAILS, and "the channel" below is where that is said.

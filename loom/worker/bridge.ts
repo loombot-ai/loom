@@ -413,39 +413,10 @@ export class ToolBridge {
           });
         case "/worker/spawn":
           return Response.json(await this.#spawn(caller, body as unknown as SpawnRequest));
-        case "/worker/purge": {
-          // A NAME instead of an id, and it is the spelling agent code uses for a stdin worker: the
-          // address an agent holds is the name it chose, and a repl that did not start the worker never
-          // learned the id. Separate from the id branch below, because a name that resolves to nothing
-          // must answer "nothing held it" rather than being read as no target at all.
-          if (body.name !== undefined) return Response.json(await this.#purgeNamed(body, caller));
-          // A TARGET IS REQUIRED: purge acts on one named worker.
-          const target = body.id ? this.host.get(String(body.id)) : undefined;
-          if (!target) {
-            return Response.json({
-              ok: false,
-              error: body.id ? noSuchWorker(body.id) : "/worker/purge needs a name or an id",
-            });
-          }
-          if (target && !caller.subtree().includes(target)) {
-            return Response.json({ ok: false, error: `worker ${target.id} is not yours` });
-          }
-          // The log FOLDERS, collected before the records go: purging drops the only pointer to what
-          // the worker did, and the folders outlive it on disk — deliberately, since its work is
-          // exactly why you would look. Returning a count alone made "purge then read its log"
-          // impossible unless you had saved the path beforehand.
-          //
-          // Every folder in the subtree, not just the top one: a purged parent's folder CONTAINS its
-          // children's, so the top alone would do — but naming each keeps the list what it says it is
-          // (one entry per record dropped) rather than something the reader has to walk.
-          const dropped = [target];
-          const logs = dropped.flatMap((v) => v.subtree().map((w) => w.logDir));
-          // The NAMES as well as the count, because the repl holds `workers.<name>` for each one and the
-          // call has to leave that list honest: it forgets exactly what the harness dropped rather than
-          // guessing which of its workers were terminal.
-          const names = dropped.map((w) => w.name);
-          return Response.json({ ok: true, purged: await this.host.purge(target), logs, names });
-        }
+        case "/worker/purge":
+          // A NAME is the address an agent holds (`stopWorker(name)` is the only caller): a repl that did
+          // not start the worker never learned its id, and the id, when sent, only disambiguates.
+          return Response.json(await this.#purgeNamed(body, caller));
         default:
           // Already a `Response`: these routes carry their own status, since an unknown path is a 404
           // and not an ordinary declined request.

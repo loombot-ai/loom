@@ -238,8 +238,7 @@ const WATCH = flags("watch");
 /**
  * WHETHER THIS APP IS A FIXTURE — `--durable` present, and that is the whole of it: its records outlive
  * it (the board, the file viewer), which is what the registration carries as a fact (`state().durable`).
- * IT IS NOT A CLOSE POLICY ANY MORE (card t20261027-025619-fb7e): a page's Close ends the app under both,
- * because the f6b7 premise — a durable app outlives its pages — was reversed on 2026-10-27. The option
+ * IT IS NOT A CLOSE POLICY (card t20261027-025619-fb7e): a page's Close ends the app either way. The option
  * rides the registration (`RegisterOptions.durable` in `channel.ts`) and is carried there, never sent
  * to loombot.
  */

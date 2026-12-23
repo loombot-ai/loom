@@ -82,11 +82,11 @@ let inflight = null;
 
 // ── the last read, kept across a reload ─────────────────────────────────────────────────────────────
 //
-// **A RELOAD IS NOT THIS PAGE'S DECISION, AND IT USED TO BE A BLANK PAGE** (card t20261025-061113-3784;
-// the board's page had the same hole first). The panel reloads an open frame when the app's version
-// moves, and a restart of the app's MCP re-registers, so the reload lands while a file is being read;
-// every byte this page held was in `cur`, so a reload was "Nothing shown yet" plus a fetch of the
-// whole frame, and a failed fetch was reported over nothing. The rule this follows is the board's
+// **A RELOAD IS NOT THIS PAGE'S DECISION, AND IT MUST NOT BE A BLANK PAGE** (card t20261025-061113-3784).
+// The panel reloads an open frame when the app's version moves, and a restart of the app's MCP
+// re-registers, so the reload lands while a file is being read; with every byte only in `cur`, a reload
+// would be "Nothing shown yet" plus a fetch of the whole frame, and a failed fetch reported over nothing.
+// The rule this follows is the board's
 // (building-a-loom-app/README.md, the page contract, rule 8), with the differences a read of BYTES
 // forces — the full measurement story lives there and on the card; what the page needs is this:
 //
@@ -451,7 +451,7 @@ globalThis.loomViewer = {
 //     `/a/<session>/app/<name>/` on the machine and at `/d/<device>/a/<session>/app/<name>/` at the edge
 //     (a published app is served by a service worker there), and a relative URL is the same one in both. No
 //     host, no port, no session id, no app name, no device — and NO TOKEN: loombot splices nothing into this
-//     page any more, because there is no socket left for a token to admit.
+//     page, because there is no socket for a token to admit.
 //   * ONE REQUEST, ONE ANSWER. `ask()` posts `{event, data}` and resolves with the app's own frame. A
 //     request that cannot be answered fails with a SENTENCE rather than a bare "Failed to fetch", because
 //     everything it can fail with is about to be read by a person.
@@ -542,7 +542,7 @@ async function ask(event, data = {}) {
  * EVERY VERB THIS PAGE HAS goes through the same call, and `send` is its fire-and-forget half: a click, a
  * save, a close reports a fact and does not wait for the answer, because its caller is an event handler
  * and a handler that awaited would have to explain itself to nobody. It always answers true: whether the
- * request LANDED is not knowable synchronously any more, and a failure is said when it comes
+ * request LANDED is not knowable synchronously, and a failure is said when it comes
  * (`unreachable`, below) rather than guessed at now.
  */
 const send = (event, data = {}) => {
@@ -1044,7 +1044,7 @@ function handle(action, data) {
   }
   if (action === "player_left") {
     // THE APP IS OVER, and this frame rides on a request that was being answered when the app ended
-    // (`unmount`) — it is NOT the answer to this page's Close any more: the durable viewer answers
+    // (`unmount`) — it is NOT the answer to this page's Close: the durable viewer answers
     // that with `detached` (above) and ends for nobody's button. A viewer the agent stopped, one that
     // crashed, or a session that ended pushes this farewell at nobody, and the page learns it from a
     // `404 no such app` on its next request — `unreachable` above.

@@ -1,7 +1,6 @@
 /**
  * ONE HEAD, TWO PAGES. `web_page_html.ts` and `auth.ts` each build a whole document, and a head each would
- * drift (a near copy had drifted twice - no `lang`, no `interactive-widget`). The settings form is a sheet
- * inside the one document, not a third page.
+ * drift (a near copy had drifted twice - no `lang`, no `interactive-widget`).
  *
  * `brand_icon.ts` already says what this is for, at the constant that names the icon:
  *   "there are FOUR heads ... a page that forgot them would still WORK ... so the miss would be
