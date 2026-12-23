@@ -103,6 +103,83 @@ Deno.test("a compaction's swap is announced as a reset, after the trace is rewri
   }
 });
 
+Deno.test("a sub-agent's and a compactor's appends reach the Rollout's listener, each written to its own trace first", async () => {
+  // THE ROLLOUT-LEVEL WIRING: `onAppend` is handed to every agent the run builds (`Rollout.#common`), so the
+  // listener hears a sub-agent and a compaction fork as well as the root.
+  const workdir = await scratchDir("loom-append-every-");
+  const said = (ms: ChatMessage[]) => {
+    const c = [...ms].reverse().find((m) => m.role === "user")?.content;
+    return typeof c === "string" ? c : JSON.stringify(c ?? "");
+  };
+  const provider = {
+    generate(messages: ChatMessage[], _t: unknown[], opts: GenerateOptions = {}) {
+      const input = Math.round(JSON.stringify(messages).length / 4);
+      const usage = { input, output: 20 };
+      if (opts.purpose === "compaction") {
+        return Promise.resolve(
+          { text: "the head, summarised", toolCalls: [], usage } as AssistantTurn,
+        );
+      }
+      if (said(messages).includes("KIDTASK")) {
+        return Promise.resolve({ text: "kid done", toolCalls: [], usage } as AssistantTurn);
+      }
+      const last = messages.at(-1);
+      if (last?.role === "user" && said(messages) === "spawn") {
+        return Promise.resolve({
+          text: "",
+          toolCalls: [{
+            id: "spawn-1",
+            name: "repl_run",
+            arguments: { code: 'await startWorker.agent("kid", ".", "KIDTASK"); return "spawned"' },
+          }],
+          usage,
+        } as AssistantTurn);
+      }
+      return Promise.resolve({ text: "step done", toolCalls: [], usage } as AssistantTurn);
+    },
+  };
+  const heard: { worker: AgentWorker; written: boolean }[] = [];
+  const rollout = new Rollout({
+    workdir,
+    logDir: join(workdir, "logs"),
+    provider: testProvider(provider),
+    compactionTtlMs: 10_000,
+    maxContext: 20_000,
+    onAppend: (w, m) =>
+      heard.push({ worker: w, written: JSON.stringify(onDisk(w).at(-1)) === JSON.stringify(m) }),
+  });
+  const root = rollout.start();
+  try {
+    await sendAndSettle(root, "spawn");
+    await waitFor(
+      () => heard.some((h) => h.worker.name === "kid"),
+      20_000,
+      "the sub-agent to append",
+    );
+    for (let i = 0; i < 30 && root.compactions === 0; i++) {
+      await sendAndSettle(root, "x".repeat(6_000));
+    }
+    assertEquals(root.compactions, 1, "the run compacted");
+    const by = (pred: (w: AgentWorker) => boolean) => heard.filter((h) => pred(h.worker));
+    const kid = by((w) => w.name === "kid");
+    // A compaction fork's folder is `compact/<n>/` under its parent's (`layout.ts`).
+    const fork = by((w) => /[\\/]compact[\\/]/.test(w.logDir));
+    // MUTANT: drop `onAppend` from `Rollout.#common` — neither the kid nor the fork is ever heard.
+    assert(kid.length > 0, "the sub-agent's appends reach the listener");
+    assert(
+      fork.length > 0,
+      "the compactor's appends reach the listener: " + heard.map((h) => h.worker.logDir).join(", "),
+    );
+    assertEquals(
+      [...kid, ...fork].filter((h) => !h.written),
+      [],
+      "each on its own trace before it was heard",
+    );
+  } finally {
+    await rollout.close();
+  }
+});
+
 Deno.test("an emptied conversation is announced as a reset", async () => {
   const workdir = await scratchDir("loom-append-clear-");
   const resets: number[] = [];
