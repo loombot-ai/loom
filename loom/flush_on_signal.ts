@@ -24,6 +24,16 @@ export function signalled(): Deno.Signal | undefined {
 }
 
 /**
+ * Wait, for ever, for the signal handler to end the process. NOT A POLL: nothing is checked. The interval only keeps
+ * the event loop alive — a pending promise alone does not, and an `await` with nothing left to do exits 0 — until
+ * the handler's re-raise ends the process by the signal.
+ */
+export function parkForSignal(): Promise<never> {
+  setInterval(() => {}, 60_000);
+  return new Promise<never>(() => {});
+}
+
+/**
  * Save the conversation when the process is killed.
  *
  * A kill must not take the conversation with it. Every transcript — the root's and every sub-agent's —
@@ -65,25 +75,28 @@ export function flushOnSignal(close: () => Promise<void>): () => void {
     }
     handlers.clear();
   };
+  // The default action, once nothing is listening: the process dies with the status a shell expects for `sig`.
+  const reraise = (sig: Deno.Signal) => {
+    remove();
+    try {
+      Deno.kill(Deno.pid, sig);
+    } catch {
+      Deno.exit(130); // no permission to signal ourselves; the old behaviour is the fallback
+    }
+  };
   let flushing = false;
   for (const sig of sigs) {
-    // GUARDED: a second Ctrl-C while the flush is still writing must not start a second one, and it
-    // must not be swallowed either — the re-raise at the end is what ends the process.
+    // GUARDED: a second signal while the flush is still writing does not start a second one — it ENDS THE
+    // PROCESS NOW, by that signal. The flush can take seconds (`loom acp` waits for its cancelled prompts), and
+    // the person or client who signals again is saying they will not wait for it.
     const h = () => {
-      if (flushing) return;
+      if (flushing) return reraise(sig);
       flushing = true;
       wasSignalled = sig;
       void (async () => {
         // AWAITED before re-raising, or the write loses the race with the process ending.
         await close().catch(() => {});
-        remove();
-        // The default action, now that nothing is listening: the process dies with the status a shell
-        // expects for this signal.
-        try {
-          Deno.kill(Deno.pid, sig);
-        } catch {
-          Deno.exit(130); // no permission to signal ourselves; the old behaviour is the fallback
-        }
+        reraise(sig);
       })();
     };
     handlers.set(sig, h);

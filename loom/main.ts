@@ -11,14 +11,8 @@
 // wrong: an unknown flag, a refused value, no task). 1 is everything else that stops a run:
 // a harness fault (provider/bridge failure, a throw from run or close). 3 is the
 // provider REFUSING the content (a safety filter; `ContentRefusal`) — neither an answer nor a fault.
-import { flushOnSignal, signalled } from "./flush_on_signal.ts";
-import {
-  agentOptions,
-  checkFlagValues,
-  type LoomArgs,
-  parseFlags,
-  UsageError,
-} from "./flags.ts";
+import { flushOnSignal, parkForSignal, signalled } from "./flush_on_signal.ts";
+import { agentOptions, checkFlagValues, type LoomArgs, parseFlags, UsageError } from "./flags.ts";
 import { type Handoff, Session } from "./session.ts";
 import { replChild } from "./repl/repl.ts";
 import {
@@ -706,9 +700,6 @@ if (import.meta.main) {
   // time. So this frame never reaches the exit: it is PARKED, the loop is held open (a pending promise does
   // not hold it — an unresolved `await` with nothing left to do exits 0, which is the same bug), and the
   // handler ends the process by re-raising as soon as the flush has finished.
-  if (signalled()) {
-    setInterval(() => {}, 60_000);
-    await new Promise<never>(() => {});
-  }
+  if (signalled()) await parkForSignal();
   Deno.exit(code);
 }

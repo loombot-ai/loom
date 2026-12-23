@@ -888,6 +888,59 @@ Deno.test("a signal sets the signalled flag the moment it lands, not when the fl
 });
 
 /**
+ * **A SECOND SIGNAL DURING THE FLUSH ENDS THE PROCESS AT ONCE, BY THAT SIGNAL.** The flush can take seconds
+ * (`loom acp` waits up to 10 s for the prompts it cancelled), and whoever signals again will not wait for it.
+ * A real process: the first SIGTERM starts a 20 s close, the second must end it well inside that.
+ */
+Deno.test("a second signal during the flush ends the process at once", async () => {
+  const workdir = await scratchDir("loom-second-signal-");
+  const probe = join(workdir, "probe.ts");
+  const flush = JSON.stringify(join(REPO, "loom", "flush_on_signal.ts"));
+  await Deno.writeTextFile(
+    probe,
+    [
+      `import { flushOnSignal } from ${flush};`,
+      `flushOnSignal(() => { console.log("FLUSHING"); return new Promise<void>((r) => setTimeout(r, 20_000)); });`,
+      `console.log("READY");`,
+      `setInterval(() => {}, 60_000);`,
+    ].join("\n") + "\n",
+  );
+  const child = new Deno.Command(Deno.execPath(), {
+    args: ["run", "-A", probe],
+    stdin: "null",
+    stdout: "piped",
+    stderr: "null",
+  }).spawn();
+  try {
+    const lines = child.stdout.pipeThrough(new TextDecoderStream()).getReader();
+    let seen = "";
+    const until = async (word: string) => {
+      while (!seen.includes(word)) {
+        const { value, done } = await lines.read();
+        if (done) throw new Error(`the probe ended before saying ${word}: ${seen}`);
+        seen += value;
+      }
+    };
+    await until("READY");
+    child.kill("SIGTERM");
+    await until("FLUSHING");
+    const t0 = Date.now();
+    child.kill("SIGTERM");
+    const status = await child.status;
+    const ms = Date.now() - t0;
+    assertEquals(status.signal, "SIGTERM", "the process must die by the second signal");
+    assert(ms < 5_000, `the second SIGTERM must end the flush at once, not after it (${ms} ms)`);
+    lines.releaseLock();
+  } finally {
+    try {
+      child.kill("SIGKILL");
+    } catch { /* already gone */ }
+    await child.status;
+    await Deno.remove(workdir, { recursive: true }).catch(() => {});
+  }
+});
+
+/**
  * A shell worker whose command BACKGROUNDS something — the third hang, and the same signature as the
  * other two: a status row that looks alive while nothing is happening.
  *
