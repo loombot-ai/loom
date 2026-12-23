@@ -2,11 +2,9 @@
 /**
  * THE INNER LOOP SELECTS BY IMPACT, NOT BY TIMING: run the tests that can REACH what you changed.
  *
- * WHY NOT TIMING. This replaces `tools/lanes.ts` (deleted 2026-10-01). A lane table carried a per-file
- * MEASURED wall time, and a measurement is a claim about a MACHINE: calibrating wants an idle machine, the
- * committed numbers are wrong somewhere on every machine that reads them, and the guard test turned each new
- * test file into a measurement somebody had to take. An import graph is the same on every machine, nothing
- * is measured, and a new test file is selected from the day it exists.
+ * WHY NOT TIMING. A per-file MEASURED wall time is a claim about a MACHINE: calibrating wants an idle
+ * machine, and committed numbers are wrong somewhere on every machine that reads them. An import graph is
+ * the same on every machine, nothing is measured, and a new test file is selected from the day it exists.
  *
  * WHAT IS SELECTED. Every path `git status --porcelain` reports — so UNCOMMITTED and UNTRACKED files count,
  * and a module you just wrote is in the set — plus the diff against where this branch left `origin/main`
@@ -31,17 +29,11 @@
  * re-exports `WebItem` (a type) beside the page's scripts, so importing only the type joined a caller to
  * the page's whole graph, and a one-byte change to a page script selected tests that never load it.
  *
- * IT IS THE DEFAULT NOW (2026-11-08, card `t20261108-042014-c746`), and THAT is what makes it work. An
- * instruction not to run the full suite had to be repeated to three lanes and was still disobeyed — because
- * the DEFAULT was the full suite, and a default outranks a sentence in a brief. So:
+ * IT IS THE DEFAULT, because a default outranks a sentence in a brief:
  *   - `deno task test` is THIS tool: the tests a change can affect, printed before anything runs;
- *   - `deno task test:all` is the whole suite, byte-identical to what `deno task test` was before it, and
- *     that is what CI (`suite.yml`) runs. The push hook's `deno task check` ENDS WITH `test:changed`, this
- *     tool (since 2026-12-16: the full suite in parallel died of SIGSEGV about half the time on a dev machine,
- *     so the local gate refused pushes for a reason that had nothing to do with the code), and
- *     `tests/test_changed_test.ts` asserts both halves;
- *   - `deno task test <file>...` runs the files named, which is what `tools/run_tests.ts` tells a reader to
- *     do for a change they are reading, and `--all` is the escape hatch for wanting the whole run on purpose.
+ *   - `deno task test:all` is the whole suite, and that is what CI (`suite.yml`) runs. The push hook's
+ *     `deno task check` ENDS WITH `test:changed`, this tool, and `tests/test_changed_test.ts` asserts both halves;
+ *   - `deno task test <file>...` runs the files named, and `--all` is the escape hatch for the whole run.
  *
  * IT PROMISES NOTHING, AND THAT IS THE DESIGN. Impact is approximate: a test can break through a subprocess, a
  * CLI invocation, a fixture or a shared data file it never imports. So a set that is a large fraction of the
@@ -53,16 +45,9 @@
  * change to `deno.json` / `tools/run_tests.ts` / this file — the selection's own machinery. A guess in any
  * of those would be a verdict the tool cannot have.
  *
- * IT IS NOT A FAST LANE, AND THAT IS WHY `fast` IS GONE. The size of the selection is a property of the
- * CHANGE, not of this file: measured 2026-10-19 (card t20261019-063715-1525) a change near the middle of
- * the graph selected 123 of 186 test files - 66% - so the task that wrapped this one was `deno task check`
- * with a single token swapped, and its name promised a speed it could not deliver. `fast` was DELETED
- * rather than renamed or aliased: there is ONE gate, `deno task check`, and this task is the inner loop it
- * runs in full.
- *
- * ONE FACT FROM THE DELETED TABLE OUTLIVES IT: what makes a test SLOW is a CLOCK, not compilation —
- * sleeping, spawning, retrying. That is why a hand-written list with a REASON on each line would be
- * machine-stable where a timing is not; nothing here needs a list at all.
+ * IT IS NOT A FAST LANE: the size of the selection is a property of the CHANGE (measured 2026-10-19: a change
+ * near the middle of the graph selected 123 of 186 test files). There is ONE gate, `deno task check`, and this
+ * task is the inner loop it runs in full.
  *
  * THE LIMITS, named rather than discovered later, and every one of them UNDER-selects:
  *   - a specifier that is not a LITERAL (`await import(LIB + "/x.ts")`) is not an edge;

@@ -383,10 +383,8 @@ export function summary(result: ScanResult): string {
  * (folders at depth 1) is printed, so a green over a short tree still says how short.
  */
 export async function scanSystemSource(): Promise<ScanResult> {
-  // **ONE ROOT, BECAUSE THE PIN IS GONE** (2026-12-11, card 212f): `loom/library/` IS the system library -
-  // every entry folder is tracked here and `loombot-ai/library` is a mirror written from this tree, never
-  // read back. What stood here read a fetched cache of the pin AND skipped the materialised copy on disk,
-  // because that copy was a build's OUTPUT. It is source now, so the gate reads it and nothing else.
+  // **ONE ROOT**: `loom/library/` IS the system library - every entry folder is tracked here and
+  // `loombot-ai/library` is a mirror written from this tree, never read back.
   const root = BUILTIN_DIR.replace(/\/+$/, "");
   const scanned = await scanLibrary(root);
   if (scanned.scanned.length === 0) {

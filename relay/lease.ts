@@ -12,8 +12,7 @@
 //   payload = {"v":"v1","account":"...","deviceId":"<32 hex>","exp":<ms since epoch>}
 //
 // THE PHONE'S LEASE IS THESE SAME BYTES UNDER ANOTHER PREFIX (`loom-client.`): one statement, two
-// entitlements. It carried a fourth field, `clientId`, until 2026-10-17 - `ClientLease` below records what
-// that field was, why nothing read it, and the one-release transition that takes it away.
+// entitlements.
 //
 // THE DELIVERED BYTES ARE THE SIGNED BYTES. The signature is over the payload EXACTLY as it travels, so there is
 // no canonicalisation rule to get wrong and no second way to write the same statement. `leasePayload` below is
@@ -55,19 +54,7 @@ export interface Lease {
   exp: number;
 }
 /**
- * WHAT A PHONE'S LEASE SAYS: THE SAME THREE FACTS AS A MACHINE'S, AND NOW NOTHING ELSE.
- *
- * `clientId` WAS THE FOURTH FIELD, AND IT IS GONE (2026-10-17). It was the ACCOUNT'S own name for one phone
- * - minted when that phone was paired, shown in the account's device list, named by its kick route - and the
- * account still keeps it there. What it never had was a READER THAT DECIDED ANYTHING: the relay checks the
- * signature, the device and the expiry, and no line of the edge ever looked at the id, so the signed copy was
- * a second home for a name with no second use. The owner's ruling: the default is to delete, because a field
- * nobody reads is complexity with a cost and no benefit.
- *
- * THE TRANSITION IS ONE RELEASE WIDE, AND IT IS A REFUSAL RATHER THAN A TOLERANCE. `parseClientLease` below
- * refuses a payload that still carries `clientId`, so an account that has not been updated is a phone that
- * cannot dial rather than a field kept forever. A lease is MINUTES long (the account's `CLIENT_LEASE_MS`), so
- * what the window costs is ONE LEASE: the account's writer ships in the same release and no phone outlives it.
+ * WHAT A PHONE'S LEASE SAYS: THE SAME THREE FACTS AS A MACHINE'S, AND NOTHING ELSE.
  */
 export type ClientLease = Lease;
 

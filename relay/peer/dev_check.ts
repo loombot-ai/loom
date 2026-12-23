@@ -114,9 +114,7 @@ const SCOPE = TMP + "/workdir";
 // defaults to https://loombot.ai; the rig reads the SAME variable and hands loombot the same value, because a
 // lease whose `origin` is not the stack loombot is on is not read at all (`account.ts` `readLeaseFile`).
 const ACCOUNT_AT = (Deno.env.get("ACCOUNT_ORIGIN") ?? "https://loombot.ai").replace(/\/+$/, "");
-// THE WORKER IS NOT IN THIS REPOSITORY ANY MORE, and this is where that is DECIDED rather than assumed:
-// `relay/worker/` was deleted on 2026-10-17 (commit 40e65a4, "REPO-PLAN") with the Worker that moved to
-// `loom-hq/apps/loom-relay`. `LOOM_RELAY_APP` points at a worktree of that repository when the Worker under
+// THE WORKER IS IN `loom-hq/apps/loom-relay`, NOT THIS REPOSITORY. `LOOM_RELAY_APP` points at a worktree of that repository when the Worker under
 // test is not the main one. A path that is unset or not a directory is an ERROR below, NEVER a skip (the
 // header says why, and cards 5712 and a9de in loom-hq are the same failure from the other side).
 const RELAY_APP = Deno.env.get("LOOM_RELAY_APP") ?? "";
@@ -136,9 +134,8 @@ const MACHINE_LEASE = await signLease(LEASE_KEY.jwk, {
 });
 /**
  * THE PHONE'S OWN CREDENTIAL, and the whole point of this rig: signed by the SAME key under `loom-client.`,
- * and the phone holds NO device key at all. THE STATEMENT NO LONGER NAMES THE PHONE: `clientId` was deleted
- * from the format (2026-10-17) because nothing on the relay read it, so what a phone is ENTITLED to and what
- * has to be REVOKED are both the expiry - the account stops renewing and the lease in the phone's hand runs
+ * and the phone holds NO device key at all. THE STATEMENT DOES NOT NAME THE PHONE, so what a phone is
+ * ENTITLED to and what has to be REVOKED are both the expiry - the account stops renewing and the lease in the phone's hand runs
  * out. It is deliberately SHORT (seconds, so the rig does not wait minutes for that part of the design)
  * because a phone renews itself.
  */
@@ -345,14 +342,8 @@ try {
     );
   }
 
-  // THE IDENTITY IS THE WORKDIR'S, AND THIS IS THE SECOND FACT THAT MOVED UNDER THIS RIG (2026-10-18,
-  // card t20261018-201256-0912). It wrote `~/.loom/config.json` with a `relay` section until 2026-10-20,
-  // and NOTHING reads one: the section loombot dials on is `<scope>/.loom/relay.json` and the lease beside
-  // it is `<scope>/.loom/lease.json`. The cost of not knowing is exactly the shape this whole card is
-  // about - the rig started, both children came up, the phone's socket was admitted by the real Worker
-  // (`GET /d/<id>/panel 101`) and then waited for a hello that could not come (`waiting for the device's
-  // hello`, `device gone`), because loombot had no section to dial with. One green check, one red one, and
-  // the red one was the rig's own fixture rather than the relay.
+  // THE IDENTITY IS THE WORKDIR'S: the section loombot dials on is `<scope>/.loom/relay.json` and the lease
+  // beside it is `<scope>/.loom/lease.json`; nothing reads a `relay` section in `~/.loom/config.json`.
   await Deno.mkdir(SCOPE + "/.loom", { recursive: true });
   await Deno.writeTextFile(
     SCOPE + "/.loom/relay.json",
@@ -463,8 +454,7 @@ try {
   );
   if (ready) {
     // THE DEVICE'S OWN PAGE, served by loombot's own server, over a stream the relay carried. LOOMBOT REDIRECTS ITS
-    // ROOT (`/` is not a page there), so the one hop is followed here rather than asserted as a 200 - which is
-    // what the rig used to do, and it had gone stale in exactly that way.
+    // ROOT (`/` is not a page there), so the one hop is followed here rather than asserted as a 200.
     let answer = await tunnel.request({
       method: "GET",
       target: "/",

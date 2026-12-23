@@ -8,18 +8,8 @@
  * same two programs as JavaScript bundles, the launcher that runs them, every file they read at run time,
  * and the pinned Deno version - a few MB, for a machine whose Deno `install.sh` put there.
  *
- * THE COMPILED FLAVOUR IS GONE (2026-10-22, Xiaohu: "compiled can be deleted - why does it have to become
- * an internal artifact?"). It was two ~104 MB standalone binaries per target, built by `deno compile` with
- * permissions baked in, and it was deleted for reasons that were measured rather than argued:
- *
- *  - it existed on LINUX ONLY (`install.sh` refused Darwin), so half the platforms never had that door;
- *  - BOTH flavours needed Deno anyway, because a repl child is a spawned `deno` process
- *    (`loom/deno_cli.ts`), so "needs neither Deno nor a checkout" was true of `--version` and false of
- *    every conversation;
- *  - it was the only thing that made the 2026-10-21 bug possible, where a compiled loom re-execed ITSELF
- *    for the repl child and its baked-in `--allow-all` could not be narrowed by `Deno.permissions.revoke`;
- *  - and the bundle's payload does not depend on the target at all (see `tarballName` for the byte
- *    comparison), so the per-target machinery was cutting the same file once per platform.
+ * NO COMPILED FLAVOUR: a repl child is a spawned `deno` process (`loom/deno_cli.ts`), so every flavour needs
+ * Deno anyway, and the bundle's payload does not depend on the target (see `tarballName`).
  *
  * HOW. Each entry point is `deno bundle`d (minified, one JavaScript file with every module and every npm
  * package it reaches inside it). The repl child is a bundle of its own. Everything the programs read that

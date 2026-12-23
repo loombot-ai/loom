@@ -5,7 +5,7 @@
 // derives. The account page hands it something else: a ONE-TIME TICKET on a link, which this module exchanges
 // for a CLIENT lease that names the
 // device and an expiry MINUTES away, plus this phone's own `clientId` - which the ACCOUNT keeps as the name of
-// this phone and the signed lease no longer carries (it was deleted from the format, 2026-10-17). The device
+// this phone and the signed lease does not carry. The device
 // key is not in any of it, and the
 // phone never needs it: it dials with `clientLeaseProtocols(lease)` and pins the device BY ID (a hash of the
 // key, which is what `deviceId` is).
@@ -117,10 +117,7 @@ interface Answer {
  * IS THE PANEL (card t20261031-194335-9947), and this is the ONLY way the page learns which machine it is for:
  * the device id is in no store at all, so a tab the browser discarded overnight can always rebuild it.
  *
- * WHY THAT IS THE WHOLE FIX. The device used to live in `sessionStorage` beside the lease, so a discarded tab
- * lost both - and the page could not even ask for a new lease, because it no longer knew which machine it was
- * for. It said "no lease in this tab" over an address that had been working for hours (the owner's morning,
- * 2026-10-30). AN ADDRESS CANNOT BE DISCARDED.
+ * AN ADDRESS CANNOT BE DISCARDED.
  *
  * THE ALPHABET IS CHECKED, and it is the relay's own (`loom-hq` `apps/loom-relay/routing.ts` `isRoutingKey`):
  * a device id is a DNS label, so anything else - a traversal, an encoded slash, a junk segment - is an address
@@ -220,8 +217,7 @@ export function writeCredential(store: CredentialStore, credential: Credential):
 
 /**
  * Forget it: what a page does when the account says the phone was kicked - ONE device's credential, and never
- * another's. The plain key this also used to drop when it was handed no device is read by nothing now, so
- * there is no second key to forget, and a device id that names nothing forgets nothing.
+ * another's. A device id that names nothing forgets nothing.
  */
 export function clearCredential(store: CredentialStore, deviceId: string): void {
   const drop = (key: string): void => {

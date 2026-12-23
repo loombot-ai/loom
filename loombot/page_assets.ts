@@ -6,9 +6,7 @@
 // a session page, a third of it comments. A phone
 // does not need the prose. `tools/page_build.ts` runs the script and the style of each page through esbuild
 // and commits the result as `page_assets.json`; `tests/loombot_page_assets_test.ts` rebuilds it and fails when
-// the committed file is stale. (`relay/peer/page.js` and its byte-compare test followed the same pattern and
-// were deleted with the phone page on 2026-10-19; the other live instance is loom-hq's `relay_assets_test.ts`
-// over the client's document.) The artifact is a
+// the committed file is stale. The artifact is a
 // JSON module rather than a file read from disk because a compiled loombot carries its module graph and not
 // the checkout beside it: an `import ... with { type: "json" }` is in the graph, a path next to the binary
 // is not.
@@ -16,10 +14,7 @@
 // ONE SHAPE OF DOCUMENT: a `<link>` and a `<script src>` naming files whose URL carries a hash of their bytes and
 // whose headers say `immutable`, so a navigation downloads the small document and nothing else. The script and
 // the style are always FILES this loombot serves at its own origin, never an inlined copy, which is why there is
-// no self-contained form of the document. It held through the relay while the relay served this page: the
-// document was CARRIED there and its two holes were filled down the tunnel like anything else -- and document
-// and holes are ONE retirement (2026-10-17; `loombot/routes.ts` keeps the tombstone for the route that filled
-// them).
+// no self-contained form of the document.
 //
 // WHAT IS NOT IN A FILE: the per-request values. The session rows and the model's state differ for every
 // load, so they are written into the document as two `var` lines (`panelBootLine`, `providerBootLine`) in a
@@ -51,12 +46,8 @@ import {
 
 /** THE ONE DOCUMENT loombot SERVES, and the name stays because the artifact's maps are keyed by it.
  *
- * TWO UNTIL 2026-10-23, and the one that went is the reason this file got simpler: `settings` was a document
- * of its own at `/settings`, with a bundle of its own, while the same machine's model was also a sheet on
- * the edge - two ways to change one setting, and which one you got depended on where you were sitting.
- * Xiaohu: unify DOWN, the sheet wins everywhere (card t20261022-t20261023-024629-d583). So `/`, `/session/<id>`,
- * `/settings`, `/settings/models` and `/settings/devices` are all THIS document, and the sheet opens on the
- * `#settings` fragment (`routes.ts` `page()`).
+ * `/`, `/session/<id>`, `/settings`, `/settings/models` and `/settings/devices` are all THIS document, and the
+ * sheet opens on the `#settings` fragment (`routes.ts` `page()`).
  *
  * A UNION OF ONE RATHER THAN A DELETED TYPE: `pages`, `scripts` and `ENTRIES` are keyed by it, and the
  * key is what a second document would be added as. */
@@ -421,23 +412,14 @@ function accountTracesHref(origin: string | undefined): string {
 /**
  * THE ONE STRING A SKETCH ASKS FOR.
  *
- * `servedPage` below substitutes them into the document it sends, and that is the only caller left: it used
- * to be one of TWO, because the edge's worker asked this machine for them over the tunnel (`routes.ts`
- * `/slots`) and substituted them into the SAME sketch -- the remote client was the same page built from the
- * same artifact. THAT ROUTE IS GONE (2026-10-17, its tombstone is in `routes.ts`), and the drift it risked
- * went with it: an edge that rendered its own account line could disagree with this one invisibly on the
- * machine and visibly on a phone.
- *
- * IT WAS TWO UNTIL 2026-10-22: the home page's sketch had a hole for the directory this loombot works in
- * (`WORKDIR_SLOT`), and it went with the page, because the session document that replaced it is the same
- * document the relay client serves and that one has no directory to name.
+ * `servedPage` below substitutes them into the document it sends.
  */
 export function pageSlots(
   o: { account?: AccountView; onRelay?: boolean; accountOrigin?: string },
 ): { account: string } {
-  // THE ACCOUNT PAGE'S ADDRESS TRAVELS WITH THE SETTINGS LINK, AND NO LONGER WITH THE ROW (2026-11-27): the phone's
+  // THE ACCOUNT PAGE'S ADDRESS TRAVELS WITH THE SETTINGS LINK, (2026-11-27): the phone's
   // row (`onRelay`) goes to `/` - the servers page on the origin its own document is served from - so it needs no
-  // origin at all. `o.accountOrigin` is still here for the settings sheet's traces link (`accountsAt` in `routes.ts`,
+  // origin at all. `o.accountOrigin` is here for the settings sheet's traces link (`accountsAt` in `routes.ts`,
   // read once at boot) - one answer, and a staging stack's link does not point at production.
   return {
     account: accountBlock(o.account ?? SIGNED_OUT, o.onRelay === true),

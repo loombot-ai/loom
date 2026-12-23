@@ -22,9 +22,9 @@
  * **A SESSION IS AN OPAQUE ID.** What a browser carries is a random id whose sha256 sits in a table in memory
  * (`sessions.ts`), and it is what a device signs for (`sessionRoute`). Nothing about the value can be forged —
  * which is the property a SIGNED cookie cannot have, because signing needs a long-lived key that can mint a
- * session for ANY device. The old `loom_token` name and the `v1.` format are refused rather than accepted.
+ * session for ANY device.
  *
- * What is unchanged is the cookie's SHAPE: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when the request
+ * The cookie's SHAPE: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when the request
  * arrived over https — and its LIFETIME: a `Max-Age` on the cookie, and the process's memory. A restart ends
  * every session, and the device signs for another with nobody present. `sessionRoute` sets it and says why
  * each attribute is the way it is; see
@@ -74,12 +74,6 @@ export function newToken(): string {
 
 /**
  * The cookie name. Scoped per port would be nicer, but a cookie cannot be scoped by port at all.
- *
- * **RENAMED from `loom_token` on 2026-09-22, and the old name is not accepted at all** — not even as a
- * fallback for one release. A cookie called `loom_token` held a bearer copy of the master credential, which
- * is the defect this change exists to remove, so honouring one would keep that credential live in every
- * browser that already has it. A stale cookie therefore fails CLOSED: the browser is sent to the form and
- * plants a session in its place, which costs one login and ends the old shape for good.
  */
 const COOKIE = "loom_session";
 

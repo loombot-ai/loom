@@ -128,7 +128,7 @@ function trialCode(done: Record<string, unknown> | undefined, exit: number): num
 }
 
 /**
- * ONE TRIAL OVER `loom acp` (it was a task-mode run until 2026-12-20): one session, the task as its one prompt,
+ * ONE TRIAL OVER `loom acp`: one session, the task as its one prompt,
  * then end of input, which closes the session and writes its run folder (`meta.json`, the trace) under
  * `<work>/.loom/sessions/` — where `findRun` has always looked. The trial's `ttlSec` is the CLIENT's
  * deadline (loom has no time limit of its own): a prompt that has not answered by then is a trial with no answer.

@@ -604,11 +604,6 @@ export const LEDGER: Record<string, Judgment> = {
       "tree, where 'git status' with a repo-relative path reports nothing and the run looks clean. The " +
       "second question was tools/library_publish.ts:323 until 2026-12-11 (card 212f).",
   },
-  // "duplicate: sign, verify" WAS HERE, and it is DELETED rather than reworded (2026-10-31): the pair
-  // had two production places, the daemon's Web Push key (`loombot/push.ts`, self-hosted and deleted with
-  // card t20261031-234829-f74e) and relay/lease_issue.ts's Ed25519 pair. With the daemon's key gone, one
-  // place is left and one place cannot drift against itself - so there is no question here to answer, and
-  // a ledger row claiming two would be the stale kind this file exists to fail on.
 };
 
 export interface Audited {

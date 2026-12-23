@@ -7,13 +7,12 @@
 // they dial.
 //
 // TWO READERS OF THE PATH FORM, AND THEY ANSWER DIFFERENT QUESTIONS: `deviceIdInUrl` reads the mount the seam
-// spells NOW (routing a request), and `storedDeviceId` reads the id under WHATEVER mount an address wears (a
-// credential file, which outlives the seam). See `storedDeviceId` for what the second one was measured against.
+// spells (routing a request), and `storedDeviceId` reads the id under WHATEVER mount an address wears (a
+// credential file, which outlives the seam).
 //
 // ONLY THE PATH FORM, `/server/<id>/...`, because it is the one a person writes, and because the id and the key
-// can disagree and only the path carries the id a signature is checked against (the superseded phone shell
-// `relay/peer/main.ts` argued this and was deleted 2026-10-19; the rule is this file's own, and
-// `relay/admission.ts` is where the id-is-a-function-of-the-key half lives). A URL that names no device in
+// can disagree and only the path carries the id a signature is checked against (`relay/admission.ts` is where
+// the id-is-a-function-of-the-key half lives). A URL that names no device in
 // its path is reported as naming none; there is no guessing an id out of the host.
 import { DEVICE_ID_HEX_DIGITS, deviceIdOfKey } from "./admission.ts";
 import { SEAM } from "./seam.generated.ts";
@@ -31,13 +30,12 @@ const ID_IN_PATH = new RegExp("^[0-9a-f]{" + DEVICE_ID_HEX_DIGITS + "}$");
  * `pathBelowDevice` and `deviceIdInUrl` below. It lives here, beside the other reader of the path form,
  * because BOTH ends of the tunnel need it: the socket's side takes the prefix off an ADDRESS before the
  * request crosses (`relay/peer_ws.ts`, since a socket never passes through a fetch), and the relay reads the
- * id back out of one (`idMismatch`, `loombot/relay.ts`). WHAT IT REPLACED: the old client's page read its own
- * address through a copy of this function, and both the page and the copy went on 2026-10-17.
+ * id back out of one (`idMismatch`, `loombot/relay.ts`).
  */
 export function deviceInPath(pathname: string): string | null {
   if (!pathname.startsWith(SEAM.SERVER_MOUNT)) return null;
-  // THE LENGTH OF THE MOUNT, NOT 3: it was `/d/` and is `/server/` (2026-11-16), and a slice of a number
-  // that was right for one spelling is how a rename like this takes a machine offline for an afternoon.
+  // THE LENGTH OF THE MOUNT, NOT A LITERAL: a slice of a number that is right for one spelling breaks when the
+  // mount is renamed.
   const rest = pathname.slice(SEAM.SERVER_MOUNT.length);
   const cut = rest.indexOf("/");
   const id = cut === -1 ? rest : rest.slice(0, cut);
@@ -85,15 +83,11 @@ export function urlNaming(url: string, id: string): string {
 }
 
 /**
- * THE ID A STORED ADDRESS NAMES, UNDER WHATEVER MOUNT IT WEARS (2026-11-11).
+ * THE ID A STORED ADDRESS NAMES, UNDER WHATEVER MOUNT IT WEARS.
  *
  * `deviceIdInUrl` above reads the CURRENT mount, which is what ROUTING needs and exactly what a credential
- * must not be read with: a credential file is written once and read for years, and the mount has been
- * renamed under it already (`/d/` -> `/server/`, 2026-11-16). MEASURED 2026-11-11: a machine's
- * `<scope>/.loom/relay.json` held `wss://relay.loombot.ai/d/<id>/device`, the dial went to a path the
- * deployment now 404s, every Connect on the owner's phone answered "that server is not connected to the relay",
- * and the repair was a person editing the file by hand. A reader that can only recognise its own spelling of
- * the mount is a reader that strands a machine on the day the seam moves.
+ * must not be read with: a credential file is written once and read for years, and a reader that can only
+ * recognise its own spelling of the mount strands a machine on the day the seam moves.
  *
  * THE RULE IS THE ID'S SHAPE AND NOT A COUNT OF SEGMENTS: an id is `DEVICE_ID_HEX_DIGITS` lowercase hex
  * digits (`relay/admission.ts`), and the first path segment that is one is the device this address is about.
@@ -130,7 +124,7 @@ export function relayOriginOf(url: string): string {
  * relay address goes through it: the mint (`loombot/account.ts` `relaySectionFor`), the repair a Bind press
  * makes (`sectionForThisServer`), and the repair a READ makes (`loombot/relay.ts` `relayConfigOf`). A second
  * spelling of `<SERVER_MOUNT><id><DEVICE_PATH>` is how two of them come to disagree on the day the seam
- * moves - and that disagreement, not the string, is what took a machine offline.
+ * moves.
  *
  * THE ORIGIN IS AN ARGUMENT AND NOT `relayOrigin()`: the deployment half comes from the file (at read and
  * repair time) or from the environment (at mint time), while everything after the host is derived.
@@ -142,10 +136,10 @@ export function relayUrlFor(origin: string, id: string): string {
 /**
  * `url` REPAIRED ONTO THE SEAM IT IS READ BY, or null when it names no device at all.
  *
- * WHAT IS KEPT AND WHAT IS DERIVED, because that is the whole of the fix: the ORIGIN is kept (which
+ * WHAT IS KEPT AND WHAT IS DERIVED: the ORIGIN is kept (which
  * deployment - nothing else on the machine knows it), the ID is kept (it is `H(key, port)`, and a reader
  * that invented one here would move a machine into a slot its account does not know), and the PATH is
- * DERIVED. So a mount that has been renamed, or a trailing segment that is not `DEVICE_PATH`, is repaired
+ * DERIVED. So a mount spelled differently, or a trailing segment that is not `DEVICE_PATH`, is repaired
  * rather than obeyed.
  *
  * NULL FOR A URL THAT NAMES NO DEVICE, which is an address this machine did not mint - a rig plants one and

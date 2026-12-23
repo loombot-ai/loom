@@ -77,8 +77,7 @@ exactly like a browser being asked a real question.
 MEASURED, AND IT COST AN EVENING: `probeLink` asked the link with `alive`, with a fallback
 `typeof client.ping === "function"` whose comment said "for a client built before `alive` existed - so a page
 and a bundle out of step still behave as they did". Nothing deploys them out of step. The fallback could only
-fire when the link was in a state `alive` does not answer, which is what sent the evening into a reconnect loop;
-deleted 2026-11-08 in 33a16e1.
+fire when the link was in a state `alive` does not answer, which is what sent the evening into a reconnect loop.
 
 THE TWO KINDS ARE THE SAME NINE TOKENS IN SOURCE, and only one of them is a tombstone:
 
@@ -162,13 +161,10 @@ it had been told; it was wrong to treat one report as a fact.
   before the first re-dial. The count moves in `readAgain`, where a dial actually happens.
 - **The one navigation that is not a LEAVE** is `claim`'s `location.replace(location.pathname)` after a ticket is
   spent: it reloads the same page to take a single-use ticket out of the address bar, goes nowhere, and must stay.
-- **ONE PREDICATE ANSWERS "IS THERE A LINK?" AND NOTHING ELSE SPELLS IT** (2026-10-28, finding R6 of
+- **ONE PREDICATE ANSWERS "IS THERE A LINK?" AND NOTHING ELSE SPELLS IT** (finding R6 of
   `docs/relay-review-2026-10-28.md`). `upNow(held)` - `held !== null && held !== undefined && held.ready ===
   true` - is the only place in `platform.relay.js` that may read `ready`; `send`, `linkIsDead` and
-  `resumeOnVisible` all ask it (five callers until 2026-10-29, when the two that asked it about a dial the
-  page had already given up on went with that clock). It used to be four spellings under two
-  names (`tunnelUp`, `upNow`, and an inline copy in each of two functions), and `tunnelUp`'s
-  `held !== undefined` was a case the other three did not answer. **NO UNIT TEST IN THIS TREE SEES A FIFTH
+  `resumeOnVisible` all ask it. **NO UNIT TEST IN THIS TREE SEES A FIFTH
   SPELLING** - it is behaviourally identical until the day it is not - which is why
   `tests/client_one_rule_test.ts` reads the source instead of running it. Add a caller, ask the predicate.
 - **ONE ACT PUTS A LINK BACK, AND ONE COUNTER COUNTS IT** (2026-10-28, finding R5). `redialNow()` is the only

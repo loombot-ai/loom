@@ -13,11 +13,8 @@
 // (`tools/package.ts` RUNTIME_FILES says which ones are). What the file itself is, and how to rebuild it:
 // `loombot/vendor/build.sh`.
 //
-// A SCRIPT OF ITS OWN RATHER THAN INLINED (2026-10-14), and the argument was bytes. It used to be
-// interpolated into the page's ONE script, which made that script 340,957 bytes of which 262 KB were this
-// file -- so the URL the browser fetches again whenever a line of the page changes contained KaTeX, and
-// every edit to the page, however small, cost a phone all of it again. As a file of its own it has a URL of
-// its own, hashed from its own bytes and cached for a year: an edit to the page does not touch it, and a
+// A SCRIPT OF ITS OWN RATHER THAN INLINED, and the argument is bytes (262 KB): as a file of its own it has a URL
+// of its own, hashed from its own bytes and cached for a year: an edit to the page does not touch it, and a
 // new KaTeX does not touch the page. `tools/page_build.ts` builds it into the artifact and
 // `loombot/page_assets.ts` says which pages load it and where the tag goes in the document.
 //

@@ -55,9 +55,8 @@ const T = "abc123abc123abc123abc123abc123ab";
 /** What a browser sends — the presence of `text/html` is the whole basis of "show the form, not a 401". */
 const BROWSER = { accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" };
 /**
- * A header a tunnel adds: every one of these means the request did NOT come from this machine. The rule itself
- * (`auth.ts` `isLocalRequest`, 2026-10-03) was DELETED on 2026-10-05 - it had no caller left - and what it
- * measured lives in `loom-hq/docs/remote-access.md` section 7.5, which is where the relay's marker rule reads it.
+ * A header a tunnel adds: every one of these means the request did NOT come from this machine. The rule
+ * lives in `loom-hq/docs/remote-access.md` section 7.5, which is where the relay's marker rule reads it.
  */
 const PROXY_HEADERS: Array<[string, string]> = [
   ["x-forwarded-for", "100.101.102.103"],
@@ -862,7 +861,7 @@ Deno.test("pair: the TERMINAL CHECK governs every showing — a pipe shows no co
   assertStringIncludes(shown.text, `code ${code}`);
   assertStringIncludes(shown.text, AT, "and it says where to type it");
   assert(!shown.text.includes("https://"), "and NO URL is constructed from --public-host any more");
-  assert(!/[\u2580\u2584\u2588]/.test(shown.text), "no half-block QR art: that went on 2026-10-04");
+  assert(!/[\u2580\u2584\u2588]/.test(shown.text), "no half-block QR art");
   const loud: Shown = { out: [], err: [] };
   printPairLine(shown, sink(loud));
   assertEquals(loud.err, [], "the log gets nothing when there IS a code to show");
@@ -911,16 +910,6 @@ Deno.test("pair: a Host nobody declared gets NO code — the rebinding shape, re
       noCodeIn(page.body, first),
       true,
       "the page carries no form of the code it caused",
-    );
-
-    // AND THE ROUTE THAT USED TO MINT FOR IT IS GONE (2026-10-05): not refused, ABSENT. A 403 was the old
-    // answer and it was the right one while the route existed; a route that does not exist cannot be argued with.
-    const minted = await raw(base, ["POST /pair HTTP/1.1", "Host: evil.com", "content-length: 0"]);
-    assertEquals(minted.status, 403, minted.body.slice(0, 200));
-    assertEquals(
-      codes.live()?.code,
-      first,
-      "and that POST changed nothing: it is not a route that exists",
     );
 
     // WHAT THE NAME CHECK STILL DEFENDS, and it is the thing that always mattered: a rebinding page cannot reach

@@ -40,7 +40,7 @@ import { sameSecret } from "./auth.ts";
 import type { AppCaller, AppLayer, AppRegistered, AppRegistration } from "../loom/worker/types.ts";
 
 /**
- * WHY `given` is or is not this registration's credential - the comparison `samePlayer` and `samePage` make,
+ * WHY `given` is or is not this registration's credential - the comparison `samePlayer` makes,
  * answered as the WAY it failed instead of only yes or no.
  *
  * Added 2026-10-09 for board card t20261009-213743-5340: a refusal that reports `mismatch` and a refusal
@@ -170,13 +170,6 @@ interface Registration {
   files: Map<string, Uint8Array>;
   /** The player credential, minted here and never written to disk. */
   player: string;
-  /**
-   * **THE PAGE TOKEN IS DELETED, AND THIS IS WHERE ITS FIELD WAS** (card t20261024-022904-fb60): it existed
-   * to admit a page's SOCKET, and a page has no socket. A page's data is `POST __event` under its own
-   * address, carried by the session cookie like every other request a browser makes — on the machine's own
-   * origin directly, and at the edge by the service worker. `player` above is the only credential this
-   * process mints, and `verdict` compares one thing.
-   */
   at: number;
 }
 
@@ -278,18 +271,6 @@ function newPlayerToken(): string {
 }
 
 /**
- * A fresh PAGE token: the same 16 bytes from the same CSPRNG as a player credential, for a different
- * participant.
- *
- * One generator, two uses, and the two NAMES are the point rather than tidiness — a page token and a player
- * token are minted identically and MEAN different things: one is the app's own server connecting, the other
- * is a browser showing its page. A function called `newToken` would invite the day someone hands one out for
- * the other, and the route reads which one it was given from the PARAMETER, so the two never meet.
- */
-// THE PAGE TOKEN'S GENERATOR IS DELETED WITH THE TOKEN (card t20261024-022904-fb60): one credential is
-// minted now, the player's, and a page's requests carry the session cookie like any other browser request.
-
-/**
  * Every registered app in this process, by SESSION.
  *
  * ONE instance per loombot, held by the `Registry` — because the two things that need it are the session
@@ -340,17 +321,9 @@ export class RegisteredApps {
 
   /**
    * Where this loombot answers, from `serveRegistry` once the port is real.
-   *
-   * A WILDCARD BIND IS NOT AN ADDRESS. `loombot --host 0.0.0.0` is "listen everywhere", and handing an app
-   * `ws://0.0.0.0:<port>` would make it dial a host that means nothing to a client. The caller is always
-   * local — an app MCP is spawned by the harness in the session loombot itself opened — so loopback is both
-   * correct and the narrowest thing that works.
    */
   listenOn(hostname: string, port: number): void {
-    const host = !hostname || hostname === "0.0.0.0" || hostname === "::" || hostname === "[::]"
-      ? "127.0.0.1"
-      : hostname;
-    this.#origin = host + ":" + port;
+    this.#origin = hostname + ":" + port;
   }
 
   /** `host:port` — what every URL handed back is built from. Empty until the server has bound. */
@@ -511,12 +484,9 @@ export class RegisteredApps {
       reveal: (had?.reveal ?? 0) + (reg.reveal ? 1 : 0),
       files,
       // THE CREDENTIAL SURVIVES A REPLACEMENT: rotating a secret the player is already connected with
-      // buys nothing and breaks the reconnect an app does whenever the last browser leaves. (`.player`
-      // used to be idempotent on disk for this reason; the token is in memory now and never written.)
+      // buys nothing and breaks the reconnect an app does whenever the last browser leaves. The token is in
+      // memory and never written.
       player: had?.player ?? newPlayerToken(),
-      // **AND THERE IS NO PAGE TOKEN TO CARRY OVER** (card t20261024-022904-fb60): it was minted so a page
-      // could admit itself to its own socket, and a page has no socket to admit itself to. The player
-      // credential is the one that survives a replacement, for the reason above.
       at: Date.now(),
     };
     mine.set(id, next);
@@ -656,23 +626,14 @@ export class RegisteredApps {
   /**
    * Whether `given` is this registration's player credential. CONSTANT-TIME, and every way of not having
    * one is a NO — no such session, no such app, no token given: an app with no credential must not be
-   * playable by the first caller to guess one. (The rule outlived its first home: `AppStore.samePlayer`
-   * said the same about an absent or empty `.player` file, and refused to mint one on a request path.)
+   * playable by the first caller to guess one.
    */
   samePlayer(sessionId: string, id: string, given: string): boolean {
     return this.verdict(sessionId, id, given) === "match";
   }
 
   /**
-   * **`samePage` IS DELETED WITH THE PAGE TOKEN** (card t20261024-022904-fb60), and so is the token itself:
-   * it was minted per registration so that a page could admit itself to its own SOCKET, and a page has no
-   * socket. Its requests are same-origin, they carry the session cookie like every other request a browser
-   * makes, and at the edge the service worker carries them. Nothing in this process mints a credential a
-   * page could present, which is the end of `?cred=` and of the second half of this comparison.
-   */
-
-  /**
-   * THE COMPARISON ITSELF, ANSWERED AS WHICH WAY IT FAILED. The two booleans above are this with
+   * THE COMPARISON ITSELF, ANSWERED AS WHICH WAY IT FAILED. The boolean above is this with
    * `=== match` on it; they are kept because their callers only want the answer, and every word of their
    * reasoning still holds. This form exists because a REFUSAL has to be reported WITH A REASON - the app
    * socket's routes keep one per decision and a test asserts on it - so `a credential that did not match`

@@ -10,12 +10,10 @@
 // instead of one growing server flags. Everything below the entry point is SHARED: `Session`, the
 // renderer (`web.ts` `PAGE`), the projection. Two binaries, one library.
 //
-// `loom --serve` is GONE: this binary is the only HTTP door, and the tests drive `serveRegistry` directly
-// rather than through a second entry point (`registry.ts` records the same thing).
+// This binary is the only HTTP door, and the tests drive `serveRegistry` directly.
 //
-// **LOOMBOT HAS ITS OWN COMMAND LINE, AND IT IS SHORT**. The separator and the second
-// half are GONE: `loombot` does not start `loom`, and the two are LAUNCHERS with different jobs. What is
-// left here is what a command line is the only place for - the port it binds, the names it answers to,
+// **LOOMBOT HAS ITS OWN COMMAND LINE, AND IT IS SHORT**: `loombot` does not start `loom`, and the two are
+// LAUNCHERS with different jobs. Here is what a command line is the only place for - the port it binds, the names it answers to,
 // and the GRANTS AND CAPABILITIES every agent it starts runs with. Everything else has a home that is not
 // argv: the model and the provider are configured in the panel and read from `~/.loom/config.json`, the
 // context window belongs to the model ENTRY, the scope is the directory loombot was started in, and the key
@@ -23,7 +21,7 @@
 // option", and `USAGE` is one line per flag with no argument in it: a flag's why lives in its refusal and
 // in the docs (loom-hq/docs/runner.md for the loombot sections, loom-hq/docs/remote-access.md for the tunnels).
 //
-// **WHERE THE PIECES ARE** (split 2026-09-25, a pure move: same exports, same bytes on the wire). This file
+// **WHERE THE PIECES ARE**. This file
 // is loombot as a PROCESS — argv in, a listening server out: the usage text, the two-half parse, what every
 // agent is opened with, and `main`, which locks a scope to a port and brings the server up.
 //   `routes.ts`       `serveRegistry`: every route, the socket push loop, the app relay
@@ -43,14 +41,13 @@ import { pairBanner, pairBootLine, PairCode, printPairLine } from "./pair_code.t
 import { DEFAULT_PORT } from "./ports.ts";
 import { type Device, DeviceRepo, devicesPath, isLive } from "./devices.ts";
 import { NonceTable, SessionTable } from "./sessions.ts";
-// LOOM'S OWN FLAG MAPPING, still shared - and no longer the whole of anybody's argv. loombot builds an
+// LOOM'S OWN FLAG MAPPING, shared. loombot builds an
 // object of the shape `parseFlags` returns out of the flags IT declares, and hands it to loom's own
 // `checkFlagValues` and `agentOptions`: the mapping from a flag to a session knob, and the refusal a bad
-// VALUE earns, exist once. What is gone is the other half of the old arrangement - loombot no longer parses
-// or forwards loom's argv, so a flag added to `loom` does NOT reach a loombot agent, and `USAGE` says why
-// that is the point rather than a cost.
+// VALUE earns, exist once. loombot does not parse or forward loom's argv, so a flag added to `loom` does NOT
+// reach a loombot agent.
 import { type AgentFlags, agentOptions, checkFlagValues, type LoomArgs } from "../loom/flags.ts";
-// The machine's provider config: the model a session runs on (there is no flag for it any more), the
+// The machine's provider config: the model a session runs on, the
 // ENTRY the window and the turn cap come from (`agentSessionOptions`), and the pii entry its key is read
 // from (see `sessionProvider` and `main`).
 import {
@@ -432,9 +429,7 @@ export function agentSessionOptions(
  *
  * The shared message (`config.ts` `noProviderMessage`) opens with `--provider is required`, and
  * `noModelMessage` says "pass --model MODEL_ID": both are true for `loom` and FALSE here, because loombot's
- * command line has no such flags any more - it refuses them BY NAME (`parseLoombotArgv`). A FIRST-RUN loombot is
- * exactly where a person reads this message for the first time, so it is the worst possible place to send
- * them to a flag whose answer is "gone".
+ * command line has no such flags.
  *
  * WHAT IT SAYS INSTEAD IS WHAT IS TRUE, and it is the same fix the page's own empty state names
  * (`provider_api.ts` `NO_MODEL_YET`): the PAGE is the way in, the FILE is where the answer lands, and a save
@@ -627,8 +622,7 @@ export async function main(argv: string[]): Promise<number> {
     );
     return 2;
   }
-  // THE CONFIG FILE HOLDS THE MODEL a session runs on, when the command line did not give one. That is
-  // what this milestone added, and it moves the cost of a broken file from 'loombot does not start' to 'a
+  // THE CONFIG FILE HOLDS THE MODEL a session runs on. That moves the cost of a broken file from 'loombot does not start' to 'a
   // SESSION does not start' - deliberately. A file that cannot be READ is a WARNING here and a REFUSAL AT
   // THE SESSION (see `sessionProvider`), because the page, the panel and this server must all come up: the
   // page is what fixes it, and a daemon that refused to boot would be a daemon with no way to repair itself.
@@ -687,15 +681,8 @@ export async function main(argv: string[]): Promise<number> {
     );
     return 2;
   }
-  // **THE SESSION LIST IS THE DISK, AND IT IS THIS DIRECTORY'S** (2026-11-08, card
-  // t20261108-160047-11f1). It used to be one machine-level file under HOME — `<scope>/.loom/loombot/`'s
-  // replacement — because a session list was held to be a fact about the person rather than about one
-  // folder. The rename of the daemon's directory under `~/.loom` priced that: the file was not at the new
-  // path, loombot found nothing, wrote an empty one, and every workspace a person had vanished with nothing
-  // able to warn him — a machine-level file is invisible to every workdir that could have held a copy. And
-  // the reason the file gave has gone: `POST /apis/sessions` takes only `{text}`, so a session exists only
-  // in this daemon's own directory. So the list is `<scope>/.loom/sessions/`: the folders that hold a
-  // conversation ARE the sessions, and there is no second copy of that fact to go missing.
+  // **THE SESSION LIST IS THE DISK, AND IT IS THIS DIRECTORY'S**: `<scope>/.loom/sessions/`. The folders that
+  // hold a conversation ARE the sessions, and there is no second copy of that fact to go missing.
   //
   // WHAT IS STILL A FILE — `<scope>/.loom/sessions/retired.json` — is the one thing a folder cannot say: the
   // ids a delete let go of, which are never reissued because a browser tab holds one in its URL, its socket
@@ -704,9 +691,8 @@ export async function main(argv: string[]): Promise<number> {
   //
   // **A FILE IN ANOTHER SHAPE IS A REFUSAL, NOT AN EMPTY PANEL** (2026-11-04). `readRetiredFile` reads one
   // spelling and throws on any other - the path, the shape it expected, and what the file holds - so
-  // `Registry` here does not build and this process exits WITHOUT binding. Nothing catches it: the previous
-  // behaviour was a tolerant read, and the tolerant read turned a stale file into a panel that came up
-  // quietly empty, which is the failure nobody can see. One machine, one spelling, said out loud at boot.
+  // `Registry` here does not build and this process exits WITHOUT binding. Nothing catches it: a tolerant read
+  // would turn a stale file into a panel that came up quietly empty, which is the failure nobody can see. One machine, one spelling, said out loud at boot.
   const registry = new Registry({
     // THE SESSION BOUNDARY, and it is the SCOPE: the directory loombot was started in, resolved once above.
     // Every session works here — there is no per-session directory and no request can name one — and it is
@@ -726,9 +712,6 @@ export async function main(argv: string[]): Promise<number> {
     // is consulted for the NEXT session, not for this one.
     sessionOptions: sessionOptionsFor(agent, { home }),
   });
-  // `refuseReason` used to live here, refusing `--no-token` on a non-loopback bind. It went with the flag:
-  // an empty token is now impossible to ask for and `serveRegistry` throws on one, which covers every host
-  // rather than only the ones that are not loopback.
   // THE PAIRING CODE, one per process: the same store is handed to `serveRegistry` so that a redemption and a
   // showing cannot disagree about which code is live. What may be done to it is the rule (`pair_code.ts`): a
   // request for the page may SHOW what is live, and nothing anywhere may REPLACE a live one.
@@ -899,7 +882,7 @@ export async function main(argv: string[]): Promise<number> {
       }) ?? undefined;
       // A relay that refused to start has said why, in its own line; this one is for the one that did. A link
       // with no wire is NOT dialing (finding 1 of card t20261020-0844): it is up and asking, and it has already
-      // said which lease is missing - a line promising a dial here would be the same lie the old comment told.
+      // said which lease is missing.
       if (relay !== undefined && relay.client.state !== "idle") {
         relayLine("dialing out (the address is in " + relayPathOf(scope) + ")");
       }
@@ -997,16 +980,9 @@ export async function main(argv: string[]): Promise<number> {
   // the re-raise after it is never reached and the exit code stays the one it always was.
   //
   // **BEFORE THE DOOR, NOT AFTER THE START-UP TAIL** (measured 2026-12-21, tests/loombot_hangup_pty_test.ts).
-  // This used to sit at the very end of serve(), AFTER `serveRegistry` — so from the instant the port was
-  // bound, loombot answered HTTP with NO signal listener, and two awaited steps stood between the two: the
-  // relay dial, and `sweepStaleRunDirsAtStart` — whose 300 ms budget is a TIMER over an awaited walk plus a
-  // `ps` that arrives by dynamic import, so how long it takes is the machine's (a cold-cache import of
-  // `loom/doctor.ts` measured 471 ms here). A terminal that closed in that window ended loombot by the
-  // DEFAULT SIGHUP action: no `shutdown`, no `closeAll`, no group kills — the repl, the shell worker and
-  // everything in their groups were reparented to init and kept running, which is exactly the failure this
-  // handler exists to end, and the pid list is the one the CI red printed. No test sees it without widening
-  // the tail: with the tail widened, the file failed on that same list ("sleep", "shell", "cmdjob" alive,
-  // repl and cmd gone), and this line, above the door, is what made it pass at the same 3 s tail.
+  // From the instant the port is bound loombot answers HTTP, and the relay dial and `sweepStaleRunDirsAtStart`
+  // (a TIMER over an awaited walk) come after that: a terminal closing in that window with no listener would end
+  // loombot by the DEFAULT SIGHUP action and leave its children running.
   // `shutdown` is a hoisted declaration and reads only `relay`, `scope` and `registry`, all bound above.
   flushOnSignal(shutdown);
 
@@ -1112,10 +1088,8 @@ export async function main(argv: string[]): Promise<number> {
   }
   // **WHAT A SESSION STARTED NOW WOULD RUN ON, AND WHERE THAT CAME FROM.** A REPORT of one moment rather
   // than a claim about the future: the answer is recomputed per session, and a save in the page can change
-  // it while this process runs. It is the always-worth-it item the tracking note asks for - a found
-  // provider used to be silent, and "why is it answering with the wrong model" is a question this one line
-  // answers. THERE IS NO FLAG IN IT ANY MORE (`--provider` is refused): the file's `default` is the whole
-  // of where a model comes from, and the panel is what writes it.
+  // it while this process runs. "Why is it answering with the wrong model" is a question this one line
+  // answers. The file's `default` is the whole of where a model comes from, and the panel is what writes it.
   const bootChoice = bootConfig === undefined
     ? undefined
     : resolveSpec({ config: bootConfig, path: configPath() });
@@ -1186,29 +1160,23 @@ export async function main(argv: string[]): Promise<number> {
   // A blank line, so what follows reads as its own block in a terminal.
   console.error();
   // **A START PRINTS NO CODE — THE PHONE'S WAY IN IS ASKED FOR, NOT ANNOUNCED** (Xiaohu, 2026-10-06, his last
-  // word on it). This line printed six digits on the way up, then printed them only while the table held no
-  // live device; now it prints none under any circumstances, because A CODE IS PRINTED WHEN SOMEBODY REQUESTS
-  // THE DOOR - not on the first start of a fresh machine, and not for a local browser either. What is left here
-  // is which of TWO SENTENCES to say, and the device table opened above is what picks it:
+  // word on it). It prints none under any circumstances, because A CODE IS PRINTED WHEN SOMEBODY REQUESTS
+  // THE DOOR - not on the first start of a fresh machine, and not for a local browser either. What this line does
+  // is pick which of TWO SENTENCES to say, and the device table opened above is what picks it:
   //
   //   paired    "already paired — to add another device, open <at>pairing"
   //   unpaired  "no device paired yet — a code is printed when somebody opens <at>pairing, which is where it is
   //             typed in" — the page is where a person was going to end up anyway, so naming it is not an
   //             extra step.
   //
-  // Xiaohu asked for a QR on this line once (2026-10-03); it went on 2026-10-05, because the relay's device
-  // list is what does the discovering and a QR drawn now is a thing the next release deletes. Six digits are
-  // still the shape, because tapping six digits is the shape a phone can do - they are just printed by the
-  // request below rather than here.
-  //
   // **AND A REQUEST FOR THE PAGE IS THE ONE THING THAT PRINTS ONE**: a phone opens
   // `/pairing` while somebody is standing at this machine, and the terminal may have scrolled past the code -
   // so the page re-prints the LIVE one, and never rotates it. `pairBanner` is reached from that page and from
   // nowhere else, which is what "no second caller" means; a second caller is the bug. THE PAGE IS TWO
-  // REQUESTS SINCE 2026-11-08 - the `GET` for a person at the door, and `POST /pairing/code` for a browser
+  // REQUESTS - the `GET` for a person at the door, and `POST /pairing/code` for a browser
   // whose own sign-in failed (`routes.ts`, `pair_code.ts` `pairDoor`) - and neither of them rotates anything,
   // which is the property "no second caller" was protecting. What ends a code is the clock, a redemption,
-  // three wrong tries, or the process, which is what it was before any of this.
+  // three wrong tries, or the process.
   //
   // **STDOUT, AND ONLY WHEN THAT IS A REAL TERMINAL — WHICH IS THE SECURITY OF IT.** A code goes to stdout
   // because stderr IS loombot's log, and a code in a log is a code an agent can read: that is exactly the hole
@@ -1220,7 +1188,7 @@ export async function main(argv: string[]): Promise<number> {
   //
   // WHAT IT COSTS, said plainly: once somebody asks for the page, that code sits in the terminal's scrollback
   // and is a way IN for five minutes - one use, three wrong tries, and then it is gone. That is the whole of
-  // the trade, and the start no longer makes it on anybody's behalf.
+  // the trade, and the start does not make it on anybody's behalf.
   const paired = devices.list().some((d: Device) => isLive(d, Date.now()));
   printPairLine(pairBootLine({ ...pairWhere, paired }));
   // STALE RUN TEMP DIRS, now that the server is up. A loombot quit bounds its own removal (`TMP_REMOVE_MS`)
@@ -1275,8 +1243,7 @@ export async function main(argv: string[]): Promise<number> {
  * answers on loopback and nothing else does.
  *
  * ASKED rather than looked up. A file of live instances under `~` would be a second account of the truth —
- * stale after a kill -9, and a machine-global one at that, which is the shape this whole change is moving
- * away from. The process holding the port is the only thing that cannot be wrong about holding it.
+ * stale after a kill -9, and a machine-global one at that, which is the wrong shape. The process holding the port is the only thing that cannot be wrong about holding it.
  *
  * `null` for every way of not knowing — nothing listening any more, something that is not a loombot, a
  * body that is not the JSON we expect, a hang — because the caller has one useful thing to say in all of

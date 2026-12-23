@@ -2985,9 +2985,7 @@ async function claim(ticket) {
     // THE LEASE STRING TOO, AND IT IS A SECOND KEY ON PURPOSE: `leaseHeld` answers "does this tab hold a
     // lease it can dial with", and the map `writeCredential` fills is keyed BY DEVICE for `LoomClient`'s
     // sake. THE OTHER WRITER OF BOTH IS `renew()`, forty lines above, and it writes the same pair in the
-    // same order for the same reason: a credential is not this tab's until these two agree. This comment
-    // said "written here and only here" until 2026-10-20, which `renew()` had been contradicting since it
-    // learned to store a renewal.
+    // same order for the same reason: a credential is not this tab's until these two agree.
     safeStore().setItem(leaseKeyFor(credential.deviceId), credential.lease);
     // THE TICKET IS SPENT AND THE PAGE RELOADS WITHOUT IT: the address a person can copy from the bar must
     // not be a single-use one, or a refresh is a lockout.

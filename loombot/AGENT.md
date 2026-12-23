@@ -13,20 +13,11 @@ through, and the account this workdir is bound to. This file is the part that wo
 already standing here; the file map is the code, and the long form of each fact is the library entry named
 at the bottom.
 
-## The page sources left this directory on 2026-10-15, and the built bytes stayed
+## The page sources are in `client/` and `shared/`, and the built bytes are here
 
-The single most disorienting fact about this directory: the modules most prose names here are gone, and
-what remains is the barrel, the build's own list, the artifact and the gate.
-
-| prose (and older comments) may name it as                       | where it is                                                                                                                           | 2026-10-19   |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `loombot/web_page_html.ts`                                      | `shared/web_page_html.ts` - `PAGE` (`String.raw`) and `panelHtml`                                                                     | moved        |
-| `loombot/web_panel_css.ts`, `web_shell_css.ts`                  | `shared/` - `PANEL_CSS`, `SHELL_CSS`                                                                                                  | moved        |
-| `loombot/theme.ts`                                              | `shared/theme.ts` - `THEME_CSS`, `themeResponse`                                                                                      | moved        |
-| `loombot/web_page_js.ts`, `web_panel_js.ts`, `web_parser_js.ts` | `client/conversation.js`, `client/panel.js`, `client/markdown.js`                                                                     | deleted here |
-| `loombot/page_assets.json`                                      | still here, **committed** - the page scripts as BYTES                                                                                 | 722 KB       |
-| `loombot/web.ts`                                                | still here - the BARREL everything else imports                                                                                       |              |
-| `loombot/page_assets.ts`                                        | still here - `ENTRIES` names `client/pages/session.js` (ONE document since 2026-10-23), and the served URLs are hashed from the bytes |              |
+`loombot/web.ts` is the BARREL everything else imports; `loombot/page_assets.json` is **committed** - the page
+scripts as BYTES - and `page_assets.ts` `ENTRIES` names `client/pages/session.js` (ONE document), with the
+served URLs hashed from the bytes.
 
 - **`loombot/web.ts` is one door with two kinds of thing in it**, and the comment in the file is the whole
   argument. A caller that needs only a TYPE can write `import type { WebItem } from "./web.ts"` and load
@@ -35,16 +26,14 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 - **After ANY edit that reaches a page, run `deno task build`** and commit `loombot/page_assets.json`.
   `tests/loombot_page_assets_test.ts` compares the committed bytes against a fresh build; the pre-push gate
   is what usually notices, eleven minutes in. Never hand-edit that JSON. (The relay's own copy of the
-  client is a SECOND artifact, built in this repo into the edge's - see `client/AGENT.md`; the old
-  `relay/worker/remote_assets.json` is gone with `relay/worker/`.)
+  client is a SECOND artifact, built in this repo into the edge's - see `client/AGENT.md`.)
 - **`loombot/page_script_names.ts` is the gate on a page's client code**, and it survives the split because a
   bundler resolves imports and says nothing about a FREE name. It walks every module the page's entry
   point reaches and reports a name no module declares. A page can also load a module another page does not
   - that is the second thing it checks.
 - **What is STILL a template literal, and what that costs**: `PAGE` in `shared/web_page_html.ts` is
   `String.raw` (a backslash reaches the browser verbatim) and it is the page at `/`, at `/a/<id>` and at the
-  relay client's `/client/`, and at `/settings` — one document since 2026-10-22, when `loombot/home_page.ts` was
-  deleted, and the only one since 2026-10-23, when `loombot/settings_page.ts` went the same way;
+  relay client's `/client/`, and at `/settings` — one document;
   `serve.ts`'s `USAGE` is a literal too. A backtick or a `${` inside any of them - **in a comment as much as in code** - ends the
   string. And `deno check loombot/main.ts` does NOT see them: `page_assets.ts` ships the built bytes, so the
   sources are outside the daemon's module graph. `deno fmt <file>` fails loudly, a test does too; the type
@@ -88,7 +77,7 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   grep.
 - **The agent card is `drawAgents` (`client/conversation.js`), and only the PAGE ever duplicated the
   state.** An ended agent is the CSS class `ended` (`shared/web_shell_css.ts`) on the name AND the status
-  cell, and the `ended (stopped)` pair the page used to draw is gone - the file's own comment records why.
+  cell.
   The CLI draws the bare `WorkerStatus` (`loom/cli/commands.ts` `walk()`, `loom/cli/status.ts`
   `formatStatus`), so a wording change here is ONE renderer, not two.
 - **Every space in these sheets is a step of a scale**: `--sp-1..5` and four primitives (`.fieldrow`,
@@ -104,38 +93,29 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 - Notices are pinned by EQUALITY (`assertEquals`), and the archive is asserted ON DISK
   (`archivedBeside`, `tests/loombot_panel_test.ts`) - not through the notice.
 
-## Doors, tokens and sockets - the paths are `/apis/...` now
+## Doors, tokens and sockets - the paths are `/apis/...`
 
 - **`/apis/version`, `/apis/server`, `/apis/sessions`, `/apis/devices*`, `/apis/provider*`,
-  `/apis/account/bind|unbind`, `/apis/close`.** `GET /slots` and `/markdown/parse.js` were deleted (with
-  the page that asked for the first, and when the parser was bundled into the page for the second), and
-  `/connect` and `/login` are not aliases of `/pairing` - they are gone.
+  `/apis/account/bind|unbind`, `/apis/close`.**
 - **The name check is computed once per request and spent at ONE `if`** (`originAndHostRefusal`, spent in
   `routes.ts`). Everything BELOW it is guarded, including the app-socket branches and
   `/a/<id>/ws`; the routes deliberately ABOVE it are the pairing page and its three exchanges,
-  `/apis/version`, `/apis/server`, `/theme.css` and `/favicon.ico`. `serve.ts` declares the relay's own
+  `/apis/version`, `/apis/server` and `/favicon.ico`. `serve.ts` declares the relay's own
   host out of `relay.url` into `publicHosts`, which is what lets a phone's requests through the relay be
   admitted while a cross-site `Origin` is refused with 403 before any credential is compared.
-- **An app PAGE has no socket, and the token that admitted one is deleted** (card `t20261024-022904-fb60`).
+- **An app PAGE has no socket.**
   A page's data is `POST /a/<id>/app/<name>/__event`, admitted by the same session cookie as every other
-  request from a browser, answered by the frame the page draws; `routes.ts` `appPageSnippet` no longer
-  splices a credential into the page it serves, and `registered.ts` mints one credential — the PLAYER's,
-  presented as `?player`, which is still a handshake with no cookie that must not be admitted on one.
-  `loombot/admissions.ts` is the tally, and `explain()` is its sentence; `page-token` is gone from it.
+  request from a browser, answered by the frame the page draws; `registered.ts` mints one credential — the PLAYER's,
+  presented as `?player`, which is a handshake with no cookie that must not be admitted on one.
+  `loombot/admissions.ts` is the tally, and `explain()` is its sentence.
 - **loombot HOLDS AN APP'S PAGE BYTES** - the files travel INSIDE the registration, and loombot never reads
   the app's own files. So editing an app's page needs a RE-registration (the app process re-publishes),
   never a loombot restart, and curling the app's URL without the session cookie returns a 401 stub that
   greps exactly like a failed fix.
 - **AN APP PAGE HAS NO CHANNEL AND NOTHING TO REDIAL** (card `t20261024-022904-fb60`): `appPageSnippet`
-  used to rewrite `window.WebSocket` before any app script ran, so an app published before the fix got one
-  anyway — that rewrite is DELETED with the page's socket. What it splices now is the panel dismiss and the
-  `loom/app-changed` document event, and it splices them into the bytes loombot serves, so an app published
+  splices the panel dismiss and the `loom/app-changed` document event, and it splices them into the bytes loombot serves, so an app published
   long before either gets them too. Do not also do it in an app.
-- **`/theme.css` is loombot's published palette for pages it does not render** (`themeResponse`,
-  `shared/theme.ts`, `no-store`) - and ONE URL IS SERVED BY TWO SERVERS: the landing deploy serves its own
-  copy, and the links live in the app pages of this repo and of `loom-hq`. Moving it is ~20 files and a
-  redeploy, not the three edits the design counted. `/favicon.ico` stays at the root - loombot answers its
-  own with a 204.
+- **`/favicon.ico` is at the root** - loombot answers its own with a 204.
 - **A long-running loombot serves a MIX of two versions**: it loads its modules once at start and serves
   asset URLs hashed from the bytes on disk NOW. One-off "Importing a module script failed" that goes away
   after a switch is this, not a regression - the fix is a restart, at a moment when nothing long is in
@@ -161,8 +141,7 @@ what remains is the barrel, the build's own list, the artifact and the gate.
 
 - **The credential is a DEVICE, not a token.** A browser generates a P-256 keypair (`extractable: false`)
   and hands loombot the public half; what it carries afterwards is an opaque session id whose `sha256` is all
-  the process keeps (`sessions.ts`), in memory only. `--token`, `LOOMBOT_TOKEN`, `master.key` and
-  `loom_token` are GONE and refused fail-closed. The cookie is `loom_session_<8 hex>` - an FNV hash of the
+  the process keeps (`sessions.ts`), in memory only. The cookie is `loom_session_<8 hex>` - an FNV hash of the
   SCOPE, because browsers do not scope cookies by port - `HttpOnly; SameSite=Lax; Path=/; Max-Age=900`,
   `Secure` only over https.
 - **The six-digit code is minted only while loombot's stdout IS A TERMINAL** (`pair_code.ts`; `isTerminal` is
@@ -188,21 +167,18 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   script and a WebSocket upgrade get a plain `401` whose body says where the code is.
 - **ACCOUNT_ORIGIN decides the stack** (default `https://loombot.ai`, read once per server and handed on).
   A credential, a lease and the relay section belong to the WORKDIR:
-  `<scope>/.loom/account.json`, `<scope>/.loom/lease.json`, `<scope>/.loom/relay.json` - **the
-  machine-level slots (`~/.loom/accounts/<stack>.json`, `config.relay.lease` - refused as an unknown field
-  now, 2026-11-04) are no longer read at all**,
-  which is the cut that makes one workdir one device. The device id is derived from that workdir's device
+  `<scope>/.loom/account.json`, `<scope>/.loom/lease.json`, `<scope>/.loom/relay.json` - which
+  is what makes one workdir one device. The device id is derived from that workdir's device
   key (`deviceIdOfKey`), so a `login` run from the wrong directory pairs the wrong device.
 - **The paired-browser table is `<scope>/.loom/devices.json`** (`devices.ts` `devicesPath(scope)`), not
   `~/.loom/devices.json`: two workdirs on one machine have two tables, and revoking in one leaves the
   other alone. The table's write order matters - `DeviceRepo.#write` writes the file FIRST and updates
   memory only on success, which is what makes `revoke` answer whether it was recorded, and what separates
   a 404 ("not live") from a 500 ("the table could not be written").
-- **The session LIST IS THE DISK** (2026-11-08, card t20261108-160047-11f1): the folders under
+- **The session LIST IS THE DISK**: the folders under
   `<workdir>/.loom/sessions/` that hold a `conversation.jsonl` are the sessions, read by `sessionFolders`
   and by nothing else. There is no index to lose, so a rename under `~/.loom` or a missing file cannot
-  empty the panel - which is what the machine-level `~/.loom/loombot/sessions.json` did when the daemon's
-  directory was renamed. `create` makes the folder (with an empty conversation, which is what the scan
+  empty the panel. `create` makes the folder (with an empty conversation, which is what the scan
   asks for); `delete` archives that conversation, so the folder stops being a session.
 - **A session folder also holds the LIST ROW** (card t20261109-144538-1c13): `row.json` beside the
   conversation, carrying the name and its source, `turns`, `last`, the unconverted marker and the
@@ -214,33 +190,30 @@ what remains is the barrel, the build's own list, the artifact and the gate.
   the two are not related.) The row has ONE generator (`rowOf` in `loom/sessions.ts`), and
   `tests/session_row_test.ts` asserts the list drawn from rows equals the list drawn by parsing — so a field
   is added in one place and the test says the two readings still agree.
-- **The one file that stays is the RETIRED ids**: `<workdir>/.loom/sessions/retired.json`, holding
+- **The one session-list FILE is the RETIRED ids**: `<workdir>/.loom/sessions/retired.json`, holding
   `{"retired":["<id>", ...]}` - an id is issued once and never reused because a browser tab holds one.
   It is inside the workdir, so moving or removing a workspace takes its retired ids with it. It has ONE
   spelling, and the read REFUSES by name: a bare array, the old index's shape, a file that is not JSON, and
   a row whose `path` is not this workdir (nothing can write one - `create` refuses a directory that is not
-  the workdir). A file in any of those shapes stops the boot, which is louder than the panel that used to
-  come up quietly empty.
+  the workdir). A file in any of those shapes stops the boot.
 - **`loombot/account.ts login` needs a real pty** (`if (!Deno.stdout.isTerminal()) throw ...`) - the six
   digits must not reach a log. `script -q /dev/null <cmd>` works; so does `pty.fork()`. The verb is
-  `Deno.args[0]` and an unknown first word is refused BY NAME (fixed 2026-10-19).
+  `Deno.args[0]` and an unknown first word is refused BY NAME.
 
 ## The model and the provider surface
 
-- **It is a FULL-SCREEN PAGE of the one document (the owner, 2026-11-25; a page inside the drawer for a day
-  before that, and a sheet before that), and there are no presets.** The page takes the viewport's width and
+- **It is a FULL-SCREEN PAGE of the one document (the owner, 2026-11-25), and there are no presets.** The page takes the viewport's width and
   hides the drawer while it is up; the app bar's action slot holds `close`, which returns to the session view. The form is `#provform` in the `model` block of `#settingspage`, opened by a row's `edit` or
   by `add a model`, and the page is reachable as a PLACE at `/settings`, `/settings/models` and
   `/settings/devices` - three addresses that answer with `/`'s bytes. The vocabulary is the CONFIG FILE's:
   `protocol` (never `kind`, and the endpoint is `baseUrl` and never `url`: a file still spelling either is
-  REFUSED by name at the read - the reading and rewriting pass that understood them is deleted, 2026-11-04),
+  REFUSED by name at the read),
   `keyEntry`. `PROTOCOL_SERVICES` in `loom/providers/config.ts` is the one table of services; the field
   order is the coupling's (endpoint before key variable) and the markup is `shared/settings_view.ts` while
   the script is `client/panel.js`.
 - **The routes are `/apis/provider`, `/apis/provider/delete`, `/apis/provider/default`,
   `/apis/provider/verify`** - the list in `routes.ts` is spelled out, so a route added in `provider_api.ts`
-  is DEAD until it is named there (measured once already). `POST /apis/provider/key` was deleted
-  2026-10-17 for having no caller.
+  is DEAD until it is named there.
 - The key is WRITE-ONLY (`publicEntry` names every field one by one - never spread a config entry), a key
   is REFUSED when the bind is not loopback (a `keyEntry` NAME is still accepted there), and every write ends
   in a MINIMAL live call answering `verified` or `unverified`. A `POST` body sets only the fields it
@@ -262,11 +235,9 @@ agent loses its shell, a capability denied by omission.
 ## What is OPEN here, carried from the entries as open rather than as fact
 
 - **One workspace's app can drive every other workspace's agent.** Apps are served from loombot's OWN
-  origin and the session cookie is `Path=/`, and the app panel's frame carries NO sandbox since
-  2026-11-06 — the attribute it had was escapable (`allow-scripts` beside `allow-same-origin`: measured, the
-  frame read `parent.document` and removed its own sandbox), so it is gone rather than left as a promise. An
-  app's own URL opened outside that frame is not sandboxed either — the panel's ↗ item that used to open it
-  is gone (2026-10-24), but the URL is one loombot serves and typing it is the whole of what a tab needs -
+  origin and the session cookie is `Path=/`, and the app panel's frame carries NO sandbox (`allow-scripts` beside `allow-same-origin`
+  is escapable: the frame can remove its own sandbox). An app's own URL opened outside that frame is not
+  sandboxed either — the URL is one loombot serves and typing it is the whole of what a tab needs -
   so a model-written app in workspace A can dial `/a/<B>/ws` with the owner's cookie. The fix is a separate
   origin with a per-workspace scoped token, or at minimum a per-workspace cookie path; the review of
   2026-09-25 called it the largest gap in the design and it was still open then.
@@ -304,12 +275,6 @@ come here) is why several of them were LEFT. Verified against this tree on 2026-
 TWO ENTRIES: `loombot-panel-notices/` - its README.md is the notice rule (MOVED) and its README.md is the
 Safari-rig procedure for pressing a panel verb (LEFT, a rig fact).
 
-**AND A MOVED ENTRY'S FOLDER IS NOW RETIRED** (2026-10-24): `app-page-token`,
-`loombot-app-socket-page-token-through-relay` and `loom-app-page-reconnect` are in the library's `_removed/`,
-because the subject of all three was the APP PAGE's socket and its `?cred=` token, and both are gone. A name
-in the list below is a record of where a fact came from — the fact is in this file, and the folder is no
-longer somewhere to go and read.
-
 **MOVED** (their substance is above): `loombot-door-name-check`, `app-page-token`,
 `loombot-app-socket-page-token-through-relay`, `a-cross-origin-client-cannot-open-a-session-socket`,
 `relay-phone-panel-door`, `loom-app-page-reconnect`, `loombot-pairing-code-is-tty-only`,
@@ -336,18 +301,6 @@ with the rig entries in the library); the category's own `README.md` (the area's
 **REFUTED**, kept and said so - every one of these is a claim that was true when written and is false in
 this tree, each with the check that says so:
 
-- **`inlining-a-module-into-a-loombot-page`** - the whole assembly it documents is gone:
-  `loombot/web_parser_js.ts`, `loombot/web_markdown_js.ts` and `loombot/markdown_module.ts` do not exist, and
-  `routes.ts` says the `/markdown/parse.js` route went with the inlining. The parser travels as
-  `client/markdown.js` bundled by `tools/page_build.ts` now. Only its template-literal traps survive.
-- **`adding-a-part-to-loombot-status-row`** - the part it was written for, `#refusals`, was deleted: nothing
-  under `loombot/`, `shared/` or `client/` holds a `#refusals` element or rule, `shared/web_shell_css.ts`'s
-  collapse rule has three clauses, and `tests/web_test.ts` asserts `!PAGE.includes("#refusals")`. And every
-  file it names has moved.
-- **`phone-account-line-comes-from-slots`** - `GET /slots` was deleted on 2026-10-17 with the page and
-  artifact that asked for it, so the route it is entirely about no longer exists. What survives is the half
-  that was always right - the DOCUMENT route and `onRelay` - and that is what
-  `tests/loombot_slots_relay_test.ts` is now named for.
 - **`loombot-account-stacks`** - the machine-level, per-stack storage it describes is not read at all:
   `readAccount` says the slot under `~/.loom/accounts/` is "not read, not moved and not mentioned", and
   `readLease` says the same of its own two carriers. The surviving rule (the stack is `ACCOUNT_ORIGIN`; a

@@ -1,4 +1,4 @@
-// THE DEVICE'S OWN HALF OF THE DOOR, IN ONE COPY (2026-10-06).
+// THE DEVICE'S OWN HALF OF THE DOOR, IN ONE COPY.
 //
 // TWO PAGES NEED IT, AND NEITHER MAY HAVE A COPY OF ITS OWN. The pairing page signs a device in with the
 // key in IndexedDB. So does the PANEL, whose own read meets a 401 the moment the session cookie's
@@ -13,12 +13,8 @@
 // lands, because a person opened the door on purpose; the panel must not, because a background read that
 // moves the page is the defect this module exists to remove.
 //
-// **A REAL MODULE NOW (2026-10-15), AND THE IIFE IS GONE WITH THE STRING.** This was `client/device.js`,
-// a `String.raw` literal returned by `deviceSessionScript(door)` and interpolated into each page's own
-// script: the wrapper existed to keep this code's names out of a scope it shared with everything else on
-// the page, and a module HAS that scope, so the wrapper only hid the code from `deno fmt`, `deno lint` and
-// `deno check`. What is left of the parameter is two build-time constants: `LOOM_DEVICE_PREFIX` and
-// `LOOM_DOOR`, which `tools/page_build.ts` defines from the values it is given. The pairing page still
+// **A REAL MODULE.** Two build-time constants parameterise it: `LOOM_DEVICE_PREFIX` and
+// `LOOM_DOOR`, which `tools/page_build.ts` defines from the values it is given. The pairing page
 // carries these bytes INLINE -- nothing under the door may be a file a browser fetches -- and gets them by
 // bundling this module (`loombot/page_assets.ts` `INLINE.device`).
 //

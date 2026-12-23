@@ -26,41 +26,17 @@ idle machine, paste the number in, or a guard test fails — went with `tools/la
 SLOW is a CLOCK, not compilation: sleeping, spawning, retrying. That is why nothing here records a
 duration, and why `tests/test_changed_test.ts` can assert the selection instead of a timing.
 
-## The 2026-10-10 split of `loombot_disk_history_and_push_test.ts`
+## The loombot disk and page tests
 
-That file is gone, and the sentence in its header — `Separate causes, one report, so they are pinned
-together` — is retired with it. It had grown to 4736 lines and 80 `Deno.test` in two worlds that shared
-nothing but a preamble: its first 1052 lines (13 tests) were the disk half of the 2026-09-21 report
-(registry projection, the push loop, panel order, the page route, against a real loombot), and the rest
-was the fake-DOM page suite — markdown, images, tabs, the composer — which the name (`_and_push`)
-described 6 of. It is now five test files over two fixtures, 80 tests unchanged:
-`loombot_disk_history_test.ts` (13), `web_conversation_test.ts` (16), `web_markdown_test.ts` (19),
-`web_app_test.ts` (19), `web_status_test.ts` (13), with `fixtures/loombot_page.ts` (the fake DOM and the
-13 helpers that were scattered among the web tests) and `fixtures/loombot_registry.ts` (`fixture`,
-`withServer`, `SCOPE`, the CLI-written conversations).
+Five files over two fixtures: `loombot_disk_history_test.ts` (the registry projection, the push loop, panel
+order and the page route, against a real loombot), and the fake-DOM page suite — `web_conversation_test.ts`,
+`web_markdown_test.ts`, `web_app_test.ts`, `web_status_test.ts` — with `fixtures/loombot_page.ts` (the fake
+DOM and its helpers) and `fixtures/loombot_registry.ts` (`fixture`, `withServer`, `SCOPE`, the CLI-written
+conversations).
 
-**The file itself is gone now (2026-10-10).** The split COPIED rather than moved, so it stayed on with 80
-of its 81 tests byte-identical to a copy in one of the five — and a change to one page file went on
-selecting all 81 of them. Those 80 came off it first (commit `ffddc7b`), which left the one test no other
-file had: `web top row: open-in-a-new-tab is one real link to the app on screen, hide beside it, and no tab
-carries an arrow` — page markup, needing no disk fixture. It moved into `web_app_test.ts` (now 20 tests),
-the file is deleted, and no test name was lost: the set of names the suite registers is unchanged. (That
-one name has since changed with the thing it tested: the panel's ↗ item was deleted on 2026-10-24 (card
-t20261024-open-in-tab), so the test is now `web top row: the apps menu is the apps and Hide, no tab carries
-an arrow, and nothing there opens a tab`.)
-
-**Why `pinned together` stopped being a reason, measured.** This checkout is 143 commits ahead of
-`origin/main`, so `deno task test:changed` selects 114 of 159 test files whatever changes and cannot
-show the reach of anything; the probe below was run in a CLONE whose `origin/main` IS its own HEAD, with
-exactly one file changed. A page-only change (`client/panel.js`) selected 10 test files and 226
-tests, the whole 80-test file among them; after the split the same probe selects 13 files and 213 tests —
-the nine page tests, the four `web_*_test.ts`, and NOT `loombot_disk_history_test.ts`. A registry-only
-change selects 380 tests before and 342 after.
-
-**The rule that makes that hold.** `loombot/web.ts` is a BARREL: it re-exports `WebItem` and
+**The rule that keeps them apart.** `loombot/web.ts` is a BARREL: it re-exports `WebItem` and
 `projectRich` (which live in `loombot/web_items.ts`) ALONGSIDE `PANEL_JS`, `PAGE` and the CSS. Importing a
-TYPE through the barrel put a test file on the import graph of the page script — which is how the disk
-tests were being selected by a page change at all — so the disk half and `fixtures/loombot_registry.ts`
+TYPE through the barrel puts a test file on the import graph of the page script, so the disk half and `fixtures/loombot_registry.ts`
 take `WebItem` from `loombot/web_items.ts`. A shared fixture is placed by the same reasoning: a name the
 disk tests need must not come from a module that reaches the page.
 
@@ -97,9 +73,6 @@ disk tests need must not come from a module that reaches the page.
 | `tui_overlay_pty_test.ts`                                                                                                                     | The overlay on a REAL terminal: `/jobs` then `q` gives the conversation back row for row, the prompt does not move, and output that arrived while it was up reaches the log. Drives loom under a real pty (macOS `script(1)`, `stty` for the size) and reads the screen with `@xterm/headless`, whose alternate screen is real — pyte had none, which is how the regression shipped. No interpreter; skipped loudly without that pty dialect. |
 | `ink.tsx`                                                                                                                                     | Not a test — the helper that renders an ink component and counts the rows it drew, without a terminal.                                                                                                                                                                                                                                                                                                                                        |
 | `fixtures/`                                                                                                                                   | `mini_mcp_server.ts` — a real MCP server over stdio, no SDK; `http_mcp_server.ts` — one over Streamable HTTP; `tui_pty.ts` — loom under a real pty, screen read by xterm.                                                                                                                                                                                                                                                                     |
-
-`retry_test.ts` was **deleted on 2026-09-14** along with `fetchWithRetry`: both SDKs retry now, and
-`providers/retry.ts` holds only the policy numbers.
 
 ## A gate that is not a test: the description
 

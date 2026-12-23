@@ -32,8 +32,7 @@
 // t20261021-003315-7b45; rewritten 2026-11-08). `pairDoor` below is the other half of "who may be shown
 // one", and it asks about THE REQUEST rather than about the device table: a restart empties the session
 // table (`sessions.ts`) exactly as fifteen idle minutes empty a cookie, so every lapsed browser arrives
-// looking like a stranger - and the door used to answer that by minting a code under a boot line already
-// saying this machine was paired. It now shows one only for a request that was NOT sent here; one that
+// looking like a stranger - so the door shows a code only for a request that was NOT sent here; one that
 // WAS sent here asks for it itself, after a sign-in that failed.
 //
 // **WHERE A CODE IS SHOWN: stdout, and only when stdout is a real TERMINAL**, because stderr IS loombot's log
@@ -42,9 +41,8 @@
 // through a pipe, or behind `> file` there is NO code at all, and `PAIR_CODE_NEEDS_TTY` says why" true rather
 // than hoped for.
 //
-// Xiaohu, 2026-10-03: "本地登陆没问题。手机登陆需要二维码，5 分钟、一次有效。" The QR half of that is gone; the
-// code half is this file, and since 2026-10-05 it is the WAY IN rather than half of one (`loom-hq/docs/remote-access.md`
-// 7.4d): the device table and the per-device key arrived, so a redeemed code does not mint a cookie here at
+// Xiaohu, 2026-10-03: "本地登陆没问题。手机登陆需要二维码，5 分钟、一次有效。" The code is the WAY IN
+// (`loom-hq/docs/remote-access.md` 7.4d): a redeemed code does not mint a cookie here at
 // all — it enrolls a DEVICE, which then signs for a short-lived session (`auth.ts` `enrollRoute`).
 //
 // WHY A CODE AT ALL: the master key is 32 hex characters, and on a phone that means pecking them out - once a
@@ -56,10 +54,8 @@
 // IN MEMORY ONLY, never on disk, and deliberately: a code asserts that somebody is AT THIS MACHINE NOW, so a
 // restart is entitled to lose it, and it cannot outlive the process that minted it.
 //
-// THAT IS NOT THE REVOCATION STORY, and this sentence claimed it was "while per-device keys do not exist"
-// until 2026-10-20: the device table and the per-device key arrived 2026-10-05 (the paragraph above), so a
-// device is revoked BY NAME (`devices_api.ts` `revoke`) and `revoke-all` ends every one of them at once. The
-// master key is no longer the only thing that can end access.
+// THAT IS NOT THE REVOCATION STORY: a device is revoked BY NAME (`devices_api.ts` `revoke`) and `revoke-all`
+// ends every one of them at once.
 //
 // **REDEMPTION IS OPEN TO EVERY PEER AND EVERY NAME**, deliberately: the phone arrives THROUGH the tunnel, so
 // it is never local, and the caller that needs to redeem is the one already holding the code. The door's name

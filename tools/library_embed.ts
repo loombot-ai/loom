@@ -1,12 +1,7 @@
 /**
  * THE SYSTEM LIBRARY AS A BUILD SEES IT: `loom/library` IS THE TREE, AND THE TARBALL NAMES ITS DIGEST.
  *
- * THE PIN IS GONE (2026-12-11, card 212f). Until this card the entry folders' one source was a committed
- * pin into the public repo `loombot-ai/library`, fetched into a cache and staged into every build from
- * THERE. The tree in this repository held only the folders loom RUNS, so "the system library" was two
- * places, and the two had already drifted in nine files when the pin was written.
- *
- * WHAT REPLACED IT: every entry folder is IN `loom/library` (tracked, reviewed, part of a commit), the
+ * ONE SOURCE: every entry folder is IN `loom/library` (tracked, reviewed, part of a commit), the
  * public repo is a PUBLICATION MIRROR of that tree written by `tools/hooks/pre-push`'s companion
  * (`deno task library:mirror`), and a build stages from the tree it has. So the question this file answers
  * is only one: does an artifact carry the bytes this tree holds?

@@ -578,10 +578,6 @@ Deno.test("pairing: the redirect to the door leaves ONE line, naming the path an
       // A PAGE, so a browser: the guard answers a 303 and this is the line that names it.
       const sent = await req(base, "/session/repo-one", { headers: BROWSER });
       assertEquals(sent.status, 303);
-      // A NAME WE DELETED lands at the panel rather than at itself, and the line says what the browser will
-      // FOLLOW rather than what it asked for - which is the whole reason it reads the Location back.
-      const gone = await req(base, "/connect", { headers: BROWSER });
-      assertEquals(gone.status, 303);
       // AND A CALLER THAT IS NOT A BROWSER KEEPS THE 401, with no line at all: nothing was redirected.
       const api = await req(base, "/apis/sessions");
       assertEquals(api.status, 401);
@@ -594,7 +590,6 @@ Deno.test("pairing: the redirect to the door leaves ONE line, naming the path an
       redirects,
       [
         "[loombot] 303 /session/repo-one -> /pairing (next=/session/repo-one)",
-        "[loombot] 303 /connect -> /pairing (next=/)",
       ],
       `one line per redirect, naming where it came from:\n${said.join("\n")}`,
     );

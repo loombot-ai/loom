@@ -38,12 +38,8 @@ export interface NoticeRecord {
    * as it lands), so a notice goes before the first item holding a LATER message (`web_items.ts`), and it is
    * "the last thing that happened" exactly when nothing in the transcript is newer (`Registry.stalled`).
    *
-   * TIME, NOT A TRANSCRIPT INDEX. This used to carry `after`, the count of non-system messages when it
-   * arrived — and a COMPACTION rewrites the transcript SHORTER, so an anchor from before one reads as "at or
-   * past the end" for as long as it takes the conversation to grow back: measured on 2026-09-28, a Sep 26
-   * interrupt anchored at 489, against a live transcript compacted twice since, made the page say "parked — interrupted
-   * by you · 47h ago" over a root that was working, and drew the notice last. A clock survives compaction,
-   * resume and clear; a count survives none of them. Old records still carry the field; it is ignored.
+   * TIME, NOT A TRANSCRIPT INDEX: a COMPACTION rewrites the transcript SHORTER, so a message count is no anchor.
+   * A clock survives compaction, resume and clear.
    *
    * A notice raised mid-turn (a compaction failure) is flushed at the next handoff, so its time is THEN,
    * not when the line was written. That is the moment a front end can learn of it at all.

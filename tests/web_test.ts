@@ -236,14 +236,7 @@ Deno.test("web: a tool-call message does not shift the reply that follows it", (
 });
 
 Deno.test("web: the page's own JavaScript parses", () => {
-  // THE CHECK THAT CATCHES A WHOLE BUG CLASS, and it earned its place. The page was one template literal,
-  // so a backslash escape written for the SOURCE rendered differently in the OUTPUT: `/\\/$/` became `//$/`
-  // — a line comment that swallowed the next statement. The file compiled, every unit test passed, and the
-  // browser reported `Unexpected token const` two lines below the real fault.
-  //
-  // THE STRING LAYER IS GONE (2026-10-15): the client is real modules and a bundler writes the bytes, so
-  // THAT escape cannot happen any more. The guard is worth keeping for the same reason it was added — these
-  // are the SERVED bytes, and nothing but parsing them notices a file no parser can read.
+  // THESE ARE THE SERVED BYTES, and nothing but parsing them notices a file no parser can read.
   // `new Function` parses without executing — no DOM needed, and a SyntaxError is thrown here.
   new Function(withoutImports(SESSION_JS));
 });
@@ -281,14 +274,9 @@ Deno.test("web: the parser is IN the page's one file, so the boot path has no re
     !withoutComments.includes("/markdown/parse.js"),
     "the route that served the parser is off the boot path",
   );
-  // THE WORD "import" DOES APPEAR AND IT IS NOT A STATEMENT, which is why this used to strip the string
-  // literals and take out every one of them: the highlighter's keyword lists hold "import" as data. THAT
-  // CHECK IS GONE (2026-12-06): it could not tell data from PROSE, and `shared/brand_icon.ts` — imported by
-  // `client/panel.js` since card t20261207-023345-73a7 — carries the sentence "The server calls `fill()`
-  // once, at import", inside a `/** */` block the `//` strip above does not touch. A byte-level "is the word
-  // there" is a claim about a bundle's shape, and the SHAPE is not what this test is for. What is: the two
-  // assertions above — no `import` and no `export` at the start of a line, which is the only form a
-  // statement can take in a script a `new Function` body runs.
+  // THE WORD "import" DOES APPEAR AND IT IS NOT A STATEMENT (the highlighter's keyword lists, prose in a
+  // `/** */` block), so what is asserted is the two checks above — no `import` and no `export` at the start of
+  // a line, which is the only form a statement can take in a script a `new Function` body runs.
 });
 
 Deno.test("web: a name the page imports that its module does not export is a BUILD failure", async () => {
@@ -457,10 +445,9 @@ Deno.test("web: a send before the socket opens is QUEUED, not dropped", () => {
     "and it flushes on open",
   );
   // The user-facing paths must not call ws.send directly. The push loop legitimately does, so this checks
-  // the two handlers specifically. The END of send() is the next stable marker in the source: the button
-  // that used to follow it there (sendBtn.onclick) is gone with the button itself (2026-09-30).
+  // the two handlers specifically.
   // THE END OF send() IS THE NEXT FUNCTION IN THE FILE (`killRange`), which is a marker a MINIFIER cannot
-  // take away: the comment that used to stand between them is stripped from the bundler's output.
+  // take away.
   const sendFn = SESSION_JS.slice(
     SESSION_JS.indexOf("function send()"),
     SESSION_JS.indexOf("function killRange("),
@@ -756,16 +743,6 @@ Deno.test("the page source keeps its template literal intact", () => {
   ) => number;
   assertEquals(wordStart("foo bar", 7), 4, "the word before the caret starts after the space");
   assertEquals(wordStart("foo bar  ", 9), 4, "trailing spaces are skipped first");
-  // THE "NO RegExp FROM A STRING" GUARD IS GONE WITH THE STRING LAYER (2026-10-15). It read the rendered
-  // page for `new RegExp(` outside the inlined parser, because a template literal eats a backslash:
-  // `new RegExp("\\d")` reached the browser as `new RegExp("\d")`, which matches the letter d. The client
-  // is real modules now — what is written is what the bundler reads — so the trap cannot exist, and a
-  // guard that can no longer catch anything is worse than none. What it protected is asserted where it
-  // lives: the parser's own string-built regex by `tests/markdown_parse_test.ts`, and every other regex by
-  // being a LITERAL in a file `deno check` and `deno lint` read.
-  //
-  // WHAT SURVIVES IS THE HALF A BUILD COULD STILL BREAK, above: a regex-driven helper cut out of the
-  // SERVED bytes and run. The backslashes it depends on cross a bundler and a minifier now, not a string.
 });
 
 /**

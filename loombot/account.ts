@@ -54,8 +54,7 @@ const DEVICE_KEY_BYTES = 32;
 
 /**
  * THE ACCOUNT SERVICE'S ORIGIN FOR THIS PROCESS, with no trailing slash so a path can be appended to it, and
- * with `ACCOUNT_ORIGIN` - ONE variable - the only thing that decides it. This was `loombot/routes.ts`'s private
- * reading until 2026-10-15; it lives beside the storage that turns on it, because the CLI, the panel and
+ * with `ACCOUNT_ORIGIN` - ONE variable - the only thing that decides it. It lives beside the storage that turns on it, because the CLI, the panel and
  * loombot's own boot all have to agree and a second spelling of the rule is a second answer.
  *
  * THE CALLER READS IT ONCE PER SERVER: `loombot/serve.ts` reads it as its server starts and passes the same
@@ -245,10 +244,6 @@ export interface AccountFile {
 }
 
 export interface AccountDeps {
-  // THERE IS NO `home` HERE ANY MORE (2026-10-30). It carried one thing: where the MACHINE-LEVEL credential
-  // slot lived (`~/.loom/accounts/<stack>.json`), which the workdir's own file replaced and which nothing has
-  // read since 2026-10-20. A field that selects nothing is a claim that it selects something, so it is deleted
-  // rather than left ignored - a caller that passes one now gets a type error, not a silently wrong credential.
   /**
    * THE WORKDIR THIS LOOMBOT SERVES (card t20261018-201256-0912). The lease is PER WORKDIR because it carries
    * the device id it was issued to (`usableLease` checks it) and two workdirs hold two device keys, so one

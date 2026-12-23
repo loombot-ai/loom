@@ -1989,21 +1989,13 @@ export const DEVICE_UNANSWERED_CLOSE = {
 /**
  * THE CLOSE THE RELAY SENDS A DEVICE'S SOCKET WHEN A NEWER CONNECTION HAS TAKEN ITS SLOT.
  *
- * A relay holds ONE slot per device id. That id was the device KEY alone until 2026-11-10, so every loombot in
- * one workdir was the same device and they took each other's place; the older socket got exactly this close,
- * and `relay/dial_out.ts` PARKED on it rather than redialling, because a redial took the slot back and the two
- * evicted each other for ever, a backoff apart. THE PARK IS DELETED (card t20261110-214539-c416, the owner's
- * `767f就不需要了。没有互踢之后就没必要保留这个逻辑了`): an id is the key PLUS the port a server serves on
- * (`relay/admission.ts` `deviceIdOfKey`), so two servers on one machine are two ids and two slots that cannot
- * close each other. What is left of this close is a DUPLICATE of one server taking its own slot, and the
- * answer to that is the answer to every other close: wait the backoff out and dial again. The relay still
- * sends it and a machine still says so in one line - the notification survives; the burial does not.
+ * A relay holds ONE slot per device id, and an id is the key PLUS the port a server serves on
+ * (`relay/admission.ts` `deviceIdOfKey`), so this close means a DUPLICATE of one server took its own slot. The
+ * answer is the answer to every other close: wait the backoff out and dial again. The relay sends it and a
+ * machine says so in one line.
  *
- * THE CODE ALONE IS THE MESSAGE, AND THE REASON IS FOR PEOPLE. Until 2026-10-29 this close was `1000` carrying
- * the sentence below, and the machine decided to park by COMPARING THE SENTENCE (`relay/dial_out.ts`), so one
- * edited word in a sentence nobody had thought of as an interface was an infinite mutual-eviction loop
- * (measured 2026-10-29: two dials on one key, seven dials each in sixty seconds once the sentence ended in a
- * full stop instead of nothing). `1000` also means "normal closure", which says nothing. 4004 is the next free
+ * THE CODE ALONE IS THE MESSAGE, AND THE REASON IS FOR PEOPLE: a sentence nobody thinks of as an interface must
+ * not decide anything. `1000` means "normal closure", which says nothing. 4004 is the next free
  * code in the private-use band this relay numbers its own answers in - 4002 `DEVICE_GONE_CLOSE`, 4003
  * `NO_DEVICE_CLOSE`, and now this one - and a code is data a machine can match without parsing prose.
  *

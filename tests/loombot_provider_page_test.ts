@@ -2254,7 +2254,7 @@ Deno.test("provider api: the state carries the five PROTOCOLS, and each protocol
     assertEquals(
       "siliconflow" in state.protocolDefaults,
       false,
-      "the PROTOCOL is GONE, not merely unoffered: a service is not a protocol (2026-10-05)",
+      "the PROTOCOL is absent, not merely unoffered: a service is not a protocol",
     );
     assertEquals(state.protocolDefaults.anthropic, {
       baseUrl: "https://api.anthropic.com",

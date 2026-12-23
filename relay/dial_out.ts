@@ -77,27 +77,17 @@ import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
 export const SESSION_CACHE_BOUND = 16;
 
 /**
- * THE RELAY'S OWN CODE FOR "A NEWER CONNECTION TOOK THIS SERVER'S SLOT" - AND NO LONGER A REASON TO STOP.
+ * THE RELAY'S OWN CODE FOR "A NEWER CONNECTION TOOK THIS SERVER'S SLOT" - AND NOT A REASON TO STOP.
  *
- * A relay holds ONE slot per device id, and since 2026-11-10 an id is derived from the KEY AND THE PORT
+ * A relay holds ONE slot per device id, and an id is derived from the KEY AND THE PORT
  * (`relay/admission.ts` `deviceIdOfKey`). Two loombots on one machine are therefore two servers - two ids,
  * two slots - and a close of this kind can only mean a DUPLICATE of this very server took its place (a
  * second dial of the same server, or a redial that won a race). It is exported here because the log line
- * that names it is this file's, and because the tests drive it by name; the one thing it must NOT do any
- * more is park - a parked link is the one close nothing recovers from (`closed` below says why).
+ * that names it is this file's, and because the tests drive it by name; the one thing it must NOT do is park - a parked link is the one close nothing recovers from (`closed` below says why).
  *
- * IT IS THE CODE AND NOT THE SENTENCE (2026-10-29), AND SINCE 2026-10-30 IT IS THE CODE ALONE. This used to be
- * `1000` plus an English sentence, compared character for character by `closed`, so one edited word in a
- * sentence nobody had thought of as an interface turned the park into an infinite mutual eviction: measured,
- * two dials on one key and seven dials each in sixty seconds once the sentence ended in a full stop. `1000`
- * also means "normal closure", which says nothing. The reason still travels - a person reads a log - and
- * NOTHING ON THIS END COMPARES IT: `1000` carrying the old sentence, or any other, is waited out and dialled
- * again exactly like any other ordinary end.
- *
- * THE DEPLOY WINDOW IS GONE (Xiaohu, 2026-10-30: one machine, restarted whenever it is asked). There used to
- * be a second arm here for the `1000` + sentence a relay deployed before 2026-10-29 still sends - a relay and
- * a machine cannot be updated at the same instant - and with no installed machine older than the code, the
- * arm protects nothing and is deleted.
+  * IT IS THE CODE ALONE: a sentence nobody thinks of as an interface must not decide anything, and `1000` means
+  * "normal closure", which says nothing. The reason travels for a person reading a log, and NOTHING ON THIS END
+  * COMPARES IT.
 
 /**
  * One open connection, as this end uses it. The caller owns the socket underneath.

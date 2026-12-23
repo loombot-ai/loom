@@ -87,7 +87,7 @@ folder. `parseSpec` reports every problem at once.
   `edits` on it; the library defaults to that tree's.
 - `command` — the loom argv that `acp` is appended to, `{tree}` substituted (default `deno run -A --config
   {tree}/deno.json {tree}/loom/main.ts`); `env` — extra environment. **A trial is one `loom acp` session** (the task
-  is its one prompt; it was a task-mode run until 2026-12-20), so a `tree` arm must be a rev that has `loom acp`.
+  is its one prompt), so a `tree` arm must be a rev that has `loom acp`.
   `result.json`'s `code` keeps task mode's meaning (0 completed, 1 failed or timed out, 3 refused) and
   `stopReason` is the prompt's own; `answer.txt` is the reply's text.
 

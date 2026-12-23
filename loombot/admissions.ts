@@ -15,12 +15,9 @@
 //
 //   player-token   `?player=`: matched the credential loombot minted for this registration, or did not
 //   no-credential  NO `?player` AT ALL: refused ABOVE the cookie guard, so a session cookie never got a say.
-//                  **AND `page-token` IS GONE FROM THIS LIST** (card t20261024-022904-fb60): `?cred` was a
-//                  page's credential for its own socket, a page has no socket, and loombot mints nothing a
-//                  page could present. A handshake carrying one is an ordinary no-credential refusal.
 //   cookie-guard   the handshake reached the session-cookie guard at all. It should not: the two branches
 //                  above answer every such path, and a socket admitted by a PERSON'S session is exactly what
-//                  this route stopped doing on 2026-09-24. An entry here is an ALARM, not a fact of the
+//                  this route must not do. An entry here is an ALARM, not a fact of the
 //                  design — and it is the only way the answer "a cookie let it in" could ever be written down.
 //
 // SO A SOCKET THAT OPENS HAS AN ENTRY WHOSE VERDICT IS `admit`, naming the door, the app and the kind of

@@ -166,13 +166,9 @@ export function pageModules(entry: string): string[] {
     for (const spec of specifiers(text)) {
       // A BARE SPECIFIER IS NOT A MODULE OF OURS: everything the client imports is a relative path.
       if (!spec.startsWith(".")) continue;
-      // A `.ts` SPECIFIER IS WALKED TOO, AND ITS TEMP FILE IS WRITTEN AS A `.ts` (2026-10-31). The rule used
-      // to be that no module under `client/` imports one (measured 2026-10-17: not one specifier in `client/`
-      // ended in `.ts`), and `client/panel.js` broke it: the client reads `relay/seam.generated.ts` (and read
-      // `shared/account_line.ts` for the row's machine name until 2026-11-09). The WALK never
-      // needed the proviso - it reads source text, and esbuild compiles a `.ts` into the bundle exactly as it
-      // compiles a `.js`. What did need it is the temp file the two readers below are pointed at: see
-      // `chunkPath`, where a `.js` name and TypeScript text was a syntax error for both of them.
+      // A `.ts` SPECIFIER IS WALKED TOO, AND ITS TEMP FILE IS WRITTEN AS A `.ts`: the client reads
+      // `relay/seam.generated.ts`. The WALK reads source text; the temp file the two readers below are pointed at
+      // needs the `.ts` name (`chunkPath`: a `.js` name with TypeScript text is a syntax error for both).
       visit(join(path, spec));
     }
     out.push(path);

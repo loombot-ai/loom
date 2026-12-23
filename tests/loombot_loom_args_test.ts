@@ -1,19 +1,11 @@
 // LOOMBOT'S OWN COMMAND LINE: seven flags, refusals that teach, and no second half.
 //
-// Xiaohu, 2026-10-05: `--scope` IS GONE (the scope is the directory you started it in), THE `--`
-// SEPARATOR IS GONE (loombot and loom are two launchers), and loombot accepts ONLY --port, --public-host,
-// --add-dir, --max-processes, --max-inline-imgs, --max-tokens, --no-repl-sh (plus --help/--version).
-//
-// WHAT CHANGED, AND WHY THIS FILE CHANGED WITH IT. The separator existed because loombot did not want a
-// copy of loom's flag list (Xiaohu, 2026-09-24: "we can implement loombot <loombot-args> -- <loom-args> and
-// move --max-context, --add-dir to loom-args?"). Two of the flags that went behind it turned out to be
-// SETTINGS - the provider and the window - and found a better home than any command line: the panel, and
-// the model ENTRY it writes. The rest were loombot's own GRANTS AND CAPABILITIES all along, so they came
-// back, the separator went, and the two launchers are separate again.
+// loombot accepts ONLY --port, --public-host, --add-dir, --max-processes, --max-inline-imgs, --max-tokens,
+// --no-repl-sh (plus --help/--version); the scope is the directory it was started in, and loombot and loom
+// are two launchers.
 //
 // SO THE SUBJECT OF THIS FILE IS THE REFUSALS. Every name that is not loombot's is answered with WHERE THAT
-// THING WENT rather than "unknown option", because everyone who types one has a working habit behind it
-// and "true and useless" is the one answer this repo keeps refusing to give.
+// THING LIVES rather than "unknown option".
 //
 // Mostly UNIT tests against `parseLoombotArgv`, which is why it returns a message instead of calling
 // `Deno.exit`: a parser that kills the process can only be tested by spawning one, and the refusals are
@@ -122,8 +114,7 @@ Deno.test("loombot: the grants and capabilities it takes reach every agent", asy
 });
 
 Deno.test("loombot: a flag that is not its own is refused with WHERE THAT THING WENT", () => {
-  // **THE WHOLE OF THE FOURTH DECISION.** Each name below was a loombot flag or reached loombot through the
-  // separator, so each has a working habit behind it - and the answer a person needs is the place to go,
+  // **THE WHOLE OF THE FOURTH DECISION.** For each name below the answer a person needs is the place to go,
   // not the news that they typed it at the wrong door.
   //
   // MUTANT: drop the `ELSEWHERE` scan. Each of these becomes `notALoombotFlag`'s generic paragraph, which
@@ -156,11 +147,12 @@ Deno.test("loombot: a flag that is not its own is refused with WHERE THAT THING 
   }
 
   // **AND A NAME THE TABLE DOES NOT HOLD IS NOT "unknown option" EITHER.** A flag that belongs to `loom`
-  // (`--library`), a typo (`--max-contxt`), and a flag deleted altogether (`--prod`, environment-only
-  // since 2026-10-02) all get the same shape: what was typed, what loombot does take, and the four places
+  // (`--library`), a typo (`--max-contxt`), and a word loombot never had (`--verbose`) all get the same shape: what was typed, what loombot does take, and the four places
   // everything else lives. That is decision 4's "never say unknown option alone".
   for (
-    const argv of [["--library", "/x"], ["--max-contxt", "4"], ["--prod"], ["--no-prod"], ["-p"]]
+    const argv of [["--library", "/x"], ["--max-contxt", "4"], ["--verbose"], ["--no-verbose"], [
+      "-p",
+    ]]
   ) {
     const msg = refused(argv);
     // THE NAMES, not the sentence around them: what was typed, the flags loombot DOES take, the other
@@ -274,23 +266,9 @@ Deno.test("loombot: --help covers the whole command line, and the banner names w
   ) {
     assertStringIncludes(help.out, flag, "the usage lists every flag the parser takes: " + flag);
   }
-  // AND IT DOES NOT DOCUMENT WHAT IT REFUSES, nor the shape that is gone.
-  for (const gone of ["--provider SPEC", "--scope DIR", "EVERYTHING AFTER -- IS LOOM'S"]) {
-    assertEquals(help.out.includes(gone), false, "the usage must not still offer " + gone);
-  }
-  // THE REASONS ARE NOT IN THE HELP ANY MORE (Xiaohu, 2026-10-05: it was 114 lines and is 19). One
-  // line per flag with no argument in it, then ONE pointer at where the why lives: every refusal in
-  // `parseLoombotArgv` says where the thing it named WENT, and the prose that used to be printed here is
-  // in the docs. A usage text that argues is a usage text nobody reads.
+  // ONE line per flag, then ONE pointer at where the why lives: the docs.
   assertStringIncludes(help.out, "loom-hq/docs/runner.md", "the usage points at the docs instead");
   assertStringIncludes(help.out, "loom-hq/docs/remote-access.md", "both docs, not just one");
-  for (const gone of ["WHY THIS LIST", "GRANT OR A CAPABILITY", "THE KEY, AND WHERE IT LIVES"]) {
-    assertEquals(help.out.includes(gone), false, "the reasons moved to the docs: " + gone);
-  }
-
-  // THE SOURCE HALF OF THE SAME CLAIM: the separator and the scope are not merely undocumented.
-  const serve = await Deno.readTextFile(new URL("../loombot/serve.ts", import.meta.url));
-  assertEquals(serve.includes("<loom flags for every agent>"), false, "the second half is gone");
 
   // A REAL loombot, on a port the OS picked and released, because the banner is printed after the bind.
   const probe = Deno.listen({ port: 0 });
@@ -476,8 +454,7 @@ Deno.test("loombot --help: TLS goes IN FRONT of the port, and the warning says w
     "run --allow-all",
     "the grant the warning is about, in the one place that gives it",
   );
-  // 6. AND THE HELP DOES NOT OFFER THE SHAPE. `--host` is gone and a non-loopback bind is unrepresentable;
-  // a usage text that spelled `0.0.0.0` would be the invitation its removal exists to withdraw.
+  // 6. AND THE HELP DOES NOT OFFER A NON-LOOPBACK BIND: loombot listens on 127.0.0.1 only.
   assertEquals(
     help.out.includes("0.0.0.0"),
     false,

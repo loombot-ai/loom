@@ -117,10 +117,9 @@ command, and never the rounded memory of one.
 
 ## `tools/test_changed.ts` IS `deno task test`, and its failures are silent
 
-`deno task test` (and its old name, `test:changed`) selects the tests a change can REACH (value edges decide
+`deno task test` selects the tests a change can REACH (value edges decide
 RUN, type edges decide CHECK); `--list` prints the set and spawns nothing, `--all` runs the whole suite, and a
-named file runs that file. SINCE 2026-11-08 IT IS THE DEFAULT (card `t20261108-042014-c746`), because the old
-default — the whole suite — was what three lanes kept running against instruction. So it prints, before it runs:
+named file runs that file. It prints, before it runs:
 the changed files, the tests chosen, and **every changed source no test reaches**; and after the run, one line:
 `N test files in the tree, M ran, K changed sources unreached`. It FALLS BACK to `test:all` and says why when
 it cannot select (no git, no baseline, a path outside `loom/ tests/ tools/ client/ shared/ relay/ loombot/ cli/`,
@@ -168,8 +167,8 @@ marker for a member that has been reparented, and only answers once the port ref
 - `relay-phone-scroll-jump`: every module it names is gone - `loombot/web_page_js.ts`, `loombot/web_page_html.ts`,
   `loombot/web_shell_css.ts`, `loombot/web_panel_css.ts` - the scroll logic lives in `client/panel.js` and
   `shared/*.ts` now.
-- `packaging-loom-artifacts`: the `TIMINGS` line it says a new test must add lived in `tools/lanes.ts`,
-  deleted 2026-10-01 with `lane:time`; there is no lane table any more.
+- `packaging-loom-artifacts`: the `TIMINGS` line it says a new test must add does not exist; there is no lane
+  table.
 - `loom-test-lanes`, `loom-suite-slow-tail`, `agents-run-fast-not-the-gate` quote `deno task check` without
   the `check_tree.ts` step added 2026-10-19.
 - `phone-page-on-the-account-origin`: `tools/page_build.ts` no longer builds `relay/worker/remote_assets.json`.
