@@ -9,8 +9,7 @@
 //   - the provider is resolved WHEN A SESSION IS CREATED, so a save takes effect for the next session with
 //     no restart, and a session that is already running keeps what it started with.
 //   - the key is a PII ENTRY NAME and never a VALUE: the config holds `keyEntry`, the secret itself
-//     lives in `~/.loom/pii.json` (0600), and a
-//     config that still spells a key VALUE is REFUSED by name rather than ignored. The page's key row writes
+//     lives in `~/.loom/pii.json` (0600). The page's key row writes
 //     the value to that list through the save route (addPii/editPii FIRST, the config after), and nothing in
 //     the config, the state or a log line carries it.
 //   - a save ends in a MINIMAL LIVE CALL, and the word it reports is 'verified'.

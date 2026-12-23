@@ -971,7 +971,9 @@ async function unplaceable(
   list: boolean,
 ): Promise<number> {
   console.log("test: NO SELECTION — " + why + ".");
-  const checkable = changed.filter((f) => CHECKABLE.test(f));
+  // A DELETED path is not a file to type-check, for the reason the selection's own skip below gives.
+  const checkable: string[] = [];
+  for (const f of changed) if (CHECKABLE.test(f) && await isFile(join(root, f))) checkable.push(f);
   if (checkable.length === 0) {
     console.log(
       "  nothing here is code a type check can read (" + changed.join(", ") + "), so nothing ran." +
