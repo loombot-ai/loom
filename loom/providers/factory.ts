@@ -166,15 +166,11 @@ async function fromEntry(
   // about the entry's own SHAPE above, and refuses its first CALL (`KeylessProvider`). Every front end opens
   // its session the same way and meets the absence at the first prompt, through its own provider-error path
   // - nothing is sent.
-  //
-  // A PROXY NEEDS NO KEY (Xiaohu, 2026-12-22): an entry with a URL (its `baseUrl`, or the spec's `@URL`) and no
-  // `keyEntry` of its own runs with no key, exactly as the one-off `PROTOCOL:MODEL@URL` does - whatever
-  // authenticates is in front of it. An entry that NAMES a `keyEntry` says it needs one, so a name with no
-  // value is still refused (the measured `401 Token is invalid`), and so is an entry with no URL and no key.
-  const needsKey = entry.keyEntry !== undefined || !baseUrl;
-  if (needsKey && missingKeyEntry(entry)) {
+  // A PROXY NEEDS NO KEY: `missingKeyEntry` answers nothing for an entry with a URL and no `keyEntry` of its own
+  // - here the spec's `@URL` counts too.
+  if (missingKeyEntry(entry, baseUrl)) {
     return new KeylessProvider(
-      () => missingKeyEntry(entry),
+      () => missingKeyEntry(entry, baseUrl),
       () => fromEntry(entry, spec, maxTokens),
       entry.protocol,
     );
@@ -186,7 +182,7 @@ async function fromEntry(
       return new OpenAIProvider(model, baseUrl, key.value);
     }
     case "anthropic": {
-      // A missing key was met above (`KeylessProvider`), proxy or not — the one rule every front end follows.
+      // A key the entry needs was met above (`KeylessProvider`); a proxy with none sends none.
       const { AnthropicProvider } = await import("./anthropic.ts");
       return new AnthropicProvider(model, { baseUrl, apiKey: key.value, maxTokens });
     }

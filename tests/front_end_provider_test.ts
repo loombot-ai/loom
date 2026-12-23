@@ -17,7 +17,7 @@ import { until } from "./poll.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { Pty, ptySupport } from "./fixtures/tui_pty.ts";
 import { addPii, piiPath } from "../loom/pii.ts";
-import { clearProviderRegistry, configPath } from "../loom/providers/config.ts";
+import { clearProviderRegistry, configPath, missingKeyEntry } from "../loom/providers/config.ts";
 import { Registry } from "../loombot/registry.ts";
 import { parseLoombotArgv, sessionOptionsFor } from "../loombot/serve.ts";
 
@@ -369,7 +369,8 @@ Deno.test("keyless, loombot: the session OPENS, its first message gets the sente
 const NO_KEY_HEADER = "Bearer no-key-configured";
 
 // A PROXY NEEDS NO KEY, ON EVERY DOOR: a saved entry with a URL and no `keyEntry` runs keyless, exactly as the
-// one-off `PROTOCOL:MODEL@URL` does - the request reaches the endpoint, with no Authorization header.
+// one-off `PROTOCOL:MODEL@URL` does - the request reaches the endpoint, carrying no key (only the openai
+// client's placeholder).
 Deno.test("keyless PROXY entry, CLI task mode: the request is SENT, with no key", async () => {
   const llm = stub();
   try {
@@ -450,6 +451,31 @@ Deno.test("keyless PROXY entry, loombot: the first message is SENT, with no key"
   } finally {
     await reg.closeAll();
     clearProviderRegistry();
+    await llm.close();
+  }
+});
+
+// THE WARNINGS FOLLOW THE SAME RULE: `missingKeyEntry` is what the first-call check, loombot's boot line and
+// settings page and the doctor all ask, so a proxy that will run is warned about by none of them.
+Deno.test("one key rule for the warnings too: a proxy entry expects no key, a named keyEntry still does", async () => {
+  assertEquals(
+    missingKeyEntry({ protocol: "openai", baseUrl: "http://127.0.0.1:9/v1" }),
+    undefined,
+  );
+  assertEquals(
+    missingKeyEntry({ protocol: "openai", baseUrl: "http://127.0.0.1:9/v1", keyEntry: KEY }),
+    KEY,
+  );
+  const llm = stub();
+  try {
+    const proxy = await loom(["--doctor"], await proxyHome(llm.url));
+    assert(
+      !proxy.said.includes("needs the pii entry"),
+      "the doctor warns about no proxy: " + proxy.said,
+    );
+    const keyless = await loom(["--doctor"], await keylessHome(llm.url));
+    assertStringIncludes(keyless.said, "needs the pii entry " + KEY, "but still about a named key");
+  } finally {
     await llm.close();
   }
 });

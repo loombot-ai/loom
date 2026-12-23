@@ -978,10 +978,18 @@ export function keySourceLabel(r: ResolvedKey): string {
  * IT IS THE ENTRY'S OWN `keyEntry`, OR THE ADAPTER'S OWN DEFAULT NAME, AND NOTHING ELSE. A protocol with no
  * default name at all (`bedrock`, `chatgpt`, `scripted`) is not this function's business and returns
  * nothing.
+ *
+ * A PROXY EXPECTS NONE (Xiaohu, 2026-12-22): an entry with a URL (`url`: its `baseUrl`, or the spec's `@URL`
+ * when the caller has one) and no `keyEntry` of its own runs keyless, exactly as the one-off
+ * `PROTOCOL:MODEL@URL` does - whatever authenticates is in front of it. An entry that NAMES a `keyEntry` says
+ * it needs one, so that name with no value is still the answer (the measured 401), and so is an entry with no
+ * URL. ONE rule, so the first-call check, loombot's boot line and page and the doctor cannot disagree.
  */
 export function missingKeyEntry(
-  entry: { keyEntry?: string; protocol?: ProviderProtocol } | undefined,
+  entry: { keyEntry?: string; protocol?: ProviderProtocol; baseUrl?: string } | undefined,
+  url: string | undefined = entry?.baseUrl,
 ): string | undefined {
+  if (entry?.keyEntry === undefined && url) return undefined;
   const name = keyNameOf(entry);
   if (!name) return undefined;
   return piiKeyLookup()(name) === undefined ? name : undefined;
