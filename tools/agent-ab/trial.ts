@@ -118,7 +118,7 @@ export interface TrialResult {
  * prompt that answered `end_turn` is 0 unless the time limit ended it (`_meta.loom.timedOut`, 1); a refusal is
  * 3; a JSON-RPC error (a provider error past its retries), no answer, or a process that did not exit 0 is 1.
  */
-export function trialCode(done: Record<string, unknown> | undefined, exit: number): number {
+function trialCode(done: Record<string, unknown> | undefined, exit: number): number {
   const result = done?.result as
     | { stopReason?: string; _meta?: { loom?: { timedOut?: boolean } } }
     | undefined;
