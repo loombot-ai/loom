@@ -237,8 +237,8 @@ export function sessionOptions(
       ? { rolloutTtlSec: Number(taskTtlRaw(args)) }
       : {}),
     ...(ctx.seed ? { seed: ctx.seed } : {}),
-    // The person is at a TERMINAL only when this is interactive; task mode is a pipe, and says nothing.
-    ...(ctx.mode === "interactive" ? { frontEnd: "terminal" as const } : {}),
+    // A TERMINAL in both modes: task mode's reply is text on its stdout too, and neither has an app layer.
+    frontEnd: "terminal",
     // Both are the same signal — "look at the transcript again". Interactive only: task-mode
     // stdout is the result channel a gym parses.
     onHandoff: ctx.obs?.onHandoff,

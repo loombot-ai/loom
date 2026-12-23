@@ -271,6 +271,8 @@ export class LoomBackend implements Backend {
       ),
       sessionFile,
       mode: "interactive",
+      // ALWAYS a client: the ACP client shows the replies, whoever is (or is not) at it.
+      frontEnd: "client",
     }, {
       trajectory: this.#trajectoryOf(id),
       sessionId: id,
