@@ -202,10 +202,10 @@ Deno.test("client: it is the RELAY's pong that keeps the phone alive, not anythi
   );
 });
 
-Deno.test("client: a page can ASK whether its link is a link, and count the relay's answer", async () => {
+Deno.test("client: a page can ASK whether its link is a link, and HEAR the relay's answer", async () => {
   // THE PLUMBING CARD t20261028-042133-a642 NEEDS, at the layer that owns the wire. `LoomClient.ping` is the
   // SAME text the heartbeat sends (`relay/peer.ts` `sendText("ping")`), asked on demand instead of on a
-  // timer, and `relaySaid` is how a caller sees the edge's answer. The relay answers in its own runtime
+  // timer, and `onRelayText` is how a caller hears the edge's answer. The relay answers in its own runtime
   // (`loom-hq/apps/loom-relay/object.ts` property 2), so this count moves without the machine being involved
   // at all - which is what makes a pong a statement about the LINK and about nothing else.
   const r = await clientRig();
@@ -214,7 +214,9 @@ Deno.test("client: a page can ASK whether its link is a link, and count the rela
     false,
     "no link, nothing to ask: the answer is the caller's at once",
   );
-  assertEquals(r.client.relaySaid, 0, "and nothing has been said");
+  let heard = 0;
+  const stop = r.client.onRelayText(() => heard++);
+  assertEquals(heard, 0, "and nothing has been said");
   r.client.connect();
   r.pipe.open();
   r.device.attach();
@@ -224,14 +226,15 @@ Deno.test("client: a page can ASK whether its link is a link, and count the rela
     "the ping is the wire's own text and it went out: " + JSON.stringify(r.pipe.fromPeer),
   );
   r.pipe.deliver("pong");
-  assertEquals(r.client.relaySaid, 1, "the relay's answer is counted, once");
+  assertEquals(heard, 1, "the relay's answer is heard, once, as it arrives");
   assertEquals(r.client.ready, true, "and the link is not disturbed by being asked about");
-  // AND A SECOND QUESTION MOVES IT AGAIN: the count is cumulative, which is what lets a caller compare the
-  // value from before its ping with the value after - a pong from a moment ago cannot be mistaken for this
-  // one's answer.
+  // AND A SECOND ANSWER IS HEARD AGAIN, until the hearer stops hearing.
   assertEquals(r.client.ping(), true);
   r.pipe.deliver("pong");
-  assertEquals(r.client.relaySaid, 2, "each answer counts once");
+  assertEquals(heard, 2, "each answer is heard once");
+  stop();
+  r.pipe.deliver("pong");
+  assertEquals(heard, 2, "and a hearer that stopped hears nothing more");
 });
 
 /**
@@ -275,26 +278,21 @@ Deno.test("client: a quiet page says nothing for 29 seconds and one word at the 
 });
 
 /**
- * AND THE PAGE OWNS NO BEAT OF ITS OWN - one interval in the whole of `client/platform.relay.js`, and it is the
- * one that WATCHES a ping's answer rather than the one that sends it.
+ * AND THE PAGE OWNS NO BEAT OF ITS OWN - no interval in the whole of `client/platform.relay.js`. The last one
+ * WATCHED a ping's answer on a 100 ms re-read, and the answer is now heard as it arrives (`probeLink`).
  *
- * THE TWO THINGS THIS REFUSES, because both are cheap to write and silent when wrong: a second `setInterval` on
+ * THE TWO THINGS THIS REFUSES, because both are cheap to write and silent when wrong: a `setInterval` on
  * that page (the 4-second heartbeat the card believed in would have been one), and a page handing the wire a
  * beat of its own (`heartbeatMs`), which would put a page's number in place of `relay/protocol.ts`
  * `HEARTBEAT_MS` - the number the machine's own liveness is derived from.
  */
-Deno.test("the page has one interval, and it is a probe's, not a beat", async () => {
+Deno.test("the page has no interval: no beat, and no probe re-reading for its answer", async () => {
   const page = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
   const timers = page.match(/setInterval\(/g) ?? [];
   assertEquals(
     timers.length,
-    1,
-    "client/platform.relay.js has " + timers.length + " intervals, not one",
-  );
-  const at = page.indexOf("setInterval(");
-  assert(
-    page.slice(Math.max(0, at - 600), at + 600).includes("PROBE_TICK_MS"),
-    "the page's only interval is not the probe's: a beat has come back",
+    0,
+    "client/platform.relay.js has " + timers.length + " intervals: a beat or a poll has come back",
   );
   assert(
     !/heartbeatMs\s*[:=]/.test(page),

@@ -1417,18 +1417,9 @@ export function absentStep(grace, status, now) {
  *
  * IT IS A DEADLINE AND NOT A HEARTBEAT. Nothing here runs on a schedule: a ping goes out when a question is
  * asked - a page that has just come back, a send nobody answered - and never otherwise, so a phone's radio
- * stays asleep. `PROBE_TICK_MS` below is how often a probe LOOKS for the answer, and it is bounded by this.
+ * stays asleep. The answer is HEARD the moment it arrives (`probeLink`), so this is the probe's one timeout.
  */
 export const LINK_PING_MS = 4000;
-
-/**
- * HOW OFTEN A PING IN FLIGHT LOOKS FOR ITS ANSWER, in milliseconds.
- *
- * The answer arrives as a message the peer counts (`relay/peer.ts` `relaySaid`) rather than as a promise, so
- * "has it come back" is a comparison that has to be re-read. A tenth of a second is a person's threshold of
- * noticing and forty looks at most: it costs one interval per probe, spent entirely inside `LINK_PING_MS`.
- */
-export const PROBE_TICK_MS = 100;
 
 /**
  * IS THE LINK DEAD - THE ONE ANSWER, ASKED BY THE RESUME PATH AND THE SEND PATH ALIKE
@@ -1461,27 +1452,12 @@ export const PROBE_TICK_MS = 100;
  *   else up !== true   DEAD. Nothing handshaken and nothing dialling: no repair is under way.
  *   else gone          DEAD. It says `ready` and nothing crosses it - the zombie socket, the silent link.
  *   else               ALIVE as far as anything can tell, and the caller's next move is to ASK rather than
- *                      guess (`probeStep` below, and `resumeStep`'s `probe`).
+ *                      guess (`probeLink`, and `resumeStep`'s `probe`).
  */
 export function linkDead(link) {
   if (link.dialing === true) return false;
   if (link.up !== true) return true;
   return link.gone === true;
-}
-
-/**
- * WHAT AN ANSWER TO THE ONE QUESTION MEANS, AS DATA - the ping's own rule, so the deadline is a number a test
- * can hold still instead of a sleep (`tests/client_resume_redial_test.ts`).
- *
- *   alive  the link answered: it is a link, and whatever the caller was worried about is not the link.
- *   wait   nothing yet, and the deadline has not run out.
- *   dead   `LINK_PING_MS` with no answer: the same fact a close frame would have delivered, arrived at by
- *          asking. The caller then asks `linkDead` with `gone: true`, which is where the act is decided.
- */
-export function probeStep(answered, askedAt, now) {
-  if (answered === true) return { act: "alive" };
-  if (now - askedAt >= LINK_PING_MS) return { act: "dead" };
-  return { act: "wait" };
 }
 
 /**
@@ -2179,7 +2155,7 @@ function probeProbe() {
  * changed because the old one was never going to be answered: THIS PAGE ASKED WITH `ping`, and the edge answers
  * `ping` on the MACHINE'S socket only (`apps/loom-relay/object.ts` `webSocketMessage`: the `RELAY_PING` arm
  * before the peer id is read). On a BROWSER socket the same word falls through `textIsControl(text, "client")`
- * and is dropped in silence - so `probeStep` said `dead` after four seconds, every time, on a healthy tunnel,
+ * and is dropped in silence - so the probe said `dead` after four seconds, every time, on a healthy tunnel,
  * and `resumeOnVisible` repaired a link that was never broken. MEASURED 2026-11-08 on a real browser through a
  * real relay: one visibility flip on an idle page cost a new browser socket, a `join` and a `leave` in loombot's
  * log, which is the report this fixes ("a new peer id every round, each attaching one session and leaving").
@@ -2189,14 +2165,14 @@ function probeProbe() {
  * code path. `ping` is left where it belongs: the presence beat, which stamps this page's place on the object
  * (`spoke`) and is answered by nobody.
  *
- * WHY A COUNT AND NOT A PROMISE ON THE WIRE. `relay/peer.ts` counts the text messages the relay sends
- * (`relaySaid`); the answer (`LINK_ALIVE_ACK`) is one of them, so "did it answer" is whether that count moved
- * past the value read BEFORE the question went out - taken here, once, so an answer from a moment ago cannot be
- * mistaken for this one's.
+ * HEARD, NOT RE-READ (2026-12-20). `relay/peer.ts` calls its `onRelayText` hearers for every text the relay
+ * sends; the answer (`LINK_ALIVE_ACK`) is one of them, so "did it answer" is the first text heard AFTER this
+ * probe started hearing - which is before the question goes out, so an answer from a moment ago cannot be
+ * mistaken for this one's. It used to be a count compared on a 100 ms interval.
  *
  * THE THREE WAYS IT ENDS, and each calls `then` once:
  *   - the relay answered: `then(true)`, and the caller keeps what it holds;
- *   - the deadline passed in silence: `then(false)` - `probeStep`'s `dead`, which is a close frame's fact
+ *   - `LINK_PING_MS` passed in silence: `then(false)`, which is a close frame's fact
  *     arrived at by asking instead of by waiting for `IDLE_TIMEOUT_MS`'s ninety seconds;
  *   - the ping could not even be sent (`ping` is false: no connection at all): `then(false)` AT ONCE, because
  *     there is nothing to wait for and the caller's own predicate has already said what that means.
@@ -2210,13 +2186,14 @@ function probeProbe() {
  */
 export function probeLink(then) {
   let done = false;
-  const heard = client !== null && typeof client.relaySaid === "number" ? client.relaySaid : 0;
   const asked = Date.now();
   let timer = null;
+  let stopHearing = null;
   const answer = function (alive) {
     if (done) return;
     done = true;
-    if (timer !== null) clearInterval(timer);
+    if (timer !== null) clearTimeout(timer);
+    if (stopHearing !== null) stopHearing();
     resumeProbes += 1;
     if (alive !== true) resumeProbeSaid += 1;
     linkProbe = { asked: asked, alive: alive === true, at: Date.now() };
@@ -2229,17 +2206,20 @@ export function probeLink(then) {
   // TOMBSTONE, and tools/probe_gate.ts (`deno task probes`) reds on one instead of leaving it for a person to
   // re-read: MEASURED 2026-11-08, a `typeof client.ping === "function"` fallback cost an evening chasing a
   // reconnect loop the fallback itself produced (card t20261108-045557-799a; deleted in 33a16e1).
-  const ask = client === null ? null : () => client.alive();
-  if (ask === null || ask() !== true) {
+  if (client === null) {
     answer(false);
     return;
   }
-  timer = setInterval(function () {
-    const said = client !== null && typeof client.relaySaid === "number" ? client.relaySaid : 0;
-    const step = probeStep(said > heard, asked, Date.now());
-    if (step.act === "alive") answer(true);
-    else if (step.act === "dead") answer(false);
-  }, PROBE_TICK_MS);
+  stopHearing = client.onRelayText(function () {
+    answer(true);
+  });
+  if (client.alive() !== true) {
+    answer(false);
+    return;
+  }
+  timer = setTimeout(function () {
+    answer(false);
+  }, LINK_PING_MS);
 }
 
 /**

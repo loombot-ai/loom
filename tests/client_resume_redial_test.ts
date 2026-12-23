@@ -457,7 +457,13 @@ Deno.test(
         // machine and everything about the link. MUTANT: answer `pong` instead (what a MACHINE's socket gets) -
         // the page then re-dials over a link that is perfect, which is the loop this test now pins.
         rig.first.relaySays("loom-alive-ack");
-        await until(() => probe().probe?.alive === true, 2000);
+        // HEARD AS IT ARRIVES (2026-12-20): the answer is the event, so the probe has settled by the time the
+        // delivery returns - no timer runs between them. It used to be re-read on a 100 ms interval.
+        assertEquals(
+          probe().probe?.alive,
+          true,
+          "the answer settled the probe the moment it arrived",
+        );
         assertEquals(probe().resume?.probed, 1, "one question was asked");
         assertEquals(probe().resume?.missed, 0, "and it was answered");
         // NOTHING IS DIALLED AND NOTHING IS TORN DOWN.

@@ -207,9 +207,9 @@ export class LoomClient {
     return this.peer.alive();
   }
 
-  /** How many text messages the relay has sent this end: a `pong` is one, and nothing else is text. */
-  get relaySaid(): number {
-    return this.peer.relaySaid;
+  /** Hear every text the relay sends this end until the returned function is called (`relay/peer.ts`). */
+  onRelayText(hear: () => void): () => void {
+    return this.peer.onRelayText(hear);
   }
 
   /** The caller owns the clock, exactly as the phone's page owns it: one tick per second is the contract. */
