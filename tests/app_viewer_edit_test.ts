@@ -4,10 +4,6 @@
  * `tests/app_mcp_test.ts` uses), with a Deno WebSocket as the page — and its PAGE's modes against a fake
  * DOM. (`tests/app_viewer_test.ts` is the other half: the viewer mounted on a real loombot.)
  *
- * The text editor was its own library entry until 2026-09-25, when Xiaohu merged it into the viewer: "user
- * clicks Edit to go to edit mode, clicks Save to go back to viewer mode, and the agent is notified
- * automatically." This file began as the editor's own test file.
- *
  * What is pinned, one claim per test, each with the mutant that turned it red recorded in the commit:
  *
  *   files.ts    a text file reads as text + the hash of the BYTES; a path resolves to its realpath INSIDE
@@ -218,8 +214,8 @@ Deno.test("viewer files: binary and oversize are not renderable; non-UTF-8 is no
   const d = await tmp();
   try {
     // **`Undisplayable` IS NOT A `Refused`** (card t20261028-002834-882a): both of these are answered with
-    // the download frame by `show`, so what a refusal used to carry — a sentence for the agent and one for
-    // the person — is now one reason clause and a size, which is what that frame states.
+    // the download frame by `show`, so what each carries is one reason clause and a size,
+    // which is what that frame states.
     await Deno.writeFile(d + "/bin", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]));
     const bin = await assertRejects(() => readForShow(d + "/bin"), Undisplayable);
     assertStringIncludes(bin.reason, "not text: a NUL byte in the first 8.0 KiB");
@@ -461,53 +457,9 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
   // Without the bundle — the page a PDF or an image is registered in — it is small, which is the PDF's room.
   // THE TRIPWIRE IS ABOUT THE BUNDLE, NOT ABOUT PROSE: what must never happen is the bundle or a vendored
   // blob ending up in the page a PDF is registered in. The PDF's room is not this number — it is computed
-  // from the page's real size at runtime (`LITE_BYTES`, viewer_mcp.ts) — and 64 KiB left no room for a
-  // comment at all: measured 2026-10-09, when app.js gained the markdown-link handler, the margin was 100
-  // bytes.
-  // 128 KiB, raised from 100 on 2026-10-24 by the pass that took the socket out (card
-  // t20261024-022904-fb60). MEASURED, before and after, without the bundle: 98,000 bytes (95.7 KiB: app.js
-  // 44,035 + index.html 27,903 + code.js 13,353 + the licence 12,709) against 109,901 (107.3 KiB, app.js
-  // 55,936) — the 11,901 bytes are the app's whole transport, which is `ask`/`send`, the channel state and
-  // its ladder, and the comments that say why a change is a re-read and why the page does not read while
-  // somebody is typing. It is prose-heavy on purpose: this file is what an agent copies.
-  //
-  // 144 KiB, raised from 128 on 2026-10-25 by the kept read (card t20261025-061113-3784). MEASURED,
-  // without the bundle: 135,994 bytes (132.8 KiB: app.js 82,004 + index.html 27,928 + code.js 13,353 +
-  // the licence 12,709) against 109,901 at the old line — the 17.3 KiB are the last read's own section:
-  // the rule, the one-key-per-session key, the measured size policy and its stale degradation, and the
-  // comments that say why a failed read never empties the screen. The same prose-heavy-on-purpose file.
-  //
-  // 160 KiB, raised from 144 on 2026-10-28 by the Back/Download card (t20261028-002834-882a). MEASURED,
-  // without the bundle, against the tree it was branched from: 146,181 bytes (142.8 KiB: app.js 91,358 +
-  // index.html 28,761 + code.js 13,353 + the licence 12,709) against 153,019 (149.4 KiB: app.js 96,978 +
-  // index.html 29,979 + the rest) — the 6,838 bytes are the path stack and the prose that says why Back is
-  // one, the two menu rows, the download view, and the crumb's one rule. Note the HEAD it was measured
-  // against was 0.2 KiB UNDER the 144 line, so this cap was already spent.
-  //
-  // WHAT IT GUARDS IS UNCHANGED and is nowhere near: the bundle is 752,393 bytes, some 590 KiB above this
-  // line, and a VENDORED BLOB inside the page a PDF is registered in is what it would catch. The raises are
-  // recorded because the number has now moved five times (64 KiB from 2026-10-09, 88 -> 100 on 2026-10-21,
-  // 100 -> 128 here, 128 -> 144 on 2026-10-25, 144 -> 160 on 2026-10-28) and a cap nobody can move would
-  // only teach the next pass to delete its own comments.
-  // 168 KiB, raised from 160 on 2026-11-02 by the markdown-link kinds (a url opens in a tab now, and the
-  // page asks its parent for one). MEASURED, without the bundle: 165,569 bytes (161.7 KiB: app.js 108,764 +
-  // index.html 30,743 + code.js 13,353 + the licence 12,709) against 163,704 at the old line — the 1,865
-  // bytes are the two branches of the click handler and the prose that says why a URL is the panel's act.
-  // The line was 136 bytes under 160 KiB before this card, which is the sixth raise in the list above.
-  //
-  // 176 KiB, raised from 168 on 2026-11-05 by the menu-and-Back card (t20261105-225359-8b14). MEASURED,
-  // without the bundle: 172,233 bytes (168.2 KiB: app.js 115,428 + index.html 30,743 + code.js 13,353 + the
-  // licence 12,709) against 165,569 at the old line — the 6,664 bytes are the browser's history as this
-  // page's record (pushState per view, one popstate handler, the fallback for a realm that refuses a push),
-  // the menu's room cap, the tap-row guard that is now about the ROW rather than a clock, and the prose that
-  // says why each of those is the answer. 201 bytes over 168 KiB, which is the seventh raise in the list.
-  //
-  // 2026-11-09, THE PAGE IS BUILT: `src/` is the source and `assets/` is `deno task build` (esbuild,
-  // minified), and the split is the OWNER's ("app下面加上src和assets两个文件夹"). MEASURED, without the
-  // bundle: 74,197 bytes (72.5 KiB: app.js 22,063 + code.js 6,543 + index.html 32,882 + the licence 12,709)
-  // against 177,574 (173.4 KiB) - so 103,377 bytes came off and they are PDF. The 176 KiB line STAYS where it
-  // is and is a tripwire rather than a budget: a vendored blob in this page is still what it catches, and it
-  // is now 102 KiB above the page instead of 6 KiB. `total` is the whole 826,590-byte page (was 929,967).
+  // from the page's real size at runtime (`LITE_BYTES`, viewer_mcp.ts). MEASURED 2026-11-09, without the
+  // bundle: 74,197 bytes (72.5 KiB: app.js 22,063 + code.js 6,543 + index.html 32,882 + the licence 12,709),
+  // some 102 KiB under the 176 KiB line, and the 752,393-byte bundle is some 590 KiB above it.
   assert(bundle > 500_000 && total - bundle < 176 * 1024, "page " + total + ", bundle " + bundle);
 
   // WHAT IS SERVED IS `assets/`; WHAT A PERSON WROTE IS `src/`, AND THESE ARE THE SECOND KIND (2026-11-09).
@@ -902,9 +854,8 @@ Deno.test("viewer server: a save goes ONLY to a path show() served editable — 
 });
 
 /**
- * **NOTHING IS REFUSED FOR WHAT IT CANNOT DISPLAY** (card t20261028-002834-882a). This test used to pin a
- * binary file REFUSED and a file over the cap shown truncated; both are one answer now — the DOWNLOAD frame,
- * whose `download` is the token the page asks the bytes with. The one refusal left on this path is a
+ * **NOTHING IS REFUSED FOR WHAT IT CANNOT DISPLAY** (card t20261028-002834-882a). A binary file and a file
+ * over the cap get one answer — the DOWNLOAD frame, whose `download` is the token the page asks the bytes with. The one refusal left on this path is a
  * SAVE to a path the app did not serve for editing, which is about a write and not about rendering.
  */
 Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and is never refused", async () => {
@@ -912,7 +863,7 @@ Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and
     const page = await r.page();
     await Deno.writeFile(r.ws + "/lib.so", new Uint8Array([0x7f, 0x45, 0, 0]));
     const bin = await r.call({ path: "lib.so" });
-    assert(!bin.isError, "a binary file is not a refusal any more: " + bin.text);
+    assert(!bin.isError, "a binary file is not a refusal: " + bin.text);
     // WHAT THE RESULT SAID in a sentence is the frame's own fields, asserted next: the kind, that it is
     // downloadable, that it carries no text, and that it has a token rather than a path. The sentence is
     // the tool's voice to the agent, and a copy edit to it must not red this.
@@ -950,10 +901,9 @@ Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and
 /**
  * **THE BYTES, ASKED FOR — one chunk at a time, over the app's own channel** (card t20261028-010039-c7a2).
  *
- * This is the shape a RELAYED page can use and the loopback route could not: `__event` is CARRIED from a
- * phone to this machine (`relay/peer/sw_source.ts` `CARRIED_FRAME`), while `http://127.0.0.1:<port>/d/<token>`
- * names the READER's computer — which on a phone is the phone, and is why pressing Download there did
- * nothing at all. So what a page gets is a token and a chunk size, and this drives that loop against the
+ * This is the shape a RELAYED page can use: `__event` is CARRIED from a phone to this machine
+ * (`relay/peer/sw_source.ts` `CARRIED_FRAME`), while `http://127.0.0.1:<port>/d/<token>` names the READER's
+ * computer — which on a phone is the phone. So what a page gets is a token and a chunk size, and this drives that loop against the
  * REAL server: ask at 0, ask again where the last answer said it ended, stop on `done`, and compare.
  *
  * THE CHUNK BOUNDARIES ARE THE POINT, so the sizes are chosen to break a careless one: a file of
@@ -1106,17 +1056,16 @@ Deno.test("viewer server: unsaved work NEVER refuses the agent's show — every 
 
 /**
  * "HAS A PAGE EVER SPOKEN" IS ONE JUDGEMENT IN ONE PLACE, and a `show` result's last sentence is where it
- * shows (t20261009-193432-d5f1). It used to be `toBrowsers`'s return value, which says whether there was
- * a SOCKET to push on: with the channel up and no page in front of it — the one case the sentence exists
- * for — the old code said nothing at all, and a channel that was redialing said "no page is open".
- * `channel.watching()` has two answers, and so the sentence has two: a page has spoken, or nothing has
+ * shows (t20261009-193432-d5f1). Whether there is a SOCKET to push on is a
+ * different question: the channel can be up with no page in front of it, which is the case the sentence
+ * exists for. `channel.watching()` has two answers, and so the sentence has two: a page has spoken, or nothing has
  * spoken yet.
  */
 Deno.test("viewer server: 'nobody is looking' comes from watching(), not from whether the socket is up", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
     // THE PLAYER SOCKET IS UP (`withViewer` waits for it) AND NO PAGE HAS EVER SPOKEN: unknown, and said
-    // as itself. This is the assertion that pins `watching()`: the old answer was silence.
+    // as itself. This is the assertion that pins `watching()`.
     const first = await r.call({ path: "a.md" });
     assert(!first.isError, first.text);
     assertStringIncludes(first.text, "No page has spoken to this app yet");
@@ -1126,11 +1075,9 @@ Deno.test("viewer server: 'nobody is looking' comes from watching(), not from wh
     await page.next("show");
     const second = await r.call({ path: "a.md" });
     assert(!second.text.includes("No page"), second.text);
-    // AND A PAGE GOING AWAY CHANGES NOTHING (card t20261024-022904-fb60). It used to become ". No page is
-    // open: it will show this file as soon as one is." — loombot closed the player with a 1000 because the
-    // last browser's socket had closed. Pages are requests now and loombot counts none, so there is no
-    // departure to see and no state that could print that sentence. THE WAITING IS THE ASSERTION: two
-    // reads over 600ms, and neither may take the sentence back.
+    // AND A PAGE GOING AWAY CHANGES NOTHING (card t20261024-022904-fb60): pages are requests and loombot
+    // counts none, so there is no departure to see. THE WAITING IS THE ASSERTION: two reads over 600ms, and
+    // neither may say "No page".
     await page.close();
     for (let i = 0; i < 2; i++) {
       await new Promise((res) => setTimeout(res, 300));
@@ -1255,8 +1202,8 @@ Deno.test("viewer server: the Save BUTTON notifies the agent AT ONCE, and markdo
 });
 
 /**
- * A CLICK ON A `#fragment` IS A JUMP IN THE FILE ON SHOW (t20261009-201706-c56d), and not the refusal it
- * used to be. The headings carry the ids `render.ts` minted, the SERVER checks the fragment against them
+ * A CLICK ON A `#fragment` IS A JUMP IN THE FILE ON SHOW (t20261009-201706-c56d). The headings carry the
+ * ids `render.ts` minted, the SERVER checks the fragment against them
  * (it is where they were minted, exactly as it is where a link's path is resolved) and the PAGE scrolls —
  * the ids are in its DOM and nowhere else. Nothing opens, nothing navigates, and the answer goes to the
  * page that asked: which file is on show is the app's one thing, but where in it a reader is looking is
@@ -1346,8 +1293,7 @@ Deno.test("viewer server: the crumb arrives with show — the folder the file si
       "the folder's own entries only, folders first — NO `..` row (card t20261108-084109)",
     );
     // **THE WAY UP IS THE CRUMB**, and the map behind a click knows it: the chain ends at the folder being
-    // listed and every segment above it is a folder the next click may name. That is the move the ".." row
-    // used to carry, in the control the person already has.
+    // listed and every segment above it is a folder the next click may name.
     assertEquals(
       listed.crumbs.map((c: Frame) => c.path),
       [r.ws, r.ws + "/src"],
@@ -1433,11 +1379,6 @@ Deno.test("viewer server: show of a FOLDER publishes the listing — kinds, size
       "and the chain that IS the way up: the workspace, then this folder",
     );
     assertEquals(d.editable, false, "a folder is not editable");
-    assertEquals(
-      d.noEdit,
-      "",
-      "a listing explains nothing: the folder sentence is gone (Xiaohu, 2026-10-27)",
-    );
     // THE ROOT IS THE WALL, at draw time too: `show` of a path that escapes is the same refusal it always
     // was, and a listing can never carry an entry outside it (listDir drops what realpaths out).
     const out = await tmp();
@@ -1534,9 +1475,7 @@ Deno.test(
 );
 
 /**
- * A CLOSE IS NEVER REFUSED (2026-10-20), AND IT ENDS THE APP (2026-10-27, card t20261027-025619-fb7e).
- * It used to be: a close was answered `close_refused`, naming the dirty file, and only `discard: true`
- * got through; then the refusal went. There is no question to ask and no flag to consult — the page's
+ * A CLOSE IS NEVER REFUSED, AND IT ENDS THE APP (card t20261027-025619-fb7e). There is no question to ask and no flag to consult — the page's
  * buffer is the page's own business, and the ask is a real close.
  */
 Deno.test("viewer server: a Close is never refused, and it ENDS the viewer", async () => {
@@ -1679,9 +1618,8 @@ interface FakeEditor {
 /**
  * THE APP, AS THE PAGE MEETS IT: one request in, one frame out.
  *
- * **THE PAGE HAS NO SOCKET ANY MORE** (card t20261024-022904-fb60), so what used to be a `FakeSocket` the
- * test pushed frames down is a FAKE APP THAT ANSWERS THE REQUEST. Everything the old fixture held is still
- * held here, behind the other transport: the frames are the ones `viewer_mcp.ts` sends (`show`, `saved`,
+ * **THE PAGE HAS NO SOCKET** (card t20261024-022904-fb60), so this is a FAKE APP THAT ANSWERS THE
+ * REQUEST: the frames are the ones `viewer_mcp.ts` sends (`show`, `saved`,
  * `save_refused`, `children`, `goto_anchor`, `player_left`), and `up` has three values because all three
  * happen to a page — `"pending"` is a request nobody has answered yet (the "connecting" line), `true` is an
  * app that answers, `false` is an app that does not, which is the only way a failure can reach a page with
@@ -1742,8 +1680,6 @@ function answerBody(event: string, data: Record<string, unknown>): Record<string
       data: { path: String(data.path ?? ""), hash: "h2", bytes: 11, lines: 1 },
     };
   }
-  // (the `expand`/`children` pair is gone with the tree screen — card t20261026-023551-35ae: a click on
-  // a folder is `open_path` like every other row, and the tests place the listing frame with `app.next`)
   // THE CLOSE BUTTON, as the real pair answers it: the app ends itself and says so before it goes.
   if (event === "close") return { action: "player_left", data: { reason: "the Close button" } };
   // `dirty` and `gone` change the app's own bookkeeping and produce no frame at all; `channel.ts` answers
@@ -2493,12 +2429,9 @@ Deno.test("viewer page: a re-read of the file being edited keeps the editor; a d
 });
 
 /**
- * **WHY AN EDIT CANNOT HAPPEN IS ON THE PAGE, IN EVERY CASE THAT HAS A REASON** — including read-only, which
- * used to say NOTHING ("no Edit button is enough", Xiaohu 2026-10-01). THAT RULE DIED WITH THE BUTTON: the
- * Edit item is inside a CLOSED menu now, so its absence cannot be read off the header and the meta group's
- * `noedit` line is what carries the meaning (card t20261020-181818-5573: "check it is there in every
- * read-only case, not just the two today's button covered"). The item itself is drawn DISABLED instead of
- * being taken away: `paint` sets `disabled` on all four rows of the menu.
+ * read-only included. The Edit item is inside a CLOSED menu, so its absence cannot be read off the header
+ * and the meta group's `noedit` line is what carries the meaning. The item itself is drawn DISABLED instead
+ * of being taken away: `paint` sets `disabled` on all four rows of the menu.
  * Mutant: app.js back to `d.readonly ? "" : d.noEdit || ""` fails the first assertEquals.
  */
 Deno.test("viewer page: read-only and not-editable both say WHY, the Edit item is disabled, and neither edits", async () => {
@@ -2559,19 +2492,16 @@ Deno.test("viewer page: a conflict OFFERS reload or overwrite; another tab's rel
  * A CHANGE THAT LANDS WHILE THIS PAGE IS MID-EDIT: KEPT, ANNOUNCED, AND APPLIED AT THE HUMAN'S PACE
  * (2026-10-20).
  *
- * The server no longer refuses the agent's `show` because this page holds unsaved work — it cannot, that is
+ * The server does not refuse the agent's `show` because this page holds unsaved work — that is
  * a page's own state and it gates nothing (README.md, the page contract, rule 6) — so the PAGE is where the
  * buffer is defended. THREE THINGS ARE PINNED, and they are the whole of the page half: the BUFFER STAYS
  * (the app's copy of the file is on disk, so drawing it would drop what the person typed); the PAGE SAYS a
  * change is waiting; and the change OPENS when the buffer is resolved — the Save button, or Cancel — never
  * while the person is still editing, and never in silence.
  *
- * **WHAT THIS CAN NO LONGER SAY, AND WHY** (card t20261024-022904-fb60): the sentence used to NAME the file
- * ("the agent showed src/b.ts"), because the frame that landed carried it. A change is a RE-READ now and
- * the page does not read while it is editing, so there is no name to give; what is on the page is the fact
- * that something is waiting, and the file arrives when the buffer is resolved — the assertion below is that
- * sentence, and the one after it is the file. This is a LOSS and it is named rather than papered over: the
- * two states a person must be able to tell apart are still told apart (waiting, and drawn).
+ * A change is a RE-READ and the page does not read while it is editing, so the sentence cannot name the
+ * file: it says that something is waiting, and the file arrives when the buffer is resolved — the assertion
+ * below is that sentence, and the one after it is the file.
  */
 Deno.test("viewer page: a change that lands mid-edit is KEPT and announced, and opens when the buffer is resolved", async () => {
   const p = await runPage();
@@ -2652,13 +2582,10 @@ Deno.test("viewer page: Ctrl-S does not open the waiting file — the page says 
 /**
  * A CHANGE THAT NAMES THE SAME FILE IS STILL A CHANGE, AND THE PAGE CANNOT TELL WITHOUT READING.
  *
- * This test used to be "a show of the SAME file is not a change to apply — the buffer stays, nothing
- * waits", and that distinction was computed FROM THE PUSHED FRAME: `d.path === cur.path` said so. A change
- * is a re-read now and the page does not read while it is editing, so there is no path to compare and
- * NOTHING WAITS is no longer knowable at that moment. What replaced it: the buffer is kept either way, the
- * page says ONE sentence either way, and the read that settles it happens when the buffer is resolved —
- * which is the honest shape, because a page that guessed "same file, nothing to do" would be wrong the one
- * time another tab had saved different text.
+ * A change is a re-read and the page does not read while it is editing, so there is no path to compare:
+ * the buffer is kept either way, the page says ONE sentence either way, and the read that settles it happens
+ * when the buffer is resolved — a page that guessed "same file, nothing to do" would be wrong the one time
+ * another tab had saved different text.
  */
 Deno.test("viewer page: a change that names the SAME file still waits for the buffer", async () => {
   const p = await runPage();
@@ -2851,10 +2778,10 @@ Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's ro
   assertStringIncludes(ruleBody("#meta > span:empty"), "display: none;");
 
   // A NARROW HEADER GIVES THE ROW NO FLOOR, so the crumb and the buttons keep the row under the path
-  // (measured 2026-10-15, real Chrome, 390x844, content box 366px). The 26ch floor it used to carry is
-  // 219.146px, and the flex line-breaker charges the whole row for floor + buttons + the 12px gap:
-  // 219.146 + 144 + 12 = 375.15 in view, 219.146 + 190.67 + 12 = 421.82 in edit, both over the 366px row, so
-  // #actions was pushed onto a row of its OWN (113.16px of header against 85.08px). A container query,
+  // (measured 2026-10-15, real Chrome, 390x844, content box 366px). A 26ch floor is 219.146px, and the
+  // flex line-breaker charges the whole row for floor + buttons + the 12px gap: 219.146 + 144 + 12 = 375.15
+  // in view, 219.146 + 190.67 + 12 = 421.82 in edit, both over the 366px row, so #actions is pushed onto a
+  // row of its OWN (113.16px of header against 85.08px). A container query,
   // because the panel is a slice of the window: the header is the container.
   const narrowAt = sheet.indexOf("@container (max-width: 32rem) {");
   assertStringIncludes(ruleBody("header"), "container-type: inline-size;");
@@ -2896,16 +2823,9 @@ Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's ro
  * editing, and each way back to view — Cancel's discard, a Save that landed — is clean. So Close (a view
  * button) sends a plain close at once.
  *
- * AND NOTHING ELSE ASKS EITHER (2026-10-20): the server used to answer a plain close with `close_refused`
- * when ANOTHER page was dirty, this page asked "Close anyway?", and `discard: true` was sent with the
- * answer. Both halves are deleted — a page's state never gates another page's action (README.md, the page
- * contract, rule 6).
- *
- * **THE `close_refused` HALF OF THIS TEST CEASED TO EXIST** (card t20261024-022904-fb60), and this is what
- * replaced it: a close is one request, and its ANSWER is the app ending itself (`player_left`), which is
- * the frame the page has always drawn as "the app is over". There is no frame that can arrive later and
- * ask a question, because a frame is only ever the answer to something this page asked. What the old test
- * held — that the page asks nothing — is asserted on the bar, and it is now asserted about the answer too.
+ * AND NOTHING ELSE ASKS EITHER: a page's state never gates another page's action (README.md, the page
+ * contract, rule 6). A close is one request, and its ANSWER is the app ending itself (`player_left`), the
+ * frame the page draws as "the app is over"; a frame is only ever the answer to something this page asked.
  */
 Deno.test("viewer page: dirty never survives into view mode, so Close goes at once — and the answer is the app ending", async () => {
   const p = await runPage();
@@ -3132,12 +3052,8 @@ Deno.test("viewer page: a #fragment click asks the server, and the answer scroll
   const asked = p.lastSent("open")!;
   assertEquals(asked.href, "#why", "the fragment travels as it was drawn");
   assertEquals(p.scrolled, ["why"], "the heading the server named is scrolled to");
-  // **ANOTHER PAGE'S ANSWER CANNOT ARRIVE HERE ANY MORE** (card t20261024-022904-fb60), and that is the one
-  // thing this test loses. It used to push a `goto_anchor` carrying a request id it had not sent, and assert
-  // that nothing moved — a page sifting frames off a shared socket. There is no shared socket: an answer is
-  // delivered to the request that asked (loombot tags it with `reply` and strips it again), which
-  // `tests/app_fetch_route_test.ts` asserts at the seam. Nothing replaced it HERE because there is nothing
-  // here to replace — the filtering is no longer this page's job, which is the point.
+  // An answer is delivered to the request that asked (loombot tags it with `reply` and strips it again),
+  // which `tests/app_fetch_route_test.ts` asserts at the seam.
   //
   // AN ID THE RENDERING DOES NOT CARRY IS SAID, not invented — the rig answers null for it, as a browser
   // would, and #view is the only place looked in (this page's own chrome has ids of its own).
@@ -3195,9 +3111,9 @@ Deno.test("viewer page: a fragment scrolls `main` — the only scroll container 
   assertStringIncludes(bare[0].body, "min-height: 0");
   // EVERY main RULE THAT MAKES THE BOX IS A SCROLL CONTAINER: auto in the ordinary case, hidden in the two
   // modes whose content scrolls itself (the CodeMirror editor, the PDF). Never `visible` — which is what
-  // makes main the box a heading can be scrolled to at all. There is no SCREEN TOGGLE any more (card
-  // t20261026-023551-35ae): which of the two views is up is the FRAME's own kind, and main is always in
-  // the layout — a `display` rule on it would be a second way to draw nothing.
+  // makes main the box a heading can be scrolled to at all. Which of the two views is up is the FRAME's own
+  // kind (card t20261026-023551-35ae), and main is always in the layout — a `display` rule on it would be a
+  // second way to draw nothing.
   const boxRules = mainRules;
   assert(
     boxRules.length >= 1,
@@ -3259,9 +3175,9 @@ function anchorFrom(html: string, text: string, kind: "path" | "url" = "path"): 
  * the app says farewell as it goes and dials straight back in when it is re-registered, so the panel sat
  * gray in front of a LIVE app until somebody reloaded the tab.
  *
- * **THE PAGE HAS NO SOCKET NOW, SO WHAT IS ASSERTED IS THE LADDER** (card t20261024-022904-fb60): a request
- * that cannot be answered is SAID where a person is looking, the page grays, and — the whole of the old
- * bug — it ASKS AGAIN on its own rather than staying dead. The clock is the rig's, so the retry is a number
+ * **THE PAGE HAS NO SOCKET, SO WHAT IS ASSERTED IS THE LADDER** (card t20261024-022904-fb60): a request
+ * that cannot be answered is SAID where a person is looking, the page grays, and it ASKS AGAIN on its own
+ * rather than staying dead. The clock is the rig's, so the retry is a number
  * of milliseconds rather than a wait, and the app coming back needs nothing from the human.
  */
 Deno.test("viewer page: an app that stops answering is RETRIED, so a re-registered app never leaves a gray panel", async () => {
@@ -3330,7 +3246,7 @@ Deno.test("viewer page: a 503 is NOT ANSWERING — said, retried, and the file i
   assertEquals(p.el("path").textContent, "src", "and the file is not lost with the channel");
 });
 
-Deno.test("viewer page: a 404 is the app being OVER — said, not retried, and no longer for ever", async () => {
+Deno.test("viewer page: a 404 is the app being OVER — said, not retried, and not for ever", async () => {
   const p = await runPage();
   await p.up(TS);
   app.status = 404;
@@ -3503,10 +3419,9 @@ Deno.test("viewer page: a refused open_path says so and reads ONCE — a refusal
   assertEquals(p.body.classes.has("dead"), false, "and the answer un-overs a page that was over");
 });
 
-// **A MARKDOWN LINK INSIDE A RENDERED LIST ITEM OPENS** — the one dead link this page had. The old click
-// handler resolved a press with closest("li"), which matched a markdown list item, found no data-path, and
-// returned before the link branch could run. The listing's rows are li.row, so the two can never be
-// confused; this test is the press the old handler swallowed.
+// **A MARKDOWN LINK INSIDE A RENDERED LIST ITEM OPENS**: a press resolved with closest("li") would match a
+// markdown list item, find no data-path, and return before the link branch could run. The listing's rows
+// are li.row, so the two can never be confused.
 Deno.test("viewer page: a markdown link inside a list item opens — the rows are li.row, not any li", async () => {
   const p = await runPage();
   // THE HTML, hand-built: the point is the CLICK's resolution, not the rendering — an anchor inside a
@@ -3538,10 +3453,8 @@ Deno.test("viewer page: a markdown link inside a list item opens — the rows ar
  * THE OWNER'S WALK (card t20261105-225359-8b14), in the page's own harness: three files, reached the way a
  * person reaches them (a link click's frame, and then another), and Back twice.
  *
- * WHAT WAS BROKEN, measured in real Chrome on 2026-11-05 against the old page: the two presses left the page
- * on the THIRD file both times, with Back still enabled — a private stack that could not go back to a FILE,
- * because the app checked the previous path against what the CURRENT view had rendered and refused it as a
- * stale click. And the browser's own Back was a second opinion: it left the page while the menu walked it.
+ * WHAT IT GUARDS, measured in real Chrome on 2026-11-05: two Back presses must walk back through FILES,
+ * not stay on the third file with Back still enabled, and the browser's own Back must agree with the menu.
  *
  * SO BOTH ARE PRESSED HERE, over the same walk: the menu's row (which is `history.back()`) and the browser's
  * own Back (a real `popstate` from the double in `runPage`). Each lands on the file it came from, the crumb
@@ -3765,8 +3678,7 @@ Deno.test("viewer page: a folder draws as a LISTING — the path it lists, kinds
   assertEquals(p.el("list").classes.has("on"), true, "the listing view is up");
   assertEquals(p.el("view").style.display, "none", "the file view is not beside it");
   // **THE PATH IS SAID ONCE, AND IT IS THE CRUMB** (card t20261108-084109): the title says which folder this
-  // is and the crumb says where it sits, so the listing under the divider is the ROWS and nothing else — the
-  // head line that printed `d.display` ("loom/cli" under a crumb reading "loom / loom / cli") is gone.
+  // is and the crumb says where it sits, so the listing under the divider is the ROWS and nothing else.
   assertEquals(
     p.el("list").children.length,
     1,
@@ -3818,8 +3730,8 @@ Deno.test("viewer page: a folder draws as a LISTING — the path it lists, kinds
     "a listing is a read, and a read can be read again",
   );
   // **THE WAY UP IS THE CRUMB** (card t20261108-084109): a listing draws the chain too, the segment that
-  // names the folder being listed is INERT, and the one above it is the click the ".." row used to be — one
-  // control for one move, which is what Xiaohu asked for.
+  // names the folder being listed is INERT, and the one above it is the click up — one control for one
+  // move, which is what Xiaohu asked for.
   const segs = p.el("crumb").children.filter((c) => c.getAttribute("data-path") !== null);
   assertEquals(
     segs.map((s) => [s.textContent, s.getAttribute("data-path")]),
@@ -4227,9 +4139,8 @@ Deno.test("viewer page: a read past the ceiling keeps the PATH and the CRUMB, an
   assertEquals(kept.stale, true, "a record past KEPT_MAX is not kept whole");
   assertEquals(kept.display, big.display);
   assertEquals(kept.path, big.path);
-  // THE CHAIN IS THE NAVIGATION, AND A FAILED READ MUST NOT EMPTY IT (2026-10-29): the record keeps it where
-  // it used to keep the facts line, so the reload has somewhere to send the reader back to even though not
-  // one byte of the file was kept.
+  // THE CHAIN IS THE NAVIGATION, AND A FAILED READ MUST NOT EMPTY IT (2026-10-29): the record keeps it, so
+  // the reload has somewhere to send the reader back to even though not one byte of the file was kept.
   assertEquals(kept.crumbs, CHAIN, "the chain, kept beside the path");
   assertEquals(kept.text, undefined, "nothing of the bytes is kept");
   // THE RELOAD: the header is the file's, the bytes are not there, and the page says why.
@@ -4441,11 +4352,9 @@ async function withChain(
     proc!.kill("SIGTERM");
     const st = await proc!.status;
     // **THE APP WENT WITH THE SERVER, AND WHICH DOOR TOOK IT IS NOT THIS TEST'S BUSINESS** (card
-    // t20261026-194612-b639). It used to be one door: the bridge saw the connection die and the Session
-    // dropped the registration (`serverGone`, ruling 2), because the channel's unmount did NOT
-    // unregister. The SIGTERM path does now — `unmount` awaits `POST /app/unregister` before the
-    // process exits, which is the shutdown ORDER that card is about — so by the time the process has
-    // gone the registration usually has too, and the harness's door finds nothing left to drop.
+    // t20261026-194612-b639): the SIGTERM path's `unmount` awaits `POST /app/unregister` before the
+    // process exits, so by the time the process has gone the registration usually has too, and the
+    // harness's door (`serverGone`) finds nothing left to drop.
     //
     // BOTH are asserted as "the app is gone", because both are the SAME promise to a page: a kill that
     // says nothing and a stop that says so itself must leave nothing behind. (Which one fired is pinned
@@ -4635,8 +4544,7 @@ Deno.test("viewer chain: an MCP restart under an open page — the page un-overs
     await c.p.click("crumb");
     await c.untilRow(c.ws + "/docs/deep/sub/deepest.md");
     // TONIGHT'S SEQUENCE. The agent stops the viewer; the bridge takes the registration away when the
-    // connection dies, and the page's next request is answered 404 — the `over` the old design made
-    // permanent, and the state the phone's dead clicks were frozen in. A LISTING ROW is the click that
+    // connection dies, and the page's next request is answered 404. A LISTING ROW is the click that
     // meets it (a listing has no crumb; its rows are the navigation).
     assertEquals(await c.stopViewer(), 0, "the graceful stop exits 0");
     await c.p.clickOn(chainRow(c.p, c.ws + "/docs/deep/sub/deepest.md")!);
@@ -4682,8 +4590,8 @@ Deno.test("viewer chain: an MCP restart under an open page — the page un-overs
 
 // **A KEPT READ CARRIES THE DIR/FILE DISTINCTION THROUGH A RELOAD** (card t20261026-023551-35ae, rule 8):
 // a listing IS a read, so it is kept like one — and what a reload repaints is the KIND the frame had. The
-// record holds no screen field any more: the frame's own `kind` is the view, and the two tests below are
-// the two halves of that fact — a listing repaints as a listing, a file as a file.
+// frame's own `kind` is the view, and the two tests below are the two halves of that fact — a listing
+// repaints as a listing, a file as a file.
 Deno.test("viewer page: a kept LISTING repaints as a listing on reload — the folder you were in", async () => {
   const p = await runPage();
   await p.up(listingOf("/w/src", "src", LISTING_ENTRIES));

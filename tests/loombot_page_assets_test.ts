@@ -141,11 +141,7 @@ Deno.test("page assets: the library is a file of its own, not a bigger page scri
   );
   assertStringIncludes(katex.asset.text, "__domTree", "the library's own bytes are in that file");
   const session = committed.scripts.session.release.text;
-  assert(!session.includes("__domTree"), "and not in the page's script any more");
-  // **THE BYTE CEILING IS DELETED** (owner, 2026-12-18: "这种没必要的测试能删就删"). It was a number that every real
-  // change had to raise - the comment above it recorded six raises - and what it claimed to catch is caught
-  // exactly, one line up: a LIBRARY arriving is `__domTree` appearing in this script, and that assertion names it.
-  // A ceiling that has to be edited by the change it is meant to police is a budget nobody reads.
+  assert(!session.includes("__domTree"), "and not in the page's script");
 });
 
 Deno.test("page assets: the build keeps what the page calls by name, drops the boot lines and the prose", () => {

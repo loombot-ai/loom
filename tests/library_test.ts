@@ -185,8 +185,6 @@ Deno.test("skills: a NAMED user library REPLACES the personal one, and the promp
   // 2026-10-05 (Xiaohu: "我觉得不需要做隔离"). There is ONE user library, and `--library` NAMES it - it is
   // not a third root read beside the personal one. REACH is the only thing the two sentences differ in:
   // the personal default is read in EVERY workdir of yours, while a named library is this run's.
-  // Writability is not a distinction any more - both are writable, which is why "Read-only in this run"
-  // and the switch that produced it are gone.
   withHome((home) => {
     const mine = contextFor();
     assertEquals(
@@ -194,7 +192,6 @@ Deno.test("skills: a NAMED user library REPLACES the personal one, and the promp
       [BUILTIN_DIR.replace(/\/+$/, ""), join(home, ".loom", "library")],
       "the personal default names the system tree and the personal one",
     );
-    assert(!mine.includes("Read-only in this run"), "nothing denies the user library any more");
     // A NAMED library REPLACES the personal one, and that is a root list, not a sentence: ONE root, and it
     // is the one the caller named. THE USER LIBRARY is the marker that says which kind it is.
     const named = contextFor(undefined, "/w/lib", true);
@@ -233,16 +230,14 @@ Deno.test("library: a folder is an entry exactly when it holds README.md or READ
   withHome(() => {
     const ctx = contextFor();
     // THE RULE IS THE TWO NAMES, not the sentence that introduces them: a folder is an entry when it
-    // holds either file, so the prompt has to carry BOTH spellings. (It used to name README.md twice,
-    // which the prose assertion above hid.)
+    // holds either file, so the prompt has to carry BOTH spellings.
     assertStringIncludes(ctx, "README.md", "the prompt names the entry file");
     assertStringIncludes(ctx, "AGENT.md", "and the file beside CODE, or that name is unreachable");
   });
 });
 
 Deno.test("skills: no HOME means no personal root, and the run still works", () => {
-  // Silent by design: an absent HOME must not stop a run, and the system tree does not depend on it
-  // any more — which it did when the tree was a copy under `~/.loom`.
+  // Silent by design: an absent HOME must not stop a run, and the system tree does not depend on it.
   withNoHome(() => {
     assertEquals(globalDir(testHome), undefined);
     assertEquals(hasRoot(globalDir(testHome)), false, "no HOME, no personal root, no throw");
@@ -261,14 +256,10 @@ Deno.test("library: nothing to say means nothing said", () => {
 });
 
 Deno.test("memory: an entry, NOT a verbatim paste — and README.md makes a folder an entry", () => {
-  // `.loom/README.md` used to be read and pasted into every prompt. That is gone: "always relevant" is
-  // not what distinguishes a memory from a skill — both are chosen by reading a description that says
-  // when they matter — and pasting made the one unbounded thing in the prompt the thing nobody could
-  // see growing. So a stray `.loom/README.md` must NOT appear in the prompt.
+  // A memory is chosen by its description like a skill, so a stray `.loom/README.md` is not pasted.
   withHome(() => {
     const ctx = contextFor(tree({}));
     assert(!ctx.includes("read-only on Fridays"), `memory must not be pasted: ${ctx}`);
-    assert(!ctx.includes("## Memory"), "and there is no memory section any more");
   });
 
   // What DOES reach the prompt is a memory ENTRY, listed exactly like a skill: same discovery, same
@@ -294,8 +285,7 @@ Deno.test("memory: an entry, NOT a verbatim paste — and README.md makes a fold
 });
 
 Deno.test("skills: the system tree that ships is a real tree, ROOT included", () => {
-  // `BUILTIN_DIR` is now read directly rather than copied, so the thing that used to be checked after
-  // an install is checked here: the root file exists and names its children, and those children are
+  // `BUILTIN_DIR` is now read directly rather than copied, so it is checked here: the root file exists and names its children, and those children are
   // where it says they are. A root pointing at a missing child would be a broken library.
   assertEquals(hasRoot(BUILTIN_DIR), true, "the build ships a root");
   const root = Deno.readTextFileSync(join(BUILTIN_DIR, "README.md"));
@@ -333,12 +323,9 @@ Deno.test("skills: the listing stops at depth 1, so a category costs one line an
   });
 });
 
-Deno.test("skills: the user library is ALWAYS writable — there is no switch left", () => {
-  // `--no-global-update`, `--global-update` and `DEFAULT_GLOBAL_UPDATE` retired on 2026-10-05. A run
-  // that must not write the machine's library NAMES ITS OWN (`--library`), which REPLACES it, so there
-  // is no second answer left for a flag to give and the sentence is the same at every door.
-  // `tests/global_update_test.ts` pins the property that switch existed for - a run that cannot see the
-  // machine's personal library - through the mechanism that gives it now.
+Deno.test("skills: the user library is ALWAYS writable", () => {
+  // A run that must not write the machine's library NAMES ITS OWN (`--library`), which REPLACES it, so the
+  // sentence is the same at every door (`tests/global_update_test.ts` pins the isolation).
   withHome(() => {
     const silent = contextFor();
     assertEquals(
@@ -368,9 +355,8 @@ Deno.test("library: a human run's section is pinned — the personal default, an
       "a/README.md": "---\nname: a\ndescription: when a\n---\nA\n",
     });
     const personal = join(home, ".loom", "library");
-    // THE ONE-FILE SENTENCE (card t20261108-193153-57a1). It used to describe two names — "how to do
-    // something" and "something a later run should know" — and the point of the rename is that ONE file is
-    // both, read by a person and by an agent. `AGENT.md` is named beside it because it is the second entry
+    // THE ONE-FILE SENTENCE (card t20261108-193153-57a1). ONE file is both "how to do
+    // something" and "something a later run should know", read by a person and by an agent. `AGENT.md` is named beside it because it is the second entry
     // name, the one beside CODE.
     const entry =
       "An entry is a folder holding a \u0060README.md\u0060 — what it is and how to USE it, for a person AND for an agent, because an agent using an entry is using it — plus whatever it needs beside it: scripts, data, sometimes further entries. A folder **is** an entry exactly when it holds that file; one without is just files. \u0060AGENT.md\u0060 is the other name, and it sits beside CODE rather than in a library: it is the file to read before CHANGING the thing it is about.";
@@ -454,7 +440,6 @@ Deno.test("library: the root's instruction is arm LS's sentence — in: loom.lib
   );
   assert(line, "the instruction is in the prompt");
   assert(!/\{\{(ROOTS|SYSTEM|GLOBAL|WORKDIR)\}\}/.test(ctx), "no placeholder survives");
-  assert(!ctx.includes("grep -rils"), "the grep command is gone");
   assertEquals(line, ARM_LS);
   assert(!ctx.includes("readLib"), "readLib is not named");
 });

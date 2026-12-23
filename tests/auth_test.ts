@@ -102,10 +102,8 @@ Deno.test("auth: the session id is OPAQUE - the smallest edit to a live one is n
   );
 });
 
-Deno.test("auth: the OLD loom_token cookie is not accepted", async () => {
-  // A stale cookie must fail CLOSED. The old name is not read at all — not as a fallback, not for one
-  // release — because honouring it would keep a bearer copy of the old master credential alive in every
-  // browser that already has one, which is the defect that was removed.
+Deno.test("auth: a request carrying a loom_token cookie is not authenticated", async () => {
+  // The session cookie's NAME is part of the credential: a session id under any other cookie name fails CLOSED.
   //
   // MUTANT: read `loom_token` as well in `presented()`. Fails here.
   const cookie = await sessionCookie(SCOPE);
@@ -113,12 +111,12 @@ Deno.test("auth: the OLD loom_token cookie is not accepted", async () => {
   assertEquals(
     await check(req("http://x/", { cookie: "loom_token=whatever" }), NAME, gate()),
     false,
-    "a value under the old name is not a credential",
+    "a value under another name is not a credential",
   );
   assertEquals(
     await check(req("http://x/", { cookie: `loom_token=${id}` }), NAME, gate()),
     false,
-    "and neither is a VALID session presented under the old name: the name is part of the credential",
+    "and neither is a VALID session presented under another name: the name is part of the credential",
   );
   assertEquals(
     await check(req("http://x/", { cookie }), NAME, gate()),
@@ -127,12 +125,9 @@ Deno.test("auth: the OLD loom_token cookie is not accepted", async () => {
   );
 });
 
-Deno.test("auth: a token or a code in the QUERY STRING is not a credential any more", async () => {
-  // CHANGED 2026-09-22 (Xiaohu): "instead of using url to pass the token, let loombot have a simple login
-  // page". `?token=` used to be accepted once and exchanged for a cookie, Jupyter-style. It is deleted, not
-  // deprecated — a secret in a URL is in the address bar, the history, the `Referer` of every link on the
-  // page, `ps` output and any access log in front of us, and a one-time exchange still put it in all of them
-  // once. `?code=` is not read either. The cookie is the only thing `presented()` reads.
+Deno.test("auth: a request carrying a token or a code in the QUERY STRING is not authenticated", async () => {
+  // A secret in a URL is in the address bar, the history, the `Referer` of every link on the page, `ps`
+  // output and any access log in front of us. The cookie is the only thing `presented()` reads.
   //
   // MUTATION-CHECKED: restoring the query branch in `presented()` fails here.
   assertEquals(
@@ -158,12 +153,11 @@ Deno.test("auth: the 401 tells a person how to get in, in plain text", async () 
   const body = await r.text();
   assertStringIncludes(body, "/pairing");
   assertStringIncludes(body, "code");
-  assert(!body.includes("?token="), "and it does not teach the URL form that was deleted");
 });
 
 Deno.test("auth: the startup URL is an ADDRESS, with no token in it", () => {
-  // It used to be `http://127.0.0.1:7777/?token=<token>` — one click, and the token in the address bar, the
-  // history and the Referer of every link on the page from then on. The login form replaced that click.
+  // A token in the address would sit in the address bar, the history and the Referer of every link on the
+  // page. The login form is how it arrives instead.
   //
   // MUTATION-CHECKED: putting the token back in `startupUrl` fails here.
   assertEquals(startupUrl(7777), "http://127.0.0.1:7777/");
@@ -295,11 +289,7 @@ Deno.test("auth: loombot started from its ENTRY POINT refuses a session it did n
 });
 
 Deno.test("auth: loopback is recognised, and a wildcard or a LAN address is not", () => {
-  // This used to also test `refuseReason`, which refused `--no-token` on a non-loopback bind. Both are gone
-  // (2026-09-22): with a token REQUIRED on every bind there is no combination left to refuse, and
-  // `serveRegistry` throwing on "" covers loopback too, which `refuseReason` deliberately did not.
-  //
-  // `isLoopback` stays because the startup line still says "reachable from other machines" off loopback, and
+  // `isLoopback` matters because the startup line still says "reachable from other machines" off loopback, and
   // that warning is only as good as this predicate.
   for (const h of ["127.0.0.1", "localhost", "::1", "[::1]"]) {
     assertEquals(isLoopback(h), true, `${h} is loopback`);

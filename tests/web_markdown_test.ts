@@ -211,10 +211,9 @@ Deno.test("web markdown: a fence and a link render through the page's inlined pa
 /**
  * The three ordering traps `loom/cli/markdown.ts` already paid for.
  *
- * Each is invisible until it corrupts output. CORRECTED 2026-09-24: these used to be credited to the
- * ALTERNATION ORDER of a single scan, and that claim was false -- see the table-driven test below, where a
- * FAILED `**` left a lone `*` to the LEFT of a code span and emphasis won on leftmost matching. `inlineInto`
- * now parks code spans and links behind a sentinel first, which is what actually keeps emphasis out of them.
+ * Each is invisible until it corrupts output. `inlineInto` parks code spans and links behind a sentinel
+ * first, which is what keeps emphasis out of them (a FAILED `**` can leave a lone `*` to the LEFT of a code
+ * span, and emphasis wins on leftmost matching - see the table-driven test below).
  */
 Deno.test("web markdown: emphasis never reaches inside code or a url, and spaced stars are not italic", () => {
   // 1. An underscore inside a code span is not italics — and neither is a STAR, which is the case that

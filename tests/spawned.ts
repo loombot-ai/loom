@@ -481,9 +481,8 @@ export function denoCacheDir(
 /**
  * A SCRIPTED PROVIDER, CONFIGURED — the config file it lives in, plus the argv that selects it.
  *
- * THE OLD WAY TO SPAWN A HERMETIC RUN IS GONE: `--provider scripted:PATH` is refused since 2026-10-05
- * (the flag names an ENTRY now), so a test that wants one writes it into the `home` the child gets and
- * names the entry. That is also what makes the child exercise the real path: it reads
+ * A HERMETIC RUN: `--provider` names an ENTRY, so a test that wants a scripted provider writes it into the
+ * `home` the child gets and names the entry. That is also what makes the child exercise the real path: it reads
  * `~/.loom/config.json`, resolves an entry, and builds the provider from it - the same three steps a
  * person's run takes.
  *

@@ -90,11 +90,6 @@ interface AccountSvc {
  * takes A MACHINE'S OWN DEVICE SESSION - which may revoke exactly the device it is for (`account` `flow.ts`
  * `revokeMachine`). `refused` is the other answer the service really gives: a credential it no longer
  * accepts.
- *
- * AND THAT PATH HAS NO `/apis` ON IT (2026-10-21, card t20261021-185514-a6a4). loombot had `origin +
- * "/apis/servers/<id>/revoke"` here, which is a path the account service does not own: the web site
- * answers it 405 with an empty body, and the stand-in used to be written to answer the same way, so this
- * file agreed with a bug for four days. The path asserted below is the deployed service's.
  */
 function accountService(
   o: {
@@ -223,9 +218,8 @@ interface Panel {
  * machine's config, and the second is this stand-in's origin, HANDED to the server (`accountAt`) as it starts
  * — the same value `ACCOUNT_ORIGIN` names for a person running loombot against a staging account.
  *
- * **AND `relaySection: false` IS A SUPPORTED STATE NOW** (2026-10-19): a workdir that has never bound has no
- * file, and the server MINTS the key rather than refusing - which is why that option no longer names a
- * machine that cannot sign in. No key is computed here: the server makes its own, and what this file reads
+ * **`relaySection: false` IS A SUPPORTED STATE** (2026-10-19): a workdir that has never bound has no file,
+ * and the server MINTS the key rather than refusing. No key is computed here: the server makes its own, and what this file reads
  * afterwards is the file that landed.
  */
 async function withPanel(
@@ -261,8 +255,7 @@ async function withPanel(
     await Deno.mkdir(join(home, ".loom"), { recursive: true });
     await Deno.writeTextFile(relayPathOf(home), MALFORMED_RELAY);
   } else if (o.relaySection !== false) {
-    // THE WORKDIR'S FILE, not the machine's (2026-10-18): this harness makes the scope the same directory as
-    // the home, so the two used to be one line and are now one line in a different place.
+    // THE WORKDIR'S FILE, not the machine's (2026-10-18): this harness makes the scope the same directory as the home.
     writeRelaySection(relayPathOf(home), { url: RELAY_URL, deviceKey: KEY });
   }
   const script = join(root, "s.json");
@@ -290,10 +283,9 @@ async function withPanel(
       box.stopped++;
       box.on = false;
     },
-    // THE RELAYED MARK AN AUTHORIZED PHONE CARRIES (`auth.ts` `viaRelay`). It used to be empty - "not this
-    // test's subject" - and it IS one now (2026-11-27): the account row a PHONE is served is the one place the
-    // machine's own answer about its account reaches a phone, so a request has to be able to arrive as one.
-    // `get` sends no such header, so every other test reads exactly what it read before.
+    // THE RELAYED MARK AN AUTHORIZED PHONE CARRIES (`auth.ts` `viaRelay`, 2026-11-27): the account row a PHONE
+    // is served is the one place the machine's own answer about its account reaches a phone, so a request has
+    // to be able to arrive as one. `get` sends no such header.
     tunnelMark: PHONE_MARK,
     ...(o.refused === undefined ? {} : {
       link: () => box.on ? null : { state: "off" as const, failures: 0, since: 1, why: o.refused },
@@ -472,12 +464,6 @@ Deno.test("panel: Bind answers 303 with the six digits prefilled, before anybody
 
 Deno.test("panel: Unbind tells the account with the machine's own session, forgets the pair and stops the relay", async () => {
   await withPanel({ intervalSeconds: 1 }, async (p, svc, deviceId) => {
-    // DELETED 2026-10-18 (card t20261018-222852-14a1): this test used to plant a PROD credential and a prod
-    // lease in THIS workdir and then assert an unbind of the dev stack left them alone. A workdir holds ONE
-    // credential file now (`<scope>/.loom/account.json`) and the bind below writes it, so prod's credential
-    // cannot be here to survive - the premise is gone, not the behaviour. What IS pinned: the one-slot lease
-    // consequence in the test below, and the origin guard on the sign-out in tests/loombot_account_test.ts.
-
     // BOUND FIRST, through the flow above, so this test starts where a person would be.
     await p.post("/apis/account/bind");
     await until(
@@ -509,11 +495,9 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
 
     // 1 THE ACCOUNT WAS TOLD, IN THE ONE FORM THIS MACHINE HAS: ITS OWN DEVICE SESSION as a bearer token.
     // That is the act under test - the service lets a device session revoke exactly the device it is for.
-    // AND THE PATH IS THE ACCOUNT SERVICE'S, WHICH IS NOW SPELLED LIKE THIS MACHINE'S OWN (2026-11-08, card
-    // t20261108-195036-075d): both surfaces put every machine verb under `/apis/`, so the prefix no longer tells
-    // them apart - THE ORIGIN DOES (this URL is `svc.base`, the account; loombot's own `/apis/devices` and
-    // `/apis/account/bind` are on this machine's port). Card t20261021-185514-a6a4 is what made the distinction
-    // visible at all; it is the host that carries it, not the path.
+    // AND THE PATH IS THE ACCOUNT SERVICE'S (2026-11-08, card t20261108-195036-075d): both surfaces put every
+    // machine verb under `/apis/`, so THE ORIGIN tells them apart (this URL is `svc.base`, the account;
+    // loombot's own `/apis/devices` and `/apis/account/bind` are on this machine's port), not the path.
     const at = svc.calls.indexOf("POST /apis/servers/" + deviceId + "/revoke");
     assert(at >= 0, "the account was not told: " + JSON.stringify(svc.calls));
     assertEquals(svc.auth[at], "Bearer sealed-session");
@@ -523,10 +507,9 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
 
     // 3 AND THE LEASE WITH IT. A lease outlives the session it came from, so a machine that unbound would
     // otherwise be reachable on it for up to a day. What goes is THIS STACK'S pair: the relay section's url
-    // and deviceKey stay, because they are this machine's and not the account's, and the prod stack planted
-    // above is still exactly what it was.
+    // and deviceKey stay, because they are this machine's and not the account's.
     assertEquals(await readLease({ scope: p.home, origin: svc.base }), null);
-    // THE WORKDIR'S FILE (2026-10-18): the machine config has no relay section any more.
+    // THE WORKDIR'S FILE (2026-10-18) holds the relay section.
     const section = readRelaySection(relayPathOf(p.home));
     assertEquals(
       section?.deviceKey,
@@ -692,8 +675,8 @@ Deno.test("panel: the offline row's press turns remote access back on, and the r
 
 Deno.test("panel: a machine loombot refuses to dial is offered the bind that repairs it, not a dial", async () => {
   // **THE STALE ADDRESS**: `relay.url` names the id this key makes for ANOTHER port, so `loombot/relay.ts` will
-  // not dial and says so. The row used to offer DIAL - the one press that re-reads the same section and is refused
-  // again (`test/browser-test/bind_dials_same_id.ts`: three dials, never working). The repair loombot names is an
+  // not dial and says so. The row offers no DIAL - that press re-reads the same section and is refused again
+  // (`test/browser-test/bind_dials_same_id.ts`: three dials, never working). The repair loombot names is an
   // address for THIS server, and the bind is the press that writes one.
   const why =
     "not dialling - relay.url names device aaaa but this key on port 1 belongs to device bbbb" +
@@ -851,11 +834,10 @@ Deno.test("panel: a phone is served the address THIS MACHINE holds, and the word
 /**
  * **A WORKDIR THAT HAS NEVER BOUND IS GIVEN A DEVICE KEY, AND THE BIND GOES ON** (2026-10-19).
  *
- * THIS IS THE REPORTED BUG, over HTTP against a real server: the press used to come back with a sentence
- * telling the person to add a `deviceKey` to `relay.json` - a 43-character secret only the machine can make,
- * and whose device id is DERIVED from it - so the sentence had no next action. NO KEY IS MADE HERE: the
- * workdir starts with no file at all, the route is pressed, and what this reads afterwards is the file that
- * landed. It is the same harness option the failing test used before the fix, unchanged.
+ * Over HTTP against a real server: a sentence telling the person to add a `deviceKey` to `relay.json` would
+ * have no next action - a 43-character secret only the machine can make, and whose device id is DERIVED from
+ * it. NO KEY IS MADE HERE: the workdir starts with no file at all, the route is pressed, and what this reads
+ * afterwards is the file that landed.
  */
 Deno.test("panel: a workdir with no relay section at all is given one, and the bind proceeds", async () => {
   await withPanel({ relaySection: false }, async (p, svc) => {

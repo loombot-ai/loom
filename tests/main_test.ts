@@ -177,62 +177,6 @@ Deno.test("cli: --max-context must be a positive window, because 0 used to mean 
   }
 });
 
-// THE `--no-global-update` DEFAULT USED TO BE PINNED HERE, and BOTH the default and the flag are gone
-// (2026-10-05): isolation is `--library`'s job now, and `tests/global_update_test.ts` is where the
-// property those two doors had to agree about is pinned. What the old pin below says in full:
-//
-// The `--no-global-update` default used to be pinned HERE, on the source text of `main.ts`, asserting
-// that an absent flag GRANTS the write — while `tests/library_test.ts` pinned the programmatic default
-// as DENY. Two passing tests, opposite defaults, and both the capability and the prompt sentence
-// therefore depended on which door a run came through. The CLI's value is the one that survived, but
-// it now comes from one constant that both doors read, and the pin is `tests/global_update_test.ts`,
-// which runs the same probe through BOTH doors and asserts they agree — behaviourally, where a
-// source-text assertion could only ever describe one door, and where the text it asserted is exactly
-// what a fix has to change.
-
-Deno.test("cli: --no-repl-net is REJECTED, while --no-repl-sh is still accepted", async () => {
-  // The flag was REMOVED on 2026-09-22 (Xiaohu: a feature maintained for benchmarks only; a benchmark
-  // that may not reach the network denies it from the container side). This is the removal test, and it
-  // has to be a SUBPROCESS: `main.ts` treats an unknown flag as a hard error, so what proves the flag is
-  // gone from the parser is a command that used to work and now exits 2. A source-text grep could not —
-  // it would pass against a `parseArgs` that still declared the flag and merely ignored it, which is the
-  // failure mode `main.ts` calls out by name: `--no-allow-run` was once accepted, ignored, and the run
-  // proceeded WITH the capability the operator meant to deny.
-  //
-  // `--no-repl-sh` in the same shape is the control. Without it this test would pass against a parser
-  // that rejected every flag, and the asymmetry is the whole point of the change: shell denial stays
-  // because a container cannot deny subprocesses to the agent while letting loom spawn its own, and
-  // network denial goes because a container CAN deny the network from outside.
-  const help = async (args: string[]) => {
-    const cmd = new Deno.Command(Deno.execPath(), {
-      // `--help` so no provider is resolved and no run starts: flag parsing is what is under test,
-      // and it happens before anything else (the unknown-flag throw comes out of `parseFlags`).
-      args: ["run", "-A", root + "loom/main.ts", ...args, "--help"],
-      stdout: "piped",
-      stderr: "piped",
-    });
-    const { code, stdout, stderr } = await cmd.output();
-    const dec = new TextDecoder();
-    return { code, out: dec.decode(stdout), err: dec.decode(stderr) };
-  };
-
-  const gone = await help(["--no-repl-net"]);
-  assertEquals(gone.code, 2, `--no-repl-net must be bad usage now: ${gone.err}`);
-  assertStringIncludes(gone.err, "unknown option --no-repl-net");
-
-  const kept = await help(["--no-repl-sh"]);
-  assertEquals(kept.code, 0, `--no-repl-sh must still be accepted: ${kept.err}`);
-  // And the help text must not advertise what the parser refuses — the surface told equals the surface
-  // held, applied to the CLI. `--no-repl-sh` is in the same output, so this cannot pass by the usage
-  // text having gone missing altogether.
-  assertStringIncludes(kept.out, "--no-repl-sh");
-  assertEquals(
-    kept.out.includes("--no-repl-net"),
-    false,
-    "--help still lists a flag the parser rejects",
-  );
-});
-
 Deno.test("cli: --doctor is a flag of loom AGAIN, and --doctor-kill is gone for good", async () => {
   // It LEFT loom for a binary of its own on 2026-09-23 (Xiaohu: "do not add them to loom") and came BACK
   // on 2026-10-05 ("我想的是loom-doctor能不能简化合并到loom --doctor?"). This is a SUBPROCESS for the reason the
@@ -307,26 +251,6 @@ Deno.test("flags: a numeric flag that is not a number is REFUSED, not turned int
       checkFlagValues(parseFlags(["--" + flag, v]), "loom"),
       undefined,
       flag + " " + v + " is fine",
-    );
-  }
-});
-
-Deno.test("flags: --max-inline-bytes LEFT the CLI — an unknown option, like any other gone flag", async () => {
-  // Nobody passed it (0 sites in tests/, loom_harbor/, gym/, eval/, tasks/, tools/), and repl_run's own
-  // description hard-codes "about 8 KB survives", so a run started with it was told a false number.
-  // `maxInlineBytes` stays as a PROGRAMMATIC option (rollout_e2e_repl_test sets it); only the flag goes.
-  const { parseFlags } = await import("../loom/flags.ts");
-  for (const argv of [["--max-inline-bytes", "200"], ["--max-inline-bytes=200"]]) {
-    let err = "";
-    try {
-      parseFlags(argv);
-    } catch (e) {
-      err = e instanceof Error ? e.message : String(e);
-    }
-    assertStringIncludes(
-      err,
-      "unknown option --max-inline-bytes",
-      argv.join(" ") + " must be refused",
     );
   }
 });

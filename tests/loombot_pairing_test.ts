@@ -294,9 +294,9 @@ Deno.test("pairing: a fetch, a JSON client and the SOCKET keep the plain-text 40
   });
 });
 
-Deno.test("pairing: a token in the URL does not authenticate anything any more", async () => {
-  // A `?token=` is NOT a credential, and it is not deprecated into one: a secret in a URL is in the address
-  // bar, the history, the Referer of every link on the page and any access log in front of us.
+Deno.test("pairing: a request carrying a token in the URL is not authenticated", async () => {
+  // A secret in a URL is in the address bar, the history, the Referer of every link on the page and any
+  // access log in front of us, so a `?token=` is not a credential.
   //
   // MUTANT: restore the query branch in `presented()`. Fails here.
   await withServer(async (base) => {
@@ -306,8 +306,7 @@ Deno.test("pairing: a token in the URL does not authenticate anything any more",
     const page = await req(base, `/?token=${T}`, { headers: BROWSER });
     assertEquals(page.status, 303, "a browser is sent to the form instead");
     assertEquals(page.headers.get("location"), "/pairing?next=%2F");
-    // The query is dropped from `next`, deliberately: it is the one part of a request line that used to
-    // carry a token, and a redirect is the wrong place to reintroduce it.
+    // The query is dropped from `next`: a redirect is the wrong place to carry a token.
     assert(
       !(page.headers.get("location") ?? "").includes(T),
       "and the token is not reflected back",

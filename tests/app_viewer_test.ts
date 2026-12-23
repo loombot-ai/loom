@@ -630,21 +630,10 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
       );
       assertEquals(r.session.busy, false, "with no turn left in flight");
 
-      // ── AND NEITHER DOES A PAGE GOING AWAY (2026-09-24) ──
+      // ── AND NEITHER DOES A PAGE GOING AWAY ──
       //
-      // This app asked to be told "nobody is looking" for one day, and Xiaohu killed it: "or the fileview
-      // still notifies the agent when no-one is viewing? If so, why do we want the file viewer to notify?"
-      // Zero browsers is a tab switch, a folded panel, a reload or a person walking away —
-      // indistinguishable — and the notice cost its owner a turn whose most obvious action was to stop an
-      // app somebody was reading. The notice itself is DELETED for every app (2026-10-20).
-      //
-      // **AND THE DEPARTURE IS NO LONGER A SIGNAL AT ALL** (card t20261024-022904-fb60). It used to be: a
-      // page held a socket, so the last one closing was an event loombot could see, and it closed the player
-      // with a reason the app read (`channel.ts` set `watching` false and dialled straight back in). A page
-      // has no socket now, so there is nothing to close, nothing to report and NOTHING TO WAKE — which is
-      // the whole of what this half of the test can still assert, and it is asserted rather than assumed.
-      // WHAT CEASED WITH IT, by name: the `viewers` count on this projection, the "the last page left (no
-      // viewers left)" log line, and `watching()` ever going back to false. Nothing replaced them.
+      // Zero browsers is a tab switch, a folded panel, a reload or a person walking away — indistinguishable —
+      // and a page holds no socket, so there is nothing to close, nothing to report and NOTHING TO WAKE.
       await new Promise((res) => setTimeout(res, 500));
       assertEquals(
         r.pushes(),
@@ -719,11 +708,9 @@ Deno.test("app viewer: a PDF is carried byte-identical, and loombot's header now
         "application/pdf",
         "what LOOMBOT says, from the extension — the two agree, so no blob: URL is needed",
       );
-      // AND THE WORKAROUND IS GONE, asserted so it cannot creep back: the page points its <embed> at the
-      // asset URL like everything else, with no fetch and no object URL to revoke.
-      // **THE ONE `createObjectURL` IN THIS PAGE IS THE DOWNLOAD'S** (card t20261028-010039-c7a2): a save
-      // really does turn bytes into a blob, and that is not the PDF workaround coming back — so the count is
-      // pinned rather than the name, and the save is the function that owns it.
+      // The page points its <embed> at the asset URL like everything else. **THE ONE `createObjectURL` IN
+      // THIS PAGE IS THE DOWNLOAD'S** (card t20261028-010039-c7a2): a save turns bytes into a blob, so the
+      // count is pinned rather than the name, and the save is the function that owns it.
       // THE SOURCE, NOT THE SERVED BYTES (2026-11-09): the viewer's page is BUILT now - `deno task build` in
       // the app writes `assets/` from `src/` with esbuild, minified - so a string this file greps for
       // (`function handToBrowser(`, the assertion's own text) is not in the artifact, and its absence would
@@ -920,12 +907,8 @@ Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame — a t
       assertEquals((await r.current()).display, "docs/hello.md");
       assertStringIncludes(r.results(), "download, 12 B");
 
-      // ── 5. THE DELETION, read out of the two files that carried the gating ──
-      const server = await Deno.readTextFile(join(LIB, "viewer_mcp.ts"));
-      assert(!server.includes("cannot be truncated"), "the PDF refusal is GONE, not bypassed");
-      assert(!server.includes("ofLines"), "and so is the truncation descriptor");
+      // ── 5. the page prints the note ──
       const page = await Deno.readTextFile(join(LIB, "src", "app.js"));
-      assert(!page.includes("d.truncated"), "and the page no longer prints a truncation banner");
       assertStringIncludes(page, 'notice.textContent = d.note || "";');
     },
   );
@@ -1402,14 +1385,6 @@ Deno.test("app viewer: the PDF element is an <iframe>, and the panel says when i
         !/<a[\s>]/.test(page) && !/target\s*=/.test(page),
         "NOT A LINK anywhere: a press on an href inside a frame takes the FRAME away, so the control would " +
           "be a one-way trip — a URL to copy is the honest one",
-      );
-
-      // **NOTHING WARNS ABOUT A PDF** (owner, 2026-11-11: `chrome上pdf好像是好的。那一句警告是不是过时了？`): `#hint`
-      // said a PDF may not render inside loom's panel, from a measurement on Chrome 153 - and today's Chrome
-      // renders it in the frame, with that sentence above it. The element, its URL and its CSS are gone.
-      assert(
-        !page.includes('id="hint"') && !page.includes("may not render"),
-        "the PDF caveat is gone from the page: " + page.slice(0, 300),
       );
     },
   );

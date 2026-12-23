@@ -1,12 +1,11 @@
 /**
- * THE SITES A SHAPE SCAN COULD ONLY FLAG, IN THE PAGES THAT STILL EXIST: the board's #q/#back/#list/
+ * THE SITES A SHAPE SCAN COULD ONLY FLAG: the board's #q/#back/#list/
  * #detail (loom/library/task-board/src/app.js). Card t20261009-221539-9107.
  *
  * THE EDGE'S PAGE IS THE CLIENT AT `/client/` (`client/pages/session.js`), so a subject has to be an element
- * a page served today actually draws: the board's four ids are what is left.
+ * a page served today actually draws: the board's four ids.
  *
- * THE TABLES BELOW ARE THE 2026-10-09 MEASUREMENT, and the retired page's own rendering is evidenced in the
- * card rather than re-run through this rig.
+ * THE TABLES BELOW ARE THE 2026-10-09 MEASUREMENT.
  *
  * It comes out of d485, whose lesson was that a scan by SHAPE misses the INDIRECT path: #provkeys was
  * hidden by provShow(id, shown) rather than by an assignment, so a grep for el.hidden = never saw it, and

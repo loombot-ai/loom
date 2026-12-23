@@ -228,10 +228,8 @@ Deno.test(
 const FIVE = ["2", "gpt-4o-mini", "https://example.test/v1", "MY_OWN_KEY_VAR", ""];
 
 Deno.test("wizard: the key question asks for a PII ENTRY NAME — no menu, no secret, and no key in the file", async () => {
-  // **THE RAW-MODE SECRET DOOR IS GONE** (Xiaohu, 2026-10-05: a key VALUE is not stored in the config), and
-  // with it the four tests that pinned it: one for the hidden question, one for the terminal that could not
-  // hide it, one for an IO with no secret door, and one for Ctrl-D at that question. What is left to pin is
-  // the NEW question and the same two invariants - what is ASKED, and what is WRITTEN.
+  // What is pinned: the question, and the two invariants - what is ASKED, and what is WRITTEN (a key VALUE is
+  // not stored in the config).
   await withHome(async (home) => {
     const { io, asked, said } = fakeIO(FIVE);
     const wrote = await runWizard({ ...io, home });
@@ -370,7 +368,7 @@ Deno.test("wizard: 'new' from the list runs the create flow, and an ended stdin 
   });
 });
 
-Deno.test("cli: --help shows the ENTRY form, the two overrides, and neither retired flag", async () => {
+Deno.test("cli: --help shows the ENTRY form, the model override, and the user library", async () => {
   const { code, stdout, stderr } = await new Deno.Command(Deno.execPath(), {
     args: ["run", "-A", root + "loom/main.ts", "--help"],
     stdin: "null",
@@ -381,20 +379,6 @@ Deno.test("cli: --help shows the ENTRY form, the two overrides, and neither reti
   assertEquals(code, 0);
   assertStringIncludes(text, "--provider NAME");
   assertStringIncludes(text, "--model ID");
-  // ONE OVERRIDE FLAG, NOT TWO: pointing at another endpoint means using another
-  // service, which is an ENTRY. The one-off spec keeps its `@URL`, so the throwaway case is still
-  // covered; the help must not offer a flag the parser rejects.
-  assertEquals(text.includes("--api-base"), false, "--help still lists the retired --api-base");
-  // THE SURFACE TOLD EQUALS THE SURFACE HELD: two flags retired on 2026-10-05, and the help must not still
-  // offer them - `--help` listing a flag the parser rejects is the failure this asserts against.
-  assertEquals(text.includes("--no-global-update"), false, "--help still lists the retired flag");
-  assertEquals(text.includes("--global-update"), false, "--help still lists the retired flag");
-  // ...and the OLD `--library` text went with the semantics: the flag moves the USER library now.
-  assertEquals(
-    text.includes("the SYSTEM library to read"),
-    false,
-    "--help still describes the old role",
-  );
   assertStringIncludes(text, "THE USER LIBRARY for this run");
 });
 

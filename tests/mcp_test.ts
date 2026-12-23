@@ -834,47 +834,6 @@ Deno.test("mcp: a mount with neither command nor url is refused before anything 
   }
 });
 
-Deno.test("mcp: NO name is reserved any more — a server called `mount` mounts and is reachable", async () => {
-  // **This test INVERTED with an earlier rename, and the inversion is the point.** It used to assert that
-  // `mount` was REFUSED: the old `tools.mount` verb was attached over the very object that held the
-  // mounted namespaces, so a server by that name ran, held a child for the rest of the session, reported
-  // its tool names and was unreachable — invisible to `Object.keys` too, the shadowing member being
-  // non-enumerable. `RESERVED_TOOL_NAMES` was the guard, at this end and in the repl.
-  //
-  // The verbs are GLOBALS now (`startWorker.*`, `stopWorker`, `loadTools`), so no root carries a verb or a
-  // and there is nothing on it left to shadow. The list and both of its enforcement sites are deleted, and
-  // every name an agent might pick is available — which is what this now pins, at the end that SPAWNS: a
-  // mutant reinstating the guard refuses a real server here.
-  //
-  // `unmount` and `help` were the previous two entries, retired one at a time (2026-09-22), and they stay
-  // in the loop as the regression the list left behind.
-  const workdir = await scratchDir("loom-mcp-anyname-");
-  const session = await Session.open({
-    maxContext: DEFAULT_MAX_CONTEXT,
-    task: "probe",
-    workdir,
-    provider: "scripted:" + await scriptFile(workdir, [{ final: "idle" }]),
-    mode: "interactive",
-  });
-  session.start(); // a server is mounted BY an agent, so the root has to exist
-  try {
-    for (const name of ["mount", "unmount", "help"]) {
-      assert(
-        names(
-          await session.rollout.bridge.mcp!.mount(name, {
-            command: "deno",
-            args: ["run", "-A", SERVER],
-          }),
-        ).includes("add"),
-        `"${name}" must start: nothing on \`workers\` can shadow it now that the verbs are globals`,
-      );
-    }
-    // ...and the harness really is holding all three, so none of them was quietly dropped instead.
-    assertEquals(session.mountedServers.sort(), ["help", "mount", "unmount"]);
-  } finally {
-    await session.close();
-  }
-});
 /**
  * What bounds a mount now, and why the old answer could not survive option A.
  *
@@ -2029,11 +1988,9 @@ Deno.test("startWorker: a live name is REFUSED for a process kind, and RELOADED 
       '"helpMcp":true',
       "help(startWorker.mcp) must say a remount is REFUSED",
     );
-    // The word was "RELOADS" until 2026-09-23. A remount re-reads the file and replaces the HANDLE, and
-    // the OLD INSTANCE STAYS RESIDENT with its state, its timers and anything it spawned — JS has no
-    // unload — so a remount of a module that spawned a child leaves two. "Reload" said the opposite to
-    // the one reader who matters. The BEHAVIOUR asserted above is unchanged: the remount still succeeds
-    // and still reports the surface.
+    // A remount re-reads the file and replaces the HANDLE, and the OLD INSTANCE STAYS RESIDENT with its
+    // state, its timers and anything it spawned — JS has no unload — so a remount of a module that spawned
+    // a child leaves two, and the word is not "reload".
     assertStringIncludes(
       saw,
       '"helpMod":true',

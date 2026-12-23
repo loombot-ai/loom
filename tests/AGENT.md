@@ -1,6 +1,6 @@
 ---
 name: tests
-description: Read before trusting, fixing or adding a test under tests/ - the suite runs every FILE in ONE process, which is the fact behind nearly every flake in this directory, and this carries the gate's real shape (fast is gone, DENO_JOBS is gone), the waiting rules, the six shapes a load-red actually takes, the rigs and the ones the client split broke, and what to run before calling a change here done.
+description: Read before trusting, fixing or adding a test under tests/ - the suite runs every FILE in ONE process, which is the fact behind nearly every flake in this directory, and this carries the gate's real shape, the waiting rules, the six shapes a load-red actually takes, the rigs and the ones the client split broke, and what to run before calling a change here done.
 as_of: 2026-11-24
 ---
 
@@ -21,9 +21,8 @@ cost a night here:
   for the pid and the resource, with a heartbeat so a dead holder is detected). `ANTHROPIC_API_KEY` and
   `AWS_*` are written through it; `tests/env_isolation_test.ts` is the source scan that keeps it that way.
 - **A repo path spelled from `Deno.cwd()` is a claim about whichever file moved the cwd last.** Spell it from
-  `import.meta.url`. Measured 2026-10-19: **no test file calls `Deno.chdir` any more** - `search_test.ts` was
-  the last reader and now hands the directory to `makeSearch(dateNow, () => d)`, and
-  `loombot_loom_args_test.ts` takes a `cwd` argument (`parseLoombotArgv(argv, cwd)`).
+  `import.meta.url`. **No test file calls `Deno.chdir`** - `search_test.ts` hands the directory to
+  `makeSearch(dateNow, () => d)`, and `loombot_loom_args_test.ts` takes a `cwd` argument (`parseLoombotArgv(argv, cwd)`).
 - **An assertion about an absolute machine number measures the neighbours.** A process table, a free port, a
   resource count, a wall-clock bound - say whether the number is the criterion or a hang detector.
 - **A page rig that does not stub `localStorage` is using DENO'S REAL ONE, and it persists across runs.**
@@ -52,34 +51,25 @@ replaces `Deno.makeTempDir({ prefix })` one for one (`scratchDirSync` the synchr
 reaches a `scratchDir` call without that last line, and prints the files and lines to fix. Measured
 2026-10-23: one `deno test -A tests/` left 616 fixture directories / 10.5 MB before this and 0 after.
 
-## The gate, and the three things that are gone
+## The gate
 
     deno task check     =  deno fmt --check && deno lint && deno run -A tools/check_tree.ts && the library gates && deno task test:changed
     deno task test:changed (= deno task test)  =  deno run -A tools/test_changed.ts   (the tests the change can reach; see its header)
     deno task test:all  =  deno task disk && deno run -A tools/run_tests.ts   (the WHOLE suite, what CI runs; the flag lives there, and so does the sentence a SIGSEGV death is answered with)
 
-- **THE TYPE STEP IS THE WHOLE TREE (2026-10-19, card t20261019-101809-592b), and that replaced ONE entry
-  point.** It was `deno check relay/peer/dev_check.ts`, with `deno test` loading what its test files
-  import: measured that night, **54 of the tree's 440 `.ts`/`.tsx` files were reached by NEITHER** —
-  `loombot/main.ts` (the daemon's binary), `loom/repl/js_repl.ts` (what every repl child runs), the twelve
-  `tests/fixtures/*.ts` a test SPAWNS rather than imports, the MCP servers, the hand-run tools, and every
-  module reached only through an `import type`. `deno check loombot/main.ts` was green that day, so nothing
-  was broken; the hole was that nothing would have said so. `tools/check_tree.ts` now hands EVERY file to
-  `deno check` as a ROOT, in one invocation (439 files, 10.9 s measured warm) — so a file cannot hide behind
-  reachability, which is the shape that let `tests/fixtures/relay_worker_fakes.ts` sit there with a TS2307.
+- **THE TYPE STEP IS THE WHOLE TREE.** `tools/check_tree.ts` hands EVERY file to `deno check` as a ROOT, in
+  one invocation (439 files, 10.9 s measured warm) — so a file cannot hide behind reachability: what test files
+  import misses `loombot/main.ts`, `loom/repl/js_repl.ts`, the `tests/fixtures/*.ts` a test SPAWNS, the MCP
+  servers, the hand-run tools, and every module reached only through an `import type` (54 of 440 files,
+  measured 2026-10-19).
   Adding a `.ts` file needs nothing. Needing it to stay UNCHECKED needs a line and a reason in that file's
   `EXCLUDED` list, and `tests/check_tree_test.ts` reds if such a file has become checkable, if its reason is
   a word rather than a measurement, or if the walk skips a tracked file nobody named. `deno task typecheck`
   is the same check by hand, `--explain` prints the exclusions and `--list` the files.
 
-- **`deno task fast` WAS DELETED (2026-10-19, 9814a04).** There is one gate. `tests/test_changed_test.ts:237`
-  now fails on any doc that still tells a reader to run it.
-- **`DENO_JOBS` IS NOT SET anywhere** (removed 2026-10-18): at 2 the gate failed the same 12 tests in 12m23s,
-  at the default parallelism the SAME 12 in 4m21s. `tools/test_changed.ts:750` still says `DENO_JOBS=2 since
-  2026-10-17` in its comment - stale, and the runner it spawns (`deno task test:all`) is right regardless.
-- **A deleted test file no longer breaks the selection.** `tools/test_changed.ts` keeps the path in the import
+- **A deleted test file does not break the selection.** `tools/test_changed.ts` keeps the path in the import
   closure (its dependents must still be selected) and drops it from `deno check` ("deleted, so not
-  type-checked"); it used to fail the whole run with `TS2307`.
+  type-checked").
 
 `deno task test:changed` selects STATICALLY, from the import graph - so it makes no promise, and the file that
 pins the contract you changed may not be in the diff. Pick the batch by the CONTRACT, then say which files ran.
@@ -223,14 +213,10 @@ And the log-reading rule, because it cost hours: **`deno test` puts the failure 
   built by the builder that writes the served bytes (`tools/page_build.ts`), `minify: false` so a NAME
   survives (`new Function("document", "innerWidth", PANEL_JS + "; return { drawPanel };")`), `devOnly: true`
   is the superset, and `SESSION_SRC` is the modules concatenated for a test that reads a name rather than runs
-  it. THERE WERE THREE (`HOME_JS`/`HOME_SRC`) until 2026-10-22: `/` is the session document with no session in
-  it, so a test that drove the picker drives `SESSION_JS` at `path: "/"` (`tests/fixtures/loombot_page.ts`).
-- **The page scripts are real modules under `client/` and `shared/` now** (`client/panel.js`,
+  it. `/` is the session document with no session in it, so a test that drives the picker drives `SESSION_JS` at `path: "/"` (`tests/fixtures/loombot_page.ts`).
+- **The page scripts are real modules under `client/` and `shared/`** (`client/panel.js`,
   `client/pages/session.js`, `shared/theme.ts`, `shared/web_page_html.ts`, `shared/web_shell_css.ts`,
-  `shared/brand_icon.ts`). `loombot/web_panel_js.ts`, `loombot/web_page_html.ts`, `loombot/web_shell_css.ts`,
-  `loombot/web_panel_css.ts`, `loombot/theme.ts` and `loombot/brand_icon.ts` were DELETED (1263ef1, 5655738).
-  **The personal library's browser probes that import those paths are broken as written** (`panel-probe.ts`,
-  `probe.ts`, `hiddenprobe.ts` - checked 2026-10-19). `tests/loombot_page_assets_test.ts` compares the committed
+  `shared/brand_icon.ts`). `tests/loombot_page_assets_test.ts` compares the committed
   `loombot/page_assets.json` byte for byte against a fresh build, so a page edit without `deno task build`
   fails the suite.
 - `tests/fixtures/` (27 modules) is the shared harness: `authed.ts` (`AUTH`, `sessionCookie`,
@@ -289,9 +275,6 @@ by name). A guard whose subject is missing FAILS LOUDLY - never a silent skip, w
 ## In flight (cards, not facts)
 
 - **dbf5** - `tests/search_test.ts` has an owner. Do not edit it from another lane.
-- **ec81 (landed, e253e28)** deleted the phone-page layer, its bundle reader and its tests:
-  `tests/relay_page_bundle_test.ts` and `tests/relay_peer_page_test.ts` are gone, as are
-  `tests/relay_mux_test.ts`, `tests/relay_worker_test.ts` and `tests/relay_subresources_test.ts`.
 - The page rigs and the panel's DOM contract are mid-move with the `client/` split - check
   `tests/page_script.ts` before trusting a rig name, and `loombot/page_boot.ts` for the server-side boot line.
 
@@ -304,14 +287,3 @@ The dated measurements live in the personal library, and these are the ones this
 `a-setup-wait-below-a-process-boot`, `server-accept-is-not-client-open`, `git-hook-exports-git-dir`,
 `importing-a-test-file-registers-its-tests`, `a-gate-whose-count-depends-on-the-machine`,
 `test-flakes-get-fixed-in-the-test`, `one-process-cwd-breaks-tests-in-the-suite`, `suite-flakes-that-are-not-inter-file`.
-
-**Refuted or drifted on 2026-10-19, and kept as evidence of its own** - each of these was checked against the
-tree, not against another entry: `a-flaky-test-may-be-telling-the-truth` and `test-flakes-get-fixed-in-the-test`
-(the test is green and renamed - "the meta says what will never arrive, and where to look instead"; the
-`js_repl.ts` line numbers drifted by 1-15), `one-process-cwd-breaks-tests-in-the-suite` (its subject is FIXED -
-`search_test.ts` no longer moves the cwd), `suite-flakes-that-are-not-inter-file` (both of its failures are
-fixed - the TMPDIR one canonicalizes both sides, the key one is a window), `the-lease-test-vector-is-a-published-key`
-(two of the three files it names are deleted), `loombot-panel-rig`, `probe-the-loombot-panel-in-chrome` and
-`measuring-an-app-pages-layout-in-chrome` (their rigs import `loombot/` paths that no longer exist),
-`loombot-page-icons-and-the-loombot-mark` (the mark is 1795 bytes in loom-hq now, not the 706 this tree's
-`shared/brand_icon.ts:5` still records), and every entry that names `deno task fast` or `DENO_JOBS=2`.

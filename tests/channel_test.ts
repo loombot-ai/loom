@@ -233,9 +233,6 @@ interface Rig {
  * A registered, connected channel on a fake loombot.
  *
  * @param extra any channel-init override a test needs — an `exit` recorder, most of all.
- *              THERE IS NO CALLER HOOK TO PASS ANY MORE. The departure used to be handed to the caller —
- *              the parameter `notifyWhenIdle`, a boolean or a thunk — and that parameter is deleted
- *              (2026-10-20) with the refusal it backed up; see the CLEAN-close test below.
  */
 async function rig(
   extra: Partial<Parameters<typeof channel>[0]> = {},
@@ -331,11 +328,6 @@ Deno.test("channel: a CLEAN close is one line in the log, and it dials back in",
       false,
       "there is no notice to send on a departure: " + r.out.raw(),
     );
-    // **AND NOTHING IS HANDED TO THE APP**. `wantsIdle()` — the parameter named `notifyWhenIdle`, whose
-    // answer decided `notifications/app/idle` and, after that push was deleted, dropped the viewer's stale
-    // dirty flag — used to be CALLED here, exactly once per departure. It is deleted (2026-10-20) with the
-    // `show` refusal it backed up, so what is left of this moment is the log line asserted above and the
-    // redial: there is no hook left for a test to count, which is why the count is gone rather than zero.
 
     // GRACEFUL UNMOUNT, which the route sees as the code it is documented to send.
     await r.ch.unmount("player unmounted by the test");
@@ -353,8 +345,7 @@ Deno.test("channel: a CLEAN close is one line in the log, and it dials back in",
  * `live` is about the socket to loombot, and that stays UP while nobody is on the page: the channel redials
  * within milliseconds of any close it did not cause (the test above). `watching` has TWO answers and no
  * third (card t20261024-022904-fb60) — a page's REQUEST is the only word there is, and it is positive only.
- * loombot used to announce departures by closing the player with a 1000; with pages as requests it has no
- * departure to announce, so nothing can say FALSE, and before the first request the answer is `undefined`:
+ * With pages as requests loombot has no departure to announce, so nothing can say FALSE, and before the first request the answer is `undefined`:
  * UNKNOWN, which is not the same as NO.
  */
 Deno.test("channel: `watching` is a page's word, unknown until one speaks — and nothing makes it false", async () => {
@@ -363,8 +354,7 @@ Deno.test("channel: `watching` is a page's word, unknown until one speaks — an
     assertEquals(r.ch.watching(), undefined, "nothing has spoken to this channel");
     r.fake.frame("hello");
     await until("the page's frame to arrive", () => r.ch.watching() === true, r.out.raw);
-    // AND A CLOSE DOES NOT TAKE IT BACK: this is the code loombot used to send on the last browser leaving,
-    // and it says nothing now. The channel dials straight back in, so `live()` is true again as well.
+    // AND A CLOSE DOES NOT TAKE IT BACK: a 1000 says nothing about the page. The channel dials straight back in, so `live()` is true again as well.
     r.fake.closePlayers(1000, "no viewers left");
     await until(
       "the redial to land, and the channel to be live on it",
@@ -385,8 +375,8 @@ Deno.test("channel: `watching` is a page's word, unknown until one speaks — an
  * THE RECONNECT IS NOT CONDITIONAL ON ANY OF IT, AND A CLEAN CLOSE IS REPORTED WHERE IT MATTERS.
  *
  * Three notifications once reached one agent in one evening because a human was reading files in one app
- * and playing a game in another, each one a turn spent to learn that somebody changed tabs. What the close
- * that used to carry that news produces now is ONE LINE IN THE LOG, and the app comes back on its own.
+ * and playing a game in another, each one a turn spent to learn that somebody changed tabs. A close
+ * produces ONE LINE IN THE LOG, and the app comes back on its own.
  *
  * The log line with loombot's reason VERBATIM is the whole of what a caller is told, and it is asserted here
  * and in the clean-close test above.
@@ -854,12 +844,11 @@ Deno.test("channel: every frame carries the revision and the named parts, and ne
  * resolve until loombot has answered.
  *
  * This is the half that needs no reaper: a graceful stop that finishes its own paperwork cannot leave a
- * registration behind. It used to be `close`'s alone — `close` posted and nobody awaited it, and every
- * OTHER ending (`app_mcp`'s SIGTERM, its stdin closing, `viewer_mcp`'s both) called `unmount` and exited
- * without posting at all, which is the ghost the card was written from: loombot kept the app, and the app's
- * name was refused to every later server until loombot restarted.
+ * registration behind. Every ending — `close`, `app_mcp`'s SIGTERM, its stdin closing, `viewer_mcp`'s
+ * both — goes through `unmount`, which posts and waits; an ending that exited without posting left loombot
+ * holding the app, and its name refused to every later server, until loombot restarted.
  *
- * MUTANT: `void fetch(...)` in `unmount` (the shape `close` had) and this fails twice over — the record
+ * MUTANT: `void fetch(...)` in `unmount` and this fails twice over — the record
  * is not written when the delay expires, and the elapsed time says the caller did not wait.
  */
 Deno.test("channel: an intentional ending unregisters, and waits for loombot's answer", async () => {

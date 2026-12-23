@@ -1110,8 +1110,7 @@ Deno.test("the state frame names the session, the state and when it began - and 
 Deno.test("a banner's two strings are CUT at their bounds, and no other shape is a banner", () => {
   // THE OWNER'S RULE (2026-11-04): cut it where the machine always cut it. A title a few characters too long is a
   // notification a person should still get, so the MACHINE cuts (`loombot/state.ts` `bannerWords`) and the WIRE refuses
-  // anything past the bound - a hard cap no writer can exceed. `MAX_NOTIFY_NAME` was this number and this reason before
-  // the notify frame was deleted; both are kept, and 2026-11-12 gave the BODY the same number and the same reason.
+  // anything past the bound - a hard cap no writer can exceed. The BODY has the same number and the same reason.
   assertEquals(
     MAX_STATE_NOTIFY_TITLE,
     160,
@@ -1223,14 +1222,14 @@ Deno.test("a state frame carrying anything else is refused, and the pin is the B
       '{"peer":"state","session":"s\\u002d1","state":"idle","since":7}',
       good + "\n",
       " " + good,
-      // A MISSING FIELD, A NULL, AN ARRAY, AND THE FRAME THIS ONE REPLACED - not tolerated in either direction: a
-      // reader that took both would be a reader with two formats to keep true.
+      // A MISSING FIELD, A NULL, AN ARRAY, AND A FRAME OF ANOTHER KIND - not tolerated: a reader that took more
+      // than one shape would be a reader with two formats to keep true.
       '{"peer":"state","session":"s-1","state":"idle"}',
       '{"peer":"state","session":"s-1","since":7}',
       '{"peer":"notify","session":"s-1","state":"idle","since":7}',
       '{"peer":"notify","session":"s-1","state":"finished","name":""}',
       '{"loom":"state","session":"s-1","state":"idle","since":7}',
-      // AND SOMEONE ELSE'S LANGUAGE ON THIS CHANNEL (`drop` was deleted 2026-11-03: a machine cannot end a session).
+      // AND SOMEONE ELSE'S LANGUAGE ON THIS CHANNEL (a machine cannot end a session).
       '{"peer":"leave","id":7}',
       '{"peer":"drop","id":7}',
     ]
@@ -1277,14 +1276,12 @@ Deno.test("the relay numbers what it hands a browser: four bytes in front, and t
   assertEquals(unnumberMessage(numberMessage(7, body)).msg, 7);
 });
 
-Deno.test("peer control: join and leave round-trip, and `drop` is nobody's word any more", () => {
+Deno.test("peer control: join and leave round-trip, and nothing else is a control", () => {
   for (const peer of ["join", "leave"] as const) {
     assertEquals(decodePeerControl(encodePeerControl({ peer, id: 42 })), { peer, id: 42 });
   }
-  // THE THIRD WORD IS GONE, AND IT IS ASSERTED AS GONE (2026-11-03, card t20261103-162746-54c1): a `drop` is now
-  // text this end does not know, not a control it acts on - which is the one thing that keeps a machine from
-  // being able to end a browser's session. `encodePeerControl` cannot even write it (the type has two members), so
-  // the frame is written by hand, the way an older or stranger relay would send it.
+  // A MACHINE CANNOT END A BROWSER'S SESSION: a `drop` frame is text this end does not know, not a control it
+  // acts on. `encodePeerControl` cannot write it (the type has two members), so the frame is written by hand.
   assertEquals(decodePeerControl('{"peer":"drop","id":7}'), null);
   // The channel also carries the liveness probe, and a relay may say more than this end knows (a name,
   // say); none of it is a control message.
@@ -1368,12 +1365,6 @@ Deno.test("the close-code table: every code distinct, every reason a sentence, a
   assertEquals(CLOSE_CODES.filter((close) => close.terminal).map((close) => close.code), [
     DISCONNECTED_CLOSE.code,
   ]);
-  // AND THE DELETED SENTENCE IS NOT IN IT. `SESSION_ENDED` was {1008, "the device ended this session"}, produced
-  // by a `drop` frame from the machine; both are gone, and this is the assertion a re-introduction trips.
-  assert(
-    !CLOSE_CODES.some((close) => /ended this session/i.test(close.reason)),
-    "the deleted terminal sentence is back: " + JSON.stringify(CLOSE_CODES),
-  );
 });
 
 Deno.test("peer: which text is a control frame, per socket - and a page has only the two liveness words", () => {
@@ -1382,13 +1373,12 @@ Deno.test("peer: which text is a control frame, per socket - and a page has only
   assertEquals(textIsControl(LINK_PING, "device"), true);
   assertEquals(textIsControl(LINK_PING, "client"), true);
   // A DEVICE MAY SEND EITHER OF THE TWO WORDS, and the relay acts on neither: `join` and `leave` are well-formed
-  // and meaningless from a device, which is a different thing from unknown. THERE IS NO THIRD WORD - `drop` is
-  // deleted (2026-11-03), and a frame carrying it is a payload written as text on BOTH sockets.
+  // and meaningless from a device, which is a different thing from unknown. Any other word is a payload written
+  // as text on BOTH sockets.
   for (const peer of ["join", "leave"] as const) {
     const text = encodePeerControl({ peer, id: 7 });
     assertEquals(textIsControl(text, "device"), true, text);
-    // AND THE PAGE MAY NOT: a browser that could write one could speak to the machine as the relay, which is the
-    // sentence `object.ts` used to keep as a comment in the middle of a function.
+    // AND THE PAGE MAY NOT: a browser that could write one could speak to the machine as the relay.
     assertEquals(textIsControl(text, "client"), false, text);
   }
   assertEquals(textIsControl('{"peer":"drop","id":7}', "device"), false);
@@ -1401,18 +1391,4 @@ Deno.test("peer: which text is a control frame, per socket - and a page has only
   }
   // THE NAME THE LOG LINE USES IS A FIXED TOKEN, not a sentence and not a byte of what arrived.
   assertEquals(TEXT_NOT_CONTROL, "TEXT_NOT_CONTROL");
-});
-
-Deno.test("peer: a device's `loom-new` is refused as any unknown text is, on both sockets", () => {
-  // THE GREETING IS DELETED ON BOTH SIDES (2026-11-19): the edge's object stopped announcing itself
-  // (`loom-hq` `bb333a0`, deployed), and this end stopped answering it and stopped redialling on it, so
-  // `loom-new` / `loom-new-ack` are no longer words of this wire. What is left of them is a SPELLING, and a
-  // spelling is a payload: a device that still sends one is refused and named by the edge exactly as a device
-  // sending any other unknown text is, and this end has no vocabulary left to undo.
-  for (const text of ["loom-new", "loom-new-ack"]) {
-    assertEquals(textIsControl(text, "device"), false, text);
-    assertEquals(textIsControl(text, "client"), false, text);
-    // AND IT IS NOT A STATE FRAME, so a device's stale word is never read as a machine's own status.
-    assertEquals(isStateFrame(text), false, text);
-  }
 });

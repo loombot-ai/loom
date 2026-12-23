@@ -397,7 +397,7 @@ Deno.test("a sub-agent's COMPACTOR is given the same loom folder, so the fork's 
       // THE SECTION AND THE GRANT BELONG TO THE RUN, so WHO ASKS cannot change what they name. The ROOT
       // is a different workdir AND a different loom folder (its own `.loom`, not the projA one this child
       // was handed), and the two must come out identical. A library derived from the (workdir, loom folder)
-      // — the model retired on 2026-10-05 — is what makes them differ. MUTANTS, measured failing here:
+      // is what makes them differ. MUTANTS, measured failing here:
       // the child's section built from its own loom folder (the assertStringIncludes above), a per-child
       // section that names nothing there (the equality), and a per-child writable root (the grant one).
       //

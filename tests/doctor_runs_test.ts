@@ -175,7 +175,7 @@ Deno.test("doctor runs: a yes prunes exactly what was offered, keeps the root ar
 });
 
 Deno.test("doctor runs: no prune or report asks anything of a process - no ps, no kill, no pid", async () => {
-  // THE LIVENESS CHECK IS GONE BY CONSTRUCTION (2026-12-18), and this keeps it gone: neither module may spawn
+  // THERE IS NO LIVENESS CHECK, by construction: neither module may spawn
   // a command or signal a pid. A sealed run is over by its writer's word.
   for (const f of ["loom/prune_runs.ts", "loom/doctor_runs.ts"]) {
     const src = await Deno.readTextFile(fromFileUrl(import.meta.resolve("../" + f)));

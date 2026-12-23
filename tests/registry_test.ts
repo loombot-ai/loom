@@ -254,15 +254,9 @@ Deno.test("registry: create makes a NEW session every time, with a folder of its
     await f.cleanup();
   }
 });
-Deno.test("registry: a pre-sessions `loombot/` folder is just a SESSION now — its history is not re-homed", async () => {
-  // **THE MIGRATION IS GONE WITH THE INDEX IT RAN FOR** (2026-11-08). Every loombot before 2026-10-01 wrote
-  // its transcript to a FIXED folder, `<dir>/.loom/sessions/loombot/`, because a workspace WAS a directory and
-  // there was only ever one conversation in it. `adopt` used to RENAME it onto the session the index had just
-  // adopted, so a history left at the old spelling would not be invisible beside a row greeted as new.
-  //
-  // There is no adopted row to move a folder ONTO now, and moving it would be wrong: the disk says a folder
-  // holding a conversation IS a session, so it is a session named `loombot` — listed, openable, and reopened
-  // by `loom --resume loombot` in that directory.
+Deno.test("registry: a `loombot/` folder is a SESSION like any other — its history is not re-homed", async () => {
+  // A folder holding a conversation IS a session, so `<dir>/.loom/sessions/loombot/` is a session named
+  // `loombot` — listed, openable, and reopened by `loom --resume loombot` in that directory.
   //
   // MUTANT: anything that re-homed that folder onto the session created afterwards would hand one
   // conversation to two rows, which is what the last block names.

@@ -58,10 +58,8 @@ const PROD = "https://loombot.ai";
 const DEV = "http://127.0.0.1:8123";
 
 /**
- * A SCRATCH HOME FOR ONE TEST. It used to be passed to every account call, because the machine-level credential
- * slot lived under it (`~/.loom/accounts/<stack>.json`); that slot and the `home` field it was read through are
- * deleted (2026-10-30), so the tests that only wanted a credential now take no argument at all. It stays for the
- * two that really read a home: the machine config (`readConfig({ home })`) and the HOME a spawned CLI is given.
+ * A SCRATCH HOME FOR ONE TEST, for the two that really read a home: the machine config (`readConfig({ home })`)
+ * and the HOME a spawned CLI is given.
  */
 async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
   const home = await scratchDir("loom-account-");
@@ -224,8 +222,7 @@ Deno.test("account: the session is kept 0600 in the WORKDIR'S own file, and a mi
     const back = await readAccount({ scope, origin: PROD });
     assertEquals(back?.origin, PROD, "a trailing slash is trimmed, so a path can be appended");
     assertEquals(back?.session, "s");
-    // THE FILENAME NAMES THE STACK, which is what makes the directory readable by a person.
-    // THE PATH IS THE WORKDIR'S, and it is no longer named for the stack: the file holds one device's session.
+    // THE PATH IS THE WORKDIR'S: the file holds one device's session.
     assertEquals(accountPathOf(scope), join(scope, ".loom", "account.json"));
     const file = accountPathOf(scope) as string;
     const stat = await Deno.stat(file);
@@ -314,13 +311,10 @@ Deno.test("account: a machine the account no longer has is sent to the credentia
   // **THE ONE ANSWER THAT IS ABOUT THE ACCOUNT** (2026-10-21, card t20261021-185514-a6a4). Revoking a machine
   // from the account page is what takes it OFF that account - `revokeDevice` matches only a row whose
   // `revoked_at IS NULL` - so that machine's own Unbind is answered `404 no_such_device`. The sentence the
-  // caller built on that reason used to send the person to "the machine list on your account page", which no
-  // longer holds this machine, and to "press Unbind again", which cannot answer differently. What it says
-  // instead is the one thing that IS left: this workdir's own credential, by path, and that deleting it is how
-  // the machine starts over.
+  // caller builds on that reason names the one thing that IS left: this workdir's own credential, by path, and
+  // that deleting it is how the machine starts over.
   //
-  // AND IT IS THE ACCOUNT'S WORD, NOT A STATUS: this branch used to fire on any 404 OR 405, which is how a
-  // revoke that never happened at all was reported as a machine the account had lost.
+  // AND IT IS THE ACCOUNT'S WORD, NOT A STATUS: a bare 404 or 405 is not a machine the account has lost.
   const gone = await reasonFor(
     answering(404, {
       error: "no_such_device",
@@ -444,8 +438,8 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
       leasePathOf(scope),
       join(scope, ".loom", "lease.json"),
     );
-    // A RENEWAL WRITES THE WORKDIR'S LEASE FILE AND NOTHING ELSE: the relay section is not even in the
-    // machine config any more (2026-10-18), and the workdir's own file is byte-what it was.
+    // A RENEWAL WRITES THE WORKDIR'S LEASE FILE AND NOTHING ELSE: the relay section is not in the machine config,
+    // and the workdir's own file is byte-what it was.
     assertEquals(readConfig({ home }).relay, undefined, "no relay section in the machine config");
     assertEquals(
       readRelaySection(relayPathOf(scope))?.url,
@@ -707,9 +701,8 @@ Deno.test("account: the CLI's verb is argument 0, and every refusal names the ar
 });
 
 /**
- * DELETED-TEST REPLACEMENT, 2026-10-18: the two assertions worth keeping out of the old "two stacks in one
- * HOME" test - a write for another stack is refused, and a sign-out leaves another stack's credential alone -
- * now on the shape that actually exists: ONE credential slot per workdir, guarded by the origin inside it.
+ * ONE credential slot per workdir, guarded by the origin inside it: a write for another stack is refused, and a
+ * sign-out leaves another stack's credential alone.
  */
 Deno.test("account: one credential slot per workdir, and a sign-out takes it only when the file is this stack's", async () => {
   await withHome(async () => {

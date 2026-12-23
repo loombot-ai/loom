@@ -27,9 +27,8 @@ Deno.test("actingTurns counts tool_use content blocks, the other provider shape"
 });
 
 Deno.test("a FENCED block in prose is not an act — it has run nothing since 84918cb", () => {
-  // The bug this file exists for. A fenced ```repl_run block used to be a call mechanism; `84918cb`
-  // deleted `providers/fence.ts` and the dispatch branch, so such a block is now inert text. Counting it
-  // made a correctly-batched run look unbatched.
+  // The bug this file exists for. A fenced ```repl_run block is inert text, not a call, so counting it
+  // would make a correctly-batched run look unbatched.
   const trace: Msg[] = [{ role: "assistant", content: `Here is my plan.\n\n${fenced(2)}` }];
   assertEquals(actingTurns(trace), 0, "inert prose must not count as acting");
 });

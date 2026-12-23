@@ -1,19 +1,12 @@
 // ISOLATION AT BOTH DOORS: a run that must not see the machine's own library.
 //
-// WHAT THIS FILE USED TO PIN: `allowGlobalUpdate` and `--no-global-update`, and the reason it existed was
-// that the two doors defaulted OPPOSITE ways — `main.ts` read the absent flag as GRANTED while
-// `rollout.ts` read the absent option as DENIED — so whether an agent could write `~/.loom/library`
-// depended on which entry point started it, and the prompt's sentence ("Read-only in this run") followed
-// the door too. Both of those switches RETIRED on 2026-10-05 (Xiaohu: "我觉得不需要做隔离").
-//
-// THE PROPERTY IS UNCHANGED, and it is the one that matters to a measurement: a run must not read or
+// THE PROPERTY, and it is the one that matters to a measurement: a run must not read or
 // write the operator's `~/.loom/library`, because one trial's entry would be read by the next and the
 // library under evaluation would stop being the one that was passed in.
 //
-// THE MECHANISM IS `--library` NOW, and it is STRONGER than the switch was: a named user library
+// THE MECHANISM IS `--library`: a named user library
 // REPLACES the personal one instead of being read beside it, so the machine's library is not in the
-// prompt, not in the repl's `loom.libraries`, and not in the read or write grant. There is no denial to
-// forget to pass, which is why the flag had nothing left to do.
+// prompt, not in the repl's `loom.libraries`, and not in the read or write grant.
 //
 // BOTH DOORS AGAIN, because the agreement is the point: the CLI as a subprocess (`--library`) and
 // `new Rollout({...})` in process (`libraryDir`). The same probe, the same assertions, read from the
@@ -72,17 +65,16 @@ async function viaRollout(home: string, library?: string): Promise<Door> {
 }
 
 /**
- * Door 2 — the CLI, as a real subprocess: `loom acp`, one session, one prompt (task mode until 2026-12-20).
+ * Door 2 — the CLI, as a real subprocess: `loom acp`, one session, one prompt.
  *
  * Spawned rather than calling `sessionOptions` directly, because the flag table, the mapping and the
  * `Rollout` default are three separate places this could break and only the whole path exercises all
- * three. The system prompt comes back from the run's `prompt/system-<sha8>.md` — the trace files no
- * longer carry it, which is the whole point of hashing it up to the run level.
+ * three. The system prompt comes back from the run's `prompt/system-<sha8>.md` — the trace files do not
+ * carry it, which is the whole point of hashing it up to the run level.
  *
- * THE PROVIDER IS A ONE-OFF `scripted:PATH` in `LOOM_ACP_PROVIDER`. It was a config ENTRY written into this
- * run's home (`scriptedProvider`) under task mode; `loom acp` re-resolves an entry's spec at the first prompt
- * and refuses it ("\"test\" is not a PROTOCOL", measured 2026-12-20), and the subject here is the library, not
- * provider resolution.
+ * THE PROVIDER IS A ONE-OFF `scripted:PATH` in `LOOM_ACP_PROVIDER`: `loom acp` re-resolves a config entry's
+ * spec at the first prompt and refuses a scripted one ("\"test\" is not a PROTOCOL"), and the subject here is
+ * the library, not provider resolution.
  */
 async function viaCli(home: string, flags: string[]): Promise<Door> {
   const workdir = await scratchDir("loom-cli-iso-");

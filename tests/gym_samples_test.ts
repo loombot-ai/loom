@@ -347,10 +347,8 @@ Deno.test({
       `expected a case count in the output:\n${out}`,
     );
     const n = Number(out.match(/(\d+) case\(s\)/)?.[1] ?? 0);
-    // 9 since 2026-09-21: `defect-fenced-blocks` was DELETED with the fence syntax it pinned. It asserted the
-    // scorer could see a fenced ```repl_run block as a call, which `84918cb` made false — such a block now runs
-    // nothing, so parsing one would invent a call the agent never made. A floor rather than an equality, so
-    // adding a case never fails this; lower it only when a case is deliberately retired, and say why here.
+    // A floor rather than an equality, so adding a case never fails this; lower it only when a case is
+    // deliberately deleted, and say why here.
     assert(n >= 9, `expected at least the 9 known cases, got ${n}`);
   },
 });

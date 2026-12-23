@@ -102,22 +102,9 @@ Deno.test("loombot/web.ts: the files that take ONLY TYPES from the barrel do not
   }
   // THE SCAN ITSELF FIRST: a list nobody can compute is a list that passes for the wrong reason, and the
   // files that import the barrel by value are what makes the empty set below meaningful rather than
-  // empty-handed. THE FLOOR IS A LIE DETECTOR, NOT A COUNT OF THE REPO - so it moves when a legitimate
-  // importer is DELETED, and only then: it was 10 while the repo had 13, 9 since the phone-page layer was
-  // deleted (e253e28, 2026-10-19) took a test with it, and 8 since `loombot/home_page.ts` was deleted
-  // (2026-10-22, card t20261022-043219-09eb) - that page was the last importer of `panelHtml` and
-  // `SHEET_TEXT.product` beside the settings page, and `/` is the session document now.
-  // AND 7 SINCE `loombot/settings_page.ts` WAS DELETED (2026-10-23, card t20261022-t20261023-024629-d583): that
-  // page was the other importer of `panelHtml` and `SHEET_TEXT.product`, and the settings sheet is markup inside the one
-  // document now. A count that is lower than this floor for any OTHER reason is the scan going quiet, which is
-  // what the message says.
-  // AND 6 SINCE `tests/app_viewer_test.ts` STOPPED IMPORTING IT (2026-11-11): it took `PAGE` only to assert the
-  // PDF caveat's markup, and the caveat is deleted - today's Chrome renders a PDF inside the panel, so the page
-  // no longer warns about one.
-  // AND 4 SINCE THE SHEETS LEFT THE BARREL (2026-12-05): `SHEET_TEXT.product`, `PANEL_CSS` and `SHELL_CSS`
-  // were re-exported from here, and three tests imported them by value for that reason alone. They read
-  // `shared/sheet_text.ts` now, which is the file the bytes are in. The floor moves because a legitimate
-  // importer was deleted, which is the only reason it may move.
+  // empty-handed. THE FLOOR IS A LIE DETECTOR, NOT A COUNT OF THE REPO - so it moves only when a legitimate
+  // importer is DELETED. A count that is lower than this floor for any OTHER reason is the scan going quiet,
+  // which is what the message says.
   assert(
     byValue.length >= 4,
     "only " + byValue.length + " files import " + WEB +

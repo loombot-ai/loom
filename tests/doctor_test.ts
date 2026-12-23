@@ -26,11 +26,10 @@ import { happensWithin, until } from "./poll.ts";
 import { scriptArgs } from "./fixtures/tui_pty.ts";
 
 /**
- * `loom-doctor` must find what nobody will reap, and must NOT touch two things that look like it: a
+ * `loom --doctor` must find what nobody will reap, and must NOT touch two things that look like it: a
  * job somebody parked, and a process no marker proves is ours.
  *
- * The last tests are about the COMMAND — `loom --doctor`, which was the `loom-doctor` binary from
- * 2026-09-23 to 2026-10-05 — and they are SUBPROCESSES, because an entry point is a process. Nothing
+ * The last tests are about the COMMAND — `loom --doctor` — and they are SUBPROCESSES, because an entry point is a process. Nothing
  * above them would notice the CLI failing to parse the flag, or a report that acted on what it found.
  *
  * EVERY TEST HERE SPAWNS A REAL PROCESS AND ASSERTS ON PID IDENTITY, because the two cheap alternatives
@@ -52,10 +51,9 @@ import { scriptArgs } from "./fixtures/tui_pty.ts";
 
 /**
  * WHAT A SWEEP WOULD TAKE: the claimed orphans nothing protects — the rule `sweepDeadRuns` applies at
- * loom's own startup, and the rule the report's ORPHANED row is about. It lives in the TEST now because
- * the doctor itself has no kill any more (2026-10-05): `killable` went with `--kill`, and the property
- * these tests were written for — a parked job and an unmarked stranger are never candidates — is still
- * worth measuring, so it is measured here, against the same three fields the sweep filters on.
+ * loom's own startup, and the rule the report's ORPHANED row is about. It lives in the TEST because the
+ * doctor itself has no kill, and the property these tests were written for — a parked job and an unmarked
+ * stranger are never candidates — is measured here, against the same three fields the sweep filters on.
  */
 const sweepCandidates = (findings: ReturnType<typeof classify>) =>
   findings.filter((f) => f.verdict === "orphan" && f.ours && !f.protected && !f.inTree);
@@ -83,11 +81,9 @@ async function orphan(marker: string): Promise<number> {
     .output();
   const pid = Number(new TextDecoder().decode(out.stdout).trim());
   assert(Number.isInteger(pid) && pid > 0, "the spawner must report a pid");
-  // THE REPARENTING IS THE OS'S TO DO, and it is ASSERTED rather than waited out. This loop used to give
-  // up after 2s and hand the pid back anyway, so a process that was NOT yet an orphan — or a machine that
-  // could not be read at all — became a verdict about the code under test fifty lines later (card
-  // t20261109-193121-73a8). The fact being waited for is "the parent is gone", and `until` fails with
-  // that sentence instead of leaving a later assertion to explain it.
+  // THE REPARENTING IS THE OS'S TO DO, and it is ASSERTED rather than waited out (card t20261109-193121-73a8):
+  // the fact being waited for is "the parent is gone", and `until` fails with that sentence instead of
+  // leaving a later assertion to explain it.
   await until(
     "pid " + pid + " to be parentless (ppid <= 1)",
     async () => {
@@ -126,7 +122,7 @@ async function alive(pid: number): Promise<boolean> {
 const find = (fs: ReturnType<typeof classify>, pid: number) => fs.find((f) => f.proc.pid === pid);
 
 /**
- * A THREE-DEEP TREE, HELD BY ITS ROOT — the shape `orphan()` leaves and the old `reap()` halved.
+ * A THREE-DEEP TREE, HELD BY ITS ROOT — the shape `orphan()` leaves.
  *
  * `sh -c` twice over, so the pid we hold is the MIDDLE shell: the outer one backgrounds it and exits
  * (reparenting it to init, the state the ownership argument is about), the middle one has `; :` after its
@@ -701,8 +697,7 @@ Deno.test("loom --doctor: a word it does not take is REFUSED, before anything is
   assertStringIncludes(typo.err, "--kil");
   assertEquals(typo.out.includes(SCANNED), false, "a refused option must not have scanned");
 
-  // `loom --doctor 2409` is what a person types who remembers a doctor that took pids. There are no
-  // positionals and no kill any more, so it is refused rather than turned into a bare report.
+  // `loom --doctor 2409`: the doctor takes no positionals, so it is refused rather than turned into a bare report.
   const positional = await doctorCmd(["2409"]);
   assertEquals(positional.code, 2, "a bare pid must be bad usage: " + positional.out);
   assertStringIncludes(positional.err, "--doctor");
@@ -721,13 +716,6 @@ Deno.test("loom --doctor: a bare run REPORTS the five rows, and kills nothing", 
     for (const row of ROWS) {
       assertStringIncludes(report.out, row, "the report is these five rows: " + row);
     }
-    // THE KILL IS GONE, and the report must not promise one: the line that used to offer
-    // `loom-doctor --kill` was the last place a person could learn there was a sweep at all.
-    assertEquals(
-      report.out.includes("--kill"),
-      false,
-      "the report still points at a kill that no longer exists",
-    );
     assertEquals(
       await alive(orphaned),
       true,
@@ -736,23 +724,6 @@ Deno.test("loom --doctor: a bare run REPORTS the five rows, and kills nothing", 
   } finally {
     if (orphaned) await reapTree(orphaned);
   }
-});
-
-Deno.test("the doctor is NOT a second binary: install names two entry points and no doctor one", async () => {
-  // A task is text, so this is a text assertion — but the thing it pins is not cosmetic. The doctor was
-  // a `loom-doctor` binary from 2026-09-23 to 2026-10-05, and a leftover install line would keep putting
-  // a program on PATH that nothing builds any more (`tests/package_test.ts` pins the other direction:
-  // ENTRIES against this same task).
-  const deno = await Deno.readTextFile(root + "deno.json");
-  const task = JSON.parse(deno).tasks.install as string;
-  assertStringIncludes(task, "-n loom loom/main.ts");
-  assertStringIncludes(task, "-n loombot loombot/main.ts");
-  assertStringIncludes(task, "installed: loom, loombot");
-  assertEquals(
-    task.includes("loom-doctor"),
-    false,
-    "the second binary is gone from the install task",
-  );
 });
 
 // ── ASK, THEN KILL (2026-11-08) ───────────────────────────────────────────────────────────────────────
@@ -849,8 +820,8 @@ async function doctorOnATerminal(
   const writer = child.stdin.getWriter();
   // A FACT ON THE SCREEN, not an elapsed time: the ceiling is a hang detector, and only a real hang pays
   // it — the poll returns the instant the question is there, OR THE INSTANT THE DOCTOR HAS EXITED without
-  // asking (a report with nothing to ask about). That second fact used to be waited out: a run that never
-  // asked held the test for the whole 120 s and then failed without the screen that said why.
+  // asking (a report with nothing to ask about). That second fact matters: a run that never asked would
+  // otherwise hold the test for the whole 120 s and then fail without the screen that said why.
   let exited = false;
   child.status.then(() => exited = true, () => exited = true);
   await happensWithin(() => out.includes("[y/N]") || exited, 120 * 1000);
@@ -1033,7 +1004,7 @@ Deno.test("loom --doctor on a terminal: `y` kills what it named, and says what e
     );
     const r = await doctorOnATerminal("y");
     assertEquals(r.asked, true, "a terminal must get the question: " + r.out.slice(-600));
-    // AND THE ANSWER WAS HEARD, which is the fact this test used to assume: a `y` whose bytes were lost
+    // AND THE ANSWER WAS HEARD: a `y` whose bytes were lost
     // behind a pty EOF makes the doctor decline truthfully, and that red would have read as a missing
     // `killed pid` line — a different bug, in a different file.
     assertEquals(

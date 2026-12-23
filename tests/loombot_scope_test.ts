@@ -198,11 +198,7 @@ Deno.test("scope: loombot serves the folder it was STARTED IN, and every session
     assertEquals(row.title, "say something", "and the first request is its name");
     assertEquals(made.json.id, row.id);
 
-    // **THE LIST IS THE SCOPE'S OWN FOLDERS, WHICH IS THE OPPOSITE OF WHAT WAS HERE** (2026-11-08). It used
-    // to be one machine-level file under HOME — `~/.loom/loombot/sessions.json` — on the argument that a
-    // loombot has to be able to list a session it is not in. That argument went with the route that could
-    // carry a path, and the rename of the daemon's directory under `~/.loom` showed what it cost: the file
-    // loombot wrote an empty one, and the list vanished. Now a session IS a folder under the scope.
+    // **THE LIST IS THE SCOPE'S OWN FOLDERS**: a session IS a folder under the scope.
     assertEquals(sessionFolders(real).length, 1, "the session list is the scope's own folders");
     assert(
       !existsSync(join(f.home, ".loom", "loombot", "sessions.json")),
@@ -259,11 +255,8 @@ Deno.test("scope: there is no /dirs, no /dirs/new, and no path anybody reads", a
   }
 });
 Deno.test("scope: --scope is REFUSED — the scope IS the directory loombot was started in", async () => {
-  // **THE FLAG IS GONE** (Xiaohu, 2026-10-05), and the refusal is what is worth pinning, because a person
-  // with `--scope` in a script or a launchd plist has to be told where it went: the directory itself, which
-  // a shell already says with `cd` and a service manager with `WorkingDirectory=`. It used to override the
-  // cwd and be resolved with `Deno.realPath`; the resolution below is unchanged (`serve.ts`), and what is
-  // gone is the second way of saying which folder this is.
+  // The refusal tells a person with `--scope` in a script or a launchd plist where it went: the directory
+  // itself, which a shell already says with `cd` and a service manager with `WorkingDirectory=`.
   //
   // WOULD BREAK: accepting `--scope` again (the parse has nothing to put it in), or refusing it with
   // "unknown option" (true, and useless: the answer is the working directory, not another spelling).
@@ -696,16 +689,6 @@ Deno.test("scope: a port held by something that is NOT a loombot is the same ONE
     await Deno.remove(f.root, { recursive: true }).catch(() => {});
   }
 });
-
-// THE TWO `label` TESTS ARE DELETED WITH THE FIELD (2026-10-01), and this note is what stands in for them.
-//
-// They pinned the one thing in the panel that depended on the registry being handed the scope: a row's
-// directory, shortened against the scope and then against home (`label` in `registry.ts`). A ROW HAS NO
-// DIRECTORY ON IT ANY MORE — the boundary is the loombot workdir, so every row of one loombot carries the same
-// string and a label for it told nobody anything — so `label`, the `scope` option on the Registry and the
-// two tests that measured them went together. What a person reads instead is the created-at time;
-// `tests/loombot_panel_test.ts` has the row itself, and the end-to-end test above has the one scope assertion
-// that still means something: WHERE A SESSION WORKS.
 
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.

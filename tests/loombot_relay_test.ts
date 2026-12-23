@@ -62,10 +62,8 @@ Deno.test("loombot: a registered machine starts dialing, and stop() ends the lin
   }))!;
   try {
     assertEquals(transport.dials, [CONFIG.url]);
-    // AND THAT IS THE WHOLE OFFER: the wire, the token that admits it, and the lease that entitles it. A fourth
-    // token used to ride at the end (`loom-close-code.1`, 2026-10-29 to 2026-10-30) - the machine's statement
-    // that it parks on a close CODE and not on a sentence - and it is gone with the version skew it served. It
-    // is spelled out here rather than spread from `admissionProtocols` because this line is what a handshake
+    // AND THAT IS THE WHOLE OFFER: the wire, the token that admits it, and the lease that entitles it. It is
+    // spelled out here rather than spread from `admissionProtocols` because this line is what a handshake
     // really looks like on the wire.
     assertEquals(transport.protocols, [[
       RELAY_SUBPROTOCOL,
@@ -257,10 +255,9 @@ Deno.test("loombot: a link with NOTHING TO RENEW re-offers, on every redial, the
 
 Deno.test("loombot: a machine that STARTS with an expired lease renews one and dials - the deadlock, broken", async () => {
   using time = new FakeTime(5_000);
-  // CRITERION 3 OF THE CARD, AND THE STATE THE OLD CODE COULD NOT LEAVE. The renewal used to sit in
-  // `serve.ts`, AHEAD OF this call and nowhere else, so a lease that was already unusable at boot meant
-  // `startRelay` returned null - no link, NO TIMER, and nothing left that would ever ask again. Here the
-  // renewal is the link's own, and it runs BEFORE the read that decides whether a link may exist.
+  // CRITERION 3 OF THE CARD: a lease already unusable at boot must not leave the machine with no link, NO TIMER,
+  // and nothing that would ever ask again. The renewal is the link's own, and it runs BEFORE the read that
+  // decides whether a link may exist.
   const key = await newLeaseKey();
   const dead = await wireFor(key.jwk, 1_000);
   const fresh = await wireFor(key.jwk, 1_000_000);
@@ -301,11 +298,9 @@ Deno.test("loombot: a machine that STARTS with an expired lease renews one and d
 Deno.test("loombot: a machine that STARTS with an expired lease and an UNREACHABLE account keeps the retry", async () => {
   using time = new FakeTime(5_000);
   // **FINDING 1 OF THE REVIEW CARD (t20261020-0844), WHICH IS THE BRANCH THE TEST ABOVE DOES NOT REACH.** That
-  // one hands the link a renewal that SUCCEEDS on the first ask, which is why it looked fixed: here the account
-  // is away instead, and THAT branch used to `return null` - with the timer that drives every ask created sixty
-  // lines below the return, so the machine got no link, NO TIMER, and nothing that would ever ask again for the
-  // life of the process. The comment there claimed the opposite. What this test moves is time and the account's
-  // availability, and nothing else: no restart, no panel sign-in, no clock waited on.
+  // one hands the link a renewal that SUCCEEDS on the first ask: here the account is away instead, and the
+  // machine must still have a link and the timer that drives every ask. What this test moves is time and the
+  // account's availability, and nothing else: no restart, no panel sign-in, no clock waited on.
   const key = await newLeaseKey();
   const dead = await wireFor(key.jwk, 1_000);
   const fresh = await wireFor(key.jwk, 1_000_000);
@@ -322,7 +317,7 @@ Deno.test("loombot: a machine that STARTS with an expired lease and an UNREACHAB
     renew: () => {
       asks++;
       // THE ACCOUNT IS AWAY FOR THE FIRST TWO ASKS, and then it answers - which is the whole of what a person
-      // fixes when they bring a service back, and what used to require restarting loombot.
+      // fixes when they bring a service back, with no restart of loombot.
       return Promise.resolve(
         asks <= 2
           ? { lease: null, said: "the account service is unreachable" }
@@ -376,8 +371,7 @@ Deno.test("loombot: a lease that runs out while the machine is UP is renewed at 
   using time = new FakeTime(0);
   // **THE 24-HOUR FAILURE ITSELF**, with the clock moved by hand. The wire dies while the link is up; the
   // socket drops - a network, a relay deploy, the relay evicting this device's second socket, all of which the
-  // relay reports as 1006 or 1001 - and the redial that follows used to offer the SAME DEAD WIRE for ever,
-  // because the list was computed once at boot and nothing could renew it.
+  // relay reports as 1006 or 1001 - and the redial that follows must not offer the SAME DEAD WIRE for ever.
   const key = await newLeaseKey();
   // TEN SECONDS OF LIFE: long enough for three of the shipped one-second ticks while it is good.
   const dead = await wireFor(key.jwk, 10_000);
@@ -498,10 +492,9 @@ Deno.test("loombot: a renewal that cannot get a lease says why ONCE, keeps the w
 
 Deno.test("loombot: a usable lease is renewed AT its expiry, by its own timer - not at the next heartbeat tick", async () => {
   using time = new FakeTime(0);
-  // THE LEASE HAS ONE EVENT, ITS `exp`, AND THE LINK ARMS ONE TIMER FOR IT (2026-12-20). The renewal used to be
-  // a check on the 1 s heartbeat, so a lease expiring at 10.5 s was noticed at 11 s - the tick after. Here the
-  // clock is moved to the expiry ITSELF and the ask must already have happened: a tick-driven check has not run
-  // at 10.5 s (its last look, at 10 s, saw a usable wire), and the timer armed at `exp` has.
+  // THE LEASE HAS ONE EVENT, ITS `exp`, AND THE LINK ARMS ONE TIMER FOR IT (2026-12-20). The clock is moved to
+  // the expiry ITSELF and the ask must already have happened: a check on the 1 s heartbeat has not run at
+  // 10.5 s (its last look, at 10 s, saw a usable wire), and the timer armed at `exp` has.
   const key = await newLeaseKey();
   const expiring = await wireFor(key.jwk, 10_500);
   const fresh = await wireFor(key.jwk, 1_000_000);
@@ -537,10 +530,9 @@ Deno.test("loombot: a usable lease is renewed AT its expiry, by its own timer - 
 
 Deno.test("loombot: a renewal whose follow-up THROWS still arms the next one - the chain is a finally", async () => {
   using time = new FakeTime(0);
-  // THE CHAIN IS A SELF-RESCHEDULING TIMER (review of #114, item 1): `armLease` used to be the LAST statement of
-  // `keepLease`, so one throw after the ask - here the `offer` of the renewed wire - ended renewals for the
-  // life of the process - and, unhandled, the rejection would have ended the process itself. What is asked is
-  // that the throw is SAID, and that the NEXT renewal still happens.
+  // THE CHAIN IS A SELF-RESCHEDULING TIMER (review of #114, item 1): one throw after the ask - here the `offer`
+  // of the renewed wire - must not end renewals for the life of the process, nor, unhandled, the process
+  // itself. What is asked is that the throw is SAID, and that the NEXT renewal still happens.
   const key = await newLeaseKey();
   const expiring = await wireFor(key.jwk, 10_500);
   const second = await wireFor(key.jwk, 20_000);
@@ -844,8 +836,7 @@ Deno.test("loombot: a real process with a wrong id in its config says so in the 
   const root = await scratchDir("loom-relay-wrongid-");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
-  // THE WORKDIR'S FILE (2026-10-18): this process's scope is `root` - its cwd - and the machine config is
-  // not read for a relay section any more, so writing one there would leave it dialling nothing.
+  // THE WORKDIR'S FILE (2026-10-18): this process's scope is `root` - its cwd - and the relay section is read from there.
   writeRelaySection(relayPathOf(root), {
     url: "wss://relay.invalid/server/" + HAND_WRITTEN_ID + "/device",
     deviceKey: CONFIG.deviceKey,
@@ -871,10 +862,10 @@ Deno.test("loombot: a real process with a wrong id in its config says so in the 
   try {
     // THE STREAM IS READ BY ONE PUMP, AND NOTHING RACES THE READ.
     //
-    // This used to be `await Promise.race([reader.read(), setTimeout(1000)])` in a loop, and THAT SHAPE
-    // SILENTLY THROWS CHUNKS AWAY: the loser of that race is a `read()` that is still PENDING, so when
+    // A loop of `await Promise.race([reader.read(), setTimeout(1000)])` SILENTLY THROWS CHUNKS AWAY: the
+    // loser of that race is a `read()` that is still PENDING, so when
     // the child's output finally arrives it is delivered to the abandoned promise, which nobody is
-    // awaiting any more. MEASURED 2026-10-09 with a child that prints at a chosen moment and a parent
+    // awaiting. MEASURED 2026-10-09 with a child that prints at a chosen moment and a parent
     // running exactly this loop (a probe, not kept): a child that prints at t=400ms is seen by both
     // shapes; one that prints at t=2000ms is seen by a direct read and LOST by the race. That is what
     // load does to this boot — 1.9s to bind here, 3.8–4.0s with six of them at once — so `seen` stayed
@@ -1014,13 +1005,11 @@ Deno.test("loombot: a lease on file is offered beside the token, and one that ra
     if (wanted === null) {
       // A LEASE THIS MACHINE CANNOT USE MEANS NO DIAL AT ALL (relay.ts, 2026-10-12): expired, another
       // device's, and junk are one answer, and the log carries the sentence that explains it. The clock is
-      // the REAL one here: on a clock frozen at 0 an expired lease reads as live, which is exactly how this
-      // test used to expect a link the new rule forbids.
+      // the REAL one here: on a clock frozen at 0 an expired lease reads as live.
       //
-      // **THE LINK ITSELF IS EXPECTED SINCE 2026-10-20, AND THIS ASSERTION IS THE ONE FINDING 1 MOVED**
-      // (card t20261020-0844). "No dial" was spelled `handle === null`, and null also threw away the timer -
-      // so this file's own reproduction of that bug was green while a machine in this state could never ask
-      // for a lease again. What "no dial" means is the two assertions below: nothing was dialled, and the
+      // **THE LINK ITSELF IS EXPECTED** (card t20261020-0844): a `handle === null` would also throw away the
+      // timer, and a machine in this state could never ask for a lease again. What "no dial" means is the two
+      // assertions below: nothing was dialled, and the
       // link has never left `idle` (which is what `serve.ts` reads to say "remote access is off").
       assert(
         handle !== null,
@@ -1034,9 +1023,8 @@ Deno.test("loombot: a lease on file is offered beside the token, and one that ra
 
     assert(handle !== null, what + ": the link started (this URL names this device)");
     const offered = transport.protocols[0] ?? [];
-    // TWO WITHOUT A LEASE AND THREE WITH ONE, AND NOTHING AFTER THE LEASE (2026-10-30): the capability token
-    // that used to be last is deleted, so the count says so - and a capability re-added quietly would still
-    // work and still be dead code.
+    // TWO WITHOUT A LEASE AND THREE WITH ONE, AND NOTHING AFTER THE LEASE (2026-10-30): a capability added
+    // quietly would still work and still be dead code.
     assertEquals(
       offered.length,
       wanted === null ? 2 : 3,

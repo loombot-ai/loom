@@ -5,11 +5,9 @@
 // written after the shell has printed "Stopped" / `$ fg` walks up through the shell's rows — and, when the
 // live region is taller than those, through the CONVERSATION above them.
 //
-// This file modelled ink 5.2.1 until 2026-09-25, where `clear()` zeroed the line count, so "clear before
-// the stop, repaint on resume" was safe. ink 7 (3bf7063, 2026-09-15) follows `log.clear()` with
-// `log.sync(<the frame>)`: the count comes back, and the resume's repaint (`writeToStdout`, which begins
-// with `log.clear()`) erased the frame's height from the wrong place. The model passed for ten days while
-// the terminal lost rows; it is ink 7.1.1's log-update below, and it is wired to `tui.tsx`'s source.
+// ink 7 follows `log.clear()` with `log.sync(<the frame>)`: the count comes back, so a resume's repaint
+// (`writeToStdout`, which begins with `log.clear()`) erases the frame's height from the wrong place. The
+// model below is ink 7.1.1's log-update, and it is wired to `tui.tsx`'s source.
 import { assert, assertEquals } from "@std/assert";
 
 const src = await Deno.readTextFile(new URL("../loom/cli/tui.tsx", import.meta.url));

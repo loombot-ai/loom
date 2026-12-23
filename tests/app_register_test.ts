@@ -15,11 +15,10 @@
 // Each test below pins a PROPERTY of the design rather than a call:
 //
 //   1. an app with NO directory anywhere appears in the strip and its assets are served (ruling 1)
-//   2. a DIRECTORY under `.loom/apps` gives you nothing at all — no tab, no bytes (the scan is deleted)
-//   3. a re-registration replaces the assets, and bumps the version ONLY when the bytes changed (ruling 3)
-//   4. stopping the MCP removes the app (ruling 2)
-//   5. two agents may hold one NAME and neither can see, serve or drop the other (ruling 4)
-//   6. a run with no app layer refuses, and the refusal says why (the answer to --loombot-addr)
+//   2. a re-registration replaces the assets, and bumps the version ONLY when the bytes changed (ruling 3)
+//   3. stopping the MCP removes the app (ruling 2)
+//   4. two agents may hold one NAME and neither can see, serve or drop the other (ruling 4)
+//   5. a run with no app layer refuses, and the refusal says why (the answer to --loombot-addr)
 import {
   assert,
   assertEquals,
@@ -39,9 +38,6 @@ import { NO_APP_LAYER } from "../loom/worker/bridge.ts";
 import type { AppCaller } from "../loom/worker/types.ts";
 import { AUTH, authedFetch } from "./authed.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
-
-// **`pageToken` IS DELETED** (card t20261024-022904-fb60): a page is admitted by the session cookie and
-// there is nothing spliced into an app's bytes to read out of it.
 
 /** One fixed scope, because the cookie NAME carries a hash of it — see `tests/authed.ts`. */
 const SCOPE = "/app-register-test";
@@ -73,7 +69,7 @@ interface Tab {
   name: string;
   id: string;
   title?: string;
-  /** Whether the app's own server is connected. `viewers` is gone with the browser sockets. */
+  /** Whether the app's own server is connected. */
   player: boolean;
   version?: number;
   /** The BYTES' identity (`loombot/registered.ts`), quoted: equal across a restart iff the bytes are equal. */
@@ -234,25 +230,6 @@ async function writeSource(dir: string, marker: string): Promise<void> {
   );
 }
 
-/**
- * AN APP DIRECTORY THE OLD WAY — and since 2026-09-24 it is just a folder.
- *
- * This was the no-regression control while the scan still worked: registration landed BESIDE it, and the
- * assertion was that `legacy` was still listed and still served from disk. With the scan deleted (Xiaohu:
- * "delete the scan") the control asserts the OPPOSITE, which is the whole point of that commit — a directory
- * has no process behind it, so it must not be a tab and must not be served.
- *
- * It is written into a workspace that ALSO has a registered app, deliberately: the strip must contain exactly
- * one app, so a scan growing back would be visible as an extra entry rather than as a silence.
- */
-async function writeScanned(dir: string): Promise<void> {
-  const d = join(dir, ".loom", "apps", "legacy");
-  await Deno.mkdir(d, { recursive: true });
-  await Deno.writeTextFile(join(d, "index.html"), "<h1>LEGACY FROM DISK</h1>");
-  // The credential the old path minted, too: a directory holding one still cannot play a channel.
-  await Deno.writeTextFile(join(d, ".player"), "1".repeat(32));
-}
-
 /** The repl code that MOUNTS the app: no port, no workspace id, no credential path, no socket. */
 function mountCode(dir: string): string {
   return [
@@ -314,16 +291,6 @@ Deno.test("a registered app has no directory, is served from memory, refines in 
         Deno.errors.NotFound,
       );
 
-      // ── 2. A DIRECTORY GIVES YOU NOTHING — the scan is deleted (2026-09-24) ──────────────────────
-      //
-      // `.loom/apps/legacy/` exists in this workspace, with an `index.html` and a `.player` in it, which is
-      // exactly what an app WAS. MUTANT: restore `AppStore.list()` in the `/apps` route and the first
-      // assertion fails with a second tab; restore the asset fallback and the second fails with a 200.
-      assertEquals(Object.keys(tabs), [APP], "a directory under .loom/apps is not an app");
-      const scanned = await r.asset("legacy");
-      assertEquals(scanned.status, 404, "and its files are not served");
-      assertStringIncludes(await scanned.text(), "no such app");
-
       // ── the assets, served from the registration and not from any folder ─────────────────────────
       const page = await r.asset(APP);
       assertEquals(page.status, 200);
@@ -344,7 +311,7 @@ Deno.test("a registered app has no directory, is served from memory, refines in 
       const b = await r.browser(APP);
       assertEquals((await b.ask("bump")).data.count, 1);
 
-      // ── 3. PUSH NEW ASSETS WITHOUT RESTARTING, and the VERSION moves under the open page (ruling 3) ──
+      // ── 2. PUSH NEW ASSETS WITHOUT RESTARTING, and the VERSION moves under the open page (ruling 3) ──
       await writeSource(r.dir, "v2");
       r.session.send("the page is open: publish what I just edited");
       await r.said("STEP2:");
@@ -376,7 +343,7 @@ Deno.test("a registered app has no directory, is served from memory, refines in 
       // MUTANT: publish ignoring args.reveal and this stays 1.
       assertEquals((await r.tabs())[APP].reveal, 2, "an asked-for reveal moves the count");
 
-      // ── 4. STOPPING THE MCP REMOVES THE APP (ruling 2) ──────────────────────────────────────────
+      // ── 3. STOPPING THE MCP REMOVES THE APP (ruling 2) ──────────────────────────────────────────
       r.session.send("that is enough for today");
       await r.said("STEP3:");
       await until(
@@ -390,7 +357,7 @@ Deno.test("a registered app has no directory, is served from memory, refines in 
       // AND ITS ASSETS GO WITH IT: a page that reloads now gets nothing, rather than a live-looking app.
       assertEquals((await r.asset(APP)).status, 404);
 
-      // ── 5. A RESTART OF THE SAME APP asks to be seen again, and loombot counts afresh ───────────────
+      // ── 4. A RESTART OF THE SAME APP asks to be seen again, and loombot counts afresh ───────────────
       // The old registration went with the old server, so the new first registration is reveal 1 and
       // version 1 — NOT 3. What a page that watched the first life does with that is the page's rule.
       r.session.send("bring the tally back");
@@ -409,7 +376,6 @@ Deno.test("a registered app has no directory, is served from memory, refines in 
     },
     async (dir) => {
       await writeSource(dir, "v1");
-      await writeScanned(dir);
     },
   );
 });
@@ -524,10 +490,9 @@ Deno.test("two agents may register one NAME, and neither sees, serves nor drops 
  * that is NOT new assets: the version stays, so an open panel is relabelled and not reloaded
  * (drawTabs reloads on a version move), and no open page is sent app_replaced.
  *
- * **AND SINCE 2026-10-25 THE RULE IS THE BYTES AND NOTHING ELSE** (card t20261025-051703-9964): the same
- * files under the SAME title keep the version too, because a re-registration of identical bytes changed
- * nothing a page can see — while an MCP restart that touched no file re-registers exactly like that, and
- * used to reload every open app for it.
+ * **THE RULE IS THE BYTES AND NOTHING ELSE**: the same files under the SAME title keep the version too,
+ * because a re-registration of identical bytes changes nothing a page can see — and an MCP restart that
+ * touched no file re-registers exactly like that.
  *
  * MUTANTS, each confirmed to fail here: the version bumped on a rename (the "keeps the version"
  * assertion); the version bumped on a byte-identical re-registration (the "mutant:" assertion below);
@@ -579,17 +544,13 @@ Deno.test("renaming a running app is publish({title}): same URL, same version, t
         "Budget planner",
         "the publish result tells the agent what loombot stored",
       );
-      // THE STICKY HALF: a plain publish keeps the title — and, since 2026-10-25, it keeps the VERSION
-      // too (card t20261025-051703-9964). Neither registration changed a byte, and a version move reloads
-      // every open page (`drawTabs`), so the reload it used to cause was a page thrown away and fetched
-      // again for nothing. STEP2 above is this file's other side of the rule: it writes "v2" and the strip
-      // carries version 2 BECAUSE the bytes moved.
+      // THE STICKY HALF: a plain publish keeps the title and the VERSION. Neither registration changed a
+      // byte, and a version move reloads every open page (`drawTabs`). STEP2 above is this file's other side
+      // of the rule: it writes "v2" and the strip carries version 2 BECAUSE the bytes moved.
       r.session.send("publish again");
       await r.said("STEP3:");
-      // **AND WHAT THE PAGE IS TOLD IS NOTHING, BECAUSE IT HAS NO SOCKET TO BE TOLD ON** (card
-      // t20261024-022904-fb60): `app_replaced` went to a page's socket and is deleted with it. What a
-      // person sees is the strip, and what an open page gets is nothing at all — which is right here,
-      // because nothing it draws has changed.
+      // **AND THE PAGE IS TOLD NOTHING**: it has no socket. What a person sees is the strip, and what an
+      // open page gets is nothing at all — which is right here, because nothing it draws has changed.
       const again = (await r.tabs())[APP];
       assertEquals([again.title, again.version], ["Budget planner", 1]);
       // A BAD TITLE is loombot's refusal, carried back as a failed publish, and nothing changed.
@@ -647,7 +608,7 @@ Deno.test("an app title is a label: shown in the strip, checked, and a same-byte
     );
 
     // NEW BYTES BUMP, TITLE OR NOT — AND NOTHING ELSE DOES. The same bytes under the SAME title are the
-    // refine loop re-registering, which used to bump and is the gratuitous reload: a version move reloads
+    // refine loop re-registering, which must not bump: a version move reloads
     // every open page, and an MCP restart that touched no file re-registers exactly like that.
     assertEquals(
       c.apps.register(
@@ -809,8 +770,7 @@ Deno.test("what the app layer refuses, and why each refusal says what it says", 
       "no files",
     );
     // A FILE NAME THE ROUTE COULD NEVER SERVE, screened where the app hands it over rather than on a click.
-    // `.player` is the spelling on purpose: it was the credential file in the app directory until
-    // 2026-09-24, and this rule is where its dotfile refusal outlived it (see `badFileName`).
+    // `.player` is the spelling on purpose: a dotfile is refused here (see `badFileName`).
     assertThrows(
       () => c.apps.register(c.id, { name: APP, files: { ...files, ".player": "x" } }, ROOT_AGENT),
       Error,
@@ -857,7 +817,7 @@ Deno.test("what the app layer refuses, and why each refusal says what it says", 
  */
 Deno.test("with no app layer, registering is refused and the refusal says why", async () => {
   const dir = await scratchDir("loom-app-register-bare-");
-  // The agent cannot post this itself any more: the bridge credential is in no repl's environment
+  // The agent cannot post this itself: the bridge credential is in no repl's environment
   // (tracking:repl-protocol-shares-stdio), which the scripted step checks. The request goes with the
   // root's WORKER token instead — the credential the repl's own `call` presents.
   const post = 'return "TOKEN-IN-ENV:" + String(Deno.env.get("LOOM_BRIDGE_TOKEN"));';

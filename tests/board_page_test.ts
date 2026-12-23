@@ -40,14 +40,12 @@
 // READ THE BOARD, not the page, is the design (the record's own words): one parser, no second
 // implementation. `rules.ts` imports `tasks.ts`, and the page has no path, no fetch and no parser at all.
 //
-// **AND THE BODY IS NOT ON THE WIRE ANY MORE** (card t20261024-052218-0bb3). The list's frame carries what
-// a ROW draws; a card's brief is read when somebody opens that card (`card`), and a filter is a query the
-// APP answers with ids (`search`), because the body is on its side of the wire. So the old claim that
-// "searching is arithmetic over the frame the rules sent, so a keystroke SENDS NOTHING" is gone with the
-// arithmetic: a keystroke sends the query. What must still hold is the visible result — and the two
-// failures this change could hide have a test each: a filter that no longer reaches the BODY (the search
-// tests, and the rules-side one that reads `why`/`acceptance` off disk), and an open card that stops
-// following its record (the re-read test).
+// **THE BODY IS NOT ON THE WIRE** (card t20261024-052218-0bb3). The list's frame carries what a ROW draws; a
+// card's brief is read when somebody opens that card (`card`), and a filter is a query the APP answers with
+// ids (`search`), because the body is on its side of the wire: a keystroke sends the query. The two failures
+// this could hide have a test each: a filter that does not reach the BODY (the search tests, and the
+// rules-side one that reads `why`/`acceptance` off disk), and an open card that stops following its record
+// (the re-read test).
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { claim, create, readBoard } from "../loom/library/task-board/tasks.ts";
 // FIRST, FOR ITS SIDE EFFECT, and that is the whole reason it is a separate module: it puts the fixture
@@ -188,11 +186,10 @@ Deno.test("board rules: `ready` answers with a ROW per record, and a card's BODY
  * card text nobody had opened. A re-read sent all of it, on every page turn. The assertion below is the
  * shape of the saving: what a re-read carries is a ROW, and the card it stands for is one request away.
  *
- * AND THE BODY IS STILL SEARCHED — off the record on disk, by `matches`, which is the definition the page
- * used to hold and could only hold by keeping every card. **A version that quietly lost body search would
- * pass every other test in this file** (the page would filter titles and the rig would agree), so the
+ * AND THE BODY IS SEARCHED — off the record on disk, by `matches`. **A version that quietly lost body search
+ * would pass every other test in this file** (the page would filter titles and the rig would agree), so the
  * assertion that the search reaches `why` and `acceptance` is made HERE, against the app, where the search
- * now lives.
+ * lives.
  */
 Deno.test("board rules: the LIST is a row per card, and the BODY is still what a search reads", async () => {
   const dir = await scratchDir("board-wire-");
@@ -297,7 +294,7 @@ Deno.test("board rules: a board nobody wrote to is EMPTY; an unreadable one is R
     assertEquals(answer.actions[0].action, "board");
     assertEquals(answer.actions[0].data.error, undefined);
     // ONE RECORD, the fixture's own, read through the rules: the board this process was pointed at is not
-    // this repository's any more, and a frame is still a frame.
+    // this repository's, and a frame is still a frame.
     assertEquals(
       answer.actions[0].data.records.length,
       1,
@@ -514,8 +511,8 @@ function fakeEl(tag: string): El {
 /**
  * THE APP, AS THE PAGE MEETS IT: one request in, one frame out.
  *
- * This is the whole of what the old `FakeSocket` was for, and it is deliberately the SAME FIXTURE BEHIND A
- * DIFFERENT TRANSPORT — a request is recorded, and what comes back is the frame the rules would have sent.
+ * A fake app behind the request transport: a request is recorded, and what comes back is the frame the rules
+ * would have sent.
  * `up` has three values because all three happen to a page: `"pending"` is a read that has not been answered
  * yet (the "connecting" line), `true` is an app that answers, and `false` is an app that does not — which is
  * the only way a failure can reach a page that has no socket to close.
@@ -1168,11 +1165,8 @@ Deno.test(
     await p.settle();
     assertEquals(p.rows().length, BOARD.length);
 
-    // **THE MECHANISM THIS TEST USED TO PIN IS GONE, SO ITS ASSERTION IS REPLACED AND NOT DELETED.** It read
-    // `assertEquals(p.attempts(), before, "searching asked the app NOTHING: it is arithmetic over the frame
-    // the rules sent")` — and that arithmetic is exactly what needed every card's TEXT in the frame. What is
-    // asserted instead is the same property from the side that now holds it: a keystroke costs one
-    // MECHANICAL request (never a turn), the query is what travels, and the answer is IDS, not a corpus.
+    // **A KEYSTROKE COSTS ONE MECHANICAL REQUEST** (never a turn): the query is what travels, and the answer is
+    // IDS, not a corpus.
     const searched = p.asked().slice(before);
     assertEquals(
       searched.map((a) => a.event),
@@ -1322,10 +1316,9 @@ Deno.test("board page: a task id in `links` opens that task here, and one the bo
   // to load a 404 into this frame and take the app with it.
   assertEquals(p.els("list").hidden, true);
   assertStringIncludes(p.els("detail").text(), "A task");
-  // **"NOTHING SENT" IS NOW "ONE REQUEST, AND IT IS THE CARD"** (t20261024-052218-0bb3): the detail's brief
-  // is read when somebody opens a card, so a link that opens one asks for it. What the old assertion
-  // proved — that a link value reaches NOBODY, and no turn is spent — is what the two below prove: the only
-  // thing that travelled is the card of the task just opened.
+  // **OPENING A CARD IS ONE REQUEST, AND IT IS THE CARD** (t20261024-052218-0bb3): the detail's brief is read
+  // when somebody opens a card, so a link that opens one asks for it, and nothing else travels — no turn is
+  // spent.
   assertEquals(p.attempts(), sent + 1, "opening a task reaches nobody");
   assertEquals(p.asked()[sent], { event: "card", data: { id: "t20261005-010000-aaaa" } });
   assertEquals(p.reloads(), 0, "and nothing navigated");
@@ -1424,14 +1417,12 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
   await p.fail("record /w/board/open/not-a-record.md has no complete front matter");
   assertStringIncludes(p.els("note").text(), "not-a-record.md");
   assertEquals(p.els("note").classList.contains("bad"), true);
-  // **AND THE ROWS STAY** (card t20261025-051703-9964). This assertion used to read `0`: the frame that
-  // could not be read was assigned like any other, and a board somebody was reading became one sentence
-  // over nothing. The last read is what the board said, so it is still on the screen and the failure is
-  // drawn beside it — the same rule the block below asserts from the other side.
+  // **AND THE ROWS STAY** (card t20261025-051703-9964): the last read is what the board said, so it is still
+  // on the screen and the failure is drawn beside it — the same rule the block below asserts from the other side.
   assertEquals(p.rows().length, BOARD.length, "the last read is still on the screen");
 
-  // THE PAGE'S CLOSE, ANSWERED `detached` (an app that only detaches — an older server; the REAL board
-  // now ends, and the farewell test below is that end): the page says what it CANNOT do — edit or save —
+  // THE PAGE'S CLOSE, ANSWERED `detached` (an app that only detaches; the REAL board ends, and the farewell
+  // test below is that end): the page says what it CANNOT do — edit or save —
   // and never what it can, and it stays INTERACTIVE, because that app is alive and answers the next read.
   p.els("close").fire("click");
   await p.settle();
@@ -1518,14 +1509,11 @@ Deno.test("board page: a press anywhere but the menu shuts it, and so does Escap
 });
 
 Deno.test("board page: Refresh and Close are the two ROWS of the one header menu, and the two grey lines carry their full text in title", async () => {
-  // THE SHAPE MOVED; THE PROPERTY DID NOT (card t20261020-181818-5573, the viewer tree). These were two icon
-  // buttons in the header. The header is now title + ONE <details>/<summary> menu whose look is the theme's
-  // (.loom-menu/.loom-menu-panel, shared/theme.ts), with the verbs as plain rows inside it. So "a button with
-  // id refresh" is a shape this page no longer has and must not be asserted -- but Refresh and Close still
-  // have to be REACHABLE AND IDENTIFIABLE, and that is what is pinned here: each is a row the ONE menu holds,
-  // with an id, a role that says it is a menu row, its own name as visible text, and the same words in title.
-  // An icon-only button needed aria-label to have a name; a row of words IS its name, so that assertion is
-  // replaced rather than loosened, and the icon is now the TRIGGER's job (asserted below).
+  // REFRESH AND CLOSE ARE REACHABLE AND IDENTIFIABLE (card t20261020-181818-5573, the viewer tree): the header
+  // is title + ONE <details>/<summary> menu whose look is the theme's (.loom-menu/.loom-menu-panel,
+  // shared/theme.ts), with the verbs as plain rows inside it — each with an id, a role that says it is a menu
+  // row, its own name as visible text, and the same words in title. A row of words IS its name; the icon is
+  // the TRIGGER's job (asserted below).
   // The fake DOM does not parse HTML, so the markup the browser gets is what is read here.
   const html = await Deno.readTextFile(LIB + "src/index.html");
   assertStringIncludes(html, '<details id="menu" class="loom-menu">', "the header has ONE menu");
@@ -2038,18 +2026,6 @@ Deno.test("board page: a search the app could not answer is SAID, never drawn as
 // that each state is SAID, in words, where a person is looking — and that a closed socket is redialled by
 // the page itself without costing the human the cards they can already read.
 
-// **ONE TEST WAS DELETED HERE, AND THIS IS THE NOTE THAT SAYS SO.** "A page served WITHOUT a token says so,
-// and dials nothing at all" pinned a page that presented no credential: it dialled no socket, said the token
-// was missing, and pressed Refresh into that. THERE IS NO TOKEN IN THIS CONTRACT ANY MORE (`README.md`, "An
-// app is FETCH-FIRST and has no socket"): the page presents nothing, posts to its own address, and is
-// admitted by the session cookie on the machine and by the door's mark down the tunnel at the edge. So the
-// refusal it described cannot happen, and no assertion of it would be about anything.
-//
-// WHAT REPLACED IT, stated rather than implied: the part that was about a CREDENTIAL has no replacement and
-// needs none — the other part, "a page that cannot reach its app says so where a person is looking, and a
-// board nobody could read must not look like a board that was read and found empty", is the test below.
-// The rest of the family — the states, the words in two places, the ladder, an empty board never sounding
-// like a page that failed — is the two tests after it, with every assertion they had.
 Deno.test("board page: a verb pressed while the app is not answering is SAID, not swallowed", async () => {
   const p = await runPage();
   p.drop();
@@ -2101,9 +2077,7 @@ Deno.test("board page: connecting, open, then NOT ANSWERING — said in both pla
   // The app's own words, passed through rather than replaced by a guess -- and a retry, as a number.
   assertStringIncludes(p.els("channel").text(), "the connection dropped");
   // AND A 503'S CHANNEL LINE CARRIES LOOMBOT'S OWN REASON, not only this page's sentence: the reason names
-  // the actual cause and "the app is not answering" does not. ABSORBED from the test that used to pin this
-  // state on its own (`board page: a 503 is NOT ANSWERING — said in both places, and retried`), which
-  // re-asserted the retry and the kept cards this test already drives end to end.
+  // the actual cause and "the app is not answering" does not.
   app.status = 503;
   app.why = "no player is connected to this app";
   p.els("refresh").fire("click");
@@ -2111,8 +2085,7 @@ Deno.test("board page: connecting, open, then NOT ANSWERING — said in both pla
   assertStringIncludes(p.els("channel").text(), "the app is not answering");
   assertStringIncludes(p.els("channel").text(), "no player is connected to this app");
   assertEquals(p.rows().length, BOARD.length, "and the board it read is still on screen");
-  // BACK TO THE APP THAT IS THERE, and the ladder starts over - which is the assertion this block used to
-  // end on, and it is still the test's own: one read that succeeds puts the ladder back at a second.
+  // BACK TO THE APP THAT IS THERE, and the ladder starts over: one read that succeeds puts the ladder back at a second.
   app.status = 0;
   app.why = "";
   await p.connect();
@@ -2143,8 +2116,7 @@ Deno.test("board page: connecting, open, then NOT ANSWERING — said in both pla
   }
 
   // AND WHILE AN ATTEMPT IS IN FLIGHT the page says THAT, rather than leaving a failure line counting down
-  // a timer that is no longer running — the state a dialling socket used to show, and the one a person sees
-  // when the app is slow rather than gone.
+  // a timer that is not running — the state a person sees when the app is slow rather than gone.
   p.hold();
   p.clock.tick(15000);
   await p.settle();

@@ -239,9 +239,6 @@ Deno.test("native: the wire schemas are the Zod declarations, with nothing resta
   // the harness running an empty body.
   assertEquals(byName.repl_run.parameters.required, ["code"]);
   assertEquals(byName.repl_sh.parameters.required, ["cmd"]);
-  // `file_write` was here, requiring both of its arguments; it is deleted (2026-10-19) and the write it
-  // existed for is `repl_run` + `Deno.writeTextFile`, with the payload in `literal`. Asserted there,
-  // in `tests/repl_literal_test.ts`, rather than as a schema with no handler.
   // `timeout` is repl_sh-only — the asymmetry is deliberate and `tests/repl_sh_test.ts` carries the reason
   // (there is no per-exec abort, so the same word on `repl_run` would kill the whole repl instead).
   assertEquals(Object.keys(byName.repl_sh.parameters.properties), [

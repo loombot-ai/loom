@@ -363,7 +363,7 @@ export class RelayBrowser {
  * THE RELAY, SCRIPTED: just enough of its end of a device connection for the device's tests, and nothing of
  * the real one. It tells the device a browser joined or left, tags what a browser sends, strips the tag off
  * what the device sends and hands it to that browser - and records any CONTROL FRAME the device writes, which
- * is a list that must stay empty: since 2026-11-03 a device has no peer word of its own (`drop` is deleted).
+ * is a list that must stay empty: a device has no peer word of its own.
  */
 export class FakeRelay {
   readonly browsers = new Map<number, RelayBrowser>();

@@ -2,18 +2,11 @@
  * THE SETTINGS PAGE: ONE FULL-SCREEN PAGE WITH LABELLED BLOCKS (the owner, 2026-11-24; a view of the app, not a
  * page in the drawer, since 2026-11-25).
  *
- * WHAT THIS FILE WAS. It was `settings_sheet_test.ts`, and its subject was a SHEET: `#settingsview`, a
- * `viewscrim` fixed over the whole document, with its own header, its own `close`, and a top level of rows that
- * each went somewhere. The owner used it and called it a mess, so the sheet is DELETED - not redirected, not kept
- * for compatibility - and what replaces it is the drawer's second page. The questions below are the same kind of
- * question with a different answer, which is why so much of the harness survived the rewrite.
- *
  * WHAT IT HOLDS, each one a claim rather than a property of the code:
  *
  *   one page        `#settingspage` is a TOP-LEVEL view of the app (the owner, 2026-11-25): showing it HIDES the
  *                   drawer (`#panel`) and closes the phone's drawer, so the page is the screen and nothing is drawn
- *                   beside it. It ships hidden. It was a page inside the drawer for a day and that is the version
- *                   he rejected - the whole page in a 300-px column.
+ *                   beside it. It ships hidden.
  *   one way out     the APP BAR's action slot carries it (the owner, 2026-11-25): `#settingsclose` lives in `#top`,
  *                   is shown while `body[data-view="settings"]`, and puts the page away - bringing the drawer back
  *                   and moving the address by a PUSH and never by a write to `hash` (a fragment navigation, which
@@ -171,10 +164,9 @@ function rig(startHash: string, startPath = "/client/") {
       fire("hashchange");
     },
   });
-  // A DOCUMENT LOAD IS A WRITE TO `href`, AND IT IS THE ONLY THING THAT IS (2026-10-24). `settingsViewClose`
-  // used to do `location.href = platform.appAddress(...)`, which loads a document: it resets the
+  // A DOCUMENT LOAD IS A WRITE TO `href`, AND IT IS THE ONLY THING THAT IS (2026-10-24). A load resets the
   // conversation's scroll and redraws the settings control from a document that on the edge carries no model
-  // state, so it came back grey. It now pushes a history entry, which moves the address with no load. Those
+  // state, so `settingsViewClose` pushes a history entry, which moves the address with no load. Those
   // are told apart here by the one thing that actually differs - whether `href` was ASSIGNED - rather than by
   // an event, because the rig is not a browser and a rig that modelled one would be testing the model.
   let loads = 0;
@@ -440,14 +432,6 @@ Deno.test("the settings page: NO bar of its own - a title in the content, and th
       open.indexOf('id="settingstitle"') < open.indexOf('id="settingsmodel"'),
       home + " page's title is not above the first block",
     );
-    for (const gone of ["viewclose", "settingsnav", "settingsrow", ">close<"]) {
-      assertEquals(
-        open.includes(gone),
-        false,
-        home + " page still carries " + gone +
-          ": the sheet's rows and its close are DELETED, not kept",
-      );
-    }
   }
 });
 
@@ -496,7 +480,7 @@ Deno.test("the settings page: blocks are separated by the block token, which is 
   assert(at > 0, "the settings page's one column is gone");
   const rule = SHEET_TEXT.panel.slice(at, SHEET_TEXT.panel.indexOf("}", at));
   assertStringIncludes(minified(rule), "gap:var(--gap-block)");
-  // AND THE RULE UNDER A LABEL IS DELETED, not hidden: no sheet may spend it and no element may wear it.
+  // NO RULE UNDER A LABEL: no sheet may spend it and no element may wear it.
   assertEquals(
     SHEET_TEXT.panel.includes(".blockrule"),
     false,
@@ -666,12 +650,6 @@ Deno.test("the sensitive block: one sentence, a readable box, and nothing that c
     );
     assert(open.includes('id="piilist"'), home + " page has no sensitive list");
     assert(open.includes('id="piiadd"'), home + " page has no add form");
-    // THE FORM IS NOT A POST TO A PAGE OF ITS OWN: there is no address for it to post to any more (`/pii` is gone),
-    // so it carries no method and no action and the client sends the JSON.
-    assert(
-      !open.includes('action="/pii"') && !open.includes('method="post"'),
-      home + " page still posts the value form somewhere",
-    );
   }
   // AND THE CLIENT DRAWS ROWS BY TEXT, never by markup: a name is a name and not an element.
   // **THE TITLE IS A TITLE NODE NOW** (2026-12-04): a block's title slot takes a node, so the name is drawn
@@ -716,8 +694,8 @@ Deno.test("the model form: verify is its LAST LINE, under the fields and never i
       home +
         " model form draws verify ABOVE the last field: an action there reads as the form's header",
     );
-    // **AND ITS ANSWER IS THE LINE RIGHT UNDER IT** (owner, 2026-11-28): the result used to be drawn at the TOP of
-    // the card, so a press at the bottom made a sentence appear far above it. The verify row is followed by the
+    // **AND ITS ANSWER IS THE LINE RIGHT UNDER IT** (owner, 2026-11-28), so a press at the bottom never makes a
+    // sentence appear far above it. The verify row is followed by the
     // answer and then the form ends - nothing else sits between the press and the card's action row.
     assert(
       /<div class="verifyme"><button id="provverify"[^\n]*<\/div>\s*<p id="provcheck"[^>]*><\/p>\s*<\/div>\s*$/

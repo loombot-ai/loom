@@ -136,10 +136,9 @@ Deno.test("home: loombot with HOME removed refuses to start — exit 2, one line
 });
 
 Deno.test("home: with HOME removed `loom acp` REFUSES in one line, and --library is the remedy", async () => {
-  // WHAT MOVED (2026-10-05). A run REQUIRES a writable user library - it is where the run keeps what it
-  // learns - so a machine with no HOME has none, and saying so is the honest answer. The old behaviour was
-  // to carry on with a notice, which meant every write the run made to its own library went nowhere.
-  // Driven through `loom acp` (it was task mode until 2026-12-20): the refusal is at START, before the
+  // A run REQUIRES a writable user library - it is where the run keeps what it learns - so a machine with
+  // no HOME has none, and saying so is the honest answer.
+  // Driven through `loom acp`: the refusal is at START, before the
   // first JSON-RPC answer, so the client sees the process end and the exit status says so.
   const dir = await scratchDir("loom-home-cli-");
   try {

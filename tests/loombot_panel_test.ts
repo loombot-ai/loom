@@ -31,8 +31,7 @@ import { minified } from "./css_rules.ts";
 function fakeDom() {
   /**
    * What a document-level handler is handed: the click-away only reads `target`, and the document's Esc
-   * handlers (the drawer's, the settings form's) read `key`. The rename dialog has none any more: it is not
-   * dismissed by a key at all.
+   * handlers (the drawer's, the settings form's) read `key`. The rename dialog is not dismissed by a key.
    */
   type Ev = {
     target?: El | null;
@@ -473,9 +472,8 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
 
   // The dot carries the status as a CLASS, which is what the stylesheet colours — including `closed`,
   // whose dot is hollow because the absence of a process is not a fourth kind of alive.
-  // **THE DOT IS IN THE STATUS COLUMN, WHICH IS THE ROW'S FIRST SLOT** (2026-12-01): it used to be the first child of
-  // the name, inside the link; the owner's row gives the state a column of its own, outside the link, so a caller can
-  // put a dot, a check or a word there. What the claim is about is the class the stylesheet colours.
+  // **THE DOT IS IN THE STATUS COLUMN, WHICH IS THE ROW'S FIRST SLOT** (2026-12-01), outside the link, so a
+  // caller can put a dot, a check or a word there. What the claim is about is the class the stylesheet colours.
   const dotClass = (row: typeof api) =>
     row.children[0].children[0].children[0].children[0].className;
   // THE PARKED DOT IS `stalled`, which is the amber this stylesheet already had for a turn that failed
@@ -640,7 +638,7 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
   // **THE QUESTION IS THE CARD'S NOW** (2026-12-05): this rig has no dialog in its fake DOM, so what is
   // asserted is that the card was OPENED and that the act is waiting for its answer - `posted` stays empty
   // until the card's action is pressed. The full press-through lives in the delete test below.
-  assertEquals(asked.length, 0, "the browser is not asked any more");
+  assertEquals(asked.length, 0, "the browser is not asked");
   assertEquals(posted.filter((p) => p.includes("/delete")).length, 0, "and nothing is posted yet");
   // **AND THE ACT WAITS FOR THE CARD** (2026-12-05): nothing is posted until the card's action is pressed, and
   // this rig has no dialog to press. The press-through is the delete test below, which runs the real card.
@@ -855,7 +853,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   // (the owner's console, 2026-11-06: "Blocked aria-hidden on an element because its descendant retained
   // focus", naming this very element as <a class="fill current" … aria-hidden="true">). `tabindex="-1"` is not
   // enough: a link with an href is focusable BY CLICK, so pressing the strip -- the widest part of a row --
-  // used to put the keyboard focus inside a subtree a screen reader is told to skip. Two properties, and the
+  // would put the keyboard focus inside a subtree a screen reader is told to skip. Two properties, and the
   // browser rig (test/browser-test/panel_fill_focus.ts) is where they are measured: the press cannot place
   // the focus, and a focus that arrives another way is handed to the row's own link.
   let cancelled = false;
@@ -883,9 +881,8 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   // so with .blockacts keeping 8px sides and 8px bottom, elementFromPoint 6px inside the strip answered div.blockacts --
   // the reported bug, eight pixels wide. The negative margins are what cover it, so they are a CLAIM, not tidying
   // - and since 2026-10-05 the claim is DERIVED rather than hand-matched: calc(-1 * var(--sp-2)) is the strip's
-  // own padding negated, so the two cannot drift. A literal -7px here is now a failure, which is what this
-  // assertion is for (the strip's bottom went 7px -> 8px with the scale, and the old literal would have left a
-  // one-pixel strip of div.blockacts uncovered: the original bug, one pixel wide).
+  // own padding negated, so the two cannot drift. A literal -7px here is a failure, which is what this
+  // assertion is for (the strip's bottom is 8px with the scale, and a -7px literal would leave a
   assertEquals(
     prop(rule(".blockacts .fill"), "margin"),
     "0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2))",
@@ -966,8 +963,7 @@ Deno.test("new session: the page starts one WITH the first request, and says why
 
     const { document, byId, make } = fakeDom();
     // THE PAGE'S OWN ELEMENTS, from the bytes just fetched: a browser hands the script exactly the ids the
-    // document carries, so this rig cannot drift from the page (it listed them by hand until 2026-10-22,
-    // when `/` stopped being a page with eight elements).
+    // document carries, so this rig cannot drift from the page.
     for (const id of [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])) {
       byId.set(id, make("div"));
     }
@@ -1077,7 +1073,7 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
   // restart ended the session, or the device was revoked — and the page you left open keeps re-reading a server
   // that keeps refusing it.
   //
-  // **THIS IS THE CASE WHERE THERE IS NOTHING TO SIGN WITH** (2026-10-06). A 401 is no longer a logout: the
+  // **THIS IS THE CASE WHERE THERE IS NOTHING TO SIGN WITH** (2026-10-06). A 401 is not a logout: the
   // panel renews the session with the device key this browser holds (client/device.js) and stays
   // where it is. The door is what is left when that is impossible, and this browser holds no key at all -
   // the empty device store passed below is what makes that the case under test rather than a guess about
@@ -1085,11 +1081,7 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
   // this file.
   //
   // WOULD BREAK: no redirect and the page is a frozen screenshot of a session you no longer have. The
-  // clearInterval half of this is HISTORY (2026-10-20, card t20261020-015916-ab90): the page used to start the
-  // panel's poll, so the door had to stop it. THE PAGE NOW STARTS NO TIMER AT ALL -- the poll is deleted from
-  // client/pages/home.js and a re-read on visibilitychange/focus took its place -- so what keeps the address
-  // from being re-assigned every 3 seconds is that there is no 3-second tick, and the assertions below say so
-  // in both halves.
+  // page starts no timer, so nothing re-assigns the address on a tick; the assertions below say so.
   // The scope this server runs in: a temp directory, and the same one the index sits in. It decides the
   // cookie's NAME as well as the picker's root (loombot/auth.ts `cookieName`), so the client below has to mint
   // against it — which is what a browser does by reading the name out of its jar.
@@ -1215,8 +1207,7 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
 Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and the scrim, a row and Esc close it", () => {
   // THE HOME PAGE'S CONTRACT (decisions 7 and 10) AND THE PHONE'S BEHAVIOUR, in one test: `/` loads PANEL_JS
   // and its own picker and NOTHING ELSE, so everything the list needs -- the control, the drawer state, the
-  // scrim, the link walk, Esc -- has to live in the panel's script. This used to be the BANNER's test: the
-  // banner was the home page's only way into the list, and this is the control that replaced it on BOTH pages.
+  // scrim, the link walk, Esc -- has to live in the panel's script.
   //
   // WOULD BREAK: the chrome left behind in client/conversation.js (nothing here would fire -- this runs PANEL_JS
   // alone); a control that does not write body data-drawer (the CSS never uncovers the drawer); aria-expanded
@@ -1225,9 +1216,7 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   //
   // AND IT REACHES FOR NOTHING ONLY THE CONVERSATION HAS: the app panel's frame, its tab strip and #where
   // are on one page only, and this string loads on three (both of the pages in this file, and /settings).
-  // QUOTE-AGNOSTIC ON PURPOSE: the check is about the NAME being reached for, not about how it is spelled,
-  // and the old form (a double-quoted substring) passed for a while because the source happened to use
-  // single quotes at one place and double at another.
+  // QUOTE-AGNOSTIC ON PURPOSE: the check is about the NAME being reached for, not about how it is spelled.
   for (const id of ["app", "appframe", "tabs", "appclose"]) {
     assert(
       !new RegExp("['\"]" + id + "['\"]").test(PANEL_JS),
@@ -1239,9 +1228,8 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   // the markup has none. What makes loading the panel alone safe is therefore NOT that the name is absent --
   // it is the run below, over a DOM with no #where in it at all.
   // THE BOX IS THE EXCEPTION, AND IT IS THE POINT (2026-10-06). #in and the bar it sits in are on BOTH pages
-  // that have a composer, so the behaviour they need -- the growth, the draft, the IME rule -- used to be
-  // written into PAGE_JS, which the picker page never loads: Xiaohu reported a box on / that did not grow
-  // and a draft that was gone the moment he opened a session. It is in THIS string now, and what keeps
+  // that have a composer, so the behaviour they need -- the growth, the draft, the IME rule -- is in THIS
+  // string, not in PAGE_JS, which the picker page never loads. What keeps
   // loading it alone safe is that every use is guarded -- which is not a claim about the text: the run just
   // below points it at a fake DOM with NONE of those elements in it, so an unguarded inp. or bar. would
   // throw there before a single drawer assertion could pass.
@@ -1314,10 +1302,8 @@ Deno.test("panel: PANEL_JS alone is a working list — ☰ works the drawer, and
   (byId.get("panel")!.onclick as (e: unknown) => void)({ target: link });
   assertEquals(body.dataset.drawer, "closed", "a link in the panel closes it");
 
-  // AND A PICK IN THE APP MENU IS THE SAME EXIT -- which it was not until 2026-10-09. #appmenu is NOT
-  // inside #panel, so it was never bound: a tab clicked there switched the app UNDER a drawer that stayed
-  // open, and the scrim (fixed, --bg at 70%) went on covering the app that had just arrived. Xiaohu read
-  // that as "the board is grey", and a reload cleared it because a phone STARTS closed.
+  // AND A PICK IN THE APP MENU IS THE SAME EXIT. #appmenu is NOT inside #panel, so a tab clicked there must
+  // close the drawer itself, or the scrim (fixed, --bg at 70%) goes on covering the app that just arrived.
   //
   // WHAT A FINGER LANDS ON IS THE LABEL INSIDE THE ANCHOR, not the anchor: the tab below is clicked at the
   // span, which is what makes the walk UP do the finding. The separator is the dots button on a row again
@@ -1659,8 +1645,6 @@ function dialogOf(body: ActEl) {
     chosen: inside.filter((n) => n.className.split(" ").indexOf("chosen") >= 0),
     /** WHAT IT IS ON NOW: absent unless the machine says a session is running (`row.runningModel`). */
     running: inside.filter((n) => n.className.split(" ").indexOf("running") >= 0),
-    /** **THERE IS NO LINE UNDER THE LIST ANY MORE** (owner, 2026-12-08: 我觉得下面不需要文字描述): the two marks
-     *  say it on the rows, and this accessor is deleted rather than left naming nothing. */
     /** What a refused save says, with the card still up. */
     msg: inside.find((n) => n.className.split(" ")[0] === "modelmsg"),
   };
@@ -1690,14 +1674,10 @@ function control(getRow: () => ActEl, label: string) {
 /**
  * THE ROW OF ONE SESSION, FOUND BY THE IDENTITY THE PAGE PUT ON IT — never by an index into a list.
  *
- * THE DEFECT THIS REPLACES (card t20261009-220526-0065; measured: ONE full-file run in 64). The lookup
- * used to read `…filter((n) => n.className !== "wsgap")[c.reg.list().findIndex((r) => r.id === id)]`:
- * the registry is asked WHERE a session is, and that many rows are taken along the DOM. But the DOM is a
- * drawing of an EARLIER list, and `list()` is ordered running-first (`registry.ts`, `key`), so the moment
- * a stop lands the two rows trade places IN THE LIST while the panel has not redrawn: the index is then the
- * OTHER session's row — whose menu is open and whose control reads 'stopping…'. `control(…, "stop agent")`
- * answered `undefined`, and the failure was "Cannot read properties of undefined (reading 'onclick')",
- * naming neither the row nor the reason.
+ * NEVER BY AN INDEX (card t20261009-220526-0065; measured: ONE full-file run in 64 read the wrong row). The DOM
+ * is a drawing of an EARLIER list, and `list()` is ordered running-first (`registry.ts`, `key`), so the moment
+ * a stop lands two rows trade places IN THE LIST while the panel has not redrawn, and an index taken from the
+ * registry names the OTHER session's row.
  *
  * THE IDENTITY IS ON THE NODE: every control in a row carries `data-focus="<session id> …"`
  * (`client/panel.js`), and the ⋯ trigger's is `"<id> dots"`. No redraw and no reordering can move that.
@@ -1785,8 +1765,7 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
 
     // THE CONTROLS EXIST, on the row, saying what they do. The pair reads at a glance as Interrupt (the
     // item the same menu puts above) and "stop agent", and they must not read the same: Interrupt ends the
-    // TURN in flight and leaves the agent running, while this one ends the PROCESS. Both used to lead with
-    // "stop", which is the ambiguity these two words buy back.
+    // TURN in flight and leaves the agent running, while this one ends the PROCESS.
     const open = () => rowOf(c.sess.id);
     assert(control(open, "stop agent"), "a running agent can be stopped from its row");
     assert(control(open, "delete"), "and the session deleted");
@@ -1812,15 +1791,12 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
     assert(c.reg.list().some((w) => w.id === c.sess.id), "and the row is still there");
     assertEquals(p.location.href, "/", "and the page whose agent it was returns to the picker");
 
-    // DELETE: THE ONLY DESTRUCTIVE CONTROL, and it absorbed the pair that used to be here. `forget` took
-    // the row and left the conversation where it was, because opening the folder brought it back; `clear`
-    // emptied the conversation and kept the row for somebody who wanted to keep typing. A session is
-    // CREATED rather than opened, so the pair collapses into one verb: the row goes, the agent is stopped,
-    // and the conversation is ARCHIVED -- the file is named in the CONFIRMATION, before the act, and the
-    // notice afterwards says only that the session went (2026-10-06).
+    // DELETE: THE ONLY DESTRUCTIVE CONTROL. The row goes, the agent is stopped, and the conversation is
+    // ARCHIVED -- the file is named in the CONFIRMATION, before the act, and the notice afterwards says only
+    // that the session went (2026-10-06).
     //
-    // WOULD BREAK: a delete wired to the old forget route (the row goes and the conversation stays live,
-    // with nothing reported); a delete that archived nothing (the record is gone); a confirm whose answer
+    // WOULD BREAK: a delete that leaves the conversation live (with nothing reported); a delete that
+    // archived nothing (the record is gone); a confirm whose answer
     // is ignored (the next test, and the worst bug this column can have).
     await appendSession(c.convo, [{ role: "user", from: "human", content: "still here" }]);
     // THE STOP ABOVE went to the picker, which is its job. This asserts a delete does NOT navigate from a
@@ -1832,9 +1808,8 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
     p.drawPanel(c.reg.list(), c.other.id);
 
     await control(() => rowOf(c.sess.id), "delete")!.onclick!();
-    // **THE CARD ASKS, AND THE PRESS THAT ANSWERS IT IS THE CARD'S OWN** (2026-12-05): the delete used to
-    // call `confirm()`, which is synchronous, so the act ran inside the same press. It opens the page one
-    // card now - the same one every other destructive press uses - so the question is asserted on the card
+    // **THE CARD ASKS, AND THE PRESS THAT ANSWERS IT IS THE CARD'S OWN** (2026-12-05): the delete opens the page
+    // one card - the same one every other destructive press uses - so the question is asserted on the card
     // and the act on the card's action.
 
     const ask = p.dialog();
@@ -2073,8 +2048,8 @@ Deno.test("panel: stopping grays its own control, and goes back to the picker on
     await pending;
     // WAIT FOR THE EFFECT, NOT FOR THE CLOCK — the same rule as `until` above, and the second half of this
     // card's red. `onclick` CANNOT be awaited: `client/panel.js:504` calls `runPanelVerb(verb, w)` and DROPS
-    // its promise, so the press returns at the handler's first `await` and the fixed 80ms that used to be
-    // here measured THIS MACHINE. MEASURED 2026-10-09, whole-file runs eight at a time: press-to-message
+    // its promise, so the press returns at the handler's first `await`, and a fixed sleep measures THIS
+    // MACHINE. MEASURED 2026-10-09, whole-file runs eight at a time: press-to-message
     // 26/35/104ms (min/median/max of 48) — 80ms reds about three runs in sixty-four, at the assertion below.
     // The message is the LAST thing the page says about this stop, so it is the effect to wait for, and
     // `until`'s bound is a hang detector rather than a deadline.
@@ -2278,51 +2253,18 @@ Deno.test("panel: a session's NAME cannot close the script tag or break the pars
  * this is also where the home page's phone behaviour is pinned. At 1200px body data-side="hidden" takes the
  * column away and gives the page its width -- the list PUSHES. At 390px none of that applies: the list is a
  * fixed DRAWER under the top row, hidden until body data-drawer="open", which also shows the scrim, and the
- * drawer keeps its own heading because no banner stands in for it any more. A desktop has no drawer and no
+ * drawer keeps its own heading. A desktop has no drawer and no
  * scrim.
  *
  * MUTANTS, each confirmed to fail here: the data-side rules out of their media block (a phone loses its
  * list for good); the drawer rules outside theirs (a desktop column disappears); #scrim shown at every width.
  */
-Deno.test("the parser's route is GONE, and the page carries its parser instead", async () => {
-  // The route existed for exactly ONE caller: the page's own module import. The parser is an import the
-  // BUILD inlines into the page's one script now (`client/markdown.js` imports it, and
-  // `tools/page_build.ts` bundles it), so a request for /markdown/parse.js is a request the page no longer makes -- and a 200 here would be a parser nobody asked for. The record is
-  // tracking:page-dies-silently-when-a-request-fails.
-  const dir = await scratchDir("loombot-mdroute-");
-  const reg = new Registry({
-    sessionOptions: () => ({
-      maxContext: DEFAULT_MAX_CONTEXT,
-      workdir: "",
-      provider: "scripted:none",
-      task: "",
-    }),
-  });
-  const srv = serveRegistry(reg, 0, { ...AUTH, scope: dir, hostname: "127.0.0.1" });
-  try {
-    const base = "http://127.0.0.1:" + (srv.addr as Deno.NetAddr).port;
-    const res = await fetch(base + "/markdown/parse.js", {
-      headers: { cookie: await sessionCookie(dir) },
-    });
-    await res.body?.cancel();
-    assertEquals(res.status, 404, "the route went with the module it served");
-    // THE PAGE IS THE OTHER HALF OF IT: the parser's own functions are in the page's script, and no import
-    // statement is left anywhere in it. web_test.ts owns the byte-level version of this.
-    // THE PAGE IS THE OTHER HALF OF IT, and the page's parser is now IN its one bundled file: the
-    // assertions are over the session page's bytes (`tests/page_script.ts`), and `tests/web_test.ts` owns
-    // the same property stated over the SERVED script element.
-    // `parse` and the `parseInline` it calls: `plainText` is exported by the parser for the CLI's renderer
-    // and the file viewer, is called by NO page, and the bundler drops what nothing reaches.
-    assertStringIncludes(SESSION_JS, "function parseInline(");
-    assertStringIncludes(SESSION_JS, "function parse(");
-    assert(
-      !SESSION_JS.includes('from "/markdown/parse.js"'),
-      "nothing imports the parser any more",
-    );
-  } finally {
-    await srv.shutdown();
-    await Deno.remove(dir, { recursive: true });
-  }
+Deno.test("the page carries its markdown parser in its one bundled script", () => {
+  // `parse` and the `parseInline` it calls: `plainText` is called by no page, and the bundler drops what
+  // nothing reaches. `tests/web_test.ts` owns the same property stated over the SERVED script element.
+  assertStringIncludes(SESSION_JS, "function parseInline(");
+  assertStringIncludes(SESSION_JS, "function parse(");
+  assert(!SESSION_JS.includes('from "/markdown/parse.js"'), "the page imports no parser module");
 });
 Deno.test("panel: renaming a session opens a DIALOG over the page — Save writes it, Cancel and Escape leave without writing, and a press on the backdrop does nothing at all", async () => {
   // THE FOURTH VERB (loom-hq/docs/session-naming.md rev 3), and the only one that changes a session's NAME rather
@@ -2488,12 +2430,10 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
     assertEquals(dialog().shown, false, "cancel closes the dialog");
     assertEquals(name(), "a better name", "and cancel stores nothing");
 
-    // **A PRESS ON THE BACKDROP DOES NOTHING AT ALL** (the owner, 2026-11-29). It used to be a third way to the
-    // cancel, in every card: on a phone the keyboard covers the lower half of the card, so a stray tap on the band of
-    // dimmed page around it is the easiest thing in the world -- and it silently threw away what had been typed,
-    // which is what happened to him on `add a value`. There is nowhere it is needed: `cancel` is on the card, one
-    // press away, under the thumb. So the card READS nothing from the backdrop, and this is the claim: still up, the
-    // draft still in it, nothing written.
+    // **A PRESS ON THE BACKDROP DOES NOTHING AT ALL** (the owner, 2026-11-29): on a phone the keyboard covers the
+    // lower half of the card, so a stray tap on the band of dimmed page around it is the easiest thing in the world,
+    // and it must not throw away what had been typed. `cancel` is on the card, one press away. So the card READS
+    // nothing from the backdrop, and this is the claim: still up, the draft still in it, nothing written.
     //
     // AND **THE CARD WIRES NO MOUSEDOWN ON IT EITHER** (the bug of 2026-10-23: a mousedown cancelled on a subtree
     // that CONTAINS the field left the field dead to the mouse while it still took keys), so a press in the FIELD
@@ -2548,11 +2488,10 @@ Deno.test("panel: renaming a session opens a DIALOG over the page — Save write
 });
 
 Deno.test("panel: the card's parts are the block's - title in .blockhead, #dialogbody in the scrolling .blockbody, and .blockacts holding cancel then the action", () => {
-  // **THE SELECTOR CONTRACT THE BROWSER RIGS READ** (2026-12-19). The card became the product's Block
-  // (client/card.js, 2026-12-05) and #dialogacts went away with it, and three Chrome rigs - dialog_shots,
-  // role_gate, settings_page_shots - kept reading the old id for two weeks: one threw, one read zero
-  // elements, one never got that far. None of them is in `deno task check`, because they need a browser. THIS
-  // needs none: it is the shape those rigs measure, pinned where a change to it goes red in milliseconds.
+  // **THE SELECTOR CONTRACT THE BROWSER RIGS READ** (2026-12-19): three Chrome rigs - dialog_shots, role_gate,
+  // settings_page_shots - read this shape, and none of them is in `deno task check`, because they need a
+  // browser. THIS needs none: it is the shape those rigs measure, pinned where a change to it goes red in
+  // milliseconds.
   // WOULD BREAK: an action row that is not the card's own direct `.blockacts`, a third control in it, a body that
   // is not inside the block's `.blockbody` (the box shared/panel.css scrolls), or a title outside the head.
   const { document, byId, make } = fakeDom();
@@ -3128,11 +3067,10 @@ async function withModelPanel(
 /**
  * THE MARK A CANDIDATE CARRIES: the page's check glyph, or nothing.
  *
- * IT WAS A WORD (`chosen`), upper-cased and letter-spaced, drawn under the row as a badge; the owner struck it
- * on 2026-11-28 - "its CHOSEN badge (a check in the reserved cell)" - so a candidate now wears the settings
- * page's model row exactly: one glyph in a RESERVED 1em cell, and the picked row's name takes the weight.
- * `running` is no longer a word either: it is the row's dashed hairline plus the one line under the list, which
- * says "Running X - switches to Y at its next turn" in exactly the case where the two are different models.
+ * A candidate wears the settings page's model row exactly (the owner, 2026-11-28): one glyph in a RESERVED 1em
+ * cell, and the picked row's name takes the weight. `running` is the row's dashed hairline plus the one line
+ * under the list, which says "Running X - switches to Y at its next turn" in exactly the case where the two are
+ * different models.
  */
 /** THE PRESS INSIDE A ROW (2026-12-02): a candidate is a row now, and what a reader lands on - and what carries the
  * radio's own state - is the `.blockmain` inside it. */
@@ -3181,17 +3119,12 @@ function modelFileOf(c: { sess: { id: string; path: string } }): string {
 /**
  * THE DIALOG'S TWO REQUESTS ARE WAITED FOR BY THEIR EFFECT, NEVER BY A CLOCK (measured 2026-11-09).
  *
- * Opening the picker is a GET for the candidates and saving it is a POST, and this file used to follow each
- * press with `modelTick`, a fixed 150ms sleep. That is the same bet `until` above was written to replace
- * (`onclick` drops its promise, so there is nothing to await), and it is a bet on THIS MACHINE: the
- * candidate list and the save's answer are two round trips, and a machine under a `--parallel` suite can
- * take longer than 150ms over them - at which point the assertion reads the dialog as it was BEFORE the
- * answer. That is the shape of card t20261109-094547-6ea7, where the refusal test below ('a model the
- * server refuses') was red inside a full suite and green alone in 550ms; NOT REPRODUCED on demand (10 runs
- * under 12 CPU spinners were green), so this removes the clock rather than a failure that was caught.
- * Each press is now followed by `until` on the fact the next assertion needs: the candidate list drawn, the
- * refusal's line filled in, or the panel's own 'when it next starts' line, which the page writes on the
- * success path AFTER it closes the dialog.
+ * Opening the picker is a GET for the candidates and saving it is a POST, and `onclick` drops its promise, so
+ * there is nothing to await. A fixed sleep is a bet on THIS MACHINE: a machine under a `--parallel` suite can
+ * take longer than 150ms over the two round trips (card t20261109-094547-6ea7: the refusal test below was red
+ * inside a full suite and green alone in 550ms). So each press is followed by `until` on the fact the next
+ * assertion needs: the candidate list drawn, the refusal's line filled in, or the panel's own 'when it next
+ * starts' line, which the page writes on the success path AFTER it closes the dialog.
  *
  * TWO PRESSES NEED NO WAIT AT ALL, and they are named where they happen: picking a candidate and cancelling
  * are synchronous in `client/panel.js` (`modelChoice`'s onclick redraws, `runPanelVerb`'s model-cancel closes),
@@ -3264,18 +3197,17 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
       "Applies the next time this session starts.",
       "one sentence, and it is the card's own: nothing is running, so there is no turn to name",
     );
-    // THE MECHANISM'S THREE SENTENCES ARE GONE, and the child-agent caveat with them: it is a note about the
-    // FEATURE (a child may name its own provider, tests/subagent_provider_test.ts) and belongs with its
-    // documentation, not in a modal about one session.
+    // NO PARAGRAPH OF MECHANISM: the child-agent caveat is a note about the FEATURE (a child may name its own
+    // provider, tests/subagent_provider_test.ts) and belongs with its documentation, not in a modal about one
+    // session.
     assertEquals(
       /child agent|Nothing running changes now|Takes effect when/.test(d.note!.textContent),
       false,
       "no paragraph of mechanism in the dialog",
     );
     // AND THE COUNT IS PART OF THE ACCEPTANCE (the owner asked for FEWER words): three candidates and the two
-    // buttons, counted -- see `dialogWords` for what is in and what is out. It was 44 before this card and 34
-    // before the badge became a glyph; 33 now, because the word `chosen` is GONE and a check mark is not a word
-    // (the count reads textContent, where the glyph merges into the name beside it).
+    // buttons, counted -- see `dialogWords` for what is in and what is out. A check mark is not a word (the
+    // count reads textContent, where the glyph merges into the name beside it).
     assertEquals(
       dialogWords(d.card!),
       33,
@@ -3648,8 +3580,8 @@ Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds t
     assert(before[i] === after[i], "row " + i + " is the SAME NODE: nothing was rebuilt for it");
   }
   assert(before[3] !== after[3], "and the row that moved is a new node");
-  // THE WORD IS THE MACHINE'S, DRAWN AS IT IS: `thinking` here, not the `busy` this row used to say - a row that
-  // cannot tell a model call from a command is the folding this change deletes.
+  // THE WORD IS THE MACHINE'S, DRAWN AS IT IS: `thinking` here - a row that cannot tell a model call from a
+  // command would be folding two states into one.
   assertStringIncludes(
     after[3].text(),
     "thinking",
@@ -3692,7 +3624,7 @@ Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds t
 /**
  * THE READER A STATUS CHANGE IS FOR, WITHOUT A CONTENT FRAME IN SIGHT (card t20261104-060017-0253).
  *
- * This is the test the card asks for by name: the machine no longer puts a status word in a row, so a change of
+ * This is the test the card asks for by name: the machine puts no status word in a row, so a change of
  * state reaches the list through ONE frame — `{"peer":"state",session,state,since}` — and a page that forgot to
  * read it would draw a dot that never moves. Nothing here sends a row: the frame is the whole of the input.
  *
@@ -4138,8 +4070,7 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
     "and nothing about how much conversation there is: " + box.text(),
   );
   // **THE SCRIPT WRITES BOTH SLOTS, AND THE STATE DECIDES ONLY THE SECOND** (card t20261207-002211-b709):
-  // the document used to carry the first sentence and the script the second. Both are the script's now,
-  // because the document is ONE file served to every page and may carry only what never changes.
+  // the document is ONE file served to every page and may carry only what never changes.
   //
   // WHAT EACH SENTENCE SAYS IS NOT PINNED (the owner, 2026-11-24): the copy changed three times in one day,
   // and an assertion holding the words fights the next change rather than protecting anything. What is

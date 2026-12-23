@@ -15,8 +15,7 @@ const P = (s: string) => "<p>" + s + "</p>";
 /**
  * A MARKDOWN LINK AS THIS RENDERER DRAWS IT: an `a` with NO href, the url offered in `data-href`, and the
  * page's own `title` — which says what IS so about a URL instead of offering a way out of loombot's panel
- * frame (the ↗ "Open in Tab" that used to be that way out was deleted on 2026-10-24: a tab is the one
- * place an app cannot work at the edge). Written once here so the shape has one spelling; `DEAD` is the
+ * frame (a tab is the one place an app cannot work at the edge). Written once here so the shape has one spelling; `DEAD` is the
  * same anchor for a url the allowlist refused, drawn as the text it can only be. The two titles are
  * render.ts's `linkTitle`, spelled out here because this file asserts the markup a browser is handed,
  * sentence and all.
