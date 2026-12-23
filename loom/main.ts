@@ -522,7 +522,7 @@ export { resolveProd } from "./flags.ts";
  * THE EXIT CODE OF A THROW: 2 only for a `UsageError`, 1 for everything else.
  *
  * The contract (`loom-hq/docs/runner.md` §Exit code) is 2 = the command was wrong, 1 = the run failed. This catch
- * used to answer 2 for ANY throw, so a harness fault in `session.run()` or `session.close()` — a bridge that
+ * used to answer 2 for ANY throw, so a harness fault in `session.close()` — a bridge that
  * died, a trace that could not be written — told the caller "you typed it wrong", the one misreading a
  * caller cannot recover from by looking at stderr. Usage is now a CLASS (`flags.ts` `UsageError`) thrown
  * where the command is judged, so nothing downstream can come to exit 2 by accident.

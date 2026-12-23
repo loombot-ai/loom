@@ -72,9 +72,8 @@ async function viaRollout(home: string, library?: string): Promise<Door> {
  * three. The system prompt comes back from the run's `prompt/system-<sha8>.md` — the trace files do not
  * carry it, which is the whole point of hashing it up to the run level.
  *
- * THE PROVIDER IS A ONE-OFF `scripted:PATH` in `LOOM_ACP_PROVIDER`: `loom acp` re-resolves a config entry's
- * spec at the first prompt and refuses a scripted one ("\"test\" is not a PROTOCOL"), and the subject here is
- * the library, not provider resolution.
+ * THE PROVIDER IS A ONE-OFF `scripted:PATH` in `LOOM_ACP_PROVIDER`: the subject here is the library, not provider
+ * resolution.
  */
 async function viaCli(home: string, flags: string[]): Promise<Door> {
   const workdir = await scratchDir("loom-cli-iso-");

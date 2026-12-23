@@ -1218,8 +1218,8 @@ export class Session {
   }
 
   /**
-   * End a conversation gracefully. "No more input" is exactly task-mode semantics, so
-   * the root's next park ends its loop; if it is already idle nothing would ever wake
+   * End a conversation gracefully. "No more input" means the root's next park ends its
+   * loop; if it is already idle nothing would ever wake
    * it, so stop it outright.
    */
   async end(): Promise<RolloutResult> {

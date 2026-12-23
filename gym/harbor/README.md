@@ -145,10 +145,11 @@ for loom that agent is `loom acp` ([`loom/acp/README.md`](../../loom/acp/README.
 `LOOM_ACP_TRACE_DIR`, `loom-trajectory.json`, how a turn ends). `harbor` is not on PATH on Xiaohu's laptop: it is
 a `uv` tool at `~/.local/bin/harbor` (0.22.0), and a 0.23.0 lives at `~/.loom-eval/venv/bin/harbor`.
 
-**The agent has to be able to run commands (`--repl-sh`), or the score is quietly meaningless.** Every property
+**The agent has to be able to run commands, or the score is quietly meaningless.** Commands are on by default
+(`--repl-sh`); a run started with `--no-repl-sh` cannot score. Every property
 in the table above is a property of test commands the agent RUNS, recorded by a PATH shim over `deno`. An agent
-that cannot spawn a subprocess writes no shim lines at all, so there is nothing to score. Measured 2026-09-16:
-without it loom read `bench/alpha.ts` and `bench/beta.ts`, reimplemented their digests in the repl, and wrote a
+that cannot spawn a subprocess writes no shim lines at all, so there is nothing to score. Measured 2026-09-16, with commands off:
+loom read `bench/alpha.ts` and `bench/beta.ts`, reimplemented their digests in the repl, and wrote a
 correct `report.txt`: **`correctness 1.0` with `"runs": []` and `wall_span 0`.** With it, the same model scored
 `correctness 1.0, overlap 1.0` — `alpha` and `beta` starting 0.1ms apart, `wall_span` 20.02s for two 20-second
 benchmarks. Treat `"runs": []` as **inconclusive, not zero**.
