@@ -319,8 +319,7 @@ export type Register = (t: Deno.TestDefinition) => void;
  * RUN `body` ON A FAKE CLOCK that only the body moves, under a REAL ceiling. The ceiling is armed before the
  * clock is faked (`within` arms it synchronously while the body is parked at its `await null`), so a body
  * waiting on an event that never comes fails with `what` instead of hanging on a clock no one moves. The
- * clock is restored TWICE over: inside the body's own `finally`, before `within` clears its real ceiling, and
- * in the outer `finally`, for when the ceiling fires and the body is still parked.
+ * clock is restored in the body's own `finally`, before `within` clears its real ceiling.
  */
 export async function onFrozenClock(
   what: string,
