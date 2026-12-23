@@ -4,13 +4,7 @@
 // behaviour with the mutation that falsifies it named beside it. The stall rule and the mid-stream retry
 // run in `stream_stall_anthropic_test.ts`, where the `anthropic` kind shares every case with Bedrock and OpenAI
 // (`fixtures/stream_stall_cases.ts`).
-import {
-  assert,
-  assertEquals,
-  assertInstanceOf,
-  assertRejects,
-  assertStringIncludes,
-} from "@std/assert";
+import { assert, assertEquals, assertInstanceOf, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import {
   AnthropicError,
