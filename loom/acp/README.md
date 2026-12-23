@@ -26,7 +26,6 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
   `about: { kind: "opening" }`, and its results no `elapsed_ms`, so it is byte-identical across runs.
 - `atif.ts` — **loom's own ATIF export**: the run folder -> `loom-trajectory.json` (ATIF-v1.7), sub-agents as
   `subagent_trajectories`.
-- `library_env.ts` — `LOOM_SYSTEM_LIBRARY` and `LOOM_EXTRA_LIBRARY`, composed into one system root.
 - `client.ts` — **`spawnAcp`, the repo's own ACP client**: `loom acp` as a subprocess, newline JSON-RPC, the
   collected `session/update`s, stderr, a bounded wait per call, signals, and a close that drains and returns the
   exit status. Used by `tests/` and `tools/smoke.ts` and by nothing in loom.
@@ -44,7 +43,6 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
 | `LOOM_ACP_PROVIDER`   | the model and its endpoint differ per run; `--provider` wins when given |
 | `LOOM_ACP_TRACE_DIR`  | where the client collects logs; also turns on `loom-trajectory.json`    |
 | `LOOM_SYSTEM_LIBRARY` | a candidate system library, per job                                     |
-| `LOOM_EXTRA_LIBRARY`  | `:`-separated entry folders added to it, per benchmark                  |
 
 Everything else is a flag `loom` already takes (`--library`, `--model`, `--no-repl-sh`), or loom's own
 environment (`LOOM_QUIESCE_GRACE_MS`, the provider's credentials).

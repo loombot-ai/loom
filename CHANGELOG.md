@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`LOOM_EXTRA_LIBRARY` is removed**; `LOOM_SYSTEM_LIBRARY` still replaces the system library.
 - **A user message in the panel starts where a reply's text does.** The `»` marker now hangs in the
   lane's left padding instead of sitting in the line behind a 1.2em hanging indent that was wider than the
   glyph: a wrapped question lines up under its first line, at the column a reply starts at.
