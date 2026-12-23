@@ -84,20 +84,13 @@ names from anything the agent starts, as a last line of defence rather than as t
 
 ## Which key a request carries
 
-One rule for an OpenAI- or Anthropic-protocol provider, a config entry and a one-off `PROTOCOL:MODEL@URL` alike
-(`config.ts` `missingKeyEntry`, `factory.ts` `fromEntry` / `inner`), asked by every front end, by loombot's
-startup line and settings page, and by `loom --doctor`:
-
-| # | the entry                                                                                     | pii                         | what happens                                                                                                   |
-| - | --------------------------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 1 | names a `keyEntry`                                                                            | that name has a value       | that key is sent                                                                                               |
-| 1 | names a `keyEntry`                                                                            | that name has no value      | refused at the first prompt, naming the key; nothing sent                                                      |
-| 2 | no `keyEntry`                                                                                 | the protocol's default name | that key is sent (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`)                                                       |
-| 3 | no `keyEntry`, a URL that is not the vendor's own                                             | none                        | sent with no key (an OpenAI client sends the placeholder `Bearer no-key-configured`): the proxy decides        |
-| 4 | no `keyEntry`, the vendor's own host (or no URL, where the protocol has a default: Anthropic) | none                        | refused at the first prompt, naming the default key; nothing sent                                              |
-| 5 | as 3, and the endpoint answers 401 or 403                                                     | none                        | `<url> refused the request without a key: add keyEntry to provider entry <name> (or put <DEFAULT_KEY> in pii)` |
-
-The vendor's own hosts are the protocols' defaults, `OPENAI_DEFAULT_URL` and `ANTHROPIC_URL`.
+One rule for a config entry and a one-off `--provider PROTOCOL:MODEL@URL` alike (`config.ts` `resolveKey`,
+`factory.ts` `makeProvider`): the NAMED key — the entry's `keyEntry`, or `--provider-key NAME` for a one-off, a
+pii name — else the protocol's default name (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) if it has a value, else no
+key. Nothing is refused before a request: what resolved is sent. When the endpoint rejects it (401/403, or the
+provider's auth error type), the error names what loom sent — the key's NAME, never its value, or "no key" (and
+a named key with no value in pii) — and where a key goes (`factory.ts` `explainAuth`). loombot's startup line
+and settings page and `loom --doctor` still list a NAMED key with no value; that is information, never a refusal.
 
 ## Images on the wire
 

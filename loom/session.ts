@@ -67,6 +67,8 @@ export type SessionOptions = Omit<RolloutOptions, "provider"> & {
    * a task-mode run's default.
    */
   sessionFile?: string;
+  /** `--provider-key NAME`: the pii name a one-off `--provider` spec's key is read from (`factory.ts` `makeProvider`). */
+  providerKey?: string;
   /**
    * What can PUBLISH a UI in this run — the thing an app MCP registers itself with.
    *
@@ -501,11 +503,11 @@ export class Session {
       // A SESSION'S RUN IS A RUN FOLDER, read through `readRunFile` everywhere: its final files are kept
       // gzipped (`run_gzip.ts`). Only when the run folder IS where the workers write.
       compressFinal: opts.logDir === undefined,
-      provider: await makeProvider(opts.provider, opts.maxTokens),
+      provider: await makeProvider(opts.provider, opts.maxTokens, opts.providerKey),
       // A sub-agent's `{ provider }` is built by the SAME factory with the SAME `--max-tokens`: a
       // session flag, which each provider applies to its own model.
       providerSpec: opts.provider,
-      providerFor: (spec) => makeProvider(spec, opts.maxTokens),
+      providerFor: (spec) => makeProvider(spec, opts.maxTokens, opts.providerKey),
       task: opts.task ?? "",
       resume: resumed,
       // ONE saver, called from two hooks. Duplicating this logic is how the compaction mark got

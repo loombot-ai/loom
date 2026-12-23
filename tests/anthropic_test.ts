@@ -29,7 +29,7 @@ import {
 import { assembleConverse, toConverse } from "../loom/providers/bedrock.ts";
 import { ANTHROPIC_LIMITS } from "../loom/providers/attachment_limits.ts";
 import { cachePositions, cacheTtls, lastAssistantIndex } from "../loom/providers/cache_points.ts";
-import { makeProvider, MissingKeyError, splitAnthropicSpec } from "../loom/providers/factory.ts";
+import { makeProvider, splitAnthropicSpec } from "../loom/providers/factory.ts";
 import { withPiiHome } from "./fixtures/pii_home.ts";
 import { ProviderRejection } from "../loom/providers/rejection.ts";
 import { ATTEMPTS, RETRY_AFTER_MAX_MS, retryAfterMs } from "../loom/providers/retry.ts";
@@ -782,19 +782,17 @@ Deno.test("auth: a 401 names ANTHROPIC_API_KEY and is not retried", async () => 
   });
 });
 
-Deno.test("factory: anthropic:MODEL needs the ANTHROPIC_API_KEY pii entry before any request; @URL (a proxy) does not; the key is sent", async () => {
+Deno.test("factory: anthropic:MODEL reads the ANTHROPIC_API_KEY pii entry and sends it; with none it is built and sends none", async () => {
   // **THE KEY IS A PII ENTRY NOW**: `ANTHROPIC_API_KEY` is the NAME the adapter's key
   // is stored under in ~/.loom/pii.json, and this test pins its own home (`withPiiHome`) so neither this
   // machine's list nor the environment can decide the answer - no `withEnvWindow` lock is needed any more.
   // ONE HOME PER CASE, never nested: `withPiiHome` loads and then CLEARS the registry (and the home that
   // came with it), so a case inside another case would be reading the process's own list again.
   //
-  // (1) AN EMPTY LIST: the provider is built (a session opens, on every front end), and its FIRST CALL is
-  // refused before any request, naming the pii entry (`factory.ts` `KeylessProvider`).
+  // (1) AN EMPTY LIST: nothing is refused locally - the provider is built and would send with no key; an
+  // endpoint that rejects that is said back as what loom sent and the fix (`factory.ts` `explainAuth`).
   await withPiiHome({}, async () => {
-    const p = await makeProvider("anthropic:claude-opus-4-1");
-    const e = await assertRejects(() => p.generate([user("hi")], []), MissingKeyError);
-    assertStringIncludes(e.message, "ANTHROPIC_API_KEY has no value in ~/.loom/pii.json");
+    await makeProvider("anthropic:claude-opus-4-1");
   });
   // (2) WITH THE VALUE IN THE LIST: a proxy spec sends it, and the protocol's own endpoint is called with it.
   await withPiiHome({ ANTHROPIC_API_KEY: "sk-from-pii" }, async () => {

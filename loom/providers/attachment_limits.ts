@@ -106,8 +106,7 @@ export const OPENAI_LIMITS: AttachmentLimits = {
 
 /**
  * THE LIMITS A PROTOCOL'S PROVIDER DECLARES (`Provider.attachmentLimits`), by protocol: ONE map, read by every
- * provider class and by the factory's `KeylessProvider`, which must declare its real provider's limits
- * before that provider exists. `chatgpt` speaks OpenAI's wire; `scripted` stands in for Bedrock.
+ * provider class. `chatgpt` speaks OpenAI's wire; `scripted` stands in for Bedrock.
  */
 export function limitsOf(protocol: string): AttachmentLimits {
   return protocol === "anthropic"

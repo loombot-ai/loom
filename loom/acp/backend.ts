@@ -135,8 +135,8 @@ export class LoomBackend implements Backend {
         "the model can only be chosen before the first prompt",
       );
     }
-    // Throws a sentence for an unknown one. A KEYLESS one is accepted: its first prompt answers the provider
-    // error carrying the pii sentence (`providers/factory.ts` `KeylessProvider`), as every front end does.
+    // Throws a sentence for an unknown one. A KEYLESS one is accepted and sent as it resolves; an endpoint that
+    // rejects it answers the provider error saying what loom sent and the fix (`providers/factory.ts` `explainAuth`).
     e.spec = this.cfg.resolve(value).spec;
     e.pick = value;
     return Promise.resolve();

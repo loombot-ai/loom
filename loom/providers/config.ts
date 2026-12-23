@@ -939,7 +939,7 @@ export function piiKeyLookup(home?: HomeArg): (name: string) => string | undefin
  *   1. `keyEntry`, when the entry names one;
  *   2. the ADAPTER'S own default name (`ADAPTER_KEY_VARS` - `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) when it
  *      names none;
- *   3. nothing - and then `missingKeyEntry` names it, and the provider refuses its first call with it.
+ *   3. nothing - and the request is sent with no key (`factory.ts` `explainAuth` says so if it is rejected).
  */
 export function resolveKey(
   entry: { keyEntry?: string },
@@ -953,7 +953,7 @@ export function resolveKey(
 
 /** THE PII NAME AN ENTRY'S KEY IS STORED UNDER: its own `keyEntry`, else the protocol's default - or nothing
  * when the protocol has none (`bedrock`, `chatgpt`, `scripted`). ONE COPY, for `resolveKey`,
- * `missingKeyEntry` and, through it, the first-call key check (`factory.ts` `KeylessProvider`). */
+ * and `missingKeyEntry`. */
 export function keyNameOf(
   entry: { keyEntry?: string; protocol?: ProviderProtocol } | undefined,
   protocol?: ProviderProtocol,
@@ -967,50 +967,18 @@ export function keySourceLabel(r: ResolvedKey): string {
 }
 
 /**
- * THE PII ENTRY AN ENTRY EXPECTS AND THIS MACHINE HAS NO VALUE FOR - its name, or nothing.
- *
- * WHY THIS EXISTS, MEASURED 2026-11-08: an entry with no key was CALLED anyway and answered
- * `401 Token is invalid` - a sentence about a token the person never had, with no next step and no mention
- * of the name that was actually missing. So the name is said BEFORE anything is sent: the provider built for
- * such an entry refuses its first call with it, on every front end (`factory.ts` `KeylessProvider`), and
- * `loombot` also warns with it at boot and on its page.
- *
- * IT IS THE ENTRY'S OWN `keyEntry`, OR THE ADAPTER'S OWN DEFAULT NAME, AND NOTHING ELSE. A protocol with no
- * default name at all (`bedrock`, `chatgpt`, `scripted`) is not this function's business and returns
- * nothing.
- *
- * A PROXY EXPECTS NONE (Xiaohu, 2026-12-22): an entry with a URL (`url`: its `baseUrl`, or the spec's `@URL`
- * when the caller has one) and no `keyEntry` of its own runs keyless, exactly as the one-off
- * `PROTOCOL:MODEL@URL` does - whatever authenticates is in front of it. An entry that NAMES a `keyEntry` says
- * it needs one, so that name with no value is still the answer (the measured 401), and so is an entry with no
- * URL. ONE rule, so the first-call check, loombot's boot line and page and the doctor cannot disagree.
- *
- * THE VENDOR'S OWN HOST IS NOT A PROXY (Xiaohu, review of #108): a URL on the protocol's default endpoint
- * (`OPENAI_DEFAULT_URL`, `ANTHROPIC_URL`) counts as no URL, so an entry or a one-off aimed at the vendor itself
- * with no key gets this sentence at the first prompt instead of the vendor's 401.
+ * A KEY THE ENTRY NAMES AND THIS MACHINE HAS NO VALUE FOR - its name, or nothing. INFORMATIONAL ONLY: loombot's
+ * startup line and settings page and `loom --doctor` list it, and nothing refuses a run over it - a request is
+ * sent with whatever `resolveKey` resolved, and an endpoint that rejects it is said back as the fix
+ * (`factory.ts` `explainAuth`). Only a NAMED `keyEntry`: an entry that names none runs on the protocol's default
+ * key when it has a value, else with no key, and neither is something to warn about.
  */
 export function missingKeyEntry(
-  entry: { keyEntry?: string; protocol?: ProviderProtocol; baseUrl?: string } | undefined,
-  url: string | undefined = entry?.baseUrl,
+  entry: { keyEntry?: string; protocol?: ProviderProtocol } | undefined,
 ): string | undefined {
-  if (entry?.keyEntry === undefined && url && !isVendorUrl(entry?.protocol, url)) return undefined;
-  const name = keyNameOf(entry);
+  const name = entry?.keyEntry;
   if (!name) return undefined;
   return piiKeyLookup()(name) === undefined ? name : undefined;
-}
-
-/** Is `url` on the protocol's own default endpoint's host — the vendor itself rather than something in front of it? */
-function isVendorUrl(protocol: ProviderProtocol | undefined, url: string): boolean {
-  const own = protocol === "openai"
-    ? OPENAI_DEFAULT_URL
-    : protocol === "anthropic"
-    ? ANTHROPIC_URL
-    : undefined;
-  try {
-    return own !== undefined && new URL(url).host === new URL(own).host;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -1221,8 +1189,8 @@ export function resolveSpec(
  * `scripted:` run in the suite until this rule existed. A bare name and an absent flag DO read it (the entry
  * has to be found; `default` is the point), and a file that cannot be read THROWS its `ConfigError`.
  *
- * NO KEY CHECK HERE: a keyless entry RESOLVES, and its provider refuses the first call
- * (`factory.ts` `KeylessProvider`), so every door meets the absence at the same moment.
+ * NO KEY CHECK HERE, nor anywhere: what resolves is sent, and an auth rejection is said back as what loom sent
+ * and the fix (`factory.ts` `explainAuth`), the same on every door.
  */
 export function chooseProvider(opts: {
   flag?: string;

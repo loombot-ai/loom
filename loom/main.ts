@@ -76,6 +76,8 @@ terminal there is nothing to do, which is an error.
                        TYPE:MODEL[@URL] (openai, anthropic, bedrock, scripted)
                        is a ONE-OFF that saves nothing. Absent, the entry the
                        file's "default" names is used
+  --provider-key NAME  the pii name a one-off --provider spec's key is read from
+                       (default: the protocol's own, e.g. OPENAI_API_KEY)
   --model ID           the model for this run, overriding the entry's
   --resume ID          resume the session ID names. OMIT the flag and loom
                        starts a NEW conversation; bare --resume resumes the
@@ -334,9 +336,9 @@ async function main(): Promise<number> {
   // entry rather than a flag. The resolution itself - and the one-off rule that a `PROTOCOL:MODEL` flag
   // reads no config file - is `chooseProvider`'s, shared with `loom acp` and loombot.
   //
-  // A KEYLESS ENTRY IS NOT REFUSED HERE: the session opens, and its provider refuses the FIRST CALL with
-  // the pii sentence (`providers/factory.ts` `KeylessProvider`) - task mode exits 1 on it, a conversation
-  // shows it and stays open. Nothing is sent either way.
+  // NO KEY IS CHECKED HERE, nor anywhere: what resolves is sent, and an endpoint that rejects it is said back
+  // as what loom sent and the fix (`providers/factory.ts` `explainAuth`) - task mode exits 1 on it, a
+  // conversation shows it and stays open.
   const resolveOnce = () => chooseProvider({ flag: args.provider, model: args.model });
   let chosen;
   try {

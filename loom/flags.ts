@@ -47,6 +47,9 @@ export function parseFlags(argv: string[]) {
       // `sessionPath`. That is why this is a `string` and not a boolean-and-value pair: the difference
       // between absent (a new conversation) and present-with-no-value (the last one) is the whole flag.
       "resume",
+      // THE PII NAME A ONE-OFF `--provider PROTOCOL:MODEL@URL`'s key is read from (a config entry names its own,
+      // `keyEntry`). Absent: the protocol's default name. A name with no value sends no key.
+      "provider-key",
       "task-file",
       "max-tokens",
       "max-context",
@@ -300,6 +303,7 @@ export function agentOptions(
   return {
     // Whatever was asked for, or nothing: the door that requires a model says so in its own words.
     provider: args.provider,
+    ...(args["provider-key"] ? { providerKey: args["provider-key"] } : {}),
     // No `mcp` field, and no discovery: a server exists when the agent names its command
     // (`startWorker.mcp`). `<entry>/mcp.json` was deleted 2026-09-17 — a library entry names
     // its server in prose now, which is what an agent reads anyway.
