@@ -120,18 +120,25 @@ body {
 }
 /* On the first CHILD, not on .inner. Prose is now a block (.para), so a marker on the wrapper landed on its
    own line above the text instead of in front of it. ':first-child' covers a table or a code block opening
-   the turn too. */
-.you .inner > :first-child::before {
-  content: "» ";
-  color: var(--you-tag);
-}
-/* HANGING INDENT, so a wrapped or multi-line question lines up under its own first character rather than
-   under the marker. The CLI does the same by indenting continuation lines two spaces
-   ('item.text.split("\n").join("\n  ")' in cli/mod.ts); in a browser it is one rule and it also covers
-   soft-wrapped lines, which the terminal version cannot. */
+   the turn too.
+
+   THE MARKER HANGS IN THE LANE'S OWN PADDING, so a question's text starts at the same x as a reply's and
+   every wrapped line with it. In the line, with a hanging indent matching it, it did not: measured in Chrome
+   at 16 px, "» " is 14.5 px wide and the indent was 19.2 px, so the first line's text sat 4.7 px left of
+   every wrapped line — and the padding is outside .inner's max-width (box-sizing: content-box), so the wider
+   padding made .inner wider and moved the centred column off every other lane's. Out of the flow it can do
+   neither. The box's width IS .inner's left padding, both var(--sp-4); its top is the STATIC position, the
+   first line box of the first child. */
 .you .inner {
-  padding-left: calc(16px + 1.2em);
-  text-indent: -1.2em;
+  position: relative;
+}
+.you .inner > :first-child::before {
+  content: "»";
+  position: absolute;
+  left: 0;
+  width: var(--sp-4);
+  text-align: center;
+  color: var(--you-tag);
 }
 .machine {
   color: var(--dim);

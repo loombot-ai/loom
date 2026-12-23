@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A user message in the panel starts where a reply's text does.** The `»` marker now hangs in the
+  lane's left padding instead of sitting in the line behind a 1.2em hanging indent that was wider than the
+  glyph: a wrapped question lines up under its first line, at the column a reply starts at.
 - **Every message an agent appends is on disk at once, and `loom acp` hears it as it happens.** The agent writes each
   message to its trace before announcing it (`onAppend`; a compaction or an emptied conversation is `onReset`), and
   `loom acp` projects updates and rewrites `loom-trajectory.json` on that event: the 250 ms re-read of every
