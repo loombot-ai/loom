@@ -31,7 +31,6 @@ import { sweepStaleRunDirs, writeOwner } from "../loom/tmpdir.ts";
 import type { Proc } from "../loom/doctor.ts";
 import type { Provider } from "../loom/providers/types.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
-import { until } from "./poll.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** Nothing in here talks to a model: a provider call is a bug in the test, not a fixture to write. */
@@ -43,25 +42,6 @@ const provider = {
   },
 } as unknown as Provider;
 
-/**
- * True once `path` is gone, or false when the deadline passes with it still there.
- *
- * A DEADLINE rather than a sleep: a background `rm` finishes when it finishes, and this machine has four
- * other agents on it. The point of the wait is to give the child a fair chance, not to measure it.
- */
-async function goneBy(path: string, ms = 15_000): Promise<boolean> {
-  const until = Date.now() + ms;
-  for (;;) {
-    try {
-      await Deno.stat(path);
-    } catch {
-      return true;
-    }
-    if (Date.now() >= until) return false;
-    await new Promise((r) => setTimeout(r, 25));
-  }
-}
-
 /** Is this pid alive? `Deno.kill(pid, "SIGCONT")` throws NotFound when it is not. */
 function alive(pid: number): boolean {
   try {
@@ -70,6 +50,35 @@ function alive(pid: number): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * A FIFO in `dir` for a shell worker to report on. THE EVENT, NOT A SLEEP: reading it returns when the shell
+ * has opened and then closed its end, so the test hears that the processes it needs exist instead of
+ * guessing how long a spawn takes on a loaded machine (the same fixed 400 ms failed the temp-dir test under the
+ * full suite, #55).
+ */
+async function pidPipe(dir: string): Promise<string> {
+  const path = join(dir, "pids.fifo");
+  const made = await new Deno.Command("mkfifo", { args: [path] }).output();
+  assert(made.success, "mkfifo failed: " + new TextDecoder().decode(made.stderr));
+  return path;
+}
+
+/**
+ * What the shell wrote to `fifo`, as numbers. A shell that ENDS without writing fails the test by name rather
+ * than hanging it: its `done` opens the FIFO read-write — an open that never blocks, and a writer for the
+ * parked read — so the read returns empty and the assertion below names the shell.
+ */
+async function heard(fifo: string, shell: ShellWorker): Promise<number[]> {
+  let read = false;
+  shell.done.then(async () => {
+    if (!read) (await Deno.open(fifo, { read: true, write: true })).close();
+  }).catch(() => {});
+  const text = await Deno.readTextFile(fifo);
+  read = true;
+  assert(text.trim(), "the shell worker ended before it wrote to " + fifo + ": " + shell.status);
+  return text.trim().split(/\s+/).map(Number);
 }
 
 /**
@@ -114,7 +123,7 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
     const scoutDir = join(dir, "scout");
     const shellDir = join(dir, "shell");
     for (const d of [rootDir, scoutDir, shellDir]) await Deno.mkdir(d, { recursive: true });
-    const sleepPids = join(dir, "sleeps.pids");
+    const sleepPids = await pidPipe(dir);
     const root = new AgentWorker({
       id: "w-1",
       name: "root",
@@ -151,21 +160,18 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
       token: "t",
       logDir: shellDir,
       parent: scout,
-      // Each sleep's pid on disk, so the test names them without `ps`: the shell worker leads its own group,
+      // Each sleep's pid down the FIFO, so the test names them without `ps`: the shell worker leads its own group,
       // and the claim below is about the members of that group.
-      cmd: "sleep " + marker + " & echo $! >> " + JSON.stringify(sleepPids) + "; sleep " +
-        (marker + 1) +
-        " & echo $! >> " + JSON.stringify(sleepPids) + "; wait",
+      cmd: "sleep " + marker + " & a=$!; sleep " + (marker + 1) + " & echo $a $! > " +
+        JSON.stringify(sleepPids) + "; wait",
     });
     shell.start();
-    await new Promise((r) => setTimeout(r, 400));
+    const sleeps = await heard(sleepPids, shell);
     const shellPid = shell.pid;
     assert(
       replPid && shellPid,
       "the test needs both processes running: " + replPid + ", " + shellPid,
     );
-    const sleeps = (await Deno.readTextFile(sleepPids).catch(() => "")).split("\n").filter(Boolean)
-      .map(Number);
     assertEquals(
       sleeps.filter((p) => alive(p)).length,
       2,
@@ -222,6 +228,10 @@ Deno.test("shutdown: what it cannot claim, it does not — a dead repl and a wor
     const replDir = join(dir, "repl");
     const shellDir = join(dir, "shell");
     for (const d of [replDir, shellDir]) await Deno.mkdir(d, { recursive: true });
+    // THE REPL'S OWN DEATH NOTICE, not a poll of the pid: `onDied` fires once the child is reaped and its
+    // link closed (`loom/repl/proc.ts` `#watch`).
+    let reaped!: () => void;
+    const gone = new Promise<void>((resolve) => reaped = resolve);
     const repl = new Repl({
       name: "default",
       workdir: dir,
@@ -232,12 +242,13 @@ Deno.test("shutdown: what it cannot claim, it does not — a dead repl and a wor
       attachmentLimits: TEST_LIMITS,
       onOutput: () => {},
       onPromotedMs: () => {},
+      onDied: () => reaped(),
     });
     const pid = repl.pid;
     // Killed behind loom's back — a crash, an operator, an OOM. Deno reaps its own children, so once it
     // is gone it is gone from `ps` too, which is what makes "already gone" knowable at no cost.
     Deno.kill(pid, "SIGKILL");
-    for (let i = 0; i < 100 && alive(pid); i++) await new Promise((r) => setTimeout(r, 20));
+    await gone;
     assertEquals(alive(pid), false, "the test could not get the repl to die");
 
     // A shell worker that was never started holds no process at all.
@@ -344,9 +355,8 @@ Deno.test("shutdown: a CLOSED stdout does not break the shutdown, and the file k
  * injected clock, in `tests/shutdown_report_test.ts`.
  */
 Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it while it runs", async () => {
-  // THE COUNT IS WHAT CARRIES THE REMOVAL PAST THE FLOOR, and the runner is ~10x faster per file than a laptop:
-  // measured 2026-12-19, 8,000 files -> 139 ms and 24,000 -> 190 ms on the Linux runner, against ~800 ms for
-  // 8,000 on macOS. 40,000 is 1.7x the floor's worth at the slower of those two rates.
+  // THE COUNT IS WHAT KEEPS THE PHASE OPEN past the probe below, which fires on the loop's next turn: measured
+  // 2026-12-19, 24,000 files -> 190 ms on the Linux runner and 8,000 -> ~800 ms on macOS.
   const FILES = 40000;
   // Kept, but NOT load-bearing: a machine slow enough still prints the interim tree, which is
   // worth exercising, but nothing below asserts on it — every assertion is the phase boundary, which
@@ -357,6 +367,7 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
   let tmpDir = "";
   try {
     await Deno.mkdir(join(dir, "shell"), { recursive: true });
+    const ready = await pidPipe(dir);
     const rollout = new Rollout({
       workdir: dir,
       logDir: join(dir, "logs"),
@@ -364,7 +375,7 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
       maxContext: DEFAULT_MAX_CONTEXT,
       // THIS test is about the removal running last and being VISIBLE while it runs, so it has to be
       // allowed to finish — the bound is the next test's subject. Without this the default 1s budget would
-      // abandon 8,000 files on a loaded machine and the assertion below ("it really was removed") would
+      // abandon 40,000 files on a loaded machine and the assertion below ("it really was removed") would
       // flake for a reason that has nothing to do with what is being tested here.
       tmpRemoveMs: 60_000,
     });
@@ -375,15 +386,13 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
       workdir: dir,
       token: "t",
       logDir: join(dir, "shell"),
-      cmd: "sleep " + marker,
+      cmd: "echo up > " + JSON.stringify(ready) + "; exec sleep " + marker,
     });
     shell.start();
-    // THE PROCESS IS WAITED FOR, NOT SLEPT AFTER. `start()` returns before `spawn()` has run (`#run` is
-    // async), so the pid arrives at some point after the call, and the 400 ms that stood here was a guess
-    // at the machine: under the full suite a spawn that took longer than that failed this test with "the
-    // test needs a real process to kill" — a setup wait below a process boot, measuring the load. What the
-    // test needs is the FACT that the shell process exists, and that is what it now waits for.
-    await until("the shell worker's process to exist", () => shell.pid !== undefined, null, 15_000);
+    // THE PROCESS IS HEARD, NOT SLEPT AFTER OR POLLED FOR. The 400 ms that once stood here failed under the
+    // full suite with "the test needs a real process to kill"; what the test needs is the FACT that the
+    // shell process exists, and the shell writing to the FIFO is that fact.
+    await heard(ready, shell);
     const shellPid = shell.pid;
     assert(shellPid, "the test needs a real process to kill");
     rollout.workers.set(shell.id, shell);
@@ -392,8 +401,7 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
     const enc = new TextEncoder().encode("x");
     for (let i = 0; i < FILES; i++) Deno.writeFileSync(join(tmpDir, "f" + i), enc);
 
-    const t0 = performance.now();
-    const printed: { at: number; line: string }[] = [];
+    const printed: { line: string }[] = [];
     // THE LINE THE WHOLE TEST TURNS ON: emitted by the phase OPENING, not by a timer that must be lucky.
     const BOUNDARY = "run loom — temp dir started";
     const report = new ShutdownReport();
@@ -412,7 +420,7 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
     // removal blocks the loop — which is the defect. Nothing here compares a clock to a deadline.
     let probeArmed = false, probeRan = false, probeSaw = false;
     const out = new ShutdownOut("", [(line) => {
-      printed.push({ at: performance.now() - t0, line });
+      printed.push({ line });
       seen.push(state());
       if (line === BOUNDARY) {
         probeArmed = true;
@@ -422,6 +430,10 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
         }, 0);
       }
     }]);
+    // THE PRECONDITION, NAMED: ordering the kill against the removal needs a shell that is still running at
+    // the quit. Seen once ended by then (1 of 62 runs of this file, cause not found), which surfaced further
+    // down as a TypeError on a missing record instead of as this.
+    assertEquals(shell.terminal, false, "the shell worker ended before the quit: " + shell.status);
     const record = report.run("loom", "loom");
     const scan = new ProcScan(record);
     await announceShutdown({
@@ -448,17 +460,12 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
     const phases = run.phases ?? [];
     assertEquals(phases.map((p) => p.name), ["workers", "temp dir"]);
     const tmp = phases[1];
-    // NON-VACUOUS: if the removal were fast, every assertion below would hold against the blocking
-    // version too. 8,000 files measured ~800ms on this machine; the floor is 4x under that.
-    // MEASURED 2026-12-19: 8,000 files -> 139 ms on the Linux runner (the floor failed there), ~800 ms on macOS;
-    // 24,000 is three times that on the same disk, so the floor is under it on either runner.
-    assert(
-      (tmp.ms ?? 0) > 200,
-      "the temp dir removal was too fast for this test to mean anything: " + tmp.ms + "ms",
-    );
+    // NON-VACUOUS WITHOUT A DURATION FLOOR: the probe (3. below) is what the blocking version fails, at any
+    // speed — a sync delete returns before any timer can run, so the probe finds the phase already closed.
     // 1. THE KILL DID NOT WAIT FOR THE TIDY-UP. Order, not duration, so a loaded machine cannot flake it:
     // the shell worker had already settled before the removal began.
-    const killed = report.entries.find((e) => e.kind === "shell")!;
+    const killed = report.entries.find((e) => e.kind === "shell");
+    assert(killed, "the quit recorded no shell worker: " + JSON.stringify(report.entries));
     assert(
       killed.startedAt + (killed.ms ?? 0) <= tmp.startedAt,
       "the kill finished after the temp dir removal started — the removal is not last",
@@ -484,8 +491,9 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
     );
     // 3. THE EVENT LOOP TURNED WHILE THE REMOVAL RAN — the property the blocking delete broke, which could
     // not let any timer of ours fire until it had returned. Armed by the boundary and compared against the
-    // removal's own record rather than a deadline, and the removal is asserted above to run for more than
-    // 200ms, so the machine has room at any load.
+    // removal's own record rather than a deadline: a sync delete returns before any timer can run, so the
+    // blocking version fails this at any speed (checked by mutating `removeWithinBudget` to `removeSync`).
+    // What it does need is the async removal outlasting one turn of the loop, which 40,000 files do.
     assert(probeArmed, "the boundary line was not recognised, so nothing was probed");
     assert(
       probeRan && probeSaw,
@@ -521,8 +529,8 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
  * was this phase, and the method itself calls the work optional.
  *
  * So it gets a budget and the quit goes on without it. Three claims, none of them a sleep race — the budget
- * is INJECTED (`tmpRemoveMs`) and the tree is big enough
- * that finishing inside it is not a thing this machine can do:
+ * is INJECTED (`tmpRemoveMs`) as ZERO, so it expires on the loop's next turn, and finishing 20,000 unlinks
+ * before that would need the main thread starved for the whole removal:
  *
  *   1. the quit completed while the tree was still there,
  *   2. the phase says GAVE UP rather than implying a success it cannot support,
@@ -532,12 +540,11 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
  * not exec): `tmpHandOff: false` is that host. What a real quit does with a tree this big — hand it to a
  * child that finishes it — is the test below (`t20261021-003316`).
  */ Deno.test("shutdown: a huge temp dir is ABANDONED at its budget, and the report says where it is", async () => {
-  // 2,000 files measured 189 ms of removal on a laptop (~34,000 files/s; `rm -rf` no faster), 10x the budget
-  // below. ON THE LINUX RUNNER THEY ARE ~13 ms (measured 2026-12-19) - the tree finished inside the budget and
-  // the phase never gave up. 20,000 files is ~160-350 ms there and ~1.6 s on a laptop: 8x the budget at the
-  // slower of the runner's two measured rates.
+  // 20,000 files measured ~160-350 ms of removal on the Linux runner (2026-12-19) and ~1.6 s on a laptop. A
+  // ZERO budget, as in `tests/tmpdir_test.ts`: the claim is what happens past the budget, and a budget in
+  // milliseconds made it a race between that number and this machine's disk.
   const FILES = 20000;
-  const BUDGET_MS = 20;
+  const BUDGET_MS = 0;
   const dir = await scratchDir("loom-shutdown-bound-");
   let tmpDir = "";
   let removal: Promise<void> | undefined;
@@ -614,17 +621,15 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
  * AND THE TREE THAT DOES NOT FIT IS HANDED OFF, not abandoned — the other half of the same fix
  * (t20261021-003316).
  *
- * The claim is about the RECORD and the line, not about the tree: the budget is 20 ms and this fixture's
- * 2,000 files take ~190 ms to remove here, so the in-process walk finishes the tree on its own either way
- * and "the path is gone" would pass for a handoff that started nothing. What cannot pass by accident is
- * the phase — `handedOff` set, `gaveUp` NOT set, and a line that says what took the work over. The
+ * The claim is about the RECORD and the line, not about the tree: the in-process walk keeps going past the
+ * budget and finishes the tree on its own either way, so "the path is gone" would pass for a handoff that
+ * started nothing. What cannot pass by accident is the phase — `handedOff` set, `gaveUp` NOT set, and a line that says what took the work over. The
  * handoff's own proof, that a child outlives the process that started it, is in `tests/tmpdir_test.ts`.
  */
 Deno.test("shutdown: a tree too big for the budget is HANDED OFF to a background rm", async () => {
-  // 20,000 for the reason the test above states: 2,000 remove in ~13 ms on the Linux runner, inside the budget,
-  // so nothing is handed off at all.
+  // 20,000 files and a ZERO budget, for the reasons the test above states.
   const FILES = 20000;
-  const BUDGET_MS = 20;
+  const BUDGET_MS = 0;
   const dir = await scratchDir("loom-shutdown-handoff-");
   let tmpDir = "";
   let removal: Promise<void> | undefined;
@@ -670,9 +675,6 @@ Deno.test("shutdown: a tree too big for the budget is HANDED OFF to a background
     const line = runLines[runLines.length - 1]!;
     assertStringIncludes(line, "temp dir ");
     assertStringIncludes(line, "handed off — a background rm -rf finishes it after this quit");
-    // AND IT ENDS UP GONE, by whichever of the two removers gets there first. A deadline rather than a
-    // sleep: this machine has four other agents on it, and the claim is the record above, not a duration.
-    await goneBy(tmpDir);
   } finally {
     await removal;
     await Deno.remove(dir, { recursive: true }).catch(() => {});
