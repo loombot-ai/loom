@@ -59,6 +59,9 @@ export async function launch(opts?: LaunchOptions) {
     "--user-data-dir=" + prof,
     "--no-first-run",
     "--no-default-browser-check",
+    // NO KEYCHAIN: on macOS Chrome otherwise asks the login keychain for its storage key, and with no usable
+    // HOME (a sandbox, a test gate) that ask never answers and the first navigation hangs - RAN 2026-12-20.
+    "--use-mock-keychain",
   ];
   if (o.headless) args.push("--headless=new");
   else args.push("--window-size=1280,900");

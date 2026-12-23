@@ -24,7 +24,7 @@ async function scratch(name: string): Promise<string> {
   return await scratchDir("probe-gate-" + name + "-");
 }
 
-/** `client/platform.relay.js` as it stands, with the `ask` block replaced by what 33a16e1 deleted. */
+/** `client/platform.relay.js` as it stands, with the note above the question followed by the `ask` block 33a16e1 deleted. */
 const DELETED_FALLBACK = [
   "  // THE QUESTION IS `alive`, NOT `ping` (see the note above): one word, and only one of the two is answered on a",
   "  // socket that is a BROWSER. The fallback is for a client built before `alive` existed - the same question, the",
@@ -45,7 +45,6 @@ const AS_IT_STANDS = [
   "  // TOMBSTONE, and tools/probe_gate.ts (`deno task probes`) reds on one instead of leaving it for a person to",
   '  // re-read: MEASURED 2026-11-08, a `typeof client.ping === "function"` fallback cost an evening chasing a',
   "  // reconnect loop the fallback itself produced (card t20261108-045557-799a; deleted in 33a16e1).",
-  "  const ask = client === null ? null : () => client.alive();",
 ].join("\n");
 
 /** Write the page with the fallback put back, and return the root that holds it. */
