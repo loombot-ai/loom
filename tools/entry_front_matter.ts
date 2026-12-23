@@ -28,24 +28,14 @@ import {
 
 /**
  * THE BLOCK AND ITS TWO DELIMITERS, as three captured groups, so a repair can put the file back together
- * AROUND the block. It captured the block ALONE until this change, and `--fix` rebuilt the whole file from
- * lines - which would have quoted a `description:` line inside a fenced example in a BODY as soon as the
- * field name below was captured again (the test beside this file asserts the body comes back byte for
- * byte, and that assertion is what this shape exists for).
+ * AROUND the block (the test beside this file asserts the body comes back byte for byte, and that assertion
+ * is what this shape exists for).
  */
 const BLOCK = /^(---\r?\n)([\s\S]*?)(\r?\n---)/;
 // THE FIELDS ARE READ FROM THE READER, NOT COPIED: FRONT_MATTER_FIELDS is what `loom/library.ts` requires,
 // and a second copy here is a second decision about the same thing - the audit in tools/list_audit.ts says
 // so, and it caught exactly this the night the guard landed.
-// THE FIELD NAME IS A CAPTURE GROUP, and that is a BUG FIX rather than a style (card t20261020-035139-91f8).
-// Commit 57652d4 replaced the literal alternation with `FRONT_MATTER_FIELDS.join("|")` to kill a list_audit
-// duplicate of the field list, and wrote the group as `(?:` - while the loop below still destructured THREE
-// groups out of the match. So `key` was the VALUE and `rest` was `undefined`: `key === "description"` was
-// never true, `--fix` refused EVERY file it was handed ("the fault is not a `description` value"), and an
-// already-`deno fmt`'d key (`  as_of:`) would have thrown on `rest.trim()`. Measured 2026-10-20: `deno run
-// -A tools/entry_front_matter.ts --fix <file>` printed that refusal and left the file BYTE-IDENTICAL, while
-// this file's own header, its `fix()` below, the pre-commit hook's refusal text and
-// `tests/library_front_matter_guard_test.ts` all said the value would be quoted for you.
+// THE FIELD NAME IS A CAPTURE GROUP: the loop below destructures THREE groups out of the match.
 const KEY = new RegExp("^([ \\t]*)(" + FRONT_MATTER_FIELDS.join("|") + ")[ \\t]*:(.*)$");
 
 /** The reader's own answer, for the fix's before/after check: the same reader every caller shares. */
@@ -179,8 +169,7 @@ const paths = argv.filter((a) => a !== "--fix");
 
 const findings: { path: string; problems: string[] }[] = [];
 /**
- * A `README.md` IS ALSO AN ORDINARY WORD, and this is where that costs something: since one entry file replaced
- * the pair (card `t20261108-193153-57a1`) the pre-commit hook's "a path ending in README.md" pattern matches
+ * A `README.md` IS ALSO AN ORDINARY WORD, and this is where that costs something: the pre-commit hook's "a path ending in README.md" pattern matches
  * EVERY code README in the tree — `loom/README.md`, `tests/README.md`, a gym task's — and none of them is an entry: they
  * carry no front matter, and no reader ever looks for one. So a file NO library root reads is judged NOT AT ALL
  * when it is named on the command line, and a green here still means "every ENTRY was checked".

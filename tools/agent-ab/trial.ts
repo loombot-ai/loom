@@ -1,8 +1,7 @@
 // Setup, one trial, and a parallel batch. ISOLATION, per trial: its own HOME holding a COPY of the snapshot
 // of ~/.loom/library, its own workdir (fixtures for a file task; a DETACHED worktree at the pinned commit for
 // a code task, removed after), its own copy of the arm's library as the run's USER library (`--library`),
-// which REPLACES `~/.loom/library` - that replacement is the isolation `--no-global-update` used to buy,
-// and the flag retired on 2026-10-05), and AWS keys
+// which REPLACES `~/.loom/library`, and AWS keys
 // passed in the environment so nothing reads ~/.aws. DENO_DIR is pinned to the real cache so a trial does
 // not re-download loom's dependencies.
 import { join } from "@std/path";
@@ -16,7 +15,7 @@ const REAL_HOME = Deno.env.get("HOME")!;
 
 /**
  * The AWS profile trials run under: AGENT_AB_AWS_PROFILE, else the ambient AWS_PROFILE, else the default
- * chain. Never hard-coded — a named profile's static key goes stale (the old `bedrock` one did).
+ * chain. Never hard-coded — a named profile's static key goes stale.
  */
 export const awsProfile = () =>
   Deno.env.get("AGENT_AB_AWS_PROFILE") || Deno.env.get("AWS_PROFILE") || undefined;
@@ -128,7 +127,7 @@ function trialCode(done: Record<string, unknown> | undefined, exit: number): num
 }
 
 /**
- * ONE TRIAL OVER `loom acp` (it was a task-mode run until 2026-12-20): one session, the task as its one prompt,
+ * ONE TRIAL OVER `loom acp`: one session, the task as its one prompt,
  * then end of input, which closes the session and writes its run folder (`meta.json`, the trace) under
  * `<work>/.loom/sessions/` — where `findRun` has always looked. The trial's `ttlSec` is the CLIENT's
  * deadline (loom has no time limit of its own): a prompt that has not answered by then is a trial with no answer.

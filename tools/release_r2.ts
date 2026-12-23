@@ -2,8 +2,7 @@
 /**
  * release:r2 -- put a release on the public bucket, then PROVE the bytes are there.
  *
- * WHY THIS EXISTS (t20261010-192247-b1cd). install.sh fetches its artifacts from an R2 bucket, and uploading
- * them used to be a hand step: "npx wrangler r2 object put ...". A step that is typed by hand is a step that
+ * WHY THIS EXISTS (t20261010-192247-b1cd). install.sh fetches its artifacts from an R2 bucket. A step that is typed by hand is a step that
  * does not happen, and its failure is SILENT -- wrangler r2 object put WITHOUT --remote prints
  * "Upload complete" against its own local simulated bucket, so a release looks published and is not.
  *
@@ -175,7 +174,7 @@ console.log(
 // MEASURED 2026-10-15, publishing v0.2.2: `npx wrangler r2 object put` failed on the large artifacts on
 // EVERY attempt of three full runs (fetch failed, deep in the transfer), while the wrangler already on this
 // machine uploaded the same bytes - sometimes on the second or third try for the 109 MB one. So: prefer the
-// installed binary over npx, and retry, because one silent failure here used to mean a release that is
+// installed binary over npx, and retry, because one silent failure here means a release that is
 // published on GitHub and NOT on the bucket install.sh reads.
 async function putObject(
   bucketPath: string,
@@ -221,10 +220,8 @@ if (!args.check) {
   const pointer = staging + "/.current";
   await Deno.writeTextFile(pointer, args.version + "\n");
   console.log("  put current -> " + args.version + "   (LAST, on purpose)");
-  // THE SAME LIST THE ARTIFACTS USE: `wrangler` when one is on the PATH and `npx wrangler` otherwise. This
-  // used to name npx directly, and on a CI runner npx could not pick the package's executable at all
-  // ("npm error could not determine executable to run") - a release that stopped after the artifacts were up
-  // and before the pointer, measured 2026-12-19 on v0.3.21.
+  // THE SAME LIST THE ARTIFACTS USE: `wrangler` when one is on the PATH and `npx wrangler` otherwise. On a CI runner
+  // npx cannot pick the package's executable ("npm error could not determine executable to run").
   await putObject(args.bucket + "/current", pointer, [
     "--content-type",
     "text/plain; charset=utf-8",

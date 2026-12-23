@@ -16,9 +16,8 @@
 //
 // WHAT IS HERE IS A RULE, and a rule is the thing that cannot be answered per home. Its wrong answer is not a
 // missing feature but a page that navigates to nothing, or a socket the browser refuses to open - and a rule
-// written once in each file is a rule that gets fixed in ONE of them. Both of the functions below were
-// spelled, verbatim, twice until 2026-11-08 (card t20261107-235135-2747), and
-// `tests/client_platform_shared_test.ts` now holds the two homes together on each of them.
+// written once in each file is a rule that gets fixed in ONE of them. Both of the functions below are
+// spelled once, and `tests/client_platform_shared_test.ts` holds the two homes together on each of them.
 //
 // NOTHING HERE MAY REACH `relay/` (or any `.ts`): this module is in the LOCAL CLIENT's graph too, and that
 // graph carries no relay transport - `client/AGENT.md`, and `tools/page_build.ts` asserts the rule.
@@ -48,22 +47,11 @@ export function sessionSegment(id) {
  *   the RELAY     `/session/<id>`  - below a server's mount, so the whole address is
  *                                    `/server/<id>/session/<id>` (`relay/seam.ts` `SERVER_MOUNT`).
  *
- * THE MACHINE'S SEGMENT WAS `/a/` (AGENT) AND IS `session` NOW (2026-11-16; owner, 2026-11-11: one word).
- * So the machine's vocabulary and the relay's meet in exactly ONE place, and that place is `machinePath`
- * (`client/platform.relay.js`) - which now drops the mount and swaps NO word. That is the whole point of the
- * rename: one translation in one place became no translation at all. NO ALIAS AND NO REDIRECT: `/a/...` is
- * loombot's own 404 now, so a bookmark on one is a page that is gone.
+ * So the machine's vocabulary and the relay's meet in exactly ONE place, `machinePath`
+ * (`client/platform.relay.js`), which drops the mount and swaps NO word.
  *
- * THE RELAY'S SPELLING WAS `/s/<id>` UNTIL 2026-11-16 (owner, 2026-11-11: words, not abbreviations) and the
- * BARE `/s/<session>` - no server in the address - IS DELETED WITH IT rather than deprecated. That spelling
- * named no machine at all: a page opened on it could not tell which machine it was for, because the id was in
- * no store (`relay/peer/credential.ts` `deviceFromPanelPath` is the only way a page learns it). Nothing
- * mints it any more, and the relay no longer answers it (it is the origin's own 404).
- *
- * WHY ONE FUNCTION AND NOT TWO PATH TESTS. `client/panel.js` (`HERE`) and `client/conversation.js`
- * (`sessionAt`) each asked this question with a `slice(3)`, because `/a/` and `/s/` were both three characters
- * and then the id. There is ONE spelling now and it is nine, so the offset cannot be a reader's to remember -
- * and a rule answered differently on two homes is a page that thinks it is showing a session it is not.
+ * WHY ONE FUNCTION AND NOT TWO PATH TESTS: a rule answered differently on two homes is a page that thinks it
+ * is showing a session it is not.
  */
 export const SESSION_SEGMENT = "session";
 /** THE ONE SESSION PREFIX, on both homes: one segment and a slash. */
@@ -73,7 +61,7 @@ export const SESSION_PREFIX = "/" + SESSION_SEGMENT + "/";
  * THE SESSION A PATH NAMES, on either home, or `""` when it names none.
  *
  * `path` IS ALREADY THE PAGE'S OWN PATH (`panel.js` `pagePath` takes the relay's server pair off), so this
- * reads the ONE spelling there is. It used to read two, and the machine's was `/a/` (AGENT) until 2026-11-16.
+ * reads the ONE spelling there is.
  * The empty string is the refusal, exactly as in `sessionSegment` above: every caller checks it before the
  * value becomes an address.
  */

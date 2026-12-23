@@ -127,10 +127,7 @@ function stripImagePlaceholders(text: string): string {
     // TWO forms, and missing the second is what made a bare `(image)` survive the first version of this:
     // `[attachment N](image){…}` is a repl RESULT line with its envelope, and a bare `(image)` is what
     // `transcript.ts` writes for an image block by itself.
-    // `[img N]` is the label before 662d1ce renamed it: every conversation stored before then still says
-    // it, and those files are converted and opened, so the old spelling is a READER of stored history
-    // here, not a wire format anyone still writes.
-    .replace(/\[(?:attachment|img) \d+\]\(image\)(\{.*\})?/g, "")
+    .replace(/\[attachment \d+\]\(image\)(\{.*\})?/g, "")
     .replace(/^\s*\(image\)\s*$/gm, "")
     // A line that held nothing else is now blank; collapse the run rather than leaving a gap.
     .split("\n")

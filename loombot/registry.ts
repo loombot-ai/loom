@@ -60,12 +60,6 @@ export const MODEL_FILE = "model";
 /** Marks the FOLDER shape: a session directory holds its conversation under this name. */
 const CONVO_DIR_MARKER = "conversation.jsonl";
 
-// **THE `loombot/` TRANSCRIPT MIGRATION IS GONE, WITH THE INDEX IT RAN FOR** (2026-11-08). It existed to move
-// `<dir>/.loom/sessions/loombot/` — the one fixed folder name every directory shared before a session had its
-// own — to a session's own folder, the first time the INDEX adopted that row. There is no index and therefore
-// no row to move it to. Such a folder is now simply a SESSION named `loombot`: it holds a conversation, the
-// disk says so, the panel lists it and `loom --resume loombot` reopens it.
-
 /**
  * What a row says when its session has no name at all: a conversation folder with a file in it and no
  * human request — a session the CLI created and nobody has typed into, or one whose messages were all
@@ -319,7 +313,7 @@ interface Session {
   /**
    * Absolute directory: THIS REGISTRY'S WORKDIR, or the one a caller named — never a field of anything
    * stored. A session lives only as a folder under it, so the directory is a fact about the loombot rather
-   * than about the row (it was a field of every row of the machine-wide index until 2026-11-08).
+   * than about the row.
    */
   path: string;
   /** Open only while someone is talking to it. `undefined` means "on the panel, not loaded". */
@@ -913,7 +907,7 @@ export class Registry {
     // `closeAll` iterates `sessions`, so its processes outlived loombot. Out of the map, nothing can start it
     // again, and `closeSess` waits out a start that was already in flight (`starting`).
     this.sessions.delete(id);
-    // **THE ID IS RETIRED BEFORE THE ROW CAN VANISH, AND THAT ORDER IS THE SAFETY** (2026-11-08). One delete
+    // **THE ID IS RETIRED BEFORE THE ROW CAN VANISH, AND THAT ORDER IS THE SAFETY**. One delete
     // writes two things — this file, and the folder's conversation becoming an archive — and no filesystem
     // makes that one atomic step. Written this way round, a crash in between leaves an id that is retired
     // while its folder is still a session, which the next start skips (the retired file outranks a folder);

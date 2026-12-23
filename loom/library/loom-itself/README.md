@@ -13,12 +13,7 @@ respect: how many sessions they hold.**
 **Both are BINARIES a person installs and runs** (owner, 2026-11-08: `loom和loombot两个二进制命令`) -
 `loom` in a terminal, `loombot` for the browser UI. Neither is an internal nickname for a subsystem: each
 is a command on a person's machine - in the installer, in the launchd/systemd unit, in the release
-artifacts and in the auto-update check. **0.3.5 RENAMED the second one.** Before it, the browser-UI binary
-carried a daemon suffix; that word leaked onto the homepage, the account pages, the relay's pages, the
-error text and the install output, so a person met three words for one harness. The retired word is now
-what `tests/retired_name_gate_test.ts` refuses (the needle is assembled in `tools/retired_name_gate.ts`,
-so no file exempts itself), and the gate covers `loom-hq` too - which is why no later entry may write the
-old name even to explain the rename.
+artifacts and in the auto-update check. One harness, two words: `loom` and `loombot`.
 
 |                | `loom` (the CLI)                                                                      | `loombot` (the browser UI)                                             |
 | -------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |

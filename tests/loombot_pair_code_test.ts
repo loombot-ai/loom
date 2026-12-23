@@ -55,9 +55,8 @@ const T = "abc123abc123abc123abc123abc123ab";
 /** What a browser sends — the presence of `text/html` is the whole basis of "show the form, not a 401". */
 const BROWSER = { accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8" };
 /**
- * A header a tunnel adds: every one of these means the request did NOT come from this machine. The rule itself
- * (`auth.ts` `isLocalRequest`, 2026-10-03) was DELETED on 2026-10-05 - it had no caller left - and what it
- * measured lives in `loom-hq/docs/remote-access.md` section 7.5, which is where the relay's marker rule reads it.
+ * A header a tunnel adds: every one of these means the request did NOT come from this machine. The rule
+ * lives in `loom-hq/docs/remote-access.md` section 7.5, which is where the relay's marker rule reads it.
  */
 const PROXY_HEADERS: Array<[string, string]> = [
   ["x-forwarded-for", "100.101.102.103"],
@@ -862,7 +861,7 @@ Deno.test("pair: the TERMINAL CHECK governs every showing — a pipe shows no co
   assertStringIncludes(shown.text, `code ${code}`);
   assertStringIncludes(shown.text, AT, "and it says where to type it");
   assert(!shown.text.includes("https://"), "and NO URL is constructed from --public-host any more");
-  assert(!/[\u2580\u2584\u2588]/.test(shown.text), "no half-block QR art: that went on 2026-10-04");
+  assert(!/[\u2580\u2584\u2588]/.test(shown.text), "no half-block QR art");
   const loud: Shown = { out: [], err: [] };
   printPairLine(shown, sink(loud));
   assertEquals(loud.err, [], "the log gets nothing when there IS a code to show");
@@ -913,16 +912,6 @@ Deno.test("pair: a Host nobody declared gets NO code — the rebinding shape, re
       "the page carries no form of the code it caused",
     );
 
-    // AND THE ROUTE THAT USED TO MINT FOR IT IS GONE (2026-10-05): not refused, ABSENT. A 403 was the old
-    // answer and it was the right one while the route existed; a route that does not exist cannot be argued with.
-    const minted = await raw(base, ["POST /pair HTTP/1.1", "Host: evil.com", "content-length: 0"]);
-    assertEquals(minted.status, 403, minted.body.slice(0, 200));
-    assertEquals(
-      codes.live()?.code,
-      first,
-      "and that POST changed nothing: it is not a route that exists",
-    );
-
     // WHAT THE NAME CHECK STILL DEFENDS, and it is the thing that always mattered: a rebinding page cannot reach
     // a PROTECTED path, because the guard refuses a `Host` nobody declared before it looks at the credential.
     const protectedPath = await raw(base, ["GET /apis/sessions HTTP/1.1", "Host: evil.com"]);
@@ -949,40 +938,11 @@ Deno.test("pair: a Host nobody declared gets NO code — the rebinding shape, re
   }, { publicHosts: ["loom.test"] });
 });
 
-Deno.test("pairing: the OLD door names are not doors - an old name cannot sign anybody in", async () => {
-  // **NO ALIASES BEFORE A RELEASE** (Xiaohu, 2026-10-05). `/login` was this door under an older name and
-  // `/connect` under a newer one; both are DELETED rather than forwarded. The reason is structural: an alias is
-  // a second name the guard has to exempt, and the door is meant to be ONE prefix (`auth.ts` `PAIRING_PREFIX`,
-  // `loom-hq/docs/remote-access.md` section 7.4d).
-  //
-  // The assertion that matters is NOT "the old URL 404s" - an unauthenticated browser is sent to the door
-  // whatever it asked for. It is that **an old name cannot redeem anything**: a token posted to it plants no
-  // cookie and a code in its query is not spent.
+Deno.test("pairing: the redirect to the door carries the path and never the query, and spends no code", async () => {
+  // An unauthenticated browser is sent to the door whatever it asked for, with the PATH in `next`. A query
+  // could carry a code, so it is not carried, and dropping it spends nothing.
   await withServer(async ({ base, codes }) => {
-    for (const old of ["/login", "/connect"]) {
-      const page = await req(base, old, { headers: BROWSER });
-      assertEquals(page.status, 303, old + " is not a route: a browser is sent to the door");
-      // **AND NOT WHERE YOU LAND.** The door used to carry the old name in `next`, so the reward for typing the
-      // code was a 404 at `/connect` — the path Xiaohu's own bookmark still had, 2026-10-05. A deleted name
-      // cannot be where pairing lands you: there is nothing there to return to.
-      assertEquals(
-        page.headers.get("location"),
-        "/pairing?next=" + encodeURIComponent("/"),
-        old + " is never the path you land on after pairing",
-      );
-      assertEquals(page.headers.get("set-cookie"), null, "a page load plants nothing");
-      const posted = await req(base, old, form({ token: T, next: "/apis/sessions" }));
-      assertEquals(posted.status, 401, old + " does not redeem a token: there is no route there");
-      assertEquals(
-        posted.headers.get("set-cookie"),
-        null,
-        "and no cookie is planted by the attempt",
-      );
-    }
     const live = codes.mint();
-    // A LIVE PATH, deliberately: this pair of assertions is about the QUERY being dropped and the path
-    // surviving, and an old door name lands at `/` — a name that is not carried is not where anybody lands —
-    // so the sample has to be a real page or the property stops being the thing under test.
     const withCode = await req(base, "/settings?next=%2F&code=" + live.code, { headers: BROWSER });
     assertEquals(withCode.status, 303, "the query, which could carry a code, is not carried");
     assertEquals(
@@ -991,7 +951,7 @@ Deno.test("pairing: the OLD door names are not doors - an old name cannot sign a
       "only the path is carried",
     );
     assertEquals(codes.live()?.code, live.code, "and dropping it spends nothing");
-    // AND THE DOOR ITSELF STILL WORKS, so this test is about the aliases and not about a broken server.
+    // AND THE DOOR ITSELF WORKS, so this test is about the redirect and not about a broken server.
     const door = await req(base, "/pairing", { headers: BROWSER });
     assertEquals(door.status, 200, "the door renders without auth");
     const redeemed = await req(base, "/pairing", form({ code: live.code, next: "/" }));

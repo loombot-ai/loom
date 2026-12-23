@@ -505,9 +505,8 @@ export class PeerClient implements PeerSocketEvents {
     const session = this.session;
     if (session === null) return;
     // THE RELAY'S NUMBER COMES OFF FIRST. Every binary message the relay hands this page carries four bytes in front
-    // of the same payload: the relay's own count of the messages it has given this socket. NOTHING COMPARES IT ANY
-    // MORE - the acknowledgement that named it is deleted (card t20261110-051705-1fd2) - but the four bytes are still
-    // ON THE WIRE, because the end that writes them and this one ship on two clocks. A frame too short to hold one is
+    // of the same payload: the relay's own count of the messages it has given this socket. NOTHING COMPARES IT, but
+    // the four bytes are ON THE WIRE, because the end that writes them and this one ship on two clocks. A frame too short to hold one is
     // not a frame this end can read at all, so it is refused by CODE and the link is taken down - the same shape as a
     // tagged message the relay cannot read (`untagMessage`), read in the other direction.
     let numbered: { msg: number; body: Uint8Array };

@@ -441,6 +441,20 @@ function redact(text: string | undefined, secret: string | undefined): string | 
   return text.split(secret).join("[redacted]");
 }
 
+/** Every field `POST /apis/provider` reads; any other is refused by name. */
+const SAVE_FIELDS: ReadonlySet<string> = new Set([
+  "name",
+  "protocol",
+  "model",
+  "baseUrl",
+  "keyEntry",
+  "keyValue",
+  "region",
+  "profile",
+  ...TOKEN_FIELDS,
+  "setDefault",
+]);
+
 /**
  * THE MINIMAL LIVE CALL. One user message, no tool schemas, a small output cap and a deadline, because a
  * person is watching a button.
@@ -558,6 +572,16 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
           "maxTokens?, region?, profile? }",
       );
     }
+    // **A FIELD THIS ROUTE DOES NOT TAKE IS REFUSED, NOT IGNORED.** Ignoring one would save an entry that
+    // does not say what the request said - with protocol `openai`, an endpoint under any other name is a
+    // provider that never runs and never says why. So the request names its field and nothing is written.
+    const unknown = Object.keys(body).find((field) => !SAVE_FIELDS.has(field));
+    if (unknown !== undefined) {
+      return bad(
+        JSON.stringify(unknown) + " is not a provider field - the fields are " +
+          [...SAVE_FIELDS].join(", "),
+      );
+    }
     const protocol = text(body.protocol);
     if (!protocol) return bad("protocol is required: one of " + PROVIDER_PROTOCOLS.join(", "));
     if (!(PROVIDER_PROTOCOLS as readonly string[]).includes(protocol)) {
@@ -585,14 +609,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
       ? { ...existing }
       : { protocol: protocol as ProviderProtocol };
     entry.protocol = protocol as ProviderProtocol;
-    // **`url` IS NOT ANOTHER NAME FOR THE ENDPOINT, AND SAYING IT IS GETS A REFUSAL** (2026-11-04). This
-    // route used to TRANSLATE the old spelling into `baseUrl` (Xiaohu, 2026-10-05: his file carried `url`
-    // where `factory.ts` reads `entry.baseUrl`); the config reader refuses it now, and IGNORING it here
-    // would be the silent break that translation existed to prevent - an entry written with NO endpoint, which
-    // with protocol `openai` is a provider that never runs and never says why. So it is refused BY NAME, the
-    // same way this file refuses a key VALUE (see `loom/providers/config.ts` `parseEntry`).
     const loose = body as Record<string, unknown>;
-    if ("url" in body) return bad("url is not a provider field: the endpoint goes in baseUrl");
     for (const field of ["baseUrl", "keyEntry", "region", "profile"] as const) {
       if (!(field in body)) continue;
       const value = text(body[field]);

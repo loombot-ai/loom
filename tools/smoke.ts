@@ -212,7 +212,7 @@ async function run(c: Case) {
   const dir = await Deno.makeTempDir({ prefix: "smoke-" });
   if (c.setup) await c.setup(dir);
   const t0 = Date.now();
-  // ONE ACP SESSION, ONE PROMPT (`loom acp`; this was a task-mode run until 2026-12-20). The answer is the
+  // ONE ACP SESSION, ONE PROMPT (`loom acp`). The answer is the
   // reply's `agent_message_chunk` text, which is what task mode printed on stdout. No LOOM_ACP_TRACE_DIR, so
   // the session lives under `<dir>/.loom/sessions/` exactly as the task run's did.
   const acp = spawnAcp({

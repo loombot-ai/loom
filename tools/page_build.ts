@@ -65,7 +65,7 @@ export interface SplitDocument {
   head: string;
   style: string;
   /**
-   * THE SCRIPT ELEMENT'S BODY, and there is never anything in it any more: a page's code is a module under
+   * THE SCRIPT ELEMENT'S BODY, and it is always empty: a page's code is a module under
    * `client/` (`ENTRIES`), and the element is the SEAM the document keeps -- where the tag goes, and which
    * attributes it has. `renderAssets` refuses a document that has put something back.
    */
@@ -86,9 +86,8 @@ export function splitDocument(doc: string): SplitDocument {
   if (count("<script") !== 1 || count("</script>") !== 1) {
     throw new Error("splitDocument: a page document has exactly one <script>");
   }
-  // **A PAGE THAT NAMES ITS SHEETS HAS NO <style> AT ALL** (2026-12-05). The panel used to carry its whole
-  // sheet inline; it links two files now, the way every page of the site does, so this cuts at nothing and
-  // `style` comes back empty. A page that still carries one is cut as before - the door does.
+  // **A PAGE THAT NAMES ITS SHEETS HAS NO <style> AT ALL**: the panel links two files, so this cuts at nothing
+  // and `style` comes back empty. A page that still carries one is cut as before - the door does.
   const styleAt = doc.indexOf("<style>");
   const styleEnd = styleAt < 0 ? styleAt : doc.indexOf("</style>");
   const openAt = doc.indexOf("<script");
@@ -127,10 +126,8 @@ export function withoutComments(markup: string): string {
 /**
  * The markup the daemon carries for a page.
  *
- * A DEV-ONLY REGION IN THE MARKUP IS REFUSED, and it is refused for the reason it always was: the daemon
- * carries this MARKUP and no longer has the text to cut per request. What changed with the move is WHO
- * would have to cut it -- `define` cuts the client's code at BUILD time, and this is markup, so there is
- * no define to ask and a marker here would ship in every release.
+ * A DEV-ONLY REGION IN THE MARKUP IS REFUSED: `define` cuts the client's code at BUILD time, and this is
+ * markup, so there is no define to ask and a marker here would ship in every release.
  */
 function skeleton(parts: SplitDocument, kind: string): Skeleton {
   const markup = parts.head + parts.between + parts.tail;
@@ -162,17 +159,13 @@ async function asset(text: string): Promise<Asset> {
 }
 
 /**
-
-/**
  * WHAT `define` TELLS THE CLIENT'S CODE, and there are three names.
  *
- * `LOOM_DEV_ONLY` is the ONE difference between the two files a page has, where a marker in the text and
- * `stripDevOnly` used to be: the dev-only control sits inside `if (LOOM_DEV_ONLY)`, the release is built
+ * `LOOM_DEV_ONLY` is the ONE difference between the two files a page has: the dev-only control sits inside `if (LOOM_DEV_ONLY)`, the release is built
  * with `false`, and the branch -- and the functions only it reaches -- are gone from the bytes.
  *
- * The other two used to be interpolated into a string: `deviceSessionScript(door)` took the door as an
- * argument because `auth.ts` interpolated that literal back. A module cannot be built by its caller -- the
- * values have to be constants of the build -- so they are defines, read from the modules that declare
+ * The other two are defines because a module cannot be built by its caller -- the values have to be
+ * constants of the build -- so they are read from the modules that declare
  * them (`device_auth.ts`, `auth.ts`), which is where they cannot drift.
  */
 function defines(devOnly: boolean): Record<string, string> {
@@ -181,13 +174,9 @@ function defines(devOnly: boolean): Record<string, string> {
     LOOM_DEVICE_PREFIX: JSON.stringify(DEVICE_SIG_PREFIX),
     LOOM_DOOR: JSON.stringify(PAIRING_PREFIX),
     // THE LOCAL BUILD'S ONE CAPABILITY, and it is what the page gates code on: a machine may revoke a
-    // device, so the device list is here, and it is the only such name this build declares. The two that
-    // were declared beside it had no reader and no consumer - `client/AGENT.md` says what they were and
-    // why they are gone (census docs/dev-vs-release-2026-10-29.md, F4).
+    // device, so the device list is here, and it is the only such name this build declares.
     LOOM_CAPS_DEVICES: "true",
-    // **NO SETTINGS-VIEW DEFINE ANY MORE** (card t20261022-t20261023-024629-d583): the sheet is both homes'
-    // settings view now, so `client/panel.js` has no branch left for `define` to cut. What still differs
-    // between the two clients is CAPABILITY - `LOOM_CAPS_DEVICES` above, which folds the device list out of
+    // What differs between the two clients is CAPABILITY - `LOOM_CAPS_DEVICES` above, which folds the device list out of
     // the edge's bytes - and that difference is chosen.
   };
 }
@@ -229,12 +218,12 @@ export interface BundleOptions {
    * The client is ONE source and TWO builds (`docs/client-split.md`): `panel.js` imports `./platform.js`
    * and never asks which home it is in. loombot's build leaves it alone and gets the local platform; the
    * edge's build points it at `./platform.relay.js`, which is the only file that may reach the relay.
-   * THIS is the mechanism - not a substitution pass, which is what the retired remote half needed.
+   * THIS is the mechanism.
    *
    * IT IS A PLUGIN AND NOT esbuild's `alias`, WHICH I FIRST REACHED FOR AND WHICH DOES NOT WORK HERE:
    * `alias` refuses a relative name ("Invalid alias name: \"./platform.js\"") because it is for PACKAGE
    * names. `onResolve` runs before resolution and can answer with any path, which is what a relative
-   * substitution needs. Measured by running it, 2026-10-17, after this comment said `alias`.
+   * substitution needs. Measured by running it, 2026-10-17.
    */
   alias?: Record<string, string>;
   /**
@@ -484,8 +473,7 @@ export function assertMinified(label: string, text: string, sig: MinifySignature
  *
  * THE EXPORT STATEMENT IS DROPPED, because these bytes are not a module of their own: they are the top of
  * the pairing page's one `<script type="module">`, and the page's own code follows them in that module, so
- * `var loomDevice` is in scope without being exported -- which is what the `var loomDevice = (function ()`
- * the string used to carry did. `client/device.js` is the only source of these bytes; the panel imports
+ * `var loomDevice` is in scope without being exported. `client/device.js` is the only source of these bytes; the panel imports
  * the same module, so the two pages cannot drift about what a device signs.
  */
 /**
@@ -633,8 +621,8 @@ export function renderJson(assets: PageAssets): string {
 if (import.meta.main) {
   const assets = await renderAssets();
   // THE SIZE TABLE, AND IT IS THE BUILD'S REPORT RATHER THAN A SUMMARY (card t20261109-053307-f3e2): every
-  // artifact this build makes, its bytes, and the bytes a browser downloads after gzip. `String.length` was
-  // the old measure, which is not what goes on the wire when a page's script is not ASCII.
+  // artifact this build makes, its bytes, and the bytes a browser downloads after gzip.
+  // `String.length` is not what goes on the wire when a page's script is not ASCII.
   const rows: SizeRow[] = [];
   const row = async (artifact: string, text: string) => {
     rows.push({

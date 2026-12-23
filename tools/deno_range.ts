@@ -7,8 +7,7 @@
  *     deno task test:range -- --suite      # and the WHOLE test suite under that runtime (minutes)
  *     deno task test:range -- --deno /path/to/deno-2.9.8   # a runtime already on this machine
  *
- * WHY THIS EXISTS (2026-10-22, Xiaohu). `packaging/loom.sh` used to accept exactly `DENO_VERSION`; it now
- * accepts `>= <pin>, < <next major>`, because semver promises a minor does not break and telling somebody
+ * WHY THIS EXISTS (2026-10-22, Xiaohu). `packaging/loom.sh` accepts `>= <pin>, < <next major>`, because semver promises a minor does not break and telling somebody
  * on 2.10 to DOWNGRADE to 2.9.7 is not defensible. THE DUTY THAT COMES WITH ACCEPTING A VERSION IS
  * TESTING IT: a runtime we say is supported, and have never run, is a stack trace waiting for a user.
  *
@@ -149,9 +148,7 @@ export async function latestPublished(pin: Version): Promise<Version> {
 /**
  * THE TRIPLE `dl.deno.land` FILES A BINARY UNDER, from the machine this script runs on.
  *
- * `tools/package.ts` used to export `hostTarget()` and no longer does: the release stopped naming a target
- * (one tarball, built and verified on the machine that builds it), so there is nothing there to borrow.
- * A RUNTIME DOWNLOAD still has a target though, and these four are the platforms this project ships for.
+ * A RUNTIME DOWNLOAD has a target, and these four are the platforms this project ships for.
  * Anything else is a refusal rather than a guessed URL that 404s.
  */
 function denoTriple(): string {

@@ -1,14 +1,11 @@
 // THE BLOCK, THE LIST AND THE TITLE - the product one drawing, without the panel state (owner, 2026-11-29:
-// the panel components used on other pages). client/panel.js used to draw a row inline, wired to panelMenuFor,
-// panelTurn, panelWord and panelStatus; a page that is not the panel cannot supply those, so it could not draw
-// one.
+// the panel components used on other pages).
 //
 // WHAT IS HERE IS THE DRAWING: props in, a DOM node out, and nothing read from a module-level variable. What is
 // NOT here is the page half - what the dots mean, which menu is open, what a press does. Those stay in
 // panel.js, which builds the props and hands them over.
 //
-// THE SHAPE IS Block BELOW, and Title and List beside it. The old Row(state) contract - eighteen fields, here,
-// pick, status, about - is gone with the component: see the card the owner filed on 2026-12-04.
+// THE SHAPE IS Block BELOW, and Title and List beside it.
 
 // THE BLOCK - one title, one body, one action line - and the two things that go with it.
 //

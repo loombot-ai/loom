@@ -686,8 +686,8 @@ function frameIsHome(rec) {
 /**
  * WHAT THE PANEL SHOWS WHEN IT CANNOT GIVE A FRAME A REAL ADDRESS (card t20261024-022904-fb60).
  *
- * A SENTENCE IN THE FRAME'S OWN PLACE, and that is the whole of the fallback: there used to be a `blob:`
- * document here, which is a frame with an opaque origin — nothing inside it resolves, an app's own script
+ * A SENTENCE IN THE FRAME'S OWN PLACE, and that is the whole of the fallback: a `blob:` document would be a
+ * frame with an opaque origin — nothing inside it resolves, an app's own script
  * never runs, and what a person sees is a panel that looks broken rather than a browser that cannot carry
  * one. `assetUrl` refuses instead of producing that, and this is where the refusal is said.
  *
@@ -763,9 +763,7 @@ function openApp(id) {
   // that already means "show me this app", and a frame that is not the app is the one thing a person
   // looking at the panel would click it about. The BROWSER can undo such a navigation -- a frame navigation
   // is one joint-history entry, so top-level history.back() brings the app back (measured, 6176) -- but the
-  // panel offers no Back and, until this, no reload either: a way out was a second browser tab -- loombot's own
-  // ↗ item until it was deleted (2026-10-24), and still a cmd-click on a tab row -- and this same click is
-  // now the whole of it.
+  // panel offers no Back and no reload, so this same click is the way out.
   if (same && rec && home && appShowing()) return;
   if (!same) {
     openedApp = name;
@@ -953,10 +951,8 @@ addEventListener("pointerdown", (e) => {
 // a pointer down inside it is dispatched in there and never reaches this page's window. Reported 2026-09-30:
 // the menu stayed open over the app while the same click on the banner or the chat shut it.
 //
-// THE APP'S DOCUMENT TELLS US, and this page does not reach in. It attached a capture-phase pointerdown
-// listener INSIDE the frame until 2026-10-02, through the frame's own contentDocument -- which works only while the
-// frame is SAME-ORIGIN, and same-origin is exactly what an app stops being the day it is PUBLISHED: served
-// by its own origin, contentDocument is null, and this page has no business listening in there anyway. The
+// THE APP'S DOCUMENT TELLS US, and this page does not reach in: a frame's contentDocument is null once the
+// app is PUBLISHED on its own origin. The
 // page loombot serves has one line spliced into it (loombot/routes.ts, appPageSnippet) which posts
 // {type:"loom/panel-dismiss"} to its parent on a pointer down, so the same press arrives here as a MESSAGE.
 //
@@ -1016,15 +1012,13 @@ addEventListener("message", (e) => {
     renewForFrame(e.source, d.id);
     return;
   }
-  // **A FRAME ASKED FOR A URL TO BE OPENED** (2026-11-02). A press on an `href` inside a frame takes the
+  // **A FRAME ASKED FOR A URL TO BE OPENED**. A press on an `href` inside a frame takes the
   // FRAME away instead of opening anything -- measured 2026-10-09, relative and absolute alike -- so a
   // rendered link can never be the way out of an app. A TAB is this page's act, it is top-level, and the
   // app keeps its document, its scroll and its place. The file viewer's markdown links are the first caller.
   //
-  // IT USED TO BE THE ONLY WAY OUT: the frame's sandbox withheld popups, so `window.open` inside an app
-  // returned null (measured 2026-09-24). That attribute is gone as of 2026-11-06 (makeFrame), so an app
-  // CAN open its own tab now -- and this message stays what it always was: the path that does not cost the
-  // app its document, which a browser tab always does.
+  // An app CAN open its own tab (the frame has no sandbox); this message is the path that does not cost the
+  // app its document.
   // VALIDATED LIKE EVERY OTHER MESSAGE, ON BOTH HALVES (source and origin, above), AND ITS URL IS CHECKED
   // TOO: a message that could make this page open any string would turn the panel into a gadget for
   // whatever an app's document happens to render. http(s) and mailto are what a markdown link may be and
@@ -1089,8 +1083,7 @@ addEventListener("resize", () => {
 });
 // HIDE (#appclose, labelled "Hide the panel"): the app goes off screen, and it is the only control that does
 // (picking an app never hides). foldApp, so the frame stays loaded, the app keeps running and stays
-// connected, and picking it again brings it back at once. It said "Close the app" with a multiplication sign
-// until 2026-09-29, which described something it never did. It is a menu item since 2026-09-30.
+// connected, and picking it again brings it back at once. It is a menu item.
 var appClose = document.getElementById("appclose");
 keepFocus(appClose);
 if (appClose) {
@@ -1121,26 +1114,13 @@ panelFirstPaint(HERE);
 // that opens, a tab that becomes visible again), and none of them is a clock.
 refreshPanel(HERE);
 refreshTabs();
-// **THE 3-SECOND POLL IS GONE FROM THIS PAGE** (2026-10-19, card t20261019-213042-a6d0).
+// **NO POLL.** A page left open must not wake the relay's object: a 3-second poll measured about 1,200 requests
+// and 460 GB-s PER OPEN HOUR (`loom-hq/apps/loom-relay/COST-2026-10-19.md` §2d). This page holds a socket, and
+// loombot says `{"event":"sessions"}` when the session list moves and `{"event":"apps"}` when this session's
+// app strip moves, to any page socket that has ASKED (`loombot/routes.ts` `pushClients`, and the `watch` frame
+// below). When nothing changes NOTHING crosses the tunnel.
 //
-// WHAT IT COST, and it is the whole Cloudflare bill rather than a front-end nicety. The object hibernates
-// perfectly when nothing asks it anything (a measured day with a live device socket: 24.1 h of socket life,
-// 17 requests, 0.7 s billed awake, 0.1 GB-s), while a tab left open measured 1,016 requests, 2,932.7 s awake
-// and 375.4 GB-s in 49 minutes — about **1,200 requests and 460 GB-s PER OPEN HOUR**, and 24 h of it is 85%
-// of the daily free duration (`loom-hq/apps/loom-relay/COST-2026-10-19.md` §2d). GB-s is the object's MEMORY
-// times the seconds it is AWAKE and not bandwidth, so what is being paid for is THE WAKING: a slower poll
-// would still wake it, and moving fewer bytes would save nothing. On the relay both of these reads ride the
-// tunnel (`client/platform.relay.js` `send` -> `client.call`), i.e. they are frames the Durable Object has to
-// forward, which is why the fix has to be "ask less often" and not "ask for less".
-//
-// NOTHING HAD TO BE BUILT TO CARRY THE REPLACEMENT: **this page already holds a socket**, and the server has
-// been able to nudge a page on it since the client channel was written: loombot says `{"event":"sessions"}` when
-// the session list moves and `{"event":"apps"}` when this session's app strip moves, to any page socket that
-// has ASKED to be told (`loombot/routes.ts` `pushClients`, and the `watch` frame this page sends as its socket
-// opens, below). When nothing changes NOTHING crosses the tunnel, and the object hibernates exactly as it does
-// with no page open at all.
-//
-// THE THREE GUARDS THE TIMER'S CALL SAT BEHIND ARE NOT GONE, and this is why an event-driven redraw needs no
+// `refreshPanel` HAS THREE GUARDS, and this is why an event-driven redraw needs no
 // flag of its own: `refreshPanel` returns early while a rename or a model dialog is open (the list must not be
 // rebuilt under a field somebody is typing in) or while a renewal is in flight, and EVERY path that closes
 // those dialogs calls it again (`client/panel.js`). A nudge that arrives during one is dropped exactly as a
@@ -1425,8 +1405,7 @@ function renderItem(it) {
       //
       // A BLOCK THAT CANNOT NAME ONE IS SAID, NOT DRAWN: the machine can be missing the bytes (a swept
       // run, a replaced session folder) in a way an inlined picture never could.
-      // A BLOCK THAT NAMES NO PICTURE IS DRAWN AS NOTHING. It used to say a sentence, and Xiaohu's rule
-      // (2026-10-24) is that an absent picture needs no prose: the item's own text still reads, and a sentence
+      // A BLOCK THAT NAMES NO PICTURE IS DRAWN AS NOTHING (Xiaohu, 2026-10-24): an absent picture needs no prose: the item's own text still reads, and a sentence
       // describing what is not there is a cost every reader pays for a case that is rare.
       if (!b.key) continue;
       const img = document.createElement("img");
@@ -1440,10 +1419,8 @@ function renderItem(it) {
       // AND IF THE BYTES ARE GONE ANYWAY, SAY IT. `readSnapshot` answers 404 for a key it cannot read, and
       // that 404 is the one thing this change makes possible: the bytes used to BE the frame. A broken
       // image icon with no explanation is what this replaces.
-      // THE PARENT IS ASKED FOR, NOT ASSUMED (2026-10-24, card t20261023-235935-762c). This used to call
-      // `inner.replaceChild`, which THROWS when the <img> is not a direct child - a tool-result picture is
-      // wrapped in its thumbnail - and the `catch` below then swallowed the throw, so the sentence this handler
-      // exists to draw never appeared and the picture stayed a broken glyph. The one case that matters is the
+      // THE PARENT IS ASKED FOR, NOT ASSUMED: `inner.replaceChild` THROWS when the <img> is not a direct child - a
+      // tool-result picture is wrapped in its thumbnail. The one case that matters is the
       // node still being in the document, so that is what is checked.
       // A PICTURE THAT FAILED IS THE BROWSER'S OWN GLYPH, AND THAT IS THE DECISION (Xiaohu, 2026-10-24): an
       // empty box with a question mark says "there was a picture here" well enough, and a sentence for it is text
@@ -1582,8 +1559,8 @@ async function inflateFrame(data) {
 
 /**
  * A FRAME THIS PAGE COULD NOT READ IS SAID OUT LOUD, and this is the half of the card that is not about bytes:
- * a corrupt payload used to be a page showing the previous state in silence, which reads exactly like a machine
- * with nothing to say. The sentence goes where every other thing this page has to tell a person goes.
+ * a corrupt payload must not leave a page showing the previous state in silence, which reads exactly like a
+ * machine with nothing to say. The sentence goes where every other thing this page has to tell a person goes.
  *
  * It does NOT close the socket: the next frame is a whole state of its own, so one unreadable frame is one
  * frame late rather than a dead page.
@@ -1628,9 +1605,7 @@ function frameText(data) {
   // (`loombot/routes.ts` `pushClients` says why), so `apps` never arrives and nothing here has to ask whether
   // this page has one.
   // **A `sessions` FRAME CARRIES ITS ROWS NOW, AND THAT IS THE WHOLE COST ARGUMENT** (2026-10-22, card
-  // t20261022-t20261023-031657-add6). This used to be `refreshPanel(HERE)` for every nudge — a read of the
-  // WHOLE list, a round trip through the relay on a relayed machine, and a rebuild of every row — to learn
-  // that one agent had gone from running to idle. The frame now carries the rows that moved (each with the
+  // t20261022-t20261023-031657-add6). The frame carries the rows that moved (each with the
   // `rev` that says which account is newer) and the ids that are gone, and `panelApplyFrame` applies them
   // through the same `applyRow` a snapshot goes through.
   //
@@ -1699,9 +1674,8 @@ function frameText(data) {
   }
 
   // **THE MACHINE HAS TAKEN THE MESSAGE, AND THIS IS THE FRAME THAT EMPTIES THE COMPOSER** (2026-10-21).
-  // The box used to be cleared when `wsSend` returned, which says only that the bytes reached the socket --
-  // measured, every refusal below happened after the words were already gone. The server answers a send it
-  // ACCEPTED with this one, and since 2026-10-22 it echoes the request's own `id` back (`answersOurSend`).
+  // `wsSend` returning says only that the bytes reached the socket. The server answers a send it
+  // ACCEPTED with this one, and echoes the request's own `id` back (`answersOurSend`).
   // Only one message is ever in flight (`sending`), so an answer to anything else is not this page's
   // message -- a frame from before a reload, say, or an older message's -- and is ignored rather than
   // clearing a box it knows nothing about.
@@ -1849,8 +1823,7 @@ function frameText(data) {
  *
  * ONE SILENCE: `idle` says NOTHING - idling is not news, which is the 2026-10-09 decision this line has carried
  * since. `closed` says its word, because the frame for a session with no live agent carries no agent count either
- * and a context of 0 (`loombot/routes.ts` `frameTail`), and a row with three empty parts used to be no row at all
- * (card t20261107-033909-4884).
+ * and a context of 0 (`loombot/routes.ts` `frameTail`).
  *
  * A PARKED SESSION SAYS JUST `parked` - the word alone, with no duration: a row carries the state word and never
  * the time it began, and how long it has been parked is a number nobody acts on (the owner, 2026-11-06 and again
@@ -2021,8 +1994,7 @@ function drawAgents(ag, st, stalled, model) {
   for (const a of ag.agents) {
     const dim = a.ended ? "ended" : "";
     agentCard.appendChild(cell(a.name, dim));
-    // THE WORD ALONE, AND THE REASON IN THE HOVER (Xiaohu, 2026-10-24). The cell used to read
-    // "idle - provider error: the model did not respond within 120s - the request was ...", which is a
+    // THE WORD ALONE, AND THE REASON IN THE HOVER (Xiaohu, 2026-10-24): a reason in the cell is a
     // paragraph in a table cell: at the panel width it wraps to ten lines, it pushes the columns beside it,
     // and it buries the one word a person scans for. THE COLOUR is how a row says something is wrong - the
     // `stalled` class - and the account own sentence is the `title`, which is where a detail belongs when the
@@ -2342,8 +2314,6 @@ function onOpen() {
    the same session (the owner's ruling `不要跨设备静音`), and NOTHING IS POSTED FROM HERE: a websocket `send` is
    fire-and-forget, so this page has no honest way to say it is looking.
 
-   THE TWO EARLIER DELETIONS ARE WHY THERE IS NOTHING LEFT TO POST: the `{loom:"showing"}` message, and the
-   heartbeat behind it, went on 2026-11-01 when neither worker had a `message` listener.
    ════════════════════════════════════════════════════════════════════════════ */
 
 // Height follows content, so a long message wraps into a growing box instead of scrolling sideways.
@@ -2417,8 +2387,7 @@ var lastSent = null;
 /**
  * THE ONE MESSAGE HANDED TO THE SOCKET AND NOT YET TAKEN BY THE MACHINE (2026-10-21). `wsSend` only means
  * the bytes left this page: the server can still refuse the message -- no session, a channel already closed,
- * a pasted file gone with its run -- and the composer used to be cleared the instant it went out, so the
- * person's words were gone before anything said they had been refused. So a send CLEARS NOTHING now: it
+ * a pasted file gone with its run -- so a send CLEARS NOTHING: it
  * records itself here, the composer empties on the server's own `sent` (onFrame), and a `refused` leaves the
  * words and the chips where they are.
  *
@@ -2840,10 +2809,8 @@ function sayInTheConsole(line) {
  * WHAT A PERSON IS TOLD WHEN THE UPLOAD'S ANSWER IS NOT A REFUSAL THIS PAGE CAN READ (card
  * t20261027-042210-28cd).
  *
- * THE ANSWER IS READ BEFORE IT IS JUDGED, and that is the whole of this function. The answer used to be
- * read as JSON and nothing else, so a TEXT answer was thrown away entire and the one sentence the page had
- * left - "did not get a readable answer from the machine" - was true about the page and mute about the
- * machine. The answer this card is about is the guard's `401 text/plain`, and it NAMES its own reason
+ * THE ANSWER IS READ BEFORE IT IS JUDGED, and that is the whole of this function: a TEXT answer is
+ * not thrown away. The case that matters is the guard's `401 text/plain`, and it NAMES its own reason
  * ("Open /pairing in a browser and type the six-digit code loombot printed in its terminal"): the first line
  * says which branch answered, and it is the machine's own words, so it stays on the line a person reads. The
  * STATUS and the branch word do not - they go to the console (`sayInTheConsole`).
@@ -2978,8 +2945,7 @@ async function uploadChips(list, to) {
     if (!j || j.ok !== true) {
       // THE MACHINE'S REFUSAL IS THE SENTENCE, when it is one this page can read. When it is NOT -- a 500
       // the route did not word, an edge's error page, an older machine's text 404, and the guard's 401 --
-      // this page used to say "the machine would not take <file>", which reads as a verdict on a file the
-      // machine may never have refused. What is KNOWN is that the exchange failed and the message did not
+      // What is KNOWN is that the exchange failed and the message did not
       // go: say that, name the branch, quote what the machine did say, and leave the chip where it is for
       // the next press.
       throw new Error(
@@ -3107,8 +3073,7 @@ function drawChips() {
         var mine = chipUrl(c);
         if (mine) img.src = mine;
       } else if (c.id) {
-        // AND A CHIP PASTED BEFORE THIS CHANGE IS STILL A POINTER, drawn the way every chip used to be: the
-        // machine's bytes by their id, down the tunnel at the edge and off the machine at home.
+        // A CHIP THAT IS A POINTER is drawn from the machine's bytes by their id, down the tunnel at the edge and off the machine at home.
         platform.assetUrl(uploadUrl(c.id)).then(function (u) {
           img.src = u;
         });
@@ -3247,9 +3212,8 @@ if (bar) {
  * IndexedDB under the keys it names; they are joined here, and a record whose bytes are gone is DROPPED - a
  * chip that could only fail is worse than no chip, because there would be nothing to draw and nothing to send.
  *
- * A RECORD WITH AN ID AND NO KEY IS A CHIP PASTED BEFORE THIS CHANGE (or one handed over from the new-session
- * page, which can upload but cannot carry them): it is a POINTER, drawn and sent by its id, which is what every
- * chip used to be. `chipsLoading` is false only once this has finished, because a send before then would carry
+ * A RECORD WITH AN ID AND NO KEY (one handed over from the new-session page, which can upload but cannot carry
+ * keys) is a POINTER, drawn and sent by its id. `chipsLoading` is false only once this has finished, because a send before then would carry
  * the words alone and leave its pictures behind.
  */
 async function loadChips() {
@@ -3929,9 +3893,8 @@ function switchTo(id, push) {
   setHere(id);
   if (welcomeEl) welcomeEl.hidden = HERE !== "new";
   panelCurrent(HERE);
-  // 2a. AND NOBODY IS TOLD WHICH SESSION THIS PAGE NOW SHOWS (2026-11-10, card t20261110-051705-1fd2). The one
-  // reader of that fact was the relay's acknowledgement of a message, and both are deleted: a switch moves HERE,
-  // and HERE is what every other reader of this page is about.
+  // 2a. AND NOBODY IS TOLD WHICH SESSION THIS PAGE NOW SHOWS: a switch moves HERE, and HERE is what every
+  // reader of this page is about.
   // 2b. AND THE SESSION THIS PRESS ARRIVED AT IS STARTED IF ITS ROW SAYS IT IS CLOSED (card
   // t20261024-035214-0959). Arriving at a session inside the document must be the same act as pressing
   // the row on the machine's own home, and what was missing was the ASK: the arriving row sat under the
@@ -3993,12 +3956,10 @@ document.addEventListener("click", function (e) {
   }
   // AND `a.open` IS THE NEW-SESSION DOOR, which is the same move to the address `/`: `popstate` has always
   // switched it in-page (`sessionAt` answers `"new"` for anything that is not `/session/`), so a press on
-  // it used to be the only way to reach the picker that cost a whole document. Back to it was 69 ms and the
-  // press was 1,200 ms - the same destination, two prices, decided by how you got there.
+  // it switches in-page too.
   // **THE HOOK IS THE ROW'S OWN CLASS, NOT THE LIST IT IS DRAWN IN** (2026-11-24, the owner's phone: a press
-  // on a welcome row on the relay opened /session/<id> and got the edge's 404). It used to be `#wslist a`,
-  // which is ONE of the two places `panelRow` draws a row — so a press on the picker's welcome fell through
-  // to the browser, which followed the href. `.ws` is the class `panelRow` puts on its link
+  // on a welcome row on the relay opened /session/<id> and got the edge's 404). `#wslist a` is ONE of the two
+  // places `panelRow` draws a row; `.ws` is the class `panelRow` puts on its link
   // (client/panel.js), so this follows the row wherever a row is drawn, and a third surface needs no third
   // selector.
   // **ONLY A LINK IS A NAVIGATION** (2026-12-01): a row with no address is drawn as a BUTTON (`client/block.js`), and

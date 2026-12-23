@@ -1,23 +1,12 @@
 // THE PER-REQUEST PARTS OF A PAGE SCRIPT: the two lines a document writes AHEAD of a page's file.
 //
-// Its own small module, apart from the client's code (`client/panel.js`), for the reason it always had:
+// Its own small module, apart from the client's code (`client/panel.js`), because
 // loombot's server needs these functions on every request, and importing the client's modules from here would
 // put the authored script -- and its prose -- into the daemon, where only what the build produced
 // (`loombot/page_assets.json`) is served.
 //
-// WHAT LEFT THIS FILE WITH THE MOVE (2026-10-15), and where each job went:
-//
-//   `withoutBootLines`  the boot lines used to be MARKER TEXT inside the assembled script, and this cut
-//                       them out before the minifier ran -- because a file that declared
-//                       `var PANEL_BOOT = null` would overwrite what the page had written. The client's
-//                       code does not declare them any more: `client/boot.js` READS them, and a read cannot
-//                       overwrite anything. There is nothing left to cut, so the function and its two
-//                       markers are gone.
-//   `stripDevOnly`      the dev-only region used to be cut out of the text per request, and the daemon had
-//                       to hold both halves to do it. It is a BUILD-TIME constant now
-//                       (`LOOM_DEV_ONLY`, `tools/page_build.ts` `defines`): the release's bytes never
-//                       contain the region, so no server can hand it out, which is the property the cut
-//                       existed for.
+// The dev-only region is cut at BUILD time (`LOOM_DEV_ONLY`, `tools/page_build.ts` `defines`), and
+// `client/boot.js` READS the boot lines rather than declaring them.
 //
 // What is left is what a REQUEST decides -- the two values -- and the escaping that keeps the value from
 // ending the script element it is written into.
@@ -34,9 +23,8 @@ const PANEL_BOOT = "var PANEL_BOOT = null;";
  *
  * **Why a page needs this at all.** A panel row is a real `<a href="/session/<id>">` — deliberately, so cmd-click,
  * middle-click and bookmarking work — so clicking one is a full document load. `#wslist` is empty in the
- * markup, and until 2026-09-25 the panel only appeared when `refreshPanel`'s `await fetch('/apis/sessions')`
- * came back: for that round trip you were looking at an empty sidebar with just the "new session" button,
- * which is the flash, and the lag, Xiaohu reported. The read is unchanged; it no longer owns the first paint.
+ * markup, so without this the panel would wait for `refreshPanel`'s `await fetch('/apis/sessions')`: an empty
+ * sidebar for a round trip.
  *
  * ONE PROJECTION, not two: the caller passes `registry.list()`, which is byte for byte what `GET /apis/sessions`
  * answers, so the embedded value and the read value cannot disagree. Nothing is exposed that this browser

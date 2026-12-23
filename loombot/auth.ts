@@ -22,9 +22,9 @@
  * **A SESSION IS AN OPAQUE ID.** What a browser carries is a random id whose sha256 sits in a table in memory
  * (`sessions.ts`), and it is what a device signs for (`sessionRoute`). Nothing about the value can be forged —
  * which is the property a SIGNED cookie cannot have, because signing needs a long-lived key that can mint a
- * session for ANY device. The old `loom_token` name and the `v1.` format are refused rather than accepted.
+ * session for ANY device.
  *
- * What is unchanged is the cookie's SHAPE: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when the request
+ * The cookie's SHAPE: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when the request
  * arrived over https — and its LIFETIME: a `Max-Age` on the cookie, and the process's memory. A restart ends
  * every session, and the device signs for another with nobody present. `sessionRoute` sets it and says why
  * each attribute is the way it is; see
@@ -74,12 +74,6 @@ export function newToken(): string {
 
 /**
  * The cookie name. Scoped per port would be nicer, but a cookie cannot be scoped by port at all.
- *
- * **RENAMED from `loom_token` on 2026-09-22, and the old name is not accepted at all** — not even as a
- * fallback for one release. A cookie called `loom_token` held a bearer copy of the master credential, which
- * is the defect this change exists to remove, so honouring one would keep that credential live in every
- * browser that already has it. A stale cookie therefore fails CLOSED: the browser is sent to the form and
- * plants a session in its place, which costs one login and ends the old shape for good.
  */
 const COOKIE = "loom_session";
 
@@ -169,9 +163,8 @@ export function viaRelay(req: Request, mark: string | undefined): boolean {
 /**
  * The session value this request presents, from the cookie, or undefined.
  *
- * THE NAME IS THE INSTANCE'S (`cookieName`) and it is the only thing read: `loom_token` is not a fallback, not
- * for one release — a browser still holding one presents nothing as far as this loop is concerned, which is
- * the fail-closed direction. A `?token=` or `?code=` in the query is not a credential either.
+ * THE NAME IS THE INSTANCE'S (`cookieName`) and it is the only thing read: a browser holding any other
+ * cookie presents nothing as far as this loop is concerned, which is the fail-closed direction. A `?token=` or `?code=` in the query is not a credential either.
  *
  * **The query string is not consulted, deliberately.** A token in a URL is a token in the history, the
  * `Referer` and the logs, so there is no one-time exchange to make there (see the header comment). The
@@ -484,9 +477,7 @@ export function loginRefusal(nowMs = Date.now()): Response | undefined {
   if (nowMs >= LOGIN_FAILURES.untilMs) return undefined;
   const secs = Math.max(1, Math.ceil((LOGIN_FAILURES.untilMs - nowMs) / 1000));
   return new Response(
-    // NOTHING TO CHECK ANY MORE (2026-10-05): this used to end "or check the token loombot was started
-    // with", and there is no token to check - a device holds a key, and nobody types a secret any more.
-    // Waiting is the only thing true for every caller.
+    // Waiting is the only advice true for every caller: a device holds a key, and nobody types a secret.
     "429 too many attempts\n\nWait " + secs + "s and try again.\n",
     {
       status: 429,
@@ -499,29 +490,21 @@ export function loginRefusal(nowMs = Date.now()): Response | undefined {
  * Send a browser to the form, remembering where it was going.
  *
  * 303 rather than 302: the method is reset to GET on purpose, so a POST that lost its cookie does not get
- * replayed as a POST against the connect page. `next` is validated on the way IN as well as on the way out,
+ * replayed as a POST against the pairing page. `next` is validated on the way IN as well as on the way out,
  * because the path it names came from the request line.
  *
  * **NO QUERY SURVIVES THIS REDIRECT.** `next` names a PATH and nothing else: a redirect is the wrong place to
  * carry a query, and a pairing code is typed into the page rather than carried in a URL.
  */
 export function toPairing(path: string): Response {
-  // **A NAME WE DELETED IS NOT WHERE ANYBODY LANDS.** The guard sends an unauthenticated browser to the
-  // door whatever it asked for, and carries the path in `next` so pairing lands you where you were going.
-  // That is right for a path that exists and wrong for one we removed: a stale bookmark of `/connect` (the
-  // door BEFORE it was renamed, Xiaohu 2026-10-05) was sent to `/pairing?next=/connect`, and the reward for
-  // typing the code was a 404 under the old name. An alias is gone or it is not gone; these two are gone, so
-  // they land at the panel like every other request that has nothing to return to.
-  // **THE DOOR IS NOT SOMEWHERE A SIGNED-IN DEVICE LANDS EITHER** (Xiaohu, 2026-10-08, paired on a
-  // laptop and watched it reload once a second). `/pairing` is served above the guard, so nothing should
-  // ever send a browser there as a destination - but if `next` IS `/pairing`, the page signs the device in
-  // and lands it back on `/pairing`, which signs in again and lands again: a page that never sits still,
-  // and the code on the terminal is replaced by a reload before anybody can type it. The answer for the
-  // door is the same as for the two deleted names - the panel - because a device that can sign itself in
-  // has nothing to do at the door.
-  const next = path === "/connect" || path === "/login" || path === PAIRING_PREFIX
-    ? "/"
-    : safeNext(path);
+  // **THE DOOR IS NOT SOMEWHERE A SIGNED-IN DEVICE LANDS.** The guard sends an unauthenticated browser to
+  // the door whatever it asked for, and carries the path in `next` so pairing lands you where you were going.
+  // `/pairing` itself is served above the guard, so nothing should ever send a browser there as a
+  // destination - but if `next` IS `/pairing`, the page signs the device in and lands it back on `/pairing`,
+  // which signs in again and lands again: a page that never sits still, and the code on the terminal is
+  // replaced by a reload before anybody can type it. So the door's own path lands at the panel, because a
+  // device that can sign itself in has nothing to do at the door.
+  const next = path === PAIRING_PREFIX ? "/" : safeNext(path);
   return new Response(null, {
     status: 303,
     headers: { location: `${PAIRING_PREFIX}?next=${encodeURIComponent(next)}` },
@@ -562,11 +545,8 @@ export function isLoopback(host: string): boolean {
  * THE PAIRING PAGE: the terminal's six-digit code, a key made ON THIS DEVICE, and a way in for a browser
  * that cannot run the script.
  *
- * **THE PAGE NOW CARRIES A SCRIPT, AND THAT IS THE WHOLE CHANGE** (2026-10-05). It used to argue the other
- * way - "a form that posts to a URL is the whole interaction, and JavaScript could only make it fail in more
- * ways" - and that was true while a code bought a session. It cannot be true any more: the credential a device
- * holds is a PRIVATE KEY that must never leave it, so the key has to be generated here, by this page, and only
- * its public half goes to the server. What the page buys for it: `extractable: false`, so the key is not
+ * **THE PAGE CARRIES A SCRIPT** because the credential a device holds is a PRIVATE KEY that must never
+ * leave it, so the key has to be generated here, by this page, and only its public half goes to the server. What the page buys for it: `extractable: false`, so the key is not
  * readable even by script running on this origin, and a store (IndexedDB) that keeps it across navigations.
  *
  * **NO SECOND UNAUTHENTICATED ROUTE.** The script is INLINE rather than a `/pairing.js`, because a separate
@@ -582,11 +562,8 @@ export function isLoopback(host: string): boolean {
  * script's own constants, and it is handed no credential of any kind. The code a person types is read by the
  * script and sent straight to `enrollRoute` — it never passes through this string.
  *
- * **THE PAGE SAYS WHAT TO DO, AND NOTHING ABOUT HOW IT WORKS** (2026-10-05). It used to open with a second
- * sentence narrating the mechanism at the person: "This browser then becomes a DEVICE of this loombot: it
- * generates a key of its own that never leaves it, and the server is told only the public half." That is the
- * design, and it is described ABOVE; what the page keeps is the instruction and the two facts that change what
- * a person does - five minutes, once.
+ * **THE PAGE SAYS WHAT TO DO, AND NOTHING ABOUT HOW IT WORKS**: the design is described ABOVE; what the
+ * page keeps is the instruction and the two facts that change what a person does - five minutes, once.
  *
  * **THE INSTRUCTION IS HIDDEN IN THE SERVED BYTES, AND THE SCRIPT PUTS IT UP** (Xiaohu's flash, 2026-10-05).
  * Every time he reopened loom on his phone, this page appeared for under a second before the chat page did. The
@@ -666,10 +643,8 @@ input.digits { font-family:var(--type-face-mono); letter-spacing:.4em; text-inde
 button { background:var(--line); color:var(--fg); border:0; border-radius:4px; padding:8px 14px; font:inherit; cursor:pointer }
 button:hover { color:var(--ok) }
 button:disabled { opacity:.5; cursor:default }
-/* p.err IS APPLIED, AND THAT IS THE CHOICE TAKEN (2026-10-05): an error used to keep the HINT styling - --dim,
-   the quietest thing here - because this rule had no wearer. Deleting it would have left a refusal reading as
-   an instruction, which is the same failure as telling somebody a correct code was refused, so sayErr() in the
-   script wears it instead. NO ALLOWLIST MARKER HERE - see the note at the top of this sheet: nothing in this sheet
+/* p.err IS APPLIED: sayErr() in the script wears it, because an error in the HINT styling would read as an
+   instruction, which is the same failure as telling somebody a correct code was refused. NO ALLOWLIST MARKER HERE - see the note at the top of this sheet: nothing in this sheet
    is read by the spacing guard, so the marker would claim a test that never looks. The 8px and 14px below are
    numbers this page ALREADY uses (the row gap and an input padding; the h1 margin below itself), not steps.
    No font-size here on purpose: it inherits the page's own --type-body (16px), and the one control a person

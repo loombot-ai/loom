@@ -18,7 +18,7 @@
  * minified page rather than a script, another output path, another config) needs nothing from this file.
  *
  * The child gets the REAL environment: a DENO_DIR or HOME dropped here sends it looking for a cache it
- * cannot find, which is what the first version of this script did. NO_COLOR keeps its progress line plain.
+ * cannot find. NO_COLOR keeps its progress line plain.
  */
 export async function denoBundle(args: string[], output: string): Promise<string> {
   const command = new Deno.Command(Deno.execPath(), {
@@ -32,16 +32,4 @@ export async function denoBundle(args: string[], output: string): Promise<string
     throw new Error("deno bundle failed: " + new TextDecoder().decode(done.stderr));
   }
   return await Deno.readTextFile(output);
-}
-
-// NO `import.meta.main` BUILD HERE, AND SAYING SO IS NOT DECORATION: this file USED to be a build script
-// (`deno run -A relay/peer/build.ts` wrote `relay/peer/page.js`). A person who runs that command now would
-// get a silent exit 0 and believe they had rebuilt something, so it answers instead of shrugging.
-if (import.meta.main) {
-  console.error(
-    "relay/peer/build.ts builds NOTHING: the phone's page and its bundle went on 2026-10-19. The relay's" +
-      "\n  builds are `tools/client_build.ts` (the client) and, for the edge's document," +
-      "\n  `loom-hq/apps/loom-relay/build.ts` (`deno task build` there).",
-  );
-  Deno.exit(1);
 }

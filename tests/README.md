@@ -26,41 +26,17 @@ idle machine, paste the number in, or a guard test fails — went with `tools/la
 SLOW is a CLOCK, not compilation: sleeping, spawning, retrying. That is why nothing here records a
 duration, and why `tests/test_changed_test.ts` can assert the selection instead of a timing.
 
-## The 2026-10-10 split of `loombot_disk_history_and_push_test.ts`
+## The loombot disk and page tests
 
-That file is gone, and the sentence in its header — `Separate causes, one report, so they are pinned
-together` — is retired with it. It had grown to 4736 lines and 80 `Deno.test` in two worlds that shared
-nothing but a preamble: its first 1052 lines (13 tests) were the disk half of the 2026-09-21 report
-(registry projection, the push loop, panel order, the page route, against a real loombot), and the rest
-was the fake-DOM page suite — markdown, images, tabs, the composer — which the name (`_and_push`)
-described 6 of. It is now five test files over two fixtures, 80 tests unchanged:
-`loombot_disk_history_test.ts` (13), `web_conversation_test.ts` (16), `web_markdown_test.ts` (19),
-`web_app_test.ts` (19), `web_status_test.ts` (13), with `fixtures/loombot_page.ts` (the fake DOM and the
-13 helpers that were scattered among the web tests) and `fixtures/loombot_registry.ts` (`fixture`,
-`withServer`, `SCOPE`, the CLI-written conversations).
+Five files over two fixtures: `loombot_disk_history_test.ts` (the registry projection, the push loop, panel
+order and the page route, against a real loombot), and the fake-DOM page suite — `web_conversation_test.ts`,
+`web_markdown_test.ts`, `web_app_test.ts`, `web_status_test.ts` — with `fixtures/loombot_page.ts` (the fake
+DOM and its helpers) and `fixtures/loombot_registry.ts` (`fixture`, `withServer`, `SCOPE`, the CLI-written
+conversations).
 
-**The file itself is gone now (2026-10-10).** The split COPIED rather than moved, so it stayed on with 80
-of its 81 tests byte-identical to a copy in one of the five — and a change to one page file went on
-selecting all 81 of them. Those 80 came off it first (commit `ffddc7b`), which left the one test no other
-file had: `web top row: open-in-a-new-tab is one real link to the app on screen, hide beside it, and no tab
-carries an arrow` — page markup, needing no disk fixture. It moved into `web_app_test.ts` (now 20 tests),
-the file is deleted, and no test name was lost: the set of names the suite registers is unchanged. (That
-one name has since changed with the thing it tested: the panel's ↗ item was deleted on 2026-10-24 (card
-t20261024-open-in-tab), so the test is now `web top row: the apps menu is the apps and Hide, no tab carries
-an arrow, and nothing there opens a tab`.)
-
-**Why `pinned together` stopped being a reason, measured.** This checkout is 143 commits ahead of
-`origin/main`, so `deno task test:changed` selects 114 of 159 test files whatever changes and cannot
-show the reach of anything; the probe below was run in a CLONE whose `origin/main` IS its own HEAD, with
-exactly one file changed. A page-only change (`client/panel.js`) selected 10 test files and 226
-tests, the whole 80-test file among them; after the split the same probe selects 13 files and 213 tests —
-the nine page tests, the four `web_*_test.ts`, and NOT `loombot_disk_history_test.ts`. A registry-only
-change selects 380 tests before and 342 after.
-
-**The rule that makes that hold.** `loombot/web.ts` is a BARREL: it re-exports `WebItem` and
+**The rule that keeps them apart.** `loombot/web.ts` is a BARREL: it re-exports `WebItem` and
 `projectRich` (which live in `loombot/web_items.ts`) ALONGSIDE `PANEL_JS`, `PAGE` and the CSS. Importing a
-TYPE through the barrel put a test file on the import graph of the page script — which is how the disk
-tests were being selected by a page change at all — so the disk half and `fixtures/loombot_registry.ts`
+TYPE through the barrel puts a test file on the import graph of the page script, so the disk half and `fixtures/loombot_registry.ts`
 take `WebItem` from `loombot/web_items.ts`. A shared fixture is placed by the same reasoning: a name the
 disk tests need must not come from a module that reaches the page.
 
@@ -89,8 +65,7 @@ disk tests need must not come from a module that reaches the page.
 | `compact_test.ts`                                                                                                                             | `safeCut` / `applyCompaction` arithmetic, including the guards from a measured run.                                                                                                                                                                                                                                                                                                                                                           |
 | `library_test.ts`                                                                                                                             | The prompt's library section: depth-1 listing, roots named, nested entries NOT listed.                                                                                                                                                                                                                                                                                                                                                        |
 | `library_entry_conservation_test.ts`                                                                                                          | THE RENAME'S SILENT FAILURE (card `t20261108-193153-57a1`): every folder holding a `README.md` must come back from `search` as an ENTRY, the count is printed per root, and no `.md` may open with front matter under a name no reader treats as one. A half-renamed library loses entries with no error anywhere, which is why this reads the tree from two directions.                                                                      |
-| `entry_file_gate_test.ts`                                                                                                                     | The retired entry-file name, planted back and caught — as a FILE NAME (the half-renamed folder) and inside a LINE — plus the exclusions that make the green mean something, and `as_of` required of every entry file.                                                                                                                                                                                                                         |
-| `description_gate_test.ts`                                                                                                                    | The rule that replaced a file name's selection job: a `description` must read as WHEN TO READ the entry. One case per shape (English trigger first, a Chinese opening, a Chinese clause ending in the verb), and a title, a status word and a summary refused.                                                                                                                                                                                |
+| `description_gate_test.ts`                                                                                                                    | A `description` must read as WHEN TO READ the entry. One case per shape (English trigger first, a Chinese opening, a Chinese clause ending in the verb), and a title, a status word and a summary refused.                                                                                                                                                                                                                                    |
 | `global_update_test.ts`                                                                                                                       | `allowGlobalUpdate` through BOTH doors — the CLI as a subprocess and `new Rollout({...})` in process — asserting each gives the same write grant AND the same prompt sentence. The two defaulted opposite ways (CLI granted by omission, Rollout denied) and each half was pinned in a different file, so the split was invisible.                                                                                                            |
 | `sandbox_test.ts`                                                                                                                             | The capability flag — what a repl can and cannot reach with `allowSh` off.                                                                                                                                                                                                                                                                                                                                                                    |
 | `transcript_test.ts` / `tui_layout_test.ts` / `height_test.tsx` / `editor_test.ts` / `menu_test.ts` / `commands_test.ts` / `markdown_test.ts` | The terminal driver: projection, layout, the line editor, slash commands, markdown→ANSI.                                                                                                                                                                                                                                                                                                                                                      |
@@ -99,21 +74,11 @@ disk tests need must not come from a module that reaches the page.
 | `ink.tsx`                                                                                                                                     | Not a test — the helper that renders an ink component and counts the rows it drew, without a terminal.                                                                                                                                                                                                                                                                                                                                        |
 | `fixtures/`                                                                                                                                   | `mini_mcp_server.ts` — a real MCP server over stdio, no SDK; `http_mcp_server.ts` — one over Streamable HTTP; `tui_pty.ts` — loom under a real pty, screen read by xterm.                                                                                                                                                                                                                                                                     |
 
-`retry_test.ts` was **deleted on 2026-09-14** along with `fetchWithRetry`: both SDKs retry now, and
-`providers/retry.ts` holds only the policy numbers.
+## A gate that is not a test: the description
 
-## Two gates that are not tests: the entry-file name, and the description
+`deno task check` runs it before the suite, and it exits non-zero with a list rather than a count.
 
-`deno task check` runs both before the suite, and each exits non-zero with a list rather than a count.
-
-- **`tools/entry_file_gate.ts`** — the entry file's name is `README.md` (card `t20261108-193153-57a1`) and
-  this REFUSES the two names it replaced anywhere in this tree or in `loom-hq` — as a file name and inside a
-  line: every reader decides "is this folder an entry?" by that name, so a folder whose file was not renamed
-  stops being found with no error at all. It also refuses an entry file with no `as_of`, which is required of
-  every entry now. Its needle is assembled, the same way `tools/retired_name_gate.ts`'s is, so it needs no
-  exemption for its own source — and the skip lists are that gate's, imported, so the two cannot drift.
-- **`tools/description_gate.ts`** — the file name used to select `SKILL` versus `MEMORY` for a reader, and the
-  rename gave that job to `description`. So a `description` must OPEN with a when-to-read trigger; a title, a
+- **`tools/description_gate.ts`** — a `description` is what a reader selects an entry on, so it must OPEN with a when-to-read trigger; a title, a
   status word or a summary of the contents selects nothing and is refused. `probes` and `_removed` are not
   judged, for the readers' own documented scopes.
 

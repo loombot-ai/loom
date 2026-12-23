@@ -3,8 +3,7 @@
 //
 // **IT PARSES NOTHING.** `../loom/markdown/parse.js` is the one parser -- the CLI, the file viewer and
 // this page all import the same file, so a markdown bug is still fixed in one place -- and the import
-// below is a REAL import now: the bundler inlines it, where `web_parser_js.ts` used to read that file,
-// strip its export keywords and paste it into a template literal. What is left here turns the parser's
+// below is a REAL import: the bundler inlines it. What is left here turns the parser's
 // tree into DOM nodes and highlights fenced code.
 //
 // **textContent only, never innerHTML. This renders MODEL OUTPUT.** That is why loom hand-writes a
@@ -449,19 +448,13 @@ function inlineInto(el, nodes) {
       shownUrl(shownNow[n.href]).then(function (u) {
         pic.src = u;
       });
-      // **A PICTURE WHOSE BYTES DID NOT COME IS SAID, NOT LEFT AS A BROKEN GLYPH** (2026-10-24, card
-      // t20261023-235935-762c). `platform.relay.js` `assetUrl` answers `data:,` when the machine's bytes could
-      // not be fetched, and that is deliberate: it makes this <img> fire `error` so that the caller draws the
-      // sentence. This renderer had NO such handler, so a reply's picture that failed over the relay was an
-      // empty box with a question mark in it - the one thing a person cannot read.
       // NO SENTENCE FOR A PICTURE THAT FAILED (Xiaohu, 2026-10-24): the browser's own broken-image glyph is
-      // clearer than a paragraph about an edge case, and this renderer used to draw the sentence INSTEAD of the
-      // picture, which is a bigger change to the text than the failure deserves.
+      // clearer than a paragraph about an edge case.
       pic.alt = altText(n.children);
       el.appendChild(pic);
       continue;
     }
-    // Otherwise an image is drawn as it was before the shared parser: "!" and then the link inside it (an
+    // Otherwise an image is drawn as "!" and then the link inside it (an
     // empty description matched no link, so it stays its source text).
     var bang = n.type === "image" ? "!" : "";
     if (n.type === "image" && !n.children.length) {
@@ -469,7 +462,7 @@ function inlineInto(el, nodes) {
       continue;
     }
     if ((n.type === "link" || n.type === "image") && !/^https?:\/\//i.test(n.href)) {
-      // Its own text node, as the old renderer drew it; a label with structure keeps that structure.
+      // Its own text node; a label with structure keeps that structure.
       lit += bang;
       flush();
       if (
@@ -618,8 +611,7 @@ var shownNow = {};
 /**
  * THE ONE RESOLVER FOR A SNAPSHOT'S BYTES, and it is exported because TWO renderers draw the same picture
  * now: a reply's `![alt](path)` here, and an image BLOCK in the transcript (`conversation.js`) -- which
- * used to carry the bytes inline and now carries this same content-hash name
- * (card t20261023-035736-5d77). One function so the two cannot disagree about where a picture lives, and
+ * carries this same content-hash name. One function so the two cannot disagree about where a picture lives, and
  * so the platform's answer (on the machine the path is loombot's own; through the relay the bytes come down
  * the tunnel, `platform.relay.js` `assetUrl`) is asked in one place.
  */

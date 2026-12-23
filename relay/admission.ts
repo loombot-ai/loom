@@ -1,8 +1,6 @@
 // ADMISSION: WHO MAY KNOCK ON A DEVICE'S DOOR, decided by the id in the URL and NOTHING stored anywhere.
 //
-// The relay used to ask nothing of a connection but a path: whoever dialled `/d/<id>/device` with the
-// subprotocol became THE device and closed the real one, and whoever dialled `/d/<id>/panel` took one of the
-// eight browser slots. The id is not a secret (it is in the line a person pastes, in screenshots, in logs), so
+// The id is not a secret (it is in the line a person pastes, in screenshots, in logs), so
 // it cannot be the credential. This file is the credential, and it is built so the relay needs to KNOW nothing:
 //
 //   token  = HKDF-SHA256(the device's key, info "loom relay admission v1")      32 bytes, shown base64url
@@ -155,18 +153,12 @@ export async function deviceIdOfKey(deviceKey: Uint8Array, port: number): Promis
 
 /**
  * THE MACHINE'S DOOR: the wire, the token that admits it, and - when there is one - the MACHINE LEASE that
- * entitles it. This is what a device offers, and nothing else offers it any more.
+ * entitles it. This is what a device offers.
  *
- * A PHONE USED TO OFFER EXACTLY THIS - the same token, from the same key, plus the device's lease - and that
- * is what "one credential on both ends" meant: a phone that could prove nothing of its own had to hold the
- * device key. It offers `clientLeaseProtocols` below instead, and the device key never reaches it.
+ * A phone offers `clientLeaseProtocols` below instead, and the device key never reaches it.
  */
 export function admissionProtocols(token: string, lease?: string | null): string[] {
-  // ONE WIRE, ONE TOKEN, AND - WHEN THERE IS ONE - ONE LEASE, and nothing else. A fourth token used to ride here
-  // (`loom-close-code.1`, 2026-10-29 to 2026-10-30): a machine's statement that it parks on a close CODE and
-  // not on a sentence, which the relay read to decide which of two closes to send a replaced device. With one
-  // machine in the world there is no older one to tell anything, so the relay always sends `DEVICE_REPLACED_CLOSE`
-  // and the offer says nothing about closes at all.
+  // ONE WIRE, ONE TOKEN, AND - WHEN THERE IS ONE - ONE LEASE, and nothing else.
   const offered = [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + token];
   if (lease) offered.push(lease);
   return offered;

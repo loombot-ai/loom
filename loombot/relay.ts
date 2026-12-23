@@ -268,20 +268,14 @@ export interface StartRelayOptions {
  * (a relay would refuse the connection and loombot would retry forever while saying nothing a person could act
  * on, so the check is here, before any socket exists). A failure to dial is not a null: the backoff owns that.
  *
- * **NO USABLE LEASE IS NOT A NULL, AND THAT IS A FIX** (2026-10-20, finding 1 of card t20261020-0844). It was
- * one, and the timer is created 60 lines below that return - so a machine that booted with an expired lease
- * AND an unreachable account got no link, NO TIMER, and nothing that would ever ask again for the life of the
- * process: bringing the account back changed nothing, and only a restart or a panel Sign in recovered. Such a
- * machine now gets a link that does not dial: the ask is retried every `LEASE_ASK_RETRY_MS`, and
- * the first wire an ask lands is what makes it dial (`keepLease` below).
+ * **NO USABLE LEASE IS NOT A NULL**: such a machine gets a link that does not dial, the ask is retried every
+ * `LEASE_ASK_RETRY_MS`, and the first wire an ask lands is what makes it dial (`keepLease` below).
  *
  * THE THIRD THING THAT DECIDES WHETHER A DIAL MAY HAPPEN IS THE LEASE'S OWN CLOCK, AND IT MOVES WHILE THIS
  * PROCESS RUNS. A lease is a signed statement with an `exp` in it - 24 hours - so the wire a link dialled with
  * at boot is one the relay will refuse a day later, at the next redial, with a 403 in a log line that says
  * nothing about a lease. `renew` is how a newer wire arrives, and it is asked BEFORE THE READ BELOW AND AGAIN
- * AT THE WIRE'S EXPIRY, which is the half that was missing until 2026-10-19 (card t20261019-030658-bf89: the renewal
- * existed only at boot and on a panel sign-in, so a lease that ran out while the machine was up could never
- * be replaced and nothing said why).
+ * AT THE WIRE'S EXPIRY, so a lease that runs out while the machine is up is replaced.
  */
 export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle | null> {
   const log = opts.log ?? ((line: string) => console.error("[loombot] relay: " + line));

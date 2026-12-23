@@ -43,8 +43,7 @@ pass table, and the total.
 Every trial gets its own HOME holding a COPY of the setup-time snapshot of `~/.loom/library`, its own workdir
 (fixtures for a file task; a DETACHED worktree at the pinned commit for a code task, removed after, its diff kept
 as `work.diff`), its own copy of the arm's system library passed as `--library` (which IS the trial's user
-library - writable, and the only one it has, so `--no-global-update` is gone and the isolation it bought
-survives as a replacement),
+library - writable, and the only one it has, so it REPLACES `~/.loom/library`),
 its `ttlSec` as the client's deadline (loom has no time limit of its own), and a cleared environment: PATH, HOME, TMPDIR, DENO_DIR (the real cache) and the AWS keys. Folder
 names are opaque hashes, because the HOME path is printed in the prompt. `setup` hashes the real roots
 (`~/.loom/library`, the main checkout's `.loom/library`, and any `realRoots`); `verify` re-hashes them — run it
@@ -87,7 +86,7 @@ folder. `parseSpec` reports every problem at once.
   `edits` on it; the library defaults to that tree's.
 - `command` — the loom argv that `acp` is appended to, `{tree}` substituted (default `deno run -A --config
   {tree}/deno.json {tree}/loom/main.ts`); `env` — extra environment. **A trial is one `loom acp` session** (the task
-  is its one prompt; it was a task-mode run until 2026-12-20), so a `tree` arm must be a rev that has `loom acp`.
+  is its one prompt), so a `tree` arm must be a rev that has `loom acp`.
   `result.json`'s `code` keeps task mode's meaning (0 completed, 1 failed or timed out, 3 refused) and
   `stopReason` is the prompt's own; `answer.txt` is the reply's text.
 
@@ -119,8 +118,7 @@ model, two tasks, n=2 — and read the transcripts before a full batch. Closed b
 AWS keys come from `aws configure export-credentials` for **`AGENT_AB_AWS_PROFILE`**, default the ambient
 `AWS_PROFILE` (region `AGENT_AB_AWS_REGION`, else `AWS_REGION`, else us-west-2), and are passed to each trial
 in its environment — its `AWS_CONFIG_FILE` points into its empty HOME, so nothing reads `~/.aws`. **Never
-print them**: not in a log, a result.json, or a report. No profile name is hard-coded — the old `bedrock`
-profile's static key went invalid.
+print them**: not in a log, a result.json, or a report. No profile name is hard-coded.
 
 ## Tests
 

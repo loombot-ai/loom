@@ -119,13 +119,11 @@ echo ""
 # tests would have failed is UNKNOWN rather than known. Refusing on that is the gate claiming a
 # verdict it does not have (owner, 2026-10-16: "门不应该是随机的，如果门是随机的，那这个门就是错的").
 #
-# **THE RE-RUN IS GONE** (2026-12-16, the owner's "删掉「崩一次再跑一次」那段"). A gate that runs
-# the same command again after it crashed is a gate whose verdict is a coin toss: with a death rate
-# around one run in four, "crash twice" refused pushes that had nothing wrong with them, and the only
-# way through was `--no-verify` - which skips the gate entirely. One run, one verdict. A crash is
+# **NO RE-RUN** (the owner, 2026-12-16): a gate that runs the same command again after it crashed is a
+# gate whose verdict is a coin toss. One run, one verdict. A crash is
 # reported as a crash (below) and refuses, because "the gate could not run" is not "the gate passed".
 #
-# WHAT REPLACES THE RETRY IS THE MEASUREMENT, not another draw: the block below names the files that
+# WHAT IT GIVES INSTEAD IS THE MEASUREMENT, not another draw: the block below names the files that
 # were IN FLIGHT when the runner died, so the next person runs those files rather than the suite.
 check_log=$(mktemp "${TMPDIR:-/tmp}/loom-pre-push.XXXXXX")
 deno task check </dev/null >"$check_log" 2>&1 &

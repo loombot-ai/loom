@@ -4,10 +4,10 @@
  * IT WAS COPIED THREE TIMES (the panel in web.ts, the home page in serve.ts, the door in auth.ts)
  * and a fourth time, with its own hex codes and its own guess at the theme, in a shipped APP. Three of
  * those copies agreed by luck; the app's did not, and Xiaohu got a dark file viewer inside a light loombot.
- * So the palette lives here, is INLINED into loombot's own pages, and is SERVED at /theme.css so an app
+ * So the palette lives here, is INLINED into loombot's own pages, and is SERVED at /assets/theme.css so an app
  * opts in with one line:
  *
- *     <link rel="stylesheet" href="/theme.css">
+ *     <link rel="stylesheet" href="/assets/theme.css">
  *
  * That one line works in BOTH places an app page is opened: inside the panel's iframe, and in a
  * standalone tab from the URL workers.viewer.show() hands back. It is a stylesheet and not a message into the frame,

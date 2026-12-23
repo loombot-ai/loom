@@ -5,8 +5,7 @@
  * `alive`, with a fallback `typeof client.ping === "function"` documented as "for a client built before `alive`
  * existed". That branch cannot run: the page and the bundle it rides are deployed together, so there is no
  * older client to fall back to - and the evening spent chasing a reconnect loop was spent in exactly that
- * unreadable place. It was deleted in 33a16e1; this gate is the guard that keeps it from coming back in
- * another spelling.
+ * unreadable place. This gate keeps it from coming back in another spelling.
  *
  * THE TWO KINDS LOOK IDENTICAL IN THE SOURCE, and that is the whole problem: `typeof thing.addEventListener
  * === "function"` and `typeof client.ping === "function"` are the same nine tokens. What tells them apart is

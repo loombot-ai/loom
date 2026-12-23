@@ -12,9 +12,9 @@
  *
  * **A DIRECTORY IS STILL A FINE PLACE TO KEEP AN APP'S SOURCE.** `.loom/apps/<name>/{index.html,app.js,
  * rules.ts}` is exactly what `app_mcp.ts --dir` reads at startup and hands over; the layout is "the MCP's
- * business" (Xiaohu, ruling 5) and loombot has no opinion about it. What is gone is loombot LOOKING.
+ * business" (Xiaohu, ruling 5) and loombot has no opinion about it.
  *
- * So what is left here is the three rules the registration route and the asset route share: a name is a
+ * What is here is the three rules the registration route and the asset route share: a name is a
  * URL segment, a manifest key is a URL path, and a key's extension decides the content type. Nothing in
  * this file touches the filesystem.
  *
@@ -25,7 +25,7 @@
 /**
  * Refuse a name that is not safe as a path segment AND a URL segment.
  *
- * Screened HERE, and `registry.ts` no longer has a counterpart to share the rules with: a workspace id is
+ * Screened HERE, and `registry.ts` has no counterpart to share the rules with: a workspace id is
  * DERIVED from its path (`slug`) and one that is not in the index resolves to nothing, while an app name
  * comes from the AGENT.
  *
@@ -156,8 +156,7 @@ const TYPES = new Map<string, string>([
  * what grew this list past the seven one app needed.
  *
  * CASE-INSENSITIVE, because `LOGO.PNG` is the same image on every file system a person copies from. A
- * name with NO dot has no extension — a file called `json` is not JSON (the old `split(".").pop()`
- * said it was). A dotted directory cannot lend its suffix to a file without one: the tail after the last
+ * name with NO dot has no extension — a file called `json` is not JSON. A dotted directory cannot lend its suffix to a file without one: the tail after the last
  * dot then contains a `/` and matches nothing. A `Map` rather than an object literal: `x.constructor`
  * must be octet-stream, not `Object.prototype.constructor` stringified into a header.
  */

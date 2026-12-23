@@ -89,7 +89,7 @@ export interface Spec {
   prices: Record<string, { input: number; output: number; cacheWrite: number; cacheRead: number }>;
   /** The model alias the closed-book check asks (default: the first). */
   checkModel?: string;
-  /** Library roots to hash before/after, besides ~/.loom/library. A per-workdir root is no longer a default,
+  /** Library roots to hash before/after, besides ~/.loom/library. A per-workdir root is not a default,
    * so nothing here is implicit: a caller that wants one names it. */
   realRoots: string[];
 }

@@ -35,13 +35,6 @@
  * WHY IT CATCHES A HALF MOVE: a move that left a file behind still makes the old folder an entry, so the
  * name appears twice — 369 — and `verify` names both paths. A second move of the same entry leaves the
  * first category's folder without its member, which `verify` reports as MISSING at that path.
- *
- * A HALF-`RENAME` IS A DIFFERENT FAILURE, and this tool cannot see it (2026-11-08, card
- * t20261108-193153-57a1): when the entry file was renamed, a folder whose file was not renamed simply
- * stopped being an entry, so the count DROPS rather than naming a duplicate - and this tool reports that
- * as MISSING. That is why the rename has its own gates: `tools/entry_file_gate.ts` reds on the retired
- * name, and `tests/library_entry_conservation_test.ts` asserts that every folder holding a README is
- * found by `search`.
  */
 
 import { ENTRY_FILES } from "../loom/entry_files.ts";
@@ -251,9 +244,7 @@ export function parseManifest(text: string, library: string, rootListing: number
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
     if (line.startsWith("# ")) {
-      // EVERY FIELD IS OPTIONAL AND NONE IS INVENTED: the old code read `Number(null[1] ?? 0)`, so a
-      // second comment line zeroed `total` and replaced the baseline listing count with the LIVE one -
-      // a wrong "before" that still printed as an unchanged number.
+      // EVERY FIELD IS OPTIONAL AND NONE IS INVENTED.
       const e = line.match(/entries=(\d+)/);
       const r = line.match(/rootListing=(\d+)/);
       const a = line.match(/as_of=(\S+)/);

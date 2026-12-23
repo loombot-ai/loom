@@ -1,32 +1,19 @@
 /**
- * WHAT STATE A SESSION IS IN, AND WHEN IT LAST CHANGED - the machine's half of the one frame that says it
- * (card t20261104-060017-0253, replacing the notification decision that used to live here).
+ * WHAT STATE A SESSION IS IN, AND WHEN IT LAST CHANGED - the machine's half of the one frame that says it.
  *
- * IT USED TO DECIDE WHETHER TO INTERRUPT SOMEBODY, ON A ONE-SECOND GRACE, and both of those are gone with the
- * notify intent frame they existed for:
+ * NO GRACE: a state FRAME says "this session is now X, since T", and a state that heals a moment later produces a
+ * second frame that says so. Whether a person should be interrupted is decided HERE (`bannerWords` below), by
+ * putting `notify` on the frame or leaving it off: `idle` and `parked` carry words, a turn in flight and `closed`
+ * carry none. The relay reads that string as an opaque banner; suppression is the service worker's.
  *
- *   THE GRACE IS DELETED, and this is the argument rather than a preference. It existed because the machine
- *   had to guess whether a state would HOLD before it said it had arrived: `finished` was "a turn ended", a
- *   follow-up could interrupt it inside the window, and a banner for a state that healed a quarter second
- *   later was the noise that gets notifications switched off. A state FRAME needs no such guess - it says
- *   "this session is now X, since T", and a state that heals a moment later produces a second frame that
- *   says so. The debounce belonged to the ANNOUNCEMENT, and the announcement is now a fact about the present.
- *
- *   THE DECISION MOVED TO THE MACHINE (`bannerWords` below), and then the relay's gate on it was DELETED
- *   (2026-11-10, card t20261110-051705-1fd2). Whether a person should be interrupted is a fact about a
- *   conversation, so it is taken here by putting `notify` on the frame or leaving it off: `idle` and `parked`
- *   carry words, a turn in flight and `closed` carry none. The relay reads that string as an opaque banner, hands the
- *   frame to the account, and has no opinion about sockets any more - suppression is the service worker's on
- *   the panel's own origin, and an ack from one device no longer silences another.
- *
- * WHAT IS LEFT IS ONE FUNCTION AND ONE TRACKER, and the tracker exists because a FRAME IS A TRANSITION:
+ * ONE FUNCTION AND ONE TRACKER, and the tracker exists because a FRAME IS A TRANSITION:
  * `SessionStates` remembers the last state it reported per session and answers only when that changed, so a
  * tick that finds nothing new sends nothing and the twenty sessions nobody is touching cost one comparison
  * each. The FIRST observation of a session is a baseline and not a transition - a process that starts while
  * ten sessions are parked says nothing about ten sessions, exactly as it should.
  *
  * THE FOUR WORDS ARE `relay/protocol.ts` `SESSION_STATES`, in its order, and `tests/relay_protocol_test.ts` holds
- * the two lists together. `closed` IS one of them since 2026-11-04 (card t20261104-060017-0253): a session nobody
+ * the two lists together. `closed` IS one of them: a session nobody
  * started is a session in a state, the panel draws it, and a state the panel draws is a state the machine says. It
  * was left out of the first version of this file on the argument that a row without a worker has no state at all -
  * which is true of an AGENT and false of a row, and a row is what a person looks at.
@@ -153,14 +140,11 @@ export function stateOf(o: Observation): SessionState {
 /**
  * ONE LINE, WHATEVER ARRIVED - the shape rule, applied to both of a banner's strings before either is cut.
  *
- * Every control character and every run of whitespace becomes ONE space, and the ends are trimmed. That is exactly the
- * treatment the edge's own `sessionNameOf` gave the session's name until 2026-11-12, and it moved here for the same
- * reason the rest of the copy did: the edge prints `notify.title` and `notify.body` VERBATIM now and owns no copy of
+ * Every control character and every run of whitespace becomes ONE space, and the ends are trimmed. It is here because the edge prints `notify.title` and `notify.body` VERBATIM now and owns no copy of
  * either, so a flattener on the edge would be a second place that knows what a banner is - a second copy of one rule,
  * which is a second thing to be wrong. THE WIRE CANNOT DO THIS EITHER: it bounds each string's LENGTH
  * (`relay/protocol.ts` `MAX_STATE_NOTIFY_TITLE` / `_BODY`) and has no opinion about its SHAPE, so a name holding a
- * newline passes every check on the way out and wraps the banner at the lock screen - the 2026-11-01 complaint, back
- * the week the edge stopped flattening. One function, one place, and it is the place that chooses the words.
+ * newline passes every check on the way out and wraps the banner at the lock screen. One function, one place, and it is the place that chooses the words.
  */
 function flatten(text: string): string {
   // `\s` is every whitespace JavaScript knows, INCLUDING the Unicode line and paragraph separators (`\u2028`/29) and

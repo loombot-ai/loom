@@ -29,9 +29,8 @@
 //   `client/conversation.js`  the conversation page's script: tabs, socket, render loop, composer
 //   `client/markdown.js`      the markdown DOM output and highlighter, and the REAL import of the shared
 //                        parser (`loom/markdown/parse.js`) that `tools/page_build.ts` bundles into the
-//                        page, so the page carries its parser instead of fetching one: the route that
-//                        served it is gone, and that request was the only thing on the boot path that
-//                        could fail (tracking:page-dies-silently-when-a-request-fails)
+//                        page, so the page carries its parser instead of fetching one
+//                        (tracking:page-dies-silently-when-a-request-fails)
 // SHELL_CSS and `panelHtml` are the other two pieces of the surface that belongs to no single page: ONE
 // stylesheet, and ONE panel, interpolated by both of them (see the note on SHELL_CSS).
 // PAGE is still assembled here and is still ONE string, the page AS AUTHORED: what the browser receives is

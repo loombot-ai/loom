@@ -1,8 +1,8 @@
 import { Button } from "./block.js";
 // THE ACTION MENU, DRAWN FROM A LIST OF VERBS - the second half of the row split (owner, 2026-11-29).
 //
-// `client/panel.js` used to build this inline, wired to `panelStopping`, `panelTurn`, `panelCurrentSeen` and
-// `runPanelVerb`. None of those belong to a menu; they belong to the panel. So the menu takes a list:
+// The panel's state (`panelStopping`, `panelTurn`, `panelCurrentSeen`, `runPanelVerb`) does not belong to a
+// menu, so the menu takes a list:
 //
 //   sheet({ items: [{ label, verb, danger, title, disabled, keepMenu }], onPress(verb) })
 //

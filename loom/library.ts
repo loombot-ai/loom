@@ -54,8 +54,7 @@ import { parse } from "@std/yaml";
 // the person who maintains the entry last checked it and still agreed with it. It used to be demanded
 // only of a fact, on the argument that a fact can go stale; the owner's answer is that a procedure goes
 // stale the same way, and a dated entry can at least be re-read on evidence. Nothing here invents a
-// date: `tools/entry_file_gate.ts` refuses an entry with none, and the migration that introduced the
-// rule filled the gaps from each file's own mtime.
+// date: `frontMatterProblems` below refuses an entry with none.
 //
 // **Still no `kind:` field, and now for a plainer reason.** A front-matter type was proposed and
 // rejected before the rename: Xiaohu's counter-example is that a skill expires too — "we were using k8s
@@ -288,8 +287,8 @@ const FM_KEY = /^[ \t]*(name|description|as_of|kind)[ \t]*:/;
  * there from a session tmpdir that would have swept them). One of them is malformed ON PURPOSE —
  * `probes/probe-fm3/three/README.md`, whose `description` is the exact bytes a 2026-10-09 audit quotes — and a
  * guard that reds on a fixture is a guard somebody switches off. What it costs is said rather than hidden: a
- * real entry under a folder named `probes` is not read by this. `tools/description_gate.ts` and
- * `tools/entry_file_gate.ts` carry the same one-name exemption, for the same reason.
+ * real entry under a folder named `probes` is not read by this. `tools/description_gate.ts` carries the
+ * same one-name exemption, for the same reason.
  */
 export const NOT_ENTRIES: ReadonlySet<string> = new Set(["probes"]);
 
@@ -350,8 +349,7 @@ export function keywordProblems(name: string, keywords: readonly string[]): stri
  * What is wrong with ONE entry file's front matter, one line per finding — `[]` for an entry that is fine.
  *
  * `file` is the entry's own file name (`README.md` or `AGENT.md`), kept because a caller prints these
- * lines under the path they belong to; NO rule below reads it any more. The one that did demanded `as_of`
- * of an entry whose old name called it a fact, and `as_of` is now required of every entry.
+ * lines under the path they belong to; no rule below reads it.
  */
 export function frontMatterProblems(body: string): string[] {
   const block = body.match(FM_BLOCK)?.[1];
@@ -568,7 +566,7 @@ export function subEntries(dir: string): SubEntry[] {
  *
  * 1. `README.md` — how to USE it: our entry file, and the file the public library stores.
  * 2. `AGENT.md` — how to CHANGE it: our other entry file, the one beside the code it is about.
- * 3. the skill file, ASSEMBLED below — the industry convention another ecosystem's skill folder carries, so
+ * 3. `SKILL.md` — the industry convention another ecosystem's skill folder carries, so
  *    a folder a person downloaded is readable with no conversion. The ONE lateral case.
  *
  * OUR OWN TWO NAMES COME FIRST and the foreign one last: a folder that is one of ours must never be read
@@ -576,13 +574,9 @@ export function subEntries(dir: string): SubEntry[] {
  * file it read in its first line, so a foreign skill folder cannot look like our own entry.
  *
  * THE MEMORY FILE IS DELIBERATELY NOT IN THE CHAIN. Third-party codebases do not carry it, so it would be a
- * fallback with no case to serve — and it is the one name this tree's gate keeps out of our own entries.
- *
- * The third name is ASSEMBLED from its stem and its extension because `tools/entry_file_gate.ts` forbids
- * that whole name in this tree's text: it is a RETIRED name of OURS, and here it is somebody else's
- * convention, which is exactly the distinction a comment cannot make to a grep.
+ * fallback with no case to serve.
  */
-const SKILL_FILE = "SKILL" + ".md";
+const SKILL_FILE = "SKILL.md";
 
 /** The files a folder is read through, in order. See above for why the order is that one. */
 export const FOLDER_ENTRY_FILES: readonly string[] = [README_FILE, AGENT_FILE, SKILL_FILE];

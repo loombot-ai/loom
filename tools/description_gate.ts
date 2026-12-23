@@ -1,12 +1,7 @@
 /**
- * THE DESCRIPTION GATE — the sentence that replaced a file name's selection job.
+ * THE DESCRIPTION GATE — `description` is what a reader selects an entry on.
  *
- * WHY IT EXISTS (card `t20261108-193153-57a1`, notes by the lead, 2026-11-08). A reader used to pick an
- * entry cheaply and mechanically: "I am stuck, so I read a MEMORY; I am doing this, so I read a SKILL." The
- * file NAME carried that decision, and the rename took the name away — the type the two names asserted is
- * blurred in the entries themselves, so it was sometimes a FALSE type and an agent selecting on it was
- * misled. What is left is `description`, which was always the real signal ("already the 'when to read this'
- * line", the card says). A description that is a TITLE — "How to prove a browser-enforced policy",
+ * WHY IT EXISTS: nothing in an entry's file NAME says what kind it is, so `description` is the signal. A description that is a TITLE — "How to prove a browser-enforced policy",
  * "Facts about this Mac as a container host" — selects nothing: it says what the entry IS when the reader's
  * question is WHEN TO OPEN IT. So the rule is not a style preference, it is the load-bearing one, and this
  * gate is its enforceable form.
@@ -148,8 +143,7 @@ export function report(scan: DescriptionScan): string {
     " entry file(s):",
     "",
     RULE,
-    "— and a title, a status word or a summary of the contents selects nothing, which is the job this",
-    "sentence does now that the file name no longer carries it (card t20261108-193153-57a1).",
+    "— and a title, a status word or a summary of the contents selects nothing.",
     "",
   ];
   for (const r of scan.refused.slice(0, 40)) {

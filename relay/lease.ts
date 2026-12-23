@@ -12,8 +12,7 @@
 //   payload = {"v":"v1","account":"...","deviceId":"<32 hex>","exp":<ms since epoch>}
 //
 // THE PHONE'S LEASE IS THESE SAME BYTES UNDER ANOTHER PREFIX (`loom-client.`): one statement, two
-// entitlements. It carried a fourth field, `clientId`, until 2026-10-17 - `ClientLease` below records what
-// that field was, why nothing read it, and the one-release transition that takes it away.
+// entitlements.
 //
 // THE DELIVERED BYTES ARE THE SIGNED BYTES. The signature is over the payload EXACTLY as it travels, so there is
 // no canonicalisation rule to get wrong and no second way to write the same statement. `leasePayload` below is
@@ -55,19 +54,7 @@ export interface Lease {
   exp: number;
 }
 /**
- * WHAT A PHONE'S LEASE SAYS: THE SAME THREE FACTS AS A MACHINE'S, AND NOW NOTHING ELSE.
- *
- * `clientId` WAS THE FOURTH FIELD, AND IT IS GONE (2026-10-17). It was the ACCOUNT'S own name for one phone
- * - minted when that phone was paired, shown in the account's device list, named by its kick route - and the
- * account still keeps it there. What it never had was a READER THAT DECIDED ANYTHING: the relay checks the
- * signature, the device and the expiry, and no line of the edge ever looked at the id, so the signed copy was
- * a second home for a name with no second use. The owner's ruling: the default is to delete, because a field
- * nobody reads is complexity with a cost and no benefit.
- *
- * THE TRANSITION IS ONE RELEASE WIDE, AND IT IS A REFUSAL RATHER THAN A TOLERANCE. `parseClientLease` below
- * refuses a payload that still carries `clientId`, so an account that has not been updated is a phone that
- * cannot dial rather than a field kept forever. A lease is MINUTES long (the account's `CLIENT_LEASE_MS`), so
- * what the window costs is ONE LEASE: the account's writer ships in the same release and no phone outlives it.
+ * WHAT A PHONE'S LEASE SAYS: THE SAME THREE FACTS AS A MACHINE'S, AND NOTHING ELSE.
  */
 export type ClientLease = Lease;
 
@@ -102,9 +89,7 @@ function unb64url(s: string): Uint8Array<ArrayBuffer> | null {
  * not exactly one of these - a character outside base64url, a length no encoder produces, a version that does
  * not match, junk in the payload.
  *
- * ONE SPLITTER FOR BOTH KINDS, and that is the point of the refactor: the machine's wire and the phone's differ
- * in their PREFIX and in which fields the payload must carry, and in nothing else. `parseLease` and
- * `parseClientLease` below are the two answers that differ, over this one reader.
+ * ONE SPLITTER FOR BOTH KINDS: the machine's wire and the phone's differ only in their PREFIX.
  */
 function splitWire(
   wire: string | null | undefined,
@@ -151,7 +136,11 @@ function commonFields(
 export function parseLease(wire: string | null | undefined):
   | { payload: Uint8Array<ArrayBuffer>; signature: Uint8Array<ArrayBuffer>; fields: Lease }
   | null {
-  const split = splitWire(wire, LEASE_PREFIX);
+  return parseWith(wire, LEASE_PREFIX);
+}
+
+function parseWith(wire: string | null | undefined, prefix: string) {
+  const split = splitWire(wire, prefix);
   if (!split) return null;
   const fields = commonFields(split.fields);
   if (!fields) return null;
@@ -159,21 +148,12 @@ export function parseLease(wire: string | null | undefined):
 }
 
 /**
- * A PHONE'S LEASE as it arrived, or null. THE PREFIX IS THE ONLY DIFFERENCE from a machine's lease now, and
- * the second way to be null is the TRANSITION: a payload that still carries `clientId` is refused HERE, at the
- * reader, for one release (`ClientLease` above says what the field was and how long the window is). The
- * refusal lives at the reader rather than being left to the issuer because the issuer is the ACCOUNT, in
- * another repository: this is the only half of the transition the relay itself can hold.
+ * A PHONE'S LEASE as it arrived, or null. THE PREFIX IS THE ONLY DIFFERENCE from a machine's lease.
  */
 export function parseClientLease(wire: string | null | undefined):
   | { payload: Uint8Array<ArrayBuffer>; signature: Uint8Array<ArrayBuffer>; fields: ClientLease }
   | null {
-  const split = splitWire(wire, CLIENT_PREFIX);
-  if (!split) return null;
-  const fields = commonFields(split.fields);
-  if (!fields) return null;
-  if (split.fields.clientId !== undefined) return null;
-  return { payload: split.payload, signature: split.signature, fields };
+  return parseWith(wire, CLIENT_PREFIX);
 }
 /** One imported key per distinct value, so a connection does not pay an import every time. */
 const keys = new Map<string, Promise<CryptoKey | null>>();

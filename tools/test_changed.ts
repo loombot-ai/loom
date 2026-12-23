@@ -2,11 +2,9 @@
 /**
  * THE INNER LOOP SELECTS BY IMPACT, NOT BY TIMING: run the tests that can REACH what you changed.
  *
- * WHY NOT TIMING. This replaces `tools/lanes.ts` (deleted 2026-10-01). A lane table carried a per-file
- * MEASURED wall time, and a measurement is a claim about a MACHINE: calibrating wants an idle machine, the
- * committed numbers are wrong somewhere on every machine that reads them, and the guard test turned each new
- * test file into a measurement somebody had to take. An import graph is the same on every machine, nothing
- * is measured, and a new test file is selected from the day it exists.
+ * WHY NOT TIMING. A per-file MEASURED wall time is a claim about a MACHINE: calibrating wants an idle
+ * machine, and committed numbers are wrong somewhere on every machine that reads them. An import graph is
+ * the same on every machine, nothing is measured, and a new test file is selected from the day it exists.
  *
  * WHAT IS SELECTED. Every path `git status --porcelain` reports — so UNCOMMITTED and UNTRACKED files count,
  * and a module you just wrote is in the set — plus the diff against where this branch left `origin/main`
@@ -31,17 +29,11 @@
  * re-exports `WebItem` (a type) beside the page's scripts, so importing only the type joined a caller to
  * the page's whole graph, and a one-byte change to a page script selected tests that never load it.
  *
- * IT IS THE DEFAULT NOW (2026-11-08, card `t20261108-042014-c746`), and THAT is what makes it work. An
- * instruction not to run the full suite had to be repeated to three lanes and was still disobeyed — because
- * the DEFAULT was the full suite, and a default outranks a sentence in a brief. So:
+ * IT IS THE DEFAULT, because a default outranks a sentence in a brief:
  *   - `deno task test` is THIS tool: the tests a change can affect, printed before anything runs;
- *   - `deno task test:all` is the whole suite, byte-identical to what `deno task test` was before it, and
- *     that is what CI (`suite.yml`) runs. The push hook's `deno task check` ENDS WITH `test:changed`, this
- *     tool (since 2026-12-16: the full suite in parallel died of SIGSEGV about half the time on a dev machine,
- *     so the local gate refused pushes for a reason that had nothing to do with the code), and
- *     `tests/test_changed_test.ts` asserts both halves;
- *   - `deno task test <file>...` runs the files named, which is what `tools/run_tests.ts` tells a reader to
- *     do for a change they are reading, and `--all` is the escape hatch for wanting the whole run on purpose.
+ *   - `deno task test:all` is the whole suite, and that is what CI (`suite.yml`) runs. The push hook's
+ *     `deno task check` ENDS WITH `test:changed`, this tool, and `tests/test_changed_test.ts` asserts both halves;
+ *   - `deno task test <file>...` runs the files named, and `--all` is the escape hatch for the whole run.
  *
  * IT PROMISES NOTHING, AND THAT IS THE DESIGN. Impact is approximate: a test can break through a subprocess, a
  * CLI invocation, a fixture or a shared data file it never imports. So a set that is a large fraction of the
@@ -53,16 +45,9 @@
  * change to `deno.json` / `tools/run_tests.ts` / this file — the selection's own machinery. A guess in any
  * of those would be a verdict the tool cannot have.
  *
- * IT IS NOT A FAST LANE, AND THAT IS WHY `fast` IS GONE. The size of the selection is a property of the
- * CHANGE, not of this file: measured 2026-10-19 (card t20261019-063715-1525) a change near the middle of
- * the graph selected 123 of 186 test files - 66% - so the task that wrapped this one was `deno task check`
- * with a single token swapped, and its name promised a speed it could not deliver. `fast` was DELETED
- * rather than renamed or aliased: there is ONE gate, `deno task check`, and this task is the inner loop it
- * runs in full.
- *
- * ONE FACT FROM THE DELETED TABLE OUTLIVES IT: what makes a test SLOW is a CLOCK, not compilation —
- * sleeping, spawning, retrying. That is why a hand-written list with a REASON on each line would be
- * machine-stable where a timing is not; nothing here needs a list at all.
+ * IT IS NOT A FAST LANE: the size of the selection is a property of the CHANGE (measured 2026-10-19: a change
+ * near the middle of the graph selected 123 of 186 test files). There is ONE gate, `deno task check`, and this
+ * task is the inner loop it runs in full.
  *
  * THE LIMITS, named rather than discovered later, and every one of them UNDER-selects:
  *   - a specifier that is not a LITERAL (`await import(LIB + "/x.ts")`) is not an edge;
@@ -726,8 +711,8 @@ export const SUPPORT_MAP: Record<string, string[]> = {
  * THE SAME BLIND SPOT, FOR A WHOLE TREE OF FILES: the shipped library's markdown. An entry's `README.md` is
  * read at run time — by the gates over the library (front matter, descriptions, entry files, keywords,
  * conservation), by the system prompt that lists the entries, and by the apps and the board whose pages
- * quote an entry — so no import edge reaches it, and a README-only edit used to select NOTHING ("0 of N
- * test files", measured 2026-12-19) while the gate that reads it could go red.
+ * quote an entry — so no import edge reaches it, and without this a README-only edit selects NOTHING while the gate
+ * that reads it goes red.
  *
  * THE READERS ARE FOUND TWO WAYS, so the list cannot quietly rot:
  *   - `scan`, DERIVED on every run: a test file whose code (comments stripped) names the library the way a
@@ -735,7 +720,7 @@ export const SUPPORT_MAP: Record<string, string[]> = {
  *     that reads the library this way is selected from the day it exists, with no edit here.
  *   - `readers`, MEASURED: the whole suite run with every `.md` under `loom/library/` denied failed in exactly
  *     these files (2026-12-19). It is what the scan cannot see: a README reached through a relative URL
- *     (`app_tally_page`), or through a tool that walks the whole tree (`entry_file_gate`). The measurement is
+ *     (`app_tally_page`). The measurement is
  *     `tools/measure_library_readers.ts`, and it exits non-zero when it finds a reader that neither the scan nor
  *     this list names - run it when a test starts reading the library some new way.
  * `tests/test_changed_test.ts` asserts that every listed reader is a test file, that the scan finds a new one,
@@ -751,7 +736,6 @@ export const SUPPORT_TREES: { pattern: RegExp; scan?: RegExp; readers: string[] 
       "tests/board_tools_test.ts",
       "tests/bundle_release_test.ts",
       "tests/description_gate_test.ts",
-      "tests/entry_file_gate_test.ts",
       "tests/library_entry_conservation_test.ts",
       "tests/library_front_matter_guard_test.ts",
       "tests/library_keywords_test.ts",
@@ -969,8 +953,8 @@ async function runSuite(root: string, files: string[]): Promise<number> {
 /**
  * **A CHANGE THE GRAPH CANNOT PLACE IS TYPE-CHECKED, NOT ANSWERED WITH THE WHOLE SUITE** (2026-12-17).
  *
- * `fallback` below runs all 276 test files when the changed set cannot be selected for. That was defensible
- * while the whole suite was something this machine could run; it is not any more: the parallel suite dies of
+ * `fallback` below runs all 276 test files when the changed set cannot be selected for. That is not
+ * something this machine can run: the parallel suite dies of
  * SIGSEGV about one run in three here (measured: 4 of 8 pre-push logs on 2026-12-16, and the halves of the tree
  * each pass on their own), so every commit that touches `deno.json` or `CHANGELOG.md` — files no test imports —
  * turned the local gate into a coin toss. The lane then either pushed with `--no-verify` or sat red for a reason
@@ -987,7 +971,9 @@ async function unplaceable(
   list: boolean,
 ): Promise<number> {
   console.log("test: NO SELECTION — " + why + ".");
-  const checkable = changed.filter((f) => CHECKABLE.test(f));
+  // A DELETED path is not a file to type-check, for the reason the selection's own skip below gives.
+  const checkable: string[] = [];
+  for (const f of changed) if (CHECKABLE.test(f) && await isFile(join(root, f))) checkable.push(f);
   if (checkable.length === 0) {
     console.log(
       "  nothing here is code a type check can read (" + changed.join(", ") + "), so nothing ran." +

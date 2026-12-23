@@ -21,7 +21,7 @@ import { FOLDER_ENTRY_FILES } from "../loom/library.ts";
 // What the test spawns, imported so `tools/test_changed.ts`'s graph connects this file to the code it drives.
 import "../loom/acp/mod.ts";
 
-/** Another ecosystem's skill file, the last name a folder is read through (assembled in `../loom/library.ts`). */
+/** Another ecosystem's skill file, the last name a folder is read through (`../loom/library.ts`). */
 const FOREIGN_SKILL_FILE = FOLDER_ENTRY_FILES[FOLDER_ENTRY_FILES.length - 1];
 
 async function rig(env: Record<string, string>, script: unknown[]) {

@@ -62,17 +62,8 @@ import { NonceTable, SessionTable } from "./sessions.ts";
 // started with - the two facts its rules turn on.
 import { providerApi } from "./provider_api.ts";
 import { CODEX_SIGNIN_PATH, codexSignInApi } from "./codex_signin.ts";
-// **THE RELAY SECTION IS NOT SPELLED IN THIS FILE ANY MORE, AND BIND NO LONGER READS IT** (2026-10-19).
-//
-// The reader is still `relay.ts` `relayConfigOf`, and the DIAL path still uses it. What changed is the
-// Bind route: a workdir that has never bound has NO device key, and nobody can type one - the key is 32
-// random bytes and the device id is DERIVED from it (`relay/admission.ts` `deviceIdOfKey`) - so Bind
-// calls `account.ts` `relaySectionFor`, which mints the identity when there is none and returns the
-// section. Refusing there was a sentence whose next action nobody could take, which is the bug it fixes.
-//
-// NO CONFIG WRITER HERE EITHER (2026-10-15). Sign out used to take the lease back OUT of the relay
-// section, which was the one slot both stacks shared; the lease is `account.ts`'s per-stack file now, and
-// `forgetAccount` is what takes it away.
+// BIND MINTS: a workdir that has never bound has no device key, so Bind calls `account.ts` `relaySectionFor`,
+// which mints the identity when there is none and returns the section.
 //
 // THE TWO THINGS THIS FILE TAKES FROM THE CONFIG MODULE: the class its reader throws - a section that will
 // not parse is answered here as a sentence rather than as a 500, because a browser is the caller - and
@@ -113,15 +104,11 @@ import { pastedInput, saveUpload, tooBig, uploadCap, uploadPath } from "./upload
 import { sniffImage } from "../loom/repl/sendable.ts";
 // THE NOTIFICATIONS (card t20261025-042734-8733): the pure decision layer (`notify.ts` - the three
 // states, the grace, the dedupe, the one trigger) and the ONE road a notification takes off this
-// machine, which since 2026-11-01 is THE RELAY LINK THIS MACHINE ALREADY HOLDS (card
+// machine, which is THE RELAY LINK THIS MACHINE ALREADY HOLDS (card
 // t20261101-035251-6387): one intent frame up the device socket, and the relay's Durable Object decides
 // from its own sockets whether anybody is looking while the account does the delivering. Mounted HERE
 // because this file owns the tick: the machine decides every 250ms, and says what it decided.
 //
-// **THE SELF-HOSTED HALF IS GONE** (the owner, 2026-10-31: "没有账户、没有loombot的那种机器不需要推。推
-// 送通知只有loombot user才有。"): `push.ts` minted this machine a VAPID key of its own, `push_api.ts`
-// served the settings row the two routes that read and minted it, `push_spike.ts` was the experiment
-// that key was proved on, and a machine with no account has no subscription and nobody to reach. So
 // NOTHING HERE SIGNS ANYTHING: the account holds the key, and this file only says what happened.
 import {
   bannerWords,
@@ -821,18 +808,12 @@ export function serveRegistry(
   const closeable = opts.prod !== true && opts.close !== undefined;
   /**
    * THE MODEL'S FOUR ROUTES, built once per server with the one fact they turn on: this server's HOME
-   * (where `~/.loom/config.json` is). It used to take the bind too, because a key was refused off loopback;
-   * `--host` is gone, so who may type a key is the device layer's question (loom-hq/docs/remote-access.md), not an
-   * address.
+   * (where `~/.loom/config.json` is). Who may type a key is the device layer's question
+   * (loom-hq/docs/remote-access.md), not an address: loombot listens on 127.0.0.1 only.
    *
    * `state()` is also what the panel's first paint is embedded from (`page` below), so the sheet can open
    * itself on a page that has made no request yet.
    */
-  // NO `provider` OPTION ANY MORE: it was 'the model the COMMAND LINE forced', and a
-  // loombot can no longer force one - `--provider` is refused by name, and the panel is the one place to
-  // choose. It also fed the panel's notice about 'a flag beating the file', which could no longer fire: a
-  // notice nobody can trigger is a lie about how the product works, and the panel is where people look to
-  // understand it. So the option went, and the notice with it.
   const provider = providerApi({
     home: found,
   });
@@ -1025,21 +1006,17 @@ export function serveRegistry(
    * a nudge compares have to be the bytes the route answers, or a strip can be told to look when nothing
    * moved and stay silent when something did.
    *
-   * THE REGISTRATIONS, and there is no second source. This was a UNION with the directories under `.loom/apps`
-   * for one day (`tracking:apps-register-themselves`); with the scan gone an app need not be a directory and a
-   * directory is not an app. Entries carry `id` because a sub-agent's app is served under `<name>@<agent>`:
+   * THE REGISTRATIONS, and there is no second source: an app need not be a directory and a directory is not
+   * an app. Entries carry `id` because a sub-agent's app is served under `<name>@<agent>`:
    * the NAME is what a human reads and the ID is what the URL uses.
    *
-   * `registered: true` stays on every entry although nothing can be false any more: the panel reads it
+   * `registered: true` is on every entry although nothing can be false: the panel reads it
    * (`web.ts`), a page a human has open outlives this deploy, and a field that vanishes is a strip that
    * renders nothing. It is the one word that says where these bytes came from.
    *
    * `player` comes from the LIVE peer set (`app_channel.ts` `appPlayer`) and not from the registration, which
    * is why this projection can move with no registration moving at all: the app's own server connected, or
-   * went away. **`viewers` IS GONE** (card t20261024-022904-fb60): a page is a request that arrives and is
-   * answered, so no count of them exists anywhere, and a number that can only ever be 0 is a fact a reader
-   * would have to learn to distrust. What read it — the strip's tooltip, which stopped drawing it on
-   * 2026-10-20 — reads `player` alone.
+   * went away. A page is a request that arrives and is answered, so no count of pages exists anywhere.
    */
   const appEntries = (id: string): Record<string, unknown>[] =>
     registry.registered.list(id).map((r) => ({
@@ -1175,8 +1152,8 @@ export function serveRegistry(
       // A RELAYED SOCKET HEARS THIS FRAME FROM THE RELAY, once, for every browser on that device: sending it
       // here as well would put the same fact on the wire twice and pay a forwarded binary frame for it.
       if (relayed.has(socket)) continue;
-      // A WRITE THAT FAILS MEANS THIS SOCKET IS GONE (2026-11-12), the conclusion `loombot/relay.ts`
-      // `connectionFor` draws for the relay seam: a throw here used to escape the loop and take the frames
+      // A WRITE THAT FAILS MEANS THIS SOCKET IS GONE, the conclusion `loombot/relay.ts`
+      // `connectionFor` draws for the relay seam: a throw here would escape the loop and take the frames
       // to the OTHER page sockets with it. Collected, then closed, because closing inside the loop mutates the
       // set being walked.
       try {
@@ -1615,22 +1592,10 @@ export function serveRegistry(
   /**
    * ONE APP'S OWN SOCKET — the app's SERVER, and the only participant that can answer a page.
    *
-   * **THERE USED TO BE TWO KINDS OF SOCKET HERE AND THERE IS ONE** (card t20261024-022904-fb60). A
-   * model-authored `app.js` opened `/ws?cred=<the page's token>` and loombot relayed between the two; an app is
-   * FETCH-FIRST now, so a page's questions arrive as `POST __event` (the route below), and this file never
-   * sees a page. What is left on this socket is the PLAYER: the channel server the owning agent mounts
-   * (`app_mcp.ts`), holding `?player=<the credential registration handed back>`.
+   * The only socket here is the PLAYER's (`app_mcp.ts`, `?player=<credential>`); a page's questions arrive as
+   * `POST __event` (the route below).
    *
-   * AND THE PRESENCE CASCADE WENT WITH THE BROWSER SOCKETS. `browsers` existed to tell "the last page left"
-   * from "the player dropped": loombot closed the player cleanly when the last browser went, and the app read
-   * that close as "nobody is looking" (`channel.ts` set `watching` false and dialled straight back in). A
-   * page is a request that arrives and is answered now, so there is no last one to notice and NOTHING IN
-   * LOOMBOT'S BOOKKEEPING IS A BROWSER. What that costs is said where it lands: `viewers` is gone from the tab
-   * projection, `watching()` no longer goes back to false, and no log line reports a departure. What it buys
-   * is the thing the design exists for — an app's DATA and its BYTES take one carriage.
-   *
-   * It refereed one app until 2026-09-22, and the rule that came out of that still holds: no event name is
-   * reserved, no rule lives here, and loombot reads no field of a frame but `reply`.
+   * No event name is reserved, no rule lives here, and loombot reads no field of a frame but `reply`.
    */
   function appSocket(req: Request, id: string, name: string): Response {
     if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
@@ -1805,31 +1770,19 @@ export function serveRegistry(
     // address there is nothing to judge, so the empty string fails every loopback test, which is the
     // direction to fail in.
     //
-    // **IT NO LONGER GATES A CREDENTIAL** (2026-10-05, `bugs/open/agent-can-read-the-provider-key-file.md`):
-    // the connect page's pairing panel and `POST /pair` both used to hand a live code to a request this
-    // function called local. Nothing is handed to any request now, and the RULE ITSELF is deleted (2026-10-05,
-    // Xiaohu's call: it had no caller left), so nothing in this file reads a proxy header any more.
+    // It gates no credential, and nothing in this file reads a proxy header.
     const peer = info.remoteAddr.transport === "tcp" ? info.remoteAddr.hostname : "";
 
     // **THE DOOR'S NAME CHECK, READ ONCE HERE** and refused in the guard below. It is a pure function of two
     // headers - no HMAC - so computing it once for the whole request costs nothing, and a second call further
     // down would be a second answer waiting to disagree with the first.
     //
-    // **ONE CONSUMER NOW** (2026-10-05). It was read here a second time for the two routes ABOVE the guard
-    // that HANDED SOMETHING OUT (`POST /pair`, and the connect page's panel), because a request whose `Host`
-    // nobody declared is the DNS-rebinding shape (`tracking:loombot-checks-no-origin-or-host`, gap 3) and from
-    // inside it looks EXACTLY like a local one: a rebinding page is on loopback and a browser adds no proxy
-    // header of its own. Those two routes are gone, and the duplication went with them.
     const misnamed = originAndHostRefusal(req, opts.publicHosts ?? []);
 
     // **THE CONNECT PAGE IS THE ONE ROUTE ABOVE THE GUARD**, because it is the way in: a person who has a
     // code needs somewhere to use it, and guarding the form would mean guarding the door with
     // itself. It reads one from a body and does nothing else - no listing, no session, nothing worth reaching
     // unauthenticated for its own sake - and it never echoes back what was typed. See `pairingRoute`.
-    // **IT USED TO BE TWO ROUTES, and the second one is gone** (2026-10-05): `POST /pair` minted a code as
-    // JSON for any caller this machine considered local. A code is shown on loombot's own terminal now
-    // (`serve.ts`), which is the one sink a remote caller cannot read - and the page below may CAUSE that
-    // showing without ever minting a different code.
     // **IT IS THE ONLY NAME THE DOOR HAS** (`PAIRING_PREFIX`). A second name would be a second route the
     // guard has to exempt, which is exactly what the one-prefix rule exists to make impossible.
 
@@ -1959,8 +1912,8 @@ export function serveRegistry(
     // that a kill -9 leaves lying, in the machine-global place this change is moving away from.
     //
     // ABOVE THE GUARD because the caller cannot have a session: it is a process starting up, not a browser.
-    // **LOOPBACK PEERS ONLY**, so `--host 0.0.0.0` does not answer the network with a directory path. It is
-    // not a secret the way the token is — `ps` and `lsof` tell a local process the same thing — but a path
+    // **LOOPBACK PEERS ONLY**, so a request carried in from the relay or a tunnel is not answered with a
+    // directory path. It is not a secret the way the token is — `ps` and `lsof` tell a local process the same thing — but a path
     // names this machine's layout, and the port-conflict caller is always local. A page in a browser cannot
     // read it either: we send no CORS header, so a cross-origin fetch gets an opaque response.
     //
@@ -1981,16 +1934,6 @@ export function serveRegistry(
     if (path === "/apis/version" && req.method === "GET") {
       return Response.json({ protocol: PROTOCOL, capabilities: [...CAPABILITIES] });
     }
-
-    // **`GET /slots` WAS HERE, AND IT IS GONE (2026-10-17).** It existed for ONE caller: the page the
-    // EDGE served, whose document was built at the relay with two holes in it (this machine's directory and
-    // its account line), which the carried page then asked for over the tunnel (`client/remote.js`
-    // `fillPageSlots`) and substituted verbatim into itself. That page, the artifact it came from and the
-    // service worker its request rode are one retirement, so the route has no consumer left: a phone that
-    // wanted this machine's account line reached it through a document, and the client that replaced it holds
-    // a socket instead (`relay/peer/client.ts`). WHAT STAYS is the argument the route was fixed for:
-    // `servedPage` still hands `pageSlots` the same two values for the document a browser HERE gets, with
-    // `onRelay` saying whether the reader is a phone (`account_line.ts`, and the page route below).
 
     if (path === "/apis/server" && req.method === "GET") {
       // LOOPBACK GETS ALL OF IT, AND EVERYONE ELSE GETS THE ONE FIELD THAT IS NOT THIS MACHINE'S OWN
@@ -2026,21 +1969,6 @@ export function serveRegistry(
       });
     }
 
-    // **THE PALETTE, PUBLISHED** — the one line an app needs to look like loombot instead of guessing:
-    // a link element in its head pointing at /theme.css. Same origin as the app's own assets, so it
-    // resolves both inside the panel's iframe and in a standalone tab opened from the URL workers.viewer.show() returns.
-    //
-    // ABOVE THE COOKIE GUARD on purpose. A colour is not a secret (the connect page below is built from the
-    // same string and is served to anyone who asks), it must arrive before first paint rather than after a
-    // session is established, and a stylesheet that 401s would leave an app page looking broken in exactly
-    // the state where a person is least able to tell why. shared/theme.ts has the rest of the argument.
-    // **`/theme.css` AND `/loom.js` WERE DELETED HERE ON 2026-12-12** (the owner's rule, and card 89b0).
-    // `/theme.css` and `/assets/theme.css` answered the same 6,970 bytes with the same ETag - one file wearing
-    // two names, and the two apps linked the ROOT one. The asset path is the name now; app pages say
-    // `/assets/theme.css`. `/loom.js` had no importer at all: measured in both apps' `app.js`, `task-board` has
-    // no bare specifier and `file-viewer` imports only its own `./code.js` - they draw loom's chrome from class
-    // names and the sheet's rules. A published module nobody imports is a vocabulary nobody speaks.
-
     // **NO ICON, AND NO 401 EITHER.** Every page loombot serves now DECLARES its icon in the head, so a browser
     // with an icon to follow does not come here at all -- measured over CDP 2026-10-10: with `<link
     // rel="icon">` in the document, a session page's whole request list has no icon in it, not even
@@ -2050,7 +1978,7 @@ export function serveRegistry(
     // console, on a page that is otherwise working (reported 2026-10-01). So the answer is the quiet one, and
     // the browser stops asking for a day. The ICON ITSELF is `brand_icon.ts`'s (a `data:` URI, four heads).
     //
-    // ABOVE THE COOKIE GUARD, with `/theme.css` and for the same kind of reason: the connect page is a page,
+    // ABOVE THE COOKIE GUARD: the connect page is a page,
     // the browser asks for its icon too, and a request that asks nothing and says nothing should not be
     // refused for the want of a session. Nothing is disclosed -- there is no body, and the status is the
     // same for every caller, cookie or none.
@@ -2072,7 +2000,7 @@ export function serveRegistry(
     // the whole argument — and the credential comparisons below still decide WHICH socket this is.
     //
     // **THE ROUTES ABOVE IT** are the ones that must answer a caller holding nothing at all: the pairing
-    // page and its three exchanges, then `/apis/version`, `/apis/server`, `/theme.css` and
+    // page and its three exchanges, then `/apis/version`, `/apis/server` and
     // `/favicon.ico`. Each says why in its own comment, and none of them is a socket, a session or a stop.
     //
     // **THE NAME CHECK, BEFORE THE CREDENTIAL, and cheap on purpose**: no HMAC is computed for a request
@@ -2105,10 +2033,8 @@ export function serveRegistry(
       const sessionId = decodeURIComponent(appWs[1]);
       const name = decodeURIComponent(appWs[2]);
       const given = url.searchParams.get("player") ?? "";
-      // ONE COMPARISON, against the credential loombot MINTED for this registration and wrote nowhere. It
-      // checked `.player` in the app directory when none matched, until the scan went on 2026-09-24: a
-      // directory with a `.player` in it could then speak for the channel of an app it has no process
-      // behind, which is the second answer to "what app is this" that deletion removes.
+      // ONE COMPARISON, against the credential loombot MINTED for this registration and wrote nowhere: no
+      // file in an app directory can speak for the channel of an app it has no process behind.
       const how = registry.registered.verdict(sessionId, name, given);
       if (how !== "match") {
         // RECORDED BEFORE THE ANSWER, and the order is the point: a test reads the tally AFTER the client
@@ -2127,13 +2053,6 @@ export function serveRegistry(
       return appSocket(req, sessionId, name);
     }
 
-    // **THE PAGE'S OWN TOKEN IS GONE, AND THIS IS WHERE THE BRANCH THAT CHECKED IT WAS** (card
-    // t20261024-022904-fb60). `?cred` was minted per registration and spliced into the `index.html` loombot
-    // serves, so a page could admit itself to its own SOCKET. A page has no socket: its data is `POST
-    // __event` under its own address, carried by the same session cookie as every other request a browser
-    // makes, and by the service worker at the edge when the app is published. loombot mints nothing for a
-    // page and splices nothing into an app's bytes for one, so a request presenting `?cred` presents
-    // nothing: it falls through to the refusal below with every other uncredentialled socket.
     if (appWs) {
       // **NO CREDENTIAL AT ALL, AND THE COOKIE IS NOT ONE.** Refused HERE, above the guard, and the tally
       // records which door that was: a handshake carrying a session cookie is refused by `no-credential`,
@@ -2342,8 +2261,7 @@ export function serveRegistry(
     // MACHINE rather than about one session, and all of them behind the guard above (saving a model is not
     // something an unauthenticated caller gets to do, and the state names paths and a variable NAME).
     // Everything they enforce lives in `provider_api.ts`: a save ends in a live call, and a delete takes the
-    // file's default with it when the default named what went. The sixth - `POST /apis/provider/key` - was deleted
-    // on 2026-10-17: it had no caller anywhere in the tree (see `provider_api.ts`'s header).
+    // file's default with it when the default named what went.
     //
     // THE LIST IS SPELLED OUT, so A NEW ROUTE THERE IS DEAD UNTIL IT IS NAMED HERE - measured 2026-10-05, when
     // `/apis/provider/delete` answered 404 from this file while `provider_api.ts` was serving it happily.
@@ -2677,12 +2595,11 @@ export function serveRegistry(
     // stopping that server is how one goes. NO DIRECTORY IS A TAB: one nobody is running is exactly the
     // tab that opens onto a live-looking page with nothing behind it.
     //
-    // `player` is here, and NOT because a tab prints it: since 2026-10-20 the strip draws ONE dot with two
+    // `player` is here, and NOT because a tab prints it: the strip draws ONE dot with two
     // states — the app's channel is up or it is not — and no words at all, because "player gone" and "no
     // player" were loom's own bookkeeping on a tab. The FACT stays because it is load-bearing elsewhere,
     // and it is why this is a projection of the LIVE peers: a page's POST is answered by the player socket
-    // or not at all. **`viewers` IS DELETED WITH THE BROWSER SOCKETS** (card t20261024-022904-fb60) — a
-    // page is a request, and nothing in this process counts them.
+    // or not at all. A page is a request, and nothing in this process counts them.
     const appsMatch = path.match(/^\/session\/([^/]+)\/apps$/);
     if (appsMatch && req.method === "GET") {
       const id = decodeURIComponent(appsMatch[1]);
@@ -2707,17 +2624,9 @@ export function serveRegistry(
       const id = decodeURIComponent(appMatch[1]);
       const name = decodeURIComponent(appMatch[2]);
       const rest = appMatch[3] ?? "";
-      // NO `ws` CASE HERE ANY MORE. The socket is decided ABOVE the cookie guard — the `?player` and
-      // `?cred` branches — because neither of its two credentials is a session, and a socket with
-      // neither of them must not be admitted by the cookie this route is behind. A `ws` path never
-      // reaches this line: those branches have already answered it.
-      /**
-       * **`POST /session/<id>/app/<name>/leaving` IS DELETED** (card t20261024-022904-fb60), and this is where it
-       * was. It existed for ONE cause: the panel saying it was about to swap the iframe for another app, so a
-       * departure could be labelled instead of guessed at. There is no departure to label — no page socket,
-       * no close, nothing a cause could be attached to — and the panel's await went with it. A request to
-       * this path falls through to the app's own route below, which has no name `leaving` and refuses it.
-       */
+      // NO `ws` CASE HERE. The socket is decided ABOVE the cookie guard (the `?player` branch), because its
+      // credential is not a session, and a socket without one must not be admitted by the cookie this route is
+      // behind. A `ws` path never reaches this line.
       if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
       /**
        * **THE APP'S DATA, AS ONE POST - an app is fetch-first and has no socket** (card t20261024-022904-fb60).
@@ -3356,9 +3265,8 @@ export function serveRegistry(
 
     // The page for one agent: /session/<id>
     //
-    // No cookie is planted here any more. This used to be the one-time exchange that turned `?token=` in the
-    // query string into a cookie, and then the place a typed key or code was redeemed for one. Neither exists:
-    // the three exchanges are the door's own endpoints, and nothing here reads a credential from a request.
+    // No cookie is planted here: the three exchanges are the door's own endpoints, and nothing here reads a
+    // credential from a request.
     // THE SCRIPT AND THE STYLE: separate files with their hash in the URL, which the browser keeps for a
     // year (`page_assets.ts`). Before the page routes and after the guard, like everything else that is not
     // the way in. A URL this build does not have is a 404 and never another file's bytes.
@@ -3461,42 +3369,17 @@ export function serveRegistry(
         }
       } catch { /* see above: the socket reports it */ }
       // EMBEDDED, so the panel is painted by the load rather than by a read: switching sessions is a
-      // full document load (every row is a real anchor), and this page used to show an empty sidebar until
-      // `GET /apis/sessions` came back. `registry.list()` is that route's own projection, after the start above,
+      // full document load (every row is a real anchor). `registry.list()` is that route's own projection, after the start above,
       // so the first paint is already in the order the next read will confirm.
       return page();
     }
-    // **THE ONE DOOR WITH NO SESSION IN IT, AND IT IS THE SAME DOCUMENT** (2026-10-22, card
-    // t20261022-043219-09eb). `/` used to be a page of its own — `loombot/home_page.ts` and
-    // `client/pages/home.js` — and the difference that cost was measured rather than argued: the composer there
-    // had no `#chips` element and no paste handler at all, so a screenshot pasted on it was dropped on the
-    // floor, while the SAME client's session page (`client/pages/session.js`) sends text and pictures as one
-    // message on both homes. Two pickers, one of them unable to attach, is a difference with no case behind it.
-    //
-    // So `/` is the session document with `HERE === "new"` (`client/panel.js` reads it off the path), which is
-    // exactly what the relay client serves at `/client/` — one document, one script, every picker in the
-    // system. `/open` is still not a second door: it falls through to the 404 below.
+    // **THE ONE DOOR WITH NO SESSION IN IT, AND IT IS THE SAME DOCUMENT**: `/` is the session document with
+    // `HERE === "new"` (`client/panel.js` reads it off the path), exactly what the relay client serves at `/client/`.
+    // `/open` is not a second door: it falls through to the 404 below.
     if (path === "/") return page();
-    // THE SETTINGS ADDRESSES: what used to be a document of its own is this same document, opened on the
-    // sheet. A LOCATION still, and that is the property worth keeping - a paste, a reload, a bookmark and Back
-    // all mean what they say with no client-side history code, because the ADDRESS is the state.
-    //
-    // **AND `/settings/phone` IS NOT ONE OF THEM ANY MORE**: the phone's section was
-    // deleted with the words that had gone stale, and the address went with it rather than being left as a
-    // second way to the same page - a deleted thing whose name still answers is the bug this repo fixed the
-    // hard way. It falls through to the 404 below, exactly like `/open`.
-    //
-    // **THE THREE SETTINGS ADDRESSES ARE THE SAME DOCUMENT AS `/`** (card t20261022-t20261023-024629-d583),
-    // and that is the whole change: there used to be a SECOND document here - `loombot/settings_page.ts`, with
-    // its own bundle - so walking to settings on this machine dropped the conversation's socket to reach a
-    // form the sheet beside it already had on the edge. Xiaohu: unify DOWN, the sheet wins everywhere.
-    //
-    // THE SHEET IS WHAT MAKES THESE ADDRESSES MEAN SOMETHING NOW: `client/panel.js` `settingsWanted` reads the
-    // fragment OR the path, so all three open it on load - `/settings/devices` still names the device list
-    // (loom-hq/docs/remote-access.md 7.4d names it as the panel's address rather than as a door), it just does
-    // it with a fragment's worth of markup instead of a second document, a second script and a second copy of
-    // the sidebar to keep in step. THE FOUR ADDRESSES ARE ASSERTED TO BE ONE DOCUMENT, byte for byte, in
-    // tests/loombot_routes_test.ts.
+    // THE SETTINGS ADDRESSES ARE THE SAME DOCUMENT AS `/`, opened on the sheet: `client/panel.js` `settingsWanted`
+    // reads the fragment OR the path. A LOCATION, so a paste, a reload, a bookmark and Back all mean what they say.
+    // THE FOUR ADDRESSES ARE ASSERTED TO BE ONE DOCUMENT, byte for byte, in tests/loombot_routes_test.ts.
     if (
       path === SETTINGS_PATH || path === SETTINGS_PATH + "/models" ||
       path === SETTINGS_PATH + "/devices"
@@ -3505,16 +3388,11 @@ export function serveRegistry(
     }
 
     // **THE SENSITIVE VALUES: ONE ROUTE, TWO VERBS, AND NO PAGE** (the owner, 2026-11-24). The list lives inside
-    // the settings page now - a block of that page rather than a screen of its own - so the client reads it and
+    // the settings page - a block of that page rather than a screen of its own - so the client reads it and
     // writes it as JSON (`loombot/pii_api.ts`), the way it already reads the model and the devices.
     //
-    // `/pii` IS DELETED, AND NOT REDIRECTED: it was a document of its own that nobody reaches from anywhere in the
-    // product any more, and an address that answers for a screen that no longer exists is a lie a bookmark can tell
-    // for years. What answered it - the form, its 303 back to itself, the refusal rendered into the page - went with
-    // it, and so did the page's own markup (`shared/pii_view.ts`).
-    //
     // THE PATH IS SPELLED OUT HERE like the model's four and the devices' three, so a route added in that module is
-    // dead until it is named - the failure `provider_api.ts`'s comment records happening once already.
+    // dead until it is named.
     if (path === "/apis/pii") return await piiApi(req, piiPath(found));
     return new Response("not found", { status: 404 });
   });
@@ -3537,9 +3415,5 @@ export function serveRegistry(
   // app reloads and sees the old bytes, or worse the new page against a server that has moved on. The
   // panel also reloads the iframe on a version change (`web.ts`), which is what makes a page that ignores
   // this frame still correct; a standalone page gets the frame and can reload itself.
-  // **THE `app_replaced` BROADCAST IS DELETED** (card t20261024-022904-fb60): it existed to tell a page its
-  // bytes had been swapped, over the page's socket. A page has none, and a page on old bytes is reloaded by
-  // the PANEL when the version moves (`web.ts`), which is the half that was load-bearing. A page that
-  // ignored it was always correct, and now there is nothing to ignore.
   return server;
 }

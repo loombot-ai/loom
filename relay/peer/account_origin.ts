@@ -4,19 +4,13 @@
 // document it builds and the page READS it at boot (`documentAccountOrigin`); the deployment that stands
 // beside a different account REWRITES that line on the way out, and that rewrite is the EDGE's own
 // (`loom-hq` `apps/loom-relay/remote.ts` `withAccountOrigin`, called from its `index.ts` `clientPage`) -
-// not a function in this file. A copy lived here until 2026-10-19 (card t20261019-051604-1780) with no
-// caller in this tree, and the edge is deliberately the one file in its app that reads nothing out of
+// not a function in this file. The edge is deliberately the one file in its app that reads nothing out of
 // `loom`. What holds the two ends of the NAME together is the pair of tests that build the document from
 // this tree and grep the committed file for the line - not a module both sides import.
 //
-// WHY IT IS NOT A CONSTANT IN THE BUNDLE ANY MORE (2026-10-19, card t20261019-050119-d344). It used to be
-// `relay/peer/credential.ts`'s `ACCOUNT_ORIGIN`, compiled into the document's script as a string literal
-// (`var ACCOUNT_ORIGIN="https://loombot.ai"`, twice: once from this build's own define and once from that
-// module) and then rewritten at serve time by replacing that literal in the document's bytes - which only
-// works while the script is INSIDE the document. The document's script and sheet are now content-hashed
-// FILES with a year-long immutable cache (`tools/client_build.ts`, `loom-hq` `apps/loom-relay`
-// `assets/_headers`), so a byte of a hashed file that depends on the deployment is a byte that cannot be
-// cached at all: the account's address is now a HOLE IN THE DOCUMENT, and not one of the hashed files
+// WHY IT IS NOT A CONSTANT IN THE BUNDLE: the document's script and sheet are content-hashed FILES with a
+// year-long immutable cache, so a byte that depends on the deployment cannot be in them: the account's
+// address is a HOLE IN THE DOCUMENT, and not one of the hashed files
 // contains it. That is the assertion, in `tests/client_build_test.ts` (the bundle) and in
 // `loom-hq/apps/loom-relay/tests/relay_assets_test.ts` (the committed files): grep the hashed files for the origin
 // and there is nothing to find.

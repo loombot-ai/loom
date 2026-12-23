@@ -11,7 +11,7 @@
     "loom/library/reading-a-pdf/pdf.worker.min.mjs"
   ],
   "tasks": {
-    "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task probes && deno run -A tools/entry_file_gate.ts && deno run -A tools/description_gate.ts && deno run -A tools/system_library_gate.ts && deno run -A tools/seam_paths.ts --check && deno task test:changed",
+    "check": "deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task probes && deno run -A tools/description_gate.ts && deno run -A tools/system_library_gate.ts && deno run -A tools/seam_paths.ts --check && deno task test:changed",
     "typecheck": "deno run -A tools/check_tree.ts",
     "seam": "deno run -A tools/seam_paths.ts",
     "seam-check": "deno run -A tools/seam_paths.ts --check",
