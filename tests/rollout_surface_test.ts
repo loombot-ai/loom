@@ -3571,13 +3571,15 @@ Deno.test("eviction tells the agent, and only live children are candidates", asy
   });
   try {
     const root = rollout.start();
+    // Both children must be idle to be evictable; a scripted `final` turn parks them there. The FIRST parks
+    // before the second is spawned, so it is the longest idle by construction: started together, either could
+    // hand off first by a millisecond, and the victim was then the other one (1 run in 80 measured).
     const first = await rollout.spawn({ name: "one", task: "x" }, root);
+    await waitFor(() => first.status === "idle", 5000);
     const second = await rollout.spawn({ name: "two", task: "x" }, root);
     assertEquals(root.procFree, 0, "two sub-agents at 3 each fill a budget of 6");
     assertEquals(root.harnessNotices.length, 0, "nothing evicted yet, nothing to say");
-
-    // Both children must be idle to be evictable; a scripted `final` turn parks them there.
-    await waitFor(() => first.status === "idle" && second.status === "idle", 5000);
+    await waitFor(() => second.status === "idle", 5000);
 
     const third = await rollout.spawn({ name: "three", task: "x" }, root);
     assertEquals(third.name, "three", "the spawn that needed room succeeded");
