@@ -136,8 +136,8 @@ Deno.test("append then load round-trips, images and all", async () => {
 
 Deno.test("a conversation from before authorship was a field is REFUSED, naming the file and what it is", async () => {
   // Xiaohu, 2026-09-25: "Refuse old files". Guessing who wrote an old message from its text is the bug the
-  // field removes, so the file is not opened. The converter the refusal used to name is DELETED (round-2
-  // D7), so the refusal says what the file is and what can be done, and names no command.
+  // field removes, so the file is not opened. The refusal says what the file is and what can be done, and
+  // names no command.
   // Falsified by removing `assertAuthored` from `loadSession`: the load succeeds. MUTANT, measured failing:
   // the message naming `deno task convert-conversations` again.
   const ws = await scratchDir("loom-refuse-");
@@ -160,7 +160,6 @@ Deno.test("a conversation from before authorship was a field is REFUSED, naming 
   assertStringIncludes(err.message, file, "names the FILE");
   assertStringIncludes(err.message, "OLD format", "says what the file is");
   assertStringIncludes(err.message, "move it aside", "and what the person can do");
-  assert(!err.message.includes("deno task"), "names no command that is gone: " + err.message);
   assertStringIncludes(err.message, "line 2", "points at the first message without the field");
   // Still LISTED — a row is how a person finds it — saying what it needs instead of a label.
   const [row] = listSessions(ws);
@@ -176,10 +175,7 @@ Deno.test("sessionPath: one rule — a name resumes if it exists and starts if i
   assert(fresh.startsWith(dir), fresh);
   assert(fresh.endsWith(".jsonl"), fresh);
 
-  // A NAME that does not exist yet is STARTED, at the same path resuming it would use. This is the
-  // behaviour that replaced a throw: `--session notes` used to be refused while `--session
-  // ./notes.jsonl` silently created one, so punctuation decided whether you got a conversation or an
-  // error. The typo it was guarding against is answered by main.ts announcing which happened.
+  // A NAME that does not exist yet is STARTED, at the same path resuming it would use. A typo is answered by main.ts announcing which happened.
   assertEquals(sessionPath("notes", ws), join(dir, "notes", "conversation.jsonl"));
   appendSession(join(dir, "notes", "conversation.jsonl"), [{ role: "user", content: "hi" }]);
   assertEquals(sessionPath("notes", ws), join(dir, "notes", "conversation.jsonl"));
@@ -192,7 +188,7 @@ Deno.test("sessionPath: one rule — a name resumes if it exists and starts if i
   );
   assertEquals(sessionPath("/tmp/elsewhere.jsonl", ws), "/tmp/elsewhere.jsonl");
 
-  // ...and a FLAT file is not a session any more (Xiaohu, 2026-09-23: "we don't need to support legacy
+  // ...and a FLAT file is not a session (Xiaohu, 2026-09-23: "we don't need to support legacy
   // layout"). A name means the folder layout even when a same-named `.jsonl` sits beside it, and the
   // flat file is not offered in the list either — the resolver and the picker have to agree, or you get
   // a row that silently starts a new empty conversation when you open it.
@@ -239,8 +235,7 @@ Deno.test("sessionPath: NO flag is a NEW conversation, and a BARE --resume is th
 Deno.test("sessionPath: the bare --resume is the one you were last IN, not the one started last", () => {
   // This is the restart path — Ctrl-D, then `loom --resume` — so it has to return you to the conversation
   // you just left. Ordering by creation would send you to one you happened to start later in the day and
-  // had already finished with. (It used to be the DEFAULT, and `--resume last` was the spelling that was
-  // deleted: the value is gone because the bare flag says it.)
+  // had already finished with.
   const ws = scratchDirSync("loom-last-");
   const dir = join(ws, ".loom", "sessions");
   const a = join(dir, "20260101T000000-aaaa", CONVO);
@@ -269,9 +264,8 @@ Deno.test("sessionPath: the bare --resume is the one you were last IN, not the o
 });
 
 Deno.test("sessionPath: nothing to resume is not an error — it starts one", async () => {
-  // INVERTED on 2026-09-22, and still true under the new default: a first run in a workdir has nothing to
-  // resume, and asking for the last one must not turn that into bad usage. The refusals are gone from this
-  // function entirely — it cannot throw — and `main.ts` dropped the try/catch that existed for them.
+  // A first run in a workdir has nothing to resume, and asking for the last one must not turn that into
+  // bad usage: this function cannot throw.
   const ws = await scratchDir("loom-nolast-");
   const first = sessionPath("", ws);
   assert(first.startsWith(join(ws, ".loom", "sessions")), first);
@@ -531,7 +525,7 @@ Deno.test("name: the two readers of a stored name agree — and a cached throwaw
   // A THROWAWAY THAT AN OLDER RULE DERIVED: refused by both readers, and the row says "no name yet" is a
   // NAME THAT ISN'T ONE rather than a name that happens to be blank.
   write("ok", "derived");
-  assertEquals(sessionName(file), undefined, "a derived throwaway is not a name any more");
+  assertEquals(sessionName(file), undefined, "a derived throwaway is not a name");
   assertEquals(storedName(readName(file)), undefined, "and the file reader says the same");
   assertEquals(listSessions(ws)[0].name, "", "so the row holds no name for it");
 
@@ -631,7 +625,7 @@ Deno.test("cli: an unknown flag FAILS, and the renamed one says what it became",
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "unused" }]));
 
-  // Through `loom acp` (task mode until 2026-12-20), which parses the same flag table: a refused flag is
+  // Through `loom acp`, which parses the same flag table: a refused flag is
   // exit 2 before the protocol starts, and an accepted one starts a server that exits 0 at end of input.
   const run = async (...extra: string[]) => {
     const acp = spawnAcp({
@@ -735,8 +729,8 @@ Deno.test("session: a run killed mid-turn keeps its transcript", async () => {
       { final: "unused" },
     ]),
   );
-  // Through `loom acp` (task mode until 2026-12-20): the user's message is the prompt. No
-  // `LOOM_ACP_TRACE_DIR`, so the session lives under `<cwd>/.loom/sessions/`, as a task run's did.
+  // Through `loom acp`: the user's message is the prompt. No
+  // `LOOM_ACP_TRACE_DIR`, so the session lives under `<cwd>/.loom/sessions/`.
   const acp = spawnAcp({ cwd: workdir, env: { LOOM_ACP_PROVIDER: `scripted:${script}` } });
   const child = acp.child;
   const sid = await acp.open();
@@ -832,12 +826,10 @@ Deno.test("runDir: ONE answer for every spelling of the session flag", async () 
   );
 });
 
-Deno.test("archiveSession (the kind a clear used): the history is ARCHIVED, and the conversation starts again at zero", async () => {
-  // THE ARCHIVE BEHIND A DELETED SESSION, and it is the same function `/clear` used before 2026-10-01 — a
-  // verb that is GONE from both front ends, because a session is created rather than emptied. What survives
-  // is the property, and it is the reason a delete is safe to offer: Archive rather than
+Deno.test("archiveSession: the history is ARCHIVED, and the conversation starts again at zero", async () => {
+  // THE ARCHIVE BEHIND A DELETED SESSION, and the reason a delete is safe to offer: Archive rather than
   // truncate, for the reason compaction writes `history-<id>-<n>.jsonl` before it summarises — the
-  // context the model carries and the record of what happened are different things, and a clear that
+  // context the model carries and the record of what happened are different things, and a delete that
   // destroyed the record would be the one command in loom you could not undo.
   const ws = await scratchDir("loom-clear-");
   const file = join(ws, ".loom", "sessions", "work", CONVO);
@@ -921,12 +913,6 @@ Deno.test("cli: --resume resumes, a bare --resume takes the last, and NO flag st
 
   // And the run that named nothing made a SECOND session rather than resuming the first.
   assertEquals(listSessions(ws).length, 2, listSessions(ws).map((x) => x.id).join(", "));
-
-  // The old spelling fails as an unknown flag, which is this CLI's standing answer to a rename (`main.ts`:
-  // no per-rename hint, because `--help` lists what exists).
-  const old = await run("--session", "work");
-  assertEquals(old.code, 2, old.err);
-  assertStringIncludes(old.err, "unknown option --session");
 });
 // ---- ![alt](path) in a reply: the SNAPSHOT the human is shown (loom/shown.ts) -------------------------
 

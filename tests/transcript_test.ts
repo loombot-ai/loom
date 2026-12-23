@@ -1,9 +1,6 @@
 // The projection: transcript -> what the screen shows.
 //
-// This is where the display's correctness lives now. The screen used to be assembled from `Activity`
-// events while a RESUMED screen was assembled from the transcript, and the two disagreed — an agent's
-// prose on a turn that also called a tool reached only the transcript, so loom looked like it had
-// ignored a direct question. One projection, tested here, makes that unrepresentable.
+// This is where the display's correctness lives: the live and the RESUMED screen are one projection.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
   type Item,
@@ -57,9 +54,7 @@ Deno.test("project: the system prompt is never a turn", () => {
 
 Deno.test("project: WHO WROTE IT decides the lane — the field, never the text", () => {
   // A message FROM loom is the harness talking: treating one as your turn would put words in your mouth.
-  // And a PERSON typing "[loom] …" is still a person — drawn as you, undimmed. It used to be classified by
-  // its first six characters, so that message was drawn as loom's voice (who-wrote-this-message-is-a-field
-  // §1, measured). Falsified by making `project` read `startsWith("[loom]")` again: the second item flips.
+  // And a PERSON typing "[loom] …" is still a person — drawn as you, undimmed. Falsified by making `project` read `startsWith("[loom]")` again: the second item flips.
   const items = project([
     {
       role: "user",
@@ -166,8 +161,7 @@ Deno.test("project: an image block is named, not dropped", () => {
 // `parked`. Falsified by dropping the notices loop from `observe`: this test then finds no notice.
 //
 // WHICH lines are notices is a FIELD of the handoff (`OutputBuffer.notice` -> `Handoff.notices`), built
-// here by a real buffer. It used to be every line starting `[loom]`, so an agent's own reply line that
-// began with the prefix was drawn dimmed as the harness. Falsified by reading the lines again: the reply's
+// here by a real buffer, never by the `[loom]` prefix. Falsified by reading the lines again: the reply's
 // "[loom] …" line becomes a second notice.
 Deno.test("observe: a handoff's notices reach the screen; prose does not double up", async () => {
   const { observe } = await import("../loom/cli/mod.ts");

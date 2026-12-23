@@ -126,8 +126,7 @@ export function lastAssistantIndex(messages: readonly Record<string, unknown>[])
  * accept them; DeepSeek v3.2, Qwen3 Coder, GLM 4.7, Devstral 2, MiniMax M2.5, gpt-oss-120b and Kimi K2.5
  * REFUSE the request ("You invoked an unsupported model or your request did not allow prompt caching"),
  * Kimi K3 too ("This model doesn't support the cachePoint field") — and every one of them answers the
- * same request without points. So any other model gets none: its request is byte-identical to what
- * `--no-cache` sent before round-2 D3 removed it. Not a switch — the model decides, nothing else.
+ * same request without points. So any other model gets none. Not a switch — the model decides, nothing else.
  *
  * EXACT on the last measurement, both directions: `tools/bedrock_cache_probe.ts` sends every text model
  * and inference profile in us-west-2 and us-east-1 a ~5.5k-token request with a point, and a test pins

@@ -453,15 +453,12 @@ function App(
           const { aborted, execRunning } = session.interrupt();
           if (aborted) notice("  interrupted — say what to do instead");
           else if (execRunning) {
-            // NAMES THE LEVER. This used to end "which Esc cannot stop yet" — wrong about the key
-            // (Ctrl-C is the interrupt now) and wrong about the future: there is no finer cancel coming,
-            // because a repl is a subprocess and ending its exec means ending it. In the incident this
-            // comes from, the user pressed the key, read a sentence offering nothing, and killed the
-            // session (tracking:an-exec-can-hang-for-hours-unseen-and-unkillable).
+            // NAMES THE LEVER. There is no finer cancel, because a repl is a subprocess and ending its
+            // exec means ending it. In the incident this comes from, the user pressed the key, read a
+            // sentence offering nothing, and killed the session
+            // (tracking:an-exec-can-hang-for-hours-unseen-and-unkillable).
             //
-            // The lever it named was `/kill`, removed 2026-09-24 (Xiaohu: "you can use a subagent to do
-            // it"), so the only thing that ends an exec now is the AGENT — and saying so is itself the
-            // move: a person speaking is a reason to promote a running exec, so the turn comes back
+            // The only thing that ends an exec is the AGENT — and saying so is itself the move: a person speaking is a reason to promote a running exec, so the turn comes back
             // within ~5s (`repl/repl.ts`) and `repl_stop` ends it. What that does not cover is a
             // provider call in flight; see the tracking doc's State block.
             notice(
@@ -589,8 +586,7 @@ function App(
     }
     if (result.switchTo) {
       // `/new` or a pick in the session list: both are a switch, and `main.ts` reopens the path it is
-      // handed. There is no second flag any more — `/clear`, which switched to the SAME path and had to
-      // say so, is gone, so a switch is always a different conversation.
+      // handed.
       outcome.switchTo = result.switchTo;
       exit();
     }
@@ -1277,8 +1273,8 @@ function when(at: number): string {
 }
 
 async function runCommand(line: string, session: Session): Promise<CommandResult | null> {
-  // parseCommand, not a startsWith of its own: this guard and dispatch's used to be separate
-  // and disagreed about " /promt", which reached the model instead of being rejected.
+  // parseCommand, not a startsWith of its own: a separate guard disagrees with dispatch's about
+  // " /promt", which then reaches the model instead of being rejected.
   if (!parseCommand(line)) return null;
   try {
     return await dispatch(line, { session, arg: "" });

@@ -184,9 +184,8 @@ export function buildSystem(
  * tool (`repl_run`, `repl_sh`, `wait`, `repl_stop`, `repl_list`) has a schema in `NATIVE_ARGS` that is
  * sent with every request, so the prompt says for those only what no single tool owns. `read`, `search`,
  * `edit`, `sh`, `help` and `loom` are not native tools: they are globals inside the repl SUBPROCESS, and
- * their only schema is `NATIVE_SPECS` — which reached the agent, until 2026-10-21, as a signature list in
- * this prompt and nothing else, the full text being one `help(x)` turn away. Measured, that turn was
- * never spent: 0 `help(x)` calls in 140 trials. So `verbs.ts` `verbHelps` prints the specs here — 7,702
+ * their only schema is `NATIVE_SPECS`. A signature list with the full text one `help(x)` turn away
+ * does not work: measured, that turn was never spent: 0 `help(x)` calls in 140 trials. So `verbs.ts` `verbHelps` prints the specs here — 7,702
  * bytes, carried once and CACHED, against a class of error that cost a SWE-bench task.
  *
  * What this fixed, beyond tidiness. The kinds used to be introduced in four different bullets — module
@@ -244,14 +243,10 @@ says how to fix it if one does.`;
  * **The split is the first sentence, because it is the thing that decides which rules apply.** `tools.*`
  * is code loaded into ONE repl: no process, no slot, nothing to stop, and invisible to your other repls.
  * `workers.*` is a process you own: it costs a slot, it can wake you, and it is killable by name from any
- * repl of yours. One namespace held both until 2026-09-24, and every special case in the prose existed
- * because of that (`tracking:tools-and-workers-split`).
+ * repl of yours.
  *
- * **Every verb here is `async` and every bullet renders `await`.** Two of them did not until 2026-09-23:
- * `agent` and `shell` arrived from the old `workers.*` namespace in an earlier rename (2affed9) and kept
- * their wording, while `module` and `mcp` came from `tools.mount.*` and kept theirs. The asymmetry was
- * pure prose drift — the implementations have always been `async … Promise<string>` — but it is exactly
- * the drift `verbspecs.ts` declares `async` to prevent for the in-repl verbs: un-awaited, the start still
+ * **Every verb here is `async` and every bullet renders `await`**, the drift `verbspecs.ts` declares
+ * `async` to prevent for the in-repl verbs: un-awaited, the start still
  * happens, `workers.<name>` is `undefined` on the very next line, and the resolved value that IS the
  * promised surface report is lost. Test-guarded by `rollout_surface_test.ts`, "prompt: every verb that
  * loads or starts is shown as awaitable".

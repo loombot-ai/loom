@@ -1,8 +1,7 @@
 // The `Attachment` VALUE — a file that rides along with whatever message it is part of.
 //
-// It was `attach.ts` until 2026-10-18, when `attach(path)` was merged into `read`: ONE verb opens a file,
-// and the file's own bytes decide whether what comes back is numbered text or an Attachment, so there is
-// no longer a name for the caller to choose between.
+// ONE verb opens a file (`read`), and the file's own bytes decide whether what comes back is numbered
+// text or an Attachment.
 //
 // **WHAT LEFT THIS FILE, and why.** It used to hold the sendable check — a boolean plus the refusal — on
 // the ground that it was where a file became an Attachment. It is not the only place a file becomes a

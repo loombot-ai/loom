@@ -1,11 +1,7 @@
 /**
  * The RULES half of the BOARD example — tic-tac-toe, and the honest test of this interface.
  *
- * This app was loombot's until 2026-09-22. `loombot/game.ts` refereed it inside the daemon: a `move` frame
- * was applied, persisted and broadcast by the server that serves every app, so one game's rules were a
- * restriction on every app (`move` was a reserved event name) and the rules could not be read, tested or
- * changed by the agent that owned the app. The arithmetic below is that referee, ported unchanged; what is
- * new is that it lives beside its page, where any app's rules live.
+ * The arithmetic below is the referee, and it lives beside its page, where any app's rules live.
  *
  * ## THE SPLIT, which is the whole reason a board is worth shipping as an example
  *

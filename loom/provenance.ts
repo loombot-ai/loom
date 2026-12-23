@@ -34,8 +34,6 @@ export type WorkerKind = "agent" | "shell";
  *
  * NOT A CLOSED SET ON DISK: a stored notice is opened whatever its kind (`isAuthored` asks only that `about` is
  * there), and every reader that branches on a kind falls through to a plain notice for one it does not know.
- * That is how a file from an older loom - whose refusal notices say `quarantine`, the name this kind had
- * before - still opens and renders; the old name is deliberately NOT in this union.
  */
 type About =
   | { kind: WorkerKind | "repl" | "mcp"; name: string }
@@ -91,9 +89,7 @@ export function isHuman(m: ChatMessage): boolean {
  * The last request in a transcript — what the conversation is ABOUT, and the label a session row shows.
  *
  * ONE rule for both readers: `listSessions` (a closed session, from its file) and loombot's registry (an open
- * one, from the live transcript). They were two copies until 2026-09-25, and both tested
- * `typeof content === "string"` — so when image sends made a human message with an attachment content
- * BLOCKS (`render` in `worker/agent.ts`), both skipped it and labelled the session with an OLDER request.
+ * one, from the live transcript).
  *
  * A HUMAN's words, by the `from` field and never by the text: loom's own notices are the harness talking to
  * itself, and a row labelled with one would describe plumbing. The text of a block message is its text

@@ -279,7 +279,7 @@ interface NativeSchema {
 /**
  * The five native tools, declared ONCE as Zod schemas.
  *
- * One object is three things that used to be three: the JSON Schema the provider is sent
+ * One object is three things: the JSON Schema the provider is sent
  * (`z.toJSONSchema`), the TypeScript type the handler destructures (`z.infer`), and the runtime check
  * the arguments pass on the way in. They cannot disagree, because there is nothing to keep in step.
  *
@@ -451,8 +451,7 @@ interface AgentWorkerInit extends WorkerInit {
   /** MY provider — the root's, or the one my spawn named (`Rollout.#childModel`). FIXED FOR MY LIFE EXCEPT AT A
    * TURN BOUNDARY (Xiaohu, 2026-10-11): `setPendingModel` lets my owner hand me a different model, and I adopt
    * it at the top of my next turn, where nothing is in flight. So a window and a cache CAN change under my
-   * transcript now - the old rule was "they never do", which is no longer true - but never during a call, and
-   * never mid-turn. `providerSpec` below moves with it, because a label that named the old model would make
+   * transcript, but never during a call, and never mid-turn. `providerSpec` below moves with it, because a label that named the old model would make
    * the run report and the turn lines say something the provider did not do. */
   provider: Provider;
   /** The spec `provider` was built from, as a label: my `meta.json`, my turn lines and my spawn report
@@ -529,14 +528,13 @@ interface AgentWorkerInit extends WorkerInit {
    * What this worker IS, when it is not an ordinary agent. Only the compactor sets it, and it reaches
    * the provider on every call as `GenerateOptions.purpose`.
    *
-   * It is not cosmetic: compaction used to be identifiable as the call with no tool schemas, and a fork
-   * that must match the parent's cached prefix sends the same schemas as anything else. See
+   * It is not cosmetic: a fork that must match the parent's cached prefix sends the same schemas as
+   * anything else, so nothing else marks a call as compaction. See
    * `providers/types.ts`.
    *
    * It is also the RECURSION GUARD: `#maybeCompact` refuses to compact a compactor, whose history is
    * the parent's entire history and therefore over the mark from its first turn — the parent crossed
-   * that mark before spawning it. That used to be a `maxContext: 0` at the spawn, which only worked
-   * while 0 meant never-compact.
+   * that mark before spawning it.
    */
   purpose?: "compaction";
   /**
@@ -606,8 +604,7 @@ interface AgentWorkerInit extends WorkerInit {
    */
   maxContext: number;
   // No `compactDir`: the archive is this agent's own removed history, so it goes in this agent's own
-  // `trace/` — derived from `logDir` in `#compact`. It used to be plumbed from the Rollout as "the RUN
-  // dir, beside main.jsonl", which needed two sites to agree about a path neither of them owned.
+  // `trace/` — derived from `logDir` in `#compact`.
   /** Set on the root only, by an interactive driver that wants to show progress. */
   onProgress?: Progress;
 }
@@ -675,11 +672,8 @@ export function render(m: Message): ChatMessage {
       content: [{ type: "text", text: `[loom] ${m.source}:${m.name}\n` }, ...m.blocks],
     };
   }
-  // The sender's own status at flush time says everything the old "blocked" flag did,
-  // and more: `parked` means its own children are still working, `idle` means nothing
-  // in its subtree will move without input from me. The note SAYS that consequence: it read
-  // `idle, waiting for input` for both until 2026-12-10, and a parent took a child's "I'll start
-  // now" over that header and reported work as running that nothing was doing.
+  // The sender's own status at flush time says it: `parked` means its own children are still working, `idle` means nothing
+  // in its subtree will move without input from me. The note SAYS that consequence.
   const why = m.status === "idle"
     ? "idle: will not continue until you message it"
     : m.status === "parked"
@@ -731,9 +725,7 @@ export class AgentWorker extends Worker {
   readonly transcript: ChatMessage[];
   /**
    * My `trace/trace.jsonl`, saved after EVERY turn and at every handoff (`persistTrace`) — so a SIGKILL
-   * costs at most the turn in flight, for me as for the root's conversation file. It used to be written
-   * only at close, from the rollout's records, and nine sub-agent logs ending mid-turn were the evidence
-   * of what a crash took (tracking:session-review-2026-09 item 3).
+   * costs at most the turn in flight, for me as for the root's conversation file.
    */
   #trace!: TraceFile;
 
@@ -1080,9 +1072,7 @@ export class AgentWorker extends Worker {
 
   /**
    * Build and adopt the pending model. Called at the TOP of a turn, before the first provider call: nothing
-   * is in flight there, which is the whole reason the swap is allowed at all - the field comments in
-   * `AgentWorkerInit` say a provider used to be fixed for the worker whole life precisely so that no window
-   * or cache ever changed under a transcript.
+   * is in flight there, which is the whole reason the swap is allowed at all.
    */
   /**
    * RE-ASK THE ROLLOUT FOR THIS WORKER'S PROVIDER, at the top of a turn: it answers with the one it holds
@@ -1362,13 +1352,9 @@ export class AgentWorker extends Worker {
   /**
    * Is a provider call in flight? THAT is `thinking` — and it SHADOWS `running`, busy repl or not.
    *
-   * The precedence used to be the other way: live work first, because both are true whenever an exec
-   * was promoted, and saying "thinking" was held to hide the subprocess holding the run alive. Reversed
-   * on 2026-09-23 (Xiaohu's call), and the argument is promotion itself. If a provider call is open,
-   * any exec still going HAS been promoted — that is what promotion means — so it is no longer what
-   * this turn is waiting on: its value arrives later as a `[loom] repl:<name>` message. `running`
-   * therefore described the thing blocking nothing while hiding the thing a user's patience is
-   * actually being spent on.
+   * Xiaohu's call (2026-09-23): if a provider call is open, any exec still going HAS been promoted —
+   * that is what promotion means — so it is not what this turn is waiting on: its value arrives later
+   * as a `[loom] repl:<name>` message.
    *
    * NOTHING IS LOST BY IT, which is what makes this safe rather than a taste call: the busy subprocess
    * is reported as a SEPARATE field, not by the word. `cli/status.ts` prints
@@ -1451,9 +1437,7 @@ export class AgentWorker extends Worker {
    * AT MOST ONE CLOCK, and which one is decided here rather than by every caller: `busyForSec` while an
    * exec is outstanding, `idleForSec` while none is. They answer opposite questions — "how long has
    * this been running" versus "how long since it did anything" — so a single field whose meaning
-   * depended on the `running` flag beside it is a number a reader can misread, and the direction it
-   * used to be reported in was the useless one for a hung exec
-   * (tracking:an-exec-can-hang-for-hours-unseen-and-unkillable). The KEY names the meaning, which is
+   * depended on the `running` flag beside it is a number a reader can misread. The KEY names the meaning, which is
    * why this is two optional fields and not one.
    */
   get repls(): {
@@ -1535,9 +1519,8 @@ export class AgentWorker extends Worker {
     // not defined` because a helper had been defined in a different one. The prompt already warned that
     // repls do not share variables — it was in that session's prompt — so prose was not the fix.
     //
-    // A STOPPED or DEAD name is refused on the same terms, and that is Xiaohu's call, 2026-09-22. It
-    // used to be re-created silently, which made `repl_run({name})` mean either "continue where I was"
-    // or "start over with nothing" depending on history no reader could see. Two messages rather than
+    // A STOPPED or DEAD name is refused on the same terms (Xiaohu's call): re-creating it silently would
+    // make `repl_run({name})` mean "continue" or "start over" by history no reader can see. Two messages rather than
     // one, because the fixes differ: a name never used is probably a typo or the wrong repl, while a
     // name that HAD a process tells the agent its variables are gone for good.
     if (!create && name !== DEFAULT_REPL) {
@@ -2417,7 +2400,7 @@ export class AgentWorker extends Worker {
       // grow every run's history by the size of the conversation, for a copy of text that is still in
       // the conversation.
       //
-      // No `mkdir` beside it any more: `traceDirOf` created the folder when it built the path above.
+      // No `mkdir` beside it: `traceDirOf` created the folder when it built the path above.
       await Deno.writeTextFile(path, slice.map((m) => JSON.stringify(m)).join("\n") + "\n");
       archived = true;
       const spawn = this.init.compactor;
@@ -2442,22 +2425,19 @@ export class AgentWorker extends Worker {
         // The cap the compactor is TOLD is the cap `fitSummary` applies. One expression, so the
         // instruction cannot quote a number the splice does not honour.
         cap: summaryCap(JSON.stringify(slice).length),
-        // The archive path, so the instruction can name where the replaced messages went. The compactor
-        // is no longer asked to write library entries at all (Xiaohu, 2026-09-21), so `library` is gone
-        // from this call — every invitation in that prompt was being taken, expensively.
+        // The archive path, so the instruction can name where the replaced messages went.
         archive: path,
-        // 180s, MEASURED — not the /2000 ratio this used to be, which gave 90s and lost summaries.
+        // 180s, MEASURED.
         //
         // The durable half needs a provider call of its own, and that call alone costs 65-85s: it GENERATES
         // 4,000-11,000 output tokens (the library entries), and no amount of prompt caching helps output.
-        // Benchmarked against a real model on a real 366-message transcript (tools/compact_bench.ts, deleted; git show a450b66:tools/compact_bench.ts): at 90s
+        // Benchmarked against a real model on a real 366-message transcript (git show a450b66:tools/compact_bench.ts): at 90s
         // turn 1 completes and the clock expires during turn 2, so no summary is ever sent; at 180s the whole
         // compaction took 146.6s, produced a 9,911-char summary, and applied — the transcript went from 368
         // messages to 153.
         //
-        // Its OWN constant since 2026-09-25: it used to be derived from the turn deadline (`turnStallMs`),
-        // which streaming deleted — a turn is bounded by silence now, not by total time, so there is no
-        // total to derive from. The 180s is the compaction measurement above, unchanged.
+        // Its OWN constant: a turn is bounded by silence, not by total time, so there is no total to
+        // derive it from.
         //
         // **146.6s is 81% of 180s and observed output varied by a factor of three across runs, so this is a
         // mitigation, not a structural fix.** The durable order is what makes the clock stop mattering:
@@ -2862,9 +2842,9 @@ export class AgentWorker extends Worker {
     const name = call.name as Native;
 
     // VALIDATED, not cast. This is the whole reason the schemas are Zod values: the arguments come off
-    // the wire as `Record<string, unknown>`, and every handler's parameter type used to be a claim
-    // about them rather than a fact — so a non-number `seconds` silently became the ten-minute ceiling
-    // and a non-string `name` silently became `default`, each looking like the model's mistake.
+    // the wire as `Record<string, unknown>`, and a cast would make a handler's parameter type a claim
+    // rather than a fact — a non-number `seconds` silently becomes the ten-minute ceiling and a
+    // non-string `name` silently becomes `default`, each looking like the model's mistake.
     //
     // A REPLY, not a throw, like every other refusal here (budget, name collision): a throw escapes
     // the loop's try — which guards only the provider — and fails the whole worker over one bad
@@ -2915,11 +2895,8 @@ export class AgentWorker extends Worker {
     // `sh` RETURNS on a timeout rather than throwing, with `timedOut` and whatever was printed before the
     // kill — so the partial output is already in `r.stdout`. Saying so is what stops a killed command from
     // reading as one that simply produced nothing.
-    // NOT `Math.floor`: it was right when this was milliseconds and is destructive for seconds.
-    // `Math.floor(0.3)` is 0, and `sh` treats 0 as "no bound" (`opts.killAfterSec ? ... : undefined`), so
-    // every sub-second kill would have been SILENTLY disabled — the option accepted, the command unbounded.
-    // Caught by the test asserting the command really died, which is the one assertion a unit change cannot
-    // fake its way past; the `[killed ...]` notice alone would still have been absent-but-plausible.
+    // NOT `Math.floor`: `Math.floor(0.3)` is 0, and `sh` treats 0 as "no bound" (`opts.killAfterSec ? ... : undefined`), so
+    // every sub-second kill would be SILENTLY disabled — the option accepted, the command unbounded.
     const secs = Number(killAfterSec);
     const bounded = Number.isFinite(secs) && secs > 0;
     const opts = bounded ? `, {killAfterSec: ${secs}}` : "";
@@ -2933,29 +2910,6 @@ export class AgentWorker extends Worker {
     ].join("\n");
     return this.repl_run({ code, name: named, create, pii }, reply, callId);
   }
-  /**
-   * `file_write` WAS HERE, and its absence is deliberate (2026-10-19, Xiaohu: "删掉 file_write").
-   *
-   * WHAT IT EXISTED FOR, and why it is not needed twice: it was the one write whose text is a TOOL
-   * ARGUMENT, so a payload never entered a JavaScript literal. `repl_run`'s `literal` argument now gives
-   * every call that same relief, and the property the deleted test pinned — the text reaches the file
-   * without a body being generated for it — is `literal`'s own invariant (`tests/repl_literal_test.ts`
-   * asserts the compiled source is the code verbatim, so the payload is in the source nowhere).
-   *
-   * WHAT EACH USE BECOMES:
-   *   text you generated      `repl_run({ code: "await Deno.writeTextFile(path, literal)", literal })`
-   *   bytes computed in a body  `repl_run` with `Deno.writeTextFile` and a value the body holds
-   *   a path outside the scope  nothing: the repl child's own `--allow-write` scope refuses it, which is
-   *                            the same refusal this handler made by hand.
-   *
-   * THE CAPABILITY THAT WENT WITH IT, written down so the loss stays a decision rather than an accident:
-   * it was the only write that worked with NO repl RUNNING — the harness did it, so the bytes landed
-   * whether or not a repl existed. He judged that not worth keeping ('file_write 没有 repl 也能跑不值得。
-   * 绝大部分时候 loom 都会开 repl'), and no parameter can give it back: a tool argument still has to be
-   * carried by some process.
-   */
-
-  // What the agent is told about this tool is its `.describe()` in `NATIVE_ARGS`, not this comment.
   /**
    * THE PII ENVIRONMENT FOR ONE EXEC: the names THIS call asked for, resolved against `~/.loom/pii.json` as
    * it is NOW and each delivered as `LOOM_PI_<name>` (`piiEnv`), plus `LOOM_PI` (every name a person
@@ -3026,16 +2980,12 @@ export class AgentWorker extends Worker {
     // The tool call id IS the exec id: a `result` has to name which exec it belongs to now that
     // a repl runs more than one at a time, and inventing a second identifier for something the
     // call already carries would be a second source of truth.
-    // No coercion: `code` IS a string, because `#dispatch` parsed it before calling. It used to be
-    // `String(code ?? "")`, a guard against the bare cast that is now a real check.
+    // No coercion: `code` IS a string, because `#dispatch` parsed it before calling.
     const ran = await repl.run(code, callId, {
       // Hand the turn back when there is ANYTHING to hand it back for.
       //
-      // This used to exclude my own repl's `output`, on the grounds that it would arrive with the
-      // tool result of the exec that produced it anyway. With `notify` gone that is no longer
-      // true: an `output` message can only be a PROMOTED exec's value, and a promoted exec's tool
-      // result is already spent — so the message is all there is, and skipping it hid the very
-      // thing worth waking for. It also makes a batch coherent: with several execs sharing one
+      // My own repl's `output` included: it can only be a PROMOTED exec's value, whose tool result is
+      // already spent — so the message is all there is. It also makes a batch coherent: with several execs sharing one
       // window, the first to be promoted releases the rest, so their values arrive together.
       // A queued message, or a sibling in this turn that already answered. The second half is
       // what stops one fast run and one slow one from delivering nothing: without it the fast
@@ -3267,7 +3217,7 @@ export class AgentWorker extends Worker {
     this.init.onProgress?.();
     try {
       // ANY message ends a wait, including my own repl's output — the same predicate the
-      // promotion look uses, since `notify` was deleted and an `output` message can now only be
+      // promotion look uses, since an `output` message can only be
       // a PROMOTED run's value, whose tool result is already spent. An agent sitting in `wait()`
       // is usually waiting on exactly that, so ignoring it would leave the thing it is waiting
       // for in the queue for ten minutes.

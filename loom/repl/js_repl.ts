@@ -192,12 +192,8 @@ function syncStdinWorkers(list: WorkerInfo[]): void {
  * Specs for the two members a shell or agent worker has. Named `workers.<name>.x` so the call site is
  * unambiguous.
  *
- * `stdin` said "Shell workers only" until 2026-09-22, and the implementation two files away says
- * otherwise: `bridge.ts` `/worker/stdin` dispatches ON THE WORKER — a ShellWorker gets `write`, an agent
- * gets `send`, which is a queued request. The prompt documented redirecting a sub-agent with this exact
- * verb while the SCHEMA denied it, and the schema is what gets read before a call. The cost of believing
- * it: kill the child and re-spawn, losing everything it had learned, where a message would have steered
- * it. `tests/worker_core_test.ts` now pins both halves.
+ * `stdin` is for both kinds: `bridge.ts` `/worker/stdin` dispatches ON THE WORKER — a ShellWorker gets
+ * `write`, an agent gets `send`, which is a queued request. `tests/worker_core_test.ts` pins both halves.
  *
  * `status` is the LIVE half of what an agent knows about a worker, and the only one: `help` carries what is
  * static. It is what distinguished a sub-agent PARKED on a provider stall from one that had finished —
@@ -469,8 +465,6 @@ function directChildren(): { pid: number; command: string }[] {
  * `loom`: FACTS about this run, from the init line — read-only values, never verbs. Verbs stay top-level
  * (called constantly, and every skill spells them bare); a fact goes here, in one place `help(loom)` lists,
  * instead of a global of its own. Xiaohu's option (b), 2026-09-28 (tracking:open-decisions-2026-09-28, item 1),
- * which replaced a `LIBRARY` global. (An `in: "library"` keyword named the same roots until 2026-09-29; it was
- * dropped for this value — tracking:search-verb, "Can the keyword go?".)
  *
  *  - `libraries`: this agent's library roots (`libraryRoots` in ../library.ts, the ones its prompt names) —
  *    passed to `search` as `in: loom.libraries` (the root sentence's instruction), a frozen array.
@@ -899,15 +893,14 @@ function settleWork(exec: string): { background: string[]; resources?: string[] 
 // written its own `sh` helper in an earlier session, and then hit `sh is not defined` because it had
 // defined it in a different repl; a global cannot have that problem.
 //
-// `killAfterSec` was called `timeout` until 2026-09-21, and the rename has a measured reason: the agent that
-// BUILT the option then passed `{timeout: 1800000}` to an 8-minute gate believing it controlled how long it
-// would WAIT for a result. It does not — it is a kill timer, and delivery is decided by promotion
+// `killAfterSec`, not `timeout`: an agent passed `{timeout: 1800000}` to an 8-minute gate believing it
+// controlled how long it would WAIT for a result. It is a kill timer, and delivery is decided by promotion
 // (`REPL_WAIT_MS`, `REPL_MAX_WAIT_MS`), a different mechanism with different constants. A value NOBODY
 // waits for is decided by neither: it is delivered the moment it settles, as a message (see the section above). A name that misleads
 // someone who has just read the implementation is a bad name. `killAfterSec` cannot be read as "hand me the
 // result after N seconds". SECONDS, not ms, because every duration the agent CHOOSES is already seconds —
 // `wait(seconds)` bounds a wait and `ttlSec` bounds a child, so `killAfterSec` bounds a command with the
-// same word for the same idea. A `killAfterMs` would have been the only millisecond value an agent passes.
+// same word for the same idea. A `killAfterMs` would be the only millisecond value an agent passes.
 // Fractions work, and are used: `ttlSec: 0.05` is established precedent for a sub-second bound in tests.
 //
 // `killAfterSec` is milliseconds, and **opt-in with no default**: the failure it prevents is real (a run

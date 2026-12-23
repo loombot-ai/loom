@@ -56,8 +56,7 @@ export function help(subject: unknown): string {
  *    context — but measured, it is the difference between a log line that reads
  *    `read(path, { from?, to? })` plus its parameters and one that reads `[Function: read]`.
  *
- * It was called `hide` until 2026-09-14, which named the `enumerable: false` and not the purpose —
- * Xiaohu's catch. That flag is still load-bearing and still the reason for `defineProperty`: a
+ * The `enumerable: false` flag is the reason for `defineProperty`: a
  * namespace must not appear to hold a tool that is really documentation, so `Object.keys(workers.weather)`
  * has to list tools only.
  *

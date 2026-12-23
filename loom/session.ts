@@ -207,9 +207,7 @@ export class Session {
   /**
    * Connected servers, by OWNER and then by name — the pair `stopWorker(name)` closes.
    *
-   * ONE map per run until 2026-09-22, which made every name run-global: spawn three children and brief
-   * them the same way — the normal thing to do — and the first mounted `tally` while the second and
-   * third were refused, by an error that never mentioned a sibling. Per owner, the refusal in
+   * Per owner, the refusal in
    * `#mountServer` is per AGENT, and a name another agent holds is not found here rather than guarded
    * by a check.
    */
@@ -728,11 +726,9 @@ export class Session {
       );
     }
 
-    // **A SERVER IS A PROCESS, and until 2026-09-22 nothing counted it.** It comes out of the MOUNTING
+    // **A SERVER IS A PROCESS.** It comes out of the MOUNTING
     // AGENT's budget at the same 1 a repl costs, refused in the same words (`agent.ts`'s repl path), so
-    // an agent meets one rule about processes rather than two. `#makeRoom` guards spawns and repls and a
-    // mount reached neither: global name-uniqueness was the only thing bounding duplication — one
-    // `slack` per run, by accident — and per agent that bound is gone.
+    // an agent meets one rule about processes rather than two.
     //
     // REFUSED, never EVICTED. `#makeRoom` stops the caller's idle children to make room for a spawn;
     // doing that here would make "mount a server" able to kill a sub-agent, which is new behaviour

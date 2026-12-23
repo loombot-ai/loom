@@ -27,9 +27,9 @@ Deno.test("a multi-line command survives embedding", () => {
   assertEquals(eval("(" + JSON.stringify(multi) + ")"), multi);
 });
 
-// The schema used to say `cmd: a shell command line`, and an agent that reads "line" as a prohibition
-// writes five calls for one job. A multi-line script has always worked — both tools hand the string to
-// `/bin/sh -c`, where a newline is a statement separator — so the description now says so, AND says what
+// An agent that reads "line" as a prohibition writes five calls for one job. A multi-line script works —
+// both tools hand the string to `/bin/sh -c`, where a newline is a statement separator — so the
+// description says so, AND says what
 // goes wrong quietly. Measured 2026-09-23: `false` then `true` on two lines exits 0, `set -e` first exits
 // 1, `false && true` exits 1, and an explicit `exit 7` propagates. Two surfaces carry the same behaviour,
 // so both are pinned here: the tool schema the provider is sent, and the spec `help(sh)` renders.
@@ -252,10 +252,7 @@ Deno.test("read refuses a non-boolean numbers rather than coercing it", async ()
   assertStringIncludes(seen, "numbers must be true or false", "and the message says what to pass");
 });
 Deno.test("the tool descriptions carry a worked example", async () => {
-  // The examples used to live in the system prompt, inside the FENCES block that taught the fenced-call
-  // syntax. Removing fences would have deleted them with it, so they moved into the tool descriptions first
-  // — which is where an example about a tool belongs, and is just as visible to the model since the
-  // description IS the tool description on the wire.
+  // An example about a tool belongs in the tool description, which IS what the model sees on the wire.
   //
   // Pinned because the loss would be silent: a model with no example still calls the tool, just worse.
   const { toolSchemas } = await import("../loom/worker/agent.ts");

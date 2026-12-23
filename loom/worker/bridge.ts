@@ -26,11 +26,8 @@ import { publishChannels, ReplChannels, withdrawChannels } from "../repl/channel
 /**
  * Why a worker did not resolve.
  *
- * It carried a second case until 2026-09-22: `workers.subagent` resolved to a HANDLE, and
- * `workers.get` took the id STRING, so passing the spawn RESULT produced `no such worker:
- * [object Object]` — a mistake I made writing a test, which was a fair sign an agent would too. Both
- * halves of it are gone with the rename: a mount returns the SURFACE it created, never an object to
- * pass on, and the address an agent holds is the NAME it chose. The id below is the repl's own
+ * A mount returns the SURFACE it created, never an object to pass on, and the address an agent holds
+ * is the NAME it chose. The id below is the repl's own
  * accounting key, so reaching this at all means a record the repl kept outlived the worker.
  */
 function noSuchWorker(id: unknown): string {

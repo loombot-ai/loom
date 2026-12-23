@@ -65,9 +65,7 @@ import {
 class H2AwareRetryStrategy extends ConfiguredRetryStrategy {
   /**
    * What the attempt about to be retried FAILED WITH (`retryFailureLabel`), read by the backoff line.
-   * Set here, synchronously, because the base class computes the delay inside the call below: the
-   * retry line used to say only "bedrock failed", and the apex 503s of 2026-09-28 were retried ten
-   * times a turn with nothing on screen to say it was the service refusing.
+   * Set here, synchronously, because the base class computes the delay inside the call below.
    */
   lastFailure = "";
   override refreshRetryTokenForRetry(
@@ -370,8 +368,7 @@ export function toConverse(
   /** Give the points lifetimes (`cacheTtls`): only for a model that takes `ttl` (`acceptsTtl`). */
   long = false,
   /** Put the prompt-cache points in at all: only for a model that takes them (`acceptsCachePoints`).
-   * Not a switch — the provider passes what the MODEL supports; without them the request is what
-   * `--no-cache` sent before round-2 D3. */
+   * Not a switch — the provider passes what the MODEL supports. */
   points = true,
 ): { system: Block[]; messages: Block[] } {
   const system: Block[] = [];
@@ -532,8 +529,7 @@ export class BedrockProvider implements Provider {
    * in 2.3s" line on stderr**, without which a long rollout riding out a rate limit looks identical to
    * one that has hung. Verified that the hook fires (3 attempts produce 2 delays).
    *
-   * NO `requestTimeout`, which until 2026-09-25 was `STALL_MS` (90 s) and was this provider's dead-
-   * connection detector. The answer STREAMS now, and a dead connection is SILENCE, which the stall
+   * NO `requestTimeout`: the answer STREAMS, and a dead connection is SILENCE, which the stall
    * watchdog in `withTurnDeadline` sees on every event (`SILENCE_MS`, 30 s); a second, SDK-level idle
    * timer beside it would only be a second number to keep in step.
    */

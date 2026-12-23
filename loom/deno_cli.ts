@@ -14,10 +14,9 @@
 //
 // and the artifact answered `[loom] unknown option --quiet` AND EXITED 0. Measured 2026-09-30, both ways:
 // from the checkout the repl wrote its file; from the artifact the turn exited 0 having written nothing. A
-// shipped loom that looks alive and is silently useless is the bug this module exists to end. The compiled
-// flavour was deleted on 2026-10-21 (`docs/release.md`), and it was the only way this process's own path
-// could ever be something that is not a Deno CLI - so there is nothing to look up and no fallback to get
-// wrong.
+// shipped loom that looks alive and is silently useless is the bug this module exists to end. No compiled
+// flavour ships (`docs/release.md`), so this process's own path is a Deno CLI - there is nothing to look
+// up and no fallback to get wrong.
 //
 // AND NO SECOND MESSAGE ABOUT A MISSING DENO. "no deno on PATH" is said by `packaging/loom.sh`, which
 // checks BEFORE this process exists and names the supported RANGE; a TypeScript copy of that sentence

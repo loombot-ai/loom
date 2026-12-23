@@ -237,20 +237,12 @@ async function main(): Promise<number> {
     console.log(VERSION);
     return 0;
   }
-  // (THE BUILD CHECK ITSELF MOVED UNDER `--doctor` on 2026-10-05. There was a `--check-runtime` flag here,
-  // answered as early as `--version` is and for the same reason: it has to run on a release artifact,
-  // where no provider is configured, there may be no HOME and there is no terminal. It is the RUNTIME
-  // row of that report now, and the ROW'S ANSWER IS THE REPORT'S EXIT CODE, so nothing about such a
-  // machine is lost - and the evidence it leaves is `.loom/doctor/repl-ran.txt`, which is what lets
-  // `tools/package.ts` check the child's work from OUTSIDE the artifact.)
   // `loom --doctor` — WHAT THIS MACHINE IS CARRYING, and whether this build can run a repl here.
   // Answered here, before the parse and before a provider is resolved, for `--version`'s reason: it is a
   // question about the MACHINE, not about a conversation, and it needs no provider, no task and no
-  // terminal. It was a second binary (`loom-doctor`) from 2026-09-23 to 2026-10-05 and is one flag again
-  // (Xiaohu) — cheap, because `loom` already imports `doctor.ts` for its own startup sweep, which is the
-  // same file this reaches.
+  // terminal.
   //
-  // EXACTLY `--doctor`, WITH NO OPTION AT ALL (2026-10-05): the report is printed and the machine-readable
+  // EXACTLY `--doctor`, WITH NO OPTION AT ALL: the report is printed and the machine-readable
   // form is written to `.loom/doctor/report.json` on every run, so there is nothing left for a flag to
   // choose. Any other word is REFUSED by the command itself, because a flag quietly ignored beside a report
   // is a run that did not do what was asked. `--help` is the one exception, and it prints THIS page: the

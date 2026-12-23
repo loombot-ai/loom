@@ -48,8 +48,8 @@ Three constraints, all of which will silently stop it firing:
   summarising one message produced 1761 chars, i.e. compaction that GREW the context. So the archived
   region has to be substantial.
 - **The compaction call is answered without consuming a step**, told apart by `opts.purpose ===
-  "compaction"` — NOT by having no tool schemas, which is how it worked until 2026-09-21. Compaction is
-  a forked sub-agent now and sends the parent's exact tool list on purpose (the prefix cache matches only
+  "compaction"` — NOT by having no tool schemas. Compaction is
+  a forked sub-agent and sends the parent's exact tool list on purpose (the prefix cache matches only
   if it does), so the payloads are identical and only the marker distinguishes them. A test double that
   keys on `tools.length === 0` will hand the compactor the ROOT's next scripted step.
 

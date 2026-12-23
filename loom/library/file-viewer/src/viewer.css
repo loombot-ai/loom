@@ -227,9 +227,8 @@ body.editing #cancel {
   flex: 1 1 20rem;
 }
 /* THE BAND A FRAME'S OWN SENTENCE ABOUT THE FILE GOES TO — a file this viewer cannot render says so
-   here, in the server's words (it was the truncation banner until 2026-10-28; the band is the same and
-   it is now the ONLY thing that uses it). loombot's own word for this colour is --notice, and it is
-   themed there, which is why there is no second rule for dark here any more. */
+   here, in the server's words. loombot's own word for this colour is --notice, and it is themed there,
+   which is why there is no second rule for dark here. */
 #notice {
   display: none;
   padding: 0.4rem 0.75rem;

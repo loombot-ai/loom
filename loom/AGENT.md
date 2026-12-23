@@ -42,8 +42,7 @@ run's traces can be uploaded at all:
   run removes its OWN `<run>/tmp` at a clean exit (`Rollout.close`); its final files are gzipped by their
   writers (`run_gzip.ts`: archives after their compaction, every agent stream at `Worker.release`); its
   close SEALS it (`run.json` `sealedAt`, `prune_runs.ts` `sealRun`). Old runs and a killed run's scratch are
-  REPORTED by `loom --doctor` (`doctor_runs.ts`) and removed only on its prompt, default no. The pid / `ps`
-  start-time liveness rule is gone - do not bring one back to "help" a sweep: a sealed run is over by its
+  REPORTED by `loom --doctor` (`doctor_runs.ts`) and removed only on its prompt, default no. A sealed run is over by its
   writer's word, and an unsealed one is never a candidate.
 - **The keep rules are `KEEP_NEWEST` 10, `KEEP_DAYS` 14, the root's last compaction archive, and SEALED**;
   a pruned run is a folder holding only its `root/trace/history-*.jsonl` and `quarantined-*.jsonl`, plain or
@@ -67,8 +66,6 @@ run's traces can be uploaded at all:
   next start. **A live worker HOLDS the path to its child's snapshot**, so deleting
   one breaks every NEW repl in that process (`Error reading config file …/repl-child/deno.json`) until it is
   restarted. Never clean `loom-run-*` by age.
-- The module header of `tmpdir.ts` was corrected on 2026-10-11 to say that a SESSION no longer uses it - if
-  an older note says the run's scratch is under the OS temp root, that note is history.
 - **A full disk takes the run down, not one write.** `loom/append.ts` `appendWhole` is the ONE rule for
   the two append-only JSONL files (`sessions.ts`'s conversation, `traces.ts`'s trace): remember the size,
   truncate back on failure, and RETHROW - a reader never sees half a line. `Session.#close` rethrows a
@@ -148,7 +145,7 @@ grace is over, because the fast one's answer settles `#answered`. `tests/answere
   sentence, said before this process exists, and it names the supported RANGE.
 - **The shape that made that a decision rather than a reflex**: a `deno compile`d artifact, where
   `execPath()` is the ARTIFACT - it answers `unknown option --quiet` AND EXITS 0, so a repl child died
-  with nothing written and nothing said. No compiled artifact ships any more (`docs/release.md`), and
+  with nothing written and nothing said. No compiled artifact ships (`docs/release.md`), and
   `tests/deno_cli_test.ts` is where the rule is stated so nobody reintroduces it. Never trust an
   interpreter's exit code for a subcommand it does not own: `child_snapshot.ts` (`deno info`) and
   `worker/docspec.ts` (`deno doc`) are the other two callers, and all three ask `denoCommand()`.
@@ -211,7 +208,7 @@ grace is over, because the fast one's answer settles `#answered`. `tests/answere
 
 `loom/search.ts` `makeSearch(now, cwd)` - **the directory is an ARGUMENT, not a read of the process global**,
 and it is a THUNK because `js_repl.ts` builds the verb once at module load while a caller may `Deno.chdir`
-afterwards. No test file calls `Deno.chdir` any more.
+afterwards.
 
 - `search(query?, { in?, files?, depth?, limit?, context?, budgetMs? })`. `in` is PATHS ONLY - `"library"` is
   an alias for `loom.libraries`, not a corpus name - and it has no default, so "search everything" can never
@@ -235,9 +232,7 @@ afterwards. No test file calls `Deno.chdir` any more.
 - `loom/entry_files.ts` is the ONE list: `ENTRY_FILES = ["README.md", "AGENT.md"]`. `README.md` is an entry's
   OWN file — what it is and how to use it — in a folder of its own under a library root; `AGENT.md` sits
   BESIDE the code it is about (`loombot/AGENT.md`) and is the file to read before CHANGING it. A file that is
-  an entry to `search` is one to the listing and to the doctor. IT WAS THREE (the two entries of the library
-  plus `AGENT.md`) until 2026-11-08 (card `t20261108-193153-57a1`): one file name replaced the pair, because
-  the type the pair asserted was sometimes a false one, and `description` is what a reader selects on.
+  an entry to `search` is one to the listing and to the doctor.
 - **`subEntries(dir)` is the ONE walker** (`library.ts:530`): a folder IS an entry exactly when it holds an
   entry file, and it is ONE ROW however many entry files it holds - the shape the prompt's shipped-entries
   section, `read(<folder>)` and the public library page's `In this entry` all render, from one function (card
@@ -272,9 +267,7 @@ afterwards. No test file calls `Deno.chdir` any more.
   `id` - and the caller sees it one turn later. The test that catches it CALLS what the printed line says
   (`tests/task_board_test.ts`, "the signature help PRINTS for a verb is one you can call").
 - **The PROMPT prints `help(verb)`, byte for byte** (`renderSpec`, `repl/verbspecs.ts`, rendered by
-  `verbs.ts` `verbHelps`; the prompt used to carry a hand-written summary instead — t20261021-002200-79a8).
-  So a fact stated in a spec reaches BOTH surfaces, and there is no `note` field any more: a `note` was a
-  second wording for facts the signature could not carry, which the help now does. A test pinning such a
+  `verbs.ts` `verbHelps`). So a fact stated in a spec reaches BOTH surfaces. A test pinning such a
   fact asserts on `buildSystem(...)` and is, by construction, asserting on `help(verb)` too — assert the
   SENTENCE, not its punctuation, since the two only drift if someone re-adds a second formatter.
 - **`edit(path, old, new)` takes two STRINGS.** A multi-line argument is BUILT (`lines.join('\n')`); an ARRAY
@@ -300,8 +293,7 @@ afterwards. No test file calls `Deno.chdir` any more.
 
 ## The doctor
 
-`loom --doctor` is the only door (the `loom-doctor` artifact and `loom/doctor_main.ts` are GONE, and
-`--check-runtime` is RETIRED and asserted absent from the whole help page by `tests/runtime_check_test.ts`).
+`loom --doctor` is the only door.
 
 - It prints FIVE ROWS - RUNTIME, ORPHANED, PARKED, UNKNOWN, LIVE - and a sixth (LIBRARY) only when the user
   library cannot be written. There is still no kill FLAG (`--json`, `--kill`, `--library` and `--days` are
@@ -362,16 +354,12 @@ afterwards. No test file calls `Deno.chdir` any more.
   requires every hit to be in it - an unlisted key is one a repl child inherits. The scrub of `LOOM_*` from
   every child an agent runs lives in `repl/proc.ts`; it does NOT break `LOOM_PROD`, because loombot resolves
   that in its own process and hands it on as a session option.
-- `--prod` / `--no-prod` were DELETED (2026-10-02). `resolveProd(env, bundled = BUNDLED)`: `"1"` -> true,
+- `resolveProd(env, bundled = BUNDLED)`: `"1"` -> true,
   present-but-not-`"1"` -> false, absent -> `BUNDLED` (true in an installed bundle, `undefined` in a
   checkout). What it decides is the RELEASE's dev control and `/apis/close` (`loombot/serve.ts`), and
-  NOTHING about the prompt: the "do not disclose how you are built" section was deleted 2026-10-29, so
-  a checkout and a bundle build the same system prompt (pinned in `tests/rollout_surface_test.ts`). An
-  artifact default keyed on
-  `Deno.build.standalone` was deleted because no artifact of that shape ships — and restored on the shape
-  that does, because the silence it left was read as "checkout": a published 0.3.2 with no `LOOM_PROD`
-  served the DEV page, TERMINATE LOOMBOT and all (card t20261029-013212-1c76). `docs/runner.md` still
-  documents the flag.
+  NOTHING about the prompt: a checkout and a bundle build the same system prompt (pinned in `tests/rollout_surface_test.ts`). The
+  `BUNDLED` default exists because without it a bundle with no `LOOM_PROD` reads as a checkout: a published
+  0.3.2 served the DEV page, TERMINATE LOOMBOT and all (card t20261029-013212-1c76).
 - **A message a person sees has a shape** (Xiaohu's rule): name the ACCEPTED form in one line, two or three
   real examples, STOP - no "used to be", no re-education, and a retired spelling only as the sentence's
   SUBJECT. `notATypeMessage`/`unknownNameMessage`/`noProviderMessage` live in `providers/config.ts`, the
@@ -462,13 +450,12 @@ suite, after a change of this kind:
   `snapshotReply`, wired at `session.ts` `shownFor`), and the reply text is never rewritten. **NO SPACE
   after `(`** - `markdown/parse.js` is stricter than CommonMark there, and the failure is SILENT (no node,
   nothing logged, and the page draws the source). Out of scope, not an image BY ITS BYTES, over 10 MiB, or
-  over 16 images in one reply are each refused with a line in `shown.log`. `attach(path)` is the AGENT's
-  channel, not this one.
+  over 16 images in one reply are each refused with a line in `shown.log`. `read(path)` returning an Attachment is
+  the AGENT's channel, not this one.
 - **An app's environment is assembled in ONE place** - `session.ts` `#mountServer`: `TMPDIR`
   (`<runDir>/tmp`) always, `LOOM_APP_DATA_DIR` only when the mount declared `data`,
   `LOOM_BRIDGE_URL`/`LOOM_BRIDGE_TOKEN` always (every mount is owned), and `...s.env` LAST so an app that
-  sets its own still wins. `LOOM_APP_STATE_DIR` is GONE - per-run state is temp by definition and `TMPDIR`
-  already says where temp is. **Anything the harness must set before the child exists can only be
+  sets its own still wins. **Anything the harness must set before the child exists can only be
   declared at the MOUNT** (a registration arrives long after the process was spawned with the environment
   it reads), and the mount name IS the app name: `app_mcp.ts` may spell its own `--app`, and nothing checks
   the two agree.
@@ -536,27 +523,13 @@ suite, after a change of this kind:
 
 ## Refuted, and where each one went
 
-Each of these is a library entry whose fact is no longer what it says. THE RULE CHANGED ON 2026-10-20 (card
-`t20261020-035954-7bd3`): an entry whose SUBJECT is gone is RETIRED - MOVED to `~/.loom/library/_removed/`
-with a `REMOVED <date>` tombstone in its `description` - while an entry that is merely stale PROSE is
-CORRECTED here. The entries below are all still in circulation; none of them has lost its subject.
-
-- **`repl-write-and-the-payload-census` - RETIRED 2026-10-20.** Its subject was WHETHER loom should grow a
-  write verb, and that question is closed twice over: `repl_write` became `file_write` on 2026-10-19 and
-  `file_write` was deleted the same day (card `t20261019-151158-4da5`), with the payload moved into
-  `repl_run`'s `literal` argument. Every still-true piece has a home that is not this entry: the census itself
-  is `tools/repl_payload_census.ts` (`deno task census:repl-payloads`), whose own header carries the history
-  and the counting rules, and the criterion and the numbers are in the shipped
-  `loom/library/writing-payloads-in-repl-code/README.md`. An entry explaining a verb that does not exist sends
-  the next agent looking for it.
-- **`loom-session-handover`** still names `deno task fast`. Corrected, not retired: its subject - what a
-  session hands over - is live, and only the gate's NAME outlived its subject.
+Each of these is a library entry whose fact is no longer what it says. An entry whose SUBJECT is gone is
+MOVED to `~/.loom/library/_removed/` with a `REMOVED <date>` line in its `description`; an entry that is
+merely stale PROSE is CORRECTED here. The entries below all still have their subject. (`repl-write-and-the-payload-census`
+went to `_removed/` on 2026-10-20.)
 
 - **`loom-session-handover`** (2026-10-01) still says to iterate with `deno task fast`. **There is no `fast`
-  task** - `deno.json` has `check`, `disk`, `test`, `test:changed`, `build` and the rest, and
-  `tests/test_changed_test.ts` now FAILS on any doc that still tells a reader to run it (`deno task fast` was
-  deleted 2026-10-19 in 9814a04). Its branches, its `docs/` queue and its transcript paths are all gone with
-  the single-commit republish of 2026-10-10.
+  task** - `deno.json` has `check`, `disk`, `test`, `test:changed`, `build` and the rest.
 - **`loom-run-scratch-is-taken-at-stop-and-start`** closes by saying `loom/tmpdir.ts`'s module header still
   puts a run's scratch under the OS temp root. **It was corrected on 2026-10-11** and now says in its own
   words that a session stopped using it on 2026-10-01. (The two doors and the budgets in that entry are
@@ -576,9 +549,5 @@ CORRECTED here. The entries below are all still in circulation; none of them has
   repo. Read it there; the loom half of that fact is the `trace_sink.ts` bullet above. (The inventory's
   `home` is the directory of an entry's FIRST path token, which is how this one landed here.)
 - **`simplification-opportunities`** is a WORK LIST, not a record, and most of its ranked rows have landed
-  since: both hand-rolled `json()` helpers are gone from `loom/`, `SweepOpts.markedMinAgeMs` /
-  `unmarkedMinAgeMs` are gone, `Worker.#released` is gone (its removal is recorded in a comment where it
-  was), `SessionOptions.traceDir` is gone, and `--max-inline-bytes` is gone from the CLI - while
-  `worker/agent.ts:180` still hard-codes "about 8 KB survives as a head+tail preview" and
-  `tests/main_test.ts:317` records the deletion beside it. Its `ChatMessage = Record<string, any>` note was
+  since; `worker/agent.ts:180` still hard-codes "about 8 KB survives as a head+tail preview". Its `ChatMessage = Record<string, any>` note was
   partly answered by `loom/content.ts` `contentText`, the ONE flattener.

@@ -337,9 +337,7 @@ Deno.test("precedence: THE COLON IS THE DISCRIMINATOR — a bare name is an ENTR
   // A PROTOCOL IS NOT AN ENTRY, AND THIS IS THE MESSAGE A PERSON'S OWN FINGERS MEET FIRST. `siliconflow` above
   // is an ENTRY THE FILE NAMES - one of the person's own, of protocol `openai` - so this spec names something
   // that is NOT a PROTOCOL, and it is refused in exactly the words every other non-protocol is refused
-  // in. It said
-  // "siliconflow is a KIND an entry may have" until that kind was deleted (2026-10-05): a paragraph for one
-  // service is how that protocol came to exist at all.
+  // in.
   const habit = resolveProvider({ flag: "siliconflow:deepseek-ai/DeepSeek-V3", config, path });
   assert(!habit.ok);
   assertStringIncludes(habit.message, '"siliconflow" is not a PROTOCOL');
@@ -550,16 +548,14 @@ Deno.test("keyForSpec: the key a spec would be built with NOW, which is what a c
   });
 });
 
-Deno.test("mustScrub: a config's keyEntry is NOT scrubbed - the two static parts are the whole rule now", () => {
-  // **THE THIRD PART OF THE RULE IS GONE**. It scrubbed every name a config entry
-  // named, because a provider key WAS a variable an adapter read out of the environment. A key is a pii
-  // ENTRY now (`~/.loom/pii.json`, read by name, never by `Deno.env`) - so no configured name is a variable
+Deno.test("mustScrub: a config's keyEntry is NOT scrubbed - the two static parts are the whole rule", () => {
+  // A key is a pii ENTRY (`~/.loom/pii.json`, read by name, never by `Deno.env`) - so no configured name is a variable
   // an agent's child could ever inherit, and the only names the scrub still owes are the static two.
   assert(mustScrub("SILICONFLOW_API_KEY"), "a *_API_KEY name is still scrubbed");
   assert(mustScrub("LOOM_SOMETHING"), "a LOOM_* name is still scrubbed");
   assert(
     !mustScrub("CONFIG_TEST_PROVIDER_KEY"),
-    "a configured keyEntry is no longer scrubbed - it is a pii name, not a variable",
+    "a configured keyEntry is not scrubbed - it is a pii name, not a variable",
   );
 });
 
@@ -701,10 +697,10 @@ Deno.test("a configured entry with no baseUrl is refused by NAME, before any tur
 });
 
 Deno.test("loombot resolves a session's MODEL from the file, and names the FILE when there is none", async () => {
-  // **THE OTHER DOOR, AND THE WHOLE OF ITS ANSWER** (milestone 2; the flag's removal 2026-10-05): the file's
-  // `default`, else nothing at all - and "nothing at all" is NOT a refusal to boot any more. What is asserted
+  // **THE OTHER DOOR, AND THE WHOLE OF ITS ANSWER** : the file's
+  // `default`, else nothing at all - and "nothing at all" is NOT a refusal to boot. What is asserted
   // here is what `serve.ts` `sessionProvider` answers, with its own HOME, because that is the function a
-  // session's creation calls. **THERE IS NO `--provider` AT THIS DOOR ANY MORE**: the PANEL writes this file,
+  // session's creation calls. The PANEL writes this file,
   // so "where does the model come from" has one answer and nothing that could beat it. The message for the
   // empty case is `resolveSpec`'s own, so every way out of it is taught in one place (a second message here
   // would paraphrase it and drift).
