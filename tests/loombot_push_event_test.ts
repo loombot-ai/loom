@@ -145,15 +145,19 @@ Deno.test("push: a rename is one rows frame on the panel's socket, and an idle m
   });
 });
 
-Deno.test("push: a start's push brings the page that asked the row's place in the list", async () => {
-  // `POST /session/<id>/open` answers with the row alone: its place is the push's to carry, to every page,
-  // the one that asked included, because a non-GET request nudges.
+/** A rows frame that carries `id` as running. */
+const startedIn = (f: Record<string, unknown>, id: string) =>
+  Array.isArray(f.rows) &&
+  (f.rows as Record<string, unknown>[]).some((r) => r.id === id && r.running === true);
+
+Deno.test("push: a start's push brings every client socket the row and its place in the list", async () => {
+  // `POST /session/<id>/open` answers with the row alone: its place is the push's to carry, to every client
+  // socket, because a non-GET request nudges.
   await withLoombot(async ({ base, reg }) => {
     const made = reg.create();
     if (!made.ok) throw new Error(made.reason);
     const shut = made.sess.id;
     const client = await open("ws://" + base + CLIENT_WS);
-    await quiet();
     const res = await fetch("http://" + base + "/session/" + encodeURIComponent(shut) + "/open", {
       method: "POST",
       headers: RELAYED,
@@ -162,11 +166,11 @@ Deno.test("push: a start's push brings the page that asked the row's place in th
     assertEquals(res.status, 200);
     await until(
       "the start's rows frame",
-      () => client.frames.some((f) => JSON.stringify(f.rows ?? []).includes(shut)),
+      () => client.frames.some((f) => startedIn(f, shut)),
       undefined,
       5_000,
     );
-    const frame = client.frames.find((f) => JSON.stringify(f.rows ?? []).includes(shut))!;
+    const frame = client.frames.find((f) => startedIn(f, shut))!;
     assertEquals(frame.order, reg.list().map((r) => r.id), "with the list's order");
     client.sock.close();
   });

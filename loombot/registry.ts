@@ -1224,7 +1224,7 @@ export class Registry {
    *
    * MEASURED 2026-11-09 while the daemon sat at 100% CPU with a panel open: `listSessions(workdir)` takes
    * 34 ms over the 14 sessions in `/Users/xxie/Workspace`, and `summary()` called it ONCE PER SESSION on
-   * every panel push - six sessions meant six identical reads, and on the 250 ms timer pushes ran on then, that
+   * every panel push - six sessions meant six identical reads, and on the 250 ms timer of the time that
    * alone spent 814 ms of every second re-reading the same directory. A fresh daemon with no browser attached
    * measured 3.4% CPU, which is what says the cost is in this path and not in idling.
    *

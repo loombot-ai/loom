@@ -1374,10 +1374,9 @@ export function serveRegistry(
   const push = () => {
     for (const [ws, id] of sockets) {
       if (ws.readyState !== WebSocket.OPEN) continue;
-      // ONE SESSION'S FAILURE STAYS ITS OWN. This runs in a microtask, and a throw out of one
-      // is an uncaught error, which ENDS THE PROCESS — every session's agents with it. Measured
-      // before this guard: a closed session whose conversation had a torn last line (a writer killed
-      // mid-append) made `registry.items` throw here, and loombot exited.
+      // ONE SESSION'S FAILURE STAYS ITS OWN: a throw out of one would stop the push for every socket after
+      // it. Measured: a closed session whose conversation had a torn last line (a writer killed mid-append)
+      // made `registry.items` throw here.
       // So the frame for one socket is built inside a try, the failure is SAID on stderr — once per socket
       // per distinct error, not once per push — and the loop goes on to the next socket.
       let entry: Held;

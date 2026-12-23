@@ -1534,13 +1534,9 @@ Deno.test("routes: a path with a malformed percent-escape is a 400, not a URIErr
   });
 });
 
-Deno.test("serve: a server that has SHUT DOWN takes its push timer with it, so the process can exit", async () => {
-  // `setInterval(push, 250)` must be cleared on `server.shutdown()`, or it goes on projecting for sockets
-  // that cannot exist and holds the process open. In a child process
-  // because "exits on its own" is only observable from outside, and the test runner's sanitizer does not
-  // see this timer (it is the node-compat one).
-  //
-  // MUTANT: drop `server.finished.finally(() => clearInterval(pushTimer))` in routes.ts. Times out here.
+Deno.test("serve: a server that has SHUT DOWN leaves nothing holding the process, so it can exit", async () => {
+  // Nothing loombot armed may outlive `server.shutdown()`. In a child process, because "exits on its own" is
+  // only observable from outside.
   const dir = await scratchDir("loombot_timer_");
   try {
     const script = join(dir, "serve_and_stop.ts");

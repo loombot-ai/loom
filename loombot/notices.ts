@@ -105,8 +105,7 @@ export function clearNotices(file: string, archive?: string): void {
  * Read them, oldest first — tolerating a torn last line and a line that is not a record.
  *
  * Tolerant on purpose, and for the reason `Registry.diskItems` catches a parse failure: this is read from
- * the push, so a throw here would be a throw out of a microtask, which ends loombot and every workspace's
- * agents with it. A file written by a killed process is a torn LAST line, and nothing else, so dropping
+ * the push, so a throw here would stop the push for every socket after this one. A file written by a killed process is a torn LAST line, and nothing else, so dropping
  * what does not parse costs at most the notice that was being written.
  */
 export function readNotices(file: string): NoticeRecord[] {

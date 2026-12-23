@@ -223,12 +223,19 @@ Deno.test("serve: a push that changes nothing for a socket sends it nothing", as
       at: Date.now(),
     });
     await until("the other session's frame", () => theirs.length > seen, () => "", 8000);
-    assertEquals(
-      frames.length,
-      settled,
-      `a push for another session sent this one ${
-        frames.length - settled
-      } frames that said nothing new`,
+    // AND THEN A FRAME THIS SOCKET IS OWED, on the same connection: a duplicate the push sent it would have to
+    // arrive first, so the next frame here being this one is what says no duplicate was sent.
+    f.reg.sessions.get(ws.id)!.agent!.rollout.root!.pushMessage({
+      role: "assistant",
+      from: "agent",
+      content: "SAID-HERE",
+      at: Date.now(),
+    });
+    await until("this session's own frame", () => frames.length > settled, () => "", 8000);
+    assertStringIncludes(
+      frames[settled],
+      "SAID-HERE",
+      "the push for another session sent this one a frame that said nothing new",
     );
     sock.close();
     elsewhere.close();
@@ -240,7 +247,7 @@ Deno.test("serve: a workspace that cannot be drawn does not stop the push, or th
   // the push guards each socket, says the failure on stderr ONCE, and goes on to the next socket, which must
   // still get its frame.
   //
-  // MUTANT: drop the try/catch around `pushFrame(id)` in `routes.ts`. Fails here, as an uncaught error.
+  // MUTANT: drop the try/catch around `pushFrame(id)` in `routes.ts`. Fails here: the good socket is never drawn.
   await withServer(async (base, f) => {
     const bad = await f.open("cannot-draw");
     const good = await f.open("still-drawn");
