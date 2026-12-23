@@ -70,6 +70,7 @@
  * `--all` runs the whole suite — the same thing `deno task test:all` does.
  */
 import { dirname, fromFileUrl, join, relative, resolve } from "@std/path";
+import { EXCLUDED } from "./check_tree.ts";
 
 /** Paths never walked, whatever `deno.json` says: git's own, a session directory, a nested checkout. */
 const NEVER = [".git", ".loom", "node_modules"];
@@ -90,6 +91,14 @@ const SOURCE = /\.(?:tsx?|jsx?|mjs)$/;
 
 /** The files `deno check` can read: a changed path outside these is never a type-check target. */
 const CHECKABLE = /\.(ts|tsx|js|jsx|json)$/;
+
+/** The files the typecheck gate skips by name (`tools/check_tree.ts` `EXCLUDED`, each with its reason). */
+const UNCHECKED = new Set(EXCLUDED.map((e) => e.path));
+
+/** A changed path that is a type-check target: a kind `deno check` reads, and not one the gate excludes. */
+export function typeCheckable(path: string): boolean {
+  return CHECKABLE.test(path) && !UNCHECKED.has(path);
+}
 
 /** The only kind of specifier this graph follows. */
 const RELATIVE = /^\.\.?\//;
@@ -640,9 +649,9 @@ export function plan(changed: string[], graph: Graph, tests: string[]): Plan {
   const all = impact(changed, graph, tests);
   const typesOnly = [...all.keys()].filter((t) => !run.has(t));
   const covered = reachable(graph, [...run.keys()]);
-  // A file `deno check` cannot read (a `.css`/`.md` asset) is not a type-check target: a change to one is
-  // answered by the tests it selects, not by handing it to the type checker.
-  const wanted = [...new Set([...changed, ...typesOnly])].filter((f) => CHECKABLE.test(f)).sort();
+  // A file `deno check` cannot read (a `.css`/`.md` asset, or one the gate excludes by name) is not a type-check
+  // target: a change to one is answered by the tests it selects, not by handing it to the type checker.
+  const wanted = [...new Set([...changed, ...typesOnly])].filter(typeCheckable).sort();
   const check = wanted.filter((f) => !covered.has(f));
   const skipped = wanted.filter((f) => covered.has(f));
   return { run, all, check, skipped, loaded: reachable(graph, [...run.keys()], "value") };
@@ -973,10 +982,12 @@ async function unplaceable(
   console.log("test: NO SELECTION — " + why + ".");
   // A DELETED path is not a file to type-check, for the reason the selection's own skip below gives.
   const checkable: string[] = [];
-  for (const f of changed) if (CHECKABLE.test(f) && await isFile(join(root, f))) checkable.push(f);
+  for (const f of changed) if (typeCheckable(f) && await isFile(join(root, f))) checkable.push(f);
   if (checkable.length === 0) {
     console.log(
-      "  nothing here is code a type check can read (" + changed.join(", ") + "), so nothing ran." +
+      "  nothing here is code a type check can read, or the gate excludes it by name (" +
+        changed.join(", ") +
+        "), so nothing ran." +
         " The whole suite runs in CI (suite.yml) and by name (deno task test:all).",
     );
     return 0;

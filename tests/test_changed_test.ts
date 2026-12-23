@@ -38,9 +38,11 @@ import {
   SUPPORT_TREES,
   supportStarts,
   testFiles,
+  typeCheckable,
   unreached,
 } from "../tools/test_changed.ts";
 import type { Graph } from "../tools/test_changed.ts";
+import { EXCLUDED } from "../tools/check_tree.ts";
 
 const NL = String.fromCharCode(10);
 const ROOT = repoRoot();
@@ -240,6 +242,18 @@ Deno.test("plan never hands a non-checkable changed asset to `deno check`", () =
     plan([lonely], GRAPH, TESTS).check.includes(lonely),
     "a checkable changed file no test reaches was dropped from check",
   );
+});
+
+Deno.test("a file `tools/check_tree.ts` EXCLUDES is never handed to `deno check`", () => {
+  // The typecheck gate skips these by name because `deno check` cannot read them (plain JS in a `.ts` file);
+  // checking one here because it changed turns `deno task check` red over an edit that cannot break it.
+  assert(EXCLUDED.length > 0, "EXCLUDED is empty - this test holds nothing");
+  for (const { path } of EXCLUDED) {
+    // `typeCheckable` is the one filter, for the selection's plan and for the no-selection fallback alike.
+    assertEquals(typeCheckable(path), false, path + " counts as a type-check target");
+    const p = plan([path], GRAPH, TESTS);
+    assertEquals(p.check.includes(path), false, path + " was handed to deno check");
+  }
 });
 
 Deno.test("a changed .md or .json that nothing imports is STILL unreached", async () => {
