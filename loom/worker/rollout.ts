@@ -1486,7 +1486,7 @@ export class Rollout {
     // object, and it is the one place that knows the root now exists.
     const root = this.start();
     // NO CLOCK: the run ends when the root does. Its deadline is the client's, and a signal or a cancel
-    // ends it through `close()` (`flags.ts` `NO_TIME_LIMIT`).
+    // ends it through `close()`.
     await root.done;
     this.#reportLeftRunning();
     return this.result();

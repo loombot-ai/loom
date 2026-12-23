@@ -12,14 +12,7 @@
   modes. The resume notice names a client front end too.
 - **The opening no longer reads the `unattended-task` entry**, and the entry left the system library. A run that is
   unattended says so in its own instruction. `loom acp`'s opening is the client's MCP mounts and nothing else.
-
-- **loom has no time limit of its own: `--task-ttl`, `LOOM_TASK_TTL` and `LOOM_ACP_TTL_SEC` are gone, and
-  refused.** The client's own deadline applies. Passing `--task-ttl`, or starting CLI task mode or `loom acp` with
-  either variable set (even to an empty string), exits 2 and says: "no time limit: the client's own deadline applies; on SIGTERM loom ends the
-  turn and closes cleanly". There is no alias and no replacement flag: a harness that wants a clean close sends
-  `session/cancel` or SIGTERM. CLI task mode's one-hour default went with it, and so did the `timed_out` ending
-  (`meta.json` `timed_out`, `_meta.loom.timedOut`, exit 1 for a run that ran out of time). An interactive
-  `loom` and loombot never read the variables and still start with one set.
+- **loom has no time limit of its own** (`--task-ttl` is gone): the client's deadline applies.
 - **A `loom acp` session is stored under its ACP session id, and `loom --resume <id>` opens it from the CLI.**
   `session/new` writes the conversation to `<cwd>/.loom/sessions/<id>/conversation.jsonl` (the id is the UUID
   `session/new` answered with), so session listings show an ACP session by that id rather than a timestamped name,

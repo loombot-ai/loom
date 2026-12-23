@@ -17,7 +17,6 @@ import {
   checkFlagValues,
   type LoomArgs,
   parseFlags,
-  timeLimitRefusal,
   UsageError,
 } from "./flags.ts";
 import { type Handoff, Session } from "./session.ts";
@@ -446,14 +445,6 @@ async function main(): Promise<number> {
     return 2;
   }
   const { task, mode, seed } = invocation;
-  // A harness's old time-limit variable is refused where it used to be read (`timeLimitRefusal`): task mode.
-  if (mode === "task") {
-    const badEnv = timeLimitRefusal("loom");
-    if (badEnv) {
-      console.error(badEnv);
-      return 2;
-    }
-  }
 
   // The terminal layer, only when there is a terminal to drive. A TASK run — which is what a gym does —
   // prints one string and never needs a renderer or a line editor.

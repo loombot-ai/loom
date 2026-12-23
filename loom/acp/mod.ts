@@ -11,7 +11,7 @@
 // Configuration: the flags `loom` takes, plus the environment a client that can set nothing else needs
 // (`./README.md` "Environment" says why each one exists).
 import { flushOnSignal } from "../flush_on_signal.ts";
-import { checkFlagValues, parseFlags, timeLimitRefusal, UsageError } from "../flags.ts";
+import { checkFlagValues, parseFlags, UsageError } from "../flags.ts";
 import { ensureUserLibrary, userLibrary } from "../library.ts";
 import { homeDir } from "../home.ts";
 import { replChild } from "../repl/repl.ts";
@@ -68,7 +68,7 @@ export async function acpCommand(argv: string[]): Promise<number> {
   };
 
   const env = (k: string) => Deno.env.get(k)?.trim() || undefined;
-  const badValue = checkFlagValues(args, "loom acp") ?? timeLimitRefusal("loom acp");
+  const badValue = checkFlagValues(args, "loom acp");
   if (badValue) throw new UsageError(badValue);
   const extras = (env("LOOM_EXTRA_LIBRARY") ?? "").split(":").map((s) => s.trim()).filter(Boolean);
   const composed = await composeSystemLibrary(

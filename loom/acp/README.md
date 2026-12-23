@@ -51,8 +51,7 @@ environment (`LOOM_QUIESCE_GRACE_MS`, the provider's credentials).
 
 ## Under a client's deadline
 
-loom has no time limit of its own: the client's deadline applies. `--task-ttl`, `LOOM_TASK_TTL` and the older
-`LOOM_ACP_TTL_SEC` are refused (exit 2) with that sentence, so a client still setting one learns where its deadline went.
+loom has no time limit of its own: the client's deadline applies.
 SIGTERM, SIGINT, SIGHUP and end of input END THE TURN first — every session is cancelled as `session/cancel`
 cancels it, and each prompt in flight is answered `cancelled` (`mod.ts` `closeAll`) — then close every session in
 full: `meta.json` says `outcome: "cancelled"` (and `signal` for a signal), beside `usage.jsonl` and

@@ -1,7 +1,7 @@
 /**
  * A SIGNAL OR A CANCEL ENDS THE TURN, AND THE RUN'S RECORDS ARE WRITTEN BEFORE THE PROCESS GOES.
  *
- * loom has no time limit of its own (`flags.ts` `NO_TIME_LIMIT`): a client ends a run by `session/cancel`, SIGTERM
+ * loom has no time limit of its own: a client ends a run by `session/cancel`, SIGTERM
  * or SIGINT. Each is driven here through the real process and a scripted model whose turn is in a `repl_sh sleep 30`
  * when the ending arrives, and each must leave the close-time summary (`meta.json`, saying HOW the run ended:
  * `outcome: "cancelled"`, and the signal when there was one), the usage (`usage.jsonl`) and, where the front end

@@ -103,14 +103,10 @@ export function parseFlags(argv: string[]) {
      * `--doctor`: `--help` lists what exists, and a per-name hint is migration scaffolding that
      * outlives the migration. `--doctor` had one for a day (2026-09-23) and it is deleted with the rest
      * of them (`tracking:tools-and-workers-split`) — an unknown option is this CLI's standing answer to
-     * a name that is gone. The ONE exception is `--task-ttl`, because what replaced it is not a flag
-     * (`timeLimitRefusal`): a harness still passing it must be told where its deadline went.
+     * a name that is gone.
      */
     unknown: (arg: string) => {
       if (!arg.startsWith("-")) return true; // a positional: the task
-      if (arg === "--task-ttl" || arg.startsWith("--task-ttl=")) {
-        throw new UsageError(`--task-ttl is not read: ${NO_TIME_LIMIT}.`);
-      }
       throw new UsageError(`unknown option ${arg}. Run 'loom --help' for the list.`);
     },
   });
@@ -121,25 +117,6 @@ export type LoomArgs = ReturnType<typeof parseFlags>;
 
 /** A flag that is a NUMBER on the wire but arrives as a string. */
 const num = (v: string | undefined) => v === undefined ? undefined : Number(v);
-
-/** What replaced the time limit, said wherever one of its names is set. */
-export const NO_TIME_LIMIT =
-  "no time limit: the client's own deadline applies; on SIGTERM loom ends the turn and closes cleanly";
-
-/**
- * THE TIME LIMIT'S ENVIRONMENT NAMES ARE REFUSED, not ignored: a harness that still sets one expects a clock loom no
- * longer has, and would otherwise lose the run to its own deadline without a word. Checked where the limit used to be
- * READ - CLI task mode and `loom acp` - so a stale variable in a person's shell profile does not stop an interactive
- * `loom` or loombot. `LOOM_ACP_TTL_SEC` (the older name) gets the same answer: it is the same clock.
- */
-export function timeLimitRefusal(who: string): string | undefined {
-  for (const name of ["LOOM_TASK_TTL", "LOOM_ACP_TTL_SEC"]) {
-    if (Deno.env.get(name) !== undefined) {
-      return `${who}: ${name} is not read: ${NO_TIME_LIMIT}. Unset it.`;
-    }
-  }
-  return undefined;
-}
 
 /**
  * PROD MODE: what the environment says, and — when it says nothing — WHICH SHAPE THIS PROGRAM IS.
@@ -310,7 +287,7 @@ export function agentOptions(
     // own turns and so named a tree-wide limit it did not have; the per-child `maxSteps` option went
     // with it, because in 118 measured eval runs no agent ever passed one and its only remaining
     // callers were tests working around a shared test fixture. The ROOT has no bound of its own either:
-    // its deadline is the client's (`NO_TIME_LIMIT`), and a child's is the `{ttlSec}` its spawner gives.
+    // its deadline is the client's, and a child's is the `{ttlSec}` its spawner gives.
     maxInlineImages: num(args["max-inline-imgs"]),
     // THE FLAG, THEN THE ENTRY, THEN THE ADAPTER'S OWN DEFAULT (2026-10-05): both numbers are properties
     // of a MODEL, so the entry that names the model may carry them, and the flag overrides for one run.

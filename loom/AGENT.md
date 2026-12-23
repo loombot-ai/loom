@@ -105,8 +105,8 @@ wake the run. The two endings, and only the first is a success:
    grace bounds the WAIT and not the waker: a child that speaks inside the window still wakes the run for
    one more turn.
 2. **`Session.close()`** - the teardown in `main.ts`'s `finally` (or a signal's, `flush_on_signal.ts`),
-   unreachable until (1) resolves unless a signal arrives. There is NO wall clock: the deadline is the client's
-   (`flags.ts` `NO_TIME_LIMIT`), so a run that never parks runs until the client stops it.
+   unreachable until (1) resolves unless a signal arrives. There is NO wall clock: the deadline is the client's,
+   so a run that never parks runs until the client stops it.
    That is why a wedged run shows a live repl child in `ps` rather than a stuck teardown.
 
 **And the strings that DESCRIBE this bound are part of it**, which is the whole of t20261019-112542-0602: the
