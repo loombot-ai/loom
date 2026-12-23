@@ -419,18 +419,13 @@ export class ToolBridge {
           // learned the id. Separate from the id branch below, because a name that resolves to nothing
           // must answer "nothing held it" rather than being read as no target at all.
           if (body.name !== undefined) return Response.json(await this.#purgeNamed(body, caller));
-          // A TARGET IS REQUIRED. The no-target sweep was deleted with the agent verb that reached it
-          // (`stopWorker(name)` always takes a name, `tracking:tools-and-workers-split`), and it freed
-          // nothing but the record: `procSpent` counts live children only, so a finished worker already
-          // holds no slot and no name. Nothing in the harness swept either, so keeping the branch would
-          // have left an unowned mode of a route — which is the thing that decision was about.
+          // A TARGET IS REQUIRED: `procSpent` counts live children only, so a finished worker already
+          // holds no slot and no name, and there is nothing for a call without a target to free.
           const target = body.id ? this.host.get(String(body.id)) : undefined;
           if (!target) {
             return Response.json({
               ok: false,
-              error: body.id
-                ? noSuchWorker(body.id)
-                : "/worker/purge needs a name or an id: there is no sweep",
+              error: body.id ? noSuchWorker(body.id) : "/worker/purge needs a name or an id",
             });
           }
           if (target && !caller.subtree().includes(target)) {

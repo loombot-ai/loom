@@ -32,7 +32,7 @@ only while an app is open. What that means for you:
 - **A frame that has left your page is brought home by that same tab (2026-10-09).** If the frame is no
   longer at your app's URL — a form submit (`allow-forms` is in the sandbox), a `location.assign`/hash write
   in your own code, or a page you navigated to — clicking the app's tab loads your entry page again. So a
-  navigation inside the frame is no longer a ONE-WAY trip for a human, but it is still the wrong way to move
+  navigation inside the frame is not a ONE-WAY trip for a human, but it is still the wrong way to move
   in a panel: it looks like your app died, and the only recovery is that click. The multi-page case costs a
   page nothing extra now that there is no socket: a page you navigate TO is another ordinary request,
   carrying the same cookie.

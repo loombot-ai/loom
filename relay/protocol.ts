@@ -2057,12 +2057,10 @@ export const DISCONNECTED_CLOSE = {
 /**
  * ============ EVERY CLOSE THIS PROTOCOL CAN SEND A BROWSER, AS ONE TABLE ============
  *
- * WHAT IT ANSWERS: "is any sentence here TERMINAL - does it tell a page to stop dialling for good?" That is the
- * one question nobody could ask of this file until 2026-11-03, and the answer used to be yes. `SESSION_ENDED`
- * (`apps/loom-relay/object.ts`) was {1008, "the device ended this session"}, producible from a frame the machine
- * sent - so a capacity fact about ONE tab arrived at the person wearing the sentence of a dead pairing
- * (`relay/dial_out.ts`, card t20261103-162746-54c1). Both the frame and the constant are deleted, and this list
- * is where the next answer of that shape would have to be added, which is what makes it findable:
+ * WHAT IT ANSWERS: "is any sentence here TERMINAL - does it tell a page to stop dialling for good?" The answer
+ * must be no for anything a frame the machine sends can produce: otherwise a capacity fact about ONE tab would
+ * arrive at the person wearing the sentence of a dead pairing (`relay/dial_out.ts`, card t20261103-162746-54c1).
+ * This list is where the next answer of that shape would have to be added, which is what makes it findable:
  * `tests/relay_close_codes_test.ts` reads THIS list, and `tests/client_sentences_test.ts` drives the page's
  * `closeStep` over it.
  *

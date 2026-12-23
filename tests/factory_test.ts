@@ -1,5 +1,5 @@
-// The provider spec parse. `openai:MODEL@URL` fuses two facts that used to live in different kinds of
-// place — a flag and an env var — which let one be set and the other forgotten. This pins the split.
+// The provider spec parse. `openai:MODEL@URL` fuses two facts into one place, so one cannot be set and the
+// other forgotten. This pins the split.
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { makeProvider, splitOpenAiSpec } from "../loom/providers/factory.ts";

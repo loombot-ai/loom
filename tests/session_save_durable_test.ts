@@ -269,7 +269,7 @@ Deno.test("worker: a handoff callback that throws does not end the run", async (
   // THE SEAM, TESTED ON ITS OWN. The save is called FROM a handoff callback, and `finish()` runs its
   // teardown AFTER that callback returns — so a callback that throws skipped the teardown as well as
   // ending the process, which is what made one failed write take six sub-agents with it. A callback that
-  // throws on purpose is the honest way to test a seam, since the saver above it no longer throws.
+  // throws on purpose is the honest way to test a seam, since the saver above it does not throw.
   const workdir = await scratchDir("loom-handoff-boom-");
   const file = join(workdir, ".loom", "sessions", "s", CONVO);
   const script = join(workdir, "script.json");

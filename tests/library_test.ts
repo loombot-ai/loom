@@ -158,12 +158,12 @@ Deno.test("skills: an absent SYSTEM root is not named, but the personal one alwa
   // (AGENTS.md). A missing personal tree means there is nothing YET, and the line naming it is the
   // instruction to create it, so it appears with no directory behind it.
   //
-  // It is now the ONLY root named that way, because the per-workdir root stopped being a default
-  // (2026-10-01): a run that names no root is told about the two it has and nothing else.
+  // It is the ONLY root named that way: a run that names no root is told about the two it has and nothing
+  // else.
   //
-  // The personal root used to be gated on `hasRoot` like the system one, which was backwards: the
-  // agent could not learn the root existed until something was already in it, so the one fact needed
-  // to START a personal library was withheld until it had one.
+  // The personal root is NOT gated on `hasRoot` like the system one: gated, the agent could not learn the
+  // root existed until something was already in it, so the one fact needed to START a personal library
+  // would be withheld until it had one.
   withHome(() => {
     assertEquals(hasRoot(globalDir(testHome)), false, "a throwaway HOME has no personal tree");
     // No system tree, and nothing pasted — the section survives on the two writable roots alone,
@@ -300,9 +300,9 @@ Deno.test("skills: the listing stops at depth 1, so a category costs one line an
   // to categories, and a category's own `README.md` names its children — "a skill is a folder, all the
   // way down" is what makes that reachable rather than lost.
   //
-  // Safe only because the listing is no longer what makes skills get read: with it suppressed, an
-  // imperative in the root got one read 3/3 and its absence 0/3. Discovery is the directive's job now,
-  // and this section's job is telling near-identical names apart.
+  // Safe only because the listing is not what makes skills get read: with it suppressed, an imperative in
+  // the root got one read 3/3 and its absence 0/3. Discovery is the directive's job, and this section's
+  // job is telling near-identical names apart.
   withHome(() => {
     const ctx = contextFor(tree({
       "README.md": "---\nname: skills\ndescription: root\n---\n",

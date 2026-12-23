@@ -34,12 +34,9 @@
  *   1. A REAL TERMINAL. `login` refuses a piped stdout on purpose — the six digits must not reach a log — so
  *      the child is started under `/usr/bin/script`, the same pty wrapper `tests/loombot_pair_code_test.ts`
  *      uses, and for the same reason: a pipe would assert the refusal, which happens before anything else.
- *   2. NO PLACEHOLDER FIRST WORD ANY MORE. This file used to type `x login` and say why: `loombot/account.ts`
- *      read its verb from `Deno.args[1]` (`const [, sub, ...rest] = Deno.args`) while `Deno.args` does NOT
- *      carry the script name, so `deno run -A loombot/account.ts login` — the spelling that file's own header
- *      documents — printed the usage line and never reached the device flow. **FIXED 2026-10-19, card
- *      `t20261019-080610-3e65`: the verb is argument 0**, and the line below types the documented spelling.
- *      The `"x"` is now a REFUSAL that names the argument it read, asserted three ways in
+ *   2. NO PLACEHOLDER FIRST WORD: the verb is argument 0 (`Deno.args` does NOT carry the script name), and
+ *      the line below types the documented spelling, `deno run -A loombot/account.ts login`. A leading `"x"` is a
+ *      REFUSAL that names the argument it read, asserted three ways in
  *      `tests/loombot_account_test.ts` — "the CLI's verb is argument 0, and every refusal names the argument it
  *      read".
  *

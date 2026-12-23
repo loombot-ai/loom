@@ -152,10 +152,9 @@ Deno.test("status: waiting beats running, because a wait is not work", () => {
 });
 
 Deno.test("status: every state prints itself, including the terminal ones", () => {
-  // The row used to recompute its word from the CLI's `busy` flag and consult `status` only for
-  // "waiting", so a worker that had exited still rendered as "running" while `busy` stayed set — the
-  // row claiming work from something that had already died. Measured over the 30 combinations of the
-  // old (status, activity, busy): 18 disagreed with `describe()` about the same worker. There is no
+  // A row that recomputed its word from the CLI's `busy` flag and consulted `status` only for "waiting"
+  // would render an exited worker as "running" while `busy` stayed set. Measured over the 30 combinations
+  // of (status, activity, busy): 18 disagreed with `describe()` about the same worker. There is no
   // second input left to disagree with now, and no `busy` parameter to pass.
   for (
     const status of [

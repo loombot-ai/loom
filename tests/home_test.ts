@@ -60,7 +60,7 @@ Deno.test("home: a home handed in — null (or empty) is nobody's, omitted is th
 });
 
 Deno.test("home: loombot's registry refuses a ~ path with no HOME instead of reading it as /", () => {
-  // It used to register "/" — the whole machine — for a typed `~`.
+  // Reading it as "/" would register the whole machine for a typed `~`.
   assertThrows(() => sessionDir("~", null), Error, "no HOME");
   assertThrows(() => sessionDir("~/work", null), Error, "no HOME");
   assertEquals(sessionDir("/abs/work", null), "/abs/work", "a path given in full needs no home");

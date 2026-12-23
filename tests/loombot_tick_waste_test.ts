@@ -59,7 +59,7 @@ async function withLoombot(
     observed++;
     return stalledOf(id);
   };
-  // A SESSION WITH NO CONVERSATION AT ALL: the empty key, which is the case the cache used to refuse.
+  // A SESSION WITH NO CONVERSATION AT ALL: the empty key, which the cache must not refuse.
   const made = reg.create();
   if (!made.ok) throw new Error(made.reason);
   const empty = made.sess.id;

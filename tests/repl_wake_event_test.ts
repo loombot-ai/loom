@@ -1,8 +1,8 @@
 // A PROMOTED EXEC IS PROMOTED BY THE EVENT, not by the next look at a timer.
 //
-// `Repl.run` used to re-check a `wake()` predicate every `waitMs`, so a reason to hand the turn back (a
-// queued message, a sibling's answer) that arrived just after a look was not seen until the next one -
-// a poll. `wake` is now a promise: once the `waitMs` grace has passed, its settling promotes at once.
+// Re-checking a `wake()` predicate every `waitMs` would miss a reason to hand the turn back (a queued
+// message, a sibling's answer) that arrived just after a look until the next one - a poll. `wake` is a
+// promise: once the `waitMs` grace has passed, its settling promotes at once.
 //
 // On a FAKE clock (all but the infinite-ceiling test, which says why), so every claim is about order: the parent's timers move only when a test
 // ticks them. The child's clock is real and separate, which is how an exec here finishes on its own.

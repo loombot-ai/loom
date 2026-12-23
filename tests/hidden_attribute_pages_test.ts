@@ -62,10 +62,9 @@
  * rule that reaches the element only through one of those (and therefore cannot beat [hidden]) is reported
  * as if it could -- a red where a person should look, never a quiet pass; a selector the brace scan cannot
  * pair with a body is not seen; and the browser's UA sheet is deliberately not read, since the UA rule is
- * exactly what these four rest on. THE ANCESTOR CHAIN IS CHECKED, and that is what changed on 2026-10-21: a
- * rule scoped to a COMPONENT (`shared/theme.ts`'s `.loom-menu-panel button`) used to be reported against
- * #back, because only a selector's subject was matched and #back is a button -- one that sits in the header's
- * search row and not inside any menu panel. The chain is now read from the same markup that already answers
+ * exactly what these four rest on. THE ANCESTOR CHAIN IS CHECKED: matching only a selector's subject would
+ * report a rule scoped to a COMPONENT (`shared/theme.ts`'s `.loom-menu-panel button`) against #back, a button
+ * that sits in the header's search row and not inside any menu panel. The chain is read from the same markup that already answers
  * an element's tag and classes, so a rule is reported when it can actually REACH the element. A selector
  * whose ancestor the page builds at RUNTIME is the shape this still cannot see; none of the four has one.
  * The measurement above is the evidence; this file is the leash on it.

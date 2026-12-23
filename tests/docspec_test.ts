@@ -273,9 +273,8 @@ Deno.test("native: the wire schemas are the Zod declarations, with nothing resta
   // description is several paragraphs and its newlines are content, not formatting: a provider that
   // collapsed them would leave the model a wall of text.
   //
-  // This used to assert `"\n• finished in time"`, a literal from one sentence of the async contract. That
-  // is a description of the PROSE, not of the wire behaviour this test is about, so simplifying the
-  // wording broke a schema test — which told the author nothing true. If the async contract needs its
+  // No literal from the async contract's prose is asserted here: that describes the PROSE, not the wire
+  // behaviour this test is about, and simplifying the wording would break a schema test for nothing. If the async contract needs its
   // own assertions they belong beside the prompt, not in a test named for the wire schemas.
   assert(
     byName.repl_run.description.split("\n").length > 3,

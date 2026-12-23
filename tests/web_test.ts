@@ -843,9 +843,9 @@ Deno.test("the composer is a row of the shell, so the transcript reserves no roo
  * transcript's last line and the composer's top from +24 to -192.
  *
  * SO: html is exactly the LAYOUT viewport, and it says so as a PERCENTAGE of the initial containing block
- * (it was 100dvh until 2026-11-07: a viewport UNIT is a value the browser computes and may leave standing at
- * the keyboard's height after the keys close -- Xiaohu's composer stayed up the screen with that height of
- * blank under it, and only a reload put it right -- while a percentage is the box the document is laid out
+ * (not 100dvh: a viewport UNIT is a value the browser computes and may leave standing at the keyboard's height
+ * after the keys close -- the composer stays up the screen with that height of blank under it until a reload
+ * -- while a percentage is the box the document is laid out
  * in), body is a grid of three rows, all three in flow, and #log is the one scroll container. Three
  * properties are load-bearing, and each one is a MUTANT confirmed to fail here:
  *   1. #bar is NOT position:fixed -- put it back and the composer is a function of the viewport's height
@@ -1255,7 +1255,7 @@ Deno.test("web: the status line ships EMPTY, and a script that never ran does no
  * AND IT MUST NOT CLAIM THE GUARD. The scan reads 'sp-keep' in the three lines above a declaration as the
  * reason a number is a measurement; in a sheet nothing scans, that marker is a claim about a test that never
  * looks - and it becomes worse than useless the day the sheet joins the scan, because it would ALLOWLIST the
- * declarations under it by accident. auth.ts carried one such marker (on p.err) until 2026-10-09.
+ * declarations under it by accident.
  */
 Deno.test("web css: the page sheet the spacing scan skips says so, in its own file", async () => {
   const door = await Deno.readTextFile(new URL("../loombot/auth.ts", import.meta.url));

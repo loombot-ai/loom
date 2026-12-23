@@ -136,8 +136,8 @@ export function fontShorthandPx(
 export function themeSizes(): { vars: Record<string, number>; clashes: string[] } {
   const vars: Record<string, number> = {};
   const clashes: string[] = [];
-  // THE OLD NAME SET CANNOT COME BACK: the same three values used to be declared a second time as
-  // `--fs-body`/`--fs-ui`/`--fs-meta`, which is the copy this function's clash list exists to catch.
+  // ONE NAME SET: the same three values declared a second time as `--fs-body`/`--fs-ui`/`--fs-meta` is the
+  // copy this function's clash list exists to catch.
   if (/--fs-(?:body|ui|meta)\s*:/.test(THEME_CSS)) {
     clashes.push(
       "--fs-(body|ui|meta) is declared again: the three sizes have ONE name set, --type-*",

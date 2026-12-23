@@ -1,7 +1,7 @@
 // THE TWO CLOCKS A REPL HAS, and which one it reports.
 //
-// A repl used to publish `idleForSec` alone — how long since it last did anything — which is the wrong
-// direction for the case that cost the most: an exec was outstanding for 13.5 hours and every surface
+// `idleForSec` alone — how long since it last did anything — is the wrong direction for the case that cost
+// the most: an exec was outstanding for 13.5 hours and every surface
 // said `RUNNING` with no number beside it, because the only clock available was about staleness
 // (tracking:an-exec-can-hang-for-hours-unseen-and-unkillable). So `busyForSec` exists, and the two are
 // reported one at a time, chosen by state: a reader cannot misread a number whose key names it.

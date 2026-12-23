@@ -86,10 +86,9 @@ Deno.test("dispatch: every command in the table is reachable by its own name", (
 });
 
 Deno.test("commands: a REPORT pages, an EVENT goes to the log", () => {
-  // The line is report vs event, not length. `/help` and `/jobs` used to `notice` their output into
-  // the conversation log, where it scrolled away with the conversation, could not be searched, and sat
-  // in the scrollback as though the agent had said it. Reports go to the pager on the alternate screen
-  // now; one-line events — "switching to …", "not started" — stay in the log, which is the record.
+  // The line is report vs event, not length. A report in the conversation log would scroll away with the
+  // conversation, could not be searched, and would sit in the scrollback as though the agent had said it.
+  // Reports go to the pager on the alternate screen; one-line events — "switching to …", "not started" — stay in the log, which is the record.
   const help = COMMANDS.find((c) => c.name === "help")!.run({} as Ctx) as CommandResult;
   assert(help.page && !help.text, "/help is a report");
   assertEquals(help.title, "help", "and the pager needs a title to head it with");

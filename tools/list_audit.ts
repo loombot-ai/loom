@@ -544,9 +544,8 @@ export const LEDGER: Record<string, Judgment> = {
   "duplicate: remote, get-url, origin": {
     verdict: "derived",
     why:
-      "originOf (tools/library_publish.ts) is the one door to a checkout's origin: checkoutOf refuses a " +
-      "repository the pin does not name, and resolvePublicDir then picks the sibling that IS the pin's repo " +
-      "- the same question asked twice about two candidates, so it reads one helper and a re-copy fails here.",
+      "tools/library_mirror.ts reads the mirror checkout's origin in ONE place, and refuses a checkout whose " +
+      "origin is not the public repository unless --any-remote is passed; a second copy of the read fails here.",
   },
   "duplicate: rev-parse, HEAD": {
     verdict: "derived",
@@ -565,7 +564,7 @@ export const LEDGER: Record<string, Judgment> = {
   "duplicate: rev-parse, --show-toplevel": {
     verdict: "distinct",
     why:
-      "TWO QUESTIONS ABOUT A PATH, and they want different answers: loom/doctor_library.ts:253 walks UP " +
+      "TWO QUESTIONS ABOUT A PATH, and they want different answers: loom/doctor_library.ts walks UP " +
       "from a library root at run time, caches the answer per directory, and treats 'no top' as a root that " +
       "is simply not in a repo; tools/library_mirror.ts (TOP_ARGS) asks it of the ONE path it was handed - " +
       "to find the mirror's checkout, and again to refuse a --public that is a SUBDIRECTORY of its own work " +

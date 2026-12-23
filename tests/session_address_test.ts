@@ -73,10 +73,8 @@ Deno.test("relay: sessionAddress refuses an id that is not one, and spells a rea
     "/server/0123456789abcdef0123456789abcdef/session/a%20b%2Fc",
     "the id is encoded, not interpolated raw",
   );
-  // *** AND A PAGE THAT NAMES NO MACHINE SPELLS NOTHING AT ALL (2026-11-16). *** This used to answer
-  // `/s/20261002T033536` - an address with no server in it, kept "for an address that is already in somebody's
-  // history". The owner's rule is delete, never deprecate: that spelling names no machine, the relay stopped
-  // answering it, and nothing mints it. The page says so in ONE place (this return), and every caller already
+  // *** AND A PAGE THAT NAMES NO MACHINE SPELLS NOTHING AT ALL (2026-11-16). *** `/s/<id>` names no
+  // machine, the relay does not answer it, and nothing mints it. The page says so in ONE place (this return), and every caller already
   // answers an empty address with its own sentence.
   Object.defineProperty(globalThis, "location", {
     value: { pathname: "/s/20261002T033536", origin: "https://relay.test", host: "relay.test" },

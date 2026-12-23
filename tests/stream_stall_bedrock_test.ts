@@ -101,8 +101,8 @@ Deno.test({
 });
 
 /**
- * THE SDK'S OWN RETRY LINE names the failure too. It used to read "bedrock failed — attempt 2/10", ten times a
- * turn during the apex 503s, with nothing to say the service was refusing. MUTANT: the strategy not recording
+ * THE SDK'S OWN RETRY LINE names the failure too, not only "bedrock failed — attempt 2/10", which says nothing
+ * about the service refusing. MUTANT: the strategy not recording
  * `lastFailure` -> the line reads "bedrock failed" and this fails.
  */
 Deno.test({

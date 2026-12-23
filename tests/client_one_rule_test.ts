@@ -8,7 +8,7 @@
 // ---- R6: ONE PREDICATE, AND EVERY CALLER ASKS IT ----
 //
 // The question "is there a handshaken link?" is `upNow(held)`, and it is the only place in
-// client/platform.relay.js that may spell `ready === true`. It used to be FOUR SPELLINGS under two names -
+// client/platform.relay.js that may spell `ready === true`. Measured before it was one: FOUR SPELLINGS under two names -
 // `tunnelUp`, `upNow`, and an inline copy inside each of `redialRefused` and `handshakeExpired` - plus a fifth
 // copy in `linkDead`'s own prose, and `tunnelUp`'s `held !== undefined` answered a case the other three did
 // not. That drift is invisible to every behavioural test in this tree: a fifth spelling added tomorrow is

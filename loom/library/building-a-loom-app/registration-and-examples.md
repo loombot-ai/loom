@@ -17,18 +17,13 @@ them itself; the one address an AGENT ever reads back arrives in a tool result t
 (`publish`'s `page`), never one you built. An app also lives exactly as long as its server: `stopWorker`
 and the tab goes.
 
-`.loom/apps/<name>/` is still a fine place to KEEP the files — point `--dir` at it — but it is now an
-ordinary folder: loombot scanned it for apps until 2026-09-24 and does not any more, so a directory nobody is
-running is not an app and gets no tab. There is no `--socket`, no `--token-file` and no `.player` file;
-assembling `ws://127.0.0.1:<port>/a/<id>/app/<name>/ws` by hand was the rigidity this design removed, and
-the flags that took it are deleted.
+`.loom/apps/<name>/` is a fine place to KEEP the files — point `--dir` at it — but it is an ordinary folder:
+loombot does not scan it, so a directory nobody is running is not an app and gets no tab.
 
-**Every file in there is YOURS.** loombot owned `<app>/state.json` while it refereed a built-in board — two
-writers on one filename, corrupting each other in silence — and that board moved out to `example-ttt/` on
-2026-09-22 (`loombot/game.ts`, deleted). It RESERVES no event name either (`move` used to be the referee's
-and never reached a channel), and under registration it does not even read your folder: it holds a copy of
-what it was handed. The state file is still called `channel-state.json` — the name says which process writes
-it — and it no longer lives among your files at all: `$TMPDIR/<name>/channel-state.json`, with `--state` to
+**Every file in there is YOURS.** loombot writes none of them and RESERVES no event name, and under
+registration it does not even read your folder: it holds a copy of
+what it was handed. The state file is called `channel-state.json` — the name says which process writes
+it — and it does not live among your files at all: `$TMPDIR/<name>/channel-state.json`, with `--state` to
 move it.
 
     GET /a/<id>/app/<name>        the page (browser: the signed session cookie, as everything else)
@@ -46,5 +41,5 @@ rename the events, keep the comments:
     example/       a tally: a validated limit, enforced locally; RAISING it is the agent's judgement
     example-ttt/   a board: legality and win detection are arithmetic; the OPPONENT'S MOVE is the agent's
 
-The tally is the smaller read. The board is the one that shows the interface under load — it was loombot's
-own referee until 2026-09-22, and porting it out is what turned up the `null`-is-exclusive rule below.
+The tally is the smaller read. The board is the one that shows the interface under load, and the one the
+`null`-is-exclusive rule below comes from.

@@ -1696,16 +1696,12 @@ function stopReport(name: string, pre: { kind: string; logs: string }): string {
 }
 
 async function stopWorker(name: string): Promise<string | false> {
-  // The NAME is required, and the refusal says why there is nothing else to pass: the verb this replaced
-  // had a no-argument sweep, so an agent that learned that form would otherwise read a bare TypeError as
-  // "nothing to stop".
+  // The NAME is required: without one, `undefined` would travel to the bridge and come back as a refusal
+  // about a route the agent never named.
   if (typeof name !== "string" || !name) {
     throw new Error(
-      `stopWorker(name): stopping a worker needs its NAME — got ${
-        JSON.stringify(name)
-      }. There is no ` +
-        `sweep and no no-argument form: a finished worker already holds no process slot and no name, so ` +
-        `nothing accumulates. help(workers) lists what you have.`,
+      `stopWorker(name): stopping a worker needs its NAME — got ${JSON.stringify(name)}. ` +
+        `help(workers) lists what you have.`,
     );
   }
   // Described BEFORE anything is stopped: afterwards the namespace is gone and there is nothing to read.

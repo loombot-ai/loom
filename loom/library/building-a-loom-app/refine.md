@@ -45,9 +45,8 @@ before reading a field: `(await workers.tally.state()).data`; `await workers.tal
 **`state()` is also the only place "has anyone looked?" is answered.** `live` says the channel to loombot is
 up, and it IS up while nobody is on the page, because the channel dials straight back in after a page stops
 asking. `watching` says whether a BROWSER has spoken to your app: `true` once a page has, and `null` when
-none has — UNKNOWN, which is not the same word as NO. **It no longer says FALSE, and nothing can make it**
-(card t20261024-022904-fb60): the `false` came from loombot seeing the last browser's socket close, and pages
-have no socket, so loombot sees nothing at all. Read it as "a person has been here", never as "somebody is
+none has — UNKNOWN, which is not the same word as NO. **It never says FALSE**: pages have no socket, so
+loombot cannot see the last browser leave. Read it as "a person has been here", never as "somebody is
 looking now"; the cost of a wrong guess is a turn spent on nothing.
 
 Every tool a channel adds lives in your repl for as long as the app does. Anything an app needs beyond
