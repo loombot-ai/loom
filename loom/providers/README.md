@@ -82,6 +82,23 @@ names from anything the agent starts, as a last line of defence rather than as t
 | `config.ts`            | **the provider a MACHINE has configured** — `~/.loom/config.json` (0600, atomic write): a `default` spec that makes `--provider` optional, and named entries (`protocol`, `baseUrl`, `keyEntry`, `region`, `profile`). **A KEY IS A PII ENTRY NAME AND NEVER A VALUE**: `keyEntry` names an entry in `~/.loom/pii.json` (0600) and the secret lives there, so the config can be read by a page and an agent alike and hold nothing worth stealing. A file that still carries a `key` is REFUSED by name, not ignored.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `attachment_limits.ts` | **`BEDROCK_LIMITS` / `ANTHROPIC_LIMITS` / `OPENAI_LIMITS`** — what each provider accepts in one image block, one document block and one REQUEST, quoted from its API reference (`ANTHROPIC_LIMITS`: restored for `anthropic.ts`, its image bytes corrected to 5 MiB of base64). A provider declares its own (`Provider.attachmentLimits`), and `imageBlock` refuses past them before a block can enter a transcript, since a refused block in a transcript is re-sent, and refused, on every later request.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
+## Which key a request carries
+
+One rule for an OpenAI- or Anthropic-protocol provider, a config entry and a one-off `PROTOCOL:MODEL@URL` alike
+(`config.ts` `missingKeyEntry`, `factory.ts` `fromEntry` / `inner`), asked by every front end, by loombot's
+startup line and settings page, and by `loom --doctor`:
+
+| # | the entry                                         | pii                         | what happens                                                                                                   |
+| - | ------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 1 | names a `keyEntry`                                | that name has a value       | that key is sent                                                                                               |
+| 1 | names a `keyEntry`                                | that name has no value      | refused at the first prompt, naming the key; nothing sent                                                      |
+| 2 | no `keyEntry`                                     | the protocol's default name | that key is sent (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`)                                                       |
+| 3 | no `keyEntry`, a URL that is not the vendor's own | none                        | sent with no key: the proxy decides                                                                            |
+| 4 | no `keyEntry`, no URL or the vendor's own host    | none                        | refused at the first prompt, naming the default key; nothing sent                                              |
+| 5 | as 3, and the endpoint answers 401 or 403         | none                        | `<url> refused the request without a key: add keyEntry to provider entry <name> (or put <DEFAULT_KEY> in pii)` |
+
+The vendor's own hosts are the protocols' defaults, `OPENAI_DEFAULT_URL` and `ANTHROPIC_URL`.
+
 ## Images on the wire
 
 **Three shape bugs the W4 live runs found**, all in `bedrock.ts`, all invisible until a real model

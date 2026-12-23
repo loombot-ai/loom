@@ -28,6 +28,7 @@ import { ScriptedProvider } from "./scripted.ts";
 import { UsageError } from "../usage_error.ts";
 import {
   configuredProvider,
+  keyNameOf,
   missingKeyEntry,
   noKeySentence,
   piiKeyLookup,
@@ -179,12 +180,22 @@ async function fromEntry(
   switch (entry.protocol) {
     case "openai": {
       const { OpenAIProvider } = await import("./openai.ts");
-      return new OpenAIProvider(model, baseUrl, key.value);
+      return sentWithoutKey(
+        new OpenAIProvider(model, baseUrl, key.value),
+        key.value,
+        baseUrl,
+        entry,
+      );
     }
     case "anthropic": {
       // A key the entry needs was met above (`KeylessProvider`); a proxy with none sends none.
       const { AnthropicProvider } = await import("./anthropic.ts");
-      return new AnthropicProvider(model, { baseUrl, apiKey: key.value, maxTokens });
+      return sentWithoutKey(
+        new AnthropicProvider(model, { baseUrl, apiKey: key.value, maxTokens }),
+        key.value,
+        baseUrl,
+        entry,
+      );
     }
     case "bedrock": {
       const { BedrockProvider } = await import("./bedrock.ts");
@@ -272,7 +283,10 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
       );
     }
     // BOTH keys are read here and only here (round-2 D4); the providers take them as arguments.
-    return new OpenAIProvider(model, baseUrl, adapterKey(OPENAI_KEY_VAR));
+    const key = adapterKey(OPENAI_KEY_VAR);
+    return sentWithoutKey(new OpenAIProvider(model, baseUrl, key), key, baseUrl, {
+      protocol: "openai",
+    });
   }
   if (spec.startsWith("anthropic:")) {
     const { AnthropicProvider, KEY_VAR } = await import("./anthropic.ts");
@@ -288,7 +302,12 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
         "anthropic",
       );
     }
-    return new AnthropicProvider(model, { baseUrl, apiKey, maxTokens });
+    return sentWithoutKey(
+      new AnthropicProvider(model, { baseUrl, apiKey, maxTokens }),
+      apiKey,
+      baseUrl,
+      { protocol: "anthropic" },
+    );
   }
   if (spec.startsWith("chatgpt:")) {
     const { ChatgptProvider } = await import("./chatgpt.ts");
@@ -551,6 +570,54 @@ export class MissingKeyError extends Error {
     super(noKeySentence(keyEntry, "add it with `loom pii add " + keyEntry + " <your key>`"));
     this.name = "MissingKeyError";
   }
+}
+
+/**
+ * A KEYLESS REQUEST THE ENDPOINT REFUSED, said as its fix. A proxy entry (a URL, no key anywhere) is sent with no
+ * key (`missingKeyEntry`'s case 3); when the endpoint answers 401 or 403 after all, the person is told what to
+ * add - the entry's `keyEntry`, or the protocol's own pii name - instead of the endpoint's bare words.
+ */
+function sentWithoutKey(
+  real: Provider,
+  key: string | undefined,
+  url: string,
+  entry: { name?: string; protocol: string },
+): Provider {
+  if (key) return real;
+  const pii = keyNameOf({ protocol: entry.protocol as ProviderEntry["protocol"] });
+  const fix = (entry.name ? `add keyEntry to provider entry ${entry.name}` : "") +
+    (pii ? (entry.name ? ` (or put ${pii} in pii)` : `put ${pii} in pii`) : "");
+  return {
+    get streams() {
+      return real.streams;
+    },
+    discardClient: () => real.discardClient?.(),
+    attachmentLimits: real.attachmentLimits,
+    generate: async (...a) => {
+      try {
+        return await real.generate(...a);
+      } catch (e) {
+        const status = statusIn(e);
+        if (status !== 401 && status !== 403) throw e;
+        throw new Error(`${url || entry.protocol} refused the request without a key: ${fix}`, {
+          cause: e,
+        });
+      }
+    },
+  };
+}
+
+/** The HTTP status an error carries, on itself or down its `cause` chain (each adapter wraps differently). */
+function statusIn(e: unknown): number | undefined {
+  for (
+    let x = e, i = 0;
+    x && typeof x === "object" && i < 5;
+    x = (x as { cause?: unknown }).cause, i++
+  ) {
+    const s = (x as { status?: unknown }).status;
+    if (typeof s === "number") return s;
+  }
+  return undefined;
 }
 
 class KeylessProvider implements Provider {

@@ -27,14 +27,14 @@ const SENTENCE = KEY + " has no value in ~/.loom/pii.json, so there is no key to
   "add it with `loom pii add " + KEY + " <your key>`.";
 
 /** A stub OpenAI endpoint that COUNTS: zero is the claim, and only something that would answer can make it. */
-function stub() {
+function stub(status = 400) {
   const requests: string[] = [];
   const auth: (string | null)[] = [];
   const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
     requests.push(new URL(req.url).pathname);
     auth.push(req.headers.get("authorization"));
     return new Response(JSON.stringify({ error: { message: "the stub answers nothing" } }), {
-      status: 400,
+      status,
       headers: { "content-type": "application/json" },
     });
   });
@@ -509,6 +509,74 @@ Deno.test("keyless VENDOR host, CLI task mode: an entry and a one-off on api.ope
   );
   assertEquals(oneOff.code, 1, oneOff.said);
   assertStringIncludes(oneOff.said, "provider error: " + sentence);
+});
+
+// THE KEY RULE, CASE BY CASE (`loom/providers/README.md`'s table): which key a request carries, through the
+// CLI's real path, at a stub that records the Authorization header.
+async function entryHome(
+  entry: Record<string, unknown>,
+  pii: Record<string, string> = {},
+): Promise<string> {
+  const home = await scratchDir("front-end-home-");
+  const path = configPath(home)!;
+  await Deno.mkdir(dirname(path), { recursive: true });
+  await Deno.writeTextFile(
+    path,
+    JSON.stringify({
+      providers: { e: { protocol: "openai", model: "m", ...entry } },
+      default: "e",
+    }) + "\n",
+  );
+  for (const [k, v] of Object.entries(pii)) assertEquals(addPii(k, v, piiPath(home)!).code, 0);
+  return home;
+}
+
+Deno.test("KEY RULE 1: an entry that names a keyEntry sends that key", async () => {
+  const llm = stub();
+  try {
+    await loom(
+      ["go"],
+      await entryHome({ baseUrl: llm.url, keyEntry: KEY }, { [KEY]: "sk-named-0123456789" }),
+    );
+    assertEquals(llm.auth[0], "Bearer sk-named-0123456789");
+  } finally {
+    await llm.close();
+  }
+});
+
+Deno.test("KEY RULE 2: no keyEntry, a URL, and the protocol's default name in pii: that key is sent", async () => {
+  const llm = stub();
+  try {
+    await loom(
+      ["go"],
+      await entryHome({ baseUrl: llm.url }, { OPENAI_API_KEY: "sk-default-0123456789" }),
+    );
+    assertEquals(llm.auth[0], "Bearer sk-default-0123456789");
+  } finally {
+    await llm.close();
+  }
+});
+
+Deno.test("KEY RULE 5: a keyless request the endpoint refuses with 401 is said as its fix", async () => {
+  const llm = stub(401);
+  try {
+    const r = await loom(["go"], await entryHome({ baseUrl: llm.url }));
+    assertEquals(r.code, 1, r.said);
+    assertStringIncludes(
+      r.said,
+      `${llm.url} refused the request without a key: add keyEntry to provider entry e (or put OPENAI_API_KEY in pii)`,
+    );
+    const oneOff = await loom(
+      ["go", "--provider", `openai:m@${llm.url}`],
+      await scratchDir("front-end-home-"),
+    );
+    assertStringIncludes(
+      oneOff.said,
+      `${llm.url} refused the request without a key: put OPENAI_API_KEY in pii`,
+    );
+  } finally {
+    await llm.close();
+  }
 });
 
 // THE COPIES ARE GONE: no front end spells the one-off rule (an `emptyConfig()` of its own) or refuses on the
