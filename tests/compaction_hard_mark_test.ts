@@ -68,7 +68,8 @@ Deno.test("compaction: over the HARD mark, a turn waits for the compaction alrea
         () =>
           overHardWhileHeld.length > 0 ||
           (root.steps > steps && root.status === "idle") ||
-          (waited = root.inputQueue.length === 0 && root.steps === steps && root.compacting),
+          (waited = root.inputQueue.length === 0 && root.steps === steps && root.compacting &&
+            lastInput >= MAX * HARD),
         () => `steps ${steps}->${root.steps} status=${root.status} compacting=${root.compacting}`,
         20_000,
       );

@@ -2497,7 +2497,7 @@ export class AgentWorker extends Worker {
       // NO ARCHIVE, NO TRUNCATION. The fallback below replaces the slice with a pointer to its archive,
       // and a pointer to a file that was never written is the slice LOST. So a failure to archive leaves
       // the transcript exactly as it was (`#compact` returns still `running`, and the `finally` in
-      // `#maybeCompact` takes it to `idle`): the next boundary may try again, at no provider cost.
+      // `#startCompaction` takes it to `idle`): the next boundary may try again, at no provider cost.
       if (!archived) {
         this.logs.writeLine(`[loom] compaction ${n} could not archive (${why}); nothing replaced`);
         return;
