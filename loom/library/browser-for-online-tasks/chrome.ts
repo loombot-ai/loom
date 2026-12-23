@@ -68,9 +68,9 @@ export async function launch(opts?: LaunchOptions) {
   args.push(o.url || "about:blank");
   proc = new Deno.Command(CHROME, { args: args, stdout: "null", stderr: "piped" }).spawn();
   // THE PORT IS UP WHEN CHROME SAYS SO: it prints `DevTools listening on ws://...` on stderr once the debugging
-  // server is bound (RAN 2026-12-20, Chrome 159 on macOS, headless). This used to ask `/json/version` every
-  // 250 ms, which could also be answered by whatever ELSE held the port. The rest of stderr is drained, so a
-  // chatty Chrome never blocks on a full pipe.
+  // server is bound (RAN 2026-12-20, Chrome 159 on macOS, headless). Only this Chrome prints it, while
+  // `/json/version` can be answered by whatever ELSE holds the port. The rest of stderr is drained, so a chatty
+  // Chrome never blocks on a full pipe.
   const text = proc.stderr.pipeThrough(new TextDecoderStream());
   const reader = text.getReader();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -100,11 +100,10 @@ export async function launch(opts?: LaunchOptions) {
 }
 
 export async function attach() {
-  // **ATTACH REUSES THE ONE TAB IT OPENED** (2026-11-30): this used to call `/json/new` on every attach, and since
-  // `ev`/`goto` are per-call, a rig that attached before each step opened a NEW TAB each time and drove whichever
-  // tab Chrome listed first - so the page it navigated and the page it read were different tabs, and a step that
-  // looked like a blank page was a tab that had never been navigated. The first attach opens the tab; every later
-  // one reuses it, and `close()` forgets it.
+  // **ATTACH REUSES THE ONE TAB IT OPENED**: `ev`/`goto` are per-call, so a `/json/new` on every attach would give a
+  // rig that attaches before each step a NEW TAB each time while Chrome lists some other tab first - the page it
+  // navigates and the page it reads would be different tabs. The first attach opens the tab; every later one reuses
+  // it, and `close()` forgets it.
   let t: { webSocketDebuggerUrl: string } | null = tab;
   if (t === null) {
     let r = await fetch("http://127.0.0.1:" + port + "/json/new?about:blank", { method: "PUT" });
@@ -139,8 +138,8 @@ export async function attach() {
 /**
  * NAVIGATE, AND RETURN WHEN THIS NAVIGATION'S DOCUMENT HAS LOADED: the `load` lifecycle event whose `loaderId`
  * is the one `Page.navigate` answered with, so a previous page's late `load` cannot end it early. A navigation
- * within the same document (`#hash`) has no loader and nothing to wait for. It used to sleep a fixed three
- * seconds. A page that draws more after `load` is waited for with `ev` on the thing it draws, or `wait(ms)`;
+ * within the same document (`#hash`) has no loader and nothing to wait for. A page that draws more after `load`
+ * is waited for with `ev` on the thing it draws, or `wait(ms)`;
  * a page whose `load` never comes is an error after `CDP_TIMEOUT_MS`. THAT INCLUDES A JS REDIRECT: a first
  * document that calls `location.replace(...)` before its own `load` is superseded by a NEW loader, and the
  * `load` that follows carries the new `loaderId`, not the one waited for - so `goto` to such a page throws
