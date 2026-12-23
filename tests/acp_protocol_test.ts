@@ -284,10 +284,11 @@ Deno.test("mountCalls: one call starts every server at once and answers a short 
   assert(!calls[0].includes('startWorker.mcp("s"'));
   // In the CLIENT's order: "a" before "s".
   assert(calls[0].indexOf('"a: "') < calls[0].indexOf('"s: not started'));
-  // A server that failed to start answers its report call by THROWING its error, as a self-mount would.
+  // A server that failed to start answers its report call with its reason as a VALUE: a throw would add a
+  // `[loom] repl:` message with this run's paths in its stack, after the first message.
   assertEquals(
     calls[1],
-    'if (loomStarted[0].status === "rejected") throw loomStarted[0].reason;\nreturn loomStarted[0].value;',
+    'const r = loomStarted[0];\nreturn r.status === "fulfilled" ? r.value : "not started — " + (r.reason?.message ?? r.reason);',
   );
   assertEquals(mountCalls([]), []);
 });

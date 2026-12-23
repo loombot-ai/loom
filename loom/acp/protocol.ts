@@ -74,7 +74,9 @@ export function fromAcp(
  * THE OPENING'S MOUNTS, as `repl_run` bodies: ONE call that starts every server CONCURRENTLY and answers a short,
  * stable list in the client's order (each name, started or why not), keeping the outcomes in `loomStarted`;
  * then one call per server loom tried to start, answering its load report - the very string `startWorker.mcp`
- * returned - or throwing its very error, as a self-mount would. Each result stays under the repl's output cap,
+ * returned - or, for one that failed, the same `not started — <reason>` line as a VALUE. Not a throw: a thrown
+ * error also arrives as a `[loom] repl:` message carrying a stack with this run's paths, AFTER the first message,
+ * which would make the opening neither in one place nor the same bytes twice. Each result stays under the repl's output cap,
  * and a slow or dead server holds no other back.
  */
 export function mountCalls(servers: ReturnType<typeof fromAcp>[]): string[] {
@@ -97,7 +99,7 @@ export function mountCalls(servers: ReturnType<typeof fromAcp>[]): string[] {
       "];",
     ].join("\n"),
     ...started.map((_, i) =>
-      `if (loomStarted[${i}].status === "rejected") throw loomStarted[${i}].reason;\nreturn loomStarted[${i}].value;`
+      `const r = loomStarted[${i}];\nreturn r.status === "fulfilled" ? r.value : "not started — " + (r.reason?.message ?? r.reason);`
     ),
   ];
 }

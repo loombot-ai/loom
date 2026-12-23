@@ -175,6 +175,12 @@ Deno.test("loom acp: the client's servers COUNT against the root's budget, and o
     2,
     "two load reports",
   );
+  assertEquals(
+    reports.filter((r) => /^not started — process budget exhausted/.test(r)).length,
+    1,
+    "the refused one's report is its reason, in place",
+  );
+  assert(!JSON.stringify(msgs).includes("repl-child"), "no stack with this run's paths anywhere");
   assertEquals(msgs.filter((m) => m.from === "agent").length, 1, "and the session went on");
 });
 
