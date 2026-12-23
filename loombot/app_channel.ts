@@ -8,11 +8,8 @@
 //
 // **ONE PARTICIPANT IS LEFT ON THIS SOCKET AND IT IS THE APP'S SERVER** (card t20261024-022904-fb60). An app
 // is FETCH-FIRST: a page's questions arrive as `POST __event`, loombot asks the player with `appCall`, and the
-// answer goes back to that request. So there are no BROWSER sockets here any more, and with them went the
-// presence cascade this file used to carry — the `browsers` set, the note the panel filed before it swapped
-// a frame (`appLeaving`), the sentence a departure was labelled with (`leavingReason`) and the view count
-// (`appPresence`). A page is a request; requests are not people, and pretending to count them was the only
-// thing that machinery could still do.
+// answer goes back to that request. So there are no BROWSER sockets here: a page is a request, and requests
+// are not people.
 //
 // Module-scoped, as it was in serve.ts: one server per process (see `appPeers`).
 
@@ -173,11 +170,6 @@ export function appPlayer(key: string): WebSocket | null {
 
 /**
  * Whether one app's own server is connected — `appPlayer`, as the boolean a projection wants.
- *
- * **AND NO `viewers` COUNT** (card t20261024-022904-fb60). It was the number of browser sockets on this
- * app's channel, and there are none: a page is a request that arrives and is answered. A field that can
- * only ever be 0 is one a reader has to be taught to distrust, so it is gone from the projection rather
- * than left true-by-accident.
  */
 export function appPresence(key: string): { player: boolean } {
   return { player: appPlayer(key) !== null };

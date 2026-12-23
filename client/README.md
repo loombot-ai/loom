@@ -1,16 +1,13 @@
 # `client/` — the browser's code as real modules
 
-This is the JavaScript loombot serves, written as ordinary modules. It used to be template-literal strings
-inside `loombot/*.ts` (`web_panel_js.ts`, `web_page_js.ts`, `web_parser_js.ts`, `device_session_js.ts`,
-`web_markdown_js.ts` — all deleted), where a backtick in a comment ended the string and `deno fmt` could not
-see inside it at all. Written here instead:
+This is the JavaScript loombot serves, written as ordinary modules, so:
 
 - a name a page uses but does not import is a **build** failure, not a `ReferenceError` in a browser;
 - `deno fmt` and `deno lint` read the code itself, and so does the page-script gate
   (`loombot/page_script_names.ts`) — see "Why these files are `.js`" for the ONE check that deliberately
   does not;
 - the parser is a real import of `loom/markdown/parse.js`, so there is no hand-kept list of its exports to
-  keep in step (it was `loombot/web_parser_js.ts`'s whole job, and the reason that file is gone).
+  keep in step.
 
 **The served bytes are built, and the artifact is committed.** Nothing here is served directly.
 
@@ -106,10 +103,8 @@ and it is written down here rather than left to a list of exemptions that nothin
 | `loombot/page_script_names.ts`         | the check that actually describes browser code: each module's source is written into a temp file with `/// <reference lib="dom" />` and the build constants declared, and every name that does not resolve is a finding — 15 pieces, 356 declared names, 74 cross-references, 0 findings |
 | `tests/page_script.ts` + the page rigs | the real bundles are EXECUTED against a fake DOM in the suite                                                                                                                                                                                                                            |
 
-**AND THE `.js` PARSE IS STRICTER, WHICH FOUND A BUG.** `client/markdown.js` imported `parse` twice (once at
-the top, once before the markdown section). TypeScript's parser tolerated it — it was two of the 663 above,
-reported as `TS2300` — and esbuild's TypeScript loader accepted it and bundled the page anyway. As `.js` both
-refuse it, and the duplicate is gone.
+**AND THE `.js` PARSE IS STRICTER:** a name imported twice, which TypeScript's parser and esbuild's TypeScript
+loader both tolerate, is refused as `.js`.
 
 ## Why the lint pragmas
 

@@ -1,10 +1,7 @@
 #!/bin/sh
 # THE pre-commit gate: judges THE FILES IN THIS COMMIT, never the repository.
 #
-# ONE IMPLEMENTATION, SHARED BY `loom` AND `loom-hq` (2026-10-19, card t20261019-063715-1525, Xiaohu's
-# "合成一件"). The two hooks used to differ in 198 of 296 lines, and the drift sat in exactly the places they
-# must not: one repo had no `No target files found` carve-out, one LINTED .ts and never FMT-checked it, and
-# only one had the board-only escape hatch. THIS FILE IS NOW THE SAME BYTES IN BOTH REPOS - `cmp` it against
+# ONE IMPLEMENTATION, SHARED BY `loom` AND `loom-hq`. THIS FILE IS THE SAME BYTES IN BOTH REPOS - `cmp` it against
 # the other repo's copy before believing that; there is no shared module and no symlink, because a hook that
 # reaches into a sibling checkout is a gate that breaks for anyone who cloned only one repo, and whose verdict
 # then depends on a directory nobody committed.
@@ -24,8 +21,6 @@
 # WHAT IT RUNS, on the staged files only:
 #   1. deno fmt    (APPLY) on staged *.ts *.tsx *.md *.json *.svg *.html, then re-stages them
 #   2. deno lint   on staged *.ts *.tsx   (a CHECK - lint has no apply)
-# The fmt list is the UNION of the two hooks' lists, so nothing either repo used to check stopped being
-# checked here: .ts/.tsx (loom's, and the third drift below) and .svg/.html (loom-hq's).
 #
 # WHY PER-COMMIT RATHER THAN REPO-WIDE. A repo-wide first step LATCHES: one unformatted file anywhere in the
 # tree - committed or not, yours or another lane's - kills step one of every later run, so lint and the tests
@@ -53,25 +48,15 @@
 # and whether the code should change) rather than a nit. So a commit can still be refused - never over
 # formatting.
 #
-# THE THREE DRIFTS, EACH RESOLVED OUT LOUD. A hole left in silence is the whole point of the card this file
-# answers, so none of these is left to be discovered again:
+# THREE RULES, THE SAME IN BOTH REPOS:
 #
 #   1. THE `No target files found` CARVE-OUT IS IN BOTH, and the branch below is its one copy. A batched path
 #      list resolves ONE deno config from its FIRST path, and when every path it was handed is excluded
 #      (a generated artifact, a build output) deno exits 1 with an empty target set. Read as a failure, that
 #      made a docs-only or artifact-only commit uncommittable. It is an ANSWER, not a failure, and in APPLY
 #      mode it carries one more piece of news: NOTHING WAS WRITTEN.
-#   2. .ts IS FORMATTED, NOT ONLY LINTED. loom-hq used to lint .ts and never hand it to the formatter - a
-#      pre-existing hole flagged in that hook's own comment - so an unformatted .ts could be committed there
-#      and only the next repo-wide check would find it. Brought up to loom: .ts and .tsx are formatter targets
-#      in both repos now.
-#   3. THE board/ ESCAPE HATCH IS GONE, IN BOTH. loom-hq used to print one line and check NOTHING when every
-#      staged path was under board/, on the argument that a note is data and cannot break the worker. That
-#      argument had stopped being free: `board/` is inside loom-hq's formatter walk by that repo's own
-#      decision of 2026-10-19, and its pre-push gate exempts a board-only push the same way - so a board note
-#      that drifted out of format was caught by NOTHING, ever, and the next person to run a repo-wide
-#      `deno fmt --check` would have been the one to find it. A record is formatted and re-staged like any
-#      other staged file now: one behaviour in both repos, which is what "one gate" means.
+#   2. .ts IS FORMATTED, NOT ONLY LINTED: .ts and .tsx are formatter targets.
+#   3. NO board/ ESCAPE HATCH: a record is formatted and re-staged like any other staged file.
 #
 # THE ONE KNOWN LIMITATION, sharpened by the apply: `deno fmt` reads the WORKING TREE, not the staged
 # snapshot, and this hook re-stages what it finds - so a file staged HALF-WAY (git add -p, or edits made after

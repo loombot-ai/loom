@@ -16,7 +16,6 @@ import {
   CLIENT_PREFIX,
   clientLeaseOffered,
   LEASE_PREFIX,
-  LEASE_VERSION,
   leaseOffered,
   parseClientLease,
   parseLease,
@@ -144,7 +143,7 @@ Deno.test("lease: what a client may offer is the device id and the clock, and NO
 // --- THE PHONE'S LEASE: THE SAME KEY, THE SAME BYTES, A SECOND PREFIX ------------------------------------
 
 /**
- * THE SAME KEY SIGNS BOTH KINDS, AND SINCE `clientId` WAS DELETED THERE IS ONE PAYLOAD BETWEEN THEM: a
+ * THE SAME KEY SIGNS BOTH KINDS, AND THERE IS ONE PAYLOAD BETWEEN THEM: a
  * phone's wire is a machine's bytes under `loom-client.`, signature and all, which the first test below
  * asserts rather than trusts. The account carries its own copy of the writer and pins ITSELF to the same
  * string (`apps/loom-account/tests/lease_vector_test.ts`), so a drift between the two repositories is a
@@ -152,35 +151,6 @@ Deno.test("lease: what a client may offer is the device id and the clock, and NO
  */
 const CLIENT_WIRE: string =
   "loom-client.v1.eyJ2IjoidjEiLCJhY2NvdW50IjoiYWNjdC1BIiwiZGV2aWNlSWQiOiIwZmY2NjhkMGMwOTQ2MjU2YzQyODJmYzZjYTdhZjNjZCIsImV4cCI6MTgwMDAwMDAwMDAwMH0.RJ2fQKjSWx3wsrdUGeHOsQ_9GeXzfE4FVRcbfbQL9UUT4wjSfDptKVKURkLfmOdNpGvoqiyFPON2WayeneiTBA";
-/**
- * THE STRING THIS FORMAT MADE BEFORE `clientId` WAS DELETED, kept byte for byte: the same key, the same
- * account, device and expiry, with the account's own id for the phone signed in as a fourth field. IT IS
- * HERE BECAUSE A PHONE IN THE FIELD HOLDS EXACTLY THIS the moment the release ships, so the transition is
- * a fact about a string this repository can still name - and the reader refuses it.
- */
-const WIRE_WITH_CLIENT_ID: string =
-  "loom-client.v1.eyJ2IjoidjEiLCJhY2NvdW50IjoiYWNjdC1BIiwiZGV2aWNlSWQiOiIwZmY2NjhkMGMwOTQ2MjU2YzQyODJmYzZjYTdhZjNjZCIsImV4cCI6MTgwMDAwMDAwMDAwMCwiY2xpZW50SWQiOiJjbC03ZjNhOTEifQ.rNIlQoLefYNUk8yiiV3y9tqm781foamSb_9tU-kKZoAicGDNdJXlC8b7Zzj6AFvn68am_bv2XhTkVXHqscShBg";
-
-/** base64url without padding, as `relay/lease.ts` writes it; the characters a subprotocol value may carry. */
-function b64url(bytes: Uint8Array): string {
-  let s = "";
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-}
-
-/**
- * A CLIENT LEASE OVER A PAYLOAD NOBODY WRITES ANY MORE, signed with the test key. `clientPayload` used to
- * make one with `clientId` in it and the writer no longer can, so a test about the transition has to PUT
- * THE FIELD BACK - which is also the only honest way to test a refusal whose subject is a string the tree
- * cannot produce any more. The fields are written in the writer's own order, so this reproduces the old
- * wire exactly.
- */
-async function signClientPayload(payload: Record<string, unknown>): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify(payload));
-  const key = await crypto.subtle.importKey("jwk", JWK, "Ed25519", false, ["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", key, bytes));
-  return CLIENT_PREFIX + LEASE_VERSION + "." + b64url(bytes) + "." + b64url(signature);
-}
 
 Deno.test("client lease: the wire for one key is this exact string, forever", async () => {
   assertEquals(await signClientLease(JWK, LEASE), CLIENT_WIRE);
@@ -189,33 +159,6 @@ Deno.test("client lease: the wire for one key is this exact string, forever", as
   // ONE PAYLOAD, TWO PREFIXES, ONE SIGNATURE: a phone's wire is the MACHINE's bytes with the other name in
   // front of them, so a change to the payload cannot reach one kind of holder and miss the other.
   assertEquals(CLIENT_WIRE, CLIENT_PREFIX + WIRE.slice(LEASE_PREFIX.length));
-  assert(WIRE_WITH_CLIENT_ID !== CLIENT_WIRE, "and the string that field was in is not this one");
-});
-
-Deno.test("client lease: ONE THAT STILL CARRIES clientId IS REFUSED - the one-release transition", async () => {
-  // FOUR WAYS OF CARRYING IT, and all four are refused: the pinned string the ACCOUNT's old writer made,
-  // and the same statement rebuilt here with the field present as an id, as an empty string and as null.
-  // WHAT IS REFUSED IS THE FIELD, at the READER, so no relay that shipped this can be talked into it.
-  assertEquals(
-    await signClientPayload({ v: LEASE_VERSION, ...LEASE, clientId: "cl-7f3a91" }),
-    WIRE_WITH_CLIENT_ID,
-    "the old writer bytes, reproduced from this file own key",
-  );
-  const carrying = [
-    WIRE_WITH_CLIENT_ID,
-    await signClientPayload({ v: LEASE_VERSION, ...LEASE, clientId: "cl-8e01b2" }),
-    await signClientPayload({ v: LEASE_VERSION, ...LEASE, clientId: "" }),
-    await signClientPayload({ v: LEASE_VERSION, ...LEASE, clientId: null }),
-  ];
-  for (const wire of carrying) {
-    assertEquals(parseClientLease(wire), null);
-    assertEquals(await verifyClientLease(PUBLIC_KEY, wire, DEVICE, EXP - 1), null);
-    assertEquals(usableClientLease(wire, DEVICE, EXP - 1), null);
-  }
-  // AND THE ABSENCE OF THE FIELD IS NOT WHAT IS BEING CHECKED FOR: the same statement WITHOUT it is
-  // admitted, by the same key, for the same device, at the same instant - so this refusal is about
-  // `clientId` and not about a payload that moved under the reader.
-  assertEquals(await verifyClientLease(PUBLIC_KEY, CLIENT_WIRE, DEVICE, EXP - 1), LEASE);
 });
 
 Deno.test("client lease: the signature is the SAME KEY's, checked offline, and it says what it says", async () => {

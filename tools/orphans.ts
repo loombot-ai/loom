@@ -148,9 +148,8 @@ export type OrphanRows =
 /**
  * This machine's parentless suspects — or the reason there are none to report.
  *
- * THE DEFECT THIS ENDS (card t20261109-232317-f26b; the same rule `loom/doctor.ts`'s `snapshotOrNull` set
- * one layer up the same night). This used to answer `[]` for "no `ps`", and `main` then printed
- * `orphans: none` over a machine holding forty leftovers: "I could not ask" rendered as "there is nothing".
+ * IT NEVER ANSWERS `[]` FOR "no `ps`": "I could not ask" is not "there is nothing" (the same rule as
+ * `loom/doctor.ts`'s `snapshotOrNull`).
  *
  * THE THREE WAYS IT IS UNREADABLE, each with its own `why`, because the person reading the line needs to
  * know which: `ps` could not be run; it exited non-zero (**checked before the bytes** — a broken `ps` can

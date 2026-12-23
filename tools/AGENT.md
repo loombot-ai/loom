@@ -43,7 +43,7 @@ CLI's `auth.json` — keys, JWT claims, `exp` — and never a token byte), `agen
 `git grep -l` for each name (with and without the extension, everywhere including `docs/`) finds only the
 file itself. They are the weakest of the hand-run set: deliberate only by location. The card that counted
 them (t20261019-101809-592b, `19 hand-run tools rigs of the 54`) named these four as the ones with no
-citation at all - and two of them USED to be cited in `docs/release.md`, which no longer mentions either.
+citation at all.
 If you keep one, put a usage line in its header; that is what makes it a rig and not a leftover.
 
 **A census will call these dead, and it is right about reachability and wrong about purpose.** The rule,
@@ -51,14 +51,11 @@ paid for twice (2026-10-05 and again tonight): before deleting a candidate, ask 
 produced anything still cited. Ten `.ts` here have neither an importer nor a `deno.json` task; the suite
 still discovers `tools/agent-ab/agent_ab_test.ts`, so the rest of `agent-ab/` is reached through it.
 
-## The gate changed on 2026-10-19 - `check_tree.ts`
+## `check_tree.ts` - the type gate
 
-`deno task check`'s type step was ONE entry point (`deno check relay/peer/dev_check.ts`) and `deno test`
-loads only what its 189 test files import. Measured that night: **54 of the 440 `.ts`/`.tsx` this tree owns
-were reached by neither** - `loombot/main.ts` (the daemon's own binary), `loom/repl/js_repl.ts` (the program
-every repl child runs), the spawned fixtures, the MCP servers, the hand-run tools, the `loadTools`
-payloads. `tools/check_tree.ts` (commit `23d4280`) replaced reachability with "every file is a ROOT of one
-`deno check`": 437 roots, 9.6 s warm, ~1.5% of a 691 s gate.
+`tools/check_tree.ts` makes every file a ROOT of one `deno check`: 437 roots, 9.6 s warm, ~1.5% of a 691 s
+gate. Reachability alone missed 54 of the tree's `.ts`/`.tsx` - `loombot/main.ts`, `loom/repl/js_repl.ts`, the
+spawned fixtures, the MCP servers, the hand-run tools, the `loadTools` payloads.
 
 - Two files are excluded BY NAME, each with its reason, and both are plain JavaScript in a `.ts` file that
   `loadTools` dynamically imports (`loom/library/browser-for-online-tasks/{chrome,safari}.ts`).
@@ -127,15 +124,14 @@ or a change to `deno.json` / `run_tests.ts` / the tool itself). Over-selection i
 break nobody sees, so a change to the ruler is measured in a worktree with a pristine `git show main:…` copy and
 an explicit `changed` set, and the before/after must be the same input. It under-selects by design (bare
 specifiers, data files with no `SUPPORT_MAP` entry, `deno.json`), which is why `deno task test:all` is still the
-gate before a push - and `deno task fast`, the old alias, is DELETED, not renamed.
+gate before a push.
 
 ## The sibling repo, from here
 
 `relay/worker/**` and every rig that drove it live in `loom-hq/apps/loom-relay/` now
 (`tools/dev_stack.ts` there, `DEV_STACK.md`, its own test suite). `grep -rn relay/worker tools/` returns
 nothing today, and any entry that still sends you to `relay/worker/…` is sending you to the other repo.
-`tools/page_build.ts` writes `loombot/page_assets.json` and nothing else (`ARTIFACT_PATH`); the
-`relay/worker/remote_assets.json` an older entry names is not built here any more.
+`tools/page_build.ts` writes `loombot/page_assets.json` and nothing else (`ARTIFACT_PATH`).
 `tools/account_e2e.ts` is the one rig that drives the ACCOUNT app across the seam: `--account` (the sibling
 checkout), `--origin` (a stack somebody else runs), `--port`/`--persist` (the server it starts itself),
 `--workdir` (a throwaway scope - it never writes `~/.loom`). Its header says what it cannot prove; read it
@@ -164,14 +160,12 @@ marker for a member that has been reparented, and only answers once the port ref
 - `hand-run-rigs-are-not-dead-code`'s evidence column: `stream_live_check.ts` "cited in docs" and
   `viewer_page_probe.ts` "cited in docs/release.md" - no file outside `tools/` names either, with or
   without the `.ts` (2026-10-19).
-- `relay-phone-scroll-jump`: every module it names is gone - `loombot/web_page_js.ts`, `loombot/web_page_html.ts`,
-  `loombot/web_shell_css.ts`, `loombot/web_panel_css.ts` - the scroll logic lives in `client/panel.js` and
-  `shared/*.ts` now.
+- `relay-phone-scroll-jump`: the scroll logic lives in `client/panel.js` and `shared/*.ts`.
 - `packaging-loom-artifacts`: the `TIMINGS` line it says a new test must add does not exist; there is no lane
   table.
 - `loom-test-lanes`, `loom-suite-slow-tail`, `agents-run-fast-not-the-gate` quote `deno task check` without
   the `check_tree.ts` step added 2026-10-19.
-- `phone-page-on-the-account-origin`: `tools/page_build.ts` no longer builds `relay/worker/remote_assets.json`.
+- `phone-page-on-the-account-origin`: `tools/page_build.ts` builds `loombot/page_assets.json` only.
 
 ## `census:state-lines` - a state line against the folder it sits in (2026-10-20)
 

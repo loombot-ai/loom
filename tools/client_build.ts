@@ -135,12 +135,11 @@ export interface RemoteClient {
    */
   readonly libs: Record<string, RemoteLib>;
   /**
-   * THE PAGE'S OWN SCRIPT AND SHEET, AS FILES BESIDE THE DOCUMENT -- which is the whole of what this
-   * build changed on 2026-10-19 (card t20261019-050119-d344).
+   * THE PAGE'S OWN SCRIPT AND SHEET, AS FILES BESIDE THE DOCUMENT.
    *
    * WHY THEY ARE NOT IN THE DOCUMENT, and it is the same cost argument the library won, with the size the
    * other way round: the document is served `no-cache` and re-fetched on EVERY navigation, while its two
-   * files together are 250 KB of the 267,700 the document used to be. Named by a hash of their own bytes
+   * files together are 250 KB. Named by a hash of their own bytes
    * and served `immutable`, they are fetched once and read from the browser's cache afterwards; what a
    * navigation then fetches is the MARKUP (14 KB, and ~5 KB on the wire) and nothing else.
    *
@@ -293,7 +292,7 @@ export async function remoteClient(
   // **AND SINCE 2026-11-26 A PHONE GETS A ROW OF ITS OWN** (`shared/account_line.ts` phoneRow): the account's address
   // and the way BACK to it - `/`, the servers page on THIS DOCUMENT'S OWN ORIGIN (2026-11-27: `relay.loombot.ai/`
   // answers `<title>Your servers - loom</title>`, so the door and the page are one origin and no cookie has to cross
-  // one), which is why a phone can no longer be trapped in one machine's panel. `onRelay: true` is what asks for it.
+  // one), so a phone is never trapped in one machine's panel. `onRelay: true` is what asks for it.
   // IT LEADS WITH THE PHONE AND RESERVES NO CELL (2026-12-02: every boxed row of the drawer leads with a mark, and
   // this one's is the same drawing the machine's row carries), and the
   // address is NOT a hole in this document: neither this build nor the edge behind it knows an email - ONE
@@ -312,43 +311,19 @@ export async function remoteClient(
   // **THE ONE ORIGIN THIS DOCUMENT IS BUILT FOR, NAMED ONCE** (2026-11-27). `opts.accountOrigin` is the caller's -
   // `loom-hq`'s relay build and a rig both pass their own - and the environment is the shell's fallback; whichever
   // wins has to be the value ALL READERS agree on, because they are facts about ONE deployment: the document's own
-  // `LOOM_ACCOUNT_ORIGIN` line, and the settings page's traces link. (The phone's row was a third reader until
-  // 2026-11-27 and is not one any more: it goes to `/`, its own origin, so there is nothing for a build to tell it.)
-  // ONE OF THE TWO read the module constant until 2026-11-27 while the other read the caller's, so a build made for
-  // another account named its own service in the line and drew a row at PRODUCTION beside it - measured by this
-  // tree's own drawer rig, whose document was built for a stub and still pointed at loombot.ai.
+  // `LOOM_ACCOUNT_ORIGIN` line, and the settings page's traces link.
   const accountAt = opts.accountOrigin ?? BUILT_ACCOUNT_ORIGIN;
   const edgeView = { signedIn: true, relayOn: true, account: "loom" } as const;
   const filled = PAGE.replace(
     ACCOUNT_SLOT,
     () =>
-      // NOTHING IS EMPTIED HERE ANY MORE (2026-11-27): the address used to be a slot this build blanked so the edge
-      // could fill it, and the edge CANNOT - it holds no session - so the hole always shipped empty and the row was a
-      // dot in an empty box (the owner's own screenshot). The row now carries the word `account` and asks the account
-      // service at run time, so what this build writes is the row itself.
+      // The row carries the word `account` and asks the account service at run time: the edge holds no session.
       accountBlock(edgeView, true),
   );
-  // ONE DOCUMENT, AND IT IS THE ONLY PAGE THIS BUILD MAKES (card t20261019-055724-c662).
-  //
-  // IT BUILT THREE AND THE EDGE SERVED ONE. `session`, `home: homePage("/w")` and `settings:
-  // settingsPage()` were all rendered here, and `loom-hq` `apps/loom-relay/build.ts` writes exactly one of
-  // them - `documents.session` - to `assets/client/index.html`, because this host's asset layer holds ONE
-  // document plus the files that document names (its own test refuses a second `.html` beside it, and the
-  // edge routes `/client/`, `/session/<id>` and `/` to that one file). So the other two were pages NOBODY
-  // SERVED: a settings page built for an origin whose `/settings` is the URL rule's 404 ("this relay routes
-  // by device id and this URL names none"), and a picker page no address on this edge ever answered with.
-  //
-  // WHAT REPLACED THE ONE THAT MATTERED IS THIS DOCUMENT'S OWN SETTINGS VIEW. Xiaohu, 2026-10-19: 那个 model
-  // 控件打开客户端自己的设置视图,由这些端点喂 - the model control opens THE CLIENT'S OWN SETTINGS VIEW,
-  // fed by the endpoints the client already has. So the view is inserted below (`shared/settings_view.ts`
-  // SETTINGS_VIEW), shut, and `client/panel.js` opens it on this build when the fragment is `#settings`.
-  // Nothing was given up with the deleted documents: the LOCAL CLIENT still builds all three pages from the
-  // same sources (`tools/page_build.ts` `documents`), and the model section they carried is the SAME markup
-  // the view carries - one definition, in `shared/settings_view.ts`.
+  // ONE DOCUMENT, AND IT IS THE ONLY PAGE THIS BUILD MAKES: the edge's asset layer holds one document plus the
+  // files it names (`loom-hq` `apps/loom-relay/build.ts`).
   const parts = splitDocument(filled);
-  // **THE SETTINGS PAGE IS IN THIS DOCUMENT, ON THIS HOME TOO** (2026-11-24; a full-screen view of its own since
-  // 2026-11-25). It used to be a sheet inserted at the end of the document's body - `SETTINGS_VIEW`, shut, opened by
-  // the `#settings` fragment - and it is one page with labelled blocks now (`shared/settings_view.ts`, reached
+  // **THE SETTINGS PAGE IS IN THIS DOCUMENT, ON THIS HOME TOO**: one page with labelled blocks (`shared/settings_view.ts`, reached
   // through `SETTINGS_PAGE_SLOT`, which `shared/web_page_html.ts` places at the top level of the body). Nothing is
   // appended here: this build fills the slot in `parts.between`, exactly as the machine's build does
   // (`tools/page_build.ts`), so the two homes cannot draw the page two ways.

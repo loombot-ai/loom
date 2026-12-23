@@ -86,13 +86,10 @@ say, and why a rig or a test that needs loombot belongs beside the test and not 
 - Two wires, one statement, one key: `loom-lease.<v1>.<b64url payload>.<b64url sig>` names a MACHINE,
   `loom-client.` names ONE PHONE, and the payload bytes are the same. The prefix is the only thing that
   tells the two holders apart.
-- `verifyLease` and `verifyClientLease` (the latter at `lease.ts:246`) are what the edge calls;
+- `verifyLease` and `verifyClientLease` (the latter at `lease.ts:228`) are what the edge calls;
   `lease_issue.ts` is the signing half and **holds the private key**, so it runs where the issuer runs.
   A lease is only ever checked AT THE HANDSHAKE — an open socket keeps relaying past `exp` — so an expired
   lease is met at the next redial. That is why this failure is a day away from its cause.
-- **`parseClientLease` REFUSES a payload carrying `clientId`** (`lease.ts:175`), for one release, since
-  2026-10-17; the account dropped the field in the same window. Removing the field is a WIRE-FORMAT change
-  with no seamless deploy order: read the OLD reader out of git, measure the window, say the number.
 - **THE LIFETIMES ARE NOT IN THIS REPO.** `DEVICE_LEASE_MS` = 24 h and `CLIENT_LEASE_MS` = 15 min live in
   `loom-hq/apps/loom-account/src/lease.ts`; `git log -S DEVICE_LEASE_MS` in this repo is empty, ever. The
   renewal is also the revocation path: revocation IS "the account stops signing a new one".
@@ -236,7 +233,7 @@ was removed were retired to `~/.loom/library/_removed/`.
 - **`proving-an-asset-is-unreachable`** — it lists three things its change "left dangling" in loom;
   `relay/peer/shell.ts` is now deleted too (2026-10-19). Its kill-by-port rule is the one to keep.
 - **`client-lease-two-entitlements`** — `isClientPath` is at `loom-hq/apps/loom-relay/routing.ts`, not
-  `relay/worker/routing.ts`; `admission.ts:126` says so itself. `verifyClientLease` (lease.ts:246) and
+  `relay/worker/routing.ts`; `admission.ts:126` says so itself. `verifyClientLease` (lease.ts:228) and
   `clientLeaseProtocols` (admission.ts:138) are here, and the two-entitlements rule is unchanged.
 - **`a-file-nothing-imports-passes-every-gate`** — it says `deno.json`'s gate names ONE entry point,
   `relay/peer/main.ts`. That file is deleted, and the gate is `tools/check_tree.ts`, which hands every file

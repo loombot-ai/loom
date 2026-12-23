@@ -56,13 +56,6 @@
 // own socket in the frame. `location` IS kept, REWRITTEN onto this origin: the machine answers a bare app
 // path with a 301 to `path + "/"` (`loombot/routes.ts`), and `/session/...` is not a path this edge routes at all -
 // so the frame would be sent to the edge's 404 by an answer that is correct on the machine.
-//
-// AND WHAT THIS WORKER IS NOT: THERE IS NO NOTIFICATION IN IT (2026-10-28, card t20261028-172947-31f9). Its
-// `push` listener, the press on the banner and the wake-up ask that named a device and a session are DELETED,
-// together with the relay's `/push/key` and `/push/wake` and the frame the machine sent them. A notification
-// needs a service worker on the origin that SIGNS the push, and the relay is not that origin; a pure push
-// worker at loombot.ai is a separate card. What is left below is the app carrier, which is the one job this
-// worker was load-bearing for.
 
 import { SEAM } from "../seam.generated.ts";
 

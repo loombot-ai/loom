@@ -28,7 +28,7 @@
  * RUNTIME_FILES is missing from the release rather than from one of two doors.
  *
  * THE SYSTEM LIBRARY IS `loom/library`, AND THE BUNDLE CARRIES IT (owner's decision, 2026-12-11, card 212f).
- * The pin is deleted: the 18 entry folders - prose, the thing an agent reads - are TRACKED beside the
+ * The 18 entry folders - prose, the thing an agent reads - are TRACKED beside the
  * folders that carry code loom RUNS (the `*_mcp.ts` servers, the browser drivers, `build_step.ts`), so the
  * build stages that one tree (`tools/library_embed.ts` `stageLibrary`) and NOTHING AT RUN TIME reaches the
  * network. The tarball holds `loom/library/TREE.json`, the file list and one digest over it, and
@@ -146,8 +146,7 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
  * module. Four consumers have to read it and they do not share a language: this task (TypeScript), the
  * launcher a bundle ships with (POSIX sh, on a machine where nothing is installed), `install.sh` (POSIX
  * sh - it must refuse BEFORE it unpacks, and a JSON parser is not something it may assume), and the
- * release workflow (YAML, IT MUST BUILD THE ARTIFACTS WITH THE RUNTIME THEY ARE PINNED TO - the literal
- * it used to carry in .github/workflows/release.yml is gone). A one-line text file is what all four can
+ * release workflow (YAML, IT MUST BUILD THE ARTIFACTS WITH THE RUNTIME THEY ARE PINNED TO). A one-line text file is what all four can
  * read with nothing installed, and a test asserts nobody has quietly restated the number somewhere else.
  *
  * WHAT THE PIN IS FOR, in one sentence: a bundle is JavaScript, so "which Deno" is a property of the one
@@ -293,9 +292,7 @@ export const CHILD_BUNDLE = "loom/repl/js_repl.js";
  * to be missing from every door at once. loombot's pages are NOT read at run
  * time: their markup, script and style are in `loombot/page_assets.json`, which the bundle holds as a module. A file missing here is not an error at build time and not at
  * `--version`: it is the first turn that needs it, which is why `verifyLibrary`, `verifyRepl` and
- * `verifyReplCheck` run the artifact. (`relay/peer_page.ts` read one more file through the root and was
- * reached from neither entry point, so it was never carried; the phone page's layer was deleted on
- * 2026-10-19.)
+ * `verifyReplCheck` run the artifact.
  *
  * The design READMEs under `loom/` are not here and not copied: the stage holds exactly these paths, so
  * their absence is true by construction rather than by an exclusion list that has to keep up with the tree.
@@ -628,15 +625,12 @@ async function run(
 }
 
 /** How many entries the SYSTEM library has ON DISK, by the rule the listing itself uses: a folder holding
- * any of `ENTRY_FILES`. The names are IMPORTED rather than written out here - this comment used to say
- * "the rule library.ts uses" beside its own copy of two of the three names, which is how a count and a
- * listing come to disagree about a folder. Forty lines of walk, so a partial include is caught as well as
+ * any of `ENTRY_FILES`. The names are IMPORTED rather than written out here, so a count and a
+ * listing cannot disagree about a folder. Forty lines of walk, so a partial include is caught as well as
  * a missing one. */
 async function systemEntriesOnDisk(): Promise<number> {
-  // **EVERY FOLDER OF THE LIBRARY THAT CARRIES AN ENTRY FILE**, and the tree is the whole of it (2026-12-11,
-  // card 212f): the doctor's `--doctor` count is what this is compared against, so both sides have to agree
-  // about what an entry is. It used to be "the folders that stay here, plus every entry the pin names" -
-  // two sources counted as one list, which is the division this card deleted.
+  // **EVERY FOLDER OF THE LIBRARY THAT CARRIES AN ENTRY FILE**, and the tree is the whole of it: the
+  // doctor's `--doctor` count is what this is compared against, so both sides have to agree about what an entry is.
   let n = 0;
   for await (const e of Deno.readDir(join(ROOT, LIBRARY))) {
     if (!e.isDirectory) continue;
@@ -1056,8 +1050,7 @@ async function verifyTarball(
     );
 
     // 3. the daemon: booted from the release's own launcher and asked for `/`, which must be a 401.
-    // This was asked of a compiled artifact until 2026-10-22; it is asked here now because a booted
-    // loombot is the one thing a `--version` check cannot notice, and the bundle is the only door left.
+    // A booted loombot is the one thing a `--version` check cannot notice.
     notes.push(
       await verifyLoombotBoot(join(root, BIN_DIR, "loombot"), p.file, {
         PATH: path,

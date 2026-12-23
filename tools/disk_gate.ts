@@ -24,9 +24,7 @@
  *
  * **AND IT IS A FLOOR FOR RUNNING AT ALL, NOT A BUDGET THE SUITE SPENDS.** Measured 2026-10-22: one
  * `deno test -A tests/` takes **114.8 MB** and `df` moved 5.08 -> 4.41 -> 5.41 GiB while it ran, because
- * what is on the volume is not what it makes. The refusal sentence below used to say "the suite asks for
- * 4.0 GiB", and that was quoted as a requirement while an agent hunted for a leak that did not exist: the
- * volume was nearly full, which is the only thing this gate can see.
+ * what is on the volume is not what it makes.
  */
 
 /** What a suite run is asked to have free, in MiB, unless the environment says otherwise. */

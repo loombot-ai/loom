@@ -49,22 +49,9 @@
  *                            which is not "the door is shut": it is "this value is another stack's"
  *     404 = the unknown-path body   the path is NOT REGISTERED: DEV_LOGIN is unset on that deployment
  *
- * TWO BUGS THIS RIG WAS, AND HOW EACH WAS READ (both fixed 2026-10-19, card `t20261019-082219-b7fa`):
- *
- *   - IT CALLED THE DOOR WITH A GET AND NO BEARER, and this door is POST with one, so it answered 405 and the
- *     rig could not run at all. THE METHOD IS IN THE WORKER'S OWN ROUTER, which is what makes a 405 a sentence
- *     rather than an accident: `src/dev.ts`'s banner says a GET must not mint anything, its `devRoutes()`
- *     registers one `{method: "POST"}`, and `src/index.ts` answers any other method on a registered path with
- *     `405 method_not_allowed`. So the old 405 WAS the router saying "this path exists and is not for that
- *     method", and it read as a closed door. This rig now asks the GET ON PURPOSE on every run, prints what
- *     it answers, and classifies it.
- *   - IT READ ITS OWN ARGUMENT AS `Deno.args[Deno.args.indexOf("--account") + 1] ?? "<default>"`: with no
- *     `--account` the `indexOf` is -1, so +1 reads ARGUMENT 0, and the `??` fallback only fires when there
- *     are no arguments at all - `deno run -A tools/account_e2e.ts --origin http://127.0.0.1:8800` made the
- *     account repo literally `--origin`. THE INDEX IS WHAT THE USAGE LINE SAYS: `[--account <path>]` takes
- *     the argument AFTER the flag, so `arg()` below (the probe's own reader, verbatim) and nothing more. And
- *     the whole DECISION BLOCK prints before anything uses it, so a wrong path - or a wrong port, or a value
- *     from the wrong stack - is visible before it is used rather than after it has answered.
+ * THE DOOR IS POST WITH A BEARER, and the rig also asks the GET ON PURPOSE on every run: a 405 is the router
+ * saying the path exists and is not for that method. The whole DECISION BLOCK prints before anything uses it,
+ * so a wrong path, port or stack is visible before it has answered.
  *
  * WHAT IT CANNOT PROVE, in the same voice as the probe:
  *   - NOTHING ABOUT THE DEPLOYED BYTES unless `--origin` names them. A local run measures the account app in
@@ -580,10 +567,8 @@ try {
 
   console.log("=== 5. THE RENEWAL, into THIS WORKDIR's own credential, relay section and lease");
   const deps = { scope: workdir, home: workdir, origin: ORIGIN };
-  // THE ADDRESS IS DERIVED, NOT SPELLED (2026-11-11): this rig writes the same file a person's machine dials,
-  // and it used to spell the OLD mount by hand - `/d/`, which is the path the deployment has not served since
-  // 2026-11-16, and exactly the fault that stranded the owner's phone. A rig that plants a stale path is a rig
-  // that reproduces the bug it is meant to test, so it goes through the one derivation like every writer.
+  // THE ADDRESS IS DERIVED, NOT SPELLED: this rig writes the same file a person's machine dials, so it goes
+  // through the one derivation like every writer.
   writeRelaySection(relayPathOf(workdir), {
     url: relayUrlFor(DEFAULT_RELAY_ORIGIN, id),
     deviceKey: DEVICE_KEY,

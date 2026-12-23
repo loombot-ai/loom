@@ -4,9 +4,7 @@
  *
  * **THE DECISION THIS FILE IMPLEMENTS** (owner's, 2026-12-11, card 212f): the system library lives in
  * `loom/library` and nowhere else. `loombot-ai/library` is a PUBLICATION MIRROR - written from this tree,
- * never read back - so a drift between the two is not detectable, it is IMPOSSIBLE. What it replaced: a
- * committed pin (`library.pin.json`) that made the public repo the source of the entries, a cache fetched
- * from it, and nine files that had already drifted before anybody could see it.
+ * never read back - so a drift between the two is not detectable, it is IMPOSSIBLE.
  *
  * WHAT IT DOES NOT DO: it does not clone, it does not rewrite history, and it does not take content from the
  * mirror. It writes into a CHECKOUT of the mirror (`--public`, `$LOOM_LIBRARY_PUBLIC`, or a sibling

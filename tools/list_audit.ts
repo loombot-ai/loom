@@ -444,8 +444,8 @@ export const LEDGER: Record<string, Judgment> = {
     why:
       "TWO LAYERS, ONE VOCABULARY, AND THE PIN IS A TEST RATHER THAN AN IMPORT. `loombot/state.ts` " +
       "`SESSION_STATES` is what the machine decides (card t20261104-060017-0253) and `relay/protocol.ts` " +
-      "`SESSION_STATES` is what the WIRE accepts - the root worker's own words since 2026-11-28 (`thinking` and " +
-      "`running` are two answers, and `busy` is gone: the owner, `show the server's word, delete both foldings`); the two " +
+      "`SESSION_STATES` is what the WIRE accepts - the root worker's own words (`thinking` and " +
+      "`running` are two answers); the two " +
       "cannot import each other in the direction that " +
       "matters, because `relay/protocol.ts` is bundled into a Worker that must carry no daemon and " +
       "`loombot/state.ts` imports worker types. So they are two declarations and the agreement is enforced: " +
@@ -581,18 +581,14 @@ export const LEDGER: Record<string, Judgment> = {
     why:
       "HEAD_ARGS (tools/library_mirror.ts) is the one reader of HEAD, with the step's name passed in: the " +
       "mirror reads THIS checkout's HEAD to name it in the published PROVENANCE, the mirror checkout's " +
-      "HEAD for the plan, and the new commit's HEAD after it. It was `headOrFail` in " +
-      "tools/library_publish.ts until 2026-12-11 (card 212f, the pin's deletion) - and this row went RED " +
-      "the hour the new tool was first written, with three literals in it. The gate said so before a " +
-      "person did.",
+      "HEAD for the plan, and the new commit's HEAD after it.",
   },
   "duplicate: status, --porcelain": {
     verdict: "derived",
     why:
       "STATUS_ARGS (tools/library_mirror.ts) is the one clean-tree reading, and BOTH halves are why: this " +
       "checkout's, so the mirror cannot publish bytes no commit holds, and the mirror checkout's, so it " +
-      "cannot commit someone else's changes. It was `statusOf` in tools/library_publish.ts until " +
-      "2026-12-11 (card 212f).",
+      "cannot commit someone else's changes.",
   },
   "duplicate: rev-parse, --show-toplevel": {
     verdict: "distinct",
@@ -601,8 +597,7 @@ export const LEDGER: Record<string, Judgment> = {
       "from a library root at run time, caches the answer per directory, and treats 'no top' as a root that " +
       "is simply not in a repo; tools/library_mirror.ts (TOP_ARGS) asks it of the ONE path it was handed - " +
       "to find the mirror's checkout, and again to refuse a --public that is a SUBDIRECTORY of its own work " +
-      "tree, where 'git status' with a repo-relative path reports nothing and the run looks clean. The " +
-      "second question was tools/library_publish.ts:323 until 2026-12-11 (card 212f).",
+      "tree, where 'git status' with a repo-relative path reports nothing and the run looks clean.",
   },
 };
 

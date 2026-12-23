@@ -711,8 +711,8 @@ export const SUPPORT_MAP: Record<string, string[]> = {
  * THE SAME BLIND SPOT, FOR A WHOLE TREE OF FILES: the shipped library's markdown. An entry's `README.md` is
  * read at run time — by the gates over the library (front matter, descriptions, entry files, keywords,
  * conservation), by the system prompt that lists the entries, and by the apps and the board whose pages
- * quote an entry — so no import edge reaches it, and a README-only edit used to select NOTHING ("0 of N
- * test files", measured 2026-12-19) while the gate that reads it could go red.
+ * quote an entry — so no import edge reaches it, and without this a README-only edit selects NOTHING while the gate
+ * that reads it goes red.
  *
  * THE READERS ARE FOUND TWO WAYS, so the list cannot quietly rot:
  *   - `scan`, DERIVED on every run: a test file whose code (comments stripped) names the library the way a
@@ -953,8 +953,8 @@ async function runSuite(root: string, files: string[]): Promise<number> {
 /**
  * **A CHANGE THE GRAPH CANNOT PLACE IS TYPE-CHECKED, NOT ANSWERED WITH THE WHOLE SUITE** (2026-12-17).
  *
- * `fallback` below runs all 276 test files when the changed set cannot be selected for. That was defensible
- * while the whole suite was something this machine could run; it is not any more: the parallel suite dies of
+ * `fallback` below runs all 276 test files when the changed set cannot be selected for. That is not
+ * something this machine can run: the parallel suite dies of
  * SIGSEGV about one run in three here (measured: 4 of 8 pre-push logs on 2026-12-16, and the halves of the tree
  * each pass on their own), so every commit that touches `deno.json` or `CHANGELOG.md` — files no test imports —
  * turned the local gate into a coin toss. The lane then either pushed with `--no-verify` or sat red for a reason

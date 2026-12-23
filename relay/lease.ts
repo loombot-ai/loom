@@ -146,11 +146,7 @@ export function parseLease(wire: string | null | undefined):
 }
 
 /**
- * A PHONE'S LEASE as it arrived, or null. THE PREFIX IS THE ONLY DIFFERENCE from a machine's lease now, and
- * the second way to be null is the TRANSITION: a payload that still carries `clientId` is refused HERE, at the
- * reader, for one release (`ClientLease` above says what the field was and how long the window is). The
- * refusal lives at the reader rather than being left to the issuer because the issuer is the ACCOUNT, in
- * another repository: this is the only half of the transition the relay itself can hold.
+ * A PHONE'S LEASE as it arrived, or null. THE PREFIX IS THE ONLY DIFFERENCE from a machine's lease.
  */
 export function parseClientLease(wire: string | null | undefined):
   | { payload: Uint8Array<ArrayBuffer>; signature: Uint8Array<ArrayBuffer>; fields: ClientLease }
@@ -159,7 +155,6 @@ export function parseClientLease(wire: string | null | undefined):
   if (!split) return null;
   const fields = commonFields(split.fields);
   if (!fields) return null;
-  if (split.fields.clientId !== undefined) return null;
   return { payload: split.payload, signature: split.signature, fields };
 }
 /** One imported key per distinct value, so a connection does not pay an import every time. */

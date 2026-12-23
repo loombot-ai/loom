@@ -71,8 +71,7 @@ export function doorUrl() {
 }
 
 /**
- * NOTHING TO START HERE. The RELAY CLIENT's half used to connect a tunnel and hold a worker; a page loombot serves is
- * already at its server. `panel.js` calls this once, at the bottom of the file - one line, and the line that
+ * NOTHING TO START HERE: a page loombot serves is already at its server. `panel.js` calls this once, at the bottom of the file - one line, and the line that
  * tells the two builds apart.
  */
 export function startRemote() {}
@@ -176,10 +175,6 @@ export function relinkNow() {}
 export function account() {
   return null;
 }
-// AND NO `machineName` ANY MORE (owner's ruling, 2026-11-09, card t20261109-232902-a23b): the panel's account
-// row no longer names the machine, so nothing asks for a hostname any more. The ONE thing this platform
-// answered was `null` for this page - it IS the machine, and its row was written with the machine in it -
-// and what it kept was the panel's request count at zero, which the panel now simply never raises.
 
 /**
  * WHERE THIS PAGE'S ACCOUNT IS, AND WHY THE LOCAL CLIENT HAS NO ANSWER.
@@ -214,9 +209,7 @@ export function accountOrigin() {
 export function openConversationSocket(path) {
   // THE PATH IS GIVEN (2026-10-18), NOT DERIVED HERE: `conversation.js` asks `contentBase() + "/ws"`
   // and this home's half is only the TRANSPORT - the browser's own WebSocket against the address the
-  // document came from. The derivation used to exist here too, as a second copy of a rule panel.js cannot
-  // be imported for (panel.js imports this file and the client has no cycle) - so it lived in two places,
-  // and a rule in two places is a rule that can disagree with itself.
+  // document came from.
   return new WebSocket(socketUrl(path));
 }
 
@@ -275,8 +268,7 @@ export function appAddress(_mount) {
  */
 export function sessionAddress(id) {
   // AN ID THAT IS NOT ONE HAS NO ADDRESS (card t20261024-034422-d92f). `encodeURIComponent(undefined)` is the
-  // string "undefined", so this line used to answer `/a/undefined` for an id the page did not have - a page
-  // that names no session. The answer is the empty string, checked by every caller before it becomes an
+  // string "undefined", and `/a/undefined` names no session. The answer is the empty string, checked by every caller before it becomes an
   // `href` or a `pushState`, and NOT a throw, because `switchTo` asks from inside a click handler. The RELAY
   // home refuses in the same shape and for the same reason, and with the same measured case: `/session/undefined`
   // (`client/platform.relay.js`). `panel.js` cannot tell which build it got, so the two must answer alike -

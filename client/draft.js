@@ -1,13 +1,9 @@
 // THE DRAFT'S PICTURES, AND WHERE THEY LIVE UNTIL SOMEBODY SENDS THEM (card t20261022-030939-c6a3).
 //
-// **A PASTED IMAGE IS BYTES IN THIS BROWSER UNTIL THE MESSAGE IT BELONGS TO IS SENT.** It used to be a POST
-// at the moment of the paste, with the draft keeping `{id, kind, name}` - a POINTER to a file on the machine.
-// Xiaohu's report is what that costs: he pasted an image, did NOT send it, pressed refresh, and the words
-// came back while the picture did not, because a restored pointer re-GETs a path that resolves for nobody -
-// and the file it named was sitting on the machine belonging to no message at all.
+// **A PASTED IMAGE IS BYTES IN THIS BROWSER UNTIL THE MESSAGE IT BELONGS TO IS SENT**: a pointer to a file on
+// the machine would not survive a refresh of a draft nobody sent.
 //
-// So the draft holds the BLOB. NOT sessionStorage, which was his own first suggestion and the one thing that
-// does not work: a couple of megabytes of base64 is over the quota of the whole origin, and the same
+// So the draft holds the BLOB. NOT sessionStorage, which does not work: a couple of megabytes of base64 is over the quota of the whole origin, and the same
 // origin is where the panel's session lives. IndexedDB keeps a `Blob` as bytes, off the main thread, and
 // `URL.createObjectURL` of it is a thumbnail with no fetch in it.
 //
