@@ -723,21 +723,6 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
   }
   const source = raw as Record<string, unknown>;
   const o: Record<string, unknown> = { ...source };
-  // **A FILE THAT STILL HOLDS A KEY VALUE IS REFUSED, NOT IGNORED**. A key VALUE is not
-  // stored in this file any more: an entry NAMES the pii entry in `keyEntry` instead. Ignoring the field would
-  // leave a file that visibly holds a key and a machine that says "no key set" - the silent break this repo
-  // refuses everywhere else - so it is refused by name, with the two things to do about it. FIRST, before the
-  // unknown-field check below: `key` is not in ENTRY_FIELDS any more, and this message is the one a person
-  // needs rather than the general one.
-  if (o.key !== undefined) {
-    throw bad(
-      path,
-      at + ".key",
-      "a key VALUE is not stored in this file any more: name the pii entry in keyEntry (default: the " +
-        "protocol's own name) and put the key in ~/.loom/pii.json with `loom pii add NAME -`, then delete " +
-        "this field",
-    );
-  }
   for (const field of Object.keys(o)) {
     if (!ENTRY_FIELDS.includes(field)) {
       throw bad(

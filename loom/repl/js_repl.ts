@@ -980,17 +980,6 @@ async function runSh(
   cmd: string,
   opts: { killAfterSec?: number } = {},
 ): Promise<ShResult> {
-  // A REMOVED option must not be silently ignored. `cwd` used to exist, so code written against the old
-  // signature would otherwise keep "working" while running in the wrong directory — the exact failure in
-  // `verifying-a-fix`, where an ignored `cwd` made both sides of an A/B run the same build and the identical
-  // output read as reassurance. Naming the replacement costs one line and turns a silent wrong answer into a
-  // message that says what to write instead.
-  if ("cwd" in opts) {
-    throw new TypeError(
-      "sh() has no `cwd` option. Put the directory in the command — sh(`cd DIR && ...`) — or " +
-        "Deno.chdir(DIR) once, which persists across calls and which the command then inherits.",
-    );
-  }
   onlyOptions("sh", opts, ["killAfterSec"]);
   // TWO KINDS OF CALL, and which one this is decides the process group.
   //

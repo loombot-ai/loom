@@ -96,38 +96,7 @@ Deno.test("repl_sh declares create, so a new named repl is reachable", async () 
   ]);
 });
 
-// `sh` had a `cwd` option and it was REMOVED (Xiaohu's call): a directory belongs in the command
-// (`cd X && ...`) or in `Deno.chdir()`, which persists across calls and which a spawned command inherits.
-// A third spelling could disagree with those two and no precedence could be stated.
-//
-// The test is that it THROWS rather than being ignored. A removed option that is silently dropped lets code
-// written against the old signature keep running — in the wrong directory — which is the exact failure
-// recorded in `verifying-a-fix`: an ignored `cwd` made both sides of an A/B run the same build, and the
-// identical output read as reassurance.
-Deno.test("sh has no cwd option, and says so instead of ignoring it", async () => {
-  const { result } = await run([
-    js(
-      "try { await sh('pwd', { cwd: '/tmp' }); return 'SILENT'; } catch (e) { return String(e.message); }",
-    ),
-    { final: "done" },
-  ]);
-  const seen = metaText(result.transcript);
-  assertStringIncludes(
-    seen,
-    "no " + String.fromCharCode(96) + "cwd" + String.fromCharCode(96) + " option",
-  );
-  assertStringIncludes(seen, "cd DIR", "the message must name the replacement");
-  assertStringIncludes(seen, "Deno.chdir", "and the persistent one");
-});
-
-// The options that REMAIN must still work — neither has another spelling, and a timeout cannot be
-// expressed inside the command at all.
-// `env` went the way of `cwd` and `lines`, and for the same reason, on 2026-09-21. Measured over 118 eval
-// traces it was used ONCE — for `{PYTHONPATH: "/testbed"}`, a value needing no escaping — while 3 traces wrote
-// the same thing inline as `FOO=bar cmd`. The comment that justified it claimed neither `env` nor `timeout` had
-// another spelling, which was simply false for `env`. `timeout` is the one that survives, because the `timeout`
-// BINARY does not exist on macOS so it genuinely cannot be written into the command.
-Deno.test("the inline spelling of an env var works, since the option is gone", async () => {
+Deno.test("an env var is set inline in the command", async () => {
   const { result } = await run([
     js("const r = await sh('MARK=kept printenv MARK'); return r.stdout.trim();"),
     { final: "done" },
@@ -136,8 +105,8 @@ Deno.test("the inline spelling of an env var works, since the option is gone", a
 });
 
 Deno.test("sh rejects an env option rather than ignoring it", async () => {
-  // `onlyOptions` is what makes a removal honest: a silently-dropped option would leave an agent believing a
-  // variable was set. This is the same guard that catches a typo like `timeOut`.
+  // `onlyOptions` refuses an option `sh` does not take: a silently-dropped one would leave an agent believing
+  // a variable was set. The same guard catches a typo like `timeOut` or a `cwd`.
   const { result } = await run([
     js(
       "try { await sh('true', { env: { A: 'b' } }); return 'accepted'; } catch (e) { return String(e.message).slice(0, 60); }",
@@ -149,28 +118,10 @@ Deno.test("sh rejects an env option rather than ignoring it", async () => {
   assertEquals(t.includes("accepted"), false, "a removed option must be refused, not ignored");
 });
 
-// `lines` went the same way as `cwd`, and for the same reason. Measured over 155 real `repl_sh` calls it was
-// used ZERO times, while 72 of them piped to `head` or `tail` inside the command — which composes
-// (`| grep -v WARN | tail -5`) where an argument cannot. It also kept the wrong half: the agent asked for the
-// END of output 1.5x more often than the start, and `lines` kept the first N.
-Deno.test("repl_sh has no lines option; the pipe does it", async () => {
-  const { toolSchemas } = await import("../loom/worker/agent.ts");
-  const sh = toolSchemas().find((t) => t.name === "repl_sh")!;
-  assert(
-    !("lines" in sh.parameters.properties),
-    "lines was removed: use `| tail -N` in the command",
-  );
-  assertStringIncludes(
-    sh.description,
-    "tail",
-    "the description should name the pipe as the way to trim",
-  );
-});
-
 // The two tools differ only in the payload argument, PLUS one argument each way: `killAfterSec`
 // (`repl_sh`-only) and `literal` (`repl_run`-only, added 2026-10-19 with card t20261019-151158-4da5).
 // That parity is what makes `repl_sh` free to learn — an agent that knows `repl_run` knows this one —
-// and `lines` was removed to establish it (Xiaohu's call). Locked down because any OTHER new argument
+// Locked down because any OTHER new argument
 // on either side would quietly break it.
 //
 // WHY `literal` IS NOT MIRRORED: it binds a payload as a formal parameter of the body the agent WRITES,

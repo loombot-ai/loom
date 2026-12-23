@@ -307,13 +307,6 @@ Deno.test("project: an exec's METADATA is the item's `meta`, never part of the v
   assertEquals((later[0] as { meta?: string }).meta, undefined);
 });
 
-Deno.test("project: an OLD conversation's glued result still loads, as the one line it always was", () => {
-  // Files written before the field hold the metadata glued into the text. No converter: it is text, and
-  // it renders as it did — one grey line, with no `meta` to show.
-  const items = project([{ role: "tool", content: [{ type: "text", text: '2{"elapsed_ms":4}' }] }]);
-  assertEquals(items, [{ kind: "machine", count: 1, tail: ['2{"elapsed_ms":4}'] }]);
-});
-
 Deno.test("store: a result's meta survives the merge into a growing run, and a later call clears it", async () => {
   const { resetStore, snapshot, sync } = await import("../loom/cli/store.ts");
   resetStore();

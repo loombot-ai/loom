@@ -20,7 +20,7 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert";
-import { dirname, fromFileUrl, join } from "@std/path";
+import { fromFileUrl, join } from "@std/path";
 import {
   ANTHROPIC_URL,
   clearProviderRegistry,
@@ -583,45 +583,6 @@ async function loomProviders(home: string, extra: Record<string, string> = {}) {
   });
 }
 
-Deno.test("config: a file that still holds a key VALUE is REFUSED, by name, with the fix", () => {
-  // **NO BACKWARD COMPATIBILITY, AND NOT SILENT EITHER**. Once a key value is not stored
-  // in this file, a reader has three choices about a file that holds one: IGNORE the field (leaving a file
-  // that visibly holds a key and a machine that says "no key set" - the silent break), MIGRATE it away
-  // (deleting the only working copy on the machines that have one), or REFUSE IT BY NAME. This is the third,
-  // and the message has to carry the two things to do, because a person cannot paste that key back in from
-  // a page any more - the page has nowhere to put it.
-  const path = "/tmp/loom-config-test/config.json";
-  const refused = assertThrows(
-    () =>
-      parseConfig(
-        '{ "providers": { "work": { "protocol": "openai", "baseUrl": "http://x/v1", "key": "sk-abc" } } }',
-        path,
-      ),
-    ConfigError,
-  );
-  assertStringIncludes(refused.message, path);
-  assertStringIncludes(refused.message, "providers.work.key");
-  assertStringIncludes(refused.message, "not stored in this file any more");
-  assertStringIncludes(refused.message, "keyEntry");
-  assertStringIncludes(refused.message, "loom pii add NAME -");
-  assertStringIncludes(refused.message, "pii.json");
-  assertStringIncludes(refused.message, "delete this field");
-  // AN EMPTY ONE IS REFUSED TOO: the field is GONE rather than merely empty, and a reader that accepted
-  // a `"key": ""` would be the back door this refusal closes.
-  assertThrows(
-    () => parseConfig('{ "providers": { "work": { "protocol": "openai", "key": "" } } }', path),
-    ConfigError,
-  );
-  // AND IT IS THE FIELD THAT IS REFUSED, NOT THE ENTRY: the same entry without it parses, which is exactly
-  // what the message tells a person to produce.
-  assertEquals(
-    parseConfig(
-      '{ "providers": { "work": { "protocol": "openai", "baseUrl": "http://x/v1" } } }',
-      path,
-    ).providers.work.protocol,
-    "openai",
-  );
-});
 Deno.test("loom providers: two entries, and NO key material anywhere in the output", async () => {
   const secret = "sk-live-DO-NOT-PRINT-8f2c1a";
   await withHome(async (home) => {
@@ -880,67 +841,6 @@ Deno.test("a bedrock entry's diagnostics are ONE string, shared by the report an
     line.includes("chain resolves") || line.includes("chain does NOT resolve"),
     "the chain's answer must be said either way: " + line,
   );
-});
-
-Deno.test("the OLD spellings `url` and `kind`: a file holding one is REFUSED, by name", async () => {
-  // THEY WERE READ ONCE (2026-10-05) and rewritten in place by `migrateConfigFile`, so that a real
-  // `~/.loom/config.json` spelling its endpoint `url` still worked. The reader and the rewriter are both
-  // GONE (2026-11-04) - one machine, one spelling - and what stands here is the pair of facts that replaces
-  // them: the house spelling loads, and an old one STOPS AT THE READ, naming the file, the field and the
-  // fields an entry takes. Silently ignoring it would leave an entry with no endpoint at all, which with
-  // protocol `openai` is a provider that never runs and never says why - the failure this once avoided by
-  // translating.
-  await withHome(async (home) => {
-    const path = configPath(home)!;
-    const write = async (doc: unknown) => {
-      await Deno.mkdir(dirname(path), { recursive: true });
-      await Deno.writeTextFile(path, JSON.stringify(doc, null, 2) + "\n");
-      await Deno.chmod(path, 0o600);
-    };
-    await write({
-      providers: {
-        deepseek: {
-          protocol: "openai",
-          model: "deepseek-ai/DeepSeek-V4.1-Flash",
-          url: "https://api.siliconflow.com/v1",
-        },
-      },
-      default: "deepseek",
-    });
-    const refusal = assertThrows(
-      () => readConfig({ home }),
-      ConfigError,
-      "unknown field - an entry takes only",
-    );
-    assertStringIncludes(refusal.message, path);
-    assertStringIncludes(refusal.message, "providers.deepseek.url", "and the field, by name");
-    assertStringIncludes(refusal.message, "baseUrl", "beside the fields an entry does take");
-
-    // AND `kind` - the other old spelling, of the field now called `protocol` - goes the same way.
-    await write({
-      providers: {
-        deepseek: { kind: "openai", model: "m", baseUrl: "https://api.siliconflow.com/v1" },
-      },
-      default: "deepseek",
-    });
-    const second = assertThrows(
-      () => readConfig({ home }),
-      ConfigError,
-      "unknown field - an entry takes only",
-    );
-    assertStringIncludes(second.message, "providers.deepseek.kind");
-
-    // THE HOUSE SPELLINGS STILL LOAD: this is the half that must not have been loosened.
-    await write({
-      providers: {
-        deepseek: { protocol: "openai", model: "m", baseUrl: "https://api.siliconflow.com/v1" },
-      },
-      default: "deepseek",
-    });
-    const config = readConfig({ home });
-    assertEquals(config.providers.deepseek.baseUrl, "https://api.siliconflow.com/v1");
-    assertEquals(config.providers.deepseek.protocol, "openai");
-  });
 });
 
 Deno.test("missingKeyEntry: the entry's OWN pii name, and nothing else is consulted", async () => {

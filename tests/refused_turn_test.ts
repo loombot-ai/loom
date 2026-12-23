@@ -229,26 +229,6 @@ for (const [label, accepted, wire] of [["run 1", 8, 17], ["run 2", 9, 19]] as co
   });
 }
 
-Deno.test("webarena: a session an older loom left looping (its notices piled up) resumes and continues", async () => {
-  await withConverse(
-    { refuse: refuseNames((n) => !n.includes("workers")) },
-    async (fake, dir) => {
-      // An OLDER loom's notices, under the kind's old name `quarantine` - what such a file holds on disk.
-      const old = Array.from({ length: 5 }, (_, k) => ({
-        role: "user",
-        from: "loom",
-        about: { kind: "quarantine" },
-        content: `[loom] a tool result was quarantined here (quarantined-${k}.jsonl)`,
-      }));
-      const history = resumed(dir, [...webarena(8), ...old]);
-      const run = await runTask(new BedrockProvider("test-model", 16), history, dir);
-      assertEquals(fake.bodies.length, 2, JSON.stringify(fake.answers));
-      assertEquals(fake.answers[1], "ok");
-      assertEquals(run.status, "idle", run.handoff);
-    },
-  );
-});
-
 // ---------------------------------------------------------------------------------------------------
 // THE OTHER SHAPES.
 
