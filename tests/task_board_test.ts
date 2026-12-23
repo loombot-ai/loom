@@ -149,16 +149,22 @@ function lockPath(dir: string, id: string): string {
 
 /**
  * No lock is HELD after a call, and no lock file sits outside .claim — a held one is a board nobody can claim
- * from. The lock FILES stay (`tasks.ts` `acquire` says why), so what is asked is the kernel lock itself:
- * `tryLockSync` answers false while anybody holds it.
+ * from. The lock FILES stay (`tasks.ts` `acquire` says why), so what is asked is the kernel lock itself, by
+ * TAKING it and letting it go, so a lock a call kept HANGS the test here rather than failing it.
+ * Not `tryLockSync`: a child spawned by another test file (`--parallel` is one process) holds a copy of
+ * the descriptor until its exec, so a released lock can still answer held for a moment.
  */
-function locksIn(dir: string, sub = ""): string[] {
+async function locksIn(dir: string, sub = ""): Promise<string[]> {
   const out: string[] = [];
   for (const entry of entriesIn(sub === "" ? dir : dir + "/" + sub)) {
     const at = sub === "" ? entry.name : sub + "/" + entry.name;
     if (entry.isFile && entry.name.endsWith(".lock")) {
-      if (!at.startsWith(".claim/") || held(dir + "/" + at)) out.push(at);
-    } else if (entry.isDirectory) out.push(...locksIn(dir, at));
+      if (!at.startsWith(".claim/")) out.push(at);
+      else {
+        using file = await Deno.open(dir + "/" + at, { write: true });
+        await file.lock(true);
+      }
+    } else if (entry.isDirectory) out.push(...(await locksIn(dir, at)));
   }
   return out.sort();
 }
@@ -263,11 +269,15 @@ Deno.test("task board: claim is ATOMIC — two concurrent claims, exactly one wi
     assertEquals(after.owner, won[0].value.owner);
     assertEquals(after.worktree, won[0].value.owner === "agent-a" ? "/w/a" : "/w/b");
     assertEquals(recordsIn(dir), ["claimed/" + nameOf(after.path)]);
-    assertEquals(locksIn(dir), [], "the critical section is released, with nothing left in .claim");
+    assertEquals(
+      await locksIn(dir),
+      [],
+      "the critical section is released, with nothing left in .claim",
+    );
     // And the board is not cursed afterwards: reopen it and a later claimer still takes it.
     await update(rec.id, { dir, state: "open", owner: "", worktree: "" });
     assertEquals((await claim(rec.id, { dir, owner: "agent-c" })).owner, "agent-c");
-    assertEquals(locksIn(dir), []);
+    assertEquals(await locksIn(dir), []);
   });
 });
 
@@ -287,7 +297,7 @@ Deno.test("task board: claim is atomic with MANY racers — still exactly one wi
     const after = await show(rec.id, { dir });
     assertEquals(after.owner, won[0].value.owner);
     assertEquals(recordsIn(dir), ["claimed/" + nameOf(after.path)]);
-    assertEquals(locksIn(dir), []);
+    assertEquals(await locksIn(dir), []);
   });
 });
 
@@ -392,7 +402,7 @@ Deno.test("task board: refusals carry a machine-readable code, never prose", asy
     await claim(rec.id, { dir, owner: "agent-a" });
     assertEquals(await refusal(() => claim(rec.id, { dir, owner: "agent-b" })), "ALREADY_CLAIMED");
     assertEquals(await refusal(() => update(rec.id, { dir, state: "in-progress" })), "INVALID");
-    assertEquals(locksIn(dir), [], "a refusal never leaves the lock behind");
+    assertEquals(await locksIn(dir), [], "a refusal never leaves the lock behind");
     // Two records carrying one id is CORRUPT rather than a guess about which one was meant, wherever
     // the two of them sit: an id that resolves to two files is a board telling two stories.
     await Deno.writeTextFile(
@@ -658,7 +668,7 @@ Deno.test("task board: update RENAMES into the new state's folder, appends a not
       "the old name is gone",
     );
     assertEquals((await show(first.id, { dir })).title, "First and final");
-    assertEquals(locksIn(dir), []);
+    assertEquals(await locksIn(dir), []);
   });
 });
 
@@ -725,7 +735,7 @@ Deno.test("task board: the lock is a kernel lock on <dir>/.claim/<id>.lock — a
       await child.stdin.close().catch(() => {});
     }
     assertEquals((await claim(rec.id, { dir, owner: "agent-b" })).owner, "agent-b");
-    assertEquals(locksIn(dir), [], "the claim released the lock it took");
+    assertEquals(await locksIn(dir), [], "the claim released the lock it took");
 
     // The old location is not the lock: a file beside the record blocks a claim not at all.
     const second = await create({ dir, title: "Not locked", why: WHY, acceptance: ["x"] });
@@ -840,7 +850,7 @@ Deno.test("task board: acceptance and links take one paragraph or an array, and 
     // half-written file.
     assertEquals(recordsIn(dir).length, 2, "only the two accepted tasks are on the board");
     assertEquals(recordsIn(dir).every((at) => at.startsWith("open/")), true);
-    assertEquals(locksIn(dir), []);
+    assertEquals(await locksIn(dir), []);
   });
 });
 
@@ -1748,7 +1758,7 @@ Deno.test("task board: a field a verb does not take is REFUSED by name, and the 
       );
       // AND NOTHING MOVED: not the record, not the folder, and no lock was taken on the way to saying no.
       assertEquals(recordsIn(dir), board, verb + " wrote a record while refusing");
-      assertEquals(locksIn(dir), [], verb + " took a lock while refusing");
+      assertEquals(await locksIn(dir), [], verb + " took a lock while refusing");
     }
     assertEquals(
       Deno.readTextFileSync(rec.path),
@@ -1789,7 +1799,7 @@ Deno.test("task board: a field INSIDE a note (or a source) it does not store is 
       assertStringIncludes(said.message, unknown, "the refusal names the field: " + said.message);
       assertStringIncludes(said.message, offered, "and the fields it does take: " + said.message);
       assertEquals(recordsIn(dir), board, "a refused call wrote a record");
-      assertEquals(locksIn(dir), [], "a refused call took a lock");
+      assertEquals(await locksIn(dir), [], "a refused call took a lock");
     }
     assertEquals(Deno.readTextFileSync(rec.path), before, "a refused call rewrote the record");
   });
@@ -1878,7 +1888,7 @@ Deno.test("task board: a bag where the id goes is refused by SHAPE, never blamed
       );
     }
     assertEquals(recordsIn(dir), before, "a refused call moved a record");
-    assertEquals(locksIn(dir), [], "a refused call took a lock");
+    assertEquals(await locksIn(dir), [], "a refused call took a lock");
     assertEquals(
       (await show(rec.id, { dir })).title,
       "Id first",
@@ -1958,7 +1968,7 @@ Deno.test("task board: an argument in the wrong SHAPE is refused — never answe
       }
     }
     assertEquals(recordsIn(dir), board, "a wrong shape wrote or moved a record");
-    assertEquals(locksIn(dir), [], "a wrong shape took a lock");
+    assertEquals(await locksIn(dir), [], "a wrong shape took a lock");
   });
 });
 
