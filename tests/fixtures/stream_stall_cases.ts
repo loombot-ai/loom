@@ -40,6 +40,7 @@ import {
   type StreamServer,
 } from "./fake_streams.ts";
 import { awsTarget } from "./fake_rejecting_providers.ts";
+import { FakeTime } from "@std/testing/time";
 import { announcedWaits, assertSlept, onFakeClock, RATE } from "./fake_clock.ts";
 
 /** Test-speed bounds. SILENCE is well under FIRST so the two are distinguishable by time and by class. */
@@ -60,6 +61,10 @@ export async function within<T>(ms: number, what: string, p: Promise<T>): Promis
     clearTimeout(t);
   }
 }
+
+/** The steady case's answer: WORDS words GAP fake ms apart, under SILENCE each and over 2 * FIRST in all. */
+const WORDS = 10;
+const GAP = 200;
 
 /** The `n` words of a slow but healthy answer; the caller spaces them out. */
 export function steady(n: number): string[] {
@@ -255,13 +260,15 @@ export function turn(
   retries?: number,
   ms = FIRST,
   silenceMs = SILENCE,
+  /** Told of every event the provider reports, after the watchdog has seen it. */
+  seen?: () => void,
 ) {
   return withTurnDeadline(
     (s, onWire, onEvent, onRestart, onRefused) =>
       p.generate([{ role: "user", content: [{ type: "text", text: "hi" }] }], [], {
         signal: s,
         onWire,
-        onEvent,
+        onEvent: seen ? () => (onEvent(), seen()) : onEvent,
         onRestart,
         onRefused,
       }),
@@ -311,21 +318,71 @@ export function streamCases(k: Kind, test: Register): void {
     name:
       `${k.name} stream: a slow but STEADY answer longer than the first-event bound is not killed`,
     fn: () =>
-      // 70 WORDS 30 ms APART, NOT 12 WORDS 150 ms APART (2026-12-19): the silence bound is 300 ms, and a
-      // 150 ms gap is only 2x under it - under the full suite's 2-5x wall-clock inflation a gap stretched
-      // past the bound, the watchdog killed the stream, it was retried, and `nothing was retried` failed.
-      // The same total (~2 s, over 2 * FIRST) with a 10x margin instead.
-      withKind(k, () => k.answer(steady(70), 30, "done"), async (srv, p) => {
-        const t0 = Date.now();
-        const t = await within(15_000, "a steady stream", turn(p));
-        const took = Date.now() - t0;
-        assertEquals(t.text, steady(70).join(""));
-        // The property: it outlived the bound a total-time clock would have killed it at — twice over.
-        assert(
-          took > 2 * FIRST,
-          `took ${took}ms, which does not outlast the ${FIRST}ms first-event bound`,
-        );
-        assertEquals(srv.bodies.length, 1, "nothing was retried");
+      // THE TEST MOVES THE CLOCK, and only after an event has ARRIVED: the server's gaps and the watchdog are
+      // both `setTimeout`s on one `FakeTime` that nothing else advances, and the test moves it only to one GAP
+      // after the latest event the client reported. So the clock stands still until the first event, and no
+      // silence the watchdog sees can exceed GAP, however late a loaded machine delivers the bytes (on the wall
+      // clock a full parallel suite stretches a cold first request past FIRST, or a gap past SILENCE). It
+      // relies on every word being an event the provider reports: the server waits one GAP after each.
+      withKind(k, () => k.answer(steady(WORDS), GAP, "done"), async (srv, p) => {
+        let time: FakeTime | undefined;
+        try {
+          // The ceiling's timer is REAL: `within` arms it synchronously, while the body below is parked at its
+          // `await null`, before the clock is faked — so a stream that stops reporting events fails here
+          // instead of waiting forever on a clock no one moves. The clock is restored by THIS `finally`, which
+          // runs even when the ceiling fires and the body is still parked.
+          await within(
+            15_000,
+            "a steady stream (no event came to tick the clock on)",
+            (async () => {
+              await null;
+              time = new FakeTime();
+              const clock = time;
+              // `last`: the fake time of the latest event the client reported; none yet, so the clock stands still.
+              // `widest`: the longest silence between two reported events, which the driver keeps within GAP.
+              let last: number | undefined, widest = 0, done = false, wake = () => {};
+              const t0 = Date.now();
+              const pending = turn(
+                p,
+                undefined,
+                undefined,
+                FIRST,
+                SILENCE,
+                () => {
+                  const now = Date.now();
+                  if (last !== undefined) widest = Math.max(widest, now - last);
+                  last = now;
+                  wake();
+                },
+              )
+                .finally(() => (done = true, wake()));
+              while (!done) {
+                // NEVER PAST `last + GAP`: the clock is moved to one GAP after the latest event and no further, so
+                // the silence the watchdog sees is at most GAP. The server's next word waits on a gap armed no later than the event before it was reported,
+                // so each move releases it.
+                const due = last === undefined ? 0 : last + GAP - Date.now();
+                if (due > 0) await clock.tickAsync(due);
+                else await new Promise<void>((r) => wake = r);
+              }
+              const t = await pending;
+              const took = Date.now() - t0;
+              assertEquals(t.text, steady(WORDS).join(""));
+              assert(
+                widest <= GAP,
+                `${widest} fake ms between two events: the driver outran GAP (${GAP})`,
+              );
+              // The property: the first-event timer was pending on this same clock, and the stream outlived it
+              // twice over without it firing.
+              assert(
+                took > 2 * FIRST,
+                `took ${took} fake ms, which does not outlast the ${FIRST}ms first-event bound`,
+              );
+              assertEquals(srv.bodies.length, 1, "nothing was retried");
+            })(),
+          );
+        } finally {
+          time?.restore();
+        }
       }),
   });
 
