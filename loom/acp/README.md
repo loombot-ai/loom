@@ -17,7 +17,7 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
   client's `mcpServers` with `startWorker.mcp` (`protocol.ts` `fromAcp`, `mountCalls`): one call starts them all at
   once and answers which started (a server loom cannot start, SSE or a spec with no command or url, is named
   there with its reason), then one call per started server answers its load report. A session with a time
-  limit (`--task-ttl` / `LOOM_ACP_TTL_SEC`) is a TASK, and its opening then also reads the system library's
+  limit (`--task-ttl` / `LOOM_TASK_TTL`) is a TASK, and its opening then also reads the system library's
   `unattended-task` entry (`library.ts` `taskEntryRead`; CLI task mode adds the same read, `main.ts`). So the servers are THE ROOT'S OWN — each costs it one slot, it can
   `stopWorker` and restart one, and **sub-agents do not see them** — and each result is the load report a
   self-mount gets; a refusal, the budget included, is that call's own error, and the session goes on. A
