@@ -496,6 +496,45 @@ Deno.test("loombot: a renewal that cannot get a lease says why ONCE, keeps the w
   }
 });
 
+Deno.test("loombot: a usable lease is renewed AT its expiry, by its own timer - not at the next heartbeat tick", async () => {
+  using time = new FakeTime(0);
+  // THE LEASE HAS ONE EVENT, ITS `exp`, AND THE LINK ARMS ONE TIMER FOR IT (2026-12-20). The renewal used to be
+  // a check on the 1 s heartbeat, so a lease expiring at 10.5 s was noticed at 11 s - the tick after. Here the
+  // clock is moved to the expiry ITSELF and the ask must already have happened: a tick-driven check has not run
+  // at 10.5 s (its last look, at 10 s, saw a usable wire), and the timer armed at `exp` has.
+  const key = await newLeaseKey();
+  const expiring = await wireFor(key.jwk, 10_500);
+  const fresh = await wireFor(key.jwk, 1_000_000);
+  const transport = new FakeTransport();
+  let asks = 0;
+  const handle = (await startRelay({
+    config: CONFIG,
+    port: PORT,
+    transport,
+    log: () => {},
+    lease: expiring,
+    renew: () => {
+      asks++;
+      return Promise.resolve({ lease: fresh, said: "renewed" });
+    },
+  }))!;
+  try {
+    assertEquals(asks, 0, "a usable wire is asked for nothing at boot");
+    time.tick(10_499);
+    await time.runMicrotasks();
+    assertEquals(asks, 0, "and nothing before it runs out");
+    time.tick(1);
+    await time.runMicrotasks();
+    assertEquals(asks, 1, "asked at the expiry itself, not at the heartbeat tick after it");
+    // AND THE NEXT TIMER IS THE RENEWED WIRE'S: nothing more is asked while it is good.
+    time.tick(100_000);
+    await time.runMicrotasks();
+    assertEquals(asks, 1, "the renewed wire is good, so nothing more is asked");
+  } finally {
+    handle.stop();
+  }
+});
+
 Deno.test("loombot: a renewal this machine cannot use does NOT name the account's success word as the failure", async () => {
   using time = new FakeTime(5_000);
   // FINDING 11 OF CARD t20261020-191350-4a16, AND THE WHOLE OF IT IS THE ONE LINE A PERSON READS. `ask`
