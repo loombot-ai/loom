@@ -1063,14 +1063,12 @@ async function onFrame(text: string): Promise<void> {
     return;
   }
   if (name === "close") {
-    // **THE HUMAN PRESSED CLOSE, AND CLOSE ENDS THE VIEWER** (card t20261027-025619-fb7e): the f6b7
-    // premise — a durable app outlives its pages, so the page was answered `detached` and the server
-    // stayed — was reversed by Xiaohu on 2026-10-27 ("apps die with loombot, and the agent starts what it
-    // needs next"), after pressing a Close that did nothing twice. The ask is a REAL request now: the
-    // viewer takes the graceful path — the agent is told (`notifications/app/closed`, by "user"), the
+    // **THE HUMAN PRESSED CLOSE, AND CLOSE ENDS THE VIEWER** (card t20261027-025619-fb7e; "apps die with
+    // loombot, and the agent starts what it needs next"). The ask is a REAL request: the viewer takes the
+    // graceful path — the agent is told (`notifications/app/closed`, by "user"), the
     // page gets its farewell, the tab leaves the strip, exit 0 — which is the same path `stopWorker`
     // takes. The NEXT `show` starts it again. (A page that cannot reach its server closes LOCALLY
-    // instead — the page contract's `loomApp.close`; `detached` is not this button's answer any more.)
+    // instead — the page contract's `loomApp.close`.)
     logLine("the human pressed Close — the viewer is ending");
     await ch.close("the human pressed Close", {
       by: "user",

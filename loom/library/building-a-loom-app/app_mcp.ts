@@ -1304,7 +1304,7 @@ async function shutdown(why: string): Promise<void> {
  * unregisters so the tab leaves the strip, flushes the state and exits.
  *
  * **A PAGE'S CLOSE ENDS THE APP, DURABLE OR NOT** (Xiaohu: apps die with loombot, and the agent starts
- * what it needs next). The `detached` frame is for a page that lost its server, not a refusal of this button.
+ * what it needs next).
  */
 async function closeApp(why: string, by: "user" | "agent"): Promise<void> {
   if (!quiesce()) return;

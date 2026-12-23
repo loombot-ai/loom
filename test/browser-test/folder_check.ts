@@ -32,7 +32,7 @@
 //        client/conversation.js), and the saved file read back off disk (card t20261028-010039-c7a2).
 //   8    CLOSE WORKS WITH THE CHANNEL DOWN, for BOTH apps, through the one shared verb: the page posts
 //        {type:"loom/app-close"}, the panel deregisters the frame and folds, and the sentence says what the
-//        page CANNOT do. The app may answer `detached` (durable) or refuse the ask at all.
+//        page CANNOT do. The app may refuse the ask, or never hear it.
 //
 // THE TRAPS this rig was built through, kept because they cost the time: element.click() fires a click no
 // browser would; a same-frame answer looks exactly like a dead tap; a warm module cache hides the await a
@@ -375,8 +375,6 @@ let current: unknown = rootListing;
 let refuseReads = 0;
 /** A COLD MODULE FETCH: the repaint of a kept read awaits this import, and a warm cache hides the await. */
 let slowCodeMs = 0;
-/** What the app answers a Close: "detached" (durable: it declines) or "refuse" (never heard). */
-let closeMode = "detached";
 /** Hang every `open_path` a BACK asks for — road (b)'s "the answer never arrives" (card 26f0). */
 let hangOpen = false;
 /**
@@ -435,9 +433,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     }
     if (app === "board") {
       if (body.event === "close") {
-        return closeMode === "refuse"
-          ? json(503, { reason: "the rig is standing in for a restarting loombot" })
-          : json(200, { action: "detached", data: { reason: "the Close button" } });
+        return json(503, { reason: "the rig is standing in for a restarting loombot" });
       }
       return json(200, { action: "board", data: boardFrame });
     }
@@ -479,9 +475,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       return json(200, { action: "show", data: current });
     }
     if (body.event === "close") {
-      return closeMode === "refuse"
-        ? json(503, { reason: "the rig is standing in for a restarting loombot" })
-        : json(200, { action: "detached", data: { reason: "the Close button" } });
+      return json(503, { reason: "the rig is standing in for a restarting loombot" });
     }
     if (body.event === "ready" || body.event === "reload") {
       return json(200, { action: "show", data: current });
@@ -1467,11 +1461,10 @@ try {
 
 // ═══ 8. CLOSE WITH THE CHANNEL DOWN — BOTH APPS, through the one shared verb ═════════════════════════
 // The panel harness is the parent: it receives {type:"loom/app-close"}, deregisters the frame and folds.
-// The app is DURABLE in one run (it answers `detached`) and UNREACHABLE in the other (the ask is refused).
+// The app is UNREACHABLE (the ask is refused): the page's half of a Close needs nothing from it.
 console.log("== Close while detached: viewer and board ==");
 const closer = await launchChrome({ width: 900, height: 700 });
-const closeCase = async (appName: string, mode: "detached" | "refuse", label: string) => {
-  closeMode = mode;
+const closeCase = async (appName: string, label: string) => {
   current = rootListing;
   await navigate(closer, panelUrl(appName));
   const D = "document.getElementById('app').contentDocument";
@@ -1504,13 +1497,11 @@ const closeCase = async (appName: string, mode: "detached" | "refuse", label: st
       !said.includes("stays running") && !said.includes("Hide"),
     said,
   );
-  await screenshot(closer, OUT + "8-close-" + appName + "-" + mode + ".png");
+  await screenshot(closer, OUT + "8-close-" + appName + ".png");
 };
 try {
-  await closeCase("viewer", "detached", "the app is durable and declines");
-  await closeCase("viewer", "refuse", "the channel is down");
-  await closeCase("board", "detached", "the app is durable and declines");
-  await closeCase("board", "refuse", "the channel is down");
+  await closeCase("viewer", "the channel is down");
+  await closeCase("board", "the channel is down");
 } finally {
   await closer.stop();
   await closer.removeProfile();

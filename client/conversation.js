@@ -982,7 +982,7 @@ addEventListener("message", (e) => {
   if (e.origin !== location.origin) return;
   var d = e.data;
   // **A FRAME ASKED TO BE CLOSED** (card t20261027-025619-fb7e). The app's page posts this when its Close
-  // cannot go through its app — the channel is down, or the app is durable and answers `detached` — and
+  // cannot go through its app — the channel is down — and
   // THE HALF IT CANNOT DO IS THIS PAGE'S: deregister that frame (a real unload, so its document and state
   // go) and, if it was the one on screen, fold the panel. The app KEEPS RUNNING and its TAB STAYS: the
   // strip is loombot's view of what is registered, and a click on it re-opens the app as a fresh frame,

@@ -1130,8 +1130,8 @@ el("close").addEventListener("click", pick(() => requestClose()));
 
 /**
  * THE CLOSE, from the button — and the local half never waits for the ask (card t20261027-025619-fb7e):
- * the frame is deregistered and the panel folds NOW, whether the ask lands, is refused, or is answered by
- * an app that only detaches; and the ask goes too, so the app ends on the graceful path (the agent is
+ * the frame is deregistered and the panel folds NOW, whether the ask lands or is refused; and the ask goes
+ * too, so the app ends on the graceful path (the agent is
  * told, the tab leaves the strip). A Close that needed the channel was a dead button.
  */
 function requestClose() {
@@ -1289,23 +1289,12 @@ function handle(action, data) {
     note(data.reason || "error", true);
     return;
   }
-  if (action === "detached") {
-    // THE PAGE'S CLOSE, DECLINED BY THE APP (the durable board, card t20261025-061114-f6b7): the server
-    // answers the request with this frame and ends nothing. THE PAGE STILL CLOSES LOCALLY (card
-    // t20261027-025619-fb7e): the frame is deregistered and the panel folds through the page contract's
-    // one verb (`loomApp.close`, spliced in by loombot), so the button works whatever the app decides. The
-    // sentence says what this page CANNOT do, never what it can.
-    closeLocally();
-    note("this page is detached — it cannot edit or save; Close folded the panel here");
-    return;
-  }
   if (action === "player_left") {
     // THE APP IS OVER, and this frame rides on a request that was being answered when the app ended
     // (`unmount`). **IT IS NOT THE ONLY WAY, AND `stopWorker` IS NOT ONE OF THEM**: a board the agent
     // stopped, one that crashed, or a session that ended pushes this same farewell at nobody, and the
     // page learns it from a `404 no such app` on its next request — `unreachable` above. One state and
-    // one sentence for both, because it is one fact about the same app. A page's OWN Close is answered
-    // `detached` (above), not this: the durable board ends for nobody's button.
+    // one sentence for both, because it is one fact about the same app.
     ended(data.reason);
   }
 }
