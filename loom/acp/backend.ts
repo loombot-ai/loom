@@ -9,7 +9,7 @@
 // turn and closes the session first; live persistence covers a SIGKILL.
 import { join } from "@std/path";
 import { agentOptions, type LoomArgs } from "../flags.ts";
-import { loadSession as loadStored, sessionPath } from "../sessions.ts";
+import { answered, loadSession as loadStored, sessionPath } from "../sessions.ts";
 import { USAGE_FILE } from "../layout.ts";
 import { GZIP_SUFFIX, readRunText } from "../run_gzip.ts";
 import type { UsageLine } from "../traces.ts";
@@ -27,7 +27,7 @@ import {
   type Usage,
 } from "./protocol.ts";
 import { LiveSession, PROVIDER_ERROR_NOTICE } from "./live.ts";
-import { taskEntryRead } from "../library.ts";
+import { TASK_ENTRY_CALL, taskEntryRead } from "../library.ts";
 
 /** The JSON-RPC error code of a prompt that ended on a provider error (in the implementation-defined range). */
 export const PROVIDER_ERROR_CODE = -32001;
@@ -263,7 +263,9 @@ export class LoomBackend implements Backend {
       // them); the entry's read once per conversation: a TASK (a time limit) whose history has not made it yet.
       opening: (history) => [
         ...mountCalls(servers),
-        ...(this.cfg.ttlSec ? taskEntryRead(this.cfg.systemLibraryDir, history) : []),
+        ...(this.cfg.ttlSec
+          ? taskEntryRead(this.cfg.systemLibraryDir, answered(history, TASK_ENTRY_CALL))
+          : []),
       ],
       clientServers: Object.fromEntries(
         servers.flatMap((s) => "spec" in s ? [[s.name, s.spec]] : []),

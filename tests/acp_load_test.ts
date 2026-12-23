@@ -18,6 +18,7 @@ import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { writeSession } from "../loom/sessions.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
+import { NO_RESULT } from "../loom/providers/rejection.ts";
 
 const mini = fromFileUrl(import.meta.resolve("./fixtures/mini_mcp_server.ts"));
 
@@ -303,6 +304,59 @@ Deno.test("load + opening: a session opened WITHOUT a time limit, loaded as a TA
     );
   } finally {
     assertEquals((await second.close()).code, 0, second.err().slice(-2000));
+  }
+});
+
+/** A stored conversation whose task-entry read was made, answered by `reply` (none: the crash came first). */
+function withRead(reply?: string): ChatMessage[] {
+  // The opening's own bytes, written out (not imported) so this file runs against a tree that predates the export.
+  const code = 'return await read(loom.libraries[0] + "/unattended-task/README.md");';
+  return [
+    ...HISTORY,
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{
+        id: "loom_opening_1",
+        type: "function",
+        function: { name: "repl_run", arguments: JSON.stringify({ code }) },
+      }],
+      from: "loom",
+      about: { kind: "opening" },
+    },
+    ...(reply === undefined ? [] : [{
+      role: "tool",
+      name: "repl_run",
+      tool_call_id: "loom_opening_1",
+      content: reply,
+      from: "tool",
+    }]),
+  ];
+}
+
+Deno.test("load + opening: a read with no REAL result (a crash cut it off, or trim's NO_RESULT) is made again; one with a result is not", async () => {
+  const { ws, acp } = await rig([{ sent: true }, { sent: true }, { sent: true }], [
+    "--task-ttl",
+    "600",
+  ]);
+  const store = (id: string, h: ChatMessage[]) =>
+    writeSession(join(ws, ".loom", "sessions", id, "conversation.jsonl"), h);
+  store("cut", withRead());
+  store("nores", withRead(NO_RESULT));
+  store("real", withRead("THE-ENTRY-TEXT"));
+  try {
+    await acp.initialize();
+    const reads: Record<string, number> = {};
+    for (const id of ["cut", "nores", "real"]) {
+      const loaded = await acp.call("session/load", { sessionId: id, cwd: ws, mcpServers: [] });
+      assertEquals(loaded.error, undefined, JSON.stringify(loaded));
+      const from = acp.got.length;
+      await acp.prompt(id, "go on");
+      reads[id] = count(sentTexts(acp.answer(id, from)), READ);
+    }
+    assertEquals(reads, { cut: 1, nores: 1, real: 0 });
+  } finally {
+    assertEquals((await acp.close()).code, 0, acp.err().slice(-2000));
   }
 });
 

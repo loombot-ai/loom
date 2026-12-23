@@ -55,7 +55,7 @@ export type SessionOptions = Omit<RolloutOptions, "provider" | "opening"> & {
    * THE OPENING THIS PROCESS TAKES before the first message (`AgentWorker.#opening`), asked of the front end with
    * the conversation it opens (empty for a new one or a `--task-file` seed; a resume's or an ACP `session/load`'s
    * history). What lives in the process (a client's MCP mounts) is needed again; what lives in the history (the
-   * task entry's read, `taskEntryRead`) is not.
+   * task entry's read, `taskEntryRead`) is not, once its call has a REAL result there (`sessions.ts` `answered`).
    */
   opening?: (history: ChatMessage[]) => string[];
   /** Override the folder the agent tree hangs off. Defaults to the run directory itself: the root
@@ -519,7 +519,8 @@ export class Session {
       // THE FRONT END SAYS what this process opens with, given the conversation on disk (`SessionOptions.opening`).
       // A `--task-file` SEED is not a resume: it is a NEW run whose earlier conversation is fixture, so it is not
       // passed, and its opening goes after the seed, right before the request.
-      // The TRIMMED history (`resume`), so a read cut off before its result by a crash is made again.
+      // The TRIMMED history (`resume`): a call a crash cut off before its result carries `trim`'s `NO_RESULT` reply, and
+      // a front end asking `answered` (`sessions.ts`) of it counts that call as NOT made, so it is made again.
       opening: opts.opening?.(opts.seed ? [] : resume ?? []),
       provider: await makeProvider(opts.provider, opts.maxTokens, opts.providerKey),
       // A sub-agent's `{ provider }` is built by the SAME factory with the SAME `--max-tokens`: a
