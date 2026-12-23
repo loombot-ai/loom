@@ -456,12 +456,12 @@ async function main(): Promise<number> {
   // A START-TIME CLEANUP THAT FAILS SAYS WHY, ONCE: on stderr while nothing is drawn, as an ink notice once
   // the interactive UI is up (a late failure used to land raw in the middle of a frame), and in the run's log
   // once there is a run (`loom/start_notes.ts`). It used to be swallowed, and a dir the sweep cannot remove
-  // is one it fails on at every start, silently. Only failures come through here: the removal lines stay
-  // quiet in the CLI (below).
+  // is one it fails on at every start, silently. The dead-run sweep's removal lines come through here too, so every
+  // start line takes the one channel; the temp sweep's removals stay quiet.
   const notes = startNotes();
   const startNote = notes.note;
 
-  // THE START SWEEPS (`start_notes.ts` `sweepAtStart`, the same call `loom acp` makes): dead runs' leftovers
+  // THE START SWEEPS (`start_notes.ts` `sweepAtStart`, the call `loom acp` makes per session cwd): dead runs' leftovers
   // in this workdir and stale run temp dirs. Before the UI exists, so a line cannot land in an ink frame.
   await sweepAtStart(workdir, startNote);
 

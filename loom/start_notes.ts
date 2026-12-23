@@ -14,7 +14,7 @@
 import { dirname } from "@std/path";
 
 /** One line onto a log file, making its folder; never throws (a log that cannot be written loses a line). */
-export function appendLine(path: string, line: string): void {
+function appendLine(path: string, line: string): void {
   try {
     Deno.mkdirSync(dirname(path), { recursive: true });
     Deno.writeTextFileSync(path, line + "\n", { append: true });
@@ -55,9 +55,9 @@ export function startNotes(stderr: (line: string) => void = (l) => console.error
 }
 
 /**
- * THE START SWEEPS, ONE FUNCTION FOR EVERY DOOR THAT STARTS A RUN (the CLI's `main.ts` and `loom acp`): the
- * leftovers of DEAD runs in this workdir (`doctor.ts` `sweepDeadRuns`), then the temp dirs of runs that are
- * over (`tmpdir.ts` `sweepStaleRunDirsAtStart`).
+ * THE START SWEEPS, ONE FUNCTION FOR EVERY DOOR THAT STARTS A RUN (the CLI's `main.ts`, once per process, and
+ * `loom acp`'s backend, once per distinct session cwd): the leftovers of DEAD runs in this workdir (`doctor.ts`
+ * `sweepDeadRuns`), then the temp dirs of runs that are over (`tmpdir.ts` `sweepStaleRunDirsAtStart`).
  *
  * At a start because SIGKILL runs no handler, so the next start is the only place a leak can be reclaimed
  * (`bugs/merged/leaked-slack-mcp-trees.md`). Each acts only on what is PROVABLY a dead run's: a process
@@ -65,25 +65,26 @@ export function startNotes(stderr: (line: string) => void = (l) => console.error
  * uses; a temp dir whose marked owner pid is gone (or, unmarked, a week old) and that no live process names.
  * A live concurrent session — its own pid alive, its children parented — is left alone by both.
  *
- * The REMOVAL lines of the process sweep go to stderr (nothing is drawn yet; `loom acp`'s stdout is the
- * protocol, so stderr is the only place they may go). The temp sweep's removal lines stay quiet: `loom` is
- * a full-screen ink app a moment from now. A FAILURE of either is `note`d, never fatal and never silent —
+ * Every line it says goes to `say`, the door's own sink: the CLI's start note (`startNotes`), `loom acp`'s
+ * stderr (its stdout is the protocol). That is the process sweep's REMOVAL lines and a FAILURE of either; the
+ * temp sweep's removal lines stay quiet (`loom` is a full-screen ink app a moment from now). A failure is
+ * never fatal and never silent —
  * a sweep that cannot run fails the same way at every start. The temp sweep is awaited up to
  * `START_SWEEP_BUDGET_MS` (300 ms) and then left running: fired and forgotten, it never finished in a task
  * run (`tracking:on-disk-layout`, P5).
  */
-export async function sweepAtStart(workdir: string, note: (line: string) => void): Promise<void> {
+export async function sweepAtStart(workdir: string, say: (line: string) => void): Promise<void> {
   try {
     const { sweepDeadRuns } = await import("./doctor.ts");
     const swept = await sweepDeadRuns(workdir);
-    for (const line of swept.lines) console.error(line);
+    for (const line of swept.lines) say(line);
   } catch (e) {
-    note("[loom] start-time cleanup of dead runs failed: " + (e as Error).message);
+    say("[loom] start-time cleanup of dead runs failed: " + (e as Error).message);
   }
   try {
     const { sweepStaleRunDirsAtStart } = await import("./tmpdir.ts");
-    await sweepStaleRunDirsAtStart({ warn: note });
+    await sweepStaleRunDirsAtStart({ warn: say });
   } catch (e) {
-    note("[loom] start-time cleanup of stale temp dirs failed: " + (e as Error).message);
+    say("[loom] start-time cleanup of stale temp dirs failed: " + (e as Error).message);
   }
 }
