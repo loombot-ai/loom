@@ -7,6 +7,7 @@ import { runTextSync } from "./fixtures/run_text.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { fileUnder, until } from "./poll.ts";
+import { spawnAcp } from "../loom/acp/client.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import {
   appendSession,
@@ -673,24 +674,16 @@ Deno.test("cli: an unknown flag FAILS, and the renamed one says what it became",
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "unused" }]));
 
+  // Through `loom acp` (task mode until 2026-12-20), which parses the same flag table: a refused flag is
+  // exit 2 before the protocol starts, and an accepted one starts a server that exits 0 at end of input.
   const run = async (...extra: string[]) => {
-    const out = await new Deno.Command(Deno.execPath(), {
-      args: [
-        "run",
-        "-A",
-        new URL("../loom/main.ts", import.meta.url).pathname,
-        "task",
-        "--provider",
-        `scripted:${script}`,
-        ...extra,
-      ],
-      // The agent works where loom was STARTED — there is no --workdir, so a caller that wants a
-      // different directory sets its own cwd, which is what every caller can do.
+    const acp = spawnAcp({
       cwd: workdir,
-      stdout: "piped",
-      stderr: "piped",
-    }).output();
-    return { code: out.code, err: new TextDecoder().decode(out.stderr) };
+      args: ["--provider", `scripted:${script}`, ...extra],
+      env: {},
+    });
+    const status = await acp.close();
+    return { code: status.code, err: acp.err() };
   };
 
   const renamed = await run("--no-allow-run");
@@ -752,19 +745,12 @@ Deno.test("session: a run killed mid-turn keeps its transcript", async () => {
       { final: "unused" },
     ]),
   );
-  const child = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      new URL("../loom/main.ts", import.meta.url).pathname,
-      "a task that will be interrupted",
-      "--provider",
-      `scripted:${script}`,
-    ],
-    cwd: workdir,
-    stdout: "null",
-    stderr: "null",
-  }).spawn();
+  // Through `loom acp` (task mode until 2026-12-20): the user's message is the prompt. No
+  // `LOOM_ACP_TRACE_DIR`, so the session lives under `<cwd>/.loom/sessions/`, as a task run's did.
+  const acp = spawnAcp({ cwd: workdir, env: { LOOM_ACP_PROVIDER: `scripted:${script}` } });
+  const child = acp.child;
+  const sid = await acp.open();
+  void acp.prompt(sid, "a task that will be interrupted").catch(() => {});
 
   // WAIT FOR THE TURN TO BE IN FLIGHT, then terminate it the way a closed terminal or `kill` would.
   // The repl log appearing under the run is the exec starting, which is the state the kill has to land
@@ -777,6 +763,7 @@ Deno.test("session: a run killed mid-turn keeps its transcript", async () => {
   );
   child.kill("SIGTERM");
   await child.status;
+  await acp.close().catch(() => {});
 
   // Read for a COMPLETE trace, not once after a fixed 500 ms.
   //

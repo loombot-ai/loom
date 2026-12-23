@@ -21,13 +21,12 @@
 // describes but the agent does not hold fails HERE rather than costing an agent a turn.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { walk } from "@std/fs";
-import { fromFileUrl, join } from "@std/path";
+import { join } from "@std/path";
 import { agentSaw, flat, js, run, textOf } from "./rollout_fixtures.ts";
-import { childEnv, scriptedProvider } from "./spawned.ts";
+import { childEnv } from "./spawned.ts";
+import { spawnAcp } from "../loom/acp/client.ts";
 import { readRunText } from "../loom/run_gzip.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
-
-const root = fromFileUrl(import.meta.resolve("../"));
 
 /** The one entry both doors try to keep — outside the workdir, which is the whole point of the gate. */
 const entry = (home: string) => join(home, ".loom", "library", "probe", "README.md");
@@ -73,31 +72,42 @@ async function viaRollout(home: string, library?: string): Promise<Door> {
 }
 
 /**
- * Door 2 — the CLI, as a real subprocess.
+ * Door 2 — the CLI, as a real subprocess: `loom acp`, one session, one prompt (task mode until 2026-12-20).
  *
  * Spawned rather than calling `sessionOptions` directly, because the flag table, the mapping and the
  * `Rollout` default are three separate places this could break and only the whole path exercises all
  * three. The system prompt comes back from the run's `prompt/system-<sha8>.md` — the trace files no
  * longer carry it, which is the whole point of hashing it up to the run level.
  *
- * THE PROVIDER COMES FROM A CONFIG FILE (2026-10-05): `--provider scripted:PATH` is the OLD form and is
- * refused, so `scriptedProvider` writes the entry into this run's own home and hands back the name.
+ * THE PROVIDER IS A ONE-OFF `scripted:PATH` in `LOOM_ACP_PROVIDER`. It was a config ENTRY written into this
+ * run's home (`scriptedProvider`) under task mode; `loom acp` re-resolves an entry's spec at the first prompt
+ * and refuses it ("\"test\" is not a PROTOCOL", measured 2026-12-20), and the subject here is the library, not
+ * provider resolution.
  */
 async function viaCli(home: string, flags: string[]): Promise<Door> {
   const workdir = await scratchDir("loom-cli-iso-");
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([js(probe(home)), { final: "done" }]));
-  const provider = await scriptedProvider(home, script);
-  const { code, stderr } = await new Deno.Command(Deno.execPath(), {
-    args: ["run", "-A", root + "loom/main.ts", "go", ...provider, ...flags],
+  const acp = spawnAcp({
     cwd: workdir,
+    args: flags,
     // HOME is what `globalDir()` reads, so the whole run — CLI, worker and repl — points at a
     // throwaway tree and nothing here can reach the real `~/.loom/library`.
-    env: childEnv({ HOME: home }),
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
-  assertEquals(code, 0, "the CLI run must succeed: " + new TextDecoder().decode(stderr));
+    env: childEnv({ HOME: home, LOOM_ACP_PROVIDER: "scripted:" + script }),
+  });
+  try {
+    const sid = await acp.open();
+    const done = await acp.prompt(sid, "go");
+    assertEquals(
+      (done.result as { stopReason?: string } | undefined)?.stopReason,
+      "end_turn",
+      JSON.stringify(done),
+    );
+  } finally {
+    // The session closes at end of input, and that is when its trace is stored for good.
+    const status = await acp.close();
+    assertEquals(status.code, 0, "the CLI run must succeed: " + acp.err());
+  }
   let trace = "", prompt = "";
   for await (const e of walk(join(workdir, ".loom"), { includeDirs: false })) {
     // Either stored form: the run keeps its root trace gzipped once it ends (`loom/run_gzip.ts`).

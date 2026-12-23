@@ -39,6 +39,7 @@ import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/provid
 import { TEST_LIMITS, testProvider, ttlFloor } from "./rollout_fixtures.ts";
 import { fileUnder, happensWithin, until } from "./poll.ts";
 import { quitGraceMs } from "../loom/session.ts";
+import { spawnAcp } from "../loom/acp/client.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
@@ -795,33 +796,17 @@ Deno.test("SIGINT flushes the transcript and then actually kills loom", async ()
       { final: "done" },
     ]),
   );
-  const child = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      join(REPO, "loom", "main.ts"),
-      // THE TASK AS ARGV, AND STDIN CLOSED — the same shape as the SIGKILL test below, for the reason
-      // written there: with no task argument `resolveTask` reads stdin to EOF, so a piped-and-held
-      // stdin means the run NEVER STARTS. This test used to do exactly that (write "go\n" and hold the
-      // pipe open), sleep 4s and signal — and the poll that replaced the sleep is how it came out:
-      // 15s of polling found nothing on disk, and a probe confirmed the process writes NOTHING in 6s,
-      // because it was still sitting in `resolveTask`. So the old version killed a loom that had no
-      // turn in flight and no transcript to flush, while its own comment says both halves matter. The
-      // assertions are unchanged; what changed is that the state they are about is now actually reached.
-      "do the thing",
-      "--provider",
-      `scripted:${script}`,
-      "--add-dir",
-      workdir,
-    ],
+  // Driven through `loom acp` (task mode until 2026-12-20): the turn starts at `session/prompt`, so the old
+  // trap — a task-mode run that read a held stdin to EOF and never started — has no counterpart here.
+  // No `LOOM_ACP_TRACE_DIR`: the session writes under `<cwd>/.loom/sessions/<id>/`, the tree the poll watches.
+  const acp = spawnAcp({
     cwd: workdir,
-    // No `LOOM_SESSIONS`: loom does not read it (see the SIGKILL test). The run writes under
-    // `<cwd>/.loom/sessions/<id>/`, which is the tree the poll below watches.
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
-    env: Deno.env.toObject(),
-  }).spawn();
+    args: ["--add-dir", workdir],
+    env: { ...Deno.env.toObject(), LOOM_ACP_PROVIDER: `scripted:${script}` },
+  });
+  const child = acp.child;
+  const sid = await acp.open();
+  void acp.prompt(sid, "do the thing").catch(() => {});
   try {
     // WAIT FOR THE TURN TO BE IN FLIGHT, rather than for 4s and hope. The repl log appearing under the
     // run's own folder is the exec starting, which is exactly the state this test needs the process to
@@ -861,8 +846,8 @@ Deno.test("SIGINT flushes the transcript and then actually kills loom", async ()
     assert(!status.success, "a signalled loom must not report success");
     assert(elapsed < 30_000, `loom took ${elapsed}ms to die on SIGINT`);
   } finally {
-    child.stdout.cancel();
-    child.stderr.cancel();
+    acp.signal("SIGKILL");
+    await acp.close().catch(() => {});
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
@@ -1192,42 +1177,18 @@ Deno.test({
         { final: "done" },
       ]),
     );
-    const child = new Deno.Command(Deno.execPath(), {
-      args: [
-        "run",
-        "-A",
-        join(REPO, "loom", "main.ts"),
-        // A TASK as argv, not on stdin: with no task argument `resolveTask` reads stdin to EOF, so a
-        // piped-and-held stdin means the run never starts at all. That is what made this test look like
-        // a persistence failure when persistence was working.
-        "do the thing",
-        "--provider",
-        `scripted:${script}`,
-        "--add-dir",
-        workdir,
-      ],
+    // Through `loom acp` (task mode until 2026-12-20): one session, one prompt. No `LOOM_ACP_TRACE_DIR`, so the
+    // session writes under `<cwd>/.loom/sessions/<id>/`, which is why `cwd` is the temp dir. The client keeps
+    // stderr as it ARRIVES (`acp.err()`), never by awaiting EOF — an assertion message is evaluated eagerly.
+    const acp = spawnAcp({
       cwd: workdir,
-      stdin: "null",
-      stdout: "piped",
-      stderr: "piped",
-      // No `LOOM_SESSIONS`: loom does not read it. The run writes under `<cwd>/.loom/sessions/<id>/`,
-      // which is why `cwd` is the temp dir.
-      env: Deno.env.toObject(),
-    }).spawn();
-    // WHAT THE CHILD SAID, kept as it ARRIVES — and deliberately not by awaiting EOF. `new Response(
-    // child.stderr).text()` only settles when the child is gone, and an assertion message is EVALUATED
-    // EAGERLY whether the assertion passes or fails: the first version of this test hung HERE, before its
-    // own kill, because the evidence it wanted to quote was waiting for the process it had not killed yet.
-    // Both pipes are read, because an unread pipe is one way for a child to wedge.
-    let heard = "";
-    const keep = (b: Uint8Array) => {
-      heard = (heard + new TextDecoder().decode(b)).slice(-600);
-    };
-    const drain = (s: ReadableStream<Uint8Array>) =>
-      s.pipeTo(new WritableStream({ write: keep })).catch(() => {});
-    void drain(child.stdout);
-    void drain(child.stderr);
-    const said = () => heard.trim() || "(silent)";
+      args: ["--add-dir", workdir],
+      env: { ...Deno.env.toObject(), LOOM_ACP_PROVIDER: `scripted:${script}` },
+    });
+    const child = acp.child;
+    const said = () => acp.err().slice(-600).trim() || "(silent)";
+    const sid = await acp.open();
+    void acp.prompt(sid, "do the thing").catch(() => {});
     try {
       // BOTH WAYS OUT ARE ANSWERED, so a run that dies before its third turn is a NAMED failure instead of
       // a wait that cannot return: the connection arriving, or the process ending. Neither arm is a
@@ -1291,6 +1252,7 @@ Deno.test({
         child.kill("SIGKILL");
       } catch { /* already dead */ }
       await child.status.catch(() => {});
+      await acp.close().catch(() => {});
       await Deno.remove(workdir, { recursive: true }).catch(() => {});
     }
   },
