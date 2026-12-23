@@ -32,7 +32,7 @@ function text(value: unknown): string {
   return blocks?.map((b) => b.text ?? "").join("") ?? "";
 }
 
-const settle = { waitMs: 250, maxWaitMs: 10_000, wake: () => false };
+const settle = { waitMs: 250, maxWaitMs: 10_000, wake: new Promise(() => {}) };
 
 Deno.test("a child of sh() that reads stdin sees EOF and cannot take the next request", async () => {
   const dir = await scratchDir("loom-replstdin-");
@@ -41,7 +41,7 @@ Deno.test("a child of sh() that reads stdin sees EOF and cannot take the next re
   try {
     // `cat` reads to EOF. With stdin null it gets EOF at once; inheriting the request pipe it would block
     // until it had swallowed whatever the harness sends next. WAIT FOR IT TO FINISH rather than looking
-    // once at a fixed 3s and promoting: `{waitMs: 3000, wake: () => true}` made "it finished" a claim
+    // once at a fixed 3s and promoting: `{waitMs: 3000, wake: Promise.resolve()}` made "it finished" a claim
     // about how fast THIS MACHINE starts a repl child, and under the 8-job suite — where an exec is a
     // measured 2-5x slower — this test went red while the whole file passed alone (2026-10-09).
     // `maxWaitMs` is the hang detector it should always have been: a `cat` on the request pipe never
@@ -49,7 +49,7 @@ Deno.test("a child of sh() that reads stdin sees EOF and cannot take the next re
     const first = await repl.run(
       'const r = await sh("cat; echo CAT-DONE"); return "CAT:[" + r.stdout + "]";',
       "e1",
-      { waitMs: 250, maxWaitMs: 20_000, wake: () => false },
+      { waitMs: 250, maxWaitMs: 20_000, wake: new Promise(() => {}) },
     );
     // The marker request: harmless if stolen, and unmistakable in a stolen child's stdout.
     const second = await repl.run('return "MARKER-" + "7f3a";', "e2", settle);
@@ -84,7 +84,7 @@ Deno.test("agent code calling Deno.Command directly cannot take the next request
         '  " " + Deno.Command.name;',
       ].join("\n"),
       "e1",
-      { waitMs: 250, maxWaitMs: 20_000, wake: () => false },
+      { waitMs: 250, maxWaitMs: 20_000, wake: new Promise(() => {}) },
     );
     const second = await repl.run('return "MARKER-" + "9b1c";', "e2", settle);
     const all = text(first.value) + "\n" + seen.join("\n");

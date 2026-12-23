@@ -219,7 +219,7 @@ for (const via of ["shell worker", "repl sh()"] as const) {
           "e1",
           {
             waitMs: 15_000,
-            wake: () => false,
+            wake: new Promise(() => {}),
           },
         );
         assert(out.finished, "the exec did not finish: " + JSON.stringify(out));
@@ -302,7 +302,7 @@ for (
             JSON.stringify("sleep " + secs + " >/dev/null 2>&1 & echo $! > '" + pidFile + "'") +
             "); setTimeout(() => " + death + ", 300); return 'up';",
           "e1",
-          { waitMs: 15_000, wake: () => false },
+          { waitMs: 15_000, wake: new Promise(() => {}) },
         );
         assert(out.finished, "the exec did not finish: " + JSON.stringify(out));
         leader = repl.pid;
@@ -368,7 +368,7 @@ Deno.test("process group: killAfterSec takes a job ALREADY reparented to init, a
       "const r = await sh(" + JSON.stringify(cmd) + ", { killAfterSec: 1 }); " +
         "return JSON.stringify({ timedOut: !!r.timedOut });",
       "e1",
-      { waitMs: 15_000, wake: () => false },
+      { waitMs: 15_000, wake: new Promise(() => {}) },
     );
     const took = Date.now() - t0;
     assert(out.finished, "the exec did not finish: " + JSON.stringify(out));
@@ -411,7 +411,7 @@ Deno.test("process group: a plain sh() stays in the repl's group — its job sur
       "const r = await sh(" + JSON.stringify("sleep " + secs + " >/dev/null 2>&1 & echo $!") +
         "); return r.stdout.trim();",
       "e1",
-      { waitMs: 15_000, wake: () => false },
+      { waitMs: 15_000, wake: new Promise(() => {}) },
     );
     assert(out.finished, "the exec did not finish: " + JSON.stringify(out));
     job = Number(valueText(out).trim());
@@ -466,7 +466,7 @@ Deno.test("process group: a bounded sh() that returns normally leaves nothing be
       "const r = await sh(" + JSON.stringify("sleep " + secs + " >/dev/null 2>&1 & echo $!") +
         ", { killAfterSec: 600 }); return JSON.stringify({ job: r.stdout.trim(), timedOut: !!r.timedOut });",
       "e1",
-      { waitMs: 15_000, wake: () => false },
+      { waitMs: 15_000, wake: new Promise(() => {}) },
     );
     assert(out.finished, "the exec did not finish: " + JSON.stringify(out));
     const v = JSON.parse(valueText(out));
@@ -515,9 +515,15 @@ async function busyThenStop(
   const repl = newRepl(dir);
   let job = 0;
   try {
-    const warm = await repl.run("return 1", "warm", { waitMs: 10_000, wake: () => false });
+    const warm = await repl.run("return 1", "warm", {
+      waitMs: 10_000,
+      wake: new Promise(() => {}),
+    });
     assert(warm.finished, "the repl never came up: " + JSON.stringify(warm));
-    const running = repl.run(body(pidFile, secs), "e1", { waitMs: 2_000, wake: () => false });
+    const running = repl.run(body(pidFile, secs), "e1", {
+      waitMs: 2_000,
+      wake: new Promise(() => {}),
+    });
     await until(
       "the command to report its backgrounded sleep",
       async () => {
@@ -573,7 +579,10 @@ Deno.test("process group: a repl SIGKILLed mid bounded call still has the call's
   const repl = newRepl(dir);
   let job = 0;
   try {
-    const warm = await repl.run("return 1", "warm", { waitMs: 10_000, wake: () => false });
+    const warm = await repl.run("return 1", "warm", {
+      waitMs: 10_000,
+      wake: new Promise(() => {}),
+    });
     assert(warm.finished, "the repl never came up: " + JSON.stringify(warm));
     const replPid = repl.pid;
     const running = repl.run(
@@ -588,7 +597,7 @@ Deno.test("process group: a repl SIGKILLed mid bounded call still has the call's
         JSON.stringify(pidFile) + ").trim()) break; } catch { /* not yet */ } } " +
         "Deno.kill(Deno.pid, 'SIGKILL');",
       "e1",
-      { waitMs: 5_000, wake: () => false },
+      { waitMs: 5_000, wake: new Promise(() => {}) },
     );
     await running.catch(() => {});
     await until(

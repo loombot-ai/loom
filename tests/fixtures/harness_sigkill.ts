@@ -30,7 +30,7 @@ const cmd = "echo $$ > '" + job + ".lead'; sleep " + secs + " >/dev/null 2>&1 & 
 const out = await repl.run(
   "sh(" + JSON.stringify(cmd) + ", { killAfterSec: 600 }); return 'up';",
   "e1",
-  { waitMs: 15_000, wake: () => false },
+  { waitMs: 15_000, wake: new Promise(() => {}) },
 );
 if (!out.finished) throw new Error("the repl exec did not finish: " + JSON.stringify(out));
 console.log(JSON.stringify({ repl: repl.pid }));

@@ -657,7 +657,7 @@ async function logHolding(dir: string, needle: string): Promise<string> {
   return log;
 }
 
-const SETTLE = { waitMs: 250, maxWaitMs: 10_000, wake: () => false };
+const SETTLE = { waitMs: 250, maxWaitMs: 10_000, wake: new Promise(() => {}) };
 
 Deno.test("a spawned child's result-shaped line is OUTPUT: the exec returns its real value", async () => {
   const dir = await scratchDir("loom-replstdin-");
@@ -810,7 +810,7 @@ Deno.test("lines logged just before Deno.exit all reach the log", async () => {
     const out = await repl.run(
       'for (let i = 0; i < 200; i++) console.log("line" + i); Deno.exit(0);',
       "e1",
-      { waitMs: 250, maxWaitMs: 5_000, wake: () => false },
+      { waitMs: 250, maxWaitMs: 5_000, wake: new Promise(() => {}) },
     );
     assertEquals(out.error, "repl died", "Deno.exit still ends the repl");
     const log = await logHolding(dir, "line199\n");
@@ -831,7 +831,7 @@ Deno.test("lines already delivered are not logged a second time by Deno.exit", a
     await repl.run(
       'for (let i = 0; i < 50; i++) console.log("line" + i); await new Promise((r) => setTimeout(r, 300)); Deno.exit(0);',
       "e1",
-      { waitMs: 250, maxWaitMs: 5_000, wake: () => false },
+      { waitMs: 250, maxWaitMs: 5_000, wake: new Promise(() => {}) },
     );
     const log = await logHolding(dir, "line49\n");
     await new Promise((r) => setTimeout(r, 200)); // a duplicate would arrive on fd 1, after the socket
@@ -887,7 +887,7 @@ Deno.test("a repl whose grandchild holds its stdout is still reported dead when 
     const out = await repl.run(
       'new Deno.Command("sleep", { args: ["15"] }).spawn(); Deno.exit(0);',
       "e1",
-      { waitMs: 250, maxWaitMs: 6_000, wake: () => false },
+      { waitMs: 250, maxWaitMs: 6_000, wake: new Promise(() => {}) },
     );
     assert(out.finished, "the exec must SETTLE when the repl dies, not wait out the pipe");
     assertEquals(out.error, "repl died");

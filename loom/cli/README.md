@@ -173,7 +173,7 @@ bound on it is the ten-minute stall backstop
 
 ```
 interrupted — say what to do instead
-nothing to interrupt: an exec is still running in a repl — ask the agent to stop that repl (that ends the repl, and its variables with it)
+interrupted: the turn stops when the exec running in a repl returns — to end it now, ask the agent to stop that repl (that ends the repl, and its variables with it)
 ```
 
 ### The one place a keymap can quietly diverge is between two views that do the same thing

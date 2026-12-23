@@ -310,8 +310,8 @@ Deno.test("status: a live provider call wins the word, even while a repl is mid-
     workdir,
     task: "hold a call open over a promoted exec",
     provider,
-    // The promotion seam: look every 100 ms, so the slow exec is promoted at its first look after the
-    // fast one answered rather than at `REPL_MAX_WAIT_MS`.
+    // The promotion seam: a 100 ms grace, so the slow exec is promoted once the fast one has answered
+    // rather than at `REPL_MAX_WAIT_MS`.
     replWaitMs: 100,
     maxProcesses: 8,
     rolloutTtlSec: 300,

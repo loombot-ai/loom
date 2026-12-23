@@ -84,7 +84,7 @@ export async function runtimeCheck(workdir: string): Promise<CheckResult> {
     });
     const out = await repl.run(CODE, "runtime-check", {
       // Nothing to hand a turn back FOR: this is one exec and there is no model waiting on it.
-      wake: () => false,
+      wake: new Promise(() => {}),
       waitMs: 250,
       maxWaitMs: 30_000,
     });

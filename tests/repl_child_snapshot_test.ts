@@ -37,7 +37,7 @@ const DRIVER = [
   '      name: "r" + ++n, workdir: dir, logDir: dir, bridgeUrl: "http://127.0.0.1:1", token: "t",',
   '      workerId: "w-" + n, attachmentLimits: BEDROCK_LIMITS, onOutput: () => {},',
   "    });",
-  '    const out = await repl.run("return String(globalThis.LOOM_CHILD_MARK)", "x" + n, { wake: () => false });',
+  '    const out = await repl.run("return String(globalThis.LOOM_CHILD_MARK)", "x" + n, { wake: new Promise(() => {}) });',
   "    await repl.close();",
   '    console.log("RESULT " + JSON.stringify(out));',
   "  }",

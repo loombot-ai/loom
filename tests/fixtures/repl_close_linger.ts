@@ -24,7 +24,7 @@ const repl = new Repl({
 const r = await repl.run("return 1 + 1;", "e1", {
   waitMs: 250,
   maxWaitMs: 10_000,
-  wake: () => false,
+  wake: new Promise(() => {}),
 });
 console.log("ran " + r.finished);
 await repl.close();

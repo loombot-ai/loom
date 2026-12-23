@@ -20,7 +20,7 @@ import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** One exec, no promotion policy: the waiter decides when to hand a turn back, and here nobody does. */
-const SETTLE = { waitMs: 100, maxWaitMs: 15_000, wake: () => false };
+const SETTLE = { waitMs: 100, maxWaitMs: 15_000, wake: new Promise(() => {}) };
 
 function replIn(dir: string, bridgeUrl: string): Repl {
   return new Repl({

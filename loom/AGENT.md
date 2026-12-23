@@ -13,6 +13,14 @@ facts that are not visible from the file in front of you, and what to run before
 `session.ts` is SINGULAR - one session and its rollout. `sessions.ts` is PLURAL - where a session, its
 conversation file and its run folders live on disk. A change aimed at the wrong one is the first trap here.
 
+## No polling
+
+**No polling.** React to the event where the change happens: the append, the exit, the message, the close. A
+timer that re-checks state needs a comment, at the timer, saying why no event exists (an external process
+that sends no notification, a protocol that is itself polling). A single timeout, a heartbeat that IS the
+protocol, and a clock a person reads are not polls. A fixed sleep that stands in for an event (a page "settling")
+is one.
+
 ## Where a run keeps its files, and which shapes a transport can name
 
 `runDir(sessionFile, workdir)` (`sessions.ts`) returns one of THREE places, and the shape decides whether the
@@ -116,8 +124,8 @@ two minutes they name is `QUIESCE_GRACE_DEFAULT_MS`.
   door `LOOM_QUIT_GRACE_MS`).
 
 Reproduce a hung end in ~7 s rather than 126: at the CLI nothing shortens `REPL_MAX_WAIT_MS` (**120 s**)
-or `REPL_WAIT_MS` (**5 s**) (`repl.ts`), but **two execs in ONE turn** promotes the slow one at the first
-look, because the fast one's answer sets `#answeredThisTurn`. `tests/answered_run_exit_test.ts` is that test.
+or `REPL_WAIT_MS` (**5 s**) (`repl.ts`), but **two execs in ONE turn** promotes the slow one once the
+grace is over, because the fast one's answer settles `#answered`. `tests/answered_run_exit_test.ts` is that test.
 
 ## The exit code of a SIGNALLED run is the signal's, never `main()`'s
 

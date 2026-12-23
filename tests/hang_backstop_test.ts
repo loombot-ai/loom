@@ -1629,13 +1629,12 @@ Deno.test("stop() ends a `wait` in flight, so its timer does not hold the proces
   }
 });
 
-Deno.test("an interrupt that lands after the call ANSWERED does not disguise the next real error", async () => {
-  // `interrupt()` sets `#interrupted` and aborts the call in flight. If the call had already resolved — the
-  // abort arriving between the answer and the loop resuming — nothing rejected, the turn went on, and the
-  // flag stayed ARMED. The next provider error of any kind was then read as "interrupted by you": measured,
-  // a task run whose second call failed with a permanent 400 ended `idle` with the interrupt notice as its
-  // handoff, instead of `failed`, so a gym scored a failure as a clean exit.
-  // MUTANT: drop the `#interrupted = false` on the success path. The root ends `idle`.
+Deno.test("an interrupt that lands after the call ANSWERED stops the turn: its next call is never sent", async () => {
+  // THE LATCH. `interrupt()` aborts the call in flight, and if none is open to abort — the call already
+  // answered, or the turn is inside an exec — it still holds until the turn ends: the next call the turn
+  // starts is refused before it is sent. Before the latch, an interrupt with no open call stopped nothing,
+  // so `loom acp`'s cancel re-sent it every 100 ms until the turn handed off.
+  // MUTANT: drop the latch check before the provider call. The second call is sent and fails (n === 2).
   const workdir = await scratchDir("loom-interrupt-late-");
   let n = 0;
   let root: ReturnType<Rollout["start"]> | undefined;
@@ -1664,12 +1663,12 @@ Deno.test("an interrupt that lands after the call ANSWERED does not disguise the
   try {
     root = rollout.start();
     await rollout.run();
-    assertEquals(n, 2, "the first turn ran on (nothing was aborted) and the second call failed");
     assertEquals(
-      root.status,
-      "failed",
-      "a provider error in a task run is a failure, not an interrupt",
+      n,
+      1,
+      "the interrupt held past the answered call, so the turn's next call was never sent",
     );
+    assert(root.status !== "failed", `an interrupted turn is not a failure; got ${root.status}`);
   } finally {
     await rollout.close();
     await Deno.remove(workdir, { recursive: true }).catch(() => {});

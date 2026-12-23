@@ -455,8 +455,8 @@ function App(
             // within ~5s (`repl/repl.ts`) and `repl_stop` ends it. What that does not cover is a
             // provider call in flight; see the tracking doc's State block.
             notice(
-              "  nothing to interrupt: an exec is still running in a repl — ask the agent to stop " +
-                "that repl (that ends the repl, and its variables with it)",
+              "  interrupted: the turn stops when the exec running in a repl returns — to end it now, ask the " +
+                "agent to stop that repl (that ends the repl, and its variables with it)",
             );
           } else notice("  nothing in flight");
           continue;

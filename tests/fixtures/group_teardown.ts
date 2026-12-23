@@ -109,7 +109,10 @@ let teardown: () => Promise<void>;
 let want = 2;
 if (mode === "repl_stop") {
   const repl = newRepl("default");
-  const out = await repl.run(replCode("repl"), "e1", { waitMs: 15_000, wake: () => false });
+  const out = await repl.run(replCode("repl"), "e1", {
+    waitMs: 15_000,
+    wake: new Promise(() => {}),
+  });
   if (!out.finished) throw new Error("the repl exec did not finish: " + JSON.stringify(out));
   teardown = () => repl.close();
 } else if (mode === "stop_worker") {

@@ -364,14 +364,11 @@ export class LiveSession {
     });
   }
 
-  /** Wait past `seen` while aborting every model call the turn starts, so a cancelled turn really ends. */
+  /** Wait past `seen` with the turn interrupted: the interrupt is latched (`AgentWorker.interrupt`), so any model
+   * call the turn starts is refused and a cancelled turn really ends. */
   async #drain(seen: number, ms: number): Promise<boolean> {
-    const stopper = setInterval(() => this.session.interrupt(), 100);
-    try {
-      return (await this.#handoffAfter(seen, ms)) !== "timeout";
-    } finally {
-      clearInterval(stopper);
-    }
+    this.session.interrupt();
+    return (await this.#handoffAfter(seen, ms)) !== "timeout";
   }
 
   /**

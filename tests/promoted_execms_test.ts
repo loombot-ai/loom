@@ -34,11 +34,11 @@ Deno.test("a promoted exec charges the time after promotion", async () => {
     },
   });
   try {
-    // `wake` returning true promotes at the first look, which is what a fast sibling does in a real turn.
+    // A settled `wake` promotes once the grace is over, which is what a fast sibling does in a real turn.
     const outcome = await repl.run(
       "await new Promise((r) => setTimeout(r, 900)); return 1;",
       "e1",
-      { waitMs: 50, wake: () => true },
+      { waitMs: 50, wake: Promise.resolve() },
     );
     assert(
       !outcome.finished,

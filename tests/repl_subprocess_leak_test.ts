@@ -52,7 +52,7 @@ Deno.test("a subprocess started by repl code dies with the repl", async () => {
     const outcome = await repl.run(
       'const c = new Deno.Command("sh", { args: ["-c", "sleep 3671"] }).spawn(); return String(c.pid);',
       "e1",
-      { waitMs: 5000, wake: () => false },
+      { waitMs: 5000, wake: new Promise(() => {}) },
     );
     assert(outcome.finished, "the probe exec must finish: " + JSON.stringify(outcome));
     const blocks = outcome.value as Array<{ type: string; text?: string }> | undefined;
@@ -162,7 +162,7 @@ Deno.test("a command the repls sh spawns is recorded, with a marker and a live p
     const outcome = await repl.run(
       'sh("' + marker + '"); return "started";',
       "e1",
-      { waitMs: 5000, wake: () => false },
+      { waitMs: 5000, wake: new Promise(() => {}) },
     );
     assert(outcome.finished, "the probe exec must finish: " + JSON.stringify(outcome));
     const text = await Deno.readTextFile(file).catch(() => "");
