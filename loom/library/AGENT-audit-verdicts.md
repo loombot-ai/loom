@@ -35,8 +35,8 @@ subject that is still in this checkout.
   (`~/.loom/library/loombot-page-in-real-chrome/viewer_header_rig.ts`) is still on disk.
 - `forcing-compaction` — KEEP, still exactly true: `SOFT = 0.7` / `HARD = 0.9` / `MIN_GROWTH = 12`
   (`loom/worker/agent.ts:426-436`), `SUMMARY_MAX_FRACTION = 0.5` (`loom/compact.ts:203`), `purpose ===
-  "compaction"` answered without a step (`loom/providers/scripted.ts:38`), `--provider` / `--max-context` /
-  `--task-ttl` (`loom/flags.ts:35/51/53`), and the archive at `<run>/root/trace/compacted-<n>.jsonl`
+  "compaction"` answered without a step (`loom/providers/scripted.ts:38`), `--provider` / `--max-context`
+  (`loom/flags.ts`; `--task-ttl`, cited here at the time, has since been removed), and the archive at `<run>/root/trace/compacted-<n>.jsonl`
   (`loom/layout.ts:18`).
 - `modes-in-loom` — **REWRITE, done 2026-10-21.** Eleven of its twelve modes are fixed, which is what its own
   "Fixed and removed from this list" section records; the one live fact is `allowSh`, still ESSENTIAL and read

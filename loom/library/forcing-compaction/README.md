@@ -9,7 +9,7 @@ as_of: 2026-09-27
 
 **To force compaction deterministically, run a scripted provider whose steps DECLARE `usage` above 0.7 × `--max-context` — the recipe below; a long transcript alone never compacts, because the trigger is declared token usage.**
 
-> **Re-checked 2026-09-27** (loom `e2068b6`): `SOFT = 0.7`, `HARD = 0.9`, `MIN_GROWTH = 12` (`loom/worker/agent.ts`), the half-size rule (`replaced * 0.5`, `loom/compact.ts`), `opts.purpose === "compaction"` answered without a step (`loom/providers/scripted.ts`), step `usage` passed straight through, and the `--provider`/`--max-context`/`--task-ttl` flags (`loom/flags.ts`) all hold. The archive path is corrected below.
+> **Re-checked 2026-09-27** (loom `e2068b6`): `SOFT = 0.7`, `HARD = 0.9`, `MIN_GROWTH = 12` (`loom/worker/agent.ts`), the half-size rule (`replaced * 0.5`, `loom/compact.ts`), `opts.purpose === "compaction"` answered without a step (`loom/providers/scripted.ts`), step `usage` passed straight through, and the `--provider`/`--max-context` flags (`loom/flags.ts`) all hold (`--task-ttl` was removed later; nothing here needs it). The archive path is corrected below.
 
 **A long transcript does NOT trigger compaction.** The trigger is declared token usage, not message count
 or transcript bytes:

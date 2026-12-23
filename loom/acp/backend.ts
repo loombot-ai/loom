@@ -5,8 +5,8 @@
 // that outlived its retries (ACP has no "error" stop reason; task mode exits 1 for the same thing).
 //
 // NO TIME LIMIT OF ITS OWN: the client's deadline applies. `session/cancel` ends the turn; SIGTERM, SIGINT and
-// SIGHUP end it and close every session (`../flush_on_signal.ts`); a SIGKILL leaves what live persistence already
-// wrote (`./live.ts`).
+// SIGHUP end it and close every session (`../flush_on_signal.ts`) when a client sends them; a SIGKILL — which is how
+// a harness that tears its container down ends the process — leaves what live persistence already wrote (`./live.ts`).
 import { join } from "@std/path";
 import { agentOptions, type LoomArgs } from "../flags.ts";
 import { loadSession as loadStored, sessionPath } from "../sessions.ts";
