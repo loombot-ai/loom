@@ -6,6 +6,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { childEnv } from "./spawned.ts";
+import { Pty, ptySupport } from "./fixtures/tui_pty.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const repo = fromFileUrl(import.meta.resolve("../"));
@@ -93,59 +94,53 @@ Deno.test("loombot parses its flags with a stale LOOM_ACP_TTL_SEC and a bad LOOM
   await Deno.remove(dir, { recursive: true }).catch(() => {});
 });
 
-Deno.test("interactive loom starts with a stale LOOM_ACP_TTL_SEC and a bad LOOM_TASK_TTL set", async () => {
-  // A TERMINAL is what makes a run interactive, so it runs under `script`'s pty; Ctrl-D ends it.
-  const dir = await scratchDir("task-ttl-env-");
-  const steps = join(dir, "s.json");
-  await Deno.writeTextFile(steps, "[]");
-  const child = new Deno.Command("/usr/bin/script", {
-    args: [
-      "-q",
-      join(dir, "typescript"),
-      Deno.execPath(),
-      "run",
-      "-A",
-      join(repo, "loom/main.ts"),
-      "--provider",
-      `scripted:${steps}`,
-    ],
-    cwd: dir,
-    env: childEnv({ HOME: dir, ...STALE }),
-    stdin: "piped",
-    stdout: "piped",
-    stderr: "piped",
-  }).spawn();
-  const w = child.stdin.getWriter();
-  let out = "";
-  const pump = child.stdout.pipeThrough(new TextDecoderStream()).pipeTo(
-    new WritableStream({ write: (t) => void (out += t) }),
-  );
-  try {
-    const t0 = Date.now();
-    while (
-      !out.includes("no longer read") && !out.includes("is not a time limit") &&
-      Date.now() - t0 < 4_000
-    ) {
-      await new Promise((r) => setTimeout(r, 200));
+const noPty = await ptySupport();
+Deno.test({
+  name: "interactive loom STARTS with a stale LOOM_ACP_TTL_SEC and a bad LOOM_TASK_TTL set",
+  // A TERMINAL is what makes a run interactive: the shared pty rig (`fixtures/tui_pty.ts`, BSD and util-linux
+  // `script` alike). Skipped where no pty can be had, and says why.
+  ignore: noPty !== null,
+  sanitizeResources: false,
+  fn: async () => {
+    const dir = await scratchDir("task-ttl-env-");
+    const steps = join(dir, "s.json");
+    await Deno.writeTextFile(steps, "[]");
+    const pty = await Pty.open({
+      cwd: dir,
+      cols: 160,
+      rows: 30,
+      argv: [
+        "deno",
+        "run",
+        "-A",
+        "--config",
+        join(repo, "deno.json"),
+        join(repo, "loom", "main.ts"),
+        "--provider",
+        `scripted:${steps}`,
+      ],
+      env: { TERM: "xterm-256color", NO_COLOR: "1", CI: "true", HOME: dir, ...STALE },
+    });
+    try {
+      // STARTED, not merely "said nothing": the TUI drew its banner. A refusal would have ended it first.
+      await pty.waitFor(
+        () => pty.someRow((row) => row.includes("Welcome to loom")),
+        60,
+        "the welcome banner",
+      );
+      assert(
+        !(await pty.someRow((r) =>
+          r.includes("no longer read") || r.includes("is not a time limit")
+        )),
+        "and nothing refused it",
+      );
+    } finally {
+      await pty.write("\u0004");
+      await pty.pump(1.0);
+      await pty.close();
+      await Deno.remove(dir, { recursive: true }).catch(() => {});
     }
-    assert(
-      !out.includes("no longer read") && !out.includes("is not a time limit"),
-      out.slice(-800),
-    );
-    await w.write(new TextEncoder().encode("\x04"));
-    await w.close();
-    const status = await Promise.race([
-      child.status,
-      new Promise<null>((r) => setTimeout(() => r(null), 15_000)),
-    ]);
-    if (status === null) child.kill("SIGKILL");
-    else assert(status.code !== 2, `exit ${status.code}: ${out.slice(-800)}`);
-  } finally {
-    await child.status.catch(() => {});
-    await pump.catch(() => {});
-    await child.stderr.cancel().catch(() => {});
-    await Deno.remove(dir, { recursive: true }).catch(() => {});
-  }
+  },
 });
 
 removeScratchAtEnd();
