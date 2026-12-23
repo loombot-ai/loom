@@ -68,6 +68,8 @@ Deno.test({
       const state = await chrome.ev("document.readyState");
       release();
       assertEquals(state, "complete", "goto returned before the page had loaded");
+      // A NAVIGATION WITHIN THE DOCUMENT has no loader and no `load`: it returns rather than waiting for one.
+      assertEquals(await chrome.goto("http://127.0.0.1:" + server.addr.port + "/#here"), true);
     } finally {
       clearTimeout(fallback);
       release();

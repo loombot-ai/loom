@@ -42,22 +42,12 @@ function rpc(method: string, params?: Record<string, unknown>): Promise<CdpReply
   });
 }
 
-/** The next CDP event called `method`, as a promise - asked BEFORE the call that causes it, so it cannot be missed. */
-function once(method: string): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const set = hearers.get(method) ?? new Set();
-    hearers.set(method, set);
-    const timer = setTimeout(() => {
-      set.delete(hear);
-      reject(new Error("timeout waiting for " + method));
-    }, CDP_TIMEOUT_MS);
-    const hear = (params: unknown) => {
-      clearTimeout(timer);
-      set.delete(hear);
-      resolve(params);
-    };
-    set.add(hear);
-  });
+/** Call `hear` with every CDP EVENT called `method` until the returned function is called. */
+function on(method: string, hear: (params: unknown) => void): () => void {
+  const set = hearers.get(method) ?? new Set();
+  hearers.set(method, set);
+  set.add(hear);
+  return () => set.delete(hear);
 }
 
 export async function launch(opts?: LaunchOptions) {
@@ -134,22 +124,48 @@ export async function attach() {
     }
   };
   await rpc("Page.enable", {});
+  await rpc("Page.setLifecycleEventsEnabled", { enabled: true });
   await rpc("Runtime.enable", {});
   return true;
 }
 
 /**
- * NAVIGATE, AND RETURN WHEN THE PAGE HAS LOADED: CDP's `Page.loadEventFired`, the page's own `load`. It used
- * to sleep a fixed three seconds, which was too long for most pages and too short for a slow one. A page that
- * draws more after `load` is waited for with `ev` on the thing it draws, or `wait(ms)`.
+ * NAVIGATE, AND RETURN WHEN THIS NAVIGATION'S DOCUMENT HAS LOADED: the `load` lifecycle event whose `loaderId`
+ * is the one `Page.navigate` answered with, so a previous page's late `load` cannot end it early. A navigation
+ * within the same document (`#hash`) has no loader and nothing to wait for. It used to sleep a fixed three
+ * seconds. A page that draws more after `load` is waited for with `ev` on the thing it draws, or `wait(ms)`;
+ * a page whose `load` never comes is an error after `CDP_TIMEOUT_MS`.
  */
 export async function goto(url: string) {
-  const loaded = once("Page.loadEventFired");
-  loaded.catch(() => {});
-  const r = await rpc("Page.navigate", { url: url }) as { errorText?: string };
-  if (r.errorText) throw new Error("navigation failed: " + r.errorText);
-  await loaded;
-  return true;
+  let loader: string | null = null;
+  const early = new Set<string>();
+  let done = () => {};
+  const loaded = new Promise<void>((r) => done = r);
+  const off = on("Page.lifecycleEvent", (params) => {
+    const p = params as { name?: string; loaderId?: string };
+    if (p.name !== "load" || !p.loaderId) return;
+    if (loader === null) early.add(p.loaderId);
+    else if (p.loaderId === loader) done();
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const r = await rpc("Page.navigate", { url: url }) as { errorText?: string; loaderId?: string };
+    if (r.errorText) throw new Error("navigation failed: " + r.errorText);
+    if (!r.loaderId) return true;
+    loader = r.loaderId;
+    if (early.has(loader)) return true;
+    const late = new Promise<never>((_, rej) =>
+      timer = setTimeout(
+        () => rej(new Error("timeout waiting for the load of " + url)),
+        CDP_TIMEOUT_MS,
+      )
+    );
+    await Promise.race([loaded, late]);
+    return true;
+  } finally {
+    clearTimeout(timer);
+    off();
+  }
 }
 
 /**

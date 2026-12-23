@@ -2217,6 +2217,7 @@ export function probeLink(then) {
     answer(false);
     return;
   }
+  if (done) return;
   timer = setTimeout(function () {
     answer(false);
   }, LINK_PING_MS);

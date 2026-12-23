@@ -404,7 +404,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     // relay section and no usable lease USED TO dial anyway and be refused - a log line and a mystery. Nothing
     // is lost by not dialling: the relay can do nothing for a machine it will refuse, and the sentence above is
     // the whole diagnosis. A lease arrives from the panel's Sign in, from `loom account login`, or from THE
-    // TICK'S OWN ASK - and that last one is what this fix restored, because the ask is made again only while
+    // LEASE TIMER'S OWN ASK - and that last one is what this fix restored, because the ask is made again only while
     // there is a link to make it from.
   }
   // ONE loopback door, and a StreamDoor for each browser: the door is stateless and shared, while a
@@ -438,13 +438,20 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
    * is unreachable by exactly the machine it exists for. This timer runs in every state the link has.
    */
   let leaseTimer: ReturnType<typeof setTimeout> | undefined;
+  let askedAt = Number.NEGATIVE_INFINITY;
   function armLease(): void {
     clearTimeout(leaseTimer);
     if (stopped || opts.renew === undefined) return;
     const exp = usableLease(wire, deviceId, Date.now()) === null
       ? null
       : parseLease(wire)?.fields.exp ?? null;
-    const ms = exp === null ? LEASE_ASK_RETRY_MS : exp - Date.now();
+    // AND NEVER SOONER THAN `LEASE_ASK_RETRY_MS` AFTER THE LAST ASK: a clock running ahead of the account's by
+    // nearly a lease life makes every fresh lease expire a moment after it lands, and that must still be one
+    // ask a minute rather than one a second.
+    const ms = Math.max(
+      exp === null ? LEASE_ASK_RETRY_MS : exp - Date.now(),
+      askedAt + LEASE_ASK_RETRY_MS - Date.now(),
+    );
     // CLAMPED to what `setTimeout` can hold: a longer delay fires AT ONCE, and `keepLease` would re-arm it
     // forever. A lease that outlives 24.8 days is re-armed here once per clamp, which is not a poll.
     leaseTimer = setTimeout(keepLease, Math.min(Math.max(ms, 0), 2 ** 31 - 1));
@@ -453,6 +460,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   async function keepLease(): Promise<void> {
     if (stopped) return;
     if (usableLease(wire, deviceId, Date.now()) === null) {
+      askedAt = Date.now();
       const fresh = await ask();
       if (stopped) return;
       if (fresh !== null && fresh !== wire) {

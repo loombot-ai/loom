@@ -294,7 +294,7 @@ export class PeerClient implements PeerSocketEvents {
   }
 
   /**
-   * HEAR THE NEXT TEXT THE RELAY SENDS THIS END, as it is received: a `pong`, a `{"peer":"joined"}`, an
+   * HEAR EVERY TEXT THE RELAY SENDS THIS END, as it is handled: a `pong`, a `{"peer":"joined"}`, an
    * `alive` answer - see `ping` below. Returns the function that stops hearing; a hearer is called for every
    * text until then.
    */
@@ -479,19 +479,20 @@ export class PeerClient implements PeerSocketEvents {
   message(data: Uint8Array | string): void {
     this.reconnect.received();
     if (typeof data === "string") {
-      // WHAT THE RELAY SAYS IN TEXT, COUNTED BEFORE IT IS READ: `notice` parses and refuses notices it does
+      // WHAT THE RELAY SAYS IN TEXT: `notice` parses and refuses notices it does
       // not like, a `pong` is not JSON at all - it is the edge's answer to a `ping` - and the third word is
       // `{"peer":"joined"}` (2026-10-29), the relay saying this link's join was answered. A page that asked
-      // hears all three (`onRelayText` above).
-      for (const hear of [...this.relayHearers]) hear();
+      // hears all three (`onRelayText` above) - AFTER this end has handled it, so a hearer reads the phase the
+      // text moved, and a hearer that throws cannot cut the handling short.
       if (decodePeerAck(data) !== null) {
         // EVIDENCE ABOUT THE MACHINE, NOT ABOUT THIS SOCKET'S KEY: the link is not ready on it - `whenReady`
         // still waits for the hello, because nothing may be sealed before the key is made - and what it
         // moves is the phase, off `handshaking`, which is the one state a page cannot read for itself.
         this.markAnswered();
-        return;
+      } else {
+        this.notice(data);
       }
-      this.notice(data);
+      for (const hear of [...this.relayHearers]) hear();
       return;
     }
     const session = this.session;

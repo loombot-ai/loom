@@ -144,7 +144,7 @@ async function newSession(text: string): Promise<string> {
 
 /** The page for one session, and a MARKER a reload would erase. */
 async function openPage(id: string) {
-  await chrome.goto(base + "/session/" + id, 2200);
+  await chrome.goto(base + "/session/" + id);
   await chrome.ev("window.__marker = 41; true");
   await chrome.wait(900);
   return await chrome.ev("location.pathname");
@@ -179,7 +179,7 @@ try {
   metrics = WIDTH < 500 ? await deviceMetrics(CDP_PORT, WIDTH, 844) : null;
   // THE DOOR: /session/<id> without a cookie answers the pairing page, which is same-origin, so the cookie is
   // planted from JS and the real page asked for again.
-  await chrome.goto(base + "/session/" + parked, 900);
+  await chrome.goto(base + "/session/" + parked);
   await chrome.ev("document.cookie = " + JSON.stringify(cookie + "; path=/") + "; true");
 
   report.viewport = await chrome.ev("innerWidth + 'x' + innerHeight");

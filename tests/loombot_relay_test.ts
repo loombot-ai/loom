@@ -372,7 +372,7 @@ Deno.test("loombot: a machine that STARTS with an expired lease and an UNREACHAB
   }
 });
 
-Deno.test("loombot: a lease that runs out while the machine is UP is renewed on the tick, and the redial carries it", async () => {
+Deno.test("loombot: a lease that runs out while the machine is UP is renewed at its expiry, and the redial carries it", async () => {
   using time = new FakeTime(0);
   // **THE 24-HOUR FAILURE ITSELF**, with the clock moved by hand. The wire dies while the link is up; the
   // socket drops - a network, a relay deploy, the relay evicting this device's second socket, all of which the
@@ -581,7 +581,7 @@ Deno.test("loombot: a renewal this machine cannot use does NOT name the account'
     // AND IT IS SAID ONCE PER CHANGE, like the account's own sentence: this machine asks once a minute for as
     // long as it lasts, and a reason repeated every minute is the noise that dedup exists for.
     await advance(time, LEASE_ASK_RETRY_MS + 1_000);
-    assertEquals(asks, 2, "asked again on the tick: " + logs.join(" / "));
+    assertEquals(asks, 2, "asked again: " + logs.join(" / "));
     assertEquals(reasons().length, 1, "and the reason is not repeated: " + logs.join(" / "));
   } finally {
     handle.stop();

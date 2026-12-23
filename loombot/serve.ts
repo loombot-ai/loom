@@ -854,7 +854,7 @@ export async function main(argv: string[]): Promise<number> {
       // NOTHING IS RENEWED HERE ANY MORE, AND THAT IS THE FIX (2026-10-19, card t20261019-030658-bf89). A
       // renewal in this function happened ONCE - at boot, or when a panel sign-in landed a session - while a
       // lease's life is 24 hours, so a machine that stayed up dialled a wire the relay refuses a day later and
-      // nothing could replace it. The renewal now belongs to the LINK and rides the tick it already runs
+      // nothing could replace it. The renewal now belongs to the LINK and rides its lease timer
       // (`relay.ts` `renew`), which is the one occasion that is reachable by a machine whose lease has already
       // run out: the option below is handed the ask and nothing else.
       // A SECOND SIGN-IN RE-READS EVERYTHING, so last time's refusal is not this time's: it is cleared here
