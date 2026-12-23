@@ -32,7 +32,7 @@ export const dim = (t: string) => ansi(t, "\x1b[2m", "\x1b[22m");
 /**
  * One item, as the text to print. **Nothing in here breaks a line.**
  *
- * That is why resizing works now. ink lays text out itself: give `<Text>` a string wider than its box
+ * That is why resizing works. ink lays text out itself: give `<Text>` a string wider than its box
  * and it inserts real `\r\n` at the width it had when the line was written, and closes the colour at
  * the end of the first row. Measured at width 40. `<Static>` never re-renders, so
  * those breaks would be permanent.

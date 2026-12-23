@@ -1,6 +1,6 @@
 # loom/library/AGENT.md: where an edit belongs, the root README, and writing an entry
 
-Part of the `library (loom/library/AGENT.md)` entry: [AGENT.md](AGENT.md) says what to do and which file holds what. Moved here verbatim from it.
+Part of the `library (loom/library/AGENT.md)` entry: [AGENT.md](AGENT.md) says what to do and which file holds what.
 
 ## Which folders live here, and where an edit belongs (2026-12-11)
 
@@ -9,7 +9,7 @@ is a PUBLICATION MIRROR of this tree - written by `deno task library:mirror` (ru
 successful push), never read back - so a drift between the two cannot happen. Its README says so, and an edit
 made there is overwritten.
 
-- **Every entry folder is tracked.** `.gitignore` named them until this change; a fresh clone has the whole
+- **Every entry folder is tracked**: a fresh clone has the whole
   library, and needs no network, no cache and no first `sync`.
 - **The bundle stages THIS TREE** (`tools/library_embed.ts` `stageLibrary`) and carries its own record,
   `loom/library/TREE.json` inside the tarball - every file's sha256 and one digest over them - which
@@ -25,19 +25,13 @@ made there is overwritten.
 ## Editing the root `README.md`
 
 - **Its search sentence is pinned VERBATIM.** `tests/library_test.ts:417` holds it as the `ARM_LS` constant and
-  the test at `:419` asserts the prompt line EQUALS it, with no `{{ROOTS}}`-style placeholder, no `grep -rils`
-  and no `readLib`. **Rewording it is a new measurement, not an edit.** To add a trigger, change the sentence
+  the test at `:419` asserts the prompt line EQUALS it, with no `{{ROOTS}}`-style placeholder. **Rewording it is a new measurement, not an edit.** To add a trigger, change the sentence
   ABOVE it (the `Consult it before …` line), which is not measured — that is how the 2026-10-11 trigger was
   added (+41 bytes, `tests/library_test.ts` green). It was reworded once, deliberately, on 2026-10-19,
   because the sentence has to name what `search` can be pointed at AND its boundary.
 - **The measurement behind it is `library-grep-measurement`** (personal library, 2026-09-27): a four-arm study,
   read-target 25/30 (arm a, no instruction) against 30/30 (b2, the grep sentence, and c, a `readLib({search})`
-  prototype), pass 27/27 against 24/27, $0.254 against $0.173 a trial. Its DECISION — ship the grep sentence and
-  build no search verb — is superseded: the tree ships `await search([...], { in: loom.libraries })` now, and
-  the test above asserts the grep command is gone. Every address its evidence names is dead in this checkout:
-  no branch matches `exp/libmeasure`, `git ls-tree eb3c560` answers `Not a valid object name`, and neither
-  `tools/libmeasure/` nor `docs/tracking/findings/library-grep-measurement.md` exists. **The numbers stand as the
-  record; the rig cannot be re-run from here.**
+  prototype), pass 27/27 against 24/27, $0.254 against $0.173 a trial.
 
 ## Writing an entry, and where it goes
 

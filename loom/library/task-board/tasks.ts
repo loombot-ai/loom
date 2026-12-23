@@ -906,7 +906,7 @@ export interface Board {
  * THE ARGUMENT IS A DIRECTORY AND NOT A BAG, and the wrong shape is REFUSED rather than guessed at:
  * the call is `readBoard(dir)`, and `readBoard({ dir })` — the shape every VERB takes — throws INVALID
  * naming the string it wants. That is not a courtesy. `String({ dir })` is `"[object Object]"`, which
- * is a perfectly good directory NAME: every state folder under it answers NotFound, so the bag used to
+ * is a perfectly good directory NAME: every state folder under it answers NotFound, so the bag would
  * be answered with an EMPTY BOARD — measured 2026-10-09 on this repo's board, `readBoard(dir)` returned
  * 142 records and `readBoard({ dir })` returned 0 (t20261009-203105-2327). "A board nobody wrote to is
  * empty" is a LEGITIMATE answer to this function, so nothing downstream could tell the two apart, and

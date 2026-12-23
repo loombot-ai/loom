@@ -67,8 +67,8 @@ function stillThere(entry: string): boolean {
  * at the first call (`./child_snapshot.ts`). The harness entry points call it at startup, so the copy is
  * of the same tree the harness itself was loaded from; anything else takes it at its first spawn.
  *
- * Spawning from the file on disk is what made a merge reach a running loombot: a repl started after the
- * merge ran the new child against the old in-memory harness. From the copy, a merge reaches only the
+ * Spawning from the file on disk would let a merge reach a running loombot: a repl started after the
+ * merge would run the new child against the old in-memory harness. From the copy, a merge reaches only the
  * NEXT process — the rule the harness itself follows.
  *
  * A snapshot that fails falls back to the file on disk and says so: skew is a risk, a harness that

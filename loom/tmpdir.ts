@@ -177,7 +177,7 @@ const RM_CANDIDATES = ["/bin/rm", "/usr/bin/rm", "rm"];
  * (`sweepStaleRunDirs`); inside a session's run, `loom --doctor` reports it and offers to remove it.
  *
  * `false` when no `rm` could be started — a Windows host, a sandbox that refuses to exec — and the caller
- * then reports the path the way it used to.
+ * then reports the path itself.
  */
 export function handOffRemoval(path: string): boolean {
   for (const rm of RM_CANDIDATES) {

@@ -5,9 +5,8 @@
 // A trace is just the agent's transcript — provider-format ChatMessages, one per line — so an RL
 // pipeline can read it without knowing anything about loom. Two things are NOT in it:
 //
-//   * The SYSTEM MESSAGE, which now lives once per run in prompt/system-<sha8>.md. It was message 0 of
-//     every trace file: 13,703 characters in a session with thirteen agents is ~180,000 characters of
-//     the same prompt, thirteen times. The wire form is {"role":"system","content":<that file>} and
+//   * The SYSTEM MESSAGE, which lives once per run in prompt/system-<sha8>.md: 13,703 characters in a
+//     session with thirteen agents would otherwise be ~180,000 characters of the same prompt. The wire form is {"role":"system","content":<that file>} and
 //     needs no storage of its own.
 //   * The messages compaction REMOVED, which are archived by the agent itself, in order, to
 //     <agent>/trace/history-<n>.jsonl. trace.jsonl is the CURRENT transcript — what the agent would

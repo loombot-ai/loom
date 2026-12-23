@@ -163,10 +163,8 @@ export function resolveProd(
  * prints its own.
  */
 export function checkFlagValues(args: LoomArgs, who: string): string | undefined {
-  // `--max-context 0` is REFUSED, and so is a negative or a non-number, because there is no value of
-  // this flag left that turns compaction off. 0 used to, by falling through `?? 0` deep inside the agent
-  // — so the flag carried a mode nothing at the call site named, and any door that forgot the option got
-  // that mode by accident (audit item 9; `loombot` was shipping it). Compaction is what keeps a long run
+  // `--max-context 0` is REFUSED, and so is a negative or a non-number, because no value of this
+  // flag turns compaction off. Compaction is what keeps a long run
   // alive: without it a run does not go faster, it dies at the provider's context limit, and a
   // context-length error is not transient so no retry can save the session.
   //

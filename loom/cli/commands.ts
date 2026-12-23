@@ -2,7 +2,7 @@
 //
 // Under ink a stray `console.log` lands in the middle of a frame, so nothing here writes to
 // stdout: a command describes what should happen and `tui.tsx` renders it. That also made the
-// commands testable — `/jobs` and `/prompt` are string builders now, with no terminal in sight.
+// commands testable — `/jobs` and `/prompt` are string builders, with no terminal in sight.
 //
 // The table IS the help text, so `/help` cannot drift from what exists. Same reason
 // `buildSystem(caps)` builds the prompt from config instead of restating it.

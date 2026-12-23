@@ -80,7 +80,8 @@ type Wire = Record<string, any>;
  * the case that endpoint is least likely to refuse. `LOOM_LIVE_OPENAI=gpt-4o-mini@https://api.openai.com/v1`
  * plus a key settles it in one run.
  *
- * **An adaptation must name the shape that forced it, and that shape must have been OBSERVED.**
+ * **An adaptation must name the shape that forced it, and that shape must have been OBSERVED.** `tool_calls`
+ * passes through untouched, and `tests/openai_shape_test.ts` checks that against `agent.ts`.
  */
 export function toMessages(
   transcript: ChatMessage[],

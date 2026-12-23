@@ -225,7 +225,7 @@ function looksRelated(cmd: string): boolean {
 // ---------------------------------------------------------------------------------------------------
 
 /**
- * RE-EXPORTED from `./spawns.ts`, where this code moved on 2026-09-30, and the reason is a measurement:
+ * RE-EXPORTED from `./spawns.ts`, and the reason is a measurement:
  * the WRITER is now a repl CHILD (`repl/js_repl.ts` records every `sh` it spawns), so it is loaded and
  * copied into every session's child snapshot — importing THIS file there measured +5 modules and +137 KB
  * of source in the child's graph, importing `spawns.ts` one file. Nothing else moved: this file's own
