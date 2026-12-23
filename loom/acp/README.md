@@ -77,11 +77,14 @@ streamed as `tool_call` / `tool_call_update` titled `workers.<server>.<tool>` wi
 up in ONE place — where this process would have written it: `<LOOM_ACP_TRACE_DIR>/<id>/conversation.jsonl` when
 the client set a trace dir, else `<cwd>/.loom/sessions/<id>/conversation.jsonl` (the folder `--resume <id>`
 names). The history is replayed as `session/update`s before the answer — the person's lines as
-`user_message_chunk`, the agent's as `agent_message_chunk`, each call as `tool_call` + `tool_call_update`;
-harness notices are not replayed — and the session then goes on in the same file. The request's `mcpServers`
+`user_message_chunk`, the agent's as `agent_message_chunk`, each call as `tool_call` + `tool_call_update` (the
+opening's calls and results too: they are history); a user-role line the person did not write (the opening's
+note, a compaction notice) is not replayed — and the session then goes on in the same file. The request's `mcpServers`
 are mounted exactly as `session/new`'s are (for the root, before the first prompt). An id with no conversation
 is refused (`-32002`), and so is one that is not a plain folder name (`-32602`): unlike `--resume`, a load
-never starts a conversation.
+never starts a conversation. An id already open is `-32600`, a relative `cwd` `-32602`, and a file there that does
+not load `-32603`. A loaded session runs on this process's default model (`--provider` / `LOOM_ACP_PROVIDER`), not
+on the model it was started with — as `--resume` does — until the client picks another with the `model` option.
 
 SEEDING a run is the same verb: write the seed in loom's conversation format as a NEW session there, load it,
 and send the last line as the prompt.
