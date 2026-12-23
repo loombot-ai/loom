@@ -180,8 +180,6 @@ export interface CodexSignInOpts {
   status?: (exe: string) => Promise<CodexStatus>;
   /** Is `codex` on PATH? A TEST says no so the "not installed" sentence can be read. */
   which?: (name: string) => string | null;
-  /** A login this route started has ended (its file landed, or it gave up): what the model's state is drawn from. */
-  onEnd?: () => void;
 }
 
 export interface CodexSignInRoute {
@@ -417,7 +415,6 @@ export function codexSignInApi(o: CodexSignInOpts): CodexSignInRoute {
     // longer signing in, and the CLI's own answer is then the whole truth.
     const ended = () => {
       if (run && run.child === child) run = null;
-      o.onEnd?.();
     };
     child.status.then(ended, ended);
     return Response.json(await state());

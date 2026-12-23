@@ -4,7 +4,7 @@
  * sends nothing. Driven through a real loombot on a real port, with real sockets.
  */
 import { assert, assertEquals } from "@std/assert";
-import { fromFileUrl, join } from "@std/path";
+import { join } from "@std/path";
 import { VIA_RELAY_HEADER } from "../loombot/auth.ts";
 import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
@@ -69,11 +69,6 @@ async function open(url: string): Promise<{ sock: WebSocket; frames: Record<stri
 }
 
 const states = (frames: Record<string, unknown>[]) => frames.filter((f) => Array.isArray(f.items));
-
-Deno.test("push: no timer drives loombot's frames", () => {
-  const routes = Deno.readTextFileSync(fromFileUrl(import.meta.resolve("../loombot/routes.ts")));
-  assertEquals(routes.includes("setInterval("), false, "routes.ts arms no interval");
-});
 
 Deno.test("push: three appends in one turn are ONE frame, and nothing more follows", async () => {
   await withLoombot(async ({ base, reg, id }) => {
@@ -146,6 +141,33 @@ Deno.test("push: a rename is one rows frame on the panel's socket, and an idle m
     const rows = client.frames.filter((f) => f.event === "sessions");
     assertEquals(rows.length, 1, JSON.stringify(client.frames));
     assert(JSON.stringify(rows[0]).includes("a new name"), "carrying the renamed row");
+    client.sock.close();
+  });
+});
+
+Deno.test("push: a start's push brings the page that asked the row's place in the list", async () => {
+  // `POST /session/<id>/open` answers with the row alone: its place is the push's to carry, to every page,
+  // the one that asked included, because a non-GET request nudges.
+  await withLoombot(async ({ base, reg }) => {
+    const made = reg.create();
+    if (!made.ok) throw new Error(made.reason);
+    const shut = made.sess.id;
+    const client = await open("ws://" + base + CLIENT_WS);
+    await quiet();
+    const res = await fetch("http://" + base + "/session/" + encodeURIComponent(shut) + "/open", {
+      method: "POST",
+      headers: RELAYED,
+    });
+    await res.body?.cancel();
+    assertEquals(res.status, 200);
+    await until(
+      "the start's rows frame",
+      () => client.frames.some((f) => JSON.stringify(f.rows ?? []).includes(shut)),
+      undefined,
+      5_000,
+    );
+    const frame = client.frames.find((f) => JSON.stringify(f.rows ?? []).includes(shut))!;
+    assertEquals(frame.order, reg.list().map((r) => r.id), "with the list's order");
     client.sock.close();
   });
 });

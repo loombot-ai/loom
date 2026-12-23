@@ -23,7 +23,7 @@
 //     reply that started with it). This is written FROM that field.
 //  3. A log line carries no time, so notices could not be placed in arrival order among the messages.
 //     A record carries `at`, the messages carry `at` too, and the projection puts it where it happened.
-//  4. It is prose of unbounded size, and the page's push loop asks for the projection every 250ms.
+//  4. It is prose of unbounded size, and the page's push asks for the projection on every change.
 //
 // **And it is not a second account of the conversation** — the thing `registry.items` refuses to keep. It
 // is the record of what is deliberately NOT in the conversation. The transcript stays the only account of
@@ -105,7 +105,7 @@ export function clearNotices(file: string, archive?: string): void {
  * Read them, oldest first — tolerating a torn last line and a line that is not a record.
  *
  * Tolerant on purpose, and for the reason `Registry.diskItems` catches a parse failure: this is read from
- * the push loop, so a throw here would be a throw out of a timer, which ends loombot and every workspace's
+ * the push, so a throw here would be a throw out of a microtask, which ends loombot and every workspace's
  * agents with it. A file written by a killed process is a torn LAST line, and nothing else, so dropping
  * what does not parse costs at most the notice that was being written.
  */

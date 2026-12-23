@@ -151,7 +151,7 @@ async function inflate(bytes: ArrayBuffer): Promise<string> {
   return await new Response(stream).text();
 }
 
-Deno.test("frame cost: an idle page is projected ZERO times, where it used to be four times a second", async () => {
+Deno.test("frame cost: an idle page is projected ZERO times", async () => {
   await withLoombot(async (c) => {
     const page = await openPage(c.base, c.one);
     const frame = JSON.parse(await firstState(page.states));

@@ -1224,8 +1224,8 @@ export class Registry {
    *
    * MEASURED 2026-11-09 while the daemon sat at 100% CPU with a panel open: `listSessions(workdir)` takes
    * 34 ms over the 14 sessions in `/Users/xxie/Workspace`, and `summary()` called it ONCE PER SESSION on
-   * every panel push - six sessions meant six identical reads, and at four pushes a second that alone spent
-   * 814 ms of every second re-reading the same directory. A fresh daemon with no browser attached
+   * every panel push - six sessions meant six identical reads, and on the 250 ms timer pushes ran on then, that
+   * alone spent 814 ms of every second re-reading the same directory. A fresh daemon with no browser attached
    * measured 3.4% CPU, which is what says the cost is in this path and not in idling.
    *
    * A SECOND IS THE RIGHT WINDOW: a row's times and turn count are prose about a conversation, not a
@@ -1758,10 +1758,9 @@ export class Registry {
    * THE CHEAP KEY THAT SAYS "NOTHING CHANGED" — what `routes.ts` asks before it projects a frame at all
    * (2026-10-24, card `a1e2`).
    *
-   * WHY THIS EXISTS. `pushFrame` projects the whole conversation, and the push loop ran that four times a
-   * second for every open socket and then compared the result with the frame it had already sent. So a page with
-   * 294 items paid for a full projection of all 294, four times a second, for as long as it was open, whether
-   * anything had changed or not. This answers the same question for the price of a few field reads.
+   * WHY THIS EXISTS. `pushFrame` projects the whole conversation, and a push runs for every open socket; so
+   * without this a page with 294 items would pay a full projection of all 294 on every push, whether anything
+   * in it had changed or not. This answers the same question for the price of a few field reads.
    *
    * WHAT MAKES IT RIGHT, and each part is a way a frame could otherwise go stale:
    *

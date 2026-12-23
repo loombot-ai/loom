@@ -456,11 +456,6 @@ Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answe
     const row = opened.json.row as Record<string, unknown>;
     assertEquals(row.id, shut);
     assertEquals(row.running, true, "the answer says the row is running");
-    assertEquals(
-      opened.json.order,
-      c.reg.list().map((r) => r.id),
-      "and carries the list's order, so the page places the row where the server did",
-    );
     assertNotEquals(row.status, "closed", "and no longer says closed: " + JSON.stringify(row));
     // THE SHAPE IS THE PANEL'S OWN ROW — every field `GET /apis/sessions` sends, because the page hands this
     // straight to the renderer. A projection of its own here would be a second answer to "what is a row".

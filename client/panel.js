@@ -2327,7 +2327,6 @@ export async function panelOpen(id) {
   panelOpening = id;
   panelRedrawRow(id);
   var row = null;
-  var order;
   var said = "";
   try {
     var res = await authedFetch("/session/" + encodeURIComponent(id) + "/open", { method: "POST" });
@@ -2355,7 +2354,6 @@ export async function panelOpen(id) {
         });
         if (got && got.ok && got.row && got.row.id === id) {
           row = got.row;
-          order = got.order;
         } else said = "the machine answered the start without this session's row";
       }
     }
@@ -2368,7 +2366,7 @@ export async function panelOpen(id) {
   // it has already drawn the truth — so this redraws nothing.
   if (panelOpening !== id) return;
   panelOpening = null;
-  if (row) panelApplyFrame([row], null, order);
+  if (row) panelApplyFrame([row], null);
   // A REFUSAL IS SAID, NEVER SWALLOWED (card t20261024-181820-e632): the row goes back to what the machine
   // last said it is — true — and the sentence goes where a person reads. The difference between "pressed
   // and nothing happened" and an answer.
