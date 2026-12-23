@@ -800,7 +800,8 @@ Deno.test("factory: anthropic:MODEL reads the ANTHROPIC_API_KEY pii entry and se
       await (await makeProvider(`anthropic:claude-test@${srv.url}`)).generate([user("hi")], []);
       assertEquals(srv.headers[0].get("x-api-key"), "sk-from-pii");
     });
-    const p = await makeProvider("anthropic:claude-opus-4-1") as AnthropicProvider;
+    // A spec with no @URL calls the vendor's own endpoint (the class's default; makeProvider wraps the instance).
+    const p = new AnthropicProvider("claude-opus-4-1", {});
     assertEquals(p.url, "https://api.anthropic.com/v1/messages");
     assertEquals(p.model, "claude-opus-4-1");
   });

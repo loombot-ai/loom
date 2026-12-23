@@ -3,6 +3,8 @@
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { makeProvider, splitOpenAiSpec } from "../loom/providers/factory.ts";
+import { limitsOf } from "../loom/providers/attachment_limits.ts";
+import { UsageError } from "../loom/usage_error.ts";
 import { withPiiHome } from "./fixtures/pii_home.ts";
 import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
@@ -163,3 +165,51 @@ Deno.test("factory: each provider gets its key from the PII LIST through the fac
 // `fixtures/scratch.ts`, and `tests/scratch_registration_test.ts` requires every file that does so to
 // register the tidy test — which must be the LAST declaration in the file.
 removeScratchAtEnd();
+
+Deno.test("explainAuth: OpenAI's MID-STREAM bad-key error (no status, code invalid_api_key) is the explained 401", async () => {
+  // A 200 stream whose first event is OpenAI's own auth error body: the SDK throws it with status UNDEFINED.
+  const server = Deno.serve(
+    { hostname: "127.0.0.1", port: 0, onListen: () => {} },
+    () =>
+      new Response(
+        'data: {"error":{"message":"Incorrect API key provided","type":"invalid_request_error","code":"invalid_api_key"}}\n\n',
+        { headers: { "content-type": "text/event-stream" } },
+      ),
+  );
+  const url = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port + "/v1";
+  try {
+    await withPiiHome({}, async () => {
+      const p = await makeProvider(`openai:m@${url}`);
+      const e = await p.generate([{ role: "user", content: "hi" }], []).then(
+        () => undefined,
+        (x) => x,
+      );
+      assertStringIncludes(
+        String(e?.message),
+        `${url} rejected the request (401): loom sent no key.`,
+      );
+    });
+  } finally {
+    await server.shutdown();
+  }
+});
+
+Deno.test("--provider-key with a one-off protocol that takes no key from pii is a usage error", async () => {
+  for (const spec of ["scripted:/nonexistent.json", "bedrock:some-model", "chatgpt:gpt-5"]) {
+    const e = await makeProvider(spec, undefined, "MY_KEY").then(() => undefined, (x) => x);
+    assertEquals(e instanceof UsageError, true, spec + ": " + e);
+    assertStringIncludes(String(e.message), "takes no key from pii");
+  }
+});
+
+Deno.test("explainAuth's wrapper forwards the rest of the Provider interface", async () => {
+  await withPiiHome({}, async () => {
+    // Both wrapped classes hold #private fields, which a Proxy as `this` cannot reach.
+    for (const protocol of ["openai", "anthropic"] as const) {
+      const p = await makeProvider(`${protocol}:m@http://127.0.0.1:9/v1`);
+      assertEquals(p.attachmentLimits, limitsOf(protocol), protocol);
+      assertEquals(p.streams, undefined, protocol + ": the real one's (neither declares it)");
+      assertEquals(p.discardClient, undefined, protocol);
+    }
+  });
+});

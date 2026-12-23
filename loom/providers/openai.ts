@@ -681,6 +681,8 @@ function midStreamStatus(e: InstanceType<typeof OpenAI.APIError>): number | unde
   const err = e as any;
   const code = Number(err.code ?? err.error?.code);
   if (Number.isInteger(code) && code >= 100 && code < 600) return code;
+  // A bad key, whose TYPE is `invalid_request_error`: a 401, not the 400 the type alone would say.
+  if ((err.code ?? err.error?.code) === "invalid_api_key") return 401;
   const type = String(err.type ?? err.error?.type ?? "");
   if (/invalid_request/.test(type)) return 400;
   if (/rate_limit/.test(type)) return 429;

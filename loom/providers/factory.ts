@@ -82,6 +82,15 @@ export async function makeProvider(
     );
   }
   if (entry) return await fromEntry(entry, spec, maxTokens);
+  // A one-off protocol that takes no key from pii (`scripted:`, `bedrock:`'s AWS chain, `chatgpt:`'s codex login)
+  // would ignore the flag; ignoring a flag the person typed is refused, as for an entry.
+  if (providerKey && !/^(openai|anthropic):/.test(spec)) {
+    throw new UsageError(
+      `--provider-key is for an openai: or anthropic: spec; '${
+        spec.split(":")[0]
+      }:' takes no key from pii`,
+    );
+  }
   return await inner(spec, maxTokens, providerKey);
 }
 
@@ -173,13 +182,10 @@ async function fromEntry(
   // has a value, else none. NOTHING IS REFUSED HERE (Xiaohu, 2026-12-23): what resolved is sent, and an endpoint
   // that rejects it is told back as what loom sent and the fix (`explainAuth`).
   const key = resolveKey(entry, entry.protocol);
-  const told = {
-    url: baseUrl || (entry.protocol === "anthropic" ? ANTHROPIC_URL : ""),
-    sent: key.value ? key.entry : undefined,
+  const told = toldFor(entry.protocol, baseUrl, key.value ? key.entry : undefined, {
     named: entry.keyEntry ? { how: "keyEntry", name: entry.keyEntry } : undefined,
     entry: entry.name,
-    protocol: entry.protocol,
-  };
+  });
   switch (entry.protocol) {
     case "openai": {
       const { OpenAIProvider } = await import("./openai.ts");
@@ -273,12 +279,10 @@ async function inner(spec: string, maxTokens?: number, providerKey?: string): Pr
     // `--provider-key NAME` when given (a pii name), else the protocol's own name; nothing is refused.
     const name = providerKey ?? OPENAI_KEY_VAR;
     const key = adapterKey(name);
-    return explainAuth(new OpenAIProvider(model, baseUrl, key), {
-      url: baseUrl,
-      sent: key ? name : undefined,
-      named: providerKey ? { how: "--provider-key", name: providerKey } : undefined,
-      protocol: "openai",
-    });
+    return explainAuth(
+      new OpenAIProvider(model, baseUrl, key),
+      toldFor("openai", baseUrl, key ? name : undefined, { named: flagNamed(providerKey) }),
+    );
   }
   if (spec.startsWith("anthropic:")) {
     const { AnthropicProvider, KEY_VAR } = await import("./anthropic.ts");
@@ -286,12 +290,10 @@ async function inner(spec: string, maxTokens?: number, providerKey?: string): Pr
     const { model, baseUrl } = splitAnthropicSpec(rest);
     const name = providerKey ?? KEY_VAR;
     const apiKey = adapterKey(name);
-    return explainAuth(new AnthropicProvider(model, { baseUrl, apiKey, maxTokens }), {
-      url: baseUrl || ANTHROPIC_URL,
-      sent: apiKey ? name : undefined,
-      named: providerKey ? { how: "--provider-key", name: providerKey } : undefined,
-      protocol: "anthropic",
-    });
+    return explainAuth(
+      new AnthropicProvider(model, { baseUrl, apiKey, maxTokens }),
+      toldFor("anthropic", baseUrl, apiKey ? name : undefined, { named: flagNamed(providerKey) }),
+    );
   }
   if (spec.startsWith("chatgpt:")) {
     const { ChatgptProvider } = await import("./chatgpt.ts");
@@ -542,31 +544,45 @@ export function splitAnthropicSpec(rest: string): { model: string; baseUrl: stri
  *   provider entry <name>, or put <DEFAULT_KEY> in pii.
  */
 /** The HTTP status an error carries, on itself or down its `cause` chain (each adapter wraps differently) - or the
- * one its auth TYPE stands for, for an Anthropic error that arrived mid-stream with no status of its own. */
+ * one its auth TYPE or CODE stands for, for an error that arrived mid-stream with no status of its own. */
 function statusIn(e: unknown): number | undefined {
   for (
     let x = e, i = 0;
     x && typeof x === "object" && i < 5;
     x = (x as { cause?: unknown }).cause, i++
   ) {
-    const { status, type } = x as { status?: unknown; type?: unknown };
+    const { status, type, code } = x as { status?: unknown; type?: unknown; code?: unknown };
     if (typeof status === "number") return status;
+    // OpenAI's auth refusal mid-stream: no status, `code: invalid_api_key` (type `invalid_request_error`).
+    if (code === "invalid_api_key") return 401;
     if (type === "authentication_error") return 401;
     if (type === "permission_error") return 403;
   }
   return undefined;
 }
 
-export function explainAuth(
-  real: Provider,
-  t: {
-    url: string;
-    sent?: string;
-    named?: { how: string; name: string };
-    entry?: string;
-    protocol: string;
-  },
-): Provider {
+/** What `explainAuth` says back: where the request went, the key NAME sent (if any), and the named one. */
+type Told = {
+  url: string;
+  sent?: string;
+  named?: { how: string; name: string };
+  entry?: string;
+  protocol: string;
+};
+
+/** ONE builder for the three wrap sites (an entry, a one-off openai:, a one-off anthropic:). */
+function toldFor(
+  protocol: string,
+  baseUrl: string,
+  sent: string | undefined,
+  o: { named?: Told["named"]; entry?: string },
+): Told {
+  return { url: baseUrl || (protocol === "anthropic" ? ANTHROPIC_URL : ""), sent, protocol, ...o };
+}
+
+const flagNamed = (k?: string) => k ? { how: "--provider-key", name: k } : undefined;
+
+export function explainAuth(real: Provider, t: Told): Provider {
   const fallback = keyNameOf({ protocol: t.protocol as ProviderEntry["protocol"] });
   const generate: Provider["generate"] = async (...a) => {
     try {
@@ -598,9 +614,16 @@ export function explainAuth(
       );
     }
   };
-  // A PROXY over the real provider, so everything but `generate` (its `url`, `model`, `instanceof`) is the real one's.
-  return new Proxy(real, {
-    get: (target, prop, receiver) =>
-      prop === "generate" ? generate : Reflect.get(target, prop, receiver),
-  });
+  // A DELEGATE for the `Provider` interface: `generate` explained, every other member the real one's. Not a Proxy:
+  // a class with #private fields throws when one of its methods is called with the proxy as `this`.
+  return {
+    generate,
+    get streams() {
+      return real.streams;
+    },
+    discardClient: real.discardClient ? () => real.discardClient?.() : undefined,
+    get attachmentLimits() {
+      return real.attachmentLimits;
+    },
+  };
 }
