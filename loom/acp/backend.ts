@@ -9,7 +9,7 @@
 // turn and closes the session first; live persistence covers a SIGKILL.
 import { join } from "@std/path";
 import { agentOptions, type LoomArgs } from "../flags.ts";
-import { sessionPath } from "../sessions.ts";
+import { loadSession as loadStored, sessionPath } from "../sessions.ts";
 import { USAGE_FILE } from "../layout.ts";
 import { GZIP_SUFFIX, readRunText } from "../run_gzip.ts";
 import type { UsageLine } from "../traces.ts";
@@ -19,6 +19,7 @@ import {
   fromAcp,
   modelValueOfSpec,
   mountCalls,
+  replay,
   RPC,
   RpcError,
   type StopReason,
@@ -60,6 +61,8 @@ interface Entry {
    * naming no protocol. */
   pick?: string;
   live?: LiveSession;
+  /** A LOADED session's stored conversation, which it goes on in; absent = a new one (`#open` picks it). */
+  sessionFile?: string;
 }
 
 /**
@@ -128,6 +131,67 @@ export class LoomBackend implements Backend {
     return Promise.resolve({ sessionId, model: spec ? modelValueOfSpec(spec) : "" });
   }
 
+  /**
+   * WHERE A STORED SESSION IS LOOKED UP: where this process would have WRITTEN it — `<LOOM_ACP_TRACE_DIR>/<id>/`
+   * when the client set one (that is where every session of such a process lives), else loom's own store under
+   * the request's cwd, `<cwd>/.loom/sessions/<id>/`, the folder `--resume <id>` names. ONE place, not a search:
+   * an id found in the other store would be a conversation this configuration never wrote.
+   */
+  storedFile(id: string, cwd: string): string {
+    return this.cfg.traceDir
+      ? join(this.cfg.traceDir, id, "conversation.jsonl")
+      : sessionPath(id, cwd);
+  }
+
+  /**
+   * ACP `session/load`: the stored conversation `sessionId` names goes on under that id. Its history comes back
+   * for the replay; `Session.open` resumes the same file at the first prompt (the CLI's `--resume <id>`), and the
+   * client's `mcpServers` are kept and mounted exactly as `session/new`'s are. Unlike `--resume`, an id with no
+   * conversation is REFUSED rather than started: a client loads what it saw listed, so a miss is its error.
+   */
+  loadSession(p: { sessionId: string; cwd: string; mcpServers: AcpMcpServer[] }) {
+    const id = p.sessionId;
+    // A FOLDER NAME and nothing else: `sessionPath` takes a path as given, and a load must not reach outside the store.
+    if (!id || /[\/\\]/.test(id) || id.startsWith(".") || id.endsWith(".jsonl")) {
+      throw new RpcError(
+        RPC.INVALID_PARAMS,
+        `session/load: ${JSON.stringify(id)} is not a session id`,
+      );
+    }
+    if (this.#entries.has(id)) {
+      throw new RpcError(RPC.INVALID_REQUEST, `session/load: ${id} is already open`);
+    }
+    const file = this.storedFile(id, p.cwd);
+    try {
+      if (!Deno.statSync(file).isFile) throw new Error("not a file");
+    } catch {
+      throw new RpcError(
+        RPC.RESOURCE_NOT_FOUND,
+        `session/load: no session ${id} (looked for ${file})`,
+      );
+    }
+    let history;
+    try {
+      history = loadStored(file);
+    } catch (e) {
+      throw new RpcError(RPC.INVALID_PARAMS, `session/load: ${e instanceof Error ? e.message : e}`);
+    }
+    let spec: string | undefined;
+    try {
+      spec = this.cfg.resolve(this.cfg.defaultSpec).spec;
+    } catch {
+      spec = undefined;
+    }
+    this.#entries.set(id, {
+      cwd: p.cwd,
+      servers: p.mcpServers,
+      spec,
+      pick: this.cfg.defaultSpec,
+      sessionFile: file,
+    });
+    return Promise.resolve({ model: spec ? modelValueOfSpec(spec) : "", history: replay(history) });
+  }
+
   setModel(sessionId: string, value: string): Promise<void> {
     const e = this.#entry(sessionId);
     if (e.live) {
@@ -179,9 +243,10 @@ export class LoomBackend implements Backend {
       );
     }
     const { spec, entry } = this.cfg.resolve(e.pick);
-    const sessionFile = this.cfg.traceDir
-      ? join(this.cfg.traceDir, id, "conversation.jsonl")
-      : sessionPath(undefined, e.cwd);
+    const sessionFile = e.sessionFile ??
+      (this.cfg.traceDir
+        ? join(this.cfg.traceDir, id, "conversation.jsonl")
+        : sessionPath(undefined, e.cwd));
     if (this.cfg.traceDir) await Deno.mkdir(join(this.cfg.traceDir, id), { recursive: true });
     const servers = e.servers.map(fromAcp);
     const live = await LiveSession.open({

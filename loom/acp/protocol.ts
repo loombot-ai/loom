@@ -20,6 +20,8 @@ export const RPC = {
   METHOD_NOT_FOUND: -32601,
   INVALID_PARAMS: -32602,
   INTERNAL: -32603,
+  /** ACP's own code for a resource that does not exist — `session/load` of an id loom has no conversation for. */
+  RESOURCE_NOT_FOUND: -32002,
 } as const;
 
 export class RpcError extends Error {
@@ -264,6 +266,24 @@ export function project(messages: ChatMessage[], agent?: AgentLabel): Update[] {
   return out;
 }
 
+/**
+ * A STORED conversation as the updates `session/load` replays: what `project` sends live, plus the person's own
+ * lines as `user_message_chunk` (a live prompt is the client's, so it is never echoed; a replay has to say it).
+ * A harness notice (`from: "loom"`) is the model's input and nobody's message, so it is not replayed — the same
+ * rule `project` applies to a repl's promoted output.
+ */
+export function replay(messages: ChatMessage[]): Update[] {
+  const out: Update[] = [];
+  for (const m of messages) {
+    if (!m || typeof m !== "object") continue;
+    if (m.role === "user") {
+      const text = m.from === "human" ? textOf(m.content) : "";
+      if (text) out.push({ sessionUpdate: "user_message_chunk", content: { type: "text", text } });
+    } else out.push(...project([m]));
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // The backend the server drives — `./backend.ts` is the real one, the tests carry a fake.
 
@@ -280,6 +300,14 @@ export interface Backend {
   newSession(p: { cwd: string; mcpServers: AcpMcpServer[] }): Promise<{
     sessionId: string;
     model: string;
+  }>;
+  /**
+   * Open a STORED conversation under its own id (ACP `session/load`): its history, as the updates to replay.
+   * Absent = not supported, and `initialize` says `loadSession: false`.
+   */
+  loadSession?(p: { sessionId: string; cwd: string; mcpServers: AcpMcpServer[] }): Promise<{
+    model: string;
+    history: Update[];
   }>;
   setModel(sessionId: string, value: string): Promise<void>;
   prompt(
@@ -378,7 +406,7 @@ export class AcpServer {
         return {
           protocolVersion: PROTOCOL_VERSION,
           agentCapabilities: {
-            loadSession: false,
+            loadSession: typeof this.backend.loadSession === "function",
             promptCapabilities: { image: false, audio: false, embeddedContext: true },
             mcpCapabilities: { http: true, sse: false },
           },
@@ -402,6 +430,30 @@ export class AcpServer {
           sessionId: s.sessionId,
           configOptions: [modelConfigOption(models.current, [models.start])],
         };
+      }
+      case "session/load": {
+        // THE SPEC'S ORDER: the whole history is streamed as `session/update`s, THEN the request is answered,
+        // so a client that renders updates has the transcript before it sends the next prompt.
+        if (!this.backend.loadSession) {
+          throw new RpcError(RPC.METHOD_NOT_FOUND, "method not found: session/load");
+        }
+        const cwd = String(p.cwd ?? "");
+        if (!cwd.startsWith("/")) {
+          throw new RpcError(RPC.INVALID_PARAMS, "session/load: cwd must be an absolute path");
+        }
+        const sessionId = String(p.sessionId ?? "");
+        if (this.#sessions.has(sessionId)) {
+          throw new RpcError(RPC.INVALID_REQUEST, `session/load: ${sessionId} is already open`);
+        }
+        const servers = Array.isArray(p.mcpServers) ? p.mcpServers as AcpMcpServer[] : [];
+        const s = await this.backend.loadSession({ sessionId, cwd, mcpServers: servers });
+        for (const update of s.history) {
+          this.send({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update } });
+        }
+        this.#sessions.add(sessionId);
+        const models = { current: s.model, start: s.model };
+        this.#models.set(sessionId, models);
+        return { configOptions: [modelConfigOption(models.current, [models.start])] };
       }
       case "session/set_config_option": {
         const id = this.#session(p);

@@ -12,6 +12,7 @@ import {
   mountCalls,
   project,
   promptText,
+  replay,
   RPC,
   specOfModelValue,
   type Update,
@@ -329,4 +330,41 @@ Deno.test("promptText: text blocks verbatim, a resource link by its uri", () => 
     ]),
     "a\n\n[f](file:///f)",
   );
+});
+
+Deno.test("session/load: advertised only when the backend can, its replay streamed BEFORE its answer", async () => {
+  const none = rig();
+  await none.req(1, "initialize", { protocolVersion: 1, clientCapabilities: {} });
+  assertEquals(((none.sent[0].result as Msg).agentCapabilities as Msg).loadSession, false);
+  await none.req(2, "session/load", { sessionId: "x", cwd: "/w", mcpServers: [] });
+  assertEquals((none.sent[1].error as Msg).code, RPC.METHOD_NOT_FOUND);
+
+  const { sent, req } = rig({
+    loadSession: (p) =>
+      Promise.resolve({
+        model: "bedrock/m1",
+        history: replay([
+          { role: "user", content: "hi", from: "human" },
+          { role: "user", content: "[loom] a notice", from: "loom", about: { kind: "save" } },
+          { role: "assistant", content: "hello " + p.sessionId, from: "agent" },
+        ]),
+      }),
+  });
+  await req(1, "initialize", { protocolVersion: 1, clientCapabilities: {} });
+  assertEquals(((sent[0].result as Msg).agentCapabilities as Msg).loadSession, true);
+  await req(2, "session/load", { sessionId: "old", cwd: "/w", mcpServers: [] });
+  // two updates (the notice is not replayed), then the answer
+  assertEquals(sent.slice(1).map((m) => m.method ?? m.id), ["session/update", "session/update", 2]);
+  assertEquals((sent[1].params as Msg).update, {
+    sessionUpdate: "user_message_chunk",
+    content: { type: "text", text: "hi" },
+  });
+  assertEquals(((sent[2].params as Msg).update as Msg).sessionUpdate, "agent_message_chunk");
+  assertEquals((sent[2].params as Msg).sessionId, "old");
+  assert(((sent[3].result as Msg).configOptions as unknown[]).length === 1);
+  // the loaded id is a session now; loading it twice is refused
+  await req(3, "session/load", { sessionId: "old", cwd: "/w", mcpServers: [] });
+  assertEquals((sent[4].error as Msg).code, RPC.INVALID_REQUEST);
+  await req(4, "session/load", { sessionId: "rel", cwd: "w", mcpServers: [] });
+  assertEquals((sent[5].error as Msg).code, RPC.INVALID_PARAMS);
 });

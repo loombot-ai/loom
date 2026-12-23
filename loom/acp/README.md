@@ -69,6 +69,22 @@ streamed as `tool_call` / `tool_call_update` titled `workers.<server>.<tool>` wi
 `parentToolCallId` = the repl call they ran inside, appended to `<run>/acp-mcp-calls.jsonl`, and listed in
 `loom-trajectory.json` under that call's step.
 
+## Loading a session (`session/load`)
+
+`initialize` advertises `loadSession: true`. The `sessionId` names a conversation in loom's own store, looked
+up in ONE place — where this process would have written it: `<LOOM_ACP_TRACE_DIR>/<id>/conversation.jsonl` when
+the client set a trace dir, else `<cwd>/.loom/sessions/<id>/conversation.jsonl` (the folder `--resume <id>`
+names). The history is replayed as `session/update`s before the answer — the person's lines as
+`user_message_chunk`, the agent's as `agent_message_chunk`, each call as `tool_call` + `tool_call_update`;
+harness notices are not replayed — and the session then goes on in the same file. The request's `mcpServers`
+are mounted exactly as `session/new`'s are (for the root, before the first prompt). An id with no conversation
+is refused (`-32002`), and so is one that is not a plain folder name (`-32602`): unlike `--resume`, a load
+never starts a conversation.
+
+SEEDING a run is the same verb: write the seed in loom's conversation format as a NEW session there, load it,
+and send the last line as the prompt — `promptSeeded` in `client.ts` does exactly that from a `.jsonl` (the
+format `--task-file` takes, refused by the same rules).
+
 ## How a turn ends
 
 | Ending                                | Task mode | `loom acp`                                                      |
