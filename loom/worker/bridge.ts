@@ -90,7 +90,7 @@ export interface BridgeHost {
    * caller's own children, and this only tells "not yours" from a name nobody has.
    */
   heldElsewhere(name: string): boolean;
-  /** Kill a worker AND forget its record; with no id, sweep terminal records. */
+  /** Kill a worker AND forget its record. */
   purge(target: Worker): Promise<number>;
 }
 
@@ -414,8 +414,9 @@ export class ToolBridge {
         case "/worker/spawn":
           return Response.json(await this.#spawn(caller, body as unknown as SpawnRequest));
         case "/worker/purge":
-          // A NAME is the address an agent holds (`stopWorker(name)` is the only caller): a repl that did
-          // not start the worker never learned its id, and the id, when sent, only disambiguates.
+          // A NAME is the address an agent holds (`stopWorker(name)` is the only product caller): a repl that
+          // did not start the worker never learned its id, and the id, when sent and still a child, picks
+          // which record the name means.
           return Response.json(await this.#purgeNamed(body, caller));
         default:
           // Already a `Response`: these routes carry their own status, since an unknown path is a 404
@@ -496,7 +497,7 @@ export class ToolBridge {
    * The id is preferred when the caller has one and it is still a child of the caller, because a name can
    * be held by a terminal RECORD and a live worker at once — a name comes free when a worker finishes,
    * while its record stays until it is stopped by name. A stale id (another repl dropped it) falls back to
-   * the name rather than failing, which is the case that used to answer `no such worker: w-7`.
+   * the name rather than failing.
    */
   async #purgeNamed(body: Record<string, unknown>, caller: Worker): Promise<unknown> {
     const name = String(body.name ?? "");

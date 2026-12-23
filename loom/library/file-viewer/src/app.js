@@ -1044,8 +1044,7 @@ function handle(action, data) {
   }
   if (action === "player_left") {
     // THE APP IS OVER, and this frame rides on a request that was being answered when the app ended
-    // (`unmount`) — it is NOT the answer to this page's Close: the durable viewer answers
-    // that with `detached` (above) and ends for nobody's button. A viewer the agent stopped, one that
+    // (`unmount`) — it is NOT the answer to this page's Close. A viewer the agent stopped, one that
     // crashed, or a session that ended pushes this farewell at nobody, and the page learns it from a
     // `404 no such app` on its next request — `unreachable` above.
     ended(d.reason);
