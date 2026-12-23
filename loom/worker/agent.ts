@@ -434,13 +434,20 @@ export function toolSchemas(): NativeSchema[] {
   return nativeSchemas();
 }
 
+/** What the model reads before the opening's calls (`AgentWorker.#opening`). */
+const OPENING_NOTE =
+  "[loom] Before the first message, loom ran the calls below in your repl to set this session up. Their " +
+  "results are real, and what they started is yours, as if you had started it.";
+
 interface AgentWorkerInit extends WorkerInit {
   task: string;
   /** Attachments that ride with `task`, already built by the bridge from the SPAWNER's grants. */
   taskBlocks?: ContentBlock[];
   /** My FIRST read is `read(true)`, as after an interrupt: a push before the user's first message waits for it.
-   * Set by `Rollout.start` for a root with no task, so an ACP mount window's push starts no turn. */
+   * Set by `Rollout.start` for a root with no task, so a push before the first message starts no turn. */
   firstReadAwaitsUser?: boolean;
+  /** `repl_run` bodies the harness runs as ONE turn before my first message (`#opening`). */
+  opening?: string[];
   /** MY provider — the root's, or the one my spawn named (`Rollout.#childModel`). FIXED FOR MY LIFE EXCEPT AT A
    * TURN BOUNDARY (Xiaohu, 2026-10-11): `setPendingModel` lets my owner hand me a different model, and I adopt
    * it at the top of my next turn, where nothing is in flight. So a window and a cache CAN change under my
@@ -874,6 +881,8 @@ export class AgentWorker extends Worker {
    * anything in this one.
    */
   #answeredThisTurn = false;
+  /** While `#opening` runs: a call is never promoted (it answers with its own result) and keeps no time. */
+  #inOpening = false;
   /**
    * Resolves the moment a `repl_run` in THIS turn answers, so a `wait` dispatched beside it stops
    * parking.
@@ -1629,6 +1638,12 @@ export class AgentWorker extends Worker {
   async #loop(): Promise<void> {
     // The initial task — or, for a root with none, the user's first message (`firstReadAwaitsUser`).
     let msgs = this.#take(await this.read(this.#firstReadAwaitsUser));
+    // THE OPENING goes BEFORE that first message, then the first message and whatever arrived meanwhile (a
+    // server it started may push while it connects) are one turn, as they would have been without it.
+    if (msgs !== null && this.init.opening?.length) {
+      await this.#opening(this.init.opening);
+      msgs = this.#take([...msgs, ...this.inputQueue.drain()]);
+    }
     // Not once `read()` has said the run is over: see the same guard at the bottom of the loop.
     if (msgs !== null) await this.#maybeCompact();
     while (msgs !== null) {
@@ -2032,47 +2047,7 @@ export class AgentWorker extends Worker {
         // The results are pushed in call order regardless of which finished first, because a
         // provider requires every `tool_call` to be answered and reading them in the order they
         // were asked is what makes the transcript legible.
-        this.#answeredThisTurn = false;
-        this.#answered = Promise.withResolvers();
-        //
-        // EVERY CALL ANSWERED, even by a dispatch that THROWS. Handlers are written to reply rather than
-        // throw, but one that throws anyway used to reject this `Promise.all`: the assistant turn with
-        // its `tool_calls` was already in the transcript, no result was ever appended, and the throw left
-        // the loop — "worker crashed", terminal, with a call and no result as the last thing on disk
-        // (measured: `tests/poisoned_history_test.ts`, a `repl_list` that throws). The throw becomes
-        // that call's result instead, so the model reads it and the pairing holds; the person still sees
-        // it as a notice, because it is a loom bug and not the model's.
-        // The fault of the INSTALLATION, held to be thrown after every call is answered.
-        let unavailable: unknown;
-        const replies = await Promise.all(
-          turn.toolCalls.map((c) =>
-            this.#dispatch(c).catch((e): ChatMessage => {
-              const why = e instanceof Error ? e.message : String(e);
-              // KEPT, not swallowed. `repl_run` rethrows this one because a repl that cannot exist is
-              // not an answer to a tool call (deno_cli.ts), and the catch below is designed to keep an
-              // answered call paired - not to convert "this machine cannot run a repl" into something
-              // the model is invited to retry. The reply still happens (the transcript pairs, the
-              // reason is in context); the RUN ends at the end of this turn.
-              if (e instanceof ReplUnavailableError && unavailable === undefined) unavailable = e;
-              this.output.notice(`[loom] ${c.name} threw inside loom: ${why}\n`);
-              return {
-                role: "tool",
-                name: c.name,
-                tool_call_id: c.id,
-                content: [{ type: "text", text: `[loom] ${c.name} failed inside loom: ${why}` }],
-              };
-            })
-          ),
-        );
-        // Stamped on arrival: the gap from the assistant message is how long the TOOLS took, which is
-        // what separates provider latency from work done in the repl.
-        const toolAt = Date.now();
-        for (const r of replies) this.#push({ ...r, from: "tool", at: toolAt });
-        // THROWN OUTSIDE that catch, and here rather than in the handler: the transcript now pairs, so
-        // a fault of the installation can fail the run the way any other harness fault does. This is the
-        // difference between a build that is told what it is missing (CLI exit 1, `main.ts`) and one that
-        // answers 0 having done nothing, which is the bug this whole change is about.
-        if (unavailable !== undefined) throw unavailable;
+        await this.#answer(turn.toolCalls);
         // Every result for this turn is now appended, so NOTHING is outstanding — which is the
         // real precondition for rewriting history. A handoff also satisfies it, but only
         // sufficiently: an agent working through a long tool-call loop hands off almost never,
@@ -2099,6 +2074,100 @@ export class AgentWorker extends Worker {
     // read() returned null: the tree is quiescent (task-mode root) or we were
     // reaped. The final handoff has already been emitted by read().
     this.settleDone();
+  }
+
+  /**
+   * THE OPENING (`AgentWorkerInit.opening`): one turn the HARNESS takes before the first message — a notice,
+   * then one assistant turn of `repl_run` calls REALLY dispatched as the model's are, and their real results;
+   * from then on ordinary history (persisted, cached, compacted, archived). Its messages carry `from: "loom"`,
+   * `about: { kind: "opening" }`. Fixed ids, fixed code, no `elapsed_ms`: two runs send the same bytes (the
+   * prompt cache). The calls run ONE AT A TIME (work that should be concurrent goes inside one call, as the
+   * mounts do: `acp/protocol.ts` `mountCalls`): concurrent execs in one repl count each other's open fetches as
+   * their `resources`, and one exec holding every report would pass the repl's output cap, whose preview names
+   * this run's log path — either way the bytes would differ from run to run.
+   */
+  async #opening(codes: string[]): Promise<void> {
+    const about = { kind: "opening" as const };
+    const calls: ToolCall[] = codes.map((code, i) => ({
+      id: `loom_opening_${i + 1}`,
+      name: "repl_run",
+      arguments: { code },
+    }));
+    this.#push({ role: "user", from: "loom", about, at: Date.now(), content: OPENING_NOTE });
+    this.#push({
+      role: "assistant",
+      from: "loom",
+      about,
+      at: Date.now(),
+      content: "",
+      tool_calls: calls.map((c) => ({
+        id: c.id,
+        type: "function",
+        function: { name: c.name, arguments: JSON.stringify(c.arguments) },
+      })),
+    });
+    this.#inOpening = true;
+    try {
+      for (const c of calls) await this.#answer([c]);
+    } finally {
+      this.#inOpening = false;
+    }
+    this.persistTrace();
+    this.init.onTurn?.();
+  }
+
+  /**
+   * Run one assistant turn's tool calls and append their results: ALL AT ONCE, results in CALL order (see
+   * the loop). In the opening a result keeps no `elapsed_ms`, the one byte that differs between two runs.
+   */
+  async #answer(calls: ToolCall[]): Promise<void> {
+    this.#answeredThisTurn = false;
+    this.#answered = Promise.withResolvers();
+    //
+    // EVERY CALL ANSWERED, even by a dispatch that THROWS. Handlers are written to reply rather than
+    // throw, but one that throws anyway used to reject this `Promise.all`: the assistant turn with
+    // its `tool_calls` was already in the transcript, no result was ever appended, and the throw left
+    // the loop — "worker crashed", terminal, with a call and no result as the last thing on disk
+    // (measured: `tests/poisoned_history_test.ts`, a `repl_list` that throws). The throw becomes
+    // that call's result instead, so the model reads it and the pairing holds; the person still sees
+    // it as a notice, because it is a loom bug and not the model's.
+    // The fault of the INSTALLATION, held to be thrown after every call is answered.
+    let unavailable: unknown;
+    const replies = await Promise.all(
+      calls.map((c) =>
+        this.#dispatch(c).catch((e): ChatMessage => {
+          const why = e instanceof Error ? e.message : String(e);
+          // KEPT, not swallowed. `repl_run` rethrows this one because a repl that cannot exist is
+          // not an answer to a tool call (deno_cli.ts), and the catch below is designed to keep an
+          // answered call paired - not to convert "this machine cannot run a repl" into something
+          // the model is invited to retry. The reply still happens (the transcript pairs, the
+          // reason is in context); the RUN ends at the end of this turn.
+          if (e instanceof ReplUnavailableError && unavailable === undefined) unavailable = e;
+          this.output.notice(`[loom] ${c.name} threw inside loom: ${why}\n`);
+          return {
+            role: "tool",
+            name: c.name,
+            tool_call_id: c.id,
+            content: [{ type: "text", text: `[loom] ${c.name} failed inside loom: ${why}` }],
+          };
+        })
+      ),
+    );
+    // Stamped on arrival: the gap from the assistant message is how long the TOOLS took, which is
+    // what separates provider latency from work done in the repl.
+    const toolAt = Date.now();
+    for (const r of replies) {
+      if (this.#inOpening && r.meta) {
+        const { elapsed_ms: _, ...meta } = r.meta;
+        r.meta = meta;
+      }
+      this.#push({ ...r, from: "tool", at: toolAt });
+    }
+    // THROWN OUTSIDE that catch, and here rather than in the handler: the transcript now pairs, so
+    // a fault of the installation can fail the run the way any other harness fault does. This is the
+    // difference between a build that is told what it is missing (CLI exit 1, `main.ts`) and one that
+    // answers 0 having done nothing, which is the bug this whole change is about.
+    if (unavailable !== undefined) throw unavailable;
   }
 
   /**
@@ -2951,10 +3020,15 @@ export class AgentWorker extends Worker {
       // value sat in hand while the slow one was waited on, since `Promise.all` returns the turn
       // all-or-nothing. No separate threshold for it — `REPL_WAIT_MS` IS the grace period, and if
       // fewer round trips are wanted, that is the number to raise.
-      wake: () => this.inputQueue.length > 0 || this.#answeredThisTurn,
+      // NEVER during the opening: nobody is waiting on it, and a call promoted there would make its result
+      // a later message instead — different from run to run (`#opening`).
+      wake: () => !this.#inOpening && (this.inputQueue.length > 0 || this.#answeredThisTurn),
       // Both undefined unless a test set them, and then `Repl.run`'s own defaults apply.
       waitMs: this.#replWaitMs,
-      maxWaitMs: this.#replMaxWaitMs,
+      // NO CEILING during the opening either, for the same reason: past it the call would be promoted. Its own
+      // bounds are inside it (a mount's handshake and tool list), and the run's time limit is above it. An
+      // interrupt does NOT end this wait, so EVERY opening body must carry its own bound.
+      maxWaitMs: this.#inOpening ? Infinity : this.#replMaxWaitMs,
       // The payload, straight from the tool argument to the child's formal parameter: nothing here
       // inspects, escapes or embeds it. Undefined when the call carried none (`JSON.stringify` drops
       // the field, so a body without one gets no `literal` at all rather than an empty string).

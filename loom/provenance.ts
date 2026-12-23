@@ -42,6 +42,8 @@ type About =
   | { kind: "compaction" }
   // The harness rewrote a request a provider refused (`refused_turn.ts`) and says so.
   | { kind: "refused-turn" }
+  // A turn the harness took before the first message (`AgentWorker.#opening`): its notice and its calls.
+  | { kind: "opening" }
   // A conversation reopened through a different front end than it was last open in (`frontEndNotice`).
   | { kind: "front-end" }
   // A SAVE of the conversation file that FAILED (`Session`): the messages around this notice are in

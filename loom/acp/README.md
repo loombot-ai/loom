@@ -12,11 +12,19 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
   persistence, the MCP-call record, `loom-trajectory.json` and the projection; one turn (`turn`), cancel, and
   close. Task mode (`main.ts`) runs `Session.run()` under it.
 - `backend.ts` — **`LoomBackend`**: one `LiveSession` per ACP session, opened at the first prompt (so the model
-  can be chosen first), the client's `mcpServers` mounted as THE ROOT'S OWN servers, exactly as if it had called
-  `startWorker.mcp` (in parallel; each costs the root one slot, the root can `stopWorker` and restart it, and
-  one that fails, the budget included, is a "Not mounted:" line, not an error; **sub-agents do not see
-  them** — a child that needs one starts its own with `startWorker.mcp`), a prompt's usage
-  from `usage.jsonl`, and how a turn ended as a stop reason.
+  can be chosen first), a prompt's usage from `usage.jsonl`, and how a turn ended as a stop reason. And **the
+  opening**: one turn loom takes before the client's first message, whose real `repl_run` calls start the
+  client's `mcpServers` with `startWorker.mcp` (`protocol.ts` `fromAcp`, `mountCalls`): one call starts them all at
+  once and answers which started (a server loom cannot start, SSE or a spec with no command or url, is named
+  there with its reason), then one call per started server answers its load report. A session with a time
+  limit (`--task-ttl` / `LOOM_TASK_TTL`) is a TASK, and its opening then also reads the system library's
+  `unattended-task` entry (`library.ts` `taskEntryRead`; CLI task mode adds the same read, `main.ts`). So the servers are THE ROOT'S OWN — each costs it one slot, it can
+  `stopWorker` and restart one, and **sub-agents do not see them** — and each result is the load report a
+  self-mount gets; a refusal, the budget included, is that call's own error, and the session goes on. A
+  server's `env` and `headers` are not in the code: the harness adds them to the root's mount of that server
+  (`SessionOptions.clientServers`), so a credential never reaches the transcript. The turn is ordinary
+  history (streamed, compacted, archived, cached); its messages carry `from: "loom"`,
+  `about: { kind: "opening" }`, and its results no `elapsed_ms`, so it is byte-identical across runs.
 - `atif.ts` — **loom's own ATIF export**: the run folder -> `loom-trajectory.json` (ATIF-v1.7), sub-agents as
   `subagent_trajectories`.
 - `library_env.ts` — `LOOM_SYSTEM_LIBRARY` and `LOOM_EXTRA_LIBRARY`, composed into one system root.

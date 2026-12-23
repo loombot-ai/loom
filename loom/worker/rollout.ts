@@ -88,6 +88,8 @@ export interface RolloutOptions {
    */
   providerFor?: (spec: string) => Promise<Provider>;
   task: string;
+  /** `repl_run` bodies the ROOT runs as one harness turn before its first message (`AgentWorker.#opening`). */
+  opening?: string[];
   system?: string;
   /**
    * The SYSTEM skill tree, read where it lies. Defaults to this build's `loom/library/`.
@@ -1386,6 +1388,7 @@ export class Rollout {
       task: this.opts.task,
       // No task: nothing is mine to do until the user speaks, so my first wait is for them.
       firstReadAwaitsUser: !this.opts.task,
+      opening: this.opts.opening,
       provider: this.opts.provider,
       providerSpec: this.#rootSpec,
       system: this.opts.system,

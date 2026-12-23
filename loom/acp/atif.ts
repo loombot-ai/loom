@@ -286,7 +286,10 @@ async function buildNode(
         }
       }
       if (calls.length) st.tool_calls = calls;
-      if (!archived && m.at) {
+      // A message the HARNESS wrote (`from: "loom"`: the opening, or any other) made no model call: it is matched to
+      // no usage row. `about` says which.
+      if (m.about) lx.about = m.about;
+      if (!archived && m.at && m.from !== "loom") {
         const u = pool?.take(Number(m.at), 5_000);
         if (u) {
           st.metrics = metrics(u);
@@ -298,7 +301,12 @@ async function buildNode(
       steps.push(st);
     } else if (m.role === "tool") {
       const cid = m.tool_call_id;
-      const res: J = { source_call_id: cid, content: await content(m.content, ctx.images) };
+      // A call that THREW has no value: its error (`meta.error`) is the observation, as `project` shows it.
+      const got = await content(m.content, ctx.images);
+      const res: J = {
+        source_call_id: cid,
+        content: got.length || !m.meta?.error ? got : String(m.meta.error),
+      };
       const rx: J = {};
       if (m.meta) rx.loom_meta = m.meta;
       if (ts) rx.at = ts;

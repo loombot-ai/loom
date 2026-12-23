@@ -7,12 +7,13 @@ import { assert, assertEquals } from "@std/assert";
 import {
   AcpServer,
   type Backend,
+  fromAcp,
   modelValueOfSpec,
+  mountCalls,
   project,
   promptText,
   RPC,
   specOfModelValue,
-  toLoomSpec,
   type Update,
 } from "../loom/acp/protocol.ts";
 
@@ -183,6 +184,30 @@ Deno.test("project: root prose, a call, and its result", () => {
   assert(!("_meta" in call), "a root call carries no agent label");
 });
 
+Deno.test("project: a repl call that THREW shows its error, not an empty result", () => {
+  const u = project([
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{
+        id: "c1_0",
+        type: "function",
+        function: { name: "repl_run", arguments: "{}" },
+      }],
+    },
+    {
+      role: "tool",
+      tool_call_id: "c1_0",
+      content: [],
+      meta: { error: "Error: boom", message: "error (see the message with it)" },
+    },
+  ]);
+  const res = u[1] as Update;
+  assertEquals(res.status, "failed");
+  assertEquals((res.rawOutput as Msg).output, "Error: boom");
+  assertEquals(res.content, [{ type: "content", content: { type: "text", text: "Error: boom" } }]);
+});
+
 Deno.test("project: a sub-agent's calls are labelled with _meta.loom, prefixed ids, and no prose", () => {
   const u = project([
     {
@@ -204,25 +229,79 @@ Deno.test("project: a sub-agent's calls are labelled with _meta.loom, prefixed i
   });
 });
 
-Deno.test("toLoomSpec: stdio env and http headers become records; SSE is refused by name", () => {
+Deno.test("fromAcp: the startWorker.mcp call an agent would write, the spec with the env and headers it cannot, or why not", () => {
   assertEquals(
-    toLoomSpec({ name: "a", command: "srv", args: ["-x"], env: [{ name: "K", value: "v" }] }),
+    fromAcp({ name: " a ", command: "srv", args: ["-x"], env: [{ name: "K", value: "v" }] }),
     {
       name: "a",
       spec: { command: "srv", args: ["-x"], env: { K: "v" } },
+      call: 'startWorker.mcp("a", "srv", ["-x"])',
     },
   );
   assertEquals(
-    toLoomSpec({
+    fromAcp({
       type: "http",
       name: "b",
       url: "http://h/mcp",
       headers: [{ name: "Authorization", value: "x" }],
     }),
-    { name: "b", spec: { url: "http://h/mcp", headers: { Authorization: "x" } } },
+    {
+      name: "b",
+      spec: { url: "http://h/mcp", headers: { Authorization: "x" } },
+      call: 'startWorker.mcp("b", "http://h/mcp")',
+    },
   );
-  const sse = toLoomSpec({ type: "sse", name: "c", url: "http://h/sse" });
-  assert("refused" in sse);
+  // WHAT toLoomSpec REFUSED, refused again, with a sentence: never sent as startWorker.mcp("", "").
+  assertEquals(fromAcp({ type: "sse", name: "c", url: "http://h/sse" }), {
+    name: "c",
+    refused: "the SSE transport is not spoken by loom (Streamable HTTP is)",
+  });
+  assertEquals(fromAcp({ name: "  ", command: "srv" }), {
+    name: "(unnamed)",
+    refused: "an MCP server needs a name",
+  });
+  assertEquals(fromAcp({ type: "http", name: "d" }), {
+    name: "d",
+    refused: "an http server needs a url",
+  });
+  assertEquals(fromAcp({ name: "e" }), { name: "e", refused: "a stdio server needs a command" });
+});
+
+Deno.test("mountCalls: one call starts every server at once and answers a short list; then one call per report", () => {
+  const calls = mountCalls([
+    fromAcp({ name: "a", command: "srv" }),
+    fromAcp({ type: "sse", name: "s", url: "http://h/sse" }),
+  ]);
+  assertEquals(calls.length, 2, "the start, then one report for the one started");
+  assert(
+    calls[0].includes('startWorker.mcp("a", "srv")') && calls[0].includes("Promise.allSettled"),
+  );
+  assert(
+    calls[0].includes(
+      '"s: not started — the SSE transport is not spoken by loom (Streamable HTTP is)"',
+    ),
+  );
+  assert(!calls[0].includes('startWorker.mcp("s"'));
+  // In the CLIENT's order: "a" before "s".
+  assert(calls[0].indexOf('"a: "') < calls[0].indexOf('"s: not started'));
+  // A server that failed to start answers its report call with its reason as a VALUE: a throw would add a
+  // `[loom] repl:` message with this run's paths in its stack, after the first message.
+  assertEquals(
+    calls[1],
+    "const o = __loomOpening[0];\ndelete globalThis.__loomOpening;\nreturn o.report ?? o.said;",
+    "the LAST report call deletes the opening's one global",
+  );
+  // "not started — " is written ONCE in the code, whichever way a server did not start.
+  assertEquals(
+    calls[0].split("not started — ").length - 1,
+    2,
+    "the SSE refusal, and the one template",
+  );
+  assertEquals(mountCalls([]), []);
+  // Nothing started: no state at all, just the list.
+  const none = mountCalls([fromAcp({ type: "sse", name: "s", url: "http://h/sse" })]);
+  assertEquals(none.length, 1);
+  assert(!none[0].includes("__loomOpening"), none[0]);
 });
 
 Deno.test("model values: provider/model <-> provider:model, an entry name unchanged", () => {

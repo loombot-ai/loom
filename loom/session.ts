@@ -70,6 +70,12 @@ export type SessionOptions = Omit<RolloutOptions, "provider"> & {
   /** `--provider-key NAME`: the pii name a one-off `--provider` spec's key is read from (`factory.ts` `makeProvider`). */
   providerKey?: string;
   /**
+   * A CLIENT's servers by name (`loom acp`: `acp/protocol.ts` `fromAcp`), for what `startWorker.mcp` cannot
+   * say: their `env` and `headers`, often credentials. The ROOT's mount of that name and that command and args
+   * (or url) gets them here, so the values reach the server and never the transcript (`acp/backend.ts` `#opening`).
+   */
+  clientServers?: Record<string, McpServerSpec>;
+  /**
    * What can PUBLISH a UI in this run — the thing an app MCP registers itself with.
    *
    * Session-only, like `sessionFile`, because it is a fact about the SURROUNDINGS rather than about the
@@ -503,6 +509,10 @@ export class Session {
       // A SESSION'S RUN IS A RUN FOLDER, read through `readRunFile` everywhere: its final files are kept
       // gzipped (`run_gzip.ts`). Only when the run folder IS where the workers write.
       compressFinal: opts.logDir === undefined,
+      // NO OPENING IN A RESUMED CONVERSATION — one with turns on disk — whose first message is long past. A
+      // `--task-file` SEED is not that: it is a NEW run whose earlier conversation is fixture, so its opening
+      // goes after the seed and right before the request, as in any task run.
+      opening: onDisk?.length ? undefined : opts.opening,
       provider: await makeProvider(opts.provider, opts.maxTokens, opts.providerKey),
       // A sub-agent's `{ provider }` is built by the SAME factory with the SAME `--max-tokens`: a
       // session flag, which each provider applies to its own model.
@@ -691,7 +701,17 @@ export class Session {
         `mcp server "${name}": needs a command or a url — startWorker.mcp(name, command).`,
       );
     }
-    const s = spec as McpServerSpec;
+    const c = who === this.#root ? this.opts.clientServers?.[name] : undefined;
+    const asked = spec as McpServerSpec;
+    // The SAME server, not a name: a command is often a launcher (`deno`, `npx`), so its args must match too.
+    const same = c &&
+      (c.command
+        ? c.command === asked.command &&
+          JSON.stringify(c.args ?? []) === JSON.stringify(asked.args ?? [])
+        : c.url === asked.url);
+    const s: McpServerSpec = c && same
+      ? { ...asked, ...(c.env ? { env: c.env } : {}), ...(c.headers ? { headers: c.headers } : {}) }
+      : asked;
     // A `command` spawns as the HARNESS (`-A`), which is wider than anything the repl can do by itself
     // — so it needs the flag that governs starting processes. Every command is the agent's own now, so
     // there is no exempt case; see the doc comment.
