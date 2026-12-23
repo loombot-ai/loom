@@ -15,10 +15,10 @@ import {
   archiveSession,
   endingNotice,
   listSessions,
-  loadSession,
   NAME_MAX_CHARS,
   NAME_MAX_WORDS,
   normalizeName,
+  openConversation,
   readName,
   renameSession,
   resumeNotice,
@@ -75,7 +75,7 @@ Deno.test("trim REPAIRS a tool-call turn whose results never landed — nothing 
     { ...result("a"), from: "tool" },
     ...later,
   ]);
-  const got = loadSession(file);
+  const got = openConversation(file).history;
   assertEquals(got.length, 6, "nothing is cut: " + JSON.stringify(got.map((m) => m.role)));
   assertEquals(got[2].tool_call_id, "a");
   assertEquals(got[3], noResult("b", "repl_run"));
@@ -108,7 +108,7 @@ Deno.test("append then load round-trips, images and all", async () => {
   const file = join(dir, "s.jsonl");
   // Missing file is empty, not an error — that is what makes one flag mean both "save
   // here" and "resume if it exists".
-  assertEquals(loadSession(file), []);
+  assertEquals(openConversation(file).history, []);
 
   const first = [{ role: "user", from: "human", content: "look" }];
   const second = [{
@@ -124,14 +124,14 @@ Deno.test("append then load round-trips, images and all", async () => {
   appendSession(file, first);
   appendSession(file, second);
   appendSession(file, []); // a handoff that added nothing must not write a blank line
-  assertEquals(loadSession(file), [...first, ...second]);
+  assertEquals(openConversation(file).history, [...first, ...second]);
 });
 
 Deno.test("a conversation from before authorship was a field is REFUSED, naming the file and what it is", async () => {
   // Xiaohu, 2026-09-25: "Refuse old files". Guessing who wrote an old message from its text is the bug the
   // field removes, so the file is not opened. The refusal says what the file is and what can be done, and
   // names no command.
-  // Falsified by removing `assertAuthored` from `loadSession`: the load succeeds. MUTANT, measured failing:
+  // Falsified by removing `assertAuthored` from `readSession`: the load succeeds. MUTANT, measured failing:
   // the message naming `deno task convert-conversations` again.
   const ws = await scratchDir("loom-refuse-");
   const file = join(ws, ".loom", "sessions", "old", CONVO);
@@ -145,7 +145,7 @@ Deno.test("a conversation from before authorship was a field is REFUSED, naming 
   );
   let err: unknown;
   try {
-    loadSession(file);
+    openConversation(file).history;
   } catch (e) {
     err = e;
   }
@@ -262,7 +262,11 @@ Deno.test("sessionPath: nothing to resume is not an error — it starts one", as
   const ws = await scratchDir("loom-nolast-");
   const first = sessionPath("", ws);
   assert(first.startsWith(join(ws, ".loom", "sessions")), first);
-  assertEquals(loadSession(first).length, 0, "nothing is written just by resolving a path");
+  assertEquals(
+    openConversation(first).history.length,
+    0,
+    "nothing is written just by resolving a path",
+  );
 });
 Deno.test("runDir: per run, and beside the conversation when there is one", async () => {
   const ws = await scratchDir("loom-rundir-");
@@ -841,8 +845,8 @@ Deno.test("archiveSession: the history is ARCHIVED, and the conversation starts 
     true,
     "shown/ is kept",
   );
-  assertEquals(loadSession(file).length, 0, "the conversation is empty afterwards");
-  assertEquals(loadSession(kept!).length, 2, "and every message is still on disk");
+  assertEquals(openConversation(file).history.length, 0, "the conversation is empty afterwards");
+  assertEquals(openConversation(kept!).history.length, 2, "and every message is still on disk");
 
   // Clearing an empty conversation is not an error and leaves no empty archive.
   assertEquals(archiveSession(file, "cleared"), undefined);
@@ -1049,7 +1053,9 @@ Deno.test("shown: two IDENTICAL replies naming a file that changed between them 
   await session.close(await oneTask(session, "take a screenshot, fix it, take another"));
   assertEquals(existsSync(tmp), false, "the run's TMPDIR is gone, as it always is at close");
 
-  const replies = loadSession(file).filter((m) => m.role === "assistant" && m.content === same);
+  const replies = openConversation(file).history.filter((m) =>
+    m.role === "assistant" && m.content === same
+  );
   assertEquals(replies.length, 2, "both replies were saved, with the same text");
   const names = replies.map((m) =>
     (m.shown as Record<string, string> | undefined)?.["tmp/page.png"]
@@ -1063,15 +1069,15 @@ Deno.test("shown: two IDENTICAL replies naming a file that changed between them 
   );
   assertEquals(readSnapshot(file, names[1])?.bytes.at(-1), 2, "the second shows the second");
   // And the page is handed each message's own map, in the same item as its text.
-  const agent = projectRich(loadSession(file)).filter((it) => it.kind === "agent");
+  const agent = projectRich(openConversation(file).history).filter((it) => it.kind === "agent");
   assertEquals(agent.map((it) => it.shown?.["tmp/page.png"]), names);
   await Deno.remove(workdir, { recursive: true });
 });
 
 Deno.test("session: a resume after a crash mid-tool-call does not strand every later turn behind the orphan", async () => {
-  // A crash between an assistant's tool_calls and their results leaves that orphan as the file's last line.
-  // loadSession trims it from what the model sees; the FILE must lose it too, or every turn appended after
-  // it sits behind it — and the next load trims back to the crash, dropping all of them.
+  // A crash between an assistant's tool_calls and their results leaves that call unanswered on disk.
+  // `openConversation` answers it for the model; the FILE must hold the answer too, or every turn appended after
+  // sits behind an unanswered call.
   const workdir = await scratchDir("loom-orphan-");
   const file = join(workdir, ".loom", "sessions", "crashed", CONVO);
   await Deno.mkdir(join(file, ".."), { recursive: true });
@@ -1087,7 +1093,7 @@ Deno.test("session: a resume after a crash mid-tool-call does not strand every l
     sessionFile: file,
   });
   await session.close(await oneTask(session, "second"));
-  const texts = loadSession(file).map((m) => m.content);
+  const texts = openConversation(file).history.map((m) => m.content);
   // The orphan is REPAIRED rather than cut (`trim`): the call stays, answered by the harness's `noResult`.
   const none = noResult("").content;
   assertEquals(
@@ -1185,7 +1191,9 @@ Deno.test("archiveSession (the kind a clear used): every picture the ARCHIVE ref
       },
     ]);
     const archive = archiveSession(file, "cleared")!;
-    const refs = loadSession(archive).flatMap((m) => Object.values(m.shown ?? {}) as string[]);
+    const refs = openConversation(archive).history.flatMap((m) =>
+      Object.values(m.shown ?? {}) as string[]
+    );
     assertEquals(refs.length, 3, "the archive keeps every shown map");
     for (const name of refs) {
       assert(

@@ -501,6 +501,10 @@ export async function buildLoomTrajectory(
   }
   root.extra = {
     loom_run: basename(runDir),
+    // How the conversation was entered (`openConversation`, recorded in run.json): fresh, resumed or trimmed.
+    ...(rj.entry
+      ? { loom_entry: { state: rj.entry.state, trimmed_calls: rj.entry.trimmedCalls } }
+      : {}),
     ...(ctx.mcpLinked ? { mcp_calls_from_repl: ctx.mcpLinked } : {}),
     ...(ctx.unlinked.length ? { unlinked_subagents: ctx.unlinked } : {}),
   };

@@ -17,7 +17,7 @@ import { until } from "./poll.ts";
 import { spawnAcp } from "../loom/acp/client.ts";
 import { contentText } from "../loom/content.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
-import { appendSession, loadSession, writeSession } from "../loom/sessions.ts";
+import { appendSession, openConversation, writeSession } from "../loom/sessions.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -138,7 +138,7 @@ Deno.test("sessions: an append that dies halfway is rolled back, byte for byte",
       before.length,
   );
   assertEquals(
-    loadSession(file).length,
+    openConversation(file).history.length,
     2,
     "and a resume reads it — two messages, no torn line to trip over",
   );
@@ -236,7 +236,7 @@ Deno.test("session: a save that fails does not end the run — retried once, lat
     // ── THE DISK COMES BACK and the run ENDS: `close` forces the save the latch was skipping.
     disk.heal();
     await session.close();
-    const saved = loadSession(file); // throws on a torn line, which is one thing this is watching for
+    const saved = openConversation(file).history; // throws on a torn line, which is one thing this is watching for
     assert(
       saved.some((m) => m.role === "assistant" && m.content === "B"),
       "the turn that could not be saved is in the file once a save lands: " +
@@ -298,7 +298,10 @@ Deno.test("worker: a handoff callback that throws does not end the run", async (
     assert(threw >= 2, "the callback really ran, and threw, at each handoff: " + threw);
     assertEquals(root.terminal, false, "and the run is still going");
     await session.close();
-    assert(loadSession(file).length >= 4, "the conversation was still saved: " + lineCount(file));
+    assert(
+      openConversation(file).history.length >= 4,
+      "the conversation was still saved: " + lineCount(file),
+    );
     assert(
       err.said.some((l) => l.includes("handoff callback failed")),
       "and the loss is reported rather than swallowed: " + JSON.stringify(err.said),

@@ -21,7 +21,7 @@ import { existsSync } from "@std/fs";
 import { Registry, sessionFolders } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { SEND_IDS_REMEMBERED } from "../loombot/routes.ts";
-import { appendSession, loadSession } from "../loom/sessions.ts";
+import { appendSession, openConversation } from "../loom/sessions.ts";
 import { snapshotReply } from "../loom/shown.ts";
 import { AUTH, authedSocket, opened, sessionCookie } from "./authed.ts";
 import { until } from "./poll.ts";
@@ -385,8 +385,11 @@ Deno.test("delete: a RUNNING agent is STOPPED, and the session's history is arch
     s.send("REMEMBER-THIS");
     await until(
       "the first conversation to reach the disk",
-      () => loadSession(convo(c.home, id)).some((m) => String(m.content).includes("REMEMBER-THIS")),
-      () => JSON.stringify(loadSession(convo(c.home, id))),
+      () =>
+        openConversation(convo(c.home, id)).history.some((m) =>
+          String(m.content).includes("REMEMBER-THIS")
+        ),
+      () => JSON.stringify(openConversation(convo(c.home, id)).history),
     );
 
     const r = await post(c.base, "/session/" + encodeURIComponent(id) + "/delete");
@@ -2040,7 +2043,7 @@ Deno.test("a send to a session that cannot be opened comes BACK to the tab, neve
 // HOW “delivered once” IS MEASURED, and there is no sleep in it: a send reaches the agent when its line is
 // appended to `conversation.jsonl`, which `Session.send` does SYNCHRONOUSLY -- and the `sent` frame is only
 // written after that call returns. So by the time a second answer for an id has been READ by this test, a
-// delivery of that id would already be on disk, and the words are simply counted there (`loadSession`). One
+// delivery of that id would already be on disk, and the words are simply counted there (`openConversation`). One
 // test also sends a later, differently-id'd message, so the pipeline is visibly still moving when a repeat
 // is asserted to have delivered nothing.
 //
@@ -2063,7 +2066,7 @@ function sentFor(frames: Record<string, unknown>[], id: string): Record<string, 
 
 /** THE AGENT'S OWN RECORD of what was asked: how many user messages in this session say `text`. */
 function asked(dir: string, id: string, text: string): number {
-  return loadSession(convo(dir, id))
+  return openConversation(convo(dir, id)).history
     .filter((m) => m.role === "user" && String(m.content).includes(text)).length;
 }
 
@@ -2113,7 +2116,7 @@ Deno.test("send: one id sent twice is ANSWERED TWICE and reaches the agent ONCE"
     await until(
       "the later message to be on disk",
       () => asked(fx.home, id, "A-NEW-ID") === 1,
-      () => JSON.stringify(loadSession(convo(fx.home, id))),
+      () => JSON.stringify(openConversation(convo(fx.home, id)).history),
     );
 
     assertEquals(
@@ -2151,7 +2154,7 @@ Deno.test("send: an id is FORGOTTEN when its session is stopped and opened again
     await until(
       "the first message to be answered",
       () => asked(fx.home, id, "BEFORE-THE-STOP") === 1,
-      () => JSON.stringify(loadSession(convo(fx.home, id))),
+      () => JSON.stringify(openConversation(convo(fx.home, id)).history),
     );
 
     // THE SESSION ENDS, and the next send opens a NEW agent over the same conversation. The record is keyed
@@ -2162,7 +2165,7 @@ Deno.test("send: an id is FORGOTTEN when its session is stopped and opened again
     await until(
       "the SAME id to be delivered by the agent that replaced it",
       () => asked(fx.home, id, "BEFORE-THE-STOP") === 2,
-      () => JSON.stringify(loadSession(convo(fx.home, id))),
+      () => JSON.stringify(openConversation(convo(fx.home, id)).history),
     );
   } finally {
     sock?.close();
@@ -2187,13 +2190,13 @@ Deno.test("send: a frame with NO id is delivered every time, exactly as before",
     await until(
       "the id-less message to be answered",
       () => asked(fx.home, id, "NO-ID-AT-ALL") === 1,
-      () => JSON.stringify(loadSession(convo(fx.home, id))),
+      () => JSON.stringify(openConversation(convo(fx.home, id)).history),
     );
     sendFrame(t.sock, undefined, "NO-ID-AT-ALL");
     await until(
       "the same words again to be ASKED again",
       () => asked(fx.home, id, "NO-ID-AT-ALL") === 2,
-      () => JSON.stringify(loadSession(convo(fx.home, id))),
+      () => JSON.stringify(openConversation(convo(fx.home, id)).history),
     );
     // THE ANSWER IS A FRAME ON THE SOCKET, and it is awaited as one: the record above is written by the agent
     // and the `sent` frame travels separately, so reading the frames the instant the record said 2 failed
@@ -2234,7 +2237,7 @@ Deno.test("send: the record keeps SEND_IDS_REMEMBERED ids and no more", async ()
     await until(
       "every message of the ring to reach the agent",
       () => ring.every((text) => asked(fx.home, id, text) === 1),
-      () => JSON.stringify(loadSession(convo(fx.home, id))),
+      () => JSON.stringify(openConversation(convo(fx.home, id)).history),
     );
     // ONE ID MORE THAN THE RING HOLDS, so the oldest falls off the back.
     const newestId = "ring-" + SEND_IDS_REMEMBERED;
@@ -2243,7 +2246,7 @@ Deno.test("send: the record keeps SEND_IDS_REMEMBERED ids and no more", async ()
     await until(
       "the newest to be delivered",
       () => asked(fx.home, id, newestText) === 1,
-      () => JSON.stringify(loadSession(convo(fx.home, id))),
+      () => JSON.stringify(openConversation(convo(fx.home, id)).history),
     );
     // THE NEWEST IS STILL REMEMBERED: a full ring did not stop the dedupe.
     sendFrame(t.sock, newestId, newestText);
@@ -2263,7 +2266,7 @@ Deno.test("send: the record keeps SEND_IDS_REMEMBERED ids and no more", async ()
     await until(
       "the oldest id to be delivered AGAIN, because it has been forgotten",
       () => asked(fx.home, id, ring[0]) === 2,
-      () => JSON.stringify(loadSession(convo(fx.home, id))),
+      () => JSON.stringify(openConversation(convo(fx.home, id)).history),
     );
   } finally {
     sock?.close();

@@ -25,7 +25,7 @@ import { ThrottlingException, ValidationException } from "@aws-sdk/client-bedroc
 import { TURN_RETRIES } from "../loom/providers/retry.ts";
 import type { AssistantTurn, ChatMessage, Provider } from "../loom/providers/types.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
-import { loadSession, readSession, writeSession } from "../loom/sessions.ts";
+import { openConversation, readSession, writeSession } from "../loom/sessions.ts";
 import { Session } from "../loom/session.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import {
@@ -75,7 +75,7 @@ function png(w: number, h: number, bytes = 64): string {
 function resumed(dir: string, msgs: ChatMessage[]): ChatMessage[] {
   const file = join(dir, "conversation.jsonl");
   writeSession(file, msgs);
-  return loadSession(file);
+  return openConversation(file).history;
 }
 
 /** The file's messages exactly as stored — past `trim`, which now repairs orphans itself. For the tests of
@@ -626,7 +626,7 @@ Deno.test("poison: the session file is rewritten — a resume does not bring the
         await new Promise((r) => setTimeout(r, 25));
       }
       assertEquals(fake.answers.map((a) => a.slice(0, 40)), [fake.answers[0].slice(0, 40), "ok"]);
-      const saved = JSON.stringify(loadSession(file));
+      const saved = JSON.stringify(openConversation(file).history);
       assert(
         !saved.includes(image.slice(0, 200)),
         "the file still holds the image: a resume re-poisons",

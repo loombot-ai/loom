@@ -13,7 +13,7 @@ import { asText, QUOTE_MAX, quoteProvider, rewrites, sinceAccepted } from "../lo
 import { isTooLong } from "../loom/providers/rejection.ts";
 import type { ChatMessage, Provider } from "../loom/providers/types.ts";
 import { Rollout } from "../loom/worker/rollout.ts";
-import { loadSession, writeSession } from "../loom/sessions.ts";
+import { openConversation, writeSession } from "../loom/sessions.ts";
 import {
   awsTarget,
   BEDROCK,
@@ -65,7 +65,7 @@ const image = (data: string) => ({ type: "image", media_type: "image/png", data 
 function resumed(dir: string, msgs: ChatMessage[]): ChatMessage[] {
   const file = join(dir, "conversation.jsonl");
   writeSession(file, msgs);
-  return loadSession(file);
+  return openConversation(file).history;
 }
 
 /** One root sent one message, resuming `history` against `provider`, until it hands off. */

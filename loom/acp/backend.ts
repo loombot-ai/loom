@@ -9,7 +9,7 @@
 // a harness that tears its container down ends the process — leaves what live persistence already wrote (`./live.ts`).
 import { join } from "@std/path";
 import { agentOptions, type LoomArgs } from "../flags.ts";
-import { loadSession as loadStored, sessionPath } from "../sessions.ts";
+import { openConversation, sessionPath } from "../sessions.ts";
 import { USAGE_FILE } from "../layout.ts";
 import { GZIP_SUFFIX, readRunText } from "../run_gzip.ts";
 import type { UsageLine } from "../traces.ts";
@@ -174,7 +174,7 @@ export class LoomBackend implements Backend {
     }
     let history;
     try {
-      history = loadStored(file);
+      history = openConversation(file).history;
     } catch (e) {
       // The id and cwd were good and the file is there: a file that does not load is not the client's params.
       throw new RpcError(RPC.INTERNAL, `session/load: ${e instanceof Error ? e.message : e}`);

@@ -71,6 +71,8 @@ export interface RunStart {
   /** The front end the run was opened through (`SessionOptions.frontEnd`). Absent when none was passed, and for
    * every run written before it was recorded — which is why absent means UNKNOWN, never "the same". */
   frontEnd?: FrontEnd;
+  /** How its conversation was entered (`sessions.ts` `openConversation`): what the trajectory reports. */
+  entry?: { state: "fresh" | "resumed" | "trimmed"; trimmedCalls: string[] };
   /** When its session closed it, every worker released and every final file compressed (`sealRun`). */
   sealedAt?: string;
 }
@@ -82,6 +84,7 @@ export function writeRunStart(
   pid = Deno.pid,
   now = new Date(),
   frontEnd?: FrontEnd,
+  entry?: RunStart["entry"],
 ): void {
   try {
     Deno.mkdirSync(run, { recursive: true });
@@ -90,6 +93,7 @@ export function writeRunStart(
       startedAt: now.toISOString(),
       ...(provider ? { provider } : {}),
       ...(frontEnd ? { frontEnd } : {}),
+      ...(entry ? { entry } : {}),
     };
     Deno.writeTextFileSync(join(run, RUN_START_FILE), JSON.stringify(rec) + "\n");
   } catch { /* the run proceeds; it will not be sealed, so it is never a prune candidate */ }

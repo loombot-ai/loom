@@ -31,7 +31,7 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import type { GenerateOptions, Provider } from "../loom/providers/types.ts";
 // THE NAMING RULE'S OWN FUNCTIONS: the expected name in the derivation test is computed from these, never
 // written out beside them (`sessions.ts` `nameFor` composes exactly this pair).
-import { deriveName, loadSession, runDir, sessionName } from "../loom/sessions.ts";
+import { deriveName, openConversation, runDir, sessionName } from "../loom/sessions.ts";
 import { firstRequest } from "../loom/provenance.ts";
 import { writeRunStart } from "../loom/prune_runs.ts";
 // The harness's own way of standing a run up: a temp workdir, a scripted provider, and `afterStart` - the
@@ -2137,7 +2137,7 @@ Deno.test({
       // THE EXPECTED NAME IS THE PRODUCT'S OWN ANSWER, not a literal beside it: `deriveName` over
       // `firstRequest` are the two halves `sessions.ts` `nameFor` composes, so a test that agreed with a copy
       // of the rule here and not with the rule would be the bug this card refuses.
-      const expected = deriveName(firstRequest(loadSession(conversation)));
+      const expected = deriveName(firstRequest(openConversation(conversation).history));
       assertEquals(expected, "fix the flaky test in the parser", "the rule itself changed");
 
       const { result } = await drive(m, {

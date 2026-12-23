@@ -24,7 +24,7 @@ import type {
   Provider,
 } from "../loom/providers/types.ts";
 import { join } from "@std/path";
-import { loadSession, writeSession } from "../loom/sessions.ts";
+import { openConversation, writeSession } from "../loom/sessions.ts";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
@@ -630,10 +630,14 @@ Deno.test("writeSession: replaces the file atomically and leaves no temp behind"
     { role: "user", content: "one", from: "human" },
     { role: "assistant", content: "two", from: "agent" },
   ]);
-  assertEquals(loadSession(file).length, 2, "created, including the missing directory");
+  assertEquals(
+    openConversation(file).history.length,
+    2,
+    "created, including the missing directory",
+  );
 
   writeSession(file, [{ role: "user", content: "only", from: "human" }]);
-  const after = loadSession(file);
+  const after = openConversation(file).history;
   assertEquals(after.length, 1, "replaced, not appended");
   assertEquals(after[0].content, "only");
   // The rename must not litter: a stray temp file in a session folder looks like a session.
@@ -688,7 +692,7 @@ Deno.test("compaction rewrites the session file, so a resume loads the compacted
     assertStringIncludes(summary, "Summary of what happened:", "the run should have compacted");
 
     // ...and the FILE now holds that compacted conversation, not the full history.
-    const saved = loadSession(file);
+    const saved = openConversation(file).history;
     const flat = JSON.stringify(saved);
     assertStringIncludes(flat, "Summary of what happened:", "the summary is in the file");
     assert(
