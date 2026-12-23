@@ -267,10 +267,11 @@ export function project(messages: ChatMessage[], agent?: AgentLabel): Update[] {
 }
 
 /**
- * A STORED conversation as the updates `session/load` replays: what `project` sends live, plus the person's own
- * lines as `user_message_chunk` (a live prompt is the client's, so it is never echoed; a replay has to say it).
- * A harness notice (`from: "loom"`) is the model's input and nobody's message, so it is not replayed — the same
- * rule `project` applies to a repl's promoted output.
+ * A STORED conversation as the updates `session/load` replays: every assistant message and tool result as `project`
+ * sends it live — the harness's own included, so the opening's calls and their results ARE replayed, as the history
+ * they are — plus the person's own lines as `user_message_chunk` (a live prompt is the client's, so it is never
+ * echoed; a replay has to say it). A user-role message the person did not write (`from: "loom"`: the opening's note,
+ * a compaction notice) is the model's input and nobody's message, so it is not replayed.
  */
 export function replay(messages: ChatMessage[]): Update[] {
   const out: Update[] = [];
