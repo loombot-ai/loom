@@ -267,9 +267,12 @@ export class LoomBackend implements Backend {
       // budget, or a spec loom cannot start) is said by name, and the session goes on.
       // The mounts in EVERY process, a loaded session's too (they live in this process, and each load reports
       // them); the entry's read only for a NEW task session (a time limit), never a loaded one.
+      // A LOADED session is one even when its stored file holds no turns (`e.sessionFile` is set only by a load).
       opening: (resumed) => [
         ...mountCalls(servers),
-        ...(this.cfg.ttlSec && !resumed ? taskEntryRead(this.cfg.systemLibraryDir) : []),
+        ...(this.cfg.ttlSec && !resumed && e.sessionFile === undefined
+          ? taskEntryRead(this.cfg.systemLibraryDir)
+          : []),
       ],
       clientServers: Object.fromEntries(
         servers.flatMap((s) => "spec" in s ? [[s.name, s.spec]] : []),
@@ -341,7 +344,6 @@ export class LoomBackend implements Backend {
     this.#entries.get(sessionId)?.live?.cancel();
   }
 
-  /** Close every session (the signal and end-of-input path): `Session.close` writes the traces and conversation. */
   /**
    * THE CLI'S START SWEEPS (`start_notes.ts` `sweepAtStart`), ONCE PER DISTINCT SESSION CWD: a session names its
    * workdir, and that is where a dead run's leftovers are (the process's own cwd is only where the client spawned
@@ -353,6 +355,7 @@ export class LoomBackend implements Backend {
     if (!this.#swept.has(cwd)) this.#swept.set(cwd, sweepAtStart(cwd, this.cfg.log));
   }
 
+  /** Close every session (the signal and end-of-input path): `Session.close` writes the traces and conversation. */
   async close(): Promise<void> {
     const results = await Promise.allSettled(
       [...this.#entries.values()].filter((e) => e.live).map((e) =>

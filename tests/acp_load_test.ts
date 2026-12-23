@@ -262,6 +262,29 @@ Deno.test("load + opening: a history that HAS an opening gets the mounts again (
   }
 });
 
+Deno.test("load + opening: a loaded session whose stored file holds NO turns still never reads the entry", async () => {
+  const { ws, acp } = await rig([{ sent: true }], ["--task-ttl", "600"]);
+  const file = join(ws, ".loom", "sessions", "empty1", "conversation.jsonl");
+  await Deno.mkdir(join(ws, ".loom", "sessions", "empty1"), { recursive: true });
+  await Deno.writeTextFile(file, "");
+  try {
+    await acp.initialize();
+    const loaded = await acp.call("session/load", {
+      sessionId: "empty1",
+      cwd: ws,
+      mcpServers: MINI,
+    });
+    assertEquals(loaded.error, undefined, JSON.stringify(loaded));
+    const from = acp.got.length;
+    await acp.prompt("empty1", "go on");
+    const texts = sentTexts(acp.answer("empty1", from));
+    assertEquals(count(texts, "mini: started"), 1, "the mounts");
+    assertEquals(count(texts, READ), 0, "a load is a load, however short its file");
+  } finally {
+    assertEquals((await acp.close()).code, 0, acp.err().slice(-2000));
+  }
+});
+
 Deno.test("load: a stored opening is replayed AS HISTORY - its call beside the conversation's own", async () => {
   const { ws, acp } = await rig([{ sent: true }], ["--task-ttl", "600"]);
   const code = 'return await read(loom.libraries[0] + "/unattended-task/README.md");';

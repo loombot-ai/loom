@@ -36,7 +36,7 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
   refused flag value (`checkFlagValues`, e.g. `--max-context 0`) exits 2. The CLI's start sweeps
   (`start_notes.ts` `sweepAtStart`: dead runs' leftovers in a workdir, stale run temp dirs) run once per distinct
   session cwd, at that cwd's first `session/new` or `session/load`, in the background (nothing waits on them,
-  not even `initialize`), and report on stderr; the process's own cwd is not swept, as no session names it.
+  not even `initialize`), and report on stderr; the process's own cwd is not swept unless a session names it.
 
 ## Environment
 
