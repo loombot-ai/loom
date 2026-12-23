@@ -237,6 +237,23 @@ Deno.test("client: a page can ASK whether its link is a link, and HEAR the relay
   assertEquals(heard, 2, "and a hearer that stopped hears nothing more");
 });
 
+Deno.test("client: a hearer that THROWS does not stop the hearers after it, nor escape the delivery", async () => {
+  // REVIEW OF #114, ITEM 4: the hearer loop in `relay/peer.ts` `message` was one unguarded `for`, so the first
+  // hearer that threw cut every later one short and propagated into the socket's own message handler.
+  const r = await clientRig();
+  r.client.connect();
+  r.pipe.open();
+  r.device.attach();
+  let after = 0;
+  r.client.onRelayText(() => {
+    throw new Error("this hearer is broken");
+  });
+  r.client.onRelayText(() => after++);
+  r.pipe.deliver("pong");
+  assertEquals(after, 1, "the hearer after the broken one still heard the text");
+  assertEquals(r.client.ready, true, "and the link is not disturbed by a hearer's failure");
+});
+
 /**
  * THE PAGE'S BEAT IS THE WIRE'S, AND THE WIRE'S IS THIRTY SECONDS (card t20261104-061435-ecbb).
  *

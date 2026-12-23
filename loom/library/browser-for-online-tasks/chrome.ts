@@ -81,11 +81,12 @@ export async function launch(opts?: LaunchOptions) {
       const next = await Promise.race([reader.read(), late]);
       if (next === null) break;
       if (next.done) throw new Error("chrome exited before it exposed a debugging port");
-      said += next.value;
+      said = (said + next.value).slice(-200);
       if (/(^|\n)DevTools listening on ws:\/\//.test(said)) {
         reader.releaseLock();
         text.pipeTo(new WritableStream()).catch(() => {});
-        const v = await (await fetch("http://127.0.0.1:" + port + "/json/version")).json();
+        const at = "http://127.0.0.1:" + port + "/json/version";
+        const v = await (await fetch(at, { signal: AbortSignal.timeout(CDP_TIMEOUT_MS) })).json();
         return v["Browser"] || "chrome";
       }
     }
@@ -137,7 +138,10 @@ export async function attach() {
  * is the one `Page.navigate` answered with, so a previous page's late `load` cannot end it early. A navigation
  * within the same document (`#hash`) has no loader and nothing to wait for. It used to sleep a fixed three
  * seconds. A page that draws more after `load` is waited for with `ev` on the thing it draws, or `wait(ms)`;
- * a page whose `load` never comes is an error after `CDP_TIMEOUT_MS`.
+ * a page whose `load` never comes is an error after `CDP_TIMEOUT_MS`. THAT INCLUDES A JS REDIRECT: a first
+ * document that calls `location.replace(...)` before its own `load` is superseded by a NEW loader, and the
+ * `load` that follows carries the new `loaderId`, not the one waited for - so `goto` to such a page throws
+ * after thirty seconds although the final page loaded. Go to the final URL, or catch and check with `ev`.
  */
 export async function goto(url: string) {
   let loader: string | null = null;

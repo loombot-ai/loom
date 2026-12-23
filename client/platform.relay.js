@@ -2168,7 +2168,9 @@ function probeProbe() {
  * HEARD, NOT RE-READ (2026-12-20). `relay/peer.ts` calls its `onRelayText` hearers for every text the relay
  * sends; the answer (`LINK_ALIVE_ACK`) is one of them, so "did it answer" is the first text heard AFTER this
  * probe started hearing - which is before the question goes out, so an answer from a moment ago cannot be
- * mistaken for this one's. It used to be a count compared on a 100 ms interval.
+ * mistaken for this one's. It used to be a count compared on a 100 ms interval. ANY RELAY TEXT ends the probe
+ * as alive - a `pong`, a notice, a `joined` ack - not only the ack, exactly as the deleted count did: any of
+ * them is the relay speaking on this socket, and narrowing it to the ack would break the `pong` case.
  *
  * THE THREE WAYS IT ENDS, and each calls `then` once:
  *   - the relay answered: `then(true)`, and the caller keeps what it holds;
@@ -2210,10 +2212,21 @@ export function probeLink(then) {
     answer(false);
     return;
   }
-  stopHearing = client.onRelayText(function () {
-    answer(true);
-  });
-  if (client.alive() !== true) {
+  // A THROW FROM THE CLIENT IS AN ANSWER TOO: `then` is called once whatever the two calls below do, which the
+  // old deadline timer guaranteed by answering `then(false)` at four seconds. `stopHearing` is assigned AFTER
+  // `onRelayText` returns, so a hearer called synchronously during registration would find it null and stay
+  // registered (`done` keeps the answer right; it would be a leak) - it cannot happen today, because
+  // `relay/peer.ts` calls its hearers only from a message, never from `onRelayText`.
+  let asking = false;
+  try {
+    stopHearing = client.onRelayText(function () {
+      answer(true);
+    });
+    asking = client.alive() === true;
+  } catch {
+    asking = false;
+  }
+  if (!asking) {
     answer(false);
     return;
   }

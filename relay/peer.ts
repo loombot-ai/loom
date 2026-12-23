@@ -483,7 +483,8 @@ export class PeerClient implements PeerSocketEvents {
       // not like, a `pong` is not JSON at all - it is the edge's answer to a `ping` - and the third word is
       // `{"peer":"joined"}` (2026-10-29), the relay saying this link's join was answered. A page that asked
       // hears all three (`onRelayText` above) - AFTER this end has handled it, so a hearer reads the phase the
-      // text moved, and a hearer that throws cannot cut the handling short.
+      // text moved, and a hearer that throws cannot cut the handling short. EACH HEARER IS GUARDED ON ITS OWN:
+      // one that throws must not stop the hearers after it, nor escape this method into the socket's handler.
       if (decodePeerAck(data) !== null) {
         // EVIDENCE ABOUT THE MACHINE, NOT ABOUT THIS SOCKET'S KEY: the link is not ready on it - `whenReady`
         // still waits for the hello, because nothing may be sealed before the key is made - and what it
@@ -492,7 +493,13 @@ export class PeerClient implements PeerSocketEvents {
       } else {
         this.notice(data);
       }
-      for (const hear of [...this.relayHearers]) hear();
+      for (const hear of [...this.relayHearers]) {
+        try {
+          hear();
+        } catch {
+          /* that hearer's own failure: the others still hear, and the socket's handler never sees it */
+        }
+      }
       return;
     }
     const session = this.session;

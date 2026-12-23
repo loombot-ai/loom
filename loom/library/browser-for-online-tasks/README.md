@@ -40,6 +40,7 @@ namespace closes the browser too.
 
     const c = await loadTools('chrome', '<library>/browser-for-online-tasks/chrome.ts');
     await c.launch({ headless: false, url: 'about:blank' });   // headed: headless is more likely to be flagged
+                                                               // (launch waits for Chrome's stderr line, RAN headless on macOS only)
     await c.attach();                                          // /json/new -> websocket, Page+Runtime enabled
     await c.goto('https://example.com/form');                   // returns on the page's load event
     await c.ev('JSON.stringify({webdriver: navigator.webdriver})');   // expect false

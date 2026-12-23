@@ -540,7 +540,7 @@ try {
     "8. the relay shape: " + SEAM.SERVER_MOUNT + "dev1/session/demo/app/viewer/code.js refused",
   );
   const relay = (s9.inside || {}) as Record<string, unknown>;
-  const relaySaid = String(relay.viewText || "") + " · " + String(relay.notice || "") + " · " +
+  const relayReads = String(relay.viewText || "") + " · " + String(relay.notice || "") + " · " +
     String(relay.status || "");
   console.log(
     "   the frame reads (relay shape): " + JSON.stringify({
@@ -552,7 +552,7 @@ try {
   );
   check("10. and over the RELAY shape it says so too, naming the device-prefixed URL that failed", {
     bootSentenceStillInTheView: relay.boot,
-    namesThatUrl: relaySaid.includes(SEAM.SERVER_MOUNT + "dev1/session/demo/app/viewer/code.js"),
+    namesThatUrl: relayReads.includes(SEAM.SERVER_MOUNT + "dev1/session/demo/app/viewer/code.js"),
   }, { bootSentenceStillInTheView: false, namesThatUrl: true });
 } catch (e) {
   failure = e instanceof Error ? e.message : String(e);

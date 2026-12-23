@@ -454,30 +454,44 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     );
     // CLAMPED to what `setTimeout` can hold: a longer delay fires AT ONCE, and `keepLease` would re-arm it
     // forever. A lease that outlives 24.8 days is re-armed here once per clamp, which is not a poll.
-    leaseTimer = setTimeout(keepLease, Math.min(Math.max(ms, 0), 2 ** 31 - 1));
+    // AND ITS REJECTION IS SAID, NOT LEFT UNHANDLED: an unhandled rejection ends a Deno process, so a throw in
+    // `keepLease` would take loombot down with it. The `finally` there re-arms this timer either way.
+    leaseTimer = setTimeout(
+      () =>
+        keepLease().catch((e) =>
+          log("relay: lease renewal failed: " + (e instanceof Error ? e.message : String(e)))
+        ),
+      Math.min(Math.max(ms, 0), 2 ** 31 - 1),
+    );
   }
 
   async function keepLease(): Promise<void> {
-    if (stopped) return;
-    if (usableLease(wire, deviceId, Date.now()) === null) {
-      askedAt = Date.now();
-      const fresh = await ask();
+    // THE RE-ARM IS A `finally`: this timer is the renewal's only occasion, so a throw anywhere below - an
+    // `offer` or a `connect` that fails - must not end renewals for the life of the process, which the old 1 s
+    // tick could not be broken into doing. `armLease` itself does nothing once the link is stopped.
+    try {
       if (stopped) return;
-      if (fresh !== null && fresh !== wire) {
-        wire = fresh;
-        // WHAT THE NEXT DIAL OFFERS (`relay/dial_out.ts` `offer`). A dial already out keeps the list it offered,
-        // so this is safe in any state: the worst case is one redial carrying the wire that just died, which the
-        // relay refuses in the sentence it refuses everything with, and the dial after that carries this one.
-        client.offer(admissionProtocols(token, fresh));
-        // **AND THE FIRST DIAL, FOR A LINK THAT HAS NEVER MADE ONE** (finding 1 of card t20261020-0844): `idle`
-        // is exactly the state a machine that booted with NO usable wire is in - the client exists and was never
-        // connected - and this is the wire that changes it. In any other state a dial is already out or a socket
-        // is up, and `connect()` there is refused by the backoff (`RECONNECT_STATE`); a LIVE link replaces what
-        // it offers instead, which is the line above.
-        if (client.state === "idle") client.connect();
+      if (usableLease(wire, deviceId, Date.now()) === null) {
+        askedAt = Date.now();
+        const fresh = await ask();
+        if (stopped) return;
+        if (fresh !== null && fresh !== wire) {
+          wire = fresh;
+          // WHAT THE NEXT DIAL OFFERS (`relay/dial_out.ts` `offer`). A dial already out keeps the list it offered,
+          // so this is safe in any state: the worst case is one redial carrying the wire that just died, which the
+          // relay refuses in the sentence it refuses everything with, and the dial after that carries this one.
+          client.offer(admissionProtocols(token, fresh));
+          // **AND THE FIRST DIAL, FOR A LINK THAT HAS NEVER MADE ONE** (finding 1 of card t20261020-0844): `idle`
+          // is exactly the state a machine that booted with NO usable wire is in - the client exists and was never
+          // connected - and this is the wire that changes it. In any other state a dial is already out or a socket
+          // is up, and `connect()` there is refused by the backoff (`RECONNECT_STATE`); a LIVE link replaces what
+          // it offers instead, which is the line above.
+          if (client.state === "idle") client.connect();
+        }
       }
+    } finally {
+      armLease();
     }
-    armLease();
   }
 
   const handle: RelayHandle = {

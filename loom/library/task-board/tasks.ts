@@ -1200,9 +1200,12 @@ async function place(dir: string, rec: any, state: string, from: string): Promis
 
 /**
  * THE CRITICAL SECTION: an exclusive kernel lock (`flock`, `Deno.FsFile.lock`) on <dir>/.claim/<id>.lock.
- * The kernel queues the waiters and wakes one when the holder lets go, so there is nothing to retry and
- * no wait to bound; and a lock dies with the process holding it, so there is no stale lock to guess at
- * from an mtime. The record's own state is never the thing being raced on, and there is no shared index
+ * The kernel queues the waiters and wakes one when the holder lets go, so there is nothing to retry;
+ * and a lock dies with the process holding it, so there is no stale lock to guess at from an mtime.
+ * THE WAIT IS BOUNDED ONLY BY THE HOLDER'S OWN LIVENESS: the holder runs `deno fmt` as a subprocess inside
+ * the lock (`place`), so a wedged fmt, or a stopped process still holding the descriptor, blocks every
+ * claimer of that id until it ends. There is no `BUSY` any more - the old O_EXCL loop gave up after five
+ * seconds; this one does not give up, and nothing in loom branched on that code. The record's own state is never the thing being raced on, and there is no shared index
  * file to corrupt. It is keyed by ID rather than placed beside the record because the holder RENAMES
  * the record into another state's folder: a lock beside the record would be left behind by the move it
  * guards.

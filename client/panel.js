@@ -4264,11 +4264,6 @@ function provProtocolBits() {
 // `signing-in` IS the press (a second one would start a second login, which the route refuses anyway).
 // ==================================================================================================
 /** The last answer `GET /apis/provider/codex` gave, or null before the first one arrives. */
-// A POLL, AND WHY NO EVENT REPLACES IT YET (2026-12-20): loombot learns that a sign-in has LANDED only when this
-// route is read (the credential file's mtime, `loombot/codex_signin.ts` `state`), and the five-minute bound is
-// also judged on a read. The panel socket's `provider` nudge (`loombot/routes.ts`) is sent from the 250 ms
-// projection loop and no page handles it. Replacing this needs the route to raise the change itself (the
-// login's exit, a timer at the bound, the file landing) and a page handler for the frame.
 /** The re-read's timer, and how often: three seconds, a hundred and one times, which is the route's five
  *  minutes and then silence - the bound is the server's, and this only has to stop asking before it. */
 var PROV_CODEX_EVERY_MS = 3000;
@@ -4330,6 +4325,11 @@ async function provCodexRefresh() {
 function provCodexWatch() {
   if (settingsState.provCodexTimer) return;
   settingsSet({ provCodexTicks: 0 });
+  // THIS INTERVAL IS A POLL, AND WHY NO EVENT REPLACES IT YET (2026-12-20): loombot learns that a sign-in has LANDED
+  // only when the route is read (the credential file's mtime, `loombot/codex_signin.ts` `state`), and the five-minute
+  // bound is also judged on a read. The panel socket's `provider` nudge (`loombot/routes.ts`) is sent from the 250 ms
+  // projection loop and no page handles it. Replacing this needs the route to raise the change itself (the login's
+  // exit, a timer at the bound, the file landing) and a page handler for the frame.
   var timer = setInterval(function () {
     settingsSet({ provCodexTicks: settingsState.provCodexTicks + 1 });
     if (
@@ -5094,9 +5094,6 @@ if (settingsCloseBtn) {
 //
 // AND A FAILED PRESS SAYS SO ONCE, THEN CLEARS ON THE NEXT PRESS (`acctRest`/`acctErr`): a control that
 // swallowed a press and said nothing is how a button dies.
-// `ACCT_STEP_MS` IS A POLL, AND WHY NO EVENT REPLACES IT YET (2026-12-20): the link's state is the relay link's
-// (`loombot/relay.ts`), and nothing reports its change to a page - the panel socket carries no frame for it, and
-// the row is server-rendered markup this page reads back. Replacing this needs a link-state frame on that socket.
 /** HOW LONG `enabling…` MAY STAND before the press is called failed, and how often the machine is asked. */
 const ACCT_WAIT_MS = 15000;
 const ACCT_STEP_MS = 700;
@@ -5176,6 +5173,9 @@ function acctTake(btn, served) {
 async function acctComesUp(btn) {
   const until = Date.now() + ACCT_WAIT_MS;
   for (;;) {
+    // THIS RE-READ IS A POLL, AND WHY NO EVENT REPLACES IT YET (2026-12-20): the link's state is the relay link's
+    // (`loombot/relay.ts`), and nothing reports its change to a page - the panel socket carries no frame for it, and
+    // the row is server-rendered markup this page reads back. Replacing this needs a link-state frame on that socket.
     await acctPause(ACCT_STEP_MS);
     let served = null;
     try {

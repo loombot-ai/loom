@@ -40,7 +40,10 @@ while holding it, so a lock beside the record would be left behind in the folder
 which is a board nobody can claim from again. There is deliberately **no shared index file**: an index is
 the one thing that would corrupt, and one file per task is the whole reason this can be atomic. The lock
 dies with the process holding it, so a crash leaves nothing to time out; the lock FILE stays, because a
-waiter is queued on the file it opened and removing it would let a newcomer lock a second one.
+waiter is queued on the file it opened and removing it would let a newcomer lock a second one — so
+`.claim/` keeps one empty file per id ever claimed, and nothing prunes it. A waiter waits as long as the
+holder lives: there is no `BUSY` and no timeout, so a holder wedged inside the lock (its `deno fmt`, or
+a stopped process) holds every claimer of that id with it.
 
 And a claim has an EXIT, which is what `release` is for. The LOCK ends with its holder, but a claim in
 a folder does not: a card claimed by an agent that died, was stopped or never started would say it is
