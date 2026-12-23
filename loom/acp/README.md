@@ -29,7 +29,7 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
 | --------------------- | ----------------------------------------------------------------------------- |
 | `LOOM_ACP_PROVIDER`   | the model and its endpoint differ per run; `--provider` wins when given       |
 | `LOOM_ACP_TRACE_DIR`  | where the client collects logs; also turns on `loom-trajectory.json`          |
-| `LOOM_ACP_TTL_SEC`    | the time limit, computed per task by the client; `--task-ttl` wins when given |
+| `LOOM_TASK_TTL`       | the time limit, computed per task by the client; `--task-ttl` wins when given |
 | `LOOM_SYSTEM_LIBRARY` | a candidate system library, per job                                           |
 | `LOOM_EXTRA_LIBRARY`  | `:`-separated entry folders added to it, per benchmark                        |
 

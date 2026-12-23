@@ -13,7 +13,15 @@
 // provider REFUSING the content (a safety filter; `ContentRefusal`) — neither an answer nor a fault.
 import { detectShell } from "./detect_shell.ts";
 import { flushOnSignal, signalled } from "./flush_on_signal.ts";
-import { agentOptions, checkFlagValues, type LoomArgs, parseFlags, UsageError } from "./flags.ts";
+import {
+  agentOptions,
+  checkFlagValues,
+  type LoomArgs,
+  parseFlags,
+  taskTtlEnvRefusal,
+  taskTtlRaw,
+  UsageError,
+} from "./flags.ts";
 import { type Handoff, Session } from "./session.ts";
 import { replChild } from "./repl/repl.ts";
 import {
@@ -68,6 +76,7 @@ terminal there is nothing to do, which is an error.
                        conversation matches the disk
   --task-ttl SEC       wall clock for the whole run, the ONLY bound the harness
                        has (task mode default ${DEFAULT_TTL_SEC}; interactive: none).
+                       LOOM_TASK_TTL sets it when the flag is not given.
                        Exceeding it is exit 1
   --add-dir DIR        another package the agent may READ AND WRITE, beyond the
                        workdir; repeatable
@@ -223,6 +232,10 @@ export function sessionOptions(
     task: ctx.task,
     sessionFile: ctx.sessionFile,
     mode: ctx.mode,
+    // Task mode's limit is the flag or `LOOM_TASK_TTL`; interactive reads only the flag.
+    ...(ctx.mode === "task" && taskTtlRaw(args) !== undefined
+      ? { rolloutTtlSec: Number(taskTtlRaw(args)) }
+      : {}),
     ...(ctx.seed ? { seed: ctx.seed } : {}),
     // The person is at a TERMINAL only when this is interactive; task mode is a pipe, and says nothing.
     ...(ctx.mode === "interactive" ? { frontEnd: "terminal" as const } : {}),
@@ -529,6 +542,14 @@ async function main(): Promise<number> {
     return 2;
   }
   const { task, mode, seed } = invocation;
+  // TASK MODE reads its limit from `LOOM_TASK_TTL` too, so only task mode answers for it (`taskTtlEnvRefusal`).
+  if (mode === "task") {
+    const badEnv = taskTtlEnvRefusal(args, "loom");
+    if (badEnv) {
+      console.error(badEnv);
+      return 2;
+    }
+  }
 
   // The terminal layer, only when there is a terminal to drive. A TASK run — which is what a gym does —
   // prints one string and never needs a renderer or a line editor.

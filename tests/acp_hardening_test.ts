@@ -5,7 +5,7 @@
  * loom has to end itself first, and whatever kills it must still find the trace on disk. Pinned here, each
  * against the real CLI and a scripted provider whose second step is a `repl_sh sleep 30`:
  *
- *   - LOOM_ACP_TTL_SEC ends the turn (the prompt answers, `_meta.loom.timedOut`) and closes the session:
+ *   - LOOM_TASK_TTL ends the turn (the prompt answers, `_meta.loom.timedOut`) and closes the session:
  *     the conversation, the trace with the in-flight call, and `loom-trajectory.json` are written;
  *   - SIGTERM mid-call: the process exits and leaves the same three;
  *   - SIGKILL mid-call: nothing can run, and the trace and the trajectory are on disk anyway (live writes);
@@ -139,8 +139,8 @@ async function trajectoryCalls(traces: string): Promise<string[]> {
   );
 }
 
-Deno.test("LOOM_ACP_TTL_SEC ends the turn before the client's deadline, and the session's records are written", async () => {
-  const r = await rig({ LOOM_ACP_TTL_SEC: "4" }, SLEEPY);
+Deno.test("LOOM_TASK_TTL ends the turn before the client's deadline, and the session's records are written", async () => {
+  const r = await rig({ LOOM_TASK_TTL: "4" }, SLEEPY);
   try {
     const sid = await r.open();
     const t0 = Date.now();
@@ -159,7 +159,7 @@ Deno.test("LOOM_ACP_TTL_SEC ends the turn before the client's deadline, and the 
       ((m.params as Msg | undefined)?.update as Msg | undefined)?.sessionUpdate ===
         "agent_thought_chunk"
     );
-    assertStringIncludes(JSON.stringify(thoughts), "LOOM_ACP_TTL_SEC");
+    assertStringIncludes(JSON.stringify(thoughts), "LOOM_TASK_TTL");
     // closed: the conversation file holds the in-flight call, and so do the trace and the trajectory
     assertStringIncludes(
       await Deno.readTextFile(join(r.traces, sid, "conversation.jsonl")),

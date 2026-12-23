@@ -5,7 +5,7 @@
 // that outlived its retries (ACP has no "error" stop reason; task mode exits 1 for the same thing).
 //
 // A CLIENT'S DEADLINE: Harbor sends no `session/cancel` and no signal on its agent timeout (measured: the
-// container is torn down), so `ttlSec` (`LOOM_ACP_TTL_SEC` / `--task-ttl`), counted from process start, ends the
+// container is torn down), so `ttlSec` (`--task-ttl` / `LOOM_TASK_TTL`), counted from process start, ends the
 // turn and closes the session first; live persistence covers a SIGKILL.
 import { join } from "@std/path";
 import { agentOptions, type LoomArgs } from "../flags.ts";
@@ -236,7 +236,10 @@ export class LoomBackend implements Backend {
     }
     const left = this.#left();
     if (left !== undefined && left <= 0) {
-      throw new RpcError(RPC.INVALID_REQUEST, "loom acp: LOOM_ACP_TTL_SEC has already run out");
+      throw new RpcError(
+        RPC.INVALID_REQUEST,
+        "loom acp: the task time limit (--task-ttl / LOOM_TASK_TTL) has already run out",
+      );
     }
     let note = "";
     if (!e.live) ({ live: e.live, note } = await this.#open(sessionId, e));
@@ -247,7 +250,7 @@ export class LoomBackend implements Backend {
       left === undefined ? undefined : {
         deadline: Date.now() + left,
         notice:
-          `[loom] LOOM_ACP_TTL_SEC (${this.cfg.ttlSec}s) exceeded — the turn was ended and the session closed`,
+          `[loom] the task time limit (--task-ttl / LOOM_TASK_TTL, ${this.cfg.ttlSec}s) was exceeded — the turn was ended and the session closed`,
       },
     );
     const usage = await usageBetween(live.session.runDir, turn.startedAt, Date.now() + 1);
