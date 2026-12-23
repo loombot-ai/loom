@@ -18,6 +18,7 @@
  */
 
 import type { ChatMessage } from "./types.ts";
+import { harnessMessage, noResult } from "../provenance.ts";
 
 export class ProviderRejection extends Error {
   override name = "ProviderRejection";
@@ -130,8 +131,6 @@ export function isInvalidStatus(status: unknown): boolean {
   return status === 400 || status === 413 || status === 422;
 }
 
-export const NO_RESULT = "[loom] no result was recorded for this call";
-
 /**
  * THE PROVIDER-SIDE PAIRING GUARD: every tool call answered, every tool result answering a call — in the
  * REQUEST, never the transcript.
@@ -144,7 +143,7 @@ export const NO_RESULT = "[loom] no result was recorded for this call";
  * a caller that never goes through them. This is the one place that knows the wire rule, so it holds
  * whatever reached it.
  *
- *     a call with no result right after it     gets a result saying none was recorded (`NO_RESULT`)
+ *     a call with no result right after it     gets the harness's result saying none was recorded (`noResult`)
  *     a result that answers no call before it   becomes a user message carrying the same content,
  *                                              labelled, so nothing the model was told is dropped
  *
@@ -169,12 +168,13 @@ export function pairToolCalls(
     changed = true;
     const head = `[loom] a tool result that answers no call (id ${m.tool_call_id ?? "?"}):`;
     push(
-      {
-        role: "user",
-        content: typeof m.content === "string"
+      harnessMessage(
+        { kind: "stray-result" },
+        "user",
+        typeof m.content === "string"
           ? `${head}\n${m.content}`
           : [{ type: "text", text: head }, ...(m.content ?? [])],
-      },
+      ),
       from,
       true,
     );
@@ -199,7 +199,7 @@ export function pairToolCalls(
       if (!open.has(c.id)) continue;
       open.delete(c.id);
       changed = true;
-      push({ role: "tool", tool_call_id: c.id, content: NO_RESULT }, -1);
+      push(noResult(c.id), -1);
     }
     for (const s of strays) stray(messages[s], s);
     i = j - 1;

@@ -11,6 +11,7 @@ import { basename, join } from "@std/path";
 // `layout.ts`'s names; its `traceDirOf` is not used because it CREATES the folder, and this only reads.
 import { AGENT_META, PROMPT_DIR, TRACE_FILE, USAGE_FILE } from "../layout.ts";
 import { readRunText, storedFormOf } from "../run_gzip.ts";
+import { isHarness } from "../provenance.ts";
 
 export const SCHEMA_VERSION = "ATIF-v1.7";
 /** The MCP calls repl code made, one JSON line each, written by `loom acp` (`backend.ts`) in the run folder. */
@@ -241,7 +242,7 @@ async function buildNode(
     if (archived) lx.compacted_away = true;
     if (m.role === "user") {
       const st: J = {
-        source: m.from === "loom" ? "system" : "user",
+        source: isHarness(m) ? "system" : "user",
         message: await content(m.content, ctx.images),
       };
       if (m.about) {
@@ -286,10 +287,10 @@ async function buildNode(
         }
       }
       if (calls.length) st.tool_calls = calls;
-      // A message the HARNESS wrote (`from: "loom"`: the opening, or any other) made no model call: it is matched to
+      // A message the HARNESS wrote (`isHarness`: the opening, or any other) made no model call: it is matched to
       // no usage row. `about` says which.
       if (m.about) lx.about = m.about;
-      if (!archived && m.at && m.from !== "loom") {
+      if (!archived && m.at && !isHarness(m)) {
         const u = pool?.take(Number(m.at), 5_000);
         if (u) {
           st.metrics = metrics(u);

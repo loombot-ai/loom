@@ -46,7 +46,13 @@ type About =
   | { kind: "front-end" }
   // A SAVE of the conversation file that FAILED (`Session`): the messages around this notice are in
   // memory and in the agent trace, and the file was left at its last good turn.
-  | { kind: "save" };
+  | { kind: "save" }
+  // The result of a call whose real result never landed (a crash between the call and its result), supplied
+  // so the conversation can go on (`noResult`).
+  | { kind: "no-result" }
+  // A tool result that answers no call, carried to the model as words by the send-time pairing guard
+  // (`providers/rejection.ts` `pairToolCalls`).
+  | { kind: "stray-result" };
 
 /**
  * The author of a stored message.
@@ -57,27 +63,69 @@ type About =
  *   tool   a tool result (`role: "tool"`); `name` already says which tool.
  *   loom   the harness speaking, and `about` says about what.
  */
-export type Author =
-  | { from: "human" }
-  | { from: "agent" }
-  | { from: "tool" }
-  | { from: "loom"; about: About };
-
 const FROM = new Set(["human", "agent", "tool", "loom"]);
 
 /**
  * Does this stored message say who wrote it, well enough to be opened? A system message never needs to.
- * ONE predicate: the loader refuses by it and the converter decides what to convert by it, so the two can
- * never disagree about a file ("already converted", then refused).
+ * ONE predicate: the loader refuses by it.
  */
 export function isAuthored(m: ChatMessage): boolean {
   if (m.role === "system") return true;
-  return FROM.has(m.from as string) && (m.from !== "loom" || Boolean(m.about));
+  return FROM.has(m.from as string) && (!isHarness(m) || Boolean(m.about));
 }
 
-/** Is this the harness speaking? The machinery test every renderer used to spell as a prefix check on the text. */
-export function isLoom(m: ChatMessage): boolean {
+/**
+ * A message the HARNESS writes, about `about` — the ONE constructor, so every harness message carries the same
+ * two fields. The caller adds what its role needs beside them (`at`, `tool_call_id`, `tool_calls`).
+ */
+export function harnessMessage(
+  about: About,
+  role: ChatMessage["role"],
+  content: ChatMessage["content"],
+): ChatMessage {
+  return { role, from: "loom", about, content };
+}
+
+/**
+ * Is this the harness speaking? The ONE test, for every reader that treats loom's own messages apart: the TUI
+ * transcript, `loom acp`'s replay and projection, the trajectory's usage rows.
+ */
+export function isHarness(m: ChatMessage): boolean {
   return m.from === "loom";
+}
+
+/** The words a supplied result says. Known here only: a reader asks `callResult`, never the text. */
+const NO_RESULT = "[loom] no result was recorded for this call";
+
+/**
+ * THE RESULT FOR A CALL WHOSE RESULT NEVER LANDED, from the harness: what `sessions.ts` `trim` stores for a
+ * call a crash left open, and what the send-time pairing guard (`providers/rejection.ts` `pairToolCalls`)
+ * puts in a request. A provider refuses a call with no result, so this is what lets the conversation go on.
+ */
+export function noResult(id: string, name?: string): ChatMessage {
+  return {
+    ...harnessMessage({ kind: "no-result" }, "tool", NO_RESULT),
+    tool_call_id: id,
+    ...(name ? { name } : {}),
+  };
+}
+
+/**
+ * What `history` holds for call `id`: its real result (`answered`), the harness's `noResult` in place of one
+ * (`no-result`), or nothing (`absent`). By the fields, never the text: a tool message the harness did not mark
+ * is `answered`.
+ */
+export function callResult(
+  history: readonly ChatMessage[],
+  id: string,
+): "answered" | "no-result" | "absent" {
+  for (const m of history) {
+    if (m.role !== "tool" || m.tool_call_id !== id) continue;
+    return isHarness(m) && (m.about as About | undefined)?.kind === "no-result"
+      ? "no-result"
+      : "answered";
+  }
+  return "absent";
 }
 
 /** Did the person (or the principal) write this? What a session is labelled with. */
@@ -248,7 +296,7 @@ export function requestCount(msgs: readonly ChatMessage[]): number {
 
 /** The worker a notice is about, when it is one — and ONLY from the field, so stdout can never name one. */
 export function aboutWorker(m: ChatMessage, kind: WorkerKind): string | undefined {
-  if (m.from !== "loom") return undefined;
+  if (!isHarness(m)) return undefined;
   const a = m.about as About | undefined;
   return a && a.kind === kind && "name" in a ? a.name : undefined;
 }

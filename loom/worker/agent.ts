@@ -54,7 +54,7 @@ import { Worker, type WorkerInit } from "./worker.ts";
 import type { ProcScan } from "../proctree.ts";
 import { settleAll } from "../teardown.ts";
 import type { ContentBlock, Message, Progress, ToolSpec, WorkerInfo } from "./types.ts";
-import type { Author } from "../provenance.ts";
+import { harnessMessage } from "../provenance.ts";
 import { applyCompaction, fitSummary, safeCut, summaryCap, tailCut } from "../compact.ts";
 import { captureSegment, captureSessionName, type Sink } from "../trace_upload.ts";
 import { compressFinal, inRunFolder } from "../run_gzip.ts";
@@ -624,21 +624,20 @@ const SOFT = 0.7;
 const HARD = 0.9;
 
 /**
- * Who wrote a queued message, as the field a STORED message carries (`../provenance.ts`).
+ * A queued message as the transcript STORES it: what the model reads (`render`), plus who wrote it
+ * (`../provenance.ts`).
  *
- * Derived from what the message IS — its kind, its sender, its source — never from the text `render` gives
- * the model. An input from anyone is the principal speaking ("human"); an output and a handoff are the
- * harness speaking ABOUT one of my things, which is exactly what their `[loom] kind:name` header encodes.
+ * Who wrote it is derived from what the message IS — its kind, its sender, its source — never from the text
+ * `render` gives the model. An input from anyone is the principal speaking ("human"); an output and a handoff
+ * are the harness speaking ABOUT one of my things, which is exactly what their `[loom] kind:name` header encodes.
  */
-function authorOf(m: Message): Author {
-  if (m.kind === "input") return { from: "human" };
-  if (m.kind === "output") return { from: "loom", about: { kind: m.source, name: m.name } };
-  return { from: "loom", about: { kind: m.worker, name: m.name } };
-}
-
-/** A queued message as the transcript STORES it: what the model reads (`render`), plus who wrote it. */
 export function stored(m: Message): ChatMessage {
-  return { ...render(m), ...authorOf(m) };
+  const said = render(m);
+  if (m.kind === "input") return { ...said, from: "human" };
+  const about = m.kind === "output"
+    ? { kind: m.source, name: m.name }
+    : { kind: m.worker, name: m.name };
+  return { ...said, ...harnessMessage(about, said.role, said.content) };
 }
 
 /** Message -> ChatMessage: transport becomes context. Exported for its test. */
@@ -2088,13 +2087,10 @@ export class AgentWorker extends Worker {
       name: "repl_run",
       arguments: { code },
     }));
-    this.#push({ role: "user", from: "loom", about, at: Date.now(), content: OPENING_NOTE });
+    this.#push({ ...harnessMessage(about, "user", OPENING_NOTE), at: Date.now() });
     this.#push({
-      role: "assistant",
-      from: "loom",
-      about,
+      ...harnessMessage(about, "assistant", ""),
       at: Date.now(),
-      content: "",
       tool_calls: calls.map((c) => ({
         id: c.id,
         type: "function",
@@ -2758,13 +2754,7 @@ export class AgentWorker extends Worker {
       } was rewritten as plain text: tool calls, tool results and attachments are recorded in words. ` +
       `The originals are kept in ${archive}; from now on you see ${lost}. ` +
       `The provider said: ${quoteProvider(e.message)}`;
-    this.#push({
-      role: "user",
-      from: "loom",
-      about: { kind: "refused-turn" },
-      at: Date.now(),
-      content: text,
-    });
+    this.#push({ ...harnessMessage({ kind: "refused-turn" }, "user", text), at: Date.now() });
     // FOR A PERSON: one sentence, nothing they cannot act on (no path, no status, no block index).
     const person = `[loom] the provider would not accept ${
       whole ? "the conversation as it was" : "the last turn as it was"
