@@ -73,7 +73,6 @@ export async function makeProvider(
   /** `--provider-key NAME`: the pii name a ONE-OFF spec's key is read from (a config entry has `keyEntry`). */
   providerKey?: string,
 ): Promise<Provider> {
-  // ONE wrap site, at the single exit, so a provider added later cannot forget it.
   const entry = registryEntry(spec);
   if (entry && providerKey) {
     throw new UsageError(
@@ -84,7 +83,7 @@ export async function makeProvider(
   if (entry) return await fromEntry(entry, spec, maxTokens);
   // A one-off protocol that takes no key from pii (`scripted:`, `bedrock:`'s AWS chain, `chatgpt:`'s codex login)
   // would ignore the flag; ignoring a flag the person typed is refused, as for an entry.
-  if (providerKey && !/^(openai|anthropic):/.test(spec)) {
+  if (providerKey && /^(scripted|bedrock|chatgpt):/.test(spec)) {
     throw new UsageError(
       `--provider-key is for an openai: or anthropic: spec; '${
         spec.split(":")[0]
