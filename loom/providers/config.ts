@@ -984,15 +984,33 @@ export function keySourceLabel(r: ResolvedKey): string {
  * `PROTOCOL:MODEL@URL` does - whatever authenticates is in front of it. An entry that NAMES a `keyEntry` says
  * it needs one, so that name with no value is still the answer (the measured 401), and so is an entry with no
  * URL. ONE rule, so the first-call check, loombot's boot line and page and the doctor cannot disagree.
+ *
+ * THE VENDOR'S OWN HOST IS NOT A PROXY (Xiaohu, review of #108): a URL on the protocol's default endpoint
+ * (`OPENAI_DEFAULT_URL`, `ANTHROPIC_URL`) counts as no URL, so an entry or a one-off aimed at the vendor itself
+ * with no key gets this sentence at the first prompt instead of the vendor's 401.
  */
 export function missingKeyEntry(
   entry: { keyEntry?: string; protocol?: ProviderProtocol; baseUrl?: string } | undefined,
   url: string | undefined = entry?.baseUrl,
 ): string | undefined {
-  if (entry?.keyEntry === undefined && url) return undefined;
+  if (entry?.keyEntry === undefined && url && !isVendorUrl(entry?.protocol, url)) return undefined;
   const name = keyNameOf(entry);
   if (!name) return undefined;
   return piiKeyLookup()(name) === undefined ? name : undefined;
+}
+
+/** Is `url` on the protocol's own default endpoint's host — the vendor itself rather than something in front of it? */
+function isVendorUrl(protocol: ProviderProtocol | undefined, url: string): boolean {
+  const own = protocol === "openai"
+    ? OPENAI_DEFAULT_URL
+    : protocol === "anthropic"
+    ? ANTHROPIC_URL
+    : undefined;
+  try {
+    return own !== undefined && new URL(url).host === new URL(own).host;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1091,7 +1109,7 @@ export interface SpecChoice {
   baseUrl?: string;
 }
 
-type SpecResult = { ok: true; choice: SpecChoice } | { ok: false; message: string };
+export type SpecResult = { ok: true; choice: SpecChoice } | { ok: false; message: string };
 
 interface ResolveOpts {
   /** `--provider`: an ENTRY's name, or `PROTOCOL:MODEL[@URL]` for a one-off (`fromFlag`). */

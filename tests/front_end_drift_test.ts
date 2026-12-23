@@ -1,7 +1,7 @@
 // THE FRONT ENDS DO NOT DRIFT: what every front end (the CLI, `loom acp`, loombot) needs from a session is
 // decided ONCE, in the shared core, so no door can describe or check it differently.
 
-import { assert, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
@@ -41,8 +41,33 @@ Deno.test("shell line: none when commands are denied (--no-repl-sh)", async () =
   assert(!(await promptOf({ allowSh: false })).includes("`sh` runs `/bin/sh`"));
 });
 
-Deno.test("shell line: detected ONCE per process, however many sessions open", () => {
-  assert(detectShell() === detectShell(), "one probe, shared");
+Deno.test("shell line: detected ONCE per process — one `sh` child, however many sessions ask", async () => {
+  // A FRESH copy of the module (its own cache), and `Deno.Command` counted for the length of this test only.
+  const fresh = await import(`../loom/detect_shell.ts?count=${crypto.randomUUID()}`);
+  const Real = Deno.Command;
+  let spawned = 0;
+  Object.defineProperty(Deno, "Command", {
+    configurable: true,
+    writable: true,
+    value: class extends Real {
+      constructor(...a: ConstructorParameters<typeof Deno.Command>) {
+        super(...a);
+        spawned++;
+      }
+    },
+  });
+  try {
+    const answers = await Promise.all([
+      fresh.detectShell(),
+      fresh.detectShell(),
+      fresh.detectShell(),
+    ]);
+    await fresh.detectShell();
+    assertEquals(spawned, 1, "one probe, shared by every caller");
+    assertEquals(new Set(answers).size, 1);
+  } finally {
+    Object.defineProperty(Deno, "Command", { configurable: true, writable: true, value: Real });
+  }
 });
 
 removeScratchAtEnd();

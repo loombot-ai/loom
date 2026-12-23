@@ -5,14 +5,14 @@
 //   {"final": "text"}                           // end the episode
 // Returned in order, ignoring model input.
 import type { AssistantTurn, GenerateOptions, Provider } from "./types.ts";
-import { BEDROCK_LIMITS } from "./attachment_limits.ts";
+import { limitsOf } from "./attachment_limits.ts";
 
 // deno-lint-ignore no-explicit-any
 type Step = Record<string, any>;
 
 export class ScriptedProvider implements Provider {
   /** Bedrock's — the strictest a real run uses — so a hermetic test is refused exactly where production is. */
-  readonly attachmentLimits = BEDROCK_LIMITS;
+  readonly attachmentLimits = limitsOf("scripted");
 
   private i = 0;
   constructor(private script: Step[]) {}

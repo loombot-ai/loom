@@ -14,7 +14,7 @@
 // exactly the completion a non-streamed call returns (`assembleCompletion`), so `AgentWorker` still
 // receives one `AssistantTurn` and only the stall watchdog sees the deltas (`GenerateOptions.onEvent`).
 import OpenAI from "openai";
-import { OPENAI_LIMITS } from "./attachment_limits.ts";
+import { limitsOf } from "./attachment_limits.ts";
 import type {
   AssistantTurn,
   ChatMessage,
@@ -264,7 +264,7 @@ const TEMPERATURE = 0.7;
 
 export class OpenAIProvider implements Provider {
   /** OpenAI's documented 20 MB per image; no side limit, it resizes (`./attachment_limits.ts`). */
-  readonly attachmentLimits = OPENAI_LIMITS;
+  readonly attachmentLimits = limitsOf("openai");
 
   #client: OpenAI;
 

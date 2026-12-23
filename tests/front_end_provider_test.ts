@@ -480,6 +480,37 @@ Deno.test("one key rule for the warnings too: a proxy entry expects no key, a na
   }
 });
 
+// THE VENDOR'S OWN HOST IS NOT A PROXY: an entry (or a one-off) aimed at api.openai.com with no key gets the
+// missing-key sentence at the first prompt, not the vendor's 401 - nothing is sent.
+async function vendorHome(): Promise<string> {
+  const home = await scratchDir("front-end-home-");
+  const path = configPath(home)!;
+  await Deno.mkdir(dirname(path), { recursive: true });
+  await Deno.writeTextFile(
+    path,
+    JSON.stringify({
+      providers: {
+        vendor: { protocol: "openai", model: "m", baseUrl: "https://api.openai.com/v1" },
+      },
+      default: "vendor",
+    }) + "\n",
+  );
+  return home;
+}
+
+Deno.test("keyless VENDOR host, CLI task mode: an entry and a one-off on api.openai.com get the key sentence", async () => {
+  const sentence = "OPENAI_API_KEY has no value in ~/.loom/pii.json, so there is no key to send";
+  const entry = await loom(["go"], await vendorHome());
+  assertEquals(entry.code, 1, entry.said);
+  assertStringIncludes(entry.said, "provider error: " + sentence);
+  const oneOff = await loom(
+    ["go", "--provider", "openai:m@https://api.openai.com/v1"],
+    await scratchDir("front-end-home-"),
+  );
+  assertEquals(oneOff.code, 1, oneOff.said);
+  assertStringIncludes(oneOff.said, "provider error: " + sentence);
+});
+
 // THE COPIES ARE GONE: no front end spells the one-off rule (an `emptyConfig()` of its own) or refuses on the
 // key itself - each calls the shared resolver, and the key check lives where the first request is made.
 Deno.test("every front end resolves through chooseProvider, and none keeps a copy of the rule or the key check", async () => {

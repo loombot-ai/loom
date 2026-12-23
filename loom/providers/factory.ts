@@ -34,7 +34,7 @@ import {
   type ProviderEntry,
   resolveKey,
 } from "./config.ts";
-import { ANTHROPIC_LIMITS, BEDROCK_LIMITS, OPENAI_LIMITS } from "./attachment_limits.ts";
+import { limitsOf } from "./attachment_limits.ts";
 import type { AwsTarget } from "./aws_creds.ts";
 
 /**
@@ -263,6 +263,14 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
   if (spec.startsWith("openai:")) {
     const { OpenAIProvider, OPENAI_KEY_VAR } = await import("./openai.ts");
     const { model, baseUrl } = splitOpenAiSpec(spec.slice("openai:".length));
+    // The one key rule (`missingKeyEntry`): a proxy needs none, OpenAI's own host does.
+    if (missingKeyEntry({ protocol: "openai" }, baseUrl)) {
+      return new KeylessProvider(
+        () => missingKeyEntry({ protocol: "openai" }, baseUrl),
+        () => inner(spec, maxTokens),
+        "openai",
+      );
+    }
     // BOTH keys are read here and only here (round-2 D4); the providers take them as arguments.
     return new OpenAIProvider(model, baseUrl, adapterKey(OPENAI_KEY_VAR));
   }
@@ -272,10 +280,10 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
     const { model, baseUrl } = splitAnthropicSpec(rest);
     const apiKey = adapterKey(KEY_VAR);
     // api.anthropic.com without a key can only answer 401, so it is met at the FIRST CALL, as an entry's is
-    // (`KeylessProvider`). A proxy (`@URL`) may authenticate for us, so there the key is optional.
-    if (!apiKey && !baseUrl) {
+    // (`KeylessProvider`, the one key rule `missingKeyEntry`). A proxy (`@URL`) may authenticate for us.
+    if (missingKeyEntry({ protocol: "anthropic" }, baseUrl)) {
       return new KeylessProvider(
-        () => adapterKey(KEY_VAR) ? undefined : KEY_VAR,
+        () => missingKeyEntry({ protocol: "anthropic" }, baseUrl),
         () => inner(spec, maxTokens),
         "anthropic",
       );
@@ -555,11 +563,7 @@ class KeylessProvider implements Provider {
     private readonly build: () => Promise<Provider>,
     protocol: string,
   ) {
-    this.attachmentLimits = protocol === "anthropic"
-      ? ANTHROPIC_LIMITS
-      : protocol === "bedrock" || protocol === "scripted"
-      ? BEDROCK_LIMITS
-      : OPENAI_LIMITS;
+    this.attachmentLimits = limitsOf(protocol);
   }
   get streams(): boolean | undefined {
     return this.#real?.streams;

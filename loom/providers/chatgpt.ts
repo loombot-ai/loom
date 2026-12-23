@@ -54,7 +54,7 @@
 // "the ChatGPT subscription channel refused this token" knows what to do; a person reading "provider error:
 // 401" files a bug against loom.
 import { CHATGPT_URL } from "./config.ts";
-import { OPENAI_LIMITS } from "./attachment_limits.ts";
+import { limitsOf } from "./attachment_limits.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions, Provider, ToolCall } from "./types.ts";
 import {
   abortableSleep,
@@ -842,7 +842,7 @@ export interface ChatgptOptions {
 export class ChatgptProvider implements Provider {
   /** OpenAI's own limits: this is their endpoint, and an image refused by it is refused on every later
    * request (see `attachment_limits.ts`). */
-  readonly attachmentLimits = OPENAI_LIMITS;
+  readonly attachmentLimits = limitsOf("chatgpt");
   readonly url: string;
   /** The PATH and never the bytes: there is no member of this class holding the token, so no `console.log`
    * of a provider, no error page and no crash dump can print it. */

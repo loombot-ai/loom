@@ -9,7 +9,7 @@
 // library. Two binaries, one library, and the tests exercise `serveRegistry` directly rather than through a
 // second entry point — `loom --serve` is GONE, and a comment promising it was stale.
 import { type HomeArg, homeOf } from "../loom/home.ts";
-import { chooseProvider } from "../loom/providers/config.ts";
+import { chooseProvider, type SpecResult } from "../loom/providers/config.ts";
 import { dirname, join, resolve } from "@std/path";
 import { type Handoff, Session as Agent } from "../loom/session.ts";
 import {
@@ -1045,7 +1045,7 @@ export class Registry {
     // (`resolveProvider`: flag, else the file default), so a spec that passes here is a spec that starts.
     // THE SHARED RESOLVER (`config.ts` `chooseProvider`), the one a start makes: a one-off
     // `PROTOCOL:MODEL` reads no config file, so a broken file cannot refuse it.
-    let verdict;
+    let verdict: SpecResult;
     try {
       verdict = chooseProvider({ flag: spec, home: this.opts.home, env: () => undefined });
     } catch (e) {
