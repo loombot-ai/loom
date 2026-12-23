@@ -120,24 +120,6 @@ if (Deno.args.includes("--dotted")) {
     } as (typeof TOOLS)[number],
   );
 }
-// `--shapes`: one more tool whose arguments state a FORMAT and an ENUM, so a test can see the start report
-// carry them. A flag, for the same reason as `--dotted` above.
-if (Deno.args.includes("--shapes")) {
-  TOOLS.push(
-    {
-      name: "since",
-      description: "list what changed after a moment",
-      inputSchema: {
-        type: "object",
-        properties: {
-          after: { type: "string", format: "date-time", description: "the moment" },
-          order: { type: "string", enum: ["asc", "desc"], description: "which end first" },
-          hour: { type: "integer", enum: Array.from({ length: 24 }, (_, i) => i) },
-        },
-      },
-    } as (typeof TOOLS)[number],
-  );
-}
 
 const encoder = new TextEncoder();
 
