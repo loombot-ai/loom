@@ -42,7 +42,7 @@ import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 Deno.test("registry: a conversation the CLI wrote in the session's directory RESUMES, not starts fresh beside it", async () => {
   // The reported symptom, at its real cause. `list()` folds in `listSessions`, which lists both on-disk
   // shapes; the call site only ever spelled one of them. So a conversation started by `loom` in that
-  // directory was listed, clicked, opened at a path that does not exist, and `loadSession` returned [] for it
+  // directory was listed, clicked, opened at a path that does not exist, and the load returned [] for it
   // without complaint — the history was gone and the page was greeted as a new conversation.
   //
   // Since d11f5de there is ONE spelling, `conversationFile`, and `loom --session <id>` in that directory is

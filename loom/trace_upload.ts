@@ -62,7 +62,7 @@ import { consentPathOf, readConsentSection } from "./providers/config.ts";
 // `provenance.ts` `firstRequest` are the functions the panel's own answer is made of (`sessions.ts` `nameFor`),
 // so a change to the rule reaches this path without a second edit here — and a copy of it here would be a
 // second answer to what a session is called.
-import { deriveName, loadSession } from "./sessions.ts";
+import { deriveName, openConversation } from "./sessions.ts";
 import { firstRequest } from "./provenance.ts";
 import {
   type Consent,
@@ -408,7 +408,7 @@ function nameFromConversation(
 ): { bytes: Uint8Array; because: string } | null {
   let text: string;
   try {
-    text = firstRequest(loadSession(conversation));
+    text = firstRequest(openConversation(conversation).history);
   } catch {
     return null; // nothing can read it, so there is no name and no truthful label to invent from it.
   }

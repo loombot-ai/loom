@@ -10,7 +10,7 @@ import { makeProvider } from "./providers/factory.ts";
 import { homeOf } from "./home.ts";
 import { mcpLogDir, rootAgentDir } from "./layout.ts";
 import { snapshotReply } from "./shown.ts";
-import { appendSession, readSession, runDir, stamp, trim, writeSession } from "./sessions.ts";
+import { appendSession, openConversation, runDir, stamp, writeSession } from "./sessions.ts";
 import { writeTraces } from "./traces.ts";
 import { signalled } from "./flush_on_signal.ts";
 import { lastFrontEnd, sealRun, writeRunStart } from "./prune_runs.ts";
@@ -275,16 +275,16 @@ export class Session {
   /** Build the rollout and mount every configured MCP server. */
   static async open(opts: SessionOptions): Promise<Session> {
     const file = opts.sessionFile;
-    const onDisk = file ? readSession(file) : undefined;
-    const resume = onDisk && trim(onDisk);
-    // A crash between a tool call and its results leaves that orphan as the file's last line, and `trim`
-    // drops it from what the model sees. The FILE must lose it too, at the first save: appended after, every
-    // later turn would sit behind it, and the next load would trim back to the crash and drop them all.
-    let rewrite = onDisk !== undefined && resume!.length !== onDisk.length;
+    const opened = openConversation(file);
+    const resume = opened.history;
+    // A crash between a tool call and its results leaves that call with none on disk, and `openConversation`
+    // answers it for the model (`trimmed`). The FILE must hold that answer too, at the first save: appended
+    // after, every later turn would sit behind the unanswered call.
+    let rewrite = opened.state === "trimmed";
     // Messages already on disk. Starts at 1 because a session file holds NON-SYSTEM
     // messages only — the prompt is rebuilt on every resume, which is what lets an edited
     // one take effect.
-    let saved = 1 + (resume?.length ?? 0);
+    let saved = 1 + resume.length;
     // Compactions the file already reflects. Watched rather than inferred: a compaction can leave the
     // transcript longer than it was at the last handoff, so no comparison of lengths can detect it.
     let compactions = 0;
@@ -322,12 +322,15 @@ export class Session {
     // makes the shape's segments nameable in the first place.
     // The front end this conversation was LAST open in, read before this run records its own. Only from the
     // conversation's own folder: a run under the shared `.loom/runs` could be any conversation's.
-    const notice = file && resume?.length && dirname(run) === dirname(file)
+    const notice = file && opened.state !== "fresh" && dirname(run) === dirname(file)
       ? frontEndNotice(opts.frontEnd, lastFrontEnd(dirname(run), basename(run)))
       : undefined;
-    writeRunStart(run, opts.provider, undefined, undefined, opts.frontEnd);
+    writeRunStart(run, opts.provider, undefined, undefined, opts.frontEnd, {
+      state: opened.state,
+      trimmedCalls: opened.trimmedCalls,
+    });
     // Appended AFTER `saved` was counted, so the first save writes it to the file like any new message.
-    const resumed = notice ? [...resume!, notice] : resume;
+    const resumed = notice ? [...resume, notice] : resume;
     /**
      * Persist the root transcript, compaction-aware. Called from TWO hooks and defined once.
      *
@@ -515,7 +518,7 @@ export class Session {
         }
         : opts.onHandoff,
     });
-    const session = new Session({ ...opts, runDir: run }, rollout, resumed ?? []);
+    const session = new Session({ ...opts, runDir: run }, rollout, resumed);
     // The clear's half of the save bookkeeping — see `resetConversation`.
     session.#clearWatermark = fileStartsAgain;
     // The END of the run tries once more whatever the latch says: a run that finishes while a disk is

@@ -502,7 +502,7 @@ function nameFor(
   if (stored?.from === "user") return stored;
   let text: string;
   try {
-    text = firstRequest(msgs ?? loadSession(conversationFile));
+    text = firstRequest(msgs ?? openConversation(conversationFile).history);
   } catch {
     // AN UNREADABLE CONVERSATION HAS NO NAME TO DERIVE FROM, so the stored one stands — nothing here can
     // say it is wrong (a torn file is not evidence about the name it was given).
@@ -749,7 +749,7 @@ export function listSessions(workdir: string): SessionInfo[] {
     let msgs: ChatMessage[] = [];
     let unconverted = false;
     try {
-      msgs = loadSession(path);
+      msgs = openConversation(path).history;
     } catch (e) {
       // Corrupt (a torn last line from a kill mid-append, say): listed with turns 0, as the doc above
       // promises. A throw here took the whole list down — the interactive default, /resume, and loombot's
@@ -823,14 +823,35 @@ export function writeSession(path: string, msgs: ChatMessage[]): void {
   if (stamp) writeRow(path, rowOf(msgs, stamp, nameFor(path, readName(path), msgs)));
 }
 
-/** The saved messages, or `[]` when there is nothing there — so "resume if it exists"
- * needs no separate stat. */
-export function loadSession(path: string): ChatMessage[] {
-  return trim(readSession(path));
+/**
+ * HOW A CONVERSATION WAS ENTERED, said once: `fresh` (nothing on disk), `resumed` (the file as it is) or `trimmed`
+ * (a crash left calls with no result, and `trimmedCalls` are the ones the harness answered: `noResult`). Every
+ * reader asks this rather than comparing lengths: the front-end notice, the rewrite of the file, and the
+ * trajectory (`run.json`'s `entry`).
+ */
+export interface Opened {
+  history: ChatMessage[];
+  state: "fresh" | "resumed" | "trimmed";
+  trimmedCalls: string[];
 }
 
 /**
- * The file's messages exactly as stored — UNTRIMMED, but refused like `loadSession` if unconverted.
+ * THE ONE WAY INTO A CONVERSATION, for both entries: a new one (no `file`) and an existing one — `Session.open`
+ * (the TUI's `--resume`, loombot, `loom acp` at its first prompt) and ACP `session/load`'s replay. A file that is
+ * not there is `fresh`; what that means (start it, or refuse it) is the caller's.
+ */
+export function openConversation(file?: string): Opened {
+  const onDisk = file ? readSession(file) : [];
+  if (!onDisk.length) return { history: [], state: "fresh", trimmedCalls: [] };
+  const history = trim(onDisk);
+  if (history === onDisk) return { history, state: "resumed", trimmedCalls: [] };
+  const stored = new Set(onDisk);
+  const supplied = history.filter((m) => !stored.has(m));
+  return { history, state: "trimmed", trimmedCalls: supplied.map((m) => String(m.tool_call_id)) };
+}
+
+/**
+ * The file's messages exactly as stored — UNTRIMMED, but refused like `openConversation` if unconverted.
  *
  * For the one caller that must know what `trim` dropped: a resume appends after the file's last line, so
  * a dropped orphan left on disk would sit in front of every later turn (`Session.open`).

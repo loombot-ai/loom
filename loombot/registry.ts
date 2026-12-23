@@ -23,8 +23,8 @@ import {
   deriveName,
   idTime,
   listSessions,
-  loadSession,
   type NameFrom,
+  openConversation,
   readName,
   renameSession,
   sessionName,
@@ -1704,8 +1704,8 @@ export class Registry {
    * had just been talking to, though nothing had been lost.
    *
    * **This is not the second account, and it is one line away from being one, so: nothing is stored and
-   * nothing is merged.** `loadSession` is the same reader a resume goes through (`session.ts:108`,
-   * `const resume = file ? loadSession(file) : undefined`), `projectRich` is the same projection the
+   * nothing is merged.** `openConversation` is the same reader a resume goes through (`Session.open`),
+   * `projectRich` is the same projection the
    * open branch uses, and `project` skips the system message — so an open agent and a closed one
    * project the same items from the same bytes, and there is no second code path deciding what was
    * said. A second ACCOUNT would be a list kept BESIDE the transcript, able to disagree with it. This
@@ -1896,7 +1896,7 @@ export class Registry {
     if (hit && hit.file === file && hit.key === key) return hit.items;
     let items: WebItem[];
     try {
-      items = projectRich(loadSession(file), {
+      items = projectRich(openConversation(file).history, {
         notices: this.notices(id),
         pictures: this.pictures(sess),
       });

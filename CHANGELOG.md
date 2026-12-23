@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`loom-trajectory.json` says how the conversation was entered**: `extra.loom_entry` is `{ state, trimmed_calls }`,
+  `fresh`, `resumed` or `trimmed` (a crash left calls with no result, and these are the ones loom answered), from
+  `run.json`'s new `entry`.
 - **A loaded `loom acp` session no longer repeats its opening's call ids.** Each process runs a new opening of the
   client's mounts; its calls are now numbered past the highest opening id already in the history, where they started again
   at `loom_opening_1` and a provider refuses a request that repeats a call id.
