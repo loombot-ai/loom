@@ -205,6 +205,8 @@ export class LoomBackend implements Backend {
       ),
       sessionFile,
       mode: "interactive",
+      // A time limit is what makes it a task; without one a client shows the replies and a person may answer.
+      frontEnd: this.cfg.ttlSec ? "task" : "client",
     }, {
       trajectory: this.#trajectoryOf(id),
       sessionId: id,

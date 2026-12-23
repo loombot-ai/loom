@@ -90,8 +90,9 @@ export type SessionOptions = Omit<RolloutOptions, "provider"> & {
    * prompt (`FRONT_END_LINE`, `worker/system_prompt.ts`).
    *
    * Session-only for the same reason as `apps`: a fact about the SURROUNDINGS. loombot passes `"web"`
-   * (`loombot/registry.ts`), an interactive `loom` passes `"terminal"` (`main.ts`), and task mode, tests and
-   * harbor pass nothing — absent is a prompt byte-identical to one from before this existed. It reaches the
+   * (`loombot/registry.ts`), an interactive `loom` passes `"terminal"` and task mode `"task"` (`main.ts`),
+   * `loom acp` passes `"task"` with a time limit and `"client"` without (`acp/backend.ts`), and a test that
+   * opens a session directly may pass nothing — absent is a prompt byte-identical to one from before this existed. It reaches the
    * ROOT only (`Rollout.start`); a sub-agent's person is its parent. No URL or port (ruling 4 of
    * `tracking:apps-register-themselves`), and loombot's bind address is not what a remote person uses.
    *
@@ -112,15 +113,22 @@ export type SessionOptions = Omit<RolloutOptions, "provider"> & {
 
 /**
  * The harness notice for a conversation reopened through a different front end than it was last open in —
- * or `undefined` when there is nothing to say: either side unknown (a task run, or a previous run whose
- * run.json predates the record) or the same front end.
+ * or `undefined` when there is nothing to say: either side unknown (a caller that names none, or a previous
+ * run whose run.json predates the record) or the same front end.
  */
+const WHERE: Record<FrontEnd, string> = {
+  web: "the loombot web page",
+  terminal: "a terminal",
+  client: "a client program",
+  task: "a task",
+};
+
 export function frontEndNotice(
   now: FrontEnd | undefined,
   was: FrontEnd | undefined,
 ): ChatMessage | undefined {
-  if (!now || !was || now === was) return undefined;
-  const where = (fe: FrontEnd) => fe === "web" ? "the loombot web page" : "a terminal";
+  if (!now || !was || now === was || !Object.hasOwn(WHERE, was)) return undefined;
+  const where = (fe: FrontEnd) => WHERE[fe];
   const text = `[loom] resumed in ${where(now)}; this conversation was last open in ${where(was)}.`;
   return {
     role: "user",

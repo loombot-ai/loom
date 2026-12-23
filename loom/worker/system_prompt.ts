@@ -52,12 +52,14 @@ export interface Caps {
  * Which front end the ROOT agent talks to its person through — told in one line (`FRONT_END_LINE`).
  *
  * A fact about the SURROUNDINGS, like `SessionOptions.apps`: loombot passes `"web"`, an interactive `loom`
- * passes `"terminal"`, and task mode, tests and harbor pass nothing. Only the ROOT is told — a sub-agent's
+ * passes `"terminal"`, `loom acp` passes `"task"` when a task time limit is set and `"client"` when not,
+ * CLI task mode (harbor included, which runs it) passes `"task"`, and tests that open a session directly pass
+ * nothing. Only the ROOT is told — a sub-agent's
  * "person" is its parent, which briefs it if the front end matters. NO URL and NO port, on purpose
  * (`tracking:apps-register-themselves` ruling 4): an app never learns loombot's port, and loombot's bind
  * address is not the address a remote person reaches it at.
  */
-export type FrontEnd = "web" | "terminal";
+export type FrontEnd = "web" | "terminal" | "client" | "task";
 
 /**
  * The line itself, one per front end. Each claim was checked against the code it describes:
@@ -69,6 +71,11 @@ export type FrontEnd = "web" | "terminal";
  *             (`loom/cli/transcript.ts`, `textOf`). An app needs the layer loombot passes as
  *             `SessionOptions.apps`, so in a terminal `/app/register` refuses with `NO_APP_LAYER` — which is
  *             what makes `building-a-loom-app` and `file-viewer` web-only.
+ *   client    `loom acp` with no time limit: an ACP client (an editor, or another program) renders the
+ *             replies, and a person may be at it — nothing says one is not.
+ *   task      a time limit is set (`loom acp`), or CLI task mode: the run ends unattended — no turn waits
+ *             for a person — and its result is what it leaves. Facts only; advice for such a run belongs in
+ *             the library, not in this line.
  */
 export const FRONT_END_LINE: Record<FrontEnd, string> = {
   web:
@@ -78,6 +85,9 @@ export const FRONT_END_LINE: Record<FrontEnd, string> = {
     "You are talking to a person in a terminal on this machine. A terminal cannot draw an image — " +
     "`![alt](path)` in your reply shows only as its text and path, so name the path; the web-only library " +
     "entries (apps, the file viewer) do not work here.",
+  client: "A client program shows your replies, and a person may answer them.",
+  task:
+    "This run is a task: no person will answer your questions, and it is judged by what you leave.",
 };
 
 /**
@@ -128,7 +138,7 @@ export function buildSystem(
     TURNS,
 
     extra,
-    // The ROOT's front end, one line of its own. Absent for task mode, tests, harbor and EVERY sub-agent,
+    // The ROOT's front end, one line of its own. Absent for EVERY sub-agent and a test that names none,
     // and then the prompt is byte-identical to one from before it existed (the rule `extra` follows).
     frontEnd ? "\n" + FRONT_END_LINE[frontEnd] : "",
     context,

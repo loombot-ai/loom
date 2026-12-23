@@ -240,8 +240,8 @@ export function sessionOptions(
     // has one (`--task-ttl` or the default), an interactive run only when `--task-ttl` is given.
     ...(ctx.mode === "task" || args["task-ttl"] !== undefined ? { opening: taskEntryRead() } : {}),
     ...(ctx.seed ? { seed: ctx.seed } : {}),
-    // The person is at a TERMINAL only when this is interactive; task mode is a pipe, and says nothing.
-    ...(ctx.mode === "interactive" ? { frontEnd: "terminal" as const } : {}),
+    // The person is at a TERMINAL only when this is interactive; task mode is a task, with or without a limit.
+    frontEnd: ctx.mode === "interactive" ? "terminal" : "task",
     // Both are the same signal — "look at the transcript again". Interactive only: task-mode
     // stdout is the result channel a gym parses.
     onHandoff: ctx.obs?.onHandoff,
