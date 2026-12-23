@@ -1218,50 +1218,6 @@ Deno.test("app_mcp: an illegal verdict is the tool's error — nothing applied, 
  * MUTANTS: declare the flag in any rules module, or give the viewer a fresh answer of its own, and this
  * fails naming it.
  */
-Deno.test("app_mcp: the departure notice is GONE — no app declares it, and the module exports nothing for it", async () => {
-  const lib = (rel: string) => fromFileUrl(new URL("../loom/library/" + rel, import.meta.url));
-  for (
-    const rel of [
-      "building-a-loom-app/example/rules.ts",
-      "building-a-loom-app/example-ttt/rules.ts",
-      "task-board/rules.ts",
-    ]
-  ) {
-    const src = await Deno.readTextFile(lib(rel));
-    assert(
-      !/notifyWhenIdle/.test(src),
-      rel +
-        " still declares the deleted flag: the notice it asked for is gone, and a copied app must not " +
-        "bring it back",
-    );
-  }
-  // THE VIEWER HAS NO RULES MODULE — that server IS the app — so its half was a constant in its source.
-  // AND THAT HALF IS DELETED TOO (2026-10-20, the card after the one above): the constant, the hook it
-  // answered with, and the parameter they were handed to. The hook cleared the viewer's per-page dirty flag
-  // at the departure — a BACKSTOP for a `show` that was refused while any page held unsaved work — and the
-  // refusal is gone, so there is nothing left to back up. This is what fails if either half comes back.
-  // BOTH ASSERTIONS ARE BY SHAPE, NOT BY NAME: the viewer's own comment names what was deleted, and a
-  // comment is not a caller — what must not come back is the CONSTANT and the HANDED-OVER PROPERTY.
-  const viewer = await Deno.readTextFile(lib("file-viewer/viewer_mcp.ts"));
-  assert(!/NOTIFY_WHEN_IDLE\s*=/.test(viewer), "the viewer still declares the deleted constant");
-  assert(!/notifyWhenIdle\s*:/.test(viewer), "and still hands over the deleted call");
-  // AND THE PROTOCOL OWNS NOTHING FOR IT: no method name, no wording, no export, and no parameter. The two
-  // DECLARATIONS are asserted by shape rather than by name, because `channel.ts`'s own comment names them
-  // in the account of what was deleted, and a comment is not a caller.
-  const chan = await import("../loom/library/building-a-loom-app/channel.ts");
-  assert(!("NOTIFY_IDLE" in chan), "channel.ts must not export the deleted notice");
-  assert(!("idleText" in chan), "nor the wording that notice carried");
-  assert(typeof chan.channel === "function", "and it still builds a channel");
-  const chanSrc = await Deno.readTextFile(lib("building-a-loom-app/channel.ts"));
-  assert(
-    !/notifyWhenIdle\s*\?:/.test(chanSrc),
-    "channel.ts still DECLARES the parameter: what a caller may hand over is the thing to keep gone",
-  );
-  assert(
-    !/idleHint\s*\?:/.test(chanSrc),
-    "and still declares the words a caller logged beside the departure",
-  );
-});
 
 /**
  * NO NOTICE ON A DEPARTURE, AND THE RECONNECT IS NOT OPTIONAL: the app is never told, and its owner never

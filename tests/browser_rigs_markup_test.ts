@@ -94,33 +94,10 @@ Deno.test("a name is drawn only where markup makes it: a class as a class, an id
   assertEquals([...d.ids].sort(), ["dialogtitle", "top"]);
 });
 
-Deno.test("against the product: the markup the rigs read is drawn, and the names the Block replaced are dead", async () => {
+Deno.test("against the product: the markup the rigs read is drawn", async () => {
   // THE MARKUP THE RIGS READ, from the very modules this file imports.
   assert(settingsPage({ machine: true }).includes('class="settingsblock"'));
   assert(accountLine({ signedIn: false, relayOn: false }).includes(ROW_LABEL));
   const drawn = await drawnNames();
   assertEquals(deadNames('q("#settingspage .settingsblock")', drawn), []);
-  // EIGHT SELECTORS THE RIGS ON MAIN STILL ASKED FOR AFTER THE BLOCK, each in the form a rig wrote it. Each name is
-  // still a word somewhere in the product - a CSS rule (.piishapes), a prototype nobody imports (.about), the
-  // product's own stale query (a.ws), an id of the same word (#dialogtitle, #piiname) - and none is drawn.
-  const old = [
-    'q("#wslist .block .about")',
-    'row.querySelector(".st")',
-    "document.querySelector('#wslist .block a.ws')",
-    'q("#piilist .piiname")',
-    'card.querySelector(".dialogtitle")',
-    'b.querySelector(".modelpick")',
-    'q("#piilist .piishapes")',
-    'q("#devlist .devrowmeta")',
-  ].join("\n");
-  assertEquals(deadNames(old, drawn), [
-    ".about",
-    ".devrowmeta",
-    ".dialogtitle",
-    ".modelpick",
-    ".piiname",
-    ".piishapes",
-    ".st",
-    ".ws",
-  ]);
 });

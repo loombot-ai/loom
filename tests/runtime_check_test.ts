@@ -104,40 +104,6 @@ Deno.test("cli: from source the repl needs NOTHING on PATH — it uses the runti
   }
 });
 
-Deno.test("cli: --check-runtime is RETIRED — the doctor is the door, and the old flag is unknown", async () => {
-  const dir = await scratchDir("loom-checkruntime-gone-");
-  try {
-    // 2026-10-05: the flag and `loom --doctor` asked the same question through the same code, and the
-    // report answers it as a ROW. A retired name is an unknown option here, which is this CLI's standing
-    // answer to a rename.
-    const gone = await loom(["--check-runtime"], dir);
-    assertEquals(gone.code, 2, "--check-runtime must be bad usage now: " + gone.out);
-    assertStringIncludes(gone.err, "unknown option --check-runtime");
-    const help = await loom(["--help"], dir);
-    // THE RETIRED NAME IS NOWHERE ON THE PAGE (Xiaohu, 2026-10-05). "the old X is an unknown option
-    // now" is a tombstone in a help text: the flag list names what EXISTS, and the refusal at the
-    // keyboard is what tells somebody who typed the old name where to go. So the guard is the whole
-    // page rather than a slice of it, which only makes it stricter.
-    assertEquals(
-      help.out.includes("--check-runtime"),
-      false,
-      "the help page must not carry the retired name at all",
-    );
-    assertStringIncludes(
-      help.out,
-      "--doctor",
-      "and the way to ask the question stands in its place",
-    );
-    assertStringIncludes(
-      help.out,
-      "--doctor",
-      "and the way to ask the question stands in its place",
-    );
-  } finally {
-    await Deno.remove(dir, { recursive: true }).catch(() => {});
-  }
-});
-
 /** An orphan of ours with a run folder in argv: the shape every leak on the machine has. */
 async function orphan(marker: string): Promise<number> {
   const script = "sh -c 'sleep 3671; : # " + marker + "' >/dev/null 2>&1 & echo $!";

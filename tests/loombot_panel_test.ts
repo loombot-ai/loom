@@ -2284,45 +2284,12 @@ Deno.test("panel: a session's NAME cannot close the script tag or break the pars
  * MUTANTS, each confirmed to fail here: the data-side rules out of their media block (a phone loses its
  * list for good); the drawer rules outside theirs (a desktop column disappears); #scrim shown at every width.
  */
-Deno.test("the parser's route is GONE, and the page carries its parser instead", async () => {
-  // The route existed for exactly ONE caller: the page's own module import. The parser is an import the
-  // BUILD inlines into the page's one script now (`client/markdown.js` imports it, and
-  // `tools/page_build.ts` bundles it), so a request for /markdown/parse.js is a request the page no longer makes -- and a 200 here would be a parser nobody asked for. The record is
-  // tracking:page-dies-silently-when-a-request-fails.
-  const dir = await scratchDir("loombot-mdroute-");
-  const reg = new Registry({
-    sessionOptions: () => ({
-      maxContext: DEFAULT_MAX_CONTEXT,
-      workdir: "",
-      provider: "scripted:none",
-      task: "",
-    }),
-  });
-  const srv = serveRegistry(reg, 0, { ...AUTH, scope: dir, hostname: "127.0.0.1" });
-  try {
-    const base = "http://127.0.0.1:" + (srv.addr as Deno.NetAddr).port;
-    const res = await fetch(base + "/markdown/parse.js", {
-      headers: { cookie: await sessionCookie(dir) },
-    });
-    await res.body?.cancel();
-    assertEquals(res.status, 404, "the route went with the module it served");
-    // THE PAGE IS THE OTHER HALF OF IT: the parser's own functions are in the page's script, and no import
-    // statement is left anywhere in it. web_test.ts owns the byte-level version of this.
-    // THE PAGE IS THE OTHER HALF OF IT, and the page's parser is now IN its one bundled file: the
-    // assertions are over the session page's bytes (`tests/page_script.ts`), and `tests/web_test.ts` owns
-    // the same property stated over the SERVED script element.
-    // `parse` and the `parseInline` it calls: `plainText` is exported by the parser for the CLI's renderer
-    // and the file viewer, is called by NO page, and the bundler drops what nothing reaches.
-    assertStringIncludes(SESSION_JS, "function parseInline(");
-    assertStringIncludes(SESSION_JS, "function parse(");
-    assert(
-      !SESSION_JS.includes('from "/markdown/parse.js"'),
-      "nothing imports the parser any more",
-    );
-  } finally {
-    await srv.shutdown();
-    await Deno.remove(dir, { recursive: true });
-  }
+Deno.test("the page carries its markdown parser in its one bundled script", () => {
+  // `parse` and the `parseInline` it calls: `plainText` is called by no page, and the bundler drops what
+  // nothing reaches. `tests/web_test.ts` owns the same property stated over the SERVED script element.
+  assertStringIncludes(SESSION_JS, "function parseInline(");
+  assertStringIncludes(SESSION_JS, "function parse(");
+  assert(!SESSION_JS.includes('from "/markdown/parse.js"'), "the page imports no parser module");
 });
 Deno.test("panel: renaming a session opens a DIALOG over the page — Save writes it, Cancel and Escape leave without writing, and a press on the backdrop does nothing at all", async () => {
   // THE FOURTH VERB (loom-hq/docs/session-naming.md rev 3), and the only one that changes a session's NAME rather

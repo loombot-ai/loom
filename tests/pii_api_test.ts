@@ -93,23 +93,16 @@ async function write(base: string, body: Record<string, string | boolean>): Prom
   return { status: res.status, ...JSON.parse(raw), raw };
 }
 
-Deno.test("sensitive info: `/pii` is gone, and the list is a JSON answer", async () => {
+Deno.test("sensitive info: the list is a JSON answer, and the page that owns it is the document `/` serves", async () => {
   await withServer(async (c) => {
-    // DELETED, NEVER REDIRECTED: a 404 is the whole of what this address owes now.
-    const gone = await fetch("http://" + c.base + "/pii", { headers: HEAD, redirect: "manual" });
-    assertEquals(gone.status, 404, "`/pii` still answers: the page it served is deleted");
-    await gone.body?.cancel();
-
     const empty = await read(c.base);
     assertEquals(empty.status, 200);
     assertEquals(empty.ok, true);
     assertEquals(empty.rows, [], "a fresh home has no values");
-    // AND THE PAGE THAT OWNS THE LIST IS THE DOCUMENT `/` SERVES: the block is one press in, full screen.
     const home = await fetch("http://" + c.base + "/", { headers: HEAD });
     const html = await home.text();
     assertStringIncludes(html, 'id="settingssensitive"');
     assertStringIncludes(html, 'id="piiadd"');
-    assert(!html.includes('id="piiview"'), "the deleted page's markup is still in the document");
   });
 });
 

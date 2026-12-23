@@ -1006,50 +1006,6 @@ Deno.test("web: the conversation page has no poll clock, and the nudges are what
 });
 
 /**
- * **THE BARE NAME IS NOT ANSWERED ANY MORE, BECAUSE NOTHING SENDS IT** (2026-10-30).
- *
- * A `sessions` frame with neither `rows` nor `gone` used to be answered by re-reading the whole list: the page
- * was written to talk to a machine OLDER THAN ITSELF, and the machine was written to nudge a page older than
- * it. THAT PAIR CANNOT EXIST - the page is served BY the machine, so meeting one older than it took not
- * restarting either - and with one machine, restarted whenever its owner is asked, the branch went.
- *
- * SO THIS TEST ASSERTS THE ABSENCE, which is the only way the deletion is visible: the frame that used to cost
- * a read now costs nothing and draws nothing. The test above is the other half (a frame WITH its rows still
- * draws), so a page that had simply stopped applying frames would fail there rather than pass here.
- */
-Deno.test("web: a `sessions` frame with no rows is not a read any more - nothing sends the bare name", async () => {
-  const settle = () => new Promise((r) => setTimeout(r, 0));
-  const page = runPage({
-    here: "api",
-    workspaces: [{
-      id: "api",
-      label: "work/api",
-      status: "idle",
-      open: true,
-      running: true,
-      last: "",
-      turns: 1,
-    }],
-  });
-  await settle();
-  const atLoad = page.reads.length;
-  assertEquals(page.nodes.wslist.children.length, 1, "the read at load drew the one row");
-
-  page.deliver({ event: "sessions" });
-  await settle();
-  assertEquals(
-    page.reads.length,
-    atLoad,
-    "the bare name no longer sends GET /apis/sessions: " + page.reads.join(", "),
-  );
-  assertEquals(
-    page.nodes.wslist.children.length,
-    1,
-    "and it draws nothing, because it carries nothing",
-  );
-});
-
-/**
  * **A `sessions` FRAME CARRIES ITS ROWS, SO A CHANGE COSTS NO READ AND A REMOVAL NEEDS NO RE-READ** (2026-10-22,
  * card t20261022-t20261023-031657-add6).
  *

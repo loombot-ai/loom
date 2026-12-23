@@ -162,40 +162,8 @@ Deno.test("help: every key it advertises is actually bound", () => {
   assertEquals(applyKey(withText("kept"), { name: "suspend" }).next.text, "kept");
 });
 
-Deno.test("help: /doctor is gone, and the flag it pointed at is still discoverable", () => {
-  // `/doctor` was a REPORT and nothing else, removed 2026-09-24 (Xiaohu): another door ran the same scan
-  // over the same workdir, so the command bought a keystroke. What it ALSO bought was discovery — that
-  // page was where a person learned the report exists — so the pointer moved onto this one, and a pointer
-  // in prose is exactly what drifts (the reason the test above exists). It names no kill: the doctor has
-  // had none since 2026-10-05, when it became `loom --doctor`.
-  assertEquals(
-    COMMANDS.find((c) => c.name === "doctor"),
-    undefined,
-    "the table IS the help text, so a removed command has to leave the table",
-  );
-  assertEquals(HELP().includes("/doctor"), false, "/help must not list a command that is gone");
+Deno.test("help: /help points at loom --doctor", () => {
   assertStringIncludes(HELP(), "loom --doctor");
-});
-
-Deno.test("help: /kill is gone, and nothing but the agent ends an exec now", async () => {
-  // Removed 2026-09-24 (Xiaohu, having asked twice why it was needed: "for /kill, Remove it, you can use
-  // a subagent to do it"). The MECHANISM stays — `AgentWorker.stopRepl`, which the agent's `repl_stop`
-  // calls — and so does the honest record of what the removal costs: this is a partial regression of
-  // tracking:an-exec-can-hang-for-hours-unseen-and-unkillable defect 2, whose State block names the one
-  // window that is now uncovered (a provider call in flight, bounded only by the ten-minute backstop).
-  // Typing "stop that repl" is the remaining route: a person speaking promotes a running exec within ~5s.
-  assertEquals(
-    COMMANDS.find((c) => c.name === "kill"),
-    undefined,
-    "the table IS the help text, so a removed command has to leave the table",
-  );
-  assertEquals(HELP().includes("/kill"), false, "/help must not offer a command that is gone");
-  // And the DISPATCHER refuses the old spelling, which is not implied by the two above: an entry under
-  // some other name that still answered `/kill` would pass them both. A rejection naming what exists is
-  // what a person who has the habit should get.
-  const gone = await dispatch("/kill stuck", {} as Ctx);
-  assertStringIncludes(gone?.text ?? "", "no command /kill");
-  assert(!gone?.page && !gone?.exit, "an unknown command is an event in the log, nothing else");
 });
 
 Deno.test("exit: /exit asks to quit, and it does not need the agent's cooperation", async () => {

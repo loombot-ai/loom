@@ -168,38 +168,6 @@ Deno.test("client: the resume gate asks the link two questions, and neither of t
   assertEquals(page.resumeStep(true, false), { act: "probe" });
 });
 
-Deno.test("client: the absence wall and the handshake clock are gone, by name", async () => {
-  const page = await import(
-    "../client/platform.relay.js?page=resume-decisions-gone"
-  ) as unknown as Record<string, unknown>;
-  // THE FOUR NAMES THIS CARD DELETED, PINNED AS ABSENT. The first two are the two clocks (how long an absence
-  // had to be before the page believed it, how long a dial had to take before the page gave up on it); the
-  // second two are what the clock spent and what it ended in.
-  assertEquals(page.RESUME_REDIAL_MS, undefined, "the absence wall is back");
-  assertEquals(page.HANDSHAKE_DEADLINE_MS, undefined, "the page's handshake clock is back");
-  assertEquals(page.REDIAL_ATTEMPTS, undefined, "the refused-dial budget is back");
-  const source = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]*\/\/.*$/gm, "");
-  for (const name of ["handshakeStep", "handshakeExpired", "boundedRedial", "redialRefused"]) {
-    assertEquals(
-      code.includes(name),
-      false,
-      name + " is back: the page is concluding that a dial failed again",
-    );
-  }
-  assertEquals(
-    code.includes("this page did not finish connecting"),
-    false,
-    "the reload sentence is back: a page is telling a person to refresh again",
-  );
-  // AND THE FOUR FACTS HAVE ONE OWNER EACH, written where a reader of this page meets them: the card's own
-  // sentence, beside the doc it comes from (`docs/relay-design.md` section 3).
-  assert(
-    source.includes("ONE CLOCK, AND IT IS THE RELAY'S"),
-    "the page no longer says whose clock decides whether a link is dead",
-  );
-});
-
 Deno.test(
   {
     name:

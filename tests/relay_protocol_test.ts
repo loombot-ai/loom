@@ -1223,14 +1223,14 @@ Deno.test("a state frame carrying anything else is refused, and the pin is the B
       '{"peer":"state","session":"s\\u002d1","state":"idle","since":7}',
       good + "\n",
       " " + good,
-      // A MISSING FIELD, A NULL, AN ARRAY, AND THE FRAME THIS ONE REPLACED - not tolerated in either direction: a
-      // reader that took both would be a reader with two formats to keep true.
+      // A MISSING FIELD, A NULL, AN ARRAY, AND A FRAME OF ANOTHER KIND - not tolerated: a reader that took more
+      // than one shape would be a reader with two formats to keep true.
       '{"peer":"state","session":"s-1","state":"idle"}',
       '{"peer":"state","session":"s-1","since":7}',
       '{"peer":"notify","session":"s-1","state":"idle","since":7}',
       '{"peer":"notify","session":"s-1","state":"finished","name":""}',
       '{"loom":"state","session":"s-1","state":"idle","since":7}',
-      // AND SOMEONE ELSE'S LANGUAGE ON THIS CHANNEL (`drop` was deleted 2026-11-03: a machine cannot end a session).
+      // AND SOMEONE ELSE'S LANGUAGE ON THIS CHANNEL (a machine cannot end a session).
       '{"peer":"leave","id":7}',
       '{"peer":"drop","id":7}',
     ]
@@ -1277,14 +1277,12 @@ Deno.test("the relay numbers what it hands a browser: four bytes in front, and t
   assertEquals(unnumberMessage(numberMessage(7, body)).msg, 7);
 });
 
-Deno.test("peer control: join and leave round-trip, and `drop` is nobody's word any more", () => {
+Deno.test("peer control: join and leave round-trip, and nothing else is a control", () => {
   for (const peer of ["join", "leave"] as const) {
     assertEquals(decodePeerControl(encodePeerControl({ peer, id: 42 })), { peer, id: 42 });
   }
-  // THE THIRD WORD IS GONE, AND IT IS ASSERTED AS GONE (2026-11-03, card t20261103-162746-54c1): a `drop` is now
-  // text this end does not know, not a control it acts on - which is the one thing that keeps a machine from
-  // being able to end a browser's session. `encodePeerControl` cannot even write it (the type has two members), so
-  // the frame is written by hand, the way an older or stranger relay would send it.
+  // A MACHINE CANNOT END A BROWSER'S SESSION: a `drop` frame is text this end does not know, not a control it
+  // acts on. `encodePeerControl` cannot write it (the type has two members), so the frame is written by hand.
   assertEquals(decodePeerControl('{"peer":"drop","id":7}'), null);
   // The channel also carries the liveness probe, and a relay may say more than this end knows (a name,
   // say); none of it is a control message.

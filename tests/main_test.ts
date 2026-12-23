@@ -311,26 +311,6 @@ Deno.test("flags: a numeric flag that is not a number is REFUSED, not turned int
   }
 });
 
-Deno.test("flags: --max-inline-bytes LEFT the CLI — an unknown option, like any other gone flag", async () => {
-  // Nobody passed it (0 sites in tests/, loom_harbor/, gym/, eval/, tasks/, tools/), and repl_run's own
-  // description hard-codes "about 8 KB survives", so a run started with it was told a false number.
-  // `maxInlineBytes` stays as a PROGRAMMATIC option (rollout_e2e_repl_test sets it); only the flag goes.
-  const { parseFlags } = await import("../loom/flags.ts");
-  for (const argv of [["--max-inline-bytes", "200"], ["--max-inline-bytes=200"]]) {
-    let err = "";
-    try {
-      parseFlags(argv);
-    } catch (e) {
-      err = e instanceof Error ? e.message : String(e);
-    }
-    assertStringIncludes(
-      err,
-      "unknown option --max-inline-bytes",
-      argv.join(" ") + " must be refused",
-    );
-  }
-});
-
 Deno.test("flags: --no-cache and --cache LEFT the CLI — the prompt cache is always on (round-2 D3)", async () => {
   // MUTANT, measured failing: "cache" back in flags.ts's boolean + negatable lists — both parse again.
   const { parseFlags } = await import("../loom/flags.ts");

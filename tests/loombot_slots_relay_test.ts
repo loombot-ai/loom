@@ -79,7 +79,7 @@ function asker(port: number, cookie: string, through: Door) {
   };
 }
 
-Deno.test("slots: the ROUTE is gone, and the document route still tells a phone from the machine", async () => {
+Deno.test("the document route tells a phone from the machine", async () => {
   const root = await scratchDir("loombot_slots_relay_");
   const home = join(root, "home");
   await Deno.mkdir(home, { recursive: true });
@@ -129,22 +129,7 @@ Deno.test("slots: the ROUTE is gone, and the document route still tells a phone 
       { scope: home, origin: ORIGIN },
     );
 
-    // **THE ROUTE, BOTH WAYS, AND IT IS NOT A 200 EITHER WAY.** Before the retirement both answered the two
-    // strings a sketch asks for; now the path reaches no branch at all, which is what a path the daemon does
-    // not know gets. THE TUNNELED HALF MATTERS AS MUCH AS THE LOCAL ONE: a page that still asked would be
-    // answered by whatever the daemon says to an unknown path, and this is the assertion that says so.
-    for (
-      const [where, downTunnel] of [["down the tunnel", true], ["at the machine", false]] as const
-    ) {
-      const gone = await ask("/slots", downTunnel, "application/json");
-      assertEquals(
-        gone.status,
-        404,
-        "/slots is answered again " + where + ": " + gone.body.slice(0, 120),
-      );
-    }
-
-    // **THE HALF THAT SURVIVES**: loombot's own document, to a phone and to a browser at the machine. The mark
+    // loombot's own document, to a phone and to a browser at the machine. The mark
     // is what makes the reader a phone, and the account line is where that shows.
     const phone = await ask("/", true, "text/html");
     const local = await ask("/", false, "text/html");

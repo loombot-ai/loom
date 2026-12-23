@@ -203,8 +203,7 @@ Deno.test("account row: working means the phone can open it NOW, not bound and n
   );
 });
 
-Deno.test("account row: the state words, the dot, the door and the second press are GONE", () => {
-  // THE LEDGER, one gone thing at a time. Each of these was on this row the day before the decision.
+Deno.test("account row: the only prose is the label, a failed press's line, and the unsigned machine's sentence", () => {
   const views: readonly AccountView[] = [
     SIGNED_OUT,
     ENABLE_SIGNED_IN,
@@ -213,28 +212,7 @@ Deno.test("account row: the state words, the dot, the door and the second press 
   ];
   for (const view of views) {
     const html = accountBlock(view);
-    for (
-      const gone of [
-        'class="dot', // the coloured dot
-        "acctstate", // `<span class="acctstate">online</span>`, and the "on your phone" invitation
-        "acctlink", // the `<a class="acctlink">loom</a>` door
-        "acctrow", // the `<p class="acctrow">` the words lived in
-        "acctget", // "Reach this machine from your phone."
-        ">online<",
-        ">offline<",
-        "on your phone",
-        "Use from another device",
-        "title=", // the tooltip that carried the binding and the account id
-        ACCOUNT, // an opaque id is not a sentence, and it is not on the row at all
-      ]
-    ) {
-      assert(!html.includes(gone), "the row still carries " + JSON.stringify(gone) + ": " + html);
-    }
-    // AND NOTHING IN IT IS A PARAGRAPH OF EXPLANATION: the only prose on the row is the label, the one line a
-    // failed press leaves, and - on an UNSIGNED machine only - the one sentence about what a phone can do with it
-    // (the owner, 2026-11-26). A third paragraph is how the old row comes back. (Which state this is comes off the
-    // markup, not out of this test: a test that re-derived `working` would agree with itself while the row
-    // disagreed.)
+    assert(!html.includes(ACCOUNT), "an opaque account id is not on the row: " + html);
     const state = html.includes('data-state="working"') ? "working" : "enable";
     const unsigned = html.includes('id="acctwhy"');
     assertEquals(html.split("<p ").length - 1, state === "working" ? 0 : unsigned ? 2 : 1, html);

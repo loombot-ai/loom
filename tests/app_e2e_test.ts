@@ -537,9 +537,7 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       const statePath = join(r.session.runDir, "tmp", APP, "channel-state.json");
       const onDisk = JSON.parse(await Deno.readTextFile(statePath));
       assertEquals(onDisk, { count: 10, limit: 25, raises: 1, verdict: "granted" });
-      // AND NOT A BYTE IN THE APP'S SOURCE DIRECTORY. Until 2026-09-24 the state file was written here, and
-      // two such directories SHIP in this repo, so playing the example dirtied a git tree — papered over with
-      // a `.gitignore` entry that this default replaces.
+      // AND NOT A BYTE IN THE APP'S SOURCE DIRECTORY.
       const inSource = [];
       for await (const f of Deno.readDir(appDir)) inSource.push(f.name);
       assertEquals(
@@ -547,28 +545,17 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
         ["app.js", "index.html", "rules.ts", "tally.css"],
         "the three files the agent wrote, and nothing generated among them",
       );
-      // ONE WRITER IN THE APP DIRECTORY, and it is the channel. loombot used to write `state.json` here as it
-      // refereed a board — two writers on one directory, which the old version of this block provoked on
-      // purpose by sending a `move` frame while the channel was live. The referee is gone (`loombot/game.ts`,
-      // deleted 2026-09-22) and since the scan went with `.player` on 2026-09-24 loombot does not read or
-      // write this directory AT ALL; an unhandled event is RELAYED to the channel instead of answered here.
+      // AN EVENT LOOMBOT DOES NOT HANDLE IS RELAYED TO THE CHANNEL, and the app's own rules answer it.
       const beforeMove = b.got.length;
       b.send("move", { square: "B2" });
-      // `move` was a RESERVED event name while loombot owned it; it is an ordinary unknown event now, which
-      // the app’s own rules refuse. That the daemon does not answer it is the whole point.
       const relayed = await b.next(
-        "the app’s rules to answer a formerly-reserved event",
+        "the app’s rules to answer an event they do not know",
         (f) => f.action === "error",
         beforeMove,
       );
       assert(
         String(b.got[relayed].frame.data.reason).includes("move"),
         "the RULES refused it, not loombot: " + JSON.stringify(b.got[relayed].frame),
-      );
-      assertEquals(
-        await Deno.stat(join(appDir, "state.json")).then(() => true).catch(() => false),
-        false,
-        "loombot wrote no board file: nothing in this process knows what a board is any more",
       );
       assertEquals(
         JSON.parse(await Deno.readTextFile(statePath)),

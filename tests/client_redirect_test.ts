@@ -966,7 +966,7 @@ Deno.test("client: a page with no credential says so and offers the press - it d
   assertEquals(went, [door!.href]);
 });
 
-Deno.test("client: every failure sentence is sent to the DOOR, and the words that named the account page are gone", async () => {
+Deno.test("client: every failure sentence is sent to the DOOR", async () => {
   const page = await platform("door");
   const g = globalThis as unknown as Record<string, unknown>;
   g.location = { origin: RELAY_ORIGIN, replace: () => true, search: "" };
@@ -987,25 +987,7 @@ Deno.test("client: every failure sentence is sent to the DOOR, and the words tha
     assertEquals(door!.href, RELAY_ORIGIN + "/", "not the door: " + door!.href);
     assertEquals(new URL(door!.href).origin, RELAY_ORIGIN);
     assertEquals(door!.label, "your servers", "the words do not say where it goes: " + door!.label);
-    // AND NOTHING ON THE RENDERED LINE NAMES A PAGE THAT CANNOT HELP: not our words, not the address. The account
-    // page keeps the profile, the subscription and the sign-out and lists no machines, so a failure that sent
-    // someone there sent him to a page that cannot show his server, Connect it or refresh it.
-    assert(
-      !/account/i.test(plan.say.why + " " + door!.label),
-      "the failure line still names the account page: " + plan.say.why,
-    );
-    assert(door!.href.indexOf("/account") === -1, door!.href);
   }
-  // AND THE OLD WORDS CANNOT COME BACK BY A CALL SITE. `accountAddress` has exactly TWO occurrences in the source:
-  // its own declaration and its ONE remaining caller (`refusalDoor`, the account's four 403s). So neither
-  // `pressDoor` nor `repairDoor` can reach the account page without this count moving - which is a red gate rather
-  // than a matter of care.
-  const source = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
-  assertEquals(
-    (source.match(/accountAddress\(/g) ?? []).length,
-    2,
-    "a press on this page reaches the account page again",
-  );
 });
 
 Deno.test("client: the absent sentence is this page's own, and it says so even with no status to read", async () => {

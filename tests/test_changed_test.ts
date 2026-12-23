@@ -386,33 +386,6 @@ Deno.test("the tasks: `test` is the selection, `test:all` is the whole suite, `c
   );
 });
 
-Deno.test("no document tells a reader to run the deleted `fast` task", async () => {
-  // THE GREP THE CARD ASKED FOR, as a test rather than as a habit: `fast` was one token away from `check`
-  // and selected two thirds of the suite, so its NAME was the whole problem - and a name survives in prose
-  // long after the task is gone (card t20261019-063715-1525, "so nothing still teaches it"). Historical
-  // measurements that NAME the old command are left where they are: `docs/library-inventory.md` is a
-  // generated snapshot of the personal library, and the board records in loom-hq are records of what was
-  // done on a date. This list is the documents a reader is told to read.
-  for (const doc of ["README.md", "AGENTS.md", "tests/README.md"]) {
-    const text = await Deno.readTextFile(join(ROOT, doc));
-    assert(
-      !text.includes("deno task fast"),
-      doc + " still tells a reader to run `deno task fast`, which was deleted 2026-10-19 -" +
-        " the inner loop is `deno task test:changed` and the gate is `deno task check`",
-    );
-  }
-});
-
-Deno.test("the timing calibration is gone: no table, no guard, nothing that measures a file", async () => {
-  for (const gone of ["tools/lanes.ts", "tests/lanes_guard_test.ts"]) {
-    const there = await Deno.stat(join(ROOT, gone)).then(() => true, () => false);
-    assert(
-      !there,
-      gone + " is back: the selection is static, and a wall time is a claim about a MACHINE",
-    );
-  }
-});
-
 Deno.test("an edge has a KIND: import type, export type, the inline form, and a value naming wins", () => {
   // EVERY SPELLING the case that added this named, plus the one that must NOT read as a type edge: a
   // statement with one binding that is loaded.

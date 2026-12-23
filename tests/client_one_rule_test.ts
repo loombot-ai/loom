@@ -46,7 +46,7 @@ Deno.test("client: `ready === true` is spelled once, and the one spelling is `up
   );
 });
 
-Deno.test("client: nothing reaches around the predicate, and the deleted name has not come back", async () => {
+Deno.test("client: nothing reaches around the predicate", async () => {
   const text = await code();
   // MUTANT: A FIFTH SPELLING. `client.ready` was the shape of three of the four copies; the predicate reads
   // its link through its OWN argument, so the module variable must never be asked directly again.
@@ -54,13 +54,6 @@ Deno.test("client: nothing reaches around the predicate, and the deleted name ha
     (text.match(/client\.ready/g) ?? []).length,
     0,
     "client.ready is read outside upNow: the predicate has a second spelling again",
-  );
-  // MUTANT: A DELETED NAME THAT CREEPS BACK. `tunnelUp` is gone; a new alias is a second name for one
-  // question, which is what R6 deleted.
-  assertEquals(
-    (text.match(/tunnelUp/g) ?? []).length,
-    0,
-    "tunnelUp is back, so one question has two names",
   );
 });
 

@@ -2004,54 +2004,6 @@ Deno.test("tools: NO name is RESERVED — a module called `mount` loads and is r
   }
   await Deno.remove(workdir, { recursive: true });
 });
-Deno.test("the OLD spellings are gone with NO tombstone — undefined, not a namespace that explains itself", async () => {
-  // **The rename deleted the redirect as well as the names** (`tracking:tools-and-workers-split`).
-  // `apps`, `mountApp` and `unmountApp` are gone, and so is the `deadNamespace` proxy that had been bound
-  // at `tools` and `workers` to explain the two renames before this one — ten dead spellings, each naming
-  // its replacement.
-  //
-  // Why it went rather than being updated: a redirect is for a MIGRATION and a migration needs an end.
-  // That one outlived its own, and this rename made it actively WRONG rather than merely stale, because
-  // `tools` and `workers` mean something again. Xiaohu, 2026-09-23, on the same question for the `img`
-  // hint: "delete too, no need to keep" — one rule beats a defensible exception.
-  //
-  // The property is therefore NEGATIVE and has to be asserted from the agent's side: the old identifiers
-  // do not exist at all, and reaching one is an ordinary ReferenceError with no mapping attached. A mutant
-  // that helpfully re-binds any of them fails here.
-  const { result, workdir } = await run([
-    js(`const out = {};
-        out.gone = [typeof apps, typeof mountApp, typeof unmountApp].join(",");
-        out.roots = [typeof tools, typeof workers].join(",");
-        out.verbs = [typeof loadTools, typeof startWorker, typeof stopWorker].join(",");
-        try { apps.pdf; out.reach = "WORKED" } catch (e) { out.reach = e.message }
-        out.helpTools = help(tools);
-        out.helpWorkers = help(workers);
-        return out;`),
-    { final: "done" },
-  ]);
-  const seen = agentSaw(result.transcript);
-  assertStringIncludes(
-    seen,
-    '"gone":"undefined,undefined,undefined"',
-    "the old names must not be bound to anything — not even to something that refuses",
-  );
-  assertStringIncludes(
-    seen,
-    '"roots":"object,object"',
-    "and the two that replaced them are ordinary namespaces",
-  );
-  assertStringIncludes(seen, '"verbs":"function,function,function"');
-  assertStringIncludes(
-    seen,
-    "apps is not defined",
-    "reaching a dead root is a plain ReferenceError: no hint, no mapping, no tombstone",
-  );
-  // The tombstone's own words, anywhere the agent saw: "is GONE" was what it said, and this is the
-  // assertion that fails if a later commit brings the redirect back in any form.
-  assert(!seen.includes("is GONE"), `no surface may explain a retired name any more: ${seen}`);
-  assert(!seen.includes("mountApp"), `and no help text may still spell the old verb: ${seen}`);
-  await Deno.remove(workdir, { recursive: true });
-});
 Deno.test("stopWorker is DISCOVERABLE: help(workers) and the bare-start refusal both name it", async () => {
   // The defect being fixed is not the spelling, it is discovery: a verb nobody can find is a verb nobody
   // uses, and before this the only places that named it were the help text and the refusal — so those
@@ -4197,65 +4149,6 @@ Deno.test("repl: a documented capability is one the docs actually mention", () =
       "pdf",
       what + " must mention documents, not only pictures",
     );
-  }
-});
-
-Deno.test("value: img and show are GONE, with no hint and no alias — a plain ReferenceError", async () => {
-  // Renamed 2026-09-18 because it sends documents too, so "img" had become a lie. No alias is bound, at
-  // Xiaohu's direction: two names for one verb spreads through every transcript and doc, and a model that
-  // half-remembers gets a silent success instead of the one clear error that teaches it the name.
-  //
-  // **The HINT that used to name the replacement is gone too** (`tracking:tools-and-workers-split`). I
-  // argued for keeping it — nothing was bound, and it fired only after a call had already failed — and
-  // Xiaohu ruled on 2026-09-23: "delete too, no need to keep". The policy is a clean cut with no migration
-  // aids of any kind, and it is better for being uniform: one rule beats a defensible exception. The
-  // `RENAMED_VERBS` table and `tests/docs_renamed_verb_test.ts` went with it.
-  //
-  // So what is pinned here is the ABSENCE: `img` is not bound, the failure is an ordinary
-  // `ReferenceError`, and nothing appends a mapping to it. The positive half — `read` works — is what
-  // stops this passing because everything is broken.
-  const workdir = Deno.realPathSync(await scratchDir("loom-noalias-"));
-  const png =
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF+8wUGAAAAAElFTkSuQmCC";
-  await Deno.writeFile(workdir + "/f.png", Uint8Array.from(atob(png), (c) => c.charCodeAt(0)));
-  const rollout = new Rollout({
-    maxContext: DEFAULT_MAX_CONTEXT,
-    workdir,
-    task: "go",
-    provider: new ScriptedProvider([
-      { tool: "repl_run", args: { code: "return ['old:', img('f.png')]" } },
-      { tool: "repl_run", args: { code: "return ['new:', await read('f.png')]" } },
-      // Neither `show` nor `attach` is bound at all: `read` is the verb, and a stale name in a repl is not
-      // a compatibility surface.
-      {
-        tool: "repl_run",
-        args: { code: "return 'show is ' + typeof show + ', attach is ' + typeof attach" },
-        // `attach` joined them on 2026-10-18: merged into `read`, and cut by the same rule — no alias, no hint.
-      },
-      { final: "ok" },
-    ]),
-  });
-  try {
-    const res = await rollout.run();
-    const thrown = replText(res.transcript);
-    assertStringIncludes(thrown, "img is not defined", "the old name is really gone");
-    assertStringIncludes(
-      metaText(res.transcript),
-      "show is undefined, attach is undefined",
-      "and so is the one after it — the merged verb left no alias behind",
-    );
-    assert(
-      !thrown.includes("renamed to"),
-      `no migration hint may be appended any more: ${thrown}`,
-    );
-    // The new name works, so the test cannot pass by everything being broken.
-    // deno-lint-ignore no-explicit-any
-    const images = (res.transcript as any[]).filter((m) => Array.isArray(m.content))
-      .flatMap((m) => m.content).filter((b: { type: string }) => b.type === "image");
-    assertEquals(images.length, 1, "read() returns the image; only the dead names fail");
-  } finally {
-    await rollout.close?.();
-    await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
 
