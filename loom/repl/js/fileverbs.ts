@@ -38,14 +38,13 @@ import {
  * writes the WHOLE file back, so a lossy decode rewrites bytes on lines nobody touched.
  *
  * `Deno.readTextFile` does NOT throw on binary — it decodes lossily. Measured on 10 bytes of PNG header:
- * three U+FFFD replacement characters, and re-encoding gives 16 bytes. `read` no longer refuses binary at
- * all (it returns an Attachment); what is left here is the writing half, where mojibake is not mojibake
+ * three U+FFFD replacement characters, and re-encoding gives 16 bytes. `read` returns an Attachment for
+ * binary; what is left here is the writing half, where mojibake is not mojibake
  * but CORRUPTION.
  *
  * **It asks `../sendable.ts` rather than decoding for itself**: `textOfBytes` is the decode `classify`
- * decides with, and `nulInFirst8k` is what lets this refusal say WHICH question failed. One consequence,
- * since 2026-10-18: a `%PDF` is not text here either — it used to be, and `edit` would have written a PDF
- * back as text.
+ * decides with, and `nulInFirst8k` is what lets this refusal say WHICH question failed. One consequence:
+ * a `%PDF` is not text here either.
  *
  * **SYNCHRONOUS, and that is load-bearing (2026-10-19).** `edit` is READ-MATCH-WRITE: two calls on
  * one file that both read before either writes lose one edit SILENTLY — the later write wins the whole
@@ -154,9 +153,7 @@ function ignoredNote(
  * The one sentence for a path this process could not read at all — missing, or outside the grant — naming
  * the path AS THE CALLER WROTE IT, since that is the string it has to fix.
  *
- * A DIRECTORY used to be one of those, coming back as the runtime's own "Is a directory". It is not any
- * more: a folder is read as the library entry at it (`readFolder`), so that answer has no path to here and
- * the prose that named it is gone with it.
+ * A DIRECTORY is not one of those: a folder is read as the library entry at it (`readFolder`).
  *
  * The scope refusal arrives here as well and keeps its own words ("resolves to …, which is outside your
  * read scope"), so the whole cause is carried through rather than replaced; only its final period is
@@ -164,7 +161,7 @@ function ignoredNote(
  */
 function cannotRead(path: string, e: unknown): Error {
   const why = (e instanceof Error ? e.message : String(e)).replace(/\.$/, "");
-  // AND THE CAUSE'S NAME SURVIVES. `read` used to propagate Deno's own error, so callers discriminate
+  // AND THE CAUSE'S NAME SURVIVES. callers discriminate
   // on `e.name` — `NotFound` for a file that is not there, `NotCapable` for one outside the grant — and a
   // plain `Error` here would answer `Error` to every one of them. The message is ours; the identity is the
   // runtime's.
@@ -605,13 +602,8 @@ export async function edit(
   }
   // SPLICED, never String.replace. Its second argument is a REPLACEMENT PATTERN: dollar-ampersand is the
   // match, dollar-backtick is everything BEFORE it, dollar-1 a capture group. A payload is code, and code
-  // contains dollars, so the verb used to corrupt exactly the edits it exists for. Measured 2026-09-24 by a
-  // sub-agent writing a dollar-bearing section INTO the entry about payload traps: a file's own first two
-  // lines were spliced into the text, edit returned a plausible line range as though it had worked, and
-  // deno fmt then reflowed the wreckage — 75 lines lost, caught only by counting headings. Then it bit ME,
-  // applying THIS fix: the replacement text names those patterns, so the old code expanded them and left an
-  // unparseable file. {all: true} was always immune, because split/join takes no patterns — which is
-  // precisely why this hid for so long.
+  // contains dollars, so String.replace would corrupt exactly the edits this verb exists for (measured
+  // 2026-09-24: 75 lines lost, with a plausible line range returned).
   const at = before.indexOf(old);
   const after = opts.all
     ? before.split(old).join(new_)

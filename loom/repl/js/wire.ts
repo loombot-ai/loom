@@ -7,10 +7,8 @@ import { valueError } from "./value.ts";
 // which is why they are a module of their own: a reader asking what this program can reach gets the
 // whole answer here.
 //
-// NEITHER IS STDIO any more (tracking:repl-protocol-shares-stdio). Frames used to be lines on fd 1 and
-// requests lines on fd 0, which every process the agent spawns inherits: a grandchild printing a
-// result-shaped line ended an exec with a value of its choosing, and ordinary `.spawn()` output vanished.
-// Now stdout is plain output the harness captures, and stdin carries one line — the credentials, read by
+// NEITHER IS STDIO (tracking:repl-protocol-shares-stdio): fd 0 and fd 1 are inherited by every process the
+// agent spawns. Stdout is plain output the harness captures, and stdin carries one line — the credentials, read by
 // `connect()` before any agent code runs — and is then at EOF for good.
 //
 // And the credentials are in NO environment: `Deno.env` is what every child inherits, and the token is

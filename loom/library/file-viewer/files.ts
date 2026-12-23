@@ -40,7 +40,7 @@ export function refusalText(e: unknown, who: "agent" | "human"): string {
 /**
  * BYTES AS BASE64, for the one thing this app carries that way: a picture inlined into the html a page is
  * handed (`inlineImages`). Chunked, because `String.fromCharCode(...bytes)` on a whole file overflows the
- * argument list. It used to live in viewer_mcp.ts, which grew the other user of it.
+ * argument list.
  */
 export function toBase64(bytes: Uint8Array): string {
   let s = "";

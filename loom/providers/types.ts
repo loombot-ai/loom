@@ -111,12 +111,9 @@ export interface GenerateOptions {
   /**
    * What this call IS, when it is not an ordinary agent turn. Only compaction sets it.
    *
-   * **This exists because "the summariser is the call with no tool schemas" stopped being true.**
-   * Compaction is now a FORK of the agent (`worker/compactor.ts`), and a fork must send the parent's
-   * exact tool list or it misses the provider's prefix cache — silently, just costing more. So the two
-   * kinds of call are no longer distinguishable from the payload at all, and everything that told them
-   * apart that way (`ScriptedProvider`, the wedged-summariser backstop test) was keyed on an accident
-   * that a performance requirement has now inverted.
+   * Compaction is a FORK of the agent (`worker/compactor.ts`), and a fork must send the parent's exact
+   * tool list or it misses the provider's prefix cache, so the two kinds of call are not distinguishable
+   * from the payload.
    *
    * OUT OF BAND, deliberately: it travels in the options and never reaches the wire, so marking a call
    * cannot perturb one cached byte. Real providers ignore it; a test double routes on it.

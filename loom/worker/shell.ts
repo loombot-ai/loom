@@ -373,8 +373,7 @@ export class ShellWorker extends Worker {
         this.#child?.kill("SIGKILL");
       } catch { /* already dead */ }
     }
-    // Reaped before the record says so — the walk's `ps` used to be this method's only await, so the stop
-    // returned with the shell not yet collected; a SIGKILLed leader's status settles at once.
+    // Reaped before the record says so; a SIGKILLed leader's status settles at once.
     await this.#child?.status.catch(() => {});
     record?.done({
       ending: endingFor(pid, pid === undefined ? undefined : alive),

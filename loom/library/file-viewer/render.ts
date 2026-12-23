@@ -10,11 +10,10 @@
  *  2. **It is testable without a DOM.** Every claim about the markup is a claim about this module's
  *     return value, which a test asserts directly (`tests/file_viewer_render_test.ts`).
  *
- * **There is no highlighter here any more.** Source files and fenced code blocks are coloured by
+ * **There is no highlighter here.** Source files and fenced code blocks are coloured by
  * CodeMirror in the page — the same highlighter the edit mode uses, so pressing Edit changes nothing
  * about the colours. A fence arrives as escaped text in `<pre class="fence" data-lang>`, and the page
  * highlights it once the bundle is loaded; until then (or for a language it lacks) it is plain text.
- * This file held a ~200-line regex highlighter until the text editor merged into the viewer (2026-09-25).
  *
  * **One import: the shared markdown parser** (`loom/markdown/parse.js`, by relative path — Xiaohu,
  * 2026-09-25). The TUI and loombot's page walk the same tree; this file is its HTML output.
@@ -78,10 +77,6 @@ const externalUrl = (url: string): boolean =>
  * kinds of link (t20261009-184950-2ba3, revised 2026-11-02). A workspace path is opened ON THIS PAGE and a
  * url is opened in a TAB of the real browser, so the title says which.
  *
- * It used to say one thing on both — "a URL is not a file in this workspace — copy it from this file's own
- * source" — which on a path was simply false and on a url was a refusal dressed as help, arriving before
- * the person could even click.
- *
  * A `#fragment` says something else again, because it is the one url that opens nothing: the headings of
  * the file on show carry the ids this file minted, so that click is a jump IN the document
  * (t20261009-201706-c56d).
@@ -116,9 +111,7 @@ function inlineHtml(nodes: Inline[]): string {
         (workspacePath(url) ? 'data-src="' + url + '"' : 'src="' + url + '"') + " />";
     } else if (n.type === "link") {
       // A LINK IS ONE OF TWO THINGS, and which one is decided HERE, because this is where a url's kind is
-      // already known (`externalUrl` above, `safeUrl` before it). t20261009-184950-2ba3, revised
-      // 2026-11-02 — the revision is the second row, which used to be the first row's sentence and a
-      // refusal.
+      // already known (`externalUrl` above, `safeUrl` before it). t20261009-184950-2ba3.
       //
       //   A WORKSPACE PATH  an `a` with NO `href`, the url in `data-href`. This html is put into a page
       //                     running inside loombot's app panel -- an iframe with `sandbox="allow-scripts

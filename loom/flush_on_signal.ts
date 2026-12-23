@@ -45,7 +45,7 @@ export function parkForSignal(): Promise<never> {
  * timeout) than an interactive session, and the first version of this only covered the interactive
  * path — which is why the test caught nothing.
  *
- * Ctrl-C is MOSTLY not this path — but it is not never, which is what this used to get wrong. While
+ * Ctrl-C is MOSTLY not this path — but it is not never. While
  * the TUI holds the terminal in raw mode Ctrl-C arrives as a byte and `cli/tui.tsx` handles it as the
  * interrupt (Esc lost that job; it dismisses what is on screen). Raw mode is released the moment the UI
  * unmounts, and deliberately again while SUSPENDED (Ctrl-Z) — and in those windows Ctrl-C is a real
@@ -84,7 +84,7 @@ export function flushOnSignal(close: () => Promise<void>): () => void {
     try {
       Deno.kill(Deno.pid, sig);
     } catch {
-      Deno.exit(130); // no permission to signal ourselves; the old behaviour is the fallback
+      Deno.exit(130); // no permission to signal ourselves; exit is the fallback
     }
   };
   let flushing = false;

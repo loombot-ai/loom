@@ -4,13 +4,7 @@ Part of the `library (loom/library/AGENT.md)` entry: [AGENT.md](AGENT.md) says w
 
 ## Which folders live here, and where an edit belongs (2026-12-11)
 
-**THE TREE IS THE LIBRARY, AND THERE IS NO SECOND COPY.** Until 2026-12-11 a committed pin
-(`library.pin.json`) made the public repo `loombot-ai/library` the one source of the ENTRY folders, fetched a
-commit of it into a cache, and wrote its folders into this tree - which held only the folders that carry code
-loom RUNS. The two copies had already drifted in nine files before the pin was written, and no gate could see
-it, because neither copy was checked against the other.
-
-Now: **edit an entry HERE**, in `loom/library/<entry>/`, and commit it. The public repo `loombot-ai/library`
+**THE TREE IS THE LIBRARY, AND THERE IS NO SECOND COPY.** **Edit an entry HERE**, in `loom/library/<entry>/`, and commit it. The public repo `loombot-ai/library`
 is a PUBLICATION MIRROR of this tree - written by `deno task library:mirror` (run by `deno task push` after a
 successful push), never read back - so a drift between the two cannot happen. Its README says so, and an edit
 made there is overwritten.

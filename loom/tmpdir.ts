@@ -165,8 +165,7 @@ const RM_CANDIDATES = ["/bin/rm", "/usr/bin/rm", "rm"];
  * not CANCELLED at that boundary — it is ABANDONED, because both doors leave through `Deno.exit`, which
  * runs no more ops. A tree of 33,509 entries needs ~13 s and one of 93,778 ~38 s (measured 2026-10-21)
  * against a budget that can never exceed 2 s (`STALL_MS`, `shutdown.ts`), so the abandoned removal is the
- * whole removal: nothing holds the directory, the budget is simply too small. Naming the path for a later
- * pass only retired the same attempt one process later.
+ * whole removal: nothing holds the directory, the budget is simply too small.
  *
  * So the tree is given to `rm -rf` in a child nobody waits for: `stdio: null` (no pipe holds anything
  * alive), `unref()` (neither the event loop nor a test's op sanitizer is held by it), and no `await` on its
@@ -205,7 +204,7 @@ export function handOffRemoval(path: string): boolean {
  * returned `removal` is still running. That promise dies with the process — both doors exit through
  * `Deno.exit`, which runs no more ops — hence `handOffRemoval`, which takes the tree over at the boundary
  * unless the caller says otherwise (`handedOff`). A caller that must not spawn a process — a dry run, a
- * host without `rm`, a test asserting the report — passes `handOff: false` and gets the old answer: the
+ * host without `rm`, a test asserting the report — passes `handOff: false` and gets the plain answer: the
  * tree stays where it is, and the caller names it.
  *
  * `removal` is still returned so a TEST can await the leftover work instead of tripping the op sanitizer.
@@ -360,7 +359,7 @@ export async function sweepStaleRunDirs(opts: SweepOpts = {}): Promise<SweepResu
 /**
  * ONE line for a sweep that failed, or undefined when nothing did: the first failure with its reason, and
  * how many more. One line rather than one per dir, because a start that prints a screenful about tidying
- * is worse than the leak — and the reason is the part that was missing (it used to be a bare `failed++`).
+ * is worse than the leak — and the reason is the part worth reading.
  */
 function failureLine(r: Pick<SweepResult, "failures">): string | undefined {
   const [first, ...rest] = r.failures;
@@ -399,8 +398,8 @@ async function psOrNull(): Promise<Proc[] | null> {
 /**
  * How long a START waits for the sweep before carrying on without it (C4, decided 2026-09-25).
  *
- * It used to be fired and not awaited at all, and a task run leaves through `Deno.exit` ~0.4 s after it
- * starts — so the sweep NEVER finished in a task run: a dead run's temp dir survived three task starts in a
+ * A task run leaves through `Deno.exit` ~0.4 s after it starts, so an unawaited sweep never finishes in a
+ * task run: a dead run's temp dir survived three task starts in a
  * row (`tracking:on-disk-layout`, P5). Awaited, the same sweep removed it in 238 ms, `ps`
  * included. 300 ms covers that common case, and a sweep with a lot to do (the 3.86M-file dir) keeps going in
  * the background instead of holding the start.

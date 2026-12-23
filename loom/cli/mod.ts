@@ -5,12 +5,8 @@
 // activity stream, and with ink in here a static import would drag React into every trial.
 // Verified: `deno run --cached-only` on the task-mode path never resolves it.
 //
-// This module is thin on purpose. It used to hold a second copy of the conversation — a durable log,
-// a rolling activity window, and a `replay()` that rebuilt the screen from the transcript on resume
-// while the live screen was built from events. Two accounts of one conversation, and they disagreed:
-// an agent's prose on a turn that also called a tool reached the transcript and never the screen, so
-// loom looked like it had ignored a direct question. Everything displayed now comes from
-// `store.sync(transcript)`. What remains here is how an item looks, and the driver's own notices.
+// This module is thin on purpose: everything displayed comes from `store.sync(transcript)`, one account
+// of the conversation. What remains here is how an item looks, and the driver's own notices.
 import { notice, refresh, resetStore, setBusy, watch } from "./store.ts";
 import type { ChatMessage } from "../providers/types.ts";
 
@@ -81,10 +77,8 @@ export function welcome(info: { provider: string; workdir: string; servers: stri
   );
 }
 
-// THE LOOK OF AN ITEM LIVES IN `./paint.ts` (2026-10-15). It used to be defined here, and `tui.tsx`
-// imported it from here -- while this module re-exports `chat` from `tui.tsx`. That cycle is harmless
-// under the source loader and FATAL in the release pipeline: the compiled binary hung at the module's
-// instantiation and printed nothing at all (found by building the release locally and giving it a pty).
-// Re-exported, so every existing caller still reads these from here.
+// THE LOOK OF AN ITEM LIVES IN `./paint.ts` (2026-10-15), because this module re-exports `chat` from
+// `tui.tsx`, and `tui.tsx` importing it from here is a cycle that hangs the compiled binary at
+// instantiation. Re-exported, so callers read these from here.
 import { dim, META_OFF, META_ON, paint, spaced } from "./paint.ts";
 export { dim, META_OFF, META_ON, paint, spaced };

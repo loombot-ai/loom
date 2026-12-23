@@ -8,8 +8,7 @@
  * spawned with `OWN_GROUP` (`detached: true`). Measured 2026-12-18 on macOS with Deno 2.9.9: the child
  * comes back as a SESSION leader — `ps -o pid,pgid,sess,tt,stat` showed `pgid == pid`, `tt ??`, `stat Ss`,
  * i.e. Deno calls `setsid()` — every process it forks inherits that group, and `Deno.kill(-pid, "SIGKILL")`
- * took the shell and both of its `sleep`s. This header used to say the opposite ("`Deno.Command` has no
- * `setpgid`, macOS ships no `setsid(1)`", 2026-11-09); `detached` is the option it was missing.
+ * took the shell and both of its `sleep`s.
  *
  * What the group buys over the walk below:
  *   - NO `ps` ON A NORMAL TEARDOWN. The walk was the whole cost of a quit (12 shell workers and 10 repls:
@@ -43,7 +42,7 @@
  * in raw mode Ctrl-C/Ctrl-Z are bytes anyway). A child that opens `/dev/tty` gets ENXIO. Pipes are
  * unaffected, and so is exit: `detached` is not `unref`, so a pending `status` keeps the event loop alive
  * exactly as before. What it changes is a KILL FROM OUTSIDE aimed at loom's group (`kill -- -<pgid>`):
- * that used to take the children too and now takes loom alone, so an outside SIGKILL of the group leaves
+ * that takes loom alone, so an outside SIGKILL of the group leaves
  * them to the same doctor/sweep path an outside `kill -9 <loom>` always did.
  *
  * **2. A BOUNDED command loom starts INSIDE one of those children leads a group of its own while it runs** —
@@ -78,8 +77,8 @@ import type { ShutdownRecorder } from "./shutdown.ts";
 /**
  * The spawn option that puts a child in a process group (and session) of its own, so `killGroup` can end it
  * and everything it forks in one call. For loom's own children, and for a BOUNDED command one of them starts
- * — which must then be on its parent's list while it runs (the header's section 2), because it no longer
- * dies with the parent's group.
+ * — which must then be on its parent's list while it runs (the header's section 2), because it does not
+ * die with the parent's group.
  */
 export const OWN_GROUP = { detached: true } as const;
 
@@ -119,14 +118,14 @@ export function groupAlive(pgid: number | undefined): boolean {
  * stranger's group after the pid is reused.
  *
  * THE HAZARD: a teardown that runs long after the leader exited and was reaped — a shell worker whose
- * command finished an hour ago, an MCP server that crashed at mount — used to send `kill(-pid, SIGKILL)`
- * anyway. If every member had gone too, the id was free, and a pid that had wrapped round to a new group
- * leader (any `setsid` on the machine: a terminal tab, another loom's repl) was killed with its group.
+ * command finished an hour ago, an MCP server that crashed at mount — would send `kill(-pid, SIGKILL)`
+ * anyway. If every member has gone too, the id is free, and a pid that has wrapped round to a new group
+ * leader (any `setsid` on the machine: a terminal tab, another loom's repl) is killed with its group.
  *
  * THE FIX, in two halves, both decided by the leader's `status`:
  *   - WHEN THE LEADER ENDS ON ITS OWN, ITS GROUP IS SWEPT AT ONCE. Whatever it left running is still in the
  *     group, so the group id is still reserved and the SIGKILL can only reach what loom started. This is
- *     also a change in WHEN those stragglers die: at the leader's exit, not at the later stop.
+ *     when those stragglers die: at the leader's exit, not at the later stop.
  *   - FROM THEN ON, `kill` SENDS NOTHING TO THE GROUP and `alive` says false, so `Proc.kill`,
  *     `ShellWorker.dispose`, `McpConnection.close` and the stdio transport's ladder fall back to the leader
  *     alone — a reaped child, so that is a no-op.
@@ -223,7 +222,7 @@ export async function walkDescendants(pid: number): Promise<TreeWalk> {
  * The LOSSY form: `[]` whether the pid has no children or the machine could not be asked.
  *
  * It survives for `loom/doctor.ts`, which kills the tree it can see and carries on. (Nothing loom spawned
- * is walked any more: its children, and the commands they run, are killed by group.) **Anything that ASSERTS about a tree, and every
+ * is walked: its children, and the commands they run, are killed by group.) **Anything that ASSERTS about a tree, and every
  * sweep that reports, uses `walkDescendants` and looks at the answer** — `reapTree` and `tools/orphans.ts`
  * do, and `loom/doctor.ts` gets it through `snapshotOrNull`.
  */
@@ -313,7 +312,7 @@ export function killAll(pids: number[]): void {
  * What one teardown found, as a VALUE rather than as a log line — the shape both teardowns return
  * (`reapTree` in `tests/spawned.ts`, `tools/orphans.ts`'s `killTree`).
  *
- * **`walk` is why this exists.** `alive` answers the old question ("did the kill take"); `walk` answers
+ * **`walk` is why this exists.** `alive` answers one question ("did the kill take"); `walk` answers
  * the one nobody could ask: was the TREE under the root ever ENUMERATED. `{ read: "unreadable" }` there
  * means the root was killed alone and whatever was under it is an orphan, so a caller that only looks at
  * `alive` is looking at the half of the answer that cannot tell it the sweep was blind.

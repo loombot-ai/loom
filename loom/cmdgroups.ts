@@ -27,10 +27,8 @@
  *     group with it. THE LIMIT: a bounded shell that has already EXITED by then leaves its leftovers (a job it
  *     backgrounded) running — nothing records them, the same class as a `setsid` escapee.
  *
- * THE FRAME THIS REPLACED. The repl used to report each group to the harness as a `group` frame on its
- * socket, and the harness killed what it had been told. A frame is QUEUED, so a repl whose body is stuck in
- * synchronous work never sent it: `sh("sleep N &"); while (busy) {}` and then `repl_stop` left the sleep
- * running — on macOS and Linux — which is exactly the moment somebody reaches for `repl_stop`.
+ * WHY A FILE AND NOT A FRAME: a socket frame is QUEUED, so a repl whose body is stuck in synchronous work
+ * would never send it — exactly the moment somebody reaches for `repl_stop`.
  *
  * PID REUSE. A group id can be handed out again only once the group is EMPTY (POSIX keeps a live group's id
  * reserved) and the pid space has wrapped round to it. An entry never outlives its call, and the harness reads

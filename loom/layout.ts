@@ -33,8 +33,7 @@
 // flat on the other: logs nested by agent while traces sat at the run root with the hierarchy encoded
 // in filenames, so reading one agent's conversation beside its own logs meant translating
 // "agent-loombot-login-w-6" (a directory) into "w-6-loombot-login.jsonl" (a file somewhere else) by hand.
-// Nothing reads the old shape any more and there is no fallback (Xiaohu: old runs do not have to stay
-// readable) — one layout, no conditionals.
+// One layout, no conditionals, no fallback.
 //
 // **Every path in the run folder comes from here.** Paths are strings, so a second site that spells a
 // folder by hand is invisible to the compiler and stays wrong until someone reads a trace. The
@@ -138,8 +137,7 @@ function segment(name: string): string {
 /**
  * Claim a FRESH folder: <parent>/<base>, or <base>-2, <base>-3... if that name is taken.
  *
- * The only place a collision can arise is a name, since names replaced ids in paths — two sub-agents
- * called "scraper" in one run used to be told apart by the id in the folder name. Decided as the -2
+ * The only place a collision can arise is a name, since paths are built from names. Decided as the -2
  * suffix (design, decision 4), and the suffix has to be allocated against the FILESYSTEM rather than a
  * counter in memory: a folder survives its worker's stopWorker() on purpose, so the record a counter would
  * live in is gone while the directory it named is still there.

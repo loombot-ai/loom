@@ -39,9 +39,8 @@ type Wire = Record<string, any>;
 /**
  * loom's transcript -> OpenAI chat/completions messages. The counterpart of `toConverse`.
  *
- * It used to be `messages as never`: the transcript went out exactly as `AgentWorker` built it, which is
- * ALMOST right and silently wrong. **Two differences are real**, and each is a 400 from a live
- * endpoint that no scripted test could show — which is why they went unnoticed for so long:
+ * The transcript exactly as `AgentWorker` builds it is ALMOST right and silently wrong. **Two differences
+ * are real**, and each is a 400 from a live endpoint that no scripted test could show:
  *
  *  - **A message's content is not always a string.** An exec's output, a handoff and every tool
  *    result arrive as `ContentBlock[]` (`worker/agent.ts` `render` and `#dispatch`), and loom's image
@@ -54,16 +53,14 @@ type Wire = Record<string, any>;
  *    rides in the history and every later request is refused. It goes as a STATEMENT in the text, so
  *    the attachment is visibly unavailable rather than fatal — measured live 2026-10-03/05.
  *
- * **Two further choices here were folklore and are now MEASURED — and the measurement says to keep
- * them.** Both pick between shapes `openai@6.49.0`'s own declarations permit either way:
+ * **Two further choices here are MEASURED — and the measurement says to keep them.** Both pick between shapes `openai@6.49.0`'s own declarations permit either way:
  *
  *  - a text-only message goes as a plain STRING rather than a one-element parts array
  *    (`content: string | Array<ChatCompletionContentPart>` — both legal);
  *  - an assistant turn that only called tools sends `content: null` rather than `""`
  *    (`content?: string | Array<…> | null` — both legal).
  *
- * The old note said the terser form was "believed safer on small servers", unmeasured. Measured
- * 2026-09-14 against vLLM serving Qwen3.8-27B's real chat template
+ * Measured 2026-09-14 against vLLM serving Qwen3.8-27B's real chat template
  * (`tests/live/openai.ts`): **both alternatives are accepted, 200 each.** So the terser forms are
  * not load-bearing there — which makes this a free choice rather than a constraint, and two things
  * break the tie toward what is already here. A plain string is the CANONICAL form, so it is the one
@@ -83,25 +80,7 @@ type Wire = Record<string, any>;
  * the case that endpoint is least likely to refuse. `LOOM_LIVE_OPENAI=gpt-4o-mini@https://api.openai.com/v1`
  * plus a key settles it in one run.
  *
- * **Five "adaptations" were deleted from here, all by one rule: an adaptation must name the shape that
- * forced it, and that shape must have been OBSERVED.** Each looked like robustness and was dead weight.
- * Recorded so they are not helpfully reintroduced:
- *
- *  - `c.function?.name ?? c.name`, `?? c.arguments ?? {}`, `JSON.stringify` on the arguments, and
- *    re-adding `type: "function"` — four tolerances for tool-call shapes **nothing produces**. There is
- *    exactly one place a tool call is built (`agent.ts`) and it already emits
- *    `{id, type: "function", function: {name, arguments: JSON.stringify(…)}}`; `sessions.ts` round-trips
- *    the transcript through JSON, so a string stays a string. `tool_calls` now passes through untouched
- *    and `tests/openai_shape_test.ts` pins that coupling to `agent.ts` in both directions.
- *  - **relocating an image out of a `tool` message** into a following user turn, because
- *    `api.openai.com` takes only text parts there
- *    (`ChatCompletionToolMessageParam.content: string | ChatCompletionContentPartText[]`). Both paths
- *    loom runs take the image natively — measured on vLLM, and true by construction on Bedrock
- *    (`ToolResultContentBlock` has an `ImageMember`) — while the OpenAI restriction was read off a type
- *    declaration and never exercised live. What settled it: without the branch, that case is a **400
- *    naming the field**, which is loud. The silent failure would be DROPPING the image; being told no is
- *    the good kind of wrong. (The Responses API lifts the restriction, so the fix there is that
- *    endpoint, not a reshuffle here.)
+ * **An adaptation must name the shape that forced it, and that shape must have been OBSERVED.**
  */
 export function toMessages(
   transcript: ChatMessage[],
@@ -486,7 +465,7 @@ export function parseCompletion(res: Record<string, any>): AssistantTurn {
   const u = res.usage;
   // AN EMPTY TURN IS AN ERROR, as in `bedrock.ts` `parseTurn` and `anthropic.ts` `parseMessage`: a stop
   // with no text and no tool call is the one outcome the agent cannot tell from a model that chose to say
-  // nothing, and it used to be stored as an empty reply. After the refusal checks above, so a
+  // nothing. After the refusal checks above, so a
   // `content_filter` stays a `ContentRefusal`. Reasoning alone does not make a turn — nothing in it can be
   // acted on — so it is named, as Bedrock names it: the tokens were spent, just not on an answer.
   const reasoned = msg.reasoning_content ?? msg.reasoning;
@@ -715,11 +694,8 @@ export function midStreamTransient(e: unknown): boolean {
  * request. Classified from `APIError.status` — the HTTP status the SDK received — never from the words:
  * a 429 stays a throttle whatever its message says, and the SDK has already spent its ten retries on it.
  *
- * Nothing is located. This file used to read `param` (`messages.[N].content.[M]`), a path in the prose,
- * and the part TYPES a refusal says it accepts (SiliconFlow's `Only text and image_url are supported.`,
- * measured 2026-10-03, `param: null`) — and, naming nothing, to set aside every attachment. Every one of
- * those is a refusal of something the refused request ADDED, which the agent now rewrites as text
- * (`../refused_turn.ts`) without knowing which part it was.
+ * Nothing is located: such a refusal is of something the refused request ADDED, which the agent rewrites
+ * as text (`../refused_turn.ts`) without knowing which part it was.
  */
 export function openAIRejection(e: unknown): ProviderRejection | undefined {
   if (!(e instanceof OpenAI.APIError)) return undefined;

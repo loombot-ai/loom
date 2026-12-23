@@ -168,10 +168,10 @@ export class McpConnection {
   readonly logDir?: string;
 
   /**
-   * THE SINK THIS SERVER'S STDERR IS DRAINED INTO (`<logDir>/stderr`), CLOSED BY `close()`. It used to be
-   * left open, and the transport's close gives up after its SIGKILL step without waiting for stderr to drain
-   * (a grandchild — npx → node — can hold the pipe). The owner's release then compressed `stderr` with the
-   * sink still writing: a dying server's last lines went into a deleted file and `droppedLines` stayed 0.
+   * THE SINK THIS SERVER'S STDERR IS DRAINED INTO (`<logDir>/stderr`), CLOSED BY `close()`. Left
+   * open, it would outlive the transport's close, which gives up after its SIGKILL step without waiting for
+   * stderr to drain (a grandchild — npx → node — can hold the pipe), and a dying server's last lines would go
+   * into the file the owner's release compresses, uncounted.
    * Closed, a late line takes `LogSink`'s closed path: appended if the plain file is still there, else
    * dropped AND counted.
    */
@@ -216,7 +216,7 @@ export class McpConnection {
   async listTools(): Promise<{ name: string; description?: string; inputSchema?: any }[]> {
     // BOUNDED like the handshake, because it is part of the same operation. `mountMcpServer` calls this
     // immediately after `connect`, and a server that completes `initialize` and then never answers
-    // `tools/list` used to hang on the SDK's 60s default — four times the bound this file deliberately
+    // `tools/list` would hang on the SDK's 60s default — four times the bound this file deliberately
     // chose one call earlier, on the path immediately after it, and long enough to read as loom being
     // wedged rather than as a bad argument. That is `HANDSHAKE_MS`'s own stated reason for existing.
     //
@@ -458,7 +458,7 @@ export async function mountMcpServer(
     /**
      * This server's folder in the run tree — `<agent>/mcp/<server>/`, where its `stderr` goes.
      *
-     * Unset keeps the old behaviour exactly: `stderr: "ignore"`, the child's diagnostics dropped. A
+     * Unset: `stderr: "ignore"`, the child's diagnostics dropped. A
      * pipe NOBODY DRAINS fills and blocks the server, so piping is conditional on having somewhere to
      * drain it to — which is the whole reason this is a path and not a boolean.
      */

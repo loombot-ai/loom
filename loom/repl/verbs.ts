@@ -70,7 +70,7 @@ export function verbNames(caps: { allowSh?: boolean } = {}): string[] {
 export function verbHelps(caps: { allowSh?: boolean } = {}): string {
   const blocks = verbNames(caps).map((v) => renderSpec(NATIVE_SPECS[v]));
   // `loom` LAST, and it is a surface rather than a verb: no signature, no spec, just the read-only facts
-  // `help(loom)` lists. The prompt used to spend a hand-written clause on them.
+  // `help(loom)` lists.
   blocks.push(renderLoomHelp());
   return blocks.join("\n\n");
 }

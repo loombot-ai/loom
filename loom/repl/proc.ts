@@ -9,11 +9,8 @@ import { killListedGroups } from "../cmdgroups.ts";
 // credentials, and is then closed; its stdout is plain OUTPUT, never parsed, so whatever a grandchild
 // prints there appears in the log and nothing it prints can be a frame. It has no notion of a request/response pair, and that is the point.
 //
-// It used to own a `request()` that sent, awaited a terminal `result`, and abandoned
-// the stream on timeout. Async execs (loom-design §5) made that shape wrong: an exec
-// that outruns the wait keeps producing, so somebody must still be listening after
-// the harness stopped awaiting. A persistent handler is the whole fix — and it also
-// deleted the line-pull machinery, the timeout plumbing, and the `body_done` event.
+// A persistent handler, because an exec that outruns the wait keeps producing (loom-design §5), so
+// somebody must still be listening after the harness stopped awaiting.
 import type { Part } from "./js/value.ts";
 import type { ReplLink } from "./channel.ts";
 
@@ -26,10 +23,8 @@ export type WireEvent =
    * without one still settles everybody.
    *
    * `parts` is the encoded return (text, and the files that ride with it — `Part` in ./js/value.ts), and
-   * it is the ONLY thing that reaches context from a repl. There
-   * used to be a second event for that (`notify`), which meant output could arrive at any moment and
-   * the harness had to decide where a given piece belonged; now the answer is structural — an exec
-   * produces exactly one value, when it ends.
+   * it is the ONLY thing that reaches context from a repl: an exec produces exactly one value, when it
+   * ends.
    *
    * `background` and `resources` are what the exec LEFT RUNNING, and they are two different kinds of
    * thing: `background` names commands whose values will still arrive as messages of their own, while
@@ -55,8 +50,7 @@ export type WireEvent =
    * there is no call left for it to answer, and it settles nothing.
    *
    * The harness writes it to the agent as a MESSAGE — the same buffer a promoted exec's value goes
-   * through — which is the whole point of the event: work that used to finish in silence now says what
-   * it produced, in the one channel that reaches a model.
+   * through — which is the whole point of the event: work says what it produced, in the one channel that reaches a model.
    */
   | { event: "background"; parts?: Part[]; error?: string };
 
@@ -190,8 +184,8 @@ export class Proc {
 
   /**
    * LIVENESS: the process exited AND its socket has closed — the second so every frame it sent before
-   * dying is delivered before the death is. Not stdout EOF, which is what it used to be: a grandchild
-   * that inherits stdout holds that pipe open after the repl is gone, and the death went unreported.
+   * dying is delivered before the death is. Not stdout EOF: a grandchild
+   * that inherits stdout holds that pipe open after the repl is gone.
    */
   async #watch(): Promise<void> {
     try {
@@ -217,11 +211,8 @@ export class Proc {
   /**
    * Kill the repl AND everything its code started, by process GROUP — no `ps`.
    *
-   * This is where the leaked-repl-subprocess-trees fix lives: a subprocess started by repl code and still
-   * running at quit used to SURVIVE loom (this killed the `deno` child and nothing below it, so
-   * `sh("sleep 3671")` without an await was reparented to init and outlived the session). It was fixed with
-   * a `ps` walk collected before the kill; the child now leads its own group (`OWN_GROUP` above), and
-   * every descendant that has not left the group dies with one `kill(-pid)` — including one forked during
+   * A subprocess started by repl code and still running at quit must not SURVIVE loom: the child leads
+   * its own group (`OWN_GROUP` above), and every descendant that has not left the group dies with one `kill(-pid)` — including one forked during
    * the teardown. One left behind by a repl that died FIRST was already killed when it died (`OwnedGroup`
    * sweeps the group on the leader's own exit), so this sends nothing to the group then. A BOUNDED `sh()`
    * (`killAfterSec`) leads a group of its OWN while in flight, so it is not in that kill: the repl lists

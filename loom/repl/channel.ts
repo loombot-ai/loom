@@ -1,9 +1,7 @@
 // THE REPL'S PROTOCOL CHANNEL, harness side — where requests and events travel instead of fd 0 and fd 1.
 //
-// Until 2026-09-25 the repl child read its requests on stdin and wrote its events on stdout. Both are
-// fds every process it spawns inherits, so a grandchild printing one result-shaped JSON line ENDED an
-// exec with a value of its choosing, and a grandchild's ordinary output vanished into the parser
-// (tracking:repl-protocol-shares-stdio). Now a repl child connects a WebSocket to `/repl/connect` on the
+// NOT stdin and stdout: both are fds every process the child spawns inherits, so a grandchild could end
+// an exec with a result-shaped line (tracking:repl-protocol-shares-stdio). A repl child connects a WebSocket to `/repl/connect` on the
 // run's bridge, presenting a credential that exists nowhere but in this process's memory and the first
 // line of the child's stdin — and its stdout is plain output again, which nothing parses.
 //

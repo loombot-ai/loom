@@ -235,13 +235,9 @@ export class TraceFile {
  * them by putting a relay between loom and the provider. `input` is what was billed at full price, so the
  * context a call read is `input + cacheRead + cacheWrite` — the same sum `AgentWorker` compacts against.
  *
- * **ONE LINE PER ATTEMPT, AND AN ATTEMPT THAT FAILED IS ONE OF THEM** (issue #6, follow-up to #4). The file
- * used to carry answered calls only, so a harness could not reconcile what was spent against what was
- * ATTEMPTED: a 400, a 502 or a fired deadline left nothing at all, and a run that spent six calls and got
- * three answers read as a run of three. So a failed attempt writes a line too, and `status` says which
- * kind it is. The shape is ADDITIVE: every field an earlier line carried is still there, under the same
- * name, so a reader written against the old file keeps working — `status` is simply absent there, and
- * absent reads as `ok` (the only thing the old file ever held).
+ * **ONE LINE PER ATTEMPT, AND AN ATTEMPT THAT FAILED IS ONE OF THEM** (issue #6, follow-up to #4), so a harness can reconcile what was spent
+ * against what was ATTEMPTED: a 400, a 502 or a fired deadline writes a line too, and `status` says which
+ * kind it is. An absent `status` reads as `ok`.
  */
 export interface UsageLine {
   /** When the call ANSWERED, or when the attempt FAILED, ms since the epoch. */

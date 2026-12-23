@@ -7,8 +7,7 @@
 // file applies them. ink's job is layout, which is the job it is good at.
 //
 // Multi-line is a plain `\n` inside `text`. That is the whole trick: one string, one cursor,
-// and ink lays out the wrapping — which is what the old hand-rolled editor could not do,
-// because it drew one row and moved the cursor with CUB.
+// and ink lays out the wrapping.
 
 /** Bracketed paste: the terminal wraps a paste in these once the mode is on. */
 export const PASTE_ON = "\x1b[?2004h";
@@ -65,7 +64,7 @@ const CONTROL: Record<string, Key["name"]> = {
   "\x04": "eof", // Ctrl-D
   // Ctrl-C and Ctrl-Z are decoded but NOT handled here: interrupting a turn and suspending the
   // process are both the driver's, because only it owns the terminal and the signal. Clearing the line is Ctrl-U (`killToStart`), which is where readline
-  // keeps it — this key used to do that, and it left the universal "stop" key doing something else.
+  // keeps it.
   "\x03": "cancel", // Ctrl-C
   // Ctrl-Z. In raw mode the tty driver's job control is OFF (ISIG cleared), so this arrives as a
   // BYTE rather than becoming SIGTSTP on its own — which is exactly why suspending has to be
@@ -222,9 +221,7 @@ export interface Edit {
   /**
    * Unsent text per slot, keyed by `at` — including `history.length`, the live draft.
    *
-   * One stashed string used to cover only the live draft, so recalling a message, editing it and
-   * pressing ↑ threw the edit away: ↓ came back to the pristine history entry, and there was no
-   * keystroke that could undo it. Browsing is navigation, and navigation must not destroy work.
+   * Browsing is navigation, and navigation must not destroy work.
    * Cleared on send, so a slot's edit lives exactly as long as the draft it belongs to.
    */
   drafts: Record<number, string>;
@@ -389,7 +386,7 @@ function browse(s: Edit, step: number): Edit {
   const at = s.at + step;
   if (at < 0 || at > s.history.length) return s;
   // Remember what is on the line before leaving, whichever slot it is — the live draft and an
-  // edited history entry are both work in progress, and only one of them used to survive.
+  // edited history entry are both work in progress.
   const drafts = { ...s.drafts, [s.at]: s.text };
   // A slot's own edit wins over the pristine value; `history[at]` is undefined at the live
   // slot, which is the empty draft.

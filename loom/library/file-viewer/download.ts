@@ -4,16 +4,10 @@
  * **A FRAME IS JSON, AND A FILE'S BYTES ARE NOT** (card t20261028-002834-882a) — so `show` answers a file it
  * cannot render with a TOKEN instead of a body, and the page asks for the bytes it needs.
  *
- * **AND THEY TRAVEL UNDER THE APP'S OWN PATH** (card t20261028-010039-c7a2). This used to be a listener on
- * `127.0.0.1:0` serving `GET /d/<token>`, and that URL is resolved by THE BROWSER'S machine: on a phone
- * reached through the relay, `127.0.0.1` is the phone, so pressing Download did nothing at all (Xiaohu's
- * phone, 2026-10-28). The app channel is CARRIED by the relay — `relay/peer/sw_source.ts` `CARRIED_FRAME`
+ * **AND THEY TRAVEL UNDER THE APP'S OWN PATH** (card t20261028-010039-c7a2). A loopback URL is resolved by THE BROWSER'S machine: on a phone reached
+ * through the relay, `127.0.0.1` is the phone. The app channel is CARRIED by the relay — `relay/peer/sw_source.ts` `CARRIED_FRAME`
  * carries `/d/<device>/a/<session>/app/<name>/...` — so a page asking its own `__event` reaches this file
  * from anywhere, with no loombot change and no second mechanism.
- *
- * **THE LOOPBACK ROUTE IS DELETED RATHER THAN KEPT BESIDE IT**, and that is a decision, not an oversight:
- * it could only ever serve a browser on the machine the server runs on, and the app's own channel serves
- * exactly that case as well. One path, and it is the one a phone can reach.
  *
  * WHAT A CHUNK IS FOR (measured 2026-10-28). An answer is base64 in a JSON frame — 4/3 of the bytes, in
  * memory at every hop — and it has to fit each hop between this app and the page:

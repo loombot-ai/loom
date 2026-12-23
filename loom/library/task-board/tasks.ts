@@ -78,7 +78,7 @@
 //
 // FORMAT IS THE WRITER'S; LAYOUT IS `deno fmt`'s. Every record this writer emits — front matter
 // included — goes through `deno fmt --ext md -` before a byte is written, and what comes back is
-// what lands (formatRecord, below). So fmt's own rules are no longer re-implemented here: no blank
+// what lands (formatRecord, below). So fmt's own rules are not re-implemented here: no blank
 // line it would have inserted, no column it would have moved a line to, no rewrite of the content
 // itself. What is left is only what fmt cannot know: this board's own grammar — the "## " a
 // section reader keys on, the bullet an entry rides, the two-space continuation that keeps a
@@ -212,10 +212,9 @@ function iso(): string {
   const abs = Math.abs(off);
   return d.getFullYear() + "-" + pad(d.getMonth() + 1, 2) + "-" + pad(d.getDate(), 2) +
     "T" + pad(d.getHours(), 2) + ":" + pad(d.getMinutes(), 2) + ":" + pad(d.getSeconds(), 2) +
-    // MILLISECONDS STAY, and this is not decoration: two cards made in the same SECOND used to be ordered by
-    // `created`'s milliseconds, and a version of this with only whole seconds made them an exact tie whose
-    // tiebreak was the random slug in the id - so "oldest first" held by luck and failed under `deno test`
-    // while passing under `--filter`. MEASURED 2026-10-24, the day the offset was added.
+    // MILLISECONDS STAY, and this is not decoration: two cards made in the same SECOND are ordered by
+    // `created`'s milliseconds, and whole seconds alone make them an exact tie broken by the random slug in
+    // the id (MEASURED 2026-10-24).
     "." + pad(d.getMilliseconds(), 3) +
     (off >= 0 ? "+" : "-") + pad(Math.floor(abs / 60), 2) + ":" + pad(abs % 60, 2);
 }
@@ -439,7 +438,7 @@ function parseBullets(lines: string[]): string[] {
  * A NOTE AS THE FILE CAN SAY IT, plus the WRITER's memory of which shape the file said it in — never a
  * field of the record: a caller sees `{at, who, text}`. Two shapes exist on a board. The tool's own is
  * a BULLET, `- <at> (<who>): text`. The other is a PLAIN PARAGRAPH under `## Notes`, which is what a
- * hand-written or migrated record carries, and which every rewrite used to DROP in silence: a reader
+ * hand-written or migrated record carries, and which a rewrite must not DROP: a reader
  * keyed on "- " reads nothing there, and the next update re-renders the whole record from what it read
  * (t20261005-074713-d235; the real one is board/done/t20261005-041822-f41e-state-claim.md).
  */
@@ -513,7 +512,7 @@ function parseNotes(lines: string[]): Note[] {
     }
     if (line === text) {
       // A LINE AT COLUMN 0 THAT IS NOT A BULLET IS A PARAGRAPH — what a migrated record carries under
-      // ## Notes, and what a reader keyed on "- " alone used to drop.
+      // ## Notes, and what a reader keyed on "- " alone would drop.
       notes.push(noteOf("", "", line, false));
       blank = false;
       continue;
@@ -612,10 +611,9 @@ function parseRecord(text: string, path: string, state: string): any {
 
 // ── LAYOUT: `deno fmt`, and NOT this writer ───────────────────────────────────────────────────────
 //
-// The writer used to re-implement fmt's rules — where a blank line goes, what column a line sits at
-// — and every rule it did not reproduce was a record the pre-commit hook refused. Xiaohu,
-// 2026-10-09: stop re-implementing fmt, hand it the record. Two failure shapes got there, and the
-// second one cannot be copied by hand at all:
+// A writer that re-implements fmt's rules — where a blank line goes, what column a line sits at
+// — writes a record the pre-commit hook refuses for every rule it does not reproduce (Xiaohu,
+// 2026-10-09: hand fmt the record). Two failure shapes, and the second one cannot be copied by hand:
 //
 //   1. STRUCTURE. A paragraph with a list straight under it ("the evidence:" then "1. the first
 //      one") is a list INTERRUPTING the paragraph and needs a blank line between the two; an
@@ -897,10 +895,8 @@ export interface Board {
  * directory that does not exist at all.
  *
  * AND IT REPORTS WHAT IT COULD NOT READ rather than throwing on it. One file with no front matter block
- * used to make this reader — and `list` with it — throw CORRUPT for the whole board: measured 2026-11-07,
- * two files for one card (t20260710-000000-0720), the second hand-written with no front matter, and every
- * other card on that board became unlistable and unclaimable with nothing saying which file was the
- * reason. So the answer is a `Board`: `records`, every record that read, and `broken`, one entry per file
+ * must not make every other card on the board unlistable and unclaimable (measured 2026-11-07,
+ * t20260710-000000-0720). So the answer is a `Board`: `records`, every record that read, and `broken`, one entry per file
  * that is not a record — {path, state, reason} — never a throw. A card that is merely INCOMPLETE (no
  * tags, no links, no source) is a record and stays in `records`: only a file with no front matter block
  * at all, or an unreadable `id`/`title`, is `broken`.
@@ -1204,15 +1200,14 @@ async function place(dir: string, rec: any, state: string, from: string): Promis
  * and a lock dies with the process holding it, so there is no stale lock to guess at from an mtime.
  * THE WAIT IS BOUNDED ONLY BY THE HOLDER'S OWN LIVENESS: the holder runs `deno fmt` as a subprocess inside
  * the lock (`place`), so a wedged fmt, or a stopped process still holding the descriptor, blocks every
- * claimer of that id until it ends. There is no `BUSY` any more - the old O_EXCL loop gave up after five
- * seconds; this one does not give up, and nothing in loom branched on that code. The record's own state is never the thing being raced on, and there is no shared index
+ * claimer of that id until it ends. The record's own state is never the thing being raced on, and there is no shared index
  * file to corrupt. It is keyed by ID rather than placed beside the record because the holder RENAMES
  * the record into another state's folder: a lock beside the record would be left behind by the move it
  * guards.
  *
  * THE FILE IS NEVER REMOVED, and that is what keeps the lock one lock: a waiter blocks on the file it
  * opened, so a holder that unlinked it on the way out would let the next claimer create a NEW file and
- * lock that one while the waiter took the old one - two holders.
+ * lock that one while the waiter holds the first - two holders.
  */
 async function acquire(dir: string, id: string): Promise<Deno.FsFile> {
   await Deno.mkdir(join(dir, LOCK_DIR), { recursive: true });
@@ -1301,7 +1296,7 @@ export async function create(opts: any): Promise<any> {
  * the rows are; the OWNER filter never drops one, because an unreadable file cannot say whose card it is,
  * and hiding it would hide the one thing that was asked about.
  * THE ARGUMENT IS THE BAG AND NOTHING ELSE, and a bare string is REFUSED rather than guessed at: `dir`
- * and `state` are both strings, so `list(dir)` used to be answered about DEFAULT_DIR, a board the
+ * and `state` are both strings, so `list(dir)` would be answered about DEFAULT_DIR, a board the
  * caller never named (t20261009-212755-a15a). The call is `list({ dir })` or `list({ state })`.
  */
 export async function list(opts?: any): Promise<Board> {
@@ -1722,8 +1717,7 @@ export const spec = {
  * It sits under `spec` because `spec` is what it reads; the verbs call it and a function declaration
  * hoists. `loom/repl/js/fileverbs.ts` holds the same rule for the repl's own verbs (`onlyOptions`).
  *
- * A BAG INSIDE THE BAG is held to its own declared fields the same way: `note: { tag, text }` and
- * `note: { author, text }` were accepted, and the tag and the author were gone (a note is `{ who, text }`).
+ * A BAG INSIDE THE BAG is held to its own declared fields the same way: a note is `{ who, text }`.
  */
 function onlyFields(verb: string, opts: any): void {
   const declared = (spec as any)[verb];

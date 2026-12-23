@@ -5,17 +5,13 @@
 // failure surfaced in a test's type-check, not at the change (2026-10-18). A list that answers the same
 // question for three callers belongs in one file.
 //
-// TWO NAMES NOW, AND THE LIBRARY HAS ONE OF THEM (card `t20261108-193153-57a1`, owner 2026-11-08). An
+// TWO NAMES, AND THE LIBRARY HAS ONE OF THEM (card `t20261108-193153-57a1`, owner 2026-11-08). An
 // entry's own file is `README.md` - what it is and how to USE it - read by a person and by an agent, since
 // an agent using an entry is using it. `AGENT.md` sits beside the code it is about and is the file to read
 // before CHANGING it. Both are entries to the same search, the same listing and the same doctor.
 //
-// WHY THE OLD PAIR IS GONE AND NOT MERELY RENAMED: `SKILL` and `MEMORY` asserted a TYPE in a file
-// name, and the boundary the type drew is blurred in the entries themselves - a procedure accretes the
-// facts it was run against, and a fact often carries the procedure that proved it. A name that asserts a
-// type therefore sometimes asserts a FALSE one, and an agent selecting on the name ("stuck, so read a
-// MEMORY; doing this, so read a SKILL") is misled by the thing it selected on. What carries that job now is
-// `description`, which says WHEN TO READ the entry - the sentence an entry could always have written.
+// NEITHER NAME ASSERTS A TYPE: a procedure accretes the facts it was run against, so a type in a file
+// name is sometimes a FALSE one. `description` says WHEN TO READ the entry.
 export const ENTRY_FILES = ["README.md", "AGENT.md"] as const;
 
 /** The name of ONE entry file. Derived from the list, never written out beside it. */

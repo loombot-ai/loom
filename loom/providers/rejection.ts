@@ -12,11 +12,7 @@
  * `isInvalidStatus`. `message` is the provider's own, unchanged, so the failure a person reads is word for
  * word what it was.
  *
- * **No adapter says WHICH block.** It used to (a culprit per measured refusal shape, a 1-based/0-based
- * path reader, a fallback that set aside every attachment), and the location was where the WebArena runs
- * died: Converse's `messages.18.member.content.2` is 1-based, was read as 0-based, named the tool RESULT
- * instead of the dotted tool CALL, and the repair swapped a placeholder for a placeholder 5,347 times. The
- * agent now rewrites what the refused request ADDED as text (`../refused_turn.ts`), which needs no
+ * **No adapter says WHICH block.** The agent rewrites what the refused request ADDED as text (`../refused_turn.ts`), which needs no
  * location at all; the only thing an adapter still classifies is `tooLong`, because a request that is too
  * LONG is cured by compaction and never by a rewrite (the same text is just as long).
  */
@@ -59,8 +55,7 @@ export class ProviderRejection extends Error {
  *
  * Words, not a field, because none of the three gives this its own status or type: it is a 400 like every
  * other validation error. Read FIRST by the agent, so a too-long history is compacted, never rewritten — a
- * rewrite keeps the text, so the retry would be exactly as long (and Bedrock's sentence names no block,
- * which is how the old fallback came to set aside every attachment for it).
+ * rewrite keeps the text, so the retry would be exactly as long (and Bedrock's sentence names no block).
  */
 export function isTooLong(message: string): boolean {
   return new RegExp(

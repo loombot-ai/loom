@@ -199,9 +199,8 @@ const RUNS_ROOT = "runs";
  * workdir's `.loom/` at all — is named by the RUN FOLDER'S OWN NAME, which is exactly what the route's `-`
  * session slot means: there is no session level, so there must be none in the key either.
  *
- * MEASURED 2026-10-19: the `.loom/runs/<run>` shape used to keep its `runs` level, and `routeKeyOf` refuses
- * that key — so every segment of such a run was unsendable, while the account the same run was quoted
- * against said it would be stored and the run's own log said only `failed`.
+ * MEASURED 2026-10-19: `routeKeyOf` refuses a key that keeps the `.loom/runs/<run>` shape's `runs` level, so
+ * every segment of such a run would be unsendable.
  */
 export function keyOf(workdir: string, run: string, rel: string): string {
   const under = relative(join(workdir, ".loom"), run);

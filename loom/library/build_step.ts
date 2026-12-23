@@ -1,11 +1,7 @@
 /**
  * THE BUILD EVERY LOOM APP RUNS — `src/` (hand-written) into `assets/` (what a browser gets).
  *
- * ONE MODULE, FOUR APPS. `loom/library/file-viewer/build.ts` used to carry all of this, and its own header
- * said why it was a COPY rather than an import: the file viewer was the only app with a build, and the model
- * it copied lived in a repo that depends on this one, so the dependency could not run the other way. That
- * reason is gone — the apps are all inside this library now, so the module they share can be this one. What
- * is shared is the MEASUREMENT, never the steps: an app's `build.ts` says which files it transforms and
+ * ONE MODULE, FOUR APPS. What is shared is the MEASUREMENT, never the steps: an app's `build.ts` says which files it transforms and
  * which it copies, and this file says how a build proves what it did.
  *
  *                       bytes and gzip, and the row it was before

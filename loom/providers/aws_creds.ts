@@ -1,18 +1,10 @@
 // AWS credentials and region for the Bedrock client.
 //
-// Both come from the AWS SDK's own resolvers, and this file is what is left after deleting the
-// versions that did not: **a subprocess and an ini parser**.
+// Both come from the AWS SDK's own resolvers. `fromNodeProviderChain()` is every stage past static keys
+// — SSO, `credential_process`, `role_arn` + `source_profile`, ECS, IMDS — in-process, so loom
+// authenticates in a container without the AWS CLI installed.
 //
-// It used to shell out to `aws configure export-credentials` for everything past static keys — SSO,
-// `credential_process`, `role_arn` + `source_profile`, ECS, IMDS — on the reasoning that
-// reimplementing the chain was not worth it. That reasoning was right and the conclusion was wrong:
-// the chain is a LIBRARY, not just a CLI. `fromNodeProviderChain()` is every one of those stages
-// in-process (`@aws-sdk/credential-provider-{sso,ini,process,imds,node}`), so the shell-out bought
-// nothing and cost the thing that matters most for a gym trial: **loom could not authenticate at all
-// in a container without the AWS CLI installed**, and said so by telling you to run a command that
-// was not there.
-//
-// Refresh still happens without restarting loom, by a better mechanism than re-reading per request:
+// Refresh happens without restarting loom:
 // the provider is memoised WITH its expiry, so it re-resolves when the credentials actually expire.
 // An `ada credentials update` or `aws sso login` mid-run issues STS session credentials, which carry
 // an expiration, so that is the case this covers.

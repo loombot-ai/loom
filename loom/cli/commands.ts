@@ -409,8 +409,6 @@ export async function dispatch(line: string, ctx: Ctx): Promise<CommandResult | 
  * which. It read as `repl > worker` — implying a repl owned the children spawned from it, which
  * is wrong twice over: a child's parent is the AGENT (`bridge.spawn` takes a `Worker`), so
  * stopping a repl leaves its children running, and every repl of that agent sees all of them.
- *
- * No `(kind)` any more: every worker is a sub-agent, so printing it said nothing.
  */
 export function walk(w: Worker, out: string[], pad = "", glyph = ""): void {
   const budget = `${w.procSpent}/${w.procBudget}`;
@@ -469,10 +467,8 @@ function renderTranscript(session: Session): string {
   const root = session.rollout.root;
   if (!root) return "[loom] not started";
   const out: string[] = [];
-  // The TOOL SCHEMAS first, because they are half of what the agent is actually told and `/prompt`
-  // showed none of it. That blind spot is not hypothetical: `repl_run`'s schema described the old
-  // promotion rule and still said "exec"/"timeout" long after both were retired, and nothing here
-  // would have revealed it. A schema is sent with every request exactly like the system prompt.
+  // The TOOL SCHEMAS first, because they are half of what the agent is actually told and a schema
+  // nobody can see drifts unnoticed. A schema is sent with every request exactly like the system prompt.
   out.push(`${"═".repeat(3)} tool schemas (sent with every request) ${"═".repeat(36)}`);
   for (const t of toolSchemas()) {
     const props = Object.entries(

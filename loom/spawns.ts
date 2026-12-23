@@ -5,10 +5,10 @@
  * **WHY THIS IS ITS OWN MODULE, and it is a measured boundary rather than tidiness.** The WRITER is a repl
  * CHILD (`repl/js_repl.ts` calls `recordSpawn` beside every `sh` it spawns), and a child is a fresh
  * `deno run` per repl: whatever it imports is loaded and then COPIED into every session's child snapshot.
- * This code used to live in `doctor.ts`, which drags the doctor's whole report in with it — the library
- * scan, `@std/cli/parse-args` — measured at +5 modules and +137 KB of source in the child's graph. Here
- * it is one file, plus `home.ts` and `@std/path` (already in the child's graph). The doctor RE-EXPORTS
- * these names, so the doctor and `tests/spawned.ts` do not have to know where it went.
+ * In `doctor.ts` it would drag the doctor's whole report in with it — the library scan,
+ * `@std/cli/parse-args` — measured at +5 modules and +137 KB of source in the child's graph. Here it is
+ * one file, plus `home.ts` and `@std/path` (already in the child's graph). The doctor RE-EXPORTS these
+ * names.
  *
  * **THE OTHER NET, which covers a different half.** A record is what survives a process that ran NO code:
  * a SIGKILL, a crash, a `kill -9` on the harness. Every path that gets to RUN an instruction is covered
@@ -24,9 +24,8 @@ import { join } from "@std/path";
  * One recorded spawn: a pid, who recorded it, and enough of its command line to detect pid REUSE.
  *
  * WHY A FILE AND NOT A HANDLER. A `finally`, an `unload` handler and a signal handler are all defeated
- * by SIGKILL, and two of the leaks measured for this file outlived their own SOURCE — `leakprobe_tmp.ts`
- * and `tests/.wsreal.ts` no longer exist in the repo, so there is no file left in which to add a
- * cleanup. What a dying process cannot do, a LATER process can: this is the shape
+ * by SIGKILL, and two of the leaks measured for this file outlived their own SOURCE, so there was no
+ * file left in which to add a cleanup. What a dying process cannot do, a LATER process can: this is the shape
  * `bugs/merged/leaked-slack-mcp-trees.md` arrived at (recordTree / stillOurs / stillAlive), and it is
  * reused rather than reinvented.
  */
@@ -77,7 +76,7 @@ const pidOn = (line: string): number => {
  * record of a run that is already over, which is the only interesting case.
  *
  * **THE FILE IS PRUNED ON EVERY WRITE, and the writer is what keeps it from growing.** It is written once
- * per spawn — for a repl child, once per `sh` call — and a session of a hundred commands used to leave a
+ * per spawn — for a repl child, once per `sh` call — and a session of a hundred commands would otherwise leave a
  * hundred lines, none of which could ever be swept once its process was gone. Entries whose pid is still
  * ALIVE are kept: those are the ones a sweep in a later process can still prove something about. The file
  * is rewritten in ONE write rather than appended to, so its header stays first and a crash mid-write can

@@ -167,8 +167,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
  * that holds nothing still says which it is.
  *
  * The ranking lives in `Worker.status` and not here, which is the whole point: this function chooses
- * no words. It used to recompute one from the CLI's `busy` flag, and that is how the row came to
- * disagree with `describe()` about the same worker in 18 of 30 combinations.
+ * no words, so the row cannot disagree with `describe()` about the same worker.
  *
  * Zero-valued parts are dropped: a resting session holds no sub-agents and saying so three times
  * is the kind of chrome you stop reading. Repls and the process budget show as soon as anything is
@@ -176,25 +175,16 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
  * is nonzero. A repl is created lazily by the exec that first names one, so "0 repls · procs 0/32"
  * is the true state of every conversation before its first exec and worth nothing.
  *
- * NOT truncated, and no longer takes a width. Truncating to `width - 1` was meant to stop the row
- * wrapping, and it caused the thing it was preventing: on a narrower window that row exceeds the
+ * NOT truncated, and takes no width. Truncating to `width - 1` causes the wrapping it would prevent:
+ * on a narrower window that row exceeds the
  * width, the terminal re-wraps it into two rows, ink believes it wrote one, erases one, and the
  * remainder survives. Repeated over a drag-resize that leaves a row of half-drawn copies. Letting
  * ink wrap it means ink counts the rows it actually drew.
  */
 export function formatStatus(s: SystemStatus): string {
-  // ONE word, straight from the tree. `thinking` is a WorkerStatus now, so there is no second axis to
-  // combine and no way for this row to disagree with `describe()` — which it did in 18 of the 30
-  // combinations of the old (status, activity, busy), including rendering "running" for a worker that
-  // had already exited.
-  //
-  // The `busy` parameter is GONE, not merely unused. It was the CLI's "a turn is in flight" boolean,
-  // and it existed to smooth a strobe that was an artefact of the second axis: `activity` blinked to
-  // undefined between two tool calls, so a word driven by it flickered. `status` never blinks — a
-  // worker mid-turn is `running` whether or not a provider call happens to be open at that instant —
-  // so the smoothing had nothing left to smooth, and a parameter that changes no output is a lie
-  // about the interface. `store.busy` itself survives: the TUI still needs it for Ctrl-D arming and
-  // abandonment, which are questions about the CLI's own turn, not about the tree.
+  // ONE word, straight from the tree. `thinking` is a WorkerStatus, so there is no second axis to
+  // combine and no way for this row to disagree with `describe()`. `status` never blinks — a worker
+  // mid-turn is `running` whether or not a provider call happens to be open at that instant.
   const parts: string[] = [s.status];
   // Directly after the word it qualifies: "thinking 143s" answers the question the word alone raises
   // once it has been on screen a while. Dropped entirely when short, so a normal turn reads as before.

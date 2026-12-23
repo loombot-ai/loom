@@ -4,9 +4,8 @@
 // **It lives in the shared library because there are TWO doors onto the same agent.** `loom` reads its
 // own argv with `parseFlags`; `loombot` (2026-10-05) has its own short flag list, builds an object of the
 // same shape out of it, and hands that to `checkFlagValues` and `agentOptions` (`loombot/serve.ts`). So a
-// flag's MEANING lives once even though the two launchers disagree about which flags exist — and `loombot`
-// no longer parses or forwards loom's argv at all: the separator is gone, and with it the arrangement
-// that had `--provider` and `--max-context` hand-forwarded into loombot's session options.
+// flag's MEANING lives once even though the two launchers disagree about which flags exist; `loombot`
+// does not parse or forward loom's argv.
 //
 // So: the SPEC (`parseFlags`), the value REFUSALS every door owes (`checkFlagValues`), and the MAPPING
 // to session knobs (`agentOptions`). What is NOT here is anything a door decides for itself — the
@@ -58,15 +57,8 @@ export function parseFlags(argv: string[]) {
     ],
     // Repeatable, so `--add-dir a --add-dir b` collects rather than the last one winning.
     collect: ["add-dir"],
-    // `prod` LEFT this list and `negatable` 2026-10-02 (Xiaohu): prod mode is
-    // environment-plus-default now, so there is no flag to declare, negate or help-list. `--prod` and
-    // `--no-prod` are unknown options like any other gone flag, which is this CLI's standing answer to a
-    // name that is gone.
-    //
-    // `global-update` LEFT the same way 2026-10-05, and `repl-sh` is the only negatable left. Xiaohu:
-    // "我觉得不需要做隔离" - the isolation a measured run needs is now `--library`, which REPLACES the
-    // personal library rather than sitting beside it, so there is nothing for a grant/deny switch to
-    // decide. `--global-update` and `--no-global-update` are unknown options now.
+    // Prod mode is environment-plus-default, so it has no flag; the isolation a measured run
+    // needs is `--library`, which REPLACES the personal library rather than sitting beside it.
     boolean: [
       "help",
       "repl-sh",
@@ -88,22 +80,16 @@ export function parseFlags(argv: string[]) {
       "repl-sh": true,
       // NOT a second default: the one decision lives in the prompt's own constant, and it is seeded here
       // because `parseArgs` gives a declared boolean `false` when the flag is absent — so without this
-      // the CLI would DENY by omission while `new Rollout({})` granted, which is the bug one door over
-      // from the one this replaced.
+      // the CLI would DENY by omission while `new Rollout({})` granted.
     },
     /**
      * An unknown flag is an ERROR, not something to ignore.
      *
-     * Measured the moment `--no-allow-run` became `--no-repl-sh`: the old spelling was accepted,
-     * ignored, and the run proceeded **with subprocesses enabled** — the exact opposite of what
-     * whoever typed it wanted. A capability flag that fails open is the one kind of typo that must
+     * An ignored typo of a capability flag runs **with the capability enabled** — the exact opposite
+     * of what whoever typed it wanted. A capability flag that fails open is the one kind of typo that must
      * never be silent, and every other flag here has the same shape of consequence.
      *
-     * No special case for a flag that was RENAMED or MOVED, and no exception for the ones that left for
-     * `--doctor`: `--help` lists what exists, and a per-name hint is migration scaffolding that
-     * outlives the migration. `--doctor` had one for a day (2026-09-23) and it is deleted with the rest
-     * of them (`tracking:tools-and-workers-split`) — an unknown option is this CLI's standing answer to
-     * a name that is gone.
+     * No per-name hint: `--help` lists what exists.
      */
     unknown: (arg: string) => {
       if (!arg.startsWith("-")) return true; // a positional: the task
@@ -146,9 +132,8 @@ const num = (v: string | undefined) => v === undefined ? undefined : Number(v);
  *     halves and the release one is clean); the answer to "is this a release?" was, and it was given by
  *     silence.
  *
- *     A `deno compile`d artifact used to default to prod (`Deno.build.standalone`), and that rule was
- *     deleted because no artifact of that shape ships — true, and it is why the default is keyed on the
- *     shape that DOES: a `deno bundle`, whose own `import.meta.url` says it is one.
+ *     The default is keyed on the artifact shape that ships: a `deno bundle`, whose own `import.meta.url`
+ *     says it is one.
  *
  * `bundled` is a parameter rather than a direct read of `BUNDLED` so that both answers are reachable from a
  * test that is itself running out of the checkout: `resolveProd(undefined, true)` is what an installed loombot
@@ -173,7 +158,7 @@ export function resolveProd(
  * `loom` and `loombot` and a reader has to know which command refused.
  *
  * Only flags whose bad values are the same bad values everywhere. `--provider` is NOT here: `loom`
- * requires it and says so in its own words, while `loombot` has no such flag at all any more (the model is
+ * requires it and says so in its own words, while `loombot` has no such flag (the model is
  * configured in the panel, which writes `~/.loom/config.json`), so the remedy differs and each door
  * prints its own.
  */
@@ -272,8 +257,7 @@ export function agentOptions(
     provider: args.provider,
     ...(args["provider-key"] ? { providerKey: args["provider-key"] } : {}),
     // No `mcp` field, and no discovery: a server exists when the agent names its command
-    // (`startWorker.mcp`). `<entry>/mcp.json` was deleted 2026-09-17 — a library entry names
-    // its server in prose now, which is what an agent reads anyway.
+    // (`startWorker.mcp`); a library entry names its server in prose.
     // THE USER LIBRARY (2026-10-05) - what `--library` names, replacing `~/.loom/library` rather than
     // being read beside it. Resolved here so the prompt, the repl's `loom.libraries` and the write grant
     // all carry the same absolute path: a relative one would be read against the harness's cwd and
@@ -294,7 +278,7 @@ export function agentOptions(
     // Omission stays the only thing defaulted - a value that is present has already been checked positive.
     maxTokens: num(args["max-tokens"]) ?? entry?.maxTokens,
     // OMISSION is the only thing defaulted: a value that is present has already been checked for
-    // being positive by `checkFlagValues` above, and 0 no longer means anything. Compaction is not optional —
+    // being positive by `checkFlagValues` above. Compaction is not optional —
     // a run that dies at the provider's context limit is strictly worse than one that pauses to
     // summarise, and there is no flag for "die instead".
     maxContext: num(args["max-context"]) ?? entry?.maxContext ?? DEFAULT_MAX_CONTEXT,

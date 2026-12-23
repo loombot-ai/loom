@@ -109,15 +109,12 @@ export function imageBlock(
     return null;
   }
   // **The BYTES decide, not the extension**, and a file that is not an image at all is refused here
-  // rather than sent. Reported 2026-09-18: a .pdf produced `media_type: "image/png"` — the old code was
-  // `MEDIA[ext] ?? "png"`, which CLAIMS every unknown extension is a PNG. Bedrock replied `The model
-  // returned the following errors: Could not process image`, which names neither the file nor the
-  // reason, and the turn was lost with no way to tell what had gone wrong.
+  // rather than sent: Bedrock answers a mislabelled image with `Could not process image`, which names
+  // neither the file nor the reason (reported 2026-09-18).
   //
   // **AND IT IS THE SAME DECISION `read()` MADE** (2026-10-18). One `classify` call — the same function
   // the verb ran in the sender's own process — so the mechanism and this backstop cannot disagree about
-  // what a file is. Before that this function sniffed for itself, and a second answer to one question is
-  // how the bug above came about the first time.
+  // what a file is.
   const kind = classify(bytes, abs);
   // **PAST THE PROVIDER'S LIMIT, refused HERE — before any block exists** (2026-09-25). A block the provider
   // rejects would already be in the transcript, and every later request re-sends it and fails the same way:
@@ -266,7 +263,7 @@ function isPart(p: unknown): p is Part {
 /**
  * A basename Bedrock will accept as a `document` block name.
  *
- * **The rule, quoted from the error the old version produced:** *"The document file name can only contain
+ * **The rule, quoted from Bedrock's error:** *"The document file name can only contain
  * alphanumeric characters, whitespace characters, hyphens, parentheses, and square brackets. The name can't
  * contain more than one consecutive whitespace character."*
  *
