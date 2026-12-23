@@ -8,7 +8,7 @@
 // verbatim; everything else — tool calls, their results, repl output, `[loom]` machinery — collapses
 // into a count plus the last couple of lines, because that is the part nobody re-reads.
 import type { ChatMessage } from "../providers/types.ts";
-import { isLoom } from "../provenance.ts";
+import { isHarness } from "../provenance.ts";
 import { contentText } from "../content.ts";
 
 /**
@@ -187,7 +187,7 @@ export function projectWithSources(
       // WHO WROTE IT decides the lane — the `from` field, never the text (`../provenance.ts`). A person
       // typing "[loom] …" is you; the harness is machinery. The prefix is stripped from a notice's LINE
       // only because it is the model's marker and says nothing on a screen that already dims the row.
-      if (text && !isLoom(m)) add({ kind: "you", text }, [m]);
+      if (text && !isHarness(m)) add({ kind: "you", text }, [m]);
       else if (text) machine(oneLine(text.replace(/^\[loom\]\s*/, "")), undefined, m);
       continue;
     }

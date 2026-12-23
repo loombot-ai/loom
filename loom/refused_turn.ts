@@ -37,6 +37,7 @@
 
 import type { ChatMessage } from "./providers/types.ts";
 import { metaLine } from "./providers/tool_meta.ts";
+import { harnessMessage } from "./provenance.ts";
 
 /**
  * Where what the refused request added BEGINS: the last assistant turn — the answer to an accepted
@@ -83,11 +84,12 @@ export function asText(m: ChatMessage): ChatMessage | undefined {
     const body = [flat(m.content), metaLine(m.meta)].filter(Boolean).join("\n");
     return {
       ...rest,
-      role: "user",
-      from: "loom",
-      about: { kind: "refused-turn" },
-      content: `[loom] the result of ${m.name ?? "a tool call"} (${m.tool_call_id ?? "?"}):\n` +
-        (body || "(empty)"),
+      ...harnessMessage(
+        { kind: "refused-turn" },
+        "user",
+        `[loom] the result of ${m.name ?? "a tool call"} (${m.tool_call_id ?? "?"}):\n` +
+          (body || "(empty)"),
+      ),
     };
   }
   if (m.role === "user") {

@@ -39,7 +39,7 @@ import {
 import { MAX_PER_REPLY, readSnapshot, snapshotReply } from "../loom/shown.ts";
 import { projectRich } from "../loombot/web_items.ts";
 import { existsSync } from "@std/fs";
-import { NO_RESULT } from "../loom/providers/rejection.ts";
+import { callResult, noResult } from "../loom/provenance.ts";
 import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 import { atTerminal, ptySupport } from "./fixtures/tui_pty.ts";
 import { oneTask } from "./fixtures/one_task.ts";
@@ -59,10 +59,9 @@ const CALL = {
 const result = (id: string) => ({ role: "tool", name: "repl_run", tool_call_id: id, content: [] });
 
 Deno.test("trim REPAIRS a tool-call turn whose results never landed — nothing after it is lost", () => {
-  // It used to CUT: the unanswered turn and every message after it. Measured through the real writer and
-  // reader: a history with a user message and a reply after the orphan came back as ONE message. The
-  // missing result is now supplied — the words the send-time pairing guard uses (`NO_RESULT`) — right
-  // after the results that did land, so the file, the model's context and the wire all agree.
+  // Through the real writer and reader: the missing result is SUPPLIED by the harness (`noResult`, the one the
+  // send-time pairing guard uses) right after the results that did land, so the file, the model's context and
+  // the wire all agree, and the messages after the orphan survive.
   const dir = scratchDirSync("loom-trim-");
   const file = join(dir, CONVO);
   const later = [{ role: "user", content: "then this", from: "human" }, {
@@ -79,13 +78,8 @@ Deno.test("trim REPAIRS a tool-call turn whose results never landed — nothing 
   const got = loadSession(file);
   assertEquals(got.length, 6, "nothing is cut: " + JSON.stringify(got.map((m) => m.role)));
   assertEquals(got[2].tool_call_id, "a");
-  assertEquals(got[3], {
-    role: "tool",
-    from: "tool",
-    name: "repl_run",
-    tool_call_id: "b",
-    content: NO_RESULT,
-  });
+  assertEquals(got[3], noResult("b", "repl_run"));
+  assertEquals([callResult(got, "a"), callResult(got, "b")], ["answered", "no-result"]);
   assertEquals(got.slice(4), later, "the messages after the orphan survive, verbatim");
   // And a turn with NO result at all, as the last line — the crash mid-dispatch shape.
   const bare = [{ role: "user", content: "go" }, CALL];
@@ -1094,10 +1088,11 @@ Deno.test("session: a resume after a crash mid-tool-call does not strand every l
   });
   await session.close(await oneTask(session, "second"));
   const texts = loadSession(file).map((m) => m.content);
-  // The orphan is REPAIRED rather than cut (`trim`): the call stays, answered by `NO_RESULT`.
+  // The orphan is REPAIRED rather than cut (`trim`): the call stays, answered by the harness's `noResult`.
+  const none = noResult("").content;
   assertEquals(
     texts,
-    ["first", "", NO_RESULT, NO_RESULT, "second", "after the crash"],
+    ["first", "", none, none, "second", "after the crash"],
     "the turns after the resume survive the next load",
   );
   await Deno.remove(workdir, { recursive: true });

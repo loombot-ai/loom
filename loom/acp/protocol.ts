@@ -10,6 +10,7 @@
 // `agent-client-protocol` 1.1.0, which is what Harbor's `acp_runner.py` speaks.
 import type { ChatMessage } from "../providers/types.ts";
 import type { McpServerSpec } from "../mcp.ts";
+import { callResult, isHarness } from "../provenance.ts";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -227,7 +228,8 @@ export function project(messages: ChatMessage[], agent?: AgentLabel): Update[] {
     if (!m || typeof m !== "object") continue;
     if (m.role === "assistant") {
       const text = textOf(m.content);
-      if (text && !agent) {
+      // The ROOT's prose is the reply; the harness's own turn (the opening) has calls and no reply.
+      if (text && !agent && !isHarness(m)) {
         out.push({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
       }
       for (const tc of (m.tool_calls ?? []) as Record<string, unknown>[]) {
@@ -249,7 +251,8 @@ export function project(messages: ChatMessage[], agent?: AgentLabel): Update[] {
       const error = m.meta && typeof m.meta === "object"
         ? (m.meta as Record<string, unknown>).error
         : undefined;
-      const failed = !!error;
+      // A result the harness SUPPLIED for a call whose own never landed (`noResult`) is a failed call too.
+      const failed = !!error || callResult([m], String(m.tool_call_id)) === "no-result";
       // A repl call that THREW has no value, so its content is empty and the error is in `meta.error` (the
       // model reads it on the meta line); the client is shown that error rather than an empty result.
       const text = textOf(m.content) || (failed ? String(error) : "");
@@ -270,15 +273,15 @@ export function project(messages: ChatMessage[], agent?: AgentLabel): Update[] {
  * A STORED conversation as the updates `session/load` replays: every assistant message and tool result as `project`
  * sends it live — the harness's own included, so the opening's calls and their results ARE replayed, as the history
  * they are — plus the person's own lines as `user_message_chunk` (a live prompt is the client's, so it is never
- * echoed; a replay has to say it). A user-role message the person did not write (`from: "loom"`: the opening's note,
- * a compaction notice) is the model's input and nobody's message, so it is not replayed.
+ * echoed; a replay has to say it). A user-role message the harness wrote (`isHarness`: the opening's note, a
+ * compaction notice) is the model's input and nobody's message, so it is not replayed.
  */
 export function replay(messages: ChatMessage[]): Update[] {
   const out: Update[] = [];
   for (const m of messages) {
     if (!m || typeof m !== "object") continue;
     if (m.role === "user") {
-      const text = m.from === "human" ? textOf(m.content) : "";
+      const text = isHarness(m) ? "" : textOf(m.content);
       if (text) out.push({ sessionUpdate: "user_message_chunk", content: { type: "text", text } });
     } else out.push(...project([m]));
   }

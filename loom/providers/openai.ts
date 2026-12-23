@@ -362,7 +362,7 @@ export class OpenAIProvider implements Provider {
  * told what arrived and asked for the call again in smaller pieces. This is the one case with nothing to
  * tell it — a call with no `id` can be given no `tool_call_id`, so no tool result can be paired with it,
  * and a transcript holding a call and no result is refused by the very next request (`rejection.ts`
- * `NO_RESULT`). Stopping is then correct; stopping on `Unterminated string in JSON at position 3147` and
+ * `pairToolCalls`). Stopping is then correct; stopping on `Unterminated string in JSON at position 3147` and
  * nothing else is not, which is why the message carries every fact a person needs: the provider, the tool,
  * the characters that arrived, the parser's own words, and `finish_reason`.
  */

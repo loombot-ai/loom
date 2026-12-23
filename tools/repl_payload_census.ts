@@ -50,6 +50,7 @@
 //                  the RESULT - see `shOutcome`.
 
 import { parseArgs } from "@std/cli";
+import { isHarness } from "../loom/provenance.ts";
 
 /** The harness's own sentence in `syntaxReport` (loom/repl/js/syntax.ts), which is what an agent
  * gets when its `repl_run` body will not parse. It names the fault as the agent's and prints the
@@ -861,7 +862,7 @@ export async function scan(files: string[]): Promise<Scan> {
       // which is why a `repl_sh` failure that arrived that way cannot be attributed to
       // `repl_sh` at all, and is counted in `looseExitMarkers` instead.
       const namesTool = msg.name === "repl_run" || msg.name === "repl_sh";
-      const isReplResult = msg.name === "repl_run" || (role === "user" && msg.from === "loom");
+      const isReplResult = msg.name === "repl_run" || (role === "user" && isHarness(msg));
       const text = namesTool || isReplResult ? blocksText(msg.content) : "";
       if (msg.name === "repl_sh") {
         // Reader C, and it is keyed by `tool_call_id` for the same reason the calls
@@ -869,7 +870,7 @@ export async function scan(files: string[]): Promise<Scan> {
         const tid = typeof msg.tool_call_id === "string" ? msg.tool_call_id : "";
         if (tid && !shOutcomes.has(tid)) shOutcomes.set(tid, shOutcome(text));
       }
-      if (role === "user" && msg.from === "loom" && hasNonzeroExit(text)) looseExitMarkers++;
+      if (role === "user" && isHarness(msg) && hasNonzeroExit(text)) looseExitMarkers++;
       if (isReplResult) {
         if (text.includes("SyntaxError")) {
           const id = (typeof msg.tool_call_id === "string" && msg.tool_call_id) ||

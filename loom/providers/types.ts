@@ -20,7 +20,7 @@ export interface ToolCall {
    * to go: nothing may invent the half of the argument list that never arrived, or a tool needing no
    * argument (`repl_list`, `wait`) would run on arguments the model never sent. `agent.ts` `#dispatch`
    * ANSWERS such a call instead, which is what lets the session carry on — a call with no result at all is
-   * refused by the very next request (`rejection.ts` `NO_RESULT`).
+   * refused by the very next request (`rejection.ts` `pairToolCalls`).
    */
   unparsed?: UnparsedArguments;
 }

@@ -33,6 +33,7 @@ import { DEFAULT_MAX_INLINE_IMAGES } from "./worker/output.ts";
 import { settleAll } from "./teardown.ts";
 import { detectShell } from "./detect_shell.ts";
 import { emptyInventory, endingFor, type Inventory, type ShutdownRecorder } from "./shutdown.ts";
+import { harnessMessage } from "./provenance.ts";
 
 export type { Progress };
 
@@ -120,11 +121,8 @@ export function frontEndNotice(
   const where = (fe: FrontEnd) => WHERE[fe];
   const text = `[loom] resumed in ${where(now)}; this conversation was last open in ${where(was)}.`;
   return {
-    role: "user",
-    from: "loom",
-    about: { kind: "front-end" },
+    ...harnessMessage({ kind: "front-end" }, "user", [{ type: "text", text }]),
     at: Date.now(),
-    content: [{ type: "text", text }],
   };
 }
 
@@ -155,11 +153,8 @@ export function saveFailedNotice(
   return {
     text,
     message: {
-      role: "user",
-      from: "loom",
-      about: { kind: "save" },
+      ...harnessMessage({ kind: "save" }, "user", [{ type: "text", text }]),
       at: Date.now(),
-      content: [{ type: "text", text }],
     },
   };
 }
