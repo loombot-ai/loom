@@ -9,7 +9,7 @@
 // turn and closes the session first; live persistence covers a SIGKILL.
 import { join } from "@std/path";
 import { agentOptions, type LoomArgs } from "../flags.ts";
-import { sessionPath } from "../sessions.ts";
+import { loadSession as loadStored, sessionPath } from "../sessions.ts";
 import { USAGE_FILE } from "../layout.ts";
 import { GZIP_SUFFIX, readRunText } from "../run_gzip.ts";
 import type { UsageLine } from "../traces.ts";
@@ -19,6 +19,7 @@ import {
   fromAcp,
   modelValueOfSpec,
   mountCalls,
+  replay,
   RPC,
   RpcError,
   type StopReason,
@@ -27,6 +28,7 @@ import {
 } from "./protocol.ts";
 import { LiveSession, PROVIDER_ERROR_NOTICE } from "./live.ts";
 import { taskEntryRead } from "../library.ts";
+import { sweepAtStart } from "../start_notes.ts";
 
 /** The JSON-RPC error code of a prompt that ended on a provider error (in the implementation-defined range). */
 export const PROVIDER_ERROR_CODE = -32001;
@@ -60,6 +62,8 @@ interface Entry {
    * naming no protocol. */
   pick?: string;
   live?: LiveSession;
+  /** A LOADED session's stored conversation, which it goes on in; absent = a new one (`#open` picks it). */
+  sessionFile?: string;
 }
 
 /**
@@ -106,6 +110,8 @@ export async function usageBetween(runDir: string, from: number, to: number): Pr
 
 export class LoomBackend implements Backend {
   #entries = new Map<string, Entry>();
+  /** The start sweep of each session cwd this process has seen (`#sweep`), so `close` can wait for them. */
+  #swept = new Map<string, Promise<void>>();
   /** The session that writes the top-level `<traceDir>/loom-trajectory.json`: the FIRST one opened. */
   #topSession?: string;
 
@@ -119,6 +125,7 @@ export class LoomBackend implements Backend {
     } catch {
       spec = undefined; // no default: the client must pick one (set_config_option) before prompting
     }
+    this.#sweep(p.cwd);
     this.#entries.set(sessionId, {
       cwd: p.cwd,
       servers: p.mcpServers,
@@ -126,6 +133,69 @@ export class LoomBackend implements Backend {
       pick: this.cfg.defaultSpec,
     });
     return Promise.resolve({ sessionId, model: spec ? modelValueOfSpec(spec) : "" });
+  }
+
+  /**
+   * WHERE A STORED SESSION IS LOOKED UP: where this process would have WRITTEN it — `<LOOM_ACP_TRACE_DIR>/<id>/`
+   * when the client set one (that is where every session of such a process lives), else loom's own store under
+   * the request's cwd, `<cwd>/.loom/sessions/<id>/`, the folder `--resume <id>` names. ONE place, not a search:
+   * an id found in the other store would be a conversation this configuration never wrote.
+   */
+  storedFile(id: string, cwd: string): string {
+    return this.cfg.traceDir
+      ? join(this.cfg.traceDir, id, "conversation.jsonl")
+      : sessionPath(id, cwd);
+  }
+
+  /**
+   * ACP `session/load`: the stored conversation `sessionId` names goes on under that id. Its history comes back
+   * for the replay; `Session.open` resumes the same file at the first prompt (the CLI's `--resume <id>`), and the
+   * client's `mcpServers` are kept and mounted exactly as `session/new`'s are. Unlike `--resume`, an id with no
+   * conversation is REFUSED rather than started: a client loads what it saw listed, so a miss is its error.
+   */
+  loadSession(p: { sessionId: string; cwd: string; mcpServers: AcpMcpServer[] }) {
+    const id = p.sessionId;
+    // A FOLDER NAME and nothing else: `sessionPath` takes a path as given, and a load must not reach outside the store.
+    if (!id || /[\/\\]/.test(id) || id.startsWith(".") || id.endsWith(".jsonl")) {
+      throw new RpcError(
+        RPC.INVALID_PARAMS,
+        `session/load: ${JSON.stringify(id)} is not a session id`,
+      );
+    }
+    if (this.#entries.has(id)) {
+      throw new RpcError(RPC.INVALID_REQUEST, `session/load: ${id} is already open`);
+    }
+    const file = this.storedFile(id, p.cwd);
+    try {
+      if (!Deno.statSync(file).isFile) throw new Error("not a file");
+    } catch {
+      throw new RpcError(
+        RPC.RESOURCE_NOT_FOUND,
+        `session/load: no session ${id} (looked for ${file})`,
+      );
+    }
+    let history;
+    try {
+      history = loadStored(file);
+    } catch (e) {
+      // The id and cwd were good and the file is there: a file that does not load is not the client's params.
+      throw new RpcError(RPC.INTERNAL, `session/load: ${e instanceof Error ? e.message : e}`);
+    }
+    let spec: string | undefined;
+    try {
+      spec = this.cfg.resolve(this.cfg.defaultSpec).spec;
+    } catch {
+      spec = undefined;
+    }
+    this.#sweep(p.cwd);
+    this.#entries.set(id, {
+      cwd: p.cwd,
+      servers: p.mcpServers,
+      spec,
+      pick: this.cfg.defaultSpec,
+      sessionFile: file,
+    });
+    return Promise.resolve({ model: spec ? modelValueOfSpec(spec) : "", history: replay(history) });
   }
 
   setModel(sessionId: string, value: string): Promise<void> {
@@ -179,9 +249,9 @@ export class LoomBackend implements Backend {
       );
     }
     const { spec, entry } = this.cfg.resolve(e.pick);
-    const sessionFile = this.cfg.traceDir
-      ? join(this.cfg.traceDir, id, "conversation.jsonl")
-      : sessionPath(undefined, e.cwd);
+    // A NEW session is written where a later `session/load` of THIS id looks (`storedFile`): its folder is named by
+    // the ACP id, with or without a trace dir, so every id `session/new` hands out can be loaded.
+    const sessionFile = e.sessionFile ?? this.storedFile(id, e.cwd);
     if (this.cfg.traceDir) await Deno.mkdir(join(this.cfg.traceDir, id), { recursive: true });
     const servers = e.servers.map(fromAcp);
     const live = await LiveSession.open({
@@ -195,10 +265,14 @@ export class LoomBackend implements Backend {
       // because it did: each costs it one slot, it can stop and restart it, its pushes and exit notice reach it,
       // and a sub-agent does not see it. Each server's load report is what a self-mount gets; a refusal (the
       // budget, or a spec loom cannot start) is said by name, and the session goes on.
-      opening: [
+      // The mounts in EVERY process, a loaded session's too (they live in this process, and each load reports
+      // them); the entry's read only for a NEW task session (a time limit), never a loaded one.
+      // A LOADED session is one even when its stored file holds no turns (`e.sessionFile` is set only by a load).
+      opening: (resumed) => [
         ...mountCalls(servers),
-        // A time limit makes the session a TASK, so its entry is read too (`taskEntryRead`).
-        ...(this.cfg.ttlSec ? taskEntryRead(this.cfg.systemLibraryDir) : []),
+        ...(this.cfg.ttlSec && !resumed && e.sessionFile === undefined
+          ? taskEntryRead(this.cfg.systemLibraryDir)
+          : []),
       ],
       clientServers: Object.fromEntries(
         servers.flatMap((s) => "spec" in s ? [[s.name, s.spec]] : []),
@@ -270,6 +344,17 @@ export class LoomBackend implements Backend {
     this.#entries.get(sessionId)?.live?.cancel();
   }
 
+  /**
+   * THE CLI'S START SWEEPS (`start_notes.ts` `sweepAtStart`), ONCE PER DISTINCT SESSION CWD: a session names its
+   * workdir, and that is where a dead run's leftovers are (the process's own cwd is only where the client spawned
+   * it, so it is not swept). IN THE BACKGROUND: nothing waits on it — it spares live sessions and this process's
+   * own tree — so neither `initialize` nor the session's answer is held by its `ps`. Its lines go to the log
+   * (stderr). `close` waits for it, so a process never exits with a sweep half done.
+   */
+  #sweep(cwd: string): void {
+    if (!this.#swept.has(cwd)) this.#swept.set(cwd, sweepAtStart(cwd, this.cfg.log));
+  }
+
   /** Close every session (the signal and end-of-input path): `Session.close` writes the traces and conversation. */
   async close(): Promise<void> {
     const results = await Promise.allSettled(
@@ -282,5 +367,6 @@ export class LoomBackend implements Backend {
         this.cfg.log(`[loom acp] close failed: ${(r.reason as Error)?.message ?? r.reason}`);
       }
     }
+    await Promise.all(this.#swept.values()); // never rejects: `sweepAtStart` says its failures
   }
 }

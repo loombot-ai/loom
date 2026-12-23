@@ -3,8 +3,10 @@
 //   {"tools": [{"name":.., "args":..}, ...]}    // parallel tool calls
 //   {"text": "..."}                             // a prose-only turn; the episode continues
 //   {"final": "text"}                           // end the episode
-// Returned in order, ignoring model input.
-import type { AssistantTurn, GenerateOptions, Provider } from "./types.ts";
+//   {"sent": true}                              // end the episode, answering WHAT IT WAS SENT (below)
+// Returned in order, ignoring model input — except `sent`, whose reply is the JSON list of every non-system
+// message it was given, `[{role, text}]`, so a test driving a subprocess can assert what the model read.
+import type { AssistantTurn, ChatMessage, GenerateOptions, Provider } from "./types.ts";
 import { limitsOf } from "./attachment_limits.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -61,6 +63,22 @@ export class ScriptedProvider implements Provider {
     if ("text" in step && !("tool" in step) && !("tools" in step)) {
       return Promise.resolve({
         text: String((step as { text: unknown }).text),
+        toolCalls: [],
+        ...(usage ? { usage } : {}),
+      });
+    }
+    if ("sent" in step) {
+      const sent = ((_m ?? []) as ChatMessage[]).filter((m) => m.role !== "system").map((m) => ({
+        role: m.role,
+        text: typeof m.content === "string"
+          ? m.content
+          : Array.isArray(m.content)
+          ? m.content.map((p: { text?: unknown }) => typeof p?.text === "string" ? p.text : "")
+            .join("")
+          : "",
+      }));
+      return Promise.resolve({
+        text: JSON.stringify(sent),
         toolCalls: [],
         ...(usage ? { usage } : {}),
       });

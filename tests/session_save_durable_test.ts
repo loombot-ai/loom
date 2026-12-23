@@ -14,6 +14,7 @@ import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/a
 import { walk } from "@std/fs";
 import { fromFileUrl, join } from "@std/path";
 import { until } from "./poll.ts";
+import { spawnAcp } from "../loom/acp/client.ts";
 import { contentText } from "../loom/content.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { appendSession, loadSession, writeSession } from "../loom/sessions.ts";
@@ -341,40 +342,39 @@ Deno.test("loom: a full disk during a run does not exit the process", async () =
   const script = join(workdir, "script.json");
   // A REAL TURN WITH REAL WORK IN IT, not two prose replies: the claim is that the WORK goes on while
   // the RECORD cannot, and a repl exec that runs and returns its value is the smallest honest form of
-  // that. (A prose-only reply ends a task-mode episode, so it would prove nothing about a second turn.)
+  // that.
   await Deno.writeTextFile(
     script,
     JSON.stringify([{ tool: "repl_run", args: { code: "return 1 + 1" } }, { final: "done" }]),
   );
   const preload = join(workdir, "full_disk.ts");
   await Deno.writeTextFile(preload, FULL_DISK);
-  const { code, stderr } = await new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      "--preload",
-      preload,
-      join(REPO, "loom", "main.ts"),
-      "do the thing",
-      "--provider",
-      "scripted:" + script,
-    ],
+  // Through `loom acp` (task mode until 2026-12-20), which does not exit on its answer: "does not exit" is
+  // now that the prompt ANSWERS `end_turn`, the same process then still answers a request, and it exits 0
+  // when its input ends.
+  const acp = spawnAcp({
     cwd: workdir,
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
-    env: Deno.env.toObject(),
-  }).output();
-  const text = new TextDecoder().decode(stderr);
+    command: [Deno.execPath(), "run", "-A", "--preload", preload, join(REPO, "loom", "main.ts")],
+    env: { ...Deno.env.toObject(), LOOM_ACP_PROVIDER: "scripted:" + script },
+  });
+  let code: number | undefined;
+  try {
+    const sid = await acp.open();
+    const done = await acp.prompt(sid, "do the thing");
+    assertEquals(
+      (done.result as { stopReason?: string } | undefined)?.stopReason,
+      "end_turn",
+      "the prompt must still answer: " + JSON.stringify(done) + acp.err(),
+    );
+    assert(await acp.newSession(), "and the process still answers the next request");
+  } finally {
+    code = (await acp.close()).code;
+  }
+  const text = acp.err();
   try {
     assertEquals(code, 0, "loom must survive a save it cannot make, and exit 0: " + text);
     assertStringIncludes(text, "could not save");
     assertStringIncludes(text, "conversation.jsonl");
-    // NOT TORN, AND NOT LOST. The failed appends are rolled back, and the recovery write — `writeSession`,
-    // a temp file plus `rename` — puts the whole conversation in place WITH the gap marked; the preload
-    // refuses the append and not the rename, and a real full disk would refuse both (which is why what is
-    // asserted here is that the file PARSES and holds the run, not that it is absent). The next resume is
-    // the reader that would trip on a half line, so it is the reader this parses with.
     const convo = await findUnder(join(workdir, ".loom"), CONVO);
     assert(convo, "the recovery save lands the conversation file");
     const disk = (await Deno.readTextFile(convo)).trim().split("\n").map((l) => JSON.parse(l));

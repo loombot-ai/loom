@@ -18,6 +18,7 @@ import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { until } from "./poll.ts";
 import { fromAcp, mountCalls } from "../loom/acp/protocol.ts";
 import { childEnv } from "./spawned.ts";
+import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 const repo = fromFileUrl(import.meta.resolve("../"));
@@ -33,7 +34,6 @@ const MOUNT_A = mountCalls([
 const READ_ENTRY = 'return await read(loom.libraries[0] + "/unattended-task/README.md");';
 const DEAF = fromFileUrl(import.meta.resolve("./fixtures/deaf_mcp_server.ts"));
 
-type Msg = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
 type Stored = Record<string, any>;
 interface Run {
@@ -53,53 +53,19 @@ async function acpRun(flags: string[], servers: string[], steps: unknown[]): Pro
   await Deno.mkdir(ws, { recursive: true });
   const script = join(dir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify(steps));
-  const child = new Deno.Command(Deno.execPath(), {
-    args: ["run", "-A", join(repo, "loom/main.ts"), "acp", "--library", join(dir, "lib"), ...flags],
+  const acp = spawnAcp({
     cwd: ws,
+    args: ["--library", join(dir, "lib"), ...flags],
     env: childEnv({
       LOOM_ACP_PROVIDER: `scripted:${script}`,
       LOOM_ACP_TRACE_DIR: traces,
       HOME: dir,
     }),
-    stdin: "piped",
-    stdout: "piped",
-    stderr: "piped",
-  }).spawn();
-  const err: string[] = [];
-  const errPump = (async () => {
-    for await (const c of child.stderr.pipeThrough(new TextDecoderStream())) err.push(c);
-  })();
-  const w = child.stdin.getWriter();
-  const answered = new Map<number, (m: Msg) => void>();
-  const reader = (async () => {
-    let buf = "";
-    for await (const chunk of child.stdout.pipeThrough(new TextDecoderStream())) {
-      buf += chunk;
-      let nl;
-      while ((nl = buf.indexOf("\n")) >= 0) {
-        const m = JSON.parse(buf.slice(0, nl));
-        buf = buf.slice(nl + 1);
-        if (typeof m.id === "number") answered.get(m.id)?.(m);
-      }
-    }
-  })();
-  const call = (id: number, method: string, params: unknown) => {
-    const p = new Promise<Msg>((r) => answered.set(id, r));
-    void w.write(
-      new TextEncoder().encode(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n"),
-    );
-    return Promise.race([
-      p,
-      new Promise<Msg>((_, rej) =>
-        setTimeout(() => rej(new Error(`no answer to ${method} in 60s`)), 60_000)
-      ),
-    ]);
-  };
+  });
   try {
-    await call(1, "initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const sess = await call(2, "session/new", {
-      cwd: ws,
-      mcpServers: servers.map((n) => ({
+    const sessionId = await acp.open(
+      ws,
+      servers.map((n) => ({
         name: n,
         command: Deno.execPath(),
         ...(n.startsWith("sse") ? { type: "sse", url: "http://127.0.0.1:9/sse" } : {}),
@@ -128,12 +94,8 @@ async function acpRun(flags: string[], servers: string[], steps: unknown[]): Pro
           }
           : {}),
       })),
-    });
-    const sessionId = (sess.result as Msg).sessionId as string;
-    const done = await call(3, "session/prompt", {
-      sessionId,
-      prompt: [{ type: "text", text: "go" }],
-    });
+    );
+    const done = await acp.prompt(sessionId, "go");
     assertEquals((done.result as Msg)?.stopReason, "end_turn", JSON.stringify(done));
     const convo = await Deno.readTextFile(join(traces, sessionId, "conversation.jsonl"));
     const archived: string[] = [];
@@ -148,11 +110,8 @@ async function acpRun(flags: string[], servers: string[], steps: unknown[]): Pro
       trajectory: JSON.parse(await Deno.readTextFile(join(traces, "loom-trajectory.json"))),
     };
   } finally {
-    await w.close().catch(() => {});
-    const status = await child.status;
-    await reader.catch(() => {});
-    await errPump.catch(() => {});
-    assertEquals(status.code, 0, `loom acp exited ${status.code}: ${err.join("").slice(-2000)}`);
+    const status = await acp.close();
+    assertEquals(status.code, 0, `loom acp exited ${status.code}: ${acp.err().slice(-2000)}`);
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 }
@@ -433,7 +392,7 @@ Deno.test("opening: a call that outlasts the repl's wait ceiling still answers I
     provider: "scripted:" + script,
     mode: "interactive",
     home: dir,
-    opening: ['await new Promise((r) => setTimeout(r, 1500));\nreturn "slow-but-in-place";'],
+    opening: () => ['await new Promise((r) => setTimeout(r, 1500));\nreturn "slow-but-in-place";'],
     // The ceiling a model's call is promoted at, far below the call's 1.5 s.
     replWaitMs: 100,
     replMaxWaitMs: 300,

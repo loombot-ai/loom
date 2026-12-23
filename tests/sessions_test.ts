@@ -7,6 +7,8 @@ import { runTextSync } from "./fixtures/run_text.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { fileUnder, until } from "./poll.ts";
+import { spawnAcp } from "../loom/acp/client.ts";
+import { checkFlagValues, parseFlags } from "../loom/flags.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import {
   appendSession,
@@ -673,24 +675,16 @@ Deno.test("cli: an unknown flag FAILS, and the renamed one says what it became",
   const script = join(workdir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "unused" }]));
 
+  // Through `loom acp` (task mode until 2026-12-20), which parses the same flag table: a refused flag is
+  // exit 2 before the protocol starts, and an accepted one starts a server that exits 0 at end of input.
   const run = async (...extra: string[]) => {
-    const out = await new Deno.Command(Deno.execPath(), {
-      args: [
-        "run",
-        "-A",
-        new URL("../loom/main.ts", import.meta.url).pathname,
-        "task",
-        "--provider",
-        `scripted:${script}`,
-        ...extra,
-      ],
-      // The agent works where loom was STARTED — there is no --workdir, so a caller that wants a
-      // different directory sets its own cwd, which is what every caller can do.
+    const acp = spawnAcp({
       cwd: workdir,
-      stdout: "piped",
-      stderr: "piped",
-    }).output();
-    return { code: out.code, err: new TextDecoder().decode(out.stderr) };
+      args: ["--provider", `scripted:${script}`, ...extra],
+      env: {},
+    });
+    const status = await acp.close();
+    return { code: status.code, err: acp.err() };
   };
 
   const renamed = await run("--no-allow-run");
@@ -705,6 +699,42 @@ Deno.test("cli: an unknown flag FAILS, and the renamed one says what it became",
   // ...and the real flag still works, or this test would pass by breaking everything.
   assertEquals((await run("--no-repl-sh")).code, 0);
   await Deno.remove(workdir, { recursive: true });
+});
+
+Deno.test("acp: a refused flag VALUE is exit 2 with the CLI's own message, before the protocol starts", async () => {
+  // `loom acp` parses the CLI's flag table and makes its value checks too (`flags.ts` `checkFlagValues`). The
+  // expected message is computed by that same function, so the two doors cannot drift apart.
+  const workdir = await scratchDir("loom-acp-flagvalue-");
+  const script = join(workdir, "script.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ final: "unused" }]));
+  const spawn = (extra: string[]) =>
+    spawnAcp({ cwd: workdir, args: ["--provider", `scripted:${script}`, ...extra], env: {} });
+  try {
+    for (
+      const bad of [["--max-context", "0"], ["--max-context", "abc"], ["--max-context=-5"], [
+        "--task-ttl",
+        "0",
+      ]]
+    ) {
+      const want = checkFlagValues(parseFlags(bad), "loom acp");
+      assert(want, "the CLI refuses " + bad.join(" "));
+      const acp = spawn(bad);
+      const status = await acp.close();
+      assertEquals(status.code, 2, bad.join(" ") + ": " + acp.err());
+      assertEquals([acp.got, acp.stray], [[], []], "stdout must stay empty: " + bad.join(" "));
+      assertStringIncludes(acp.err(), want);
+      if (bad[0] === "--max-context" && bad[1] === "0") {
+        // One wording pinned by hand, so a change to the message itself is seen here too.
+        assertStringIncludes(acp.err(), "loom acp: --max-context");
+      }
+    }
+    // ...and a good value still serves, or this would pass by breaking every start.
+    const ok = spawn(["--max-context", "50000"]);
+    assert(await ok.open(), "a session under --max-context 50000");
+    assertEquals((await ok.close()).code, 0, ok.err());
+  } finally {
+    await Deno.remove(workdir, { recursive: true }).catch(() => {});
+  }
 });
 
 Deno.test("session: a run that said nothing leaves no folder behind", async () => {
@@ -752,19 +782,12 @@ Deno.test("session: a run killed mid-turn keeps its transcript", async () => {
       { final: "unused" },
     ]),
   );
-  const child = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      new URL("../loom/main.ts", import.meta.url).pathname,
-      "a task that will be interrupted",
-      "--provider",
-      `scripted:${script}`,
-    ],
-    cwd: workdir,
-    stdout: "null",
-    stderr: "null",
-  }).spawn();
+  // Through `loom acp` (task mode until 2026-12-20): the user's message is the prompt. No
+  // `LOOM_ACP_TRACE_DIR`, so the session lives under `<cwd>/.loom/sessions/`, as a task run's did.
+  const acp = spawnAcp({ cwd: workdir, env: { LOOM_ACP_PROVIDER: `scripted:${script}` } });
+  const child = acp.child;
+  const sid = await acp.open();
+  void acp.prompt(sid, "a task that will be interrupted").catch(() => {});
 
   // WAIT FOR THE TURN TO BE IN FLIGHT, then terminate it the way a closed terminal or `kill` would.
   // The repl log appearing under the run is the exec starting, which is the state the kill has to land
@@ -777,6 +800,7 @@ Deno.test("session: a run killed mid-turn keeps its transcript", async () => {
   );
   child.kill("SIGTERM");
   await child.status;
+  await acp.close().catch(() => {});
 
   // Read for a COMPLETE trace, not once after a fixed 500 ms.
   //

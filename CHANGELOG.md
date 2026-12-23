@@ -6,6 +6,13 @@
   `--task-ttl` (the flag still wins), parsed once for both front ends: `loom acp` and CLI task mode. The old
   name is not read: a process that finds `LOOM_ACP_TTL_SEC` set refuses to start and names the new variable,
   so a client still setting it has to switch rather than silently run without a limit.
+- **A `loom acp` session is stored under its ACP session id, and `loom --resume <id>` opens it from the CLI.**
+  `session/new` writes the conversation to `<cwd>/.loom/sessions/<id>/conversation.jsonl` (the id is the UUID
+  `session/new` answered with), so session listings show an ACP session by that id rather than a timestamped name,
+  and `loom --resume <id>` run from that cwd continues it. With `LOOM_ACP_TRACE_DIR` set the conversation is
+  `<LOOM_ACP_TRACE_DIR>/<id>/conversation.jsonl` instead, and nothing is written under the cwd: resume it with
+  `loom --resume <LOOM_ACP_TRACE_DIR>/<id>/conversation.jsonl` (a path is used as given). `session/load` (new)
+  looks in the same one place.
 
 ## 0.3.22 — 2026-12-21
 

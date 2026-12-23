@@ -10,6 +10,7 @@ import { armDiff, buildArm, hashRoots, loadArm, realRoots, REPO, run, treeHash }
 import { costOf, findRun } from "./analyze.ts";
 import { writeFixtures } from "./grade.ts";
 import { providerOf, type Spec } from "./spec.ts";
+import { spawnAcp } from "../../loom/acp/client.ts";
 
 const REAL_HOME = Deno.env.get("HOME")!;
 
@@ -104,8 +105,67 @@ export interface TrialResult {
   model: string;
   n: number;
   dir: string;
+  /** Task mode's exit code for how the trial ended (`trialCode`): 0 completed, 1 failed or timed out, 3 refused. */
   code: number;
+  /** The prompt's ACP stop reason, when it answered one. */
+  stopReason?: string;
   ms: number;
+}
+
+/**
+ * HOW A TRIAL ENDED, as the exit code task mode gave it (loom/acp/README.md "How a turn ends"), so `batch`'s
+ * resume rule (a trial whose result says 0 is kept) and `analysis.jsonl`'s `exit` keep their meaning: a
+ * prompt that answered `end_turn` is 0 unless the time limit ended it (`_meta.loom.timedOut`, 1); a refusal is
+ * 3; a JSON-RPC error (a provider error past its retries), no answer, or a process that did not exit 0 is 1.
+ */
+function trialCode(done: Record<string, unknown> | undefined, exit: number): number {
+  const result = done?.result as
+    | { stopReason?: string; _meta?: { loom?: { timedOut?: boolean } } }
+    | undefined;
+  if (!result) return 1;
+  if (result.stopReason === "refusal") return 3;
+  if (result.stopReason !== "end_turn" || result._meta?.loom?.timedOut) return 1;
+  return exit === 0 ? 0 : 1;
+}
+
+/**
+ * ONE TRIAL OVER `loom acp` (it was a task-mode run until 2026-12-20): one session, the task as its one prompt,
+ * then end of input, which closes the session and writes its run folder (`meta.json`, the trace) under
+ * `<work>/.loom/sessions/` — where `findRun` has always looked. The bound is the trial's own TTL plus a minute:
+ * loom ends the turn at the TTL itself, so the bound only catches a loom that did not.
+ */
+async function acpTrial(
+  command: string[],
+  cwd: string,
+  env: Record<string, string>,
+  task: string,
+  flags: string[],
+  ttlSec: number,
+) {
+  const acp = spawnAcp({
+    command,
+    cwd,
+    env,
+    clearEnv: true,
+    args: flags,
+    waitMs: (ttlSec + 60) * 1000,
+  });
+  let done: Record<string, unknown> | undefined;
+  let answer = "";
+  try {
+    const sid = await acp.open();
+    done = await acp.prompt(sid, task);
+    answer = acp.answer(sid);
+  } catch (e) {
+    console.error("trial: " + String(e).slice(0, 300));
+  }
+  const status = await acp.close().catch(() => ({ code: 1 }));
+  return {
+    code: trialCode(done, status.code),
+    stopReason: (done?.result as { stopReason?: string } | undefined)?.stopReason,
+    answer,
+    stderr: acp.err(),
+  };
 }
 
 export async function trial(
@@ -157,17 +217,14 @@ export async function trial(
   };
   await Deno.mkdir(env.TMPDIR, { recursive: true });
   const t0 = Date.now();
-  const r = await run([
-    ...arm.command,
-    "--task-file",
-    join(dir, "task.txt"),
+  const r = await acpTrial(arm.command, work, env, t.task, [
     "--provider",
     providerOf(spec, model),
     "--library",
     lib,
     "--task-ttl",
     String(spec.ttlSec),
-  ], { cwd: work, env, clearEnv: true });
+  ], spec.ttlSec);
   const res: TrialResult = {
     task: taskId,
     arm: armName,
@@ -175,9 +232,10 @@ export async function trial(
     n,
     dir,
     code: r.code,
+    ...(r.stopReason ? { stopReason: r.stopReason } : {}),
     ms: Date.now() - t0,
   };
-  await Deno.writeTextFile(join(dir, "answer.txt"), r.stdout);
+  await Deno.writeTextFile(join(dir, "answer.txt"), r.answer);
   await Deno.writeTextFile(join(dir, "stderr.txt"), r.stderr);
   if (t.kind === "code") {
     // Keep the run's records and what the agent changed, then remove the checkout.

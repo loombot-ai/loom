@@ -3,7 +3,14 @@
 // loombot's picker `"."` (its cwd) and its registry `"/"` (the machine's root) — and a guessed home decides
 // what an agent may read and write. loombot refuses to start without one; the loom CLI runs on without the
 // personal library and says so once.
-import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
+import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { AUTH } from "./authed.ts";
 import { fromFileUrl, join } from "@std/path";
 import { homeDir, homeOf } from "../loom/home.ts";
@@ -128,17 +135,26 @@ Deno.test("home: loombot with HOME removed refuses to start — exit 2, one line
   }
 });
 
-Deno.test("home: with HOME removed the CLI REFUSES in one line, and --library is the remedy", async () => {
+Deno.test("home: with HOME removed `loom acp` REFUSES in one line, and --library is the remedy", async () => {
   // WHAT MOVED (2026-10-05). A run REQUIRES a writable user library - it is where the run keeps what it
   // learns - so a machine with no HOME has none, and saying so is the honest answer. The old behaviour was
   // to carry on with a notice, which meant every write the run made to its own library went nowhere.
+  // Driven through `loom acp` (it was task mode until 2026-12-20): the refusal is at START, before the
+  // first JSON-RPC answer, so the client sees the process end and the exit status says so.
   const dir = await scratchDir("loom-home-cli-");
   try {
     const script = join(dir, "script.json");
     await Deno.writeTextFile(script, JSON.stringify([{ final: "DONE" }]));
-    const args = [join(root, "loom", "main.ts"), "task", "--provider", "scripted:" + script];
-    const out = await homeless(args, dir);
-    const err = new TextDecoder().decode(out.stderr).trim();
+    const env = childEnv({
+      PATH: Deno.env.get("PATH") ?? "/usr/bin:/bin",
+      LOOM_ACP_PROVIDER: "scripted:" + script,
+    });
+    const tmp = Deno.env.get("TMPDIR");
+    if (tmp) env.TMPDIR = tmp;
+    const refused = spawnAcp({ cwd: dir, env, clearEnv: true, waitMs: 20_000 });
+    await assertRejects(() => refused.open(), Error, "closed its stdout");
+    const out = await refused.close();
+    const err = refused.err().trim();
     assertEquals(out.code, 1, err);
     // The missing variable and THE FLAG THAT FIXES IT -- two names, no sentence.
     assertStringIncludes(err, "HOME");
@@ -147,10 +163,22 @@ Deno.test("home: with HOME removed the CLI REFUSES in one line, and --library is
     // NAMING ONE IS THE REMEDY - the same command plus `--library` - and the directory is CREATED, which
     // is what "requires a writable user library" means in practice.
     const lib = join(dir, "lib");
-    const ok = await homeless([...args, "--library", lib], dir);
-    const err2 = new TextDecoder().decode(ok.stderr);
-    assertEquals(ok.code, 0, err2);
-    assertStringIncludes(new TextDecoder().decode(ok.stdout), "DONE");
+    const ok = spawnAcp({
+      cwd: dir,
+      env,
+      clearEnv: true,
+      args: ["--library", lib],
+      waitMs: 20_000,
+    });
+    try {
+      const sid = await ok.open();
+      const res = await ok.prompt(sid, "go");
+      assertEquals((res.result as Msg | undefined)?.stopReason, "end_turn", JSON.stringify(res));
+      assertStringIncludes(ok.answer(sid), "DONE");
+    } finally {
+      const status = await ok.close();
+      assertEquals(status.code, 0, ok.err());
+    }
     assert((await Deno.stat(lib)).isDirectory, "the named user library is created");
   } finally {
     await Deno.remove(dir, { recursive: true });

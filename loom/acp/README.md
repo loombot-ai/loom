@@ -28,8 +28,15 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
 - `atif.ts` — **loom's own ATIF export**: the run folder -> `loom-trajectory.json` (ATIF-v1.7), sub-agents as
   `subagent_trajectories`.
 - `library_env.ts` — `LOOM_SYSTEM_LIBRARY` and `LOOM_EXTRA_LIBRARY`, composed into one system root.
+- `client.ts` — **`spawnAcp`, the repo's own ACP client**: `loom acp` as a subprocess, newline JSON-RPC, the
+  collected `session/update`s, stderr, a bounded wait per call, signals, and a close that drains and returns the
+  exit status. Used by `tests/` and `tools/` (`smoke.ts`, `agent-ab/`) and by nothing in loom.
 - `mod.ts` — **`acpCommand`**: flags and environment, stdout reserved for the protocol, signals through the CLI's
-  own `flushOnSignal`.
+  own `flushOnSignal`. Before the protocol starts it makes the CLI's own checks through the CLI's own code: a
+  refused flag value (`checkFlagValues`, e.g. `--max-context 0`) exits 2. The CLI's start sweeps
+  (`start_notes.ts` `sweepAtStart`: dead runs' leftovers in a workdir, stale run temp dirs) run once per distinct
+  session cwd, at that cwd's first `session/new` or `session/load`, in the background (nothing waits on them,
+  not even `initialize`), and report on stderr; the process's own cwd is not swept unless a session names it.
 
 ## Environment
 
@@ -65,6 +72,25 @@ replaced atomically (temp file, then rename). Task mode writes it when `LOOM_TRA
 streamed as `tool_call` / `tool_call_update` titled `workers.<server>.<tool>` with `_meta.loom.via = "mcp"` and
 `parentToolCallId` = the repl call they ran inside, appended to `<run>/acp-mcp-calls.jsonl`, and listed in
 `loom-trajectory.json` under that call's step.
+
+## Loading a session (`session/load`)
+
+`initialize` advertises `loadSession: true`. The `sessionId` names a conversation in loom's own store, looked
+up in ONE place — where this process would have written it: `<LOOM_ACP_TRACE_DIR>/<id>/conversation.jsonl` when
+the client set a trace dir, else `<cwd>/.loom/sessions/<id>/conversation.jsonl` (the folder `--resume <id>`
+names). The history is replayed as `session/update`s before the answer — the person's lines as
+`user_message_chunk`, the agent's as `agent_message_chunk`, each call as `tool_call` + `tool_call_update` (the
+opening's calls and results too: they are history); a user-role line the person did not write (the opening's
+note, a compaction notice) is not replayed — and the session then goes on in the same file. The request's `mcpServers`
+are mounted exactly as `session/new`'s are (for the root, in its opening before the first prompt); a loaded
+session's opening is those mounts only, never the task entry's read. An id with no conversation
+is refused (`-32002`), and so is one that is not a plain folder name (`-32602`): unlike `--resume`, a load
+never starts a conversation. An id already open is `-32600`, a relative `cwd` `-32602`, and a file there that does
+not load `-32603`. A loaded session runs on this process's default model (`--provider` / `LOOM_ACP_PROVIDER`), not
+on the model it was started with — as `--resume` does — until the client picks another with the `model` option.
+
+SEEDING a run is the same verb: write the seed in loom's conversation format as a NEW session there, load it,
+and send the last line as the prompt.
 
 ## How a turn ends
 

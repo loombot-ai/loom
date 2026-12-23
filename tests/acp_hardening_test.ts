@@ -14,8 +14,9 @@
  *     reason), its notice in the error's `_meta.loom.notices` — never a quiet `end_turn`; the next prompt works.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { fromFileUrl, join } from "@std/path";
+import { join } from "@std/path";
 import { childEnv } from "./spawned.ts";
+import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { readRunText } from "../loom/run_gzip.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { FOLDER_ENTRY_FILES } from "../loom/library.ts";
@@ -25,9 +26,6 @@ import "../loom/acp/mod.ts";
 /** Another ecosystem's skill file, the last name a folder is read through (assembled in `../loom/library.ts`). */
 const FOREIGN_SKILL_FILE = FOLDER_ENTRY_FILES[FOLDER_ENTRY_FILES.length - 1];
 
-const root = fromFileUrl(import.meta.resolve("../"));
-type Msg = Record<string, unknown>;
-
 async function rig(env: Record<string, string>, script: unknown[]) {
   const dir = await scratchDir("acp-hard-");
   const ws = join(dir, "ws");
@@ -35,74 +33,17 @@ async function rig(env: Record<string, string>, script: unknown[]) {
   await Deno.mkdir(ws, { recursive: true });
   const scriptPath = join(dir, "script.json");
   await Deno.writeTextFile(scriptPath, JSON.stringify(script));
-  const child = new Deno.Command(Deno.execPath(), {
-    args: ["run", "-A", join(root, "loom/main.ts"), "acp", "--library", join(dir, "lib")],
+  const acp = spawnAcp({
     cwd: ws,
+    args: ["--library", join(dir, "lib")],
     env: childEnv({
       LOOM_ACP_PROVIDER: `scripted:${scriptPath}`,
       LOOM_ACP_TRACE_DIR: traces,
       HOME: dir,
       ...env,
     }),
-    stdin: "piped",
-    stdout: "piped",
-    stderr: "piped",
-  }).spawn();
-  const w = child.stdin.getWriter();
-  const enc = new TextEncoder();
-  const got: Msg[] = [];
-  const answered = new Map<number, (m: Msg) => void>();
-  const waiters: { pred: (m: Msg) => boolean; res: (m: Msg) => void }[] = [];
-  const err: string[] = [];
-  const errPump = (async () => {
-    for await (const c of child.stderr.pipeThrough(new TextDecoderStream())) err.push(c);
-  })();
-  const reader = (async () => {
-    let buf = "";
-    for await (const chunk of child.stdout.pipeThrough(new TextDecoderStream())) {
-      buf += chunk;
-      let nl;
-      while ((nl = buf.indexOf("\n")) >= 0) {
-        const m = JSON.parse(buf.slice(0, nl));
-        buf = buf.slice(nl + 1);
-        got.push(m);
-        if (typeof m.id === "number") answered.get(m.id)?.(m);
-        for (const x of [...waiters]) {
-          if (x.pred(m)) {
-            waiters.splice(waiters.indexOf(x), 1);
-            x.res(m);
-          }
-        }
-      }
-    }
-  })();
-  const bounded = <T>(p: Promise<T>, what: string, ms = 60_000) =>
-    Promise.race([
-      p,
-      new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${what}: none in ${ms}ms`)), ms)),
-    ]);
-  const call = (id: number, method: string, params: unknown) => {
-    const p = new Promise<Msg>((r) => answered.set(id, r));
-    void w.write(enc.encode(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n"));
-    return bounded(p, method);
-  };
-  const notify = (method: string, params: unknown) =>
-    void w.write(enc.encode(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n"));
-  const until = (pred: (m: Msg) => boolean, what: string) =>
-    bounded(new Promise<Msg>((res) => waiters.push({ pred, res })), what);
-  const open = async () => {
-    await call(1, "initialize", { protocolVersion: 1, clientCapabilities: {} });
-    const s = await call(2, "session/new", { cwd: ws, mcpServers: [] });
-    return (s.result as Msg).sessionId as string;
-  };
-  const finish = async () => {
-    await w.close().catch(() => {});
-    const status = await child.status;
-    await reader.catch(() => {});
-    await errPump.catch(() => {});
-    return status;
-  };
-  return { dir, ws, traces, child, got, call, notify, until, open, finish, err };
+  });
+  return { ...acp, dir, ws, traces };
 }
 
 const SLEEPY = [
@@ -144,7 +85,7 @@ Deno.test("LOOM_TASK_TTL ends the turn before the client's deadline, and the ses
   try {
     const sid = await r.open();
     const t0 = Date.now();
-    const res = await r.call(3, "session/prompt", {
+    const res = await r.call("session/prompt", {
       sessionId: sid,
       prompt: [{ type: "text", text: "go" }],
     });
@@ -168,14 +109,14 @@ Deno.test("LOOM_TASK_TTL ends the turn before the client's deadline, and the ses
     assertStringIncludes(await traceOf(r.traces, sid), "sleep 30");
     assertEquals((await trajectoryCalls(r.traces)).includes("repl_sh"), true);
     // a second prompt on a closed session is refused, not hung
-    const again = await r.call(4, "session/prompt", {
+    const again = await r.call("session/prompt", {
       sessionId: sid,
       prompt: [{ type: "text", text: "more" }],
     });
     assert(again.error, "a prompt after the TTL is an error");
   } finally {
-    const status = await r.finish();
-    assertEquals(status.code, 0, r.err.join("").slice(-2000));
+    const status = await r.close();
+    assertEquals(status.code, 0, r.err().slice(-2000));
   }
 });
 
@@ -183,7 +124,7 @@ Deno.test("SIGTERM mid-call: loom acp exits and leaves the trace, the in-flight 
   const r = await rig({}, SLEEPY);
   try {
     const sid = await r.open();
-    void r.call(3, "session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "go" }] })
+    void r.call("session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "go" }] })
       .catch(() => {});
     await r.until(isSleepCall, "the repl_sh tool_call");
     r.child.kill("SIGTERM");
@@ -202,7 +143,7 @@ Deno.test("SIGTERM mid-call: loom acp exits and leaves the trace, the in-flight 
     );
     Deno.statSync(join(r.traces, sid, runs[0].name, "meta.json"));
   } finally {
-    await r.finish();
+    await r.close();
   }
 });
 
@@ -210,7 +151,7 @@ Deno.test("SIGKILL mid-call: nothing runs, and the trace and the trajectory alre
   const r = await rig({}, SLEEPY);
   try {
     const sid = await r.open();
-    void r.call(3, "session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "go" }] })
+    void r.call("session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "go" }] })
       .catch(() => {});
     await r.until(isSleepCall, "the repl_sh tool_call");
     await new Promise((res) => setTimeout(res, 1_000));
@@ -219,7 +160,7 @@ Deno.test("SIGKILL mid-call: nothing runs, and the trace and the trajectory alre
     assertStringIncludes(await traceOf(r.traces, sid), "sleep 30");
     assertEquals((await trajectoryCalls(r.traces)).includes("repl_sh"), true);
   } finally {
-    await r.finish();
+    await r.close();
   }
 });
 
@@ -244,9 +185,9 @@ Deno.test("LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_S
     let sid = "";
     try {
       sid = await r.open();
-      await r.call(3, "session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "hi" }] });
+      await r.call("session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "hi" }] });
     } finally {
-      await r.finish(); // the prompt files are written when the session closes
+      await r.close(); // the prompt files are written when the session closes
     }
     const run =
       [...Deno.readDirSync(join(r.traces, sid))].find((e) => e.name.startsWith("run-"))!.name;
@@ -275,7 +216,7 @@ Deno.test("a provider error that outlives its retries is the prompt's JSON-RPC e
   ]);
   try {
     const sid = await r.open();
-    const res = await r.call(3, "session/prompt", {
+    const res = await r.call("session/prompt", {
       sessionId: sid,
       prompt: [{ type: "text", text: "go" }],
     });
@@ -290,14 +231,14 @@ Deno.test("a provider error that outlives its retries is the prompt's JSON-RPC e
       JSON.stringify(loom),
     );
     // An interactive session is not lost to it: the next prompt retries and answers.
-    const again = await r.call(4, "session/prompt", {
+    const again = await r.call("session/prompt", {
       sessionId: sid,
       prompt: [{ type: "text", text: "continue" }],
     });
     assertEquals((again.result as Msg).stopReason, "end_turn", JSON.stringify(again));
   } finally {
     r.child.kill("SIGTERM");
-    await r.finish();
+    await r.close();
   }
 });
 
@@ -310,7 +251,7 @@ Deno.test("session/cancel during a running repl call stops that turn: the next p
   ]);
   try {
     const sid = await r.open();
-    const one = r.call(3, "session/prompt", {
+    const one = r.call("session/prompt", {
       sessionId: sid,
       prompt: [{ type: "text", text: "one" }],
     });
@@ -324,7 +265,7 @@ Deno.test("session/cancel during a running repl call stops that turn: the next p
       `the cancel stopped the sleep rather than waiting it out: ${Date.now() - t0}ms`,
     );
     const from = r.got.length;
-    const two = await r.call(4, "session/prompt", {
+    const two = await r.call("session/prompt", {
       sessionId: sid,
       prompt: [{ type: "text", text: "two" }],
     });
@@ -342,7 +283,7 @@ Deno.test("session/cancel during a running repl call stops that turn: the next p
     assertEquals(stale, [], "the cancelled turn's call result must not land in prompt two");
   } finally {
     r.child.kill("SIGTERM");
-    await r.finish();
+    await r.close();
   }
 });
 
@@ -350,13 +291,13 @@ Deno.test("two sessions write two trajectories: the first at the top (where Harb
   const r = await rig({}, [{ tool: "repl_run", args: { code: "return 'x';" } }, { final: "ok" }]);
   try {
     const a = await r.open();
-    const sb = await r.call(5, "session/new", { cwd: r.ws, mcpServers: [] });
+    const sb = await r.call("session/new", { cwd: r.ws, mcpServers: [] });
     const b = (sb.result as Msg).sessionId as string;
-    const ra = await r.call(6, "session/prompt", {
+    const ra = await r.call("session/prompt", {
       sessionId: a,
       prompt: [{ type: "text", text: "from A" }],
     });
-    const rb = await r.call(7, "session/prompt", {
+    const rb = await r.call("session/prompt", {
       sessionId: b,
       prompt: [{ type: "text", text: "from B" }],
     });
@@ -364,7 +305,7 @@ Deno.test("two sessions write two trajectories: the first at the top (where Harb
       (((res.result as Msg)._meta as Msg).loom as Msg).trajectory as string;
     assertEquals(pathOf(ra), join(r.traces, "loom-trajectory.json"));
     assertEquals(pathOf(rb), join(r.traces, b, "loom-trajectory.json"));
-    await r.finish();
+    await r.close();
     const ta = JSON.parse(await Deno.readTextFile(pathOf(ra)));
     const tb = JSON.parse(await Deno.readTextFile(pathOf(rb)));
     assertEquals([ta.session_id, tb.session_id], [a, b]);
@@ -375,7 +316,7 @@ Deno.test("two sessions write two trajectories: the first at the top (where Harb
     try {
       r.child.kill("SIGTERM");
     } catch { /* already ended at end of input */ }
-    await r.finish().catch(() => {});
+    await r.close().catch(() => {});
   }
 });
 
@@ -397,11 +338,11 @@ Deno.test("the LOOM_EXTRA_LIBRARY composed copy is removed at end of input and o
     }]);
     try {
       const sid = await r.open();
-      await r.call(3, "session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "hi" }] });
+      await r.call("session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "hi" }] });
       assertEquals(copies(tmp).length, 1, "the composed library is there while the agent runs");
       if (end === "SIGTERM") r.child.kill("SIGTERM");
     } finally {
-      await r.finish();
+      await r.close();
     }
     assertEquals(copies(tmp), [], `the composed library is removed (${end})`);
   }
@@ -416,7 +357,7 @@ Deno.test("a signal ends loom acp with the shell's status for it: SIGHUP 129, SI
       const status = await r.child.status;
       assertEquals(status.code, code, sig);
     } finally {
-      await r.finish();
+      await r.close();
     }
   }
 });

@@ -317,8 +317,9 @@ afterwards. No test file calls `Deno.chdir` any more.
   cannot grade itself.
 - **THE EXIT CODE IS THE RUNTIME ROW'S ALONE** - 1 when the repl cannot run here, 0 otherwise, leaks
   included. That is what lets a release build run it on a build machine that has leaks.
-- `loom/main.ts` imports `doctor.ts` TWICE - `doctorCommand` for the flag (dispatched before `parseFlags`,
-  like `--version`) and dynamically at startup for `sweepDeadRuns`. Do not "tidy" the second import.
+- `doctor.ts` is imported TWICE on the way to a run - by `loom/main.ts` for `doctorCommand` (dispatched before
+  `parseFlags`, like `--version`), and dynamically by `start_notes.ts` `sweepAtStart` for `sweepDeadRuns`, the
+  start sweep the CLI and `loom acp` (`acp/backend.ts`, per session cwd) share. Do not "tidy" the second import.
 
 ## Providers: the cache, the attachments, the keys
 

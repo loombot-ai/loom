@@ -94,6 +94,7 @@ export async function acpCommand(argv: string[]): Promise<number> {
     return 1;
   }
   replChild();
+  // The CLI's start sweeps run per session cwd, in the background, from the backend (`LoomBackend` `#sweep`).
   const backend = new LoomBackend({
     args,
     defaultSpec: args.provider ?? env("LOOM_ACP_PROVIDER"),
