@@ -162,7 +162,8 @@ export function spawnAcp(o: AcpSpawn) {
     result("session/set_config_option", { sessionId, configId: "model", value });
   const prompt = (sessionId: string, text: string, wait = ms) =>
     call("session/prompt", { sessionId, prompt: [{ type: "text", text }] }, wait);
-  /** Where the server keeps a session: LOOM_ACP_TRACE_DIR/<id>/ when it has one, else `<cwd>/.loom/sessions/<id>/`. */
+  /** Where the server keeps a session: LOOM_ACP_TRACE_DIR/<id>/ when it has one, else `<cwd>/.loom/sessions/<id>/`.
+   * KEEP IN STEP with the server's own rule, `backend.ts` `storedFile` - seeding writes where a load looks. */
   const traceDir = o.env.LOOM_ACP_TRACE_DIR ??
     (o.clearEnv ? undefined : Deno.env.get("LOOM_ACP_TRACE_DIR"));
   const storedFile = (id: string, cwd: string) =>

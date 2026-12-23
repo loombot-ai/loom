@@ -243,10 +243,9 @@ export class LoomBackend implements Backend {
       );
     }
     const { spec, entry } = this.cfg.resolve(e.pick);
-    const sessionFile = e.sessionFile ??
-      (this.cfg.traceDir
-        ? join(this.cfg.traceDir, id, "conversation.jsonl")
-        : sessionPath(undefined, e.cwd));
+    // A NEW session is written where a later `session/load` of THIS id looks (`storedFile`): its folder is named by
+    // the ACP id, with or without a trace dir, so every id `session/new` hands out can be loaded.
+    const sessionFile = e.sessionFile ?? this.storedFile(id, e.cwd);
     if (this.cfg.traceDir) await Deno.mkdir(join(this.cfg.traceDir, id), { recursive: true });
     const servers = e.servers.map(fromAcp);
     const live = await LiveSession.open({

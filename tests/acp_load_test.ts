@@ -138,6 +138,48 @@ Deno.test("session/load replays a stored conversation, mounts the client's serve
   assert(stored.some((m) => String(JSON.stringify(m.content)).includes("which word?")));
 });
 
+Deno.test("session/load of an id session/new handed out, in a NEW process, with NO trace dir", async () => {
+  // The id names the conversation's folder in loom's own store, so what one process started a later one loads.
+  const dir = await scratchDir("acp-load-");
+  const ws = join(dir, "ws");
+  await Deno.mkdir(ws, { recursive: true });
+  const script = join(dir, "script.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ final: "first: PEAR" }]));
+  const env = childEnv({ LOOM_ACP_PROVIDER: `scripted:${script}`, HOME: dir });
+  const args = ["--library", join(dir, "lib")];
+  const first = spawnAcp({ cwd: ws, args, env });
+  let id = "";
+  try {
+    id = await first.open(ws);
+    assertEquals(((await first.prompt(id, "remember PEAR")).result as Msg)?.stopReason, "end_turn");
+  } finally {
+    assertEquals((await first.close()).code, 0, first.err().slice(-2000));
+  }
+  // The second process: its own script, whose one step answers with what the model was sent.
+  const script2 = join(dir, "script2.json");
+  await Deno.writeTextFile(script2, JSON.stringify([{ sent: true }]));
+  const second = spawnAcp({
+    cwd: ws,
+    args,
+    env: { ...env, LOOM_ACP_PROVIDER: `scripted:${script2}` },
+  });
+  try {
+    await second.initialize();
+    const loaded = await second.call("session/load", { sessionId: id, cwd: ws, mcpServers: [] });
+    assertEquals(loaded.error, undefined, "loadable by its own id: " + JSON.stringify(loaded));
+    const replayed = second.got.length; // `from` indexes everything received
+    assertStringIncludes(second.answer(id), "first: PEAR", "the stored history was replayed");
+    await second.prompt(id, "what was it?");
+    assertEquals(
+      count(sentTexts(second.answer(id, replayed)), "remember PEAR"),
+      1,
+      "the history is in context, once",
+    );
+  } finally {
+    assertEquals((await second.close()).code, 0, second.err().slice(-2000));
+  }
+});
+
 Deno.test("session/load refuses an unknown id, and an id that is not a folder name", async () => {
   const { ws, acp } = await rig([]);
   try {
