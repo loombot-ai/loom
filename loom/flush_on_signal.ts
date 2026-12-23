@@ -63,8 +63,11 @@ export function parkForSignal(): Promise<never> {
  * Three switches meant one `kill` running three concurrent `close()` calls, two of them on sessions
  * already torn down.
  */
+/** The signals a flush answers - and that the TUI keeps ink's `signal-exit` off (`cli/tui.tsx` `chat`). */
+export const FLUSH_SIGNALS = ["SIGTERM", "SIGHUP", "SIGINT"] as const;
+
 export function flushOnSignal(close: () => Promise<void>): () => void {
-  const sigs = ["SIGTERM", "SIGHUP", "SIGINT"] as Deno.Signal[];
+  const sigs: Deno.Signal[] = [...FLUSH_SIGNALS];
   // Per-signal, so the re-raise below can be the signal that actually arrived.
   const handlers = new Map<Deno.Signal, () => void>();
   const remove = () => {
