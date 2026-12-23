@@ -723,6 +723,10 @@ Deno.test("acp: a refused flag VALUE is exit 2 with the CLI's own message, befor
       assertEquals(status.code, 2, bad.join(" ") + ": " + acp.err());
       assertEquals([acp.got, acp.stray], [[], []], "stdout must stay empty: " + bad.join(" "));
       assertStringIncludes(acp.err(), want);
+      if (bad[0] === "--max-context" && bad[1] === "0") {
+        // One wording pinned by hand, so a change to the message itself is seen here too.
+        assertStringIncludes(acp.err(), "loom acp: --max-context");
+      }
     }
     // ...and a good value still serves, or this would pass by breaking every start.
     const ok = spawn(["--max-context", "50000"]);

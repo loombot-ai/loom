@@ -177,6 +177,30 @@ Deno.test("session/load of an id session/new handed out, in a NEW process, with 
   }
 });
 
+Deno.test("session/load, then a model chosen for the loaded session, then a prompt: it answers on THAT model", async () => {
+  const { dir, ws, acp } = await rig([{ final: "from the default model" }]);
+  const other = join(dir, "other.json");
+  await Deno.writeTextFile(other, JSON.stringify([{ final: "from the chosen model" }]));
+  writeSession(join(ws, ".loom", "sessions", "old2", "conversation.jsonl"), HISTORY);
+  try {
+    await acp.initialize();
+    const loaded = await acp.call("session/load", { sessionId: "old2", cwd: ws, mcpServers: [] });
+    assertEquals(loaded.error, undefined, JSON.stringify(loaded));
+    const set = await acp.call("session/set_config_option", {
+      sessionId: "old2",
+      configId: "model",
+      value: `scripted:${other}`,
+    });
+    assertEquals(set.error, undefined, JSON.stringify(set));
+    const from = acp.got.length;
+    const done = await acp.prompt("old2", "go on");
+    assertEquals((done.result as Msg)?.stopReason, "end_turn", JSON.stringify(done.error));
+    assertStringIncludes(acp.answer("old2", from), "from the chosen model");
+  } finally {
+    assertEquals((await acp.close()).code, 0, acp.err().slice(-2000));
+  }
+});
+
 Deno.test("session/load refuses an unknown id, and an id that is not a folder name", async () => {
   const { ws, acp } = await rig([]);
   try {
