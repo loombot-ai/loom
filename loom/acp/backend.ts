@@ -42,7 +42,7 @@ export interface BackendConfig {
   ) => { spec: string; entry?: { maxContext?: number; maxTokens?: number } };
   /** Where each session's conversation, run folder and trajectory go (`LOOM_ACP_TRACE_DIR`); absent = `<cwd>/.loom`. */
   traceDir?: string;
-  /** The system library root (`LOOM_SYSTEM_LIBRARY`, possibly composed with `LOOM_EXTRA_LIBRARY`). */
+  /** The system library root (`LOOM_SYSTEM_LIBRARY`). */
   systemLibraryDir?: string;
   version: string;
   log: (line: string) => void;

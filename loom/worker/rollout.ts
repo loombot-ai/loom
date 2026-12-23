@@ -104,8 +104,8 @@ export interface RolloutOptions {
   /**
    * THE SYSTEM LIBRARY for this run — the tree whose README is preloaded and whose entries are LISTED in the
    * prompt. Omitted: loom's own (`BUILTIN_DIR`), which is every caller but `loom acp` given
-   * `LOOM_SYSTEM_LIBRARY` (a candidate library under evaluation, or loom's own plus a task's skills). loom's
-   * own tree stays READABLE either way, since the programs in it import across it.
+   * `LOOM_SYSTEM_LIBRARY` (a candidate library under evaluation). loom's own tree stays READABLE either way,
+   * since the programs in it import across it.
    */
   systemLibraryDir?: string;
   /**

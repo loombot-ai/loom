@@ -19,7 +19,6 @@ import { VERSION } from "../version.ts";
 import { AcpServer } from "./protocol.ts";
 import { LoomBackend } from "./backend.ts";
 import { CANCEL_SETTLE_MS } from "./live.ts";
-import { composeSystemLibrary } from "./library_env.ts";
 
 export const ACP_USAGE =
   `usage: loom acp [--provider SPEC] [--model ID] [--library DIR] [--no-repl-sh] ...
@@ -29,7 +28,7 @@ ACP agent) spawns this and drives sessions over JSON-RPC. Every session is a
 full loom session in the client's cwd; nothing about the agent differs.
 
 Environment: LOOM_ACP_PROVIDER (or --provider), LOOM_ACP_TRACE_DIR,
-LOOM_SYSTEM_LIBRARY, LOOM_EXTRA_LIBRARY, and the provider's credentials.
+LOOM_SYSTEM_LIBRARY, and the provider's credentials.
 There is no time limit: the client's own deadline applies; on SIGTERM loom
 ends the turn and closes cleanly.`;
 
@@ -71,16 +70,6 @@ export async function acpCommand(argv: string[]): Promise<number> {
   const env = (k: string) => Deno.env.get(k)?.trim() || undefined;
   const badValue = checkFlagValues(args, "loom acp");
   if (badValue) throw new UsageError(badValue);
-  const extras = (env("LOOM_EXTRA_LIBRARY") ?? "").split(":").map((s) => s.trim()).filter(Boolean);
-  const composed = await composeSystemLibrary(
-    env("LOOM_SYSTEM_LIBRARY"),
-    extras,
-    () => Deno.makeTempDir({ prefix: "loom-acp-library-" }),
-  );
-  if (composed.added.length) {
-    console.error(`[loom acp] system library + ${composed.added.join(", ")}`);
-  }
-  for (const s of composed.skipped) console.error(`[loom acp] extra library entry skipped: ${s}`);
   const lib = ensureUserLibrary(userLibrary(args.library, homeDir()));
   if (!lib.ok) {
     console.error("[loom acp] " + lib.message);
@@ -93,7 +82,7 @@ export async function acpCommand(argv: string[]): Promise<number> {
     defaultSpec: args.provider ?? env("LOOM_ACP_PROVIDER"),
     resolve,
     traceDir: env("LOOM_ACP_TRACE_DIR"),
-    systemLibraryDir: composed.systemLibraryDir,
+    systemLibraryDir: env("LOOM_SYSTEM_LIBRARY"),
     version: VERSION,
     log: (line) => console.error(line),
   });
@@ -112,8 +101,7 @@ export async function acpCommand(argv: string[]): Promise<number> {
 
   // A CLOSE ENDS THE TURN IN FLIGHT FIRST — a signal's and end of input's alike: every session is cancelled as
   // `session/cancel` cancels it, and the prompts in flight are ANSWERED (`cancelled`, within the cancel's own
-  // settle) before anything closes. Then every session's trace and summary; the composed library copy goes after
-  // (a session reads it until then).
+  // settle) before anything closes. Then every session's trace and summary.
   let closing: Promise<void> | undefined;
   const closeAll = () => (closing ??= (async () => {
     backend.cancelAll();
@@ -125,7 +113,6 @@ export async function acpCommand(argv: string[]): Promise<number> {
     ]);
     clearTimeout(bound);
     await backend.close();
-    if (composed.scratch) await Deno.remove(composed.scratch, { recursive: true }).catch(() => {});
   })());
   flushOnSignal(closeAll);
 

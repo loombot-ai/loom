@@ -7,7 +7,7 @@
  *
  *   - SIGTERM mid-call: the process exits and leaves the same three;
  *   - SIGKILL mid-call: nothing can run, and the trace and the trajectory are on disk anyway (live writes);
- *   - LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_SYSTEM_LIBRARY replaces it;
+ *   - LOOM_SYSTEM_LIBRARY replaces the system library;
  *   - a provider error that outlived its retries ends the prompt as a JSON-RPC ERROR (ACP has no "error" stop
  *     reason), its notice in the error's `_meta.loom.notices` — never a quiet `end_turn`; the next prompt works;
  *   - a CONTENT REFUSAL (a provider's safety filter) is ACP's own `refusal` stop reason, sent once and not retried.
@@ -19,12 +19,8 @@ import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { readRunText } from "../loom/run_gzip.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
-import { FOLDER_ENTRY_FILES } from "../loom/library.ts";
 // What the test spawns, imported so `tools/test_changed.ts`'s graph connects this file to the code it drives.
 import "../loom/acp/mod.ts";
-
-/** Another ecosystem's skill file, the last name a folder is read through (`../loom/library.ts`). */
-const FOREIGN_SKILL_FILE = FOLDER_ENTRY_FILES[FOLDER_ENTRY_FILES.length - 1];
 
 async function rig(env: Record<string, string>, script: unknown[]) {
   const dir = await scratchDir("acp-hard-");
@@ -124,13 +120,8 @@ Deno.test("SIGKILL mid-call: nothing runs, and the trace and the trajectory alre
   }
 });
 
-Deno.test("LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_SYSTEM_LIBRARY replaces the root", async () => {
+Deno.test("LOOM_SYSTEM_LIBRARY replaces the system library root", async () => {
   const lib = await scratchDir("acp-lib-");
-  await Deno.mkdir(join(lib, "skills", "fiscal-calendar"), { recursive: true });
-  await Deno.writeTextFile(
-    join(lib, "skills", "fiscal-calendar", FOREIGN_SKILL_FILE),
-    "---\nname: fiscal-calendar\ndescription: Read when a date must be converted to the ACME fiscal quarter\n---\n# body\n",
-  );
   await Deno.mkdir(join(lib, "candidate", "only-entry"), { recursive: true });
   await Deno.writeTextFile(
     join(lib, "candidate", "README.md"),
@@ -155,10 +146,6 @@ Deno.test("LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_S
     const f = [...Deno.readDirSync(pdir)].find((e) => e.name.startsWith("system-"))!.name;
     return await Deno.readTextFile(join(pdir, f));
   };
-  const withSkill = await promptOf({ LOOM_EXTRA_LIBRARY: join(lib, "skills") });
-  assertStringIncludes(withSkill, "fiscal-calendar");
-  assertStringIncludes(withSkill, "ACME fiscal quarter");
-  assertStringIncludes(withSkill, "reading-a-pdf", "loom's own entries are still listed beside it");
   const candidate = await promptOf({ LOOM_SYSTEM_LIBRARY: join(lib, "candidate") });
   assertStringIncludes(candidate, "CANDIDATE-ROOT-MARKER");
   assertStringIncludes(candidate, "only-entry");
@@ -279,34 +266,6 @@ Deno.test("two sessions write two trajectories: the first at the top (where Harb
       r.child.kill("SIGTERM");
     } catch { /* already ended at end of input */ }
     await r.close().catch(() => {});
-  }
-});
-
-Deno.test("the LOOM_EXTRA_LIBRARY composed copy is removed at end of input and on SIGTERM", async () => {
-  const lib = await scratchDir("acp-lib-gone-");
-  await Deno.mkdir(join(lib, "skills", "one"), { recursive: true });
-  await Deno.writeTextFile(
-    join(lib, "skills", "one", "README.md"),
-    "---\nname: one\ndescription: Read when testing\nas_of: 2026-12-18\n---\nx\n",
-  );
-  const copies = (dir: string) =>
-    [...Deno.readDirSync(dir)].filter((e) => e.name.startsWith("loom-acp-library-")).map((e) =>
-      e.name
-    );
-  for (const end of ["eof", "SIGTERM"] as const) {
-    const tmp = await scratchDir("acp-tmp-");
-    const r = await rig({ LOOM_EXTRA_LIBRARY: join(lib, "skills"), TMPDIR: tmp }, [{
-      final: "ok",
-    }]);
-    try {
-      const sid = await r.open();
-      await r.call("session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "hi" }] });
-      assertEquals(copies(tmp).length, 1, "the composed library is there while the agent runs");
-      if (end === "SIGTERM") r.child.kill("SIGTERM");
-    } finally {
-      await r.close();
-    }
-    assertEquals(copies(tmp), [], `the composed library is removed (${end})`);
   }
 });
 
