@@ -2,8 +2,8 @@
  * `Promise.allSettled` with a REPORT — the shape every parallel teardown here wants.
  *
  * Teardown is a series of independent siblings: a worker's children, an agent's repls, an owner's MCP
- * connections. Each used to be a `for ... await` loop, so a quit cost their SUM
- * (`tracking:serial-shutdown-teardown`). Running them together is the fix, and `Promise.all` would be the
+ * connections. A `for ... await` loop over them makes a quit cost their SUM
+ * (`tracking:serial-shutdown-teardown`), so they run together, and `Promise.all` would be the
  * wrong primitive for it: the first rejection abandons the other siblings mid-teardown, which is how a
  * quit leaks the processes it was in the middle of killing. `allSettled` always finishes all of them.
  *

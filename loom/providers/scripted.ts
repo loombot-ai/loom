@@ -23,8 +23,7 @@ export class ScriptedProvider implements Provider {
   generate(_m?: unknown, _t?: unknown, _o?: GenerateOptions): Promise<AssistantTurn> {
     // COMPACTION is answered without consuming a step, and it is told apart by `opts.purpose`.
     //
-    // It used to be told apart by having NO TOOL SCHEMAS, which was true while compaction was one
-    // tool-less provider call. It is now a FORK of the agent, sending the parent's exact tool list on
+    // Compaction is a FORK of the agent, sending the parent's exact tool list on
     // purpose (the prefix cache matches only if it does), so the payloads are identical and the marker
     // has to be explicit. Keying on `_t.length === 0` here would silently hand the compactor the
     // ROOT's next scripted step — the "a live child eats the root's turns" hang, arriving on a path no

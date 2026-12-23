@@ -1,9 +1,7 @@
 /**
  * THE FIRST-RUN WIZARD: what `loom` ASKS when nothing is configured and somebody is looking at it.
  *
- * WHY IT EXISTS: a machine with no `~/.loom/config.json` used to answer a bare
- * `loom` with a refusal that taught five spec strings, and the person reading it had to go and write a
- * JSON file by hand. The file is now the whole configuration, so the honest first run is to ask for it.
+ * WHY IT EXISTS: the file is the whole configuration, so the honest first run is to ask for it.
  *
  * IT IS NOT A FALLBACK FOR A SCRIPT. A wizard that blocks is worse than a usage error, so the CALLER
  * checks the terminal before calling this at all (`main.ts`), and with no TTY the refusal names
@@ -43,10 +41,8 @@ import {
  * abandons rather than asking the same question at a closed stream forever - a hang is the one failure mode a
  * wizard must not have.
  *
- * THERE IS NO SECRET DOOR ANY MORE. The wizard used to ask for the key ITSELF at a
- * raw-mode prompt that printed a star a byte, and `askSecret` existed so the plumbing could say whether the
- * terminal kept it off the screen. What this wizard asks for now is a pii entry NAME, which is not a secret
- * and needs no hiding - so the interface is `ask` and `say`, and `main.ts` lost the raw-mode reader with it.
+ * What this wizard asks for is a pii entry NAME, which is not a secret and needs no hiding - so the
+ * interface is `ask` and `say`.
  */
 interface WizardIO {
   ask: (question: string) => Promise<string | undefined>;

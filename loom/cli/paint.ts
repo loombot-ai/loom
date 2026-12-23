@@ -32,11 +32,10 @@ export const dim = (t: string) => ansi(t, "\x1b[2m", "\x1b[22m");
 /**
  * One item, as the text to print. **Nothing in here breaks a line.**
  *
- * That is why resizing works now. ink lays text out itself: give `<Text>` a string wider than its box
+ * That is why resizing works. ink lays text out itself: give `<Text>` a string wider than its box
  * and it inserts real `\r\n` at the width it had when the line was written, and closes the colour at
- * the end of the first row. Measured at width 40 — which is why a highlighted message used to be
- * highlighted for one row and bare for the rest, and why nothing re-wrapped when the window changed.
- * `<Static>` never re-renders, so those breaks were permanent.
+ * the end of the first row. Measured at width 40. `<Static>` never re-renders, so
+ * those breaks would be permanent.
  *
  * So every durable row goes to the terminal unbroken (see the oversized container in `tui.tsx`) and
  * the TERMINAL wraps it. A terminal's colour state persists across its own wrap, so the background
@@ -87,8 +86,8 @@ export const META_OFF = "\x1b[23m";
 /**
  * Does this item need a blank line above it?
  *
- * Air belongs at a change of speaker and nowhere else — a run of consecutive agent replies used to be
- * double-spaced into what read as separate answers. Machinery counts as loom's voice, not a third
+ * Air belongs at a change of speaker and nowhere else, so consecutive agent replies read as one answer.
+ * Machinery counts as loom's voice, not a third
  * one, or a grey line between two replies would split one stretch in half.
  */
 export function spaced(prev: Item | undefined, item: Item): boolean {

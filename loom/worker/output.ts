@@ -139,7 +139,7 @@ export class LogSink {
    *    `recursive` fixes the ordinary case where the folder was simply never made.
    * 2. Anything still thrown is DROPPED, once, with a counter. In production this is reachable without any
    *    test harness: `git worktree remove` on a tree an agent is still writing into, a full disk, a revoked
-   *    permission. None of those is a reason to lose the run, and all of them used to be.
+   *    permission. None of those is a reason to lose the run.
    *
    * The counter exists so a silent drop is not invisible: `droppedLines` is the honest answer to "why is
    * this log short", and a test asserts it rather than asserting the absence of a crash.
@@ -292,10 +292,7 @@ export class OutputBuffer {
       return;
     }
     // Every write is a COMPLETE payload, so a fragment without a trailing newline is a line like any
-    // other. There used to be a `#partial` that held one until its newline arrived, for a caller that
-    // streamed a subprocess's stdout byte by byte — that caller is gone (code workers went with
-    // `spawn_deno`/`spawn_exec`), and every writer left hands over whole text. Holding a fragment is
-    // strictly worse now: it can only lose the last line of something already finished.
+    // other: holding it for a newline could only lose the last line of something already finished.
     const parts = b.text.split("\n");
     if (parts.at(-1) === "") parts.pop(); // trailing newline: not an extra empty line
     for (const line of parts) this.#line(line);
@@ -379,10 +376,8 @@ export class OutputBuffer {
     // Loss, not spill: bytes actually dropped, so a complete head+tail preview says nothing.
     const truncated = this.#discarded > 0;
     const blocks: ContentBlock[] = [];
-    // The TAIL IS ALWAYS EMITTED. It used to be conditional on `truncated`, which was harmless only
-    // while `truncated` meant "the tail is non-empty" — the two were the same test. Now that loss is
-    // measured properly, a conditional tail would silently drop a complete second chunk, which is the
-    // original bug with the notice removed instead of the loss.
+    // The TAIL IS ALWAYS EMITTED: a tail conditional on `truncated` would silently drop a complete
+    // second chunk.
     const text = [...this.#head, ...(truncated ? [this.#marker()] : []), ...this.#tail].join("\n");
     if (text) blocks.push({ type: "text", text });
     blocks.push(...this.#images);

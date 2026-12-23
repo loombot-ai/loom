@@ -20,6 +20,9 @@
   `<LOOM_ACP_TRACE_DIR>/<id>/conversation.jsonl` instead, and nothing is written under the cwd: resume it with
   `loom --resume <LOOM_ACP_TRACE_DIR>/<id>/conversation.jsonl` (a path is used as given). `session/load` (new)
   looks in the same one place.
+- **A conversation stored by an older loom may render differently.** A refusal notice stored under its old
+  kind, or a tool result whose metadata was stored inside its text, is shown as plain text; nothing rewrites
+  the file.
 
 ## 0.3.22 — 2026-12-21
 

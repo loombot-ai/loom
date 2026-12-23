@@ -1,12 +1,8 @@
 // The transcript, projected into what the screen shows. **Pure**, so it is testable without a
 // terminal — and it is the ONE source the display is built from.
 //
-// Why one source: the live screen used to be assembled from `Activity` events while a resumed screen
-// was assembled from the transcript, and the two disagreed. The disagreement had a cost — an agent
-// answered "Nearly, I'm on the last step" on a turn that also called a tool, the live screen dropped
-// it (text only reached the buffer on turns that STOPPED), and the user concluded loom would not
-// reply. Resuming the same session printed it. Projecting the transcript makes that class of bug
-// unrepresentable: if the model saw it, the screen shows it.
+// Why one source: the live screen and a resumed screen are the same projection of the transcript, so
+// if the model saw it, the screen shows it.
 //
 // The projection is deliberately lossy in one direction only. Turns you and the agent took are
 // verbatim; everything else — tool calls, their results, repl output, `[loom]` machinery — collapses
@@ -139,8 +135,7 @@ function callLine(call: Record<string, unknown>): string {
  * other harness line - two lines, capped - and the archive it points at is a file no route serves. That is
  * the DECISION rather than an oversight: do not add a branch here to draw it in full, and do not add a route
  * for `history-<n>.jsonl`, without asking again. An assistant message can contribute BOTH: its prose is a turn of
- * the conversation, and its tool calls are machinery — that split is exactly what the old code got
- * wrong by treating a message with tool calls as having nothing to say.
+ * the conversation, and its tool calls are machinery.
  */
 export function project(messages: ChatMessage[]): Item[] {
   return projectWithSources(messages).items;
@@ -154,10 +149,6 @@ export function project(messages: ChatMessage[]): Item[] {
  * It is what lets a richer renderer (`loombot/web_items.ts`) draw an item's images from its OWN messages
  * without re-deriving which messages those are — a second copy of these rules drifted three times — and
  * what places a harness notice among the items by TIME (each message carries `at`; `loombot/web_items.ts`).
- *
- * (It used to return `ends` too — per item, how many non-system messages had been read — as the anchor for
- * notices. A compaction rewrites the transcript shorter, so an index anchor from before one pointed past
- * the end; time is the one anchor that survives compaction, resume and clear, so `ends` went.)
  */
 export function projectWithSources(
   messages: ChatMessage[],
@@ -225,9 +216,7 @@ export function projectWithSources(
  * harness notice — the harness talking to itself — is neither, because `project` already classified
  * it as machinery. Recalling one into your input box would never be what you wanted.
  *
- * It exists because the history used to start EMPTY on every launch. `--resume last` restored the
- * conversation to the screen and to the model, and then ↑ found nothing to recall, which is the one
- * place a person looks for a message they just sent.
+ * It exists so ↑ on a resumed conversation recalls what was sent in it.
  */
 export function requests(items: Item[]): string[] {
   return items.flatMap((i) => i.kind === "you" ? [i.text] : []);

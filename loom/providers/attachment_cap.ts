@@ -148,10 +148,9 @@ function capOf(limits: AttachmentLimits, kind: AttachmentKind): number | null {
  * is told what went missing can ask for it back or read it, while a silent drop makes it answer about a
  * document it cannot see.
  *
- * **A FUNCTION OF THE ATTACHMENT AND THE LIMITS, AND OF NOTHING ELSE.** It used to say how many
- * attachments the conversation HELD, which made every note change the moment another attachment arrived:
- * the prompt prefix then moved from the first dropped attachment onward on EVERY turn, and a prompt cache —
- * a byte prefix — could never reuse anything after it. Measured on Bedrock with six PDFs (issue #1): a
+ * **A FUNCTION OF THE ATTACHMENT AND THE LIMITS, AND OF NOTHING ELSE.** A note that says how many
+ * attachments the conversation HELD changes the moment another attachment arrives: the prompt prefix moves from the first dropped attachment onward on EVERY turn, and a prompt cache —
+ * a byte prefix — cannot reuse anything after it. Measured on Bedrock with six PDFs (issue #1): a
  * cache-read share of 0.17 where a stable prefix reads 0.87. A count of the conversation is a fact about
  * the request, so it has no business in text that is written once and re-sent for ever.
  *
@@ -181,10 +180,8 @@ export function dropNote(a: Attached, limits: AttachmentLimits): string {
 /**
  * HOW TO GET THIS ATTACHMENT'S CONTENT WITHOUT ATTACHING IT — the sentence both notices end with.
  *
- * **IT NAMES AN ENTRY, NOT A TOOL THE CONTAINER MAY NOT HAVE** (issue #6, follow-up to #2). These notices
- * used to say `pdftotext <file> -`, and a container has no `pdftotext`: in the run that filed the issue the
- * model's first call was `which tesseract pdftotext python3` and it found none of them, so the sentence
- * named a way out that did not exist and the model went on cycling through the attachments. The system
+ * **IT NAMES AN ENTRY, NOT A TOOL THE CONTAINER MAY NOT HAVE** (issue #6, follow-up to #2): a container has no
+ * `pdftotext`. The system
  * library ships `reading-a-pdf`, whose module is pure Deno, so it works wherever loom does — that is the
  * instruction, and `pdftotext` is mentioned only as the thing to use IF it happens to be installed.
  */
@@ -328,7 +325,7 @@ export function leftOutBy(
  * one it needs next, so it never holds all of them and re-reads the same set in a fixed cycle — 148 turns
  * ran into the timeout. A generic repeated-call notice was tried and in 5 guarded loops the model never
  * acted on it, so the sentence is in THIS call's result and names the way out: the content as text, or in
- * code. Re-attaching is the one thing that cannot help, and it is what the old wording invited.
+ * code. Re-attaching is the one thing that cannot help.
  */
 export function leftOutNote(dropping: Attached[], limits: AttachmentLimits): string | null {
   if (!dropping.length) return null;

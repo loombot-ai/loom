@@ -46,21 +46,15 @@ stops a service from becoming a protocol again. `--model ID` is the ONE override
 `--max-context`/`--max-tokens` override the entry's window. The table below is the spec FORMAT
 `factory.ts` parses, whichever door produced it.
 
-**`url` AND `kind` ARE OLD SPELLINGS AND ARE REFUSED, BY NAME** (2026-11-04, deleting what 2026-10-05 added).
-A real `~/.loom/config.json` once said `"url": "https://api.siliconflow.com/v1"`, and since `factory.ts` reads
-`entry.baseUrl` that entry had no endpoint at all — with protocol `openai`, which requires one, that provider
-had never worked. `parseEntry` then took the old spelling, `migrateConfigFile` (run by `loom/main.ts` at
-start-up) rewrote the file with `baseUrl`, and an entry holding BOTH was refused rather than guessed at. The
-same mechanism carried `kind` -> `protocol`. BOTH ARE GONE: `ENTRY_FIELDS` is the whole surface, and a file
-still spelling `url` or `kind` FAILS AT THE READ with `providers.<name>.<field>: unknown field - an entry takes
-only protocol, model, maxContext, maxTokens, baseUrl, keyEntry, region, profile`. Silently ignoring the field was
-the option rejected: it would have left an entry with no endpoint, which is the same never-runs arrived at the
-other way. A missing `keyEntry` is NOT invented: the adapter's own variable applies, and the diagnostics name it.
+**`ENTRY_FIELDS` IS THE WHOLE SURFACE.** Any other field FAILS AT THE READ with
+`providers.<name>.<field>: unknown field - an entry takes only protocol, model, maxContext, maxTokens, baseUrl,
+keyEntry, region, profile`. Silently ignoring the field is the option rejected: an entry spelling `url` for
+`baseUrl` would have no endpoint, and with protocol `openai`, which requires one, it would never run. A missing `keyEntry` is NOT invented: the adapter's own variable applies, and the diagnostics name it.
 
 **WHERE THE KEY COMES FROM: the pii list (`~/.loom/pii.json`, 0600), and `keyEntry` NAMES IT.** An
 entry's `keyEntry` is a pii ENTRY NAME — absent, the adapter's own default name applies
 (`ADAPTER_KEY_VARS`) — and `resolveKey` reads that entry's literal. NO provider key is read out of the
-environment any more: a value exported in the shell of whoever started loom is not a key. `~/.loom/pii.json`
+environment: a value exported in the shell of whoever started loom is not a key. `~/.loom/pii.json`
 is written by `loom pii add NAME KEY` or by the settings page's key row (`addPii` / `editPii`), and a key
 saved there reaches the next provider built with no restart. The config holds a NAME and nothing worth
 stealing; the value is masked everywhere a transcript goes. `keyvars.ts` scrubs `*_API_KEY` and `LOOM_*`
@@ -109,8 +103,7 @@ drove the harness:
   image`. Measured both ways against a real PNG on claude-haiku-4-5. This is the one API difference
   the SDK migration introduced, and vision is the feature it would have broken.
 - **A MINIMUM image size is Bedrock's, not the API's.** MEASURED live 2026-10-02: a 1x1 PNG was REFUSED
-  through Converse and ACCEPTED by the direct Messages API (the live case that pinned the refusal failed
-  with no rejection at all and was deleted, as its own comment instructed). So `ANTHROPIC_LIMITS` has no
+  through Converse and ACCEPTED by the direct Messages API. So `ANTHROPIC_LIMITS` has no
   floor, and anything of that shape belongs in `BEDROCK_LIMITS`.
 
 A fourth, now **gone with `sigv4.ts`**: the canonical URI had to be double-encoded, because a Bedrock
@@ -191,7 +184,7 @@ by up to 7 messages, reasoning that a write costs more than a read — but the a
 token is paying full input price for it every turn until the stride catches up. Measured 2026-09-27:
 replaying 19,349 real requests, that tail was 52.7M uncached tokens (~12% of the bill); on an 11-turn
 Opus 5.5 run the change took uncached input from 12,394 to 24. Always on where the model has it: there
-is no switch (the `--no-cache` flag was removed, round-2 D3), and the MODEL decides — `acceptsCachePoints` (Claude and Amazon Nova)
+is no switch, and the MODEL decides — `acceptsCachePoints` (Claude and Amazon Nova)
 gets points, every other model a request with none, because DeepSeek, Qwen, GLM, Mistral, MiniMax,
 gpt-oss, Kimi, Llama, Grok and GPT-5.x all REFUSE one that carries them (measured on every text model
 and profile in two regions, `tools/bedrock_cache_probe.json`; a test pins the gate to it). The cache
@@ -217,16 +210,15 @@ keeps totals only.
 interrupt has no other way to stop a turn that is waiting on a model. The AWS client surfaces it as
 `AbortError` rather than retrying — verified, because retrying an abort would defeat the interrupt.
 
-**A stall IS bounded here — that changed, and this paragraph used to say the opposite.** A model call
-that never answers is caught three ways now:
+**A stall IS bounded here.** A model call that never answers is caught three ways:
 
     PREWIRE_MS     = 10_000    nothing reached the HTTP handler — credentials, region or signing
     FIRST_EVENT_MS = 120_000   the answer STREAMS: no first event (prefill is 42s at 893k tokens)
     SILENCE_MS     = 30_000    no event since the last one — the dead connection mid-answer
     TURN_RETRIES   = 4         each fired bound is retried four times, with the client dropped
 
-The argument that used to be here — "an interactive run has somebody there to press `Esc`, and an
-unattended one is bounded by its deadline" — was answered by measurement: **22 stalls in 3,292
+"An interactive run has somebody there to press `Esc`, and an unattended one is bounded by its
+deadline" is answered by measurement: **22 stalls in 3,292
 logged turns (0.67%)**, each up to six minutes, and twice costing a sub-agent its entire context
 because nobody was watching a child. `Esc` only helps where someone is looking.
 
@@ -331,8 +323,7 @@ it either.
 **WHY THERE IS NO REFRESH — THE ONE PARAGRAPH TO READ BEFORE CHANGING ANY OF THIS.** Codex CLI renews the
 token; `chatgpt.ts` does not, and the reason is not laziness.
 
-**AND HOW LONG IT ACTUALLY LASTS — CORRECTED 2026-11-06 FROM A REAL SIGN-IN.** This section used to say
-"about an hour", and that was wrong by an order of magnitude. Measured on the owner's own `auth.json`
+**AND HOW LONG IT ACTUALLY LASTS — MEASURED 2026-11-06 FROM A REAL SIGN-IN.** Measured on the owner's own `auth.json`
 (`deno run -A tools/codex_auth_shape.ts`): the `id_token` — identity, not the API credential — has an hour,
 and **the `access_token`, the one that goes on the wire, has TEN DAYS** (`exp` = 2026-11-16 on a sign-in made
 on the 6th). So "sign in again" is a ~10-day event, the block shows that date, and the token in the file a

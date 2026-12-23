@@ -305,16 +305,15 @@ async function inner(spec: string, maxTokens?: number, providerKey?: string): Pr
   }
   if (spec.startsWith("bedrock:")) {
     const { BedrockProvider } = await import("./bedrock.ts");
-    // THE SAME PARSE AS `fromEntry`, because it is the same syntax (2026-11-27). This branch used to take
-    // everything after the prefix as the model id, so `bedrock:MODEL@URL` sent `MODEL@URL` as a model id
-    // AND passed no endpoint - the SDK then resolved the region's real AWS host. A spec that LOOKS like it
+    // THE SAME PARSE AS `fromEntry`, because it is the same syntax (2026-11-27): `bedrock:MODEL@URL` names an
+    // endpoint, and a spec that LOOKS like it
     // names an endpoint and silently calls somebody else's is the worst shape a wrong target can take.
     const { model, baseUrl, http1, nonStream } = splitModelSpec(
       spec.slice("bedrock:".length),
       spec,
       "bedrock:MODEL_ID@URL",
     );
-    // Refused HERE: an empty id used to reach Bedrock, come back as an empty turn and exit 0.
+    // Refused HERE: an empty id would reach Bedrock, come back as an empty turn and exit 0.
     if (!model.trim()) {
       throw new UsageError(`bad provider: ${spec} — no model id. Write bedrock:MODEL_ID`);
     }

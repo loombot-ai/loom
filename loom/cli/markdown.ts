@@ -101,8 +101,7 @@ KEYWORDS.json = ["true", "false", "null"];
 function language(tag: string): string[] {
   const t = tag.trim().toLowerCase().split(/[\s,{]/)[0];
   // `repl_run` IS JavaScript, and it is the most common block an agent writes — in prose, in a doc, in
-  // this repo's own markdown. The fenced CALL syntax is gone (`84918cb`) but the mapping was kept with
-  // it, deliberately: the blocks are still written, so they still reach the renderer. Without this the
+  // this repo's own markdown. Without this the
   // info string is unknown and falls through to the union of every keyword set below, which colours
   // Python and shell keywords inside JavaScript.
   if (t === "repl_run" || t === "javascript" || t === "jsx" || t === "mjs") return KEYWORDS.js;

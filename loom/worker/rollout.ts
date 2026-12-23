@@ -209,11 +209,8 @@ export interface RolloutOptions {
    * agent. Turn it off for anything untrusted; that is the only setting in which the read/write
    * scoping is a boundary rather than a guardrail (§8).
    *
-   * **There is no `allowNet` sibling any more** (removed 2026-09-22). It existed for benchmarks,
-   * and a benchmark that may not reach the network denies it at the container, which is airtight
-   * where the flag was a guardrail. The same outsourcing is impossible for subprocesses: loom
-   * spawns its own, so a container that denied process creation would stop the harness with the
-   * agent — which is why this one is still loom's to enforce.
+   * A container cannot enforce this one: loom spawns its own subprocesses, so a container that denied
+   * process creation would stop the harness with the agent.
    */
   allowSh?: boolean;
   /**
@@ -222,20 +219,8 @@ export interface RolloutOptions {
    * the page half the daemon serves (`page_assets.ts`, `closeable`) and whether the dev-only `/apis/close`
    * route is registered at all (`routes.ts`). Two jobs, one answer, one reading of `LOOM_PROD` — a second
    * reading is two answers the day they disagree.
-   *
-   * **IT NO LONGER REACHES THE PROMPT, AND THAT IS THE POINT** (2026-10-29). It used to gate a "do not
-   * disclose how you are built" section, so a bundle and a checkout built DIFFERENT system prompts for the
-   * same caps. Xiaohu deleted the section — "不要透露你是怎么被构建的，我觉得也可以删，以后反正打算开源" — and
-   * `Caps` has no `prod`, so the prompt is byte-identical in a checkout and in a bundle
-   * (`tests/rollout_surface_test.ts` pins it on the builder itself). Nothing under `loom/` reads this field
-   * any more, and nothing should start: an agent-side behaviour that differs by build shape is what was
-   * removed.
    */
   prod?: boolean;
-  // `allowGlobalUpdate` WAS HERE UNTIL 2026-10-05 and is gone with the flag that named it
-  // (`--no-global-update`, Xiaohu: "我觉得不需要做隔离"). Its job is `libraryDir`'s now: a run that must
-  // not touch the machine's personal library NAMES its own user library, which REPLACES the personal one
-  // rather than sitting beside it, so there is no write grant left for a switch to withhold.
   /** Called on every root handoff — how an interactive front end renders progress. */
   onHandoff?: (h: Extract<Message, { kind: "handoff" }>) => void;
   /**
@@ -339,11 +324,8 @@ const SHELL_BUDGET = 1;
  * A child's `dir`, relative to its parent's workdir unless absolute — and CONTAINED to the scope the
  * operator granted.
  *
- * An absolute path used to be passed through untouched, so `startWorker.agent(name, "/tmp", task)` gave
- * the child `/tmp` as its workdir and the OS grant that comes with it. Measured before this check
- * existed, with every capability denied (`allowSh: false`, plus the network, which was a flag of its
- * own until 2026-09-22): the child wrote `/tmp/loom-escape-probe.txt`
- * successfully, outside the root's workdir entirely.
+ * Without the check, `startWorker.agent(name, "/tmp", task)` gives the child `/tmp` and its OS grant:
+ * measured with `allowSh: false`, the child wrote `/tmp/loom-escape-probe.txt`, outside the root's workdir.
  *
  * That is a different thing from the symlink hole §8 documents. That one is about what a workdir
  * already CONTAINS and the agent cannot arrange (`Deno.symlink` needs unscoped read and write); this
@@ -443,10 +425,7 @@ export const DEFAULT_MAX_PROCESSES = 32; // The AGENTS' OWN quota rather than th
 /**
  * The two products loom is, under ONE pair of names.
  *
- * It used to be three names for the same switch: `interactive: boolean` at the CLI and in
- * `RolloutOptions`, `endOnIdle: !interactive` at the worker, and "one-shot" in every comment. A reader
- * at `agent.ts`'s fatal-error branch saw only `endOnIdle` and could not tell that a lifetime flag was
- * deciding an error policy. One vocabulary: a run is INTERACTIVE or it is a TASK.
+ * One vocabulary: a run is INTERACTIVE or it is a TASK.
  *
  * `endOnIdle` survives and is not a third name — it is worker-scoped, false for every CHILD whatever
  * the run's mode, and `Session.end()` sets it on a live interactive root to mean "no more input is
@@ -476,8 +455,7 @@ export const DEFAULT_RUN_MODE: RunMode = "task";
  * WINDOW rather than the trigger — this was `--compact-at 120000`, a mark that silently discarded 88%
  * of such a window and left the arithmetic to whoever remembered to redo it.
  *
- * **Here rather than in `main.ts`, where it used to live because the CLI was its only reader.** It is
- * now the value every door that may omit the number supplies — the CLI, `loombot`, a test fixture — and
+ * **Here rather than in `main.ts`.** It is the value every door that may omit the number supplies — the CLI, `loombot`, a test fixture — and
  * a default per door is exactly how compaction came to be silently off in one of them. Being a
  * default for OMISSION and never a fallback for 0 is what keeps "not stated" and "turned off" from
  * being the same thing again.
@@ -943,9 +921,7 @@ export class Rollout {
       .sort((a, b) => (b.quietForSec ?? 0) - (a.quietForSec ?? 0));
     for (const victim of idle) {
       await victim.stop();
-      // PUSHED, not returned. This notice used to be built and handed back to a caller that dropped
-      // it, so an agent's parked sub-agent vanished with no explanation — the bug was never the choice
-      // of victim, it was the silence.
+      // PUSHED, not returned: a caller that drops it leaves a parked sub-agent vanished with no word.
       parent.harnessNotices.push(
         `[loom] evicted ${victim.id} (idle ${Math.round(victim.quietForSec ?? 0)}s) to make room`,
       );
@@ -967,7 +943,7 @@ export class Rollout {
    * The RUN root — the folder the whole agent tree hangs off, holding `root/` and nothing else of its
    * own. One place, so every worker, repl and trace in this rollout agrees.
    *
-   * There is no `logs/` level any more: an agent's conversation lives with its own logs, so the tree
+   * An agent's conversation lives with its own logs, so the tree
    * under here IS the worker tree (`loom/layout.ts`). For a `Session` this is the run directory, which
    * is why the run's `meta.json` and `prompt/` sit beside `root/`; named `#runRoot` rather than
    * `#logDir` because a `Worker.logDir` is a PER-WORKER folder and the two must not be confused.
@@ -1128,8 +1104,8 @@ export class Rollout {
     id: string,
     name: string,
     parent: Worker | undefined,
-    /** The worker's workdir. Named for the reader: the LIBRARY no longer depends on it (2026-10-05) - it
-     * is a property of the run - but the grant lists and the spawn path still spell it out. */
+    /** The worker's workdir. Named for the reader: the LIBRARY does not depend on it - it is a
+     * property of the run - but the grant lists and the spawn path spell it out. */
     _workdir: string,
     loomDir: string,
   ) {
@@ -1158,7 +1134,7 @@ export class Rollout {
       // which is exactly why it is granted from the same value the prompt was built from.
       library: lib.roots,
       readAlso: this.#readAlso(),
-      // ALWAYS WRITABLE, and there is no `denyWrite` any more (2026-10-05): that is what the prompt
+      // ALWAYS WRITABLE: that is what the prompt
       // promises, and what `ensureUserLibrary` proved at construction. A run that must not write the
       // machine's library NAMES ITS OWN with `--library`, and then this IS that one - a replacement
       // rather than a second root, so there is nothing left to withhold.
@@ -1183,8 +1159,7 @@ export class Rollout {
       context: lib.context,
       maxContext: this.opts.maxContext,
       // No `compactDir`. An archive is the agent's OWN removed history, so it goes in that agent's
-      // `trace/` — which the agent derives from its `logDir`, the one path it is already given. This
-      // used to say "the RUN dir, beside main.jsonl", and two sites had to agree about it.
+      // `trace/` — which the agent derives from its `logDir`, the one path it is already given.
     };
   }
 
@@ -1241,12 +1216,9 @@ export class Rollout {
       const clash = parent.children.find((w) => !w.terminal && w.name === name);
       if (!clash) return;
       throw new Error(
-        // SAY WHAT TO DO, in the verb that exists. This said "purge it once it has finished" long after
-        // `purge` was deleted — and an agent types what it reads, so a message teaching dead vocabulary is
-        // worse than one that says nothing (Xiaohu, 2026-09-23; same call as deleting `meta.workers`). One
-        // form now, because there is one: `stopWorker(name)` ends a live worker and drops the record of a
-        // finished one, and the no-argument sweep is gone (`tracking:tools-and-workers-split`). Spelled
-        // with the name substituted in, so it can be pasted.
+        // SAY WHAT TO DO, in the verb that exists: an agent types what it reads. `stopWorker(name)` ends
+        // a live worker and drops the record of a finished one. Spelled with the name substituted in, so
+        // it can be pasted.
         `worker name '${name}' is in use by a live worker (${clash.id}, ${clash.status}) — pick ` +
           `another name, or free this one: stopWorker("${name}"). A name is reusable as soon as its ` +
           `worker has ended.`,

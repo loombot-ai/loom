@@ -207,9 +207,7 @@ export class Session {
   /**
    * Connected servers, by OWNER and then by name — the pair `stopWorker(name)` closes.
    *
-   * ONE map per run until 2026-09-22, which made every name run-global: spawn three children and brief
-   * them the same way — the normal thing to do — and the first mounted `tally` while the second and
-   * third were refused, by an error that never mentioned a sibling. Per owner, the refusal in
+   * Per owner, the refusal in
    * `#mountServer` is per AGENT, and a name another agent holds is not found here rather than guarded
    * by a check.
    */
@@ -635,12 +633,8 @@ export class Session {
    * `/mcp/mount`, both pointing HERE for the rule — while no check was ever written. Documented
    * security is worse than absent security: it is believed. This makes them true.
    *
-   * **What changed when declared servers went away.** The gate used to exempt a server declared in
-   * `<entry>/mcp.json`, on the ground that the bound was who WROTE the declaration rather than what it
-   * ran. There is no declaration any more: every command reaches here because agent code named it, so
-   * there is nothing left to exempt and the exemption is gone. The cost is real and is stated in the
-   * refusal — a `--no-repl-sh` run can no longer start a local server at all, only a remote one — and it
-   * is the honest side of the trade, because the alternative is a flag that means nothing.
+   * Every command reaches here because agent code named it, so nothing is exempt: a `--no-repl-sh` run
+   * cannot start a local server at all, only a remote one, and the refusal says so.
    *
    * `url` stays ungated, and after 2026-09-22 there is nothing left that could gate it: `allowNet`
    * is gone, so gating a remote server would be a NEW rule rather than the enforcement of a promised
@@ -728,11 +722,9 @@ export class Session {
       );
     }
 
-    // **A SERVER IS A PROCESS, and until 2026-09-22 nothing counted it.** It comes out of the MOUNTING
+    // **A SERVER IS A PROCESS.** It comes out of the MOUNTING
     // AGENT's budget at the same 1 a repl costs, refused in the same words (`agent.ts`'s repl path), so
-    // an agent meets one rule about processes rather than two. `#makeRoom` guards spawns and repls and a
-    // mount reached neither: global name-uniqueness was the only thing bounding duplication — one
-    // `slack` per run, by accident — and per agent that bound is gone.
+    // an agent meets one rule about processes rather than two.
     //
     // REFUSED, never EVICTED. `#makeRoom` stops the caller's idle children to make room for a spawn;
     // doing that here would make "mount a server" able to kill a sub-agent, which is new behaviour

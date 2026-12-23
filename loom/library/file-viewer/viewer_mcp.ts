@@ -696,11 +696,6 @@ async function showListing(abs: string, opts: { by: string }): Promise<string> {
  * exists for) and loud when a page was watching a channel that had blinked. `watching()` is the one answer
  * now, and it has TWO: a page has spoken, or nothing ever has — which is UNKNOWN, and is said as itself
  * rather than as "nobody" (the same two `state()` reports, `app_mcp.ts`).
- *
- * **"NO PAGE IS OPEN" IS GONE WITH THE STATE THAT SAID IT** (card t20261024-022904-fb60). A page used to
- * hold a socket, so loombot saw the last one leave and closed the player with a 1000 the channel read as
- * "nobody is looking"; a page is a request now and loombot counts none, so nothing can ever say the last one
- * went. A sentence for that state could only ever be printed for a state that cannot happen.
  */
 function pageNote(seen: true | undefined): string {
   if (seen === true) return "";
@@ -789,13 +784,6 @@ const ch = channel({
     ? { ...PAGE_LITE, ...urlAsset }
     : PAGE),
   onFrame,
-  // NO `notifyWhenIdle` AND NO `idleHint` HERE (2026-10-20). They are deleted from `channel.ts` with the
-  // refusal this app's hook existed to back up: the hook dropped the dirty flags when the last browser
-  // left, so that a page which crashed without sending `gone` could not refuse the agent's `show` for
-
-  // ever. Nothing refuses now, so nothing needs backing up.
-  // The channel's own endings — the dial ladder and the re-registration ladder it hands over to — write
-  // the channel's own sentences, which name the recovery and the verb, so nothing is overridden here.
   // The channel's own endings — the dial ladder, and the exit a loombot that stays gone ends with — write
   // the channel's own sentences, which name what happened and the verb, so nothing is overridden here.
 });

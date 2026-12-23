@@ -753,12 +753,6 @@ function row(rec) {
     }
   });
   return node;
-  // THE DOCUMENT-LEVEL TAP FALLBACK (data-tap, the iOS withheld click of 2026-10-27) IS NOT HERE. It arrived
-  // BELOW THIS return in ea60aa3, so it never ran from here - and it could not have run correctly anyway: these
-  // are DOCUMENT-level listeners, and a pair per row drawn leaks a pair per row. That dead block is what
-  // `deno lint` reported as unreachable (with `lastTapAt` unused) from ea60aa3 until it was removed on
-  // 2026-10-29, keeping `deno task check` red on main for every lane. It belongs beside the page's other
-  // document-level listeners; the code is in that commit until it is installed there.
 }
 
 /** A chip per tag, drawn wherever a record is — a row on the list and the detail alike. */
@@ -909,9 +903,8 @@ function renderDetail() {
   //
   // SO every link value is drawn as TEXT — selectable, copyable, inert. The ONE click that stays in the
   // page is a value that NAMES A TASK on this board: it opens that task's detail and touches no location.
-  // Nothing else here follows anything, and nothing offers to: the panel's ↗ item that loaded this app
-  // in a real tab was deleted on 2026-10-24 (card t20261024-open-in-tab), and a tab is the one place an
-  // app cannot work at the edge anyway. The value is text, and copying it is what a reader can do.
+  // Nothing else here follows anything, and nothing offers to: a tab is the one place an app cannot
+  // work at the edge. The value is text, and copying it is what a reader can do.
   const links = document.createElement("ul");
   links.className = "links";
   for (const link of rec.links || []) {

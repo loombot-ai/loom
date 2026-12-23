@@ -56,8 +56,7 @@ export const BEDROCK_LIMITS: AttachmentLimits = {
 };
 
 /**
- * The Anthropic Messages API direct (`anthropic.ts`). Restored from 844f223 (deleted in 966b0e1 because no
- * provider declared it), with the image size CORRECTED and the counts restated per REQUEST:
+ * The Anthropic Messages API direct (`anthropic.ts`), the counts per REQUEST:
  *
  * - **image bytes: 5 MiB of BASE64, which is 3,932,160 raw bytes — not the documented "5 MB" of file.** The
  *   limit is the MODEL's, and it is counted on the base64 string: measured through Bedrock on the same

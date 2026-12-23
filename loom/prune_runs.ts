@@ -2,12 +2,7 @@
  * A CONVERSATION'S OLD RUN FOLDERS: which ones a person may prune, and the prune itself (Xiaohu, 2026-09-25;
  * reshaped 2026-12-18).
  *
- * NOTHING HERE RUNS ON ITS OWN ANY MORE. Until 2026-12-18 a session's STOP pruned its conversation's old
- * runs, and its START swept the scratch of every run whose process was "provably gone" — which needed a pid
- * record, a `ps` start time to tell a reused pid from the run's own, a `kill(pid, 0)` for when `ps` failed
- * under load, and a keep rule ("live") built on all three. Every one of those was a guess about ANOTHER
- * process, and each one failed in the suite at least once (2026-11-09: `ps` came back empty twice in a row).
- * What replaced them asks no question of any process:
+ * NOTHING HERE RUNS ON ITS OWN, and nothing here asks a question of any process:
  *
  *   * A run's files are COMPRESSED when their writer says they are final (`run_gzip.ts`), and the run is
  *     SEALED (`sealRun`, `run.json`'s `sealedAt`) by its own session's close, after every worker has been
@@ -69,7 +64,7 @@ const DAY_MS = 86_400_000;
 
 /** What a run says about itself: written at START (pid, startedAt, ...), and `sealedAt` added at its close. */
 export interface RunStart {
-  /** The process that ran it. Informational: nothing decides anything on it any more. */
+  /** The process that ran it. Informational: nothing decides anything on it. */
   pid: number;
   startedAt: string;
   provider?: string;
@@ -386,7 +381,7 @@ export async function pruneRuns(
     if (keep.length) continue;
     const paths = await doomed(run);
     // A RUN PRUNED BEFORE holds its archives and nothing else - its run.json went with the rest - so it is
-    // asked this BEFORE the seal, which it no longer has a record to carry.
+    // asked this BEFORE the seal, which it has no record to carry.
     if (paths.length === 0) {
       verdict.alreadyPruned = true;
       continue;

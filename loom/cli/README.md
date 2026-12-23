@@ -111,7 +111,7 @@ to keep the box fixed while old output scrolls under it is the alternate screen,
 scrollback log — a bad trade for a tool whose transcript you want to keep, and the reason `<Static>`
 exists.
 
-### Why the padding that used to be here was removed
+### Why there is no padding above the box
 
 An earlier fix wrote a screenful of `\n` before the first render, and again on every resize, to push
 the box down. It made both complaints worse, because **a newline is a real line in the scroll
@@ -165,8 +165,8 @@ repl is **not** abortable, and that is not a missing verb: a repl is a subproces
 namespace, so the only way to end an exec is to end the process — `AgentWorker.stopRepl`, and the
 cost is always the repl's variables.
 
-**There is no human lever onto it.** `/kill` was one until 2026-09-24 and was removed (Xiaohu: "you
-can use a subagent to do it"), so the notice points at the agent instead, and pointing is enough in
+**There is no human lever onto it** (Xiaohu: "you can use a subagent to do it"), so the notice points
+at the agent instead, and pointing is enough in
 the ordinary case: a person speaking is a reason to promote a running exec, so typing "stop that
 repl" gets the turn back within ~5s (`repl/repl.ts`) and the agent's `repl_stop` ends it. The window
 it does not cover is a provider call in flight — nothing typed ends an exec during one, and the only
@@ -433,9 +433,9 @@ last row ink draws.
 
 ### `parseCommand` is the only definition of "this line is a command"
 
-That question used to be answered by three separate `startsWith("/")` tests — in `dispatch`, in
-`tui.runCommand`, and on the send path — and they disagreed about leading whitespace. `/promt`
-failed all three, so it was not dispatched, not rejected, and went **to the model as a question**:
+Three separate `startsWith("/")` tests — in `dispatch`, in `tui.runCommand`, and on the send path —
+disagree about leading whitespace, and `/promt` then fails all three: not dispatched, not rejected, sent
+**to the model as a question**:
 the one outcome a mistyped command must never have. A leading space is invisible in the input box
 and a paste produces one for free.
 

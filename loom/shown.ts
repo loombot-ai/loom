@@ -11,9 +11,7 @@
 //
 // **Beside the CONVERSATION, not the run.** A conversation outlives every run that writes it (a loombot
 // restart is a new run over the same file), so the pictures share its lifetime — and the lifetime of its
-// `/clear` archives, whose messages carry the same `shown` maps. So `clearSession` KEEPS `shown/` (C2 in
-// `tracking:on-disk-layout`: it used to remove it, and left an archive pointing at
-// pictures that were gone). Nothing in loom deletes a snapshot; deleting the conversation FOLDER is how a
+// archives, whose messages carry the same `shown` maps (C2 in `tracking:on-disk-layout`). Nothing in loom deletes a snapshot; deleting the conversation FOLDER is how a
 // person removes them.
 //
 // IMAGES ONLY, by the bytes (`sniffImage`): a PDF stays text. At most MAX_PER_REPLY snapshots per reply and

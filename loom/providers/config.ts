@@ -80,15 +80,12 @@ export type ProviderProtocol = typeof PROVIDER_PROTOCOLS[number];
  *     the one every test in this repo would break without. It is a real protocol and a real provider, and
  *     it is not a model: nobody sits down to configure one.
  *
- * `chatgpt` WAS HERE FOR ONE DAY (2026-11-06) AND IS NOW OFFERED, and the reason it changed is worth keeping:
- * it was excluded because its endpoint is not documented for third parties, so the form would have been
- * offering a row whose first call could fail on a shape OpenAI changes without notice - and the only thing a
- * person could do about that was read the README first. What replaced the exclusion is BETTER THAN A WARNING:
- * the form now asks this MACHINE whether it is signed in (`loombot/codex_signin.ts`) and draws one of five
+ * `chatgpt` IS OFFERED although its endpoint is not documented for third parties, because the form asks
+ * this MACHINE whether it is signed in (`loombot/codex_signin.ts`) and draws one of five
  * states with ONE press behind the three that a sign-in fixes. So the row cannot be offered into a call that
  * was never going to work: what a person sees before saving is the state of their own sign-in, and what the
  * endpoint does with it is then the first turn's business, exactly as it is in Codex CLI itself. The
- * undocumented-endpoint risk is unchanged and is stated where it belongs: `CHATGPT_URL` below, and the
+ * undocumented-endpoint risk is stated where it belongs: `CHATGPT_URL` below, and the
  * provider's own README section.
  *
  * TWO RULES COME WITH THE SPLIT, and both belong to the page that draws the menu
@@ -721,23 +718,7 @@ export function parseEntry(name: string, raw: unknown, path: string): ProviderEn
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     throw bad(path, at, "must be an object, not " + describe(raw));
   }
-  const source = raw as Record<string, unknown>;
-  const o: Record<string, unknown> = { ...source };
-  // **A FILE THAT STILL HOLDS A KEY VALUE IS REFUSED, NOT IGNORED**. A key VALUE is not
-  // stored in this file any more: an entry NAMES the pii entry in `keyEntry` instead. Ignoring the field would
-  // leave a file that visibly holds a key and a machine that says "no key set" - the silent break this repo
-  // refuses everywhere else - so it is refused by name, with the two things to do about it. FIRST, before the
-  // unknown-field check below: `key` is not in ENTRY_FIELDS any more, and this message is the one a person
-  // needs rather than the general one.
-  if (o.key !== undefined) {
-    throw bad(
-      path,
-      at + ".key",
-      "a key VALUE is not stored in this file any more: name the pii entry in keyEntry (default: the " +
-        "protocol's own name) and put the key in ~/.loom/pii.json with `loom pii add NAME -`, then delete " +
-        "this field",
-    );
-  }
+  const o = raw as Record<string, unknown>;
   for (const field of Object.keys(o)) {
     if (!ENTRY_FIELDS.includes(field)) {
       throw bad(
@@ -1360,8 +1341,7 @@ function fromEnvironment(opts: ResolveOpts): SpecResult {
     };
   }
   // THE ENDPOINT HERE IS THE VARIABLE OR THE OPENAI DEFAULT, and it is the one address this module
-  // invents: there is no flag for it any more (2026-10-05), and a machine that wants another service
-  // names an entry - which is the point.
+  // invents: there is no flag for it, and a machine that wants another service names an entry.
   const baseUrl = env(OPENAI_ENV_BASE_VAR) || OPENAI_DEFAULT_URL;
   const entry: ProviderEntry = {
     protocol: "openai",

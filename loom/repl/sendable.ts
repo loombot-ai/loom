@@ -166,10 +166,7 @@ export function sniffImage(bytes: Uint8Array): string {
  * The list is exactly Bedrock's `DocumentBlock.format` — pdf|csv|doc|docx|xls|xlsx|html|txt|md, verified
  * against the AWS API reference 2026-09-18. Anthropic and OpenAI accept PDFs too.
  *
- * **HOW EACH ONE IS RECOGNIZED — said here because this comment and the code disagreed until 2026-10-18.**
- * It used to stop at "the list is exactly Bedrock's", which reads as "all nine are recognized", while
- * `.html` returns null for every file that does not open like html (Xiaohu measured that on a real
- * `page.html`). Every entry is now accounted for:
+ * **HOW EACH ONE IS RECOGNIZED:**
  *
  *  - `pdf` — by the magic, `%PDF`.
  *  - `docx`/`xlsx` (one zip container) and `doc`/`xls` (the OLE compound-file magic) — by the magic, and

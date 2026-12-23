@@ -67,8 +67,8 @@ function stillThere(entry: string): boolean {
  * at the first call (`./child_snapshot.ts`). The harness entry points call it at startup, so the copy is
  * of the same tree the harness itself was loaded from; anything else takes it at its first spawn.
  *
- * Spawning from the file on disk is what made a merge reach a running loombot: a repl started after the
- * merge ran the new child against the old in-memory harness. From the copy, a merge reaches only the
+ * Spawning from the file on disk would let a merge reach a running loombot: a repl started after the
+ * merge would run the new child against the old in-memory harness. From the copy, a merge reaches only the
  * NEXT process — the rule the harness itself follows.
  *
  * A snapshot that fails falls back to the file on disk and says so: skew is a risk, a harness that
@@ -678,32 +678,21 @@ export class Repl {
     this.#proc = proc;
     this.#drainStderr();
     // EITHER half is reason to push: an agent whose only app is a shell one has an empty catalogue, and
-    // testing only `#catalogue.length` left its brand-new repl with no way to name a worker it owns.
+    // testing only `#catalogue.length` would leave its brand-new repl with no way to name a worker it owns.
     if (this.#catalogue.length || this.#workers.length) {
       this.#proc.send({ op: "catalogue", tools: this.#catalogue, workers: this.#workers });
     }
-    // No `op: "native"` any more. The repl's own helpers used to be described by `deno doc` on
-    // `js_repl.ts` and pushed in here — synchronously, because sending it asynchronously raced and
-    // lost 6/6 in a fast run: `help(read)` rendered `read(path?, opts?)` with no description, no types
-    // and `path?` marked optional when it is required. The specs are Zod values IN that file now, so
-    // there is nothing to send, nothing to race, and no fallback signature to lose to.
   }
 
   /**
-   * The routing rule, now two lines because there are two events (loom-design §5):
+   * The routing rule, two lines because there are two events (loom-design §5):
    *
    * - `output` (`console.log`) goes to the **log, always**. Never context.
    * - `result` ends the exec: its `value` is the content, an error is content too, and the waiter
    *   is released.
    *
-   * There used to be a third — `notify`, which reached context at any moment during an exec. Its
-   * absence is what makes this function boring: content arrives at exactly one point in an exec's
-   * life, so there is no longer a question of which exec a given piece of output belongs to.
-   *
-   * An earlier version also let `console.log` reach context *while an exec was in flight*, which was
-   * convenient and wrong: whether a line was seen depended on **when** it fired, and a line from a
-   * late callback could land inside an unrelated exec and be attributed to it. Making context entry
-   * always deliberate is the whole point of the harness, so the convenience exception went.
+   * Content arrives at exactly one point in an exec's life, so no piece of output can be attributed to
+   * the wrong exec.
    */
   #onEvent(ev: WireEvent): void {
     if (this.#closed) return; // our own kill() unwinds the read loop; not news
@@ -784,8 +773,7 @@ export class Repl {
     // A promoted exec finishing is news: nobody is waiting on its promise any more, so say it in the
     // one channel that reaches the agent — write, then `#flush()` below.
     // A promoted exec has already answered its caller, so its value has nobody to be returned to —
-    // it becomes a message instead. This is what the `exec finished` line from 50c047e turns into:
-    // the completion and the value are one delivery, not two mechanisms.
+    // it becomes a message instead: the completion and the value are one delivery.
     // ponytail: on THIS path the images land after the text rather than interleaved with it, because
     // `#out` is a stream buffer shared with whatever else the repl is saying. The `[attachment N]` labels
     // still sit in the text, so the correlation survives; fix it by teaching OutputBuffer to hold a
@@ -846,8 +834,7 @@ export class Repl {
    *  - **The image cap DELIVERS the first N and NAMES the rest** (`--max-inline-imgs`, one budget for
    *    everything model-bound) — `#capAttachments`, applied in `#onEvent` before this is reached. Each
    *    one past the cap becomes a line where it sat, naming its number and path, and `[meta] coerced`
-   *    counts them, so nothing is dropped silently. It used to refuse the whole value, which in the
-   *    benchmarks cost 22 values that had already been computed, to say "return fewer".
+   *    counts them, so nothing is dropped silently.
    *  - **The context budget applies to the TEXT, then the files are placed.** When the text fits it is
    *    delivered interleaved exactly as returned. When it does not, it is capped (head+tail, the log
    *    named — `OutputBuffer.one`) and every file follows it: an image cannot survive head/tail
@@ -887,9 +874,7 @@ export class Repl {
    *
    * **THE DOOR IS NOT A WALL.** A payload that fits by itself but pushes the CONVERSATION past the per-request
    * cap is DELIVERED, with a `notice` naming the older attachments that every later request will now leave
-   * out (`leftOutBy`, the same rule `capAttachments` drops by, so the two cannot disagree). It used to be
-   * refused, which made a conversation holding five documents unable to attach a sixth ever again, although
-   * the cap already sends the newest five with a note for the rest. The transcript-wide count is the owner's
+   * out (`leftOutBy`, the same rule `capAttachments` drops by, so the two cannot disagree). The transcript-wide count is the owner's
    * (`attachedNow`).
    * Only files inside my read roots are looked at, so a forged part naming anything else still gets
    * `imageBlock`'s silent refusal and no answer.
@@ -931,9 +916,7 @@ export class Repl {
         // `pastLimits` above.
         if (typeof kind !== "string" && kind.block !== "text") {
           kinds.push(kind.block);
-          // WHICH FORMAT IT IS COMES FROM `classify` TOO. This used to decode the first five bytes for
-          // itself, to decide whether to count a PDF as many pages — a second answer to a question
-          // `classify` had just answered, and the shape this whole refactor removes.
+          // WHICH FORMAT IT IS COMES FROM `classify` TOO, which decides whether a PDF counts as many pages.
           media.push(
             kind.block === "image"
               ? 1
@@ -1064,12 +1047,7 @@ export class Repl {
    * leak to fix with a per-exec deferred. A `wake` that REJECTS (an aborted fetch, a race that includes
    * one) is no reason: it promotes nothing, and the ceiling or the exec's own answer still ends the wait.
    *
-   * `wake` has NO default, because it is not an option — it IS the promotion policy. It used to be
-   * optional, and omitting it selected a second policy: promote at the FIRST look and abandon the
-   * value, which costs a provider call per promotion and delivers the answer out of position. No
-   * production caller ever wanted that and only two tests could reach it. Named rather than positional
-   * for the same reason: in the old shape `run(code, 50, "e1")` and `run(code, 50, "e1", () => true)`
-   * read as one call plus a callback, and differed by 5s-and-abandon versus 120s-and-deliver.
+   * `wake` has NO default, because it is not an option — it IS the promotion policy.
    *
    * A promoted exec is **not killed** — it keeps running and its output arrives later as messages
    * (loom-design §5), so the caller gets `finished: false` and moves on. Only the agent kills, via
@@ -1128,7 +1106,7 @@ export class Repl {
       this.#proc.send({ op: "exec", id, code, literal, env });
       // `waitMs` is a GRACE, not a deadline: inside it nothing promotes.
       //
-      // It used to promote unconditionally: at 5s the tool call returned without its result, which
+      // Promoting on the clock returns the tool call without its result, which
       // costs a provider call and delivers the answer out of position, as a later message. Measured
       // across a benchmark run: 37 promotions, no solve-rate cost, and a rise in polling — the
       // agent woke with nothing to do and asked "is it done yet". Waking a model to tell it that
@@ -1137,8 +1115,7 @@ export class Repl {
       // So promote only when there is a REASON to hand the turn back: a person said something, or a
       // child reported. Otherwise keep waiting — waiting is free in tokens, since the agent is
       // blocked on an answer it asked for. `wake` is injected because the queue is the agent's, not
-      // the repl's. It is a PROMISE, not a predicate: it used to be re-checked every `waitMs`, so a
-      // reason arriving just after a look waited a whole interval to be seen. Now the reason promotes
+      // the repl's. It is a PROMISE, not a predicate: the reason promotes
       // the moment it arrives, once the grace is over.
       const promote = () => {
         // `!#outstanding.has(id)`: the exec already answered, so there is nothing to promote. `live` as

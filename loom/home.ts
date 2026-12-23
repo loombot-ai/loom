@@ -1,9 +1,7 @@
 /**
  * THE USER'S HOME, or `undefined` when there is none — and there is no fallback.
  *
- * "No HOME means no ~" (Xiaohu, 2026-09-25). Four lookups used to guess, each differently: the library
- * and the spawn records took `""`, loombot's picker took `"."` (so `~` meant loombot's cwd) and its registry
- * took `"/"` (so registering `~` registered the ROOT of the machine). A guessed home is not harmless
+ * "No HOME means no ~" (Xiaohu, 2026-09-25). A guessed home is not harmless
  * here: it decides which directories an agent is told it may read and write. So each caller is handed
  * the absence and decides what it means for itself — loom runs with the personal library off and says so
  * once (`main.ts`); loombot, a per-user server, refuses to start (`loombot/serve.ts`).

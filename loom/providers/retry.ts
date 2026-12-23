@@ -4,9 +4,7 @@
 // been going for hours. A 503 ("Bedrock is unable to process your request") killed a live rollout
 // mid-task, and the harness treats a provider error as fatal by design.
 //
-// This file used to contain the MECHANISM too — `fetchWithRetry`, a loop around `fetch` that
-// classified statuses, backed off, and rebuilt drained response bodies. Both SDKs retry, and theirs
-// know more than ours did: the AWS one classifies throttling separately from server errors and shares
+// The MECHANISM is the SDKs': the AWS one classifies throttling separately from server errors and shares
 // a retry quota across calls, so a rate-limited fleet does not each independently hammer the endpoint.
 // (That quota is per CLIENT, and a throttle that outlasts the ladder replaces the Bedrock client —
 // `withTurnDeadline`'s `onDeadline` — so the most it can cost is one fast round; see `TURN_RETRIES`.)
@@ -683,25 +681,19 @@ function throttleName(e: unknown): string {
  * retry strategy can see. The SDK cannot retry a request it never started, so its ten attempts are not
  * evidence that a retry is pointless here; they were never tried.
  *
- * **`onDeadline` is what makes the next attempt genuinely fresh, and until 2026-09-22 it did not
- * exist.** This comment used to claim that "a fresh attempt re-resolves credentials", and that claim
- * was FALSE: `bedrock.ts` memoises its client (`#client ??= new BedrockRuntimeClient(...)`) exactly so
- * the credential provider's memoisation survives between turns, so the retry re-entered the same
- * wedged resolution and could only fail the same way. The hook is called whenever OUR deadline fires,
+ * **`onDeadline` is what makes the next attempt genuinely fresh.** `bedrock.ts` memoises its client
+ * (`#client ??= new BedrockRuntimeClient(...)`) so the credential provider's memoisation survives between
+ * turns, so without it a retry re-enters the same wedged resolution and can only fail the same way. The hook is called whenever OUR deadline fires,
  * before any retry decision, and the Bedrock provider answers it by discarding its client. The healthy
  * path keeps its memoisation — this is drop-on-failure, not never-cache, because re-walking the chain
  * (and, for an SSO profile, re-reading the token cache) every turn is a real cost.
  *
- * **MORE THAN ONCE — and the reason the old argument was wrong.** What stood here was: the failure is
- * "either transient or structural", so one retry buys the transient case and further attempts only
- * postpone a structural diagnosis. That reasoning assumed each attempt is the SAME experiment. It no
- * longer is. Attempt 2 now runs a NEW credential resolution in a new client, which for the mechanism
+ * **MORE THAN ONCE**, because each attempt is not the SAME experiment: attempt 2 runs a NEW credential resolution in a new client, which for the mechanism
  * we have evidence for — a `credential_process` child that never exits (`PREWIRE_MS`) — is an
  * independent draw rather than a re-await of the same wedged child, so the odds it succeeds are not
- * the odds the first attempt had. And the cost of being wrong collapsed: a pre-wire stall is now
- * detected in `PREWIRE_MS` (10s), not `ms` (then 180s), so three attempts of a pre-wire wedge cost ~30s
- * where one used to cost three minutes. Two retries was the value Xiaohu chose on that evidence, and four
- * (`TURN_RETRIES`) since the throttle rounds below share the count; the worst case for a stream that never
+ * the odds the first attempt had. And a pre-wire stall is
+ * detected in `PREWIRE_MS` (10s), so three attempts of a pre-wire wedge cost ~30s. Four retries
+ * (`TURN_RETRIES`), since the throttle rounds below share the count; the worst case for a stream that never
  * starts is 5 x `ms`, and for one that keeps going silent mid-answer 5 x (`ms` + the answer so far +
  * `silenceMs`) — each attempt restarts the answer from the top.
  *

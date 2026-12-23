@@ -10,15 +10,12 @@
 // **It resumes the parent's FULL history, not just the part being replaced.** That is a cache decision
 // with a prompt consequence, and both halves are load-bearing. The cache half is the TTL arithmetic at
 // the `resume:` call site in `runCompaction`: the full history is a prefix the parent wrote seconds ago,
-// where the slice's boundary was hours old. The prompt half is that the fork can now SEE what survives
-// its own summary — it used to summarise blind and be told "write for yourself with those messages
-// gone" — so `compactor.md` can name the boundary, forbid summarising past it, and ask it not to spend
+// where the slice's boundary was hours old. The prompt half is that the fork can SEE what survives
+// its own summary, so `compactor.md` can name the boundary, forbid summarising past it, and ask it not to spend
 // the cap restating material that is staying in the conversation verbatim.
 //
-// **The summariser is no longer "the call with no tool schemas".** That was how `ScriptedProvider`
-// and the hang-backstop test told a summary apart from a turn, and a fork MUST send the parent's
-// exact tool list or it misses the cache silently. So identification moved from an accident of the
-// payload to a property of the CALLER: a compactor is an agent whose `purpose` is "compaction", and
+// **A summary is told apart from a turn by its CALLER, not its payload**: a fork MUST send the parent's
+// exact tool list or it misses the cache silently, so a compactor is an agent whose `purpose` is "compaction", and
 // that marker rides in `GenerateOptions` — out of band, so it cannot perturb a single cached byte.
 //
 // **The report is the compactor's last prose-only assistant turn, NOT its handoff blocks.** A

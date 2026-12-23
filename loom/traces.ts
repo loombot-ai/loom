@@ -5,9 +5,8 @@
 // A trace is just the agent's transcript — provider-format ChatMessages, one per line — so an RL
 // pipeline can read it without knowing anything about loom. Two things are NOT in it:
 //
-//   * The SYSTEM MESSAGE, which now lives once per run in prompt/system-<sha8>.md. It was message 0 of
-//     every trace file: 13,703 characters in a session with thirteen agents is ~180,000 characters of
-//     the same prompt, thirteen times. The wire form is {"role":"system","content":<that file>} and
+//   * The SYSTEM MESSAGE, which lives once per run in prompt/system-<sha8>.md: 13,703 characters in a
+//     session with thirteen agents would otherwise be ~180,000 characters of the same prompt. The wire form is {"role":"system","content":<that file>} and
 //     needs no storage of its own.
 //   * The messages compaction REMOVED, which are archived by the agent itself, in order, to
 //     <agent>/trace/history-<n>.jsonl. trace.jsonl is the CURRENT transcript — what the agent would
@@ -235,13 +234,9 @@ export class TraceFile {
  * them by putting a relay between loom and the provider. `input` is what was billed at full price, so the
  * context a call read is `input + cacheRead + cacheWrite` — the same sum `AgentWorker` compacts against.
  *
- * **ONE LINE PER ATTEMPT, AND AN ATTEMPT THAT FAILED IS ONE OF THEM** (issue #6, follow-up to #4). The file
- * used to carry answered calls only, so a harness could not reconcile what was spent against what was
- * ATTEMPTED: a 400, a 502 or a fired deadline left nothing at all, and a run that spent six calls and got
- * three answers read as a run of three. So a failed attempt writes a line too, and `status` says which
- * kind it is. The shape is ADDITIVE: every field an earlier line carried is still there, under the same
- * name, so a reader written against the old file keeps working — `status` is simply absent there, and
- * absent reads as `ok` (the only thing the old file ever held).
+ * **ONE LINE PER ATTEMPT, AND AN ATTEMPT THAT FAILED IS ONE OF THEM** (issue #6, follow-up to #4), so a harness can reconcile what was spent
+ * against what was ATTEMPTED: a 400, a 502 or a fired deadline writes a line too, and `status` says which
+ * kind it is. An absent `status` reads as `ok`.
  */
 export interface UsageLine {
   /** When the call ANSWERED, or when the attempt FAILED, ms since the epoch. */

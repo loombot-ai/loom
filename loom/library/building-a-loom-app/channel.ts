@@ -43,19 +43,15 @@
  * (a browser event goes to `rules.ts`, which answers it or declares it a decision), the viewer is
  * agent-driven (its `show` tool pushes bytes and the page is read-only). So this module has no opinion
  * about tools and no opinion about state: it knows WHEN the last page left, reports it to the log and
- * redials, and THAT IS ALL THAT HAPPENS THERE. The caller used to be CALLED at that moment — the parameter
- * named `notifyWhenIdle` — and the call is deleted (2026-10-20) with the refusal it existed to back up; a
- * page's state gates nothing, see `building-a-loom-app/README.md`, the page contract, rule 6. The asset
+ * redials, and THAT IS ALL THAT HAPPENS THERE: a page's state gates nothing, see `building-a-loom-app/README.md`, the page contract, rule 6. The asset
  * manifest is the caller's too — walking a directory is `app_mcp`'s layout convention, not loombot's.
  *
  * ## THE PAGE CONTRACT — how an app's page talks to this channel, which is NOT over this socket
  *
  * Above is the SERVER half: registration, `?player`, the retry ladder. The page's half is one `fetch` now
  * (card `t20261024-022904-fb60`): `POST __event` under the page's own address, answered by the frame the
- * page draws, and `loom/app-changed` as the page's cue to read again. A page has NO SOCKET, so the two rules
- * that used to be written in every `app.js` — derive the socket from protocol+host, present the injected
- * page token as `?cred=` — are DELETED rather than documented: there is no socket to derive and no token
- * spliced into the bytes. `loombot/routes.ts` `appPageSnippet` still injects ONE line, for the two jobs a page
+ * page draws, and `loom/app-changed` as the page's cue to read again. A page has NO SOCKET and no token
+ * spliced into its bytes. `loombot/routes.ts` `appPageSnippet` injects ONE line, for the two jobs a page
  * cannot do for itself (the panel dismiss, and `loom/app-changed` as a document event).
  *
  * What is left of the old page half, and is now the only thing an app must get right about it:
@@ -239,12 +235,9 @@ export interface RegisterOptions {
   /**
    * WHETHER THIS APP IS A FIXTURE — false by default. True says its RECORDS outlive it (the board, the
    * file viewer): what the app holds on disk is what makes reopening it worth anything, not a property
-   * of the process. **IT IS NOT A CLOSE POLICY** (card t20261027-025619-fb7e): until 2026-10-27 an app
-   * registering `durable: true` answered a page's Close with `detached` and stayed registered — the f6b7
-   * premise that a durable app outlives its pages. Xiaohu reversed that premise on 2026-10-27 (apps die
-   * with loombot, and the agent starts what it needs next), so a page's Close ends the app under both
-   * kinds, through the caller's own close decision (`app_mcp.ts` `closeApp`, the viewer's `close`
-   * event). The flag stays because it is still a true fact about the app, and `state().durable` is
+   * of the process. **IT IS NOT A CLOSE POLICY** (apps die with loombot, and the agent starts what it needs
+   * next): a page's Close ends the app under both kinds, through the caller's own close decision (`app_mcp.ts` `closeApp`, the viewer's `close`
+   * event). The flag is a true fact about the app, and `state().durable` is
    * where an agent reads it.
    *
    * CARRIED BY THE CHANNEL, NOT SENT TO LOOMBOT: nothing there behaves differently. The tab leaves the
@@ -287,18 +280,15 @@ export function closedText(f: ClosedFacts): string {
 /**
  * THREE, not for ever: a process dialling a loombot that is not answering is precisely the thing that outlives
  * interest in the app. When they run out, the app CLOSES WITH LOOMBOT (`bridgeGone` below) — Xiaohu's
- * ruling, 2026-10-27 (card t20261027-030142-88f8): a loombot restart takes the MCP and the app with it, so
- * nothing survives one by re-registering any more.
+ * ruling, 2026-10-27 (card t20261027-030142-88f8): a loombot restart takes the MCP and the app with it.
  *
  * **WHAT THREE DIALS CAN AND CANNOT DO, because "should they be longer?" is the obvious next question
  * (2026-10-10).** They ride out a socket that died under a loombot that is STILL THERE — an abnormal drop of
  * a connection whose registration is alive. They cannot, by themselves, bring an app back from a loombot
  * that was REPLACED — and nothing else here tries either: this socket redials with the credential
  * `/app/register` handed back, and a registration lives in that process's memory and nowhere else
- * (`loombot/registered.ts`: the player credential and the page token "die with the registration"). The
- * re-registration ladder that used to follow (f6b7, card t20261025-061114-f6b7) is DELETED: it re-mounted
- * an app on a loombot that had forgotten it, on a strip the restart had already emptied. An unbounded dial
- * ladder would buy nothing instead: it would keep a process alive for a conversation nobody is having,
+ * (`loombot/registered.ts`: the player credential and the page token "die with the registration"). An unbounded dial
+ * ladder would buy nothing: it would keep a process alive for a conversation nobody is having,
  * which is the thing this comment has always been about.
  */
 export const MAX_RETRIES = 3;
@@ -311,10 +301,8 @@ export const HANDSHAKE_MS = 5_000;
  * **HOW LONG AN ENDING WAITS FOR ITS UNREGISTER POST** (card t20261026-194612-b639).
  *
  * The order of a stop is the whole of this constant: the POST has to LAND before `Deno.exit`, or loombot
- * keeps a registration whose server is gone and the app's name is held by a corpse until loombot restarts.
- * It used to be fire-and-forget — `close()` posted and nobody waited, and the SIGTERM path did not post at
- * all — which is exactly what was captured on 2026-10-26 at 19:39: the viewer's own log said "shutting
- * down", the registry kept the app, and every re-registration after it was refused.
+ * keeps a registration whose server is gone and the app's name is held by a corpse until loombot restarts,
+ * and every re-registration after it is refused.
  *
  * Two seconds bounds a race with a teardown that must not hang: loopback answers in single-digit
  * milliseconds, and it is under the SDK's own 2s first rung between ending stdin and SIGTERM, so this
@@ -344,10 +332,8 @@ export interface ChannelInit {
   /**
    * The wording of an `app/closed`, when an app has more to say than `closedText()` does.
    *
-   * NOTHING IS ASKED OF THE CALLER WHEN A PAGE GOES, and the callback that would have been asked is gone:
-   * `notifyWhenIdle` was called at that moment until 2026-10-20, when it went with the refusal it backed up
-   * (a page's state gates nothing; `building-a-loom-app/README.md`, the page contract, rule 6). What is left
-   * of a page going is the log line in `connect()`'s close handler — nothing is called, nothing is told.
+   * NOTHING IS ASKED OF THE CALLER WHEN A PAGE GOES (a page's state gates nothing;
+   * `building-a-loom-app/README.md`, the page contract, rule 6). What is left of a page going is the log line in `connect()`'s close handler — nothing is called, nothing is told.
    */
   closedText?: (f: ClosedFacts) => string;
   /** Defaults to the environment loom mounted this server with. */
@@ -390,8 +376,7 @@ export interface Channel {
   live(): boolean;
   /**
    * HAS A BROWSER EVER SPOKEN TO THIS APP? `undefined` until one has, then TRUE — and FALSE is not one of
-   * the answers (card t20261024-022904-fb60). A page is a request, loombot keeps no count of them, and the
-   * clean close that used to say "the last one left" went with the page's own socket; the type says
+   * the answers (card t20261024-022904-fb60). A page is a request and loombot keeps no count of them; the type says
    * `true | undefined` so an assignment that says otherwise cannot compile.
    *
    * `live()` cannot answer this one, and the two facts are different: the socket to loombot stays up (and
@@ -794,23 +779,17 @@ export function channel(init: ChannelInit): Channel {
         // it: four stop-and-restart cycles in twenty minutes, one per tab that was closed. An idle socket
         // costs nothing; a dead app that looks alive costs the user everything.
         //
-        // WHAT A CLEAN 1000 USED TO MEAN, and no longer does (card t20261024-022904-fb60): it was loombot
-        // saying THE LAST BROWSER LEFT. A page held a socket then, so loombot saw the last one close and
-        // closed the player with it (`loombot/serve.ts`: "no viewers left"); a page is a request now and
-        // loombot keeps no count of them, so it closes no app socket and nothing sends this code. The redial
-        // stays because it is still right for a close nothing here asked for — and `watching` is left
-        // alone, because a close is no evidence about who is on the page.
+        // A CLEAN 1000: loombot keeps no count of pages, so nothing there sends this code. The redial is
+        // right for a close nothing here asked for — and `watching` is left alone, because a close is no
+        // evidence about who is on the page.
         //
-        // THE LADDER STAYS, for the case it was written for: an ABNORMAL close is loombot going away or
+        // THE LADDER is for an ABNORMAL close: loombot going away or
         // restarting, where the route may not be there yet. When the ladder runs out the app closes with
         // loombot (`bridgeGone`) — it does not outlive the restart (Xiaohu's ruling, 2026-10-27).
         if (ev.code === 1000) {
-          // NOTHING IS ASKED OF THE CALLER HERE, and nothing is told to one. This line read
-          // `announceIdle = wantsIdle()` (the value decided whether `notifications/app/idle` was pushed
-          // once the socket was back), then `wantsIdle()` alone (the viewer's hook cleared a stale dirty
-          // flag in it), and now there is no call at all: the push went on 2026-10-20 and the hook went
-          // with the refusal it backed up. A silence that is a DECISION and a silence that is a bug look
-          // identical from outside, so the line below is still the record — of the close, not of a person.
+          // NOTHING IS ASKED OF THE CALLER HERE, and nothing is told to one. A silence that is a DECISION
+          // and a silence that is a bug look identical from outside, so the line below is the record — of
+          // the close, not of a person.
           log(
             "the player socket closed cleanly (" + (ev.reason || "no reason given") +
               ") — redialling.",
@@ -849,11 +828,10 @@ export function channel(init: ChannelInit): Channel {
   }
 
   /**
-   * THE END OF THE LADDER, AND OF THE PROCESS: loombot is gone, and this app closes with it. Xiaohu's
-   * ruling (card t20261027-030142-88f8) reverses f6b7's re-registration ladder, which tried to bring an
-   * app back from a loombot that was replaced and could not win: a registration lives in loombot's memory
+   * THE END OF THE LADDER, AND OF THE PROCESS: loombot is gone, and this app closes with it (Xiaohu's
+   * ruling, card t20261027-030142-88f8): a registration lives in loombot's memory
    * and nowhere else (`loombot/registered.ts`), so a restart takes the registration and the tab with it,
-   * and a process that outlived one was re-mounting a page on a strip nobody can see — 'loombot restarts
+   * and a process that outlived one would re-mount a page on a strip nobody can see — 'loombot restarts
    * and the MCP is gone with it, the app disappears'.
    *
    * **NOT AN INTENTIONAL UNMOUNT.** `stopping` is the app's own ending — the agent's stop (stdin

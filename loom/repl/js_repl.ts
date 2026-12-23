@@ -192,12 +192,8 @@ function syncStdinWorkers(list: WorkerInfo[]): void {
  * Specs for the two members a shell or agent worker has. Named `workers.<name>.x` so the call site is
  * unambiguous.
  *
- * `stdin` said "Shell workers only" until 2026-09-22, and the implementation two files away says
- * otherwise: `bridge.ts` `/worker/stdin` dispatches ON THE WORKER — a ShellWorker gets `write`, an agent
- * gets `send`, which is a queued request. The prompt documented redirecting a sub-agent with this exact
- * verb while the SCHEMA denied it, and the schema is what gets read before a call. The cost of believing
- * it: kill the child and re-spawn, losing everything it had learned, where a message would have steered
- * it. `tests/worker_core_test.ts` now pins both halves.
+ * `stdin` is for both kinds: `bridge.ts` `/worker/stdin` dispatches ON THE WORKER — a ShellWorker gets
+ * `write`, an agent gets `send`, which is a queued request. `tests/worker_core_test.ts` pins both halves.
  *
  * `status` is the LIVE half of what an agent knows about a worker, and the only one: `help` carries what is
  * static. It is what distinguished a sub-agent PARKED on a provider stall from one that had finished —
@@ -469,8 +465,6 @@ function directChildren(): { pid: number; command: string }[] {
  * `loom`: FACTS about this run, from the init line — read-only values, never verbs. Verbs stay top-level
  * (called constantly, and every skill spells them bare); a fact goes here, in one place `help(loom)` lists,
  * instead of a global of its own. Xiaohu's option (b), 2026-09-28 (tracking:open-decisions-2026-09-28, item 1),
- * which replaced a `LIBRARY` global. (An `in: "library"` keyword named the same roots until 2026-09-29; it was
- * dropped for this value — tracking:search-verb, "Can the keyword go?".)
  *
  *  - `libraries`: this agent's library roots (`libraryRoots` in ../library.ts, the ones its prompt names) —
  *    passed to `search` as `in: loom.libraries` (the root sentence's instruction), a frozen array.
@@ -899,15 +893,14 @@ function settleWork(exec: string): { background: string[]; resources?: string[] 
 // written its own `sh` helper in an earlier session, and then hit `sh is not defined` because it had
 // defined it in a different repl; a global cannot have that problem.
 //
-// `killAfterSec` was called `timeout` until 2026-09-21, and the rename has a measured reason: the agent that
-// BUILT the option then passed `{timeout: 1800000}` to an 8-minute gate believing it controlled how long it
-// would WAIT for a result. It does not — it is a kill timer, and delivery is decided by promotion
+// `killAfterSec`, not `timeout`: an agent passed `{timeout: 1800000}` to an 8-minute gate believing it
+// controlled how long it would WAIT for a result. It is a kill timer, and delivery is decided by promotion
 // (`REPL_WAIT_MS`, `REPL_MAX_WAIT_MS`), a different mechanism with different constants. A value NOBODY
 // waits for is decided by neither: it is delivered the moment it settles, as a message (see the section above). A name that misleads
 // someone who has just read the implementation is a bad name. `killAfterSec` cannot be read as "hand me the
 // result after N seconds". SECONDS, not ms, because every duration the agent CHOOSES is already seconds —
 // `wait(seconds)` bounds a wait and `ttlSec` bounds a child, so `killAfterSec` bounds a command with the
-// same word for the same idea. A `killAfterMs` would have been the only millisecond value an agent passes.
+// same word for the same idea. A `killAfterMs` would be the only millisecond value an agent passes.
 // Fractions work, and are used: `ttlSec: 0.05` is established precedent for a sub-second bound in tests.
 //
 // `killAfterSec` is milliseconds, and **opt-in with no default**: the failure it prevents is real (a run
@@ -980,17 +973,6 @@ async function runSh(
   cmd: string,
   opts: { killAfterSec?: number } = {},
 ): Promise<ShResult> {
-  // A REMOVED option must not be silently ignored. `cwd` used to exist, so code written against the old
-  // signature would otherwise keep "working" while running in the wrong directory — the exact failure in
-  // `verifying-a-fix`, where an ignored `cwd` made both sides of an A/B run the same build and the identical
-  // output read as reassurance. Naming the replacement costs one line and turns a silent wrong answer into a
-  // message that says what to write instead.
-  if ("cwd" in opts) {
-    throw new TypeError(
-      "sh() has no `cwd` option. Put the directory in the command — sh(`cd DIR && ...`) — or " +
-        "Deno.chdir(DIR) once, which persists across calls and which the command then inherits.",
-    );
-  }
   onlyOptions("sh", opts, ["killAfterSec"]);
   // TWO KINDS OF CALL, and which one this is decides the process group.
   //
@@ -1004,14 +986,11 @@ async function runSh(
   // which the `ps` walk this replaced could not find: `(sleep 999 &); sleep 30` escaped it and held the pipe.
   // When the shell exits, on time or not, whatever is left in the group is SIGKILLed at once (`OwnedGroup`
   // sweeps at the leader's exit, while the stragglers still reserve the id), and the entry goes after that.
-  // `signal: AbortSignal.timeout(...)` used to be here with a comment claiming Deno reaped the whole tree;
-  // that claim is FALSE, measured 2026-09-23 on macOS + Deno 2: `sh("sleep 33301 & sleep 33302 & wait",
+  // NOT `signal: AbortSignal.timeout(...)`: Deno does not reap the whole tree (measured on macOS + Deno 2: `sh("sleep 33301 & sleep 33302 & wait",
   // {killAfterSec: 3})` killed the shell and left pids 4191 and 4192 alive with `ppid 1` a minute past the
-  // deadline, and since they inherited the PIPED stdout/stderr, `.output()` never resolved — the 900s
-  // `deno task check` report.
+  // deadline, and since they inherited the PIPED stdout/stderr, `.output()` never resolved).
   //
-  // stdin is NULL. fd 0 of this process is at EOF anyway (its only line was the credentials), so this is
-  // belt and braces rather than the guard it was when fd 0 was the request pipe (tracking:repl-sh-inherits-request-pipe).
+  // stdin is NULL: fd 0 of this process is at EOF anyway (its only line was the credentials).
   const bounded = !!opts.killAfterSec;
   const child = new Deno.Command("sh", {
     args: ["-c", cmd],
@@ -1141,9 +1120,7 @@ function paramSource(fn: (...a: unknown[]) => unknown): string {
  *
  * Three things fall out of the namespace:
  *
- *  - **Nothing can shadow the harness's globals any more.** `load` used to `Object.assign(globalThis,
- *    mod)`, so a module exporting `load` or `sh` replaced them permanently — measured, unrecoverable
- *    without `repl_stop`.
+ *  - **Nothing can shadow the harness's globals**: a module's exports live under its own name.
  *  - **Loading again is idempotent as an ADDRESS**, because the namespace is keyed by name rather than
  *    merged into one flat scope: an edited file replaces its own namespace and nothing else. What it does
  *    NOT do is unload the old instance, which stays resident with its timers and anything it spawned.
@@ -1448,13 +1425,8 @@ function startReport(
 /**
  * The one name check every WORKER verb runs, before anything is spawned.
  *
- * **There is no RESERVED name, and that is the point of the globals.** `tools.mount` used to be attached
- * over the very object that held the mounted namespaces, so a server called `mount` ran, held a child
- * process, reported its tools and was unreachable — with `Object.keys` unable to show the collision
- * either, the shadowing member being non-enumerable. `RESERVED_TOOL_NAMES` was the guard, checked here and
- * again in `Session.#mountServer`. With the verbs GLOBAL, `workers` carries no verb and no field, so there
- * is nothing left to shadow: the list and both of its enforcement sites are deleted, and a worker may be
- * named `mount`.
+ * **There is no RESERVED name, and that is the point of the globals**: `workers` carries no verb and no
+ * field, so nothing can be shadowed and a worker may be named anything, `mount` included.
  *
  * **Cross-CATEGORY collisions are gone by construction**, which is what splitting the namespace bought: a
  * loaded module lands in `tools.*` and a worker in `workers.*`, so the refusal for "already a local

@@ -32,15 +32,11 @@ agent acts through lives in [`../repl/`](../repl/) — a Repl is a **component**
 - **The log folder** at `describe().logDir` — everything, raw, on disk. Not a harness verb: with file
   APIs the agent can grep, tail or count without pulling it all into context.
 
-There used to be a `w.result()` (last handoff as a string) and a `w.logs()` (log as a string). Both
-are gone — the first returned the _preview_ of a truncated handoff, so it was lossy exactly when you
-would reach for it; the second was a worse way to read a file.
-
 ## Things that bit us, so they're tested
 
 - **"going idle ends the rollout" is not "reap immediately"** — an early `idleTtlSec = 0` killed
-  one-shot roots the instant they waited on a child. It is now an `endOnIdle` boolean checked only
-  when the worker is genuinely `idle`, and the reaper it shared a knob with is gone.
+  one-shot roots the instant they waited on a child. It is an `endOnIdle` boolean checked only
+  when the worker is genuinely `idle`.
 - **`stop()` must release a parked `read()`**, or a stopped agent's loop stays suspended forever.
 - **An agent's response needs a trailing newline**, since a buffer holds an unterminated line and a
   `blocked` handoff doesn't promote partials.

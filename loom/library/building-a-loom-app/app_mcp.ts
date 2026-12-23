@@ -216,8 +216,7 @@ function dirName(p: string): string {
 /**
  * The app NAME — what a human reads in the tab strip and what the agent addresses.
  *
- * `--app` wins; otherwise the asset directory's own name, which needs no flag at all. (It used to read
- * the name out of a hand-given `--socket` path as well, and that flag is gone.)
+ * `--app` wins; otherwise the asset directory's own name, which needs no flag at all.
  */
 const APP = flag("app") ?? dirName(APP_DIR);
 /** Every value of a repeatable `--flag value`, in argv order. */
@@ -255,15 +254,8 @@ const DURABLE = Deno.args.includes("--durable");
  * Anthropic's channel-state guarantee is one line — survives a page reload, dies with the session — and both
  * halves are now a property of the filesystem rather than a promise about a variable: `TMPDIR` is the RUN's
  * own scratch directory (`<runDir>/tmp`, `loom/session.ts`), so state written there outlives every page
- * reload, and dies with the session (removed at its clean exit; `loom --doctor` offers a killed run's). `LOOM_APP_STATE_DIR` was the old
- * spelling of this and is GONE: a per-run directory needs no name of its own when the standard one is already
- * pointed somewhere private, and if state must outlive the run then it was never per-run state — see
- * `LOOM_APP_DATA_DIR` below.
- *
- * **IT WROTE INTO THE SOURCE TREE UNTIL 2026-09-24** — `<the app's dir>/channel-state.json` — and two of
- * those directories SHIP inside the loom repo (`example/`, `example-ttt/`), so playing the board dirtied a
- * working tree and `deno fmt --check` then reported a mid-game write as unformatted. It was papered over with
- * a `.gitignore` entry; the fallback below is the fix, and that entry went with it.
+ * reload, and dies with the session (removed at its clean exit; `loom --doctor` offers a killed run's). State that must outlive the run is
+ * not per-run state — see `LOOM_APP_DATA_DIR` below.
  *
  * BELOW THE HARNESS there are two fallbacks, for a server a person starts BY HAND: `--state` wins outright,
  * and with neither the state lands under `Deno.cwd()` — which is the workdir loom starts a server in, the
@@ -522,9 +514,8 @@ async function loadApp(): Promise<void> {
  * able to STOP — and stopping is only cheap if the next connect resumes rather than restarts. Written
  * via a temp file and renamed: a half-written state file would read as a corrupt app on next boot.
  *
- * **It was fire-and-forget until 2026-09-22, and that was a durability window, not an optimisation.**
- * The chain serialised the writes but nobody awaited it, so a frame telling the page "count: 10" went out
- * while write 8 was still queued. Measured, not theorised: under a full-suite load `app_mcp_test.ts`
+ * **Awaited, because an unawaited chain is a durability window:** a frame telling the page "count: 10"
+ * goes out while write 8 is still queued. Measured: under a full-suite load `app_mcp_test.ts`
  * read `{count: 8}` off the disk in the same moment the browser's last frame said 10, and alone the
  * same test passed ten times out of ten — it needs contention, which is exactly why it survived review.
  *
@@ -953,10 +944,9 @@ async function runBuild(cmd: string): Promise<{ code: number; tail: string[]; ms
  *
  * Signalling `sh` alone was the bug: `sh -c "sleep 37 && true"` SIGTERMed left `sleep 37` running with
  * ppid 1 (measured 2026-09-25), so any compound build — `npm run build`, `a && b`, a pipe — outlived the
- * app. It used to be fixed by WALKING the tree (a `ps`, collected before the kill), because the build
- * stayed in this server's group to die with it; now the build leads a group of its own (`runBuild`), so
+ * app. The build leads a group of its own (`runBuild`), so
  * the kill needs no `ps` and also takes what the build already left reparented to init. The price is that
- * loom's group kill of THIS server no longer reaches the build: `shutdown` calls this on both rungs of the
+ * loom's group kill of THIS server does not reach the build: `shutdown` calls this on both rungs of the
  * close ladder that run code here (stdin closed, SIGTERM). THE LIMIT, accepted rather than tracked: if this
  * server crashes or is SIGKILLed mid-build (the ladder's last rung included), the build runs to completion on
  * its own — builds are finite.
@@ -1159,7 +1149,7 @@ async function handle(msg: any): Promise<void> {
       );
     }
     if (name === "publish") {
-      // No "you have nothing to publish" branch any more: this server cannot have started without
+      // No "you have nothing to publish" branch: this server cannot have started without
       // registering (see main), so there is always a registration whose bytes this replaces.
       try {
         // A TITLE is passed through untouched: loombot checks it (a string, trimmed, at most 64) and a refusal
@@ -1316,11 +1306,8 @@ async function shutdown(why: string): Promise<void> {
  * both: `ch.close` notifies the agent BEFORE anything else, unmounts (the page gets `player_left`),
  * unregisters so the tab leaves the strip, flushes the state and exits.
  *
- * **A PAGE'S CLOSE ENDS THE APP, DURABLE OR NOT** (card t20261027-025619-fb7e, Xiaohu reversing the f6b7
- * premise on 2026-10-27: apps die with loombot, and the agent starts what it needs next). The old branch
- * answered `detached` — "the honest answer to end the app", which was NO — and left the server registered;
- * measured twice on his phone as a Close button that did nothing. The `detached` frame keeps its honest
- * job (a page that lost its server is told so) and is no longer a refusal of this button.
+ * **A PAGE'S CLOSE ENDS THE APP, DURABLE OR NOT** (Xiaohu: apps die with loombot, and the agent starts
+ * what it needs next). The `detached` frame is for a page that lost its server, not a refusal of this button.
  */
 async function closeApp(why: string, by: "user" | "agent"): Promise<void> {
   if (!quiesce()) return;
@@ -1362,10 +1349,10 @@ try {
 // stderr is what loom keeps at `<agent>/mcp/<server>/stderr` for exactly this.
 // With `--build`, the build runs first and a failing one fails the start the same way.
 try {
-  // THE ONE REGISTRATION THAT ASKS TO BE SEEN, and since 2026-10-20 the ONLY way to start an app: whether
+  // THE ONE REGISTRATION THAT ASKS TO BE SEEN, and the ONLY way to start an app: whether
   // to open the panel is LOOMBOT's business, not the app's and not the agent's ("THE FIRST REGISTRATION OPENS
-  // THE PANEL" in the header, and `loom/worker/types.ts` `AppRegistration.reveal` for the rule itself). The
-  // `--no-reveal` exception that used to sit here is deleted; a start always asks.
+  // THE PANEL" in the header, and `loom/worker/types.ts` `AppRegistration.reveal` for the rule itself). A start
+  // always asks.
   await publishNow("startup", { reveal: true, durable: DURABLE });
 } catch (e) {
   logLine("registration FAILED, so this app has no page:", e instanceof Error ? e.message : e);

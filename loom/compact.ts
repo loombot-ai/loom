@@ -207,8 +207,7 @@ export function summaryMessage(text: string, archivePath: string): ChatMessage {
     at: Date.now(),
     content: [{
       type: "text",
-      // The summary FIRST, the pointer LAST. "Nothing was lost:" reassured about a loss nobody feared
-      // (Xiaohu, 2026-11-08) and is gone; what is left is the one sentence with a use, at the end.
+      // The summary FIRST, the pointer LAST. The pointer is the one sentence with a use (Xiaohu, 2026-11-08).
       text: `[loom] Summary of what happened:\n${text}\n\n` +
         `The full text is in ${archivePath} — read any of it with ` +
         `code if you need a detail this summary omits (read() opens it by this name once it is kept ` +

@@ -193,10 +193,8 @@ export const LOOM_FACTS: Record<string, string> = {
  * WHAT A SHELL COMMAND LINE IS, said ONCE.
  *
  * Two surfaces ask this question — `sh(cmd)` inside the repl, rendered by `help(sh)`, and the agent's own
- * `repl_sh` tool schema — and until 2026-10-21 they answered it in two PARAPHRASES of one fact: the
- * source comment above `repl_sh` said "the same two facts as `sh`'s own `cmd`", while both key sentences
- * occurred once in `agent.ts` and zero times here. Two paraphrases are worse than two copies: neither
- * drifts visibly. It is one string now, and `tests/repl_sh_test.ts` pins BOTH print paths.
+ * `repl_sh` tool schema — and they answer it with ONE string: two paraphrases are worse than two copies,
+ * since neither drifts visibly. `tests/repl_sh_test.ts` pins BOTH print paths.
  *
  * The multi-line fact and the exit-code trap, both measured 2026-09-23: `sh("false\ntrue")` returns code
  * 0 — the failure VANISHES, since the code is the LAST command's — while `set -e` first gives 1, as does

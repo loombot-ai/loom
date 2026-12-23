@@ -85,12 +85,9 @@ export interface Describe {
    * the inference recorded on `cmd` and `usage` below: guess from which optional fields are present.
    * A declared field nothing populates is a lie to every reader, and this one was declared twice.
    *
-   * This is the field the old apps design called `.type` (tracking:apps-one-namespace). Its values are
-   * `WorkerKind` — the SAME type a handoff's `worker` and a notice's `about.kind` are
+   * Its values are `WorkerKind` — the SAME type a handoff's `worker` and a notice's `about.kind` are
    * (`../provenance.ts`), so the kind a status row names and the kind a stored notice is about cannot
-   * drift. It used to be coupled to the `[loom] kind:name` TEXT prefixes by a comment asking them to
-   * match; now the compiler does it. The point of sending it is that the inference above can then be
-   * deleted rather than extended to four kinds.
+   * drift.
    */
   kind: WorkerKind;
   status: WorkerStatus;
@@ -183,8 +180,6 @@ export interface WorkerInit {
    *
    * Set from the same place and today by the same test (`mode === "task"`), but a SEPARATE field
    * because it is a separate question: this one is about what a 503 MEANS, not about when a loop ends.
-   * It used to read `endOnIdle`, so two runs of one task could differ on a rate limit — one exiting 1,
-   * the other waiting for a human — with nothing in the code naming that as a decision.
    */
   fatalOnProviderError?: boolean;
   /**
@@ -240,10 +235,8 @@ export abstract class Worker {
    *
    * Drained into the meta block of the exec that triggered them, so the notice is synchronous with its
    * cause rather than arriving a turn later. Eviction is the founding case: `Rollout.#makeRoom` stops one
-   * of my idle children to fit a spawn, and before this the notice it builds was DISCARDED — the child
-   * vanished and nothing said why. That tracking entry was DELETED when the bug closed (`7227bb4`) rather
-   * than moved to `bugs/merged/`, so `git show 7227bb4^:docs/tracking/bugs/wip/eviction-notice-is-built-then-discarded.md`
-   * is where the record is — cited as a commit because a path that no longer resolves teaches a reader nothing.
+   * of my idle children to fit a spawn, and without the notice the child
+   * vanishes and nothing says why.
    *
    * Not an `inputQueue` message: that would arrive at the next turn boundary, after the agent had already
    * acted on a worker listing short by one. Not a throw either — eviction is what makes `maxProcesses` a
@@ -412,9 +405,7 @@ export abstract class Worker {
    * Read off the last handoff, because emitting one IS the moment I went quiet;
    * a separate timestamp would just be a second copy of `lastHandoff.at`.
    *
-   * `undefined` ONLY before the first handoff, where "how long quiet" has no meaning yet. There is no
-   * "how long alive" field to fall back on any more: `ageSec` was emitted into `meta.json` and read by
-   * nothing, and was deleted 2026-09-23. Eviction reads this, so a worker still on its first turn must
+   * `undefined` ONLY before the first handoff, where "how long quiet" has no meaning yet. Eviction reads this, so a worker still on its first turn must
    * not look evictable.
    */
   get quietForSec(): number | undefined {
@@ -863,10 +854,8 @@ export abstract class Worker {
    * which is how a quit leaks the processes it was halfway through killing. `settleAll` reports what
    * rejected instead of swallowing it.
    *
-   * `scan` (`ProcScan`) was ONE `ps` snapshot for the whole cascade, the other half of the fix and the
-   * larger half: every `descendants()` caller used to take its own, at ~25 ms each. The kill sites now kill
-   * by PROCESS GROUP (`proctree.ts`), so a teardown takes no `ps` at all and the snapshot is gone; the
-   * scan carries the shutdown `report`. A caller that does not pass one gets a fresh one.
+   * The kill sites kill by PROCESS GROUP (`proctree.ts`), so a teardown takes no `ps`; `scan` carries
+   * the shutdown `report`. A caller that does not pass one gets a fresh one.
    */
   async stop(scan: ProcScan = new ProcScan()): Promise<void> {
     // BEFORE the children, whose stops hand off into MY queue: a parked loop would wake on the first of

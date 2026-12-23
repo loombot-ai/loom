@@ -50,7 +50,7 @@ import { gitEnv } from "./gitenv.ts";
 // The CALL is a dynamic import, so the startup sweep - the other thing that loads this file - pulls in none
 // of the repl machinery - the same reason `main.ts` reads its own flag that way.
 import type { CheckResult } from "./runtime_check.ts";
-// The spawn record's own module — see the re-export below for why it is not defined here any more.
+// The spawn record's own module.
 import { forgetSpawn, pruneSpawnFile, readRecords, type SpawnRecord } from "./spawns.ts";
 // THE PORT READING IS THE RIGS' OWN (`loom/devserver.ts`): "this port refuses a connection" has one
 // meaning on this machine, and the transcript below is allowed to be silent but not to invent one.
@@ -143,15 +143,13 @@ export function parsePs(text: string): Proc[] {
  *
  * THE TWO ANSWERS ARE NOT THE SAME FACT, and this is the difference between a sweep that deletes on
  * evidence and one that deletes on silence (card t20261109-193121-73a8; measured by fault injection, a
- * `ps` on PATH that exits 1). `snapshot()` used to answer `[]` for "no ps", and every rule downstream
- * read an empty list as a FACT about the machine: the startup sweep found nothing to sweep (and said
- * nothing), and then PRUNED every spawn record whose owner it could not find — a live run's bookkeeping,
- * deleted by a sweep nobody had told anything.
+ * `ps` on PATH that exits 1). Every rule downstream reads an empty list as a FACT about the machine: an
+ * `[]` for "no ps" makes the startup sweep find nothing to sweep and then PRUNE every spawn record whose
+ * owner it could not find — a live run's bookkeeping.
  *
  * `undefined` is the honest answer for "cannot know". There is always at least one process (pid 1), so
  * an EMPTY listing is never the truth about a machine; it is the truth about the READING. `tmpdir.ts`
- * already runs on this rule ("with no ps snapshot at all the sweep removes NOTHING"); the doctor's
- * sweep does now too.
+ * and the doctor's sweep run on this rule ("with no ps snapshot at all the sweep removes NOTHING").
  *
  * POSIX flags only, so macOS and Linux answer the same.
  */
@@ -227,7 +225,7 @@ function looksRelated(cmd: string): boolean {
 // ---------------------------------------------------------------------------------------------------
 
 /**
- * RE-EXPORTED from `./spawns.ts`, where this code moved on 2026-09-30, and the reason is a measurement:
+ * RE-EXPORTED from `./spawns.ts`, and the reason is a measurement:
  * the WRITER is now a repl CHILD (`repl/js_repl.ts` records every `sh` it spawns), so it is loaded and
  * copied into every session's child snapshot — importing THIS file there measured +5 modules and +137 KB
  * of source in the child's graph, importing `spawns.ts` one file. Nothing else moved: this file's own
@@ -881,9 +879,8 @@ export async function sweepDeadRuns(
  * `loom --doctor`: THE REPORT on the screen, and `.loom/doctor/report.json` for a machine, every run.
  *
  * ONE COMMAND AND NO NESTING (Xiaohu, 2026-10-05: merge loom-doctor into `loom --doctor`, and cut it to
- * the report itself). It answers by PRINTING and by nothing else: the kill flag, the pid list and
- * everything that acted on a finding are GONE, so no run of this can be the thing that ended somebody's
- * session. It still lists every process it can PROVE is ours, which is the half that was ever scarce -
+ * the report itself). It answers by PRINTING and by nothing else, so no run of this can be the thing that ended somebody's
+ * session. It lists every process it can PROVE is ours, which is the half that was ever scarce -
  * the sweep is `sweepDeadRuns` below, and it belongs to loom's own start.
  *
  * ITS EXIT CODE IS THE RUNTIME ROW AND NOTHING ELSE: 1 when this build cannot run a repl in the directory

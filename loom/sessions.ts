@@ -31,16 +31,12 @@ const CONVO = "conversation.jsonl";
 /**
  * WHERE A START POINTS — the one place `--resume`, and the ABSENCE of it, become a path. It cannot throw.
  *
- * FOUR spellings, one sentence each. **The default changed on 2026-10-01** (Xiaohu): OMITTING THE FLAG
- * STARTS A NEW CONVERSATION. A fresh start is what every other agent CLI does, and the old rule — no flag
- * resumed the newest — meant a script, a one-shot run or a gym silently CONTINUED whatever this directory
- * was last used for: it inherited that conversation and went on polluting it, with nothing on screen saying
- * so.
+ * FOUR spellings, one sentence each. OMITTING THE FLAG STARTS A NEW CONVERSATION (Xiaohu, 2026-10-01): a
+ * fresh start is what every other agent CLI does, and a script, a one-shot run or a gym must not silently
+ * continue whatever this directory was last used for.
  *
  *   - no flag        → a NEW conversation: a fresh id, a new folder, empty history.
- *   - `--resume`     → the LAST session here — exactly what the old default meant, and now the only way to
- *                      say it. The bare flag is why `last` stays deleted: a magic VALUE for a name that
- *                      means something else is how four behaviours came to live in one string.
+ *   - `--resume`     → the LAST session here.
  *   - `--resume <id>` → that session. The id names the FOLDER (`<workdir>/.loom/sessions/<id>/`), and a
  *                      name that does not exist yet STARTS it, which is what makes the first `--resume
  *                      notes` work.
@@ -71,8 +67,6 @@ export function sessionPath(spec: string | undefined, workdir: string): string {
   // NO FLAG: a new conversation, which needs no argument to explain it.
   if (spec === undefined) return join(dir, newId(), CONVO);
   // A NAME always means the folder layout — the same path whether this call is resuming it or starting it.
-  // A same-named flat file beside it is NOT consulted: it would be the old layout answering for a name in
-  // the new one, which is the ambiguity this refuses to have.
   if (spec) return join(dir, spec, CONVO);
   // BARE `--resume`: where you were last IN, not the one started last — `listSessions` orders by last write
   // for exactly this reason. Nothing saved here means the same thing as no flag at all: a new conversation.
@@ -116,10 +110,7 @@ function claimRunDir(parent: string, id: string): string {
 /** The folder a run of `sessionFile` goes in (`runDir`). */
 function runParent(sessionFile: string | undefined, workdir: string): string {
   if (!sessionFile) return join(workdir, ".loom", "runs");
-  // The session's OWN folder, whatever spelling named it. This used to key on the FILENAME matching
-  // `conversation.jsonl`, so `--session ./notes.jsonl` threw its traces and logs into `.loom/runs`
-  // while a normal session kept them beside the conversation — "where are the logs" having the two
-  // answers that `main.ts` says were removed.
+  // The session's OWN folder, whatever spelling named it.
   const folder = join(sessionFile, "..");
   // EXCEPT a conversation file sitting DIRECTLY in `.loom/sessions` — which a `--session <path>.jsonl`
   // can still be — because that parent is shared by every session, so runs there would land among them.
@@ -317,10 +308,10 @@ export function writeName(conversationFile: string, n: SessionName): void {
 /**
  * THE ROW, ON DISK: `row.json` beside `conversation.jsonl`, carrying the facts a LIST is made of.
  *
- * WHY IT EXISTS (card t20261109-144538-1c13, measured 2026-11-09): a list row used to be DERIVED by
- * parsing the conversation — `listSessions` read every line of every session to get a name, a turn count
- * and the latest request. One `listSessions` cost 34 ms over 14 sessions, and every listing paid it
- * again: a start-up with 200 sessions paid for 200 conversations before a row was drawn. **A closed
+ * WHY IT EXISTS (card t20261109-144538-1c13, measured 2026-11-09): DERIVING a list row by parsing
+ * the conversation — every line of every session, for a name, a turn count and the latest request — made
+ * one `listSessions` cost 34 ms over 14 sessions, and every listing paid it
+ * again: a start-up with 200 sessions pays for 200 conversations before a row is drawn. **A closed
  * session does not change**, so the derivation belongs ON DISK — written when the conversation is written,
  * read instead of redone, and never computed twice for the same bytes.
  *
@@ -611,8 +602,8 @@ export function renameSession(
     const set: SessionName = { name: asked, from: "user" };
     writeName(conversationFile, set);
     // THE ROW CARRIES THE NAME TOO, so a rename that stopped at `session.json` would leave the list showing
-    // the old one until something re-parsed the conversation — and nothing re-parses it now that the row is
-    // preferred. Both halves are written here, in the one verb that changes a name.
+    // the old one until something re-parsed the conversation — and nothing re-parses it while the row is
+    // there. Both halves are written here, in the one verb that changes a name.
     patchRowName(conversationFile, set);
     return set;
   }
@@ -692,10 +683,8 @@ export interface SessionInfo {
   /**
    * The LATEST request, which is what identifies a conversation to the person coming back to it.
    *
-   * It was the opening one, and that is the wrong end of a session that has moved on: a thread begun
-   * with "how is loadSkills used?" and last used to ask about a colour was labelled by the question
-   * from two days ago, so it read as somebody else's conversation. Reported as "I cannot find it under
-   * /resume". `used <time>` is already about recency; the label may as well agree with it.
+   * The opening one is the wrong end of a session that has moved on, and `used <time>` is already about
+   * recency; the label agrees with it.
    */
   last: string;
   /**
@@ -759,7 +748,7 @@ export function listSessions(workdir: string): SessionInfo[] {
     // conversation nothing has touched keeps that promise. The parse is then WRITTEN DOWN (below), which
     // is what ends the migration for that session: the next listing reads the row instead.
     // An unconverted file is still LISTED — a row is how a person finds it — but says what it is rather
-    // than a label derived from text nobody may classify any more.
+    // than a label derived from text nobody may classify.
     let msgs: ChatMessage[] = [];
     let unconverted = false;
     try {
@@ -819,9 +808,8 @@ export function listSessions(workdir: string): SessionInfo[] {
  * Nothing is lost. The messages this drops were archived verbatim to `<agent>/trace/history-<n>.jsonl`
  * BEFORE the summariser ran, so they survive even a failed summary.
  *
- * Temp file plus rename, because the append it replaces was crash-safe by construction — a crash
- * cost at most the turn in flight. `rename` within a directory is atomic, so that still holds: a
- * reader sees either the old conversation or the new one, never a half-written file.
+ * Temp file plus rename, because `rename` within a directory is atomic: a crash costs at most the turn in
+ * flight, and a reader sees either the old conversation or the new one, never a half-written file.
  */
 export function writeSession(path: string, msgs: ChatMessage[]): void {
   const dir = join(path, "..");
@@ -1001,12 +989,9 @@ export function loadTaskConversation(path: string): { seed: ChatMessage[]; reque
  *
  * Ending a session with `/restart` or Ctrl-D always leaves a complete turn, but a *crashed* process can
  * stop between an assistant's `tool_calls` and its `tool` replies, and a provider refuses a history with
- * a call that has no result. This used to CUT the last tool-call turn when it was open — and with it
- * every message after it: a user message and a reply after the orphan were silently lost (measured
- * through `writeSession`/`loadSession`: six messages came back as one). And it looked only at the LAST
- * tool-call turn, so an orphan further up survived to the wire.
+ * a call that has no result. Cutting the open turn would drop every message after it.
  *
- * Now each missing result is SUPPLIED, right after the results that did land, in the words the send-time
+ * Each missing result is SUPPLIED, right after the results that did land, in the words the send-time
  * pairing guard uses (`providers/rejection.ts` `NO_RESULT`) — so the model's context, the file (which
  * `Session.open` rewrites when this changes the length) and the request all say the same thing, and
  * nothing the model or the person wrote is dropped. The guard stays as the backstop for whatever reaches
@@ -1047,10 +1032,8 @@ export function trim(msgs: ChatMessage[]): ChatMessage[] {
  * ARCHIVE A CONVERSATION BESIDE ITSELF: `conversation.jsonl` becomes `<kind>-<stamp>.jsonl` in the same
  * folder, and the archive's path comes back. `undefined` when there was nothing on disk to move.
  *
- * ONE CALLER SINCE 2026-10-01: deleting a session takes it off the panel for good (`kind: "deleted"`, from
- * loombot). It used to have a second — `/clear`, which emptied a conversation you were still in — and that
- * verb is gone from both front ends, because a session is CREATED rather than emptied. The `kind` argument
- * stays: the archive's name is what a person reads on disk to see why a conversation ended.
+ * ONE CALLER: deleting a session takes it off the panel for good (`kind: "deleted"`, from loombot). The
+ * `kind` argument names the archive: the archive's name is what a person reads on disk to see why a conversation ended.
  *
  * Archive rather than truncate, for the same reason compaction writes `trace/history-<n>.jsonl` before
  * it summarises: the context the model carries and the record of what happened are different things, and
@@ -1058,14 +1041,14 @@ export function trim(msgs: ChatMessage[]): ChatMessage[] {
  * command in loom you could not undo.
  *
  * THE PICTURES STAY (`loom/shown.ts`, C2 in `tracking:on-disk-layout`, decided
- * 2026-09-25). The archive's messages carry the same `shown` maps, naming files in `shown/` — a clear that
- * deleted them left an archive pointing at pictures that were gone (measured). Deleting the conversation
+ * 2026-09-25). The archive's messages carry the same `shown` maps, naming files in `shown/` — deleting them
+ * would leave an archive pointing at pictures that are not there. Deleting the conversation
  * FOLDER is how a person removes them.
  */
 export function archiveSession(path: string, kind: string): string | undefined {
   if (!exists(path)) return undefined;
-  // NEVER onto an existing archive: the stamp is to the second, and a rename REPLACES — two clears in one
-  // second used to destroy the first archive. A hard link refuses an existing name, atomically.
+  // NEVER onto an existing archive: the stamp is to the second, and a rename REPLACES — two archives in one
+  // second would destroy the first. A hard link refuses an existing name, atomically.
   const base = join(path, "..", kind + "-" + stamp());
   for (let n = 1;; n++) {
     const archive = n === 1 ? base + ".jsonl" : base + "-" + n + ".jsonl";
