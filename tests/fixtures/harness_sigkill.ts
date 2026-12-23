@@ -11,6 +11,7 @@
 import { join } from "@std/path";
 import { Repl } from "../../loom/repl/repl.ts";
 import { TEST_LIMITS } from "../rollout_fixtures.ts";
+import { NEVER } from "./never.ts";
 
 const [dir, secs] = Deno.args;
 const job = join(dir, "job.pid");
@@ -30,7 +31,7 @@ const cmd = "echo $$ > '" + job + ".lead'; sleep " + secs + " >/dev/null 2>&1 & 
 const out = await repl.run(
   "sh(" + JSON.stringify(cmd) + ", { killAfterSec: 600 }); return 'up';",
   "e1",
-  { waitMs: 15_000, wake: new Promise(() => {}) },
+  { waitMs: 15_000, wake: NEVER },
 );
 if (!out.finished) throw new Error("the repl exec did not finish: " + JSON.stringify(out));
 console.log(JSON.stringify({ repl: repl.pid }));

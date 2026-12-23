@@ -3,6 +3,7 @@ import { fromFileUrl } from "@std/path";
 import { Repl } from "../loom/repl/repl.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { NEVER } from "./fixtures/never.ts";
 
 // tracking:repl-sh-inherits-request-pipe, and tracking:repl-protocol-shares-stdio after it.
 //
@@ -32,7 +33,7 @@ function text(value: unknown): string {
   return blocks?.map((b) => b.text ?? "").join("") ?? "";
 }
 
-const settle = { waitMs: 250, maxWaitMs: 10_000, wake: new Promise(() => {}) };
+const settle = { waitMs: 250, maxWaitMs: 10_000, wake: NEVER };
 
 Deno.test("a child of sh() that reads stdin sees EOF and cannot take the next request", async () => {
   const dir = await scratchDir("loom-replstdin-");
@@ -49,7 +50,7 @@ Deno.test("a child of sh() that reads stdin sees EOF and cannot take the next re
     const first = await repl.run(
       'const r = await sh("cat; echo CAT-DONE"); return "CAT:[" + r.stdout + "]";',
       "e1",
-      { waitMs: 250, maxWaitMs: 20_000, wake: new Promise(() => {}) },
+      { waitMs: 250, maxWaitMs: 20_000, wake: NEVER },
     );
     // The marker request: harmless if stolen, and unmistakable in a stolen child's stdout.
     const second = await repl.run('return "MARKER-" + "7f3a";', "e2", settle);
@@ -84,7 +85,7 @@ Deno.test("agent code calling Deno.Command directly cannot take the next request
         '  " " + Deno.Command.name;',
       ].join("\n"),
       "e1",
-      { waitMs: 250, maxWaitMs: 20_000, wake: new Promise(() => {}) },
+      { waitMs: 250, maxWaitMs: 20_000, wake: NEVER },
     );
     const second = await repl.run('return "MARKER-" + "9b1c";', "e2", settle);
     const all = text(first.value) + "\n" + seen.join("\n");

@@ -1059,6 +1059,11 @@ export class Repl {
    * no opinion omits them; `replWaitMs` / `replMaxWaitMs` upstream are test seams that arrive here as
    * `undefined` when unset.
    *
+   * `wake` may be SHARED: the agent hands every exec of a turn the same promise (`#answered`), so one
+   * settlement releases all of them, each at the end of its own grace. That is the batching window, not a
+   * leak to fix with a per-exec deferred. A `wake` that REJECTS (an aborted fetch, a race that includes
+   * one) is no reason: it promotes nothing, and the ceiling or the exec's own answer still ends the wait.
+   *
    * `wake` has NO default, because it is not an option — it IS the promotion policy. It used to be
    * optional, and omitting it selected a second policy: promote at the FIRST look and abandon the
    * value, which costs a provider call per promotion and delivers the answer out of position. No
@@ -1108,6 +1113,10 @@ export class Repl {
     this.#lastActive = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let live = true;
+    // A REJECTED wake is no reason (see the doc above). Handled HERE, at once, not when the grace ends: a
+    // handler attached only then leaves a wake that rejects during the grace unhandled, which Deno reports
+    // as an uncaught error.
+    const reason = wake.then(() => true, () => false);
     const settled = await new Promise<Settled>((resolve) => {
       this.#outstanding.set(id, resolve);
       // Paired with `#outstanding` and cleared wherever that is, so the two cannot disagree about
@@ -1131,14 +1140,10 @@ export class Repl {
       // the repl's. It is a PROMISE, not a predicate: it used to be re-checked every `waitMs`, so a
       // reason arriving just after a look waited a whole interval to be seen. Now the reason promotes
       // the moment it arrives, once the grace is over.
-      //
-      // NO guard on `waitMs` being finite, deliberately. Every value that arrives is a constant or a
-      // test seam, so a non-finite wait is not an input loom can produce. The guard that stood here
-      // armed no timer AT ALL, which meant such a wait could never be promoted and `run()` waited for
-      // ever — a hang, held in defence of a call nobody makes. (Xiaohu's call, 2026-09-22.)
       const promote = () => {
-        // `live`, not `#outstanding.has(id)`: an id can be reused by a later exec, and this exec's
-        // `wake` settling then must not promote that one.
+        // `!#outstanding.has(id)`: the exec already answered, so there is nothing to promote. `live` as
+        // well, because an id can be reused by a later exec, and this exec's `wake` settling then must
+        // not promote that one (it would find the new exec in `#outstanding`).
         if (!live || !this.#outstanding.has(id)) return; // already finished
         live = false;
         // Promotion, not cancellation: the exec keeps running and its output arrives later. Left
@@ -1147,8 +1152,16 @@ export class Repl {
         this.#promotedAt.set(id, Date.now());
         resolve({ finished: false });
       };
+      // The GRACE timer. Unlike the ceiling below, `waitMs` is NOT guarded for being finite, deliberately:
+      // every value that arrives is a constant or a test seam, and no caller passes a non-finite one. Were
+      // one passed, `setTimeout(f, Infinity)` overflows and fires after 1 ms, so the grace would be ~0 (not
+      // for ever) and a finite ceiling would then promote at once. The guard that once stood here armed no
+      // timer AT ALL, so such a wait could never be promoted and `run()` waited for ever — a hang, held in
+      // defence of a call nobody makes. (Xiaohu's call, 2026-09-22.)
       timer = setTimeout(() => {
-        wake.then(promote);
+        void reason.then((woken) => {
+          if (woken) promote();
+        });
         // The ceiling, armed once. A non-finite one (the opening's `Infinity`) arms nothing, since
         // `setTimeout(f, Infinity)` fires at once.
         if (Number.isFinite(maxWaitMs)) {

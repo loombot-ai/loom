@@ -11,6 +11,7 @@ import type { ContentBlock } from "../loom/worker/types.ts";
 import { until } from "./poll.ts";
 import { agentSaw, js, metas, run, TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { NEVER } from "./fixtures/never.ts";
 
 /** Everything a repl has said to the agent, flattened — the promotion channel, as text. */
 const heard = (said: ContentBlock[][]) =>
@@ -48,7 +49,7 @@ Deno.test("a command nobody awaited is named while it runs, and its value arrive
     const outcome = await repl.run(
       `sh("sleep 1; echo the-value-nobody-asked-for"); return "the body's own value";`,
       "e1",
-      { waitMs: 50, wake: new Promise(() => {}) },
+      { waitMs: 50, wake: NEVER },
     );
     assert(outcome.finished, "the BODY is quick — it is the command that runs on");
     assertEquals(outcome.value, [{ type: "text", text: "the body's own value" }]);
@@ -69,7 +70,7 @@ Deno.test("a dropped command that finishes mid-body is delivered at once, and na
     const outcome = await repl.run(
       `sh("echo the-value-nobody-asked-for"); await new Promise((r) => setTimeout(r, 500)); return "body";`,
       "e1",
-      { waitMs: 50, wake: new Promise(() => {}) },
+      { waitMs: 50, wake: NEVER },
     );
     assertEquals(outcome.background, undefined, "nothing was still running when the body returned");
     assertStringIncludes(heard(said), "the-value-nobody-asked-for");
@@ -85,7 +86,7 @@ Deno.test("an awaited value answers its own call, unchanged, and nothing else ar
     const waited = await repl.run(
       `const r = await sh("echo hi"); return r.stdout;`,
       "e1",
-      { waitMs: 50, wake: new Promise(() => {}) },
+      { waitMs: 50, wake: NEVER },
     );
     // `hi` and not `hi\n`: the VALUE path is line-oriented and drops a payload's trailing newline, as
     // it always has (`worker/output.ts`). Nothing here changed that, and the shell's own bytes are
@@ -97,7 +98,7 @@ Deno.test("an awaited value answers its own call, unchanged, and nothing else ar
     // the awaited one gives — the wrapper is a Promise, and derived from it are plain ones.
     const returned = await repl.run(`return sh("echo hi");`, "e2", {
       waitMs: 50,
-      wake: new Promise(() => {}),
+      wake: NEVER,
     });
     // The value is the command's own object, as the value contract encodes it: JSON, one text part.
     const returnedText = (returned.value ?? [])
@@ -108,7 +109,7 @@ Deno.test("an awaited value answers its own call, unchanged, and nothing else ar
     const shape = await repl.run(
       `const p = sh("echo hi"); const isPromise = p instanceof Promise && typeof p.then === "function"; return { isPromise, stdout: (await p).stdout };`,
       "e3",
-      { waitMs: 50, wake: new Promise(() => {}) },
+      { waitMs: 50, wake: NEVER },
     );
     assertStringIncludes(JSON.stringify(shape.value), "isPromise");
     assertStringIncludes(JSON.stringify(shape.value), "true");
@@ -158,7 +159,7 @@ Deno.test("what is still open is counted once, and a running command is not coun
     // repl's own delta.
     const warm = await repl.run(`return "warm";`, "e0", {
       waitMs: 50,
-      wake: new Promise(() => {}),
+      wake: NEVER,
     });
     assertEquals(
       (warm.resources ?? []).filter((r) => r === "http"),
@@ -169,7 +170,7 @@ Deno.test("what is still open is counted once, and a running command is not coun
     const served = await repl.run(
       `Deno.serve({ port: 0 }, () => new Response("x")); await new Promise((r) => setTimeout(r, 300)); return "up";`,
       "e1",
-      { waitMs: 50, wake: new Promise(() => {}) },
+      { waitMs: 50, wake: NEVER },
     );
     // NOT `assertEquals(served.resources, ["http"])`, and not an assertion about what ELSE the list
     // holds either: this field is the DIFF this repl caused, so the claim is about what THIS repl did —
@@ -192,7 +193,7 @@ Deno.test("what is still open is counted once, and a running command is not coun
     );
     const quiet = await repl.run(`return 1 + 1;`, "e2", {
       waitMs: 50,
-      wake: new Promise(() => {}),
+      wake: NEVER,
     });
     assertEquals(
       quiet.resources,
@@ -203,7 +204,7 @@ Deno.test("what is still open is counted once, and a running command is not coun
     // And the command that IS running is excluded by rid, so the two reports never contradict.
     const busy = await repl.run(`sh("sleep 1"); return "started";`, "e3", {
       waitMs: 50,
-      wake: new Promise(() => {}),
+      wake: NEVER,
     });
     assertEquals(busy.background, ["sleep 1"]);
     assertEquals(
@@ -223,7 +224,7 @@ Deno.test("a dropped command that fails is delivered rather than allowed to kill
     const outcome = await repl.run(
       `sh("echo hi", { cwd: "/tmp" }); return "the body lives";`,
       "e1",
-      { waitMs: 50, wake: new Promise(() => {}) },
+      { waitMs: 50, wake: NEVER },
     );
     assertEquals(outcome.value, [{ type: "text", text: "the body lives" }]);
     await until("the failure", () => heard(said).includes("FAILED"));
@@ -231,14 +232,14 @@ Deno.test("a dropped command that fails is delivered rather than allowed to kill
     // Alive, with its namespace intact — every global this repl had is still there.
     const after = await repl.run(`return 1 + 1;`, "e2", {
       waitMs: 50,
-      wake: new Promise(() => {}),
+      wake: NEVER,
     });
     assertEquals(after.value, [{ type: "text", text: "2" }]);
     // A CLAIMED rejection still throws to whoever claimed it, which is the path that already worked.
     const claimed = await repl.run(
       `try { await sh("echo hi", { cwd: "/tmp" }); return "no throw"; } catch (e) { return "threw: " + e.message; }`,
       "e3",
-      { waitMs: 50, wake: new Promise(() => {}) },
+      { waitMs: 50, wake: NEVER },
     );
     const thrown = JSON.stringify(claimed.value);
     assertStringIncludes(thrown, "threw");

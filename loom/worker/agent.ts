@@ -1696,6 +1696,8 @@ export class AgentWorker extends Worker {
       // interval lives HERE rather than in the TUI for the reason `tui.tsx` has none: it exists only
       // while a provider call is open, so it cannot repaint the live region while you type. Cleared in
       // the same `finally` that clears the timer, or a pending interval keeps the process alive.
+      // Not a poll under `loom/AGENT.md`'s rule: what changes is the elapsed seconds, a clock a person
+      // reads, and the passing of time sends no event to react to.
       const ticker = this.init.onProgress
         ? setInterval(() => this.init.onProgress?.(), PROGRESS_TICK_MS)
         : undefined;
@@ -1707,6 +1709,8 @@ export class AgentWorker extends Worker {
         // was measured: 34 minutes of `thinking` with no socket and no CPU, unkillable because the
         // promise never settled, so the loop's catch never ran and Ctrl-C had nothing to land on.
         // THE LATCH: an interrupt that landed while no call was open (inside an exec) ends the turn here.
+        // The same `DOMException` shape `interrupt()` aborts a call with, on purpose: the catch's interrupt
+        // branch keys on that shape, so it owns this refusal and the abort, and nothing else.
         if (this.#interrupted) throw new DOMException("interrupted by the user", "AbortError");
         await this.#adoptPending();
         await this.#refreshProvider();
@@ -1940,11 +1944,18 @@ export class AgentWorker extends Worker {
         // me. Going on would print a "provider error" that never happened and call `read()`, which hands off
         // a SECOND time — measured: two `stopped` handoffs from one ending, the second saying "provider
         // error: worker stopped" — and then parks for ever on a queue nobody will write to.
+        // The one exit from this catch that leaves the latch (`#interrupted`) set: harmless, since a
+        // terminal worker never starts another call.
         if (this.terminal) return;
         // An interrupt is a DECISION, not a failure. The transcript is clean — the abort
         // happened before any assistant message was pushed — so the turn can simply be
         // retried, or redirected, from whatever is said next.
-        if (this.#interrupted) {
+        //
+        // Keyed on the latch AND the shape: the latch stays set until the turn ends, so any other throw
+        // while it is set (building a provider, say) is still a failure and reaches the provider-error
+        // branch below. Only the gate's refusal and `interrupt()`'s abort are this `AbortError` — the
+        // deadline wrapper rejects with the caller's own abort reason (`withTurnDeadline`).
+        if (this.#interrupted && e instanceof DOMException && e.name === "AbortError") {
           this.#interrupted = false;
           this.output.notice(
             "[loom] interrupted by you before that turn finished. Nothing was lost — " +

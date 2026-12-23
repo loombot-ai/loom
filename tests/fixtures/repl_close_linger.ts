@@ -8,6 +8,7 @@
  */
 import { Repl } from "../../loom/repl/repl.ts";
 import { BEDROCK_LIMITS } from "../../loom/providers/attachment_limits.ts";
+import { NEVER } from "./never.ts";
 
 const [dir] = Deno.args;
 const repl = new Repl({
@@ -24,7 +25,7 @@ const repl = new Repl({
 const r = await repl.run("return 1 + 1;", "e1", {
   waitMs: 250,
   maxWaitMs: 10_000,
-  wake: new Promise(() => {}),
+  wake: NEVER,
 });
 console.log("ran " + r.finished);
 await repl.close();

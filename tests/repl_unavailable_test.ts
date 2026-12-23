@@ -18,9 +18,10 @@ import { privateChannels, publishChannels, withdrawChannels } from "../loom/repl
 import { Repl } from "../loom/repl/repl.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { NEVER } from "./fixtures/never.ts";
 
 /** One exec, no promotion policy: the waiter decides when to hand a turn back, and here nobody does. */
-const SETTLE = { waitMs: 100, maxWaitMs: 15_000, wake: new Promise(() => {}) };
+const SETTLE = { waitMs: 100, maxWaitMs: 15_000, wake: NEVER };
 
 function replIn(dir: string, bridgeUrl: string): Repl {
   return new Repl({

@@ -154,7 +154,9 @@ Esc keeps the same meaning, and keeps its mode-local ones ahead of it: dismiss t
 report, abandon a search, cancel the picker. Interrupting is what is left when nothing is open.
 
 Either key calls `session.interrupt()`, which aborts the in-flight provider call — the only way to
-stop a turn that is waiting on a model, since there is nothing to poll and no state to check. The
+stop a turn that is waiting on a model, since there is nothing to poll and no state to check — and,
+when no call is open (the turn is inside an exec), latches: the turn ends at the exec's return, its
+next call refused before it is sent. The
 session **stays alive**: the abort happens before any assistant message is pushed, so the transcript
 is clean and the turn can simply be redirected by whatever you say next.
 

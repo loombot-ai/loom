@@ -12,9 +12,11 @@ import { Repl } from "../loom/repl/repl.ts";
 import type { ContentBlock } from "../loom/worker/types.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { NEVER } from "./fixtures/never.ts";
 
-const NEVER = new Promise<never>(() => {});
 const HUNG = "await new Promise(() => {});";
+/** The REAL `setTimeout`, captured before any `FakeTime` replaces it: a real event-loop turn under a fake clock. */
+const realSetTimeout = globalThis.setTimeout;
 
 /** A repl whose child is already up, so the fake clock never has to cover its start. */
 async function upRepl(prefix: string, output: ContentBlock[] = []) {
@@ -42,8 +44,12 @@ async function upRepl(prefix: string, output: ContentBlock[] = []) {
 
 function gate() {
   let release = () => {};
-  const wake = new Promise<void>((r) => release = r);
-  return { wake, release };
+  let reject = (_e: Error) => {};
+  const wake = new Promise<void>((r, j) => {
+    release = r;
+    reject = j;
+  });
+  return { wake, release, reject };
 }
 
 Deno.test("a wake that settles after the grace promotes the exec at once, with no further tick", async () => {
@@ -56,7 +62,7 @@ Deno.test("a wake that settles after the grace promotes the exec at once, with n
   assertEquals(
     outcome,
     undefined,
-    "inside the grace and with no reason, the exec is still waited on",
+    "at the end of the grace and with no reason, the exec is still waited on",
   );
   release(); // the reason arrives - and the clock does not move again
   await time.runMicrotasks();
@@ -69,7 +75,7 @@ Deno.test("a wake that settles after the grace promotes the exec at once, with n
 });
 
 Deno.test("a wake that settles DURING the grace waits for the grace, then promotes at once", async () => {
-  // MUTANT: attach `wake.then(promote)` before the grace timer instead of inside it. It promotes at 500ms.
+  // MUTANT: promote on `reason` straight away instead of inside the grace timer. It promotes at 500ms.
   await using r = await upRepl("wake-grace-");
   const { wake, release } = gate();
   let outcome: { finished: boolean } | undefined;
@@ -138,6 +144,46 @@ Deno.test("an earlier exec's wake does not promote a later exec that reuses its 
   const res = await two;
   assertEquals(res.finished, true, "the second exec answered its own call");
   assertEquals(output, [], "and nothing of it was delivered a second time, as a message");
+});
+
+Deno.test("a wake that rejects AFTER the grace is no reason: nothing promotes until the ceiling", async () => {
+  // A rejected wake (an aborted fetch, a race that includes one) must neither promote the exec nor escape as
+  // an unhandled rejection, which fails this test as an uncaught error.
+  // MUTANT: `wake.then(promote)` with no rejection handler. The rejection is unhandled.
+  await using r = await upRepl("wake-reject-late-");
+  const { wake, reject } = gate();
+  let outcome: { finished: boolean } | undefined;
+  using time = new FakeTime();
+  r.repl.run(HUNG, "hung", { waitMs: 1_000, maxWaitMs: 3_000, wake }).then((o) => outcome = o);
+  await time.tickAsync(1_000); // the grace is over
+  reject(new Error("the wake's own fetch was aborted"));
+  await time.runMicrotasks();
+  await time.runMicrotasks();
+  assertEquals(outcome, undefined, "a rejected wake promotes nothing");
+  await time.tickAsync(2_000); // the ceiling
+  await time.runMicrotasks();
+  assertEquals(outcome?.finished, false, "the ceiling still ends the wait");
+});
+
+Deno.test("a wake that rejects DURING the grace is handled at once, not when the grace ends", async () => {
+  // A handler attached only when the grace ends leaves a rejection inside the grace unhandled for the rest
+  // of it, and Deno reports that as an uncaught error before the handler ever arrives.
+  // MUTANT: drop `reason` and attach the handler inside the grace timer (`wake.then(promote, () => {})`).
+  await using r = await upRepl("wake-reject-early-");
+  const { wake, reject } = gate();
+  let outcome: { finished: boolean } | undefined;
+  using time = new FakeTime();
+  r.repl.run(HUNG, "hung", { waitMs: 1_000, maxWaitMs: 3_000, wake }).then((o) => outcome = o);
+  reject(new Error("the wake's own fetch was aborted"));
+  // A REAL event-loop turn inside the grace, which is when Deno decides a rejection is unhandled. The fake
+  // clock does not move, so the grace is still running.
+  await new Promise((res) => realSetTimeout(res, 20));
+  await time.tickAsync(1_000); // the grace ends on a wake that already rejected
+  await time.runMicrotasks();
+  assertEquals(outcome, undefined, "a rejected wake promotes nothing, even once the grace is over");
+  await time.tickAsync(2_000); // the ceiling
+  await time.runMicrotasks();
+  assertEquals(outcome?.finished, false, "the ceiling still ends the wait");
 });
 
 // The temp dirs this file made go with it (`fixtures/scratch.ts`): the LAST declaration in the file.
