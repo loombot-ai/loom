@@ -80,6 +80,8 @@ export async function portFree(port: number): Promise<boolean> {
 /** The same reading, repeated: a freed port can take a moment to stop answering. */
 export async function portFreeWithin(port: number, seconds: number): Promise<boolean> {
   const deadline = Date.now() + seconds * 1000;
+  // A POLL, AND WHY NO EVENT REPLACES IT: the OS sends no notification when a listener closes, so a refused connect
+  // is the only reading there is.
   do {
     if (await portFree(port)) return true;
     await new Promise((r) => setTimeout(r, 250));
@@ -124,6 +126,9 @@ export async function stopDevServer(
   let silent = 0;
   let portIsFree: boolean | undefined = opts.port === undefined ? undefined : false;
 
+  // A POLL, AND WHY NO EVENT REPLACES IT: the tree is known here only as pids (the root arrives as a number; its
+  // descendants and reparented members are no child of this process), and Deno reports an exit only through the
+  // `ChildProcess` that spawned it, so an exit and a respawn are seen only in a fresh `ps`, the port only by a connect.
   while (Date.now() < deadline) {
     rounds++;
     const all = await rows() ?? [];
@@ -174,7 +179,8 @@ export async function stopDevServer(
       } catch { /* already gone */ }
     }
     if (phase === "term") {
-      // SIGTERM gets its grace, then the walk is repeated — a respawn is a NEW pid and must be re-read.
+      // SIGTERM gets its grace, then the walk is repeated — a respawn is a NEW pid and must be re-read. The grace
+      // ends early on a `ps` that no longer lists them, for the same reason as the loop: no exit event reaches here.
       const graceEnd = Date.now() + graceMs;
       while (Date.now() < graceEnd) {
         const now = await rows() ?? [];
