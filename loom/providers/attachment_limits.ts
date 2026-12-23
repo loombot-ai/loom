@@ -103,3 +103,15 @@ export const OPENAI_LIMITS: AttachmentLimits = {
   image: { bytes: 20_000_000, side: null, perRequest: null },
   document: { bytes: 32_000_000, perRequest: null },
 };
+
+/**
+ * THE LIMITS A PROTOCOL'S PROVIDER DECLARES (`Provider.attachmentLimits`), by protocol: ONE map, read by every
+ * provider class. `chatgpt` speaks OpenAI's wire; `scripted` stands in for Bedrock.
+ */
+export function limitsOf(protocol: string): AttachmentLimits {
+  return protocol === "anthropic"
+    ? ANTHROPIC_LIMITS
+    : protocol === "bedrock" || protocol === "scripted"
+    ? BEDROCK_LIMITS
+    : OPENAI_LIMITS;
+}

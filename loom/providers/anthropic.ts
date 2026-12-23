@@ -30,7 +30,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 // THE ENDPOINT'S ONE LITERAL, which lives in `config.ts` so the kind table can state it without loading
 // an adapter (`config.ts`'s own note says why the edge runs this way and not the other).
 import { ANTHROPIC_URL } from "./config.ts";
-import { ANTHROPIC_LIMITS } from "./attachment_limits.ts";
+import { ANTHROPIC_LIMITS, limitsOf } from "./attachment_limits.ts";
 import { capAttachments } from "./attachment_cap.ts";
 import { BEDROCK_DEFAULT_MAX_TOKENS } from "./bedrock_limits.ts";
 import {
@@ -634,7 +634,7 @@ export interface AnthropicOptions {
 }
 
 export class AnthropicProvider implements Provider {
-  readonly attachmentLimits = ANTHROPIC_LIMITS;
+  readonly attachmentLimits = limitsOf("anthropic");
   /** The same models as Bedrock's Claude path, so the same room for thinking (`bedrock_limits.ts`). */
   static readonly DEFAULT_MAX_TOKENS = BEDROCK_DEFAULT_MAX_TOKENS;
   readonly url: string;

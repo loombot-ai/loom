@@ -32,6 +32,7 @@ import { ProcScan } from "./proctree.ts";
 import { UsageError } from "./usage_error.ts";
 import { DEFAULT_MAX_INLINE_IMAGES } from "./worker/output.ts";
 import { settleAll } from "./teardown.ts";
+import { detectShell } from "./detect_shell.ts";
 import { emptyInventory, endingFor, type Inventory, type ShutdownRecorder } from "./shutdown.ts";
 
 export type { Progress };
@@ -66,6 +67,8 @@ export type SessionOptions = Omit<RolloutOptions, "provider"> & {
    * a task-mode run's default.
    */
   sessionFile?: string;
+  /** `--provider-key NAME`: the pii name a one-off `--provider` spec's key is read from (`factory.ts` `makeProvider`). */
+  providerKey?: string;
   /**
    * What can PUBLISH a UI in this run — the thing an app MCP registers itself with.
    *
@@ -489,6 +492,9 @@ export class Session {
     // Rollout, and forwarding by hand is exactly what went stale each time a knob was added.
     const rollout = new Rollout({
       ...opts,
+      // WHICH SHELL, for the prompt: detected HERE, once per process (`detect_shell.ts`), for every front end —
+      // unless commands are denied (nothing to describe) or the caller named one.
+      shell: opts.shell ?? (opts.allowSh === false ? undefined : await detectShell()),
       // Passed rather than computed inside `Rollout`: only a SESSION has a run directory, and a bare
       // `Rollout` (every test, and `child_snapshot.ts`) must keep the `loom-run-…` folder under the OS
       // temp root, which is the only thing `makeRunTmpDir`'s owner marker and start-time sweep exist for.
@@ -497,11 +503,13 @@ export class Session {
       // A SESSION'S RUN IS A RUN FOLDER, read through `readRunFile` everywhere: its final files are kept
       // gzipped (`run_gzip.ts`). Only when the run folder IS where the workers write.
       compressFinal: opts.logDir === undefined,
-      provider: await makeProvider(opts.provider, opts.maxTokens),
+      provider: await makeProvider(opts.provider, opts.maxTokens, opts.providerKey),
       // A sub-agent's `{ provider }` is built by the SAME factory with the SAME `--max-tokens`: a
       // session flag, which each provider applies to its own model.
       providerSpec: opts.provider,
-      providerFor: (spec) => makeProvider(spec, opts.maxTokens),
+      // `--provider-key` is the SESSION's own spec's key, never a sub-agent's other spec (another protocol or URL).
+      providerFor: (spec) =>
+        makeProvider(spec, opts.maxTokens, spec === opts.provider ? opts.providerKey : undefined),
       task: opts.task ?? "",
       resume: resumed,
       // ONE saver, called from two hooks. Duplicating this logic is how the compaction mark got

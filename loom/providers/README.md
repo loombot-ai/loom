@@ -82,6 +82,16 @@ names from anything the agent starts, as a last line of defence rather than as t
 | `config.ts`            | **the provider a MACHINE has configured** — `~/.loom/config.json` (0600, atomic write): a `default` spec that makes `--provider` optional, and named entries (`protocol`, `baseUrl`, `keyEntry`, `region`, `profile`). **A KEY IS A PII ENTRY NAME AND NEVER A VALUE**: `keyEntry` names an entry in `~/.loom/pii.json` (0600) and the secret lives there, so the config can be read by a page and an agent alike and hold nothing worth stealing. A file that still carries a `key` is REFUSED by name, not ignored.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `attachment_limits.ts` | **`BEDROCK_LIMITS` / `ANTHROPIC_LIMITS` / `OPENAI_LIMITS`** — what each provider accepts in one image block, one document block and one REQUEST, quoted from its API reference (`ANTHROPIC_LIMITS`: restored for `anthropic.ts`, its image bytes corrected to 5 MiB of base64). A provider declares its own (`Provider.attachmentLimits`), and `imageBlock` refuses past them before a block can enter a transcript, since a refused block in a transcript is re-sent, and refused, on every later request.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
+## Which key a request carries
+
+One rule for a config entry and a one-off `--provider PROTOCOL:MODEL@URL` alike (`config.ts` `resolveKey`,
+`factory.ts` `makeProvider`): the NAMED key — the entry's `keyEntry`, or `--provider-key NAME` for a one-off, a
+pii name — else the protocol's default name (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) if it has a value, else no
+key. Nothing is refused before a request: what resolved is sent. When the endpoint rejects it (401/403, or the
+provider's auth error type), the error names what loom sent — the key's NAME, never its value, or "no key" (and
+a named key with no value in pii) — and where a key goes (`factory.ts` `explainAuth`). loombot's startup line
+and settings page and `loom --doctor` still list a NAMED key with no value; that is information, never a refusal.
+
 ## Images on the wire
 
 **Three shape bugs the W4 live runs found**, all in `bedrock.ts`, all invisible until a real model

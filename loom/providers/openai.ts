@@ -14,7 +14,7 @@
 // exactly the completion a non-streamed call returns (`assembleCompletion`), so `AgentWorker` still
 // receives one `AssistantTurn` and only the stall watchdog sees the deltas (`GenerateOptions.onEvent`).
 import OpenAI from "openai";
-import { OPENAI_LIMITS } from "./attachment_limits.ts";
+import { limitsOf } from "./attachment_limits.ts";
 import type {
   AssistantTurn,
   ChatMessage,
@@ -264,7 +264,7 @@ const TEMPERATURE = 0.7;
 
 export class OpenAIProvider implements Provider {
   /** OpenAI's documented 20 MB per image; no side limit, it resizes (`./attachment_limits.ts`). */
-  readonly attachmentLimits = OPENAI_LIMITS;
+  readonly attachmentLimits = limitsOf("openai");
 
   #client: OpenAI;
 
@@ -681,6 +681,8 @@ function midStreamStatus(e: InstanceType<typeof OpenAI.APIError>): number | unde
   const err = e as any;
   const code = Number(err.code ?? err.error?.code);
   if (Number.isInteger(code) && code >= 100 && code < 600) return code;
+  // A bad key, whose TYPE is `invalid_request_error`: a 401, not the 400 the type alone would say.
+  if ((err.code ?? err.error?.code) === "invalid_api_key") return 401;
   const type = String(err.type ?? err.error?.type ?? "");
   if (/invalid_request/.test(type)) return 400;
   if (/rate_limit/.test(type)) return 429;

@@ -545,19 +545,19 @@ Deno.test("an entry spelled `url`: the RUN is refused, BY NAME, and nothing is w
 });
 
 /**
- * THE KEY VARIABLE, CHECKED BEFORE ANYTHING IS SENT (card t20261108-160706-4711).
+ * A KEY THE ENTRY NAMES, MISSING FROM THE PII LIST (card t20261108-160706-4711): nothing is refused locally - the
+ * request is sent with no key - and the endpoint's rejection is said back as what loom sent and the fix
+ * (`providers/factory.ts` `explainAuth`).
  *
- * MEASURED 2026-11-08: a machine whose shell had not exported the variable its entry named answered
- * `[loom] provider error: 401 Token is invalid.` and exited - a sentence about a token the person never had,
- * with no next step. So the assertion is NOT the exit code: it is the COUNT at a stub endpoint. Zero requests
- * is the whole claim, and it can only be made against something that would have answered.
+ * MEASURED 2026-11-08: such a machine answered `[loom] provider error: 401 Token is invalid.` - a sentence about a
+ * token the person never had, with no next step. Now the 401 names the key that has no value.
  */
-Deno.test("a key variable the entry names, missing from the shell: refused BY NAME, and nothing is sent", async () => {
+Deno.test("a key the entry names, missing from the pii list: sent with no key, and the 401 says which key has no value", async () => {
   const requests: string[] = [];
   const stub = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, (req) => {
     requests.push(new URL(req.url).pathname);
-    return new Response(JSON.stringify({ error: { message: "the stub answers nothing" } }), {
-      status: 400,
+    return new Response(JSON.stringify({ error: { message: "Token is invalid" } }), {
+      status: 401,
       headers: { "content-type": "application/json" },
     });
   });
@@ -593,16 +593,14 @@ Deno.test("a key variable the entry names, missing from the shell: refused BY NA
           stdout: "piped",
           stderr: "piped",
         }).output();
-        const err = new TextDecoder().decode(r.stderr);
-        assertEquals(r.code, 1, "the run was refused, with the code a machine fault gets: " + err);
-        assertStringIncludes(err, "LOOM_TEST_KEY_NOT_SET");
-        assertStringIncludes(err, "run loom again");
-        assert(!err.includes("401"), "nothing about a token the person never had: " + err);
-        assertEquals(
-          requests.length,
-          0,
-          "the provider was never called: " + JSON.stringify(requests),
+        const err = new TextDecoder().decode(r.stdout) + new TextDecoder().decode(r.stderr);
+        assertEquals(r.code, 1, "a rejected run is a provider error: " + err);
+        assertStringIncludes(
+          err,
+          "rejected the request (401): loom sent no key — keyEntry LOOM_TEST_KEY_NOT_SET has no value in " +
+            "pii. Put LOOM_TEST_KEY_NOT_SET in pii.",
         );
+        assert(requests.length > 0, "nothing was refused locally: the request was sent");
       } finally {
         await Deno.remove(workdir, { recursive: true }).catch(() => {});
       }

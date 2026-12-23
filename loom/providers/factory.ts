@@ -26,7 +26,14 @@
 import type { Provider } from "./types.ts";
 import { ScriptedProvider } from "./scripted.ts";
 import { UsageError } from "../usage_error.ts";
-import { configuredProvider, piiKeyLookup, type ProviderEntry, resolveKey } from "./config.ts";
+import {
+  ANTHROPIC_URL,
+  configuredProvider,
+  keyNameOf,
+  piiKeyLookup,
+  type ProviderEntry,
+  resolveKey,
+} from "./config.ts";
 import type { AwsTarget } from "./aws_creds.ts";
 
 /**
@@ -63,11 +70,27 @@ import type { AwsTarget } from "./aws_creds.ts";
 export async function makeProvider(
   spec: string,
   maxTokens?: number,
+  /** `--provider-key NAME`: the pii name a ONE-OFF spec's key is read from (a config entry has `keyEntry`). */
+  providerKey?: string,
 ): Promise<Provider> {
-  // ONE wrap site, at the single exit, so a provider added later cannot forget it.
   const entry = registryEntry(spec);
+  if (entry && providerKey) {
+    throw new UsageError(
+      `--provider-key is for a one-off --provider spec; '${entry.name}' is a config entry and names its own key - ` +
+        `set its keyEntry instead`,
+    );
+  }
   if (entry) return await fromEntry(entry, spec, maxTokens);
-  return await inner(spec, maxTokens);
+  // A one-off protocol that takes no key from pii (`scripted:`, `bedrock:`'s AWS chain, `chatgpt:`'s codex login)
+  // would ignore the flag; ignoring a flag the person typed is refused, as for an entry.
+  if (providerKey && /^(scripted|bedrock|chatgpt):/.test(spec)) {
+    throw new UsageError(
+      `--provider-key is for an openai: or anthropic: spec; '${
+        spec.split(":")[0]
+      }:' takes no key from pii`,
+    );
+  }
+  return await inner(spec, maxTokens, providerKey);
 }
 
 /**
@@ -148,31 +171,31 @@ async function fromEntry(
   }
   // The spec's own `@URL` beats the entry's `baseUrl`: it is the more specific of the two, typed for this run.
   const baseUrl = specUrl || entry.baseUrl || "";
+  if (entry.protocol === "openai" && !baseUrl) {
+    throw new UsageError(
+      `bad provider: ${spec} — the entry '${entry.name}' has no baseUrl and the spec has no @URL. ` +
+        `Set one in the config file, or write ${entry.name}:MODEL@URL`,
+    );
+  }
+  // THE KEY (`config.ts` `resolveKey`): the entry's NAMED `keyEntry`, else the protocol's default name when it
+  // has a value, else none. NOTHING IS REFUSED HERE (Xiaohu, 2026-12-23): what resolved is sent, and an endpoint
+  // that rejects it is told back as what loom sent and the fix (`explainAuth`).
   const key = resolveKey(entry, entry.protocol);
+  const told = toldFor(entry.protocol, baseUrl, key.value ? key.entry : undefined, {
+    named: entry.keyEntry ? { how: "keyEntry", name: entry.keyEntry } : undefined,
+    entry: entry.name,
+  });
   switch (entry.protocol) {
     case "openai": {
-      if (!baseUrl) {
-        throw new UsageError(
-          `bad provider: ${spec} — the entry '${entry.name}' has no baseUrl and the spec has no @URL. ` +
-            `Set one in the config file, or write ${entry.name}:MODEL@URL`,
-        );
-      }
       const { OpenAIProvider } = await import("./openai.ts");
-      return new OpenAIProvider(model, baseUrl, key.value);
+      return explainAuth(new OpenAIProvider(model, baseUrl, key.value), told);
     }
     case "anthropic": {
-      const { AnthropicProvider, KEY_VAR } = await import("./anthropic.ts");
-      // Refused HERE, before a turn, exactly as `inner` refuses it: api.anthropic.com without a key can only
-      // answer 401, and a proxy (`@URL`, or the entry's baseUrl) may authenticate for us.
-      if (!key.value && !baseUrl) {
-        const name = key.entry ?? KEY_VAR;
-        throw new UsageError(
-          `bad provider: anthropic:${model} — ${name} has no value in ~/.loom/pii.json. ` +
-            `Add your Anthropic API key with \`loom pii add ${name} <your key>\`, or give a proxy that ` +
-            `needs none as anthropic:MODEL@URL`,
-        );
-      }
-      return new AnthropicProvider(model, { baseUrl, apiKey: key.value, maxTokens });
+      const { AnthropicProvider } = await import("./anthropic.ts");
+      return explainAuth(
+        new AnthropicProvider(model, { baseUrl, apiKey: key.value, maxTokens }),
+        told,
+      );
     }
     case "bedrock": {
       const { BedrockProvider } = await import("./bedrock.ts");
@@ -243,7 +266,7 @@ function adapterKey(name: string): string | undefined {
   return piiKeyLookup()(name);
 }
 
-async function inner(spec: string, maxTokens?: number): Promise<Provider> {
+async function inner(spec: string, maxTokens?: number, providerKey?: string): Promise<Provider> {
   // Static, because it is the only one that is free — and it is the one a gym trial uses.
   if (spec.startsWith("scripted:")) {
     return new ScriptedProvider(readScript(spec.slice("scripted:".length)));
@@ -251,24 +274,25 @@ async function inner(spec: string, maxTokens?: number): Promise<Provider> {
   if (spec.startsWith("openai:")) {
     const { OpenAIProvider, OPENAI_KEY_VAR } = await import("./openai.ts");
     const { model, baseUrl } = splitOpenAiSpec(spec.slice("openai:".length));
-    // BOTH keys are read here and only here (round-2 D4); the providers take them as arguments.
-    return new OpenAIProvider(model, baseUrl, adapterKey(OPENAI_KEY_VAR));
+    // BOTH keys are read here and only here (round-2 D4); the providers take them as arguments. The key is
+    // `--provider-key NAME` when given (a pii name), else the protocol's own name; nothing is refused.
+    const name = providerKey ?? OPENAI_KEY_VAR;
+    const key = adapterKey(name);
+    return explainAuth(
+      new OpenAIProvider(model, baseUrl, key),
+      toldFor("openai", baseUrl, key ? name : undefined, { named: flagNamed(providerKey) }),
+    );
   }
   if (spec.startsWith("anthropic:")) {
     const { AnthropicProvider, KEY_VAR } = await import("./anthropic.ts");
     const rest = spec.slice("anthropic:".length);
     const { model, baseUrl } = splitAnthropicSpec(rest);
-    const apiKey = adapterKey(KEY_VAR);
-    // Refused HERE, before a turn: api.anthropic.com without a key can only answer 401. A proxy (`@URL`)
-    // may authenticate for us, so there the key is optional and sent only when set.
-    if (!apiKey && !baseUrl) {
-      throw new UsageError(
-        `bad provider: anthropic:${rest} — ${KEY_VAR} has no value in ~/.loom/pii.json. ` +
-          `Add your Anthropic API key with \`loom pii add ${KEY_VAR} <your key>\`, or give a proxy that ` +
-          `needs none as anthropic:MODEL@URL`,
-      );
-    }
-    return new AnthropicProvider(model, { baseUrl, apiKey, maxTokens });
+    const name = providerKey ?? KEY_VAR;
+    const apiKey = adapterKey(name);
+    return explainAuth(
+      new AnthropicProvider(model, { baseUrl, apiKey, maxTokens }),
+      toldFor("anthropic", baseUrl, apiKey ? name : undefined, { named: flagNamed(providerKey) }),
+    );
   }
   if (spec.startsWith("chatgpt:")) {
     const { ChatgptProvider } = await import("./chatgpt.ts");
@@ -507,4 +531,98 @@ export function splitAnthropicSpec(rest: string): { model: string; baseUrl: stri
     );
   }
   return { model, baseUrl };
+}
+
+/**
+ * AN AUTH REJECTION, SAID AS WHAT LOOM SENT AND HOW TO FIX IT (Xiaohu, 2026-12-23). Nothing is refused before a
+ * request: what `resolveKey` (or `--provider-key`) resolved is sent. When the endpoint answers 401 or 403 - or
+ * the provider's own auth error type - the person sees the key's NAME (never its value) or "no key", a named
+ * key that has no value in the pii list, and where a key goes:
+ *
+ *   <endpoint> rejected the request (401): loom sent no key — keyEntry X has no value in pii. Set keyEntry on
+ *   provider entry <name>, or put <DEFAULT_KEY> in pii.
+ */
+/** The HTTP status an error carries, on itself or down its `cause` chain (each adapter wraps differently) - or the
+ * one its auth TYPE or CODE stands for, for an error that arrived mid-stream with no status of its own. */
+function statusIn(e: unknown): number | undefined {
+  for (
+    let x = e, i = 0;
+    x && typeof x === "object" && i < 5;
+    x = (x as { cause?: unknown }).cause, i++
+  ) {
+    const { status, type, code } = x as { status?: unknown; type?: unknown; code?: unknown };
+    if (typeof status === "number") return status;
+    // OpenAI's auth refusal mid-stream: no status, `code: invalid_api_key` (type `invalid_request_error`).
+    if (code === "invalid_api_key") return 401;
+    if (type === "authentication_error") return 401;
+    if (type === "permission_error") return 403;
+  }
+  return undefined;
+}
+
+/** What `explainAuth` says back: where the request went, the key NAME sent (if any), and the named one. */
+type Told = {
+  url: string;
+  sent?: string;
+  named?: { how: string; name: string };
+  entry?: string;
+  protocol: string;
+};
+
+/** ONE builder for the three wrap sites (an entry, a one-off openai:, a one-off anthropic:). */
+function toldFor(
+  protocol: string,
+  baseUrl: string,
+  sent: string | undefined,
+  o: { named?: Told["named"]; entry?: string },
+): Told {
+  return { url: baseUrl || (protocol === "anthropic" ? ANTHROPIC_URL : ""), sent, protocol, ...o };
+}
+
+const flagNamed = (k?: string) => k ? { how: "--provider-key", name: k } : undefined;
+
+export function explainAuth(real: Provider, t: Told): Provider {
+  const fallback = keyNameOf({ protocol: t.protocol as ProviderEntry["protocol"] });
+  const generate: Provider["generate"] = async (...a) => {
+    try {
+      return await real.generate(...a);
+    } catch (e) {
+      const status = statusIn(e);
+      if (status !== 401 && status !== 403) throw e;
+      const sent = t.sent ? "the key " + t.sent : "no key";
+      const empty = !t.sent && t.named
+        ? ` — ${t.named.how} ${t.named.name} has no value in pii`
+        : "";
+      // THE FIX FITS WHAT WAS SENT: a refused key needs another value; a named key with none needs one under
+      // THAT name (a named key never falls back to the default); only when nothing was named is the default
+      // one way, beside naming a key.
+      const where = t.entry
+        ? `set keyEntry on provider entry ${t.entry}`
+        : "pass --provider-key NAME";
+      const fix = t.sent
+        ? `${t.sent} was refused: replace its value in pii, or ${where} to another key.`
+        : t.named
+        ? `Put ${t.named.name} in pii.`
+        : where[0].toUpperCase() + where.slice(1) +
+          (fallback ? `, or put ${fallback} in pii` : "") + ".";
+      throw new Error(
+        `${
+          t.url || t.protocol
+        } rejected the request (${status}): loom sent ${sent}${empty}. ${fix}`,
+        { cause: e },
+      );
+    }
+  };
+  // A DELEGATE for the `Provider` interface: `generate` explained, every other member the real one's. Not a Proxy:
+  // a class with #private fields throws when one of its methods is called with the proxy as `this`.
+  return {
+    generate,
+    get streams() {
+      return real.streams;
+    },
+    discardClient: real.discardClient ? () => real.discardClient?.() : undefined,
+    get attachmentLimits() {
+      return real.attachmentLimits;
+    },
+  };
 }

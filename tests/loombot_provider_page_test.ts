@@ -619,11 +619,10 @@ Deno.test("provider api: an entry that names NO key reads the ADAPTER default NA
       VAR,
       "the pii name the adapter would read is named before it has a value",
     );
-    // THE NOTICE SAYS THE SAME THING IN THE PAGE'S WORDS, and the key box on the page is the fix it names.
+    // NO NOTICE: an entry that names no key runs with none (the request is sent, and a rejection is said back
+    // as its fix - `providers/factory.ts` `explainAuth`). Only a NAMED key with no value is listed.
     const notices = state.notices as string[];
-    assertEquals(notices.length, 1, "the notices lane names it once: " + JSON.stringify(notices));
-    assertStringIncludes(notices[0], VAR);
-    assertStringIncludes(notices[0], "~/.loom/pii.json");
+    assertEquals(notices.length, 0, "nothing to warn about: " + JSON.stringify(notices));
 
     assertEquals(addPii(VAR, "sk-in-the-pii-list", piiPath(c.home)!).code, 0);
     try {
@@ -4076,10 +4075,10 @@ Deno.test("provider api: verify on an entry that is NOT SAVED calls the FORM's e
   }
 });
 
-Deno.test("provider api: verify keeps the KEY rules — a missing key refuses, and a failure is scrubbed", async () => {
-  // THE TWO THINGS THE VERIFY OWED BEFORE THIS CHANGE AND STILL OWES. (a) An entry that cannot authenticate
-  // is refused BEFORE a turn, in the adapter's own words - the person is told what is missing rather than
-  // being handed a provider's 401. (b) A failure message that repeats the key is SCRUBBED, because it goes
+Deno.test("provider api: verify keeps the KEY rules — a rejected keyless call says what was sent, and a failure is scrubbed", async () => {
+  // THE TWO THINGS THE VERIFY OWES. (a) An entry that cannot authenticate is SENT as it resolves (nothing is
+  // refused locally), and the endpoint's rejection is said as what loom sent and the fix
+  // (`providers/factory.ts` `explainAuth`) rather than as the provider's bare 401. (b) A failure message that repeats the key is SCRUBBED, because it goes
   // onto a web page; a body echoing the Authorization header is a real thing a provider does, so the server
   // below IS that provider.
   const keyVar = "VERIFY_ECHO_KEY";
@@ -4095,7 +4094,11 @@ Deno.test("provider api: verify keeps the KEY rules — a missing key refuses, a
             code: null,
           },
         }),
-        { status: 401, headers: { "content-type": "application/json" } },
+        // 401 to a call carrying no real key (a), 400 to the one carrying the secret (b), whose words are its own.
+        {
+          status: authorization.includes(SECRET) ? 400 : 401,
+          headers: { "content-type": "application/json" },
+        },
       ),
     );
   });
@@ -4105,13 +4108,12 @@ Deno.test("provider api: verify keeps the KEY rules — a missing key refuses, a
       // THE KEY IS IN THIS HOME'S PII LIST, so the echo endpoint has a value to bounce
       // back and the sentence it answers must not carry it.
       assertEquals(addPii(keyVar, SECRET, piiPath(c.home)!).code, 0);
-      // (a) NO KEY IN THIS HOME'S PII LIST AND NO PROXY ENDPOINT: the refusal names the pii entry, in the
-      // provider's own words. This home's list has none, so the branch is not conditional any more - a machine
-      // whose own pii list holds ANTHROPIC_API_KEY cannot decide this test any more.
+      // (a) NO KEY IN THIS HOME'S PII LIST: sent with none to the stub, which rejects it.
       const missing = await c.req("/apis/provider/verify", {
         name: "two",
-        protocol: "anthropic",
+        protocol: "openai",
         model: "claude-x",
+        baseUrl: echoUrl,
       });
       assertEquals(
         (missing.json as { status?: string }).status,
@@ -4120,7 +4122,7 @@ Deno.test("provider api: verify keeps the KEY rules — a missing key refuses, a
       );
       const why = String((missing.json as { reason?: string }).reason);
       assert(why.length > 0, "and the refusal says why: " + missing.body);
-      assertStringIncludes(why, "ANTHROPIC_API_KEY has no value in ~/.loom/pii.json");
+      assertStringIncludes(why, "rejected the request (401): loom sent no key");
       assert(!why.includes(SECRET), "and nothing in it is a key: " + why);
 
       // (b) THE PROVIDER THAT ECHOES THE KEY BACK. The entry's keyEntry names the variable holding the secret,

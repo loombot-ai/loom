@@ -440,9 +440,9 @@ Deno.test("NO PROVIDER KEY IS READ FROM THE ENVIRONMENT: an exported OPENAI_API_
         "an exported OPENAI_API_KEY answered for a pii entry of that name",
       );
       assertEquals(
-        missingKeyEntry({ protocol: "openai" }),
+        missingKeyEntry({ keyEntry: "OPENAI_API_KEY" }),
         "OPENAI_API_KEY",
-        "an exported key must not silence the missing-entry refusal",
+        "an exported key must not silence the missing-entry warning",
       );
     });
     await withPiiHome({ OPENAI_API_KEY: "sk-from-pii" }, () => {
@@ -944,17 +944,15 @@ Deno.test("the OLD spellings `url` and `kind`: a file holding one is REFUSED, by
 });
 
 Deno.test("missingKeyEntry: the entry's OWN pii name, and nothing else is consulted", async () => {
-  // THE RULE THE REFUSAL IS BUILT ON (card t20261108-160706-4711), as a table rather than a story: an entry
-  // that names a pii entry and has no value for it is the refusal; everything else is not this function's
-  // business. THE FALLBACK IS THE POINT OF THE FIFTH LINE - `resolveKey` would answer with the adapter's own
-  // name, which is how a key for one service met an endpoint for another and answered `401 Token is
-  // invalid`.
+  // THE WARNING (informational: loombot's startup line and page, `loom --doctor`), as a table: an entry that NAMES
+  // a pii entry and has no value for it is listed; an entry that names none is not - it runs on the protocol's
+  // default key when that has a value, else with no key, and neither is a thing to warn about.
   await withPiiHome({}, () => {
     assertEquals(missingKeyEntry({ keyEntry: "A_KEY" }), "A_KEY", "named and absent");
     assertEquals(
       missingKeyEntry({ protocol: "openai" }),
-      "OPENAI_API_KEY",
-      "no keyEntry: the adapter's own default name, and it is the name to report",
+      undefined,
+      "no keyEntry: nothing to list",
     );
     assertEquals(
       missingKeyEntry({}),

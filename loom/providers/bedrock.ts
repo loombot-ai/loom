@@ -13,7 +13,7 @@ import {
   ConverseStreamCommand,
 } from "@aws-sdk/client-bedrock-runtime";
 import { BEDROCK_DEFAULT_MAX_TOKENS } from "./bedrock_limits.ts";
-import { BEDROCK_LIMITS } from "./attachment_limits.ts";
+import { BEDROCK_LIMITS, limitsOf } from "./attachment_limits.ts";
 import { capAttachments, staleReasoning } from "./attachment_cap.ts";
 import { metaLine } from "./tool_meta.ts";
 import { parseToolInput, wireToolName } from "./shared.ts";
@@ -487,7 +487,7 @@ function hour(details: any): number {
 
 export class BedrockProvider implements Provider {
   /** Bedrock refuses an image past 3.75 MB or 8000 px a side (`./attachment_limits.ts`). */
-  readonly attachmentLimits = BEDROCK_LIMITS;
+  readonly attachmentLimits = limitsOf("bedrock");
   // No `temperature`: newer models (opus-4-8 and friends) reject it outright with "`temperature` is
   // deprecated for this model". It was an opt-in parameter that no caller ever set, so it is not sent.
   /** Room for the model's REASONING as well as its answer — see `bedrock_limits.ts`, its one copy. */

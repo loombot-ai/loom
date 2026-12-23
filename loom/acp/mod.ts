@@ -10,7 +10,6 @@
 //
 // Configuration: the flags `loom` takes, plus the environment a client that can set nothing else needs
 // (`./README.md` "Environment" says why each one exists).
-import { detectShell } from "../detect_shell.ts";
 import { flushOnSignal } from "../flush_on_signal.ts";
 import {
   checkFlagValues,
@@ -63,26 +62,12 @@ export async function acpCommand(argv: string[]): Promise<number> {
   console.log = (...a: unknown[]) => console.error(...a);
   console.info = console.log;
 
-  const { configPath, emptyConfig, loadConfig, missingKeyEntry, noKeySentence, resolveProvider } =
-    await import(
-      "../providers/config.ts"
-    );
+  // THE SHARED RESOLVER (`providers/config.ts` `chooseProvider`): the one-off rule, then the entry. A keyless
+  // entry resolves - `setModel` accepts it, and the first prompt is the provider error naming the key.
+  const { chooseProvider } = await import("../providers/config.ts");
   const resolve = (flag: string | undefined) => {
-    const f = flag?.trim();
-    const oneOff = !!f && (f.includes(":") || f.includes("@"));
-    const r = resolveProvider({
-      flag: f,
-      model: args.model,
-      config: oneOff ? emptyConfig() : loadConfig(),
-      path: configPath(),
-    });
+    const r = chooseProvider({ flag, model: args.model });
     if (!r.ok) throw new Error(r.message);
-    const missing = missingKeyEntry(r.choice.entry);
-    if (missing) {
-      throw new Error(
-        noKeySentence(missing, "add it with `loom pii add " + missing + " <your key>`"),
-      );
-    }
     return { spec: r.choice.spec, entry: r.choice.entry };
   };
 
@@ -113,7 +98,6 @@ export async function acpCommand(argv: string[]): Promise<number> {
     args,
     defaultSpec: args.provider ?? env("LOOM_ACP_PROVIDER"),
     resolve,
-    shell: args["repl-sh"] === false ? undefined : await detectShell(),
     traceDir: env("LOOM_ACP_TRACE_DIR"),
     systemLibraryDir: composed.systemLibraryDir,
     ttlSec,

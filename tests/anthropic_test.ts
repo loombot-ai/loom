@@ -782,17 +782,17 @@ Deno.test("auth: a 401 names ANTHROPIC_API_KEY and is not retried", async () => 
   });
 });
 
-Deno.test("factory: anthropic:MODEL needs the ANTHROPIC_API_KEY pii entry before any request; @URL (a proxy) does not; the key is sent", async () => {
+Deno.test("factory: anthropic:MODEL reads the ANTHROPIC_API_KEY pii entry and sends it; with none it is built and sends none", async () => {
   // **THE KEY IS A PII ENTRY NOW**: `ANTHROPIC_API_KEY` is the NAME the adapter's key
   // is stored under in ~/.loom/pii.json, and this test pins its own home (`withPiiHome`) so neither this
   // machine's list nor the environment can decide the answer - no `withEnvWindow` lock is needed any more.
   // ONE HOME PER CASE, never nested: `withPiiHome` loads and then CLEARS the registry (and the home that
   // came with it), so a case inside another case would be reading the process's own list again.
   //
-  // (1) AN EMPTY LIST: refused BEFORE any request, naming the pii entry.
+  // (1) AN EMPTY LIST: nothing is refused locally - the provider is built and would send with no key; an
+  // endpoint that rejects that is said back as what loom sent and the fix (`factory.ts` `explainAuth`).
   await withPiiHome({}, async () => {
-    const e = await assertRejects(() => makeProvider("anthropic:claude-opus-4-1"), UsageError);
-    assertStringIncludes(e.message, "ANTHROPIC_API_KEY has no value in ~/.loom/pii.json");
+    await makeProvider("anthropic:claude-opus-4-1");
   });
   // (2) WITH THE VALUE IN THE LIST: a proxy spec sends it, and the protocol's own endpoint is called with it.
   await withPiiHome({ ANTHROPIC_API_KEY: "sk-from-pii" }, async () => {
@@ -800,7 +800,8 @@ Deno.test("factory: anthropic:MODEL needs the ANTHROPIC_API_KEY pii entry before
       await (await makeProvider(`anthropic:claude-test@${srv.url}`)).generate([user("hi")], []);
       assertEquals(srv.headers[0].get("x-api-key"), "sk-from-pii");
     });
-    const p = await makeProvider("anthropic:claude-opus-4-1") as AnthropicProvider;
+    // A spec with no @URL calls the vendor's own endpoint (the class's default; makeProvider wraps the instance).
+    const p = new AnthropicProvider("claude-opus-4-1", {});
     assertEquals(p.url, "https://api.anthropic.com/v1/messages");
     assertEquals(p.model, "claude-opus-4-1");
   });
