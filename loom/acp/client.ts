@@ -8,7 +8,9 @@
  * One process per client: `spawn` starts `loom acp` (by default `deno run -A loom/main.ts acp` from THIS tree)
  * with the env given — a caller passes its own (`tests/spawned.ts` `childEnv` in a test). stdout is
  * newline-delimited JSON-RPC and NOTHING else, so a line that does not parse is kept in `stray` rather than
- * thrown on the reader, and the caller asserts it empty. Every wait is bounded (`waitMs`, default 60 s): a
+ * thrown on the reader, and the caller asserts it empty. `send()` swallows a write error ON PURPOSE: a write to a
+ * child that has already exited rejects, and that failure is reported where someone is waiting for it — the
+ * pending call or wait fails as soon as stdout ends (`live()`), with stderr's tail. Every wait is bounded (`waitMs`, default 60 s): a
  * bound is a HANG DETECTOR, its number a guess. `close()` ends input, waits for the exit, drains both pipes
  * and returns the status; a session ends at end of input or a signal, never on its own answer.
  */
@@ -130,8 +132,15 @@ export function spawnAcp(o: AcpSpawn) {
   };
   const notify = (method: string, params: unknown) => void send({ method, params });
   /** The first message from now on that `pred` accepts, bounded. */
-  const until = (pred: (m: Msg) => boolean, what: string) =>
-    live(new Promise<Msg>((res) => waiters.push({ pred, res })), what);
+  const until = (pred: (m: Msg) => boolean, what: string) => {
+    const x = { pred, res: (_: Msg) => {} };
+    waiters.push(x);
+    // Gone however it settles: a waiter that timed out (or outlived stdout) must never match a later message.
+    return live(new Promise<Msg>((res) => x.res = res), what).finally(() => {
+      const i = waiters.indexOf(x);
+      if (i >= 0) waiters.splice(i, 1);
+    });
+  };
   const err = () => errText.join("");
   /** `session/update` payloads, optionally one session's, from message index `from`. */
   const updates = (sessionId?: string, from = 0): Msg[] =>
