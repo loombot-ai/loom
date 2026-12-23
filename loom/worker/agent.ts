@@ -2256,8 +2256,16 @@ export class AgentWorker extends Worker {
     const max = this.init.maxContext;
     const used = this.#contextTokens();
     if (used < max * SOFT) return;
-    if (this.#compaction.is === "running") return; // already running; refuse rather than queue
     const hard = used >= max * HARD;
+    // ALREADY RUNNING: never a second one. Over HARD, wait for it, for the reason a compaction started at HARD
+    // is waited for (below): another full turn might not fit.
+    if (this.#compaction.is === "running") {
+      if (hard) {
+        await this.#compactRun;
+        this.#applyPending();
+      }
+      return;
+    }
     if (!hard) this.#hardTried = false; // back under the mark: the next emergency gets its one go
     // Enough new material to be worth summarising. Without this the loop thrashes: compacting
     // leaves the context still over the threshold (the system prompt alone may exceed it), so it
