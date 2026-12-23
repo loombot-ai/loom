@@ -262,11 +262,13 @@ export function turn(
   silenceMs = SILENCE,
   /** Told of every event the provider reports, after the watchdog has seen it. */
   seen?: () => void,
+  /** Handed each attempt's own signal, which a fired bound aborts at the moment it fires. */
+  sent?: (s: AbortSignal) => void,
 ) {
   return withTurnDeadline(
     (s, onWire, onEvent, onRestart, onRefused) =>
       p.generate([{ role: "user", content: [{ type: "text", text: "hi" }] }], [], {
-        signal: s,
+        signal: (sent?.(s), s),
         onWire,
         onEvent: seen ? () => (onEvent(), seen()) : onEvent,
         onRestart,
@@ -329,7 +331,13 @@ export async function onFrozenClock(
       (async () => {
         await null;
         time = new FakeTime();
-        await body(time);
+        try {
+          await body(time);
+        } finally {
+          // Restored HERE, before `within` clears its real ceiling, so that clear reaches the real timer.
+          time.restore();
+          time = undefined;
+        }
       })(),
     );
   } finally {
@@ -441,7 +449,9 @@ export function streamCases(k: Kind, test: Register): void {
             assertInstanceOf(err, StreamSilenceError);
             assertEquals(err.ms, SILENCE, "the bound that fired is the SILENCE bound");
             assert(err.events >= 3, `it saw the ${err.events} events that arrived`);
-            assertEquals(firedAt - last, SILENCE, "it fired one SILENCE after the last event");
+            // The words arrive at one fake instant, so this cannot tell the last event from the first: that the
+            // bound is RE-ARMED per event is the steady case's to show.
+            assertEquals(firedAt - last, SILENCE, "it fired one SILENCE after the events");
             assert(firedAt - t0 < FIRST, "and before the first-event bound could have");
             assertEquals(srv.bodies.length, 1);
           }),
@@ -477,18 +487,17 @@ export function streamCases(k: Kind, test: Register): void {
         () => (arrived(), k.silentStart()),
         (srv, p) =>
           onFrozenClock("a stream that never starts", async (clock) => {
-            let settled = false;
-            const pending = turn(p, undefined, 0).then(() => null, (e) => e).finally(() =>
-              settled = true
-            );
+            // THE ATTEMPT'S OWN SIGNAL is what a fired bound aborts, synchronously - the turn's
+            // rejection lands only after real I/O, so it cannot say WHEN the bound fired.
+            let attempt: AbortSignal | undefined;
+            const pending = turn(p, undefined, 0, FIRST, SILENCE, undefined, (s) => attempt = s)
+              .then(() => null, (e) => e);
             await there;
             // Not the silence bound armed from the start: that would have fired at SILENCE.
             await clock.tickAsync(FIRST - 1);
-            assert(
-              !settled,
-              `settled ${FIRST - 1} fake ms in, before the ${FIRST}ms first-event bound`,
-            );
+            assert(!attempt?.aborted, `the bound fired before the ${FIRST}ms first-event bound`);
             await clock.tickAsync(1);
+            assert(attempt?.aborted, `the first-event bound did not fire at ${FIRST}ms`);
             const err = await pending;
             assertInstanceOf(err, TurnDeadlineError);
             assert(
@@ -521,7 +530,7 @@ export function streamCases(k: Kind, test: Register): void {
           () => null,
           (e) => e,
         );
-        await first;
+        await within(15_000, "the first word was never reported", first);
         ac.abort(new DOMException("interrupted", "AbortError"));
         const err = await within(15_000, "an interrupted stream", pending);
         assert(err, "an interrupted stream must reject");
@@ -533,7 +542,7 @@ export function streamCases(k: Kind, test: Register): void {
           !/still running after/.test(String(err && err.message)),
           `the interrupt was never delivered: ${err}`,
         );
-        await new Promise((r) => setTimeout(r, SILENCE + 100));
+        // A retried abort would stream a 40 s answer, which the ceiling above refuses.
         assertEquals(srv.bodies.length, 1, "an interrupt is never retried");
       }),
   });
