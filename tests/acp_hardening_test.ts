@@ -9,7 +9,8 @@
  *   - SIGKILL mid-call: nothing can run, and the trace and the trajectory are on disk anyway (live writes);
  *   - LOOM_EXTRA_LIBRARY lists a skill folder in the system library; LOOM_SYSTEM_LIBRARY replaces it;
  *   - a provider error that outlived its retries ends the prompt as a JSON-RPC ERROR (ACP has no "error" stop
- *     reason), its notice in the error's `_meta.loom.notices` — never a quiet `end_turn`; the next prompt works.
+ *     reason), its notice in the error's `_meta.loom.notices` — never a quiet `end_turn`; the next prompt works;
+ *   - a CONTENT REFUSAL (a provider's safety filter) is ACP's own `refusal` stop reason, sent once and not retried.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
@@ -17,6 +18,7 @@ import { childEnv } from "./spawned.ts";
 import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { readRunText } from "../loom/run_gzip.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { completionSseResponse } from "./fixtures/fake_streams.ts";
 import { FOLDER_ENTRY_FILES } from "../loom/library.ts";
 // What the test spawns, imported so `tools/test_changed.ts`'s graph connects this file to the code it drives.
 import "../loom/acp/mod.ts";
@@ -319,6 +321,34 @@ Deno.test("a signal ends loom acp with the shell's status for it: SIGHUP 129, SI
     } finally {
       await r.close();
     }
+  }
+});
+
+// Moved here from CLI task mode's exit 3 (gone with task mode): the same ending, as the protocol says it.
+Deno.test("a content refusal is the prompt's `refusal` stop reason - neither end_turn nor an error - and is not retried", async () => {
+  let calls = 0;
+  const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen() {} }, async (req) => {
+    await req.body?.cancel();
+    calls++;
+    return completionSseResponse({
+      choices: [{ message: { role: "assistant", content: "" }, finish_reason: "content_filter" }],
+    });
+  });
+  const r = await rig({
+    LOOM_ACP_PROVIDER: "openai:m@http://127.0.0.1:" + server.addr.port + "/v1",
+  }, []);
+  try {
+    const sid = await r.open();
+    const res = await r.call("session/prompt", {
+      sessionId: sid,
+      prompt: [{ type: "text", text: "go" }],
+    });
+    assertEquals((res.result as Msg)?.stopReason, "refusal", JSON.stringify(res));
+    assertEquals(calls, 1, "one request: nothing retried it");
+  } finally {
+    r.child.kill("SIGTERM");
+    await r.close();
+    await server.shutdown();
   }
 });
 
