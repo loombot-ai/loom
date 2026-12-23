@@ -100,8 +100,7 @@ wake the run. The two endings, and only the first is a success:
    has). Measured: answer at 121.6 s, exit 0 at 241.5 s. **THE GRACE COVERS A LIVE CHILD AS WELL AS AN EXEC
    OF THE ROOT'S OWN** - a shell worker or sub-agent spawned from a repl has no clock of its own, so a run
    whose last turn is answered waits the same 120 s for it and then ends, naming what it left (`worker:bg
-   (shell, alive 300.1 s)` beside the `repl:<name> (mid-exec ...)` form). Measured for the child case: answer
-   at 1.8 s, and before this bound, exit 1 at 21.4 s on a 20 s time limit with the answer thrown away. The
+   (shell, alive 300.1 s)` beside the `repl:<name> (mid-exec ...)` form). The
    grace bounds the WAIT and not the waker: a child that speaks inside the window still wakes the run for
    one more turn.
 2. **`Session.close()`** - the teardown in `main.ts`'s `finally` (or a signal's, `flush_on_signal.ts`),

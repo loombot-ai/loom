@@ -900,7 +900,7 @@ export class AgentWorker extends Worker {
    * after. A deferred covers both, since a promise already resolved wins the race immediately.
    *
    * Measured before this existed: `repl_run('return "FAST"')` + `wait()` in one turn ran for the
-   * full 60s run clock and the agent saw NOTHING — the fast value sat in a finished tool
+   * test's full 60s and the agent saw NOTHING — the fast value sat in a finished tool
    * result that `Promise.all` would not return until `wait` timed out ten minutes later.
    */
   #answered = Promise.withResolvers<void>();

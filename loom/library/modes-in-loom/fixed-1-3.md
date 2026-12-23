@@ -37,8 +37,7 @@ Part of the `modes-in-loom` entry: [README.md](README.md) says what to do and wh
         armed no timer at all for a non-finite wait, so such an exec could never be promoted and
         `run()` waited for ever — a hang held in defence of a call nobody makes. Xiaohu's call,
         2026-09-22: loom never passes a non-finite wait (every value is a constant or a test seam, no
-        CLI flag feeds it, and the only `Infinity` nearby is the interactive rollout TTL, a different
-        knob with its own guard), so the branch goes rather than being turned into a throw. The comment
+        CLI flag feeds it), so the branch goes rather than being turned into a throw. The comment
         in its place says why it is absent, so it is not reinstated as an obvious omission. One
         behaviour now; `Math.max(0, waitMs)` stays, since a NEGATIVE wait is a different question. Evidence for what DID land: `deno fmt --check` and `deno lint` clean (0 problems, 114
         files), `deno task test` 624 passed / 0 failed / 4 ignored — equal to main measured in the same

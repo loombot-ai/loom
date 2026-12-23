@@ -11,9 +11,8 @@
  *      requires `!hasLiveWork` — which a promoted exec is, deliberately (its value must be able to wake
  *      the run for one more turn). A body that never settles sends no message, so nothing could wake it.
  *
- * The run was still alive at 200s with its answer on disk, and the only thing left was the run's time
- * limit (3600s, since deleted) — which then reported `timed_out`, exit 1, for a run that had answered. An hour of wall clock
- * for a trial a gym pays for, scored as a failure. The fix is the QUIESCENCE GRACE (`Worker.read()`).
+ * The run was still alive at 200s with its answer on disk, and nothing in loom would end it: only the
+ * client's deadline, which scores a run that had answered as a failure. The fix is the QUIESCENCE GRACE (`Worker.read()`).
  *
  * EVERY TEST HERE IS BOUNDED, and that is not decoration: this defect's own failure mode is "the
  * process never returns", so an unbounded assertion here would be the bug wearing a test's clothes.
@@ -229,9 +228,8 @@ async function waitGone(child: Deno.ChildProcess): Promise<void> {
  *   3. `read()` parks, and the quiescence grace was armed only for work of the ROOT's own
  *      (`hasLiveWork && #childrenIdle()`), so a live child left it unbounded. A child spawned from a
  *      repl has no clock of its own either (`Rollout.spawn` arms one only when the spawner passed
- *      `ttlSec`), so nothing but the run's own time limit remained (since deleted): MEASURED exit 1 at
- *      21.4 s on a 20 s limit, the answer thrown away — the harness fault the
- *      grace exists to avoid, one object over.
+ *      `ttlSec`), so nothing in loom ends the run: only the client's deadline, the answer thrown
+ *      away — the harness fault the grace exists to avoid, one object over.
  *
  * A LIVE CHILD IS NOW INSIDE THE GRACE, and what is NOT lost with it is the WAKER: `#parkUntilReady`
  * still settles on a message, so a child that speaks inside the window wakes the run for one more turn

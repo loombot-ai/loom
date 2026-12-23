@@ -17,8 +17,8 @@ Part of the `modes-in-loom` entry: [README.md](README.md) says what to do and wh
         required and positive on `RolloutOptions`, on `SessionOptions` — where it was restated as
         optional, which is exactly what let a Session be opened without one — and on `AgentWorkerInit`;
         `Session.contextLimit`'s `?? 0` went with it, since it reported 0 for a session that can no
-        longer exist. 0, a negative and NaN are refused by the constructor and by the CLI (exit 2, on the
-        `--task-ttl 0` precedent: somebody who types 0 means something, and substituting a window would
+        longer exist. 0, a negative and NaN are refused by the constructor and by the CLI (exit 2:
+        somebody who types 0 means something, and substituting a window would
         be a different run than they asked for). NaN mattered as much as 0 — `Number("abc")` is not
         nullish, so it sailed through `?? 0` and then made every threshold comparison false.
 

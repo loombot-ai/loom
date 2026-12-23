@@ -39,6 +39,6 @@ Part of the `modes-in-loom` entry: [README.md](README.md) says what to do and wh
 
         Pins: 35 `interactive: true` call sites converted; `hang_backstop`'s mode loop now loops over
         `["task", "interactive"]` and is the pin on `fatalOnProviderError`; plus a DIRECT pin on
-        `DEFAULT_RUN_MODE`, because the mutant that flips it makes task-mode tests wait out the TTL
-        instead of failing — the suite reported a 300s hang rather than a wrong default. Measured that
+        `DEFAULT_RUN_MODE`, because the mutant that flips it makes task-mode tests wait out the run's TTL
+        (since removed) instead of failing — the suite reported a 300s hang rather than a wrong default. Measured that
         way once; the new test fails in 13ms. Both mutants caught. Gate: 637 -> 641 passed, 0 failed.

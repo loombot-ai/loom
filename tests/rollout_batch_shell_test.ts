@@ -180,7 +180,7 @@ Deno.test("batch: SLOW + SLOW with something QUEUED — the message promotes bot
 Deno.test("batch: repl_run + wait — the fast value releases the parked wait", async () => {
   // A REGRESSION, and it was total: `wait` parks on the input queue, but a fast `repl_run`'s value
   // goes to its own tool result and never enters the queue. So nothing woke the wait, `Promise.all`
-  // could not return the turn, and this exact case burned the whole 60s run clock while the
+  // could not return the turn, and this exact case waited a whole 60 s while the
   // agent saw NOTHING — the value was in a finished reply that never got handed over.
   //
   // Asserted on wall clock as well as content, because content alone passes if the turn merely

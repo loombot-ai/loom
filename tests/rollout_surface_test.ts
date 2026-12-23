@@ -3675,9 +3675,8 @@ Deno.test("the wait description promises no nothing-is-running special case", ()
 Deno.test("wait(seconds) is a CEILING, and is honoured with nothing of yours running", async () => {
   // The capability `notify` took with it. A returned value cannot be sent by a `setTimeout` callback —
   // the body already returned — so "check the deploy in five minutes" had no expression at all. It does
-  // not need one: `wait` already returns at its timeout, and the only thing in the way was the
-  // "nothing of yours is outstanding" refusal — which has since been removed outright, so a bare
-  // `wait()` and a stated duration now behave identically.
+  // not need one: `wait` returns at its timeout whether or not anything of yours is outstanding, so a
+  // bare `wait()` and a stated duration behave identically.
   //
   // This pins the IDLE case only — that `seconds` is honoured rather than refused. It is deliberately
   // NOT called an alarm: nothing promises the full duration elapses, and the early-return half is

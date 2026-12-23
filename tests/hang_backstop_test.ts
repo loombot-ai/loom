@@ -949,13 +949,12 @@ Deno.test("a second signal during the flush ends the process at once", async () 
  * copy of stdout, so the shell exits while the fd stays open. Isolated before the fix: for
  * `sleep 20 & echo started`, `#child.status` resolved at 27ms while stdout was STILL OPEN at 8s.
  *
- * What that cost, measured through the harness with a 25s TTL: `ELAPSED 25063ms timedOut=true`, root
+ * What that cost, measured through the harness with a 25 s bound: `ELAPSED 25063ms`, root
  * `parked`, worker `running` — a command that finished in 27ms scored as a harness fault, because
  * a worker that never hands off is never `idle`, so `endOnIdle` never fires.
  *
  * Asserted on the WORKER reaching terminal, not on wall clock alone. A timing-only assertion passes
- * for the wrong reason the moment anything else ends the run (the TTL firing is precisely what used to
- * end it), so it would have gone green against the broken version.
+ * for the wrong reason the moment anything else ends the run (a deadline firing), so it would have gone green against the broken version.
  */
 Deno.test("a shell worker whose command backgrounds a process still hands off", async () => {
   const workdir = await scratchDir("loom-drain-");
