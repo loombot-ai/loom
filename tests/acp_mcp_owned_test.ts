@@ -111,6 +111,22 @@ async function acpRun(flags: string[], servers: string[], steps: unknown[]): Pro
           ? ["run", "-A", VERBOSE]
           : ["run", "-A", WHO, n.toUpperCase()],
         env: n === "verbose" ? [{ name: "SECRET_TOKEN", value: SECRET }] : [],
+        // "meetN": a server that answers its handshake only once its PARTNER has been spawned too - which only
+        // concurrent starts can satisfy (run one after the other, the first waits out its handshake bound).
+        ...(n.startsWith("meet")
+          ? {
+            command: "/bin/sh",
+            args: [
+              "-c",
+              'touch "$0/$1"; until [ -e "$0/$2" ]; do sleep 0.05; done; exec "$3" run -A "$4" M',
+              dir,
+              n,
+              n === "meet1" ? "meet2" : "meet1",
+              Deno.execPath(),
+              WHO,
+            ],
+          }
+          : {}),
       })),
     });
     const sessionId = (sess.result as Msg).sessionId as string;
@@ -184,15 +200,30 @@ Deno.test("loom acp: the client's servers COUNT against the root's budget, and o
   assertEquals(msgs.filter((m) => m.from === "agent").length, 1, "and the session went on");
 });
 
-Deno.test("loom acp: the servers start CONCURRENTLY — two that never answer cost one handshake, not two", async () => {
-  const t0 = Date.now();
-  const { msgs } = await acpRun([], ["deaf1", "deaf2", "a"], [{ final: "done" }]);
-  const took = Date.now() - t0;
+Deno.test("loom acp: the servers start CONCURRENTLY — two that each wait for the other both start", async () => {
+  // Each "meet" server answers only once its partner has been SPAWNED: started one after the other, the first
+  // would wait out its handshake bound and be refused. No clock is read.
+  const { msgs } = await acpRun([], ["meet1", "meet2"], [{ final: "done" }]);
   const summary = opening(msgs).results.get("loom_opening_1")!;
-  assertStringIncludes(summary, "a: started");
-  assertEquals(summary.match(/^deaf\d: not started/gm)?.length, 2, summary);
-  // One handshake bound (~15 s) for both, not one after the other (~30 s).
-  assert(took < 27_000, `the dead servers held each other back: ${took}ms`);
+  assertEquals(summary.match(/^meet\d: started$/gm)?.length, 2, summary);
+});
+
+Deno.test("loom acp: nothing of the opening outlives it in the model's repl", async () => {
+  const { msgs } = await acpRun([], ["a", "b"], [
+    // Every global whose name says loom, but `loom` itself: the opening's state, under whatever name it was kept.
+    {
+      tool: "repl_run",
+      args: {
+        code:
+          'return JSON.stringify(Object.getOwnPropertyNames(globalThis).filter((k) => k !== "loom" && /loom/i.test(k)))',
+      },
+    },
+    { final: "done" },
+  ]);
+  const mine = msgs.filter((m) =>
+    m.role === "tool" && !/^loom_opening_/.test(m.tool_call_id ?? "")
+  );
+  assertStringIncludes(text(mine[0]), "[]");
 });
 
 Deno.test("loom acp: a server loom cannot start is refused BY NAME in the opening, never sent as startWorker.mcp", async () => {

@@ -288,9 +288,20 @@ Deno.test("mountCalls: one call starts every server at once and answers a short 
   // `[loom] repl:` message with this run's paths in its stack, after the first message.
   assertEquals(
     calls[1],
-    'const r = loomStarted[0];\nreturn r.status === "fulfilled" ? r.value : "not started — " + (r.reason?.message ?? r.reason);',
+    "const o = __loomOpening[0];\ndelete globalThis.__loomOpening;\nreturn o.report ?? o.said;",
+    "the LAST report call deletes the opening's one global",
+  );
+  // "not started — " is written ONCE in the code, whichever way a server did not start.
+  assertEquals(
+    calls[0].split("not started — ").length - 1,
+    2,
+    "the SSE refusal, and the one template",
   );
   assertEquals(mountCalls([]), []);
+  // Nothing started: no state at all, just the list.
+  const none = mountCalls([fromAcp({ type: "sse", name: "s", url: "http://h/sse" })]);
+  assertEquals(none.length, 1);
+  assert(!none[0].includes("__loomOpening"), none[0]);
 });
 
 Deno.test("model values: provider/model <-> provider:model, an entry name unchanged", () => {
