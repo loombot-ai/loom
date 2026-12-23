@@ -13,6 +13,7 @@ import { mcpLogDir, rootAgentDir } from "./layout.ts";
 import { snapshotReply } from "./shown.ts";
 import { appendSession, readSession, runDir, stamp, trim, writeSession } from "./sessions.ts";
 import { writeTraces } from "./traces.ts";
+import { signalled } from "./flush_on_signal.ts";
 import { lastFrontEnd, sealRun, writeRunStart } from "./prune_runs.ts";
 import { Rollout, type RolloutOptions, type RolloutResult } from "./worker/rollout.ts";
 import type { AgentWorker } from "./worker/agent.ts";
@@ -1436,6 +1437,10 @@ export class Session {
     try {
       this.#saveNow?.();
       const r = result ?? this.rollout.result();
+      // A SIGNAL IS AN ENDING, and the summary says so: `cancelled`, by that signal — unless the root had already
+      // ended on its own (a task run whose answer was in). The handler's close is the one that writes this.
+      const signal = signalled();
+      const outcome = signal && !this.rollout.root?.terminal ? "cancelled" : r.outcome;
       await writeTraces(this.opts.runDir, {
         finalText: r.finalText,
         steps: r.steps,
@@ -1445,7 +1450,8 @@ export class Session {
         workdir: this.opts.workdir,
         // The run's ENDING as a category (`RolloutResult.outcome`): what an eval counts, so a content
         // refusal reads as `refused` and not as a wrong answer or a generic fault.
-        outcome: r.outcome,
+        outcome,
+        ...(signal ? { signal } : {}),
         ...(r.refusal ? { refusal: r.refusal } : {}),
         workers: [...this.rollout.workers.values()].map((w) => w.describe()),
         // One cost number for the whole run, including workers that were purged — the per-worker

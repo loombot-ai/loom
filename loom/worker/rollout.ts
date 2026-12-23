@@ -272,7 +272,7 @@ export interface RolloutOptions {
   tmpHandOff?: boolean;
 }
 
-type RunOutcome = "completed" | "refused" | "failed";
+type RunOutcome = "completed" | "refused" | "failed" | "cancelled";
 
 export interface RolloutResult {
   finalText: string;
@@ -287,6 +287,8 @@ export interface RolloutResult {
    *     completed   the root ended on its own; right or wrong is the verifier's business   exit 0
    *     refused     the root's last model call was a content refusal (`ContentRefusal`)   exit 3
    *     failed      any other harness fault: a provider error, a crashed loop            exit 1
+   *     cancelled   a signal or `session/cancel` ended it (`Session.#close`, never `result()`) — the signal's own
+   *                 status, or the client's
    *
    * `refused` is its own category because it is neither an answer nor a fault: the provider declined
    * THIS content, deterministically (12/12 trials of one eval), so scoring it as a wrong answer blames the

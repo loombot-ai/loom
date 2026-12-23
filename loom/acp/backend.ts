@@ -60,6 +60,8 @@ interface Entry {
   live?: LiveSession;
   /** A LOADED session's stored conversation, which it goes on in; absent = a new one (`#open` picks it). */
   sessionFile?: string;
+  /** Its LAST turn was cancelled: then that is how the session ended, and its summary says so (`close`). */
+  cancelled?: boolean;
 }
 
 /**
@@ -285,6 +287,7 @@ export class LoomBackend implements Backend {
     e.live ??= await this.#open(sessionId, e);
     const live = e.live;
     const turn = await live.turn(text, emit);
+    e.cancelled = turn.cancelled;
     const usage = await usageBetween(live.session.runDir, turn.startedAt, Date.now() + 1);
     await live.writeTrajectory();
     const trajectory = this.#trajectoryOf(sessionId);
@@ -325,11 +328,18 @@ export class LoomBackend implements Backend {
   }
 
   /** Close every session (the signal and end-of-input path): `Session.close` writes the traces and conversation. */
+  /** `session/cancel` for every session: what a close does FIRST (`acp/mod.ts`), so each prompt in flight is answered. */
+  cancelAll(): void {
+    for (const e of this.#entries.values()) e.live?.cancel();
+  }
+
   async close(): Promise<void> {
     const results = await Promise.allSettled(
-      [...this.#entries.values()].filter((e) => e.live).map((e) =>
-        e.live!.close(e.live!.session.rollout.result())
-      ),
+      [...this.#entries.values()].filter((e) => e.live).map((e) => {
+        const r = e.live!.session.rollout.result();
+        // HOW IT ENDED: a session whose last turn was cancelled ended cancelled (a signal says so on its own).
+        return e.live!.close(e.cancelled ? { ...r, outcome: "cancelled" } : r);
+      }),
     );
     for (const r of results) {
       if (r.status === "rejected") {

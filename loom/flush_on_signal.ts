@@ -3,10 +3,10 @@
 /**
  * Set the INSTANT a signal lands, before the flush starts — see `signalled` below.
  */
-let wasSignalled = false;
+let wasSignalled: Deno.Signal | undefined;
 
 /**
- * HAS THIS PROCESS BEEN SIGNALLED TO DIE?
+ * HAS THIS PROCESS BEEN SIGNALLED TO DIE? The signal, or `undefined`.
  *
  * A signal listener SUPPRESSES the default action, so the only thing that ends a signalled process is the
  * re-raise at the end of the handler below — which can only happen AFTER `await close()` has written the
@@ -16,9 +16,10 @@ let wasSignalled = false;
  * dying, which is how #64's CI failed at ~298ms with `a signalled loom must not report success`.
  *
  * So the top level asks this before it exits: after a signal there is NO exit code to report, and it waits
- * for the re-raise rather than racing it.
+ * for the re-raise rather than racing it. And the run's summary says it ended by this signal (`Session.#close`:
+ * `outcome: "cancelled"`, `signal`), because the close the handler runs is the one that writes it.
  */
-export function signalled(): boolean {
+export function signalled(): Deno.Signal | undefined {
   return wasSignalled;
 }
 
@@ -71,7 +72,7 @@ export function flushOnSignal(close: () => Promise<void>): () => void {
     const h = () => {
       if (flushing) return;
       flushing = true;
-      wasSignalled = true;
+      wasSignalled = sig;
       void (async () => {
         // AWAITED before re-raising, or the write loses the race with the process ending.
         await close().catch(() => {});

@@ -32,6 +32,9 @@ LOOM_SYSTEM_LIBRARY, LOOM_EXTRA_LIBRARY, and the provider's credentials.
 There is no time limit: the client's own deadline applies; on SIGTERM loom
 ends the turn and closes cleanly.`;
 
+/** How long a close waits for the prompts it cancelled to be answered: the cancel's own settle (5 s) and some. */
+const ANSWER_BOUND_MS = 10_000;
+
 /** A writer that puts each message on stdout as ONE line, whole, in call order. */
 export function lineWriter(
   out: { writeSync(p: Uint8Array): number },
@@ -98,18 +101,32 @@ export async function acpCommand(argv: string[]): Promise<number> {
     version: VERSION,
   });
 
-  // Closing writes every session's trace; the composed library copy goes after (a session reads it until then).
+  // Lines are dispatched WITHOUT awaiting their answers, so a `session/cancel` can overtake the prompt it
+  // cancels; each is held here until it is answered.
+  const answering = new Set<Promise<void>>();
+  const dispatch = (line: string) => {
+    const p = server.line(line).catch(() => {}).finally(() => answering.delete(p));
+    answering.add(p);
+  };
+
+  // A CLOSE ENDS THE TURN IN FLIGHT FIRST — a signal's and end of input's alike: every session is cancelled as
+  // `session/cancel` cancels it, and the prompts in flight are ANSWERED (`cancelled`, within the cancel's own
+  // settle) before anything closes. Then every session's trace and summary; the composed library copy goes after
+  // (a session reads it until then).
   let closing: Promise<void> | undefined;
-  const closeAll =
-    () => (closing ??= backend.close().finally(() =>
-      composed.scratch
-        ? Deno.remove(composed.scratch, { recursive: true }).catch(() => {})
-        : undefined
-    ));
+  const closeAll = () => (closing ??= (async () => {
+    backend.cancelAll();
+    let bound: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.all([...answering]),
+      new Promise((r) => bound = setTimeout(r, ANSWER_BOUND_MS)),
+    ]);
+    clearTimeout(bound);
+    await backend.close();
+    if (composed.scratch) await Deno.remove(composed.scratch, { recursive: true }).catch(() => {});
+  })());
   flushOnSignal(closeAll);
 
-  // Lines are dispatched WITHOUT awaiting their answers, so a `session/cancel` can overtake the prompt it
-  // cancels. End of input: nobody is left to read an answer, so closing stops whatever still runs.
   const dec = new TextDecoder();
   let buf = "";
   for await (const chunk of Deno.stdin.readable) {
@@ -118,7 +135,7 @@ export async function acpCommand(argv: string[]): Promise<number> {
     while ((nl = buf.indexOf("\n")) >= 0) {
       const line = buf.slice(0, nl);
       buf = buf.slice(nl + 1);
-      void server.line(line);
+      dispatch(line);
     }
   }
   if (buf.trim()) await server.line(buf);

@@ -53,9 +53,14 @@ environment (`LOOM_QUIESCE_GRACE_MS`, the provider's credentials).
 
 loom has no time limit of its own: the client's deadline applies. `--task-ttl`, `LOOM_TASK_TTL` and the older
 `LOOM_ACP_TTL_SEC` are refused (exit 2) with that sentence, so a client still setting one learns where its deadline went.
-SIGTERM, SIGINT, SIGHUP and end of input close every session in full. Every agent's trace is saved as soon as its
-transcript grows, and `loom-trajectory.json` is rewritten at once on a new call and every 2 s otherwise, so a
-SIGKILL still leaves both.
+SIGTERM, SIGINT, SIGHUP and end of input END THE TURN first — every session is cancelled as `session/cancel`
+cancels it, and each prompt in flight is answered `cancelled` (`mod.ts` `closeAll`) — then close every session in
+full: `meta.json` says `outcome: "cancelled"` (and `signal` for a signal), beside `usage.jsonl` and
+`loom-trajectory.json`. A SIGKILL cannot be caught: every agent's trace is saved as soon as its transcript grows,
+`usage.jsonl` gets a line per model call, and `loom-trajectory.json` is rewritten at once on a new call and every
+2 s otherwise, so a SIGKILL loses at most the turn in flight, about 2 s of trajectory, and the close-time summary.
+Harbor's own timeout path sends the agent no cancel and no SIGTERM — it cancels its exec and then removes the
+container — so under Harbor that SIGKILL is the ending to plan for.
 
 ## Where `loom-trajectory.json` goes
 
@@ -92,12 +97,13 @@ and send the last line as the prompt.
 
 ## How a turn ends
 
-| Ending                                | Task mode | `loom acp`                                                     |
-| ------------------------------------- | --------- | -------------------------------------------------------------- |
-| completed                             | exit 0    | `stopReason: "end_turn"`                                       |
-| the provider refused the content      | exit 3    | `stopReason: "refusal"`                                        |
-| a provider error outlived its retries | exit 1    | JSON-RPC error `-32001` on `session/prompt`, notices in `data` |
-| `session/cancel`                      | —         | `stopReason: "cancelled"`                                      |
+| Ending                                | Task mode           | `loom acp`                                                         |
+| ------------------------------------- | ------------------- | ------------------------------------------------------------------ |
+| completed                             | exit 0              | `stopReason: "end_turn"`                                           |
+| the provider refused the content      | exit 3              | `stopReason: "refusal"`                                            |
+| a provider error outlived its retries | exit 1              | JSON-RPC error `-32001` on `session/prompt`, notices in `data`     |
+| `session/cancel`                      | —                   | `stopReason: "cancelled"`                                          |
+| SIGTERM / SIGINT / SIGHUP             | the signal's status | the prompt in flight answers `cancelled`; then the signal's status |
 
 ACP has no "error" stop reason, hence the JSON-RPC error. An ACP session is interactive, so the error does not
 end it: the next prompt retries from the same transcript.
