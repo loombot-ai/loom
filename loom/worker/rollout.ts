@@ -437,9 +437,9 @@ export type RunMode = "interactive" | "task";
 /**
  * Which mode a run is when nobody says — and this is the ONE place it is decided.
  *
- * `"task"`, because every door except the CLI is a machine: a gym trial, a Harbor run, a test,
- * `new Rollout({...})`. Every door that has a person passes `"interactive"`: the CLI (`main.ts`), `loom acp`
- * (`acp/backend.ts`) and loombot.
+ * `"task"` (the run ends when the root first goes idle) is what a bare `new Rollout({...})` gets: the tests and
+ * `tools/trace_e2e.ts`. Every front end passes `"interactive"`: the CLI (`main.ts`), `loom acp` (`acp/backend.ts`)
+ * and loombot.
  */
 export const DEFAULT_RUN_MODE: RunMode = "task";
 

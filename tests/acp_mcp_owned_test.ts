@@ -222,8 +222,8 @@ function codes(msgs: Stored[]): string[] {
   return (call?.tool_calls ?? []).map((c: Stored) => JSON.parse(c.function.arguments).code);
 }
 
-// WHICH CALLS THE OPENING HOLDS: the client's mounts, and nothing else. loom has no task mode of its own to
-// add a read for - a run that is unattended says so in its own instruction.
+// WHICH CALLS THE OPENING HOLDS: the client's mounts, and nothing else - a run that is unattended says so in its
+// own instruction.
 Deno.test("opening, ACP: the client's mounts alone, and none at all without servers", async () => {
   assertEquals(codes((await acpRun([], ["a"], [{ final: "done" }])).msgs), MOUNT_A);
   assertEquals(codes((await acpRun([], [], [{ final: "done" }])).msgs), []);

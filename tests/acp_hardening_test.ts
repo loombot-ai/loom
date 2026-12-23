@@ -324,7 +324,6 @@ Deno.test("a signal ends loom acp with the shell's status for it: SIGHUP 129, SI
   }
 });
 
-// Moved here from CLI task mode's exit 3 (gone with task mode): the same ending, as the protocol says it.
 Deno.test("a content refusal is the prompt's `refusal` stop reason - neither end_turn nor an error - and is not retried", async () => {
   let calls = 0;
   const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen() {} }, async (req) => {

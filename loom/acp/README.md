@@ -20,7 +20,7 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
   client's `mcpServers` with `startWorker.mcp` (`protocol.ts` `fromAcp`, `mountCalls`): one call starts them all at
   once and answers which started (a server loom cannot start, SSE or a spec with no command or url, is named
   there with its reason), then one call per started server answers its load report. That is the whole opening:
-  loom has no task mode of its own, and a run that is unattended says so in its own instruction. So the servers are THE ROOT'S OWN — each costs it one slot, it can
+  a run that is unattended says so in its own instruction. So the servers are THE ROOT'S OWN — each costs it one slot, it can
   `stopWorker` and restart one, and **sub-agents do not see them** — and each result is the load report a
   self-mount gets; a refusal, the budget included, is that call's own error, and the session goes on. A
   server's `env` and `headers` are not in the code: the harness adds them to the root's mount of that server

@@ -207,8 +207,7 @@ export function spawnAcp(o: AcpSpawn) {
 }
 
 /**
- * ONE PROMPT'S ENDING AS AN EXIT CODE — the codes CLI task mode gave before `loom acp` was the only way to run a
- * task unattended, which a harness's results still read (`loom/acp/README.md` "How a turn ends"): `end_turn`
+ * ONE PROMPT'S ENDING AS AN EXIT CODE, for a harness that reads one (`loom/acp/README.md` "How a turn ends"): `end_turn`
  * with a clean exit is 0, a `refusal` is 3, and anything else — a JSON-RPC error (a provider error past its
  * retries), no answer, a `loom acp` that did not exit 0 — is 1.
  */

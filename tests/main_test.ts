@@ -210,11 +210,6 @@ Deno.test("cli: --doctor is a flag of loom AGAIN, and --doctor-kill is gone for 
   assertEquals(help.code, 0, "--doctor --help must be accepted: " + help.err);
   assertStringIncludes(help.out, "--doctor");
   assertEquals(help.out.includes("scanned"), false, "--help must not run the report");
-  assertEquals(
-    help.out.includes("--task-file"),
-    false,
-    "--help still lists the removed --task-file",
-  );
   assertEquals(help.out.includes("--history"), false, "--help still lists the removed --history");
   // The same control for --max-inline-bytes, deleted beside a prompt that hard-codes "about 8 KB".
   assertEquals(

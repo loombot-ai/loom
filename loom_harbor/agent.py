@@ -165,7 +165,7 @@ class ContentRefusedError(NonZeroAgentExitCodeError):
 def _exit_fault(rc: int | None) -> str | None:
     """What loom's exit code says about the TRIAL — None when the verifier's score is the whole story.
 
-    The codes are `loom/acp/client.ts` `exitCodeOf`'s, the same CLI task mode used to give: **0** the
+    The codes are `loom/acp/client.ts` `exitCodeOf`'s: **0** the
     prompt ended its turn, whatever the answer — a wrong answer is the verifier's business; **1** a
     harness fault — a provider error that outlived its retries, no answer, a `loom acp` that did not exit
     0; **2** bad usage of the client itself, which from this adapter means the ADAPTER built a wrong

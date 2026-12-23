@@ -1,9 +1,8 @@
 /**
  * `loom "message"` IS A CONVERSATION WITH A FIRST MESSAGE.
  *
- * CLI task mode is gone (CHANGELOG): the positional used to put loom in a one-shot mode whose answer went to
- * stdout. Now the TUI sends it as if it had been typed (`chat` in loom/cli/tui.tsx), the conversation stays
- * open for the next line, and `--resume <id> "message"` continues a conversation with it.
+ * The TUI sends it as if it had been typed (`chat` in loom/cli/tui.tsx), the conversation stays open for the
+ * next line, and `--resume <id> "message"` continues a conversation with it.
  *
  * Run under the pty fixture (tests/fixtures/tui_pty.ts), and skipped, said out loud, where no pty can be had.
  */
@@ -40,8 +39,7 @@ const textOf = (c: unknown) =>
 
 /**
  * One `loom` under a pty with `args`: wait for `answer` on screen, then TYPE `then` and wait for the
- * second answer - which only a conversation still open at the keyboard can give (the one-shot mode this
- * replaced exited after its first answer) - then Ctrl-D out.
+ * second answer - which only a conversation still open at the keyboard can give - then Ctrl-D out.
  */
 async function converse(
   dir: string,
