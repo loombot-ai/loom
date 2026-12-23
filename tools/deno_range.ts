@@ -7,8 +7,7 @@
  *     deno task test:range -- --suite      # and the WHOLE test suite under that runtime (minutes)
  *     deno task test:range -- --deno /path/to/deno-2.9.8   # a runtime already on this machine
  *
- * WHY THIS EXISTS (2026-10-22, Xiaohu). `packaging/loom.sh`
- * accepts `>= <pin>, < <next major>`, because semver promises a minor does not break and telling somebody
+ * WHY THIS EXISTS (2026-10-22, Xiaohu). `packaging/loom.sh` accepts `>= <pin>, < <next major>`, because semver promises a minor does not break and telling somebody
  * on 2.10 to DOWNGRADE to 2.9.7 is not defensible. THE DUTY THAT COMES WITH ACCEPTING A VERSION IS
  * TESTING IT: a runtime we say is supported, and have never run, is a stack trace waiting for a user.
  *

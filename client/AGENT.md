@@ -43,11 +43,7 @@ card t20261107-235135-2747). Two rules were being written twice and were moved t
 DIFFERENCES - where a request goes, what renews a session, whether a link can be dead - because a no-op
 standing where the other home works is an honest answer, not duplication. `tests/client_platform_shared_test.ts`
 holds both halves of that line, and the shared module may import nothing from `relay/` (it is in the LOCAL
-build's graph too). **THE SEVENTEENTH WAS `capabilities`, AND IT IS
-DELETED** (2026-10-29, census `docs/dev-vs-release-2026-10-29.md` F4): both platform files exported it, no
-file in `client/` imported it, and all it carried was the `LOOM_CAPS_ACCOUNT` / `LOOM_CAPS_PAIRING` pair -
-one flag whose only reader was that export, one read nowhere at all - so the flags went with it.
-`LOOM_CAPS_DEVICES` stays, because `client/panel.js:3678` gates the device list on it. **WHY `onSaid` IS IN
+build's graph too). `LOOM_CAPS_DEVICES` is a build flag because `client/panel.js:3678` gates the device list on it. **WHY `onSaid` IS IN
 THE SHARED SET**: a refusal must
 be drawn on a page that has been working for hours, `whenCarried` is a one-shot spent on the first answer, and
 a name only ONE build has is a name the panel cannot import. **WHY `onLinkUp` / `ridingLiveLink` ARE IN THE

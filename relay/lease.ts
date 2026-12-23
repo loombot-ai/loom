@@ -89,9 +89,7 @@ function unb64url(s: string): Uint8Array<ArrayBuffer> | null {
  * not exactly one of these - a character outside base64url, a length no encoder produces, a version that does
  * not match, junk in the payload.
  *
- * ONE SPLITTER FOR BOTH KINDS, and that is the point of the refactor: the machine's wire and the phone's differ
- * in their PREFIX and in which fields the payload must carry, and in nothing else. `parseLease` and
- * `parseClientLease` below are the two answers that differ, over this one reader.
+ * ONE SPLITTER FOR BOTH KINDS: the machine's wire and the phone's differ only in their PREFIX.
  */
 function splitWire(
   wire: string | null | undefined,
@@ -138,7 +136,11 @@ function commonFields(
 export function parseLease(wire: string | null | undefined):
   | { payload: Uint8Array<ArrayBuffer>; signature: Uint8Array<ArrayBuffer>; fields: Lease }
   | null {
-  const split = splitWire(wire, LEASE_PREFIX);
+  return parseWith(wire, LEASE_PREFIX);
+}
+
+function parseWith(wire: string | null | undefined, prefix: string) {
+  const split = splitWire(wire, prefix);
   if (!split) return null;
   const fields = commonFields(split.fields);
   if (!fields) return null;
@@ -151,11 +153,7 @@ export function parseLease(wire: string | null | undefined):
 export function parseClientLease(wire: string | null | undefined):
   | { payload: Uint8Array<ArrayBuffer>; signature: Uint8Array<ArrayBuffer>; fields: ClientLease }
   | null {
-  const split = splitWire(wire, CLIENT_PREFIX);
-  if (!split) return null;
-  const fields = commonFields(split.fields);
-  if (!fields) return null;
-  return { payload: split.payload, signature: split.signature, fields };
+  return parseWith(wire, CLIENT_PREFIX);
 }
 /** One imported key per distinct value, so a connection does not pay an import every time. */
 const keys = new Map<string, Promise<CryptoKey | null>>();

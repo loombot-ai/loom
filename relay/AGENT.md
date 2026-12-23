@@ -1,6 +1,6 @@
 ---
 name: relay
-description: Read before changing anything under relay/ — the wire protocol and admission, the lease the relay verifies, loombot's dial-out and door, and the phone's end of the link; plus the half that is NOT here any more (the Worker, the phone page, four rigs), and which of these files the other repo actually re-exports.
+description: Read before changing anything under relay/ — the wire protocol and admission, the lease the relay verifies, loombot's dial-out and door, and the phone's end of the link; plus where the other end lives, and which of these files the other repo actually re-exports.
 as_of: 2026-10-20
 ---
 
@@ -10,17 +10,9 @@ as_of: 2026-10-20
 `tests/relay_interface_test.ts` are the map. This file carries the other thing — the facts that are not
 visible from the file in front of you, and what to run before calling a change here done.
 
-**THE FIRST FACT IS WHAT LEFT.** This tree used to hold both ends of the relay. It holds one of them now:
-
-| what left                                                                                                                                                                               | when                    | where it is                                                                                                                                                                                                |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `relay/worker/` — the Worker, the per-device Durable Object, `routing.ts`, `say.ts`, `workerd.ts`, `contract.ts`, `wrangler.toml`, the hand-run rig, and the five tests that drove them | 2026-10-17 → 2026-10-19 | `~/Workspace/loombot-ai/loom-hq/apps/loom-relay/` (there is no `Workspace/loom-hq`; the repo root is `loombot-ai/loom-hq`)                                                                                 |
-| the phone PAGE — `relay/peer_page.ts`, `relay/peer/main.ts` (66 KB), `relay/peer/page.js` (147,523 B), `relay/peer/shell.ts`, `relay/peer/sw.ts`                                        | 2026-10-19              | **nowhere.** One change across two trees deleted the layer; the phone's page is the edge's client document now (`loom-hq/apps/loom-relay/assets/client/index.html`, built by `loom/tools/client_build.ts`) |
-| the rigs `relay/worker/{phone_check,new_page_check,credential_check,edge_check}.ts`                                                                                                     | with the Worker         | **in neither repo** as of tonight — a `find` over loom-hq matches none of those four names. Their assertions live on in loom-hq's `tests/relay_worker_test.ts` and `tools/dev_stack.ts`                    |
-| 28 tests (`relay_page_bundle_test.ts`, `relay_peer_page_test.ts`) and `relay_subresources_test.ts`                                                                                      | 2026-10-19 / 2026-10-17 | deleted with their subjects                                                                                                                                                                                |
-
-So a comment anywhere in this tree that cites `relay/worker/...` is a PRE-SPLIT path: read it as
-`loom-hq/apps/loom-relay/...`, or as a dead name (see the tail). 36 lines repo-wide still cite that prefix.
+**THE OTHER END IS IN ANOTHER REPO**: the Worker and its Durable Object are in `loom-hq/apps/loom-relay/`, and
+the phone's page is the edge's client document there (`assets/client/index.html`). A comment here that cites
+`relay/worker/...` means `loom-hq/apps/loom-relay/...`.
 
 ## What is here
 
@@ -101,7 +93,7 @@ say, and why a rig or a test that needs loombot belongs beside the test and not 
 
 ## loombot's end (`dial_out.ts`, `stream.ts`, `http.ts`, `door.ts`)
 
-- `~/.loom/config.json` no longer carries the relay: a WORKDIR's `<scope>/.loom/relay.json` does, and it is
+- A WORKDIR's `<scope>/.loom/relay.json` carries the relay, and it is
   minted by `loombot/account.ts` `relaySectionFor` (Bind, or `loom account login`). `RELAY_ORIGIN` defaults to
   `wss://relay.loombot.ai`; `relayConfigOf` mints nothing, and a workdir that never bound dials nothing.
 - One stream is one HTTP exchange. The FIRST data frame is the HEAD, JSON:
@@ -233,8 +225,8 @@ was removed were retired to `~/.loom/library/_removed/`.
 - **`proving-an-asset-is-unreachable`** — it lists three things its change "left dangling" in loom;
   `relay/peer/shell.ts` is now deleted too (2026-10-19). Its kill-by-port rule is the one to keep.
 - **`client-lease-two-entitlements`** — `isClientPath` is at `loom-hq/apps/loom-relay/routing.ts`, not
-  `relay/worker/routing.ts`; `admission.ts:126` says so itself. `verifyClientLease` (lease.ts:228) and
-  `clientLeaseProtocols` (admission.ts:138) are here, and the two-entitlements rule is unchanged.
+  `relay/worker/routing.ts`; `admission.ts` says so itself. `verifyClientLease` (lease.ts) and
+  `clientLeaseProtocols` (admission.ts) are here, and the two-entitlements rule is unchanged.
 - **`a-file-nothing-imports-passes-every-gate`** — it says `deno.json`'s gate names ONE entry point,
   `relay/peer/main.ts`. That file is deleted, and the gate is `tools/check_tree.ts`, which hands every file
   to `deno check` (441 of them today). Its method — count importers over BOTH repos, then check the file
