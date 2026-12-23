@@ -1440,6 +1440,7 @@ export class Session {
       // A SIGNAL IS AN ENDING, and the summary says so: `cancelled`, by that signal — unless the root had already
       // ended on its own (a task run whose answer was in). The handler's close is the one that writes this.
       const signal = signalled();
+      // So `completed` beside a `signal` is true: the root finished on its own and the signal came during the close.
       const outcome = signal && !this.rollout.root?.terminal ? "cancelled" : r.outcome;
       await writeTraces(this.opts.runDir, {
         finalText: r.finalText,

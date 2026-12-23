@@ -327,12 +327,12 @@ export class LoomBackend implements Backend {
     if (!this.#swept.has(cwd)) this.#swept.set(cwd, sweepAtStart(cwd, this.cfg.log));
   }
 
-  /** Close every session (the signal and end-of-input path): `Session.close` writes the traces and conversation. */
   /** `session/cancel` for every session: what a close does FIRST (`acp/mod.ts`), so each prompt in flight is answered. */
   cancelAll(): void {
     for (const e of this.#entries.values()) e.live?.cancel();
   }
 
+  /** Close every session (the signal and end-of-input path): `Session.close` writes the traces and conversation. */
   async close(): Promise<void> {
     const results = await Promise.allSettled(
       [...this.#entries.values()].filter((e) => e.live).map((e) => {

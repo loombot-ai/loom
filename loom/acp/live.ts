@@ -24,7 +24,12 @@ const ATIF_EVERY_MS = 2_000;
 /** An MCP result's text is cut here on the wire and in the record. */
 const MCP_TEXT_CAP = 20_000;
 /** How long a cancelled turn is given to hand off before the cancelled prompt answers anyway. */
-const CANCEL_SETTLE_MS = 5_000;
+export const CANCEL_SETTLE_MS = 5_000;
+/**
+ * How long the NEXT prompt waits, silently, for a cancelled turn that missed that settle to hand off (30 s) before it
+ * sends its own text — longer than the settle, because a late handoff that lands inside the new turn would end it.
+ */
+const OWED_SETTLE_MS = CANCEL_SETTLE_MS * 6;
 
 /** An MCP tool result as text: loom's repl-facing shape ({text, files}), then MCP's own ({content: [parts]}). */
 export function mcpText(result: unknown): string {
@@ -384,7 +389,7 @@ export class LiveSession {
       const owed = this.#owed;
       this.#owed = undefined;
       this.emit = () => {};
-      await this.#drain(owed, CANCEL_SETTLE_MS * 6);
+      await this.#drain(owed, OWED_SETTLE_MS);
       this.flush();
       this.buffered = [];
     }

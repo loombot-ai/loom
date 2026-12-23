@@ -18,6 +18,7 @@ import { replChild } from "../repl/repl.ts";
 import { VERSION } from "../version.ts";
 import { AcpServer } from "./protocol.ts";
 import { LoomBackend } from "./backend.ts";
+import { CANCEL_SETTLE_MS } from "./live.ts";
 import { composeSystemLibrary } from "./library_env.ts";
 
 export const ACP_USAGE =
@@ -32,8 +33,8 @@ LOOM_SYSTEM_LIBRARY, LOOM_EXTRA_LIBRARY, and the provider's credentials.
 There is no time limit: the client's own deadline applies; on SIGTERM loom
 ends the turn and closes cleanly.`;
 
-/** How long a close waits for the prompts it cancelled to be answered: the cancel's own settle (5 s) and some. */
-const ANSWER_BOUND_MS = 10_000;
+/** How long a close waits for the prompts it cancelled to be answered: twice the cancel's own settle (10 s). */
+const ANSWER_BOUND_MS = CANCEL_SETTLE_MS * 2;
 
 /** A writer that puts each message on stdout as ONE line, whole, in call order. */
 export function lineWriter(
@@ -118,6 +119,7 @@ export async function acpCommand(argv: string[]): Promise<number> {
     backend.cancelAll();
     let bound: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
+      // A SNAPSHOT: the prompts in flight when the close began. A line dispatched after it is not waited for.
       Promise.all([...answering]),
       new Promise((r) => bound = setTimeout(r, ANSWER_BOUND_MS)),
     ]);
