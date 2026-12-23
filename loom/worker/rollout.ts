@@ -438,8 +438,8 @@ export type RunMode = "interactive" | "task";
  * Which mode a run is when nobody says — and this is the ONE place it is decided.
  *
  * `"task"`, because every door except the CLI is a machine: a gym trial, a Harbor run, a test,
- * `new Rollout({...})`. The CLI derives the answer instead of defaulting (`main.ts`: a task argument
- * means task mode, no task plus a TTY means interactive), so it never reads this.
+ * `new Rollout({...})`. Every door that has a person passes `"interactive"`: the CLI (`main.ts`), `loom acp`
+ * (`acp/backend.ts`) and loombot.
  */
 export const DEFAULT_RUN_MODE: RunMode = "task";
 

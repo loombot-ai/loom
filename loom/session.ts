@@ -30,7 +30,6 @@ import type { ChatMessage } from "./providers/types.ts";
 import type { AttachmentLimits } from "./repl/sendable.ts";
 import type { FrontEnd } from "./worker/system_prompt.ts";
 import { ProcScan } from "./proctree.ts";
-import { UsageError } from "./usage_error.ts";
 import { DEFAULT_MAX_INLINE_IMAGES } from "./worker/output.ts";
 import { settleAll } from "./teardown.ts";
 import { detectShell } from "./detect_shell.ts";
@@ -91,7 +90,7 @@ export type SessionOptions = Omit<RolloutOptions, "provider"> & {
    * prompt (`FRONT_END_LINE`, `worker/system_prompt.ts`).
    *
    * Session-only for the same reason as `apps`: a fact about the SURROUNDINGS. loombot passes `"web"`
-   * (`loombot/registry.ts`), `loom` passes `"terminal"` in either mode (`main.ts`), `loom acp` always passes
+   * (`loombot/registry.ts`), `loom` passes `"terminal"` (`main.ts`), `loom acp` always passes
    * `"client"` (`acp/backend.ts`), and a test that
    * opens a session directly may pass nothing — absent is a prompt byte-identical to one from before this existed. It reaches the
    * ROOT only (`Rollout.start`); a sub-agent's person is its parent. No URL or port (ruling 4 of
@@ -101,15 +100,6 @@ export type SessionOptions = Omit<RolloutOptions, "provider"> & {
    * harness notice saying so (`frontEndNotice`).
    */
   frontEnd?: FrontEnd;
-  /**
-   * A conversation to START FROM — a `.jsonl` `--task-file` (`sessions.ts` `loadTaskConversation`),
-   * minus its last message, which is the `task`: the root begins with these messages already in its
-   * transcript and the task is sent AFTER them — exactly a resume, from a file that is not this run's
-   * conversation. Recorded in the run's `meta.json` as `task` (`taskRecord`), so an audit can tell the
-   * file's turns — the first `messages` lines of `root/trace/trace.jsonl`, the request last, until a
-   * compaction replaces that head — from the run's own.
-   */
-  seed?: { path: string; messages: ChatMessage[] };
 };
 
 /** Where each front end is, as the resume notice names it. */
@@ -272,30 +262,6 @@ export class Session {
     this.resumed = resumed;
   }
 
-  /** How many messages a `.jsonl` `--task-file` put in front of its request — 0 for any other run. */
-  get seeded(): number {
-    return this.opts.seed?.messages.length ?? 0;
-  }
-
-  /**
-   * The run's `meta.json` `task` for a `.jsonl` `--task-file`: its path; `messages`, the WHOLE file's
-   * count — the seeded turns AND the live request, so the root trace's first `messages` lines are the
-   * file as written; and the provider-billed input tokens of the FIRST request — the conversation's real
-   * size, which a sample asserts on (the estimate a resume starts from is four characters a token; this
-   * is the provider's count). `null` until a request reported usage; `undefined` for any other run.
-   */
-  taskRecord():
-    | { path: string; messages: number; firstRequestTokens: number | null }
-    | undefined {
-    const h = this.opts.seed;
-    if (!h) return undefined;
-    return {
-      path: h.path,
-      messages: h.messages.length + 1,
-      firstRequestTokens: this.rollout.root?.firstRequestTokens ?? null,
-    };
-  }
-
   /** Everything this run wrote: `meta.json`, `prompt/` and the `root/` agent folder. */
   get runDir(): string {
     return this.opts.runDir;
@@ -317,21 +283,11 @@ export class Session {
   static async open(opts: SessionOptions): Promise<Session> {
     const file = opts.sessionFile;
     const onDisk = file ? readSession(file) : undefined;
-    // Seeding a conversation that already HAS turns would put the fixture after (or instead of) them,
-    // and either answer is a guess — so a named session with something in it is refused, not merged.
-    if (opts.seed && onDisk?.length) {
-      throw new UsageError(
-        `--task-file ${opts.seed.path} cannot seed ${file}: that conversation already has ${onDisk.length} message(s) — name a new --session, or omit it`,
-      );
-    }
-    const resume = opts.seed ? opts.seed.messages : onDisk && trim(onDisk);
+    const resume = onDisk && trim(onDisk);
     // A crash between a tool call and its results leaves that orphan as the file's last line, and `trim`
     // drops it from what the model sees. The FILE must lose it too, at the first save: appended after, every
     // later turn would sit behind it, and the next load would trim back to the crash and drop them all.
-    // A seeded history is not in the file yet, so the first save writes it whole — which is what makes
-    // the run's own conversation resumable like any other.
-    let rewrite = opts.seed !== undefined ||
-      (onDisk !== undefined && resume!.length !== onDisk.length);
+    let rewrite = onDisk !== undefined && resume!.length !== onDisk.length;
     // Messages already on disk. Starts at 1 because a session file holds NON-SYSTEM
     // messages only — the prompt is rebuilt on every resume, which is what lets an edited
     // one take effect.
@@ -373,7 +329,7 @@ export class Session {
     // makes the shape's segments nameable in the first place.
     // The front end this conversation was LAST open in, read before this run records its own. Only from the
     // conversation's own folder: a run under the shared `.loom/runs` could be any conversation's.
-    const notice = file && !opts.seed && resume?.length && dirname(run) === dirname(file)
+    const notice = file && resume?.length && dirname(run) === dirname(file)
       ? frontEndNotice(opts.frontEnd, lastFrontEnd(dirname(run), basename(run)))
       : undefined;
     writeRunStart(run, opts.provider, undefined, undefined, opts.frontEnd);
@@ -567,13 +523,7 @@ export class Session {
         }
         : opts.onHandoff,
     });
-    // A seeded history is not a RESUME of this conversation, so `resumed` stays empty and nothing
-    // announces one; `seeded` is how a driver sees it.
-    const session = new Session(
-      { ...opts, runDir: run },
-      rollout,
-      opts.seed ? [] : resumed ?? [],
-    );
+    const session = new Session({ ...opts, runDir: run }, rollout, resumed ?? []);
     // The clear's half of the save bookkeeping — see `resetConversation`.
     session.#clearWatermark = fileStartsAgain;
     // The END of the run tries once more whatever the latch says: a run that finishes while a disk is
@@ -1203,11 +1153,6 @@ export class Session {
     return [...out];
   }
 
-  /** One shot: resolves when the tree goes quiescent. */
-  run(): Promise<RolloutResult> {
-    return this.rollout.run();
-  }
-
   /** Conversation: start the root and return immediately. Nobody awaits a worker. */
   start(): AgentWorker {
     this.#root = this.rollout.start();
@@ -1450,7 +1395,6 @@ export class Session {
         // One cost number for the whole run, including workers that were purged — the per-worker
         // list cannot provide it, because purging removes the record along with what it spent.
         totals: this.rollout.totals(),
-        ...(this.opts.seed ? { task: this.taskRecord() } : {}),
       });
     } catch (e) {
       traceError = e;

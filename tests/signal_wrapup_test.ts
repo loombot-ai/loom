@@ -9,7 +9,6 @@
  *
  *   - `loom acp`, SIGTERM and SIGINT: the prompt in flight is ANSWERED `cancelled` before the process exits;
  *   - `loom acp`, `session/cancel`, then end of input;
- *   - CLI task mode, SIGTERM and SIGINT (`LOOM_TRAJECTORY` for its trajectory);
  *   - CLI interactive, SIGTERM (a real pty: a terminal is what makes a run interactive).
  *
  * A SIGKILL cannot be caught; what it leaves is `acp_hardening_test.ts`'s.
@@ -52,14 +51,6 @@ async function records(base: string) {
   const usage = (await readRunText(join(run, "root", "trace", "usage.jsonl"))).trim().split("\n")
     .filter(Boolean);
   return { meta, usage };
-}
-
-/** The trace holds the call, so the turn really was in flight. */
-async function inFlight(base: string): Promise<boolean> {
-  for await (const e of walk(base, { match: [/root\/trace\/trace\.jsonl(\.gz)?$/] })) {
-    if ((await readRunText(e.path.replace(/\.gz$/, ""))).includes("sleep 30")) return true;
-  }
-  return false;
 }
 
 async function exited(child: Deno.ChildProcess, what: string): Promise<Deno.CommandStatus> {
@@ -156,51 +147,6 @@ Deno.test("loom acp, session/cancel then end of input: the summary says cancelle
     "the trajectory holds the cancelled call",
   );
 });
-
-for (const sig of ["SIGTERM", "SIGINT"] as const) {
-  Deno.test(`CLI task mode, ${sig} mid-call: the summary says cancelled by ${sig}, usage and trajectory written`, async () => {
-    // MUTANT: drop the signal reading in Session.#close - meta.json says "completed".
-    const dir = await scratchDir("signal-task-");
-    const ws = join(dir, "ws");
-    await Deno.mkdir(ws, { recursive: true });
-    const script = join(dir, "script.json");
-    await Deno.writeTextFile(script, JSON.stringify(SLEEPY));
-    const trajectory = join(dir, "loom-trajectory.json");
-    const child = new Deno.Command(Deno.execPath(), {
-      args: [
-        "run",
-        "-A",
-        join(repo, "loom/main.ts"),
-        "--provider",
-        `scripted:${script}`,
-        "do the thing",
-      ],
-      cwd: ws,
-      env: childEnv({ HOME: dir, LOOM_TRAJECTORY: trajectory }),
-      stdin: "null",
-      stdout: "null",
-      stderr: "null",
-    }).spawn();
-    try {
-      await until("the turn in its repl_sh call", () => inFlight(ws), null, 20_000);
-      child.kill(sig);
-      const status = await exited(child, sig);
-      assertEquals(status.signal, sig, "the process dies of the signal it was sent");
-      const { meta, usage } = await records(join(ws, ".loom"));
-      assertEquals([meta.outcome, meta.signal], ["cancelled", sig], JSON.stringify(meta));
-      assertEquals(usage.length, 1, "the one model call's usage");
-      assert(
-        (await Deno.readTextFile(trajectory)).includes("sleep 30"),
-        "the trajectory holds the call",
-      );
-    } finally {
-      try {
-        child.kill("SIGKILL");
-      } catch { /* gone */ }
-      await child.status;
-    }
-  });
-}
 
 /** The pid of the loom process under a pty (`script` runs it): the one whose command names `marker`. */
 async function loomPid(marker: string): Promise<number | undefined> {

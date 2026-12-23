@@ -1,8 +1,8 @@
-// THE BACKEND `loom acp` DRIVES: one `LiveSession` (`./live.ts`, the lifecycle task mode shares) per ACP session,
+// THE BACKEND `loom acp` DRIVES: one `LiveSession` (`./live.ts`) per ACP session,
 // opened like the CLI's interactive mode, so the agent loop, system prompt, repl, library, sub-agents, compaction
 // and MCP workers are loom's own. What this file adds is the ACP side: the client's MCP servers, a prompt as one
 // turn, its usage, its trajectory, and how it ended as a stop reason — or a JSON-RPC error for a provider error
-// that outlived its retries (ACP has no "error" stop reason; task mode exits 1 for the same thing).
+// that outlived its retries (ACP has no "error" stop reason).
 //
 // NO TIME LIMIT OF ITS OWN: the client's deadline applies. `session/cancel` ends the turn; SIGTERM, SIGINT and
 // SIGHUP end it and close every session (`../flush_on_signal.ts`) when a client sends them; a SIGKILL — which is how
@@ -297,7 +297,7 @@ export class LoomBackend implements Backend {
       ...(turn.leftRunning ? { leftRunning: true } : {}),
       ...(trajectory ? { trajectory } : {}),
     };
-    // HOW THE TURN ENDED (the mapping task mode makes into an exit code, `worker/rollout.ts` `result`): a refusal is
+    // HOW THE TURN ENDED (`./live.ts` `TurnEnd`): a refusal is
     // ACP's own "refusal"; a provider error has no stop reason in ACP, so it is the prompt's JSON-RPC ERROR.
     let stopReason: StopReason = turn.cancelled ? "cancelled" : "end_turn";
     if (stopReason === "end_turn" && turn.end === "refused") stopReason = "refusal";

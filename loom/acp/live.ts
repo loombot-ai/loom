@@ -1,6 +1,5 @@
-// A loom `Session` WATCHED from outside — the one owner of a session's lifecycle for both front ends. Task mode
-// (`main.ts`) opens it, runs `Session.run()` under it and closes it; `loom acp` (`./backend.ts`) opens it, runs
-// turns on it, cancels and closes it. What it adds to the Session:
+// A loom `Session` WATCHED from outside — the owner of a `loom acp` session's lifecycle: `./backend.ts` opens it,
+// runs turns on it, cancels and closes it. What it adds to the Session:
 //   - LIVE PERSISTENCE: every agent's trace is saved as soon as its transcript grows (an assistant message whose
 //     call is still running included), so a SIGKILL leaves it;
 //   - `loom-trajectory.json` (`./atif.ts`), rewritten at once on a new tool call and every 2 s otherwise;
@@ -65,7 +64,7 @@ export interface LiveConfig {
 // deno-lint-ignore no-explicit-any
 type AnyWorker = any;
 
-/** How a turn ended, read off the Session — what task mode maps to an exit code and `loom acp` to a stop reason. */
+/** How a turn ended, read off the Session — what `loom acp` maps to a stop reason. */
 export type TurnEnd = "completed" | "refused" | "provider_error";
 
 /** A provider error that outlived its retries, as the agent loop reports it (`worker/agent.ts`): a handoff notice. */
@@ -441,20 +440,6 @@ export class LiveSession {
     this.#cancel?.();
   }
 
-  /**
-   * TASK MODE: the Session's own `run()` (its ending, its result — so the exit code is unchanged), watched.
-   */
-  async runTask(): Promise<RolloutResult> {
-    this.emit = () => {}; // no transport: nothing is projected anywhere
-    this.buffered = [];
-    const unwatch = this.#watch();
-    try {
-      return await this.session.run();
-    } finally {
-      unwatch();
-    }
-  }
-
   /** Flush on the tick and on the root's progress while something runs; the returned stop flushes once more. */
   #watch(): () => void {
     // A poll, and why no event replaces it: only the ROOT reports progress (`#progress` below); a sub-agent
@@ -483,8 +468,7 @@ export class LiveSession {
     this.closed = true;
     if (this.#atifTimer) clearTimeout(this.#atifTimer);
     this.flush(); // persists every grown transcript, the in-flight assistant message included
-    // A FAILED CLOSE IS RETHROWN, after the trajectory: task mode's exit 1 for a trace that could not be written
-    // (main.ts's outer catch, "harness fault") depends on it reaching main.
+    // A FAILED CLOSE IS RETHROWN, after the trajectory: a trace that could not be written is the caller's to report.
     let failure: unknown;
     try {
       await this.session.close(result);

@@ -1,4 +1,4 @@
-// ONE RESOLVER AND ONE KEY CHECK FOR EVERY FRONT END - the CLI (task mode and interactive), `loom acp` and
+// ONE RESOLVER AND ONE KEY CHECK FOR EVERY FRONT END - the CLI (at a terminal: `atTerminal`), `loom acp` and
 // loombot - measured through each door rather than on the shared functions, because the copies this replaced
 // each agreed with the shared function and disagreed with each other about WHEN.
 //
@@ -14,6 +14,7 @@ import { dirname, fromFileUrl, join } from "@std/path";
 import { childEnv } from "./spawned.ts";
 import { until } from "./poll.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { atTerminal, ptySupport } from "./fixtures/tui_pty.ts";
 import { addPii, piiPath } from "../loom/pii.ts";
 import { clearProviderRegistry, configPath, missingKeyEntry } from "../loom/providers/config.ts";
 import { Registry } from "../loombot/registry.ts";
@@ -57,17 +58,24 @@ async function scriptFile(steps: unknown[]): Promise<string> {
   return p;
 }
 
-async function loom(args: string[], home: string) {
-  const out = await new Deno.Command(Deno.execPath(), {
-    args: ["run", "-A", join(repo, "loom/main.ts"), ...args],
-    cwd: await scratchDir("front-end-wd-"),
-    env: childEnv({ HOME: home }),
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
-  const dec = new TextDecoder();
-  return { code: out.code, said: dec.decode(out.stdout) + dec.decode(out.stderr) };
+/** The pty the CLI door needs, or why there is none: its tests are skipped, said out loud, without one. */
+const noPty = await ptySupport();
+if (noPty) console.log("front-end CLI pty tests SKIPPED: " + noPty);
+const cliTest = (name: string, fn: () => Promise<void>) =>
+  Deno.test({ name, ignore: noPty !== null, sanitizeResources: false, fn });
+
+/**
+ * `loom <args>` at a terminal, its first message "go". `converse`: what to wait for on screen before Ctrl-D (an
+ * answer, or the provider error the conversation shows and stays open on); absent, loom exits before any UI.
+ * `said` is the screen and stderr together. Wide, so a one-line notice is one row.
+ */
+async function loom(args: string[], home: string, converse?: string) {
+  const r = await atTerminal(
+    await scratchDir("front-end-wd-"),
+    [Deno.execPath(), "run", "-A", join(repo, "loom/main.ts"), ...args],
+    { env: { HOME: home }, converse, cols: 400 },
+  );
+  return { code: r.code, said: r.screen.join("\n") + "\n" + r.err };
 }
 
 // deno-lint-ignore no-explicit-any
@@ -134,13 +142,16 @@ async function acp(home: string, env: Record<string, string> = {}) {
 // THE ONE-OFF RULE, ON ALL THREE DOORS
 // ---------------------------------------------------------------------------------------------------
 
-Deno.test("one-off rule, CLI: a broken config file does not stop `--provider scripted:`", async () => {
-  const home = await brokenHome();
-  const s = await scriptFile([{ final: "ONE-OFF-OK" }]);
-  const r = await loom(["go", "--provider", "scripted:" + s], home);
-  assertEquals(r.code, 0, r.said);
-  assert(!r.said.includes("not json"), "the config file was never read: " + r.said);
-});
+cliTest(
+  "one-off rule, CLI: a broken config file does not stop `--provider scripted:`",
+  async () => {
+    const home = await brokenHome();
+    const s = await scriptFile([{ final: "ONE-OFF-OK" }]);
+    const r = await loom(["go", "--provider", "scripted:" + s], home, "ONE-OFF-OK");
+    assertEquals(r.code, 0, r.said);
+    assert(!r.said.includes("not json"), "the config file was never read: " + r.said);
+  },
+);
 
 Deno.test("one-off rule, loom acp: a broken config file does not stop a `scripted:` session", async () => {
   const home = await brokenHome();
@@ -216,12 +227,13 @@ async function entryHome(
   return home;
 }
 
-Deno.test("key: an entry's named keyEntry is sent", async () => {
+cliTest("key: an entry's named keyEntry is sent", async () => {
   const llm = stub();
   try {
     await loom(
       ["go"],
       await entryHome({ baseUrl: llm.url, keyEntry: KEY }, { [KEY]: "sk-named-0123456789" }),
+      "provider error",
     );
     assertEquals(llm.auth[0], "Bearer sk-named-0123456789");
   } finally {
@@ -229,26 +241,31 @@ Deno.test("key: an entry's named keyEntry is sent", async () => {
   }
 });
 
-Deno.test("key: --provider-key NAME picks a one-off's key", async () => {
+cliTest("key: --provider-key NAME picks a one-off's key", async () => {
   const llm = stub();
   try {
     const home = await entryHome({ baseUrl: llm.url }, {
       MY_KEY: "sk-flag-0123456789",
       OPENAI_API_KEY: "sk-default-x",
     });
-    await loom(["go", "--provider", `openai:m@${llm.url}`, "--provider-key", "MY_KEY"], home);
+    await loom(
+      ["go", "--provider", `openai:m@${llm.url}`, "--provider-key", "MY_KEY"],
+      home,
+      "provider error",
+    );
     assertEquals(llm.auth[0], "Bearer sk-flag-0123456789", "the named key, not the default");
   } finally {
     await llm.close();
   }
 });
 
-Deno.test("key: no keyEntry, the protocol's default name in pii: that key is sent", async () => {
+cliTest("key: no keyEntry, the protocol's default name in pii: that key is sent", async () => {
   const llm = stub();
   try {
     await loom(
       ["go"],
       await entryHome({ baseUrl: llm.url }, { OPENAI_API_KEY: "sk-default-0123456789" }),
+      "provider error",
     );
     assertEquals(llm.auth[0], "Bearer sk-default-0123456789");
   } finally {
@@ -256,62 +273,85 @@ Deno.test("key: no keyEntry, the protocol's default name in pii: that key is sen
   }
 });
 
-Deno.test("key: no key anywhere is SENT with no key — and so is a named keyEntry with no value; nothing is refused", async () => {
-  for (const entry of [{}, { keyEntry: KEY }]) {
-    const llm = stub();
-    try {
-      const r = await loom(["go"], await entryHome({ baseUrl: llm.url, ...entry }));
-      assertEquals(llm.requests.length > 0, true, "the request was sent: " + r.said);
-      assertEquals(llm.auth[0], NO_KEY_HEADER, "with no key");
-    } finally {
-      await llm.close();
+cliTest(
+  "key: no key anywhere is SENT with no key — and so is a named keyEntry with no value; nothing is refused",
+  async () => {
+    for (const entry of [{}, { keyEntry: KEY }]) {
+      const llm = stub();
+      try {
+        const r = await loom(
+          ["go"],
+          await entryHome({ baseUrl: llm.url, ...entry }),
+          "provider error",
+        );
+        assertEquals(llm.requests.length > 0, true, "the request was sent: " + r.said);
+        assertEquals(llm.auth[0], NO_KEY_HEADER, "with no key");
+      } finally {
+        await llm.close();
+      }
     }
-  }
-});
+  },
+);
 
 /** The actionable sentence for entry `e` at `url`, rejected with 401. */
 const rejected = (url: string, tail: string) =>
   `${url} rejected the request (401): loom sent ${tail}`;
 
-Deno.test("auth rejection, CLI: what loom sent, and the fix — entry, named-but-empty entry, and one-off", async () => {
-  const llm = stub(401);
-  try {
-    const plain = await loom(["go"], await entryHome({ baseUrl: llm.url }));
-    assertStringIncludes(
-      plain.said,
-      rejected(llm.url, "no key. Set keyEntry on provider entry e, or put OPENAI_API_KEY in pii."),
-    );
-    const named = await loom(["go"], await entryHome({ baseUrl: llm.url, keyEntry: KEY }));
-    assertStringIncludes(
-      named.said,
-      rejected(llm.url, `no key — keyEntry ${KEY} has no value in pii. Put ${KEY} in pii.`),
-      "a named key never falls back to the default, so the default is not offered",
-    );
-    const keyed = await loom(
-      ["go"],
-      await entryHome({ baseUrl: llm.url, keyEntry: KEY }, { [KEY]: "sk-wrong-0123456789" }),
-    );
-    assertStringIncludes(
-      keyed.said,
-      rejected(
-        llm.url,
-        `the key ${KEY}. ${KEY} was refused: replace its value in pii, or set keyEntry on provider entry e to another key.`,
-      ),
-      "the NAME of what was sent, and that its value is what to change",
-    );
-    assert(!keyed.said.includes("sk-wrong-0123456789"), "never its value");
-    const oneOff = await loom(
-      ["go", "--provider", `openai:m@${llm.url}`],
-      await scratchDir("front-end-home-"),
-    );
-    assertStringIncludes(
-      oneOff.said,
-      rejected(llm.url, "no key. Pass --provider-key NAME, or put OPENAI_API_KEY in pii."),
-    );
-  } finally {
-    await llm.close();
-  }
-});
+cliTest(
+  "auth rejection, CLI: what loom sent, and the fix — entry, named-but-empty entry, and one-off",
+  async () => {
+    const llm = stub(401);
+    try {
+      const plain = await loom(
+        ["go"],
+        await entryHome({ baseUrl: llm.url }),
+        "rejected the request",
+      );
+      assertStringIncludes(
+        plain.said,
+        rejected(
+          llm.url,
+          "no key. Set keyEntry on provider entry e, or put OPENAI_API_KEY in pii.",
+        ),
+      );
+      const named = await loom(
+        ["go"],
+        await entryHome({ baseUrl: llm.url, keyEntry: KEY }),
+        "rejected the request",
+      );
+      assertStringIncludes(
+        named.said,
+        rejected(llm.url, `no key — keyEntry ${KEY} has no value in pii. Put ${KEY} in pii.`),
+        "a named key never falls back to the default, so the default is not offered",
+      );
+      const keyed = await loom(
+        ["go"],
+        await entryHome({ baseUrl: llm.url, keyEntry: KEY }, { [KEY]: "sk-wrong-0123456789" }),
+        "rejected the request",
+      );
+      assertStringIncludes(
+        keyed.said,
+        rejected(
+          llm.url,
+          `the key ${KEY}. ${KEY} was refused: replace its value in pii, or set keyEntry on provider entry e to another key.`,
+        ),
+        "the NAME of what was sent, and that its value is what to change",
+      );
+      assert(!keyed.said.includes("sk-wrong-0123456789"), "never its value");
+      const oneOff = await loom(
+        ["go", "--provider", `openai:m@${llm.url}`],
+        await scratchDir("front-end-home-"),
+        "rejected the request",
+      );
+      assertStringIncludes(
+        oneOff.said,
+        rejected(llm.url, "no key. Pass --provider-key NAME, or put OPENAI_API_KEY in pii."),
+      );
+    } finally {
+      await llm.close();
+    }
+  },
+);
 
 Deno.test("auth rejection, loom acp: the first prompt answers what loom sent and the fix", async () => {
   const llm = stub(401);
@@ -375,23 +415,40 @@ Deno.test("auth rejection, loombot: the first message shows what loom sent and t
   }
 });
 
-Deno.test("key: --provider-key with a config ENTRY is a usage error (the entry names its own key)", async () => {
-  const llm = stub();
-  try {
-    const r = await loom(
-      ["go", "--provider", "e", "--provider-key", "MY_KEY"],
-      await entryHome({ baseUrl: llm.url }),
-    );
-    assertEquals(r.code, 2, r.said);
-    assertStringIncludes(
-      r.said,
-      "--provider-key is for a one-off --provider spec; 'e' is a config entry",
-    );
-    assertEquals(llm.requests, [], "nothing sent");
-  } finally {
-    await llm.close();
-  }
-});
+cliTest(
+  "key: --provider-key with a config ENTRY is a usage error (the entry names its own key)",
+  async () => {
+    const llm = stub();
+    try {
+      const r = await loom(
+        ["go", "--provider", "e", "--provider-key", "MY_KEY"],
+        await entryHome({ baseUrl: llm.url }),
+      );
+      assertEquals(r.code, 2, r.said);
+      assertStringIncludes(
+        r.said,
+        "--provider-key is for a one-off --provider spec; 'e' is a config entry",
+      );
+      assertEquals(llm.requests, [], "nothing sent");
+    } finally {
+      await llm.close();
+    }
+  },
+);
+
+/** `loom --doctor` with NO terminal: on one it would ask whether to kill what it found. */
+async function doctor(home: string) {
+  const out = await new Deno.Command(Deno.execPath(), {
+    args: ["run", "-A", join(repo, "loom/main.ts"), "--doctor"],
+    cwd: await scratchDir("front-end-wd-"),
+    env: childEnv({ HOME: home }),
+    stdin: "null",
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  const dec = new TextDecoder();
+  return { code: out.code, said: dec.decode(out.stdout) + dec.decode(out.stderr) };
+}
 
 // THE WARNINGS ARE INFORMATIONAL and list only a NAMED key with no value (`missingKeyEntry`).
 Deno.test("warnings: the doctor lists a named key with no value, and nothing for an entry that names none", async () => {
@@ -399,9 +456,9 @@ Deno.test("warnings: the doctor lists a named key with no value, and nothing for
   assertEquals(missingKeyEntry({}), undefined);
   const llm = stub();
   try {
-    const none = await loom(["--doctor"], await entryHome({ baseUrl: llm.url }));
+    const none = await doctor(await entryHome({ baseUrl: llm.url }));
     assert(!none.said.includes("needs the pii entry"), none.said);
-    const named = await loom(["--doctor"], await entryHome({ baseUrl: llm.url, keyEntry: KEY }));
+    const named = await doctor(await entryHome({ baseUrl: llm.url, keyEntry: KEY }));
     assertStringIncludes(named.said, "needs the pii entry " + KEY);
   } finally {
     await llm.close();

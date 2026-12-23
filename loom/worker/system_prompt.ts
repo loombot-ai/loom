@@ -51,9 +51,8 @@ export interface Caps {
 /**
  * Which front end the ROOT agent talks to its person through — told in one line (`FRONT_END_LINE`).
  *
- * A fact about the SURROUNDINGS, like `SessionOptions.apps`: loombot passes `"web"`, an interactive `loom`
- * passes `"terminal"` (CLI task mode too: its reply is text on a terminal's stdout, and it has no app layer),
- * `loom acp` always passes `"client"`, and tests that open a session directly pass nothing. ONE line per
+ * A fact about the SURROUNDINGS, like `SessionOptions.apps`: loombot passes `"web"`, `loom`
+ * passes `"terminal"`, `loom acp` always passes `"client"`, and tests that open a session directly pass nothing. ONE line per
  * interface, never per mode: whether anyone will answer is the task's own instruction to say, not loom's. Only
  * the ROOT is told — a sub-agent's "person" is its parent, which briefs it if the front end matters. NO URL and NO port, on purpose
  * (`tracking:apps-register-themselves` ruling 4): an app never learns loombot's port, and loombot's bind

@@ -1,7 +1,7 @@
 // The ROOT agent is told which front end it talks through, in one line of its system prompt — and nothing
 // else is: a sub-agent's person is its parent. Pinned here: each front end's line, the ABSENT case being
 // byte-identical to the prompt from before the option existed, root-only (a child and the root's own
-// compactor), the wiring at every door (main.ts "terminal" in either mode; loom acp "client", always), and
+// compactor), the wiring at every door (main.ts "terminal"; loom acp "client", always), and
 // the resume notice in both directions and its absence when unchanged or unknown.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
@@ -121,12 +121,12 @@ Deno.test("front end: the ROOT is told and a SUB-AGENT is not", async () => {
   }
 });
 
-Deno.test("front end: main.ts says terminal in both modes - one line per interface, never per mode", () => {
-  // MUTANT: make task mode pass nothing again (`ctx.mode === "interactive" ? ... : {}`). The task assert fails.
+Deno.test("front end: main.ts says terminal - one line per interface", () => {
   const args = parseFlags(["--provider", "scripted:x.json"]);
-  const ctx = { workdir: "/w", task: "", sessionFile: "/w/c.jsonl" };
-  assertEquals(sessionOptions(args, { ...ctx, mode: "interactive" }).frontEnd, "terminal");
-  assertEquals(sessionOptions(args, { ...ctx, mode: "task" }).frontEnd, "terminal");
+  assertEquals(
+    sessionOptions(args, { workdir: "/w", sessionFile: "/w/c.jsonl" }).frontEnd,
+    "terminal",
+  );
 });
 
 /** The system prompt `loom acp`'s root was given — read from the run's `prompt/system-*.md`. */

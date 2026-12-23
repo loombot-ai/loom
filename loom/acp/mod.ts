@@ -1,6 +1,6 @@
 // `loom acp` — loom as an Agent Client Protocol agent on stdio (https://agentclientprotocol.com).
 //
-// The wire is `./protocol.ts`; the agent is `./backend.ts`, on the session lifecycle task mode shares (`./live.ts`).
+// The wire is `./protocol.ts`; the agent is `./backend.ts`, on the session lifecycle in `./live.ts`.
 // So `loom acp` is a MODE of the one harness, not a second agent: the loop, the prompt, the repl and its
 // verbs, the library, sub-agents and compaction are unchanged, and only the front end differs.
 //

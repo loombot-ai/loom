@@ -2,30 +2,24 @@
 // interface-agnostic part) and cli/mod.ts (the terminal driver), so a different
 // front end replaces one file instead of refactoring loom.
 //
-//   loom "task"                  one shot in the current directory
-//   loom                         a conversation, when stdin is a terminal
-//   echo "task" | loom           one shot, task from the pipe
+//   loom                         a conversation in the current directory
+//   loom "message"               the same conversation, with "message" sent as if typed first
 //
-// Exit code: 0 for every agent outcome — a spent step budget, a wrong answer — because
-// scoring is the gym's job (loom-hq/docs/runner.md §Exit code). 2 is BAD USAGE (the command was
-// wrong: an unknown flag, a refused value, no task). 1 is everything else that stops a run:
-// a harness fault (provider/bridge failure, a throw from run or close). 3 is the
-// provider REFUSING the content (a safety filter; `ContentRefusal`) — neither an answer nor a fault.
+// Exit code: 0 when the conversation ends, 2 is BAD USAGE (the command was wrong: an unknown flag, a
+// refused value), 1 is everything else that stops a run: a harness fault (a crashed root
+// loop, a throw from open or close).
 import { flushOnSignal, parkForSignal, signalled } from "./flush_on_signal.ts";
 import { agentOptions, checkFlagValues, type LoomArgs, parseFlags, UsageError } from "./flags.ts";
 import { type Handoff, Session } from "./session.ts";
 import { replChild } from "./repl/repl.ts";
 import {
   endingNotice,
-  isConversationTaskFile,
   listSessions,
-  loadTaskConversation,
   resumeNotice,
   sessionId,
   sessionName,
   sessionPath,
 } from "./sessions.ts";
-import type { ChatMessage } from "./providers/types.ts";
 // The library owns the default because the PROMPT sentence is built there; the USAGE text below reads the
 // same constant, and `flags.ts` seeds the flag from it, so no door can default differently.
 import { ensureUserLibrary, userLibrary } from "./library.ts";
@@ -33,7 +27,7 @@ import { homeDir } from "./home.ts";
 import { AGENT_LOG, rootAgentDir } from "./layout.ts";
 import { join } from "@std/path";
 import { startNotes, sweepAtStart } from "./start_notes.ts";
-import { DEFAULT_MAX_CONTEXT, DEFAULT_MAX_PROCESSES, type RunMode } from "./worker/rollout.ts";
+import { DEFAULT_MAX_CONTEXT, DEFAULT_MAX_PROCESSES } from "./worker/rollout.ts";
 import { DEFAULT_MAX_INLINE_IMAGES } from "./worker/output.ts";
 
 // Bedrock's output cap from its import-free file, NOT from `bedrock.ts`, which would load the AWS SDK into
@@ -48,18 +42,12 @@ import { ReplUnavailableError } from "./deno_cli.ts";
 // Every default below is INTERPOLATED, never retyped. Each used to appear twice — once as the real
 // value and once as a number in this text — with nothing keeping them equal, and a `--help` that
 // misstates a default is worse than one that omits it.
-const USAGE = `usage: loom [task] [options]
+const USAGE = `usage: loom [message] [options]
 
-A TASK puts loom in TASK MODE: solve it and exit. NO task means an
-INTERACTIVE conversation - a line you type is a message, Ctrl-D finishes.
-The task is the argument, --task-file, or stdin; with no task and no
-terminal there is nothing to do, which is an error.
+A conversation at this terminal - a line you type is a message, Ctrl-D
+finishes. A MESSAGE argument is sent first, as if you had typed it; with
+--resume it continues that conversation.
 
-  --task-file FILE     the task from a file; its name decides the shape.
-                       A FILE ending in .jsonl is a CONVERSATION, whose
-                       LAST message must be a user message - the request this
-                       run answers. NOT checked: that the
-                       conversation matches the disk
   --add-dir DIR        another package the agent may READ AND WRITE, beyond the
                        workdir; repeatable
   --library DIR        THE USER LIBRARY for this run: read AND written, created
@@ -113,8 +101,7 @@ why a value is refused.
 /**
  * ONE LINE FROM THE TERMINAL, for the wizard - and the ONLY place in loom that reads a line of input.
  *
- * THE QUESTION GOES TO STDERR: stdout carries a task run's result, and a prompt printed there would land in
- * a gym's answer. The terminal is in cooked mode, so the tty echoes what is typed and this reads a byte at
+ * THE QUESTION GOES TO STDERR, where every other line loom prints before the UI is up goes. The terminal is in cooked mode, so the tty echoes what is typed and this reads a byte at
  * a time until the newline.
  *
  * `undefined` MEANS THE INPUT ENDED, which is how Ctrl-D abandons the wizard. The alternative - returning
@@ -136,68 +123,20 @@ async function askAtTerminal(question: string): Promise<string | undefined> {
   return new TextDecoder().decode(new Uint8Array(typed));
 }
 
-/**
- * WHAT to do and HOW to read it: the task, and whether this is a conversation.
- *
- * Three sources in priority order — `--task-file`, the positional, then stdin — and the mode falls out
- * of the same question. Keyed on `isTerminal` rather than merely "no task", so `echo task | loom` still
- * works: a pipe means stdin carries the task, a terminal means it carries chat.
- *
- * `null` means bad usage: no task, no terminal, and nothing on stdin.
- */
-/** A `--task-file` that cannot be read is the COMMAND being wrong (exit 2), not the run failing. */
-async function readTaskFile(path: string): Promise<string> {
-  try {
-    return await Deno.readTextFile(path);
-  } catch (e) {
-    throw new UsageError(`cannot read --task-file ${path}: ${e instanceof Error ? e.message : e}`);
-  }
-}
-
-async function resolveTask(
-  args: Args,
-): Promise<
-  { task: string; mode: RunMode; seed?: { path: string; messages: ChatMessage[] } } | null
-> {
-  // A `.jsonl` --task-file is a CONVERSATION whose last message is the task (`loadTaskConversation`);
-  // decided by the name alone. The positional and stdin are always plain text.
-  const file = args["task-file"];
-  if (file && isConversationTaskFile(file)) {
-    const { seed, request } = loadTaskConversation(file);
-    return { task: request, mode: "task", seed: { path: file, messages: seed } };
-  }
-  let task = file ? await readTaskFile(file) : (args._[0] as string | undefined) ?? "";
-  // DERIVED, never forced: a task means TASK mode, no task means a conversation. There is deliberately
-  // no flag to override it — a mode you can state in one sentence beats one you can also force, and
-  // forcing it only ever mattered for a pipe, where stdin is ambiguous between the task and chat input.
-  // This is the only door that derives a mode; every other caller passes one or gets
-  // `DEFAULT_RUN_MODE`.
-  const mode: RunMode = !task && Deno.stdin.isTerminal() ? "interactive" : "task";
-  if (mode === "task" && !task) {
-    task = Deno.stdin.isTerminal() ? "" : (await new Response(Deno.stdin.readable).text()).trim();
-    if (!task) return null;
-  }
-  return { task, mode };
-}
-
 /** What only the call site knows: the invocation, and the display it is driving. */
 interface OpenCtx {
   workdir: string;
-  /** Empty on every session after the first — the task belongs to the invocation, not to each one. */
-  task: string;
   sessionFile: string;
-  mode: RunMode;
   obs?: { onHandoff: (h: Handoff) => void; onProgress: () => void };
-  /** A `.jsonl` `--task-file`'s messages BEFORE its request: the first session only, like the task. */
-  seed?: { path: string; messages: ChatMessage[] };
 }
 
 /**
- * Flags -> `SessionOptions`: the shared mapping, plus the four things only THIS door knows.
+ * Flags -> `SessionOptions`: the shared mapping, plus the three things only THIS door knows.
  *
  * Every knob a flag decides is in `agentOptions` (`loom/flags.ts`), which `loombot` spreads too — so a new
  * flag is added once and both doors have it. What is left here is the invocation: where the agent works,
- * what it was asked, which file the conversation lives in, and whether this is a conversation at all.
+ * which file the conversation lives in, and the display it drives. The first message is not one of them:
+ * the TUI sends it as if typed (`cli/tui.tsx` `chat`).
  */
 export function sessionOptions(
   args: Args,
@@ -211,15 +150,12 @@ export function sessionOptions(
     // Non-null because `main` refuses a missing `--provider` as bad usage before reaching here. The
     // assertion is the type system's price for validating in the one place that can print usage.
     provider: args.provider!,
-    // The task belongs to the invocation, not to every session you visit afterwards.
-    task: ctx.task,
+    // No task: the root waits for the person, and the first message is typed (`chat`).
+    task: "",
     sessionFile: ctx.sessionFile,
-    mode: ctx.mode,
-    ...(ctx.seed ? { seed: ctx.seed } : {}),
-    // A TERMINAL in both modes: task mode's reply is text on its stdout too, and neither has an app layer.
+    mode: "interactive",
     frontEnd: "terminal",
-    // Both are the same signal — "look at the transcript again". Interactive only: task-mode
-    // stdout is the result channel a gym parses.
+    // Both are the same signal — "look at the transcript again".
     onHandoff: ctx.obs?.onHandoff,
     onProgress: ctx.obs?.onProgress,
   };
@@ -264,11 +200,8 @@ async function main(): Promise<number> {
   // EXACTLY the one word, with nothing after it but `--help` (the report IS this command's help). There are
   // NO SUBCOMMANDS, deliberately: the wizard a bare `loom` runs is how an entry gets
   // created, so this stays the thing that TELLS you what a machine would run. `providers` is ALSO a legal
-  // TASK - the positional truly is the task (`resolveTask`) - so the word stays reserved as narrowly as it
-  // can be:
-  // is also a legal TASK — the positional really is the task (`resolveTask`) — so the word is reserved as
-  // narrowly as it can be: `loom providers do a thing` still reaches the task path rather than becoming a
-  // command that silently ignored what it was given.
+  // first MESSAGE, so the word is reserved as narrowly as it can be: `loom providers do a thing` still
+  // reaches the conversation rather than becoming a command that silently ignored what it was given.
   if (
     Deno.args[0] === "providers" &&
     (Deno.args.length === 1 || (Deno.args.length === 2 && (Deno.args[1] === "--help" ||
@@ -283,8 +216,7 @@ async function main(): Promise<number> {
   //
   // RESERVED AS NARROWLY AS IT CAN BE, the way `providers` is: `pii` is a verb only when the word after it
   // is `add`, or when it stands alone (which prints the verb's own help). `loom pii is a topic` is still a
-  // TASK — the positional really is the task (`resolveTask`) — and the narrow spelling costs only a task
-  // that literally begins "pii add …", which `addPii`'s own refusals then answer.
+  // first MESSAGE, and the narrow spelling costs only a message that literally begins "pii add …", which `addPii`'s own refusals then answer.
   if (
     Deno.args[0] === "pii" &&
     (Deno.args.length === 1 || ["add", "--help", "-h"].includes(Deno.args[1]))
@@ -293,8 +225,8 @@ async function main(): Promise<number> {
     return piiCommand(Deno.args.slice(1));
   }
   // `loom acp`: the Agent Client Protocol on stdio (`acp/mod.ts`). Dispatched before the parse, like
-  // `providers`, because its argv has no task and its stdout is the protocol. Loaded lazily: the task
-  // and interactive paths never resolve it.
+  // `providers`, because its argv has no message and its stdout is the protocol. Loaded lazily: a
+  // conversation never resolves it.
   if (Deno.args[0] === "acp") {
     const { acpCommand } = await import("./acp/mod.ts");
     return await acpCommand(Deno.args.slice(1));
@@ -304,6 +236,8 @@ async function main(): Promise<number> {
     console.log(USAGE);
     return 0;
   }
+  // The message a person would have typed first; sent by the TUI once it is up (`chat`).
+  const firstMessage = (args._[0] as string | undefined) ?? "";
 
   // WHERE THE PROVIDER COMES FROM, in the one order that is a rule (`providers/config.ts` `resolveSpec`):
   // `--provider` if given, else the config file's `default`, else a message that teaches BOTH ways. Checked
@@ -321,8 +255,8 @@ async function main(): Promise<number> {
   // reads no config file - is `chooseProvider`'s, shared with `loom acp` and loombot.
   //
   // NO KEY IS CHECKED HERE, nor anywhere: what resolves is sent, and an endpoint that rejects it is said back
-  // as what loom sent and the fix (`providers/factory.ts` `explainAuth`) - task mode exits 1 on it, a
-  // conversation shows it and stays open.
+  // as what loom sent and the fix (`providers/factory.ts` `explainAuth`) - the conversation shows it and
+  // stays open.
   const resolveOnce = () => chooseProvider({ flag: args.provider, model: args.model });
   let chosen;
   try {
@@ -425,18 +359,11 @@ async function main(): Promise<number> {
   // in this workdir and stale run temp dirs. Before the UI exists, so a line cannot land in an ink frame.
   await sweepAtStart(workdir, startNote);
 
-  const invocation = await resolveTask(args);
-  if (invocation === null) {
-    console.error(USAGE);
-    return 2;
-  }
-  const { task, mode, seed } = invocation;
-
-  // The terminal layer, only when there is a terminal to drive. A TASK run — which is what a gym does —
-  // prints one string and never needs a renderer or a line editor.
-  const ui = mode === "interactive" ? await import("./cli/mod.ts") : undefined;
+  // The terminal layer, imported here rather than at the top so `--version`, `--doctor` and a usage error
+  // never load ink.
+  const ui = await import("./cli/mod.ts");
   // From here a start note is DRAWN: the temp sweep may still be running past its budget.
-  if (ui) notes.toScreen((line) => ui.notice(ui.dim(line)));
+  notes.toScreen((line) => ui.notice(ui.dim(line)));
 
   // A loop, because `/resume` switches conversations by opening a NEW session: the transcript
   // belongs to a live worker tree, so the honest way to change it is to tear the tree down and
@@ -446,8 +373,7 @@ async function main(): Promise<number> {
   // second root (`.loom/runs/`) and "where are the logs" had two answers.
   //
   // No try: `sessionPath` cannot fail. Every spelling resolves to a path — a name that exists is resumed,
-  // a name that does not is started, and an absent flag means the newest conversation here (interactive)
-  // or a fresh one (task).
+  // a name that does not is started, and an absent flag means a new conversation.
   let sessionFile = sessionPath(args.resume, workdir);
   // Resolved once, not per session: it cannot change under a running process, and it is a
   // subprocess — so it is skipped entirely when commands are not permitted.
@@ -456,8 +382,7 @@ async function main(): Promise<number> {
   // loop below. The loop rather than the exit because a `/new` changes the session mid-run: what belongs on
   // the way out is where you ended, which is the session the next `--resume` would need.
   let endedFile: string | undefined;
-  // What the loop breaks with. Only the interactive exit reaches it: a task run returns its own code from
-  // inside.
+  // What the loop breaks with.
   let exitCode = 0;
   while (true) {
     // The display is a projection of the root's transcript, so the observer needs a way to reach it —
@@ -465,7 +390,7 @@ async function main(): Promise<number> {
     // that circle: nothing reads it until the first event, by which time `start()` has run.
     // deno-lint-ignore prefer-const -- assigned below, after Session.open resolves.
     let live: Session | undefined;
-    const obs = ui?.observe(
+    const obs = ui.observe(
       () => live?.rollout.root?.transcript ?? [],
       () => live?.rollout.root?.queuedInputs ?? [],
     );
@@ -474,32 +399,13 @@ async function main(): Promise<number> {
     // and exit 2; anything else is a fault, exit 1 with its stack. This used to catch everything and sort
     // it by matching the MESSAGE against `bad provider|No such file|not found`, so any fault that said
     // "not found" read as bad usage.
-    const opts = sessionOptions(args, {
-      workdir,
-      task: first ? task : "",
-      sessionFile,
-      mode,
-      obs,
-      ...(first && seed ? { seed } : {}),
-    }, chosen.choice.entry);
-    // TASK MODE IS A CLIENT OF THE SAME BACKEND `loom acp` IS (`acp/live.ts`): the same Session, watched — live
-    // trace persistence, the MCP-call record and, when LOOM_TRAJECTORY names a path, `loom-trajectory.json` —
-    // so the two differ only in transport (stdout and an exit code here, JSON-RPC there) and in how an ending
-    // is mapped (here `RolloutResult.exitCode`, unchanged). Interactive mode stays the plain Session.
-    const watched = mode === "task"
-      ? await (await import("./acp/live.ts")).LiveSession.open(opts, {
-        trajectory: Deno.env.get("LOOM_TRAJECTORY") || undefined,
-        sessionId: sessionId(sessionFile),
-        version: VERSION,
-        log: (l) => console.error(l),
-      })
-      : undefined;
-    const session = watched ? watched.session : await Session.open(opts);
+    const opts = sessionOptions(args, { workdir, sessionFile, obs }, chosen.choice.entry);
+    const session = await Session.open(opts);
+    // The first message belongs to the invocation, not to every session a `/new` or `/resume` opens after it.
+    const typed = first ? firstMessage : "";
     first = false;
     notes.toRunLog(join(rootAgentDir(session.runDir), AGENT_LOG));
 
-    // On stderr: stdout carries the result, and a gym parses it.
-    //
     // Say when a resume happened. It restores the model's context, not the terminal's
     // scrollback, so without this line a resumed conversation is indistinguishable from a
     // cold one until you ask the agent something only the old turns would explain.
@@ -508,14 +414,6 @@ async function main(): Promise<number> {
     // messages are already in it. Idempotent, and `chat()` calls it again for its own reasons.
     session.start();
     const servers = session.mountedServers;
-    // The seed's SIZE, said before the first request so a log shows it even if that request dies; its
-    // billed tokens follow once the run is over (below), and both are in meta.json's `task`.
-    const started = session.taskRecord();
-    if (started) {
-      console.error(
-        `[loom] --task-file: seeded ${session.seeded} message(s) from ${started.path}, then its last line as the request`,
-      );
-    }
     if (session.resumed.length) {
       // WHICH SESSION, BY NAME AND BY ID. The count alone said a resume happened and never which one, and
       // with a name per session that line can now BE the answer: the name is what a person recognizes, and
@@ -528,62 +426,35 @@ async function main(): Promise<number> {
       // has messages in it, and the first tick projects the whole thing. That is the point of
       // projecting — the resumed screen and the live screen are built by the same code, so they
       // cannot disagree about what was said (they used to, and the live one was the liar).
-      obs?.onProgress();
+      obs.onProgress();
     } else {
       // NEW, and said out loud — this is the other half of "a name creates or resumes". A name that
       // resumes prints its message count above; a name that STARTED something has to say so, or a typo
       // (`--session notse`) reads exactly like the conversation you meant, empty. The neighbours are
       // named too, because that is what turns the line into a correction you can act on.
-      //
-      // Skipped for a plain task run, which always starts a fresh conversation and would be announcing
-      // the weather. A task run that NAMED a session still gets the line, on stderr, where a gym's
-      // stdout contract is not.
-      if (args.resume !== undefined || mode === "interactive") {
-        const others = listSessions(workdir).filter((s) => s.path !== sessionFile);
-        const where = args.resume ? `'${args.resume}'` : "a new conversation";
-        console.error(
-          `[loom] started ${where} — nothing to resume` +
-            (others.length
-              ? ` (${others.length} other session(s) here: ${
-                others.slice(0, 3).map((s) => s.id).join(", ")
-              })`
-              : ""),
-        );
-      }
+      const others = listSessions(workdir).filter((s) => s.path !== sessionFile);
+      const where = args.resume ? `'${args.resume}'` : "a new conversation";
+      console.error(
+        `[loom] started ${where} — nothing to resume` +
+          (others.length
+            ? ` (${others.length} other session(s) here: ${
+              others.slice(0, 3).map((s) => s.id).join(", ")
+            })`
+            : ""),
+      );
       // A new conversation gets an orientation; a resumed one gets its own turns back, which
       // says where you are far better than a banner would.
-      ui?.welcome({ provider: args.provider, workdir: workdir, servers });
-    }
-    if (servers.length && !ui) {
-      // One-shot: on stderr, because stdout carries the result a gym parses. Interactive folds
-      // this into the welcome line instead of spending a row on it.
-      console.error(`[loom] mounted ${servers.length} MCP server(s): ${servers.join(", ")}`);
+      ui.welcome({ provider: args.provider, workdir: workdir, servers });
     }
 
     // Removed in the `finally`, so a session switch does not leave a handler holding this session.
-    const unflush = flushOnSignal(watched ? () => watched.close() : () => session.close());
+    const unflush = flushOnSignal(() => session.close());
 
     let result;
     try {
-      if (watched) {
-        result = await watched.runTask();
-        const record = session.taskRecord();
-        if (record) {
-          console.error(
-            `[loom] --task-file: first request billed ${
-              record.firstRequestTokens ?? "no reported"
-            } input tokens`,
-          );
-        }
-        // Interactive already printed every handoff as it happened; only the TASK
-        // contract says "the final text goes to stdout".
-        console.log(result.finalText);
-        if (result.refusal) console.error("[loom] outcome: refused — " + result.refusal.message);
-        return result.exitCode;
-      }
       // The UI owns the screen until it exits (Ctrl-D, or a session switch); ending the
       // conversation is ours, so the last turn is flushed and MCP servers are torn down.
-      const outcome = await ui!.chat(session);
+      const outcome = await ui.chat(session, typed);
       // Still said on stderr, but no longer for Ctrl-D at the keyboard: the UI declines that while a
       // turn is in flight and says so IN the conversation, where you are looking (`tui.tsx`). What
       // reaches here is the exit that cannot be declined — stdin closing on a pipe, or a session
@@ -614,17 +485,15 @@ async function main(): Promise<number> {
       // `cleared-<stamp>.jsonl` beside it keeps the record, the way compaction archives the head it
       // replaces.
       // A new conversation starts with a clean screen rather than the previous one's log.
-      ui!.resetStore();
+      ui.resetStore();
     } finally {
       unflush();
-      if (watched) await watched.close(result);
-      else await session.close(result);
+      await session.close(result);
     }
   }
 
   // THE MIRROR OF THE RESUME NOTICE: which session this run was IN, and the command that comes back to it.
-  // Interactive only, on stderr with the other [loom] lines, because a scripted or task run's output is a
-  // result and annotating it would be a lie about the contract.
+  // On stderr with the other [loom] lines.
   //
   // Nothing here means nothing was created: a conversation the run never wrote a byte to is not a session,
   // and the file is the proof -- `--version`, a usage error and a run that died before its first turn all

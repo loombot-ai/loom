@@ -1,9 +1,8 @@
 // The terminal driver's public face — one module for `main.ts` to load, **lazily**.
 //
-// Why lazily: a gym runs this same entrypoint (`loom_harbor` execs `loom/main.ts` with a task),
-// and a task-mode run prints one string. It has no use for a renderer, a line editor or an
-// activity stream, and with ink in here a static import would drag React into every trial.
-// Verified: `deno run --cached-only` on the task-mode path never resolves it.
+// Why lazily: the same entrypoint answers `--version`, `--doctor`, `providers`, `pii` and `loom acp`
+// (which a gym runs), and none of them has a use for a renderer, a line editor or an activity stream;
+// with ink in here a static import would drag React into every one.
 //
 // This module is thin on purpose: everything displayed comes from `store.sync(transcript)`, one account
 // of the conversation. What remains here is how an item looks, and the driver's own notices.
