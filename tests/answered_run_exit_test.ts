@@ -32,6 +32,13 @@ const root = fromFileUrl(import.meta.resolve("../"));
 /** The grace both tests run under. Short enough to be free, long enough to be a window. */
 const GRACE_MS = 400;
 
+/** `p`, or `ms` elapsing, whichever is first — so a pipe a descendant holds open fails an assertion instead of hanging. */
+async function within(p: Promise<unknown>, ms: number): Promise<void> {
+  let bound: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([p, new Promise((r) => bound = setTimeout(r, ms))]);
+  clearTimeout(bound);
+}
+
 Deno.test("a task run whose last turn is answered ends while its own exec is still going", async () => {
   const said: string[] = [];
   const real = console.error;
@@ -174,9 +181,7 @@ Deno.test("cli: the answered run exits while an exec is still going, and says wh
     // under the suite's load this read `stdout: ""` from a run that had printed DONE and exited 0
     // (2026-12-18, once the quit got fast enough to exit right after the write). Bounded, so a
     // descendant that kept the pipe open fails the assertion below rather than hanging the test.
-    let bound: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([drained, new Promise((r) => bound = setTimeout(r, 10_000))]);
-    clearTimeout(bound);
+    await within(drained, 10_000);
     assertEquals(
       code,
       0,
@@ -368,8 +373,10 @@ Deno.test("CLI: a task run whose last turn is answered ends while a live child i
     s.pipeTo(new WritableStream({ write: (b) => keep(new TextDecoder().decode(b)) })).catch(
       () => {},
     );
-  void drain(child.stdout, (t) => out += t);
-  void drain(child.stderr, (t) => err += t);
+  const drained = Promise.all([
+    drain(child.stdout, (t) => out += t),
+    drain(child.stderr, (t) => err += t),
+  ]);
   const said = () => `stdout: ${JSON.stringify(out.slice(0, 300))}\nstderr: ${err.slice(-600)}`;
   try {
     const code = await Promise.race([
@@ -380,6 +387,11 @@ Deno.test("CLI: a task run whose last turn is answered ends while a live child i
       await killTree(child);
       throw new Error("the run did not exit within 45s of --task-ttl 30 — it is wedged: " + said());
     }
+    // THE PIPES TO EOF before reading them, as the test above does (f7f96b4f): `status` can settle before
+    // the last chunk is drained, and under the suite's load this read `stdout: ""` from a run that had
+    // printed DONE and exited 0. Bounded, so a descendant that kept the pipe open fails the assertion
+    // below rather than hanging the test.
+    await within(drained, 10_000);
     assertEquals(
       code,
       0,
