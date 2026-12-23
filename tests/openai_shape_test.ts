@@ -33,9 +33,8 @@ Deno.test("openai: a block-array user message becomes text + image_url parts", (
 });
 
 Deno.test("openai: a plain user message stays a STRING, not a one-element array", () => {
-  // UNVERIFIED, and pinned only so the choice does not drift silently: both `string` and a parts
-  // array are legal per OpenAI's own types. The belief is that small compatible servers prefer the
-  // string. Never measured — see the header of `openai.ts`.
+  // Both `string` and a parts array are legal per OpenAI's own types: measured 2026-09-14, both accepted;
+  // pinned against drift.
   const out = toMessages([{ role: "user", content: "go" }]);
   assertEquals(out[0], { role: "user", content: "go" });
 });

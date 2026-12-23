@@ -8,7 +8,7 @@
  * down through `Rollout.close()`, and then asks the OS whether the report told the truth.
  *
  * TWO PROPERTIES BEYOND THE TEXT (that the cascade runs NO `ps` is `tests/process_group_test.ts`'s, with a
- * `ps` on PATH that records every call — the shared-snapshot counter that used to pin it here is gone):
+ * `ps` on PATH that records every call):
  * - A pid the report calls KILLED is dead, checked with a signal rather than believed.
  * - A closed stdout does not break the shutdown, in a child process with genuinely cancelled pipes —
  *   which is what a detached loombot is, and the only case here that cannot be simulated in-process.
@@ -335,8 +335,8 @@ Deno.test("shutdown: a CLOSED stdout does not break the shutdown, and the file k
  * finish BEFORE the removal starts, the removal SAYS it has started while it is still running, and the line
  * that closes the quit names it.
  *
- * WHY AN EVENT AND NOT THE INTERIM TREE (2026-10-05). "It renders while the removal runs" used to be proved
- * with the tree the stall timer prints, and that made the assertion a race it lost on a loaded machine: the
+ * WHY AN EVENT AND NOT THE INTERIM TREE (2026-10-05). Proving "it renders while the removal runs" with the tree
+ * the stall timer prints makes the assertion a race it loses on a loaded machine: the
  * timer fires 100ms into the QUIT, and whether the removal has started by then — or has been running long
  * enough to clear `PHASE_FLOOR_MS` and be named at all — is a fact about the machine, not about the removal.
  * Measured under load, 20 runs out of 20 failed with `still stopping after 102ms — workers 69ms`, which is
@@ -350,7 +350,7 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
   // measured 2026-12-19, 8,000 files -> 139 ms and 24,000 -> 190 ms on the Linux runner, against ~800 ms for
   // 8,000 on macOS. 40,000 is 1.7x the floor's worth at the slower of those two rates.
   const FILES = 40000;
-  // Kept, and NOT load-bearing any more: a machine slow enough still prints the interim tree, which is
+  // Kept, but NOT load-bearing: a machine slow enough still prints the interim tree, which is
   // worth exercising, but nothing below asserts on it — every assertion is the phase boundary, which
   // fires by construction whatever the clock does.
   const STALL_MS = 100;
@@ -499,12 +499,11 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
     // 4. THE FINAL LINE NAMES THE PHASE AND ITS COST, with the tidy-up LAST in the list. This is the whole
     // observability fix: the next slow quit explains itself instead of being asked about.
     // AND "LAST" IS THE ASSERTION, NOT "ONLY": whether `workers` is named too is `PHASE_FLOOR_MS` against
-    // this machine — 56ms on the run that caught it — so the old regex, which demanded a phase list of
-    // exactly `temp dir`, was the second timing dependency in this test. What must hold is the tail.
-    // FOUND BY WHAT IT IS, NOT BY ITS INDEX IN THE LIST: `printed[printed.length - 3]` assumed the report
-    // printed the same number of lines every run — the interim tree the stall timer prints at 100 ms, and
-    // how many entries it renders, are both facts about the MACHINE, so under load that index named another
-    // line altogether.
+    // this machine — 56ms on the run that caught it — so a regex demanding a phase list of exactly `temp dir`
+    // would be a second timing dependency in this test. What must hold is the tail.
+    // FOUND BY WHAT IT IS, NOT BY ITS INDEX IN THE LIST: how many lines the report prints — the interim tree the
+    // stall timer prints at 100 ms, and how many entries it renders — is a fact about the MACHINE, so under load
+    // an index names another line altogether.
     const closed = printed.filter((p) => p.line.startsWith("run loom — closed in")).pop();
     assert(closed, "no closing line: " + printed.map((p) => p.line).join(" | "));
     assertMatch(

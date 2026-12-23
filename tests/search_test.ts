@@ -70,8 +70,8 @@ async function fixture(): Promise<string> {
 /**
  * Run `f` against the temp dir `d`. The directory is HANDED TO THE VERB — `makeSearch`'s second argument —
  * rather than installed by moving the process cwd: that cwd is process-wide, and `deno test --parallel` is
- * ONE process with one isolate per FILE, so while a chdir window was open every sibling file's `Deno.cwd()`
- * was THIS file's temp dir — which is deleted when the test ends. Measured before the change: a probe file
+ * ONE process with one isolate per FILE, so while a chdir window is open every sibling file's `Deno.cwd()`
+ * is THIS file's temp dir — which is deleted when the test ends. Measured with a chdir: a probe file
  * running beside this one saw 14 foreign cwds, every one of them a searchfx-/searchlist-/searchbudget- dir.
  */
 const inDir = <T>(
@@ -103,10 +103,7 @@ Deno.test("literal: smart-case, line numbers, one row per file; skips .git, .loo
 
 Deno.test("every match, in PATH order then LINE order — no file ranking, no reordering inside a file", async () => {
   const d = await fixture();
-  // src/other.ts comes FIRST by path, and it used to rank SECOND: the word-array BM25 scored retry.ts
-  // higher for holding the rarer words. Inside a file, the hits are the file's own order — the old order
-  // was definition lines, then lines holding more of the words, then line order, measured for one word in
-  // one file coming back 474, 772, 1.
+  // src/other.ts comes FIRST by path: there is no file ranking. Inside a file, the hits are the file's own order.
   const r = await inDir(d, (search) => search("retry"));
   assertEquals(r.files.map((f) => f.path), ["src/other.ts", "src/retry.ts"]);
   assertEquals(r.files[0].hits!.map((h) => h.line), [1, 2, 3, 4]);
@@ -117,7 +114,7 @@ Deno.test("every match, in PATH order then LINE order — no file ranking, no re
     false,
     "nothing was left out: under `DEFAULTS.rows`, so the cap did not fire",
   );
-  // The per-file marker the ranking carried is gone WITH the ranking: a file is a path and its hits.
+  // A file is a path and its hits.
   assertEquals(
     Object.keys(r.files[0]).sort(),
     ["hits", "lib", "path"],
@@ -233,10 +230,7 @@ Deno.test("entries: a README.md/README.md WITH front matter is a ROW like any ot
     d,
     (search) => search(["stall", "stream", "silent"], { in: ".loom/library" }),
   );
-  // TWO ENTRIES, TWO ROWS, each carrying BOTH its front matter and its matching lines. An entry used to come
-  // back with `hits` empty because the line half never saw it; the measurement that once seemed to justify it
-  // (0 hit lines against 131 ranked entries) was the QUERY being read two ways — a literal against a
-  // tokenized array — which is a scoring matter and has nothing to do with an entry's lines.
+  // TWO ENTRIES, TWO ROWS, each carrying BOTH its front matter and its matching lines.
   assertEquals(r.files.map((f) => f.lib?.name), ["stream-silences", "pdf-plugins"]);
   assertEquals(r.files[0].path, ".loom/library/stream-silences/README.md");
   assertEquals(r.files[0].lib, {
@@ -272,10 +266,6 @@ Deno.test("entries: a README.md/README.md WITH front matter is a ROW like any ot
 });
 
 // ── the query KIND decides the question, in BOTH halves (card t20261019-074316-e80c) ─────────────────────
-// The ARRAY direction is untouched: on the real library (470 entries) ["compaction","summary","library"],
-// ["flaky","timeout","test"] and ["entry","search","library"] come back BYTE-IDENTICAL before and after the
-// change — 170, 350 and 243 entries ranked, the same five shown in the same order (measured 2026-10-19 by
-// running the old and the new rankEntries against the same roots, card t20261019-074316-e80c).
 // A literal string is matched AS WRITTEN by the hit lines AND by the entry ranking; only an array of words is
 // tokenized. This is the case the card was opened by: a literal that finds nothing must not come back with
 // entries ranked on words the caller never typed.
@@ -285,7 +275,7 @@ async function literalLibrary(): Promise<string> {
     await Deno.mkdir(join(d, p, ".."), { recursive: true });
     await Deno.writeTextFile(join(d, p), s);
   };
-  // Holds BOTH of the tokens the old entry half extracted from the literal in the first test below ('such' and
+  // Holds BOTH of the tokens a tokenizing entry half would extract from the literal in the first test below ('such' and
   // 'word'), so the mutant is measurable: without the fix, this entry is ranked and returned for a query whose
   // own words are in neither.
   await w(
@@ -476,7 +466,7 @@ Deno.test("refuses: unknown options, bad queries, a bad limit or context, a miss
     await assertRejects(() => search("x", { in: "nope" }), Error, "does not exist");
     await assertRejects(() => search("x", { depth: -1 }), Error, "depth is a whole number");
     await assertRejects(() => search("x", { depth: 1.5 }), Error, "depth is a whole number");
-    // `limit` is ONE number: the old `{ files, hits, entries }` object is refused rather than ignored.
+    // `limit` is ONE number: an object is refused rather than ignored.
     // deno-lint-ignore no-explicit-any
     const badLimit = { limit: { hits: 2 } } as any;
     await assertRejects(() => search("x", badLimit), Error, "limit is a whole number");

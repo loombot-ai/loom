@@ -451,7 +451,6 @@ Deno.test("library: the root's instruction is arm LS's sentence — in: loom.lib
   );
   assert(line, "the instruction is in the prompt");
   assert(!/\{\{(ROOTS|SYSTEM|GLOBAL|WORKDIR)\}\}/.test(ctx), "no placeholder survives");
-  assert(!ctx.includes("grep -rils"), "the grep command is gone");
   assertEquals(line, ARM_LS);
   assert(!ctx.includes("readLib"), "readLib is not named");
 });

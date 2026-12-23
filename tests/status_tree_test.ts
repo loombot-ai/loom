@@ -59,7 +59,7 @@ async function statusAfter(script: unknown[]) {
 }
 
 Deno.test("status: nothing to report before the conversation starts", async () => {
-  // `rollout.root` is undefined until `start()` — the same absence that used to crash `result()`.
+  // `rollout.root` is undefined until `start()`, and `result()` must not crash on that absence.
   // A row of zeroes for a session you have not spoken in is worse than no row.
   const { before } = await statusAfter([{ final: "hi" }]);
   assertEquals(before, undefined);
@@ -162,12 +162,9 @@ Deno.test("status: a live sub-agent is counted, a finished one is not", () => {
   });
 });
 Deno.test("status: the context row always has its mark, because a run cannot be without one", async () => {
-  // This was "compaction disabled means no denominator": `--max-context 0` left `contextLimit` at 0
-  // and the row printed a bare `ctx 900` — which was the ONLY visible sign that the run would grow
-  // until the provider refused it. That mode is gone (audit item 9: 0 is refused at the door, and the
-  // option is required), so the row it produced can no longer be produced, and the branch in
-  // `formatStatus` that dropped the mark went with it. The PERCENTAGE went separately and by choice
-  // (2026-10-10, Xiaohu), on both rows at once, which is why what this test pins is only the mark.
+  // `--max-context 0` is refused at the door and the option is required (audit item 9), so `contextLimit`
+  // is never 0. The PERCENTAGE was dropped by choice (2026-10-10, Xiaohu), on both rows at once, which is why
+  // what this test pins is only the mark.
   //
   // Pinned here rather than on a hand-built `SystemStatus`, because the fact being tested is about the
   // PRODUCER: `contextLimit` comes from `Session.contextLimit`, and a session cannot be opened without
@@ -260,7 +257,7 @@ Deno.test("status: a live provider call wins the word, even while a repl is mid-
   // THE PRECEDENCE, and it is the opposite of the one this file was written under — Xiaohu's call,
   // 2026-09-23 (`tracking:thinking-is-masked-by-any-busy-repl`).
   //
-  // `AgentWorker.thinking` used to return false whenever ANY repl was busy, on the grounds that saying
+  // `AgentWorker.thinking` must not return false whenever ANY repl is busy, on the grounds that saying
   // "thinking" would hide the subprocess holding the run alive. But a repl still busy WHILE a provider
   // call is open has been PROMOTED: nothing in the turn is waiting on it, its value arrives later as a
   // `[loom] repl:<name>` message, and the thing the user's patience is being spent on is the call. So

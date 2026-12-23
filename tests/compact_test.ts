@@ -582,11 +582,9 @@ Deno.test("summaryMessage: says where the full text is, and is [loom]-prefixed",
 /**
  * THE ORDER OF THE FIRST MESSAGE, pinned (Xiaohu, 2026-11-08, card t20261108-011917-9397).
  *
- * Two faults in what shipped: `Nothing was lost:` reassured about a loss the reader never feared, and
- * the pointer came BEFORE the summary — so the first thing a resumed agent was told was where the
- * originals are, before it had read what happened. The reader reads the summary first and only then
- * wants the path. Both halves are asserted here, because either one alone is a half-fix: a message that
- * drops the reassurance but still opens with the path is still the wrong message.
+ * The reader reads the summary first and only then wants the path, and nothing in the message reassures
+ * about a loss the reader never feared. Both halves are asserted here, because either one alone is a
+ * half-fix: a message that drops the reassurance but still opens with the path is still the wrong message.
  */
 Deno.test("summaryMessage: the summary first, the pointer LAST, and nothing about a loss", () => {
   const archive = "/w/.loom/sessions/s/run-1/root/trace/history-1.jsonl";

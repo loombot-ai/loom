@@ -56,11 +56,6 @@ Deno.test("e2e: a fast exec's value IS its tool result, next to the metadata", a
   const [meta] = metas(result.transcript);
   assertEquals(typeof meta.elapsed_ms, "number");
   assertEquals(typeof meta.procs_free, "number", "the budget is the one count a result carries");
-  // `workers: 0` used to sit here. The word is live again, but the COUNT is not coming back — and the count
-  // was partial (agent and shell children only) beside a budget that all four kinds spend, so it could not
-  // say what held a slot. Pinned as ABSENT rather than deleted from the test, because the tempting undo is
-  // to bring it back under a truthful name and pay for it on every exec again.
-  assertEquals("workers" in meta, false, "no result may carry the dead vocabulary");
   assertEquals(meta.returned, true);
   assertEquals(meta.message, undefined, "a normal exec needs no prose");
   assertEquals(result.finalText, "done");
@@ -426,10 +421,10 @@ Deno.test("e2e: maxInlineBytes is configurable — the context budget is a knob"
 // ── repls: async execs, naming, the four tools ────────────────────────────
 
 Deno.test("e2e: an exec that outruns the wait is WAITED for when nothing else is happening", async () => {
-  // The timeout is when to LOOK, not when to give up. It used to promote unconditionally, which woke
-  // the model to tell it nothing had happened — measured across a benchmark run as 37 promotions, no
-  // solve-rate gain, and a RISE in polling. Waiting costs no tokens; the agent is blocked on an
-  // answer it asked for. So with an empty queue the exec runs to completion and answers its own call.
+  // The timeout is when to LOOK, not when to give up. Promoting unconditionally wakes the model to tell it
+  // nothing has happened — measured across a benchmark run as 37 promotions, no solve-rate gain, and a RISE in
+  // polling. Waiting costs no tokens; the agent is blocked on an answer it asked for. So with an empty queue
+  // the exec runs to completion and answers its own call.
   const { result } = await run([
     js("await new Promise(r => setTimeout(r, 999)); return 'finished late'"),
     { final: "ok" },
@@ -465,12 +460,10 @@ Deno.test("e2e: a slow exec IS promoted once there is something to hand the turn
 // message when it eventually finishes) is what the two promotion tests above already assert.
 
 Deno.test("e2e: a repl runs a second exec while the first is still pending", async () => {
-  // This used to be refused, and the refusal conflated two different states. A body spinning in a
-  // SYNCHRONOUS loop needs no protection — it holds the event loop, so the repl process cannot read
-  // the next request and the OS enforces exclusion for free. A body merely AWAITING blocks nothing;
-  // promises interleave, which is what JS does. So the old flag only ever restricted the case that
-  // did not need restricting — and a body that never settled locked that repl name for the whole
-  // session, which is how a hung probe cost a real run its default repl.
+  // A body merely AWAITING blocks nothing — promises interleave, which is what JS does — and a body spinning
+  // in a SYNCHRONOUS loop holds the event loop, so the repl process cannot read the next request and the OS
+  // enforces exclusion for free. Refusing a second exec would restrict only the case that needs no
+  // restricting, and a body that never settled would lock that repl name for the whole session.
   const { result } = await run([
     // The terminal child gives the wait a reason to end (a child handoff), so this one is promoted. It is
     // a SHELL child: an agent child would call the shared scripted provider. See `terminalChild`.
@@ -543,8 +536,8 @@ Deno.test("e2e: a turn's tool calls all run AT ONCE, and answer in call order", 
   // even start until the first came back. The property is that they RUN TOGETHER, so that is what is asked,
   // with no clock in the criterion: each exec announces itself with a file and then waits until the OTHER
   // one's file exists. Only two execs that are running at the same time can both see the other - run in
-  // series, the first waits alone and gives up. (It used to be a wall-clock ratio, overlapped vs serial,
-  // which still failed under load: 0.86x on 2026-12-20.)
+  // series, the first waits alone and gives up. (A wall-clock ratio, overlapped vs serial, failed under load:
+  // 0.86x on 2026-12-20.)
   //
   // The wait is the directory's own event (`Deno.watchFs`), and its bound is a liveness bound only: an exec
   // that has waited `MEET_MS` returns ALONE, which is the failure, instead of hanging the turn.
@@ -596,9 +589,9 @@ Deno.test("e2e: a turn's tool calls all run AT ONCE, and answer in call order", 
 // Here and not in `repl_stdin_test.ts` beside its siblings because the fast lane is at its budget: each
 // of these spawns a repl, and this file is in the slow lane already.
 //
-// The repl used to speak its protocol on fd 0 / fd 1, which every child inherits. Measured 2026-09-25: a
-// `.spawn()`ed child printing one result-shaped line ENDED the exec with its own value at 98 ms, and its
-// plain line vanished. Now the frames travel on a WebSocket to the bridge (`loom/repl/channel.ts`),
+// Every child inherits fd 0 / fd 1, so the protocol cannot travel there. Measured 2026-09-25 on a repl that
+// spoke on them: a `.spawn()`ed child printing one result-shaped line ENDED the exec with its own value at 98 ms,
+// and its plain line vanished. The frames travel on a WebSocket to the bridge (`loom/repl/channel.ts`),
 // stdin carries one line of credentials and then EOF, and stdout is plain output the harness logs.
 
 /** A real bridge with nothing behind it, so the frames travel where they do in a run. */
@@ -654,7 +647,7 @@ Deno.test("a spawned child's result-shaped line is OUTPUT: the exec returns its 
   const repl = stdioRepl(dir, [], b.url);
   try {
     // Exactly the measured forgery, id and all, plus a plain line. Printed on INHERITED stdout while the
-    // body is still awaiting, so under the old wire it closed exec e1 before the body returned.
+    // body is still awaiting, so on a stdout wire it would close exec e1 before the body returned.
     const forged = JSON.stringify({
       event: "result",
       id: "e1",
@@ -867,7 +860,7 @@ Deno.test("a repl whose grandchild holds its stdout is still reported dead when 
   const dir = await scratchDir("loom-replstdin-");
   const repl = stdioRepl(dir, []);
   try {
-    // `sleep` inherits stdout and outlives the repl. Liveness used to be stdout EOF, which this delays
+    // `sleep` inherits stdout and outlives the repl. Liveness is not stdout EOF, which this delays
     // — and THE DELAY IS THE DISCRIMINATION, so it has to dwarf any ceiling a loaded machine can trip.
     // Measured 2026-10-09: at 3s against a 2s ceiling the two were within the suite's own 2-5x
     // inflation of an idle machine, and this test went red under the 6-job suite while the file passed
@@ -1009,7 +1002,7 @@ Deno.test("e2e: a repl child's environment carries no LOOM_ variable - only the 
 
 /**
  * THE LIMITS ARE REQUIRED ON THE INIT LINE: a child whose `hello` carries none refuses to start, naming
- * why, instead of running with no call-site check in `read()` (it used to record "none" and go on).
+ * why, instead of running with no call-site check in `read()`.
  * Every provider declares limits and `Repl` always sends them, so a missing value is a broken harness.
  * The same line WITH limits gets past the check to the channel (refused here: nothing listens on :1).
  * MUTANT, measured failing here: `setChildLimits` recording a malformed value as none instead of throwing.

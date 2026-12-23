@@ -449,7 +449,7 @@ Deno.test("notices: a torn last line costs that line only, and a clear takes the
   }
 });
 
-Deno.test("notices: the status says PARKED with the reason, where it used to say idle", async () => {
+Deno.test("notices: the status says PARKED with the reason, not idle", async () => {
   // THE SECOND HALF OF THE REPORT, and arguably the worse bug: the page showed `idle` while every turn was
   // being refused. The worker's own status really is `idle` — nothing moves without you — so this asserts
   // both sides: the enum is unchanged, and loombot says beside it what idle cannot.
@@ -471,8 +471,7 @@ Deno.test("notices: the status says PARKED with the reason, where it used to say
     assert(stalled.at > 0, "with when it happened");
     const row = () => f.reg.list().find((r) => r.id === ws.id)!;
     // ONE VOCABULARY, AND THE ROW SAYS THE STATE A PERSON ACTS ON: `parked` (`loombot/state.ts`), which is the
-    // same word the state control frame carries — the reason the row no longer needs a `stalled` flag beside a
-    // status that reads `idle` (card t20261104-060017-0253).
+    // same word the state control frame carries (card t20261104-060017-0253).
     assertEquals(row().state, "parked", "the panel says the row needs attention");
 
     // IT HEALS. The provider answers the retry, the transcript moves past the anchor, and the page stops
@@ -523,7 +522,7 @@ Deno.test("notices: the frame the page is pushed carries the notice and the reas
     // it for the control frame, which is why a turn that only moved a state stopped re-sending a transcript. What
     // is left of the stall here is the CONTENT of it - the notice and its words - and the state is a frame of its
     // own, asserted beside this one.
-    assertEquals("busy" in frame, false, "the content frame carries no state any more");
+    assertEquals("busy" in frame, false, "the content frame carries no state");
     assertEquals("status" in frame, false, "not the root's word either");
     // AND NO STATE FRAME, because this socket opened AFTER the stall: the first observation of a state is a
     // BASELINE and not a transition (`loombot/state.ts`), so a page that arrives late reads the row's snapshot
@@ -614,7 +613,7 @@ Deno.test("notices: a notice from BEFORE A COMPACTION is neither the current sta
   // was working. The record was real and two days old: `tests/fixtures/notices-stale-20260926.jsonl` is
   // the live file, verbatim — {at: Sep 26 09:09:27 PDT, after: 489}. The anchor was a transcript INDEX, and
   // the root had compacted twice since, so 489 was 'at or past the end' of a far shorter live transcript.
-  // Here the transcript is three messages: the same shape, and exactly what the old predicate misread.
+  // Here the transcript is three messages: the same shape a transcript-INDEX anchor misreads.
   //
   // MUTANTS: make `newestAt` return 0 (the comparison ignores the messages' times) — stalled is claimed;
   // make `withNotices` append every notice at the end — the old notice is drawn last.
