@@ -3531,6 +3531,51 @@ Deno.test("panel: a re-read asked for while one is in flight is ONE more read, a
   assertEquals(asked.length, 3, "the guard is a guard, not a latch");
 });
 
+Deno.test("panel: a frame's ORDER places the rows — a turn moves its row up, and nothing else moves", () => {
+  // THE SERVER SORTS (`Registry.list`), and every `sessions` frame carries that order (`routes.ts` `pushClients`),
+  // so the page sorts nothing of its own. MUTANT, confirmed to fail: `panelApplyFrame` ignoring `order` — the row
+  // a turn finished in stays at the bottom.
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel, panelApplyFrame };",
+  );
+  const { drawPanel, panelApplyFrame } = run(document, 1280, AT) as {
+    drawPanel: (rows: unknown[], current: string | null) => void;
+    panelApplyFrame: (rows: unknown[], gone: string[], order?: string[]) => void;
+  };
+  const rows = ["a", "b", "c"].map((id, i) => ({
+    ...ROWS[0],
+    id,
+    title: "session " + id,
+    open: true,
+    running: true,
+    state: "idle",
+    rev: 10 + i,
+  }));
+  drawPanel(rows, null);
+  const ids = () =>
+    byId.get("wslist")!.children.map((n) => n.getAttribute("data-id")).filter(Boolean);
+  assertEquals(ids(), ["a", "b", "c"]);
+  const keep = ids().map((id) =>
+    byId.get("wslist")!.children.find((n) => n.getAttribute("data-id") === id)
+  );
+  // A TURN FINISHED IN c: its row is sent, and the order puts it first.
+  panelApplyFrame([{ ...rows[2], last: "a new message", rev: 20 }], [], ["c", "a", "b"]);
+  assertEquals(ids(), ["c", "a", "b"], "the row a turn was finished in is drawn first");
+  const list = byId.get("wslist")!.children;
+  assert(
+    list.find((n) => n.getAttribute("data-id") === "a") === keep[0],
+    "a is the same node, moved",
+  );
+  // A FRAME WHOSE ORDER IS THE ONE ON SCREEN moves nothing.
+  panelApplyFrame([{ ...rows[0], state: "thinking", rev: 21 }], [], ["c", "a", "b"]);
+  assertEquals(ids(), ["c", "a", "b"], "an unchanged order moves no row");
+});
+
 Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds them all", () => {
   // THE DOM HALF OF THE COST (2026-10-22, card t20261022-t20261023-031657-add6). Carrying the row in the frame
   // saves the read; if applying it also rebuilt twenty rows, the bytes would be spent again in DOM work. So the

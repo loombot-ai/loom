@@ -107,7 +107,7 @@ import { sniffImage } from "../loom/repl/sendable.ts";
 // machine, which is THE RELAY LINK THIS MACHINE ALREADY HOLDS (card
 // t20261101-035251-6387): one intent frame up the device socket, and the relay's Durable Object decides
 // from its own sockets whether anybody is looking while the account does the delivering. Mounted HERE
-// because this file owns the tick: the machine decides every 250ms, and says what it decided.
+// because this file owns the push (`nudge`): the machine decides on every change, and says what it decided.
 //
 // NOTHING HERE SIGNS ANYTHING: the account holds the key, and this file only says what happened.
 import {
@@ -452,7 +452,7 @@ export interface RelayBox {
    * state began. No name, no title, no row - the panel's content rides the binary frame the tunnel already
    * carries, and that is what makes a status change stop costing one.
    *
-   * OPTIONAL, because a server with no relay is an ordinary server: the tick asks with `?.` and a box that
+   * OPTIONAL, because a server with no relay is an ordinary server: the push asks with `?.` and a box that
    * cannot send says nothing. Whether it becomes a phone's banner is the RELAY's question (a socket, and what
    * that page acknowledged) and the ACCOUNT's (who to send to).
    */
@@ -827,7 +827,7 @@ export function serveRegistry(
    * IT TAKES NO `spawn`: the product always runs `codex login`, and the seam is `CodexSignInOpts` for the
    * tests that must not start one (`tests/codex_login_test.ts`).
    */
-  const codexSignIn = codexSignInApi({ home: found });
+  const codexSignIn = codexSignInApi({ home: found, onEnd: () => nudge() });
 
   /**
    * THE DEVICE PANEL, built once per server from the tables that server already holds.
@@ -986,7 +986,7 @@ export function serveRegistry(
    *
    * `held` is keyed by SESSION and not by socket, and that is the whole of `a1e2`: the frame is a function of
    * the session (`pushFrame` takes an id and nothing else), so two tabs on one conversation were paying for
-   * two projections a tick to get one answer. `push` below carries the argument.
+   * two projections a push to get one answer. `push` below carries the argument.
    */
   type Held = { key: string; frame: string; gz?: Uint8Array; compressing?: boolean };
   const held = new Map<string, Held>();
@@ -1085,7 +1085,7 @@ export function serveRegistry(
    */
 
   /**
-   * THE EPISODES OF THE DECISION LAYER, one for the process: the tick feeds it observations, it
+   * THE EPISODES OF THE DECISION LAYER, one for the process: the push feeds it observations, it
    * answers with the notifications that are due. All of the rules live in `notify.ts`; this closure
    * only reads the machine and fires what the layer decides.
    */
@@ -1098,9 +1098,9 @@ export function serveRegistry(
    * nobody anything: what it decides from is the three states, the grace and the dedupe.
    */
   /**
-   * THE TICK'S NOTIFICATION HALF: observe every loaded session, let the decider decide, and push
+   * THE PUSH'S NOTIFICATION HALF: observe every loaded session, let the decider decide, and push
    * what it decided. THE PUSH IS FIRE-AND-FORGET on purpose - a slow push service must not stall the
-   * tick that drives every socket's frame - and its failures are one line each, because a phone that
+   * push that drives every socket's frame - and its failures are one line each, because a phone that
    * did not get a push has no way to say so; the log is the only place the attempt exists.
    */
   /**
@@ -1192,7 +1192,7 @@ export function serveRegistry(
    * would ring somebody's phone every time a page was opened.
    *
    * `step` IS STILL THE ONE THAT RECORDS `since` - the instant the row reads is the instant a transition
-   * would have carried. And when the step FINDS A TRANSITION (the state moved between the last tick and this
+   * would have carried. And when the step FINDS A TRANSITION (the state moved between the last push and this
    * connect) it is announced as usual rather than swallowed, because a connect must not eat a change.
    */
   const stateSnapshot = (id: string): string | null => {
@@ -1212,7 +1212,7 @@ export function serveRegistry(
    * once when it did.
    *
    * ONE FRAME PER TRANSITION AND NOTHING ELSE, which is what replaced the grace: `SessionStates` remembers the
-   * word it last reported, so a tick that finds twenty sessions in the states they were already in sends
+   * word it last reported, so a push that finds twenty sessions in the states they were already in sends
    * nothing at all. The first observation of a session is a baseline, and the row's own snapshot is where a
    * reader gets THAT one.
    */
@@ -1233,9 +1233,9 @@ export function serveRegistry(
   };
 
   const stateTick = (now: number): void => {
-    // NOBODY IS WATCHING, SO NOTHING IS OBSERVED (2026-11-09, card t20261109-144103-2ab2). This runs on the
-    // same 250 ms tick as `pushClients`, whose own first line says the rule - but it was called BEFORE that
-    // guard, so with no browser attached every session was still observed four times a second: `observationOf`
+    // NOBODY IS WATCHING, SO NOTHING IS OBSERVED (2026-11-09, card t20261109-144103-2ab2). This runs in the
+    // same push as `pushClients`, whose own first line says the rule - but it was called BEFORE that
+    // guard, so with no browser attached every session was still observed on every push: `observationOf`
     // reads the notices file and scans the transcript. What a connecting page needs is not these observations
     // (its snapshot is `observationOf` taken at that moment) but the NEXT transition, which this still sends.
     // A READER IS EITHER A PAGE ON THIS MACHINE OR THE RELAY LINK (2026-11-09, the owner's bug: every time he
@@ -1297,10 +1297,10 @@ export function serveRegistry(
    */
   const pushClients = () => {
     // A MACHINE NOBODY IS HOLDING A SOCKET TO COMPUTES NOTHING, and that line is the cost argument: this runs
-    // on the same 250ms tick as the panel's push, and `registry.list()` reads the disk.
+    // in the same push as the panel's frames, and `registry.list()` reads the disk.
     if (clients.size === 0) return;
-    // THE HALVES EVERY SOCKET SHARES ARE BUILT ONCE PER TICK, and a strip is built once per SESSION: several
-    // tabs on one conversation are one strip, and the tick is the machine's own work rather than the relay's.
+    // THE HALVES EVERY SOCKET SHARES ARE BUILT ONCE PER PUSH, and a strip is built once per SESSION: several
+    // tabs on one conversation are one strip, and the push is the machine's own work rather than the relay's.
     const rows = registry.list();
     const model = JSON.stringify(provider.state());
     const strips = new Map<string, string>();
@@ -1309,7 +1309,7 @@ export function serveRegistry(
       const was = clientSent.get(socket);
       // A SOCKET WITH NO RECORD TAKES ITS OWN SNAPSHOT AS IT OPENS, so the first thing it hears is a CHANGE
       // and never an echo of the state it just read. This branch is the belt for a socket that arrived
-      // between the record being written and this tick.
+      // between the record being written and this push.
       if (was === undefined) {
         clientSent.set(socket, clientProjection(sockets.get(socket) ?? null));
         continue;
@@ -1330,14 +1330,17 @@ export function serveRegistry(
         now.set(row.id, row.rev);
         const seen = was.sessions.get(row.id);
         // STRICTLY NEWER, so a row this socket has not been told about is a change too — a session created
-        // between two ticks is exactly that case.
+        // between two pushes is exactly that case.
         if (seen === undefined || row.rev > seen) changed.push(row);
       }
       for (const seen of was.sessions.keys()) if (!now.has(seen)) gone.push(seen);
       if (changed.length > 0 || gone.length > 0) {
+        // `order` IS THE WHOLE LIST'S ORDER, as ids: a row that moved (a turn finished in it, or it crossed the
+        // line) is placed by the server's own sort, so the page keeps what it is given and sorts nothing.
         socket.send(JSON.stringify({
           event: CLIENT_EVENT_SESSIONS,
           rows: changed,
+          order: rows.map((r) => r.id),
           ...(gone.length > 0 ? { gone } : {}),
         }));
       }
@@ -1368,21 +1371,21 @@ export function serveRegistry(
    * relay never sees it, and no encoding would have touched it.
    *
    * SO THE PROJECTION IS CONDITIONAL AND THE SEND IS NOT. `registry.frameKey` is a handful of field reads, and
-   * a tick whose key has not moved sends the frame already in hand. THE FIRST PAINT NEEDS NO SPECIAL CASE and
+   * a push whose key has not moved sends the frame already in hand. THE FIRST PAINT NEEDS NO SPECIAL CASE and
    * gets none: a socket that has just connected has nothing in `sent`, so it is never "nothing changed" — it
-   * takes the held frame on the very next tick, which is the same 250 ms it waited before. And the cheap case
+   * takes the held frame at once (its socket's open pushes it). And the cheap case
    * stays cheap: a session that projects to one greeting is not cached at all (`frameKey` says so by
    * answering ""), so nothing here can hold a greeting that has gone stale.
    */
   const push = () => {
     for (const [ws, id] of sockets) {
       if (ws.readyState !== WebSocket.OPEN) continue;
-      // ONE SESSION'S FAILURE STAYS ITS OWN. This runs on a bare timer, and a throw out of a timer
-      // callback is an uncaught error, which ENDS THE PROCESS — every session's agents with it. Measured
+      // ONE SESSION'S FAILURE STAYS ITS OWN. This runs in a microtask, and a throw out of one
+      // is an uncaught error, which ENDS THE PROCESS — every session's agents with it. Measured
       // before this guard: a closed session whose conversation had a torn last line (a writer killed
       // mid-append) made `registry.items` throw here, and loombot exited within 250ms of the file changing.
       // So the frame for one socket is built inside a try, the failure is SAID on stderr — once per socket
-      // per distinct error, not four times a second — and the loop goes on to the next socket.
+      // per distinct error, not once per push — and the loop goes on to the next socket.
       let entry: Held;
       try {
         entry = frameFor(id);
@@ -1403,12 +1406,12 @@ export function serveRegistry(
     }
   };
   /**
-   * THE SEND ONE SOCKET IS OWED, which is the only part of a tick that is per socket: the frame is per
+   * THE SEND ONE SOCKET IS OWED, which is the only part of a push that is per socket: the frame is per
    * SESSION, so two tabs on one conversation share one of them.
    *
    * A PEER THAT ANNOUNCED IT CAN INFLATE A FRAME (`watch`, below) GETS THE BYTES — and a frame whose bytes
    * are not made yet is NOT sent as JSON instead: `startCompress` hands it over the moment they exist, which
-   * is a few milliseconds rather than a tick, so the page never sees one state twice.
+   * is a few milliseconds, so the page never sees one state twice.
    */
   const owe = (ws: WebSocket, id: string, entry: Held) => {
     if (ws.readyState !== WebSocket.OPEN) return;
@@ -1445,7 +1448,7 @@ export function serveRegistry(
         entry.compressing = false;
         entry.gz = bytes;
         // A FRAME THAT CHANGED WHILE ITS BYTES WERE BEING MADE KEEPS ITS OWN ENTRY: this one is nobody's now,
-        // and sending it would put the page a frame behind what the next tick is about to hand it.
+        // and sending it would put the page a frame behind what the next push is about to hand it.
         if (held.get(id) !== entry) return;
         for (const [ws, wid] of sockets) if (wid === id) owe(ws, id, entry);
       },
@@ -1477,7 +1480,7 @@ export function serveRegistry(
    * THE KEY IS MADE OF THE WHOLE FRAME AND ITS ORDER IS THE SAFETY. Everything but `items` is read first (`tail`
    * below - a handful of field reads), then the transcript's identity, and only then the projection, so a frame
    * is never filed under a key that already describes a NEWER state: a change landing in the gap makes the frame
-   * newer than its key, the next tick rebuilds it, and nobody sees anything wrong. Read the other way round -
+   * newer than its key, the next push rebuilds it, and nobody sees anything wrong. Read the other way round -
    * project, then key - a change in that gap would be filed under a key that describes it, and the page would
    * sit on a frame it will never be given again.
    *
@@ -1494,7 +1497,7 @@ export function serveRegistry(
     // AN EMPTY KEY IS A KEY (2026-11-09, card t20261109-144103-2ab2): it is what a session created and not
     // yet spoken in has, and what a closed session with no file has - and both are frames that cannot change
     // until the key stops being empty. Excluding it rebuilt the frame (projectRich over the transcript) on
-    // every tick, four times a second, for nothing.
+    // every push, for nothing.
     if (at !== undefined && at.key === key) return at;
     const entry: Held = { key, frame: pushFrame(id, tail) };
     held.set(id, entry);
@@ -1559,16 +1562,33 @@ export function serveRegistry(
       ...(refusalCount() ? { refusals: refusalCount() } : {}),
     };
   };
-  // STOPPED WITH THE SERVER. It was never cleared, so a server that had shut down kept a timer projecting
-  // for sockets that could no longer exist — and kept the PROCESS alive: measured, a script that served and
-  // then awaited `shutdown()` never exited on its own.
-  const pushTimer = setInterval(() => {
-    push();
-    pushClients();
-    // AND THE NOTIFICATIONS' TICK, on the same clock for the same reason the sockets are polled: the
-    // transcript is the source of truth, and a decision made on anything else can disagree with it.
-    stateTick(Date.now());
-  }, 250);
+  /**
+   * ONE PUSH PER CHANGE: every socket's frame, the panel's rows and the state frames, computed once per
+   * microtask turn in which something changed. What changes them calls this: a session's transcript, handoff
+   * and progress, the registry (`Registry.onChange`), an app registering, a request or a socket message that
+   * changed something, a socket opening, and the ChatGPT sign-in ending. A session is open in ONE place, and
+   * there is one loombot per workspace, so a session's files change only through this process's own events.
+   * The frame keys and the per-socket dedupe still decide what is sent: a push with nothing new sends nothing.
+   */
+  let closed = false;
+  let nudged = false;
+  const nudge = (): void => {
+    if (nudged || closed) return;
+    nudged = true;
+    queueMicrotask(() => {
+      nudged = false;
+      if (closed) return;
+      // A THROW HERE WOULD END THE PROCESS (an uncaught error in a microtask), and with it every session's agents.
+      try {
+        push();
+        pushClients();
+        stateTick(Date.now());
+      } catch (e) {
+        console.error(`[loombot] push failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    });
+  };
+  registry.onChange = nudge;
 
   /**
    * WHETHER THIS ID IS A SESSION AT ALL — the only thing an app route needs from the filesystem side,
@@ -1624,6 +1644,8 @@ export function serveRegistry(
       // into a live app (card t20261026-194612-b639).
       appGoneAt.delete(key);
       clearReap(key);
+      // THE STRIP SAYS WHETHER A SERVER IS HERE (`appEntries` `player`), so its arrival is a change.
+      nudge();
       // NOTHING IS SENT ON OPEN, because this process holds no app state to send. It greeted every socket
       // with a board until the referee moved out, and a channel announces itself with its own first frame
       // now — which the app's own rules answer in about a millisecond.
@@ -1638,6 +1660,7 @@ export function serveRegistry(
         appGoneAt.set(key, Date.now());
         armReap(id, name, key);
       }
+      nudge();
       // NOTHING IS TOLD AND NOTHING IS CLOSED. The channel dials straight back in (`channel.ts`), which is
       // what makes a restart of loombot or of the app invisible to a person; a page is not this socket's
       // business, and no count of them is kept anywhere.
@@ -1751,7 +1774,13 @@ export function serveRegistry(
     const addr = server.addr;
     return "port" in addr ? addr.port : port;
   };
+  // A REQUEST THAT MAY HAVE CHANGED SOMETHING is followed by one push: every route that writes is not a GET.
   const server = Deno.serve({ hostname, port }, async (req, info) => {
+    const res = await handle(req, info);
+    if (req.method !== "GET" && req.method !== "HEAD") nudge();
+    return res;
+  });
+  async function handle(req: Request, info: Deno.ServeHandlerInfo): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
     // A PATH THAT DOES NOT DECODE is refused here, once, rather than thrown out of whichever route's
@@ -2532,7 +2561,7 @@ export function serveRegistry(
     // (`sessions.ts`): `registry.nameFrom` stores the derived name beside the conversation with
     // `from: "derived"`, which is the field a user's rename — and the summarizer that is coming — writes
     // over. It is stored rather than left to be derived at read time because a queued message is not in the
-    // live transcript for a tick, and a row reading "(unnamed)" between the create and the send is exactly
+    // live transcript for a moment, and a row reading "(unnamed)" between the create and the send is exactly
     // the flicker that would cause — so `registry.list()` reads this name file for a row that has no
     // conversation yet.
     if (path === "/apis/sessions" && req.method === "POST") {
@@ -2571,8 +2600,8 @@ export function serveRegistry(
       // throws. Nothing keeps a page that predates `hold` from doing exactly what it did yesterday.
       //
       // **NAMED BEFORE THE OPEN, NOT AFTER THE SEND.** The row exists from `create()` above, and `open()` starts
-      // an agent, which can take longer than one tick of the change-push loop: a name written after it let that
-      // tick announce the new row to every client as "(unnamed)", and the name followed a tick later — the
+      // an agent, which takes longer than a push: a name written after it let that
+      // push announce the new row to every client as "(unnamed)", and the name followed a push later — the
       // flicker the note above says naming here exists to prevent (tests/loombot_client_socket_test.ts holds
       // `open()` until the first announcement to pin it). A refused send still deletes the row, name and all.
       const name = registry.nameFrom(r.sess.id, text);
@@ -2878,8 +2907,8 @@ export function serveRegistry(
     // `closed`, which is what Xiaohu read as a broken page.
     //
     // `registry.open()` IS THE WHOLE OF BOTH HALVES, which is why this is six lines: for a closed session
-    // it creates it — the one thing that stamps a start — and for a running one it hands back the agent it
-    // already has and stamps NOTHING (see the `startedAt` comment on `Session`). Pressing a running agent
+    // it creates it, and for a running one it hands back the agent it already has; neither touches the order
+    // (`registry.ts` `lastUsed`, which only a message moves). Pressing a running agent
     // must not move its row (Xiaohu, 2026-09-25), so this route is safe to call on EVERY switch, including
     // the machine's own home, where the document that was just loaded has already opened the session.
     //
@@ -2907,10 +2936,13 @@ export function serveRegistry(
           status: 500,
         });
       }
-      // AND THE OTHER PAGES ARE TOLD NOW rather than on the next tick: the row changed groups, and the
-      // frame is a diff (`pushClients`), so a page holding nothing new hears nothing.
-      pushClients();
-      return Response.json({ ok: true, row: registry.row(id) });
+      // WITH THE LIST'S ORDER, as a `sessions` frame carries it: the row may have crossed the line, and the page
+      // that asked places it where `Registry.list` did. The other pages hear it from this request's push.
+      return Response.json({
+        ok: true,
+        row: registry.row(id),
+        order: registry.list().map((r) => r.id),
+      });
     }
     // A PICTURE A REPLY SHOWED: /session/<id>/shown/<name> (`loom/shown.ts`). Takes a snapshot NAME, never a
     // path — the name must be a content hash loom wrote beside this session's conversation, so a browser
@@ -3253,10 +3285,10 @@ export function serveRegistry(
                 uploads: ids,
               }),
             );
-            push();
+            nudge();
           } else if (msg.type === "interrupt") {
             session.interrupt();
-            push();
+            nudge();
           }
         } catch { /* a malformed frame is the client's problem, not the server's */ }
       };
@@ -3395,7 +3427,7 @@ export function serveRegistry(
     // dead until it is named.
     if (path === "/apis/pii") return await piiApi(req, piiPath(found));
     return new Response("not found", { status: 404 });
-  });
+  }
 
   // WHERE THIS LOOMBOT ANSWERS, told to the app store the moment it is real.
   //
@@ -3405,7 +3437,8 @@ export function serveRegistry(
   // what every test and every "pick me a port" caller passes, and a URL naming port 0 reaches nothing.
   registry.registered.listenOn(hostname, (server.addr as Deno.NetAddr).port);
   server.finished.finally(() => {
-    clearInterval(pushTimer);
+    closed = true;
+    registry.onChange = () => {};
     // A PENDING REAP DOES NOT OUTLIVE THE SERVER it would have reaped for.
     for (const timer of reaps.values()) clearTimeout(timer);
     reaps.clear();

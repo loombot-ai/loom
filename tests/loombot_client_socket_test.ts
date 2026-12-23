@@ -206,7 +206,11 @@ Deno.test("client socket: the PICKER's socket is /ws — this machine's own page
       gone?: string[];
     };
     assertEquals(frame.event, CLIENT_EVENT_SESSIONS);
-    assertEquals(Object.keys(frame).sort(), ["event", "rows"], "the word, and the rows that moved");
+    assertEquals(
+      Object.keys(frame).sort(),
+      ["event", "order", "rows"],
+      "the word, the rows that moved, and the list's order",
+    );
     assertEquals(frame.rows.length, 1, "one session was created, so one row is announced");
     assertEquals(
       frame.rows[0].rev > 0,

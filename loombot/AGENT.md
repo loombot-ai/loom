@@ -1,7 +1,7 @@
 ---
 name: loombot
 description: Read before changing anything under loombot/ - the daemon's pages and the 2026-10-15 split that moved their sources into client/ and shared/, the committed page_assets.json, the status row and the panel notices, its doors and page tokens, pairing, accounts and the workdir-scoped credential, the model and provider surface, its argv, and what to run before calling a change here done.
-as_of: 2026-10-19
+as_of: 2026-12-23
 ---
 
 # `loombot/` - what a change here has to know
@@ -12,6 +12,13 @@ meets. The panel, the pages that panel and every loom app are served from, the d
 through, and the account this workdir is bound to. This file is the part that would surprise somebody
 already standing here; the file map is the code, and the long form of each fact is the library entry named
 at the bottom.
+
+## One place, one server, one push per change
+
+A session is open in one place at a time, and one loombot serves a workspace. Opening the same session in two
+processes at once is unsupported, and its result is the user's risk; nothing in the code checks it. Every frame,
+panel row and state frame is pushed when something changes in this process (`routes.ts` `nudge`), never on a timer;
+a write by another process (the CLI, a config edit) is drawn at the next change here.
 
 ## The page sources are in `client/` and `shared/`, and the built bytes are here
 
@@ -241,9 +248,9 @@ agent loses its shell, a capability denied by omission.
   so a model-written app in workspace A can dial `/a/<B>/ws` with the owner's cookie. The fix is a separate
   origin with a per-workspace scoped token, or at minimum a per-workspace cookie path; the review of
   2026-09-25 called it the largest gap in the design and it was still open then.
-- **The push loop polls, and it is one loop for every workspace.** `routes.ts` rebuilds and re-serialises
-  each socket's frame on a 250 ms `setInterval` whether or not anything changed, and `registry.list()`
-  reads the disk on the same tick; the panel re-reads when loombot nudges it, not on a clock, per tab. Nothing
+- **The push is one for every workspace.** `routes.ts` `nudge` rebuilds each socket's frame when something
+  changed (its key says whether it did), and `registry.list()` reads the disk in the same push; the panel re-reads
+  when loombot nudges it, per tab. Nothing
   is shared between
   two tabs of one workspace. A 10 MB transcript is the case where this is measured, not the case that
   never happens.
