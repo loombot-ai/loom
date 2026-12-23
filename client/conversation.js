@@ -1457,7 +1457,7 @@ function renderItem(it) {
       // not prose, and parsing it hid what was actually said.
       //
       // Wrapped in the same '.para' block the markdown path produces, NOT appended as a bare text node: the
-      // turn markers are element rules ('.you .inner > :first-child::before' is "» ", '.machine ...' is
+      // turn markers are element rules ('.you .inner > :first-child::before' is "»", '.machine ...' is
       // "···  "), and CSS structural pseudo-classes do not count text nodes — a bare text node has no
       // ::before, so both markers would have silently disappeared. Same margins as before for the same
       // reason. pre-wrap on '.item' keeps the newlines and wraps the long lines.
