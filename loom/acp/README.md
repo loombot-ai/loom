@@ -28,6 +28,9 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
 - `atif.ts` — **loom's own ATIF export**: the run folder -> `loom-trajectory.json` (ATIF-v1.7), sub-agents as
   `subagent_trajectories`.
 - `library_env.ts` — `LOOM_SYSTEM_LIBRARY` and `LOOM_EXTRA_LIBRARY`, composed into one system root.
+- `client.ts` — **`spawnAcp`, the repo's own ACP client**: `loom acp` as a subprocess, newline JSON-RPC, the
+  collected `session/update`s, stderr, a bounded wait per call, signals, and a close that drains and returns the
+  exit status. Used by `tests/` and `tools/` (`smoke.ts`, `agent-ab/`) and by nothing in loom.
 - `mod.ts` — **`acpCommand`**: flags and environment, stdout reserved for the protocol, signals through the CLI's
   own `flushOnSignal`.
 

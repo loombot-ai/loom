@@ -12,14 +12,12 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { childEnv } from "./spawned.ts";
+import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 // What the test spawns, imported so `tools/test_changed.ts`'s graph connects this file to the code it drives.
 import "../loom/acp/mod.ts";
 
-const root = fromFileUrl(import.meta.resolve("../"));
 const mini = fromFileUrl(import.meta.resolve("./fixtures/mini_mcp_server.ts"));
-
-type Msg = Record<string, unknown>;
 
 Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leaves loom's own trace", async () => {
   const dir = await scratchDir("acp-e2e-");
@@ -44,66 +42,23 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
       { final: "done", usage: { input: 10, output: 2 } },
     ]),
   );
-  const child = new Deno.Command(Deno.execPath(), {
-    args: ["run", "-A", join(root, "loom/main.ts"), "acp", "--library", join(dir, "lib")],
+  const acp = spawnAcp({
     cwd: ws,
+    args: ["--library", join(dir, "lib")],
     env: childEnv({
       LOOM_ACP_PROVIDER: `scripted:${script}`,
       LOOM_ACP_TRACE_DIR: traces,
       HOME: dir,
     }),
-    stdin: "piped",
-    stdout: "piped",
-    stderr: "piped",
-  }).spawn();
-  const errText: string[] = [];
-  const errPump = (async () => {
-    for await (const c of child.stderr.pipeThrough(new TextDecoderStream())) errText.push(c);
-  })();
-  const w = child.stdin.getWriter();
-  const enc = new TextEncoder();
-  const send = (m: Msg) => w.write(enc.encode(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n"));
-  const lines: string[] = [];
-  const got: Msg[] = [];
-  const answered = new Map<number, (m: Msg) => void>();
-  const reader = (async () => {
-    let buf = "";
-    for await (const chunk of child.stdout.pipeThrough(new TextDecoderStream())) {
-      buf += chunk;
-      let nl;
-      while ((nl = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, nl);
-        buf = buf.slice(nl + 1);
-        lines.push(line);
-        const m = JSON.parse(line); // a non-JSON line on stdout fails the test right here
-        got.push(m);
-        if (typeof m.id === "number") answered.get(m.id)?.(m);
-      }
-    }
-  })();
-  const call = (id: number, method: string, params: unknown) => {
-    const p = new Promise<Msg>((r) => answered.set(id, r));
-    void send({ id, method, params });
-    return Promise.race([
-      p,
-      new Promise<Msg>((_, rej) =>
-        setTimeout(() => rej(new Error(`no answer to ${method} in 60s`)), 60_000)
-      ),
-    ]);
-  };
+  });
   try {
-    const init = await call(1, "initialize", { protocolVersion: 1, clientCapabilities: {} });
-    assertEquals((init.result as Msg).protocolVersion, 1);
-    const sess = await call(2, "session/new", {
-      cwd: ws,
-      mcpServers: [{ name: "mini", command: Deno.execPath(), args: ["run", "-A", mini], env: [] }],
-    });
-    const sessionId = (sess.result as Msg).sessionId as string;
+    const init = await acp.initialize();
+    assertEquals(init.protocolVersion, 1);
+    const sessionId = await acp.newSession(ws, [
+      { name: "mini", command: Deno.execPath(), args: ["run", "-A", mini], env: [] },
+    ]);
     assert(sessionId);
-    const done = await call(3, "session/prompt", {
-      sessionId,
-      prompt: [{ type: "text", text: "add 2 and 3" }],
-    });
+    const done = await acp.prompt(sessionId, "add 2 and 3");
     const r = done.result as Msg;
     assertEquals(r.stopReason, "end_turn");
     assertEquals(r.usage, {
@@ -114,9 +69,7 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
       cachedWriteTokens: 5,
     });
 
-    const updates = got.filter((m) => m.method === "session/update").map((m) =>
-      (m.params as Msg).update as Msg
-    );
+    const updates = acp.updates();
     // THE OPENING streams first, as the calls it is: every client server started at once, then each one's load
     // report (no time limit here, so no task entry is read).
     assertEquals(updates.slice(0, 4).map((u) => u.sessionUpdate), [
@@ -184,13 +137,9 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
     assertEquals(first.metrics, undefined, "it made no model call");
     assertEquals(traj.final_metrics.total_completion_tokens, 16);
   } finally {
-    await w.close().catch(() => {});
-    const status = await child.status;
-    await reader.catch(() => {});
-    await errPump.catch(() => {});
-    const err = errText.join("");
-    assertEquals(status.code, 0, `loom acp exited ${status.code}: ${err.slice(-2000)}`);
-    for (const l of lines) JSON.parse(l);
+    const status = await acp.close();
+    assertEquals(status.code, 0, `loom acp exited ${status.code}: ${acp.err().slice(-2000)}`);
+    assertEquals(acp.stray, [], "stdout carried a line that is not JSON-RPC");
   }
 });
 
