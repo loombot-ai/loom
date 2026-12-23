@@ -25,7 +25,8 @@ not) before killing anything, or fall back to Chrome CDP.
     const t = await loadTools('safari', '<library>/browser-for-online-tasks/safari.ts');
     await tools.safari.open();                 // starts safaridriver, waits for /status ready
     await tools.safari.newSession();           // fresh unauthenticated profile
-    await tools.safari.goto('https://example.com/form');  // returns when the page has loaded
+    await tools.safari.goto('https://example.com/form');  // returns when the page has loaded;
+                                               // for content a script draws later, ask for its selector
     await tools.safari.text();                 // the page as text - the honest read of what loaded
     await tools.safari.js('return document.title');
     await tools.safari.type('#email', 'a@b.c');

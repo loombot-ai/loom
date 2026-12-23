@@ -28,7 +28,8 @@ export async function open(port) {
     stdout: "null",
     stderr: "piped",
   }).spawn();
-  // A TIMER, BECAUSE NO EVENT SAYS THE PORT IS UP: safaridriver prints nothing when it starts listening.
+  // A TIMER, BECAUSE NO EVENT SAYS THE PORT IS UP: safaridriver prints nothing on either stream when it starts
+  // listening, and has no readiness flag (`safaridriver --help`).
   for (let i = 0; i < 40; i++) {
     await new Promise((res) => setTimeout(res, 250));
     try {
