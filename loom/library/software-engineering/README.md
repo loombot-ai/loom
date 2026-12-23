@@ -1,12 +1,14 @@
 ---
 name: software-engineering
-description: "Read before changing code you did not write — how to make a fix that holds, and verify it before saying it is done; and whether to take a git worktree, because another session is probably writing the same repo"
-as_of: "2026-10-10"
+description: "Read when someone hands you a bug report, error or failing test in code you can change — that is a request to fix it — or before changing code you did not write: how to make a fix that holds, and verify it before saying it is done; and whether to take a git worktree, because another session is probably writing the same repo"
+as_of: "2026-12-23"
 ---
 
 # Changing code you did not write
 
 **Fix the class of bug, re-run what already passed, read every check you run, and report what you verified — the short sections below.** Before the first edit, decide whether you are the only writer (usually not: take a git worktree) and check the branch — [branches-and-writers.md](branches-and-writers.md). Proving a guard by breaking it, and why a type is not a guard at a JSON boundary: [guards.md](guards.md). Test workarounds, hangs, failures that never throw, mutation runs and test seams: [tests.md](tests.md). Disagreements about a number, and baselines you were handed: [measuring.md](measuring.md).
+
+A problem report about code you can change — an issue, an error, a failing test — is a request to fix it here: find the cause, change the code, and run the check that shows it fixed. Answer with an explanation or a question instead only when the person asked for one, or when the fix needs a decision only they can make.
 
 Every lesson here came from a change that looked finished and was not, and each one cost the work twice. None of them are about being careful in general; they are the specific places the illusion of being done comes from.
 
