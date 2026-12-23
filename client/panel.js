@@ -4325,6 +4325,11 @@ async function provCodexRefresh() {
 function provCodexWatch() {
   if (settingsState.provCodexTimer) return;
   settingsSet({ provCodexTicks: 0 });
+  // THIS INTERVAL IS A POLL, AND WHY NO EVENT REPLACES IT YET (2026-12-20): loombot learns that a sign-in has LANDED
+  // only when the route is read (the credential file's mtime, `loombot/codex_signin.ts` `state`), and the five-minute
+  // bound is also judged on a read. The panel socket's `provider` nudge (`loombot/routes.ts`) is sent from the 250 ms
+  // projection loop and no page handles it. Replacing this needs the route to raise the change itself (the login's
+  // exit, a timer at the bound, the file landing) and a page handler for the frame.
   var timer = setInterval(function () {
     settingsSet({ provCodexTicks: settingsState.provCodexTicks + 1 });
     if (
@@ -5168,6 +5173,9 @@ function acctTake(btn, served) {
 async function acctComesUp(btn) {
   const until = Date.now() + ACCT_WAIT_MS;
   for (;;) {
+    // THIS RE-READ IS A POLL, AND WHY NO EVENT REPLACES IT YET (2026-12-20): the link's state is the relay link's
+    // (`loombot/relay.ts`), and nothing reports its change to a page - the panel socket carries no frame for it, and
+    // the row is server-rendered markup this page reads back. Replacing this needs a link-state frame on that socket.
     await acctPause(ACCT_STEP_MS);
     let served = null;
     try {

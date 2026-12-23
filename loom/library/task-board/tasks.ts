@@ -8,8 +8,8 @@
 // source, links, tags), and the body carries WHY and the ACCEPTANCE CRITERIA — that body is what a
 // sub-agent brief is made from.
 //
-// claim() is ATOMIC. Its critical section is a lock file created with O_EXCL (Deno.open's
-// createNew), so of two concurrent claimers exactly one wins and the loser is told the task is
+// claim() is ATOMIC. Its critical section is an exclusive kernel lock (flock, Deno.FsFile.lock)
+// on a lock file, so of two concurrent claimers exactly one wins and the loser is told the task is
 // already claimed. The lock is <dir>/.claim/<id>.lock — keyed by ID and NOT placed beside the
 // record, because the holder RENAMES the record into claimed/ and a lock beside it would be left
 // behind in the folder the record just left. There is NO shared index file: one file per task is
@@ -100,21 +100,14 @@ const LOCK_SUFFIX = ".lock";
 // into another state's folder while the lock is held, so a lock keyed to the record's path would
 // be left behind by the very operation it guards. Keyed by id, the lock does not move.
 const LOCK_DIR = ".claim";
-const LOCK_WAIT_MS = 5000;
-const LOCK_STALE_MS = 60000;
-const POLL_MS = 5;
 // The five states — and the five FOLDER names, because the folder a record sits in IS its state.
 const STATES = ["open", "claimed", "done", "deferred", "dropped"];
 
 const encoder = new TextEncoder();
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 // Every refusal carries a machine-readable code, so a caller can tell "already claimed" from
 // "not found" instead of reading prose: ALREADY_CLAIMED, NOT_FOUND, EXISTS, CORRUPT,
-// BUSY, INVALID, NOT_CLAIMED, NOT_OWNER, and FMT — fmt could not be run, or it refused the record and
+// INVALID, NOT_CLAIMED, NOT_OWNER, and FMT — fmt could not be run, or it refused the record and
 // nothing was written.
 function err(code: string, message: string, id?: string): Error {
   const e = new Error(message) as Error & { code: string; taskId?: string };
@@ -1206,64 +1199,34 @@ async function place(dir: string, rec: any, state: string, from: string): Promis
 }
 
 /**
- * THE CRITICAL SECTION: <dir>/.claim/<id>.lock, created with O_EXCL (Deno.open's `createNew`). The
- * kernel decides the race, so of two claimers exactly one creates it and the other gets
- * AlreadyExists — the record's own state is never the thing being raced on, and there is no shared
- * index file to corrupt. It is keyed by ID rather than placed beside the record because the holder
- * RENAMES the record into another state's folder: a lock beside the record would be left behind by
- * the move it guards. The holder's name and time go INSIDE the lock, so a lock left behind by a
- * crash says who to ask.
+ * THE CRITICAL SECTION: an exclusive kernel lock (`flock`, `Deno.FsFile.lock`) on <dir>/.claim/<id>.lock.
+ * The kernel queues the waiters and wakes one when the holder lets go, so there is nothing to retry;
+ * and a lock dies with the process holding it, so there is no stale lock to guess at from an mtime.
+ * THE WAIT IS BOUNDED ONLY BY THE HOLDER'S OWN LIVENESS: the holder runs `deno fmt` as a subprocess inside
+ * the lock (`place`), so a wedged fmt, or a stopped process still holding the descriptor, blocks every
+ * claimer of that id until it ends. There is no `BUSY` any more - the old O_EXCL loop gave up after five
+ * seconds; this one does not give up, and nothing in loom branched on that code. The record's own state is never the thing being raced on, and there is no shared index
+ * file to corrupt. It is keyed by ID rather than placed beside the record because the holder RENAMES
+ * the record into another state's folder: a lock beside the record would be left behind by the move it
+ * guards.
+ *
+ * THE FILE IS NEVER REMOVED, and that is what keeps the lock one lock: a waiter blocks on the file it
+ * opened, so a holder that unlinked it on the way out would let the next claimer create a NEW file and
+ * lock that one while the waiter took the old one - two holders.
  */
-async function acquire(dir: string, id: string, holder: string): Promise<string> {
-  const lock = join(join(dir, LOCK_DIR), req(id, "id") + LOCK_SUFFIX);
+async function acquire(dir: string, id: string): Promise<Deno.FsFile> {
   await Deno.mkdir(join(dir, LOCK_DIR), { recursive: true });
-  const started = Date.now();
-  for (;;) {
-    try {
-      const file = await Deno.open(lock, { createNew: true, write: true });
-      try {
-        file.write(encoder.encode(holder + " " + iso() + NL));
-      } finally {
-        file.close();
-      }
-      return lock;
-    } catch (e) {
-      if (!(e instanceof Deno.errors.AlreadyExists)) throw e;
-      // Held. WAIT for it rather than skip it: the work behind it is milliseconds long, and a waiter
-      // that gave up would report BUSY for a claim it could have lost honestly.
-      let stale = false;
-      try {
-        const info = await Deno.stat(lock);
-        stale = info.mtime !== null && Date.now() - info.mtime.getTime() > LOCK_STALE_MS;
-      } catch {
-        continue; // released between the open and the stat: try again now
-      }
-      if (stale) {
-        try {
-          await Deno.remove(lock);
-        } catch {
-          // another waiter removed it first; the retry is what decides who wins
-        }
-        continue;
-      }
-      if (Date.now() - started > LOCK_WAIT_MS) {
-        throw err(
-          "BUSY",
-          "another writer has held " + lock + " for more than " + LOCK_WAIT_MS +
-            "ms (a lock older than " + LOCK_STALE_MS + "ms is taken as stale)",
-        );
-      }
-      await sleep(POLL_MS);
-    }
-  }
-}
-
-async function releaseLock(lock: string): Promise<void> {
+  const file = await Deno.open(join(join(dir, LOCK_DIR), req(id, "id") + LOCK_SUFFIX), {
+    create: true,
+    write: true,
+  });
   try {
-    await Deno.remove(lock);
-  } catch {
-    // already gone: a stale-lock takeover, or a caller cleaned the directory out from under us
+    await file.lock(true);
+  } catch (e) {
+    file.close();
+    throw e;
   }
+  return file;
 }
 
 /**
@@ -1415,7 +1378,7 @@ export async function claim(id: string, opts?: any): Promise<any> {
   const wanted = taskId("claim", id, "claim(id, { owner, worktree, dir })");
   // NOT_FOUND before any lock is taken, so a claim on a task nobody wrote makes nothing.
   await locate(dir, wanted);
-  const lock = await acquire(dir, wanted, "claim " + owner);
+  const lock = await acquire(dir, wanted);
   try {
     // Found again UNDER the lock: whoever held it before us may have moved the record on.
     const found = await locate(dir, wanted);
@@ -1433,7 +1396,7 @@ export async function claim(id: string, opts?: any): Promise<any> {
     rec.updated = iso();
     return await place(dir, rec, "claimed", found.path);
   } finally {
-    await releaseLock(lock);
+    lock.close();
   }
 }
 
@@ -1460,8 +1423,7 @@ export async function update(id: string, patch?: any): Promise<any> {
   const nextState = stateArg(p, wanted);
   // NOT_FOUND and INVALID are both decided before the lock is taken: neither is a race.
   await locate(dir, wanted);
-  const holder = p.note && p.note.who ? String(p.note.who) : "update";
-  const lock = await acquire(dir, wanted, holder);
+  const lock = await acquire(dir, wanted);
   try {
     const found = await locate(dir, wanted);
     const rec = await readAt(found.path, found.state);
@@ -1490,7 +1452,7 @@ export async function update(id: string, patch?: any): Promise<any> {
     rec.updated = iso();
     return await place(dir, rec, nextState === "" ? found.state : nextState, found.path);
   } finally {
-    await releaseLock(lock);
+    lock.close();
   }
 }
 
@@ -1533,7 +1495,7 @@ export async function release(id: string, opts?: any): Promise<any> {
   // NOT_FOUND before any lock is taken, exactly as claim does it: a release of a task nobody wrote
   // makes nothing.
   await locate(dir, wanted);
-  const lock = await acquire(dir, wanted, "release " + owner);
+  const lock = await acquire(dir, wanted);
   try {
     // Found again UNDER the lock: the record may have been retitled, moved on or released between
     // the locate above and this one.
@@ -1564,7 +1526,7 @@ export async function release(id: string, opts?: any): Promise<any> {
     rec.updated = iso();
     return await place(dir, rec, "open", found.path);
   } finally {
-    await releaseLock(lock);
+    lock.close();
   }
 }
 
@@ -1672,7 +1634,7 @@ export const spec = {
     positional: ["id"],
     returns: "the claimed record",
     throws:
-      "ALREADY_CLAIMED when someone else has it; NOT_FOUND; BUSY when another writer holds <dir>/.claim/<id>.lock; INVALID without an owner, or for a field it does not take; INVALID for an id that is not a string",
+      "ALREADY_CLAIMED when someone else has it; NOT_FOUND; INVALID without an owner, or for a field it does not take; INVALID for an id that is not a string",
     async: true,
     inputSchema: {
       type: "object",
@@ -1691,7 +1653,7 @@ export const spec = {
     positional: ["id"],
     returns: "the released record, back in open/",
     throws:
-      "NOT_CLAIMED when the record is not in claimed/; NOT_OWNER when owner is not the owner the record holds; NOT_FOUND; BUSY when another writer holds <dir>/.claim/<id>.lock; INVALID without an owner, or for a field it does not take; INVALID for an id that is not a string",
+      "NOT_CLAIMED when the record is not in claimed/; NOT_OWNER when owner is not the owner the record holds; NOT_FOUND; INVALID without an owner, or for a field it does not take; INVALID for an id that is not a string",
     async: true,
     inputSchema: {
       type: "object",
@@ -1713,7 +1675,7 @@ export const spec = {
     positional: ["id"],
     returns: "the record as it now stands",
     throws:
-      "INVALID for a state outside the five, for acceptance/links/tags in the wrong shape, for an id that is not a string, or for a field it does not take (the refusal names the ones it does); NOT_FOUND; BUSY; FMT when deno fmt cannot be run or refuses the record, and then nothing is written and the record has not moved",
+      "INVALID for a state outside the five, for acceptance/links/tags in the wrong shape, for an id that is not a string, or for a field it does not take (the refusal names the ones it does); NOT_FOUND; FMT when deno fmt cannot be run or refuses the record, and then nothing is written and the record has not moved",
     async: true,
     inputSchema: {
       type: "object",

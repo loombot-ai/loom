@@ -22,15 +22,19 @@ export interface Hit {
 
 // BING WRAPS EVERY HIT in bing.com/ck/a?... - a redirect, not the answer. The cite element carries the address
 // the row shows, which is what a reader copies; the redirect is only a fallback.
+// TEXTCONTENT AND NOT INNERTEXT: innerText is the RENDERED text, and at the page's load event (what `goto`
+// returns on) Bing had not always laid its rows out - measured 2026-12-20, one query in three read "" titles.
+// textContent is the DOM's text, which the server sent with the page - and that extra is knowingly accepted:
+// it includes CSS-hidden nodes and any <script>/<style> inside a row, and it is not whitespace-collapsed, so
+// each field is collapsed to single spaces here because a person reads these rows.
 const READ = [
   "return JSON.stringify([].slice.call(document.querySelectorAll('li.b_algo')).map(function (r) {",
   "  var a = r.querySelector('h2 a');",
   "  if (!a) return null;",
   "  var c = r.querySelector('cite');",
   "  var p = r.querySelector('.b_caption p, .b_algoSlug, p');",
-  "  return { title: (a.innerText || '').trim(),",
-  "           url: (c ? (c.innerText || '').trim() : '') || a.href || '',",
-  "           snippet: p ? (p.innerText || '').trim() : '' };",
+  "  function t(n) { return n ? (n.textContent || '').replace(/\\s+/g, ' ').trim() : ''; }",
+  "  return { title: t(a), url: t(c) || a.href || '', snippet: t(p) };",
   "}).filter(Boolean));",
 ].join("\n");
 
@@ -39,7 +43,7 @@ export async function search(query: string, opts: { limit?: number } = {}): Prom
   await chrome.launch({ headless: true, url: "about:blank" });
   try {
     await chrome.attach();
-    await chrome.goto(url, 3500);
+    await chrome.goto(url);
     // ev takes an EXPRESSION: the page evaluates it, so a return needs a function around it.
     const raw = String(await chrome.ev("(() => {" + READ + "})()"));
     return (JSON.parse(raw) as Hit[]).slice(0, opts.limit ?? 8);

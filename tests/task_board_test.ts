@@ -15,6 +15,7 @@ import {
   DEFAULT_DIR,
   list,
   readBoard,
+  release,
   show,
   spec,
   update,
@@ -146,15 +147,30 @@ function lockPath(dir: string, id: string): string {
   return dir + "/.claim/" + id + ".lock";
 }
 
-/** No lock survives a call, anywhere on the board — a leftover one is a board nobody can claim from. */
+/**
+ * No lock is HELD after a call, and no lock file sits outside .claim — a held one is a board nobody can claim
+ * from. The lock FILES stay (`tasks.ts` `acquire` says why), so what is asked is the kernel lock itself:
+ * `tryLockSync` answers false while anybody holds it.
+ */
 function locksIn(dir: string, sub = ""): string[] {
   const out: string[] = [];
   for (const entry of entriesIn(sub === "" ? dir : dir + "/" + sub)) {
     const at = sub === "" ? entry.name : sub + "/" + entry.name;
-    if (entry.isFile && entry.name.endsWith(".lock")) out.push(at);
-    else if (entry.isDirectory) out.push(...locksIn(dir, at));
+    if (entry.isFile && entry.name.endsWith(".lock")) {
+      if (!at.startsWith(".claim/") || held(dir + "/" + at)) out.push(at);
+    } else if (entry.isDirectory) out.push(...locksIn(dir, at));
   }
   return out.sort();
+}
+
+/** Whether a kernel lock is held on this file right now - asked without waiting for it. */
+function held(path: string): boolean {
+  const file = Deno.openSync(path, { write: true });
+  try {
+    return !file.tryLockSync(true);
+  } finally {
+    file.close();
+  }
 }
 
 /** The file name in a path the tests build, either way they build it. */
@@ -665,27 +681,51 @@ Deno.test("task board: an unused board is EMPTY, and ./tasks is the default the 
   });
 });
 
-Deno.test("task board: the lock is <dir>/.claim/<id>.lock — live waited for, stale taken over, and none beside the record", async () => {
-  // The lock is the only thing standing between two claimers, so its PATH is pinned here as much as
-  // its timing: a holder alive right now is WAITED for and then reported BUSY (the five seconds are
-  // the documented wait, which is why this is the one slow test in the file), a holder that died is
-  // stale after a minute and anybody may take it over, and — the bug the state-independent path
-  // fixes — a lock sitting BESIDE the record is not the lock any more, because the record is renamed
-  // out from under it and would leave it behind.
+Deno.test("task board: the lock is a kernel lock on <dir>/.claim/<id>.lock — a leftover file blocks nothing, a dead holder's lock dies with it, and none beside the record", async () => {
+  // The lock is the only thing standing between two claimers, so its PATH is pinned here as much as its
+  // kind. It used to be a file created with O_EXCL, waited for on a 5 ms retry, reported BUSY after five
+  // seconds and taken over as stale by mtime after a minute - so a holder that crashed blocked the task for a
+  // minute. It is now `flock`: a FILE is not a lock, and a lock dies with the process that held it, so both
+  // of the cases below are claimable at once. And - the bug the state-independent path fixes - a lock sitting
+  // BESIDE the record is not the lock, because the record is renamed out from under it.
   await withBoard(async (dir) => {
     const rec = await create({ dir, title: "Locked", why: WHY, acceptance: ["x"] });
     const lock = lockPath(dir, rec.id);
     await Deno.mkdir(dir + "/.claim", { recursive: true });
+    // WHAT A CRASH OF THE OLD KIND LEFT BEHIND: the file, and nobody holding it.
     await Deno.writeTextFile(lock, "someone else " + new Date().toISOString() + "\n");
-    const started = Date.now();
-    assertEquals(await refusal(() => claim(rec.id, { dir, owner: "agent-a" })), "BUSY");
-    assert(Date.now() - started >= 5000, "it waited for the holder rather than skipping it");
-    assertEquals((await show(rec.id, { dir })).state, "open", "a refusal writes nothing");
+    assertEquals((await claim(rec.id, { dir, owner: "agent-a" })).owner, "agent-a");
+    await release(rec.id, { dir, owner: "agent-a" });
 
-    const twoMinutesAgo = new Date(Date.now() - 120000);
-    Deno.utimeSync(lock, twoMinutesAgo, twoMinutesAgo);
+    // A HOLDER THAT DIES: another process takes the kernel lock, says so, and is killed holding it.
+    const child = new Deno.Command(Deno.execPath(), {
+      args: [
+        "eval",
+        "const f = await Deno.open(" + JSON.stringify(lock) + ", { write: true });" +
+        "await f.lock(true); console.log('held'); await Deno.stdin.read(new Uint8Array(1));",
+      ],
+      stdin: "piped",
+      stdout: "piped",
+      stderr: "null",
+    }).spawn();
+    try {
+      const reader = child.stdout.getReader();
+      const first = await reader.read();
+      assertEquals(
+        new TextDecoder().decode(first.value).trim(),
+        "held",
+        "the other process holds it",
+      );
+      assert(held(lock), "and the kernel says so");
+      reader.releaseLock();
+    } finally {
+      child.kill("SIGKILL");
+      await child.status;
+      await child.stdout.cancel().catch(() => {});
+      await child.stdin.close().catch(() => {});
+    }
     assertEquals((await claim(rec.id, { dir, owner: "agent-b" })).owner, "agent-b");
-    assertEquals(locksIn(dir), [], "the takeover released the lock it took");
+    assertEquals(locksIn(dir), [], "the claim released the lock it took");
 
     // The old location is not the lock: a file beside the record blocks a claim not at all.
     const second = await create({ dir, title: "Not locked", why: WHY, acceptance: ["x"] });

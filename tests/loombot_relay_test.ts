@@ -372,7 +372,7 @@ Deno.test("loombot: a machine that STARTS with an expired lease and an UNREACHAB
   }
 });
 
-Deno.test("loombot: a lease that runs out while the machine is UP is renewed on the tick, and the redial carries it", async () => {
+Deno.test("loombot: a lease that runs out while the machine is UP is renewed at its expiry, and the redial carries it", async () => {
   using time = new FakeTime(0);
   // **THE 24-HOUR FAILURE ITSELF**, with the clock moved by hand. The wire dies while the link is up; the
   // socket drops - a network, a relay deploy, the relay evicting this device's second socket, all of which the
@@ -496,6 +496,93 @@ Deno.test("loombot: a renewal that cannot get a lease says why ONCE, keeps the w
   }
 });
 
+Deno.test("loombot: a usable lease is renewed AT its expiry, by its own timer - not at the next heartbeat tick", async () => {
+  using time = new FakeTime(0);
+  // THE LEASE HAS ONE EVENT, ITS `exp`, AND THE LINK ARMS ONE TIMER FOR IT (2026-12-20). The renewal used to be
+  // a check on the 1 s heartbeat, so a lease expiring at 10.5 s was noticed at 11 s - the tick after. Here the
+  // clock is moved to the expiry ITSELF and the ask must already have happened: a tick-driven check has not run
+  // at 10.5 s (its last look, at 10 s, saw a usable wire), and the timer armed at `exp` has.
+  const key = await newLeaseKey();
+  const expiring = await wireFor(key.jwk, 10_500);
+  const fresh = await wireFor(key.jwk, 1_000_000);
+  const transport = new FakeTransport();
+  let asks = 0;
+  const handle = (await startRelay({
+    config: CONFIG,
+    port: PORT,
+    transport,
+    log: () => {},
+    lease: expiring,
+    renew: () => {
+      asks++;
+      return Promise.resolve({ lease: fresh, said: "renewed" });
+    },
+  }))!;
+  try {
+    assertEquals(asks, 0, "a usable wire is asked for nothing at boot");
+    time.tick(10_499);
+    await time.runMicrotasks();
+    assertEquals(asks, 0, "and nothing before it runs out");
+    time.tick(1);
+    await time.runMicrotasks();
+    assertEquals(asks, 1, "asked at the expiry itself, not at the heartbeat tick after it");
+    // AND THE NEXT TIMER IS THE RENEWED WIRE'S: nothing more is asked while it is good.
+    time.tick(100_000);
+    await time.runMicrotasks();
+    assertEquals(asks, 1, "the renewed wire is good, so nothing more is asked");
+  } finally {
+    handle.stop();
+  }
+});
+
+Deno.test("loombot: a renewal whose follow-up THROWS still arms the next one - the chain is a finally", async () => {
+  using time = new FakeTime(0);
+  // THE CHAIN IS A SELF-RESCHEDULING TIMER (review of #114, item 1): `armLease` used to be the LAST statement of
+  // `keepLease`, so one throw after the ask - here the `offer` of the renewed wire - ended renewals for the
+  // life of the process - and, unhandled, the rejection would have ended the process itself. What is asked is
+  // that the throw is SAID, and that the NEXT renewal still happens.
+  const key = await newLeaseKey();
+  const expiring = await wireFor(key.jwk, 10_500);
+  const second = await wireFor(key.jwk, 20_000);
+  const third = await wireFor(key.jwk, 10_000_000);
+  const transport = new FakeTransport();
+  const logs: string[] = [];
+  let asks = 0;
+  const handle = (await startRelay({
+    config: CONFIG,
+    port: PORT,
+    transport,
+    log: (line) => logs.push(line),
+    lease: expiring,
+    renew: () => {
+      asks++;
+      return Promise.resolve({ lease: asks === 1 ? second : third, said: "renewed" });
+    },
+  }))!;
+  const offer = handle.client.offer.bind(handle.client);
+  let throws = 1;
+  handle.client.offer = (protocols) => {
+    if (throws-- > 0) throw new Error("offer refused, once");
+    offer(protocols);
+  };
+  try {
+    time.tick(10_500);
+    await time.runMicrotasks();
+    assertEquals(asks, 1, "the expiring wire was renewed at its exp");
+    assert(
+      logs.some((line) => line.includes("lease renewal failed: offer refused, once")),
+      "the throw was said: " + logs.join(" / "),
+    );
+    // THE SECOND WIRE RUNS OUT AT 20 s, and the floor between two asks is `LEASE_ASK_RETRY_MS`: by then the next
+    // ask is due whichever is later. A chain the throw ended asks nothing, ever.
+    time.tick(Math.max(20_000, 10_500 + LEASE_ASK_RETRY_MS) - 10_500);
+    await time.runMicrotasks();
+    assertEquals(asks, 2, "the throw did not end the renewals: the next timer was armed anyway");
+  } finally {
+    handle.stop();
+  }
+});
+
 Deno.test("loombot: a renewal this machine cannot use does NOT name the account's success word as the failure", async () => {
   using time = new FakeTime(5_000);
   // FINDING 11 OF CARD t20261020-191350-4a16, AND THE WHOLE OF IT IS THE ONE LINE A PERSON READS. `ask`
@@ -542,7 +629,7 @@ Deno.test("loombot: a renewal this machine cannot use does NOT name the account'
     // AND IT IS SAID ONCE PER CHANGE, like the account's own sentence: this machine asks once a minute for as
     // long as it lasts, and a reason repeated every minute is the noise that dedup exists for.
     await advance(time, LEASE_ASK_RETRY_MS + 1_000);
-    assertEquals(asks, 2, "asked again on the tick: " + logs.join(" / "));
+    assertEquals(asks, 2, "asked again: " + logs.join(" / "));
     assertEquals(reasons().length, 1, "and the reason is not repeated: " + logs.join(" / "));
   } finally {
     handle.stop();

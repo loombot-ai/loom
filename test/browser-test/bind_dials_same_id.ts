@@ -209,7 +209,7 @@ try {
     { origin: svc.base, deviceId: staleId, account: ACCOUNT, session: "sealed-session" },
     { scope: SCOPE, origin: svc.base },
   );
-  report.stale = { port, staleId, mineId, relaySaid: null };
+  report.stale = { port, staleId, mineId };
   // A PAIRED BROWSER, before the server boots: the device table is a file, and the server reads it as it starts.
   const deviceId = await enrollDeviceAt(SCOPE);
   child = new Deno.Command(Deno.execPath(), {

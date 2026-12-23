@@ -228,17 +228,16 @@ export class PeerClient implements PeerSocketEvents {
   /** Resolvers waiting for the NEXT handshaken link. Re-armed on every drop, because the next link is new. */
   private readyWaiters: Array<() => void> = [];
   /**
-   * HOW MANY TIMES THE RELAY HAS TALKED TO THIS END - the count a caller watches to see its own `ping`
-   * answered (card t20261028-042133-a642).
+   * WHO IS WAITING FOR THE RELAY TO TALK TO THIS END - a caller that asked `alive` and wants the answer the
+   * moment it arrives (card t20261028-042133-a642; `onRelayText` below).
    *
    * THE RELAY'S CHANNEL CARRIES TWO KINDS OF TEXT AND BOTH ARE IT TALKING: the page's `ping` and the edge's
    * `pong` (`loom-hq/apps/loom-relay` `object.ts` property 2 - the edge answers in its own runtime, so a pong
    * says the RELAY is there, never anything about the machine), and `{"peer":"joined"}` (2026-10-29), the
    * relay saying a machine answered this link's join. Neither is a frame from the machine, so a count of text
-   * messages is still a count of "the relay answered", and a caller compares it before and after its ping
-   * rather than racing a promise against its own timer.
+   * messages is still "the relay answered", and a caller that hears one after its question has its answer.
    */
-  private relaySaidCount = 0;
+  private readonly relayHearers = new Set<() => void>();
   /**
    * WHETHER THIS LINK'S JOIN HAS BEEN ANSWERED, and it is ONE flag for two pieces of evidence on purpose:
    * the relay's `{"peer":"joined"}` and the machine's first frame are the same fact stated by the two parties
@@ -294,10 +293,14 @@ export class PeerClient implements PeerSocketEvents {
     return this.reconnect.failures;
   }
 
-  /** How many text messages the relay has sent this end. A `pong` is one and a `{"peer":"joined"}` is another;
-   * see `ping` below. */
-  get relaySaid(): number {
-    return this.relaySaidCount;
+  /**
+   * HEAR EVERY TEXT THE RELAY SENDS THIS END, as it is handled: a `pong`, a `{"peer":"joined"}`, an
+   * `alive` answer - see `ping` below. Returns the function that stops hearing; a hearer is called for every
+   * text until then.
+   */
+  onRelayText(hear: () => void): () => void {
+    this.relayHearers.add(hear);
+    return () => this.relayHearers.delete(hear);
   }
 
   /**
@@ -336,8 +339,8 @@ export class PeerClient implements PeerSocketEvents {
    * symmetrical and are not, and a client that asked with `ping` was asking a question nothing was going to
    * answer.
    *
-   * THE ANSWER IS STILL COUNTED RATHER THAN PROMISED: `alive-ack` arrives as text, so it moves `relaySaid`
-   * (`message`), which is the number a caller's deadline reads. Nothing here waits.
+   * THE ANSWER IS HEARD, NOT RETURNED: `alive-ack` arrives as text, so it reaches `onRelayText`'s hearers
+   * (`message`), and the caller owns the deadline. Nothing here waits.
    *
    * FALSE WHEN THERE IS NOTHING TO ASK ON: no connection is an answer in itself, and a caller that asked into one
    * would wait out a deadline to be told what it already knew.
@@ -476,19 +479,27 @@ export class PeerClient implements PeerSocketEvents {
   message(data: Uint8Array | string): void {
     this.reconnect.received();
     if (typeof data === "string") {
-      // WHAT THE RELAY SAYS IN TEXT, COUNTED BEFORE IT IS READ: `notice` parses and refuses notices it does
+      // WHAT THE RELAY SAYS IN TEXT: `notice` parses and refuses notices it does
       // not like, a `pong` is not JSON at all - it is the edge's answer to a `ping` - and the third word is
-      // `{"peer":"joined"}` (2026-10-29), the relay saying this link's join was answered. The count is what
-      // a page asks about (`relaySaid` above), and it counts all three.
-      this.relaySaidCount += 1;
+      // `{"peer":"joined"}` (2026-10-29), the relay saying this link's join was answered. A page that asked
+      // hears all three (`onRelayText` above) - AFTER this end has handled it, so a hearer reads the phase the
+      // text moved, and a hearer that throws cannot cut the handling short. EACH HEARER IS GUARDED ON ITS OWN:
+      // one that throws must not stop the hearers after it, nor escape this method into the socket's handler.
       if (decodePeerAck(data) !== null) {
         // EVIDENCE ABOUT THE MACHINE, NOT ABOUT THIS SOCKET'S KEY: the link is not ready on it - `whenReady`
         // still waits for the hello, because nothing may be sealed before the key is made - and what it
         // moves is the phase, off `handshaking`, which is the one state a page cannot read for itself.
         this.markAnswered();
-        return;
+      } else {
+        this.notice(data);
       }
-      this.notice(data);
+      for (const hear of [...this.relayHearers]) {
+        try {
+          hear();
+        } catch {
+          /* that hearer's own failure: the others still hear, and the socket's handler never sees it */
+        }
+      }
       return;
     }
     const session = this.session;

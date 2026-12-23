@@ -53,6 +53,7 @@ import {
   until,
 } from "./fixtures/relay_page_rig.ts";
 import { DEVICE_KEY as RIG_DEVICE_KEY, RIG_PORT } from "./fixtures/relay_peer_fakes.ts";
+import { LoomClient } from "../relay/peer/client.ts";
 /** The page's own module, loaded the way a build delivers it - one FRESH instance per rig (see below). */
 interface ResumePage {
   /** How long the link has to answer one ping (card a642). The probe's deadline, owned by the page. */
@@ -74,6 +75,8 @@ interface ResumePage {
    */
   resumeStep(up: boolean, dialing: boolean): { act: string };
   resumeOnVisible(): { act: string };
+  /** One question to the link, `then(alive)` exactly once. */
+  probeLink(then: (alive: boolean) => void): void;
   /** The absent window, driven by hand here so the 4003 sequence costs no wall clock. */
   /** The window's own ledger: the count of asks, and whether the page has stopped asking (this card). */
   absentStep(
@@ -457,7 +460,13 @@ Deno.test(
         // machine and everything about the link. MUTANT: answer `pong` instead (what a MACHINE's socket gets) -
         // the page then re-dials over a link that is perfect, which is the loop this test now pins.
         rig.first.relaySays("loom-alive-ack");
-        await until(() => probe().probe?.alive === true, 2000);
+        // HEARD AS IT ARRIVES (2026-12-20): the answer is the event, so the probe has settled by the time the
+        // delivery returns - no timer runs between them. It used to be re-read on a 100 ms interval.
+        assertEquals(
+          probe().probe?.alive,
+          true,
+          "the answer settled the probe the moment it arrived",
+        );
         assertEquals(probe().resume?.probed, 1, "one question was asked");
         assertEquals(probe().resume?.missed, 0, "and it was answered");
         // NOTHING IS DIALLED AND NOTHING IS TORN DOWN.
@@ -1059,3 +1068,30 @@ Deno.test({
     }
   },
 });
+
+// REVIEW OF #114, ITEM 5: `probeLink` promises `then` exactly once. A client whose `onRelayText` or `alive`
+// THROWS used to throw out of `probeLink` with `then` never called - where the old deadline timer answered
+// `then(false)` at four seconds. The throw is made on the client class the page's own module uses.
+for (const method of ["onRelayText", "alive"] as const) {
+  Deno.test({
+    name: "client: a probe whose client throws from " + method + " answers then(false), once",
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: async () => {
+      const rig = await joinedPage<ResumePage>("probe-throws-" + method);
+      const proto = LoomClient.prototype as unknown as Record<string, unknown>;
+      const real = proto[method];
+      proto[method] = () => {
+        throw new Error(method + " is broken");
+      };
+      try {
+        const answers: boolean[] = [];
+        rig.page.probeLink((alive) => answers.push(alive));
+        assertEquals(answers, [false], "the caller heard one answer, and it was false");
+      } finally {
+        proto[method] = real;
+        rig.putBack();
+      }
+    },
+  });
+}

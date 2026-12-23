@@ -21,8 +21,11 @@ let ws: WebSocket | null = null;
 let tab: { webSocketDebuggerUrl: string } | null = null;
 let msgId = 0;
 const pending = new Map();
+/** Who waits for a CDP EVENT (a message with a `method` and no `id`), by its method: `once` below. */
+const hearers = new Map<string, Set<(params: unknown) => void>>();
 let port = 9333;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** How long one CDP call, one event and Chrome's startup each get before they are an error. */
+const CDP_TIMEOUT_MS = 30000;
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 function rpc(method: string, params?: Record<string, unknown>): Promise<CdpReply> {
@@ -35,8 +38,16 @@ function rpc(method: string, params?: Record<string, unknown>): Promise<CdpReply
         pending.delete(id);
         reject(new Error("timeout " + method));
       }
-    }, 30000);
+    }, CDP_TIMEOUT_MS);
   });
+}
+
+/** Call `hear` with every CDP EVENT called `method` until the returned function is called. */
+function on(method: string, hear: (params: unknown) => void): () => void {
+  const set = hearers.get(method) ?? new Set();
+  hearers.set(method, set);
+  set.add(hear);
+  return () => set.delete(hear);
 }
 
 export async function launch(opts?: LaunchOptions) {
@@ -48,20 +59,42 @@ export async function launch(opts?: LaunchOptions) {
     "--user-data-dir=" + prof,
     "--no-first-run",
     "--no-default-browser-check",
+    // NO KEYCHAIN: on macOS Chrome otherwise asks the login keychain for its storage key, and with no usable
+    // HOME (a sandbox, a test gate) that ask never answers and the first navigation hangs - RAN 2026-12-20.
+    "--use-mock-keychain",
   ];
   if (o.headless) args.push("--headless=new");
   else args.push("--window-size=1280,900");
   args.push(o.url || "about:blank");
-  proc = new Deno.Command(CHROME, { args: args, stdout: "null", stderr: "null" }).spawn();
-  for (let i = 0; i < 80; i++) {
-    await sleep(250);
-    try {
-      const r = await fetch("http://127.0.0.1:" + port + "/json/version");
-      if (r.ok) {
-        const v = await r.json();
+  proc = new Deno.Command(CHROME, { args: args, stdout: "null", stderr: "piped" }).spawn();
+  // THE PORT IS UP WHEN CHROME SAYS SO: it prints `DevTools listening on ws://...` on stderr once the debugging
+  // server is bound (RAN 2026-12-20, Chrome 159 on macOS, headless). This used to ask `/json/version` every
+  // 250 ms, which could also be answered by whatever ELSE held the port. The rest of stderr is drained, so a
+  // chatty Chrome never blocks on a full pipe.
+  const text = proc.stderr.pipeThrough(new TextDecoderStream());
+  const reader = text.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((r) => timer = setTimeout(() => r(null), CDP_TIMEOUT_MS));
+  let said = "";
+  try {
+    for (;;) {
+      const next = await Promise.race([reader.read(), late]);
+      if (next === null) break;
+      if (next.done) throw new Error("chrome exited before it exposed a debugging port");
+      said += next.value;
+      if (/(^|\n)DevTools listening on ws:\/\//.test(said)) {
+        reader.releaseLock();
+        text.pipeTo(new WritableStream()).catch(() => {});
+        const at = "http://127.0.0.1:" + port + "/json/version";
+        const v = await (await fetch(at, { signal: AbortSignal.timeout(CDP_TIMEOUT_MS) })).json();
         return v["Browser"] || "chrome";
       }
-    } catch { /* nothing to do */ }
+      // TRIMMED AFTER THE TEST, so a chunk holding the line and more after it is still seen whole: what is kept
+      // is only enough to join a line split across two chunks.
+      said = said.slice(-200);
+    }
+  } finally {
+    clearTimeout(timer);
   }
   throw new Error("chrome never exposed a debugging port");
 }
@@ -86,6 +119,10 @@ export async function attach() {
   });
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
+    if (m.method && !m.id) {
+      for (const hear of [...(hearers.get(m.method) ?? [])]) hear(m.params);
+      return;
+    }
     if (m.id && pending.has(m.id)) {
       const p = pending.get(m.id);
       pending.delete(m.id);
@@ -94,14 +131,51 @@ export async function attach() {
     }
   };
   await rpc("Page.enable", {});
+  await rpc("Page.setLifecycleEventsEnabled", { enabled: true });
   await rpc("Runtime.enable", {});
   return true;
 }
 
-export async function goto(url: string, settleMs?: number) {
-  await rpc("Page.navigate", { url: url });
-  await sleep(settleMs || 3000);
-  return true;
+/**
+ * NAVIGATE, AND RETURN WHEN THIS NAVIGATION'S DOCUMENT HAS LOADED: the `load` lifecycle event whose `loaderId`
+ * is the one `Page.navigate` answered with, so a previous page's late `load` cannot end it early. A navigation
+ * within the same document (`#hash`) has no loader and nothing to wait for. It used to sleep a fixed three
+ * seconds. A page that draws more after `load` is waited for with `ev` on the thing it draws, or `wait(ms)`;
+ * a page whose `load` never comes is an error after `CDP_TIMEOUT_MS`. THAT INCLUDES A JS REDIRECT: a first
+ * document that calls `location.replace(...)` before its own `load` is superseded by a NEW loader, and the
+ * `load` that follows carries the new `loaderId`, not the one waited for - so `goto` to such a page throws
+ * after thirty seconds although the final page loaded. Go to the final URL, or catch and check with `ev`.
+ */
+export async function goto(url: string) {
+  let loader: string | null = null;
+  const early = new Set<string>();
+  let done = () => {};
+  const loaded = new Promise<void>((r) => done = r);
+  const off = on("Page.lifecycleEvent", (params) => {
+    const p = params as { name?: string; loaderId?: string };
+    if (p.name !== "load" || !p.loaderId) return;
+    if (loader === null) early.add(p.loaderId);
+    else if (p.loaderId === loader) done();
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const r = await rpc("Page.navigate", { url: url }) as { errorText?: string; loaderId?: string };
+    if (r.errorText) throw new Error("navigation failed: " + r.errorText);
+    if (!r.loaderId) return true;
+    loader = r.loaderId;
+    if (early.has(loader)) return true;
+    const late = new Promise<never>((_, rej) =>
+      timer = setTimeout(
+        () => rej(new Error("timeout waiting for the load of " + url)),
+        CDP_TIMEOUT_MS,
+      )
+    );
+    await Promise.race([loaded, late]);
+    return true;
+  } finally {
+    clearTimeout(timer);
+    off();
+  }
 }
 
 /**
