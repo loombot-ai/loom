@@ -17,8 +17,8 @@ import { clearProviderRegistry, loadConfig } from "../loom/providers/config.ts";
 
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { AgentWorker, render, toolSchemas } from "../loom/worker/agent.ts";
-// THE VERB LIST IS DERIVED IN EVERY TEST BELOW, never retyped: a hard-coded copy of the list is what would not
-// notice a verb leaving it. The loops that pinned "every verb answers help", "every documented
+// THE VERB LIST IS DERIVED IN EVERY TEST BELOW, never retyped: a hard-coded copy of the list is what
+// would not notice a verb leaving it. The loops that pinned "every verb answers help", "every documented
 // parameter is typed" and "every option is read by the body" each named their own four verbs, so
 // dropping one from a list is indistinguishable from dropping it from the surface.
 const { verbNames: nativeVerbNames } = await import("../loom/repl/verbs.ts");
@@ -1214,8 +1214,9 @@ Deno.test("prompt: every NATIVE tool argument is one a handler actually reads", 
   // HALF of this is now the compiler's job and half is still not. A handler destructures
   // `z.infer<typeof NATIVE_ARGS[K]>`, so RENAMING a schema property breaks the destructuring and
   // `deno check` fails — the silent direction (rename `a.name` to `a.session`, the provider keeps sending
-  // `name`, the handler keeps reading undefined, every repl silently becomes the default one) cannot happen. Falsified both ways: renaming `code` gives TS2339, and adding an
-  // unread `foo` to a schema fails this test.
+  // `name`, the handler keeps reading undefined, every repl silently becomes the default one) cannot
+  // happen. Falsified both ways: renaming `code` gives TS2339, and adding an unread `foo` to a schema
+  // fails this test.
   //
   // What the compiler cannot see is an argument declared and never READ: add `foo` to a schema,
   // destructure nothing, and the model is told about an argument that does nothing. So the text check
@@ -1898,8 +1899,8 @@ Deno.test("loadTools: a big surface is CAPPED, and says what it dropped and how 
   await Deno.remove(workdir, { recursive: true });
 });
 Deno.test("tools: NO name is RESERVED — a module called `mount` loads and is reachable", async () => {
-  // The verbs are GLOBALS now, so neither root holds one: no verb, no field, nothing to shadow — and the
-  // list and BOTH of its enforcement sites are deleted. So every name an agent might pick has to work,
+  // The verbs are GLOBALS, so neither root holds one: no verb, no field, nothing to shadow, and no name
+  // is reserved. So every name an agent might pick has to work,
   // which is what this pins from the agent's side. A mutant that keeps a reserved list fails here.
   // `mount`, `unmount` and `help` are ordinary names, and the globals are why.
   const { result, workdir } = await run([
@@ -2605,9 +2606,10 @@ Deno.test("logs: a stopped worker's folder SURVIVES, and help said where it was"
   // `stopWorker` frees budget by dropping the RECORD. The evidence must outlive it: an agent tidying up
   // must not be able to delete what it did.
   //
-  // **The path comes from `help(workers.<name>)`**: it is DOCUMENTATION, fixed when the app is mounted, so
-  // `help(workers.<name>)` carries it for as long as the app is listed, and `stopWorker` need not return it. A mutant that drops the path from help leaves an agent with no way to reach its own child's
-  // output, and fails here.
+  // **The path comes from `help(workers.<name>)`**: it is DOCUMENTATION, fixed when the worker is started,
+  // so `help(workers.<name>)` carries it for as long as the worker is listed, and `stopWorker`'s report
+  // repeats it. A mutant that drops the path from help leaves an agent with no way to reach its own
+  // child's output, and fails here.
   const { result, rollout } = await run([
     js(`const mounted = await startWorker.agent('helper', '.', 'KID: work');
         return mounted + ' ||| ' + help(workers.helper);`),

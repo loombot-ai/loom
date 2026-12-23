@@ -419,8 +419,7 @@ export class ToolBridge {
           // learned the id. Separate from the id branch below, because a name that resolves to nothing
           // must answer "nothing held it" rather than being read as no target at all.
           if (body.name !== undefined) return Response.json(await this.#purgeNamed(body, caller));
-          // A TARGET IS REQUIRED: `procSpent` counts live children only, so a finished worker already
-          // holds no slot and no name, and there is nothing for a call without a target to free.
+          // A TARGET IS REQUIRED: purge acts on one named worker.
           const target = body.id ? this.host.get(String(body.id)) : undefined;
           if (!target) {
             return Response.json({

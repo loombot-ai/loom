@@ -43,8 +43,7 @@
  * made, corrects itself and retries in the same turn. No frame, no push, no page involvement: a refusal
  * of the AGENT'S move is nobody's business but the agent's, and a frame written while no request is
  * being answered reaches nobody (loombot turns it into "this app changed", and the action's name is
- * delivered to no one — `app_mcp.ts`, the comment above `Handled`). So an illegal `move` is
- * never answered with such a frame.
+ * delivered to no one — `app_mcp.ts`, the comment above `Handled`).
  *
  * ## Gomoku is two numbers
  *

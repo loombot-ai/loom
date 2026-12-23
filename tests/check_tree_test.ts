@@ -48,8 +48,14 @@ Deno.test("an exclusion that has become checkable, or a stale one, REDS this tes
   // A name for a file that is gone is the other half of a silent exclusion: it reads like coverage and
   // excludes nothing.
   for (const e of EXCLUDED) await Deno.stat(join(ROOT, e.path));
+  // ONE ROW AT A TIME: checked together, one row that always fails would hide another that has become
+  // checkable.
+  for (const e of EXCLUDED) await failsCheck(e.path);
+});
+
+async function failsCheck(path: string): Promise<void> {
   const out = await new Deno.Command(Deno.execPath(), {
-    args: ["check", ...EXCLUDED.map((e) => e.path)],
+    args: ["check", path],
     cwd: ROOT,
     stdin: "null",
     stdout: "piped",
@@ -58,16 +64,15 @@ Deno.test("an exclusion that has become checkable, or a stale one, REDS this tes
   const said = new TextDecoder().decode(out.stdout) + new TextDecoder().decode(out.stderr);
   assert(
     !out.success,
-    "these files are excluded from `deno task check` and now PASS `deno check` — remove them from " +
-      "EXCLUDED in tools/check_tree.ts, where the reason for each one is written: " +
-      EXCLUDED.map((e) => e.path).join(", "),
+    path + " is excluded from `deno task check` and now PASSES `deno check` — remove it from " +
+      "EXCLUDED in tools/check_tree.ts, where its reason is written",
   );
   assert(
     /TS\d+/.test(said),
-    "the excluded files failed to type-check without naming a TS error, so the exclusion is hiding " +
+    path + " failed to type-check without naming a TS error, so the exclusion is hiding " +
       "something else — say what, in the reason: " + said.slice(0, 400),
   );
-});
+}
 
 Deno.test({
   name: "the walk leaves nothing out: every .ts git tracks is checked, or excluded by name",

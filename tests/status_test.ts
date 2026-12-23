@@ -155,7 +155,7 @@ Deno.test("status: every state prints itself, including the terminal ones", () =
   // A row that recomputed its word from the CLI's `busy` flag and consulted `status` only for "waiting"
   // would render an exited worker as "running" while `busy` stayed set. Measured over the 30 combinations
   // of (status, activity, busy): 18 disagreed with `describe()` about the same worker. There is no
-  // second input left to disagree with now, and no `busy` parameter to pass.
+  // second input to disagree with, and no `busy` parameter.
   for (
     const status of [
       "running",

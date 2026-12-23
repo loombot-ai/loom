@@ -18,9 +18,9 @@
  * THE EXCLUSIONS ARE THE POINT OF THIS FILE, AND EACH ONE CARRIES ITS REASON — a silent exclusion is what
  * produced the card. There are two kinds, and both are printed by a run rather than left implicit:
  *
- *   - `EXCLUDED`: files that CANNOT be type-checked, because they are plain JavaScript inside a `.ts` file
- *     (they are loaded by the repl's `loadTools`, which is a dynamic `import()` of a runtime-built URL —
- *     Deno TRANSPILES that without type-checking it). `tests/check_tree_test.ts` asserts that each one
+ *   - `EXCLUDED`: files that CANNOT be type-checked: plain JavaScript inside a `.ts` file, or a browser
+ *     module whose import only a build satisfies (the `.ts` ones are loaded by the repl's
+ *     `loadTools`, which is a dynamic `import()` of a runtime-built URL — Deno TRANSPILES that without type-checking it). `tests/check_tree_test.ts` asserts that each one
  *     still EXISTS and still FAILS `deno check`, so an exclusion that has become checkable fails the suite
  *     and gets removed instead of rotting.
  *   - `deno.json`'s own `exclude` list, which this walk honours and PRINTS. That list is the other place a
@@ -58,8 +58,9 @@ export const EXCLUDED: Exclusion[] = [
       'nothing to type-strip wrongly when loadTools loads it". `loadTools` transpiles it; `deno check` ' +
       "cannot.",
   },
-  // The viewer's page imports CodeMirror as `./codemirror.js`, a file its build copies from vendor/ into
-  // assets/ (loom/library/file-viewer/build.md): in src/ the import has no target until a build has run.
+  // The viewer's page imports CodeMirror as `./codemirror.js`, which its build writes to assets/ and never
+  // to src/ (loom/library/file-viewer/build.ts): in src/ the import has no target. Only `test:changed`
+  // reads these two rows, because the tree walk checks `.ts` files alone.
   {
     path: "loom/library/file-viewer/src/code.js",
     reason:
