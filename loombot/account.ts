@@ -662,6 +662,9 @@ export async function pollDeviceToken(opts: {
   readonly fetch?: typeof fetch;
 }): Promise<DeviceLogin> {
   const doFetch = opts.fetch ?? fetch;
+  // A POLL, AND THE PROTOCOL IS ONE: in the device-authorization grant (RFC 8628 §3.4) the service sends nothing
+  // when the person approves; the client asks the token endpoint, at the interval the service set, until it answers
+  // or `DEVICE_POLLS` asks go unanswered.
   for (let i = 0; i < DEVICE_POLLS; i++) {
     await new Promise<void>((r) => setTimeout(r, opts.intervalMs));
     const poll = await doFetch(opts.origin + "/apis/device/token", {
