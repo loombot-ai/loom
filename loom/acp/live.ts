@@ -364,14 +364,14 @@ export class LiveSession {
     });
   }
 
-  /** Wait past `seen` while aborting every model call the turn starts, so a cancelled turn really ends. */
+  /** Wait past `seen` with the turn interrupted: the interrupt is latched (`AgentWorker.interrupt`), so any model
+   * call the turn starts is refused and a cancelled turn really ends. */
   async #drain(seen: number, ms: number): Promise<boolean> {
-    const stopper = setInterval(() => this.session.interrupt(), 100);
-    try {
-      return (await this.#handoffAfter(seen, ms)) !== "timeout";
-    } finally {
-      clearInterval(stopper);
-    }
+    // Not a duplicate of `cancel()`'s. The latch clears when the agent's turn ends, so by the time this runs -
+    // after a cancelled prompt resolves, or for the `#owed` catch-up at the head of the NEXT prompt - the root
+    // may be in a later turn of its own that `cancel()`'s interrupt never reached.
+    this.session.interrupt();
+    return (await this.#handoffAfter(seen, ms)) !== "timeout";
   }
 
   /**
@@ -452,6 +452,8 @@ export class LiveSession {
    * variables. Sub-agents are not the turn and keep going.
    */
   cancel(): void {
+    // Here as well as in `#drain`: a cancel that lands before the turn has registered `#cancel` resolves
+    // nothing, so no `#drain` runs for it, and this is the only interrupt it gets.
     this.session.interrupt();
     const root = this.session.rollout.root as AnyWorker;
     for (const r of root?.repls ?? []) if (r.running) void root.stopRepl(r.name).catch(() => {});
@@ -474,6 +476,8 @@ export class LiveSession {
 
   /** Flush on the tick and on the root's progress while something runs; the returned stop flushes once more. */
   #watch(): () => void {
+    // A poll, and why no event replaces it: only the ROOT reports progress (`#progress` below); a sub-agent
+    // has no progress callback that reaches here, so its transcript's appends are seen only by re-reading.
     const tick = setInterval(() => this.flush(), TICK_MS);
     this.#progress = () => this.flush();
     return () => {

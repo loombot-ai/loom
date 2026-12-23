@@ -871,7 +871,7 @@ export class AgentWorker extends Worker {
   /**
    * Did a `repl_run` in THIS turn already come back with an answer?
    *
-   * If one did, the turn has something worth showing, so a slow sibling is promoted at its next look
+   * If one did, the turn has something worth showing, so a slow sibling is promoted as soon as the fast one answers
    * rather than blinding the agent until `REPL_MAX_WAIT_MS`. Measured before this existed: a batch of
    * one fast read and one long build delivered NEITHER for up to two minutes, because a run that
    * finishes inside its wait resolves its own tool result and never touches the input queue — so the
@@ -926,7 +926,12 @@ export class AgentWorker extends Worker {
    * than 0 there: "0s" would claim a call is in flight.
    */
   #inFlightSince?: number;
-  /** Set by `interrupt()`, read by the loop's catch to tell an abort from a real failure. */
+  /**
+   * THE INTERRUPT LATCH. Set by `interrupt()` and held until the turn ends: a provider call the turn starts
+   * while it is set is refused before it is sent, so ONE `interrupt()` stops a turn that was inside an exec
+   * when it was pressed. Read by the loop's catch to tell an abort from a real failure, and cleared there
+   * (the turn it stopped has ended) and whenever `read()` returns (a new turn begins).
+   */
   #interrupted = false;
   /** `AgentWorkerInit.firstReadAwaitsUser`, read once, by the loop's first `read`. */
   readonly #firstReadAwaitsUser: boolean;
@@ -1147,7 +1152,7 @@ export class AgentWorker extends Worker {
     // and then it is the process's own home — the one a person is actually sitting at.
     this.#home = homeOf(init.home);
     // TEST SEAMS, and nothing more: unset stays undefined all the way down to `Repl.run`, which
-    // defaults them to `REPL_WAIT_MS` (the look interval, 5s) and `REPL_MAX_WAIT_MS` (the hang
+    // defaults them to `REPL_WAIT_MS` (the grace, 5s) and `REPL_MAX_WAIT_MS` (the hang
     // backstop, 2min). No `??` here on purpose — the numbers and the measurements that justify them
     // live beside the constants in `repl.ts`, stated once, so the two layers cannot come to disagree.
     this.#replWaitMs = init.replWaitMs;
@@ -1244,15 +1249,15 @@ export class AgentWorker extends Worker {
   interrupt(): { aborted: boolean; execRunning: boolean } {
     const execRunning = this.hasLiveWork;
     const abort = this.#inFlight;
-    if (abort) {
-      this.#interrupted = true;
-      abort.abort(new DOMException("interrupted by the user", "AbortError"));
-    }
+    // Latched whether or not a call is open: the next one this turn starts is refused (`#interrupted`).
+    this.#interrupted = true;
+    abort?.abort(new DOMException("interrupted by the user", "AbortError"));
     // A COMPACTION IS THE TURN I AM WAITING ON. At the hard mark the loop awaits it, so without this
     // Ctrl-C could not reach a wedged compaction at all — the same hole the direct summariser closed by
     // registering its abort controller. This is not the cascade-into-children rule above: the compactor
     // is not a child, it is infrastructure serving THIS turn. Stopping it makes the wait fail loudly,
-    // which lands in the truncation fallback, so the conversation survives the interrupt.
+    // which lands in the truncation fallback, so the conversation survives the interrupt — and the latch
+    // then ends the turn at its next call, as any interrupt does.
     const compactor = this.compactorWorker;
     if (compactor) void compactor.stop();
     return { aborted: !!abort || !!compactor, execRunning };
@@ -1324,6 +1329,14 @@ export class AgentWorker extends Worker {
     // Deliberately not saved HERE — the caller is about to move the conversation file itself, and a
     // write in that window is the one thing that could archive an empty file over a real history.
     return true;
+  }
+
+  /** A turn begins when `read()` returns, so an interrupt latched before it (while parked, or after the last
+   * call of the turn before) is not carried into it. */
+  override async read(awaitUser = false): Promise<Message[] | null> {
+    const msgs = await super.read(awaitUser);
+    this.#interrupted = false;
+    return msgs;
   }
 
   protected override emitHandoff(code?: number): void {
@@ -1683,6 +1696,8 @@ export class AgentWorker extends Worker {
       // interval lives HERE rather than in the TUI for the reason `tui.tsx` has none: it exists only
       // while a provider call is open, so it cannot repaint the live region while you type. Cleared in
       // the same `finally` that clears the timer, or a pending interval keeps the process alive.
+      // Not a poll under `loom/AGENT.md`'s rule: what changes is the elapsed seconds, a clock a person
+      // reads, and the passing of time sends no event to react to.
       const ticker = this.init.onProgress
         ? setInterval(() => this.init.onProgress?.(), PROGRESS_TICK_MS)
         : undefined;
@@ -1693,6 +1708,10 @@ export class AgentWorker extends Worker {
         // signing — is invisible to it. That
         // was measured: 34 minutes of `thinking` with no socket and no CPU, unkillable because the
         // promise never settled, so the loop's catch never ran and Ctrl-C had nothing to land on.
+        // THE LATCH: an interrupt that landed while no call was open (inside an exec) ends the turn here.
+        // The same `DOMException` shape `interrupt()` aborts a call with, on purpose: the catch's interrupt
+        // branch keys on that shape, so it owns this refusal and the abort, and nothing else.
+        if (this.#interrupted) throw new DOMException("interrupted by the user", "AbortError");
         await this.#adoptPending();
         await this.#refreshProvider();
         // THE ONE PLACE A TRANSCRIPT LEAVES FOR A MODEL (card t20261124-051901-6a51).
@@ -1914,10 +1933,6 @@ export class AgentWorker extends Worker {
         this.init.onProgress?.();
         this.#inFlight = undefined;
         this.#inFlightSince = undefined;
-        // The call ANSWERED, so an interrupt that arrived after it resolved (the abort landing between the
-        // answer and this line) interrupted nothing — disarm it, or the NEXT real provider error is read as
-        // "interrupted by you": measured, a task run ending `idle` on a permanent 400 instead of `failed`.
-        this.#interrupted = false;
         // A turn that ANSWERED ends any refusal: it describes the last call, not the conversation.
         this.#refusal = undefined;
       } catch (e) {
@@ -1929,11 +1944,18 @@ export class AgentWorker extends Worker {
         // me. Going on would print a "provider error" that never happened and call `read()`, which hands off
         // a SECOND time — measured: two `stopped` handoffs from one ending, the second saying "provider
         // error: worker stopped" — and then parks for ever on a queue nobody will write to.
+        // The one exit from this catch that leaves the latch (`#interrupted`) set: harmless, since a
+        // terminal worker never starts another call.
         if (this.terminal) return;
         // An interrupt is a DECISION, not a failure. The transcript is clean — the abort
         // happened before any assistant message was pushed — so the turn can simply be
         // retried, or redirected, from whatever is said next.
-        if (this.#interrupted) {
+        //
+        // Keyed on the latch AND the shape: the latch stays set until the turn ends, so any other throw
+        // while it is set (building a provider, say) is still a failure and reaches the provider-error
+        // branch below. Only the gate's refusal and `interrupt()`'s abort are this `AbortError` — the
+        // deadline wrapper rejects with the caller's own abort reason (`withTurnDeadline`).
+        if (this.#interrupted && e instanceof DOMException && e.name === "AbortError") {
           this.#interrupted = false;
           this.output.notice(
             "[loom] interrupted by you before that turn finished. Nothing was lost — " +
@@ -3022,7 +3044,9 @@ export class AgentWorker extends Worker {
       // fewer round trips are wanted, that is the number to raise.
       // NEVER during the opening: nobody is waiting on it, and a call promoted there would make its result
       // a later message instead — different from run to run (`#opening`).
-      wake: () => !this.#inOpening && (this.inputQueue.length > 0 || this.#answeredThisTurn),
+      wake: this.#inOpening
+        ? new Promise(() => {})
+        : Promise.race([this.inputQueue.whenReady(), this.#answered.promise]),
       // Both undefined unless a test set them, and then `Repl.run`'s own defaults apply.
       waitMs: this.#replWaitMs,
       // NO CEILING during the opening either, for the same reason: past it the call would be promoted. Its own
@@ -3047,7 +3071,7 @@ export class AgentWorker extends Worker {
     // not improved by hiding it.
     if (finished) {
       this.#answeredThisTurn = true;
-      // Releases a `wait` sharing this turn, as well as a slow sibling's next look.
+      // Releases a `wait` sharing this turn, as well as a slow sibling still in this turn.
       this.#answered.resolve();
     }
     const ms = Date.now() - t0;

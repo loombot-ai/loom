@@ -25,12 +25,12 @@ Deno.test("a busy repl reports the age of its OLDEST exec, and flips to idle whe
   });
   try {
     assertEquals(repl.busyForSec, undefined, "nothing has run, so there is no exec to be old");
-    // `wake: () => true` promotes at the first look — what a fast sibling does in a real turn, and the
+    // A settled `wake` promotes once the grace is over — what a fast sibling does in a real turn, and the
     // only way a test gets its hands back while the body is still running.
     const first = await repl.run(
       "await new Promise((r) => setTimeout(r, 7000)); return 'old';",
       "old",
-      { waitMs: 20, wake: () => true },
+      { waitMs: 20, wake: Promise.resolve() },
     );
     assert(!first.finished, "the long exec must be PROMOTED, or there is no live exec to time");
     assertEquals(typeof repl.busyForSec, "number", "a live exec has an age");
@@ -50,7 +50,7 @@ Deno.test("a busy repl reports the age of its OLDEST exec, and flips to idle whe
     const second = await repl.run(
       "await new Promise((r) => setTimeout(r, 1200)); return 'new';",
       "new",
-      { waitMs: 20, wake: () => true },
+      { waitMs: 20, wake: Promise.resolve() },
     );
     assert(!second.finished, "the second exec must also be promoted, or they do not overlap");
     const age = repl.busyForSec ?? -1;
@@ -92,7 +92,7 @@ Deno.test("close() forgets the execs it killed, so a dead repl has no busy age",
     onOutput: () => {},
   });
   try {
-    await repl.run("await new Promise(() => {});", "hung", { waitMs: 20, wake: () => true });
+    await repl.run("await new Promise(() => {});", "hung", { waitMs: 20, wake: Promise.resolve() });
     assertEquals(typeof repl.busyForSec, "number", "a hung exec is outstanding");
     await repl.close();
     assertEquals(repl.busy, false);

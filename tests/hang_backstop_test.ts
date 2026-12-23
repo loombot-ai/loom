@@ -1629,14 +1629,14 @@ Deno.test("stop() ends a `wait` in flight, so its timer does not hold the proces
   }
 });
 
-Deno.test("an interrupt that lands after the call ANSWERED does not disguise the next real error", async () => {
-  // `interrupt()` sets `#interrupted` and aborts the call in flight. If the call had already resolved — the
-  // abort arriving between the answer and the loop resuming — nothing rejected, the turn went on, and the
-  // flag stayed ARMED. The next provider error of any kind was then read as "interrupted by you": measured,
-  // a task run whose second call failed with a permanent 400 ended `idle` with the interrupt notice as its
-  // handoff, instead of `failed`, so a gym scored a failure as a clean exit.
-  // MUTANT: drop the `#interrupted = false` on the success path. The root ends `idle`.
+Deno.test("an interrupt that lands after the call ANSWERED stops the turn: its next call is never sent", async () => {
+  // THE LATCH. `interrupt()` aborts the call in flight, and if none is open to abort — the call already
+  // answered, or the turn is inside an exec — it still holds until the turn ends: the next call the turn
+  // starts is refused before it is sent. Before the latch, an interrupt with no open call stopped nothing,
+  // so `loom acp`'s cancel re-sent it every 100 ms until the turn handed off.
+  // MUTANT: drop the latch check before the provider call. The second call is sent and fails (n === 2).
   const workdir = await scratchDir("loom-interrupt-late-");
+  const said: string[] = [];
   let n = 0;
   let root: ReturnType<Rollout["start"]> | undefined;
   const provider = {
@@ -1660,16 +1660,64 @@ Deno.test("an interrupt that lands after the call ANSWERED does not disguise the
     provider: testProvider(provider),
     maxContext: DEFAULT_MAX_CONTEXT,
     firstEventMs: 10_000,
+    onHandoff: (h) => said.push(h.blocks.map((b) => (b.type === "text" ? b.text : "")).join("")),
   });
   try {
     root = rollout.start();
     await rollout.run();
-    assertEquals(n, 2, "the first turn ran on (nothing was aborted) and the second call failed");
     assertEquals(
-      root.status,
-      "failed",
-      "a provider error in a task run is a failure, not an interrupt",
+      n,
+      1,
+      "the interrupt held past the answered call, so the turn's next call was never sent",
     );
+    // Says so, rather than parking silently: the turn the latch stopped hands off with the interrupt notice.
+    assert(
+      said.some((t) => t.includes("interrupted by you before that turn finished")),
+      `the handoff names the interrupt; got ${JSON.stringify(said)}`,
+    );
+    assert(root.status !== "failed", `an interrupted turn is not a failure; got ${root.status}`);
+  } finally {
+    await rollout.close();
+    await Deno.remove(workdir, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test("an interrupt that lands while the turn's provider is being BUILT does not swallow the build's error", async () => {
+  // The latch stays set until the turn ends, so it cannot be what tells an interrupt from a failure: a throw
+  // that is NOT the gate's refusal or the call's abort is a failure even while it is set, and must reach the
+  // provider-error branch rather than be reported as "interrupted by you" and dropped. Here the interrupt
+  // lands inside `#adoptPending` (after the gate passed), which then throws a plain Error.
+  // MUTANT: key the catch's interrupt branch on `#interrupted` alone. The error is reported as an interrupt.
+  const workdir = await scratchDir("loom-interrupt-build-");
+  const said: string[] = [];
+  let calls = 0;
+  let root: ReturnType<Rollout["start"]> | undefined;
+  const rollout = new Rollout({
+    task: "go",
+    workdir,
+    logDir: join(workdir, "logs"),
+    provider: testProvider({
+      generate() {
+        calls++;
+        return Promise.resolve({ text: "unused", toolCalls: [] } as AssistantTurn);
+      },
+    }),
+    providerFor: () => {
+      root!.interrupt();
+      return Promise.reject(new Error("could not build the adopted provider"));
+    },
+    maxContext: DEFAULT_MAX_CONTEXT,
+    firstEventMs: 10_000,
+    onHandoff: (h) => said.push(h.blocks.map((b) => (b.type === "text" ? b.text : "")).join("")),
+  });
+  try {
+    root = rollout.start();
+    root.adoptModelAtNextTurn("test:adopted", DEFAULT_MAX_CONTEXT);
+    await rollout.run();
+    assertEquals(calls, 0, "the turn failed before any call was sent");
+    const all = said.join("\n");
+    assertStringIncludes(all, "provider error: could not build the adopted provider");
+    assert(!all.includes("interrupted by you"), `a build failure is not an interrupt; got ${all}`);
   } finally {
     await rollout.close();
     await Deno.remove(workdir, { recursive: true }).catch(() => {});

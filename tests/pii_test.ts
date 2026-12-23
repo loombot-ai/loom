@@ -24,6 +24,7 @@ import { run, TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { childEnv } from "./spawned.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
+import { NEVER } from "./fixtures/never.ts";
 
 const HOME = await scratchDir("loom-pii-");
 const entry = (name: string, literal: string): PiiEntry => ({ name, literal });
@@ -817,7 +818,7 @@ Deno.test("pii: an exec's environment reaches the body and `sh`, past mustScrub"
       {
         waitMs: 250,
         maxWaitMs: 30_000,
-        wake: () => false,
+        wake: NEVER,
         env: {
           LOOM_PI_ANTHROPIC_API_KEY: "sk-abcdefgh12345678",
           LOOM_PI: "ANTHROPIC_API_KEY",
@@ -863,7 +864,7 @@ Deno.test("pii: a repl child does NOT inherit the harness's LOOM_PI - the exec's
       const named = await repl.run(read, "e1", {
         waitMs: 250,
         maxWaitMs: 30_000,
-        wake: () => false,
+        wake: NEVER,
         env: { LOOM_PI: "CF_token" },
       });
       assertEquals(
@@ -875,7 +876,7 @@ Deno.test("pii: a repl child does NOT inherit the harness's LOOM_PI - the exec's
       const bare = await repl.run(read, "e2", {
         waitMs: 250,
         maxWaitMs: 30_000,
-        wake: () => false,
+        wake: NEVER,
       });
       assertEquals(
         JSON.parse(said(bare.value)),
@@ -909,7 +910,7 @@ Deno.test("pii: an exec's environment is an OVERLAY - no name is refused, and no
     const ran = await repl.run(read, "e1", {
       waitMs: 250,
       maxWaitMs: 30_000,
-      wake: () => false,
+      wake: NEVER,
       env: { PATH: "/nowhere" },
     });
     assert(!ran.error, "an exec env was refused: " + String(ran.error ?? ""));
@@ -922,7 +923,7 @@ Deno.test("pii: an exec's environment is an OVERLAY - no name is refused, and no
     const after = await repl.run(read, "e2", {
       waitMs: 250,
       maxWaitMs: 30_000,
-      wake: () => false,
+      wake: NEVER,
     });
     assertEquals(
       JSON.parse((after.value as Array<{ text?: string }>).map((b) => b.text ?? "").join("")),
@@ -1023,13 +1024,13 @@ Deno.test("pii: an exec's environment is that exec's alone - two in flight do no
       repl.run("await new Promise((r) => setTimeout(r, 300)); " + read, "e1", {
         waitMs: 250,
         maxWaitMs: 30_000,
-        wake: () => false,
+        wake: NEVER,
         env: { LOOM_PI_CF_token: "aaaaaaaaaaaaaaaa" },
       }),
       repl.run("await new Promise((r) => setTimeout(r, 50)); " + read, "e2", {
         waitMs: 250,
         maxWaitMs: 30_000,
-        wake: () => false,
+        wake: NEVER,
         env: { LOOM_PI_SILICONFLOW_API_KEY: "bbbbbbbbbbbbbbbb" },
       }),
     ]);
@@ -1044,7 +1045,11 @@ Deno.test("pii: an exec's environment is that exec's alone - two in flight do no
       "exec B saw A's value",
     );
     // AND NOTHING OUTLIVES THE CALL: an exec that names no value sees neither.
-    const c = await repl.run(read, "e3", { waitMs: 250, maxWaitMs: 30_000, wake: () => false });
+    const c = await repl.run(read, "e3", {
+      waitMs: 250,
+      maxWaitMs: 30_000,
+      wake: NEVER,
+    });
     assertEquals(
       JSON.parse(said(c.value)),
       [null, null, false, false],

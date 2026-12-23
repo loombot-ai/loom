@@ -3117,6 +3117,40 @@ Deno.test("interrupt: with nothing in flight it says so rather than pretending",
   }
 });
 
+Deno.test("interrupt: one pressed while idle is not carried into the next turn", async () => {
+  // The interrupt is LATCHED until the turn ends (`AgentWorker.interrupt`); with no turn running it must
+  // latch nothing, or the next message's first call would be refused.
+  // MUTANT: drop the clear in `AgentWorker.read`. The second turn is refused as "interrupted by you".
+  const workdir = await scratchDir("loom-int5-");
+  const handoffs: string[] = [];
+  const rollout = new Rollout({
+    maxContext: DEFAULT_MAX_CONTEXT,
+    workdir,
+    task: "",
+    provider: new ScriptedProvider([{ final: "first" }, { final: "second" }]),
+    mode: "interactive",
+    onHandoff: (h) =>
+      handoffs.push(h.blocks.map((b) => (b.type === "text" ? b.text : "")).join("")),
+  });
+  try {
+    const root = rollout.start();
+    root.send("one");
+    await waitFor(() => handoffs.some((h) => h.includes("first")));
+    root.interrupt();
+    root.send("two");
+    await waitFor(() =>
+      handoffs.some((h) => h.includes("second") || h.includes("interrupted by you"))
+    );
+    assert(
+      handoffs.some((h) => h.includes("second")),
+      `the next turn ran; handoffs: ${handoffs.join(" | ")}`,
+    );
+  } finally {
+    await rollout.close();
+    await Deno.remove(workdir, { recursive: true }).catch(() => {});
+  }
+});
+
 Deno.test("quit: a wedged sub-agent does not stop the session being torn down", async () => {
   // Reported as "loom has a sub-agent stuck and I cannot quit": `busy` is `root.status !== "idle"`
   // and a root parked on a child never reaches idle, so Ctrl-D declined forever while Ctrl-C —

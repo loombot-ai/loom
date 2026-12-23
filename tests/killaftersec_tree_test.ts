@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { Repl } from "../loom/repl/repl.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { NEVER } from "./fixtures/never.ts";
 
 /** Is this pid alive? `Deno.kill(pid, "SIGCONT")` throws NotFound when it is not. */
 function alive(pid: number): boolean {
@@ -55,7 +56,7 @@ Deno.test("killAfterSec kills the whole process tree, and returns", async () => 
       'const r = await sh("sleep ' + marker + ' & echo $! ; wait", { killAfterSec: 1 });',
       "return JSON.stringify({ pid: Number(r.stdout.trim()), timedOut: !!r.timedOut });",
     ].join("\n");
-    const outcome = await repl.run(probe, "e1", { waitMs: 15000, wake: () => false });
+    const outcome = await repl.run(probe, "e1", { waitMs: 15000, wake: NEVER });
     assert(
       outcome.finished,
       "the exec must finish: sh() has to resolve after the kill, which it cannot while an orphaned " +

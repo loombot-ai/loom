@@ -266,10 +266,10 @@ interface Settled {
 const REPL_MAX_WAIT_MS = 120_000;
 
 /**
- * How long to wait for a `repl_run` before LOOKING at whether to promote it. Five seconds.
+ * How long a `repl_run` is waited for before it MAY be promoted. Five seconds.
  *
- * It is not a deadline and nothing is killed: at each look the code is promoted only if there is a
- * REASON to hand the turn back (a person spoke, or a child reported), and otherwise waited for again.
+ * It is not a deadline and nothing is killed: after it the code is promoted only when there is a
+ * REASON to hand the turn back (a person spoke, or a child reported), and otherwise waited for still.
  * Promoting on the clock alone was measured at 37 promotions across a benchmark run with no
  * solve-rate gain and a RISE in polling, because waking the model to say nothing had happened is the
  * whole cost and none of the benefit.
@@ -278,7 +278,7 @@ const REPL_MAX_WAIT_MS = 120_000;
  * of execs answer the call that asked for them without any of this mattering.
  *
  * Since a turn's tool calls are dispatched TOGETHER, it doubles as the batching window: the execs share
- * one 5s look, and the first thing to arrive releases all of them at once rather than each waking the
+ * one 5s grace, and the first thing to arrive releases all of them at once rather than each waking the
  * model separately.
  *
  * A const rather than a flag, for the same reason as the backstop above: there is no deployment whose
@@ -1051,13 +1051,18 @@ export class Repl {
   }
 
   /**
-   * Run code, LOOKING every `waitMs` at whether to hand the turn back.
+   * Run code, handing the turn back early only when `wake` settles.
    *
-   * `waitMs` is the look interval, NOT a deadline: at each look the exec is promoted only if `wake()`
-   * says there is a reason to return, or `maxWaitMs` of waiting has already passed. The two numbers
+   * `waitMs` is a grace, NOT a deadline: once it has passed, the exec is promoted the moment `wake`
+   * settles (a reason to return), or when `maxWaitMs` of waiting has passed. The two numbers
    * default to the constants at the top of this file and are defaulted NOWHERE else, so a caller with
    * no opinion omits them; `replWaitMs` / `replMaxWaitMs` upstream are test seams that arrive here as
    * `undefined` when unset.
+   *
+   * `wake` may be SHARED: the agent hands every exec of a turn the same promise (`#answered`), so one
+   * settlement releases all of them, each at the end of its own grace. That is the batching window, not a
+   * leak to fix with a per-exec deferred. A `wake` that REJECTS (an aborted fetch, a race that includes
+   * one) is no reason: it promotes nothing, and the ceiling or the exec's own answer still ends the wait.
    *
    * `wake` has NO default, because it is not an option — it IS the promotion policy. It used to be
    * optional, and omitting it selected a second policy: promote at the FIRST look and abandon the
@@ -1085,7 +1090,7 @@ export class Repl {
       literal,
       env,
     }: {
-      wake: () => boolean;
+      wake: Promise<unknown>;
       waitMs?: number;
       maxWaitMs?: number;
       literal?: string;
@@ -1107,6 +1112,11 @@ export class Repl {
     if (this.#outstanding.size === 0) this.#logged = 0;
     this.#lastActive = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    // A REJECTED wake is no reason (see the doc above). Handled HERE, at once, not when the grace ends: a
+    // handler attached only then leaves a wake that rejects during the grace unhandled, which Deno reports
+    // as an uncaught error.
+    const reason = wake.then(() => true, () => false);
     const settled = await new Promise<Settled>((resolve) => {
       this.#outstanding.set(id, resolve);
       // Paired with `#outstanding` and cleared wherever that is, so the two cannot disagree about
@@ -1116,7 +1126,7 @@ export class Repl {
       // as a formal parameter of the compiled body — never written into the source. See
       // `loom/repl/js/compile.ts` for the invariant and `tests/repl_literal_test.ts` for the guard.
       this.#proc.send({ op: "exec", id, code, literal, env });
-      // The wait is when to LOOK, not when to give up.
+      // `waitMs` is a GRACE, not a deadline: inside it nothing promotes.
       //
       // It used to promote unconditionally: at 5s the tool call returned without its result, which
       // costs a provider call and delivers the answer out of position, as a later message. Measured
@@ -1127,27 +1137,39 @@ export class Repl {
       // So promote only when there is a REASON to hand the turn back: a person said something, or a
       // child reported. Otherwise keep waiting — waiting is free in tokens, since the agent is
       // blocked on an answer it asked for. `wake` is injected because the queue is the agent's, not
-      // the repl's.
-      //
-      // NO guard on `waitMs` being finite, deliberately. Every value that arrives is a constant or a
-      // test seam, so a non-finite wait is not an input loom can produce. The guard that stood here
-      // armed no timer AT ALL, which meant such a wait could never be promoted and `run()` waited for
-      // ever — a hang, held in defence of a call nobody makes. (Xiaohu's call, 2026-09-22.)
-      let waited = 0;
-      const look = () => {
-        if (!this.#outstanding.has(id)) return; // already finished
-        waited += waitMs;
+      // the repl's. It is a PROMISE, not a predicate: it used to be re-checked every `waitMs`, so a
+      // reason arriving just after a look waited a whole interval to be seen. Now the reason promotes
+      // the moment it arrives, once the grace is over.
+      const promote = () => {
+        // `!#outstanding.has(id)`: the exec already answered, so there is nothing to promote. `live` as
+        // well, because an id can be reused by a later exec, and this exec's `wake` settling then must
+        // not promote that one (it would find the new exec in `#outstanding`).
+        if (!live || !this.#outstanding.has(id)) return; // already finished
+        live = false;
         // Promotion, not cancellation: the exec keeps running and its output arrives later. Left
         // in `#outstanding` on purpose — it is still running, and `busy` must say so.
-        if (wake() || waited >= maxWaitMs) {
-          this.#promoted.add(id);
-          this.#promotedAt.set(id, Date.now());
-          return resolve({ finished: false });
-        }
-        timer = setTimeout(look, waitMs);
+        this.#promoted.add(id);
+        this.#promotedAt.set(id, Date.now());
+        resolve({ finished: false });
       };
-      timer = setTimeout(look, Math.max(0, waitMs));
+      // The GRACE timer. Unlike the ceiling below, `waitMs` is NOT guarded for being finite, deliberately:
+      // every value that arrives is a constant or a test seam, and no caller passes a non-finite one. Were
+      // one passed, `setTimeout(f, Infinity)` overflows and fires after 1 ms, so the grace would be ~0 (not
+      // for ever) and a finite ceiling would then promote at once. The guard that once stood here armed no
+      // timer AT ALL, so such a wait could never be promoted and `run()` waited for ever — a hang, held in
+      // defence of a call nobody makes. (Xiaohu's call, 2026-09-22.)
+      timer = setTimeout(() => {
+        void reason.then((woken) => {
+          if (woken) promote();
+        });
+        // The ceiling, armed once. A non-finite one (the opening's `Infinity`) arms nothing, since
+        // `setTimeout(f, Infinity)` fires at once.
+        if (Number.isFinite(maxWaitMs)) {
+          timer = setTimeout(promote, Math.max(0, maxWaitMs - waitMs));
+        }
+      }, Math.max(0, waitMs));
     });
+    live = false;
     // Cleared, not just guarded. The guard made a late fire harmless, but the timer still
     // held the event loop for the rest of the timeout after every fast exec — so a session
     // of quick execs kept one pending timer each.

@@ -26,6 +26,7 @@ import { UNOWNED } from "../../loom/worker/bridge.ts";
 import { descendants, ProcScan } from "../../loom/proctree.ts";
 import type { Provider } from "../../loom/providers/types.ts";
 import { TEST_LIMITS } from "../rollout_fixtures.ts";
+import { NEVER } from "./never.ts";
 
 const [mode, dir, secsArg] = Deno.args;
 const secs = Number(secsArg);
@@ -109,7 +110,10 @@ let teardown: () => Promise<void>;
 let want = 2;
 if (mode === "repl_stop") {
   const repl = newRepl("default");
-  const out = await repl.run(replCode("repl"), "e1", { waitMs: 15_000, wake: () => false });
+  const out = await repl.run(replCode("repl"), "e1", {
+    waitMs: 15_000,
+    wake: NEVER,
+  });
   if (!out.finished) throw new Error("the repl exec did not finish: " + JSON.stringify(out));
   teardown = () => repl.close();
 } else if (mode === "stop_worker") {
