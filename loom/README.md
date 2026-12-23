@@ -39,7 +39,7 @@ the session's, and they are exactly what an interface has to decide.
 
 ```
 CLI  ·  loom acp  ·  (a web UI)              drivers — pick one
-  │  open() / run() / send() / close()
+  │  open() / send() / close()
   ▼
 Session ─────────────────────────────────    the surroundings
   │   MCP servers · traces · session file · provider SPEC → Provider

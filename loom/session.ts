@@ -2,8 +2,7 @@
 // what is driving it. This is the seam between loom and its *interfaces*: the CLI
 // is one, a web UI or a gym is another, and each supplies only a driver.
 //
-// A driver needs four things, all here: open(), then either run() for one shot or
-// start()/send()/end() for a conversation, then close(). Progress arrives through
+// A driver needs these, all here: open(), then start()/send()/end() for the conversation, then close(). Progress arrives through
 // `onHandoff` — the same handoff a parent worker would receive.
 import { basename, dirname, join } from "@std/path";
 import { type McpConnection, type McpExit, type McpServerSpec, mountMcpServer } from "./mcp.ts";
@@ -1349,8 +1348,7 @@ export class Session {
    * every turn (`AgentWorker.persistTrace`, `tracking:session-review-2026-09` item 3), with or without a
    * close. What close adds is what a turn cannot know — the run's `meta.json`, each agent's `meta.json`
    * and `prompt/` — plus whatever the last turn left unsaved. ALWAYS (round-2 D1, option (b)): a `result`
-   * passed in is used — `main.ts` passes `run()`'s, which knows how the run ended — and without one the
-   * rollout's own `result()` is, so no caller can forget and write nothing. That was the mode: loombot shipped
+   * passed in is used, and without one the rollout's own `result()` is, so no caller can forget and write nothing. That was the mode: loombot shipped
    * passing none, and 0 of 6 web runs had a `meta.json`.
    *
    * Runs ONCE however many times it is called — see `#closing`. The first call does the work and
