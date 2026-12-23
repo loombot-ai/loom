@@ -58,6 +58,20 @@ export const EXCLUDED: Exclusion[] = [
       'nothing to type-strip wrongly when loadTools loads it". `loadTools` transpiles it; `deno check` ' +
       "cannot.",
   },
+  // The viewer's page imports CodeMirror as `./codemirror.js`, a file its build copies from vendor/ into
+  // assets/ (loom/library/file-viewer/build.md): in src/ the import has no target until a build has run.
+  {
+    path: "loom/library/file-viewer/src/code.js",
+    reason:
+      "imports ./codemirror.js, which exists only in assets/ after `deno task build` copies it from " +
+      "vendor/ (loom/library/file-viewer/build.ts), so `deno check` answers TS2307 on src/ (measured 2026-12-23).",
+  },
+  {
+    path: "loom/library/file-viewer/src/app.js",
+    reason:
+      "reaches src/code.js through its dynamic import, and so the same TS2307 on ./codemirror.js, which " +
+      "only a build puts beside it (measured 2026-12-23).",
+  },
 ];
 
 /** Directory names that are never walked, whatever the config says: not the repository's source. */
