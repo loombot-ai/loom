@@ -27,7 +27,6 @@ import {
   type Usage,
 } from "./protocol.ts";
 import { LiveSession, PROVIDER_ERROR_NOTICE } from "./live.ts";
-import { taskEntryRead } from "../library.ts";
 import { sweepAtStart } from "../start_notes.ts";
 
 /** The JSON-RPC error code of a prompt that ended on a provider error (in the implementation-defined range). */
@@ -265,15 +264,8 @@ export class LoomBackend implements Backend {
       // because it did: each costs it one slot, it can stop and restart it, its pushes and exit notice reach it,
       // and a sub-agent does not see it. Each server's load report is what a self-mount gets; a refusal (the
       // budget, or a spec loom cannot start) is said by name, and the session goes on.
-      // The mounts in EVERY process, a loaded session's too (they live in this process, and each load reports
-      // them); the entry's read only for a NEW task session (a time limit), never a loaded one.
-      // A LOADED session is one even when its stored file holds no turns (`e.sessionFile` is set only by a load).
-      opening: (resumed) => [
-        ...mountCalls(servers),
-        ...(this.cfg.ttlSec && !resumed && e.sessionFile === undefined
-          ? taskEntryRead(this.cfg.systemLibraryDir)
-          : []),
-      ],
+      // In EVERY process, a loaded session's too: they live in this process, and each load reports them.
+      opening: mountCalls(servers),
       clientServers: Object.fromEntries(
         servers.flatMap((s) => "spec" in s ? [[s.name, s.spec]] : []),
       ),

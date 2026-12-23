@@ -49,14 +49,8 @@ export type { Handoff };
  * `provider` is the one genuine difference: a **spec string** at the CLI boundary
  * (`openai:MODEL` | `bedrock:MODEL_ID` | `anthropic:MODEL` | `scripted:PATH.json`), resolved to a `Provider` here.
  */
-export type SessionOptions = Omit<RolloutOptions, "provider" | "opening"> & {
+export type SessionOptions = Omit<RolloutOptions, "provider"> & {
   provider: string;
-  /**
-   * THE OPENING THIS PROCESS TAKES before the first message (`AgentWorker.#opening`), asked of the front end with
-   * whether the conversation is RESUMED (turns on disk: `--resume`, an ACP `session/load`). What lives in the
-   * process (a client's MCP mounts) is needed in a resumed one too; nothing else is.
-   */
-  opening?: (resumed: boolean) => string[];
   /** Override the folder the agent tree hangs off. Defaults to the run directory itself: the root
    * agent's folder is `<runDir>/root/` and everything else nests inside it (`loom/layout.ts`). There
    * is no `logs/` level any more — a conversation lives with its own logs. */
@@ -515,10 +509,6 @@ export class Session {
       // A SESSION'S RUN IS A RUN FOLDER, read through `readRunFile` everywhere: its final files are kept
       // gzipped (`run_gzip.ts`). Only when the run folder IS where the workers write.
       compressFinal: opts.logDir === undefined,
-      // THE FRONT END SAYS what this process opens with, told whether the conversation is resumed
-      // (`SessionOptions.opening`). A `--task-file` SEED is not a resume: it is a NEW run whose earlier conversation
-      // is fixture (it needs an empty file), so its opening goes after the seed, right before the request.
-      opening: opts.opening?.(Boolean(onDisk?.length)),
       provider: await makeProvider(opts.provider, opts.maxTokens, opts.providerKey),
       // A sub-agent's `{ provider }` is built by the SAME factory with the SAME `--max-tokens`: a
       // session flag, which each provider applies to its own model.

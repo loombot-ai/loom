@@ -30,8 +30,6 @@ const SECRET = "s3cr3t-value";
 const MOUNT_A = mountCalls([
   fromAcp({ name: "a", command: Deno.execPath(), args: ["run", "-A", WHO, "A"], env: [] }),
 ]);
-/** The task entry's read, addressed from the system root the repl was given - no install's absolute path. */
-const READ_ENTRY = 'return await read(loom.libraries[0] + "/unattended-task/README.md");';
 const DEAF = fromFileUrl(import.meta.resolve("./fixtures/deaf_mcp_server.ts"));
 
 // deno-lint-ignore no-explicit-any
@@ -206,7 +204,7 @@ Deno.test("loom acp: the opening is ONE harness turn before the first message, a
     ["tool", "tool"],
   ]);
   assert(mine.every((m) => msgs.indexOf(m) < first), "all of it before the client's first message");
-  // No time limit, so not a task: the mounts alone, no entry read.
+  // The mounts, and nothing else.
   assertEquals(codes(msgs), MOUNT_A);
   assertEquals(results.get("loom_opening_1"), "a: started");
   // The model's OWN start of the same server, through the same verb, after stopping the opening's.
@@ -225,55 +223,22 @@ function codes(msgs: Stored[]): string[] {
   return (call?.tool_calls ?? []).map((c: Stored) => JSON.parse(c.function.arguments).code);
 }
 
-// WHICH CALLS THE OPENING HOLDS, by the four combinations: the mounts are ACP's (only a client mounts
-// servers); the entry read is a TASK's, and a task is a run with a time limit, on either front end.
-Deno.test("opening, ACP WITH a time limit: the mounts, then the task entry's read", async () => {
-  const { msgs } = await acpRun(["--task-ttl", "600"], ["a"], [{ final: "done" }]);
-  assertEquals(codes(msgs), [...MOUNT_A, READ_ENTRY]);
-  const read = opening(msgs).results.get("loom_opening_3")!;
-  assertStringIncludes(read, "name: unattended-task");
-  // THE SAME BYTES ON EVERY INSTALL: neither the call nor its result names where this tree lies.
-  // (The mounts name the CLIENT's server commands, which here happen to live in this tree.)
-  for (const bytes of [codes(msgs).at(-1)!, read]) {
-    assert(
-      !bytes.includes(repo.replace(/\/$/, "")),
-      "an install path leaked: " + bytes.slice(0, 200),
-    );
-  }
-});
-
-Deno.test("opening, ACP with NO time limit: the mounts alone, and none at all without servers", async () => {
+// WHICH CALLS THE OPENING HOLDS: the client's mounts, and nothing else. loom has no task mode of its own to
+// add a read for - a run that is unattended says so in its own instruction.
+Deno.test("opening, ACP: the client's mounts alone, and none at all without servers", async () => {
   assertEquals(codes((await acpRun([], ["a"], [{ final: "done" }])).msgs), MOUNT_A);
   assertEquals(codes((await acpRun([], [], [{ final: "done" }])).msgs), []);
 });
 
-Deno.test("opening, CLI TASK mode (always a time limit): the entry's read alone, before the task", async () => {
+Deno.test("opening, CLI TASK mode: none - the task is the first message", async () => {
   const dir = await scratchDir("acp-owned-");
   try {
-    const script = join(dir, "script.json");
-    await Deno.writeTextFile(script, JSON.stringify([{ final: "done" }]));
-    const out = await new Deno.Command(Deno.execPath(), {
-      args: ["run", "-A", join(repo, "loom/main.ts"), "go", "--provider", `scripted:${script}`],
-      cwd: dir,
-      env: childEnv({ HOME: dir }),
-      stdout: "piped",
-      stderr: "piped",
-    }).output();
-    assertEquals(out.code, 0, new TextDecoder().decode(out.stderr).slice(-2000));
-    let trace = "";
-    for await (const f of walk(dir, { match: [/root\/trace\/trace\.jsonl(\.gz)?$/] })) {
-      trace = await readRunText(f.path.replace(/\.gz$/, ""));
-    }
-    const msgs: Stored[] = trace.trim().split("\n").map((l) => JSON.parse(l));
+    const msgs = await cli(dir, ["go"], [{ final: "done" }]);
     assertEquals(msgs.filter((m) => m.role !== "system").map((m) => [m.role, m.from]), [
-      ["user", "loom"],
-      ["assistant", "loom"],
-      ["tool", "tool"],
       ["user", "human"],
       ["assistant", "agent"],
     ]);
-    assertEquals(codes(msgs), [READ_ENTRY]);
-    assertStringIncludes(opening(msgs).results.get("loom_opening_1")!, "name: unattended-task");
+    assertEquals(codes(msgs), []);
   } finally {
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
@@ -299,8 +264,7 @@ async function cli(dir: string, args: string[], steps: unknown[]): Promise<Store
   return (await readRunText(newest)).trim().split("\n").map((l) => JSON.parse(l));
 }
 
-Deno.test("opening, CLI task mode SEEDED by a .jsonl --task-file: after the seed, right before the request", async () => {
-  // A seed is a NEW run whose earlier conversation is fixture — not a resume — so it is a task like any other.
+Deno.test("opening, CLI task mode SEEDED by a .jsonl --task-file: none - the seed, then the request", async () => {
   const dir = await scratchDir("acp-owned-");
   try {
     const seed = [
@@ -316,9 +280,6 @@ Deno.test("opening, CLI task mode SEEDED by a .jsonl --task-file: after the seed
     assertEquals(msgs.filter((m) => m.role !== "system").map((m) => [m.role, m.from]), [
       ["user", "human"],
       ["assistant", "agent"],
-      ["user", "loom"],
-      ["assistant", "loom"],
-      ["tool", "tool"],
       ["user", "human"],
       ["assistant", "agent"],
     ]);
@@ -326,33 +287,13 @@ Deno.test("opening, CLI task mode SEEDED by a .jsonl --task-file: after the seed
       JSON.stringify(msgs.filter((m) => m.from === "human").at(-1)),
       "THE REQUEST",
     );
-    assertEquals(codes(msgs), [READ_ENTRY]);
+    assertEquals(codes(msgs), []);
   } finally {
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
 
-Deno.test("opening, a RESUMED conversation (--resume): no second opening — its first message is long past", async () => {
-  const dir = await scratchDir("acp-owned-");
-  try {
-    await cli(dir, ["go"], [{ final: "first" }]);
-    // A bare `--resume` LAST, so it takes no value: it resumes the last session in this workdir.
-    const msgs = await cli(dir, ["again", "--resume"], [{ final: "second" }]);
-    assertEquals(
-      msgs.filter((m) => m.about?.kind === "opening").length,
-      2,
-      "the first run's two messages, once",
-    );
-    assertEquals(msgs.filter((m) => m.role !== "system").map((m) => [m.role, m.from]).slice(-2), [
-      ["user", "human"],
-      ["assistant", "agent"],
-    ]);
-  } finally {
-    await Deno.remove(dir, { recursive: true }).catch(() => {});
-  }
-});
-
-Deno.test("opening, CLI INTERACTIVE (no time limit): none — the first message is the person's", async () => {
+Deno.test("opening, CLI INTERACTIVE: none — the first message is the person's", async () => {
   const dir = await scratchDir("acp-owned-");
   const script = join(dir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "answered" }]));
@@ -392,7 +333,7 @@ Deno.test("opening: a call that outlasts the repl's wait ceiling still answers I
     provider: "scripted:" + script,
     mode: "interactive",
     home: dir,
-    opening: () => ['await new Promise((r) => setTimeout(r, 1500));\nreturn "slow-but-in-place";'],
+    opening: ['await new Promise((r) => setTimeout(r, 1500));\nreturn "slow-but-in-place";'],
     // The ceiling a model's call is promoted at, far below the call's 1.5 s.
     replWaitMs: 100,
     replMaxWaitMs: 300,
