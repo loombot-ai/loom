@@ -63,9 +63,6 @@ export function parkForSignal(): Promise<never> {
  * Three switches meant one `kill` running three concurrent `close()` calls, two of them on sessions
  * already torn down.
  */
-/** A repeat of the first signal this soon after it is the TUI's echo of it, not a second signal (below). */
-const ECHO_MS = 250;
-
 export function flushOnSignal(close: () => Promise<void>): () => void {
   const sigs = ["SIGTERM", "SIGHUP", "SIGINT"] as Deno.Signal[];
   // Per-signal, so the re-raise below can be the signal that actually arrived.
@@ -88,20 +85,14 @@ export function flushOnSignal(close: () => Promise<void>): () => void {
     }
   };
   let flushing = false;
-  let firstAt = 0;
   for (const sig of sigs) {
     // GUARDED: a second signal while the flush is still writing does not start a second one — it ENDS THE
     // PROCESS NOW, by that signal. The flush can take seconds (`loom acp` waits for its cancelled prompts), and
-    // the person or client who signals again is saying they will not wait for it. Except the ECHO: the TUI's ink
-    // (`signal-exit`) re-sends the signal it saw to this process, measured 3 ms after the first SIGTERM, so the
-    // same signal inside `ECHO_MS` is that echo and is ignored.
+    // the person or client who signals again is saying they will not wait for it. (The TUI keeps ink's
+    // `signal-exit` from re-sending a signal it saw: `cli/tui.tsx` `chat`.)
     const h = () => {
-      if (flushing) {
-        if (sig !== wasSignalled || Date.now() - firstAt > ECHO_MS) reraise(sig);
-        return;
-      }
+      if (flushing) return reraise(sig);
       flushing = true;
-      firstAt = Date.now();
       wasSignalled = sig;
       void (async () => {
         // AWAITED before re-raising, or the write loses the race with the process ending.

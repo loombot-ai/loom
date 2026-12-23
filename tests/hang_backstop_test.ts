@@ -924,8 +924,6 @@ Deno.test("a second signal during the flush ends the process at once", async () 
     await until("READY");
     child.kill("SIGTERM");
     await until("FLUSHING");
-    // Past the window in which a repeat of the same signal is the TUI's echo of the first (`ECHO_MS`).
-    await new Promise((r) => setTimeout(r, 500));
     const t0 = Date.now();
     child.kill("SIGTERM");
     const status = await child.status;
