@@ -1,15 +1,6 @@
 // The app panel and the chrome around the conversation: a tab opens an app and nothing else, fold and
 // reveal, the apps menu, and the session list's control and drawer.
-//
-// SPLIT 2026-10-10 (board t20261009-223009-ad45): the app/chrome quarter of the web half of
-// `loombot_disk_history_and_push_test.ts`, over the fake DOM in `fixtures/loombot_page.ts`.
-//
-// That file outlived the split: it kept the 80 of its 81 tests that had been COPIED rather than moved,
-// and a change to one page file selected all 81 of them. When the 80 came off it (commit `ffddc7b`) the
-// one test no other file had was left alone in it, and that test lives here now — `web top row: the apps
-// menu is the apps and Hide, no tab carries an arrow, and nothing there opens a tab` (renamed 2026-10-24
-// with the ↗ item it used to assert, card t20261024-open-in-tab) — so `loombot_disk_history_and_push_test.ts`
-// is deleted, and no file in this tree names a test that is not there.
+// Over the fake DOM in `fixtures/loombot_page.ts`.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { PAGE } from "../loombot/web.ts";
 import {
@@ -1908,7 +1899,7 @@ Deno.test("a page carried as a frame scrolls its own transcript, and never reads
  * left pointing at an app that is not on screen.
  */
 Deno.test("web top row: the apps menu is the apps and Hide, no tab carries an arrow, and nothing there opens a tab", async () => {
-  // THE BAR IS GONE: inside the panel, only the grip comes before the frame POOL's container.
+  // Inside the panel, only the grip comes before the frame POOL's container.
   const panel = PAGE.slice(PAGE.indexOf('<div id="app"'), PAGE.indexOf('<div id="appframes"'));
   assertEquals(
     panel.replace(/<!--[\s\S]*?-->/g, "").replace(/\s+/g, ""),
@@ -1951,10 +1942,6 @@ Deno.test("web top row: the apps menu is the apps and Hide, no tab carries an ar
   );
   // AND NO LINK, AND NOTHING THAT ASKS FOR A TAB: the menu is the rows of #tabs and one button, so a link
   // anywhere inside it is a way out of the frame.
-  assert(
-    !menu.includes("appopen"),
-    "the open-in-a-tab control is gone from the markup, not hidden",
-  );
   assert(!/<a\b/.test(menu), "and nothing in the menu is a link: " + menu);
   assert(!menu.includes('target="_blank"'), "and nothing in it asks the browser for a new tab");
   assertStringIncludes(

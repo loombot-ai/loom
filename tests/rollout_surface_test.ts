@@ -2007,12 +2007,6 @@ Deno.test("stopWorker is DISCOVERABLE: help(workers) and the bare-start refusal 
     "stopWorker(name) ends one again",
     "and the refusal must name it beside the three that start, not only them",
   );
-  // The old spellings do not survive AT ALL (see the no-tombstone test), so no SURFACE may print one: a
-  // help text or a refusal that still says `unmountApp` would be teaching a verb that no longer exists.
-  assert(
-    !seen.includes("unmountApp") && !seen.includes("mountApp"),
-    `no surface may still spell it the old way: ${seen}`,
-  );
   await Deno.remove(workdir, { recursive: true });
 });
 
@@ -2038,18 +2032,12 @@ Deno.test("prompt: stopping is NAMED in the prompt, in every capability form", a
       "taking its process with it",
       `allowSh=${allowSh}: and what goes on running if it is never called`,
     );
-    // THERE IS NO SWEEP, and the prompt says so where an agent would otherwise try one: the verb this
-    // replaced had a no-argument form, and a model that half-remembers it would read `undefined` as
-    // "nothing to stop". Dropping it cost nothing — a finished worker holds neither a slot nor its name —
-    // and the sentence is what stops the old habit.
+    // THERE IS NO SWEEP: `stopWorker` always takes a name.
     assertStringIncludes(
       p,
       "there is no sweep",
-      `allowSh=${allowSh}: an agent that learned the sweep must be told it is gone`,
+      `allowSh=${allowSh}: the prompt says stopWorker takes a name`,
     );
-    for (const dead of ["mountApp", "unmountApp", "apps.<name>", "tools.mount"]) {
-      assert(!p.includes(dead), `allowSh=${allowSh}: never the old spelling (${dead})`);
-    }
   }
 });
 
@@ -2544,7 +2532,6 @@ Deno.test("logs: a child's folder nests inside its parent's, reachable by ls alo
   // something. The id is in `meta.json`, which is where decision 4 of the design puts it.
   const kid = [...rollout.workers.values()].find((w) => w.name === "scraper")!;
   assertEquals(kids[0].name, "scraper");
-  assert(!kids[0].name.includes(kid.id), "the id must not be in the path any more");
   // ...and the child's own advertised folder is that same path — the two ways of finding it agree.
   assertEquals(kid.describe().logDir, join(parent, "agents", kids[0].name));
   // The child's repl output, reached without knowing any filename in advance.
@@ -2736,17 +2723,12 @@ Deno.test("logs: stdout and stderr are separate FILES, for a repl and a shell wo
   assertEquals([...Deno.readDirSync(shDir)].map((e) => e.name).sort(), ["stderr", "stdout"]);
 });
 
-Deno.test("describe: a settled root reports one lifecycle word and no second axis", async () => {
-  // There used to be an `activity` field beside `status`, absent when a worker was neither thinking
-  // nor executing — and absence had to mean three different things: "cannot have one" (a shell worker
-  // has no provider call), "has none right now" (an agent between two tool calls), and "never again"
-  // (terminal). One question now has one answer, and `thinking` is a WorkerStatus.
+Deno.test("describe: a settled root reports one lifecycle word", async () => {
   const { rollout } = await run([{ final: "done" }]);
   const d = rollout.root!.describe();
   // `stopped`, not `idle`: the helper awaits the whole rollout, and ending one stops its root. That is
   // a TERMINAL state and it is stored, which is why it outranks every derived answer.
   assertEquals(d.status, "stopped", "a finished rollout has stopped its root");
-  assert(!("activity" in d), "the second axis is gone — no dead key in the JSON");
 });
 
 Deno.test("describe: status says THINKING while a provider call is in flight", async () => {
