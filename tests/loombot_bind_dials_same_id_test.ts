@@ -270,8 +270,7 @@ Deno.test("bind: a credential for another server is re-bound, and the link then 
     const page = await (await fetch(r.base + "/", { headers: { cookie: r.cookie } })).text();
     // **THE PANEL SAYS THIS MACHINE IS BOUND, AND SINCE 2026-11-24 THE PRESS IS HOW IT SAYS IT.** The row is
     // markup filled per request (`servedPage` -> `pageSlots` -> `accountBlock`), so the served document is
-    // still the right thing to read - and the state words, the dot and the tooltip that used to carry this are
-    // deleted.
+    // still the right thing to read, and no state words, dot or tooltip carry this.
     //
     // THE PROOF IS THE ROUTE THE PRESS POSTS TO, which is a stronger one than the tooltip was: a machine with NO
     // account posts to `/apis/account/bind` (the press that asks for a code), and this machine posts to

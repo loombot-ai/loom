@@ -108,7 +108,7 @@ Deno.test(
         [4000, 15000],
         "one deadline and one ceiling, both armed at the press, in that order",
       );
-      // THE DEADLINE ASKS AND ARMS NOTHING: the second wait was the reason the ceiling used to be a sum.
+      // THE DEADLINE ASKS AND ARMS NOTHING, so the ceiling is not a sum of two waits.
       fireArmed(timers, 4000);
       await settled();
       assertEquals(l.probes, 1, "the page asked the link one question");

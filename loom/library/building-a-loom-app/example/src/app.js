@@ -163,13 +163,11 @@ function handle(action, data = {}) {
       draw(data);
       el("note").textContent = data.reason ?? "refused";
       return;
-    // AND NO CASE FOR THE DECISION ITSELF — this file used to carry `raise_granted` / `raise_denied` arms
-    // that could not run, and the rule they got wrong is stated here once: A DECISION'S ANSWER REACHES A
+    // AND NO CASE FOR THE DECISION ITSELF, because A DECISION'S ANSWER REACHES A
     // PAGE AS STATE. The agent answers through the app's own `verdict` tool (rules.ts), the tool's fold is
     // adopted, persisted and broadcast, and a broadcast is one "the app changed" that makes every page
     // READ AGAIN — the action name on it is delivered to nobody, because no request is waiting on a frame
-    // (app_mcp.ts, above `Handled`). So the decision arrives as the re-read's `state`, and the two dead
-    // arms are one live reading of it, in `draw`.
+    // (app_mcp.ts, above `Handled`). So the decision arrives as the re-read's `state`, and `draw` reads it.
     case "error":
       el("note").textContent = data.reason ?? "error";
       return;

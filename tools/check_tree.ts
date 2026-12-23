@@ -18,9 +18,9 @@
  * THE EXCLUSIONS ARE THE POINT OF THIS FILE, AND EACH ONE CARRIES ITS REASON — a silent exclusion is what
  * produced the card. There are two kinds, and both are printed by a run rather than left implicit:
  *
- *   - `EXCLUDED`: files that CANNOT be type-checked, because they are plain JavaScript inside a `.ts` file
- *     (they are loaded by the repl's `loadTools`, which is a dynamic `import()` of a runtime-built URL —
- *     Deno TRANSPILES that without type-checking it). `tests/check_tree_test.ts` asserts that each one
+ *   - `EXCLUDED`: files that CANNOT be type-checked: plain JavaScript inside a `.ts` file, or a browser
+ *     module whose import only a build satisfies (the `.ts` ones are loaded by the repl's
+ *     `loadTools`, which is a dynamic `import()` of a runtime-built URL — Deno TRANSPILES that without type-checking it). `tests/check_tree_test.ts` asserts that each one
  *     still EXISTS and still FAILS `deno check`, so an exclusion that has become checkable fails the suite
  *     and gets removed instead of rotting.
  *   - `deno.json`'s own `exclude` list, which this walk honours and PRINTS. That list is the other place a
@@ -57,6 +57,21 @@ export const EXCLUDED: Exclusion[] = [
       'plain JS in a `.ts` file, and its own header says so: "Plain JS inside a .ts file on purpose: ' +
       'nothing to type-strip wrongly when loadTools loads it". `loadTools` transpiles it; `deno check` ' +
       "cannot.",
+  },
+  // The viewer's page imports CodeMirror as `./codemirror.js`, which its build writes to assets/ and never
+  // to src/ (loom/library/file-viewer/build.ts): in src/ the import has no target. Only `test:changed`
+  // reads these two rows, because the tree walk checks `.ts` files alone.
+  {
+    path: "loom/library/file-viewer/src/code.js",
+    reason:
+      "imports ./codemirror.js, which exists only in assets/ after `deno task build` copies it from " +
+      "vendor/ (loom/library/file-viewer/build.ts), so `deno check` answers TS2307 on src/ (measured 2026-12-23).",
+  },
+  {
+    path: "loom/library/file-viewer/src/app.js",
+    reason:
+      "reaches src/code.js through its dynamic import, and so the same TS2307 on ./codemirror.js, which " +
+      "only a build puts beside it (measured 2026-12-23).",
   },
 ];
 

@@ -40,7 +40,7 @@ refuses it as a file name, so it can never be shadowed by one.
         err.status = res.status;        // 404 IS the app being over — see [fetch-failure.md](fetch-failure.md)
         throw err;
       }
-      return await res.json();          // {action, data} — the frame a socket used to carry
+      return await res.json();          // {action, data}
     }
 
     // a read, and the whole of a page's start-up. EVERY call ends in these two handlers: a page that

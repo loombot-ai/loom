@@ -149,8 +149,8 @@ Deno.test("read(folder): ONE level, never a dump — a sub-entry's own sub-entry
 });
 
 Deno.test("subEntries: a folder holding BOTH entry files is ONE row, and README.md names it", async () => {
-  // THE BUG THE ONE-WALKER CARD CLOSED (card `t20261108-222122-10d2`): the prompt used to count one line per
-  // entry FILE, so this folder was two lines there and one row in `read(folder)`. One folder is one entry
+  // THE BUG THE ONE-WALKER CARD CLOSED (card `t20261108-222122-10d2`): a prompt that counted one line per
+  // entry FILE would make this folder two lines there and one row in `read(folder)`. One folder is one entry
   // in every surface, and the entry's OWN file is the one whose front matter names it — `AGENT.md` says how to
   // CHANGE it, which is a second thing to know about the same entry, not a second entry.
   const dir = await scratchDir("loom-read-folder-both-");

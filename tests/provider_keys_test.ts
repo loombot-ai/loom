@@ -59,9 +59,9 @@ Deno.test("inheritableEnv drops every shape of key the rule names, and is a list
   // key-shaped (the prefix).
   //
   // AND SET THEM INSIDE THE WINDOW (`withEnvWindow`, 2026-10-17), which is what makes that sentence true:
-  // `deno test --parallel` gives each test FILE its own ISOLATE and the ENVIRONMENT is the OS's, so a sibling
-  // that had one of these exported for its own two milliseconds used to decide whether this file wrote it at
-  // all. The window puts the process's own values back when it closes (a value, or nothing), so overwriting
+  // `deno test --parallel` gives each test FILE its own ISOLATE and the ENVIRONMENT is the OS's, so without it a
+  // sibling that had one of these exported for its own two milliseconds would decide whether this file wrote
+  // it at all. The window puts the process's own values back when it closes (a value, or nothing), so overwriting
   // them here is not a hazard to a sibling: the two files are serialised rather than racing.
   const names = [
     "ANTHROPIC_API_KEY",

@@ -166,9 +166,7 @@ Deno.test("e2e: a FINISHED child is still a worker; stopping it by name forgets 
         const bytes = (d) => [...Deno.readDirSync(d)].reduce((n, e) =>
           n + (e.isFile ? Deno.statSync(d + '/' + e.name).size : bytes(d + '/' + e.name)), 0);
         return 'status=' + (await workers.done.status()) + ' logBytes=' + bytes(dir)`),
-    // BY NAME, which is the only form: the no-argument sweep is gone
-    // (`tracking:tools-and-workers-split`), and stopping an already-FINISHED worker is what drops its
-    // record.
+    // BY NAME, which is the only form, and stopping an already-FINISHED worker is what drops its record.
     js(`return 'stopped=' + (await stopWorker('done')) + ' then=' + typeof workers.done`),
     { final: "done" },
   ]);

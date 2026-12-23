@@ -487,8 +487,8 @@ Deno.test("mcp: two concurrent mounts of ONE name — one is refused, and no ser
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 /**
  * A server still CONNECTING when its owner stops. `closeAll` reads `#clients` only, and a mount is not in
- * it until its handshake ends, so the late server used to be filed under an agent that no longer existed:
- * alive, unstoppable, holding a slot nobody had.
+ * it until its handshake ends, so the late server must not be filed under an agent that no longer exists:
+ * alive, unstoppable, holding a slot nobody has.
  */
 Deno.test("mcp: a server still CONNECTING when its owner stops is closed, not filed under a dead owner", async () => {
   await withRig([{ final: "idle" }, { final: "KID: idle" }], async (r) => {

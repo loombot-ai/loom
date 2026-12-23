@@ -439,8 +439,7 @@ export interface Channel {
    *
    * **AND IT UNREGISTERS** (card t20261026-194612-b639), bounded by `UNREGISTER_GIVE_UP_MS`, as the last
    * thing it does. That is the fix for the ghost registration: `app_mcp`'s SIGTERM path and its
-   * stdin-closed path both end HERE and nowhere else, and they used to exit without telling loombot while
-   * `close` — the one caller a human asks for — did the telling. The registration is loombot's memory of the
+   * stdin-closed path both end HERE and nowhere else, so neither exits without telling loombot. The registration is loombot's memory of the
    * app, and the process that would have corrected it is the one going away.
    */
   unmount(why: string): Promise<void>;

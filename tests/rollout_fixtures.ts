@@ -39,10 +39,8 @@ import { begin, runToPark } from "./fixtures/one_task.ts";
 /**
  * A repl's stdout log, reached from the worker's ADVERTISED `logDir` and nothing else.
  *
- * These tests used to build `${workdir}/.loom/logs/${id}-default.log` by hand — the flat layout's
- * naming convention, restated in six places. That convention was the bug: `describe().logPath`
- * advertised `<id>.log` while a repl wrote `<id>-default.log`, so a reader following the one field
- * loom published found an empty file. Going through `logDir` here means a test can only pass if the
+ * Not a path built by hand: a naming convention restated in six places can disagree with the one field
+ * loom publishes, and a reader following that field would find an empty file. Going through `logDir` here means a test can only pass if the
  * advertised folder really does contain the output.
  */
 export function replLog(w: Worker, repl = "default"): string {

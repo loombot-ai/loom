@@ -239,30 +239,10 @@ body.editing #cancel {
 #notice.on {
   display: block;
 }
-/* The panel's PDF caveat. Dim and one line: it is a fact about the BROWSER, not about the file, so it
-   must not read as loudly as the notice band above it. */
-#hint {
-  display: none;
-  padding: 0.4rem 0.75rem;
-  background: var(--panel);
-  color: var(--dim);
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-}
-#hint.on {
-  display: block;
-}
-/* One click selects the whole URL, because copying it is the only way out of a frame that may not
-   open a tab. */
-#hinturl {
-  user-select: all;
-  -webkit-user-select: all;
-  overflow-wrap: anywhere;
-}
 /* THE CRUMB IS THE HEADER'S SECOND ROW (cards t20261027-025619-fb7e and t20261028-002834-882a, and
    2026-10-29): the chain from the app's --root down — folder NAMES, root first — for a file AND for a
-   listing, whose own head no longer has to say where it is because this does. It MOVED UP into the slot
-   the type/size/lines row held, so the header is two rows — the title, then this — where it was three.
+   listing, whose own head need not say where it is because this does. The header is two rows — the
+   title, then this.
    Every segment is a control but the one naming where the person already is (app.js `drawCrumb`), which
    is `.here` and is not a button. OFF until a frame carries a chain, and gone in edit mode with the rest
    of the navigation (the menu is edit mode's whole header).

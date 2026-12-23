@@ -12,7 +12,7 @@
 //     draws and nothing else, so the two things that need a card's TEXT are REQUESTS: opening one asks for
 //     that card (`card`), and a search asks which ids match (`search`). What that costs is one request per
 //     open and one per pause in the typing, and what it saves is a page holding a corpus nobody opened:
-//     measured on a 259-card board, every re-read used to carry 1,977,123 bytes of it.
+//     measured on a 259-card board, a re-read carrying it was 1,977,123 bytes.
 //   * SO TYPING IS A REQUEST AND NOT A TURN. A keystroke sends the query to its own app and the answer is a
 //     list of IDS — the page has the rows, so the ids are all it needs, and the BODY never has to be here
 //     for the filter to reach it. The events this page sends are `ready` on connect, `refresh` when the
@@ -220,8 +220,8 @@ const KEEP = MINE === null
   : "app:" + decodeURIComponent(MINE[1]) + ":" + decodeURIComponent(MINE[2]) + ":read";
 
 /**
- * THIS BROWSER'S STORAGE, or null. A privacy mode refuses it and a page with no memory is simply the page
- * this one used to be, so nothing here may throw: the read on screen never depends on the copy.
+ * THIS BROWSER'S STORAGE, or null. A privacy mode refuses it and a page with no memory still works, so
+ * nothing here may throw: the read on screen never depends on the copy.
  */
 function storage() {
   try {
@@ -404,7 +404,7 @@ function paintLastRead() {
   const kept = remembered();
   if (kept === null) return;
   keptNow = kept;
-  // THE ROWS, first: the list is the thing a reload used to throw away.
+  // THE ROWS, first: the list is what a reload must not throw away.
   board = kept;
   // WHICH CARD, second — the address wins when it names one the painted rows hold, and the app's own
   // remembering is what a reload restores when it does not. An id the rows do NOT hold is waited for: it
@@ -1166,8 +1166,8 @@ function handle(action, data) {
   if (action === "board") {
     // **A READ THAT FAILED IS NOT A BOARD, AND IT MUST NEVER EMPTY THE SCREEN** (card
     // t20261025-051703-9964). `rules.ts` answers a board it could not read with `records: []` AND an
-    // `error`, and this page used to assign that frame like any other: the rows went, the count said
-    // "0 tasks", and a board somebody was reading became one sentence over nothing at all — the same
+    // `error`, and assigning that frame like any other would empty the rows, the count would say
+    // "0 tasks", and a board somebody was reading would become one sentence over nothing at all — the same
     // picture as a page that never reached its app. What is already on screen is the LAST READ, which is
     // still what the board said, so the failure goes BESIDE it and the rows stay. Nothing else in this
     // frame is acted on either: a selection, an entry id and a query all need records, and it has none.
@@ -1188,8 +1188,8 @@ function handle(action, data) {
     selectedId = data.showing ?? null;
     render();
     // AND WHAT COULD NOT BE READ IS SAID BESIDE THE ROWS (card t20260710-000000-0720), one file each: one
-    // bad file used to fail the whole read, and the other half of that failure is a page drawing forty
-    // cards out of forty-one without a word. The read time is still the line when everything read.
+    // bad file does not fail the whole read, and a page must not draw forty cards out of forty-one
+    // without a word. The read time is still the line when everything read.
     const broken = Array.isArray(data.broken) ? data.broken : [];
     if (broken.length > 0) note(brokenText(broken), true);
     else note("read " + long(data.at) + " from " + data.board, false);
@@ -1206,9 +1206,9 @@ function handle(action, data) {
     // A FRAME THAT COULD NOT BE READ CHANGES NOTHING ABOUT THE ADDRESS: nothing is known about the board,
     // and the address is the one fact that still holds — the next read settles it either way.
     // **A FRAME THAT MOVES THE SELECTION MOVES THE ADDRESS WITH IT** (card t20261024-022904-fb60). The agent
-    // pointing at a card arrives as state now — `rules.action` folds `select` in, the page is told to
-    // re-read, and the frame comes back naming it — so the address is corrected IN PLACE here, which is the
-    // same write a pushed `select` used to make (`showTask(id, false)`). A frame that takes the selection
+    // pointing at a card arrives as state — `rules.action` folds `select` in, the page is told to re-read,
+    // and the frame comes back naming it — so the address is corrected IN PLACE here (`showTask(id, false)`).
+    // A frame that takes the selection
     // away (the card moved off the board, or the app forgot it) clears the address the same way. And a
     // re-read that changes nothing writes nothing, which is what keeps the human's own pick from having its
     // `pushState` replaced by a `replaceState` one moment later.
@@ -1232,7 +1232,7 @@ function handle(action, data) {
       }
     } else if (selectedId !== null) {
       // **AND A CARD THAT IS ALREADY OPEN IS RE-READ WITH THE LIST** (t20261024-052218-0bb3). The detail's
-      // brief is no longer a field of this frame, so the frame that brings the rows back is also the one
+      // brief is not a field of this frame, so the frame that brings the rows back is also the one
       // that has to bring the CARD back — otherwise a record that changed on disk (a claim, a note, a new
       // acceptance criterion) would sit in a detail that never moves. The claim above asks for its own
       // card through `showTask`, so this branch is only the frame that arrives with nothing to claim.

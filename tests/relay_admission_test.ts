@@ -80,8 +80,8 @@ Deno.test("admission: what is not a token is null, not an exception - the relay 
   for (
     const junk of [
       // THE LAST ONE IS A WELL-FORMED 43 CHARACTERS WITH ONE CHARACTER OUTSIDE THE ALPHABET, spelled
-      // from THIS token: it used to be `TOKEN.replace("9", "+")`, and the day the pinned token held no `9`
-      // that mutation became the token itself and the case silently stopped testing anything (2026-11-10).
+      // from THIS token: a fixed mutation like `TOKEN.replace("9", "+")` becomes the token itself the day the
+      // pinned token holds no `9`, and the case silently stops testing anything (2026-11-10).
       "",
       "x",
       TOKEN.slice(1),

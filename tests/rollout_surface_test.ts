@@ -17,9 +17,8 @@ import { clearProviderRegistry, loadConfig } from "../loom/providers/config.ts";
 
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { AgentWorker, render, toolSchemas } from "../loom/worker/agent.ts";
-// THE VERB LIST IS DERIVED IN EVERY TEST BELOW, never retyped. `attach` was removed from it on
-// 2026-10-18 (merged into `read`, card t20261018-183634-0fba) and a hard-coded copy of the list is
-// exactly what would not notice: the loops that pinned "every verb answers help", "every documented
+// THE VERB LIST IS DERIVED IN EVERY TEST BELOW, never retyped: a hard-coded copy of the list is what
+// would not notice a verb leaving it. The loops that pinned "every verb answers help", "every documented
 // parameter is typed" and "every option is read by the body" each named their own four verbs, so
 // dropping one from a list is indistinguishable from dropping it from the surface.
 const { verbNames: nativeVerbNames } = await import("../loom/repl/verbs.ts");
@@ -227,7 +226,7 @@ Deno.test("value: read() THROWS in the repl on a path it cannot read, and resolv
   // Xiaohu's fix, and it is better than checking in the harness: the read happens in the process the
   // sandbox applies to, so the OS answers "may I read this?" and no hand-written copy of the
   // `--allow-read` roots can drift from the real ones. The error also lands at the CALL SITE naming the
-  // path, where a wrong path used to render as literal text three layers later and say nothing.
+  // path, rather than as literal text three layers later that says nothing.
   const workdir = await scratchDir("loom-imgscope-");
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF+8wUGAAAAAElFTkSuQmCC";
@@ -435,9 +434,9 @@ Deno.test("value: one exec throwing in a batch does not lose its siblings' resul
   assertStringIncludes(seen, "boom");
   assertStringIncludes(seen, "value is a Map");
   // THE RESULT NAMES WHAT FAILED. A throw is still PROMOTED as its own `[loom] repl:bad` message,
-  // and that message stays the complete account — but the result record used to say only
-  // "error (see the message with it)", so a post-mortem had to join two records by timestamp to
-  // learn what failed. `meta.error` is that name, on one line and with no stack.
+  // and that message stays the complete account — and the result record names it too, so a post-mortem
+  // need not join two records by timestamp to learn what failed. `meta.error` is that name, on one line
+  // and with no stack.
   //
   // Found by the ERROR rather than by position: a batch need not answer in call order, and a test
   // that pinned an index would be pinning the scheduler.
@@ -1214,10 +1213,10 @@ Deno.test("prompt: the entry names are asked for BY NAME, so a changed list cann
 Deno.test("prompt: every NATIVE tool argument is one a handler actually reads", async () => {
   // HALF of this is now the compiler's job and half is still not. A handler destructures
   // `z.infer<typeof NATIVE_ARGS[K]>`, so RENAMING a schema property breaks the destructuring and
-  // `deno check` fails — the direction that used to be silent (rename `a.name` to `a.session`, the
-  // provider keeps sending `name`, the handler keeps reading undefined, every repl silently becomes the
-  // default one) cannot happen. Falsified both ways: renaming `code` gives TS2339, and adding an
-  // unread `foo` to a schema fails this test.
+  // `deno check` fails — the silent direction (rename `a.name` to `a.session`, the provider keeps sending
+  // `name`, the handler keeps reading undefined, every repl silently becomes the default one) cannot
+  // happen. Falsified both ways: renaming `code` gives TS2339, and adding an unread `foo` to a schema
+  // fails this test.
   //
   // What the compiler cannot see is an argument declared and never READ: add `foo` to a schema,
   // destructure nothing, and the model is told about an argument that does nothing. So the text check
@@ -1900,13 +1899,10 @@ Deno.test("loadTools: a big surface is CAPPED, and says what it dropped and how 
   await Deno.remove(workdir, { recursive: true });
 });
 Deno.test("tools: NO name is RESERVED — a module called `mount` loads and is reachable", async () => {
-  // The verbs are GLOBALS now, so neither root holds one: no verb, no field, nothing to shadow — and the
-  // list and BOTH of its enforcement sites are deleted. So every name an agent might pick has to work,
+  // The verbs are GLOBALS, so neither root holds one: no verb, no field, nothing to shadow, and no name
+  // is reserved. So every name an agent might pick has to work,
   // which is what this pins from the agent's side. A mutant that keeps a reserved list fails here.
-  //
-  // The three names are the history of that list: `mount` was the last entry, `unmount` was retired when
-  // the verb moved down a level (2026-09-22), and `help` had been dead since the WeakMap replaced the
-  // `.help` property — all three are ordinary names now, and the globals are why.
+  // `mount`, `unmount` and `help` are ordinary names, and the globals are why.
   const { result, workdir } = await run([
     js(`await Deno.writeTextFile("tool.ts", "export const greet = () => 'hi';");
         const out = {};
@@ -2522,7 +2518,7 @@ Deno.test("logs: a child's folder nests inside its parent's, reachable by ls alo
   );
 });
 
-Deno.test("stopWorker ALWAYS takes a name: a finished worker is stopped by name, and there is no sweep", async () => {
+Deno.test("stopWorker ALWAYS takes a name: a finished worker is stopped by name, and a call without one is refused", async () => {
   // A finished worker's slot is released when it ENDS (`Worker.procSpent` counts `!c.terminal` children
   // only) and its name frees itself (`Rollout#spawn` refuses only a name "in use by a live worker"), and
   // keeping a finished worker listed is a feature: `help(workers.<name>)` still names its log folder.
@@ -2577,8 +2573,8 @@ Deno.test("stopWorker ALWAYS takes a name: a finished worker is stopped by name,
   assert(!seen.includes("SWEPT"), `stopWorker() with no argument must REFUSE: ${seen}`);
   assertStringIncludes(
     seen,
-    "no sweep and no no-argument form",
-    "and the refusal must say the sweep is gone, not just that a name is missing",
+    "stopping a worker needs its NAME",
+    "and the refusal says what to pass",
   );
   assertStringIncludes(
     seen,
@@ -2610,19 +2606,15 @@ Deno.test("logs: a stopped worker's folder SURVIVES, and help said where it was"
   // `stopWorker` frees budget by dropping the RECORD. The evidence must outlive it: an agent tidying up
   // must not be able to delete what it did.
   //
-  // **The path now comes from `help(workers.<name>)`, and that is the half of this test that changed.**
-  // `workers.get(id).purge()` returned the log FOLDERS, on the argument that purging dropped the only
-  // pointer to them — so the last moment the path was on offer was the call that forgot it. With the
-  // handle gone, the path is DOCUMENTATION instead: it is fixed when the app is mounted, so
-  // `help(workers.<name>)` carries it for as long as the app is listed, and `stopWorker` can answer a plain
-  // boolean. A mutant that drops the path from help leaves an agent with no way to reach its own child's
-  // output, and fails here.
+  // **The path comes from `help(workers.<name>)`**: it is DOCUMENTATION, fixed when the worker is started,
+  // so `help(workers.<name>)` carries it for as long as the worker is listed, and `stopWorker`'s report
+  // repeats it. A mutant that drops the path from help leaves an agent with no way to reach its own
+  // child's output, and fails here.
   const { result, rollout } = await run([
     js(`const mounted = await startWorker.agent('helper', '.', 'KID: work');
         return mounted + ' ||| ' + help(workers.helper);`),
     { tool: "wait", args: { seconds: 15 } },
-    // By NAME, which is the only form there is now — and a good thing here, since a sweep would have made
-    // this test a race on whether the child had finished being reaped.
+    // By NAME, which is the only form.
     js(`return 'unmounted ' + await stopWorker('helper');`),
     { final: "done" },
   ], {

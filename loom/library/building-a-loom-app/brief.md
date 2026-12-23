@@ -32,7 +32,7 @@ Two things this buys, and the second is the one worth designing around (Xiaohu, 
   the parent spends no tokens holding a brief it wrote for someone else. A 60-line brief costs the parent one line
   of code. That is the general shape: a repl is where data can flow without passing through a transcript.
 
-The cost, stated plainly: the parent's transcript no longer shows what the child was told, so reviewing a
+The cost, stated plainly: the parent's transcript does not show what the child was told, so reviewing a
 misbehaving child means reading the file — and the file may have changed since. The child's own trace still holds
 the exact words it was given.
 

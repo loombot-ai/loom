@@ -32,8 +32,8 @@ async function platform(): Promise<{
   // is the shape the edge serves the document at (card t20261031-194335-9947) and the shape `contentBase` reads
   // (`location.pathname`). Stubbed rather than emulated: what is under test is the ADDRESS, not a browser.
   //
-  // AND THE STORE IS DELIBERATELY EMPTY. The device used to come out of `sessionStorage` (`loom.client.device`),
-  // so a stub that still answered it would let a page that read the store pass this file.
+  // AND THE STORE IS DELIBERATELY EMPTY: a stub that answered `sessionStorage` (`loom.client.device`) would
+  // let a page that read the store pass this file.
   Object.defineProperty(globalThis, "location", {
     value: {
       pathname: "/server/" + DEVICE + "/session/" + SESSION,

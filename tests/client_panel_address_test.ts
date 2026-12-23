@@ -109,7 +109,7 @@ function standingAt(pathname: string, search = ""): { replaced: string[]; states
 /**
  * THE KEYS THIS FILE WROTE, taken back out - and only those: one test cannot lend another its credential.
  *
- * SCOPED TO THIS FILE'S TWO MACHINES (`:<device>`), where it used to be every `loom*` key. The store is
+ * SCOPED TO THIS FILE'S TWO MACHINES (`:<device>`), not every `loom*` key. The store is
  * Deno's ONE process-wide `localStorage` and `--parallel` runs every test FILE against it at once, so a
  * sweep of `loom*` is a delete of whatever another file's test had just written.
  */

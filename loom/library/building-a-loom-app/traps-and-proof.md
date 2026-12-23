@@ -54,8 +54,7 @@ two of the rules above are spelled the way they are:
 
 - **The channel STAYS UP when the last browser leaves** (and dials back in if loombot closed it), because a
   server that went dead on that signal left a page that looked alive and answered nothing. **Nobody is told
-  about it** — the `app/idle` notice that used to be the point of this close was deleted on 2026-10-20,
-  because no shipped app ever asked for one. What you ask instead is `workers.<name>.state()`, which answers
+  about it**: no shipped app asks to be. What you ask instead is `workers.<name>.state()`, which answers
   `watching`; and `stopWorker` is the answer when you do not expect the tab back. The test that was missing
   is the one that matters: a browser leaves, A SECOND ONE CONNECTS, and the app still works.
 - **`channel-state.json` under `TMPDIR`, never `state.json` beside your files** — `loombot/apps.ts`

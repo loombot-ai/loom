@@ -74,8 +74,8 @@
  * spelling-bee trainer, timer and spaced repetition in the page) would otherwise ship a stub `rules.ts`
  * whose only job is to exist.
  *
- * **What this must NOT weaken: absent rules mean REJECT, never DECIDE.** A missing rules module used to be
- * fatal because "no rules" read as "every click is a decision", and that is still the failure to avoid.
+ * **What this must NOT weaken: absent rules mean REJECT, never DECIDE.** "No rules" must never read as
+ * "every click is a decision": that is the failure to avoid.
  * So the absence is answered mechanically, the same way an unknown event is. And an EXPLICIT `--rules`
  * that is missing or broken stays FATAL: the flag says the app has rules, so a typo in it must not
  * quietly turn a game into a page that refuses every move. A `rules.ts` that exists but does not import
@@ -132,10 +132,8 @@
  * {by: "user"}`, `player_left` to the page, unregister (the tab leaves the strip), exit 0. The next
  * `show` starts the app again.
  *
- * IT USED TO DEPEND ON `--durable` (card t20261025-061114-f6b7): a durable app answered `detached` and
- * stayed registered. That premise was reversed on 2026-10-27 — apps die with loombot and the agent starts
- * what it needs next — so the flag no longer changes what a page's Close does. `--durable` still says
- * what it always said ABOUT THE APP (its records outlive it; the board, the viewer) and rides the
+ * IT DOES NOT DEPEND ON `--durable`: apps die with loombot and the agent starts what it needs next, so the
+ * flag does not change what a page's Close does. `--durable` says something ABOUT THE APP (its records outlive it; the board, the viewer) and rides the
  * registration as a fact, not a close policy.
  *
  * ## The tool surface is THREE generic tools, plus whatever the app's rules declare
@@ -240,8 +238,7 @@ const WATCH = flags("watch");
 /**
  * WHETHER THIS APP IS A FIXTURE — `--durable` present, and that is the whole of it: its records outlive
  * it (the board, the file viewer), which is what the registration carries as a fact (`state().durable`).
- * IT IS NOT A CLOSE POLICY ANY MORE (card t20261027-025619-fb7e): a page's Close ends the app under both,
- * because the f6b7 premise — a durable app outlives its pages — was reversed on 2026-10-27. The option
+ * IT IS NOT A CLOSE POLICY (card t20261027-025619-fb7e): a page's Close ends the app either way. The option
  * rides the registration (`RegisterOptions.durable` in `channel.ts`) and is carried there, never sent
  * to loombot.
  */
@@ -358,7 +355,7 @@ interface Handled {
 type State = any;
 
 /**
- * ONE TOOL THE APP DECLARES, and the answer to the thing an agent could previously only guess. It is
+ * ONE TOOL THE APP DECLARES, and the answer to the thing an agent could otherwise only guess. It is
  * declared in `rules.ts` — beside the rules it enforces — and registered here beside `send`, `state` and
  * `publish`, so ONE module serves two audiences: the page's clicks and the agent's calls go through the
  * same `legal()`/`commit()`.
@@ -908,7 +905,7 @@ async function runBuild(cmd: string): Promise<{ code: number; tail: string[]; ms
     ...OWN_GROUP,
   }).spawn();
   // A BOUNDED command: the build is over when it exits, and so is anything it backgrounded — swept then, while
-  // it still reserves the group id. It no longer dies with this server's group: `shutdown` kills it (`killBuild`).
+  // it still reserves the group id. It does not die with this server's group: `shutdown` kills it (`killBuild`).
   building = { child, group: new OwnedGroup(child) };
   try {
     const pumped = Promise.all([pump(child.stdout), pump(child.stderr)]);

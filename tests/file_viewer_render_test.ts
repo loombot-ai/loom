@@ -75,8 +75,8 @@ Deno.test("file viewer: a pipe inside a code span does not split a table cell", 
 });
 
 Deno.test("file viewer: CommonMark 6.1 code-span examples", () => {
-  // 344/346: raw HTML (escaped here, by design) and autolinks (unsupported). 335-337 are no longer skipped
-  // (see below).
+  // 344/346: raw HTML (escaped here, by design) and autolinks (unsupported). 335-337 are
+  // covered (see below).
   const cases: [number, string, string][] = [
     [328, "`foo`", C("foo")],
     [329, "`` foo ` bar ``", C("foo ` bar")],

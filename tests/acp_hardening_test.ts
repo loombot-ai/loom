@@ -191,7 +191,7 @@ Deno.test("a provider error that outlives its retries is the prompt's JSON-RPC e
 
 Deno.test("session/cancel during a running repl call stops that turn: the next prompt gets its own reply", async () => {
   // No step for the cancelled turn after the sleep: the interrupt is LATCHED, so that turn sends no further
-  // model call. If it sent one (the cancel used to re-interrupt every 100 ms, racing that call), it would
+  // model call. If it sent one (a cancel that re-interrupted on a timer would race that call), it would
   // spend "second-final" and prompt two would answer "third-final".
   const r = await rig({}, [
     { tool: "repl_sh", args: { cmd: "sleep 6" } },

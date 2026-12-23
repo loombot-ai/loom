@@ -46,8 +46,6 @@ When a test fails after your change, the test is evidence. Editing it, loosening
 
 Change the test only when the behaviour it asserts is the thing you were asked to change — and say so plainly when you report, because that is a decision someone may want to reverse.
 
-## Verify the COMMIT, not the working tree
-
 ## Say what you verified, not that you verified
 
 "Fixed" is not a report. What holds up is: the change, what you ran, and what you did not check.

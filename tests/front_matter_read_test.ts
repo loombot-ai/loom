@@ -101,7 +101,7 @@ const CASES: Case[] = [
     want: 'ends with a quote: say "hi"',
     valid: false,
     why: "NOT YAML (a second `: ` inside a plain scalar), and the bytes the card was opened on: " +
-      "--doctor used to eat the trailing quote and truncate the value here, while search kept it",
+      "--doctor must not eat the trailing quote and truncate the value here, which search keeps",
   },
   {
     raw: '"say \\"hi\\" now, and a colon: here"',

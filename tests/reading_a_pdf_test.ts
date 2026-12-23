@@ -1,6 +1,6 @@
 // THE SYSTEM LIBRARY'S `reading-a-pdf` ENTRY, RUN FOR REAL (issue #6, follow-up to #2).
 //
-// The drop note and the read notice reach the model 33-34 times in a looping run, and they used to name
+// The drop note and the read notice reach the model 33-34 times in a looping run, and they must not name
 // `pdftotext` — a tool the container does not have: the model's own first call in the issue's run was
 // `which tesseract pdftotext python3`, and it found none of them. So the way out of the document cap is an
 // entry that SHIPS, and this file is what makes that a claim rather than a sentence: a PDF is built here,

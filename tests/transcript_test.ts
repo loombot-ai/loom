@@ -75,7 +75,7 @@ Deno.test("project: WHO WROTE IT decides the lane — the field, never the text"
 });
 
 Deno.test("project: thirty execs are one item, not thirty rows", () => {
-  // The reason to collapse at all: a turn that grinds through a long tool loop used to bury the
+  // The reason to collapse at all: a turn that grinds through a long tool loop would bury the
   // answer under a screen of rows nobody re-reads.
   const messages: ChatMessage[] = [{ role: "user", content: "go" }];
   for (let i = 0; i < 30; i++) {

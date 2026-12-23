@@ -14,11 +14,10 @@
  * that file's tests in the importing run — the same tests executed twice, from a file that says nothing
  * about them — and a copy per file is the drift this repo spends its comments preventing.
  *
- * IT REJECTS THIS CODE AND NOTHING ELSE. It used to reject three SHAPES instead — any six-digit run, any
- * `<svg`, and `class="pair"` — and the price of that is on the record: the `<svg` proxy failed 2026-10-09
- * over an svg NAMED inside a comment in a stylesheet every page inlines, and that comment had been written
- * around it (`theme.ts`, the icon-button note). WHAT IS GIVEN UP, stated rather than implied: six digits that
- * are NOT this code are not a failure any more. That is safe — only the LIVE code enrolls anybody, and
+ * IT REJECTS THIS CODE AND NOTHING ELSE, not a SHAPE (any six-digit run, any `<svg`, `class="pair"`): a shape
+ * proxy fails on an svg NAMED inside a comment in a stylesheet every page inlines (measured 2026-10-09).
+ * WHAT IS GIVEN UP, stated rather than implied: six digits that are NOT this code are not a failure.
+ * That is safe — only the LIVE code enrolls anybody, and
  * `mint()` replaces it (`pair_code.ts:8`) — and it is the point of the narrowing: a page that may not grow an
  * innocent six-digit run is a page that cannot quote a build number, a colour or a timestamp.
  *

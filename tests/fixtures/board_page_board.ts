@@ -3,11 +3,8 @@
 // `rules.ts` reads `--board` off THIS process's argv at module load: a rule is handed no flag by
 // app_mcp, so the server's argv is the only place a board's location lives (the same private convention
 // `board_mcp.ts` uses). What `event()` reads therefore cannot be argued about by a test — it is whatever
-// the process was pointed at, and `board_page_test.ts` used to lean on that: the default is `board/` under
-// the CWD, and the records of THIS REPO'S OWN `board/` stood in for a fixture.
-//
-// THAT STOPPED WORKING ON 2026-10-10, when the board moved to its own repository (it lives with the
-// docs): the default now reads a directory that is not here. A test for "does the frame carry what the
+// the process was pointed at. The default is `board/` under the CWD, a directory that is not in this
+// repository. A test for "does the frame carry what the
 // app remembers" should not depend on WHOSE board it is, let alone on a second repository — so the
 // fixture is ours, built HERE, before `rules.ts` is evaluated: one throwaway board with one record on it,
 // put on the process's argv.

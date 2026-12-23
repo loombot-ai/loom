@@ -40,8 +40,8 @@ Deno.test("document_shell: the head is one string, and it carries the language a
 
 Deno.test("document_shell: a REAL page carries that head, not a copy of it", () => {
   // THE POINT OF THE WHOLE FILE: a page builds a whole document, and its head must BE `head()`'s output -
-  // not a string that looks like it. The title is the only thing that may differ. (`/` used to be the page
-  // this test read; since 2026-10-22 it is the SAME document as a session, so the session's is the real one.)
+  // not a string that looks like it. The title is the only thing that may differ. (`/` is the SAME document
+  // as a session, so the session's is the real one.)
   const page = PAGE;
   assert(
     page.startsWith('<!doctype html>\n<html lang="en"><head>'),

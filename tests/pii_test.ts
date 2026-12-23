@@ -388,7 +388,7 @@ Deno.test("pii add: a value shorter than 8 characters is STORED and NOT MASKED, 
 
 Deno.test("pii: the floor is 8 for a run of digits and 6 for anything else", () => {
   // ONE CHECK, ON THE CANONICAL FORM (`formsOf`): every spelling of a value has the same canonical length,
-  // so the per-variant check there used to be is gone. ITS ONE PURPOSE: a short number must not be masked
+  // so there is no per-variant check. ITS ONE PURPOSE: a short number must not be masked
   // inside the phone numbers, order ids and timestamps that have nothing to do with it.
   const punctuation = entry("pw", "a!b@c#d$e%f^");
   assertEquals(

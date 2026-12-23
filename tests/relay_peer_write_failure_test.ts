@@ -223,14 +223,9 @@ class SilentConn implements PeerConnection {
  * try/catch (the `InvalidStateError` of a CONNECTING socket escapes into the page's frame writer).
  */
 /**
- * THE SEAM'S HALF IS NOT ASSERTED HERE ANY MORE (2026-11-24). This file used to pin it twice over: tests 1-3
- * hand the link a connection that refuses, and this test drove the wrapper that turns a real WebSocket's
- * SILENCE or THROW into an answer - the same three assertions, on the same kind of stub, that
- * `tests/relay_write_failure_test.ts` (`the transport seam: a closed socket, and a socket that throws, are an
- * answer and never a throw`) makes against the LOOMBOT side's wrapper. One wrapper, one test: the assertions
- * are identical (`send` on an OPEN socket is true and the bytes are on it, a CLOSED socket answers false with
- * nothing handed to the runtime, a throw is answered false, `close()` closes). RESTATEMENT, and the surviving
- * test is the one whose file owns the seam.
+ * THE SEAM'S HALF IS NOT ASSERTED HERE: the wrapper that turns a real WebSocket's SILENCE or THROW into an
+ * answer is pinned in `tests/relay_write_failure_test.ts` (`the transport seam: a closed socket, and a socket
+ * that throws, are an answer and never a throw`), the file that owns the seam. One wrapper, one test.
  */
 
 /** A WebSocket, as the seam's test needs it: a readyState the test sets, a `send` that records or throws. */

@@ -63,7 +63,7 @@ async function loombotFixture(): Promise<Loombot> {
   await Deno.mkdir(dir, { recursive: true });
   const made = reg.create(dir);
   if (!made.ok) throw new Error("a real directory must register: " + made.reason);
-  // AN APP, because the app-channel socket is the one route family the name check used to miss, and the
+  // AN APP, because the app-channel socket is the one route family a name check can miss, and the
   // RELAYED shape of it is what the third test below crosses this bridge with.
   const app = reg.registered.register(
     made.sess.id,

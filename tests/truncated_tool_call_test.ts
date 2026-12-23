@@ -198,7 +198,7 @@ Deno.test("openai: a TRUNCATED tool call is never run, is answered, and the sess
     // MUTANT: the bare `JSON.parse` — the first call never returns, so there is no second request at all.
     assertEquals(s.bodies.length, 2, "the turn after the truncated one really went out");
     assertEquals(r.outcome, "completed");
-    assertEquals(r.exitCode, 0, "an agent outcome, not the harness fault this used to be");
+    assertEquals(r.exitCode, 0, "an agent outcome, not a harness fault");
     assert(!exists(proof), "nothing the truncated command named was created");
     const second = s.bodies[1] as { messages: ChatMessage[] };
     const answers = second.messages.filter((m) => m.role === "tool");

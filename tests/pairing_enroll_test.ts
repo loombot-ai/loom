@@ -416,7 +416,7 @@ Deno.test("the door: everything under the prefix is handled there - 405 for a GE
 /**
  * THE COOKIE IS NOT SELF-AUTHENTICATING, which is the other half of "a restart ends every session".
  *
- * A signature could be checked by anyone holding the key, and that is why a restart used to be invisible to a
+ * A signature could be checked by anyone holding the key, so a restart would be invisible to a signed
  * cookie. A session id has to be FOUND in a table, so a table that minted nothing honours nothing — including
  * an id minted a moment ago by a different table. THE MUTANT THIS KILLS: signing the id (the device id plus a
  * MAC in the cookie) instead of looking it up, which needs a long-lived key able to mint a session for ANY

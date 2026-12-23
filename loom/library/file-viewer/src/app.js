@@ -1,6 +1,6 @@
 // The viewer page: VIEW a file, EDIT it in place, SAVE it back — and one `fetch` to the MCP server that owns
 // the file. THE PAGE HAS NO SOCKET (card t20261024-022904-fb60): its data comes over the same carriage as its
-// own bytes, `POST __event` under its own address, and the answer is the frame a socket used to carry.
+// own bytes, `POST __event` under its own address, and the answer is a frame, `{action, data}`.
 //
 // The page never touches the disk and never picks a path. It is handed a file (`show`: the kind, and for a
 // text file its text, the HASH it was served at, whether it is editable, and for markdown its rendering)
@@ -51,10 +51,6 @@ const whereOf = (display) => {
 const view = el("view"), pdf = el("pdf"), img = el("img"), notice = el("notice");
 const body = document.body;
 
-// `framed` WAS HERE - "is this the panel's frame or this page's own tab?" - and it is gone with `#hint`
-// (2026-11-11): it existed only to add the PDF sentence in a frame, and today's Chrome renders a PDF in the
-// panel as it does in a tab.
-
 const kib = (n) => n < 1024 ? n + " B" : (n / 1024).toFixed(n < 10240 ? 1 : 0) + " KiB";
 // ── state ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -68,9 +64,7 @@ let dirty = false;
 /**
  * A CHANGE THAT COULD NOT BE DRAWN YET, because the human was editing here.
  *
- * A `show` used to be PUSHED to every page, so one that landed while this buffer was not empty was HELD
- * (`pending`), announced and drawn when the buffer was resolved. There is no push any more: the panel says
- * "this app changed" and the page re-reads, so a change now means THE APP'S STATE MOVED and this page has
+ * Nothing is pushed to a page: the panel says "this app changed" and the page re-reads, so a change means THE APP'S STATE MOVED and this page has
  * not looked. Two ways to get it wrong, and both are failures:
  *
  *   * A PAGE THAT RE-READ WHILE IT WAS EDITING would draw the app's copy of the file over the text being
@@ -88,11 +82,11 @@ let inflight = null;
 
 // ── the last read, kept across a reload ─────────────────────────────────────────────────────────────
 //
-// **A RELOAD IS NOT THIS PAGE'S DECISION, AND IT USED TO BE A BLANK PAGE** (card t20261025-061113-3784;
-// the board's page had the same hole first). The panel reloads an open frame when the app's version
-// moves, and a restart of the app's MCP re-registers, so the reload lands while a file is being read;
-// every byte this page held was in `cur`, so a reload was "Nothing shown yet" plus a fetch of the
-// whole frame, and a failed fetch was reported over nothing. The rule this follows is the board's
+// **A RELOAD IS NOT THIS PAGE'S DECISION, AND IT MUST NOT BE A BLANK PAGE** (card t20261025-061113-3784).
+// The panel reloads an open frame when the app's version moves, and a restart of the app's MCP
+// re-registers, so the reload lands while a file is being read; with every byte only in `cur`, a reload
+// would be "Nothing shown yet" plus a fetch of the whole frame, and a failed fetch reported over nothing.
+// The rule this follows is the board's
 // (building-a-loom-app/README.md, the page contract, rule 8), with the differences a read of BYTES
 // forces — the full measurement story lives there and on the card; what the page needs is this:
 //
@@ -146,8 +140,8 @@ let keptNow = null;
 let rescroll = 0;
 let rescrollPath = "";
 
-/** THIS BROWSER'S STORAGE, or null — a privacy mode refuses it, and a page with no memory is simply
-    the page this one used to be. Nothing here may throw: what is on screen never depends on the copy. */
+/** THIS BROWSER'S STORAGE, or null — a privacy mode refuses it, and a page with no memory still works.
+    Nothing here may throw: what is on screen never depends on the copy. */
 function storage() {
   try {
     return typeof localStorage === "undefined" || localStorage === null ? null : localStorage;
@@ -366,8 +360,8 @@ function paintStale(kept) {
   resetPaint();
   keptNow = kept;
   keptOnScreen = true;
-  // THE HEADER IS `header`'s — a stale record carries the same fields a frame does, so this path no longer
-  // writes `#title` and `#path` a second time (card t20261028-022447-aa96).
+  // THE HEADER IS `header`'s — a stale record carries the same fields a frame does, so this path does not
+  // write `#title` and `#path` a second time (card t20261028-022447-aa96).
   header(kept);
   skin();
   // AND THE CHAIN COMES BACK WITH IT, from the record's own `crumbs`: on a screen whose bytes could not be
@@ -450,14 +444,14 @@ globalThis.loomViewer = {
 // ── the app: one request, one answer, and no socket ─────────────────────────────────────────────────
 //
 // THE PAGE HAS NO SOCKET (Xiaohu, 2026-10-24: "I want simple and efficient"; card t20261024-022904-fb60).
-// Its data comes over the same carriage as its own bytes — ONE `fetch` — and the answer is the frame a
-// socket used to carry, `{action, data}`. The contract, in the order it matters to this page:
+// Its data comes over the same carriage as its own bytes — ONE `fetch` — and the answer is a frame,
+// `{action, data}`. The contract, in the order it matters to this page:
 //
 //   * THE ADDRESS IS RELATIVE: `__event`, under this document's own directory. The page is at
 //     `/a/<session>/app/<name>/` on the machine and at `/d/<device>/a/<session>/app/<name>/` at the edge
 //     (a published app is served by a service worker there), and a relative URL is the same one in both. No
 //     host, no port, no session id, no app name, no device — and NO TOKEN: loombot splices nothing into this
-//     page any more, because there is no socket left for a token to admit.
+//     page, because there is no socket for a token to admit.
 //   * ONE REQUEST, ONE ANSWER. `ask()` posts `{event, data}` and resolves with the app's own frame. A
 //     request that cannot be answered fails with a SENTENCE rather than a bare "Failed to fetch", because
 //     everything it can fail with is about to be read by a person.
@@ -470,7 +464,7 @@ globalThis.loomViewer = {
 //     (card t20261024-061042-9b1e; `held`, below).
 //   * SO A CHANGE IS A RE-READ, NOT A FRAME: the agent's `show`, a rename, another tab's reload. This page
 //     therefore never parses a pushed frame, never checks an origin, and has no reconnect of its own — the
-//     one it used to have is the ladder below, which now retries a READ.
+//     ladder below retries a READ.
 //
 // AND IT LEARNS OF A FAILURE WHEN IT ASKS, AND NOWHERE ELSE. Nothing can push a failure at a page with no
 // socket: it finds out on the next request — a press, a re-read, or its own retry. A file that is on screen
@@ -548,7 +542,7 @@ async function ask(event, data = {}) {
  * EVERY VERB THIS PAGE HAS goes through the same call, and `send` is its fire-and-forget half: a click, a
  * save, a close reports a fact and does not wait for the answer, because its caller is an event handler
  * and a handler that awaited would have to explain itself to nobody. It always answers true: whether the
- * request LANDED is not knowable synchronously any more, and a failure is said when it comes
+ * request LANDED is not knowable synchronously, and a failure is said when it comes
  * (`unreachable`, below) rather than guessed at now.
  */
 const send = (event, data = {}) => {
@@ -639,7 +633,7 @@ function renderChannel() {
  * **AN ANSWER IS THE CONNECTION, BACK** (card t20261026-024522-fd4a): `over` is per CONNECTION, not per
  * for ever. The frame in hand is the app answering — the one fact a page without a socket can hold — so
  * whatever `over` the restart window said is spent HERE, before `handle` draws. The state still exists
- * and two things still bring it on (a `player_left` frame, a 404 to any request): what no longer exists
+ * and two things still bring it on (a `player_left` frame, a 404 to any request): what does not exist
  * is its FOREVER. A `player_left` that arrives as an answer un-overs here and is ended again by its own
  * draw, which is the same page, one request later.
  */
@@ -946,10 +940,10 @@ globalThis.addEventListener("online", wake);
 let sayAfterDraw = "";
 
 /**
- * WHAT THE APP SAID, by its action — one switch, and it is the whole of this page's reading half. The frame
- * is exactly what a socket used to deliver, so the drawing below never learns which carrier brought it.
+ * WHAT THE APP SAID, by its action — one switch, and it is the whole of this page's reading half. The drawing
+ * below never learns which carrier brought the frame.
  *
- * THERE IS NO "IS THIS OURS" TEST ANY MORE, and that absence is the correlation: an answer comes back to
+ * THERE IS NO "IS THIS OURS" TEST, and that absence is the correlation: an answer comes back to
  * the REQUEST that asked it (`channel.ts` tags every frame written while a frame is being handled, and
  * loombot strips the id before a page sees it), so a frame in this function is this page's by construction.
  * Where the old test mattered — a second tab's `saved`, a `goto_anchor` meant for another page — those
@@ -960,9 +954,8 @@ function handle(action, data) {
   if (action === "show") {
     // NEVER OVER UNSAVED WORK — AND NEVER REFUSED FOR IT EITHER. Which file is on show is this app's one
     // thing and every page is told about it; what such a frame may not do is replace text this page has not
-    // saved. That is the whole of the old refusal's job, done on the side that holds the text (README.md,
-    // the page contract, rule 6): the server no longer turns the agent away, and no page turns another page
-    // away.
+    // saved. That is done on the side that holds the text (README.md, the page contract, rule 6): the
+    // server does not turn the agent away, and no page turns another page away.
     if (dirty && cur) {
       // A CHANGE THAT ARRIVED WHILE THIS PAGE WAS EDITING. It is not drawn now (that would eat the edit)
       // and it is not dropped either: the page SAYS it is waiting, and reads again when the buffer is
@@ -1015,9 +1008,8 @@ function handle(action, data) {
     // Nothing to draw, and nothing wrong — it is the quiet success of every one of them.
     return;
   }
-  // A CLEAN page's Close used to be refused back here (`close_refused`) because ANOTHER page held unsaved
-  // edits, and the question was asked on this page. BOTH ARE GONE (2026-10-20): the server does not refuse
-  // the close, and a page's state never gates another page's action (README.md, the page contract, rule 6).
+  // A page's Close is never refused for ANOTHER page's unsaved edits: a page's state never gates another
+  // page's action (README.md, the page contract, rule 6).
   if (action === "error") {
     // THE SERVER'S REFUSAL, said where the person is looking. An open_path refusal (`from` on the frame,
     // viewer_mcp.ts) is staleness evidence — this page named a path the server no longer remembers — so
@@ -1052,8 +1044,7 @@ function handle(action, data) {
   }
   if (action === "player_left") {
     // THE APP IS OVER, and this frame rides on a request that was being answered when the app ended
-    // (`unmount`) — it is NOT the answer to this page's Close any more: the durable viewer answers
-    // that with `detached` (above) and ends for nobody's button. A viewer the agent stopped, one that
+    // (`unmount`) — it is NOT the answer to this page's Close. A viewer the agent stopped, one that
     // crashed, or a session that ended pushes this farewell at nobody, and the page learns it from a
     // `404 no such app` on its next request — `unreachable` above.
     ended(d.reason);
@@ -1188,7 +1179,7 @@ function listRow(n) {
 //     kind                branch          what it owns
 //     listing             drawListing     #list
 //     code / markdown     drawText        #view, the editor
-//     pdf / image         drawUrl         #pdf or #img, #hint
+//     pdf / image         drawUrl         #pdf or #img
 //     download            drawDownload    #notice
 //
 // THE TABLE KEYS ON `kind` ALONE. `downloadable` and `download` are DATA on a frame — every file frame
@@ -1209,10 +1200,9 @@ const BRANCH = {
  * (`moreNote`) — where the rest of the entries would be. Rebuilt whole, like the file view is: what is on
  * screen is what the frame carried, nothing older.
  *
- * **THE LISTING SAYS ITS PATH ONCE, AND IT IS THE CRUMB** (card t20261108-084109). There used to be a head
- * line under the divider printing `d.display` — "loom/cli" beneath a crumb already reading "loom / loom /
- * cli" — and Xiaohu photographed exactly that (页面元素重复). The TITLE above says which folder this is and the
- * crumb says where it sits, so the line restated both; what is left is what a person can act on.
+ * **THE LISTING SAYS ITS PATH ONCE, AND IT IS THE CRUMB** (card t20261108-084109). No head line
+ * under the divider repeats `d.display` (页面元素重复): the TITLE above says which folder this is and the crumb
+ * says where it sits, so such a line would restate both.
  */
 function drawListing(d) {
   const box = el("list");
@@ -1417,15 +1407,11 @@ function drawUrl(d) {
   //   <iframe>    broken-document icon   RENDERS (pdf.js)   renders
   //
   // So the <iframe> is the only element that renders in the panel in any browser, and it renders in a
-  // tab in both. Chrome in the panel cannot be fixed from here, so #hint says so.
+  // tab in both.
   if (pdf.getAttribute("src") !== src) pdf.setAttribute("src", src);
   pdf.classList.add("on");
-  // **THE HINT IS DELETED** (owner, 2026-11-11: `chrome上pdf好像是好的。那一句警告是不是过时了？`). It said a PDF
-  // may not render in loom's panel because the sandboxed frame blocks Chrome's PDF viewer, and that was
-  // MEASURED - on Chrome 153. The owner's own screenshot on today's Chrome shows the PDF rendering inside the
-  // frame with the sentence above it, so the sentence was warning about something that no longer happens, and
-  // `framed` no longer changes what a PDF does. A warning icon on every PDF would be the same problem smaller:
-  // there is nothing to warn about. If a browser ever refuses again, the failure says so where it happens.
+  // NO WARNING ABOUT THE PANEL (owner, 2026-11-11): today's Chrome renders a PDF inside the frame as it does in
+  // a tab, so there is nothing to warn about. If a browser ever refuses, the failure says so where it happens.
 }
 
 /**
@@ -1512,9 +1498,8 @@ function header(d) {
 
 /**
  * **THE BODY'S CLASSES, ALL FIVE, FROM THE STATE** (card t20261028-022447-aa96). index.html's CSS decides
- * which BOX is on screen from them, and they used to be set by three functions between them: `resetPaint`
- * cleared `cm` and `pdf`, `setMode` set `editing` and `cm`, and the draw paths added `pdf` and `can-edit` —
- * so no one of them could say what the page was wearing, and `can-edit` outlived the file that set it.
+ * which BOX is on screen from them, and one function sets them all, so one place says what the page is
+ * wearing and no class outlives the file that set it.
  */
 function skin() {
   const kind = cur ? String(cur.kind || "") : "";
@@ -1529,7 +1514,7 @@ function skin() {
 /**
  * THE PAGE'S CHROME, FROM THE STATE: the dirty mark, the header, and the menu rows that say whether they can
  * act. **EVERY ROW IS ALWAYS THERE AND SAYS WHETHER IT CAN ACT** (theme.ts, `.loom-menu-panel`): inside a
- * closed menu the ABSENCE of an item cannot be the sentence it used to be, so an action that cannot run is
+ * closed menu the ABSENCE of an item says nothing, so an action that cannot run is
  * drawn DISABLED — and the reason an edit cannot run is the no-edit line, which `draw` fills for every kind
  * that has a reason.
  */
@@ -1663,9 +1648,8 @@ function openWaiting() {
  *
  * IT ASKS NOTHING, because there is nothing here to lose: the menu this button lives in is not drawn in
  * edit mode at all (`body.editing #menu` in index.html), and `changed` marks dirty in edit mode alone — so
- * a page that can press Refresh is clean by construction. The confirmation that used to sit here was a
- * branch for a buffer this button cannot see, and a branch kept "because it is the RULE" is a branch no
- * test can reach; the human's own unsaved text is protected where it exists, by `show`'s waiting note and
+ * a page that can press Refresh is clean by construction. A confirmation here would be a branch for a
+ * buffer this button cannot see, and no test could reach it; the human's own unsaved text is protected where it exists, by `show`'s waiting note and
  * by Cancel's question.
  */
 function refreshFromDisk() {
@@ -1677,13 +1661,11 @@ function refreshFromDisk() {
 //
 // **BACK IS THE BROWSER'S HISTORY, AND THIS PAGE OWNS NOTHING OF ITS OWN** (card t20261105-225359-8b14).
 //
-// It used to be a private array of paths with a private Back button, and it had two faults the owner found
-// at once. (1) It could not go back to a FILE: the app checked the previous path against what the CURRENT
-// view had rendered, so a previous file was refused as a stale click and Back did nothing — the server's
-// half of that fix is `drawn` in viewer_mcp.ts. (2) The browser's own Back and this menu's Back were two
-// opinions about the same walk: the browser left the page while the menu walked the app.
+// A private array of paths with a private Back button would be a second opinion about the same walk: the
+// browser would leave the page while the menu walked the app. Back to a FILE needs the server's half,
+// `drawn` in viewer_mcp.ts.
 //
-// So there is ONE record now, and it is `history`: every view this document moves to is a history entry
+// So there is ONE record, and it is `history`: every view this document moves to is a history entry
 // (`{loomView: <realpath>}`, the same realpath the frames carry and `open_path` looks up), the FIRST view
 // REPLACES the entry the document arrived on — a landing never pushes its own return, so Back at the
 // landing is genuinely nothing and the row is disabled — and a popstate, from the browser or from this
@@ -1887,12 +1869,12 @@ function walked(ev) {
   if (!named.includes(at)) {
     say("");
     // **AND THE ENTRY IS LEFT AS IT STANDS — NOT RENAMED** (card t20261118, the owner's follow-up: "我担心
-    // history 有没有被正确更新"). It used to `replaceState` the view on screen into this entry "so the browser
-    // agrees with the screen", and MEASURED 2026-11-18 in the page's own harness ("THE HISTORY TABLE",
-    // `tests/app_viewer_edit_test.ts`) that write is the one thing this page does that the SCREEN does not do:
-    // a walk whose record no longer matched the view on it (the app moved while the frame was away, so
-    // `adoptWalk` refused the record — correctly) left the entries ["/w/a.md", "/w/c.md"], and the press that
-    // landed on /w/a.md turned them into ["/w/c.md", "/w/c.md"] while `here`, the title and the row did not
+    // history 有没有被正确更新"). A `replaceState` of the view on screen into this entry "so the browser
+    // agrees with the screen" — MEASURED 2026-11-18 in the page's own harness ("THE HISTORY TABLE",
+    // `tests/app_viewer_edit_test.ts`) — would be the one thing this page does that the SCREEN does not do:
+    // a walk whose record does not match the view on it (the app moved while the frame was away, so
+    // `adoptWalk` refused the record — correctly) leaves the entries ["/w/a.md", "/w/c.md"], and the press that
+    // lands on /w/a.md would turn them into ["/w/c.md", "/w/c.md"] while `here`, the title and the row do not
     // move at all: two adjacent entries naming ONE view, a Back and a Forward between them that can never show
     // anything, and the only record that the first one stood for a.md DESTROYED — a file this app life had
     // drawn, and would have drawn again if anything ever asked it.
@@ -2248,10 +2230,8 @@ el("cancel").onclick = () => cancel();
 el("close").onclick = pick(() => closeViewer());
 
 // ── THE MENU'S OTHER TWO EXITS ─────────────────────────────────────────────────────────────────────────
-// A native <details> opens itself and closes only when its own summary is pressed AGAIN. The outside press
-// has been here since this page was written (the click handler further down used to carry it); the KEY did
-// not, and neither did the BOARD's page have the press at all -- one menu, three behaviours, until card
-// t20261021-063446-f637. Both exits are here now, in the one place the menu's own logic lives, and the look
+// A native <details> opens itself and closes only when its own summary is pressed AGAIN. Both exits — the
+// outside press and the KEY — are here, in the one place the menu's own logic lives, and the look
 // stays shared/theme.ts's.
 const menu = el("menu");
 // A PRESS ANYWHERE BUT THE MENU SHUTS IT, in the CAPTURE phase so a control that cancels a press cannot keep
@@ -2277,9 +2257,9 @@ document.addEventListener("keydown", (e) => {
  * discard, a Save that landed with nothing typed since, a reload) is clean. A DRAFT left in localStorage by
  * a closed panel is not a dirty buffer: it is only offered, and a Close keeps it for next time.
  *
- * AND NO PAGE IS ASKED ABOUT ANOTHER PAGE'S EDITS (2026-10-20). The server used to answer a plain close
- * with `close_refused`, naming the dirty file, and this page asked "Close anyway?" — one page's state
- * gating another page's action, which is the design this page is written against (README.md, the page
+ * AND NO PAGE IS ASKED ABOUT ANOTHER PAGE'S EDITS (2026-10-20). Asking "Close anyway?" because
+ * another page holds a dirty file would be one page's state gating another page's action, which is the
+ * design this page is written against (README.md, the page
  * contract, rule 6). The text in that other page is not lost by closing: its browser keeps it as a DRAFT
  * and offers it on the next show, which is why the close simply goes — and why the file that went with it
  * is named to the AGENT, which can act on it, instead of being asked of the person closing.
@@ -2421,9 +2401,8 @@ addEventListener("click", (e) => {
   // a file row, a folder row and the ".." row; the server's lookup routes it).
   //
   // THE ROW IS `li.row` AND NOT BARE `li` ON PURPOSE: a rendered markdown file has list items of its own,
-  // and this handler used to resolve a click with `closest("li")` — which matched THOSE, so a link inside
-  // a markdown list item fell into the tree branch, found no path, and returned before the link branch
-  // could run: the one dead link this page had. Measured here as the fix (2026-10-26): the link in a
+  // and `closest("li")` would match THOSE, so a link inside a markdown list item would fall into the tree
+  // branch, find no path, and return before the link branch could run. Measured (2026-10-26): the link in a
   // rendered list item opens, and a listing row still answers.
   const row = t && t.closest ? t.closest("li.row") : null;
   if (row) {

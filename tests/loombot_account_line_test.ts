@@ -2,10 +2,7 @@
  * THE PANEL'S ACCOUNT ROW, RENDERED FROM A VIEW (owner's decision, 2026-11-24): ONE BUTTON, TWO RESTING
  * STATES, AND NO SENTENCE BESIDE THEM.
  *
- * WHAT THIS FILE IS THE LEDGER OF. The row used to be a state in words - `loom online` / `loom offline`, a live
- * dot, and a `loom` door to the account page - over a press chosen by `signedIn` alone. Every part of that is
- * deleted, and the assertions below say so one part at a time, because a deletion that is only described comes
- * back: no state words, no dot, no door, no second press, no tooltip carrying the account id.
+ * WHAT THIS FILE PINS, one part at a time: no state words, no dot, no door, no second press, no tooltip carrying the account id.
  *
  * AND THE CLAIM THE WHOLE CHANGE RESTS ON IS ONE TEST HERE (`the two enables are the same row`): a machine with
  * no account and a machine whose link died draw THE SAME BYTES apart from the route the form posts to. Pressing

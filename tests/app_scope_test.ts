@@ -518,9 +518,7 @@ Deno.test("tools: LOADED CODE stays repl-local — listed and callable only in t
  * harness bug rather than a stale copy.
  *
  * The LIVE worker is the control: forgetting everything on a push would pass the first half and break the
- * thing a stop by name must leave alone. (This was written against the no-argument sweep, which is gone
- * with `tracking:tools-and-workers-split`; the property is the same, and stopping a FINISHED worker by
- * name is what drops its record now.)
+ * thing a stop by name must leave alone. Stopping a FINISHED worker by name is what drops its record.
  */
 Deno.test("workers: stopping a finished worker in one repl leaves no stale handle in another", async () => {
   await withRig([

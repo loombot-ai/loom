@@ -27,9 +27,8 @@
 // covers this page's whole directory — HTML, CSS, `app.js` and DATA are one mechanism there. An app that
 // opens no socket cannot have a socket that does not arrive.)
 //
-//   * ONE QUESTION IS ONE `POST` to `__event`, under this document's own directory, and the answer is the
-//     frame a socket used to carry: `{action, data}`. The switch at the bottom of this file is the old
-//     `onmessage`, by action name.
+//   * ONE QUESTION IS ONE `POST` to `__event`, under this document's own directory, and the answer is a
+//     frame, `{action, data}`. The switch at the bottom of this file reads it by action name.
 //   * THE ADDRESS IS RELATIVE — no host, no port, no session id, no app name, no device. This page is at
 //     `/a/<session>/app/<name>/` on the machine and at `/d/<device>/a/<session>/app/<name>/` at the edge,
 //     so the relative URL is the same one in both. `__event` is RESERVED: `registered.ts` refuses it as a
@@ -173,9 +172,8 @@ function keep(s) {
 /**
  * THE LAST POSITION, drawn before anybody answers.
  *
- * AND NOTHING IS SAID ABOUT IT (owner, 2026-11-07: `ttt那个app也很啰嗦`): the sentence that used to stand
- * here - "showing the last position this page read - asking the app for a newer one" - was the red line a
- * player saw on a healthy board. A picture of an old position is not a failure and does not get a
+ * AND NOTHING IS SAID ABOUT IT (owner, 2026-11-07: `ttt那个app也很啰嗦`): a line here would be a red line a
+ * player sees on a healthy board. A picture of an old position is not a failure and does not get a
  * paragraph; the read below replaces it in the frame it arrives.
  */
 function paintLastRead() {
@@ -263,8 +261,8 @@ function fold(s) {
     // the last question this page has had ANSWERED", so leaving it behind would make every later re-read
     // look like one more refusal, and the note's "N in a row" would grow on changes nobody made.
     askedFrom = s.asked;
-    // AND IT LANDED, which is the only thing that clears a note this page wrote itself. The agent's
-    // `played` frame used to do that; a page with no socket has one state and this is what it says.
+    // AND IT LANDED, which is the only thing that clears a note this page wrote itself. A page with no
+    // socket has one state, and this is what it says.
     if (mine) {
       rejected = 0;
       gaveUp = false;
@@ -318,7 +316,7 @@ function askOpponent(s) {
  * WHAT IS NOT HERE IS AS MUCH OF THE LESSON AS WHAT IS. There is no `played` case: that is what the app
  * PUSHES when the agent's `move` tool lands, a push is not a request's answer, and a page with no socket
  * is never handed one — the re-read that follows is, and `fold` above reads what it needs out of the
- * state it carries. And there is no `illegal` case because there is no `illegal` action anywhere any more:
+ * state it carries. And there is no `illegal` case because there is no `illegal` action anywhere:
  * an illegal move is the TOOL'S error, returned to the agent that made the call, and this page is never
  * told it happened. There is no `player_left` frame to wait for either except the answer to this page's
  * own `quit`: an app that stops is a request that FAILS, and "the channel" below is where that is said.

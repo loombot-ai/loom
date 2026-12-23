@@ -1,8 +1,7 @@
 /**
- * ONE HEAD, TWO PAGES. `web_page_html.ts` and `auth.ts` each build a whole document, and until now each
- * built its own head: the copies were byte-identical and `auth.ts` was a near one that had drifted twice -
- * no `lang`, no `interactive-widget`. It was THREE until 2026-10-23, when `loombot/settings_page.ts` went:
- * the settings form is a sheet inside the one document now (card t20261022-t20261023-024629-d583).
+ * ONE HEAD, TWO PAGES. `web_page_html.ts` and `auth.ts` each build a whole document, and a head each would
+ * drift (a near copy had drifted twice - no `lang`, no `interactive-widget`). The settings form is a sheet
+ * inside the one document, not a third page.
  *
  * `brand_icon.ts` already says what this is for, at the constant that names the icon:
  *   "there are FOUR heads ... a page that forgot them would still WORK ... so the miss would be

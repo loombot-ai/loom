@@ -186,8 +186,7 @@ export async function withServer(
   steps?: unknown[],
 ): Promise<void> {
   const f = await fixture(steps);
-  // A real token, because loombot has no unauthenticated mode since the login form landed — this used to pass
-  // "", which `serveRegistry` now throws on. The sockets below carry the cookie themselves through
+  // A real token, because loombot has no unauthenticated mode: `serveRegistry` throws on "". The sockets below carry the cookie themselves through
   // `tests/authed.ts`, which is what a browser does from its cookie jar.
   const server = serveRegistry(f.reg, 0, { ...AUTH, scope: SCOPE });
   const port = (server.addr as Deno.NetAddr).port;

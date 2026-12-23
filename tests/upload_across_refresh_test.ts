@@ -76,8 +76,8 @@ Deno.test("a picture whose bytes did not come down the tunnel is NEVER named on 
 
 // ── THE SECOND HALF: THE DRAFT HOLDS THE BYTES, AND THE MACHINE IS TOLD AT THE SEND ─────────────────────────
 //
-// A pasted image used to be a POST at the moment of the paste, with the draft keeping {id, kind, name} — a
-// POINTER to a file on the machine. Xiaohu pasted one, sent nothing, pressed refresh, and got his words back
+// A pasted image is not a POST at the moment of the paste with the draft keeping {id, kind, name} — a
+// POINTER to a file on the machine. Measured: paste one, send nothing, press refresh, and the words came back
 // without the picture: a restored pointer can only re-GET a path, and the file it named was on the machine
 // belonging to no message at all. The browser measurement of the fix is the rig
 // (`test/browser-test/upload_local.ts`: no request at the paste, an 8121-byte blob in IndexedDB, a refresh

@@ -1,7 +1,7 @@
 /**
  * THE CDP HELPER WAITS FOR EVENTS, NOT FOR THE CLOCK (2026-12-20): `launch` returns when Chrome says its
  * debugging port is up (the `DevTools listening` line on its stderr), and `goto` returns on the page's own
- * `load` (the `Page.lifecycleEvent` named `load` whose `loaderId` is this navigation's). It used to ask the port every 250 ms, and `goto` slept a fixed three seconds.
+ * `load` (the `Page.lifecycleEvent` named `load` whose `loaderId` is this navigation's).
  *
  * THE PAGE'S LOAD IS HELD BY THIS TEST: one image the page asks for is not answered until `goto` has returned
  * and the page's `readyState` has been read - or, for a `goto` that is still waiting for the load (the shipped

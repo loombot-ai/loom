@@ -86,7 +86,7 @@ function spacingOnStrip(
  * ONE border on the panel, PLAIN ROWS inside it (a bordered row inside a bordered panel is a box in a box, and
  * it makes a four-item menu read as four buttons), hover and focus as the affordance, and an action that
  * cannot be taken drawn DISABLED and dim rather than taken away — because inside a closed menu the absence of
- * an item can no longer be the sentence it used to be.
+ * an item says nothing.
  *
  * AND THE DISCLOSURE IS NATIVE: `<details>`/`<summary>`, so there is no menu component to drift. The page may
  * close it (state), not re-implement it.
