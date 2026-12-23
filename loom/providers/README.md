@@ -88,14 +88,14 @@ One rule for an OpenAI- or Anthropic-protocol provider, a config entry and a one
 (`config.ts` `missingKeyEntry`, `factory.ts` `fromEntry` / `inner`), asked by every front end, by loombot's
 startup line and settings page, and by `loom --doctor`:
 
-| # | the entry                                         | pii                         | what happens                                                                                                   |
-| - | ------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 1 | names a `keyEntry`                                | that name has a value       | that key is sent                                                                                               |
-| 1 | names a `keyEntry`                                | that name has no value      | refused at the first prompt, naming the key; nothing sent                                                      |
-| 2 | no `keyEntry`                                     | the protocol's default name | that key is sent (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`)                                                       |
-| 3 | no `keyEntry`, a URL that is not the vendor's own | none                        | sent with no key: the proxy decides                                                                            |
-| 4 | no `keyEntry`, no URL or the vendor's own host    | none                        | refused at the first prompt, naming the default key; nothing sent                                              |
-| 5 | as 3, and the endpoint answers 401 or 403         | none                        | `<url> refused the request without a key: add keyEntry to provider entry <name> (or put <DEFAULT_KEY> in pii)` |
+| # | the entry                                                                                     | pii                         | what happens                                                                                                   |
+| - | --------------------------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 1 | names a `keyEntry`                                                                            | that name has a value       | that key is sent                                                                                               |
+| 1 | names a `keyEntry`                                                                            | that name has no value      | refused at the first prompt, naming the key; nothing sent                                                      |
+| 2 | no `keyEntry`                                                                                 | the protocol's default name | that key is sent (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`)                                                       |
+| 3 | no `keyEntry`, a URL that is not the vendor's own                                             | none                        | sent with no key (an OpenAI client sends the placeholder `Bearer no-key-configured`): the proxy decides        |
+| 4 | no `keyEntry`, the vendor's own host (or no URL, where the protocol has a default: Anthropic) | none                        | refused at the first prompt, naming the default key; nothing sent                                              |
+| 5 | as 3, and the endpoint answers 401 or 403                                                     | none                        | `<url> refused the request without a key: add keyEntry to provider entry <name> (or put <DEFAULT_KEY> in pii)` |
 
 The vendor's own hosts are the protocols' defaults, `OPENAI_DEFAULT_URL` and `ANTHROPIC_URL`.
 
