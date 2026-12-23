@@ -39,8 +39,7 @@
  * A HALF-`RENAME` IS A DIFFERENT FAILURE, and this tool cannot see it (2026-11-08, card
  * t20261108-193153-57a1): when the entry file was renamed, a folder whose file was not renamed simply
  * stopped being an entry, so the count DROPS rather than naming a duplicate - and this tool reports that
- * as MISSING. That is why the rename has its own gates: `tools/entry_file_gate.ts` reds on the retired
- * name, and `tests/library_entry_conservation_test.ts` asserts that every folder holding a README is
+ * as MISSING. `tests/library_entry_conservation_test.ts` asserts that every folder holding a README is
  * found by `search`.
  */
 

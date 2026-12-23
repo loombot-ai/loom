@@ -113,27 +113,6 @@ interface Answer {
 }
 
 /**
- * The device id in a path that IS one, or null. THE FALLBACK, AND NOT HOW A PHONE FINDS ITS DEVICE.
- *
- * WHERE THE DEVICE ACTUALLY COMES FROM: the account's answer. `claimTicket` returns the credential the account
- * signed, `credentialFrom` takes `deviceId` out of that body, and `pinnedDeviceId` is what pins the machine
- * that greets the page -- so NOTHING ABOUT THE PAGE'S OWN ADDRESS HAS TO NAME IT, which is what let a phone's
- * page move to the ROOT of its own host, where there is no segment to read at all
- * (`https://relay.loombot.ai/?ticket=...`).
- *
- * THE ONE ADDRESS THE LIVE CLIENT DOES NOT READ ITS DEVICE OUT OF - and that is now the whole difference
- * between this function and `deviceFromPanelPath` below. This answers the SUPERSEDED shell's landing form
- * (`/<device>`, whose one caller was `relay/peer/main.ts`, deleted 2026-10-19) and is kept so the parser and
- * its test go on saying what that address meant; reading a shape nothing is served at is not worth teaching a
- * second rule.
- */
-export function deviceIdInPath(pathname: string): string | null {
-  const parts = pathname.split("/").filter((part) => part !== "");
-  if (parts.length !== 1) return null;
-  return /^[a-z0-9-]{1,63}$/.test(parts[0]) ? parts[0] : null;
-}
-
-/**
  * THE MACHINE A PANEL'S ADDRESS NAMES, or null when the address names none. `relay.loombot.ai/server/<id>/`
  * IS THE PANEL (card t20261031-194335-9947), and this is the ONLY way the page learns which machine it is for:
  * the device id is in no store at all, so a tab the browser discarded overnight can always rebuild it.

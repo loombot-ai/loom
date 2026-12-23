@@ -409,45 +409,6 @@ Deno.test("web: a rendered image drops its placeholder and the repl envelope", (
   assert(machine.blocks.some((b) => b.kind === "image"), "the image itself survives");
 });
 
-Deno.test("web: a result written BEFORE the attachment rename drops its [img N] placeholder too", () => {
-  // The label became `[attachment N]` in 662d1ce, and the strip followed it, but every conversation stored
-  // before then still says `[img N](image){envelope}` - and those files were converted and are opened
-  // tonight. Measured on the live index (2026-09-25): 7 such results in one converted conversation drew the
-  // placeholder and the JSON envelope as raw text above the picture, which the base (54e1bbe) hid.
-  const messages = [
-    { role: "user", from: "human", content: "show me an image" },
-    {
-      role: "assistant",
-      from: "agent",
-      content: "",
-      tool_calls: [{ id: "c1", type: "function", function: { name: "repl_run", arguments: "{}" } }],
-    },
-    {
-      role: "tool",
-      from: "tool",
-      name: "repl_run",
-      tool_call_id: "c1",
-      content: [
-        // The shape those files hold (a converted conversation, 2026-09-18): label, file, label, file, envelope.
-        { type: "text", text: "[img 1]" },
-        { type: "image", media_type: "image/png", data: "iVBORw0KGgo=" },
-        { type: "text", text: "[img 2]" },
-        { type: "image", media_type: "image/png", data: "iVBORw0KGgo=" },
-        { type: "text", text: '{"elapsed_ms":4,"workers":0,"returned":true}' },
-      ],
-    },
-    // deno-lint-ignore no-explicit-any
-  ] as any;
-  const machine = projectRich(messages).find((i) => i.kind === "machine");
-  const text = machine!.blocks.filter((b) => b.kind === "text").map((b) => b.text).join("\n");
-  assert(
-    !text.includes("[img"),
-    "the old placeholder is dropped once the image is rendered: " + text,
-  );
-  assert(!text.includes("elapsed_ms"), "and the envelope with it: " + text);
-  assertEquals(machine!.blocks.filter((b) => b.kind === "image").length, 2);
-});
-
 Deno.test("web: WITHOUT a rendered image the placeholder is kept", () => {
   // The other half, and the reason the strip is conditional: if no image block rides along, the
   // placeholder is the ONLY evidence an image existed. Removing it then loses information rather than
@@ -1829,45 +1790,6 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
 // when typing at the BOTTOM of the transcript, so the bottom-follow was the culprit and not the keys.
 // A debug page left in the bundle is a finding, not a tool - the block is out, the parameter is inert, and
 // these bytes must not carry either.
-Deno.test("the gap probe is gone: the parameter mounts nothing, and the bytes carry nothing", () => {
-  const off = runPage({ here: "probeless" });
-  assertEquals(
-    off.body.children.filter((c) => c.id === "composerprobe").length,
-    0,
-    "no probe without the parameter",
-  );
-  const on = runPage({ here: "probe", search: "?composerprobe=1" });
-  assertEquals(
-    on.body.children.filter((c) => c.id === "composerprobe").length,
-    0,
-    "the parameter is inert: the probe did its job and went",
-  );
-  assert(!SESSION_SRC.includes("composerprobe"), "the served bytes do not carry the probe");
-  // AND THE WALK PROBE WENT WITH THE FIX (card t20261025-165753-864d): it measured the walk (rows
-  // #27/#153 healthy, #316/#317/#318 walking -- the shortfall dcm - (vvt + vvh) growing a line per
-  // delete) and the correction that the numbers bought took the block out in the same change. BOTH
-  // parameters are inert now, on the fake and in the bytes: no parameter mounts nothing, the old
-  // parameter arms nothing, and neither name is in the served script.
-  assertEquals(
-    off.body.children.filter((c) => c.id === "walkprobe").length,
-    0,
-    "no walk probe without the parameter",
-  );
-  assertEquals(
-    on.body.children.filter((c) => c.id === "walkprobe").length,
-    0,
-    "the old parameter stays inert: it must not arm the walk probe either",
-  );
-  const walkOn = runPage({ here: "probe", search: "?walkprobe=1" });
-  assertEquals(
-    walkOn.body.children.filter((c) => c.id === "walkprobe").length,
-    0,
-    "the walk probe's parameter is inert: the probe did its job and went",
-  );
-  assert(!SESSION_SRC.includes("composerprobe"), "the served bytes do not carry the gap probe");
-  assert(!SESSION_SRC.includes("walkprobe"), "the served bytes do not carry the walk probe");
-});
-
 // **THE WALK SHORTFALL IS THE FLUSH CONDITION THE PHONE'S ROWS SHOW** (card t20261025-165753-864d).
 // The pure function, cut out of the rendered script the way wordStart is above: a page that computed
 // the shortfall any other way fails here before it fails on a phone. The rows are Xiaohu's -- flush

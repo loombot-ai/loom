@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`POST /apis/provider` refuses any field it does not take, by name, and writes nothing.** The page's
+  save sends only the fields the route reads. A transcript stored before image results were labelled
+  `[attachment N]` may now show its old `[img N]` label as text.
 - **A signal or a cancel ends the turn and the run's records say so.** SIGTERM, SIGINT and SIGHUP — in CLI task mode,
   interactive `loom`, `loom acp` and loombot — and an ACP `session/cancel` followed by end of input now write
   `meta.json` with `outcome: "cancelled"` (and `signal: "SIGTERM"` etc. for a signal) instead of `completed`.

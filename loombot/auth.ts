@@ -499,29 +499,21 @@ export function loginRefusal(nowMs = Date.now()): Response | undefined {
  * Send a browser to the form, remembering where it was going.
  *
  * 303 rather than 302: the method is reset to GET on purpose, so a POST that lost its cookie does not get
- * replayed as a POST against the connect page. `next` is validated on the way IN as well as on the way out,
+ * replayed as a POST against the pairing page. `next` is validated on the way IN as well as on the way out,
  * because the path it names came from the request line.
  *
  * **NO QUERY SURVIVES THIS REDIRECT.** `next` names a PATH and nothing else: a redirect is the wrong place to
  * carry a query, and a pairing code is typed into the page rather than carried in a URL.
  */
 export function toPairing(path: string): Response {
-  // **A NAME WE DELETED IS NOT WHERE ANYBODY LANDS.** The guard sends an unauthenticated browser to the
-  // door whatever it asked for, and carries the path in `next` so pairing lands you where you were going.
-  // That is right for a path that exists and wrong for one we removed: a stale bookmark of `/connect` (the
-  // door BEFORE it was renamed, Xiaohu 2026-10-05) was sent to `/pairing?next=/connect`, and the reward for
-  // typing the code was a 404 under the old name. An alias is gone or it is not gone; these two are gone, so
-  // they land at the panel like every other request that has nothing to return to.
-  // **THE DOOR IS NOT SOMEWHERE A SIGNED-IN DEVICE LANDS EITHER** (Xiaohu, 2026-10-08, paired on a
-  // laptop and watched it reload once a second). `/pairing` is served above the guard, so nothing should
-  // ever send a browser there as a destination - but if `next` IS `/pairing`, the page signs the device in
-  // and lands it back on `/pairing`, which signs in again and lands again: a page that never sits still,
-  // and the code on the terminal is replaced by a reload before anybody can type it. The answer for the
-  // door is the same as for the two deleted names - the panel - because a device that can sign itself in
-  // has nothing to do at the door.
-  const next = path === "/connect" || path === "/login" || path === PAIRING_PREFIX
-    ? "/"
-    : safeNext(path);
+  // **THE DOOR IS NOT SOMEWHERE A SIGNED-IN DEVICE LANDS.** The guard sends an unauthenticated browser to
+  // the door whatever it asked for, and carries the path in `next` so pairing lands you where you were going.
+  // `/pairing` itself is served above the guard, so nothing should ever send a browser there as a
+  // destination - but if `next` IS `/pairing`, the page signs the device in and lands it back on `/pairing`,
+  // which signs in again and lands again: a page that never sits still, and the code on the terminal is
+  // replaced by a reload before anybody can type it. So the door's own path lands at the panel, because a
+  // device that can sign itself in has nothing to do at the door.
+  const next = path === PAIRING_PREFIX ? "/" : safeNext(path);
   return new Response(null, {
     status: 303,
     headers: { location: `${PAIRING_PREFIX}?next=${encodeURIComponent(next)}` },

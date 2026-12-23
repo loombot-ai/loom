@@ -8,8 +8,6 @@
 // returns exactly what it returned before any of this, and the last test here pins it against a snapshot. A
 // folder read cannot change a file read, because a file never comes through `readFolder`.
 //
-// The skill file's name is ASSEMBLED below because `tools/entry_file_gate.ts` forbids that whole name in
-// this tree's text: it is a RETIRED name of OURS, and here it is another ecosystem's convention.
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { dirname, join } from "@std/path";
 import { BEDROCK_LIMITS } from "../loom/providers/attachment_limits.ts";
@@ -24,7 +22,7 @@ setChildLimits(BEDROCK_LIMITS);
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** The industry's skill file, built rather than written: see the header. */
-const SKILL_FILE = "SKILL" + ".md";
+const SKILL_FILE = "SKILL.md";
 
 /** A file, making its folder on the way. */
 async function write(path: string, text: string): Promise<void> {

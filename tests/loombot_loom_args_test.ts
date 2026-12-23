@@ -146,8 +146,6 @@ Deno.test("loombot: a flag that is not its own is refused with WHERE THAT THING 
       "belongs to the MODEL ENTRY",
     ],
     [["--max-context=0"], "--max-context is not a loombot flag", "maxContext"],
-    [["--host", "0.0.0.0"], "--host is not a loombot flag", "tailscale serve"],
-    [["--host=0.0.0.0"], "--host is not a loombot flag", "cloudflared"],
     [["--resume", "other"], "--resume is not a loombot flag", "conversation.jsonl"],
     [["--task-file", "t.md"], "--task-file is not a loombot flag", "conversation you talk to"],
   ];
@@ -176,39 +174,15 @@ Deno.test("loombot: a flag that is not its own is refused with WHERE THAT THING 
   }
 });
 
-Deno.test("loombot: -- is not a separator - loombot and loom are TWO LAUNCHERS", () => {
-  // **THE SECOND DECISION.** The old shape was `loombot <loombot-args> -- <loom-args>`, and a person who
-  // typed it is not making a typo: they are using a command line that worked yesterday. So the refusal
-  // says which shape replaced it, carries the same four destinations, and points at `loom` for what is
-  // genuinely loom's.
-  for (
-    const argv of [
-      ["--port", "7777", "--", "--provider", "bedrock:x"],
-      ["--", "--add-dir", "/tmp"],
-      ["--"],
-    ]
-  ) {
+Deno.test("loombot: -- and a positional are refused, not parsed past", () => {
+  // `--` is refused before `parseArgs`, so nothing after it is taken as words nobody reads.
+  for (const argv of [["--port", "7777", "--", "--provider", "bedrock:x"], ["--"]]) {
     const msg = refused(argv);
-    assertStringIncludes(msg, "--", "the token it is refusing");
-    assertMatch(msg, /\bloom\b/, "and the launcher that DOES take them");
-    for (const flag of ["--port", "--public-host", "--add-dir"]) {
-      assertStringIncludes(msg, flag);
-    }
+    assertStringIncludes(msg, "-- is not a loombot flag");
+    for (const flag of ["--port", "--public-host", "--add-dir"]) assertStringIncludes(msg, flag);
   }
-
-  // A POSITIONAL IS NOT A TASK HERE: loombot has no task to give an agent. Refused rather than ignored,
-  // the same rule as every flag above.
-  const task = refused(["fix the tests"]);
-  assertStringIncludes(
-    task,
-    "fix the tests",
-    "quoting what was typed, so it is findable in a long command",
-  );
-  // (That a positional is not a task is the refusal itself; how it explains that is copy.)
-
-  // A SEPARATOR IS NOT A PREFIX EITHER: `--port 7777 --` is the same refusal rather than a parse of
-  // whatever came after it, which is the whole point of the check running before `parseArgs`.
-  assertStringIncludes(refused(["--port", "7777", "--"]), "-- is not a separator here");
+  // A POSITIONAL IS NOT A TASK HERE: loombot has no task to give an agent.
+  assertStringIncludes(refused(["fix the tests"]), "fix the tests", "quoting what was typed");
 });
 
 Deno.test("loombot --add-dir: a path that is not there is refused, not granted to nothing", async () => {

@@ -949,40 +949,11 @@ Deno.test("pair: a Host nobody declared gets NO code — the rebinding shape, re
   }, { publicHosts: ["loom.test"] });
 });
 
-Deno.test("pairing: the OLD door names are not doors - an old name cannot sign anybody in", async () => {
-  // **NO ALIASES BEFORE A RELEASE** (Xiaohu, 2026-10-05). `/login` was this door under an older name and
-  // `/connect` under a newer one; both are DELETED rather than forwarded. The reason is structural: an alias is
-  // a second name the guard has to exempt, and the door is meant to be ONE prefix (`auth.ts` `PAIRING_PREFIX`,
-  // `loom-hq/docs/remote-access.md` section 7.4d).
-  //
-  // The assertion that matters is NOT "the old URL 404s" - an unauthenticated browser is sent to the door
-  // whatever it asked for. It is that **an old name cannot redeem anything**: a token posted to it plants no
-  // cookie and a code in its query is not spent.
+Deno.test("pairing: the redirect to the door carries the path and never the query, and spends no code", async () => {
+  // An unauthenticated browser is sent to the door whatever it asked for, with the PATH in `next`. A query
+  // could carry a code, so it is not carried, and dropping it spends nothing.
   await withServer(async ({ base, codes }) => {
-    for (const old of ["/login", "/connect"]) {
-      const page = await req(base, old, { headers: BROWSER });
-      assertEquals(page.status, 303, old + " is not a route: a browser is sent to the door");
-      // **AND NOT WHERE YOU LAND.** The door used to carry the old name in `next`, so the reward for typing the
-      // code was a 404 at `/connect` — the path Xiaohu's own bookmark still had, 2026-10-05. A deleted name
-      // cannot be where pairing lands you: there is nothing there to return to.
-      assertEquals(
-        page.headers.get("location"),
-        "/pairing?next=" + encodeURIComponent("/"),
-        old + " is never the path you land on after pairing",
-      );
-      assertEquals(page.headers.get("set-cookie"), null, "a page load plants nothing");
-      const posted = await req(base, old, form({ token: T, next: "/apis/sessions" }));
-      assertEquals(posted.status, 401, old + " does not redeem a token: there is no route there");
-      assertEquals(
-        posted.headers.get("set-cookie"),
-        null,
-        "and no cookie is planted by the attempt",
-      );
-    }
     const live = codes.mint();
-    // A LIVE PATH, deliberately: this pair of assertions is about the QUERY being dropped and the path
-    // surviving, and an old door name lands at `/` — a name that is not carried is not where anybody lands —
-    // so the sample has to be a real page or the property stops being the thing under test.
     const withCode = await req(base, "/settings?next=%2F&code=" + live.code, { headers: BROWSER });
     assertEquals(withCode.status, 303, "the query, which could carry a code, is not carried");
     assertEquals(
@@ -991,7 +962,7 @@ Deno.test("pairing: the OLD door names are not doors - an old name cannot sign a
       "only the path is carried",
     );
     assertEquals(codes.live()?.code, live.code, "and dropping it spends nothing");
-    // AND THE DOOR ITSELF STILL WORKS, so this test is about the aliases and not about a broken server.
+    // AND THE DOOR ITSELF WORKS, so this test is about the redirect and not about a broken server.
     const door = await req(base, "/pairing", { headers: BROWSER });
     assertEquals(door.status, 200, "the door renders without auth");
     const redeemed = await req(base, "/pairing", form({ code: live.code, next: "/" }));

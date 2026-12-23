@@ -89,7 +89,6 @@ disk tests need must not come from a module that reaches the page.
 | `compact_test.ts`                                                                                                                             | `safeCut` / `applyCompaction` arithmetic, including the guards from a measured run.                                                                                                                                                                                                                                                                                                                                                           |
 | `library_test.ts`                                                                                                                             | The prompt's library section: depth-1 listing, roots named, nested entries NOT listed.                                                                                                                                                                                                                                                                                                                                                        |
 | `library_entry_conservation_test.ts`                                                                                                          | THE RENAME'S SILENT FAILURE (card `t20261108-193153-57a1`): every folder holding a `README.md` must come back from `search` as an ENTRY, the count is printed per root, and no `.md` may open with front matter under a name no reader treats as one. A half-renamed library loses entries with no error anywhere, which is why this reads the tree from two directions.                                                                      |
-| `entry_file_gate_test.ts`                                                                                                                     | The retired entry-file name, planted back and caught — as a FILE NAME (the half-renamed folder) and inside a LINE — plus the exclusions that make the green mean something, and `as_of` required of every entry file.                                                                                                                                                                                                                         |
 | `description_gate_test.ts`                                                                                                                    | The rule that replaced a file name's selection job: a `description` must read as WHEN TO READ the entry. One case per shape (English trigger first, a Chinese opening, a Chinese clause ending in the verb), and a title, a status word and a summary refused.                                                                                                                                                                                |
 | `global_update_test.ts`                                                                                                                       | `allowGlobalUpdate` through BOTH doors — the CLI as a subprocess and `new Rollout({...})` in process — asserting each gives the same write grant AND the same prompt sentence. The two defaulted opposite ways (CLI granted by omission, Rollout denied) and each half was pinned in a different file, so the split was invisible.                                                                                                            |
 | `sandbox_test.ts`                                                                                                                             | The capability flag — what a repl can and cannot reach with `allowSh` off.                                                                                                                                                                                                                                                                                                                                                                    |
@@ -102,18 +101,11 @@ disk tests need must not come from a module that reaches the page.
 `retry_test.ts` was **deleted on 2026-09-14** along with `fetchWithRetry`: both SDKs retry now, and
 `providers/retry.ts` holds only the policy numbers.
 
-## Two gates that are not tests: the entry-file name, and the description
+## A gate that is not a test: the description
 
-`deno task check` runs both before the suite, and each exits non-zero with a list rather than a count.
+`deno task check` runs it before the suite, and it exits non-zero with a list rather than a count.
 
-- **`tools/entry_file_gate.ts`** — the entry file's name is `README.md` (card `t20261108-193153-57a1`) and
-  this REFUSES the two names it replaced anywhere in this tree or in `loom-hq` — as a file name and inside a
-  line: every reader decides "is this folder an entry?" by that name, so a folder whose file was not renamed
-  stops being found with no error at all. It also refuses an entry file with no `as_of`, which is required of
-  every entry now. Its needle is assembled, the same way `tools/retired_name_gate.ts`'s is, so it needs no
-  exemption for its own source — and the skip lists are that gate's, imported, so the two cannot drift.
-- **`tools/description_gate.ts`** — the file name used to select `SKILL` versus `MEMORY` for a reader, and the
-  rename gave that job to `description`. So a `description` must OPEN with a when-to-read trigger; a title, a
+- **`tools/description_gate.ts`** — a `description` is what a reader selects an entry on, so it must OPEN with a when-to-read trigger; a title, a
   status word or a summary of the contents selects nothing and is refused. `probes` and `_removed` are not
   judged, for the readers' own documented scopes.
 

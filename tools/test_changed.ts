@@ -735,7 +735,7 @@ export const SUPPORT_MAP: Record<string, string[]> = {
  *     that reads the library this way is selected from the day it exists, with no edit here.
  *   - `readers`, MEASURED: the whole suite run with every `.md` under `loom/library/` denied failed in exactly
  *     these files (2026-12-19). It is what the scan cannot see: a README reached through a relative URL
- *     (`app_tally_page`), or through a tool that walks the whole tree (`entry_file_gate`). The measurement is
+ *     (`app_tally_page`). The measurement is
  *     `tools/measure_library_readers.ts`, and it exits non-zero when it finds a reader that neither the scan nor
  *     this list names - run it when a test starts reading the library some new way.
  * `tests/test_changed_test.ts` asserts that every listed reader is a test file, that the scan finds a new one,
@@ -751,7 +751,6 @@ export const SUPPORT_TREES: { pattern: RegExp; scan?: RegExp; readers: string[] 
       "tests/board_tools_test.ts",
       "tests/bundle_release_test.ts",
       "tests/description_gate_test.ts",
-      "tests/entry_file_gate_test.ts",
       "tests/library_entry_conservation_test.ts",
       "tests/library_front_matter_guard_test.ts",
       "tests/library_keywords_test.ts",

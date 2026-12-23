@@ -22,8 +22,7 @@ import { copy } from "@std/fs/copy";
 import { BUILTIN_DIR, FOLDER_ENTRY_FILES } from "../library.ts";
 import { ENTRY_FILES, README_FILE } from "../entry_files.ts";
 
-// The foreign skill file is never written out here: `FOLDER_ENTRY_FILES` (`../library.ts`) carries it, assembled,
-// because `tools/entry_file_gate.ts` keeps that whole name out of this tree as one of OUR retired names.
+// The foreign skill file is named once, in `FOLDER_ENTRY_FILES` (`../library.ts`).
 const ENTRY = FOLDER_ENTRY_FILES;
 const FOREIGN = FOLDER_ENTRY_FILES.filter((n) => !(ENTRY_FILES as readonly string[]).includes(n));
 

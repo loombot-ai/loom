@@ -128,7 +128,7 @@ loom-hq/docs/runner.md (the loombot sections) and loom-hq/docs/remote-access.md 
  * says TLS goes IN FRONT of loombot and the port is never exposed. Every OTHER why can wait for a refusal
  * that names where the thing went; this one cannot, because the mistake is not a flag spelled wrongly but
  * a loombot reachable from a public interface - the shape a phone reported as
- * `Not Secure - 73.169.158.72:7777`, and the shape `--host`'s removal exists to make unrepresentable
+ * `Not Secure - 73.169.158.72:7777`, which listening on 127.0.0.1 only makes unrepresentable
  * (loom-hq/docs/remote-access.md section 3.1).
  *
  * THE WARNING IS XIAOHU'S SENTENCE, WORD FOR WORD (2026-10-10: "whoever gets past this login drives an
@@ -161,13 +161,12 @@ const WHERE_THINGS_LIVE =
   "\n  A flag that belongs to a terminal agent goes to 'loom', which is a different launcher.";
 
 /**
- * THE FLAGS THAT ARE NOT LOOMBOT'S, each with the sentence that says where the thing it named WENT.
+ * THE FLAGS THAT ARE NOT LOOMBOT'S, each with the sentence that says where the setting it names LIVES.
  *
- * REFUSED RATHER THAN ANSWERED WITH "unknown option". Every name here was either a
- * loombot flag or reached loombot through the separator, so whoever types one has a working habit behind it --
+ * REFUSED RATHER THAN ANSWERED WITH "unknown option". Each name is one a person who knows `loom` reaches for,
  * and "unknown option --provider" is true, useless, and one step away from the fix, which is a PLACE TO GO
  * rather than a flag to spell differently. Checked against the RAW words before anything parses them,
- * because not one of these is declared in this file any more.
+ * because none of these is declared in this file.
  *
  * A name this table does not hold gets `notALoombotFlag` below, which names what was typed and carries the
  * same four destinations. Nothing is refused without saying where the thing went.
@@ -189,12 +188,6 @@ const ELSEWHERE: Record<string, string> = {
     "loombot: --max-context is not a loombot flag — the context window belongs to the MODEL ENTRY." +
     '\n  It sits beside the model in ~/.loom/config.json ("maxContext"): 200k is Claude\'s and 32k is' +
     "\n  a local vLLM's, and the next session uses it with no restart.",
-  host: "loombot: --host is not a loombot flag — loombot listens on 127.0.0.1 and only there." +
-    "\n  To reach it from another machine, put a door in front that terminates TLS and forwards to" +
-    "\n  127.0.0.1:  tailscale serve https / http://127.0.0.1:" + DEFAULT_PORT +
-    "\n              cloudflared tunnel --url http://127.0.0.1:" + DEFAULT_PORT +
-    "\n              caddy, nginx." +
-    "\n  See loom-hq/docs/remote-access.md.",
   resume:
     "loombot: --resume is not a loombot flag — loombot names every session's conversation after the session." +
     "\n  A session is started from the page or opened from the list, and its history is" +
@@ -217,28 +210,10 @@ function notALoombotFlag(typed: string): string {
     "\n  Run 'loombot --help' for the list.";
 }
 
-/**
- * THE SEPARATOR IS GONE: `loombot` and `loom` are TWO LAUNCHERS.
- *
- * The old shape was `loombot <loombot-args> -- <loom-args>`, and the reason it existed was real at the time:
- * loombot did not want a copy of loom's flag list, so everything after `--` was LOOM's, parsed by loom and
- * applied to every agent loombot started. What ended it is the other half of that same argument. The flags
- * loombot actually needed were not "loom's" at all - they were loombot's own grants and capabilities - and
- * the ones that WERE settings (the provider, the window) found a better home than any command line: the
- * model entry, which the page writes and both doors read. A separator that forwards the rest of a flag
- * list a loombot cannot use is one more way for a start to be wrong in a way the process cannot see.
- */
-const SEPARATOR_GONE =
-  "loombot: -- is not a separator here — loombot and loom are TWO LAUNCHERS, and loombot does not" +
-  " start loom." +
-  "\n  loombot takes: " + LOOMBOT_TAKES + "." +
-  "\n" + WHERE_THINGS_LIVE +
-  "\n  For a terminal agent, start 'loom' yourself, in the directory you want it to work in.";
-
 /** What loombot's own argv decides, and nothing else: loom's flags are not read here at all. */
 interface LoombotArgs {
   port: number;
-  /** Not a flag any more: 127.0.0.1, and `--host` is refused (see `parseLoombotArgv`). */
+  /** Always 127.0.0.1: there is no flag for it. */
   host: string;
   /** Names beyond loopback this loombot answers to (`--public-host`): a tunnel's hostname. */
   publicHosts: string[];
@@ -273,11 +248,10 @@ function flagName(word: string): string | undefined {
  * refusals are the interesting part of this file, and a parser that calls `Deno.exit` can only be tested
  * by spawning a process. `main` owns the printing and the exit code.
  *
- * THREE STEPS, and the order is the teaching. The SEPARATOR first, because it changes the shape of a
- * command line and a person who typed it learns the most from that one answer. Then every flag that is not
- * loombot's, BY NAME, checked against the RAW words -- so the refusal quotes the flag exactly as it was typed
- * and catches a spelling this file never declared. Only then are loombot's own flags parsed. Nothing reaches
- * `parseArgs` before those two passes, which is what keeps "unknown option" from ever being the answer.
+ * THREE STEPS. `--` first, because `parseArgs` would take everything after it as words nobody reads. Then
+ * every flag that is not loombot's, BY NAME, checked against the RAW words -- so the refusal quotes the flag
+ * exactly as it was typed. Only then are loombot's own flags parsed, and an undeclared one is recorded and
+ * refused rather than answered with "unknown option" alone.
  *
  * AND THE DIRECTORY A RELATIVE PATH RESOLVES AGAINST IS AN ARGUMENT (`cwd`), not a `Deno.cwd()` read
  * inside. `Deno.cwd()` is a PROCESS global and `deno test --parallel` runs every file in ONE process,
@@ -285,7 +259,8 @@ function flagName(word: string): string | undefined {
  * Production passes nothing.
  */
 export function parseLoombotArgv(argv: string[], cwd: string = Deno.cwd()): LoombotParse {
-  if (argv.includes("--")) return { kind: "error", message: SEPARATOR_GONE };
+  // `--` FIRST, because `parseArgs` would take every word after it as a positional this file never sees.
+  if (argv.includes("--")) return { kind: "error", message: notALoombotFlag("--") };
   for (const word of argv) {
     const refused = ELSEWHERE[flagName(word) ?? ""];
     if (refused !== undefined) return { kind: "error", message: refused };
@@ -396,7 +371,7 @@ export function parseLoombotArgv(argv: string[], cwd: string = Deno.cwd()): Loom
     kind: "ok",
     args: {
       port,
-      // NOT A FLAG ANY MORE: `--host` is refused above, so this is the only value it can be.
+      // LOOPBACK, ALWAYS: no flag sets it.
       host: "127.0.0.1",
       // `collect` arrives as an ARRAY; `String`ed and emptied here so the rest of the server has one type
       // and no blank names to reason about.

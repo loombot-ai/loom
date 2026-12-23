@@ -35,8 +35,8 @@
  * root, and there is no cache for a machine to be missing. `scanLibrary` still takes any root, which is
  * what its tests use.
  *
- * RUN IT: `deno run -A tools/system_library_gate.ts`, and it is in `deno task check`'s chain beside
- * `tools/entry_file_gate.ts` — this is the gate the owner approved on 2026-11-11, not a report.
+ * RUN IT: `deno run -A tools/system_library_gate.ts`, and it is in `deno task check`'s chain - a gate,
+ * not a report.
  *
  * WHICH FILES ARE NOT READ, and each is a reader's own scope rather than a convenience: a directory whose
  * name starts with `.` (an editor's junk), `_removed` (the library's retirement folder — `search` skips a

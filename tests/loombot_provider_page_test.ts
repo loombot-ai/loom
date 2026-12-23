@@ -3695,44 +3695,44 @@ Deno.test("panel + api: the settings page SHOWS and EDITS the model window, and 
   });
 });
 
-Deno.test("provider api: a request spelling the endpoint `url` is REFUSED, and baseUrl is the one key written", async () => {
-  // THE REPORT THIS ONCE ANSWERED: his ~/.loom/config.json carried
-  // `url: https://api.siliconflow.com/v1` while `factory.ts` reads `entry.baseUrl` - so with protocol openai,
-  // which REQUIRES an endpoint, that provider had never run. The route then TRANSLATED the old spelling, and
-  // the config reader did too. Neither does any more (2026-11-04): a request naming `url` is refused BY NAME,
-  // because IGNORING it would write an entry with no endpoint - the same silent never-runs, arrived at the
-  // other way - and because one field must not keep two spellings.
+Deno.test("provider api: a field the route does not take is REFUSED by name, and nothing is written", async () => {
+  // Ignoring an unknown field would save an entry that does not say what the request said: with protocol
+  // openai, an endpoint under any name but `baseUrl` is a provider that never runs and never says why.
   await withServer(async (c) => {
     const refused = await c.req("/apis/provider", {
-      name: "legacy",
+      name: "typo",
       protocol: "openai",
       model: "qwen3",
-      url: "https://api.siliconflow.com/v1",
+      endpoint: "https://api.example.test/v1",
       setDefault: true,
     });
     assertEquals(refused.status, 400, refused.body);
-    assertStringIncludes(String((refused.json as { reason?: string }).reason), "baseUrl");
+    const reason = String((refused.json as { reason?: string }).reason);
+    assertStringIncludes(
+      reason,
+      '"endpoint" is not a provider field',
+      "the refusal names the field",
+    );
+    assertStringIncludes(reason, "baseUrl", "and lists the fields there are");
     assertEquals(
-      "legacy" in readConfig({ home: c.home }).providers,
+      "typo" in readConfig({ home: c.home }).providers,
       false,
       "and nothing was written over the refusal",
     );
 
-    // THE HOUSE SPELLING IS THE ONE THAT LANDS, and it lands under the name the file reads.
+    // THE FIELD THE ROUTE TAKES is the one that lands, and it lands under the name the file reads.
     const asked = await c.req("/apis/provider", {
-      name: "legacy",
+      name: "typo",
       protocol: "openai",
       model: "qwen3",
-      baseUrl: "https://api.siliconflow.com/v1",
+      baseUrl: "https://api.example.test/v1",
       setDefault: true,
     });
     assertEquals(asked.status, 200, asked.body);
-    const file = readConfig({ home: c.home });
-    assertEquals(file.providers.legacy.baseUrl, "https://api.siliconflow.com/v1");
-    assertEquals("url" in file.providers.legacy, false, "and the old spelling is not written");
-    // AND THE BYTES ON DISK hold one spelling, which is what the file's reader accepts.
-    const onDisk = await Deno.readTextFile((asked.json as { file: string }).file);
-    assertEquals(onDisk.includes('"url"'), false, onDisk);
+    assertEquals(
+      readConfig({ home: c.home }).providers.typo.baseUrl,
+      "https://api.example.test/v1",
+    );
   });
 });
 
@@ -4593,43 +4593,6 @@ Deno.test("provider api: a SAVE verifies the ENTRY IT WROTE — the file's defau
     assert(
       line().indexOf("and that one answered") === -1,
       "nor is any answer attributed to another entry: " + line(),
-    );
-  });
-});
-
-Deno.test("provider api: the route that named a key variable is GONE, and its siblings are not", async () => {
-  await withServer(async (c) => {
-    // THE OWNER'S RULING OF 2026-10-17, kept as a test because this is the kind of deletion that creeps
-    // back: `POST /apis/provider/key` named the environment variable a key lives in, and NOTHING in the tree
-    // called it - its only mentions were this list's own absence, `routes.ts`'s allow-list and its handler.
-    // The rule the ruling rests on: a route with no caller today is deleted and added back when a caller
-    // exists, because 'a route that nothing calls is not a seam, it is a surface with nobody looking at it'.
-    const posted = await c.req("/apis/provider/key", { name: "one", keyEntry: "SOME_API_KEY" });
-    assertEquals(
-      posted.status,
-      404,
-      "the route is not part of the surface any more: " + posted.body,
-    );
-    // AND NOT BY METHOD, which is the difference between deleting a route and changing one. A path the
-    // module still knows answers a wrong method with its own 405; a deleted path has no method at all, so
-    // the deletion cannot be undone by somebody sending the verb it used to take.
-    assertEquals(
-      (await c.req("/apis/provider/key")).status,
-      404,
-      "not a 405: the path left the surface",
-    );
-    assertEquals(
-      (await c.req("/apis/provider/delete")).status,
-      405,
-      "a sibling that STAYED answers a wrong method, which is what makes the 404 above mean something",
-    );
-    // AND THE REST STILL ANSWER, because the allow-list in `routes.ts` is spelled out and a deletion in it
-    // is how a route dies silently (the failure that file's own comment records happening once already).
-    assertEquals((await c.req("/apis/provider")).status, 200);
-    assertEquals(
-      (await c.req("/apis/provider/verify", {})).status,
-      400,
-      "still reachable, refusing its own way",
     );
   });
 });

@@ -15,7 +15,6 @@ import {
   credentialKeyFor,
   type CredentialStore,
   deviceFromPanelPath,
-  deviceIdInPath,
   isExpired,
   mintTicket,
   needsRenewal,
@@ -93,7 +92,11 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
   assertEquals(deviceFromPanelPath("/server/" + DEVICE + "/"), DEVICE);
   assertEquals(deviceFromPanelPath("/server/" + DEVICE), DEVICE);
   assertEquals(deviceFromPanelPath("/server/" + DEVICE + "/session/sess-1"), DEVICE);
-  assertEquals(deviceFromPanelPath("/client/"), null, "the old address names no machine");
+  assertEquals(
+    deviceFromPanelPath("/client/"),
+    null,
+    "an address outside /server/ names no machine",
+  );
   assertEquals(deviceFromPanelPath("/"), null);
   assertEquals(deviceFromPanelPath("/server/"), null);
   assertEquals(
@@ -101,9 +104,6 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
     null,
     "a path segment that is not a device id is an address that names no machine",
   );
-  assertEquals(deviceIdInPath("/" + DEVICE), DEVICE);
-  assertEquals(deviceIdInPath("/" + DEVICE + "/panel"), null, "the page's own path, and only that");
-  assertEquals(deviceIdInPath("/"), null);
   const kept = store();
   const fetcher1 = fetcher([{
     status: 200,
