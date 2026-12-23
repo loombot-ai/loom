@@ -12,10 +12,12 @@
   and is now an unknown option (exit 2). Gone with task mode: the answer on stdout, its exit codes 1 (a provider
   error past its retries) and 3 (a content refusal), `LOOM_TRAJECTORY`, the `.jsonl` seed and its
   `[loom] --task-file: …` lines, and `meta.json`'s `task` key. **To run a task unattended, use `loom acp` and a
-  client**: the same endings are ACP's `end_turn`, `refusal` and a JSON-RPC error (`loom/acp/README.md`), and
-  `deno run -A loom/acp/client.ts <loom command...> acp [flags...] -- "<task>"` runs one task as one prompt, prints
-  the reply and exits 0 / 1 / 3 as task mode did. The Harbor adapter (`loom_harbor`) runs its trials that way. A
-  seed is a resume: write it as a session, then `loom --resume <id> "<request>"` or ACP `session/load`.
+  client** (an editor, Harbor's `acp` agent): the same endings are ACP's `end_turn`, `refusal` and a JSON-RPC
+  error (`loom/acp/README.md`). A seed is a resume: write it as a session, then `loom --resume <id> "<request>"` or
+  ACP `session/load`.
+- **The in-repo Harbor adapter is gone** (`loom_harbor/agent.py`): run loom under Harbor with its built-in `acp`
+  agent and `loom acp`. `loom_harbor/` keeps only the Claude Code baseline (`claude_code_npm.py`).
+- **`tools/agent-ab` is gone.**
 - **A signal or a cancel ends the turn and the run's records say so.** SIGTERM, SIGINT and SIGHUP — in
   `loom`, `loom acp` and loombot — and an ACP `session/cancel` followed by end of input now write
   `meta.json` with `outcome: "cancelled"` (and `signal: "SIGTERM"` etc. for a signal) instead of `completed`.
