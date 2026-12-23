@@ -146,8 +146,8 @@ Deno.test("registry: a session that is not loaded projects its file, and the sam
 
 Deno.test("registry: a closed conversation that does not PARSE projects a notice naming the file, and never throws", async () => {
   // Found in the loombot review (2026-09-25). `diskItems` rethrew anything but an unconverted file, and it
-  // runs on the push loop's timer: a torn last line (a writer killed mid-append) in a closed workspace one
-  // tab was watching made loombot EXIT within one tick, every workspace's agents with it.
+  // runs inside the push: a torn last line (a writer killed mid-append) in a closed workspace one tab was
+  // watching made loombot EXIT, every workspace's agents with it.
   //
   // MUTANT: `if (!(e instanceof UnconvertedConversationError)) throw e;` back in `diskItems`. Fails here.
   const f = await fixture();
@@ -189,17 +189,18 @@ Deno.test("registry: a workspace with no conversation projects nothing, and is n
   }
 });
 
-Deno.test("serve: an idle agent is not sent the same state twice", async () => {
-  // Symptom 2 at its source. The push loop sent every socket the whole item list every 250ms with no
-  // changed-check, and the client rebuilt the transcript from it — so a text selection, which anchors to
-  // the very text nodes being replaced, could not last 250ms.
+Deno.test("serve: a push that changes nothing for a socket sends it nothing", async () => {
+  // A push runs for EVERY session socket on every change anywhere, so a socket whose frame did not change
+  // must be skipped, or an idle agent's transcript is rebuilt by the client on every change elsewhere - and
+  // a text selection, which anchors to the very text nodes being replaced, does not survive it.
   //
-  // Measured on the unfixed code over three idle seconds: 12 frames, 11 byte-identical to the one before,
-  // 1 distinct payload. Idle is the worst case because nothing there justifies a single redraw.
+  // THE EVENT IS THE OTHER SOCKET'S FRAME: a message in another session is one push (`routes.ts` `nudge`), which
+  // draws every session socket in one pass, so once the other socket has its frame this one's turn is over.
   //
-  // MUTANT: drop `if (sent.get(ws) === frame) continue;`. Fails here.
+  // MUTANT: drop `if (sent.get(ws) === entry.frame) return;`. Fails here.
   await withServer(async (base, f) => {
     const ws = await f.open("quiet");
+    const other = await f.open("other");
     await writeCliSession(ws, HIST);
     const sock = await authedSocket(`ws://${base}/session/${ws.id}/ws`, SCOPE);
     const frames: string[] = [];
@@ -207,25 +208,46 @@ Deno.test("serve: an idle agent is not sent the same state twice", async () => {
     await opened(sock);
     await until("the first frame to arrive", () => frames.length > 0, () => "no frames yet", 8000);
     assertStringIncludes(frames[0], "REMEMBER-ME-FROM-DISK", "the first frame carries the history");
+    const elsewhere = await authedSocket(`ws://${base}/session/${other.id}/ws`, SCOPE);
+    const theirs: string[] = [];
+    elsewhere.addEventListener("message", (e) => theirs.push(String(e.data)));
+    await opened(elsewhere);
+    await until("the other socket's first frame", () => theirs.length > 0, () => "", 8000);
     const settled = frames.length;
-
-    // Six ticks of the 250ms loop with nothing happening at all.
-    await new Promise((r) => setTimeout(r, 1600));
-    assertEquals(
-      frames.length,
-      settled,
-      `an idle agent pushed ${frames.length - settled} frames that said nothing new`,
+    const seen = theirs.length;
+    const root = f.reg.sessions.get(other.id)!.agent!.rollout.root!;
+    root.pushMessage({
+      role: "assistant",
+      from: "agent",
+      content: "SAID-ELSEWHERE",
+      at: Date.now(),
+    });
+    await until("the other session's frame", () => theirs.length > seen, () => "", 8000);
+    // AND THEN A FRAME THIS SOCKET IS OWED, on the same connection: a duplicate the push sent it would have to
+    // arrive first, so the next frame here being this one is what says no duplicate was sent.
+    f.reg.sessions.get(ws.id)!.agent!.rollout.root!.pushMessage({
+      role: "assistant",
+      from: "agent",
+      content: "SAID-HERE",
+      at: Date.now(),
+    });
+    await until("this session's own frame", () => frames.length > settled, () => "", 8000);
+    assertStringIncludes(
+      frames[settled],
+      "SAID-HERE",
+      "the push for another session sent this one a frame that said nothing new",
     );
     sock.close();
+    elsewhere.close();
   });
 });
 
-Deno.test("serve: a workspace that cannot be drawn does not stop the push loop, or the process", async () => {
-  // The other half of the same crash: whatever makes ONE frame fail, the push loop runs on a bare timer,
-  // and a throw out of it is an uncaught error that ends loombot. So the loop guards each socket, says the
-  // failure on stderr, and goes on to the next socket, which must still get its frame.
+Deno.test("serve: a workspace that cannot be drawn does not stop the push, or the process", async () => {
+  // Whatever makes ONE frame fail, a throw out of the push would stop it for every socket after this one. So
+  // the push guards each socket, says the failure on stderr ONCE, and goes on to the next socket, which must
+  // still get its frame.
   //
-  // MUTANT: drop the try/catch around `pushFrame(id)` in `routes.ts`. Fails here, as an uncaught error.
+  // MUTANT: drop the try/catch around `pushFrame(id)` in `routes.ts`. Fails here: the good socket is never drawn.
   await withServer(async (base, f) => {
     const bad = await f.open("cannot-draw");
     const good = await f.open("still-drawn");
@@ -253,10 +275,18 @@ Deno.test("serve: a workspace that cannot be drawn does not stop the push loop, 
         8000,
       );
       assertStringIncludes(frames[0], "REMEMBER-ME-FROM-DISK");
-      // Several ticks, so a per-tick log would show up as a count above one.
-      await new Promise((r) => setTimeout(r, 800));
+      // A SECOND PUSH, and the event that it ran: a message in the good session is drawn on its socket in
+      // the same pass that meets the broken one again. A per-push log would now show a count above one.
+      const drawn = frames.length;
+      f.reg.sessions.get(good.id)!.agent!.rollout.root!.pushMessage({
+        role: "assistant",
+        from: "agent",
+        content: "SECOND-PUSH",
+        at: Date.now(),
+      });
+      await until("the second push", () => frames.length > drawn, () => "", 8000);
       const about = said.filter((l) => l.includes("PROJECTION-BROKE"));
-      assertEquals(about.length, 1, "said once, not four times a second: " + JSON.stringify(said));
+      assertEquals(about.length, 1, "said once, not once per push: " + JSON.stringify(said));
       assertStringIncludes(about[0], bad.id);
       a.close();
       b.close();

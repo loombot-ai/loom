@@ -456,11 +456,6 @@ Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answe
     const row = opened.json.row as Record<string, unknown>;
     assertEquals(row.id, shut);
     assertEquals(row.running, true, "the answer says the row is running");
-    assertEquals(
-      opened.json.order,
-      c.reg.list().map((r) => r.id),
-      "and carries the list's order, so the page places the row where the server did",
-    );
     assertNotEquals(row.status, "closed", "and no longer says closed: " + JSON.stringify(row));
     // THE SHAPE IS THE PANEL'S OWN ROW — every field `GET /apis/sessions` sends, because the page hands this
     // straight to the renderer. A projection of its own here would be a second answer to "what is a row".
@@ -1539,13 +1534,9 @@ Deno.test("routes: a path with a malformed percent-escape is a 400, not a URIErr
   });
 });
 
-Deno.test("serve: a server that has SHUT DOWN takes its push timer with it, so the process can exit", async () => {
-  // `setInterval(push, 250)` must be cleared on `server.shutdown()`, or it goes on projecting for sockets
-  // that cannot exist and holds the process open. In a child process
-  // because "exits on its own" is only observable from outside, and the test runner's sanitizer does not
-  // see this timer (it is the node-compat one).
-  //
-  // MUTANT: drop `server.finished.finally(() => clearInterval(pushTimer))` in routes.ts. Times out here.
+Deno.test("serve: a server that has SHUT DOWN leaves nothing holding the process, so it can exit", async () => {
+  // Nothing loombot armed may outlive `server.shutdown()`. In a child process, because "exits on its own" is
+  // only observable from outside.
   const dir = await scratchDir("loombot_timer_");
   try {
     const script = join(dir, "serve_and_stop.ts");

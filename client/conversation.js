@@ -2640,7 +2640,7 @@ function giveUpOnSend() {
  * other proof, the machine's own copy of the words in `msg.items` / `msg.queued`, was DRAWN and never read as
  * an answer to anything: nothing in the state handler looked at `sending` at all. So a send whose ack was lost
  * -- the ack is written to the ONE socket the frame arrived on (`loombot/routes.ts`), while the transcript is
- * pushed to every socket of the session on a 250 ms loop -- left the page holding an id no arriving frame
+ * pushed to every socket of the session on every push -- left the page holding an id no arriving frame
  * could match, and the ceiling then said a thing the transcript beside it contradicted. The ack is also lost
  * outright when the page swaps its own exchange (`replaceSocket`): the close that swap causes is delivered to
  * nobody, so the one place that re-sends a frame that has left never ran.

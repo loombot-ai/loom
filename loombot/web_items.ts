@@ -329,9 +329,9 @@ function blocksOf(content: unknown, pictures?: ImageSnapshots): WebBlock[] {
  * ONE image block as the browser needs it: a snapshot KEY, or the reason there is none.
  *
  * THE RESOLUTION IS MEMOISED ON THE BLOCK ITSELF, and that is a cost argument rather than a flourish:
- * `registry.items()` is called for every watching socket on every 250 ms tick (`routes.ts` `push`), so
- * without this a session with a dozen screenshots would decode and hash tens of megabytes of base64 four
- * times a second to arrive at the same dozen names. The cache is a `WeakMap` keyed by the block object,
+ * `registry.items()` is called for every watching socket on every push (`routes.ts` `push`), so
+ * without this a session with a dozen screenshots would decode and hash tens of megabytes of base64 on each
+ * one to arrive at the same dozen names. The cache is a `WeakMap` keyed by the block object,
  * so it dies with the message: a transcript that is dropped or re-read (`openConversation`, a resume) starts
  * from nothing and cannot hand back a stale name. THE SINK IS PART OF THE ENTRY because two sessions — or
  * two tests — can project the same message objects into different folders and must not share an answer.

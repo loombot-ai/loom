@@ -2,7 +2,7 @@
 // context reading and, on hover or focus, how well each agent of the run hit the provider's prompt cache.
 //
 // AGGREGATED HERE, not in the browser: the page is sent one small object per frame and never walks the
-// transcript for it. The frame is rebuilt every 250ms and compared as bytes (`routes.ts` push), so this is
+// transcript for it. The frame is rebuilt on every push and compared as bytes (`routes.ts` push), so this is
 // a walk over `rollout.workers` — tens of records — and a handful of additions, nothing that reads a file.
 
 import type { Rollout } from "../loom/worker/rollout.ts";

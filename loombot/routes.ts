@@ -827,7 +827,7 @@ export function serveRegistry(
    * IT TAKES NO `spawn`: the product always runs `codex login`, and the seam is `CodexSignInOpts` for the
    * tests that must not start one (`tests/codex_login_test.ts`).
    */
-  const codexSignIn = codexSignInApi({ home: found, onEnd: () => nudge() });
+  const codexSignIn = codexSignInApi({ home: found });
 
   /**
    * THE DEVICE PANEL, built once per server from the tables that server already holds.
@@ -954,23 +954,19 @@ export function serveRegistry(
     }
   };
 
-  // One push loop for every socket, keyed by the agent it is watching. Polling rather than eventing for
-  // the reason `web.ts` gives: the transcript is the single source of truth, and a redraw cannot
-  // disagree with it the way an event stream can.
+  // Every socket, keyed by the agent it is watching. A push sends the whole frame rather than an event, for the
+  // reason `web.ts` gives: the transcript is the single source of truth, and a redraw cannot disagree with it
+  // the way an event stream can.
   const sockets = new Map<WebSocket, string>();
   /** The close code a delete sends to every socket on the session — see the delete route. */
   const DELETED_CLOSE = 4404;
   /**
    * The last frame each socket was actually sent, so an unchanged projection costs nothing.
    *
-   * **The timer is a CHECK, not a send.** Polling stays, for the reason given just above; sending the
-   * result of every poll was a separate decision, and the wrong one. Measured against an idle agent over
-   * three seconds: 12 frames, 11 of them byte-identical to the frame before, 1 distinct payload. Every
-   * one of those redraws replaced the whole transcript in the DOM, and a DOM text selection cannot
-   * survive having its anchor nodes replaced — so a reader who highlighted a line lost it within 250ms,
-   * four times a second, forever. Idle is the worst case precisely because nothing justifies any of it;
-   * during a turn the same three seconds carried 14 frames with 2 distinct payloads, so even then 12 of
-   * 13 transitions said nothing new.
+   * **A push is a CHECK, not a send.** It runs for every socket on any change, and most sockets' frames did
+   * not change. Every redraw replaces the whole transcript in the DOM, and a DOM text selection cannot
+   * survive having its anchor nodes replaced, so a frame that says nothing new costs a reader the line
+   * they highlighted (measured 2026-10, on the timer this replaced: 11 of 12 idle frames were identical).
    *
    * Compared as the serialised frame rather than field by field: it is the exact bytes the client will
    * act on, so the comparison cannot be subtler than the thing it is protecting. Keyed per SOCKET, not
@@ -1363,11 +1359,9 @@ export function serveRegistry(
    * THE FRAME THIS LOOP SENDS, BUILT AGAIN ONLY WHEN THE KEY SAYS IT WOULD COME OUT DIFFERENT
    * (2026-10-24, card `a1e2`).
    *
-   * `pushFrame` projects the WHOLE conversation — `projectRich` over every message of it — and this loop
-   * used to do that four times a second for every open socket and only then compare the result with the last
-   * frame sent. The comparison was right; the work in front of it was not. A page with 294 items cost a full
-   * projection of 294 items, four times a second, for as long as it was open, whether the agent was working
-   * or idle. It is the one cost in this area that depends on neither the frame's size nor the transport: the
+   * `pushFrame` projects the WHOLE conversation — `projectRich` over every message of it — so projecting it for
+   * every open socket on every push and only then comparing with the last frame sent would cost a page with
+   * 294 items a full projection of all 294 per push, whether its agent was working or idle. It is the one cost in this area that depends on neither the frame's size nor the transport: the
    * relay never sees it, and no encoding would have touched it.
    *
    * SO THE PROJECTION IS CONDITIONAL AND THE SEND IS NOT. `registry.frameKey` is a handful of field reads, and
@@ -1380,10 +1374,9 @@ export function serveRegistry(
   const push = () => {
     for (const [ws, id] of sockets) {
       if (ws.readyState !== WebSocket.OPEN) continue;
-      // ONE SESSION'S FAILURE STAYS ITS OWN. This runs in a microtask, and a throw out of one
-      // is an uncaught error, which ENDS THE PROCESS — every session's agents with it. Measured
-      // before this guard: a closed session whose conversation had a torn last line (a writer killed
-      // mid-append) made `registry.items` throw here, and loombot exited within 250ms of the file changing.
+      // ONE SESSION'S FAILURE STAYS ITS OWN: a throw out of one would stop the push for every socket after
+      // it. Measured: a closed session whose conversation had a torn last line (a writer killed mid-append)
+      // made `registry.items` throw here.
       // So the frame for one socket is built inside a try, the failure is SAID on stderr — once per socket
       // per distinct error, not once per push — and the loop goes on to the next socket.
       let entry: Held;
@@ -1566,7 +1559,7 @@ export function serveRegistry(
    * ONE PUSH PER CHANGE: every socket's frame, the panel's rows and the state frames, computed once per
    * microtask turn in which something changed. What changes them calls this: a session's transcript, handoff
    * and progress, the registry (`Registry.onChange`), an app registering, a request or a socket message that
-   * changed something, a socket opening, and the ChatGPT sign-in ending. A session is open in ONE place, and
+   * changed something, and a socket opening. A session is open in ONE place, and
    * there is one loombot per workspace, so a session's files change only through this process's own events.
    * The frame keys and the per-socket dedupe still decide what is sent: a push with nothing new sends nothing.
    */
@@ -2936,13 +2929,9 @@ export function serveRegistry(
           status: 500,
         });
       }
-      // WITH THE LIST'S ORDER, as a `sessions` frame carries it: the row may have crossed the line, and the page
-      // that asked places it where `Registry.list` did. The other pages hear it from this request's push.
-      return Response.json({
-        ok: true,
-        row: registry.row(id),
-        order: registry.list().map((r) => r.id),
-      });
+      // THE ROW, and nothing about its place: this request's push brings every page, the one that asked
+      // included, a `sessions` frame with the list's order.
+      return Response.json({ ok: true, row: registry.row(id) });
     }
     // A PICTURE A REPLY SHOWED: /session/<id>/shown/<name> (`loom/shown.ts`). Takes a snapshot NAME, never a
     // path — the name must be a content hash loom wrote beside this session's conversation, so a browser
