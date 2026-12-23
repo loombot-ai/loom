@@ -156,14 +156,16 @@ export const BUILTIN_DIR = rootPath("loom/library/");
  * when the client sets one — so both put `taskEntryRead` in the root's opening (`AgentWorker.#opening`), and
  * an interactive session reads nothing.
  */
-export const TASK_ENTRY = "unattended-task";
+const TASK_ENTRY = "unattended-task";
 
 /** The opening call that reads `TASK_ENTRY` — or none when this system library lacks it (a candidate under evaluation may). */
 export function taskEntryRead(systemLibraryDir: string = BUILTIN_DIR): string[] {
   const entry = join(systemLibraryDir, TASK_ENTRY);
   try {
     if (Deno.statSync(join(entry, "README.md")).isFile) {
-      return [`return await read(${JSON.stringify(entry)});`];
+      // ADDRESSED FROM THE SYSTEM ROOT the repl was given (`loom.libraries[0]`, `libraryRoots`), never by this
+      // install's absolute path: the bytes are then the same on every machine, which the prompt cache needs.
+      return [`return await read(loom.libraries[0] + ${JSON.stringify("/" + TASK_ENTRY)});`];
     }
   } catch { /* absent */ }
   return [];

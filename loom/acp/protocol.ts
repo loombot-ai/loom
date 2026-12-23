@@ -42,23 +42,62 @@ export interface AcpMcpServer {
 }
 
 /**
- * One ACP server as loom's `McpServerSpec`, and the `startWorker.mcp` call that starts it the way an agent
- * would — so its value is the load report a self-mount gets, and a refusal (the budget, a bad spec) is that
- * call's own error. The call carries no env or header VALUES: a client's are often credentials, so the harness
- * adds them to the root's mount of that server (`SessionOptions.clientServers`) and they never reach the
- * transcript. `initialize` advertises `sse: false`, so an SSE server is tried as Streamable HTTP and fails there.
+ * One ACP server as loom's `McpServerSpec` and the `startWorker.mcp` call that starts it the way an agent would
+ * - so its value is the load report a self-mount gets - or the REASON it cannot be started. The call carries no
+ * env or header VALUES: a client's are often credentials, so the harness adds them to the root's mount of that
+ * server (`SessionOptions.clientServers`) and they never reach the transcript. A refusal is said in the opening,
+ * by name, never sent as `startWorker.mcp("", "")`: loom speaks stdio and Streamable HTTP, and `initialize`
+ * advertises `sse: false`.
  */
-export function fromAcp(s: AcpMcpServer): { name: string; spec: McpServerSpec; call: string } {
-  const name = String(s?.name ?? "");
+export function fromAcp(
+  s: AcpMcpServer,
+): { name: string; spec: McpServerSpec; call: string } | { name: string; refused: string } {
+  const name = String(s?.name ?? "").trim();
+  if (!name) return { name: "(unnamed)", refused: "an MCP server needs a name" };
+  if (s.type === "sse") {
+    return { name, refused: "the SSE transport is not spoken by loom (Streamable HTTP is)" };
+  }
   const pairs = (xs?: { name: string; value: string }[]) =>
     Object.fromEntries((xs ?? []).map((p) => [String(p.name), String(p.value)]));
-  const remote = s.type === "http" || s.type === "sse" || Boolean(s.url && !s.command);
+  const remote = s.type === "http" || Boolean(s.url && !s.command);
+  if (remote && !s.url) return { name, refused: "an http server needs a url" };
+  if (!remote && !s.command) return { name, refused: "a stdio server needs a command" };
   const spec: McpServerSpec = remote
-    ? { url: s.url ?? "", headers: pairs(s.headers) }
-    : { command: s.command ?? "", args: s.args ?? [], env: pairs(s.env) };
+    ? { url: s.url!, headers: pairs(s.headers) }
+    : { command: s.command!, args: s.args ?? [], env: pairs(s.env) };
   const argv: unknown[] = [name, spec.url ?? spec.command];
   if (spec.args?.length) argv.push(spec.args);
   return { name, spec, call: `startWorker.mcp(${argv.map((x) => JSON.stringify(x)).join(", ")})` };
+}
+
+/**
+ * THE OPENING'S MOUNTS, as `repl_run` bodies: ONE call that starts every server CONCURRENTLY and answers a short,
+ * stable list (each name, started or why not), then one call per started server that answers its load report -
+ * the very string `startWorker.mcp` returned, kept in `loomOpening` - so each result stays under the repl's
+ * output cap, and a slow or dead server holds no other back.
+ */
+export function mountCalls(servers: ReturnType<typeof fromAcp>[]): string[] {
+  if (!servers.length) return [];
+  const started = servers.filter((s): s is Extract<typeof s, { call: string }> => "call" in s);
+  const said = (s: (typeof servers)[number]) =>
+    "refused" in s ? JSON.stringify(`${s.name}: not started — ${s.refused}`) : "";
+  return [
+    [
+      "const loomStarted = await Promise.allSettled([",
+      ...started.map((s) => `  ${s.call},`),
+      "]);",
+      'globalThis.loomOpening = loomStarted.map((r) => r.status === "fulfilled" ? r.value : String(r.reason));',
+      "return [",
+      ...started.map((s, i) =>
+        `  ${
+          JSON.stringify(s.name + ": ")
+        } + (loomStarted[${i}].status === "fulfilled" ? "started" : "not started — " + (loomStarted[${i}].reason?.message ?? loomStarted[${i}].reason)),`
+      ),
+      ...servers.filter((s) => "refused" in s).map((s) => `  ${said(s)},`),
+      "];",
+    ].join("\n"),
+    ...started.map((_, i) => `return loomOpening[${i}];`),
+  ];
 }
 
 // ---------------------------------------------------------------------------------------------------------

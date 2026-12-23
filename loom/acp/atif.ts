@@ -286,7 +286,8 @@ async function buildNode(
         }
       }
       if (calls.length) st.tool_calls = calls;
-      // A turn the HARNESS took (the opening) made no model call: say so, and match it to no usage row.
+      // A message the HARNESS wrote (`from: "loom"`: the opening, or any other) made no model call: it is matched to
+      // no usage row. `about` says which.
       if (m.about) lx.about = m.about;
       if (!archived && m.at && m.from !== "loom") {
         const u = pool?.take(Number(m.at), 5_000);

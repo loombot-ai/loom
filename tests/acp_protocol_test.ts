@@ -8,6 +8,7 @@ import {
   AcpServer,
   type Backend,
   fromAcp,
+  mountCalls,
   modelValueOfSpec,
   project,
   promptText,
@@ -228,16 +229,15 @@ Deno.test("project: a sub-agent's calls are labelled with _meta.loom, prefixed i
   });
 });
 
-Deno.test("fromAcp: the startWorker.mcp call an agent would write, and the spec with the env and headers it cannot", () => {
+Deno.test("fromAcp: the startWorker.mcp call an agent would write, the spec with the env and headers it cannot, or why not", () => {
   assertEquals(
-    fromAcp({ name: "a", command: "srv", args: ["-x"], env: [{ name: "K", value: "v" }] }),
+    fromAcp({ name: " a ", command: "srv", args: ["-x"], env: [{ name: "K", value: "v" }] }),
     {
       name: "a",
       spec: { command: "srv", args: ["-x"], env: { K: "v" } },
       call: 'startWorker.mcp("a", "srv", ["-x"])',
     },
   );
-  assertEquals(fromAcp({ name: "a", command: "srv", env: [] }).call, 'startWorker.mcp("a", "srv")');
   assertEquals(
     fromAcp({
       type: "http",
@@ -251,6 +251,39 @@ Deno.test("fromAcp: the startWorker.mcp call an agent would write, and the spec 
       call: 'startWorker.mcp("b", "http://h/mcp")',
     },
   );
+  // WHAT toLoomSpec REFUSED, refused again, with a sentence: never sent as startWorker.mcp("", "").
+  assertEquals(fromAcp({ type: "sse", name: "c", url: "http://h/sse" }), {
+    name: "c",
+    refused: "the SSE transport is not spoken by loom (Streamable HTTP is)",
+  });
+  assertEquals(fromAcp({ name: "  ", command: "srv" }), {
+    name: "(unnamed)",
+    refused: "an MCP server needs a name",
+  });
+  assertEquals(fromAcp({ type: "http", name: "d" }), {
+    name: "d",
+    refused: "an http server needs a url",
+  });
+  assertEquals(fromAcp({ name: "e" }), { name: "e", refused: "a stdio server needs a command" });
+});
+
+Deno.test("mountCalls: one call starts every server at once and answers a short list; then one call per report", () => {
+  const calls = mountCalls([
+    fromAcp({ name: "a", command: "srv" }),
+    fromAcp({ type: "sse", name: "s", url: "http://h/sse" }),
+  ]);
+  assertEquals(calls.length, 2, "the start, then one report for the one started");
+  assert(
+    calls[0].includes('startWorker.mcp("a", "srv")') && calls[0].includes("Promise.allSettled"),
+  );
+  assert(
+    calls[0].includes(
+      '"s: not started — the SSE transport is not spoken by loom (Streamable HTTP is)"',
+    ),
+  );
+  assert(!calls[0].includes('startWorker.mcp("s"'));
+  assertEquals(calls[1], "return loomOpening[0];");
+  assertEquals(mountCalls([]), []);
 });
 
 Deno.test("model values: provider/model <-> provider:model, an entry name unchanged", () => {

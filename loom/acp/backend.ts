@@ -18,6 +18,7 @@ import {
   type Backend,
   fromAcp,
   modelValueOfSpec,
+  mountCalls,
   RPC,
   RpcError,
   type StopReason,
@@ -182,23 +183,26 @@ export class LoomBackend implements Backend {
       ? join(this.cfg.traceDir, id, "conversation.jsonl")
       : sessionPath(undefined, e.cwd);
     if (this.cfg.traceDir) await Deno.mkdir(join(this.cfg.traceDir, id), { recursive: true });
+    const servers = e.servers.map(fromAcp);
     const live = await LiveSession.open({
       ...agentOptions(this.cfg.args, entry, e.cwd),
       ...(this.cfg.systemLibraryDir ? { systemLibraryDir: this.cfg.systemLibraryDir } : {}),
       workdir: e.cwd,
       provider: spec,
       task: "",
-      // THE OPENING (`AgentWorker.#opening`): `startWorker.mcp` for each client
-      // server, one turn before the client's first message. So they are the ROOT's exactly as if it had started
-      // them, because it did: each costs it one slot, it can stop and restart it, its pushes and exit notice
-      // reach it, and a sub-agent does not see it. Each result is the load report a self-mount gets, or a
-      // refusal (the budget included) as that call's own error, and the session goes on.
+      // THE OPENING (`AgentWorker.#opening`): `startWorker.mcp` for each client server, concurrently, one turn
+      // before the client's first message (`mountCalls`). So they are the ROOT's exactly as if it had started them,
+      // because it did: each costs it one slot, it can stop and restart it, its pushes and exit notice reach it,
+      // and a sub-agent does not see it. Each server's load report is what a self-mount gets; a refusal (the
+      // budget, or a spec loom cannot start) is said by name, and the session goes on.
       opening: [
-        ...e.servers.map((s) => `return await ${fromAcp(s).call};`),
-        // A time limit makes the session a TASK (`TASK_ENTRY`), so its entry is read too.
+        ...mountCalls(servers),
+        // A time limit makes the session a TASK, so its entry is read too (`taskEntryRead`).
         ...(this.cfg.ttlSec ? taskEntryRead(this.cfg.systemLibraryDir) : []),
       ],
-      clientServers: Object.fromEntries(e.servers.map(fromAcp).map((s) => [s.name, s.spec])),
+      clientServers: Object.fromEntries(
+        servers.flatMap((s) => "spec" in s ? [[s.name, s.spec]] : []),
+      ),
       sessionFile,
       mode: "interactive",
     }, {

@@ -16,6 +16,7 @@ import { readRunText } from "../loom/run_gzip.ts";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { until } from "./poll.ts";
+import { fromAcp, mountCalls } from "../loom/acp/protocol.ts";
 import { childEnv } from "./spawned.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
@@ -24,12 +25,13 @@ const WHO = fromFileUrl(import.meta.resolve("./fixtures/who_mcp_server.ts"));
 const PUSHER = fromFileUrl(import.meta.resolve("./fixtures/pushing_mcp_server.ts"));
 const VERBOSE = fromFileUrl(import.meta.resolve("./fixtures/verbose_mcp_server.ts"));
 const SECRET = "s3cr3t-value";
-const MOUNT_A = `return await startWorker.mcp("a", ${
-  JSON.stringify(Deno.execPath())
-}, ["run","-A",${JSON.stringify(WHO)},"A"]);`;
-const READ_ENTRY = `return await read(${
-  JSON.stringify(join(repo, "loom/library/unattended-task"))
-});`;
+/** The opening's calls for the one client server "a": every server started at once, then "a"'s load report. */
+const MOUNT_A = mountCalls([
+  fromAcp({ name: "a", command: Deno.execPath(), args: ["run", "-A", WHO, "A"], env: [] }),
+]);
+/** The task entry's read, addressed from the system root the repl was given - no install's absolute path. */
+const READ_ENTRY = 'return await read(loom.libraries[0] + "/unattended-task");';
+const DEAF = fromFileUrl(import.meta.resolve("./fixtures/deaf_mcp_server.ts"));
 
 type Msg = Record<string, unknown>;
 // deno-lint-ignore no-explicit-any
@@ -100,8 +102,11 @@ async function acpRun(flags: string[], servers: string[], steps: unknown[]): Pro
       mcpServers: servers.map((n) => ({
         name: n,
         command: Deno.execPath(),
+        ...(n.startsWith("sse") ? { type: "sse", url: "http://127.0.0.1:9/sse" } : {}),
         args: n === "pusher"
           ? ["run", "-A", PUSHER, "--on-list"]
+          : n.startsWith("deaf")
+          ? ["run", "-A", DEAF]
           : n === "verbose"
           ? ["run", "-A", VERBOSE]
           : ["run", "-A", WHO, n.toUpperCase()],
@@ -153,23 +158,43 @@ function text(m: Stored): string {
 
 Deno.test("loom acp: the client's servers COUNT against the root's budget, and one past it is its own refusal", async () => {
   // Three slots: the root's repl, which runs the opening, and two servers.
-  const { msgs, trajectory } = await acpRun(["--max-processes", "3"], ["a", "b", "c"], [{
-    final: "done",
-  }]);
-  const { mine, results } = opening(msgs);
+  const { msgs } = await acpRun(["--max-processes", "3"], ["a", "b", "c"], [{ final: "done" }]);
+  const { results } = opening(msgs);
+  const summary = results.get("loom_opening_1")!;
+  assertEquals(summary.match(/^[abc]: started$/gm)?.length, 2, "two fit: " + summary);
   assertEquals(
-    [...results.values()].filter((r) => /^workers\.[abc]: 1 tool\n/.test(r)).length,
-    2,
-    "two fit",
+    summary.match(/^[abc]: not started — process budget exhausted/gm)?.length,
+    1,
+    "the third is refused, by name: " + summary,
   );
-  const refused = mine.filter((m) => m.meta?.error);
-  assertEquals(refused.length, 1, "the third is refused, as its own call's error");
-  assertStringIncludes(refused[0].meta.error, "process budget exhausted");
-  // Shown as any repl call that threw is shown: the error, not an empty result.
-  const observed = trajectory.steps.flatMap((st: Stored) => st.observation?.results ?? [])
-    .find((r: Stored) => r.source_call_id === refused[0].tool_call_id);
-  assertEquals(observed.content, refused[0].meta.error);
+  const reports = [...results.entries()].filter(([id]) => id !== "loom_opening_1").map(([, t]) =>
+    t
+  );
+  assertEquals(
+    reports.filter((r) => /^workers\.[abc]: 1 tool\n/.test(r)).length,
+    2,
+    "two load reports",
+  );
   assertEquals(msgs.filter((m) => m.from === "agent").length, 1, "and the session went on");
+});
+
+Deno.test("loom acp: the servers start CONCURRENTLY — two that never answer cost one handshake, not two", async () => {
+  const t0 = Date.now();
+  const { msgs } = await acpRun([], ["deaf1", "deaf2", "a"], [{ final: "done" }]);
+  const took = Date.now() - t0;
+  const summary = opening(msgs).results.get("loom_opening_1")!;
+  assertStringIncludes(summary, "a: started");
+  assertEquals(summary.match(/^deaf\d: not started/gm)?.length, 2, summary);
+  // One handshake bound (~15 s) for both, not one after the other (~30 s).
+  assert(took < 27_000, `the dead servers held each other back: ${took}ms`);
+});
+
+Deno.test("loom acp: a server loom cannot start is refused BY NAME in the opening, never sent as startWorker.mcp", async () => {
+  const { msgs } = await acpRun([], ["sse1", "a"], [{ final: "done" }]);
+  const summary = opening(msgs).results.get("loom_opening_1")!;
+  assertStringIncludes(summary, "sse1: not started — the SSE transport is not spoken by loom");
+  assertStringIncludes(summary, "a: started");
+  assert(!codes(msgs).join("\n").includes('startWorker.mcp("sse1"'), "never sent");
 });
 
 Deno.test("loom acp: the opening is ONE harness turn before the first message, and its report IS a self-mount's", async () => {
@@ -182,14 +207,16 @@ Deno.test("loom acp: the opening is ONE harness turn before the first message, a
     ["user", "loom"],
     ["assistant", "loom"],
     ["tool", "tool"],
+    ["tool", "tool"],
   ]);
   assert(mine.every((m) => msgs.indexOf(m) < first), "all of it before the client's first message");
   // No time limit, so not a task: the mounts alone, no entry read.
-  assertEquals(codes(msgs), [MOUNT_A]);
+  assertEquals(codes(msgs), MOUNT_A);
+  assertEquals(results.get("loom_opening_1"), "a: started");
   // The model's OWN start of the same server, through the same verb, after stopping the opening's.
   const own = msgs.filter((m) => m.role === "tool" && !/^loom_opening_/.test(m.tool_call_id))[0];
   assertStringIncludes(text(own), "workers.a: 1 tool");
-  assertEquals(results.get("loom_opening_1"), text(own), "the same report, byte for byte");
+  assertEquals(results.get("loom_opening_2"), text(own), "the same report, byte for byte");
   for (const m of mine.filter((m) => m.role === "tool")) {
     assert(!("elapsed_ms" in m.meta), "no time: it differs run to run");
   }
@@ -206,12 +233,12 @@ function codes(msgs: Stored[]): string[] {
 // servers); the entry read is a TASK's, and a task is a run with a time limit, on either front end.
 Deno.test("opening, ACP WITH a time limit: the mounts, then the task entry's read", async () => {
   const { msgs } = await acpRun(["--task-ttl", "600"], ["a"], [{ final: "done" }]);
-  assertEquals(codes(msgs), [MOUNT_A, READ_ENTRY]);
-  assertStringIncludes(opening(msgs).results.get("loom_opening_2")!, "name: unattended-task");
+  assertEquals(codes(msgs), [...MOUNT_A, READ_ENTRY]);
+  assertStringIncludes(opening(msgs).results.get("loom_opening_3")!, "name: unattended-task");
 });
 
 Deno.test("opening, ACP with NO time limit: the mounts alone, and none at all without servers", async () => {
-  assertEquals(codes((await acpRun([], ["a"], [{ final: "done" }])).msgs), [MOUNT_A]);
+  assertEquals(codes((await acpRun([], ["a"], [{ final: "done" }])).msgs), MOUNT_A);
   assertEquals(codes((await acpRun([], [], [{ final: "done" }])).msgs), []);
 });
 

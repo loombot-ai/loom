@@ -435,7 +435,7 @@ export function toolSchemas(): NativeSchema[] {
 }
 
 /** What the model reads before the opening's calls (`AgentWorker.#opening`). */
-export const OPENING_NOTE =
+const OPENING_NOTE =
   "[loom] Before the first message, loom ran the calls below in your repl to set this session up. Their " +
   "results are real, and what they started is yours, as if you had started it.";
 

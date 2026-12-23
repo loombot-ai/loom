@@ -236,7 +236,7 @@ export function sessionOptions(
     ...(ctx.mode === "task" && taskTtlRaw(args) !== undefined
       ? { rolloutTtlSec: Number(taskTtlRaw(args)) }
       : {}),
-    // A time limit makes the run a TASK, and a task's opening reads its entry (`TASK_ENTRY`): task mode always
+    // A time limit makes the run a TASK, and a task's opening reads its entry (`taskEntryRead`): task mode always
     // has one (`--task-ttl` or the default), an interactive run only when `--task-ttl` is given.
     ...(ctx.mode === "task" || args["task-ttl"] !== undefined ? { opening: taskEntryRead() } : {}),
     ...(ctx.seed ? { seed: ctx.seed } : {}),
