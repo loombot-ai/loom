@@ -1,27 +1,25 @@
-// GET /pairing ASKS WHO IS CALLING — AND A BROWSER THAT IS ALREADY PAIRED IS SENT IN, NOT SHOWN A CODE BOX.
+// GET /pairing ASKS WHO IS CALLING -- AND A BROWSER THAT IS ALREADY PAIRED IS SENT IN, NOT SHOWN A CODE BOX.
+// Showing a code for every request to the door would let a stale tab, a bookmark or a typed address put
+// a fresh five-minute way in on the terminal that nobody was going to type.
 //
-// Xiaohu, 2026-10-06: "a browser that is already paired must not ask for a pairing code". The line that made it
-// ask was `opts.showPairCode?.()` running for EVERY request to the door, so a stale tab, a bookmark or a person
-// who typed the address put a fresh five-minute way in on the terminal - one nobody was going to type.
-//
-// THE CALLERS, and what each of them gets now (`routes.ts`, the `PAIRING_PREFIX` branch):
+// THE CALLERS, and what each of them gets (`routes.ts`, the `PAIRING_PREFIX` branch):
 //
 //   a live device cookie   the app, by redirect: this browser came through the door already, so there is
 //                          nothing to pair and nothing to print
 //   a person who opened it no `next`, and the showing - which is the reason the line exists at all
 //   a request SENT here    the page with nothing shown and nothing minted, because this browser may still
 //                          hold a device key and sign itself back in (`client/device.js` `signIn`) - the
-//                          case after a session cookie expires, 2026-11-08. If that sign-in FAILS the page
-//                          asks for a code itself (`POST /pairing/code`) and the digits appear then, which
-//                          is what keeps the cleared-site-data caller working (t20261021-003315-7b45)
+//                          case after a session cookie expires. If that sign-in FAILS the page asks for a
+//                          code itself (`POST /pairing/code`) and the digits appear then, which keeps a
+//                          browser with cleared site data working
 //   a revoked or unknown device, treated as the case above: the server has nothing to recognise
 //
 // WHY THIS FILE HAS ITS OWN TABLES rather than `{ ...AUTH }` (`tests/authed.ts`): case three needs a device it
 // can REVOKE, and that file's device is shared by every suite in the run.
 //
-// The "who asked" line is on stderr and is about evidence, not behaviour: it is here because an unexpected
-// GET /pairing should be answerable afterwards, and the assertion that matters most is the negative one - the
-// code itself is never in it.
+// The "who asked" line is on stderr and is about evidence, not behaviour: an unexpected GET /pairing
+// should be answerable afterwards, and the assertion that matters most is the negative one - the code
+// itself is never in it.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
@@ -229,22 +227,19 @@ Deno.test("pairing: a REVOKED device's cookie is answered as unpaired — the pa
 });
 
 Deno.test("pairing: EVERY request for the door leaves a line saying who asked — and never the code", async () => {
-  // THE EVIDENCE (Xiaohu, 2026-10-06): "why did a browser ask for /pairing when it is already paired" is the
-  // question this line exists to make answerable, so it carries the two things that answer it - which page sent
-  // the browser here, and which device the request was holding.
+  // THE EVIDENCE: the line answers "why did a browser ask for /pairing when it is already paired" with the
+  // two facts that answer it -- which page sent the browser here, and which device the request was holding.
   //
-  // THE NEGATIVE HALF IS THE ONE THAT MATTERS: a code in that line would be a code in loombot's log, which is the
-  // hole the whole feature closed - so the live code is asserted ABSENT by name, and no code-shaped run is
-  // allowed either. `console.error` is swapped for the duration of two requests because the line has no sink to
-  // inject: it IS the log, which is the point of it.
+  // THE NEGATIVE HALF IS THE ONE THAT MATTERS: a code in that line would be a code in loombot's log, so the
+  // live code is asserted ABSENT by name, and no code-shaped run is allowed either. `console.error` is
+  // swapped for the duration of two requests because the line has no sink to inject: it IS the log.
   //
-  // **AND IT SAYS WHICH OF THE TWO REASONS A REQUEST WAS SHOWN NOTHING** (2026-11-08). The condition that used
-  // to end that line (`held === undefined && !show`) could never be true, so it never named one - and a page
-  // with no code behind it is exactly the state that took an investigation. So both branches are asserted
-  // here, by the words `pair_code.ts` `pairDoor` returns for them.
+  // AND IT SAYS WHICH OF THE TWO REASONS A REQUEST WAS SHOWN NOTHING, by the words `pair_code.ts`
+  // `pairDoor` returns for each branch; both branches are asserted.
   //
-  // MUTANT: delete the `console.error` in the route. This fails. MUTANT: put the old condition back, or
-  // answer `pairDoor` with an empty `why` for either branch - the two assertions below fail on their own line.
+  // MUTANT: delete the `console.error` in the route. This fails. MUTANT: a condition that never names a
+  // reason, or `pairDoor` answering an empty `why` for either branch - the two assertions below fail on
+  // their own line.
   await withServer(async ({ base, cookie, deviceId, codes }) => {
     const said: string[] = [];
     const real = console.error;
@@ -305,18 +300,16 @@ Deno.test("pairing: EVERY request for the door leaves a line saying who asked �
 });
 
 Deno.test("pairing: a RESTART makes every browser a stranger — and the stranger gets its code by ASKING", async () => {
-  // THE CARD (Xiaohu, 2026-10-21, t20261021-003315-7b45), and the fact that made it recur (2026-11-08): a
-  // session cookie expiring and a process restarting are the SAME arrival. `sessions.ts` keeps sessions in
-  // memory and gives each fifteen ABSOLUTE minutes, and `auth.ts` `sessionCookie` writes the same span as
-  // `Max-Age`, so a browser left idle for a quarter of an hour comes back with a cookie the table has already
-  // expired. The guard turns it to the door with a `next`, and the door used to mint and print a code on the
-  // way - one line under a boot line saying "already paired".
+  // A session cookie expiring and a process restarting are the SAME arrival: `sessions.ts` keeps sessions
+  // in memory with fifteen ABSOLUTE minutes each, and `auth.ts` `sessionCookie` writes the same span as
+  // `Max-Age`, so a browser idle for a quarter of an hour comes back with a cookie the table has expired.
+  // The guard turns it to the door with a `next`.
   //
-  // IT MAY NOT SHOW ONE AND IT MUST NOT REFUSE ONE. The browser that was merely idle holds its device key and
-  // signs itself in, so those digits are ones nobody types (the test below this is that caller); the browser
-  // whose site data was wiped holds nothing and needs them - and from inside one GET the two are identical,
-  // because the key never travels on a navigation (`pair_code.ts` `pairDoor`). So the page asks, once, after
-  // a sign-in that failed, and this test's second half is that request.
+  // IT MAY NOT SHOW A CODE AND IT MUST NOT REFUSE ONE. The browser that was merely idle holds its device key
+  // and signs itself in (the test below this is that caller); the browser whose site data was wiped holds
+  // nothing and needs the digits -- and from inside one GET the two are identical, because the key never
+  // travels on a navigation (`pair_code.ts` `pairDoor`). So the page asks, once, after a sign-in that
+  // failed, and this test's second half is that request.
   //
   // MUTANT: answer `pairDoor` with `show: true` for a request that was sent here. The first half fails on all
   // three of stdout, the log line and the store. MUTANT: drop `case "/code"` from the switch in `routes.ts`.
@@ -361,8 +354,8 @@ Deno.test("pairing: a RESTART makes every browser a stranger — and the strange
     assertEquals(shown.err, [], "and the log has no code line either");
     assertEquals(codes.live(), undefined, "nothing was minted, so there is no code anywhere yet");
 
-    // **AND THE CALLER THAT CANNOT SIGN ITSELF IN STILL GETS ONE** - the 2026-10-21 correction, which must not
-    // be weakened by any of this: a browser with no key sends this, and only after its sign-in failed.
+    // AND THE CALLER THAT CANNOT SIGN ITSELF IN STILL GETS ONE: a browser with no key sends this, and only
+    // after its sign-in failed.
     const asked = await req(base, "/pairing/code", { method: "POST", headers: BROWSER });
     assertEquals(asked.status, 204, "the ask is served");
     const live = codes.live();
@@ -389,16 +382,13 @@ Deno.test("pairing: a RESTART makes every browser a stranger — and the strange
 });
 
 Deno.test("pairing: a browser whose session EXPIRED signs itself back in — no code, and nothing asked", async () => {
-  // XIAOHU, TWICE (2026-11-08): six digits printed on a machine that was already paired, and his model of it
-  // was right. `SESSION_TTL_MS` is fifteen ABSOLUTE minutes (`sessions.ts` `verify` refuses an expired id
-  // rather than extending it) and the cookie's `Max-Age` is the same 900 (`auth.ts` `sessionCookie`), so a
-  // browser left alone for a quarter of an hour comes back to the guard with a cookie the table has already
-  // expired - and with its DEVICE KEY still in its own IndexedDB, which no cookie expiry touches.
+  // An idle browser comes back with an expired session cookie (fifteen ABSOLUTE minutes, `sessions.ts`
+  // `SESSION_TTL_MS`; `verify` refuses an expired id rather than extending it; `Max-Age` is the same 900)
+  // and with its DEVICE KEY still in its own IndexedDB, which no cookie expiry touches.
   //
-  // THIS TEST RUNS THAT BROWSER'S SIDE ITSELF, with the fixture's own key, which is the only way a suite can
-  // hold the caller that caused the report. The exchange is `client/device.js` `signIn` to the byte -
-  // challenge, sign, session - and the assertions that matter are the NEGATIVES: the terminal untouched, the
-  // store empty, and nothing asked for.
+  // THIS TEST RUNS THAT BROWSER'S SIDE ITSELF, with the fixture's own key: the exchange is
+  // `client/device.js` `signIn` to the byte (challenge, sign, session), and the assertions that matter are
+  // the NEGATIVES: the terminal untouched, the store empty, and nothing asked for.
   //
   // MUTANT: make `pairDoor` show for a request that was sent here. `shown.out` is no longer empty and this
   // fails on that line, whatever the exchange below does.

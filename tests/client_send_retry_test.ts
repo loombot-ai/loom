@@ -1,15 +1,10 @@
-// THE SEND THAT TIMES OUT WHILE THE LINK IS DOWN DIALS AGAIN AND LANDS, ONCE (card t20261028-032448-c1de),
-// AND THE ONE PREDICATE IT ASKS IS THE RESUME PATH'S OWN (card t20261028-042133-a642).
+// THE SEND THAT TIMES OUT WHILE THE LINK IS DOWN DIALS AGAIN AND LANDS, ONCE, and the one predicate it
+// asks is the resume path's own. An edge redeploy drops every open WebSocket while the client is
+// already re-dialling (RESUME_REDIAL_MS, 10s), so a send must not tell the person to press Enter again
+// in the window the page is repairing. The give-up is ONE number, `SEND_CEILING_MS` (15s), armed at the
+// press and never re-armed; `SEND_DEADLINE_MS` only says when the page stops waiting quietly and asks.
 //
-// XIAOHU'S REPORT, twice in one night (2026-10-27): "no answer from the machine -- your message is still in
-// the box, and Enter sends it again". It was not a product bug in the ordinary sense - it was the edge being
-// redeployed, every open WebSocket dropping, and the client already re-dialling - so the person was told to
-// press Enter again in exactly the window the page was repairing. Two timers that should not meet: a
-// re-dial takes RESUME_REDIAL_MS (10s) and a send gave up at 15s. SINCE card t20261028-235452-8112 THAT
-// FIFTEEN IS ONE NUMBER: `SEND_CEILING_MS`, armed at the press and never re-armed -- `SEND_DEADLINE_MS`
-// only says when the page stops waiting quietly and asks.
-//
-// WHAT IS ASSERTED HERE, and it is the whole of the card:
+// Asserted:
 //   1. a send whose link is dead is not handed to that link, re-dials, and lands on its own - no second press;
 //   2. it happens ONCE, and the message is never sent twice: the retry carries the SAME id, so the answer to
 //      the first attempt is still the one this page is waiting for;
@@ -18,21 +13,20 @@
 //      of a message that is about to be taken is a duplicate a person reads twice;
 //   5. and the words never leave the box, whichever way it ends.
 //
-// THE MUTANTS THIS FILE EXISTS TO FAIL (see `client/conversation.js` `armTheDeadline`/`armTheCeiling`):
+// The mutants (`client/conversation.js` `armTheDeadline`/`armTheCeiling`):
 //   - arm a second deadline anywhere (in the retry, or in the probe's answer) -> `tests/client_two_clocks_test.ts`
-//     reds on "one press, two clocks and no third", which is the whole of the card;
+//     reds on "one press, two clocks and no third";
 //   - arm the ceiling from the probe's callback instead of at the press -> case 3 reds (a probe that never
-//     answers then leaves the composer waiting for ever, and the sentence never comes);
+//     answers then leaves the composer waiting for ever);
 //   - re-send with a NEW id -> case 1's same-id assertion reds, and the machine takes two messages;
 //   - build the retried frame without `text` -> case 1 and case 5 both red;
 //   - treat "the ping answered" as "dead" -> case 4 reds (a duplicate is sent to a slow machine);
 //   - queue a second copy of a frame that never left (`pending`) -> case 1's "once" reds.
 //
-// WHY THE PAGE IS BUILT WITH A STUB PLATFORM: the one fact the page cannot make itself is "is the relay link
-// dead", and it is the fact the whole retry turns on. `tests/page_script.ts` `SESSION_LINK_STUB_JS` builds
-// the SERVED page with `./platform.js` replaced - the same substitution `tools/client_build.ts` makes for the
-// relay's own build - and the stub's answer is one global the test moves (`tests/fixtures/platform_link_stub.js`,
-// `globalThis.__link`). Everything else the page touches is the real thing.
+// The one fact the page cannot make itself is "is the relay link dead", so `tests/page_script.ts`
+// `SESSION_LINK_STUB_JS` builds the SERVED page with `./platform.js` replaced (the substitution
+// `tools/client_build.ts` makes for the relay build), and the stub's answer is one global the test moves
+// (`tests/fixtures/platform_link_stub.js`, `globalThis.__link`). Everything else is the real thing.
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loombot_page.ts";
 import { SESSION_LINK_STUB_JS } from "./page_script.ts";
@@ -66,8 +60,8 @@ function sends(p: { sent: string[] }): { id?: string; text?: string; uploads?: s
 /** A page with a session open and its socket up: what a person is looking at when they press Enter. */
 function openPage() {
   const timers: Armed[] = [];
-  // THE CLOCK IS THE TEST'S (card t20261028-235452-8112): the ceiling is counted from the press with
-  // `Date.now()`, so a test that fired by wall time would be firing 14 998 ms, not 15 000.
+  // THE CLOCK IS THE TEST'S: the ceiling is counted from the press with `Date.now()`, so a test that fired
+  // by wall time would be firing 14 998 ms, not 15 000.
   const clock = { at: 0 };
   const p = runPage({ here: "w", timers, clock, script: SESSION_LINK_STUB_JS });
   p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
@@ -236,10 +230,9 @@ Deno.test(
     sanitizeOps: false,
     sanitizeResources: false,
     fn: async () => {
-      // THE SHAPE XIAOHU ACTUALLY HIT (2026-10-27): the message left the page on a socket that was a link at
-      // the time, the edge was redeployed under it, and the answer could never come. Everything about this
-      // path is the duplicate's preamble - the message may well have arrived - so what is asserted is that the
-      // page sends it once more, under the SAME id, and that one answer settles it however many arrive.
+      // THE REDEPLOY SHAPE: the message left the page on a socket that was a link at the time, the edge went
+      // away under it, and the answer can never come. The message may well have arrived, so the page sends it
+      // once more under the SAME id, and one answer settles it however many arrive.
       const { p, timers } = openPage();
       const l = link();
       l.dead = false;
@@ -293,28 +286,22 @@ Deno.test(
 );
 
 /**
- * THE SEAM HAS TWO SIDES AND BOTH MUST ANSWER EVERY NAME THE PAGE ASKS FOR (cards a642 / c1de).
+ * THE SEAM HAS TWO SIDES AND BOTH MUST ANSWER EVERY NAME THE PAGE ASKS FOR. `client/conversation.js`
+ * imports `./platform.js`, and WHICH FILE THAT IS is decided by a build (`tools/client_build.ts`
+ * `PLATFORM_SEAM`): loombot gets `platform.js`, the relay gets `platform.relay.js`. A name missing from
+ * one is not a compile error anywhere -- the relay's build only warns (`import-is-undefined`) -- and the
+ * page would call `undefined` while a person waits for a message to go out. The fake-DOM tests run
+ * against a stub that HAS every name, so they cannot see it.
  *
- * `client/conversation.js` imports `./platform.js`, and WHICH FILE THAT IS is decided by a build
- * (`tools/client_build.ts` `PLATFORM_SEAM`): loombot gets `platform.js`, the relay gets `platform.relay.js`.
- * So a name the page calls through `platform` has to exist in BOTH, and a missing one is not a compile error
- * anywhere - the relay's build warns (`import-is-undefined`) and, if nobody reads the warning, the page calls
- * `undefined` at the moment a person is waiting for a message to go out.
- *
- * THAT IS NOT HYPOTHETICAL: `probeLink` was written as a private function in `platform.relay.js` and the page
- * called `platform.probeLink`, which the relay's own build showed as `Import "probeLink" will always be
- * undefined`. The fake-DOM tests below could not have caught it - they run against a stub that HAS the name.
- *
- * THIS IS A SOURCE-LEVEL CLAIM and says so: `platform.js` cannot be imported in this rig without the build's
- * own defines (`LOOM_DEVICE_PREFIX` and its neighbours). What it pins is exactly the mistake - a name exported
- * by one home and not the other - and nothing about what the two do with it, which is what the tests above and
- * in `tests/client_resume_redial_test.ts` are for.
+ * THIS IS A SOURCE-LEVEL CLAIM: `platform.js` cannot be imported in this rig without the build's own
+ * defines (`LOOM_DEVICE_PREFIX` and its neighbours). It pins a name exported by one home and not the
+ * other, and nothing about what the two do with it, which is what the tests above and
+ * `tests/client_resume_redial_test.ts` are for.
  */
 Deno.test("client: every name the page asks the platform for is exported by BOTH homes", async () => {
-  // THE SEAM GREW ON 2026-11-01 (card t20261101-013054-4075): the page subscribes to the link coming up, and
-  // asks whether the socket it holds is riding that connection. Both are names the page calls through
-  // `platform`, so both must exist on both sides - and the edge's answers are the only ones that do anything,
-  // which is exactly the pair this test cannot see going missing.
+  // The page also subscribes to the link coming up, and asks whether the socket it holds is riding that
+  // connection. Both are names the page calls through `platform`, so both must exist on both sides, and
+  // only the edge's answers do anything.
   const SEAM = [
     "linkIsDead",
     "probeLink",
@@ -335,15 +322,13 @@ Deno.test("client: every name the page asks the platform for is exported by BOTH
 });
 
 /**
- * ═══ A SWAPPED SOCKET IS NOT THE SESSION ENDING (2026-11-07) ═══
+ * ═══ A SWAPPED SOCKET IS NOT THE SESSION ENDING ═══
  *
- * THE OWNER'S REPORT, intermittent and only on a slow link: the message IS in the transcript, and the sentence
- * beside the box said it had never been sent. One of the ways that happens is structural rather than slow: the
- * ack is written to the ONE socket the frame arrived on (`loombot/routes.ts`), so when the page swaps its own
- * exchange -- `replaceSocket`, which the link coming up calls when the socket it holds was riding the
- * connection that died -- the answer has nowhere to land, and the close the swap causes is DELIVERED TO NOBODY
- * (`openSocket` guards every handler with `s === ws`). `onClose` is the one place that re-sends a frame that
- * has left (`putTheFrameBack`), so without the call below the frame is never asked about again.
+ * The ack is written to the ONE socket the frame arrived on (`loombot/routes.ts`), so when the page swaps
+ * its own exchange (`replaceSocket`, called when the link comes up under a socket riding the connection
+ * that died) the answer has nowhere to land, and the close the swap causes is DELIVERED TO NOBODY
+ * (`openSocket` guards every handler with `s === ws`). `onClose` is the usual place that re-sends a
+ * frame that has left (`putTheFrameBack`), so `replaceSocket` must do it too.
  *
  * MUTANT: drop `putTheFrameBack(sending)` from `replaceSocket` in `client/conversation.js` and this reds on
  * "the frame that had gone was put back on the new one".
