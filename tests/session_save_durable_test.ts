@@ -19,7 +19,7 @@ import { contentText } from "../loom/content.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { appendSession, openConversation, writeSession } from "../loom/sessions.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const CONVO = "conversation.jsonl";
 
@@ -432,7 +432,3 @@ Deno.test("traces: an append that dies halfway is rolled back there too", async 
   assertEquals(body.length, 2, "and both messages are in it");
   await Deno.remove(dir, { recursive: true });
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

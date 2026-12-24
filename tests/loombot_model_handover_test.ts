@@ -1,7 +1,6 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { dirname } from "@std/path";
 import { fixture, SWITCHED_MAX_CONTEXT } from "./fixtures/loombot_registry.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -81,7 +80,3 @@ Deno.test("loombot: the choice reaches the running tree at its next turn, and th
     await f.cleanup();
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

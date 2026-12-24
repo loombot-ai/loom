@@ -13,7 +13,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { dirname, fromFileUrl, join } from "@std/path";
 import { childEnv } from "./spawned.ts";
 import { until } from "./poll.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { atTerminal, ptySupport } from "./fixtures/tui_pty.ts";
 import { addPii, piiPath } from "../loom/pii.ts";
 import { clearProviderRegistry, configPath, missingKeyEntry } from "../loom/providers/config.ts";
@@ -476,7 +476,3 @@ Deno.test("every front end resolves through chooseProvider, and none keeps a cop
     assert(!src.includes("missingKeyEntry"), f + " keeps its own key check");
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

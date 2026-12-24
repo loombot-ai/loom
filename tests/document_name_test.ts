@@ -21,7 +21,7 @@ import {
   toConverse,
   withTextForDocuments,
 } from "../loom/providers/bedrock.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** The request with its prompt-cache points taken off. The cache is always on (round-2 D3), and a test of a
  * block's SHAPE is not a test of where the points go — the `cache:` and `ttl:` tests pin those. */
@@ -561,7 +561,3 @@ Deno.test("toConverse: a document-only user message gets a text block, as Bedroc
   const withWords = [{ text: "read this" }, { document: { format: "pdf" } }];
   assertEquals(withTextForDocuments(withWords), withWords);
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

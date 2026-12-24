@@ -37,7 +37,7 @@ import { ShellWorker } from "../loom/worker/shell.ts";
 import { Repl } from "../loom/repl/repl.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { pidAlive, reapTree, unusedSleepSeconds } from "./spawned.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { until } from "./poll.ts";
 import { NEVER } from "./fixtures/never.ts";
 
@@ -691,5 +691,3 @@ Deno.test("process group: a harness SIGKILLed mid bounded call — the repl kill
     await harness.status.catch(() => {});
   }
 });
-
-removeScratchAtEnd();

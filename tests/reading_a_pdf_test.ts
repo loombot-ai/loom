@@ -11,7 +11,7 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { BUILTIN_DIR } from "../loom/library.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * A ONE-PAGE PDF carrying `text`, written by hand: catalog, page tree, page, content stream, one font.
@@ -108,5 +108,3 @@ Deno.test('reading-a-pdf: a scanned page (no text layer) answers "" and does not
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
-
-removeScratchAtEnd();

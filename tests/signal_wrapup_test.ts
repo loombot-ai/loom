@@ -21,7 +21,7 @@ import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { readRunText } from "../loom/run_gzip.ts";
 import { until } from "./poll.ts";
 import { Pty, ptySupport } from "./fixtures/tui_pty.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 // What the tests spawn, imported so `tools/test_changed.ts`'s graph connects this file to the code it drives.
 import "../loom/acp/mod.ts";
 import "../loom/main.ts";
@@ -213,5 +213,3 @@ Deno.test({
     }
   },
 });
-
-removeScratchAtEnd();

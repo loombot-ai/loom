@@ -31,7 +31,7 @@ import { pairBanner, pairBootLine, PairCode, printPairLine } from "../loombot/pa
 import { Registry } from "../loombot/registry.ts";
 import { SessionTable } from "../loombot/sessions.ts";
 import { serveRegistry } from "../loombot/serve.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** The address a code line points at in these tests: the LINE is not what they are about. */
 const AT = "http://127.0.0.1:7777";
@@ -443,6 +443,3 @@ Deno.test("pairing: a browser whose session EXPIRED signs itself back in — no 
     assertEquals(codes.live(), undefined, "and nothing was minted, because nothing was needed");
   });
 });
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

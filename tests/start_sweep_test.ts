@@ -9,7 +9,7 @@ import { START_SWEEP_BUDGET_MS, sweepStaleRunDirsAtStart, writeOwner } from "../
 import { childEnv, reapTree, unusedSleepSeconds } from "./spawned.ts";
 import { spawnAcp } from "../loom/acp/client.ts";
 import { recordSpawn, snapshot as psSnapshot } from "../loom/doctor.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { atTerminal, ptySupport } from "./fixtures/tui_pty.ts";
 import { startNotes } from "../loom/start_notes.ts";
 import { notice, resetStore, snapshot } from "../loom/cli/store.ts";
@@ -558,6 +558,3 @@ Deno.test("start notes: with no UI attached a note is stderr (loom acp, loombot)
   notes.note("[loom] start-time cleanup could not remove X: denied");
   assertEquals(stderr, ["[loom] start-time cleanup could not remove X: denied"]);
 });
-
-// The fixture workdirs `scratchDir()` makes go with this file (`fixtures/scratch.ts`).
-removeScratchAtEnd();

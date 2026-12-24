@@ -5,7 +5,14 @@
 // The wrapper's whole job is the sentence that exit produces, so the sentence is what is pinned here -
 // without running a suite, because a test that reproduces the death would need the death.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { deathSentence, parseJunit, TEST_ARGS, timingTable } from "../tools/run_tests.ts";
+import {
+  deathSentence,
+  parseJunit,
+  sweepTemp,
+  TEST_ARGS,
+  timingTable,
+} from "../tools/run_tests.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("a runner killed by SIGSEGV is named as the RUNNER, with the exit and no failing test", () => {
   const line = deathSentence(139, "SIGSEGV");
@@ -95,4 +102,41 @@ Deno.test("timings: the table says what its column is NOT, and names the file wi
 Deno.test("timings: a report with nothing in it is an empty table, not a throw", () => {
   assertEquals(parseJunit("<testsuites></testsuites>"), []);
   assertEquals(parseJunit(""), []);
+});
+
+Deno.test("temp sweep: the run's root goes, and each test file's dirs are counted by the name scratchDir gives them", async () => {
+  const made = await scratchDir("probe-");
+  assert(
+    made.split("/").pop()!.startsWith("run_tests_test-probe-"),
+    "scratchDir names its file: " + made,
+  );
+  const root = await Deno.makeTempDir({ prefix: "loom-test-run-" });
+  for (const n of ["a_test-x-1", "a_test-y-2", "b_test-z-3", "stray-4"]) {
+    await Deno.mkdir(root + "/" + n);
+  }
+  assertEquals(
+    await sweepTemp(root),
+    "TEMP DIRS: removed the 4 the run left - a_test 2, (made by no named test file) 1, b_test 1.",
+  );
+  assertEquals(await Deno.stat(root).then(() => true, () => false), false, "the root is gone");
+  assertEquals(await sweepTemp(root), "TEMP DIRS: the run left none.");
+});
+
+Deno.test("temp sweep: a run through the runner points TMPDIR at its own root and names the file that left a dir", async () => {
+  const dir = await scratchDir("runner-probe-");
+  const probe = dir + "/zz_sweep_probe_test.ts";
+  await Deno.writeTextFile(
+    probe,
+    "import { scratchDir } from " +
+      JSON.stringify(new URL("./fixtures/scratch.ts", import.meta.url).href) + ";\n" +
+      'Deno.test("makes one dir", async () => { await scratchDir("left-"); });\n',
+  );
+  const out = await new Deno.Command(Deno.execPath(), {
+    args: ["run", "-A", new URL("../tools/run_tests.ts", import.meta.url).pathname, probe],
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  const said = new TextDecoder().decode(out.stdout);
+  assertEquals(out.code, 0, said + new TextDecoder().decode(out.stderr));
+  assertStringIncludes(said, "TEMP DIRS: removed the 1 the run left - zz_sweep_probe_test 1.");
 });

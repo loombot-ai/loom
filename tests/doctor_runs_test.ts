@@ -18,7 +18,7 @@ import {
   unsealedScratchOffer,
 } from "../loom/doctor_runs.ts";
 import { compressFinal, readRunText } from "../loom/run_gzip.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const DAY = 86_400_000;
 
@@ -286,5 +286,3 @@ Deno.test("doctor runs: a FINISHED MERGE'S LEFTOVER (a crash after the .gz renam
   assertEquals(await readRunText(usage), rows, "and once after it");
   assertEquals((await runsReport(workdir)).plainFinal, []);
 });
-
-removeScratchAtEnd();

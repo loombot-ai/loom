@@ -1,7 +1,7 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
 import { spawnAcp } from "../loom/acp/client.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 // A stand-in for `loom acp` (`command`): it prints ONE message once the test creates the marker, then holds stdin.
 Deno.test("client until(): a wait that timed out is gone - a later message never reaches its predicate", async () => {
@@ -29,5 +29,3 @@ Deno.test("client until(): a wait that timed out is gone - a later message never
     await acp.close();
   }
 });
-
-removeScratchAtEnd();

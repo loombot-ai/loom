@@ -16,7 +16,7 @@ import { begin } from "./fixtures/one_task.ts";
 import { childEnv } from "./spawned.ts";
 import { spawnAcp } from "../loom/acp/client.ts";
 import { until } from "./poll.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** What `w`'s trace file holds right now, one message per line. */
 const onDisk = (w: AgentWorker): ChatMessage[] =>
@@ -286,5 +286,3 @@ Deno.test("loom acp: a SIGKILL mid-call leaves the running call in the trace and
   assertStringIncludes(trace, '"repl_run"', "the running call is in the trace a SIGKILL left");
   assertStringIncludes(await Deno.readTextFile(trajectory), "repl_run");
 });
-
-removeScratchAtEnd();

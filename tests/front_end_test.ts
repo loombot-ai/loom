@@ -15,7 +15,7 @@ import { sessionOptions } from "../loom/main.ts";
 import { LoomBackend } from "../loom/acp/backend.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { testProvider } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const WEB = FRONT_END_LINE.web;
 const TERMINAL = FRONT_END_LINE.terminal;
@@ -308,7 +308,3 @@ Deno.test("session: whether traces are written is not an option (modes round 2)"
   };
   assertEquals(Object.keys(o), ["traces"]);
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

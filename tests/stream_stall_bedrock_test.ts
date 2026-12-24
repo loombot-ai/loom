@@ -9,7 +9,6 @@ import { MidStreamError, TurnDeadlineError } from "../loom/providers/retry.ts";
 import { fakeBedrockStream } from "./fixtures/fake_streams.ts";
 import { withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
 import { onFakeClock, RATE } from "./fixtures/fake_clock.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 import {
   bedrock,
   FIRST_R,
@@ -145,7 +144,3 @@ Deno.test({
     }
   },
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

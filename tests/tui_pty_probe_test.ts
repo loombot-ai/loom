@@ -3,7 +3,6 @@
 // on a machine with a pty, one reason on a machine without. A mix is a probe that raced.
 import { assertEquals } from "@std/assert";
 import { ptySupport } from "./fixtures/tui_pty.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 Deno.test("ptySupport: forty probes, eight at a time, all give the same answer", async () => {
   const lanes = Array.from({ length: 8 }, async () => {
@@ -14,5 +13,3 @@ Deno.test("ptySupport: forty probes, eight at a time, all give the same answer",
   const answers = (await Promise.all(lanes)).flat();
   assertEquals([...new Set(answers)], [answers[0]], "the probes disagree");
 });
-
-removeScratchAtEnd();

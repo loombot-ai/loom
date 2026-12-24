@@ -53,7 +53,7 @@
  */
 import { join, relative } from "@std/path";
 import { probesIn } from "./probe_gate.ts";
-import { deathSentence, TEST_ARGS } from "./run_tests.ts";
+import { deathSentence, newTempRoot, sweepTemp, TEST_ARGS } from "./run_tests.ts";
 
 /** The env flag `run_tests.ts` has carried since 2026-10-16; the coverage run is the same suite, so it gets it. */
 const V8_FLAGS = "--no-concurrent-recompilation";
@@ -368,15 +368,17 @@ if (import.meta.main) {
 
   // THE SUITE, WITH THE SAME DOOR `run_tests.ts` OPENS: a runner that dies of a signal has produced NO verdict, and
   // the sentence says so instead of leaving passing tests above a 139.
+  const tempRoot = await newTempRoot();
   const child = new Deno.Command("deno", {
     args: [...TEST_ARGS, "--coverage=" + raw, ...rest],
-    env: { ...Deno.env.toObject(), DENO_V8_FLAGS: V8_FLAGS },
+    env: { ...Deno.env.toObject(), DENO_V8_FLAGS: V8_FLAGS, TMPDIR: tempRoot },
     cwd: root,
     stdin: "inherit",
     stdout: "inherit",
     stderr: "inherit",
   }).spawn();
   const status = await child.status;
+  console.log(await sweepTemp(tempRoot));
   const sentence = deathSentence(status.code, status.signal);
   if (sentence !== null) Deno.stderr.writeSync(new TextEncoder().encode(sentence + "\n"));
   if (status.code !== 0) {

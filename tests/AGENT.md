@@ -43,13 +43,11 @@ cost a night here:
   `tests/client_panel_address_test.ts` read back `loom-client.v1.dead.sig`, a lease written under the shared
   id `0ff668d0...`, and reported it as "the second machine overwrote the first one's lease".
 
-**A temp dir is made through `tests/fixtures/scratch.ts`, and the file ENDS with `removeScratchAtEnd()`.**
-The registry is per FILE because an isolate is per file, so a fixture's dir is registered by whichever test
-file reached it — which is why the line goes in the TEST file and not in the fixture. `scratchDir(prefix)`
-replaces `Deno.makeTempDir({ prefix })` one for one (`scratchDirSync` the synchronous one), and
-`tests/scratch_registration_test.ts` fails if any file under `tests/` calls `Deno.makeTempDir*` by hand, or
-reaches a `scratchDir` call without that last line, and prints the files and lines to fix. Measured
-2026-10-23: one `deno test -A tests/` left 616 fixture directories / 10.5 MB before this and 0 after.
+**A temp dir is made through `tests/fixtures/scratch.ts`** (`scratchDir(prefix)` for `Deno.makeTempDir({ prefix })`,
+`scratchDirSync` the synchronous one). Its name starts with the test file's name, and nothing removes it during the
+run: `tools/run_tests.ts` points `TMPDIR` at a directory of its own, removes it when the run ends, and names each
+test file that left dirs in it. A dir made any other way is removed too, and counted as made by no named file.
+The sweep reports and does not fail the run. `deno task coverage` sweeps the same way; a bare `deno test` does not.
 
 ## The gate
 
@@ -221,8 +219,7 @@ And the log-reading rule, because it cost hours: **`deno test` puts the failure 
   fails the suite.
 - `tests/fixtures/` (27 modules) is the shared harness: `authed.ts` (`AUTH`, `sessionCookie`,
   `enrollDeviceAt(scope)`, `signIn`), `spawned.ts` (`childEnv`), `poll.ts`, `page_script.ts`, `env_window.ts`,
-  `scratch.ts` (`scratchDir` + the `removeScratchAtEnd()` line every file that makes temp dirs ends with —
-  one suite run left 972 of them behind),
+  `scratch.ts` (`scratchDir`, a temp dir named for the test file that made it),
   `git_fixture.ts`, `loombot_page.ts` + `loombot_registry.ts` (the fake DOM and the registry fixture),
   `css_size.ts` (the type scale), `pair_code_guard.ts`, `fake_clock.ts` (`onFakeClock`: run the SHIPPED retry
   ladder and deadlines on `FakeTime`, stderr captured, instead of handing a provider a shorter budget or a
@@ -266,7 +263,8 @@ by name). A guard whose subject is missing FAILS LOUDLY - never a silent skip, w
 
 - **`deno task test:changed --list`**, then run the files it names - PLUS the file that pins the contract you
   changed, whether or not it is in the diff.
-- **The file you touched, whole** (`deno test -A tests/<file>`): a `--filter` hides races inside the file.
+- **The file you touched, whole** (`deno run -A tools/run_tests.ts tests/<file>`, which sweeps its temp dirs; a
+  bare `deno test` leaves them): a `--filter` hides races inside the file.
 - **`deno fmt --check` and `deno lint`.** The pre-commit hook applies fmt to the files in your commit and
   lints them, so a green commit says nothing about the rest of the tree.
 - **`deno task check` once, before merge, on a box with nothing else running** - a red under load is a

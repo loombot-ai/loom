@@ -19,7 +19,7 @@ import { until } from "./poll.ts";
 import { fromAcp, mountCalls } from "../loom/acp/protocol.ts";
 import { childEnv } from "./spawned.ts";
 import { type Msg, spawnAcp } from "../loom/acp/client.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const WHO = fromFileUrl(import.meta.resolve("./fixtures/who_mcp_server.ts"));
 const PUSHER = fromFileUrl(import.meta.resolve("./fixtures/pushing_mcp_server.ts"));
@@ -355,5 +355,3 @@ Deno.test("loom acp: a server that pushes WHILE it mounts starts no turn before 
 function js(code: string) {
   return { tool: "repl_run", args: { code } };
 }
-
-removeScratchAtEnd();

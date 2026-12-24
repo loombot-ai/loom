@@ -2,7 +2,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl } from "@std/path";
 import { Repl } from "../loom/repl/repl.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { NEVER } from "./fixtures/never.ts";
 
 // tracking:repl-sh-inherits-request-pipe, and tracking:repl-protocol-shares-stdio after it.
@@ -204,7 +204,3 @@ Deno.test("a workdir whose path holds a comma is refused, not granted as a sibli
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

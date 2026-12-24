@@ -30,7 +30,7 @@ import { childEnv, scriptedProvider } from "./spawned.ts";
 import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { PairCode } from "../loombot/pair_code.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * The SCOPE these servers run in, and the cookie NAME that follows from it.
@@ -484,7 +484,3 @@ Deno.test("auth: guessing is free five times, then the door waits, and a success
     await Deno.remove(home, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

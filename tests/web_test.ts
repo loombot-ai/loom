@@ -23,7 +23,7 @@ import { decodeBase64 } from "@std/encoding/base64";
 import { join } from "@std/path";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { stored } from "../loom/worker/agent.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 // THE GAP PROBE AND THE KEYBOARD RESIZE (card t20261024-183405-a7de): the rig below, with the bar,
 // the form in it, the address search and a mutable innerHeight that a soft keyboard needs to say.
 import { renderAs, runPage, textOf } from "./fixtures/loombot_page.ts";
@@ -2143,7 +2143,3 @@ Deno.test("a session switch lands at the bottom, whatever the reader's place was
     "the echo of the page's own write does not un-follow a reader the page put at the edge",
   );
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

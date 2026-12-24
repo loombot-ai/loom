@@ -28,7 +28,7 @@ import {
   untilTerminal,
   waitFor,
 } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { runToPark } from "./fixtures/one_task.ts";
 
 Deno.test("e2e: a second repl runs in parallel with a busy one", async () => {
@@ -1642,7 +1642,3 @@ Deno.test("e2e: a named repl whose process DIED is refused on the same terms as 
   assertStringIncludes(meta, "create: true");
   assert(!saw.includes("RAN:"), `the exec after the death must be refused, not run: ${saw}`);
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

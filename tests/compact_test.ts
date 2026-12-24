@@ -32,7 +32,7 @@ import { readRunText } from "../loom/run_gzip.ts";
 import { sendAndSettle, testProvider } from "./rollout_fixtures.ts";
 import { until } from "./poll.ts";
 
-import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
+import { scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 import { begin, runToPark } from "./fixtures/one_task.ts";
 
 /** A transcript with a tool-call turn at `callAt`, answered at `callAt + 1`. */
@@ -1331,7 +1331,3 @@ Deno.test("a compaction that cannot ARCHIVE leaves the transcript alone, and the
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

@@ -9,7 +9,7 @@
  */
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { codeMask, probesIn, scanTree, tombstones } from "../tools/probe_gate.ts";
 
 /** The repository root, from this file's own place. */
@@ -17,8 +17,7 @@ const ROOT = join(import.meta.dirname!, "..");
 
 /**
  * A scratch root of its own per test, so two tests never read each other's fixture - made through
- * `fixtures/scratch.ts`, the only way a test in this tree may make one (`tests/scratch_registration_test.ts`
- * refuses any other; measured 2026-10-22: one suite run left 972 directories behind).
+ * `fixtures/scratch.ts`.
  */
 async function scratch(name: string): Promise<string> {
   return await scratchDir("probe-gate-" + name + "-");
@@ -198,6 +197,3 @@ Deno.test("probe gate 06: an allowance whose proof has rotted is a tombstone aga
     await Deno.remove(dir, { recursive: true });
   }
 });
-
-// LAST LINE OF THE FILE, on purpose: it registers the tidy test that removes what `scratch()` made above.
-removeScratchAtEnd();

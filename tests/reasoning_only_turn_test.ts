@@ -17,7 +17,7 @@ import { ContentRefusal } from "../loom/providers/rejection.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import type { AssistantTurn, GenerateOptions } from "../loom/providers/types.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { runToPark } from "./fixtures/one_task.ts";
 
 /** What a parser throws, or a failure if it returned. */
@@ -226,6 +226,3 @@ Deno.test("agent: a content refusal is still not re-sent", async () => {
   assertStringIncludes(JSON.stringify(result.handoffs), "content_filtered");
   assertEquals(provider.calls, 1);
 });
-
-// THE TEMP DIRS THIS FILE MADE GO WITH IT (`fixtures/scratch.ts`): the LAST declaration in the file.
-removeScratchAtEnd();

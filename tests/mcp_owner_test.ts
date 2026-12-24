@@ -22,7 +22,7 @@ import { fromFileUrl, join } from "@std/path";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const WHO = fromFileUrl(new URL("./fixtures/who_mcp_server.ts", import.meta.url));
 
@@ -483,8 +483,6 @@ Deno.test("mcp: two concurrent mounts of ONE name — one is refused, and no ser
   }
 });
 
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 /**
  * A server still CONNECTING when its owner stops. `closeAll` reads `#clients` only, and a mount is not in
  * it until its handshake ends, so the late server must not be filed under an agent that no longer exists:
@@ -512,5 +510,3 @@ Deno.test("mcp: a server still CONNECTING when its owner stops is closed, not fi
     assertEquals(r.session.mountedServers.includes("slow"), false, "and nothing holds its tools");
   });
 });
-
-removeScratchAtEnd();

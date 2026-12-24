@@ -14,7 +14,7 @@ import { AgentWorker } from "../loom/worker/agent.ts";
 import { until } from "./poll.ts";
 import { agentSaw, js, metas, metaText, run, terminalChild, textOf } from "./rollout_fixtures.ts";
 import { describeProcs, processesMatching, unusedSleepSeconds } from "./spawned.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { UNOWNED } from "../loom/worker/bridge.ts";
 import { runToPark } from "./fixtures/one_task.ts";
 
@@ -797,7 +797,3 @@ Deno.test("help(workers) names each worker's KIND, and describe() is what emits 
   assertEquals(proc.describe().cmd, "echo tick", "a process record says WHAT it is running");
   assertEquals(kid.describe().cmd, undefined, "an agent has a task, not a command");
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

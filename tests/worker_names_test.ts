@@ -19,7 +19,7 @@ import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
 import type { ShellWorker } from "../loom/worker/shell.ts";
 import type { Worker } from "../loom/worker/worker.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { readRunText } from "../loom/run_gzip.ts";
 
 const WHO = fromFileUrl(new URL("./fixtures/who_mcp_server.ts", import.meta.url));
@@ -288,5 +288,3 @@ Deno.test("names: two sub-agents named `scraper` under two parents keep their fo
     }
   });
 });
-
-removeScratchAtEnd();

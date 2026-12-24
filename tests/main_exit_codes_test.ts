@@ -12,7 +12,7 @@ import { assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join, toFileUrl } from "@std/path";
 import { PROVIDER_PROTOCOLS } from "../loom/providers/config.ts";
 import { atTerminal, ptySupport } from "./fixtures/tui_pty.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 const sessionUrl = toFileUrl(join(root, "loom", "session.ts")).href;
@@ -207,5 +207,3 @@ withPty(
     assertEquals(r.err.includes("deno task"), false, "names no command that is gone: " + r.err);
   },
 );
-
-removeScratchAtEnd();

@@ -23,7 +23,7 @@ import { serveRegistry } from "../loombot/serve.ts";
 import { AUTH, authedSocket, opened } from "./authed.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * BEDROCK'S OWN WORDS, verbatim — curly apostrophe and all (`providers/attachment_limits.ts`, measured
@@ -656,7 +656,3 @@ Deno.test("notices: a notice from BEFORE A COMPACTION is neither the current sta
     await llm.shutdown();
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

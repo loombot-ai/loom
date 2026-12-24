@@ -10,7 +10,7 @@ import { GroupList, killListedGroups, readGroupFile } from "../loom/cmdgroups.ts
 import { recordSpawn, snapshot, sweepDeadRuns } from "../loom/doctor.ts";
 import { groupAlive, killGroup, OWN_GROUP } from "../loom/proctree.ts";
 import { pidAlive, unusedSleepSeconds } from "./spawned.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { until } from "./poll.ts";
 
 const exists = (p: string) => {
@@ -165,5 +165,3 @@ Deno.test("cmdgroups: the startup sweep kills a recorded bounded shell's whole g
     killGroup(shell, "SIGKILL");
   }
 });
-
-removeScratchAtEnd();

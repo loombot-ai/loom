@@ -15,7 +15,7 @@ import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/as
 import { isAbsolute, join } from "@std/path";
 import { agentSessionOptions, parseLoombotArgv } from "../loombot/serve.ts";
 import { childEnv, scriptedProvider } from "./spawned.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const LOOMBOT = new URL("../loombot/main.ts", import.meta.url).pathname;
 
@@ -495,7 +495,3 @@ Deno.test("loombot: LOOM_PROD in loombot's OWN environment decides the RELEASE, 
     assertMatch(msg, /\bloom\b/, "and the launcher that owns it");
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

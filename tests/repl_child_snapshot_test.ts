@@ -13,7 +13,7 @@
 // the second repl of the first harness then reports the changed mark.
 import { assert, assertEquals } from "@std/assert";
 import { dirname, fromFileUrl, join } from "@std/path";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const REPO = dirname(dirname(fromFileUrl(import.meta.url)));
 
@@ -200,7 +200,3 @@ Deno.test("a snapshot the OS deleted is taken again, not spawned into", async ()
   assertEquals(second.entry === first.entry, false, "the answer moved: it is not the deleted path");
   Deno.removeSync(dirname(second.entry), { recursive: true });
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

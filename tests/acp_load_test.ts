@@ -16,7 +16,7 @@ import { fromFileUrl, join } from "@std/path";
 import { childEnv } from "./spawned.ts";
 import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { writeSession } from "../loom/sessions.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 
 const mini = fromFileUrl(import.meta.resolve("./fixtures/mini_mcp_server.ts"));
@@ -341,5 +341,3 @@ Deno.test("session/load refuses an open session (-32600) and a relative cwd (-32
     assertEquals(acp.stray, []);
   }
 });
-
-removeScratchAtEnd();

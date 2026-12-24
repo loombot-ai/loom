@@ -17,7 +17,7 @@ import { sha8 } from "../loom/layout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { ProviderRejection } from "../loom/providers/rejection.ts";
 import { js, RoutedProvider } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
+import { scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 import { runToPark } from "./fixtures/one_task.ts";
 
 const ls = (dir: string) => [...Deno.readDirSync(dir)].map((e) => e.name).sort();
@@ -842,7 +842,3 @@ Deno.test("a SIGKILLed run leaves every agent's transcript on disk, up to its la
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

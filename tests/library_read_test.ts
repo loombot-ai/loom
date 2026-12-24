@@ -24,7 +24,7 @@ import { setChildLimits } from "../loom/repl/sendable.ts";
 // tests/read_folder_test.ts does).
 setChildLimits(BEDROCK_LIMITS);
 import { search } from "../loom/search.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** One entry file: the three front-matter fields a row is built from, then a body no listing may show. */
 function entry(name: string, description: string, asOf: string): string {
@@ -175,8 +175,3 @@ Deno.test("the prompt's section IS subEntries' rows: one folder one bullet, and 
     await Deno.remove(dir, { recursive: true });
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must
-// call `removeScratchAtEnd()` as the file's LAST line — the comment sits above it for that reason: one
-// `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

@@ -15,7 +15,7 @@ import {
   referenceFiles,
 } from "../loom/doctor_library.ts";
 import { citedFileRepo, gitIn } from "./fixtures/git_fixture.ts";
-import { removeScratchAtEnd, scratchDirSync } from "./fixtures/scratch.ts";
+import { scratchDirSync } from "./fixtures/scratch.ts";
 import { childEnv } from "./spawned.ts";
 
 /**
@@ -395,7 +395,3 @@ Deno.test("loom --doctor: the roots, and the workdir root is <cwd>/.loom/library
   assertEquals(j.roots.find((r) => r.kind === "workdir")?.entries, 0);
   assertEquals(typeof j.entries, "number");
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

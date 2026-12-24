@@ -34,7 +34,7 @@ import {
   SIGNIN_BOUND_MS,
 } from "../loombot/codex_signin.ts";
 import { AUTH_FILE_NAME } from "../loom/providers/chatgpt.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>;
@@ -524,5 +524,3 @@ Deno.test("codex sign-in: no answer can carry a token byte", async () => {
   assert(!joined.includes("***"), "the CLI's masked key reached an answer");
   assert(!joined.includes("eyJ"), "a JWT-shaped string reached an answer: " + joined);
 });
-
-removeScratchAtEnd();

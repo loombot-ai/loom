@@ -49,7 +49,7 @@ import { childEnv, scriptedProvider } from "./spawned.ts";
 // test files assert it now, and importing one `_test.ts` from another would register that file's tests in
 // this run. What it rejects, and what it deliberately does not, is documented there.
 import { noCodeIn } from "./pair_code_guard.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const T = "abc123abc123abc123abc123abc123ab";
 /** The Set-Cookie a loombot plants: the shared prefix, THIS INSTANCE'S hash, and the session format. */
@@ -1359,7 +1359,3 @@ Deno.test("pair: on a REAL TERMINAL a start prints no code — the request after
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

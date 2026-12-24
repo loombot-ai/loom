@@ -26,8 +26,7 @@
 // THE RECORD IS BUILT BY `create()`, the writer this repo ships: a checked-in record would be a second
 // copy of the format, free to rot the first time the format moves. THE DIRECTORY IS REGISTERED, not left:
 // a fixture built at module scope has no `finally` to be removed in, so it is made through `scratchDirSync`
-// and dies with the `removeScratchAtEnd()` at the end of whichever test file imported this one — the
-// registry belongs to the ISOLATE, which is exactly why a module-scope dir can be removed at all.
+// and the test runner removes it with the rest of the run's temp dirs.
 import { create } from "../../loom/library/task-board/tasks.ts";
 import { scratchDirSync } from "./scratch.ts";
 

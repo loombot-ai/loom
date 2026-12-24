@@ -4,7 +4,7 @@
 // and `close()` waits on the processes holding it.
 import { assert } from "@std/assert";
 import { Pty, ptySupport } from "./fixtures/tui_pty.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const missing = await ptySupport();
 if (missing) console.log("pty device test SKIPPED: " + missing);
@@ -31,5 +31,3 @@ Deno.test({
     }
   },
 });
-
-removeScratchAtEnd();

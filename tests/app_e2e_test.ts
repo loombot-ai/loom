@@ -7,7 +7,7 @@ import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
 import { AUTH, authedFetch } from "./authed.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * THE END-TO-END TEST FOR LOOM APPS -- both halves, no fakes. `tests/app_mcp_test.ts` proves the
@@ -927,7 +927,3 @@ Deno.test("app e2e: a SUB-AGENT owns the app, and the CHILD is the one woken", a
     "hand the tally app to a sub-agent and keep your own context for the task",
   );
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

@@ -16,7 +16,7 @@ import { Session } from "../loom/session.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { TurnDeadlineError } from "../loom/providers/retry.ts";
 import { describeProcs, pidAlive, processesMatching, unusedSleepSeconds } from "./spawned.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { oneTask, runToPark } from "./fixtures/one_task.ts";
 
 const SERVER = fromFileUrl(new URL("./fixtures/mini_mcp_server.ts", import.meta.url));
@@ -2329,7 +2329,3 @@ Deno.test("mcp: a FAST tool is unchanged, and the shipped idle limit is the SDK'
     await conn.close();
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

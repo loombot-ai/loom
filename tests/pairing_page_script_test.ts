@@ -20,7 +20,7 @@ import { b64urlDecode, b64urlEncode } from "../loombot/b64.ts";
 import { verifyDeviceSignature } from "../loombot/device_auth.ts";
 import { PAGE_SCRIPT, withoutImports } from "./page_script.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * THE PAGE EXACTLY AS LOOMBOT SERVES IT, read off the real server rather than copied from the source.
@@ -620,6 +620,3 @@ Deno.test("page: a key the door REFUSES asks for a code too, after the refusal",
   assertEquals(d.row().hidden, false, "the box is up");
   assertEquals(d.note().textContent, "This device is not paired with that loombot any more.");
 });
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

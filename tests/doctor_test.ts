@@ -21,7 +21,7 @@ import {
   unusedSleepSeconds,
   withSpawned,
 } from "./spawned.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { happensWithin, until } from "./poll.ts";
 import { scriptArgs } from "./fixtures/tui_pty.ts";
 
@@ -1091,7 +1091,3 @@ Deno.test("doctor: a model whose key variable this shell does not have is a ROW,
   const quiet = render([], { scanned: 0, roots: [fake("wd")] });
   assert(!quiet.includes("PROVIDER"), "a healthy machine has no such row: " + quiet);
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

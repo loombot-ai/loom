@@ -23,7 +23,7 @@
  */
 import { fromFileUrl } from "@std/path";
 import { childEnv, describeProcs, processesMatching } from "./spawned.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { killAll } from "../loom/proctree.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
@@ -199,9 +199,6 @@ Deno.test("a pty test that closes its pty leaves nothing behind, and takes its s
   }
 });
 
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file — `tests/scratch_registration_test.ts` reds the file that forgets it.
-
 /** Poll until this machine lists `pid` under `dir` - the wrapper being up is a fact that arrives late. */
 async function survivorsWithin(dir: string, pid: number, seconds: number) {
   const deadline = Date.now() + seconds * 1000;
@@ -212,5 +209,3 @@ async function survivorsWithin(dir: string, pid: number, seconds: number) {
   }
   return seen;
 }
-
-removeScratchAtEnd();

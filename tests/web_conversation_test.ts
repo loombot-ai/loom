@@ -21,7 +21,6 @@ import {
   textOf,
 } from "./fixtures/loombot_page.ts";
 import { drawnCount, HOLD, SCOPE, withServer } from "./fixtures/loombot_registry.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 /**
  * A STATE FRAME THAT ARRIVES COMPRESSED IS DRAWN, AND ONE THAT WILL NOT INFLATE IS SAID.
@@ -1398,7 +1397,3 @@ Deno.test("web: an idle panel asks for the session list on no frame, and holds n
   );
   assertEquals(page.clock(), null, "and still no clock, after every frame the machine sends");
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

@@ -12,7 +12,7 @@
  */
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import * as chrome from "../loom/library/browser-for-online-tasks/chrome.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const present = (() => {
@@ -78,5 +78,3 @@ Deno.test({
     }
   },
 });
-
-removeScratchAtEnd();

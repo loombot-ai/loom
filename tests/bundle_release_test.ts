@@ -16,7 +16,7 @@ import { ASSET_PREFIX, type PageAssets } from "../loombot/page_assets.ts";
 import { enrollDeviceAt, signIn } from "./authed.ts";
 import { childEnv, killTree } from "./spawned.ts";
 import { spawnAcp } from "../loom/acp/client.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
 /** A port the OS picks and releases: loombot TAKES a port rather than choosing one. */
@@ -234,7 +234,3 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loombot b
     await Deno.remove(out, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

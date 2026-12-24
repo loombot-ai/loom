@@ -23,7 +23,7 @@ import { serveRegistry } from "../loombot/serve.ts";
 import { piiPath } from "../loom/pii.ts";
 import { writeConfig } from "../loom/providers/config.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 
 /** The value every test registers, and the reason for its shape: 9 digits, so the LENGTH TABLE groups it
@@ -427,5 +427,3 @@ Deno.test("sensitive info: an unauthenticated caller gets nothing, and can write
     assertEquals(nothing, null, "an unauthenticated caller wrote the list");
   });
 });
-
-removeScratchAtEnd();

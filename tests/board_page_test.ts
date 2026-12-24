@@ -69,7 +69,7 @@ import {
   rowsOf,
   searchFrame,
 } from "../loom/library/task-board/rules.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { ownCss } from "./page_css.ts";
 
 const WHY = "two agents started the same task because nothing owned it.";
@@ -2524,7 +2524,3 @@ Deno.test("board page: the ADDRESS wins over a kept card, and an id the rows do 
   const open_ = groups.find((g) => gone.groupState(g) === "open") as El;
   assertEquals(open_.open, true, "and the default is untouched");
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

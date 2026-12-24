@@ -34,7 +34,7 @@ import type { AppCaller, AppRegistered } from "../loom/worker/types.ts";
 import type { AgentWorker } from "../loom/worker/agent.ts";
 import { AUTH, authedFetch, opened } from "./authed.ts";
 import { until } from "./poll.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const SCOPE = "/app-ghost-test";
 const APP = "tally";
@@ -545,4 +545,3 @@ Deno.test("a re-registration after the socket died is not the corpse's", async (
     live.close();
   });
 });
-removeScratchAtEnd();

@@ -17,7 +17,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { privateChannels, publishChannels, withdrawChannels } from "../loom/repl/channel.ts";
 import { Repl } from "../loom/repl/repl.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { NEVER } from "./fixtures/never.ts";
 
 /** One exec, no promotion policy: the waiter decides when to hand a turn back, and here nobody does. */
@@ -89,7 +89,3 @@ Deno.test("repl: a repl that DID come up is not marked fatal, and keeps the old 
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

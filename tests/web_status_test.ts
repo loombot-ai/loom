@@ -20,7 +20,6 @@ import {
   textOf,
 } from "./fixtures/loombot_page.ts";
 import { fixture, PICTURE_HIST, writeCliSession } from "./fixtures/loombot_registry.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 import { minified } from "./css_rules.ts";
 
 /**
@@ -1613,8 +1612,6 @@ Deno.test("web status: the state a connect is answered with alone draws the word
     "the snapshot alone is enough: no conversation frame has arrived and the row is not empty",
   );
 });
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 
 /**
  * ═══ THE SENTENCE MUST BE ABLE TO COME BACK ═══
@@ -1814,5 +1811,3 @@ Deno.test("web: an arrival about an earlier message does not take the composer a
   assertEquals(p.nodes.in.value, "the first copy", "and does NOT empty a box a later press owns");
   assertEquals(p.nodes.in.disabled, true, "nor hand back a composer that is still waiting");
 });
-
-removeScratchAtEnd();

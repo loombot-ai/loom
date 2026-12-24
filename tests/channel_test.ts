@@ -7,7 +7,7 @@ import {
   NOTIFY_CLOSED,
   openLog,
 } from "../loom/library/building-a-loom-app/channel.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * `channel.ts`: THE APP CHANNEL PROTOCOL, asserted ONCE.
@@ -872,9 +872,3 @@ Deno.test("channel: an intentional ending unregisters, and waits for loombot's a
     await r.stop();
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-// (It sat ABOVE the fetch-seam tests, which were appended after it and made the registration check fail with
-// "channel_test.ts: add removeScratchAtEnd() as its last line" — the one red test in the whole suite.)
-removeScratchAtEnd();

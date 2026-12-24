@@ -24,7 +24,7 @@ import {
   readCodexAuth,
 } from "../../loom/providers/chatgpt.ts";
 import { withEnvWindow } from "../fixtures/env_window.ts";
-import { removeScratchAtEnd, scratchDir } from "../fixtures/scratch.ts";
+import { scratchDir } from "../fixtures/scratch.ts";
 import type { ChatMessage } from "../../loom/providers/types.ts";
 
 const model = Deno.env.get("LOOM_LIVE_CHATGPT");
@@ -127,5 +127,3 @@ Deno.test({
     }
   },
 });
-
-removeScratchAtEnd();

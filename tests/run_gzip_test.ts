@@ -28,7 +28,7 @@ import { buildLoomTrajectory } from "../loom/acp/atif.ts";
 import { usageBetween } from "../loom/acp/backend.ts";
 import { Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { fromFileUrl } from "@std/path";
 import { mountMcpServer } from "../loom/mcp.ts";
 import { type ToolBridge, UNOWNED } from "../loom/worker/bridge.ts";
@@ -577,5 +577,3 @@ Deno.test("layout: every file AGENT_FILES declares is either compressed when fin
     "handoff.log is declared, and kept",
   );
 });
-
-removeScratchAtEnd();

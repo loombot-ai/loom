@@ -16,7 +16,7 @@ import { serveRegistry } from "../loombot/serve.ts";
 import { appendSession } from "../loom/sessions.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH } from "./authed.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const MARK = "frame-cost-mark";
 const RELAYED: Record<string, string> = { [VIA_RELAY_HEADER]: MARK };
@@ -293,5 +293,3 @@ Deno.test("frame cost: two changes in quick succession leave the capable peer on
     able.sock.close();
   });
 });
-
-removeScratchAtEnd();

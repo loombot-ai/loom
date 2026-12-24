@@ -20,7 +20,7 @@
  */
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import {
   MirrorError,
   NOTICE,
@@ -301,6 +301,3 @@ Deno.test("library mirror: a markdown PROVENANCE refuses, and --adopt crosses it
     "already carries a record this tool reads",
   );
 });
-
-// THE TEMP DIRS THIS FILE MADE, REMOVED AT ITS END: `tests/fixtures/scratch.ts`, one line per file.
-removeScratchAtEnd();

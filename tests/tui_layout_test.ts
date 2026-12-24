@@ -15,7 +15,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import type { Item } from "../loom/cli/transcript.ts";
 import { moduleGraph } from "./module_graph.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const src = await Deno.readTextFile(new URL("../loom/cli/tui.tsx", import.meta.url));
 
@@ -384,7 +384,3 @@ Deno.test("cli: a result's metadata is its OWN row, italic and marked, apart fro
   const bare = paint({ kind: "machine", count: 1, tail: [""], meta: "5ms" }).split("\n");
   assertEquals(bare.length, 2);
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

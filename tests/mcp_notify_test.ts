@@ -3,7 +3,7 @@ import { fromFileUrl } from "@std/path";
 import { Session } from "../loom/session.ts";
 import { happensWithin, until } from "./poll.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const PUSHER = fromFileUrl(new URL("./fixtures/pushing_mcp_server.ts", import.meta.url));
 
@@ -105,7 +105,3 @@ Deno.test("mcp: a push before a no-task root's first message waits for it, in on
     await session.close();
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

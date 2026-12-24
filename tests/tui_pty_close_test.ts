@@ -5,7 +5,7 @@
 import { assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import { Pty, ptySupport } from "./fixtures/tui_pty.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const missing = await ptySupport();
 if (missing) console.log("pty close test SKIPPED: " + missing);
@@ -42,5 +42,3 @@ Deno.test({
     assertEquals(Deno.readTextFileSync(got).trim().split("\n"), ["HUP"]);
   },
 });
-
-removeScratchAtEnd();

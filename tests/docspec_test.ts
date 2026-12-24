@@ -7,7 +7,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { docSpecs } from "../loom/worker/docspec.ts";
-import { removeScratchAtEnd, scratchDirSync } from "./fixtures/scratch.ts";
+import { scratchDirSync } from "./fixtures/scratch.ts";
 
 function ws(files: Record<string, string>): string {
   const dir = scratchDirSync("loom-doc-");
@@ -282,7 +282,3 @@ Deno.test("native: the wire schemas are the Zod declarations, with nothing resta
   );
   assertStringIncludes(byName.repl_run.description, "\n\n", "paragraph breaks survive");
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

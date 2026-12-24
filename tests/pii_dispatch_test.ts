@@ -21,7 +21,7 @@ import {
   completionSseResponse,
   fakeAnthropicStream,
 } from "./fixtures/fake_streams.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { js, run, TEST_LIMITS } from "./rollout_fixtures.ts";
 
 const HOME = await scratchDir("loom-pii-wire-");
@@ -181,4 +181,3 @@ Deno.test("pii: the SYSTEM PROMPT is masked as it enters the transcript", async 
   const sent = JSON.stringify(provider.seen[0]);
   assert(!sent.includes(PHRASE), "the system prompt handed to the provider carried the phrase");
 });
-removeScratchAtEnd();

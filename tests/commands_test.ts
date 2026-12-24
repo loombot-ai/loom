@@ -26,7 +26,7 @@ import {
   switchModel,
 } from "../loom/cli/commands.ts";
 import { configPath, readConfig, resolveSpec, writeConfig } from "../loom/providers/config.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("parseCommand: a leading space does not stop a line being a command", () => {
   // The regression. Every one of these is a command a person clearly meant.
@@ -345,5 +345,3 @@ Deno.test("model: /model is in the help, because the table IS the help text", ()
     "and the table is where a command exists at all",
   );
 });
-
-removeScratchAtEnd();

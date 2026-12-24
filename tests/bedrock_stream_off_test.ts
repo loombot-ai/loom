@@ -25,7 +25,7 @@ import {
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { runToPark } from "./fixtures/one_task.ts";
 
 /** A complete non-streamed Converse reply, as the service returns it. */
@@ -274,5 +274,3 @@ Deno.test("a FAILED non-streamed call's usage line carries streamed:false too", 
   );
   for (const r of failed) assertEquals(r.streamed, false, JSON.stringify(r));
 });
-
-removeScratchAtEnd();

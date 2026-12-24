@@ -17,7 +17,7 @@ import {
   userLibrary,
 } from "../loom/library.ts";
 import type { HomeArg } from "../loom/home.ts";
-import { removeScratchAtEnd, scratchDirSync } from "./fixtures/scratch.ts";
+import { scratchDirSync } from "./fixtures/scratch.ts";
 
 /**
  * The home this file's library calls name: omitted (the process's HOME) unless a test is inside
@@ -492,7 +492,3 @@ Deno.test("library: fillRoots leaves out a root the agent does not have, rather 
   assertEquals(fillRoots(text, "/s", "/g", undefined), 'in: ["/s", "/g"] / /s /g');
   assertEquals(fillRoots(text, "/s", "/g", "/w"), 'in: ["/s", "/g", "/w"] / /s /g /w');
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

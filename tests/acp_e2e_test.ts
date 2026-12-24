@@ -13,7 +13,7 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { childEnv } from "./spawned.ts";
 import { type Msg, spawnAcp } from "../loom/acp/client.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 // What the test spawns, imported so `tools/test_changed.ts`'s graph connects this file to the code it drives.
 import "../loom/acp/mod.ts";
 
@@ -142,5 +142,3 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
     assertEquals(acp.stray, [], "stdout carried a line that is not JSON-RPC");
   }
 });
-
-removeScratchAtEnd();

@@ -29,7 +29,7 @@ import { callResult, harnessMessage, isHarness } from "../loom/provenance.ts";
 import { summaryMessage } from "../loom/compact.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { atTerminal, ptySupport } from "./fixtures/tui_pty.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const MAIN = fromFileUrl(import.meta.resolve("../loom/main.ts"));
 const CONFIG = fromFileUrl(import.meta.resolve("../deno.json"));
@@ -373,5 +373,3 @@ for (
     fn: () => tuiCell(state),
   });
 }
-
-removeScratchAtEnd();

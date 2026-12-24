@@ -21,7 +21,7 @@ import {
 } from "../loom/pii.ts";
 import { Repl } from "../loom/repl/repl.ts";
 import { agentSaw, run, TEST_LIMITS } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { childEnv } from "./spawned.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
 import { NEVER } from "./fixtures/never.ts";
@@ -1085,5 +1085,3 @@ Deno.test("pii: an exec's environment is that exec's alone - two in flight do no
     await repl.close();
   }
 });
-
-removeScratchAtEnd();

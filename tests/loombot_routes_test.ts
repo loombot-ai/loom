@@ -29,7 +29,7 @@ import { encodeBase64 } from "@std/encoding/base64";
 import { childEnv } from "./spawned.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { Session } from "../loom/session.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * The token this file's servers run with, presented as the cookie a logged-in browser would send. There
@@ -2224,7 +2224,3 @@ Deno.test("send: the record keeps SEND_IDS_REMEMBERED ids and no more", async ()
     await fx.cleanup();
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

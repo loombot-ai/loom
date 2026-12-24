@@ -25,7 +25,7 @@ import { RelayStreams } from "../relay/stream.ts";
 import { AUTH, authedSocket, opened } from "./authed.ts";
 import { until } from "./poll.ts";
 import { type Heard, Peer, RecordingAead, roleSeal } from "./fixtures/relay_fakes.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const ENC = new TextEncoder();
 const DEC = new TextDecoder();
@@ -450,7 +450,3 @@ Deno.test("e2e: an APP socket crosses the bridge at the relay's OWN name, and is
     await fx.cleanup();
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

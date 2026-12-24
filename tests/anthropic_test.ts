@@ -39,7 +39,7 @@ import {
   type Json,
   type Step,
 } from "./fixtures/fake_streams.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { answered, begin } from "./fixtures/one_task.ts";
 
 /** The request with its prompt-cache marks taken off. The cache is always on (round-2 D3), and a test of a
@@ -1043,7 +1043,3 @@ Deno.test("ttl: the 1h part of a write is read from usage.cache_creation", () =>
   });
   assertEquals(turn.usage, { input: 4, output: 1, cacheWrite: 6780, cacheWrite1h: 4916 });
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();
