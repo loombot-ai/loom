@@ -19,6 +19,7 @@
 // THE THROTTLE IS PER PROCESS (`auth.ts` `LOGIN_FAILURES`), so every test here that causes a refusal resets it
 // on the way in and on the way out: this file deliberately produces more wrong attempts than any other.
 import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
+import { until } from "./poll.ts";
 import { FakeTime } from "@std/testing/time";
 import { AUTH } from "./authed.ts";
 // NO DECODER ANY MORE (2026-10-05): this file used to decode its own QR with `npm:jsqr` (a decoder that is not
@@ -184,28 +185,23 @@ function freePort(): number {
   return port;
 }
 
-/** Polls /pairing, the one route that answers 200 before anybody has logged in. */
-async function upWithin(port: number, ms: number): Promise<boolean> {
-  for (let i = 0; i < ms / 100; i++) {
-    await new Promise((r) => setTimeout(r, 100));
-    try {
-      const r = await fetch(`http://127.0.0.1:${port}/pairing`, { redirect: "manual" });
-      await r.body?.cancel();
-      if (r.status === 200) return true;
-    } catch { /* not listening yet */ }
-  }
-  return false;
+/** Waits for /pairing, the one route that answers 200 before anybody has logged in. */
+function upWithin(port: number, ms: number): Promise<void> {
+  return until(
+    "loombot to answer /pairing on port " + port,
+    async () => {
+      try {
+        const r = await fetch(`http://127.0.0.1:${port}/pairing`, { redirect: "manual" });
+        await r.body?.cancel();
+        return r.status === 200;
+      } catch {
+        return false; // not listening yet
+      }
+    },
+    null,
+    ms,
+  );
 }
-
-/** Wait for a line to appear on a child's stderr — the banner is the thing under test here. */
-async function until(get: () => string, needle: string, ms = 20_000): Promise<boolean> {
-  for (let i = 0; i < ms / 100; i++) {
-    if (get().includes(needle)) return true;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
-}
-
 interface Running {
   child: Deno.ChildProcess;
   /** Everything it has printed to stderr so far. */
@@ -293,15 +289,6 @@ function times(text: string, needle: string): number {
   let n = 0;
   for (let i = text.indexOf(needle); i !== -1; i = text.indexOf(needle, i + needle.length)) n++;
   return n;
-}
-
-/** Wait until a COUNT reaches what it should: the only honest way to see a line that is a REPEAT. */
-async function untilTimes(get: () => number, want: number, ms = 20_000): Promise<boolean> {
-  for (let i = 0; i < ms / 100; i++) {
-    if (get() >= want) return true;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
 }
 
 /**
@@ -716,11 +703,13 @@ Deno.test("pair: with no --public-host loombot still starts, says the phone will
   const port = freePort();
   const run = await spawnLoombot({ port, home, script });
   try {
-    assert(
-      await until(run.said, "no --public-host declared", 30_000),
-      `expected the name warning:\n${run.said()}`,
+    await until(
+      "the line " + "no --public-host declared",
+      () => run.said().includes("no --public-host declared"),
+      run.said,
+      30_000,
     );
-    assert(await upWithin(port, 15_000), "loombot is up all the same");
+    await upWithin(port, 15_000);
     assertStringIncludes(run.said(), PAIR_CODE_NEEDS_TTY, "and a pipe still mints no code");
   } finally {
     await stop(run);
@@ -778,11 +767,13 @@ Deno.test("pair: a loombot whose output is not a terminal mints NO code, and its
   const port = freePort();
   const run = await spawnLoombot({ port, home, script, extra: ["--public-host", "loom.test"] });
   try {
-    assert(
-      await until(run.said, PAIR_CODE_NEEDS_TTY, 30_000),
-      `expected the no-tty line:\n${run.said()}`,
+    await until(
+      "the line " + PAIR_CODE_NEEDS_TTY,
+      () => run.said().includes(PAIR_CODE_NEEDS_TTY),
+      run.said,
+      30_000,
     );
-    assert(await upWithin(port, 15_000), "loombot came up all the same");
+    await upWithin(port, 15_000);
 
     // NOT MERELY UNSHOWN: nothing was minted, so there is no code to find anywhere - no line, no route, no page.
     assert(!/code [0-9]{6}/.test(run.said()), `no code line in stderr:\n${run.said()}`);
@@ -1082,11 +1073,13 @@ Deno.test("pair: with NO terminal there is no code at all — the pipe gets the 
     stdout: "piped",
   });
   try {
-    assert(
-      await until(run.said, PAIR_CODE_NEEDS_TTY, 30_000),
-      `expected the no-tty line:\n${run.said()}`,
+    await until(
+      "the line " + PAIR_CODE_NEEDS_TTY,
+      () => run.said().includes(PAIR_CODE_NEEDS_TTY),
+      run.said,
+      30_000,
     );
-    assert(await upWithin(port, 15_000), "loombot came up all the same");
+    await upWithin(port, 15_000);
 
     // ONE: A REQUEST FOR THE PAGE, which with nothing live would mint a first code - if there were a terminal
     // to put it on. The baseline is taken HERE, after the polls above: `upWithin` asks for the page too, and
@@ -1097,9 +1090,11 @@ Deno.test("pair: with NO terminal there is no code at all — the pipe gets the 
     // NO TERMINAL, so nothing was ever minted (the sentence above is the premise): with no live code, any six
     // digits in this response would be a code that came from somewhere it should not have.
     assertEquals(noCodeShapeIn(await page.text()), true, "and its response carries nothing");
-    assert(
-      await untilTimes(() => times(run.said(), PAIR_CODE_NEEDS_TTY), base + 1),
-      `expected the sentence again, for the request:\n${run.said()}`,
+    await until(
+      "the no-tty sentence again, for the request",
+      () => times(run.said(), PAIR_CODE_NEEDS_TTY) >= base + 1,
+      run.said,
+      20_000,
     );
     assertEquals(
       run.printed(),
@@ -1149,7 +1144,7 @@ Deno.test("pair: a start with a DEVICE in the table prints no code — it says i
   const run = await spawnLoombot({ port, home, script, stdout: "piped" });
   try {
     const wanted = pairAlreadyLine(`http://127.0.0.1:${port}/`);
-    assert(await until(run.said, wanted, 30_000), `expected the paired line:\n${run.said()}`);
+    await until("the paired line", () => run.said().includes(wanted), run.said, 30_000);
     // NOT THE OTHER BRANCH, asserted BEFORE anything asks for the page: a request with no cookie is a stranger
     // at the door and prints the no-tty sentence, which is not what this test is about.
     assert(
@@ -1162,7 +1157,7 @@ Deno.test("pair: a start with a DEVICE in the table prints no code — it says i
     );
     assert(!/kill -USR/.test(run.said() + run.printed()), "nor anything advertising a signal");
     // AND IT IS A FINISHED BOOT, not a line printed on the way to a crash.
-    assert(await upWithin(port, 15_000), "the paired sentence came from a loombot that came up");
+    await upWithin(port, 15_000);
   } finally {
     await stop(run);
     await Deno.remove(dir, { recursive: true }).catch(() => {});
@@ -1317,9 +1312,11 @@ Deno.test("pair: on a REAL TERMINAL a start prints no code — the request after
   const run = spawnLoombotOnATerminal({ port, home, script });
   try {
     const deviceLine = pairNoDeviceLine("http://127.0.0.1:" + port + "/");
-    assert(
-      await until(run.printed, deviceLine, 30_000),
-      "expected the unpaired sentence on the terminal:\n" + run.printed(),
+    await until(
+      "the line " + deviceLine,
+      () => run.printed().includes(deviceLine),
+      run.printed,
+      30_000,
     );
     // THE WHOLE ROUND, ONE ASSERTION: at the moment the old line printed six digits, this one prints none.
     // No request has been made yet - `upWithin` below is the first one - so this is the boot line alone.
@@ -1328,13 +1325,12 @@ Deno.test("pair: on a REAL TERMINAL a start prints no code — the request after
 
     // AND NOW THE ONE THING THAT DOES: those polls ARE requests for the page, and a request is the only
     // path to `pairBanner` there is. The code exists only after one of them.
-    assert(
-      await upWithin(port, 15_000),
-      "loombot came up, and the sentence above was its own line",
-    );
-    assert(
-      await until(run.printed, "phone login: code ", 15_000),
-      "the request printed no code:\n" + run.printed(),
+    await upWithin(port, 15_000);
+    await until(
+      "the line " + "phone login: code ",
+      () => run.printed().includes("phone login: code "),
+      run.printed,
+      15_000,
     );
     const first = run.printed().match(/code ([0-9]{6})/)?.[1];
     assert(typeof first === "string", "a code, once somebody asked for the page");
@@ -1344,7 +1340,12 @@ Deno.test("pair: on a REAL TERMINAL a start prints no code — the request after
     const page = await fetch("http://127.0.0.1:" + port + "/pairing", { redirect: "manual" });
     assertEquals(page.status, 200, "the door is a door");
     await page.text();
-    assert(await untilTimes(() => times(run.printed(), "phone login: code "), showings + 1));
+    await until(
+      "a second code line",
+      () => times(run.printed(), "phone login: code ") >= showings + 1,
+      run.printed,
+      20_000,
+    );
     assertEquals(
       new Set(run.printed().match(/code [0-9]{6}/g) ?? []),
       new Set(["code " + first]),

@@ -10,6 +10,7 @@
 // parameters of `new Function`, so nothing global is touched and two tests cannot leak into each other.
 
 import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
+import { until } from "./poll.ts";
 import { AUTH } from "./authed.ts";
 import { join } from "@std/path";
 import { Registry } from "../loombot/registry.ts";
@@ -183,16 +184,6 @@ function fetcher(answers: (path: string, body: Record<string, unknown>) => Answe
   };
   return { fn, calls };
 }
-
-/**
- * Wait until the page has GOT somewhere, rather than for a fixed time: the first WebCrypto call in a cold
- * process is slower than a sleep short enough to be honest, and a condition also says what is waited for.
- */
-async function until(there: () => boolean, ms = 5000) {
-  const deadline = Date.now() + ms;
-  while (!there() && Date.now() < deadline) await new Promise((ok) => setTimeout(ok, 5));
-}
-
 /** Let every queued callback run, for the assertions that claim NOTHING happened. */
 const settle = () => new Promise((ok) => setTimeout(ok, 60));
 
@@ -297,15 +288,19 @@ Deno.test("page: a code makes a key ON THIS DEVICE, sends only the public half, 
     throw new Error("unexpected call: " + path);
   });
   run(script, envFor(d, store, fn));
-  await until(() => d.row().hidden === false);
+  await until(
+    "the pairing row to show",
+    () => d.row().hidden === false,
+    () => d.note().textContent,
+  );
   assertEquals(d.get("ask").hidden, false, "with no stored device, the sentence is up");
   assertEquals(d.row().hidden, false, "with the box: the page asks for a code");
   assertEquals(d.digits().focused, true, "and puts the cursor in it");
 
   d.digits().value = "123456";
   d.go().fire("click");
-  await until(() => calls.length > 0);
-  await until(() => store.has("self"));
+  await until("the page's first request", () => calls.length > 0, () => d.note().textContent);
+  await until('store.has("self")', () => store.has("self"));
   assertEquals(calls.length, 1, "the page must make one call; it says: " + d.note().textContent);
   assertEquals(calls[0].path, "/pairing/enroll");
   assertEquals(calls[0].body.code, "123456", "the digits are the code, and are not in the URL");
@@ -338,7 +333,7 @@ Deno.test("page: a remembered device signs itself in, and the SERVER'S VERIFIER 
     throw new Error("unexpected call: " + path);
   });
   run(script, envFor(d, store, fn));
-  await until(() => calls.length >= 2);
+  await until("the page's second request", () => calls.length >= 2, () => d.note().textContent);
   assertEquals(
     calls.map((c) => c.path),
     ["/pairing/challenge", "/pairing/session"],
@@ -397,7 +392,7 @@ Deno.test("page: only a BACK into this page asks for a code, and the resume is n
   // AN ORDINARY ARRIVAL FIRES pageshow TOO, and it is not a back navigation: `persisted` false is the whole
   // guard. Nothing may be revealed - on this path the resume's answer is what decides, and it already left.
   const ordinary = arrival();
-  await until(() => ordinary.calls.length >= 2);
+  await until("the ordinary load's second request", () => ordinary.calls.length >= 2);
   ordinary.env.windows.fire("pageshow", { persisted: false });
   await settle();
   assertEquals(
@@ -409,7 +404,7 @@ Deno.test("page: only a BACK into this page asks for a code, and the resume is n
 
   // THE BACK NAVIGATION: the page is back on screen with nothing in it, and this is what answers it.
   const back = arrival();
-  await until(() => back.calls.length >= 2);
+  await until("the back-forward load's second request", () => back.calls.length >= 2);
   back.env.windows.fire("pageshow", { persisted: true });
   assertEquals(
     back.d.get("ask").hidden,
@@ -437,7 +432,7 @@ Deno.test("page: a resume that comes back refused puts the ask up, sentence and 
     throw new Error("unexpected call: " + path);
   });
   run(script, envFor(d, store, fn));
-  await until(() => d.note().textContent !== "");
+  await until('d.note().textContent !== ""', () => d.note().textContent !== "");
   assertEquals(
     calls.map((c) => c.path),
     ["/pairing/challenge"],
@@ -457,7 +452,7 @@ Deno.test("page: an insecure origin is SAID OUT LOUD, and nothing is attempted",
     throw new Error("nothing should be called");
   });
   run(script, envFor(d, store, fn, {}));
-  await until(() => d.note().textContent !== "");
+  await until('d.note().textContent !== ""', () => d.note().textContent !== "");
   // THE SENTENCE ITSELF CHANGED (2026-10-05, the UI pass): it said "Pairing needs a secure context: open this
   // page over https, or on the machine loombot runs on." — a spec term at a person who only wants in. What this
   // pair pins is unchanged: the page says out loud that THIS origin cannot pair, and names the one that can.
@@ -482,7 +477,10 @@ Deno.test("page: a refused code is shown to the person, and nothing is kept", as
   await settle();
   d.digits().value = "999999";
   d.go().fire("click");
-  await until(() => d.note().textContent !== "" && d.note().textContent !== "Pairing…");
+  await until(
+    "the page to say how pairing ended",
+    () => d.note().textContent !== "" && d.note().textContent !== "Pairing…",
+  );
   assertEquals(
     d.note().textContent,
     "That code was not accepted.",
@@ -517,7 +515,10 @@ Deno.test("page: a THROTTLED attempt says how long to wait, and never that the c
   await settle();
   d.digits().value = "123456";
   d.go().fire("click");
-  await until(() => d.note().textContent !== "" && d.note().textContent !== "Pairing…");
+  await until(
+    "the page to say how pairing ended",
+    () => d.note().textContent !== "" && d.note().textContent !== "Pairing…",
+  );
   const said = d.note().textContent;
   assert(
     !said.includes("not accepted"),
@@ -560,7 +561,7 @@ Deno.test("page: a sign-in that WORKED asks for no code at all", async () => {
     throw new Error("unexpected call: " + path);
   });
   run(script, envFor(d, store, fn));
-  await until(() => calls.length >= 2);
+  await until("the page's second request", () => calls.length >= 2, () => d.note().textContent);
   await settle();
   assertEquals(
     calls.map((c) => c.path),
@@ -587,7 +588,7 @@ Deno.test("page: a browser with NO key asks the door for one code, and puts the 
     throw new Error("unexpected call: " + path);
   });
   run(script, envFor(d, store, fn));
-  await until(() => calls.length >= 1);
+  await until("the page's first request", () => calls.length >= 1, () => d.note().textContent);
   await settle();
   assertEquals(calls.map((c) => c.path), ["/pairing/code"], "the one request that asks for a code");
   assertEquals(d.get("ask").hidden, false, "and the instruction to type it is up");
@@ -609,7 +610,7 @@ Deno.test("page: a key the door REFUSES asks for a code too, after the refusal",
     throw new Error("unexpected call: " + path);
   });
   run(script, envFor(d, store, fn));
-  await until(() => calls.length >= 2);
+  await until("the page's second request", () => calls.length >= 2, () => d.note().textContent);
   await settle();
   assertEquals(
     calls.map((c) => c.path),

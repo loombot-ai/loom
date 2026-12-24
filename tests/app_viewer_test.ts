@@ -35,6 +35,7 @@
  * the file has whenever it ends in a newline; claim 2 pins the count (`files.ts` `lineCount` now).
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { until } from "./poll.ts";
 import { fromFileUrl, join } from "@std/path";
 import { Registry } from "../loombot/registry.ts";
 import { PALETTE_DARK, PALETTE_LIGHT, THEME_VARS } from "../shared/theme.ts";
@@ -79,22 +80,6 @@ type Frame = Record<string, any>;
 type Step = Record<string, any>;
 /** One scripted turn that runs repl code — the agent's own verb surface, reached the only way it is. */
 const js = (code: string): Step => ({ tool: "repl_run", args: { code } });
-
-/** Poll to a deadline. BOUNDED always: a refused upgrade looks exactly like a slow one. */
-async function until(
-  what: string,
-  pred: () => boolean | Promise<boolean>,
-  detail: () => string | Promise<string>,
-  ms = 25_000,
-): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (await pred()) return;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  throw new Error("timed out waiting for " + what + "\n" + await detail());
-}
-
 // ── the fixtures, which are the files a human would ask for ──────────────────────────────────────────
 
 /** Markdown with an h1, a list, a table, a fence — and RAW HTML, which is claim 1's second half. */

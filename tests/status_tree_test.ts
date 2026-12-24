@@ -2,6 +2,7 @@
 // real live child — because the counts exist to answer "why did my spawn fail", and a fixture
 // cannot be wrong about that in the way the tree can.
 import { assert, assertAlmostEquals, assertEquals, assertStringIncludes } from "@std/assert";
+import { until } from "./poll.ts";
 import { Session } from "../loom/session.ts";
 import { formatStatus, systemStatus } from "../loom/cli/status.ts";
 import type { SystemStatus } from "../loom/cli/status.ts";
@@ -592,13 +593,6 @@ Deno.test("agent stats: a real rollout counts a sub-agent in when it starts and 
     provider,
     maxProcesses: 8,
   });
-  const until = async (what: string, ok: () => boolean) => {
-    const deadline = Date.now() + 20_000;
-    while (!ok()) {
-      if (Date.now() > deadline) throw new Error("timed out waiting for " + what);
-      await new Promise((r) => setTimeout(r, 10));
-    }
-  };
   try {
     const root = rollout.start();
     root.send("say ok");

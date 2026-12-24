@@ -7,6 +7,7 @@
  * "stops serving it when the browser leaves" are things the server saw rather than things a fake said.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { until } from "./poll.ts";
 import { join } from "@std/path";
 import { FakeTime } from "@std/testing/time";
 import {
@@ -91,12 +92,11 @@ Deno.test("loombot: a registered machine starts dialing, and stop() ends the lin
 });
 
 /** Wait until `done`, delivering what the device writes meanwhile. A request is served from a promise. */
-async function until(relay: FakeRelay, done: () => boolean): Promise<void> {
-  for (let i = 0; i < 400 && !done(); i++) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
+function served(relay: FakeRelay, done: () => boolean): Promise<void> {
+  return until("the device to answer", () => {
     relay.pump();
-  }
-  assert(done(), "timed out waiting");
+    return done();
+  });
 }
 
 Deno.test("loombot: each browser is served by its own session, and one leaving stops only its requests", async () => {
@@ -147,11 +147,11 @@ Deno.test("loombot: each browser is served by its own session, and one leaving s
     // Both browsers use stream 1, which is why a handler cannot be shared between their sessions.
     const a = ask(11, "/slow");
     const b = ask(22, "/b");
-    await until(relay, () => b.live.heard.some((h) => h.type === "close"));
+    await served(relay, () => b.live.heard.some((h) => h.type === "close"));
     const answer = b.live.heard.filter((h) => h.type === "data").map((h) => h.plaintext);
     assertEquals(decodeResponseHead(answer[0]).status, 200);
     assertEquals(dec(answer[1]), "hello /b");
-    await until(
+    await served(
       relay,
       () => a.live.heard.some((h) => h.type === "data" && dec(h.plaintext) === "first"),
     );
@@ -183,7 +183,7 @@ Deno.test("loombot: each browser is served by its own session, and one leaving s
     ]);
     assertEquals(handle.client.peers, 1);
     const c = ask(33, "/c");
-    await until(relay, () => c.live.heard.some((h) => h.type === "close"));
+    await served(relay, () => c.live.heard.some((h) => h.type === "close"));
   } finally {
     handle.stop();
     // A request that was NOT aborted keeps the server from shutting down, and a hung test is a worse
@@ -715,16 +715,16 @@ Deno.test("loombot: a workdir with a relay section and NO account says the lease
         seen += next.value ?? "";
       }
     })();
-    await waitFor(
+    await until(
+      "loombot's door",
       () => isServing(port),
+      () => "port " + port + "; stderr so far:\n" + (seen || "(none)"),
       120_000,
-      () =>
-        "loombot never opened its door on port " + port + "; stderr so far:\n" + (seen || "(none)"),
     );
-    await waitFor(
+    await until(
+      "a line about the relay once the door is open",
       () => seen.includes("no relay lease on this machine") || seen.includes("dialing out"),
-      10_000,
-      () => "the door is open but nothing was said about the relay:\n" + (seen || "(none)"),
+      () => seen || "(none)",
     );
   } finally {
     child.kill("SIGKILL");
@@ -744,28 +744,6 @@ Deno.test("loombot: a workdir with a relay section and NO account says the lease
 async function secretsOf(): Promise<string[]> {
   return [CONFIG.deviceKey, hex(DEVICE_KEY), await admissionToken(DEVICE_KEY, PORT)];
 }
-
-/**
- * WAIT FOR A FACT — an accepted connection, a line the child printed — and NOT for the clock.
- *
- * `ms` is a HANG DETECTOR and not a deadline: it exists so a child that never gets there fails with a
- * sentence naming the PHASE it did not reach, instead of hanging the suite (`software-engineering`: "a
- * test that HANGS is worse than one that fails"). The criterion itself is the event, which is what makes
- * the verdict independent of how busy the machine is: the only wall-clock number left measures a process
- * that is not doing anything at all.
- */
-async function waitFor(
-  what: () => boolean | Promise<boolean>,
-  ms: number,
-  why: () => string,
-): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!(await what())) {
-    if (Date.now() > deadline) throw new Error(why() + " (waited " + ms + "ms)");
-    await new Promise((r) => setTimeout(r, 20));
-  }
-}
-
 /**
  * IS THAT PROCESS'S DOOR OPEN? loombot binds the port it was given (`serve.ts`, `serveRegistry`) BEFORE it
  * says a word about the relay, so a connection that is accepted is the process's own readiness — an event
@@ -893,20 +871,19 @@ Deno.test("loombot: a real process with a wrong id in its config says so in the 
       "; stderr so far: " + (seen ? "\n" + seen : "(nothing at all)");
     // ONE: ITS DOOR. An event, not a line: nothing about a busy machine can make a bound port unbound,
     // and a loombot that never binds says so in the message instead of being called a slow one.
-    await waitFor(
+    await until(
+      "loombot's door",
       () => isServing(port),
+      () => "port " + port + " — " + where(),
       120_000,
-      () => "loombot never opened its door on port " + port + " — " + where(),
     );
     // TWO: WHAT IT SAID ABOUT THE RELAY. Once the door is open this is milliseconds away (measured: the
     // line lands 25ms after the door), so the bound here is only a hang detector on a process that is
     // serving and silent. THE ASSERTIONS INSIDE THE TEST ARE UNCHANGED — only the moment of looking is.
-    await waitFor(
+    await until(
+      "what this loombot did with the relay, once its door on port " + port + " is open",
       () => seen.includes("relay: not dialling") || eof,
-      10_000,
-      () =>
-        "a door is open on port " + port +
-        " but this loombot never said what it did with the relay — " + where(),
+      where,
     );
     // Let the rest of the boot lines arrive, so "dialing out" would be seen if it were printed — the pump
     // above is the only reader, so nothing can be lost while this waits.

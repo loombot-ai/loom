@@ -3,6 +3,7 @@
 // Unawaited, a short run exits before it finishes: a dead run's dir survived three short starts in a row. And a
 // sweep that FAILS says why, once, on stderr and in the run's log.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { until } from "./poll.ts";
 import { fromFileUrl, join } from "@std/path";
 import { START_SWEEP_BUDGET_MS, sweepStaleRunDirsAtStart, writeOwner } from "../loom/tmpdir.ts";
 import { childEnv, reapTree, unusedSleepSeconds } from "./spawned.ts";
@@ -386,18 +387,18 @@ Deno.test("start sweep: `loom acp` answers while a cwd's sweep is held, and swee
     acp.err().split("\n").filter((l) =>
       l.includes("swept a leftover of a dead run: pid " + pid + " ")
     ).length;
-  const until = async (ok: () => boolean | Promise<boolean>, what: string) => {
-    for (let i = 0; i < 400 && !(await ok()); i++) await new Promise((res) => setTimeout(res, 25));
-    assert(await ok(), what + "\n" + acp.err());
-  };
   try {
     await acp.initialize();
     await acp.newSession(ws1);
-    await until(() => exists(calls), "ws1's session started its sweep (the held ps was called)");
+    await until(
+      "ws1's session to start its sweep (the held ps was called)",
+      () => exists(calls),
+      acp.err,
+    );
     // Both answers are in while that sweep sits in its `ps`: nothing waited on it.
     assert(!(await exists(release)) && alive(d1), "the sweep cannot have finished yet");
     Deno.writeTextFileSync(release, "");
-    await until(() => sweptLines(d1) === 1, "ws1's sweep took ws1's dead leftover");
+    await until("ws1's sweep to take ws1's dead leftover", () => sweptLines(d1) === 1, acp.err);
     const d1b = await plant(ws1, 2);
     await acp.newSession(ws2);
     await acp.newSession(ws1);

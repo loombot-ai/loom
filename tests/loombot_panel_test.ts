@@ -5,6 +5,7 @@
 // DOM, which is the only way a unit test can say anything about a page — and the real browser check that
 // went with this change is recorded in the commit message, because Playwright is not part of the suite.
 import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
+import { until } from "./poll.ts";
 import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { PAGE } from "../loombot/web.ts";
 // **THE PANEL DRAWS WITH SHAPES FROM THE SHARED SHEET** (2026-12-03): its own sheet is the placements; a claim
@@ -1719,27 +1720,6 @@ function offeredInMenu(getRow: () => ActEl): string {
     ? sheet.children.map((b) => "'" + b.textContent + "'").join(", ")
     : "(no menu is open)";
 }
-
-/**
- * WAIT FOR THE EFFECT, NOT FOR THE CLOCK (2026-10-09).
- *
- * `onclick` CANNOT be awaited for the panel's round trip: the shipped handler calls `runPanelVerb(...)`
- * and drops its promise (`client/panel.js:504`), so a press is followed by a fixed `setTimeout(…, 80)`
- * and the verdict becomes a measurement of THIS MACHINE. MEASURED by putting that constant back to 0: this
- * test fails at `and the page whose agent it was returns to the picker` in 95ms, on an otherwise idle
- * machine — the same failure the card saw about one run in fifteen. Stopping an agent and deleting a
- * session are the slowest things this panel does.
- *
- * The bound is a HANG DETECTOR, not a deadline: a panel that never lands still fails, at the assertion
- * that names what did not happen — the assertions are unchanged, only the moment of looking is.
- */
-async function until(what: () => boolean, ms = 2_000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!what() && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 5));
-  }
-}
-
 Deno.test("panel: every lifecycle verb has a control, and activating it does the thing", async () => {
   // ONE CONTROL PER VERB, and the EFFECT is what is asserted -- the row leaving the panel, the conversation
   // emptied with its archive on disk, the agent closed. A test that only found the buttons would pass with
@@ -1780,7 +1760,7 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
     await control(open, "stop agent")!.onclick!();
     // THE LAST OBSERVABLE OF THE WHOLE PRESS: the stop landed AND the page went back to the picker. Both
     // assertions below it then read a finished interaction instead of a lucky one.
-    await until(() => p.location.href === "/");
+    await until('p.location.href === "/"', () => p.location.href === "/");
     assertEquals(c.reg.list().find((w) => w.id === c.sess.id)!.open, false, "the agent is closed");
     assert(c.reg.list().some((w) => w.id === c.sess.id), "and the row is still there");
     assertEquals(p.location.href, "/", "and the page whose agent it was returns to the picker");
@@ -1830,10 +1810,19 @@ Deno.test("panel: every lifecycle verb has a control, and activating it does the
     // the card and returns the request, and `dialogPress` swallows that promise (it returns it, and the click
     // handler discards it) - so what is waited for is the ARCHIVE, which is the delete's last effect, and the
     // notice, which is written after it.
-    await until(() => archivedBeside(c.convo) !== undefined, 5000);
-    await until(() => c.reg.list().every((w) => w.id !== c.sess.id), 5000);
+    await until(
+      "the conversation archived beside its file",
+      () => archivedBeside(c.convo) !== undefined,
+    );
+    await until(
+      "the session to leave the registry",
+      () => c.reg.list().every((w) => w.id !== c.sess.id),
+    );
 
-    await until(() => p.byId.get("panelmsg")?.textContent === "deleted " + title);
+    await until(
+      "the panel to say it deleted " + title,
+      () => p.byId.get("panelmsg")?.textContent === "deleted " + title,
+    );
     // THE WARNING KEEPS AN ASSERTION OF ITS OWN, AND IT IS WHOLE (Xiaohu, 2026-10-06): the notice below no
     // SHORT ON PURPOSE (Xiaohu, 2026-10-24): a confirmation is a pause, not a briefing. The path, the
     // archive's file name, `<timestamp>` and the run-folder sentence were all true and all noise. What is
@@ -2040,14 +2029,16 @@ Deno.test("panel: stopping grays its own control, and goes back to the picker on
     assert(mid, "the control says what is happening, in the menu it was pressed in");
     assertEquals(mid.disabled, true, "and cannot be pressed again while it happens");
     await pending;
-    // WAIT FOR THE EFFECT, NOT FOR THE CLOCK — the same rule as `until` above, and the second half of this
-    // card's red. `onclick` CANNOT be awaited: `client/panel.js:504` calls `runPanelVerb(verb, w)` and DROPS
+    // WAIT FOR THE EFFECT, NOT FOR THE CLOCK. `onclick` CANNOT be awaited: `client/panel.js:504` calls `runPanelVerb(verb, w)` and DROPS
     // its promise, so the press returns at the handler's first `await`, and a fixed sleep measures THIS
     // MACHINE. MEASURED 2026-10-09, whole-file runs eight at a time: press-to-message
     // 26/35/104ms (min/median/max of 48) — 80ms reds about three runs in sixty-four, at the assertion below.
     // The message is the LAST thing the page says about this stop, so it is the effect to wait for, and
     // `until`'s bound is a hang detector rather than a deadline.
-    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("conversation is kept"));
+    await until(
+      "the panel to say the conversation is kept",
+      () => (p.byId.get("panelmsg")?.textContent ?? "").includes("conversation is kept"),
+    );
     assertEquals(
       c.reg.list().find((w) => w.id === c.other.id)!.open,
       false,
@@ -2068,7 +2059,7 @@ Deno.test("panel: stopping grays its own control, and goes back to the picker on
     );
     // THE LAST OBSERVABLE OF THE PRESS (the shape the lifecycle-verbs test above uses): the stop landed AND
     // this page went to the picker, so both assertions below read a finished interaction.
-    await until(() => p.location.href === "/");
+    await until('p.location.href === "/"', () => p.location.href === "/");
     assertEquals(c.reg.list().find((w) => w.id === c.sess.id)!.open, false, "our agent is closed");
     assertEquals(p.location.href, "/", "and the page goes back to the workspace picker");
   });
@@ -3143,7 +3134,11 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     assertEquals(dialog().cover, undefined, "and no card exists until you ask for one");
 
     control(() => open(), "model")!.onclick!();
-    await until(() => dialog().options.length === 3);
+    await until(
+      "the dialog to list the three models",
+      () => dialog().options.length === 3,
+      () => p.byId.get("panelmsg")?.textContent ?? "",
+    );
     const d = dialog();
     assertEquals(d.shown, true, "the dialog opens over the page");
     assert(
@@ -3216,7 +3211,10 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
       "the pick is drawn before it is sent",
     );
     dialog().buttons.find((b) => b.textContent === "save")!.onclick!();
-    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"));
+    await until(
+      "the panel to say the model applies at its next turn",
+      () => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"),
+    );
     assertEquals(dialog().shown, false, "saving closes the dialog");
     assertEquals(await Deno.readTextFile(modelFile), "small\n", "one line beside the conversation");
     assertEquals(
@@ -3235,7 +3233,11 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
     // card fixed: the two are two marks now.)
     p.drawPanel(c.reg.list(), c.sess.id);
     control(() => open(), "model")!.onclick!();
-    await until(() => dialog().options.length === 3);
+    await until(
+      "the dialog to list the three models",
+      () => dialog().options.length === 3,
+      () => p.byId.get("panelmsg")?.textContent ?? "",
+    );
     assertEquals(
       dialog().chosen.map((o) => o.getAttribute("data-spec")),
       ["small"],
@@ -3273,7 +3275,11 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
     const specs = (l: ActEl[]) => l.map((o) => o.getAttribute("data-spec"));
 
     control(() => open(), "model")!.onclick!();
-    await until(() => dialog().options.length === 3);
+    await until(
+      "the dialog to list the three models",
+      () => dialog().options.length === 3,
+      () => p.byId.get("panelmsg")?.textContent ?? "",
+    );
     // THE NO-CHOICE CASE, ON A RUNNING SESSION: the pick is 'the machine default' and it IS what runs, so there
     // is ONE mark and nothing to explain -- and the mark on the ENTRY it resolves to is absent, because a pick
     // of the default and the entry it names are one model, not two facts (`modelMarks` decides agreement for
@@ -3328,7 +3334,10 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
 
     // SAVED: the machine holds the choice, and nothing running moved.
     d.buttons.find((b) => b.textContent === "save")!.onclick!();
-    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"));
+    await until(
+      "the panel to say the model applies at its next turn",
+      () => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"),
+    );
     assertEquals(await Deno.readTextFile(modelFileOf(c)), "small\n");
     assertEquals(
       c.reg.modelLabel(c.sess.id),
@@ -3354,7 +3363,11 @@ Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNI
     // REOPENED FROM A FRESH ROW: the two marks and the line are still the truth.
     p.drawPanel(c.reg.list(), c.sess.id);
     control(() => open(), "model")!.onclick!();
-    await until(() => dialog().options.length === 3);
+    await until(
+      "the dialog to list the three models",
+      () => dialog().options.length === 3,
+      () => p.byId.get("panelmsg")?.textContent ?? "",
+    );
     assertEquals(specs(dialog().chosen), ["small"]);
     assertEquals(specs(dialog().running), ["big"]);
   });
@@ -3374,7 +3387,11 @@ Deno.test("panel: a running session whose choice IS what it runs carries one mar
     const rowOf = (id: string) => rowFor(p.byId.get("wslist")!, id);
     const dialog = () => dialogOf(p.document.body as unknown as ActEl);
     control(() => rowOf(c.sess.id), "model")!.onclick!();
-    await until(() => dialog().options.length === 3);
+    await until(
+      "the dialog to list the three models",
+      () => dialog().options.length === 3,
+      () => p.byId.get("panelmsg")?.textContent ?? "",
+    );
     const d = dialog();
     assertEquals(d.chosen.map((o) => o.getAttribute("data-spec")), ["big"]);
     assertEquals(d.running, [], "ONE mark: the pick and the running fact are one model");
@@ -3400,7 +3417,11 @@ Deno.test("panel: a session with no worker has no running mark on any row, and t
     assertEquals(await c.reg.setModel(c.sess.id, "small"), { ok: true });
     p.drawPanel(c.reg.list(), c.sess.id);
     control(() => rowOf(c.sess.id), "model")!.onclick!();
-    await until(() => dialog().options.length === 3);
+    await until(
+      "the dialog to list the three models",
+      () => dialog().options.length === 3,
+      () => p.byId.get("panelmsg")?.textContent ?? "",
+    );
     const d = dialog();
     assertEquals(d.chosen.map((o) => o.getAttribute("data-spec")), ["small"]);
     assertEquals(d.running, [], "no running mark on any row");
@@ -3428,7 +3449,11 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
     const modelFile = modelFileOf(c);
 
     control(() => open(), "model")!.onclick!();
-    await until(() => dialog().options.length === 3);
+    await until(
+      "the dialog to list the three models",
+      () => dialog().options.length === 3,
+      () => p.byId.get("panelmsg")?.textContent ?? "",
+    );
     assertEquals(dialog().shown, true, "the dialog is up, holding the list it fetched");
     // THE ENTRY GOES WHILE THE DIALOG IS OPEN: what the page holds is now stale, which is the ordinary way
     // this happens.
@@ -3438,7 +3463,10 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
     }, { home: c.home });
     pressOf(dialog().options.find((o) => o.getAttribute("data-spec") === "small")!).onclick!();
     dialog().buttons.find((b) => b.textContent === "save")!.onclick!();
-    await until(() => (dialog().msg?.textContent ?? "") !== "");
+    await until(
+      "the dialog to say something",
+      () => (dialog().msg?.textContent ?? "") !== "",
+    );
     assertEquals(
       dialog().shown,
       true,
@@ -3452,7 +3480,10 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
     // not a dead end.
     pressOf(dialog().options.find((o) => o.getAttribute("data-spec") === "big")!).onclick!();
     dialog().buttons.find((b) => b.textContent === "save")!.onclick!();
-    await until(() => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"));
+    await until(
+      "the panel to say the model applies at its next turn",
+      () => (p.byId.get("panelmsg")?.textContent ?? "").includes("at its next turn"),
+    );
     assertEquals(dialog().shown, false, "a good pick after a refusal still saves");
     assertEquals(
       await Deno.readTextFile(modelFile),
