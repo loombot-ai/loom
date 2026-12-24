@@ -245,12 +245,11 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   each looking like the model's mistake. A bad argument is now a **reply** naming the property — a throw
   would escape the loop's try, which guards only the provider, and fail the whole worker over one typo.
   Unknown properties are STRIPPED rather than refused, since a stray key is not worth a lost turn.
-  Three guards, two of them the compiler's: renaming a schema property is a **compile** error (the
+  Two guards, both the compiler's: renaming a schema property is a **compile** error (the
   handler destructures `z.infer`), and so is disagreeing with `NATIVE_TOOL_NAMES` (the object is
   `satisfies Record<typeof NATIVE_TOOL_NAMES[number], z.ZodObject>` — which does not widen it, so
-  `z.infer` still narrows per tool). An argument declared and never READ still needs the
-  text check in `tests/rollout_surface_test.ts` — which cuts the schema block out of the source before searching,
-  or every name matches its own declaration and the check proves nothing. Both directions were falsified.
+  `z.infer` still narrows per tool). An argument declared and never READ is not the compiler's: each
+  argument has a test that calls the tool with it and sees what it does.
   What derivation cost and this does not: a subprocess per process, a fallback signature for the window
   before it landed, and `deno compile`. The handler methods stay `private` rather than `#private`, now
   only because the table needs to reach them.

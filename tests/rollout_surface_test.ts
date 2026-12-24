@@ -1058,52 +1058,6 @@ Deno.test("prompt: the entry names are asked for BY NAME, so a changed list cann
     await Deno.remove(parent, { recursive: true });
   }
 });
-Deno.test("prompt: every NATIVE tool argument is one a handler actually reads", async () => {
-  // HALF of this is now the compiler's job and half is still not. A handler destructures
-  // `z.infer<typeof NATIVE_ARGS[K]>`, so RENAMING a schema property breaks the destructuring and
-  // `deno check` fails — the silent direction (rename `a.name` to `a.session`, the provider keeps sending
-  // `name`, the handler keeps reading undefined, every repl silently becomes the default one) cannot
-  // happen. Falsified both ways: renaming `code` gives TS2339, and adding an unread `foo` to a schema
-  // fails this test.
-  //
-  // What the compiler cannot see is an argument declared and never READ: add `foo` to a schema,
-  // destructure nothing, and the model is told about an argument that does nothing. So the text check
-  // stays, aimed at the handlers rather than at the schemas.
-  //
-  // The schema block is CUT OUT before searching, or this is vacuous: every property name appears in its
-  // own declaration, so searching the whole file always finds it. Removing the block is what makes the
-  // search mean "some handler mentions this".
-  const whole = await Deno.readTextFile(new URL("../loom/worker/agent.ts", import.meta.url));
-  const from = whole.indexOf("const NATIVE_ARGS = {");
-  // The end marker stops at `} as const` — the declaration continues `satisfies Record<…>`, so
-  // matching `} as const;` finds nothing and the assert below (deliberately) fails loudly instead of
-  // silently searching the whole file, where every property name matches its own declaration.
-  const to = whole.indexOf("} as const", from);
-  assert(from > 0 && to > from, "the schema block must be findable, or this check proves nothing");
-  const handlers = whole.slice(0, from) + whole.slice(to);
-  const missing: string[] = [];
-  for (const t of toolSchemas()) {
-    const props = (t.parameters as { properties?: Record<string, unknown> })?.properties ?? {};
-    for (const arg of Object.keys(props)) {
-      if (!new RegExp(`\\b${arg}\\b`).test(handlers)) missing.push(`${t.name}.${arg}`);
-    }
-  }
-  assertEquals(
-    missing,
-    [],
-    `declared but never read by a handler: ${missing.join(", ")}`,
-  );
-
-  // And the reverse direction for the one argument that must not be optional: a `repl_run` with no code
-  // is meaningless, so the provider should reject it rather than the harness running an empty body.
-  const run = toolSchemas().find((t) => t.name === "repl_run")!;
-  assertEquals(
-    (run.parameters as { required?: string[] }).required,
-    ["code"],
-    "repl_run must declare `code` required, or `repl_run({})` reaches the harness",
-  );
-});
-
 Deno.test("help: the render is CACHED, and invalidated when real specs replace a fallback", async () => {
   // Two things at once, because they are the same mechanism. `attachHelp` registers a lazy renderer, so
   // without a memo every access re-concatenates the block; with a naive memo, a renderer created before

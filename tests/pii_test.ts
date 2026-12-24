@@ -20,7 +20,7 @@ import {
   variantsOf,
 } from "../loom/pii.ts";
 import { Repl } from "../loom/repl/repl.ts";
-import { run, TEST_LIMITS } from "./rollout_fixtures.ts";
+import { agentSaw, run, TEST_LIMITS } from "./rollout_fixtures.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { childEnv } from "./spawned.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
@@ -939,6 +939,32 @@ Deno.test("pii: an exec's environment is an OVERLAY - no name is refused, and no
 //
 // The unit tests above call `piiEnv` and `Repl` directly. This is the one that goes the way the AGENT goes:
 // the tool's own arguments in, the tool's own result out.
+
+Deno.test("pii: repl_sh takes name, create and pii the way repl_run does", async () => {
+  const home = await scratchDir("loom-pii-sh-");
+  const path = join(home, ".loom", "pii.json");
+  assertEquals(addPii("CF_token", "abcdefgh12345678", path, true).code, 0);
+  const { result } = await run([
+    {
+      tool: "repl_sh",
+      args: {
+        cmd: 'test -n "$LOOM_PI_CF_token" && echo seen:yes || echo seen:no',
+        name: "shrepl",
+        create: true,
+        pii: ["CF_token"],
+      },
+    },
+    // The same name without `create` reaches the repl the first call made, and names no value.
+    { tool: "repl_sh", args: { cmd: "echo again:${LOOM_PI_CF_token:-none}", name: "shrepl" } },
+    { tool: "repl_list", args: {} },
+    { final: "done" },
+  ], { rollout: { home } });
+  const saw = agentSaw(result.transcript);
+  assertStringIncludes(saw, "seen:yes", "the named value reached the command");
+  assertStringIncludes(saw, "again:none", "and only the call that named it");
+  assertStringIncludes(saw, "shrepl", "the named repl was created and is listed");
+  assert(!saw.includes("abcdefgh12345678"), "the value itself never reaches the transcript");
+});
 
 Deno.test("pii: repl_run hands a named value to ANY repl, and a refusal is the tool result", async () => {
   const home = await scratchDir("loom-pii-turn-");

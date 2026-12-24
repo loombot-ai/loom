@@ -43,8 +43,7 @@ Deno.test("no test moves HOME in-process: the code under test is HANDED its home
   // another HOME spawns one with `childEnv({ HOME })` (tests/spawned.ts). DENO_DIR is banned beside it for
   // the reason `homeInProcess` existed: a sibling's child derives its module cache from it.
   //
-  // A SOURCE SCAN, and knowingly — for the reason retry_h2_test gives for its own: the failure it prevents
-  // cannot be provoked on demand. `Deno.env` is not interceptable, and an in-process swap has no behaviour a
+  // A SOURCE SCAN, and knowingly: the failure it prevents cannot be provoked on demand. `Deno.env` is not interceptable, and an in-process swap has no behaviour a
   // test can observe until a sibling file happens to read HOME inside its window (1 run in 2, or 1 in 10,
   // depending on the machine). Between a guard that cannot fire deterministically and a crude one that
   // catches the regression at review, the crude one wins. What it cannot see — a key spelled through a
