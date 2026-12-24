@@ -1697,7 +1697,8 @@ export class AgentWorker extends Worker {
       // this the number would freeze at its first value — correct only when it is not needed. The
       // interval lives HERE rather than in the TUI for the reason `tui.tsx` has none: it exists only
       // while a provider call is open, so it cannot repaint the live region while you type. Cleared in
-      // the same `finally` that clears the timer, or a pending interval keeps the process alive.
+      // the catch before it parks, and in the `finally` for every other way out, or a pending interval keeps the
+      // process alive.
       // Not a poll under `loom/AGENT.md`'s rule: what changes is the elapsed seconds, a clock a person
       // reads, and the passing of time sends no event to react to.
       const ticker = this.init.onProgress
@@ -1937,9 +1938,8 @@ export class AgentWorker extends Worker {
         // A turn that ANSWERED ends any refusal: it describes the last call, not the conversation.
         this.#refusal = undefined;
       } catch (e) {
-        // The call is over, and both ways on from here that keep the worker park in `read()`: a parked
-        // worker has no clock to show, so the progress signal stops HERE rather than in the `finally`, which
-        // runs only once `read()` returns.
+        // The call is over, and the two exits below that park in `read()` would otherwise tick on: a parked
+        // worker has no clock to show, and the `finally` runs only once `read()` returns.
         if (ticker !== undefined) clearInterval(ticker);
         this.#inFlight = undefined;
         this.#inFlightSince = undefined;
