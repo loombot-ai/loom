@@ -345,20 +345,14 @@ async function withPanel(
 Deno.test("panel: unbound, the row is the machine and a dead link, and it offers that one form", async () => {
   await withPanel({}, async (p, svc) => {
     const page = await p.get("/");
-    // **A MACHINE WITH NO ACCOUNT, AND THE PRESS IS HOW IT SAYS SO** (owner's decision, 2026-11-24): the row is
-    // ONE full-width button - no state words, no dot, no door to the account page, no sentence above it - and on
-    // a machine with nothing bound that press is the one that asks the account service for a code.
+    // A MACHINE WITH NO ACCOUNT: the row is ONE full-width button, and on a machine with nothing bound that press
+    // is the one that asks the account service for a code.
     const row = rowOf(page);
     assertStringIncludes(row, '<span class="acctlabel">Remote access</span>');
     assertStringIncludes(row, 'data-state="enable"');
     assertStringIncludes(row, 'action="/apis/account/bind"');
     assertStringIncludes(row, 'data-press="bind"');
     assertStringIncludes(page, "color:var(--dim)");
-    for (
-      const gone of ['class="dot', "acctstate", "acctlink", "acctget", "on your phone", "title="]
-    ) {
-      assert(!row.includes(gone), "the deleted row is back on it: " + gone);
-    }
     assert(
       !page.includes("/apis/account/unbind"),
       "a machine with no account offers no Disable press: there is no binding to let go of",

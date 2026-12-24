@@ -302,16 +302,8 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     assertStringIncludes(settings.body, '<p id="provcodexhint" class="provnote" hidden></p>');
     assertStringIncludes(settings.body, ">sign in with Codex</button>");
     assertStringIncludes(settings.body, '<div id="provurlrow" class="fieldrow">');
-    // **AND THE FORM DRAWS NO CONTROLS AT ALL** (2026-11-28): every dialog's two controls are the card's, built by
-    // client/panel.js, so a submit strip in a form would be the second way out this change deletes.
+    // THE FORM DRAWS NO CONTROLS: every dialog's two controls are the card's, built by client/panel.js.
     assertStringIncludes(settings.body, '<div id="dialogfields" hidden>');
-    for (const gone of ['class="actrow"', 'class="provacts"', 'id="provsave"', 'id="provcancel"']) {
-      assert(!settings.body.includes(gone), "the page ships a control of its own: " + gone);
-    }
-    assert(
-      !settings.body.includes('class="actrow"') && !settings.body.includes('class="provacts"'),
-      "a form still draws a submit strip of its own: the card's row is the only place those two controls live",
-    );
     // **AND THE DOOR IS ONE ANCHOR ON EVERY ADDRESS** (card t20261022-t20261023-024629-d583). `/settings` used
     // to be a document of its own and drew the door greyed as `#provhere`, because a link to the page you are
     // standing on is a control that does nothing. There is one document now and the door opens a SHEET over

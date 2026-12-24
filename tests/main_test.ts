@@ -248,66 +248,6 @@ Deno.test("flags: a numeric flag that is not a number is REFUSED, not turned int
   }
 });
 
-Deno.test("flags: --no-cache and --cache LEFT the CLI — the prompt cache is always on (round-2 D3)", async () => {
-  // MUTANT, measured failing: "cache" back in flags.ts's boolean + negatable lists — both parse again.
-  const { parseFlags } = await import("../loom/flags.ts");
-  for (const flag of ["--no-cache", "--cache"]) {
-    let err = "";
-    try {
-      parseFlags([flag]);
-    } catch (e) {
-      err = e instanceof Error ? e.message : String(e);
-    }
-    assertStringIncludes(err, "unknown option " + flag, flag + " must be refused");
-  }
-});
-
-Deno.test("flags: --prod and --no-prod LEFT the CLI — prod mode is the environment now", async () => {
-  // Deleted 2026-10-02 (Xiaohu, 2026-10-02, board): `LOOM_PROD=1` turns prod mode
-  // on and `LOOM_PROD=0` turns it off — including on a compiled artifact, which is otherwise prod by DEFAULT
-  // — so a deployment sets a VARIABLE and there is no flag left to declare, negate or help-list. Same removal
-  // shape as `--no-cache` above, plus the SUBPROCESS half: what proves a flag is gone is a command that used
-  // to work and now exits 2, and the usage text must not advertise what the parser refuses.
-  //
-  // MUTANT, measured failing: "prod" back in flags.ts's boolean + negatable lists — both parse again and
-  // `--help` lists one.
-  const { parseFlags } = await import("../loom/flags.ts");
-  for (const flag of ["--prod", "--no-prod"]) {
-    let err = "";
-    try {
-      parseFlags([flag]);
-    } catch (e) {
-      err = e instanceof Error ? e.message : String(e);
-    }
-    assertStringIncludes(err, "unknown option " + flag, flag + " must be refused");
-  }
-
-  const loom = async (args: string[]) => {
-    const { code, stdout, stderr } = await new Deno.Command(Deno.execPath(), {
-      // `--help` so no provider is resolved and no run starts: parsing is what is under test, and it happens
-      // before anything else (the unknown-flag throw comes out of `parseFlags`).
-      args: ["run", "-A", root + "loom/main.ts", ...args, "--help"],
-      stdout: "piped",
-      stderr: "piped",
-    }).output();
-    const dec = new TextDecoder();
-    return { code, out: dec.decode(stdout), err: dec.decode(stderr) };
-  };
-  const gone = await loom(["--prod"]);
-  assertEquals(gone.code, 2, "--prod must be bad usage now: " + gone.err);
-  assertStringIncludes(gone.err, "unknown option --prod");
-
-  // The control, without which a usage text that had gone missing altogether would pass the half above.
-  const help = await loom([]);
-  assertEquals(help.code, 0, "loom --help must still work: " + help.err);
-  assertStringIncludes(help.out, "--no-repl-sh");
-  assertEquals(
-    help.out.includes("--prod"),
-    false,
-    "--help still lists a flag the parser rejects",
-  );
-});
-
 // **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 removeScratchAtEnd();

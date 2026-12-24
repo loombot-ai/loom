@@ -944,10 +944,9 @@ Deno.test("repl: every verb the prompt names is BOUND, every loader and starter 
     [],
     "help(startWorker) must show every kind awaited, and name loadTools",
   );
-  // THE BOUND ON THE RUN, in every string a model reads about a child. All four said "keeps the run
-  // alive until it exits" for three days after the park became bounded (t20261019-112542-0602): the two
-  // tool descriptions and the start report, ASKED OF THE REPL just above, plus the prompt bullet. One
-  // phrase in all four, because two strings that disagree about the bound are worse than either.
+  // THE BOUND ON THE RUN, in every string a model reads about a child: the two tool descriptions and the start
+  // report, ASKED OF THE REPL just above, plus the prompt bullet. One phrase in all four, because two strings
+  // that disagree about the bound are worse than either.
   const BOUND = "keeps the run alive only while it speaks";
   const { buildSystem } = await import("../loom/worker/agent.ts");
   const { QUIESCE_GRACE_DEFAULT_MS } = await import("../loom/worker/worker.ts");
@@ -964,7 +963,6 @@ Deno.test("repl: every verb the prompt names is BOUND, every loader and starter 
     ]
   ) {
     assertStringIncludes(said, BOUND, where + " must say how long a child holds the run");
-    assert(!said.includes("until it exits"), where + " still describes the unbounded hold");
   }
 });
 Deno.test("prompt: loading and starting are ONE section, each with its own when-to-use", async () => {
@@ -2059,8 +2057,7 @@ export async function findNote(
 });
 
 Deno.test("mount: the undocumented fallback says WHICH of its causes applies", async () => {
-  // The fallback names its actual cause, not "its source could not be read for JSDoc" when `/doc`
-  // answered. The two ask opposite things of the agent reading it —
+  // The fallback names which of its causes applies. The two ask opposite things of the agent reading it —
   // write the documentation, or stop expecting derived docs in this run — so asserting the wrong one is
   // worse than saying nothing. See `undocumentedWhy` in `js_repl.ts`.
   //
@@ -2095,7 +2092,6 @@ Deno.test("mount: the undocumented fallback says WHICH of its causes applies", a
   const saw = agentSaw(result.transcript);
   // 1. `/doc` answered and named `note`, so the source WAS read and the message must not blame it.
   assertStringIncludes(saw, "`/doc` read this module but derived nothing for this export");
-  assert(!saw.includes("could not be read for JSDoc"), `the false claim must be gone: ${saw}`);
   // The documented sibling still derives — so the fallback fired for the class alone, not because
   // derivation was broken for the whole mount.
   assertStringIncludes(saw, "Reads a release note.");

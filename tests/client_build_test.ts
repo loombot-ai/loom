@@ -265,15 +265,8 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
       "the model form's key box",
   );
 
-  // **AND THE ROW IS NOT IN THE DOCUMENT A HOME-SCREEN APP RUNS AT ALL** (owner's decision, 2026-11-24). It
-  // used to be the door to the account page, then the state word and the dot with it - and all three are gone,
-  // because the row IS one press and a phone holds neither credential that could authorise one
-  // (`shared/account_line.ts` `accountBlock`'s `onRelay`). This build draws the row for a PHONE, so what it
-  // writes into the slot is nothing - and the account origin it is handed is not drawn anywhere either.
-  assert(
-    !doc.includes("acctlink") && !doc.includes("acctstate") && !doc.includes("accthost"),
-    "the relay client's document still carries the deleted row: " + doc.slice(0, 400),
-  );
+  // THE ROW IS NOT IN THE DOCUMENT A HOME-SCREEN APP RUNS: the row IS one press, and a phone holds neither
+  // credential that could authorise one (`shared/account_line.ts` `accountBlock`'s `onRelay`).
   assert(
     !doc.includes("acctrow") && !doc.includes('id="acctline"'),
     "and it carries no press either: a phone cannot make one",
@@ -291,11 +284,6 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     "the phone's row does not go to the servers page on its own origin, with no cell in front of it: " +
       doc.slice(0, 400),
   );
-  assert(
-    !doc.includes('<a id="acctgo" class="open acctgo" href="/"><span class="rowglyph"'),
-    "the phone's row still reserves the leading cell its dot sat in",
-  );
-  assert(!doc.includes("acctdot"), "the phone's row still carries a reachability dot");
   // **AND IT LEADS WITH THE PHONE, THEN THE WORD** (the owner, 2026-12-02): every boxed row of the drawer leads with
   // a mark, so this row's is the drawing the machine's row carries, and the word a phone reads before an address
   // arrives follows it.

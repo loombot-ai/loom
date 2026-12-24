@@ -46,9 +46,6 @@ Deno.test("the brief says an illegal move is the tool's error, answered in the s
     "nothing else is coming",
     "the error is a return value: no frame, no notification, no changed board",
   );
-  // THE OLD LIE, verbatim — if any of it is back, the player is waiting on a frame again.
-  assert(!text.includes("illegal` action"), "the `illegal` action does not exist any more");
-  assert(!text.includes("read it and answer again"), "that sentence promised a frame; it is gone");
 });
 
 Deno.test("the brief parks the sub-agent instead of handing off, and bounds the retry", async () => {

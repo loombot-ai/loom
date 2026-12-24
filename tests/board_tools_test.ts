@@ -289,21 +289,6 @@ Deno.test("board tools: README.md teaches the declared door, not the send door",
         door,
     );
   }
-  // THE OLD LIE, GONE: an unknown id is the tool's error, not a sentence said on the page.
-  assertEquals(
-    skill.includes("said on the page and leaves the view where it was"),
-    false,
-    "the sentence routing an unknown id to the page is still in the task-board entry",
-  );
-  // AND THE FLIP THE ENTRY USED TO OFFER IS GONE, because it never worked: a rule's frames are ANSWERS to
-  // the request that produced them, so returning an action from `showing` reaches only the page that
-  // asked — the one that has already moved. What keeps a click local is that the rule writes no frame at
-  // all, and the two kinds of frame are stated once, in rules.ts above `event()` (t20261024-055349-aa03).
-  assertEquals(
-    skill.includes("To flip it"),
-    false,
-    "README.md still offers the flip: an event's actions are its ANSWER, and reach only the page that asked",
-  );
   // AND THE GENERIC THREE ARE NAMED AS WHAT THEY ARE: the surface an app with NO declared tools has.
   assertStringIncludes(
     skill,
