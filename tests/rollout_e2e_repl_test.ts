@@ -22,7 +22,7 @@ import {
   terminalChild,
   TEST_LIMITS,
 } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { AGENT_LOG, replLogDir, rootAgentDir } from "../loom/layout.ts";
 import { NEVER } from "./fixtures/never.ts";
 
@@ -1254,12 +1254,15 @@ Deno.test("e2e: search() runs in the repl child — workdir by default, a librar
         "const kw = await search(['gpu', 'host'], { in: 'library' }).then(() => 'found', (e) => e.message);",
         "const entry = lib.files.find((f) => f.lib);",
         "const text = await read(entry.path, { numbers: false });",
-        "return JSON.stringify({ loom: { libraries: loom.libraries, workdir: loom.workdir, tmpdir: loom.tmpdir }, procs: Array.isArray(loom.processes), noLIBRARY: typeof LIBRARY === 'undefined', file: code.files[0], entry: entry.lib.name, kw, libPaths: lib.files.filter((f) => f.lib).map((x) => x.path), read: text.includes('GPU host'), help: help(search) });",
+        "return JSON.stringify({ loom: { libraries: loom.libraries, workdir: loom.workdir, tmpdir: loom.tmpdir }, procs: Array.isArray(loom.processes), noLIBRARY: typeof LIBRARY === 'undefined', file: code.files[0], entry: entry.lib.name, kw, libPaths: lib.files.filter((f) => f.lib).map((x) => x.path), read: text.includes('GPU host') });",
       ].join("\n"),
       "s1",
       SETTLE,
     );
-    const got = JSON.parse(blockText(r.value));
+    // help(search) comes back on its own: with a long workdir path the JSON above passes 4.8 KB, and a value
+    // that long arrives with a line break inserted near that point, which JSON.parse refuses.
+    const helped = await repl.run("return help(search);", "s2", SETTLE);
+    const got = { ...JSON.parse(blockText(r.value)), help: blockText(helped.value) };
     assertEquals(got.file, {
       path: "src/a.ts",
       hits: [{ line: 2, text: "export const needleValue = 1;" }],
@@ -1302,7 +1305,3 @@ Deno.test("e2e: search() runs in the repl child — workdir by default, a librar
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

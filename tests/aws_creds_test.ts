@@ -8,7 +8,7 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { awsCredentials, profileName, resolveRegion } from "../loom/providers/aws_creds.ts";
 import { withFakeAws } from "./fixtures/fake_rejecting_providers.ts";
-import { removeScratchAtEnd, scratchDirSync } from "./fixtures/scratch.ts";
+import { scratchDirSync } from "./fixtures/scratch.ts";
 
 /**
  * Run with a scrubbed AWS_* environment plus whatever the case needs.
@@ -107,7 +107,3 @@ Deno.test("profileName: AWS_PROFILE, else default", async () => {
   assertEquals(await withEnv({ AWS_PROFILE: "p" }, profileName), "p");
   assertEquals(await withEnv({}, profileName), "default");
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

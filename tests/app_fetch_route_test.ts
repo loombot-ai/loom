@@ -5,7 +5,7 @@ import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH, authedFetch, authedSocket, opened } from "./authed.ts";
 import { happensWithin } from "./poll.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * **AN APP'S DATA IS ONE `fetch`, AND THIS IS THE SEAM** (card t20261024-022904-fb60).
@@ -307,5 +307,3 @@ Deno.test("an answer carries the app's revision and parts through, and still los
     player.close();
   });
 });
-
-removeScratchAtEnd();

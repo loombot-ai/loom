@@ -52,7 +52,7 @@ import { withEnvWindow } from "./fixtures/env_window.ts";
 import { withPiiHome } from "./fixtures/pii_home.ts";
 import { UsageError } from "../loom/usage_error.ts";
 import { childEnv, withSpawned } from "./spawned.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
 
@@ -876,7 +876,3 @@ Deno.test("noKeySentence: one sentence, the variable's name, and the door's own 
   assert(!said.includes("keyEntry"), "the mechanism stays out of the sentence");
   assert(!said.includes("export"), "and so does the old shell-export advice");
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

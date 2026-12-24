@@ -164,6 +164,34 @@ export async function reportTimings(xmlPath: string): Promise<string> {
   }
 }
 
+/**
+ * THE RUN'S TEMP DIRS, REMOVED WHEN IT ENDS. A test that needs the files an agent wrote cannot remove its own
+ * workdir, so the suite's tests remove none (`tests/fixtures/scratch.ts`): the runner points `TMPDIR` at a
+ * directory of its own, and this removes it and says how many dirs each test file left, read off the file name
+ * `scratchDir` puts first in each dir's name. `newTempRoot` makes the directory; every runner of the suite uses both.
+ */
+export function newTempRoot(): Promise<string> {
+  return Deno.makeTempDir({ prefix: "loom-test-run-" });
+}
+
+/** Removes `root` and says what was in it. A runner that is killed never gets here, and its root stays. */
+export async function sweepTemp(root: string): Promise<string> {
+  const byFile = new Map<string, number>();
+  let total = 0;
+  try {
+    for await (const e of Deno.readDir(root)) {
+      const who = /^(.+?_test)-/.exec(e.name)?.[1] ?? "(made by no named test file)";
+      byFile.set(who, (byFile.get(who) ?? 0) + 1);
+      total++;
+    }
+  } catch { /* no root: nothing to say */ }
+  await Deno.remove(root, { recursive: true }).catch(() => {});
+  if (total === 0) return "TEMP DIRS: the run left none.";
+  const rows = [...byFile].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return "TEMP DIRS: removed the " + total + " the run left - " +
+    rows.map(([who, n]) => who + " " + n).join(", ") + ".";
+}
+
 if (import.meta.main) {
   // A JUNIT REPORT IS WRITTEN ON EVERY RUN unless the caller named their own - it is the ONLY place the
   // per-file numbers exist, and asking for them after the fact means a second, slower run.
@@ -175,9 +203,10 @@ if (import.meta.main) {
     // report overwrite the first's mid-flight, and the table a run prints is then someone else's numbers.
     timingXml = new URL("run-" + Deno.pid + ".xml", TIMING_DIR).pathname;
   }
+  const tempRoot = await newTempRoot();
   const child = new Deno.Command("deno", {
     args: [...TEST_ARGS, ...(timingXml ? ["--junit-path=" + timingXml] : []), ...Deno.args],
-    env: { ...Deno.env.toObject(), DENO_V8_FLAGS: FLAG },
+    env: { ...Deno.env.toObject(), DENO_V8_FLAGS: FLAG, TMPDIR: tempRoot },
     stdin: "inherit",
     stdout: "inherit",
     stderr: "inherit",
@@ -188,6 +217,7 @@ if (import.meta.main) {
   if (timingXml !== null) {
     Deno.stdout.writeSync(new TextEncoder().encode((await reportTimings(timingXml)) + "\n"));
   }
+  Deno.stdout.writeSync(new TextEncoder().encode((await sweepTemp(tempRoot)) + "\n"));
   const sentence = deathSentence(status.code, status.signal);
   if (sentence !== null) Deno.stderr.writeSync(new TextEncoder().encode(sentence + "\n"));
   Deno.exit(status.code);

@@ -12,7 +12,7 @@ import { callResult } from "../loom/provenance.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { oneTask } from "./fixtures/one_task.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const call = (id: string): ChatMessage => ({
   role: "assistant",
@@ -113,5 +113,3 @@ Deno.test("the entry state reaches run.json and the trajectory", async () => {
   // The same file, now holding the harness's answer: an ordinary resume.
   assertEquals(await entered(), { state: "resumed", trimmed_calls: [] });
 });
-
-removeScratchAtEnd();

@@ -18,7 +18,7 @@ import { enrollDeviceAt, signIn } from "./authed.ts";
 import { until } from "./poll.ts";
 import { pidAlive, scriptedProvider } from "./spawned.ts";
 import { Pty, ptySupport } from "./fixtures/tui_pty.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const missing = await ptySupport();
 if (missing) console.log("loombot hangup pty test SKIPPED: " + missing);
@@ -167,5 +167,3 @@ Deno.test({
     }
   },
 });
-
-removeScratchAtEnd();

@@ -16,7 +16,7 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import {
   buildGraph,
   changedPaths,
@@ -830,5 +830,3 @@ Deno.test("the support map is SHORT, and every name in it is real", async () => 
     }
   }
 });
-
-removeScratchAtEnd();

@@ -9,7 +9,7 @@ import { assert, assertEquals } from "@std/assert";
 import { Repl } from "../loom/repl/repl.ts";
 import { until } from "./poll.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("a busy repl reports the age of its OLDEST exec, and flips to idle when they finish", async () => {
   const dir = await scratchDir("busyclock-");
@@ -102,7 +102,3 @@ Deno.test("close() forgets the execs it killed, so a dead repl has no busy age",
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

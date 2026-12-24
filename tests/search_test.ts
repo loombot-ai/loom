@@ -17,7 +17,7 @@ import { grepHint, HITS_PER_ROW, makeSearch } from "../loom/search.ts";
 // verb rather than a copy of its rendering.
 import { read } from "../loom/repl/js/fileverbs.ts";
 import { setChildLimits } from "../loom/repl/sendable.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 async function fixture(): Promise<string> {
   const d = await Deno.realPath(await scratchDir("searchfx-"));
@@ -771,7 +771,3 @@ Deno.test("a phrase that matches nothing as a literal comes back with a hint off
   // Punctuation is not part of a word it offers.
   assertStringIncludes(grepHint("retry, backoff")!, '["retry","backoff"]');
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

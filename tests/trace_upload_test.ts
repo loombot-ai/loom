@@ -35,7 +35,7 @@ import {
 } from "../loom/providers/config.ts";
 import { accountOf, decideSegment, parseSegmentPath, segmentRefsOf } from "../loom/segments.ts";
 import { FakeStore } from "../tools/fake_store.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { compressFinal } from "../loom/run_gzip.ts";
 
 const USER = '{"role":"user","content":"do the thing"}';
@@ -522,8 +522,6 @@ Deno.test("segments: a run, a session and a sessions root all resolve to the sam
   assertEquals(workdirOf(join(run, REL)), workdir);
 });
 
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 Deno.test("capture: a segment named by its .gz path is the PLAIN rel's segment - same key, same bytes", async () => {
   // A finished run keeps `history-1.jsonl` as `history-1.jsonl.gz` (`loom/run_gzip.ts`), and a listing names
   // the `.gz`. `capture` strips the suffix, so a re-upload stores under the key the first upload used.
@@ -547,5 +545,3 @@ Deno.test("capture: a segment named by its .gz path is the PLAIN rel's segment -
     "the recorded range, read through the .gz",
   );
 });
-
-removeScratchAtEnd();

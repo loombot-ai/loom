@@ -6,7 +6,7 @@ import { join } from "@std/path";
 import { Session } from "../loom/session.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { detectShell } from "../loom/detect_shell.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** The system prompt a session's root is given, opened the way every front end opens one. */
 async function promptOf(extra: Record<string, unknown>): Promise<string> {
@@ -67,5 +67,3 @@ Deno.test("shell line: detected ONCE per process — one `sh` child, however man
     Object.defineProperty(Deno, "Command", { configurable: true, writable: true, value: Real });
   }
 });
-
-removeScratchAtEnd();

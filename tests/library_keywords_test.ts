@@ -31,7 +31,7 @@ import {
   libraryFrontMatterProblems,
 } from "../loom/library.ts";
 import { makeSearch, search, tokens } from "../loom/search.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** A body with room for a word to be absent from it: an entry's ranking never has to lean on a short file. */
 const BODY = "# Notes\n" +
@@ -286,5 +286,3 @@ Deno.test("one string is ONE token: a CJK keyword ranks the SAME through the lit
   );
   assertEquals(tokens("The a of and"), [], "the stop words are still dropped");
 });
-
-removeScratchAtEnd();

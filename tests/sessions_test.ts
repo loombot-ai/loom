@@ -40,7 +40,7 @@ import { MAX_PER_REPLY, readSnapshot, snapshotReply } from "../loom/shown.ts";
 import { projectRich } from "../loombot/web_items.ts";
 import { existsSync } from "@std/fs";
 import { callResult, noResult } from "../loom/provenance.ts";
-import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
+import { scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 import { atTerminal, ptySupport } from "./fixtures/tui_pty.ts";
 import { oneTask } from "./fixtures/one_task.ts";
 
@@ -1347,7 +1347,3 @@ Deno.test("shown: an image in a NESTED list item is still snapshotted", async ()
     "the same picture under an ordered list's sub-item resolves to the same snapshot",
   );
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

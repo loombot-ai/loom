@@ -22,7 +22,7 @@ import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { sseFrame } from "./fixtures/fake_streams.ts";
 import { runPage } from "./fixtures/loombot_page.ts";
 
@@ -444,5 +444,3 @@ async function withWordSession(
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 }
-
-removeScratchAtEnd();

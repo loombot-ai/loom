@@ -50,7 +50,7 @@ import { DEFAULT_PORT } from "../loombot/ports.ts";
 import { relayConfigOf } from "../loombot/relay.ts";
 import { until } from "./poll.ts";
 import { childEnv, withSpawned } from "./spawned.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** macOS `script(1)`: it runs its command on a pty, which is the one thing a pipe cannot give this command. */
 const PTY_RUNNER = "/usr/bin/script";
@@ -233,7 +233,3 @@ Deno.test("account login: the command, on a terminal, pairs THIS workdir — the
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

@@ -12,7 +12,7 @@
  * drives it - a clock the test moves by hand and a scripted transport.
  */
 import { assert, assertEquals } from "@std/assert";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { join } from "@std/path";
 import { DialOut } from "../relay/dial_out.ts";
 import {
@@ -375,5 +375,3 @@ Deno.test("relay log: a file that cannot be written costs ONE stderr line and ne
   // And the error text is the filesystem's, so a person can tell a full disk from a permission.
   assertEquals(seen.length, 3, JSON.stringify(seen));
 });
-
-removeScratchAtEnd();

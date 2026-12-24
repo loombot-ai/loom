@@ -35,7 +35,7 @@ import { TEST_LIMITS, testProvider } from "./rollout_fixtures.ts";
 import { fileUnder, happensWithin, until } from "./poll.ts";
 import { quitGraceMs } from "../loom/session.ts";
 import { spawnAcp } from "../loom/acp/client.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { begin, runToPark } from "./fixtures/one_task.ts";
 
 /**
@@ -1737,7 +1737,3 @@ Deno.test("compaction: a refused compactor falls back to truncating like any fai
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

@@ -5,7 +5,7 @@
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { join } from "@std/path";
 import { writeLoomTrajectory } from "../loom/acp/atif.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("writeLoomTrajectory replaces the file atomically (temp file + rename) and leaves no temp behind", async () => {
   const dir = await scratchDir("acp-atif-");
@@ -25,5 +25,3 @@ Deno.test("writeLoomTrajectory replaces the file atomically (temp file + rename)
   assertEquals(left, ["loom-trajectory.json"]);
   assert(first.ino !== null);
 });
-
-removeScratchAtEnd();

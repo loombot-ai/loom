@@ -40,7 +40,7 @@ import {
   TEST_LIMITS,
   waitFor,
 } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { UNOWNED } from "../loom/worker/bridge.ts";
 import { begin, runToPark } from "./fixtures/one_task.ts";
 
@@ -4112,7 +4112,3 @@ Deno.test("a key changed while a turn runs reaches the NEXT turn of the same ses
     clearProviderRegistry();
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

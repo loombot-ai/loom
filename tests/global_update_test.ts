@@ -19,7 +19,7 @@ import { agentSaw, flat, js, run, textOf } from "./rollout_fixtures.ts";
 import { childEnv } from "./spawned.ts";
 import { spawnAcp } from "../loom/acp/client.ts";
 import { readRunText } from "../loom/run_gzip.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** The one entry both doors try to keep — outside the workdir, which is the whole point of the gate. */
 const entry = (home: string) => join(home, ".loom", "library", "probe", "README.md");
@@ -200,7 +200,3 @@ Deno.test("isolation: `--library` names THE user library - one root, not a third
     }
   });
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

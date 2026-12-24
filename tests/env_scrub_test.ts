@@ -8,7 +8,7 @@ import { join } from "@std/path";
 import { inheritableEnv } from "../loom/repl/proc.ts";
 import { ShellWorker } from "../loom/worker/shell.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { agentSaw, js, run } from "./rollout_fixtures.ts";
 
 Deno.test("a shell worker spawns with the scrubbed environment - no *_API_KEY, no LOOM_*, no LOOM_PI_*", async () => {
@@ -77,5 +77,3 @@ Deno.test("a ROLLOUT's repl child does not inherit a delivered LOOM_PI_ value", 
     assert(!saw.includes("LEAKED"), "the value reached the agent's repl: " + saw);
   });
 });
-
-removeScratchAtEnd();

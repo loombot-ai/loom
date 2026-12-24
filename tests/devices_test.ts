@@ -28,7 +28,7 @@ import {
   touchDevice,
   validPub,
 } from "../loombot/devices.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const AT = 1790000000000;
 /** The shape a page produces from generateKey plus exportKey("spki"), base64url. Not a real key. */
@@ -337,7 +337,3 @@ Deno.test("devices: a revocation the FILE would not take is not one - memory doe
     assertEquals(back.live(id, AT + 9)?.id, id, "a restart still finds the device paired");
   });
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

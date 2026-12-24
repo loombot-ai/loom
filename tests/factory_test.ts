@@ -6,7 +6,6 @@ import { makeProvider, splitOpenAiSpec } from "../loom/providers/factory.ts";
 import { limitsOf } from "../loom/providers/attachment_limits.ts";
 import { UsageError } from "../loom/usage_error.ts";
 import { withPiiHome } from "./fixtures/pii_home.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 
 Deno.test("factory: openai:MODEL@URL splits into the two halves", () => {
   assertEquals(splitOpenAiSpec("qwen38@http://localhost:8000/v1"), {
@@ -161,10 +160,6 @@ Deno.test("factory: each provider gets its key from the PII LIST through the fac
   }
 });
 
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `withPiiHome` makes a scratch home through
-// `fixtures/scratch.ts`, and `tests/scratch_registration_test.ts` requires every file that does so to
-// register the tidy test — which must be the LAST declaration in the file.
-
 Deno.test("explainAuth: OpenAI's MID-STREAM bad-key error (no status, code invalid_api_key) is the explained 401", async () => {
   // A 200 stream whose first event is OpenAI's own auth error body: the SDK throws it with status UNDEFINED.
   const server = Deno.serve(
@@ -212,5 +207,3 @@ Deno.test("explainAuth's wrapper forwards the rest of the Provider interface", a
     }
   });
 });
-
-removeScratchAtEnd();

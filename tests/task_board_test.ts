@@ -23,7 +23,7 @@ import {
 } from "../loom/library/task-board/tasks.ts";
 // help's OWN renderer, so what these tests parse is the text an agent reads rather than a copy of it.
 import { renderSpec, signature } from "../loom/repl/verbspecs.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** The five states, and so the five folder names. */
 const STATES = ["open", "claimed", "done", "deferred", "dropped"];
@@ -1971,7 +1971,3 @@ Deno.test("task board: an argument in the wrong SHAPE is refused — never answe
     assertEquals(await locksIn(dir), [], "a wrong shape took a lock");
   });
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

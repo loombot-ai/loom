@@ -28,7 +28,7 @@ import { readRunText, storedFormOf } from "../loom/run_gzip.ts";
 import { appendSession, listSessions, sessionPath, stamp } from "../loom/sessions.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { FRONT_END_LINE } from "../loom/worker/system_prompt.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** The closed set `WorkerStatus` is, plus nothing: a row whose status is one of these got it from a Worker. */
 
@@ -1252,7 +1252,3 @@ Deno.test("registry: the panel is ordered by LAST USE, not by when each session 
     await f.cleanup();
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

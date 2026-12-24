@@ -51,7 +51,7 @@ import { fakeOpenAI } from "./fixtures/fake_rejecting_providers.ts";
 import { embedProviderBoot } from "../loombot/page_boot.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { until } from "./poll.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** The token every server here runs with, and the one the cookie is minted from. */
 
@@ -4696,7 +4696,3 @@ Deno.test("provider api: a REFUSED key writes NO config - the refusal is the ans
     assertEquals(readConfig({ home: c.home }).providers.theirs.keyEntry, "PAGE_REFUSED_KEY");
   });
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

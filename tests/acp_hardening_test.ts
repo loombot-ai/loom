@@ -17,7 +17,7 @@ import { join } from "@std/path";
 import { childEnv } from "./spawned.ts";
 import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { readRunText } from "../loom/run_gzip.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
 // What the test spawns, imported so `tools/test_changed.ts`'s graph connects this file to the code it drives.
 import "../loom/acp/mod.ts";
@@ -309,5 +309,3 @@ Deno.test("a content refusal is the prompt's `refusal` stop reason - neither end
     await server.shutdown();
   }
 });
-
-removeScratchAtEnd();

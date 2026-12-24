@@ -17,7 +17,7 @@ import { OpenAIProvider, parseCompletion } from "../loom/providers/openai.ts";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { answered, begin } from "./fixtures/one_task.ts";
 
 /**
@@ -236,7 +236,3 @@ Deno.test("openai: a TRUNCATED tool call is never run, is answered, and the sess
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

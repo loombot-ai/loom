@@ -8,7 +8,7 @@
 // depends on `deno` being on PATH at all.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { reapTree } from "./spawned.ts";
 
 const root = fromFileUrl(import.meta.resolve("../"));
@@ -149,7 +149,3 @@ Deno.test("cli: --version and --help need no deno on PATH, and spawn nothing", a
     await Deno.remove(bare, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

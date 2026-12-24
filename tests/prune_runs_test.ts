@@ -16,7 +16,7 @@ import {
 } from "../loom/prune_runs.ts";
 import { compressFinal, readRunText } from "../loom/run_gzip.ts";
 import { Session } from "../loom/session.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { oneTask } from "./fixtures/one_task.ts";
 
 const DAY = 86_400_000;
@@ -427,7 +427,3 @@ Deno.test("prune: a close takes its own run's folder and NEVER a sibling run's r
   await alone.close();
   assertEquals(existsSync(solo.folder), false, "a folder that held nothing but this run goes");
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file.
-removeScratchAtEnd();

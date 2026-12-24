@@ -19,7 +19,7 @@ import { subEntries } from "../loom/library.ts";
 // `read` refuses at the call site against the limits the harness's init line would have sent, and a test
 // process has no init line: it gets the same limits a rollout does, from the one place that defines them.
 setChildLimits(BEDROCK_LIMITS);
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** The industry's skill file, built rather than written: see the header. */
 const SKILL_FILE = "SKILL.md";
@@ -248,5 +248,3 @@ Deno.test("read(FILE) is byte-for-byte what it was: a README beside sub-entries 
     'description: "the text this test pins"\nas_of: 2026-11-08',
   );
 });
-
-removeScratchAtEnd();

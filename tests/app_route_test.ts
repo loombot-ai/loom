@@ -5,7 +5,7 @@ import { etagOf } from "../loombot/registered.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH, authedFetch, authedSocket, opened } from "./authed.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * The token this file's server runs with, and the cookie its clients present.
@@ -626,7 +626,3 @@ Deno.test("app: an ETag is hashed once per registered byte array", async () => {
   assert(etagOf(bytes) === etagOf(bytes), "the same promise, not a second digest");
   assertEquals(await etagOf(bytes), await etagOf(bytes.slice()), "and the tag is of the content");
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

@@ -52,7 +52,7 @@ import {
 } from "../tools/package.ts";
 import { VERSION } from "../loom/version.ts";
 import { compareVersions, inRange, parseVersion, rangeOf, stripV } from "../tools/deno_range.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
 const denoJson = JSON.parse(await Deno.readTextFile(join(ROOT, "deno.json"))) as {
@@ -698,7 +698,3 @@ Deno.test("package: packBundle ships the stage inside one tar.gz, and leaves not
     await Deno.remove(out, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

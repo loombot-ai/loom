@@ -31,7 +31,7 @@ import {
   writeSession,
 } from "../loom/sessions.ts";
 import { UNCONVERTED_LABEL } from "../loom/provenance.ts";
-import { removeScratchAtEnd, scratchDirSync } from "./fixtures/scratch.ts";
+import { scratchDirSync } from "./fixtures/scratch.ts";
 
 const CONVO = "conversation.jsonl";
 const ROW = "row.json";
@@ -408,5 +408,3 @@ Deno.test("row.json: a hand-broken or future row reads as absent — the parse a
   Deno.writeTextFileSync(rowPath(file), JSON.stringify({ ...good, at: good.at - 1 }));
   assertEquals(readRow(file), undefined);
 });
-
-removeScratchAtEnd();

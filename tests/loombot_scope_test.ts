@@ -20,7 +20,7 @@ import { AUTH, DEVICE_ID, enrollDeviceAt, signIn } from "./authed.ts";
 import { SessionTable } from "../loombot/sessions.ts";
 import { childEnv, scriptedProvider } from "./spawned.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** A port the OS picked and then released: loombot takes a port, it does not choose one. */
 function freePort(): number {
@@ -683,7 +683,3 @@ Deno.test("scope: a port held by something that is NOT a loombot is the same ONE
     await Deno.remove(f.root, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

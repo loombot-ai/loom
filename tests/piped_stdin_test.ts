@@ -4,7 +4,7 @@
  */
 import { assertEquals } from "@std/assert";
 import { join } from "@std/path";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const root = new URL("../", import.meta.url).pathname;
 const MAIN = join(root, "loom", "main.ts");
@@ -76,5 +76,3 @@ Deno.test("piped stdin: `loom --resume <id>` continues that conversation", async
   assertEquals(all.length, 1, "the same conversation, not a new one");
   assertEquals(usersOf(all[0].lines), ["first question", "second question"]);
 });
-
-removeScratchAtEnd();

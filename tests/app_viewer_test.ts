@@ -48,7 +48,7 @@ import type { AgentWorker } from "../loom/worker/agent.ts";
 import { AUTH, authedFetch } from "./authed.ts";
 import { rulesIn } from "./css_rules.ts";
 import { ownCss } from "./page_css.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * **THERE IS NO PAGE CREDENTIAL ANY MORE** (card t20261024-022904-fb60), and this is where the function
@@ -1859,7 +1859,3 @@ Deno.test("viewer page: a link is drawn as a link, and a url is opened by the PA
     "the panel opens only the schemes a markdown link may be",
   );
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

@@ -24,7 +24,7 @@ import {
   OPENAI,
   withFakeAws,
 } from "./fixtures/fake_rejecting_providers.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { answered, begin } from "./fixtures/one_task.ts";
 import { within } from "./fixtures/stream_stall_cases.ts";
 
@@ -866,5 +866,3 @@ Deno.test("wireToolName: illegal names become legal on all three wires; legal on
     "a legal call goes as it is",
   );
 });
-
-removeScratchAtEnd();

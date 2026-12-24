@@ -11,7 +11,7 @@
 //   NO TRUNCATION    every area is printed. The report printed 20 and dropped 9 without saying so.
 import { assert, assertEquals } from "@std/assert";
 import { inventory, report, run } from "../tools/library_inventory.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** A throwaway repo: the files the fixture entries cite. A citation of anything else is a GONE one. */
 async function repo(): Promise<string> {
@@ -244,7 +244,3 @@ Deno.test("report: what an entry is LISTED as is per file, and the folder is not
     await Deno.remove(at, { recursive: true });
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

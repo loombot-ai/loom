@@ -39,7 +39,7 @@ import {
 import { Session } from "../loom/session.ts";
 import { Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { runToPark } from "./fixtures/one_task.ts";
 
 const ACCOUNT = "u_4cd9acd137b0ac9b";
@@ -394,7 +394,3 @@ Deno.test("a key the transport cannot name is refused BY NAME, and nothing is as
   assertStringIncludes(capped.because, "is not a segment key this transport can name");
   assertEquals(sink.calls, 0, "no verb reached the network, so this is not a failure of one");
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

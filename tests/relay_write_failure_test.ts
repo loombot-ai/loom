@@ -28,7 +28,7 @@
  * guard that waited for a throw would wait for a case the ordinary death does not produce.
  */
 import { assert, assertEquals } from "@std/assert";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import {
   DialOut,
   type RelayConnection,
@@ -318,5 +318,3 @@ Deno.test("the transport seam: a closed socket, and a socket that throws, are an
   conn.close();
   assertEquals(socket.closed, 1, "and the seam closes the socket it was given");
 });
-
-removeScratchAtEnd();

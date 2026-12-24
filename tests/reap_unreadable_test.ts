@@ -21,7 +21,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { pidAlive, reapTree, unusedSleepSeconds } from "./spawned.ts";
 import { until } from "./poll.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
  * THE CODE UNDER TEST, RUN IN A CHILD PROCESS whose `PATH` starts with a `ps` that runs `script`
@@ -396,6 +396,3 @@ Deno.test("orphans.killTree: the walk's answer is part of the result, for a youn
     await killAndWait(kid ? [kid] : []);
   }
 });
-
-// LAST LINE, by construction: the tidy test has to run after every test that made a dir.
-removeScratchAtEnd();

@@ -13,7 +13,7 @@ import { Rollout } from "../loom/worker/rollout.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
 import { FRONT_END_LINE, type FrontEnd } from "../loom/worker/system_prompt.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { runToPark } from "./fixtures/one_task.ts";
 
 /** One recorded call, in order: everything a prefix cache is computed from, plus which kind it was. */
@@ -659,7 +659,3 @@ Deno.test("a fork whose provider call FAILS ends the compaction at once, not at 
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

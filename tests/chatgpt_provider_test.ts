@@ -56,7 +56,7 @@ import { UsageError } from "../loom/usage_error.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
 import { FAST_RATE, onFakeClock } from "./fixtures/fake_clock.ts";
 import { basename, dirname } from "@std/path";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 // deno-lint-ignore no-explicit-any
 type Json = Record<string, any>;
@@ -754,5 +754,3 @@ Deno.test("exactly ONE file in the product tree reads the codex credential file"
     "the codex credential file must have exactly one reader — see loom/providers/chatgpt.ts `readCodexAuth`",
   );
 });
-
-removeScratchAtEnd();

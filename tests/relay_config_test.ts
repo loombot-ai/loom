@@ -31,7 +31,7 @@ import { deviceIdOfKey } from "../relay/admission.ts";
 import { deviceIdInUrl, idMismatch, relayUrlFor, storedDeviceId } from "../relay/device_url.ts";
 import { SEAM } from "../relay/seam.generated.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const KEY = b64urlEncode(new Uint8Array(32).fill(7));
 const URL = "wss://relay.loombot.dev/device";
@@ -413,7 +413,3 @@ Deno.test("relay: a renamed mount cannot strand a machine - the dial's address f
     await Deno.remove(scope, { recursive: true }).catch(() => {});
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

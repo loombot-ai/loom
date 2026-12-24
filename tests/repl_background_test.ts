@@ -10,7 +10,7 @@ import { Repl } from "../loom/repl/repl.ts";
 import type { ContentBlock } from "../loom/worker/types.ts";
 import { until } from "./poll.ts";
 import { agentSaw, js, metas, run, TEST_LIMITS } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { NEVER } from "./fixtures/never.ts";
 
 /** Everything a repl has said to the agent, flattened — the promotion channel, as text. */
@@ -343,7 +343,3 @@ Deno.test("the meta says what will never arrive, and where to look instead", asy
     assertStringIncludes(String(first.message), "Read the log and check loom.processes");
   }
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

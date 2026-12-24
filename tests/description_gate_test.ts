@@ -10,7 +10,7 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { BUILTIN_DIR, libraryRoots, userLibrary } from "../loom/library.ts";
 import {
   readsAsWhenToRead,
@@ -73,9 +73,6 @@ Deno.test("03 the tree: every description says when to read it, and the count is
   );
 });
 
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be the
-// LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-
 Deno.test("04 probes and the retirement folder are not judged, and nothing else is exempt", async () => {
   const dir = await Deno.realPath(await scratchDir("desc-gate-"));
   try {
@@ -102,5 +99,3 @@ Deno.test("04 probes and the retirement folder are not judged, and nothing else 
     await Deno.remove(dir, { recursive: true });
   }
 });
-
-removeScratchAtEnd();

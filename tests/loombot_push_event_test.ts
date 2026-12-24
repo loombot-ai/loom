@@ -12,7 +12,7 @@ import { CLIENT_WS } from "../loombot/routes.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH } from "./authed.ts";
 import { until } from "./poll.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const MARK = "push-event-mark";
 const RELAYED: Record<string, string> = { [VIA_RELAY_HEADER]: MARK };
@@ -175,5 +175,3 @@ Deno.test("push: a start's push brings every client socket the row and its place
     client.sock.close();
   });
 });
-
-removeScratchAtEnd();

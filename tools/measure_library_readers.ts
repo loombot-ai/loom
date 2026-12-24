@@ -14,6 +14,7 @@
  * Usage: deno run -A tools/measure_library_readers.ts
  */
 import { join } from "@std/path";
+import { newTempRoot, sweepTemp } from "./run_tests.ts";
 import { repoRoot, scannedTrees, SUPPORT_TREES, testFiles } from "./test_changed.ts";
 
 /** Every markdown file under `dir`, absolute. */
@@ -42,13 +43,16 @@ async function main(): Promise<number> {
   const root = repoRoot();
   const denied = markdownUnder(join(root, "loom", "library"));
   console.log("measure: " + denied.length + " library .md files denied; running the suite once…");
+  const tempRoot = await newTempRoot();
   const out = await new Deno.Command(Deno.execPath(), {
     args: ["test", "-A", "--deny-read=" + denied.join(","), "--parallel", "tests/"],
     cwd: root,
+    env: { TMPDIR: tempRoot },
     stdin: "null",
     stdout: "piped",
     stderr: "piped",
   }).output();
+  console.log("measure: " + await sweepTemp(tempRoot));
   const report = new TextDecoder().decode(out.stdout) + new TextDecoder().decode(out.stderr);
   const failing = failingFiles(report);
   const tree = SUPPORT_TREES.find((t) => t.pattern.test("loom/library/x/README.md"));

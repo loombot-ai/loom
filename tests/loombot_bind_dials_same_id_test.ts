@@ -39,7 +39,7 @@ import { deviceIdInUrl, idMismatch } from "../relay/device_url.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { until } from "./poll.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** The account the stand-in says this machine is bound to: the shape the service mints, `u_` and 16 hex. */
 const ACCOUNT = "u_2effbade1a2b3c4d";
@@ -425,6 +425,3 @@ Deno.test("bind: a service that answers another id is said out loud, and the cre
   );
   await r.shutdown();
 });
-
-// THE TEMP DIRS THIS FILE MADE GO WITH IT: registered last, which is what `fixtures/scratch.ts` requires.
-removeScratchAtEnd();

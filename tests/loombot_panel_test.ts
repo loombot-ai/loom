@@ -22,7 +22,7 @@ import { AUTH, sessionCookie } from "./authed.ts";
 import { PANEL_JS, servedScript, SESSION_JS } from "./page_script.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { clearProviderRegistry, writeConfig } from "../loom/providers/config.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { minified } from "./css_rules.ts";
 import { El as Shared } from "./fixtures/loombot_page.ts";
 /**
@@ -3549,8 +3549,6 @@ Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds t
     assert(was.get(id) !== node, "a full read builds every row again: " + id);
   }
 });
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 
 /**
  * THE READER A STATUS CHANGE IS FOR, WITHOUT A CONTENT FRAME IN SIGHT (card t20261104-060017-0253).
@@ -4537,5 +4535,3 @@ Deno.test("panel: the press that takes remote access away ASKS first, in the pag
   assertEquals(posted.length, 1, "the action sends one POST, however many times it is pressed");
   assertEquals(dialog().shown, true, "and the card stays up: the answer is on its way");
 });
-
-removeScratchAtEnd();

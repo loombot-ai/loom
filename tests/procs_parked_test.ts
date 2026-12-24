@@ -20,7 +20,7 @@ import {
   parkedMeta,
 } from "../loom/worker/agent.ts";
 import { js, metas, run } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { join } from "@std/path";
 import { AgentWorker } from "../loom/worker/agent.ts";
 import { ShellWorker } from "../loom/worker/shell.ts";
@@ -178,5 +178,3 @@ Deno.test("procs_parked: the count reads the real worker kinds, and every kind i
   // bound — two minutes of clock. That rule is the arithmetic test above, and it is the same function
   // this test has just shown the children feeding.
 });
-
-removeScratchAtEnd();

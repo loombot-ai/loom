@@ -33,7 +33,7 @@ import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { PANEL_JS } from "./page_script.ts";
 import { El } from "./fixtures/loombot_page.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 /** ONE DEVICE: a P-256 keypair generated the way the page generates it, and the public half as the wire wants it. */
 async function device(): Promise<{ priv: CryptoKey; pub: string }> {
@@ -1054,7 +1054,3 @@ Deno.test("devices: a relayed caller may revoke, and the answer never says it re
     assertEquals(every.revoked, 1, "and it took the one device that was left");
   }, { mark: MARK });
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

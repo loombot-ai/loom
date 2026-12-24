@@ -56,7 +56,7 @@ import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { sleep, until } from "./poll.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { ownCss } from "./page_css.ts";
 
 const LIB = fromFileUrl(new URL("../loom/library/file-viewer/", import.meta.url));
@@ -3763,8 +3763,6 @@ Deno.test("viewer page: the file view carries its folder chain as a crumb, one c
   assertEquals(p.el("crumb").classes.has("on"), false, "no crumbs in the frame, no crumb");
 });
 
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 /**
  * **A SAVE WHOSE OWN CHANGE IS PUSHED COSTS ONE REQUEST INSTEAD OF TWO** (card t20261024-061042-9b1e,
  * acceptance 1) — the measurement the whole field exists for.
@@ -5181,5 +5179,3 @@ Deno.test("viewer page: THE HISTORY TABLE — every write, the state it leaves, 
 
   console.log("THE HISTORY TABLE: " + rows.length + " rows, printed above as they were taken");
 });
-
-removeScratchAtEnd();

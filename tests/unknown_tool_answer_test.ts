@@ -10,7 +10,7 @@ import type { ChatMessage } from "../loom/providers/types.ts";
 import { NATIVE_ARGS } from "../loom/worker/agent.ts";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
 import { completionSseResponse } from "./fixtures/fake_streams.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { answered, begin } from "./fixtures/one_task.ts";
 
 Deno.test("an unknown tool is answered with the tools that exist and where read() lives", async () => {
@@ -71,5 +71,3 @@ Deno.test("an unknown tool is answered with the tools that exist and where read(
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
-
-removeScratchAtEnd();

@@ -5,7 +5,7 @@ import { join } from "@std/path";
 import { InputQueue } from "../loom/worker/input_queue.ts";
 import { LogSink, OutputBuffer } from "../loom/worker/output.ts";
 import type { ContentBlock, Message, Unstamped, WorkerStatus } from "../loom/worker/types.ts";
-import { removeScratchAtEnd, scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
+import { scratchDir, scratchDirSync } from "./fixtures/scratch.ts";
 
 const input = (text: string): Unstamped => ({
   from: "user",
@@ -485,7 +485,3 @@ Deno.test("LogSink: a line written after close() neither leaks an fd nor resurre
   assert(!back, "a late line must not recreate a folder that was removed");
   assertEquals(sink.droppedLines, 1, "...it is dropped and counted instead");
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

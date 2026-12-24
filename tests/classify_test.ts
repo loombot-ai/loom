@@ -16,7 +16,6 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { classify, type FileKind, isMpo, singleFrameJpeg } from "../loom/repl/sendable.ts";
 import { agentSaw, js, run } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 import * as REAL from "./fixtures/image_headers.ts";
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -202,10 +201,6 @@ Deno.test("forceTxt: insisting on text is refused for anything `classify` does n
   await Deno.remove(workdir, { recursive: true });
 });
 
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();
-
 // **THE REAL FILE, NOT A HAND-BUILT ONE** (2026-11-28). The first version of this test built an MPO out of hex and
 // failed - and the fixture, not the function, was wrong: its segment lengths were guessed, so the walk landed on
 // `FF 01` (TEM) and then on bytes that are no marker at all, and `singleFrameJpeg` correctly refused to cut a file
@@ -289,6 +284,3 @@ Deno.test("an MPF segment FIRST, right after SOI, is recognised and stripped", a
   );
   assert(!isMpo(out), "the result still carries the MPF marker");
 });
-
-// THE WORKDIR `run()` MAKES IS THIS FILE'S (`fixtures/scratch.ts`), so this file removes it.
-removeScratchAtEnd();

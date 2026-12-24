@@ -19,7 +19,7 @@ import { childEnv, scriptedProvider } from "./spawned.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { PairCode } from "../loombot/pair_code.ts";
 import { noCodeIn } from "./pair_code_guard.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const T = "abc123abc123abc123abc123abc123ab";
 /**
@@ -589,7 +589,3 @@ Deno.test("pairing: the redirect to the door leaves ONE line, naming the path an
     assert(!/code [0-9]{6}/.test(said.join("\n")), "and never a code: this is a log line");
   });
 });
-
-// **THE TEMP DIRS THIS FILE MADE GO WITH IT.** `fixtures/scratch.ts` registers the tidy test, which must be
-// the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
-removeScratchAtEnd();

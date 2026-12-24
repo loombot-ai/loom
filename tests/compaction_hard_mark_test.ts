@@ -9,7 +9,7 @@ import { Rollout } from "../loom/worker/rollout.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
 import { sendAndSettle, testProvider } from "./rollout_fixtures.ts";
 import { until } from "./poll.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 
 const MAX = 20_000;
 /** `agent.ts`'s HARD mark, as a fraction of the window. */
@@ -85,5 +85,3 @@ Deno.test("compaction: over the HARD mark, a turn waits for the compaction alrea
     await rollout.close();
   }
 });
-
-removeScratchAtEnd();

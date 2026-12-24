@@ -11,7 +11,7 @@ import { FakeTime } from "@std/testing/time";
 import { Repl } from "../loom/repl/repl.ts";
 import type { ContentBlock } from "../loom/worker/types.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
-import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
 import { NEVER } from "./fixtures/never.ts";
 
 const HUNG = "await new Promise(() => {});";
@@ -185,6 +185,3 @@ Deno.test("a wake that rejects DURING the grace is handled at once, not when the
   await time.runMicrotasks();
   assertEquals(outcome?.finished, false, "the ceiling still ends the wait");
 });
-
-// The temp dirs this file made go with it (`fixtures/scratch.ts`): the LAST declaration in the file.
-removeScratchAtEnd();
