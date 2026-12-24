@@ -87,6 +87,8 @@ export class El {
   /** A REAL TOOLTIP, which the page sets on a thumbnail, on the status row and on a stalled card cell.
    * Every one of those is a property assignment a real element accepts, and a fake without it throws. */
   title = "";
+  /** A real element's `data-*` map, which the panel writes (`document.body.dataset.view`) and reads back. */
+  dataset: Record<string, string> = {};
   /** Real elements have one, and the page now registers on them (the composer form's submit refusal,
    * the gap probe's focus and input). Recorded rather than dropped, so a test can fire what the page
    * registered -- and so a registration on a fake element is a test's move, not a thrown TypeError. */
@@ -131,6 +133,10 @@ export class El {
   set textContent(v: string) {
     this.#text = String(v);
     this.children.length = 0;
+  }
+  /** The text is an accessor, which JSON skips: a test that searches a serialised subtree reads it here. */
+  toJSON(): object {
+    return { ...this, textContent: this.#text };
   }
   /** Itself or any descendant, which is what a real `Node.contains` answers. The app menu's
    * click-anywhere-else dismiss asks it of both the button and the menu. */
