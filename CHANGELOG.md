@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-23
+
+**CLI TASK MODE IS GONE — `loom` OPENS THE CONVERSATION AND `loom acp` IS HOW A TASK RUNS UNATTENDED; A ROLLOUT'S ROOT IS ALWAYS A CONVERSATION, AND LOOMBOT PUSHES ON CHANGE.**
 
 - **An interrupted or failed turn stops the once-a-second progress signal when it parks**, where it went on until
   the next message arrived.
