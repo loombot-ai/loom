@@ -429,8 +429,7 @@ Deno.test("library: a named user library is named by ABSOLUTE path, and never by
 // every prompt has to name what search can be POINTED AT (a literal string across a tree, a folder or ONE FILE,
 // an array of words, or a RegExp: every matching line with its number) and the BOUNDARY (a pipe,
 // git history, a repl log, another checkout are the shell's). The library half is unchanged — same call, same
-// roots, same promise that the entries come back RANKED. MUTANT: the root text naming readLib/grep again -> red;
-// the instruction's `in` back to the "library" keyword -> red.
+// roots, same promise that the entries come back RANKED.
 const ARM_LS =
   'Before your first substantive action, search the library for your task\'s key words and read what matches: `await search(["word1", "word2"], { in: loom.libraries })` ranks its entries. `await search(pattern, { in, context })` searches code the same way — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number; for a pipe, git history, a repl log or another checkout, use the shell.';
 Deno.test("library: the root's instruction is arm LS's sentence — in: loom.libraries, no placeholder, no grep", () => {
@@ -441,7 +440,6 @@ Deno.test("library: the root's instruction is arm LS's sentence — in: loom.lib
   assert(line, "the instruction is in the prompt");
   assert(!/\{\{(ROOTS|SYSTEM|GLOBAL|WORKDIR)\}\}/.test(ctx), "no placeholder survives");
   assertEquals(line, ARM_LS);
-  assert(!ctx.includes("readLib"), "readLib is not named");
 });
 
 /** The roots a prompt NAMES: the `- \u0060<root>/README.md\u0060 — ...` lines of its library section. */

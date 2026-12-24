@@ -25,7 +25,7 @@ function probe(lib: string, beside: string): string {
     "const beside = " + beside + ";",
     "const out = [];",
     "try { out.push('READ ' + (await read(root + '/proj-entry/README.md')).includes('PROJECT BODY')); }",
-    // read() throws NotFound for an absent entry where readLib (removed) answered with text: both mean "not here".
+    // read() throws NotFound for an absent entry, which means "not here".
     "catch (e) { out.push('READ ' + (e.name === 'NotFound' ? false : e.name)); }",
     "try { await Deno.mkdir(root + '/learned', { recursive: true });",
     "  await Deno.writeTextFile(root + '/learned/README.md', 'x'); out.push('WROTE'); }",
