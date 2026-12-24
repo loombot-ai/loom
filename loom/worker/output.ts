@@ -318,15 +318,27 @@ export class OutputBuffer {
     this.logs?.writeLine(line);
     this.#lines++;
     this.#bytes += bytesOf(line) + 1;
-    // Chunk to the HEAD's share, minus 1 for the newline `#buffer` charges each entry. At exactly the
+    // Later pieces are sized to the HEAD's share, minus 1 for the newline a line's last piece carries. At exactly the
     // budget a chunk is one byte too big to fit, so the head stayed EMPTY and the preview was
     // marker-then-tail — the start of the value, where a JSON object says what it is, never survived.
-    for (const piece of chunked(line, Math.max(1, this.#headCap - 1))) this.#buffer(piece);
+    // A LINE'S PIECES ARE ONE LINE: only the last carries the newline, so `flush` puts back exactly what
+    // was written. A newline between pieces would land INSIDE any value longer than the head's share, and a
+    // returned JSON string would no longer parse. The first piece takes what room the head has LEFT, so a
+    // payload under the cap fills the head and then the tail, and arrives whole.
+    const size = Math.max(1, this.#headCap - 1);
+    const room = this.#tail.length ? 0 : this.#headCap - this.#headBytes - 1;
+    const first = room > 0 ? chunked(line, room)[0] : "";
+    const pieces = first === line ? [line] : [
+      ...(first ? [first] : []),
+      ...chunked(line.slice(first.length), size),
+    ];
+    pieces.forEach((piece, i) => this.#buffer(i === pieces.length - 1 ? piece + "\n" : piece));
   }
 
   #buffer(s: string): void {
-    const n = bytesOf(s) + 1;
-    if (this.#headBytes + n <= this.#headCap) {
+    const n = bytesOf(s);
+    // The head CLOSES once the tail has begun: a later entry that still fit would jump ahead of the tail.
+    if (!this.#tail.length && this.#headBytes + n <= this.#headCap) {
       this.#head.push(s);
       this.#headBytes += n;
       return;
@@ -340,7 +352,7 @@ export class OutputBuffer {
     while (this.#tailBytes > this.#tailCap) {
       const need = this.#tailBytes - this.#tailCap;
       const oldest = this.#tail[0];
-      const whole = bytesOf(oldest) + 1;
+      const whole = bytesOf(oldest);
       if (whole <= need || this.#tail.length === 1 && whole <= need) {
         this.#tail.shift();
         this.#tailBytes -= whole;
@@ -378,7 +390,10 @@ export class OutputBuffer {
     const blocks: ContentBlock[] = [];
     // The TAIL IS ALWAYS EMITTED: a tail conditional on `truncated` would silently drop a complete
     // second chunk.
-    const text = [...this.#head, ...(truncated ? [this.#marker()] : []), ...this.#tail].join("\n");
+    const head = this.#head.join("");
+    const cut = truncated ? (head && !head.endsWith("\n") ? "\n" : "") + this.#marker() + "\n" : "";
+    // Every entry that ends a line carries its newline; the payload's own last one is not part of it.
+    const text = (head + cut + this.#tail.join("")).replace(/\n$/, "");
     if (text) blocks.push({ type: "text", text });
     blocks.push(...this.#images);
     const notices = [...this.#notices];

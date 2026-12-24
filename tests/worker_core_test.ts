@@ -287,6 +287,37 @@ Deno.test("InputQueue: ANY queued message is a reason to stop waiting", async ()
   assert(q.length > 0, "and so is a child that finished");
 });
 
+Deno.test("OutputBuffer: a payload under the cap comes back byte for byte, lines longer than the head included", () => {
+  // A value is ONE line of JSON, and the head holds only part of the cap: a line longer than the head is
+  // split into pieces for the preview, and those pieces must join back into the line they came from.
+  const fits = [
+    JSON.stringify({ v: "x".repeat(6000) }),
+    "y".repeat(8000),
+    // The head has one byte left when the empty line arrives: it must still follow the tail, not jump it.
+    "y".repeat(6000) + "\n\nq",
+    "a\n" + "b".repeat(7000),
+    "a" + "😀".repeat(1500),
+    "ab" + "中".repeat(2500),
+  ];
+  for (const text of fits) {
+    const [block] = OutputBuffer.one(text);
+    assertEquals(block.type === "text" ? block.text : "", text);
+  }
+  // And when it arrives in several writes, into a head that is already partly full.
+  const buf = new OutputBuffer();
+  for (const w of ["x".repeat(3000), "y".repeat(3000), "z"]) buf.write({ type: "text", text: w });
+  const [streamed] = buf.flush().blocks;
+  assertEquals(
+    streamed.type === "text" ? streamed.text : "",
+    "x".repeat(3000) + "\n" + "y".repeat(3000) + "\nz",
+  );
+  // Past the cap, the marker is a line of its own even when the head ends inside the value.
+  const [cut] = OutputBuffer.one("y".repeat(20_000));
+  const lines = (cut.type === "text" ? cut.text : "").split("\n");
+  assertEquals(lines.length, 3, "head, marker, tail");
+  assert(lines[1].startsWith("… [output truncated"), lines[1]);
+});
+
 Deno.test("OutputBuffer: the truncation notice appears ONLY when bytes were really lost", () => {
   // `truncated` was `#tail.length > 0`, which is a different question: the tail is where a chunk goes
   // once the head is full, so a payload between cap and 2*cap sat there COMPLETE and still carried the
