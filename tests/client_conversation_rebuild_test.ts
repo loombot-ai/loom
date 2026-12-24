@@ -1,35 +1,24 @@
-// THE CONVERSATION SOCKET REBUILDS ITSELF WHEN A LINK COMES UP UNDER IT (card t20261101-013054-4075).
+// The conversation socket rebuilds itself when a link comes up under it. A page is given a link two
+// ways: a LOAD, which constructs everything, and a RECONNECT (a repair, a return, a redial), which puts
+// a new connection under the same page and constructs nothing -- so the socket has to follow the link.
 //
-// THE BUG, IN ONE LINE: a page has two ways of being given a link - a LOAD, which constructs everything, and a
-// RECONNECT (a repair, a return, a redial), which puts a new connection under the SAME page and constructs
-// nothing. The conversation socket was only ever constructed. So a socket whose connection went away was riding
-// a link that no longer existed, nothing looked at it, and only a reload brought it back - measured 2026-10-31
-// as 'transport ready, send parks, status connecting'.
-//
-// WHAT IS ASSERTED HERE, in order, and each one is a clause of the card:
+// Asserted, in order:
 //   1. the page subscribes to the link coming up ONCE, at load, and holds ONE socket;
-//   2. an event the held socket is already riding rebuilds NOTHING - one rebuild per link-up, which is what
-//      keeps a single tab from spending one of the relay's three sockets on a link-up it was already riding;
-//   3. an event it is NOT riding rebuilds the exchange BY ITSELF, and the superseded socket is CLOSED;
-//   4. the rebuilt socket is WIRED (a frame on it is drawn) and a message sent afterwards LEAVES THE BOX -
-//      no reload, which is the whole of the card;
-//   5. and the close the page has always handled still rebuilds the same way, through the same one function.
+//   2. an event the held socket is already riding rebuilds NOTHING, so one tab never spends a second
+//      of the relay's three sockets on a link-up it was already riding;
+//   3. an event it is NOT riding rebuilds the exchange by itself, and the superseded socket is CLOSED;
+//   4. the rebuilt socket is WIRED (a frame on it is drawn) and a message sent afterwards leaves the
+//      box, with no reload;
+//   5. a close still rebuilds the same way, through the same one function.
 //
-// THE MUTANTS THIS FILE EXISTS TO FAIL (see `client/conversation.js` `replaceSocket` and the `platform.onLinkUp`
-// subscription beside it):
-//   - drop `if (platform.ridingLiveLink(ws)) return;` -> case 2 reds (two sockets for one link-up);
-//   - drop the subscription entirely, and instead call `replaceSocket()` from the repair -> case 3 reds (no
-//     repair happens in this rig at all: the page is told a link came up, which is what a subscription buys);
-//   - forget to close the socket being replaced -> case 3's close assertion reds (and the relay's second slot
-//     is spent by a tab that looks idle);
-//   - build the replacement anywhere but `openSocket` -> case 4 reds: a socket with no handlers is connected
-//     and never updates.
+// The mutants (`client/conversation.js` `replaceSocket` and its `platform.onLinkUp` subscription):
+// dropping the `ridingLiveLink` early return reds case 2; dropping the subscription, or not closing the
+// replaced socket, reds case 3; building the replacement anywhere but `openSocket` reds case 4.
 //
-// WHY THE STUB PLATFORM: "the link came up" is the relay platform's event, and this rig runs the page's REAL
-// script against `tests/fixtures/platform_link_stub.js` (the same substitution `tools/client_build.ts` makes
-// for the relay's own build), whose `onLinkUp` collects the hearers so a test can fire one. That the real
-// platform fires it on every path that brings a link up is `tests/client_resume_redial_test.ts`'s subject,
-// against `client/platform.relay.js` with a real relay under it.
+// The page's real script runs against `tests/fixtures/platform_link_stub.js` (the substitution
+// `tools/client_build.ts` makes for the relay build), whose `onLinkUp` lets a test fire the event.
+// That the real platform fires it on every path that brings a link up is
+// `tests/client_resume_redial_test.ts`'s subject.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { type Armed, fireArmed, press, runPage, settled, textOf } from "./fixtures/loombot_page.ts";
 import { SESSION_LINK_STUB_JS } from "./page_script.ts";
@@ -141,26 +130,16 @@ Deno.test(
 );
 
 /**
- * THE ROW MUST FOLLOW THE TRANSPORT, AND A LINK COMING BACK IS WHAT MOVES IT (card t20261031-225429-0414).
+ * The status row follows the transport, and a link coming back is what moves it. A locked laptop
+ * gives three moments in this order: the tab is FROZEN, the network goes away under it, and the network
+ * comes back before the tab thaws. The page wakes to a socket that says OPEN while riding a connection
+ * that is gone (`relay/peer_ws.ts` stays OPEN until its stream ends), so `ridingLiveLink`, not
+ * `readyState`, is the fact.
  *
- * THE OWNER'S REPORT: a laptop lid closed for twenty minutes, and the page comes back saying `connecting…`
- * FOR EVER - while the sidebar keeps updating, so the transport is alive and only the conversation is
- * missing. A person reads `#status`, so the question this test holds is the one he asked: after the lock's
- * three moments, does that line agree with the transport, or does it only catch up on some later poll?
- *
- * THE THREE MOMENTS ARE THE CARD'S AND THEY ARE NOT SYMMETRIC: the tab is FROZEN first (the renderer stops
- * dead), the network goes away UNDER it (so the exchange dies with nothing watching), and the network comes
- * back BEFORE the tab thaws. What the page wakes to is a socket that says OPEN and is riding a connection
- * that is gone - `relay/peer_ws.ts` stays OPEN until its stream ends - so `readyState` is not the fact and
- * `ridingLiveLink` is.
- *
- * WHAT IS ASSERTED, and in this order: the close leaves the row on `connecting…` (the word the load wrote);
- * the exchange is then dead but not closed, which is the zombie a lock leaves; the link comes back under the
- * page and the exchange is rebuilt; and by the time that exchange has opened - one second, armed here as the
- * page's own timer - the row is the machine's word again, with no reload and no waiting for a poll.
- *
- * THE MUTANT THIS EXISTS TO FAIL: `client/conversation.js` `onOpen`'s `drawWord()`. Delete it and the rebuilt
- * exchange opens onto a page that still says `connecting…` — the owner's screenshot, exactly.
+ * Asserted in order: the close leaves the row on `connecting…`; the exchange is then dead but not
+ * closed; the link comes back and the exchange is rebuilt; and once it has opened the row shows the
+ * machine's word again, with no reload and no poll. Deleting `drawWord()` from `onOpen` in
+ * `client/conversation.js` reds this.
  */
 Deno.test(
   "web: after a lock's three moments the status row follows the transport by itself",
@@ -187,7 +166,7 @@ Deno.test(
     l.dead = true;
     l.alive = false;
     // ── THE CLOSE THE PAGE DOES SEE, which is what a browser reports when a socket dies *before* the freeze
-    // lands: `onClose` puts the row back to the load's word, and that is the shape the owner came back to.
+    // lands: `onClose` puts the row back to the load's word.
     p.closeSocket(1006);
     await settled();
     assertEquals(
@@ -254,21 +233,13 @@ Deno.test(
 );
 
 /**
- * **A SOCKET WHOSE RIDE IS GONE IS REPLACED EVEN THOUGH IT STILL SAYS OPEN** (MEASURED 2026-11-07).
- *
- * An OPEN `readyState` cannot be trusted: on the
- * relay home the conversation socket is a tunnel exchange (`client/platform.relay.js` `openConversationSocket`)
- * whose `readyState` is the peer's own state (`relay/peer_ws.ts`), and it stays OPEN until its stream ends and
- * `finish(1006)` runs - so through the whole window in which its ride is gone it says OPEN. `carriedOn()`
- * against `linkGen` is the only fact the page has about whether the exchange is still on a live connection.
- *
- * WHAT KEEPING IT COSTS is not one lost frame: the frame goes into a dead exchange, `relay/peer_http.ts`
- * refuses it, no ack can come back, and the send's own 4 s deadline then concludes the link is dead and
- * re-dials the relay (`sendTimedOut` -> `retryTheSend` -> `relinkNow` -> `redialNow` -> a new connection ->
- * `linkGen += 1` -> this event again). One send, one relay reconnect, for ever.
- *
- * MUTANT: put `if (ws.readyState === WebSocket.OPEN) return;` back into the subscription in
- * `client/conversation.js` and this reds on "and it is replaced all the same".
+ * A socket whose ride is gone is replaced even though it still says OPEN. On the relay home the
+ * conversation socket is a tunnel exchange whose `readyState` is the peer's own (`relay/peer_ws.ts`),
+ * which stays OPEN until its stream ends, so `carriedOn()` against `linkGen` is the only fact the page
+ * has. Keeping it would cost a relay reconnect per send: the frame goes into a dead exchange, no ack
+ * comes back, and the send's 4 s deadline re-dials (`sendTimedOut` -> ... -> `redialNow`), which fires
+ * this event again. An `if (ws.readyState === WebSocket.OPEN) return;` in the subscription in
+ * `client/conversation.js` reds this.
  */
 Deno.test(
   "web: a socket whose ride is gone is REPLACED even though it still says OPEN",

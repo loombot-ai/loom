@@ -7,45 +7,30 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 /**
  * `loom/library/building-a-loom-app/app_mcp.ts`: the MCP server that IS a loom app's channel.
  *
- * **What this proves, and step 1 is the one that matters:**
+ * What this proves, and step 1 is the one that matters:
  *
- *   1. a MECHANICAL event is answered by the SERVER — no notification is written at all, and the page has
- *      its answer in milliseconds. This is the difference between an app and a chat box with a picture of
- *      an app, and it is the step a test can assert but a demo cannot: a demo of a fast app and a demo of
- *      a slow one differ only in how long you wait, while "zero notifications" is a fact.
- *   2. a DECISION event becomes a notification, which is the one path from this process to a model;
+ *   1. a MECHANICAL event is answered by the SERVER: no notification is written at all, and the page has
+ *      its answer in milliseconds. A demo cannot show this (a fast app and a slow one differ only in how
+ *      long you wait); "zero notifications" is a fact a test can assert;
+ *   2. a DECISION event becomes a notification, the one path from this process to a model;
  *   3. the agent's `send` tool call reaches the browser (and its rules fold it into state, so the page
- *      and the channel cannot then disagree about what was decided);
- *   4. the last browser leaving is a notification too — AND the channel stays up, so the browser that
- *      comes back finds a live app rather than a picture of one (the returning-browser test);
- *   5. closing the server — what `stopWorker` does — closes the socket AND tells the page first;
- *   6. the state file is the channel's own, not the `state.json` loombot once owned while it refereed.
+ *      and the channel cannot disagree about what was decided);
+ *   4. the last browser leaving is a notification too, AND the channel stays up, so a browser that comes
+ *      back finds a live app;
+ *   5. closing the server (what `stopWorker` does) closes the socket AND tells the page first;
+ *   6. the state file is the channel's own.
  *
- * ## WHY THERE IS A FAKE loombot HERE, and when it can go
+ * `fakeRoute` below mimics `POST /app/register` and `GET /session/<id>/app/<name>/ws`: it hands back a
+ * socket and a credential, checks `?player` against it, and broadcasts both ways. The real route is
+ * tested in `tests/app_e2e_test.ts`; what stays here is what the real route cannot show, such as the
+ * close CODE AND REASON (loombot tells no client how a peer's socket ended, so only a route you control
+ * can tell a clean 1000 from a vanished process, which is what the reconnect logic turns on).
  *
- * `fakeRoute` below is a `Deno.serve` that mimics `POST /app/register` on the bridge and
- * `GET /session/<id>/app/<name>/ws`: it hands back a socket and a credential, checks `?player` against that
- * credential, and broadcasts browser->player and player->browser.
- * **The real route's `?player` verification is the OTHER HALF of this feature** and was being written in
- * parallel (`tracking:loom-apps-as-mcp`, piece 1); depending on it landing would have
- * made this suite wait on someone else's commit. When the real route verifies `?player`, delete the fake
- * and point these tests at `serveRegistry` — the contract they assume is exactly the four lines in that
- * doc, so nothing else here should need to change.
- *
- * **THE REAL ROUTE IS NOW TESTED, and this file still earns its place.** `tests/app_e2e_test.ts` runs this
- * server against `serveRegistry` — real `?player` verification, real broadcast, mounted by a real agent
- * with `startWorker.mcp` — so the "delete the fake" note above is answered: what stays here is what the
- * real route cannot show. The close CODE AND REASON below is the example. loombot tells no client how a
- * peer's socket ended, so only a route you control can tell a clean 1000 from a process that vanished,
- * and that distinction is what this server's reconnect logic turns on.
- *
- * The fake is deliberately NOT a copy of loombot: its token compare is ordinary `===`, because the real
- * one's constant-time compare is a property of the real route and claiming to test it here would be a
- * lie. What the fake must get right is the SHAPE — who hears what, and that the last browser leaving
- * closes the player socket (`loombot/serve.ts`: "no viewers left").
- *
- * Deno's `WebSocket` takes headers (see `tests/authed.ts`), so no browser and no proxy is needed for any
- * of this; the player socket needs no cookie at all, which is the point of the player credential.
+ * The fake is not a copy of loombot: its token compare is plain `===`, since the real constant-time
+ * compare is the real route's property. What it must get right is the SHAPE: who hears what, and that
+ * the last browser leaving closes the player socket (`loombot/serve.ts`: "no viewers left"). Deno's
+ * `WebSocket` takes headers, so no browser or proxy is needed; the player socket needs no cookie, which
+ * is the point of the player credential.
  */
 
 const APP_MCP = fromFileUrl(
@@ -103,15 +88,10 @@ interface Route {
 }
 
 /**
- * The fake route AND the fake bridge, on one loopback port. One app, one workspace: the keying loombot does
- * per `<id>/<name>` is not what is under test here, and a second app would only add a map to read.
- *
- * **It answers `POST /app/register` because that is the ONLY way this server starts**
- * (`tracking:apps-register-themselves`): loombot has no directory scan and no flags to point it at one, so a
- * fixture is "be the bridge, hand back a socket and a credential". What it returns is the shape
- * `loombot/registered.ts` returns, and `registered` records what it was handed — the manifest is asserted, not
- * assumed, because a server that registered nothing would otherwise look identical to one that registered
- * everything.
+ * The fake route AND the fake bridge, on one loopback port, for one app. It answers
+ * `POST /app/register` because that is the only way this server starts, returning the shape
+ * `loombot/registered.ts` returns; `registered` records the manifest it was handed, which is asserted,
+ * because a server that registered nothing would otherwise look identical to one that registered all.
  */
 function fakeRoute(token: string): Route {
   const browsers = new Set<WebSocket>();
@@ -218,7 +198,7 @@ interface Browser {
   /**
    * Every action this page was sent, in order, with the millisecond it arrived — AND the frame's `rev`,
    * which is kept because it is the one field of a frame that is not the app's data: it is the app's state
-   * version, and a page compares it with what it has already drawn (card t20261024-061042-9b1e).
+   * version, and a page compares it with what it has already drawn.
    */
   got: { action: string; data: Frame; at: number; rev?: number; parts?: string[] }[];
   closed: { code: number; reason: string } | null;
@@ -499,19 +479,12 @@ async function withRig(
 }
 
 /**
- * STEP 1, AND THE ONE THAT MATTERS: a mechanical event is answered by the SERVER.
- *
- * Two assertions carry it, and they are different claims. **Zero notifications** says no model was asked
- * — `notes()` is every frame the mounting agent would have woken for, and eleven clicks produce none of
- * them. **Milliseconds** says the answer came back before a turn boundary could even begin: the measured
- * FLOOR for one Bedrock round trip asking for a chess move, with no loom and no turn boundary at all, is
- * 2,026ms (`loom-hq/docs/generated-ui-channel.md`). The bound below is 100ms on the MEDIAN, twenty times under
- * that floor and two orders over what a loopback socket costs; every sample is bounded by a quarter of the floor
- * (see the note on the assertion).
- *
- * This is the whole reason the MCP process exists rather than the agent holding the socket itself. A demo
- * cannot show it — a slow app and a fast app differ only in how long you wait — but "no notification was
- * written" is a fact about the protocol stream.
+ * Step 1: a mechanical event is answered by the SERVER. Two different claims carry it. ZERO
+ * NOTIFICATIONS says no model was asked: `notes()` is every frame the mounting agent would wake for,
+ * and eleven clicks produce none. MILLISECONDS says the answer beat any turn boundary: one model round
+ * trip for a chess move measured about 2,000 ms with no loom at all, so the median bound of 100 ms is
+ * twenty times under that and two orders over a loopback socket; every sample is bounded by a quarter of
+ * that floor. This is why the MCP process exists rather than the agent holding the socket itself.
  */
 Deno.test("app_mcp: a MECHANICAL event is answered by the server, in ms, with no agent involved", () =>
   withRig(async (r) => {
@@ -554,10 +527,9 @@ Deno.test("app_mcp: a MECHANICAL event is answered by the server, in ms, with no
       "eleven mechanical events must produce NO notification — anything here means a model was woken " +
         "for a rule, which is the failure the whole design is against",
     );
-    // THE MEDIAN, NOT THE WORST (2026-12-19): the worst of ten samples on the Linux runner was 143 ms once -
-    // `[12,11,10,12,11,11,12,10,143,11]` - which is a GC pause or a descheduled thread, and says nothing about
-    // whether an answer waited for a model. The SHAPE does: the median is milliseconds, and every sample is still
-    // inside a quarter of the 2,026 ms floor for one model round trip.
+    // THE MEDIAN, NOT THE WORST: one sample in ten can be a GC pause or a descheduled thread (143 ms once on
+    // a Linux runner), which says nothing about whether an answer waited for a model. The median is
+    // milliseconds, and every sample is still inside a quarter of the floor for one model round trip.
     const sorted = [...latencies].sort((a, b) => a - b);
     const median = sorted[Math.floor(sorted.length / 2)];
     assert(
@@ -585,32 +557,10 @@ Deno.test("app_mcp: a MECHANICAL event is answered by the server, in ms, with no
   }));
 
 /**
- * **THE ONE CONDITION EVERYTHING RESTS ON: THE REVISION GROWS WHEN THE STATE CHANGES, AND NEVER WHEN A
- * REQUEST ARRIVES** (card t20261024-061042-9b1e).
- *
- * A page keeps the number of the last answer it drew and ignores a change that is not newer, so a revision
- * that moved on a read would make every page's own read look out of date — the mechanism would then cost a
- * read per read, which is worse than not having it. And a revision that FAILED to move on a change would
- * make the page skip a real update: a machine for missing updates, looking perfectly healthy.
- *
- * So both directions are measured here, on the shipped example's rules, through the shipped server:
- *
- *   ten reads      `hello` is mechanical and states nothing (`example/rules.ts`), so ten of them are one
- *                  number — asserted as a SET, because "the same" is the claim, not "roughly the same".
- *   a change       a `bump` folds a new state in, so the frame that carries it carries a LARGER number.
- *   a refusal      a bump past a limit changes nothing, so its frame carries the number the page already
- *                  has — the case that would otherwise send a page to read for a refusal.
- *
- * It is `app_mcp.ts`'s `apply` that calls `ch.touched()` and no app's `rules.ts` that knows the number
- * exists, which is what makes this a property of the engine rather than a discipline every app must keep.
- */
-/**
- * **THE PARTS A RULE NAMES REACH THE PAGE, AND A READ NAMES NOTHING** (card t20261024-061052-2740).
- *
- * `rules.ts` returns `{state, parts}`; `apply` is the one place that reads them and `channel.ts` puts them
- * on the frame. The example's own rules name nothing, so this patches them to name `count` on a bump —
- * which is also the compatibility claim: an app that names nothing keeps working, with no `parts` on its
- * frames, and every page reads everything it draws.
+ * The parts a rule names reach the page, and a read names nothing. `rules.ts` returns
+ * `{state, parts}`; `apply` reads them and `channel.ts` puts them on the frame. The example's rules
+ * name nothing, so this patches them to name `count` on a bump; an app that names nothing keeps
+ * working, with no `parts` on its frames.
  */
 Deno.test("app_mcp: a rule's `parts` reach the frame, and a read carries none", () =>
   withRig(
@@ -645,6 +595,14 @@ Deno.test("app_mcp: a rule's `parts` reach the frame, and a read carries none", 
       ),
   ));
 
+/**
+ * The revision grows when the state changes and never when a request arrives. A page ignores a change
+ * that is not newer than the last answer it drew, so a revision that moved on a read would make every
+ * page's own read look stale, and one that failed to move on a change would make a page skip a real
+ * update. Ten `hello` reads are asserted as ONE number (a set); a `bump` carries a larger one; a
+ * refused bump carries the number the page already has. `app_mcp.ts`'s `apply` calls
+ * `ch.touched()`, so this is the engine's property, not a discipline every app's `rules.ts` keeps.
+ */
 Deno.test("app_mcp: ten reads do not move the revision, a state change does, a refusal does not", () =>
   withRig(async (r) => {
     const b = await r.browser();
@@ -703,42 +661,21 @@ Deno.test("app_mcp: ten reads do not move the revision, a state change does, a r
   }));
 
 /**
- * THE DURABILITY RULE: no frame may claim a state that is not yet on disk.
+ * The durability rule: no frame may claim a state that is not yet on disk. The app promises it can be
+ * STOPPED cheaply because the next connect RESUMES, and a kill while writes are queued would break that
+ * for every event the page was told had landed; every generated app copies this server.
  *
- * **This test exists because the property broke and the suite only caught it by luck.** `persist()` was
- * fire-and-forget: it serialised the writes through one chain but nobody awaited it, so the server told
- * the page `count: 10` while write 8 was still queued. Under a full-suite load the MECHANICAL test above
- * read `{count: 8}` off the disk at that moment and failed; run alone it passed ten times out of ten,
- * because one queued write always won its race against three processes and two socket hops.
+ * A sequential loop with a read at the end cannot catch an unawaited write, so two things make this
+ * deterministic:
+ *   1. A BURST: 200 bumps are sent without waiting, so the strictly sequential write chain is hundreds
+ *      deep while the frames, which await nothing, are already arriving.
+ *   2. The read happens in the LISTENER, the instant a frame arrives; `until` polls every 5ms, long
+ *      enough for a queued write to land.
+ * The assertion is `onDisk >= claimed` for EVERY frame (ahead is fine, behind is the defect). The seeded
+ * limit lets the burst run: the rules refuse past `limit`, and a refusal is not a state frame.
  *
- * So the guard cannot be a sequential loop and a read at the end — that is the shape that survived the
- * defect. Two things make this one deterministic instead:
- *
- *   1. **A BURST.** 200 bumps are sent without waiting for any of them, so the write chain — which is
- *      strictly sequential — is hundreds deep while the frames, which await nothing, are already
- *      arriving. Fire-and-forget cannot win that race; awaiting the write cannot lose it.
- *   2. **The read happens in the LISTENER**, the instant the frame arrives, not after `until` notices.
- *      `until` polls every 5ms and 5ms is an eternity for two `fs` calls, which is precisely how the
- *      defect hid.
- *
- * The assertion is `onDisk >= claimed` for EVERY frame, not just the last: ahead is fine (a later event
- * may already have been written), behind is the defect. It is checked over all 200 rather than at the end
- * so that a single unflushed window anywhere in the burst fails it.
- *
- * Why the property and not the convenience: this app promises it can be STOPPED, and that stopping is
- * cheap because the next connect RESUMES. A kill arriving while writes are queued makes that false for
- * every event the page was told had landed — and the page is what the human believes. `app_mcp.ts` ships
- * as the example every generated app is copied from, so the window would be copied with it.
- *
- * The seeded limit is what lets the burst run: the example's rules refuse past `limit`, and a refusal is
- * not a state frame.
- *
- * **WHAT THIS DOES NOT GUARD, measured rather than assumed.** `apply` is awaited on the agent's path too
- * (the `send` tool's "folded it into state" is an ack as well), and that await has NO guard here. I wrote
- * one — fire the tool call into the burst, read the file the moment the reply lands — and the mutant
- * survived it 5 times out of 5: the reply is read through `rpc`'s 5ms poll, and 5ms drains a 200-deep
- * chain, so the assertion could only ever pass. It is left out deliberately. An assertion that cannot fail
- * is worse than an absent one, because the next reader believes it.
+ * Not guarded: the agent's `send` path awaits `apply` too, but its reply is read through `rpc`'s 5ms
+ * poll, which drains a 200-deep chain, so an assertion there could never fail and is left out.
  */
 Deno.test("app_mcp: no frame claims a state that is not yet DURABLE — a BURST proves it", () =>
   withRig(async (r) => {
@@ -782,25 +719,16 @@ Deno.test("app_mcp: no frame claims a state that is not yet DURABLE — a BURST 
   }, JSON.stringify({ count: 0, limit: 500, raises: 0 })));
 
 /**
- * WHERE PER-RUN STATE GOES: under `TMPDIR`, the RUN's own scratch directory — and never into the app's source.
+ * Per-run state goes under `TMPDIR`, the run's own scratch directory (loom points it at
+ * `<runDir>/tmp`, so it is swept with the run), and never into the app's source: two app directories
+ * ship inside this repo, and a state file there would dirty `git status` and `deno fmt --check`.
  *
- * **THE DEFECT THIS PINS SHIPPED AS A `.gitignore` ENTRY**, and the fix has moved once since. `--state`
- * defaulted to `<the app's dir>/channel-state.json`, and two app directories SHIP inside this repo
- * (`loom/library/building-a-loom-app/example*`) — so playing the example board wrote a generated file into
- * the source tree, `git status` went dirty, and `deno fmt --check` reported a mid-game write as unformatted.
- * It was ignored by name in `.gitignore` (2a6e606) until the default left the source directory; on
- * 2026-10-01 it moved again, to `TMPDIR`, because PER-RUN STATE IS TEMP BY DEFINITION — `TMPDIR` is the
- * standard name for it and the server already inherits it (loom points it at `<runDir>/tmp`, so the state
- * dies with the run and is swept with it, `LOOM_APP_STATE_DIR` having been dropped as a variable of its own).
- *
- * THREE CLAIMS, and the middle one is the one an ignore rule cannot make:
- *
- *   the file is at `<TMPDIR>/<app>/channel-state.json`, a directory that did not exist — one directory per
- *     app name, so two apps in one run cannot share a file
- *   it is NOT `.loom/apps/<app>/`, which is where an agent keeps an app's SOURCE and where
- *     `tests/app_register_test.ts` asserts that mounting an app creates nothing at all
- *   the app's SOURCE directory is untouched — no state file, no `.tmp` from the atomic write
- *   `--state` still wins, because an app that wants its state elsewhere had that and keeps it
+ *   the file is at `<TMPDIR>/<app>/channel-state.json`, one directory per app name, so two apps in one
+ *     run cannot share a file
+ *   it is NOT `.loom/apps/<app>/`, where an agent keeps an app's SOURCE and where
+ *     `tests/app_register_test.ts` asserts that mounting creates nothing
+ *   the app's source directory is untouched: no state file, no `.tmp` from the atomic write
+ *   `--state` still wins
  */
 Deno.test("app_mcp: state lands under the run's TMPDIR, not in the app's source directory", () =>
   withRig(async (r) => {
@@ -872,14 +800,11 @@ Deno.test("app_mcp: a state file it cannot write is logged, never fatal", () =>
   ));
 
 /**
- * `state()` SAYS WHETHER A PAGE HAS EVER SPOKEN, and that is a DIFFERENT FACT from `live`.
- *
- * An agent asking "is the human still there?" cannot get it from the socket: the socket to loombot stays up
- * while nobody is on the page, and it redials within milliseconds of any close it did not cause. So the app
- * reports the one word there is — a page's REQUEST says someone has been there (a page announces itself
- * with `ready`) — and before it the answer is null: UNKNOWN, which is not the same as NO. **And there is no
- * FALSE**: loombot counts no pages, so nothing can take the answer back. Asserted through the tool an agent
- * actually calls, because that tool is the whole surface this fact exists for.
+ * `state()` says whether a page has ever spoken, a different fact from `live`: the socket to loombot
+ * stays up with nobody on the page and redials within milliseconds of a close it did not cause. A page's
+ * request (it announces itself with `ready`) says someone has been there; before it the answer is null,
+ * UNKNOWN, and there is no FALSE, because loombot counts no pages. Asserted through the tool an agent
+ * calls.
  */
 Deno.test("app_mcp: state() says whether a page has SPOKEN — and a page closing never takes it back", () =>
   withRig(async (r) => {
@@ -959,18 +884,15 @@ Deno.test("app_mcp: it registers, plays with the credential it was handed, and w
   }));
 
 /**
- * THE REVEAL RULE (2026-09-29, Xiaohu: "when loom opens an app, it should be made visible automatically").
- * loombot counts reveals per app and an open page mounts the panel when the count MOVES
- * (`loombot/registered.ts`, `drawTabs`), so the count loombot would hold is the number of registrations that
- * carried the flag — and that is what this reads off the fake bridge.
+ * The reveal rule: when loom opens an app it is made visible. loombot counts reveals per app and an open
+ * page mounts the panel when the count MOVES (`loombot/registered.ts`, `drawTabs`), so this reads the
+ * number of registrations that carried the flag off the fake bridge.
  *
- * START REVEALS, EXACTLY ONCE. A rule answering a move, the agent's `send`, a plain `publish` and a rename
- * are all the app changing under the human, never the human asking, so none moves the count. Only
- * `publish({reveal: true})` does — the literal true, as loombot reads it.
- *
- * MUTANTS, each confirmed to fail here: startup registered with `{}` (the first 1); every registration
- * revealing, i.e. `publishNow` defaulting reveal to true (still 1 after publish); publish ignoring
- * `args.reveal` (the 2); `args.reveal` read as truthy (the string "yes" makes 3).
+ * Start reveals, exactly once. A rule answering a move, the agent's `send`, a plain `publish` and a
+ * rename are the app changing under the human, so none moves the count; only `publish({reveal: true})`
+ * does, the literal true. Mutants this fails: startup registering with `{}` (the first 1); every
+ * registration revealing (still 1 after publish); publish ignoring `args.reveal` (the 2); `args.reveal`
+ * read as truthy (the string "yes" makes 3).
  */
 Deno.test("app_mcp: the FIRST registration reveals; rules, send and publish do not; publish({reveal:true}) does", () =>
   withRig(async (r) => {
@@ -1083,20 +1005,12 @@ Deno.test("app_mcp: a DECISION event reaches the agent as a notification", () =>
   }));
 
 /**
- * STEP 3: the agent's answer reaches the state the page reads — through the tool the app DECLARES.
- *
- * The fold is the claim and the more interesting half. Without it the agent grants a limit of 25, the
- * page renders 25, and the next mechanical `bump` is refused against 10 — a bug that looks like the
- * model lying to the user. So the assertion is not only "the call succeeded": it is that the tool
- * returned what it folded, that the fold is on the disk by the time the call is answered, and that the
- * rules now ALLOW what they refused a moment ago. What the PAGE gets is the broadcast the fold causes —
- * one `state` carrying the new limit and the verdict field its verdict line draws from. No frame named
- * after the decision exists to wait for: a push's name reaches nobody (`Handled`, above).
- *
- * MUTANTS, each confirmed to fail here: a `verdict` that answers ok and folds nothing (the state on
- * disk still reads limit 10, and the bump is refused again); a fold that is answered before it is
- * persisted (the disk read below races it); a tool that broadcasts the old state (the limit 25 read
- * fails).
+ * Step 3: the agent's answer reaches the state the page reads, through the tool the app declares. The
+ * fold is the claim: without it the agent grants a limit of 25, the page renders 25, and the next
+ * `bump` is refused against 10. So the tool returns what it folded, the fold is on disk by the time the
+ * call is answered, and the rules now ALLOW what they refused; the page gets the one `state` broadcast
+ * the fold causes. Mutants this fails: a `verdict` that answers ok and folds nothing; a fold answered
+ * before it is persisted; a tool that broadcasts the old state.
  */
 Deno.test("app_mcp: the agent's TOOL folds the decision in, and the reply says what was folded", () =>
   withRig(async (r) => {
@@ -1192,27 +1106,16 @@ Deno.test("app_mcp: an illegal verdict is the tool's error — nothing applied, 
   }));
 
 /**
- * NO APP IS TOLD WHEN THE LAST BROWSER LEAVES, AND THIS IS WHAT STOPS IT COMING BACK BY ACCIDENT.
- *
- * An `export const notifyWhenIdle = true` is what such a notice needs, and NO shipped app has ever turned it
- * on: the file viewer asked for one day in 2026-09-24 and Xiaohu killed it with "or the fileview still
- * notifies the agent when no-one is viewing? If so, why do we want the file viewer to notify?" A flag with no
- * user is exactly what comes back in a copied app or in an "obviously the viewer wants this" edit, and this
- * test is what makes that edit fail.
- *
- * MUTANTS: declare the flag in any rules module, or give the viewer a fresh answer of its own, and this
- * fails naming it.
+ * No app is told when the last browser leaves: no shipped app declares `notifyWhenIdle = true`, and
+ * the viewer has no reason to wake its agent when nobody is viewing. Declaring the flag in any rules
+ * module, or giving the viewer an answer of its own, fails this naming it.
  */
 
 /**
- * NO NOTICE ON A DEPARTURE, AND THE RECONNECT IS NOT OPTIONAL: the app is never told, and its owner never
- * spends a turn on a human changing tabs.
- *
- * loombot's panel shows ONE app at a time, so switching tabs must not spend a turn on the owning agent to
- * learn that somebody changed tabs. What is left of that moment is the app's log line, asserted below.
- *
- * WHAT MUST STILL HAPPEN, because "do not tell my agent" is not "go away": the channel dials straight back
- * in, the state survives, and a returning browser finds a live app.
+ * No notice on a departure, and the reconnect is not optional. loombot's panel shows one app at a
+ * time, so switching tabs must not spend a turn on the owning agent; what is left of that moment is the
+ * app's log line. "Do not tell my agent" is not "go away": the channel dials straight back in, the state
+ * survives, and a returning browser finds a live app.
  */
 Deno.test("app_mcp: a closed tab is never announced, and the channel comes back anyway", () =>
   withRig(async (r) => {
@@ -1264,17 +1167,13 @@ Deno.test("app_mcp: a closed tab is never announced, and the channel comes back 
   }));
 
 /**
- * THE ASSERTION THAT WAS MISSING, AND IT IS WHY THIS SHIPPED: a browser LEAVES, a second one CONNECTS,
- * and the app still works.
- *
- * Found by using the app, not by testing it — four unmount-and-remount cycles in twenty minutes, one per
- * closed tab: a server that notified the agent and then sat there with no socket, so the next page load got
- * a working-LOOKING app whose clicks reached nobody. Both halves of the failure are asserted here:
+ * A browser LEAVES, a second one CONNECTS, and the app still works -- not a working-looking app whose
+ * clicks reach nobody:
  *
  *   the channel is BACK    `players.size` and the `state` tool agree that it is live;
  *   the app WORKS          the returning page's `hello` gets the state it left, and a bump is answered
- *                          mechanically — no notification, so no model was woken for a rule;
- *   the agent can ANSWER   its `send` reaches the returning browser, which is the socket bug 1 deleted.
+ *                          mechanically, with no notification;
+ *   the agent can ANSWER   its `send` reaches the returning browser.
  */
 Deno.test("app_mcp: a RETURNING browser finds a live app — state intact, mechanics still mechanical", () =>
   withRig(async (r) => {
@@ -1348,15 +1247,9 @@ Deno.test("app_mcp: a RETURNING browser finds a live app — state intact, mecha
   }));
 
 /**
- * BUG 2: `state.json` HAD TWO WRITERS, and the corruption would have been silent.
- *
- * loombot owned `<app>/state.json` — "the board, written ONLY by loombot" — and this server used the
- * same name for the rules' state. Nothing collided only because loombot's own reader read a non-board as a
- * new game; an app with a channel server AND a `move` event had two writers and no warning from either.
- *
- * The invariant this test pins: the channel writes its own state file and touches nothing else in a
- * directory it shares with a page, an agent and whatever the next feature puts there. The board below is
- * just a file this server has no business writing.
+ * The channel writes its own state file and touches nothing else in a directory it shares with a page,
+ * an agent and whatever comes next: `<app>/state.json` belongs to loombot, and two writers of one file
+ * would corrupt it silently. The board below is just a file this server has no business writing.
  */
 Deno.test("app_mcp: the channel writes its OWN state file, and never loombot's state.json", () =>
   withRig(async (r) => {
@@ -1545,13 +1438,11 @@ Deno.test("app_mcp: a rule that returns `close` ends the app — notified, unreg
   ));
 
 /**
- * **A PAGE'S CLOSE ENDS THE APP, DURABLE OR NOT** (card t20261027-025619-fb7e, Xiaohu reversing the f6b7
- * premise on 2026-10-27: apps die with loombot, and the agent starts what it needs next). The same `close`
- * from the same rules, under `--durable`: the page is answered the farewell (`player_left`), the agent is
- * woken with `notifications/app/closed {by: "user"}`, the app unregisters — the tab leaves the strip —
- * and the process exits 0. `--durable` is still a FACT about the app (`state().durable`), never a close
- * policy: until this card it answered `detached` here and kept the server registered, which measured on
- * Xiaohu's phone as a Close button that did nothing.
+ * A page's Close ends the app, durable or not: apps die with loombot, and the agent starts what it needs
+ * next. The same `close` under `--durable`: the page is answered the farewell (`player_left`), the agent
+ * is woken with `notifications/app/closed {by: "user"}`, the app unregisters (the tab leaves the strip)
+ * and the process exits 0. `--durable` is a FACT about the app (`state().durable`), never a close
+ * policy.
  */
 Deno.test("app_mcp: on a durable app a page's Close ENDS the app (notified, unregistered, exit 0)", () =>
   withRig(
@@ -1586,7 +1477,7 @@ Deno.test("app_mcp: on a durable app a page's Close ENDS the app (notified, unre
     QUITTING,
   ));
 
-// ── THE APP'S OWN TOOLS (card t20261024-055432-1aeb) ─────────────────────────────────────────────────
+// ── THE APP'S OWN TOOLS ─────────────────────────────────────────────────────────────────────────────
 // A rules module may declare tools, and `app_mcp.ts` registers them beside `send`/`state`/`publish`. The
 // reason the mechanism exists is the finding this card fixes: the board's brief told the opponent that an
 // illegal square "comes back as an `illegal` action", and it never came back — the agent's move went out

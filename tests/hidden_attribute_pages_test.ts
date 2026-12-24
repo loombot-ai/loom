@@ -1,73 +1,19 @@
 /**
- * THE SITES A SHAPE SCAN COULD ONLY FLAG: the board's #q/#back/#list/
- * #detail (loom/library/task-board/src/app.js). Card t20261009-221539-9107.
+ * The board's #q, #back, #list and #detail are hidden by setting the `hidden` attribute, which works
+ * only while nothing but the user agent's own `[hidden] { display: none }` is in play: ANY author
+ * `display` declaration outranks a UA rule whatever its specificity, so the attribute would then do
+ * nothing, and no unit test of the JS could see it.
  *
- * THE EDGE'S PAGE IS THE CLIENT AT `/client/` (`client/pages/session.js`), so a subject has to be an element
- * a page served today actually draws: the board's four ids.
+ * A blanket `[hidden] { display: none !important }` would hide the next such trap instead of surfacing
+ * it, so this file asserts the property that makes the four safe: no author display declaration reaches
+ * any of them. It goes red naming the element, the file and the selector when one does, when an id
+ * leaves the markup, when a hiding site moves out of the script it reads, or when its own control
+ * (`.rowtop`, which does carry a display) stops being seen -- the checker gone blind.
  *
- * THE TABLES BELOW ARE THE 2026-10-09 MEASUREMENT.
- *
- * It comes out of d485, whose lesson was that a scan by SHAPE misses the INDIRECT path: #provkeys was
- * hidden by provShow(id, shown) rather than by an assignment, so a grep for el.hidden = never saw it, and
- * the key fields sat on screen beside the line that replaced them.
- *
- * THE SHAPE OF THE BUG: the user agent's own [hidden] { display:none } is a UA rule, and ANY author display
- * declaration outranks it whatever the specificity. So setting the attribute on an element whose own rule
- * (or whose class's) sets a display does NOTHING AT ALL, and no unit test can see it: the JS is right and
- * the sheet is wrong. CSS text is not evidence; only a real browser is.
- *
- * MEASURED, and this is the evidence behind this file: real headless Chrome, with the rig in
- * ~/.loom/library/measuring-an-app-pages-layout-in-chrome/hiddenprobe.ts (given a /phone page and the
- * board's four ids for this card). Per cell: the element's hidden attribute is set in the page, a forced
- * reflow is taken, and the COMPUTED display is read -- plus the author rules whose selector MATCHES the
- * element (the UA sheet is not in the CSSOM, so the UA's own [hidden] rule cannot appear there).
- * 2026-10-09, worktree hidprobe at a8b162b7, six elements x three viewports:
- *
- *   element (tag)        page   1400x900   phone 390x844   tablet 720x900   author rules setting a display
- *   #q (input)           board  none       none            none             NONE
- *   #back (button)       board  none       none            none             NONE
- *   #list (main)         board  none       none            none             NONE
- *   #detail (section)    board  none       none            none             NONE
- *   #loom-form (form)    phone  none       none            none             NONE
- *   #loom-banner (div)   phone  none       none            none             NONE
- *
- * ... and the banner's SECOND LIFE, which was the INDIRECT path this card was about: installPage() created it
- * again after document.write had replaced the document with the panel's, so there it was a div on LOOMBOT's own
- * page -- measured on /session/s1 with the div appended exactly as that code appended it:
- *
- *   #loom-banner (div)   conv   none       none            none             NONE   [plain]
- *   #loom-banner.bad     conv   none       none            none             NONE   [message state]
- *
- * All twenty-four cells (the eighteen above, plus the banner's six): hidden -> computed display NONE, box
- * 0px. NONE in the last column is the finding:
- * nothing but the user agent's own rule is in play, so the attribute wins by itself and no restatement line
- * is owed. And the rig was NOT BLIND, which is what makes a clean table worth having: in the same runs the
- * same toggle on .bar and .rowtop (board, display:flex) and on #loom-form label (phone, display:block) read
- * those displays WHILE HIDDEN -- a dead switch, caught by this exact scan -- and #provform (settings) read
- * none, the already-fixed case. The phone half of that control went with the box it belonged to, and the
- * board's .rowtop is the one this file still carries (the `control` below).
- *
- * SO THESE OWE NO LINE, and that is a decision rather than an oversight. shared/web_panel_css.ts's own words: a
- * blanket [hidden] { display:none !important } would answer for every [hidden] on every page and HIDE the
- * next trap instead of making somebody look at it. What is asserted here instead is the property that MAKES
- * them safe -- no author display declaration reaches any of the four -- so the day one arrives this file goes
- * red naming the element, the file and the selector, rather than a switch going quiet on somebody's phone.
- *
- * WOULD BREAK: a display arriving on any rule that reaches one of the four by tag, id or class (display:flex
- * on main, on section, on a p, on a .back); an id leaving the markup (found here, not listed);
- * one of this file's own controls ceasing to carry a display (the checker has gone blind); a hiding site
- * moving out of the script named below.
- *
- * WHAT IT GIVES UP, said out loud: attribute selectors and pseudo-classes are dropped before matching, so a
- * rule that reaches the element only through one of those (and therefore cannot beat [hidden]) is reported
- * as if it could -- a red where a person should look, never a quiet pass; a selector the brace scan cannot
- * pair with a body is not seen; and the browser's UA sheet is deliberately not read, since the UA rule is
- * exactly what these four rest on. THE ANCESTOR CHAIN IS CHECKED: matching only a selector's subject would
- * report a rule scoped to a COMPONENT (`shared/theme.ts`'s `.loom-menu-panel button`) against #back, a button
- * that sits in the header's search row and not inside any menu panel. The chain is read from the same markup that already answers
- * an element's tag and classes, so a rule is reported when it can actually REACH the element. A selector
- * whose ancestor the page builds at RUNTIME is the shape this still cannot see; none of the four has one.
- * The measurement above is the evidence; this file is the leash on it.
+ * Attribute selectors and pseudo-classes are dropped before matching, which errs toward a red; a
+ * selector the brace scan cannot pair with a body is not seen. The ancestor chain is checked, so a rule
+ * scoped to a component (`.loom-menu-panel button`) is not reported against a #back outside one; a
+ * selector whose ancestor the page builds at runtime is not seen, and none of the four has one.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { elementsIn, type MarkupEl, reaches, rulesIn } from "./css_rules.ts";
@@ -83,15 +29,10 @@ function elementIn(page: string, id: string): MarkupEl {
 }
 
 /**
- * EVERY DISPLAY DECLARATION IN THE SHEET THAT REACHES THIS ELEMENT, which is the property this file is for:
- * #back rests on the user agent's [hidden] rule only while NO author display declaration lands on it. What
- * decides is the rule's subject (its last compound: "#detail dl" is about the dl, not about #detail) AND the
- * chain above it -- `.loom-menu-panel button` is a button INSIDE a menu panel, so it says nothing
- * about a button in the header's search row. Attribute selectors and pseudo-classes are dropped from every
- * compound before matching (a rule reaching an element only through one of those cannot beat [hidden]
- * either), and a sibling combinator is taken as satisfied: both are the red-ward direction, a red a person
- * looks at rather than a quiet pass. The day a display reaches one of these four BY TAG, CLASS OR THE
- * COMPONENT IT SITS IN -- the indirect path this card exists for -- this is where it is said.
+ * Every display declaration in the sheet that reaches `el`: the rule's subject (its last compound --
+ * "#detail dl" is about the dl) and the chain above it must both match. Attribute selectors and
+ * pseudo-classes are dropped from every compound and a sibling combinator is taken as satisfied; both
+ * err toward a red a person looks at rather than a quiet pass.
  */
 function displaysOn(sheet: string, el: MarkupEl): Array<{ sel: string; value: string }> {
   const out: Array<{ sel: string; value: string }> = [];
@@ -188,10 +129,7 @@ Deno.test("the board: every element its script hides rests on the user agent's [
     },
   ];
 
-  // FOUR AND NOT SIX (2026-10-19): the card's other two were elements of the phone page's own markup, which
-  // is deleted - `relay/peer_page.ts` and the bundle it inlined - and the banner's second life went the same
-  // way, with the shell that appended it (`relay/peer/main.ts`, deleted under card t20261019-072258-74fb).
-  // The count stays an assertion so a row deleted to make a red go away is caught right here.
+  // The count stays an assertion so that a row deleted to make a red go away is caught right here.
   assert(ROWS.length >= 4, "the card's four surviving elements are all here: " + ROWS.length);
   for (const row of ROWS) {
     const el = elementIn(MARKUP[row.markup], row.id);
