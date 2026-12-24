@@ -19,7 +19,9 @@ Part of the `file-viewer` entry: [README.md](README.md) says what to do and whic
     server -> page   show {kind, path, display, text, hash, html?, src?, editable, noEdit, line, version,
                            crumbs}
                                                      `version` is the version of what is on show: 1 at `show`, one
-                                                     more for every edit written and every change of the disk.
+                                                     more for every edit written, every change of the disk and
+                                                     every show of the same file — it never goes back, so a page
+                                                     ignores a `text`/`show` older than the one it holds.
                                                      `src` is a PDF's or an image's URL.
                                                      `kind: "listing"` is a FOLDER on show: entries (name, path,
                                                      dir, bytes, mtime) and `more`/`moreNote` past the cap.

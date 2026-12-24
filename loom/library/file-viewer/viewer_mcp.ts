@@ -37,7 +37,8 @@
  *   WORKSPACE   `show` resolves through realpath and refuses anything outside `--root`.
  *   SHOWN ONLY  an `edit` goes only to the file ON SHOW, shown editable — the exact realpath. Any other
  *               path, or one shown `readonly`, is refused. The page never picks a path.
- *   VERSIONS    the file on show has a `version`, 1 at show. An `edit` carrying it is written, the
+ *   VERSIONS    the file on show has a `version`, 1 at show (a show of the same file goes on counting). An
+ *               `edit` carrying it is written, the
  *               version moves, and every page gets the new `text`; an edit carrying any other is NOT
  *               written, and that page is sent the current `text` instead (its keystroke is dropped).
  *               One writer — this server — and the last write wins: no lock, no merge.
@@ -277,7 +278,8 @@ interface Current {
    */
   hash: string;
   /**
-   * THE VERSION OF WHAT IS ON SHOW: 1 at `show`, and one more for every change — an `edit` written, or the
+   * THE VERSION OF WHAT IS ON SHOW: 1 at `show` (the same file shown again goes on counting, so it never
+   * goes back), and one more for every change — an `edit` written, or the
    * disk changing it. An `edit` is written only when it carries this number (`edit`).
    */
   version: number;
@@ -678,7 +680,7 @@ function listingFrame(cur: Current, extra: Record<string, unknown> = {}): Record
 async function showListing(abs: string, opts: { by: string }): Promise<string> {
   const path = rel(abs);
   const was = current;
-  current = { ...(await listNow(abs)), version: 1 };
+  current = { ...(await listNow(abs)), version: was.abs === abs ? was.version + 1 : 1 };
   try {
     await register(true);
   } catch (e) {
@@ -1169,7 +1171,7 @@ const TOOLS = [
     name: "getView",
     description: [
       "What is on show in the viewer now: its path, kind, lines, whether it is editable or read-only,",
-      "and its version (1 at show, one more for every edit or change on disk) — or that nothing is",
+      "and its version (1 at show, one more for every edit, change on disk or show of it again) — or that nothing is",
       "shown. Read-only: it changes nothing on the page.",
     ].join(" "),
     inputSchema: { type: "object", properties: {} },
@@ -1223,7 +1225,8 @@ async function showAbs(
   // as the DOWNLOAD frame rather than as a throw (card t20261028-002834-882a): `show` always answers.
   const next = await readCurrent(abs, { readonly, line });
   const was = current, wasAsset = urlAsset;
-  current = { ...next.cur, version: 1 };
+  // 1 AT SHOW — and a show of the file already on show goes ON counting, so a page's version never goes back.
+  current = { ...next.cur, version: was.abs === abs ? was.version + 1 : 1 };
   urlAsset = next.asset;
   await rememberShown(rel(abs));
   try {

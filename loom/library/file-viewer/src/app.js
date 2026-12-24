@@ -1380,8 +1380,10 @@ function flush() {
  * and what was waiting to be sent goes with it: the file changed under it, and the file wins.
  */
 function adopt(d) {
-  // THE SAME VERSION WITH OTHER TEXT IS NEWS TOO: a `show` starts the count again at 1.
-  if (!cur || d.path !== cur.path || (d.version === cur.version && d.text === cur.text)) return;
+  // AN OLDER VERSION IS NEVER APPLIED: it arrived late, and the next keystroke would write its text at
+  // the version this page holds. The same version with other text is news (a stale edit's re-sync).
+  if (!cur || d.path !== cur.path || d.version < cur.version) return;
+  if (d.version === cur.version && d.text === cur.text) return;
   const echo = d.text === sending;
   Object.assign(cur, {
     version: d.version,

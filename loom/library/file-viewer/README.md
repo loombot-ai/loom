@@ -37,7 +37,7 @@ a read-only file, a PDF or an image, the page follows by itself — no second `s
 and a keystroke of theirs landing in the same moment can overwrite each other; the last write wins.
 
 `getView()` answers what is on show now — path, kind, lines, editable or read-only, and its version (1 at
-show, one more per edit or change on disk) — or `nothing is shown`. It is the answer when a long conversation
+show, one more per edit, change on disk or show of it again) — or `nothing is shown`. It is the answer when a long conversation
 or a resume has lost what you showed.
 
 ## What you are told, and what to do about it

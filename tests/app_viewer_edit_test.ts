@@ -959,8 +959,9 @@ Deno.test("viewer server: getView says what is on show — path, kind, lines, ed
     page.send("edit", { path: d.path, version: 1, text: "# a\n" });
     await page.next("text", (g) => g.version === 2);
     assertStringIncludes(await view(), "1 lines, editable, version 2");
+    // THE SAME FILE SHOWN AGAIN GOES ON COUNTING: a page's version never goes back.
     await r.call({ path: "a.md", readonly: true });
-    assertStringIncludes(await view(), "read-only, version 1");
+    assertStringIncludes(await view(), "read-only, version 3");
     await r.call({ path: "." });
     assertStringIncludes(await view(), "listing");
   });
@@ -2062,6 +2063,14 @@ async function runPage(
       answerHeld(frame);
       await settle();
     },
+    /** THE ANSWER TO ONE HELD REQUEST, BY EVENT — how answers are delivered out of the order they were asked. */
+    async replyTo(event: string, frame?: Record<string, unknown>) {
+      const at = held.findIndex((h) => h.event === event);
+      assert(at >= 0, "no held " + event + ": " + JSON.stringify(held.map((h) => h.event)));
+      const [h] = held.splice(at, 1);
+      h.settle(frame ?? answerFor(h.event, h.data));
+      await settle();
+    },
     /** THE APP HAS NOT ANSWERED YET: a request stays in flight, which is the page's "reading" state. */
     hold() {
       app.up = "pending";
@@ -2295,15 +2304,66 @@ Deno.test("viewer page: a text that is not its own echo REPLACES the buffer as a
 });
 
 /**
- * **A SHOW STARTS THE COUNT AGAIN AT 1**, so a `show` of the file being edited at the version the page holds
- * is still news when its text is not the page's: the agent wrote the file and showed it again.
+ * **AN OLDER TEXT IS NEVER APPLIED.** A read asked before an edit can be answered after it; applying it
+ * would put the older text in the buffer at the newer version, and the next keystroke would write it over
+ * the newer file. The same version with other text — a stale edit's re-sync — is still adopted.
  */
-Deno.test("viewer page: the same version with other text replaces the buffer — a show starts again at 1", async () => {
+Deno.test("viewer page: an answer older than the version held is ignored; the same version with other text is not", async () => {
   const p = await runPage();
   await p.up(TS);
   await p.click("edit");
-  await p.changed({ ...TS, version: 1, text: "the agent's\n" });
-  assertEquals([p.ed.text, p.ed.replaced, p.mode()], ["the agent's\n", 1, "edit"]);
+  p.type("a\n");
+  p.advance(250);
+  await p.settle();
+  await p.reply(); // version 2, "a"
+  // A READ IN FLIGHT (another page's push), then more typing — and the edit is answered FIRST.
+  p.hold();
+  await p.changed({ ...TS, version: 2, text: "a\n" }, ["file"]);
+  p.type("ab\n");
+  p.advance(250);
+  await p.settle();
+  await p.replyTo("edit"); // version 3, "ab"
+  await p.replyTo("ready", {
+    action: "show",
+    data: { ...TS, version: 2, text: "a\n" },
+  });
+  assertEquals(
+    [p.ed.text, p.ed.replaced],
+    ["ab\n", 0],
+    "the late, older answer replaced the buffer",
+  );
+  app.up = true;
+  p.type("abc\n");
+  p.advance(250);
+  await p.settle();
+  assertEquals(p.lastSent("edit")!.version, 3);
+  assertEquals(p.lastSent("edit")!.text, "abc\n");
+  // THE SAME VERSION, OTHER TEXT: the re-sync a stale edit is answered with.
+  await p.reply({
+    action: "text",
+    data: { path: TS.path, version: 3, text: "theirs\n", hash: "h9", bytes: 7, lines: 1 },
+  });
+  assertEquals([p.ed.text, p.ed.replaced], ["theirs\n", 1]);
+});
+
+/**
+ * **A SHOW OF THE FILE ALREADY ON SHOW GOES ON COUNTING** — the version a page holds never goes back, which
+ * is what lets the page ignore an older one. Another file starts at 1.
+ */
+Deno.test("viewer server: the same file shown again goes on counting; another file starts at 1", async () => {
+  await withViewer(async (r) => {
+    await Deno.writeTextFile(r.ws + "/a.ts", "one\n");
+    await Deno.writeTextFile(r.ws + "/b.ts", "b\n");
+    const page = await r.page();
+    await r.call({ path: "a.ts" });
+    const d = await page.next("show");
+    page.send("edit", { path: d.path, version: 1, text: "two\n" });
+    await page.next("text", (g) => g.version === 2);
+    await r.call({ path: "a.ts" });
+    assertEquals((await page.next("show", (g) => g.text === "two\n")).version, 3);
+    await r.call({ path: "b.ts" });
+    assertEquals((await page.next("show", (g) => g.text === "b\n")).version, 1);
+  });
 });
 
 /**
