@@ -400,6 +400,13 @@ export interface Channel {
    */
   toBrowsers(action: string, data?: Rec): boolean;
   /**
+   * WRITE ONE FRAME AS A PUSH, EVEN WHILE A REQUEST IS BEING ANSWERED: no `reply`, so loombot hands it to
+   * no request and every open page re-reads. `which` are the parts it changed (`named`), carried on this
+   * frame alone. It is how a change one page caused reaches every OTHER page: `toBrowsers` inside that
+   * request answers only the page that asked.
+   */
+  push(action: string, data: Rec, ...which: string[]): boolean;
+  /**
    * THE APP'S STATE MOVED — one call where the caller adopts a new state, and nowhere else.
    *
    * It moves the ONE number every frame carries (`rev` below), which is what a page compares to decide
@@ -564,6 +571,12 @@ export function channel(init: ChannelInit): Channel {
     return true;
   }
 
+  function push(action: string, data: Rec, ...which: string[]): boolean {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ action, data, rev, ...(which.length ? { parts: which } : {}) }));
+    return true;
+  }
+
   /** The names as they go on the wire: absent when none were given, else a copy. See `parts` below. */
   function namedInFrame(): { parts?: string[] } {
     return parts === null ? {} : { parts: [...parts] };
@@ -573,7 +586,7 @@ export function channel(init: ChannelInit): Channel {
    * **THE APP'S STATE VERSION: ONE NUMBER FOR THE WHOLE APP** (card t20261024-061052-2740).
    *
    * Every frame carries it, and a page keeps the one its last ANSWER carried. A change that is not newer
-   * than that is one the page has already handled — which is what makes a save cost one request instead
+   * than that is one the page has already handled — which is what makes an edit cost one request instead
    * of two: the answer to the page's own POST carries the number, so the push that follows the same
    * change is an echo and costs nothing.
    *
@@ -970,6 +983,7 @@ export function channel(init: ChannelInit): Channel {
     socket: () => socket,
     durable: () => durable,
     toBrowsers,
+    push,
     touched,
     named,
     send,

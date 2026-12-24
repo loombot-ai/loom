@@ -294,7 +294,6 @@ export function editorExtensions(path, on, hooks, editConf) {
     highlightSelectionMatches(),
     search({ top: true }),
     keymap.of([
-      { key: "Mod-s", preventDefault: true, run: () => (hooks.save(), true) },
       ...closeBracketsKeymap,
       ...defaultKeymap,
       ...searchKeymap,
@@ -313,9 +312,9 @@ export function editorExtensions(path, on, hooks, editConf) {
 }
 
 /**
- * THE ONE EDITOR on this page. `hooks.changed()` runs on every document change and `hooks.save()` on
- * Cmd/Ctrl-S inside it; both are app.js's. Created once, when the first text file is shown — which also
- * mounts the highlight style that `highlightFences` below paints with.
+ * THE ONE EDITOR on this page. `hooks.changed()` runs on every document change; it is app.js's. Created
+ * once, when the first text file is shown — which also mounts the highlight style that `highlightFences`
+ * below paints with.
  */
 export function createEditor(parent, hooks) {
   const editConf = new Compartment();
@@ -326,11 +325,13 @@ export function createEditor(parent, hooks) {
   });
   view.contentDOM.setAttribute("aria-label", "file text");
   let editable = false;
+  let shown = "";
   return {
     view,
     /** A NEW STATE, not a replace: undo history belongs to one file, and must not undo into the last one. */
     load(path, text) {
       editable = false;
+      shown = path;
       view.setState(EditorState.create({ doc: text, extensions: extensions(path, false) }));
       view.dispatch({ selection: { anchor: 0 }, scrollIntoView: true });
     },
@@ -342,9 +343,15 @@ export function createEditor(parent, hooks) {
     },
     editable: () => editable,
     text: () => view.state.doc.toString(),
-    /** Replace the whole text AS AN EDIT, so it is undoable (a restored draft, a discarded change). */
+    /**
+     * THE FILE CHANGED ELSEWHERE: the whole text replaced as a NEW HISTORY — a new state, editable as it
+     * was, the caret kept where the text still reaches — so Ctrl-Z undoes what this page typed and never
+     * somebody else's write. A new state runs no update listener, so it is not an edit of this page's.
+     */
     replace(text) {
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
+      const at = Math.min(view.state.selection.main.head, text.length);
+      view.setState(EditorState.create({ doc: text, extensions: extensions(shown, editable) }));
+      view.dispatch({ selection: { anchor: at } });
     },
     goto(n) {
       const line = view.state.doc.line(Math.max(1, Math.min(n, view.state.doc.lines)));

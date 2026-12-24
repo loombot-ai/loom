@@ -11,12 +11,12 @@ file somebody was reading: the file, the screen they were on, and how far down t
 t20261025-061113-3784; the rule is `building-a-loom-app/README.md` rule 8, which this page is the second
 worked example of). A failed read never empties the screen — the failure is said in `#status` beside the
 file, which is what makes the channel sentence ("the file on screen is the last one read") true. The key
-keeps the `@agent` suffix although the draft key strips it: a draft has the base hash to check itself
-against, a kept read has nothing, so two agents' viewers of one name must not share.
+keeps the `@agent` suffix: a kept read has nothing to check itself against, so two agents' viewers of one
+name must not share.
 
 **The read is BYTES, so the keep has a ceiling and the ceiling is measured, not guessed** — `localStorage`
-is about 5 MB of characters for the whole origin, and the drafts live in it too. `KEPT_MAX` is 2 MiB of
-JSON characters, measured with the real `files.ts`/`render.ts` against the records themselves: a source
+is about 5 MB of characters for the whole origin, and loombot's own page keeps a person's unsent draft in
+it too. `KEPT_MAX` is 2 MiB of JSON characters, measured with the real `files.ts`/`render.ts` against the records themselves: a source
 file at the server's own 2 MiB ceiling keeps to a 2,098,213-character record, a 457 KB markdown document to
 1,532,672 with its rendering, one level of a directory tree to 2,772. A read past the ceiling is not
 dropped: the record degrades to the path, the CRUMB and a `stale` note, and the page paints the header and
@@ -29,7 +29,7 @@ cost — plus the frame on the wire); without the keep the screen was blank for 
 ## Where the bytes travel, and the budget
 
 The page is `index.html`, `app.js`, `code.js` and the vendored CodeMirror bundle. **A text file travels
-over the app channel** (`show` to the page as a change it re-reads, `save` back as one `POST __event`), so
+over the app channel** (`show` to the page as a change it re-reads, `edit` back as one `POST __event`), so
 it never competes with the bundle for loombot's
 16 MiB `MAX_APP_BYTES`, and showing another text file re-registers only as a RENAME (the tab title): the
 panel is relabelled, not reloaded. **A PDF or an image is an asset** (the browser loads it from a URL), and

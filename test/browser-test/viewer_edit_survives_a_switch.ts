@@ -33,7 +33,7 @@
  *                             panel's `refreshNow` listens to this one too
  *
  * WHAT ELSE IS RECORDED, per cell, because "which code did it" is a separate question from "did it":
- *   - `mode`, `dirty`, the editor's text, and whether `#editor` still holds a CodeMirror box, read through
+ *   - `mode`, the editor's text, and whether `#editor` still holds a CodeMirror box, read through
  *     the app's OWN probe (`globalThis.loomViewer.state()`, put there for exactly this);
  *   - `srcs`: every `src` assignment and `setAttribute("src")` any IFRAME made in the panel's document
  *     since it loaded (a recorder installed before any document loads), so "the panel re-pointed the
@@ -261,7 +261,6 @@ const PROBE = `(() => {
       const st = (w.loomViewer && w.loomViewer.state) ? w.loomViewer.state() : null;
       app = {
         editing: !!(d && d.body && d.body.classList.contains("editing")),
-        dirtySkin: !!(d && d.body && d.body.classList.contains("dirty")),
         editorBox: !!(d && d.querySelector("#editor .cm-content, #editor textarea")),
         state: st,
       };
@@ -291,7 +290,6 @@ const PROBE = `(() => {
 interface AppState {
   kind?: string;
   mode?: string;
-  dirty?: boolean;
   codeLoaded?: boolean;
   text?: string | null;
 }
@@ -304,7 +302,6 @@ interface Probe {
   src: string | null;
   app: {
     editing: boolean;
-    dirtySkin: boolean;
     editorBox: boolean;
     state: AppState | null;
   } | null;
@@ -363,29 +360,16 @@ async function appState(chrome: Awaited<ReturnType<typeof launchChrome>>) {
   );
 }
 
-/** Press `#cancel` (and "Discard changes" when it asks) until the page says it is in view mode. */
+/** Press the menu's Edit row — it reads View while editing — until the page says it is in view mode. */
 async function backToView(chrome: Awaited<ReturnType<typeof launchChrome>>, why: string) {
   for (let i = 0; i < 4; i++) {
     const st = await appState(chrome);
     if (!st) throw new Error(why + ": no readable app frame");
     if (st.mode !== "edit") return;
-    await pressInFrame(chrome, "#cancel");
+    await pressInFrame(chrome, "#menu > summary");
+    await sleep(150);
+    await pressInFrame(chrome, "#edit");
     await sleep(250);
-    // A BUFFER THAT IS NOT SAVED IS ASKED ABOUT, and the first row is the one that discards.
-    const discarded = await evaluate<boolean>(
-      chrome,
-      `(() => {
-        const f = Array.from(document.querySelectorAll("#appframes > iframe")).find(function (x) { return !x.hidden; });
-        const d = f.contentDocument;
-        const bar = d.getElementById("bar");
-        if (!bar || !bar.classList.contains("on")) return false;
-        const row = Array.from(bar.querySelectorAll("button")).find(function (b) { return /Discard/i.test(b.textContent); });
-        if (!row) return false;
-        row.click();
-        return true;
-      })()`,
-    );
-    if (discarded) await sleep(300);
   }
   throw new Error(why + ": could not leave edit mode");
 }
@@ -454,7 +438,7 @@ async function typeAByte(chrome: Awaited<ReturnType<typeof launchChrome>>, why: 
     `(() => {
       const f = Array.from(document.querySelectorAll("#appframes > iframe")).find(function (x) { return !x.hidden; });
       const st = f.contentWindow.loomViewer.state();
-      return st.dirty === true || (st.text || "").indexOf("Z") >= 0;
+      return (st.text || "").indexOf("Z") >= 0;
     })()`,
     { timeoutMs: 6000, what: why + ": the byte reaching the buffer" },
   );
@@ -591,7 +575,7 @@ const writeReport = () =>
   );
 /** THE CELLS. Each method once with a CLEAN buffer - which is the owner's own case, and the only state a
  *  read is even allowed in - and the two that reproduce it once more WITH A TYPED BYTE, because "and
- *  anything typed is gone" is a separate claim and "dirty" is what gates the re-read. */
+ *  anything typed is gone" is a separate claim. */
 const CELLS: { method: Method; typed: boolean }[] = [
   ...([
     "lifecycle-frozen",
@@ -666,8 +650,6 @@ for (const viewport of [{ w: 1280, h: 800 }, { w: 390, h: 844 }]) {
         editorAfter: after.app?.editorBox ?? null,
         classEditingBefore: before.app?.editing ?? null,
         classEditingAfter: after.app?.editing ?? null,
-        dirtyBefore: st0?.dirty ?? null,
-        dirtyAfter: st1?.dirty ?? null,
         textBefore: (st0?.text ?? "").replace(/\n/g, "\\n").slice(0, 40),
         textAfter: (st1?.text ?? "").replace(/\n/g, "\\n").slice(0, 40),
         docMarkBefore: before.ident?.docMark ?? null,

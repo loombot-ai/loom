@@ -7,16 +7,18 @@
  * What is pinned, one claim per test, each with the mutant that turned it red recorded in the commit:
  *
  *   files.ts    a text file reads as text + the hash of the BYTES; a path resolves to its realpath INSIDE
- *               the workspace; binary is refused, oversize and non-UTF-8 are shown NOT editable; a stale
- *               base is a Conflict and writes nothing; the write is temp + rename; the +/- count is a diff
+ *               the workspace; binary is refused, oversize and non-UTF-8 are shown NOT editable; the write
+ *               is temp + rename
  *   budget      the page, bundle included, fits MAX_APP_BYTES with room; a PDF's registration has no bundle
- *   server      show reveals and titles; a save writes; a conflict is refused until overwrite; a save goes
- *               only to a path shown EDITABLE (readonly refuses); binary/size reach the agent; unsaved work
- *               NEVER refuses the show or a Close (it is NAMED, never obeyed); Save notifies at once, a
- *               Cmd-S burst once; markdown carries html
- *   page        view is the default, Edit/Save/Cancel switch in place, Cmd-S stays, Cancel with changes
- *               asks, a conflict offers, the draft key is per-app, and a PDF never imports the bundle;
- *               text and markdown soft-wrap in the REAL code.js's editor state, code does not
+ *   server      show reveals and titles; an edit at the version on show is written and every page gets the
+ *               text, a stale one is not and its page is re-synced; an edit goes only to the file shown
+ *               EDITABLE (readonly refuses); what is on show follows the DISK — a write, an atomic
+ *               replace, a folder, a read-only file, a PDF — and its own writes move nothing twice;
+ *               getView says what is on show; binary/size reach the agent; Close is the closed notice
+ *   page        view is the default, Edit/View toggle in place, typing is a debounced edit, flushed on
+ *               leaving edit and on Back; its echo moves only the version, any other text replaces the
+ *               buffer as a new history; a PDF never imports the bundle; text and markdown soft-wrap in
+ *               the REAL code.js's editor state, code does not
  */
 import {
   assert,
@@ -33,9 +35,7 @@ import { AUTH, authedFetch, opened } from "./authed.ts";
 import { CARRIED_FRAME } from "../relay/peer/sw_source.ts";
 import { fromFileUrl, join } from "@std/path";
 import {
-  Conflict,
   inlineImages,
-  lineDelta,
   LIST_ENTRIES,
   listDir,
   moreNote,
@@ -44,10 +44,10 @@ import {
   Refused,
   renderedNode,
   resolveInWorkspace,
-  saveAtomic,
   sha256,
   toBase64,
   Undisplayable,
+  writeAtomic,
 } from "../loom/library/file-viewer/files.ts";
 import { markdownHtml } from "../loom/library/file-viewer/render.ts";
 import { VIEWER_MAX_APP_BYTES as MAX_APP_BYTES } from "../loom/library/file-viewer/viewer_mcp.ts";
@@ -229,39 +229,18 @@ Deno.test("viewer files: binary and oversize are not renderable; non-UTF-8 is no
     await Deno.writeTextFile(d + "/exact.txt", "y".repeat(100));
     assertEquals((await readForShow(d + "/exact.txt", 100)).noEdit, ""); // the cap is inclusive
     // NOT UTF-8 IS STILL SHOWN — there IS text to read — and it is the one kind that stays uneditable
-    // without being a download: saving it back would rewrite every byte that did not decode.
+    // without being a download: writing it back would rewrite every byte that did not decode.
     await Deno.writeFile(d + "/latin1.txt", new Uint8Array([0x63, 0x61, 0x66, 0xe9]));
     const latin = await readForShow(d + "/latin1.txt");
     assertStringIncludes(latin.noEdit, "not valid UTF-8");
-    assertEquals(latin.hash, "");
-    await Deno.writeTextFile(d + "/f.txt", "ok\n");
-    const base = (await readForShow(d + "/f.txt")).hash;
-    await assertRejects(
-      () => saveAtomic(d + "/f.txt", "z".repeat(50), base, { max: 10 }),
-      Refused,
-      "cap",
+    assertEquals(
+      latin.hash,
+      await sha256(new Uint8Array([0x63, 0x61, 0x66, 0xe9])),
+      "a re-read compares it",
     );
+    await Deno.writeTextFile(d + "/f.txt", "ok\n");
+    await assertRejects(() => writeAtomic(d + "/f.txt", "z".repeat(50), 10), Refused, "cap");
     assertEquals(await Deno.readTextFile(d + "/f.txt"), "ok\n");
-  } finally {
-    await Deno.remove(d, { recursive: true });
-  }
-});
-
-Deno.test("viewer files: a stale base is a CONFLICT and writes nothing; force overwrites", async () => {
-  const d = await tmp();
-  try {
-    const f = d + "/c.md";
-    await Deno.writeTextFile(f, "one\n");
-    const served = (await readForShow(f)).hash;
-    await Deno.writeTextFile(f, "changed underneath\n");
-    const e = await assertRejects(() => saveAtomic(f, "mine\n", served), Conflict);
-    assertStringIncludes(e.message, "changed on disk since you opened it");
-    assertEquals(e.diskHash, await sha256(enc.encode("changed underneath\n")));
-    assertEquals(await Deno.readTextFile(f), "changed underneath\n");
-    const s = await saveAtomic(f, "mine\n", served, { force: true });
-    assertEquals(await Deno.readTextFile(f), "mine\n");
-    assertEquals(s.before, "changed underneath\n");
-    assertEquals(s.hash, await sha256(enc.encode("mine\n")));
   } finally {
     await Deno.remove(d, { recursive: true });
   }
@@ -274,8 +253,8 @@ Deno.test("viewer files: the write is ATOMIC — temp + rename: a new inode, no 
     await Deno.writeTextFile(f, "echo a\n");
     await Deno.chmod(f, 0o755);
     const before = await Deno.stat(f);
-    const base = (await readForShow(f)).hash;
-    await saveAtomic(f, "echo b\n", base);
+    const w = await writeAtomic(f, "echo b\n");
+    assertEquals(w, { hash: await sha256(enc.encode("echo b\n")), bytes: 7, lines: 1 });
     const after = await Deno.stat(f);
     assertEquals(await Deno.readTextFile(f), "echo b\n");
     // An in-place write keeps the inode; a rename of a new file cannot.
@@ -287,15 +266,6 @@ Deno.test("viewer files: the write is ATOMIC — temp + rename: a new inode, no 
   } finally {
     await Deno.remove(d, { recursive: true });
   }
-});
-
-Deno.test("viewer files: +/- lines is the shortest edit, as git counts it", () => {
-  assertEquals(lineDelta("a\nb\nc\n", "a\nB\nc\nd\n"), { added: 2, removed: 1 });
-  assertEquals(lineDelta("a\nb\n", "a\nb\n"), { added: 0, removed: 0 });
-  assertEquals(lineDelta("", "x\ny\n"), { added: 2, removed: 0 });
-  assertEquals(lineDelta("a\nb\nc\nd\n", "a\nd\n"), { added: 0, removed: 2 });
-  // Moving one line is one out and one in, not a rewrite of everything between.
-  assertEquals(lineDelta("1\n2\n3\n4\n5\n", "2\n3\n4\n5\n1\n"), { added: 1, removed: 1 });
 });
 
 // ── the budget ───────────────────────────────────────────────────────────────────────────────────────
@@ -465,7 +435,7 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
 
   // WHAT IS SERVED IS `assets/`; WHAT A PERSON WROTE IS `src/`, AND THESE ARE THE SECOND KIND (2026-11-09).
   // The colours, the one dynamic import, the bundle's specifier and the absence of a static import are all
-  // assertions about SOURCE TEXT - and the build renames what it touches (`draftKey` -> `t`,
+  // assertions about SOURCE TEXT - and the build renames what it touches (`editTimer` -> `t`,
   // `} from "./codemirror.js";` -> `}from"./codemirror.js";`), so reading the built file here would have made
   // every one of them a test of esbuild's output format instead of a test of this page. The two files the
   // BUILD does not produce are read from `assets/` as served, licence and header and all.
@@ -497,6 +467,29 @@ Deno.test("viewer budget: the page, vendored bundle included, fits MAX_APP_BYTES
   assertStringIncludes(code, '} from "./codemirror.js";');
 });
 
+/**
+ * **THE PROTOCOL TABLE IS THE SERVER'S EVENTS**: the page -> server rows of protocol.md name exactly the
+ * events `onFrame` answers, and the server's own sentence for an unknown event names the same set — three
+ * spellings of one list, which is how a frame stays out of one of them.
+ */
+Deno.test("viewer protocol: protocol.md, the server's handler and its unknown-event sentence name the same events", async () => {
+  const doc = await Deno.readTextFile(LIB + "protocol.md");
+  const table = doc.slice(
+    doc.lastIndexOf("\n", doc.indexOf("page -> server")),
+    doc.indexOf("server -> page"),
+  );
+  const documented = [...table.matchAll(/^\s{4}(?:page -> server)?\s+([a-z_]+) \{/gm)].map((m) =>
+    m[1]
+  ).sort();
+  const src = await Deno.readTextFile(VIEWER_MCP);
+  const onFrame = src.slice(src.indexOf("async function onFrame("), src.indexOf("// ── MCP"));
+  const handled = [...onFrame.matchAll(/name === "([a-z_]+)"/g)].map((m) => m[1]).sort();
+  assertEquals(documented, handled);
+  const said = /this app answers ([a-z_, ]+) and ([a-z_]+)'/.exec(onFrame);
+  assert(said, "the unknown-event sentence");
+  assertEquals([...said[1].split(", "), said[2]].sort(), handled);
+});
+
 // ── the server ───────────────────────────────────────────────────────────────────────────────────────
 
 interface Reg {
@@ -516,8 +509,11 @@ interface Rig {
   outside: string;
   regs: Reg[];
   frames(): Frame[];
-  notes(): Frame[];
   call(args: Frame): Promise<{ text: string; isError: boolean }>;
+  /** The viewer's own log, as it stands now. */
+  log(): Promise<string>;
+  /** Any tool of the viewer's, by name. */
+  tool(name: string, args: Frame): Promise<{ text: string; isError: boolean }>;
   page(): Promise<Page>;
   /** Every `POST /app/unregister`, by name. */
   unregistered: string[];
@@ -597,15 +593,15 @@ function fakeRoute(token: string, regDelayMs = 0) {
 
 async function withViewer(
   fn: (r: Rig) => Promise<void>,
-  noticeMs = 300,
   /** Hold every `/app/register` ANSWER back this long, after the route has RECORDED it. 0 is off. */
   regDelayMs = 0,
 ): Promise<void> {
   const ws = await tmp(), outside = await tmp();
   const route = fakeRoute("player-token", regDelayMs);
   await until("the fake route to listen", () => route.port > 0);
+  const log = ws + ".viewer.log";
   const proc = new Deno.Command("deno", {
-    args: ["run", "-A", VIEWER_MCP, "--save-notice-ms", String(noticeMs)],
+    args: ["run", "-A", VIEWER_MCP, "--log", log],
     cwd: ws,
     stdin: "piped",
     stdout: "piped",
@@ -651,9 +647,10 @@ async function withViewer(
     exited: proc.status.then((s) => s.code),
     closed: () => frames().filter((f) => f.method === "notifications/app/closed"),
     frames,
-    notes: () => frames().filter((f) => f.method === "notifications/app/saved"),
-    call: async (args) => {
-      const f = await rpc("tools/call", { name: "show", arguments: args });
+    log: () => Deno.readTextFile(log).catch(() => ""),
+    call: (args) => rig.tool("show", args),
+    tool: async (name, args) => {
+      const f = await rpc("tools/call", { name, arguments: args });
       return { text: f.result.content[0].text, isError: f.result.isError === true };
     },
     page: async () => {
@@ -702,7 +699,7 @@ async function withViewer(
     clearTimeout(t);
     await reader;
     await route.stop();
-    for (const d of [ws, outside]) await Deno.remove(d, { recursive: true }).catch(() => {});
+    for (const d of [ws, outside, log]) await Deno.remove(d, { recursive: true }).catch(() => {});
   }
 }
 
@@ -737,7 +734,7 @@ Deno.test("viewer server: show REVEALS and titles the tab, and the page gets the
   });
 });
 
-Deno.test("viewer server: a PDF is an asset in a registration WITHOUT the bundle, with no Edit and no save", async () => {
+Deno.test("viewer server: a PDF is an asset in a registration WITHOUT the bundle, with no Edit and no edit", async () => {
   await withViewer(async (r) => {
     await Deno.writeFile(r.ws + "/one.pdf", enc.encode("%PDF-1.4\n%%EOF\n"));
     await Deno.writeFile(r.ws + "/pic.png", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0]));
@@ -753,9 +750,9 @@ Deno.test("viewer server: a PDF is an asset in a registration WITHOUT the bundle
     const pdfReg = r.regs.at(-1)!;
     assert(pdfReg.files.includes("doc.pdf"), pdfReg.files.join());
     assert(!pdfReg.files.includes("codemirror.js"), "a PDF registration carries the bundle");
-    page.send("save", { id: "p1", path: d.path, text: "x", base: "" });
-    const no = await page.next("save_refused", (g) => g.id === "p1");
-    assertStringIncludes(no.reason, "never shown editable");
+    page.send("edit", { path: d.path, version: d.version, text: "x" });
+    const no = await page.next("error");
+    assertStringIncludes(no.reason, "not written");
     // An image is the same shape; then a text file puts the bundle back and drops the asset.
     assert(!(await r.call({ path: "pic.png" })).isError);
     const im = await page.next("show", (g) => g.kind === "image");
@@ -771,61 +768,63 @@ Deno.test("viewer server: a PDF is an asset in a registration WITHOUT the bundle
   });
 });
 
-Deno.test("viewer server: a save WRITES the disk; a change underneath is REFUSED until overwrite", async () => {
+Deno.test("viewer server: an edit at the version on show is WRITTEN, the version moves, and every page gets the text", async () => {
   await withViewer(async (r) => {
     const f = r.ws + "/a.ts";
     await Deno.writeTextFile(f, "let x = 1;\n");
-    const page = await r.page();
+    const typing = await r.page(), other = await r.page();
     await r.call({ path: "a.ts" });
-    const d = await page.next("show");
-    page.send("save", { id: "s1", path: d.path, text: "let x = 2;\n", base: d.hash });
-    const ok = await page.next("saved", (g) => g.id === "s1");
+    const d = await typing.next("show");
+    assertEquals(d.version, 1, "a show is version 1");
+    typing.send("edit", { path: d.path, version: 1, text: "let x = 2;\n" });
+    const seen = await other.next("text", (g) => g.version === 2);
+    assertEquals([seen.text, seen.by, seen.path], ["let x = 2;\n", "page", d.path]);
+    assertEquals(seen.hash, await sha256(enc.encode("let x = 2;\n")));
     assertEquals(await Deno.readTextFile(f), "let x = 2;\n");
-    assertEquals(ok.hash, await sha256(enc.encode("let x = 2;\n")));
-    // Someone else writes the file. The page's next save still carries the hash it was given.
-    await Deno.writeTextFile(f, "let x = 99; // the agent\n");
-    page.send("save", { id: "s2", path: d.path, text: "let x = 3;\n", base: ok.hash });
-    const no = await page.next("save_refused", (g) => g.id === "s2");
-    assertEquals(no.conflict, true);
-    assertStringIncludes(no.reason, "changed on disk since you opened it");
-    assertEquals(await Deno.readTextFile(f), "let x = 99; // the agent\n");
-    page.send("save", { id: "s3", path: d.path, text: "let x = 3;\n", base: ok.hash, force: true });
-    await page.next("saved", (g) => g.id === "s3");
-    assertEquals(await Deno.readTextFile(f), "let x = 3;\n");
-    // A base this server never handed out is not a base at all.
-    page.send("save", { id: "s4", path: d.path, text: "evil\n", base: "0".repeat(64) });
-    const never = await page.next("save_refused", (g) => g.id === "s4");
-    assertEquals(never.conflict, false);
-    assertStringIncludes(never.reason, "never served");
-    assertEquals(await Deno.readTextFile(f), "let x = 3;\n");
-    // RELOAD after a conflict: the page gets the file as it is on disk NOW, with its new hash.
-    await Deno.writeTextFile(f, "let x = 4;\n");
-    page.send("reload", { id: "r1" });
-    const fresh = await page.next("show", (g) => g.id === "r1");
-    assertEquals([fresh.text, fresh.hash], [
-      "let x = 4;\n",
-      await sha256(enc.encode("let x = 4;\n")),
-    ]);
+    await typing.next("text", (g) => g.version === 2);
+    // MARKDOWN COMES BACK RENDERED: view mode of a markdown file is its rendering, of the new text.
+    await Deno.writeTextFile(r.ws + "/doc.md", "# Old\n");
+    await r.call({ path: "doc.md" });
+    const md = await other.next("show", (g) => g.kind === "markdown");
+    assertEquals(md.html, '<h1 id="old">Old</h1>');
+    typing.send("edit", { path: md.path, version: 1, text: "# New\n\ntext\n" });
+    const done = await other.next("text", (g) => g.path === md.path && g.version === 2);
+    assertEquals(done.html, '<h1 id="new">New</h1>\n<p>text</p>');
   });
 });
 
-Deno.test("viewer server: a save goes ONLY to a path show() served editable — readonly and others refused", async () => {
+Deno.test("viewer server: a STALE edit is not written, and its page is sent the current text", async () => {
+  await withViewer(async (r) => {
+    const f = r.ws + "/a.ts";
+    await Deno.writeTextFile(f, "one\n");
+    const first = await r.page(), late = await r.page();
+    await r.call({ path: "a.ts" });
+    const d = await first.next("show");
+    first.send("edit", { path: d.path, version: 1, text: "first\n" });
+    await late.next("text", (g) => g.version === 2);
+    const at = late.got.length;
+    // THE LATE PAGE STILL HOLDS VERSION 1: its keystroke is dropped, never written over the newer text.
+    late.send("edit", { path: d.path, version: 1, text: "late\n" });
+    const back = await late.next("text", () => true, at);
+    assertEquals([back.version, back.text], [2, "first\n"]);
+    assertEquals(await Deno.readTextFile(f), "first\n");
+  });
+});
+
+Deno.test("viewer server: an edit goes ONLY to the file on show, shown editable — readonly and others refused", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/a.txt", "a\n");
-    // THE SAME BYTES as a.txt, so a.txt's hash is a true base for it too: only the path rule stops the write.
     await Deno.writeTextFile(r.ws + "/other.txt", "a\n");
     await Deno.writeTextFile(r.outside + "/x.txt", "a\n");
     const page = await r.page();
     assert(!(await r.call({ path: "a.txt" })).isError);
     const d = await page.next("show");
-    // Another file, the same file spelled differently, and a file outside the workspace: none was served,
-    // so none is a place to save — even carrying the hash a.txt was served at.
-    const tries = [r.ws + "/other.txt", "a.txt", r.outside + "/x.txt"];
-    for (const [i, path] of tries.entries()) {
-      page.send("save", { id: "n" + i, path, text: "pwned\n", base: d.hash });
-      const no = await page.next("save_refused", (g) => g.id === "n" + i);
-      assertEquals(no.conflict, false);
-      assertStringIncludes(no.reason, "never shown editable in this viewer");
+    // Another file, the same file spelled differently, and a file outside the workspace: none is on show,
+    // so none is a place to write — even carrying the version a.txt is at.
+    for (const path of [r.ws + "/other.txt", "a.txt", r.outside + "/x.txt"]) {
+      const at = page.got.length;
+      page.send("edit", { path, version: d.version, text: "pwned\n" });
+      assertStringIncludes((await page.next("error", () => true, at)).reason, "not written");
     }
     for (const f of [r.ws + "/other.txt", r.outside + "/x.txt", r.ws + "/a.txt"]) {
       assertEquals(await Deno.readTextFile(f), "a\n", f);
@@ -833,24 +832,138 @@ Deno.test("viewer server: a save goes ONLY to a path show() served editable — 
     // Outside the workspace cannot even be SHOWN.
     const out = await r.call({ path: r.outside + "/x.txt" });
     assert(out.isError && out.text.includes("outside this viewer's workspace"), out.text);
-    // READONLY: shown, no Edit, and a save to it — even with the hash it was just served — is refused.
-    const ro = await r.call({ path: "a.txt", readonly: true });
-    assert(!ro.isError, ro.text);
-    // READ-ONLY IS THE FRAME'S OWN, not the sentence: the next line selects the frame BY that flag and
-    // the one after asserts it is not editable.
+    // READONLY: shown, no Edit, and an edit to it — at the version it is at — is refused.
+    assert(!(await r.call({ path: "a.txt", readonly: true })).isError);
     const rd = await page.next("show", (g) => g.readonly === true);
     assertEquals([rd.editable, rd.hash], [false, d.hash]);
-    page.send("save", { id: "ro", path: rd.path, text: "pwned\n", base: rd.hash });
-    const refused = await page.next("save_refused", (g) => g.id === "ro");
-    assertEquals(refused.id, "ro", "the save was refused rather than written");
-    assertEquals(
-      await Deno.readTextFile(r.ws + "/a.txt"),
-      "a\n",
-      "and the file on disk is untouched",
-    );
-    // A reload of a read-only page stays read-only.
+    const at = page.got.length;
+    page.send("edit", { path: rd.path, version: rd.version, text: "pwned\n" });
+    assertStringIncludes((await page.next("error", () => true, at)).reason, "not written");
+    assertEquals(await Deno.readTextFile(r.ws + "/a.txt"), "a\n", "the file on disk is untouched");
+    // A page arriving at a read-only file gets it read-only.
     page.send("ready", { id: "again" });
     assertEquals((await page.next("show", (g) => g.id === "again")).editable, false);
+  });
+});
+
+/**
+ * **THE DISK IS WATCHED, AND THE PAGE FOLLOWS IT** — a write by anybody else (the agent, git, a build) is a
+ * `text` frame `by: "disk"` with the next version. The SECOND write is an ATOMIC REPLACE (a temp file renamed
+ * over the shown one, which is what loom's own `edit` does): that is the reason the DIRECTORY is watched —
+ * a watch on the file follows its inode, and a rename replaces it. Each wait is on the frame, never a clock.
+ */
+Deno.test("viewer server: the disk changing the file on show reaches every page — a write and an atomic replace", async () => {
+  await withViewer(async (r) => {
+    const f = r.ws + "/a.ts";
+    await Deno.writeTextFile(f, "one\n");
+    const page = await r.page();
+    await r.call({ path: "a.ts" });
+    const d = await page.next("show");
+    await Deno.writeTextFile(f, "two\n");
+    const two = await page.next("text", (g) => g.text === "two\n");
+    assertEquals([two.by, two.version], ["disk", 2]);
+    await Deno.writeTextFile(r.ws + "/.a.ts.tmp", "three\n");
+    await Deno.rename(r.ws + "/.a.ts.tmp", f);
+    const three = await page.next("text", (g) => g.text === "three\n");
+    assertEquals([three.by, three.version], ["disk", 3]);
+    // AND THE VERSION IS THE ONE AN EDIT HAS TO CARRY: the page that follows the disk can write.
+    page.send("edit", { path: d.path, version: 3, text: "four\n" });
+    await page.next("text", (g) => g.version === 4);
+    assertEquals(await Deno.readTextFile(f), "four\n");
+  });
+});
+
+/**
+ * **THE SERVER'S OWN WRITE IS NOT A CHANGE OF THE DISK.** Its rename fires the same watcher, and the re-read
+ * finds the hash this server just wrote — so the version moves ONCE for an edit, and the next change of the
+ * disk is the next version, not the one after it.
+ */
+Deno.test("viewer server: its own write moves the version once — the watcher does not count it again", async () => {
+  await withViewer(async (r) => {
+    const f = r.ws + "/a.ts";
+    await Deno.writeTextFile(f, "one\n");
+    const page = await r.page();
+    await r.call({ path: "a.ts" });
+    const d = await page.next("show");
+    page.send("edit", { path: d.path, version: 1, text: "mine\n" });
+    await page.next("text", (g) => g.version === 2);
+    // THE WATCHER HAS SEEN THE SERVER'S OWN RENAME — said in its log — before anybody else writes, so the
+    // two cannot be one re-read.
+    let log = "";
+    await until("the re-read of its own write", async () => {
+      log = await r.log();
+      return log.includes("re-read a.ts: ");
+    }, () => log);
+    assertStringIncludes(log, "re-read a.ts: unchanged");
+    await Deno.writeTextFile(f, "theirs\n");
+    const disk = await page.next("text", (g) => g.text === "theirs\n");
+    assertEquals(disk.version, 3);
+    assertEquals(page.got.filter((g) => g.action === "text" && g.data.by === "disk").length, 1);
+  });
+});
+
+Deno.test("viewer server: EVERY kind on show follows the disk — read-only text, non-UTF-8, a folder, an image", async () => {
+  await withViewer(async (r) => {
+    await Deno.mkdir(r.ws + "/docs");
+    await Deno.writeTextFile(r.ws + "/docs/a.md", "# a\n");
+    await Deno.writeFile(r.ws + "/pic.png", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 1]));
+    const page = await r.page();
+    // READ-ONLY TEXT: not editable here, and kept up to date all the same.
+    await r.call({ path: "docs/a.md", readonly: true });
+    await page.next("show", (g) => g.readonly === true);
+    await Deno.writeTextFile(r.ws + "/docs/a.md", "# a, again\n");
+    const ro = await page.next("text", (g) => g.text === "# a, again\n");
+    assertEquals([ro.by, ro.version], ["disk", 2]);
+    assertStringIncludes(ro.html, "a, again", "markdown comes back rendered");
+    // NOT UTF-8: shown read-only, and it follows the disk as well (its hash is of the bytes).
+    await Deno.writeFile(r.ws + "/latin1.txt", new Uint8Array([0x63, 0x61, 0x66, 0xe9]));
+    await r.call({ path: "latin1.txt" });
+    await page.next("show", (g) => String(g.path).endsWith("latin1.txt"));
+    await Deno.writeFile(r.ws + "/latin1.txt", new Uint8Array([0x74, 0xe9]));
+    const lat = await page.next("text", (g) => String(g.path).endsWith("latin1.txt"));
+    assertEquals([lat.by, lat.version, lat.bytes], ["disk", 2, 2]);
+    // A FOLDER: a file added to it is a new listing.
+    await r.call({ path: "docs" });
+    await page.next("show", (g) => g.kind === "listing");
+    await Deno.writeTextFile(r.ws + "/docs/b.md", "# b\n");
+    const ls = await page.next(
+      "show",
+      (g) => g.kind === "listing" && g.entries.some((e: Frame) => e.name === "b.md"),
+    );
+    assertEquals([ls.by, ls.version], ["disk", 2]);
+    // AN IMAGE: its bytes are the registration, so it is registered again — without revealing.
+    await r.call({ path: "pic.png" });
+    const im = await page.next("show", (g) => g.kind === "image");
+    const regs = r.regs.length;
+    await Deno.writeFile(r.ws + "/pic.png", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 9, 9, 9]));
+    const im2 = await page.next("show", (g) => g.kind === "image" && g.bytes === 8);
+    assertEquals([im2.by, im2.version], ["disk", 2]);
+    assert(im2.src !== im.src, "the same src would not reload the picture: " + im2.src);
+    assertEquals(r.regs.length, regs + 1);
+    assertEquals(r.regs.at(-1)!.reveal, false, "a change on disk does not pull the panel open");
+  });
+});
+
+Deno.test("viewer server: getView says what is on show — path, kind, lines, editable or read-only, version", async () => {
+  await withViewer(async (r) => {
+    const view = async () => (await r.tool("getView", {})).text;
+    assertEquals(await view(), "nothing is shown");
+    await Deno.writeTextFile(r.ws + "/a.md", "# a\nb\n");
+    const page = await r.page();
+    await r.call({ path: "a.md" });
+    const d = await page.next("show");
+    const v1 = await view();
+    for (const fact of ["a.md", "markdown", "2 lines", "editable", "version 1"]) {
+      assertStringIncludes(v1, fact);
+    }
+    page.send("edit", { path: d.path, version: 1, text: "# a\n" });
+    await page.next("text", (g) => g.version === 2);
+    assertStringIncludes(await view(), "1 lines, editable, version 2");
+    // THE SAME FILE SHOWN AGAIN GOES ON COUNTING: a page's version never goes back.
+    await r.call({ path: "a.md", readonly: true });
+    assertStringIncludes(await view(), "read-only, version 3");
+    await r.call({ path: "." });
+    assertStringIncludes(await view(), "listing");
   });
 });
 
@@ -871,8 +984,8 @@ Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and
     const b = await page.next("show");
     assertEquals([b.kind, b.downloadable, b.editable], ["download", true, false]);
     assertEquals(
-      [b.text, b.hash],
-      ["", ""],
+      b.text,
+      "",
       "and no text at all: the bytes are the answer, not the page",
     );
     assertStringIncludes(String(b.noEdit), "not text");
@@ -891,10 +1004,10 @@ Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and
     const d = await page.next("show", (g) => g.bytes === 17 * 140_000, at);
     assertEquals([d.kind, d.downloadable, d.bytes], ["download", true, 17 * 140_000]);
     assertStringIncludes(String(d.noEdit), "too big to render");
-    // A DOWNLOAD FRAME IS NOT EDITABLE, so a save to it is the one refusal here — about a WRITE.
-    page.send("save", { id: "b", path: d.path, text: "x", base: "" });
-    // A DOWNLOAD FRAME IS NOT EDITABLE, so the save is REFUSED -- the event is the fact.
-    await page.next("save_refused", (g) => g.id === "b");
+    // A DOWNLOAD FRAME IS NOT EDITABLE, so an edit to it is the one refusal here — about a WRITE.
+    const at2 = page.got.length;
+    page.send("edit", { path: d.path, version: d.version, text: "x" });
+    await page.next("error", (g) => String(g.reason).includes("not written"), at2);
     assertEquals((await Deno.stat(r.ws + "/big.log")).size, 17 * 140_000);
   });
 });
@@ -1020,14 +1133,11 @@ Deno.test("viewer server: a download's bytes come in chunks over the channel, an
 });
 
 /**
- * **UNSAVED WORK NEVER REFUSES THE AGENT'S SHOW** (t20261020-205456-a1d9; the last of the ceremony on
- * 2026-10-27, card 1325). What stood here was a `Refused` — "the human has UNSAVED changes to X, ask them
- * to Save or Cancel first" — and it was the disease whole: one tab's buffer refused the agent for every
- * tab, and a crashed page refused it for ever. The server holds NO dirty state now, so there is nothing to
- * ask about: every show lands, every page is told, and the page holding a buffer keeps its text and draws
- * the file when the human is done (the `viewer page:` tests below pin that half).
+ * **EVERY SHOW LANDS.** What a page typed is already on disk (the file is the one copy), so there is no
+ * page state to ask about: another file, the same file read-only, the same file at a line — each one is a
+ * frame every page gets.
  */
-Deno.test("viewer server: unsaved work NEVER refuses the agent's show — every show lands", async () => {
+Deno.test("viewer server: every show lands — another file, read-only, at a line", async () => {
   await withViewer(async (r) => {
     await Deno.writeTextFile(r.ws + "/a.md", "# a\n");
     await Deno.writeTextFile(r.ws + "/b.md", "# b\n");
@@ -1129,79 +1239,6 @@ Deno.test("viewer server: a BACK opens a file shown before it; a CLICK naming th
   });
 });
 
-Deno.test("viewer server: a burst of Cmd-S saves is ONE notice to the agent, with the burst's +/- lines", async () => {
-  await withViewer(async (r) => {
-    const f = r.ws + "/n.py";
-    await Deno.writeTextFile(f, "a = 1\nb = 2\nc = 3\n");
-    const page = await r.page();
-    await r.call({ path: "n.py" });
-    const d = await page.next("show");
-    let base = d.hash;
-    const texts = [
-      "a = 1\nb = 20\nc = 3\n",
-      "a = 1\nb = 20\nc = 3\nd = 4\n",
-      "a = 1\nb = 20\nc = 3\nd = 4\ne = 5\n",
-    ];
-    for (const [i, text] of texts.entries()) {
-      page.send("save", { id: "b" + i, path: d.path, text, base });
-      base = (await page.next("saved", (g) => g.id === "b" + i)).hash;
-    }
-    assertEquals(r.notes().length, 0, "a notice arrived before the burst was over");
-    await until(
-      "the save notice",
-      () => r.notes().length === 1,
-      () => JSON.stringify(r.frames().slice(-3)),
-    );
-    await sleep(600);
-    assertEquals(r.notes().length, 1, "more than one notice for one burst");
-    const n = r.notes()[0].params;
-    assertEquals([n.path, n.added, n.removed, n.saves, n.lines], ["n.py", 3, 1, 3, 5]);
-    assertStringIncludes(n.text, "the human SAVED n.py in the viewer (+3 −1 lines");
-    assertStringIncludes(n.text, "re-read it before you edit it");
-    // A later save is a new burst, and a new notice.
-    page.send("save", { id: "late", path: d.path, text: "z\n", base });
-    await page.next("saved", (g) => g.id === "late");
-    await until("the second notice", () => r.notes().length === 2);
-    assertEquals([r.notes()[1].params.added, r.notes()[1].params.removed], [1, 5]);
-  });
-});
-
-Deno.test("viewer server: the Save BUTTON notifies the agent AT ONCE, and markdown comes back re-rendered", async () => {
-  // A burst window of a minute: a notice inside this test can only be the immediate one.
-  await withViewer(async (r) => {
-    const f = r.ws + "/doc.md";
-    await Deno.writeTextFile(f, "# Old\n");
-    const page = await r.page();
-    await r.call({ path: "doc.md" });
-    const d = await page.next("show");
-    // The ids are the renderer's: a heading is an anchor, so the html carries one (t20261009-201706-c56d).
-    assertEquals([d.kind, d.html], ["markdown", '<h1 id="old">Old</h1>']);
-    // A Cmd-S first (stays in edit, debounced), then Save (done): ONE notice, now, covering both.
-    page.send("save", { id: "k", path: d.path, text: "# Mid\n", base: d.hash });
-    const mid = await page.next("saved", (g) => g.id === "k");
-    assertEquals(mid.html, '<h1 id="mid">Mid</h1>');
-    await sleep(300);
-    assertEquals(r.notes().length, 0, "a Cmd-S notified before its burst ended");
-    page.send("save", {
-      id: "s",
-      path: d.path,
-      text: "# New\n\ntext\n",
-      base: mid.hash,
-      done: true,
-    });
-    const ok = await page.next("saved", (g) => g.id === "s");
-    assertEquals(ok.html, '<h1 id="new">New</h1>\n<p>text</p>');
-    await until(
-      "the immediate notice",
-      () => r.notes().length === 1,
-      () => JSON.stringify(r.frames().slice(-3)),
-    );
-    const n = r.notes()[0].params;
-    assertEquals([n.path, n.saves, n.added, n.removed, n.lines], ["doc.md", 2, 3, 1, 3]);
-    assertEquals(await Deno.readTextFile(f), "# New\n\ntext\n");
-  }, 60_000);
-});
-
 /**
  * A CLICK ON A `#fragment` IS A JUMP IN THE FILE ON SHOW (t20261009-201706-c56d). The headings carry the
  * ids `render.ts` minted, the SERVER checks the fragment against them
@@ -1239,7 +1276,6 @@ Deno.test("viewer server: a click on a #fragment scrolls the page, and a fragmen
     page.send("open", { id: "L3", href: "#why" });
     const err2 = await page.next("error", (g) => g.id === "L3", at);
     assertStringIncludes(err2.reason, "names no heading in code.ts");
-    assertEquals(r.notes(), [], "a click is a read: the agent is not woken");
     assertEquals(
       r.frames().filter((f) => String(f.method ?? "").startsWith("notifications/")),
       [],
@@ -1329,22 +1365,17 @@ Deno.test("viewer server: the crumb arrives with show — the folder the file si
     page.send("open_path", { id: "p2", path: r.ws + "/other/x.md" });
     const refused = await page.next("error", (g) => g.id === "p2");
     assertStringIncludes(refused.reason, "not one the viewer showed you");
-    // **AND A SAVE TO A PAGE-OPENED FILE LANDS**, which is the half of "a click replaces the file the agent
-    // showed" that matters: the click went through `showAbs`, so the file is in `served` with the hash this
-    // frame carried, and the save rule needs no second spelling for it (card t20261020-181818-5573).
-    page.send("save", {
-      id: "s9",
-      path: r.ws + "/top.md",
-      text: "# t\n\nhello\n",
-      base: shown.hash,
-    });
-    const saved = await page.next("saved", (g) => g.id === "s9");
-    assertEquals(saved.path, r.ws + "/top.md");
+    // **AND AN EDIT TO A PAGE-OPENED FILE LANDS**, which is the half of "a click replaces the file the
+    // agent showed" that matters: the click went through `showAbs`, so it is the file on show at the
+    // version this frame carried, and the edit rule needs no second spelling for it.
+    page.send("edit", { path: r.ws + "/top.md", version: shown.version, text: "# t\n\nhello\n" });
+    const written = await page.next("text", (g) => g.version === shown.version + 1);
+    assertEquals(written.path, r.ws + "/top.md");
     assertEquals(await Deno.readTextFile(r.ws + "/top.md"), "# t\n\nhello\n");
   });
 });
 
-Deno.test("viewer server: show of a FOLDER publishes the listing — kinds, sizes, the cap — and reload re-lists", async () => {
+Deno.test("viewer server: show of a FOLDER publishes the listing — kinds, sizes, the cap — and the disk re-lists it", async () => {
   await withViewer(async (r) => {
     await Deno.mkdir(r.ws + "/docs/sub", { recursive: true });
     await Deno.writeTextFile(r.ws + "/docs/b.md", "# b\n");
@@ -1400,14 +1431,17 @@ Deno.test("viewer server: show of a FOLDER publishes the listing — kinds, size
     } finally {
       await Deno.remove(out, { recursive: true }).catch(() => {});
     }
-    // A RELOAD OF THE PAGE RE-LISTS: what is on disk NOW is what the page gets (rule 8 — the listing is a
-    // read), so a file created since is in the answer.
+    // THE FOLDER IS WATCHED: a file created in it is a new listing, and a page arriving after it gets that.
     await Deno.writeTextFile(r.ws + "/docs/new.md", "# n\n");
-    page.send("reload", { id: "r1" });
+    await page.next(
+      "show",
+      (g) => g.kind === "listing" && g.entries.some((n: Frame) => n.name === "new.md"),
+    );
+    page.send("ready", { id: "r1" });
     const relisted = await page.next("show", (g) => g.kind === "listing" && g.id === "r1");
     assert(
       relisted.entries.some((n: Frame) => n.name === "new.md"),
-      "the listing was read again from disk: " +
+      "a page arriving gets the listing as it is now: " +
         JSON.stringify(relisted.entries.map((n: Frame) => n.name)),
     );
     // AND THE AGENT'S SHOW OF A FILE AFTER A FOLDER PUTS THE FILE BACK, with its own crumb.
@@ -1438,7 +1472,6 @@ Deno.test("viewer server: a broken link is refused in the human's voice, and the
     const res = await r.call({ path: "nope.md" });
     assert(res.isError, res.text);
     assertStringIncludes(res.text, "Check the path with `ls`");
-    assertEquals(r.notes(), [], "a broken link is not a decision");
   });
 });
 
@@ -1562,22 +1595,24 @@ interface FakeEditor {
   text: string;
   editable: boolean;
   loads: number;
+  /** How many times the text was REPLACED from outside — each one a new undo history. */
+  replaced: number;
 }
 
 /**
  * THE APP, AS THE PAGE MEETS IT: one request in, one frame out.
  *
  * **THE PAGE HAS NO SOCKET** (card t20261024-022904-fb60), so this is a FAKE APP THAT ANSWERS THE
- * REQUEST: the frames are the ones `viewer_mcp.ts` sends (`show`, `saved`,
- * `save_refused`, `children`, `goto_anchor`, `player_left`), and `up` has three values because all three
+ * REQUEST: the frames are the ones `viewer_mcp.ts` sends (`show`, `text`, `error`, `goto_anchor`,
+ * `player_left`), and `up` has three values because all three
  * happen to a page — `"pending"` is a request nobody has answered yet (the "connecting" line), `true` is an
  * app that answers, `false` is an app that does not, which is the only way a failure can reach a page with
  * no socket to close.
  *
  * TWO THINGS ARE *HELD* ON PURPOSE, and both are the timing a person actually lives through: THE LOAD (a
- * page has asked `ready` before `runPage` returns, which is the "connecting" state) and EVERY `save` (a
- * write is a round trip to the disk, and the page must not go back to view mode until it lands). A test
- * answers them with `p.up(...)` and `p.reply(...)`.
+ * page has asked `ready` before `runPage` returns, which is the "connecting" state) and EVERY `edit` (a
+ * write is a round trip to the disk, and what is typed meanwhile must wait for its answer). A test answers
+ * them with `p.up(...)` and `p.reply(...)`.
  */
 type Up = "pending" | true | false;
 const app = {
@@ -1601,7 +1636,11 @@ const app = {
 /** EVERY request the page has made, in the order it made them. */
 let sent: { url: string; event: string; data: Record<string, unknown> }[] = [];
 /** Requests the app has not answered: the load, and every save. */
-let held: { event: string; settle: (frame: Record<string, unknown>) => void }[] = [];
+let held: {
+  event: string;
+  data: Record<string, unknown>;
+  settle: (frame: Record<string, unknown>) => void;
+}[] = [];
 
 /**
  * THE FRAME THIS APP ANSWERS `event` WITH — the SAME frames `viewer_mcp.ts` writes, with `rev` on every
@@ -1620,19 +1659,27 @@ function answerFor(event: string, data: Record<string, unknown>): Record<string,
 }
 
 function answerBody(event: string, data: Record<string, unknown>): Record<string, unknown> {
-  if (event === "ready" || event === "reload" || event === "open_path" || event === "open") {
+  if (event === "ready" || event === "open_path" || event === "open") {
     return { action: "show", data: app.show ?? {} };
   }
-  if (event === "save") {
+  // AN EDIT AT THE VERSION ON SHOW, written: the next version and the text it carried — its echo.
+  if (event === "edit") {
     return {
-      action: "saved",
-      data: { path: String(data.path ?? ""), hash: "h2", bytes: 11, lines: 1 },
+      action: "text",
+      data: {
+        path: String(data.path ?? ""),
+        version: Number(data.version) + 1,
+        text: data.text,
+        hash: "h2",
+        bytes: String(data.text).length,
+        lines: 1,
+      },
     };
   }
   // THE CLOSE BUTTON, as the real pair answers it: the app ends itself and says so before it goes.
   if (event === "close") return { action: "player_left", data: { reason: "the Close button" } };
-  // `dirty` and `gone` change the app's own bookkeeping and produce no frame at all; `channel.ts` answers
-  // that silence itself with `ack`, which is why no click leaves a request hanging.
+  // Anything else produces no frame at all; `channel.ts` answers that silence itself with `ack`, which is
+  // why no click leaves a request hanging.
   return { action: "ack", data: {} };
 }
 
@@ -1675,9 +1722,9 @@ function fakeFetch(url: string, init?: { body?: string }): Promise<Response> {
         reject(new Error(app.why));
         return;
       }
-      // THE LOAD AND EVERY SAVE WAIT FOR THE TEST: they are the two round trips whose timing a person feels.
-      if (app.up === "pending" || event === "save") {
-        held.push({ event, settle: settleWith });
+      // THE LOAD AND EVERY EDIT WAIT FOR THE TEST: they are the two round trips whose timing a person feels.
+      if (app.up === "pending" || event === "edit") {
+        held.push({ event, data, settle: settleWith });
         return;
       }
       settleWith(answerFor(event, data));
@@ -1803,8 +1850,8 @@ async function runPage(
   sent = [];
   held = [];
   const clock = fakeClock();
-  const ed: FakeEditor = { path: "", text: "", editable: false, loads: 0 };
-  let hooks: { changed(): void; save(): void } | null = null;
+  const ed: FakeEditor = { path: "", text: "", editable: false, loads: 0, replaced: 0 };
+  let hooks: { changed(): void } | null = null;
   const fenced: string[] = [];
   const counts = { imports: 0 };
   const fakeCode = {
@@ -1815,10 +1862,8 @@ async function runPage(
           Object.assign(ed, { path, text, editable: false, loads: ed.loads + 1 }),
         setEditable: (on: boolean) => void (ed.editable = on),
         text: () => ed.text,
-        replace: (t: string) => {
-          ed.text = t;
-          hooks!.changed();
-        },
+        // A NEW HISTORY, as code.js's is: a new state, which no update listener hears as an edit.
+        replace: (t: string) => Object.assign(ed, { text: t, replaced: ed.replaced + 1 }),
         goto: () => {},
         hasFocus: () => true,
       };
@@ -1935,7 +1980,7 @@ async function runPage(
   const answerHeld = (frame?: Record<string, unknown>) => {
     const h = held.shift();
     assert(h, "the page is not waiting on anything: " + JSON.stringify(sent.map((s) => s.event)));
-    h.settle(frame ?? answerFor(h.event, {}));
+    h.settle(frame ?? answerFor(h.event, h.data));
   };
   const p = {
     el,
@@ -2013,9 +2058,17 @@ async function runPage(
       app.next = frame;
       await settle();
     },
-    /** THE ANSWER TO WHAT THE APP IS HOLDING — the save, or a read kept in flight. */
-    async reply(frame: Record<string, unknown>) {
+    /** THE ANSWER TO WHAT THE APP IS HOLDING — an edit (its echo, by default), or a read kept in flight. */
+    async reply(frame?: Record<string, unknown>) {
       answerHeld(frame);
+      await settle();
+    },
+    /** THE ANSWER TO ONE HELD REQUEST, BY EVENT — how answers are delivered out of the order they were asked. */
+    async replyTo(event: string, frame?: Record<string, unknown>) {
+      const at = held.findIndex((h) => h.event === event);
+      assert(at >= 0, "no held " + event + ": " + JSON.stringify(held.map((h) => h.event)));
+      const [h] = held.splice(at, 1);
+      h.settle(frame ?? answerFor(h.event, h.data));
       await settle();
     },
     /** THE APP HAS NOT ANSWERED YET: a request stays in flight, which is the page's "reading" state. */
@@ -2029,13 +2082,11 @@ async function runPage(
     },
     /** Every heading the page scrolled to, in order — `#view.querySelector` answered, not invented. */
     scrolled,
-    /** The human typing into the editor. The draft is kept 300ms after the last keystroke, so time moves. */
+    /** The human typing into the editor. No time passes: the edit goes when the test moves the clock. */
     type: (text: string) => {
       ed.text = text;
       hooks!.changed();
-      clock.advance(300);
     },
-    cmdS: () => hooks!.save(),
     click: async (id: string) => {
       const node = el(id);
       if (node.onclick) {
@@ -2048,14 +2099,6 @@ async function runPage(
         const segs = node.children.filter((c) => c.getAttribute("data-path") !== null);
         fn({ target: segs.length ? segs[segs.length - 1] : node });
       }
-      await settle();
-    },
-    /** The inline question's buttons, by label. */
-    bar: () => el("bar").children.slice(1).map((b) => b.textContent),
-    answer: async (label: string) => {
-      const b = el("bar").children.find((c) => c.textContent === label);
-      assert(b, "no " + label + " in the bar: " + JSON.stringify(p.bar()));
-      b.onclick!();
       await settle();
     },
     location: loc,
@@ -2092,6 +2135,7 @@ const TS = {
   display: "src/a.ts",
   text: "let a = 1;\n",
   hash: "h1",
+  version: 1,
   bytes: 11,
   lines: 1,
   editable: true,
@@ -2145,6 +2189,7 @@ Deno.test("viewer page: a PDF and an image never import CodeMirror, and offer no
     ...TS,
     kind: "pdf",
     asset: "doc.pdf",
+    src: "doc.pdf?v=2",
     mime: "application/pdf",
     text: "",
     editable: false,
@@ -2160,6 +2205,7 @@ Deno.test("viewer page: a PDF and an image never import CodeMirror, and offer no
     ...TS,
     kind: "image",
     asset: "img.png",
+    src: "img.png?v=3",
     mime: "image/png",
     text: "",
     editable: false,
@@ -2172,114 +2218,181 @@ Deno.test("viewer page: a PDF and an image never import CodeMirror, and offer no
   assertEquals([p.counts.imports, p.ed.loads], [1, 2]);
 });
 
-Deno.test("viewer page: Refresh reads the file again at once, and is offered only where Edit is", async () => {
-  const p = await runPage();
-  await p.up(TS);
-  assertEquals(p.mode(), "view");
-  assert(p.body.classes.has("can-edit"), "a text file must offer both controls");
-  await p.click("refresh");
-  assertEquals(
-    p.lastSent("reload") !== undefined,
-    true,
-    "a clean page must ask for the file again at once: it holds nothing unsaved",
-  );
-  // THE OTHER HALF OF THE SAME RULE, and the reason the dirty branch in `refreshFromDisk` is a GUARD and
-  // not a path: the button is drawn only where the page is clean (`can-edit:not(.editing)`), and every way
-  // back to view is clean, so a dirty page never has this button to press. A file nobody can edit (a PDF,
-  // an image) has neither control — the browser's own reload is the answer there.
-  await p.changed({ ...TS, kind: "pdf", mime: "application/pdf", text: "", editable: false });
-  assert(!p.body.classes.has("can-edit"), "a PDF offered the refresh control");
-});
-
-Deno.test("viewer page: view is the default; Edit makes the SAME editor editable; Save writes and returns", async () => {
+Deno.test("viewer page: view is the default; Edit makes the SAME editor editable; typing is WRITTEN when it pauses", async () => {
   const p = await runPage();
   await p.up(TS);
   assertEquals([p.mode(), p.ed.editable, p.ed.text], ["view", false, "let a = 1;\n"]);
   assert(p.body.classes.has("can-edit") && p.body.classes.has("cm"));
-  // Typing into a read-only view is not an edit (CodeMirror refuses it; the page must not count it either).
   await p.click("edit");
-  assertEquals([p.mode(), p.ed.editable], ["edit", true]);
+  assertEquals([p.mode(), p.ed.editable, p.el("edit").textContent], ["edit", true, "View"]);
   p.type("let a = 2;\n");
-  assertEquals([p.el("mark").textContent, p.document.title], ["●", "viewer • a.ts*"]);
-  assert(p.body.classes.has("dirty"));
-  assertEquals(p.lastSent("dirty"), undefined, "nothing is reported to the server per keystroke");
-  // THE DRAFT, under the per-app prefix — never loombot's own `loom.` — beside the kept read, which
-  // is the page's other resident (card t20261025-061113-3784).
-  assertEquals([...p.store.keys()].sort(), [
-    "app:w1:viewer:draft:/w/src/a.ts",
-    "app:w1:viewer:read",
-  ]);
-  await p.click("save");
-  const s = p.lastSent("save")!;
-  assertEquals([s.path, s.text, s.base, s.force, s.done], [
-    "/w/src/a.ts",
-    "let a = 2;\n",
-    "h1",
-    false,
-    true,
-  ]);
-  assertEquals(p.mode(), "edit", "left edit mode before the app said the write landed");
-  await p.reply({ action: "saved", data: { path: s.path, hash: "h2", bytes: 11, lines: 1 } });
-  assertEquals([p.mode(), p.ed.editable, p.el("mark").textContent, p.document.title], [
-    "view",
-    false,
-    "",
-    "viewer • a.ts",
-  ]);
-  assertEquals(
-    [...p.store.keys()].filter((k) => k.includes(":draft:")),
-    [],
-    "the draft outlived the save",
-  );
-  // The next edit is based on what was just written.
-  await p.click("edit");
+  assertEquals(p.lastSent("edit"), undefined, "an edit went before typing paused");
+  p.advance(250);
+  await p.settle();
+  assertEquals(p.lastSent("edit"), {
+    path: "/w/src/a.ts",
+    version: 1,
+    text: "let a = 2;\n",
+    page: p.pageId(),
+  });
+  // ITS OWN ECHO MOVES ONLY THE VERSION: the buffer is not replaced, so the undo history is the person's.
+  await p.reply();
+  assertEquals([p.ed.text, p.ed.replaced, p.mode()], ["let a = 2;\n", 0, "edit"]);
+  // AND THE NEXT EDIT CARRIES THE VERSION THAT ANSWER GAVE.
   p.type("let a = 3;\n");
-  p.cmdS();
-  assertEquals(p.lastSent("save")!.base, "h2");
+  p.advance(250);
+  await p.settle();
+  assertEquals(p.lastSent("edit")!.version, 2);
 });
 
-Deno.test("viewer page: Cmd/Ctrl-S saves and STAYS in edit mode", async () => {
-  const p = await runPage();
-  await p.up(TS);
-  p.cmdS();
-  assertEquals(p.lastSent("save"), undefined, "Cmd-S in VIEW mode saved something");
-  await p.click("edit");
-  p.type("let a = 5;\n");
-  p.cmdS();
-  const s = p.lastSent("save")!;
-  assertEquals([s.text, s.done], ["let a = 5;\n", false]);
-  await p.reply({ action: "saved", data: { path: s.path, hash: "h5", bytes: 11, lines: 1 } });
-  assertEquals([p.mode(), p.ed.editable, p.body.classes.has("dirty")], ["edit", true, false]);
-  // The header's Cmd-S (editor not focused) is the same save — and the browser's "save page" is prevented.
-  let prevented = false;
-  p.type("let a = 6;\n");
-  p.listeners.keydown({ metaKey: true, key: "s", preventDefault: () => (prevented = true) });
-  assert(prevented);
-});
-
-Deno.test("viewer page: Cancel leaves at once when clean, and ASKS inline when there are changes", async () => {
+/**
+ * **ONE EDIT AT A TIME.** The next one must carry the version the one in flight is answered with, so what is
+ * typed meanwhile waits for that answer — and then goes.
+ */
+Deno.test("viewer page: text typed while an edit is in flight goes when its answer lands", async () => {
   const p = await runPage();
   await p.up(TS);
   await p.click("edit");
-  await p.click("cancel");
+  p.type("a\n");
+  p.advance(250);
+  await p.settle();
+  p.type("ab\n");
+  p.advance(250);
+  await p.settle();
+  assertEquals(
+    p.asked().filter((s) => s.event === "edit").length,
+    1,
+    "a second edit raced the first",
+  );
+  await p.reply();
+  p.advance(250);
+  await p.settle();
+  const edits = p.asked().filter((s) => s.event === "edit");
+  assertEquals(edits.map((s) => [s.data.version, s.data.text]), [[1, "a\n"], [2, "ab\n"]]);
+});
+
+/**
+ * **A TEXT THAT IS NOT ITS OWN REPLACES THE BUFFER, AS A NEW HISTORY** — a stale edit re-synced, another
+ * page's edit or the disk read in. The replacement is `code.js`'s `replace` (a new state: Ctrl-Z cannot undo
+ * into somebody else's write), and what was waiting to be sent goes with it.
+ */
+Deno.test("viewer page: a text that is not its own echo REPLACES the buffer as a new history", async () => {
+  const p = await runPage();
+  await p.up(TS);
+  await p.click("edit");
+  p.type("mine\n");
+  p.advance(250);
+  await p.settle();
+  // THE RE-SYNC A STALE EDIT IS ANSWERED WITH: the file is somebody else's text now.
+  await p.reply({
+    action: "text",
+    data: { path: TS.path, version: 3, text: "theirs\n", hash: "h3", bytes: 7, lines: 1 },
+  });
+  assertEquals([p.ed.text, p.ed.replaced, p.mode()], ["theirs\n", 1, "edit"]);
+  // A RE-READ OF A CHANGE MADE ELSEWHERE, while typing: the same replacement, and the keystroke waiting to
+  // be sent is dropped rather than written over the newer text.
+  p.type("theirs, and mine\n");
+  await p.changed({ ...TS, version: 4, text: "the disk\n", hash: "h4" }, ["file"]);
+  assertEquals([p.ed.text, p.ed.replaced, p.mode()], ["the disk\n", 2, "edit"]);
+  p.advance(250);
+  await p.settle();
+  assertEquals(
+    p.asked().filter((s) => s.event === "edit").length,
+    1,
+    "the dropped keystroke was sent",
+  );
+});
+
+/**
+ * **AN OLDER TEXT IS NEVER APPLIED.** A read asked before an edit can be answered after it; applying it
+ * would put the older text in the buffer at the newer version, and the next keystroke would write it over
+ * the newer file. The same version with other text — a stale edit's re-sync — is still adopted.
+ */
+Deno.test("viewer page: an answer older than the version held is ignored; the same version with other text is not", async () => {
+  const p = await runPage();
+  await p.up(TS);
+  await p.click("edit");
+  p.type("a\n");
+  p.advance(250);
+  await p.settle();
+  await p.reply(); // version 2, "a"
+  // A READ IN FLIGHT (another page's push), then more typing — and the edit is answered FIRST.
+  p.hold();
+  await p.changed({ ...TS, version: 2, text: "a\n" }, ["file"]);
+  p.type("ab\n");
+  p.advance(250);
+  await p.settle();
+  await p.replyTo("edit"); // version 3, "ab"
+  await p.replyTo("ready", {
+    action: "show",
+    data: { ...TS, version: 2, text: "a\n" },
+  });
+  assertEquals(
+    [p.ed.text, p.ed.replaced],
+    ["ab\n", 0],
+    "the late, older answer replaced the buffer",
+  );
+  app.up = true;
+  p.type("abc\n");
+  p.advance(250);
+  await p.settle();
+  assertEquals(p.lastSent("edit")!.version, 3);
+  assertEquals(p.lastSent("edit")!.text, "abc\n");
+  // THE SAME VERSION, OTHER TEXT: the re-sync a stale edit is answered with.
+  await p.reply({
+    action: "text",
+    data: { path: TS.path, version: 3, text: "theirs\n", hash: "h9", bytes: 7, lines: 1 },
+  });
+  assertEquals([p.ed.text, p.ed.replaced], ["theirs\n", 1]);
+});
+
+/**
+ * **A SHOW OF THE FILE ALREADY ON SHOW GOES ON COUNTING** — the version a page holds never goes back, which
+ * is what lets the page ignore an older one. Another file starts at 1.
+ */
+Deno.test("viewer server: the same file shown again goes on counting; another file starts at 1", async () => {
+  await withViewer(async (r) => {
+    await Deno.writeTextFile(r.ws + "/a.ts", "one\n");
+    await Deno.writeTextFile(r.ws + "/b.ts", "b\n");
+    const page = await r.page();
+    await r.call({ path: "a.ts" });
+    const d = await page.next("show");
+    page.send("edit", { path: d.path, version: 1, text: "two\n" });
+    await page.next("text", (g) => g.version === 2);
+    await r.call({ path: "a.ts" });
+    assertEquals((await page.next("show", (g) => g.text === "two\n")).version, 3);
+    await r.call({ path: "b.ts" });
+    assertEquals((await page.next("show", (g) => g.text === "b\n")).version, 1);
+  });
+});
+
+/**
+ * **LEAVING THE EDITOR WRITES WHAT IS WAITING FIRST** — View, and Back: the debounce does not get to lose
+ * the last word typed. Back's `open_path` is not even sent until the edit is ANSWERED, so the edit lands on
+ * the file it was typed into whatever order two requests would have travelled in.
+ */
+Deno.test("viewer page: View and Back write the waiting edit first", async () => {
+  const p = await runPage();
+  await p.up(TS);
+  await p.click("edit");
+  p.type("last word\n");
+  await p.click("edit");
+  assertEquals(p.lastSent("edit")!.text, "last word\n", "leaving edit mode dropped the last word");
+  await p.reply();
   assertEquals(p.mode(), "view");
+  // BACK, from the editor of a file opened by a click.
+  await p.changed({ ...TS, path: "/w/src/b.ts", display: "src/b.ts", by: "page" });
   await p.click("edit");
-  p.type("unsaved\n");
-  await p.click("cancel");
-  // NEVER A SILENT DISCARD: still editing, text intact, and a question with both answers.
-  assertEquals([p.mode(), p.ed.text], ["edit", "unsaved\n"]);
-  assert(p.el("bar").classes.has("on"));
-  assertEquals(p.bar(), ["Discard changes", "Keep editing"]);
-  await p.answer("Keep editing");
-  assertEquals([p.mode(), p.ed.text, p.el("bar").classes.has("on")], ["edit", "unsaved\n", false]);
-  await p.click("cancel");
-  await p.answer("Discard changes");
-  assertEquals([p.mode(), p.ed.text, p.body.classes.has("dirty")], ["view", "let a = 1;\n", false]);
-  assertEquals(p.lastSent("dirty"), undefined, "and nothing is reported to the server either way");
-  assertEquals(p.lastSent("save"), undefined, "Cancel saved");
+  p.type("on b\n");
+  await p.click("back");
+  assertEquals(p.lastSent("edit")!.path, "/w/src/b.ts");
+  assertEquals(p.lastSent("open_path"), undefined, "Back went before its edit was answered");
+  await p.reply();
+  const order = p.asked().map((s) => s.event).filter((e) => e === "edit" || e === "open_path");
+  assertEquals(order.slice(-2), ["edit", "open_path"]);
 });
 
-Deno.test("viewer page: markdown views RENDERED, edits the SOURCE, and Save shows the new rendering", async () => {
+Deno.test("viewer page: markdown views RENDERED, edits the SOURCE, and View shows the new rendering", async () => {
   const p = await runPage();
   await p.up({
     ...TS,
@@ -2300,11 +2413,19 @@ Deno.test("viewer page: markdown views RENDERED, edits the SOURCE, and Save show
   assert(p.body.classes.has("cm") && p.el("view").style.display === "none");
   assertEquals(p.ed.text, "# A\n");
   p.type("# B\n");
-  await p.click("save");
-  const s = p.lastSent("save")!;
+  await p.click("edit");
+  const s = p.lastSent("edit")!;
   await p.reply({
-    action: "saved",
-    data: { path: s.path, hash: "h9", bytes: 4, lines: 1, html: "<h1>B</h1>" },
+    action: "text",
+    data: {
+      path: s.path,
+      version: 2,
+      text: "# B\n",
+      hash: "h9",
+      bytes: 4,
+      lines: 1,
+      html: "<h1>B</h1>",
+    },
   });
   assertEquals([p.mode(), p.el("view").innerHTML, p.el("view").style.display], [
     "view",
@@ -2320,11 +2441,10 @@ Deno.test("viewer page: markdown views RENDERED, edits the SOURCE, and Save show
  * looked at again (its own `visibilitychange`), the answer is the SAME file it already had on show, and a
  * draw returns to view - so an editor nobody had closed was replaced by the rendering. Measured in a real
  * Chrome at 1280x800 and 390x844 in `test/browser-test/viewer_edit_survives_a_switch.ts`, where the frame's
- * DOCUMENT is the same one before and after (so nothing had reloaded) and this is the line that reset it.
+ * DOCUMENT is the same one before and after (so nothing had reloaded).
  *
  * THE CONTROL IS THE SECOND HALF AND IT IS NOT DECORATION: a draw of a DIFFERENT file still comes back to
  * view, because an editor must not be left open over a file the person did not open it on.
- * Mutant: app.js back to an unconditional `setMode("view")` fails the first assertEquals.
  */
 Deno.test("viewer page: a re-read of the file being edited keeps the editor; a different file does not", async () => {
   const p = await runPage();
@@ -2342,34 +2462,16 @@ Deno.test("viewer page: a re-read of the file being edited keeps the editor; a d
   // THE FRAME THE APP HAS ON SHOW, ARRIVING AGAIN — which is what the page's own re-read is answered with.
   await p.changed({ ...MD });
   assertEquals(
-    [p.mode(), p.ed.text, p.el("view").style.display, p.body.classes.has("dirty")],
-    ["edit", "# A\n", "none", false],
+    [p.mode(), p.ed.text, p.el("view").style.display, p.ed.replaced],
+    ["edit", "# A\n", "none", 0],
     "a re-read of the same file closed the editor",
   );
-  // AND THE SAME BYTES THAT MOVED UNDER IT: still editing, and now DIRTY, so Cancel asks instead of
-  // discarding the person's text in silence.
-  await p.changed({ ...MD, text: "# A2\n", html: "<h1>A2</h1>", hash: "h2" });
-  assertEquals(
-    [p.mode(), p.ed.text, p.body.classes.has("dirty"), p.el("mark").textContent],
-    ["edit", "# A\n", true, "●"],
-    "a file that changed under an open editor must leave the buffer alone and say it is unsaved",
-  );
-  // THE CONTROL, AND IT NEEDS A CLEAN BUFFER TO BE A READING AT ALL: `dirty` is what gates every re-read
-  // (rule 6), so a change pushed at a page holding unsaved text is DEFERRED - `p.changed` above would not
-  // have drawn the other file either, and a control written against it would have agreed with any story.
-  // Cancel asks (the ● above), discarding restores what the app last served, and the page is clean again.
-  await p.click("cancel");
-  assertEquals(p.bar(), ["Discard changes", "Keep editing"]);
-  await p.answer("Discard changes");
-  assertEquals([p.mode(), p.ed.text], ["view", "# A2\n"]);
-  await p.click("edit");
   await p.changed({
     ...MD,
     path: "/w/s.md",
     display: "s.md",
     text: "# S\n",
     html: "<h1>S</h1>",
-    hash: "h3",
   });
   assertEquals(
     [p.mode(), p.el("view").style.display, p.el("view").innerHTML],
@@ -2381,7 +2483,7 @@ Deno.test("viewer page: a re-read of the file being edited keeps the editor; a d
 /**
  * read-only included. The Edit item is inside a CLOSED menu, so its absence cannot be read off the header
  * and the meta group's `noedit` line is what carries the meaning. The item itself is drawn DISABLED instead
- * of being taken away: `paint` sets `disabled` on all four rows of the menu.
+ * of being taken away.
  * Mutant: app.js back to `d.readonly ? "" : d.noEdit || ""` fails the first assertEquals.
  */
 Deno.test("viewer page: read-only and not-editable both say WHY, the Edit item is disabled, and neither edits", async () => {
@@ -2395,13 +2497,19 @@ Deno.test("viewer page: read-only and not-editable both say WHY, the Edit item i
     "read-only says why: inside a closed menu the disabled item cannot",
   );
   assertEquals(p.el("edit").disabled, true, "and the Edit item says it too, by being disabled");
-  assertEquals(
-    p.el("refresh").disabled,
-    true,
-    "as does Refresh: it re-reads a file it may not edit",
-  );
   await p.click("edit");
   assertEquals([p.mode(), p.ed.editable], ["view", false]);
+  // A READ-ONLY FILE STILL FOLLOWS THE DISK: a newer text is drawn, and nothing is ever sent for it.
+  await p.changed({
+    ...TS,
+    editable: false,
+    noEdit: ro,
+    readonly: true,
+    version: 2,
+    text: "new\n",
+  });
+  assertEquals(p.ed.text, "new\n");
+  assertEquals(p.lastSent("edit"), undefined);
 
   const big = "not editable: the file is 3.0 MiB and the cap is 2.0 MiB";
   await p.changed({ ...TS, editable: false, noEdit: big, readonly: false });
@@ -2411,211 +2519,29 @@ Deno.test("viewer page: read-only and not-editable both say WHY, the Edit item i
   assertEquals([p.mode(), p.ed.editable], ["view", false]);
 });
 
-Deno.test("viewer page: a conflict OFFERS reload or overwrite; another tab's reload never replaces edits", async () => {
-  const p = await runPage();
-  await p.up(TS);
-  await p.click("edit");
-  p.type("mine\n");
-  await p.click("save");
-  await p.reply({
-    action: "save_refused",
-    data: { conflict: true, reason: "src/a.ts changed on disk since you opened it" },
-  });
-  assertEquals([p.mode(), p.ed.text], ["edit", "mine\n"]);
-  assertEquals(p.bar(), ["Reload from disk", "Overwrite", "Keep editing"]);
-  // OFFERED, NOT DECIDED: nothing is sent until the human answers.
-  assertEquals(
-    p.sent.filter((f) => f.event === "save").length,
-    1,
-    "the page saved again on its own",
-  );
-  await p.answer("Overwrite");
-  const o = p.lastSent("save")!;
-  assertEquals([o.force, o.done, o.text], [true, true, "mine\n"]);
-  // A CHANGE WHILE THE BUFFER IS UNSAVED IS NOT APPLIED TO IT — another page's save, another page's reload
-  // and the agent's `show` all arrive as the same one message now, so the buffer stays whatever moved.
-  await p.changed({ ...TS, text: "theirs\n" });
-  assertEquals([p.mode(), p.ed.text], ["edit", "mine\n"]);
-});
-
 /**
- * A CHANGE THAT LANDS WHILE THIS PAGE IS MID-EDIT: KEPT, ANNOUNCED, AND APPLIED AT THE HUMAN'S PACE
- * (2026-10-20).
- *
- * The server does not refuse the agent's `show` because this page holds unsaved work — that is
- * a page's own state and it gates nothing (README.md, the page contract, rule 6) — so the PAGE is where the
- * buffer is defended. THREE THINGS ARE PINNED, and they are the whole of the page half: the BUFFER STAYS
- * (the app's copy of the file is on disk, so drawing it would drop what the person typed); the PAGE SAYS a
- * change is waiting; and the change OPENS when the buffer is resolved — the Save button, or Cancel — never
- * while the person is still editing, and never in silence.
- *
- * A change is a RE-READ and the page does not read while it is editing, so the sentence cannot name the
- * file: it says that something is waiting, and the file arrives when the buffer is resolved — the assertion
- * below is that sentence, and the one after it is the file.
+ * THE MENU IS THE ONE CONTROL, IN BOTH MODES: Back, Edit (View while editing), Download and Close. The fake
+ * DOM has no CSS, so the rows are asserted on index.html; real Chrome is where they were looked at.
  */
-Deno.test("viewer page: a change that lands mid-edit is KEPT and announced, and opens when the buffer is resolved", async () => {
-  const p = await runPage();
-  await p.up(TS);
-  await p.click("edit");
-  p.type("mine\n");
-  const other = {
-    ...TS,
-    path: "/w/src/b.ts",
-    display: "src/b.ts",
-    text: "let b = 2;\n",
-    hash: "h2",
-  };
-  await p.changed(other);
-  // THE BUFFER IS STILL HERE, in edit mode, and the page is still on the file that was open.
-  assertEquals(
-    [p.mode(), p.ed.text, p.el("path").textContent],
-    ["edit", "mine\n", "src"],
-    "a change was drawn over unsaved work",
-  );
-  // THE PAGE SAYS SO, in the one line it says things in: a change is waiting, and what happened to the
-  // unsaved edits. Which words carry that is copy.
-  assert(p.el("status").textContent.trim() !== "", "the page says a change is waiting");
-  // AND IT DID NOT READ WHILE THE PERSON WAS TYPING: the page is the one that holds the buffer, so the
-  // request it does not make is the whole of how the edit survives.
-  assertEquals(
-    p.sent.filter((f) => f.event === "ready").length,
-    1,
-    "a read was made while the buffer was unsaved",
-  );
-  // THE HUMAN'S PACE IS THE SAVE BUTTON: it lands, the page is back in view mode, and the waiting file opens.
-  await p.click("save");
-  const s = p.lastSent("save")!;
-  await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
-  assertEquals(
-    [p.mode(), p.el("path").textContent, p.ed.text],
-    ["view", "src", "let b = 2;\n"],
-    "the waiting file did not open when the buffer was resolved",
-  );
-});
-
-Deno.test("viewer page: Ctrl-S does not open the waiting file — the page says it is still waiting", async () => {
-  const p = await runPage();
-  await p.up(TS);
-  await p.click("edit");
-  p.type("mine\n");
-  await p.changed({
-    ...TS,
-    path: "/w/src/b.ts",
-    display: "src/b.ts",
-    text: "let b = 2;\n",
-    hash: "h2",
-  });
-  // CMD/CTRL-S SAVES AND STAYS (the mid-edit habit), so it is NOT the human being done: the file the agent
-  // showed must not be pulled out from under an editor that is still open.
-  p.cmdS();
-  const s = p.lastSent("save")!;
-  await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
-  assertEquals(
-    [p.mode(), p.el("path").textContent, p.ed.text],
-    ["edit", "src", "mine\n"],
-    "a save that stays in edit mode opened the agent's file",
-  );
-  // AND THE SAVE'S OWN SENTENCE REPEATS WHAT IS WAITING, because it replaced the notice that said it.
-  assertStringIncludes(
-    p.el("status").textContent,
-    "the change that is waiting from the viewer still is",
-  );
-  // CANCEL IS THE OTHER WAY OUT — with nothing to lose here, it leaves at once and opens it.
-  await p.click("cancel");
-  assertEquals(
-    [p.mode(), p.el("path").textContent, p.ed.text],
-    ["view", "src", "let b = 2;\n"],
-    "leaving edit mode did not open the waiting file",
-  );
-});
-
-/**
- * A CHANGE THAT NAMES THE SAME FILE IS STILL A CHANGE, AND THE PAGE CANNOT TELL WITHOUT READING.
- *
- * A change is a re-read and the page does not read while it is editing, so there is no path to compare:
- * the buffer is kept either way, the page says ONE sentence either way, and the read that settles it happens
- * when the buffer is resolved — a page that guessed "same file, nothing to do" would be wrong the one time
- * another tab had saved different text.
- */
-Deno.test("viewer page: a change that names the SAME file still waits for the buffer", async () => {
-  const p = await runPage();
-  await p.up(TS);
-  await p.click("edit");
-  p.type("mine\n");
-  await p.changed({ ...TS, text: "theirs\n" });
-  assertEquals([p.mode(), p.ed.text], ["edit", "mine\n"]);
-  assert(p.el("status").textContent.trim() !== "", "the page says a change is waiting");
-  await p.click("save");
-  const s = p.lastSent("save")!;
-  await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
-  // NOTHING WAS WAITING TO BE *APPLIED* — the app still has this file — and the page, now clean, shows what
-  // the app has: the same file, with the text another page wrote.
-  assertEquals([p.mode(), p.el("path").textContent, p.ed.text], ["view", "src", "theirs\n"]);
-});
-
-Deno.test("viewer page: a draft left by a closed panel is OFFERED back, on the base it was made on", async () => {
-  const p = await runPage();
-  p.store.set(
-    "app:w1:viewer:draft:/w/src/a.ts",
-    JSON.stringify({ base: "h0", text: "draft\n", at: 1 }),
-  );
-  await p.up(TS);
-  assertEquals(p.bar(), ["Restore", "Discard"]);
-  await p.answer("Restore");
-  assertEquals([p.mode(), p.ed.text, p.body.classes.has("dirty")], ["edit", "draft\n", true]);
-  await p.click("save");
-  assertEquals(
-    p.lastSent("save")!.base,
-    "h0",
-    "a restored draft saves on the hash it was made against",
-  );
-});
-
-/**
- * THE EDIT HEADER IS SAVE AND CANCEL, NOTHING ELSE (Xiaohu, 2026-09-29: it was too busy). No hint line —
- * Cmd/Ctrl-S lives in Save's title — and no Close: Close is a view-mode button. The fake DOM has no CSS, so
- * the hiding is asserted as the rule in index.html; real Chrome measured it (the probe in the report).
- */
-Deno.test("viewer page: edit mode shows only Save and Cancel — no hint line, Close hidden, Cmd/Ctrl-S in Save's title", async () => {
+Deno.test("viewer page: the menu is the one control in both modes — Edit reads View while editing, no hint line", async () => {
   const own = await ownCss(LIB + "src/index.html");
-  const page = own.html;
-  const save = /<button[^>]*id="save"[^>]*>/.exec(page);
-  assert(save, "no Save button in index.html");
-  assertStringIncludes(save[0], "Cmd/Ctrl-S saves and keeps editing");
-  // STRONGER THAN HIDING CLOSE: WHILE EDITING THE MENU IS NOT ON SCREEN AT ALL (card
-  // t20261020-181818-5573). Close, Back, Refresh and Edit are its four rows, so one rule takes the lot —
-  // and no row of it can look available while somebody is typing. Save and Cancel are what takes its place.
-  assert(
-    /body\.editing #menu\s*\{\s*display:\s*none;?\s*\}/.test(own.sheet),
-    "index.html must take the menu off screen while editing",
-  );
-  assert(
-    /body\.editing #save,[\s\S]{0,40}body\.editing #cancel\s*\{\s*display:\s*inline-block;?\s*\}/
-      .test(own.sheet),
-    "and Save and Cancel are what the strip holds in edit mode",
-  );
-
-  // ONE GROUP, so they wrap together: measured at 390x844 without it, Cancel fell to a row of its own.
-  const actions = /<span id="actions"[^>]*>([\s\S]*?)<\/span>/.exec(page);
-  assert(actions, "the header buttons must sit in one #actions group");
-  for (const id of ["edit", "save", "cancel", "close"]) {
-    assertStringIncludes(actions[1], 'id="' + id + '"');
-  }
+  const rows = [...own.html.matchAll(/<button type="button" id="([a-z]+)" role="menuitem"/g)].map((
+    m,
+  ) => m[1]);
+  assertEquals(rows, ["back", "edit", "download", "close"]);
+  assert(!/body\.editing #menu/.test(own.sheet), "the menu must stay on screen while editing");
   const p = await runPage();
   await p.up(TS);
   // AN AGENT SHOW SAYS NOTHING IN THE HEADER (Xiaohu, 2026-10-15: "为什么有个 shown by the agent？删掉").
-  // The status span belongs to the link click, the refusals and the save notice; a file arriving is the
-  // whole message. `#meta > span:empty { display: none }` is what keeps the empty span off the row.
-  assertEquals(
-    p.el("status").textContent,
-    "",
-    "a file arriving writes no status line",
-  );
+  // The status span belongs to the link click and the refusals; a file arriving is the whole message.
+  // `#meta > span:empty { display: none }` is what keeps the empty span off the row.
+  assertEquals(p.el("status").textContent, "", "a file arriving writes no status line");
+  assertEquals(p.el("edit").textContent, "Edit");
   await p.click("edit");
   assertEquals(
-    [p.mode(), p.el("status").textContent],
-    ["edit", ""],
-    "no editing hint in the header",
+    [p.mode(), p.el("status").textContent, p.el("edit").textContent],
+    ["edit", "", "View"],
+    "no editing hint in the header, and the row is the way back",
   );
 });
 
@@ -2670,12 +2596,11 @@ Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's ro
   assertStringIncludes(ruleBody("#title"), "font-weight: 600;", "the TITLE is what is emphasised");
   assertStringIncludes(ruleBody("#title"), "text-overflow: ellipsis;");
 
-  // **THE FIRST ROW, AS MARKUP ORDER**: mark, title, path, and the menu group — then the META GROUP under
+  // **THE FIRST ROW, AS MARKUP ORDER**: title, path, and the menu group — then the META GROUP under
   // it, holding THE CRUMB, the status and the no-edit reason. "Left of" is markup order in a flex row, so
   // this is how the header's two rows are asserted without a browser.
   const order = [
     "head1",
-    "mark",
     "title",
     "path",
     "actions",
@@ -2747,13 +2672,6 @@ Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's ro
     "a floor here costs the row its buttons: " + narrow,
   );
 
-  // THE UNSAVED MARKER rides on the TITLE now (the path line is the dim one under it, and a "(unsaved)"
-  // inside an ellipsised dim path was the least readable place in the header). The DOT is what the marker
-  // span is for, and it keeps its own 1ch so a long title cannot push it away.
-  assertStringIncludes(ruleBody("body.dirty #title::after"), "color: var(--notice);");
-
-  assertStringIncludes(ruleBody("#mark"), "flex: 0 0 1ch;");
-
   // ONE LINE, AND SEPARATED ONLY BY ITS OWN SEPARATORS (2026-10-29: this replaces the facts line's
   // non-breaking-separator rule, which went with the row). The chain is the folder names in the SERVER's
   // order with a single "/" between them, so the only place a narrow row may break is between segments --
@@ -2769,56 +2687,29 @@ Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's ro
 });
 
 /**
- * THIS PAGE IS NEVER DIRTY IN VIEW MODE, which is why its Close asks nothing. Dirty is set only while
- * editing, and each way back to view — Cancel's discard, a Save that landed — is clean. So Close (a view
- * button) sends a plain close at once.
- *
- * AND NOTHING ELSE ASKS EITHER: a page's state never gates another page's action (README.md, the page
- * contract, rule 6). A close is one request, and its ANSWER is the app ending itself (`player_left`), the
- * frame the page draws as "the app is over"; a frame is only ever the answer to something this page asked.
+ * CLOSE ASKS NOTHING: what was typed is in the file, and what was still waiting is written first — the close
+ * is sent once the edit is answered, so the write is not lost with the app. A close is one request, and its
+ * ANSWER is the app ending itself (`player_left`), the frame the page draws as "the app is over".
  */
-Deno.test("viewer page: dirty never survives into view mode, so Close goes at once — and the answer is the app ending", async () => {
+Deno.test("viewer page: Close sends the waiting edit first, asks nothing, and the answer is the app ending", async () => {
   const p = await runPage();
   await p.up(TS);
   const closes = () => p.sent.filter((s) => s.event === "close");
-  p.type("typed in view\n");
-  assertEquals(
-    [p.mode(), p.body.classes.has("dirty")],
-    ["view", false],
-    "a change in VIEW is not an edit",
-  );
-
   await p.click("edit");
-  p.type("unsaved\n");
-  assert(p.body.classes.has("dirty"), "control: typing in edit mode IS dirty");
-  await p.click("cancel");
-  await p.answer("Discard changes");
-  assertEquals(
-    [p.mode(), p.body.classes.has("dirty")],
-    ["view", false],
-    "Cancel's way back is clean",
-  );
-
-  await p.click("edit");
-  p.type("kept\n");
-  await p.click("save");
-  const s = p.lastSent("save")!;
-  await p.reply({ action: "saved", data: { path: s.path, hash: "h2", bytes: 5, lines: 1 } });
-  assertEquals(
-    [p.mode(), p.body.classes.has("dirty")],
-    ["view", false],
-    "Save's way back is clean",
-  );
-
+  p.type("last\n");
   await p.click("close");
-  assertEquals(closes().length, 1, "closed at once");
+  assertEquals(closes().length, 0, "the close went before its edit was answered");
+  await p.reply();
+  assertEquals(
+    p.asked().map((s) => s.event).filter((e) => e === "edit" || e === "close"),
+    ["edit", "close"],
+    "the close went before the edit",
+  );
   assertEquals(closes()[0].data.discard, undefined, "the request is the close, and nothing else");
-  assert(!p.el("bar").classes.has("on"), "and nothing was asked by the page");
-  // THE ANSWER IS THE APP ENDING: dead, said on the page, and no question anywhere. The STATE is the
-  // class; the sentence in the status line is the page's own copy.
+  // THE ANSWER IS THE APP ENDING: dead, said on the page. The STATE is the class; the sentence in the
+  // status line is the page's own copy.
   assertEquals(p.body.classes.has("dead"), true);
   assert(p.el("status").textContent.trim() !== "", "and the page says the server stopped");
-  assertEquals(p.bar(), [], "the end of the app opens no question");
   assertEquals(closes().length, 1, "and the page sends nothing more");
 });
 
@@ -2833,8 +2724,7 @@ Deno.test("viewer page: every request names this page, and leaving (pagehide) sa
     "ready carries a page id: " + JSON.stringify(p.sent[0]),
   );
   assertEquals([...new Set(p.sent.map((f) => f.data.page))], [id], "one id on every request");
-  // LEAVING IS SILENT (card 1325): no per-page flag exists to clear, so pagehide sends nothing — the
-  // draft in this browser's storage is the whole of what the page keeps for the next show.
+  // LEAVING IS SILENT (card 1325): no per-page flag exists to clear, so pagehide sends nothing.
   const before = p.sent.length;
   assertEquals(
     p.listeners.pagehide,
@@ -2842,10 +2732,6 @@ Deno.test("viewer page: every request names this page, and leaving (pagehide) sa
     "no pagehide listener at all: a page that leaves reports nothing (card 1325)",
   );
   assertEquals(p.sent.length, before, "and the page sends nothing on its own");
-  assert(
-    [...p.store.keys()].some((k) => k.endsWith(":draft:/w/src/a.ts")),
-    "the unsaved text is still the page's draft: " + JSON.stringify([...p.store.keys()]),
-  );
   const q = await runPage();
   assert(q.pageId() !== id, "a second page is a different page");
 });
@@ -3223,28 +3109,19 @@ Deno.test("viewer page: a 404 is the app being OVER — said, not retried, and n
   assertEquals(p.pending(), [], "and no retry is left behind");
 });
 
-Deno.test("viewer page: a 404 arriving MID-EDIT keeps the unsaved buffer, and warns it was not saved", async () => {
+Deno.test("viewer page: a 404 arriving MID-EDIT keeps the buffer on screen, and says what is not in the file", async () => {
   const p = await runPage();
   await p.up(TS);
   await p.click("edit");
   p.type("half written\n");
-  await p.settle();
-  assert(p.body.classes.has("dirty"), "control: typing in edit mode is dirty");
-  // THE SAVE IS THE REQUEST THAT MEETS THE 404, and it is the one a person really makes: a page holding a
-  // buffer refuses to READ (rule 6), so nothing else would have asked.
+  // THE EDIT IS THE REQUEST THAT MEETS THE 404, and it is the one a person really makes by typing.
   app.status = 404;
-  await p.click("save");
+  p.advance(250);
+  await p.settle();
+  assert(p.body.classes.has("dead"), "control: the 404 put the page over");
   assertEquals(p.mode(), "edit", "the page stays in the editor it was in");
-  assertEquals(p.ed.text, "half written\n", "AND THE BUFFER IS STILL THE PERSON'S");
-  assertEquals(
-    [p.body.classes.has("dirty"), p.el("mark").textContent],
-    [true, "●"],
-    "still unsaved, and still said so",
-  );
-  assertStringIncludes(
-    p.el("status").textContent,
-    "your unsaved edits are still on screen and were NOT saved",
-  );
+  assertEquals(p.ed.text, "half written\n", "AND THE BUFFER IS STILL ON SCREEN");
+  assertStringIncludes(p.el("status").textContent, "the viewer's server stopped");
   assertEquals(p.pending(), [], "and no retry is scheduled for an app that is over");
 });
 
@@ -3286,48 +3163,6 @@ function listingOf(
     ...extra,
   };
 }
-
-Deno.test("viewer page: the revival of an app the page is over on WAITS for the buffer, like every change", async () => {
-  const p = await runPage();
-  await p.up(TS);
-  await p.click("edit");
-  p.type("half written\n");
-  // THE SAVE IS THE REQUEST THAT MEETS THE 404 (the shape tonight actually made): the page goes over WITH
-  // the buffer still its own — a Refresh would have dropped the draft, and that is the one thing it is for.
-  app.status = 404;
-  await p.click("save");
-  assert(p.body.classes.has("dead"), "control: the 404 put the page over");
-  assertEquals(p.ed.text, "half written\n", "and the buffer survived it, as ended() says");
-  // THE APP CAME BACK, and the announcement reaches a page that is editing (rule 6): the read waits, and
-  // the waiting is SAID — the revival does not get a special door past the buffer.
-  app.status = 0;
-  app.up = true;
-  const before = p.sent.length;
-  await p.changed({
-    ...TS,
-    path: "/w/src/b.ts",
-    display: "src/b.ts",
-    text: "let b = 2;\n",
-    hash: "h2",
-  });
-  assertEquals(
-    p.sent.length,
-    before,
-    "no read was made while the buffer was unsaved",
-  );
-  assertStringIncludes(p.el("status").textContent, "a change is waiting from the viewer");
-  // AND IT OPENS WHEN THE BUFFER IS RESOLVED — the save lands, and the read that opens the waiting change
-  // is also the one that un-overs the page.
-  await p.click("save");
-  const s = p.lastSent("save")!;
-  await p.reply({ action: "saved", data: { path: s.path, hash: "h3", bytes: 11, lines: 1 } });
-  assertEquals(
-    [p.mode(), p.el("path").textContent],
-    ["view", "src"],
-    "the waiting change opened",
-  );
-  assertEquals(p.body.classes.has("dead"), false, "and the page is not over any more");
-});
 
 Deno.test("viewer page: a refused open_path says so and reads ONCE — a refusal is a refresh trigger, not silence", async () => {
   const p = await runPage();
@@ -3671,14 +3506,9 @@ Deno.test("viewer page: a folder draws as a LISTING — the path it lists, kinds
     0,
     "and no row is NAMED '..' either",
   );
-  // A FOLDER IS NOT A FILE: Edit is refused where the reason is visible, and Refresh re-lists.
+  // A FOLDER IS NOT A FILE: Edit is refused where the reason is visible.
   assertEquals(p.el("edit").disabled, true, "a folder has nothing to edit");
   assertEquals(p.el("noedit").textContent, "", "a listing explains nothing (Xiaohu, 2026-10-27)");
-  assertEquals(
-    p.el("refresh").disabled,
-    false,
-    "a listing is a read, and a read can be read again",
-  );
   // **THE WAY UP IS THE CRUMB** (card t20261108-084109): a listing draws the chain too, the segment that
   // names the folder being listed is INERT, and the one above it is the click up — one control for one
   // move, which is what Xiaohu asked for.
@@ -3764,17 +3594,17 @@ Deno.test("viewer page: the file view carries its folder chain as a crumb, one c
 });
 
 /**
- * **A SAVE WHOSE OWN CHANGE IS PUSHED COSTS ONE REQUEST INSTEAD OF TWO** (card t20261024-061042-9b1e,
+ * **AN EDIT WHOSE OWN CHANGE IS PUSHED COSTS ONE REQUEST INSTEAD OF TWO** (card t20261024-061042-9b1e,
  * acceptance 1) — the measurement the whole field exists for.
  *
- * The save is one POST. Its answer carries the app's revision, the page remembers it, and the notification
+ * The edit is one POST. Its answer carries the app's revision, the page remembers it, and the notification
  * that follows the SAME change is therefore not news: the page does nothing. Before the number, that
  * notification was a second request against the same app.
  *
  * AND THE OTHER HALF IS IN THE SAME TEST, because a dedupe that only ever skips is a page that goes stale:
  * a change the page has NOT drawn is read, always. A newer number, or no number at all, is news.
  */
-Deno.test("viewer page: a save whose own change is pushed costs ONE request, not two", async () => {
+Deno.test("viewer page: an edit whose own change is pushed costs ONE request, not two", async () => {
   const p = await runPage();
   const reads = () => p.asked().filter((a) => a.event === "ready").length;
   try {
@@ -3783,17 +3613,25 @@ Deno.test("viewer page: a save whose own change is pushed costs ONE request, not
     assertEquals(reads(), 1, "the load is one read: " + JSON.stringify(p.asked()));
     await p.click("edit");
     p.type("let a = 2;\n");
-    await p.click("save");
-    assertEquals(p.asked().filter((a) => a.event === "save").length, 1, "the save is one request");
+    p.advance(250);
+    await p.settle();
+    assertEquals(p.asked().filter((a) => a.event === "edit").length, 1, "the edit is one request");
     // THE WRITE LANDED, so the app's state moved and the answer carries the new number (`viewer_mcp.ts`
-    // calls `ch.touched()` on a save and `channel.ts` stamps every frame with it).
+    // calls `ch.touched()` on an edit and `channel.ts` stamps every frame with it).
     app.rev = 4;
     await p.reply({
-      action: "saved",
-      data: { path: "/w/src/a.ts", hash: "h2", bytes: 11, lines: 1 },
+      action: "text",
+      data: {
+        path: "/w/src/a.ts",
+        version: 2,
+        text: "let a = 2;\n",
+        hash: "h2",
+        bytes: 11,
+        lines: 1,
+      },
       rev: 4,
     });
-    assertEquals([p.mode(), reads()], ["view", 1], "the save's own answer must not cost a read");
+    assertEquals([p.mode(), reads()], ["edit", 1], "the edit's own answer must not cost a read");
     // THE PUSH THAT FOLLOWS THE SAME CHANGE: `parts` says the file changed and `rev` says it is the state
     // the answer already carried, so the page does NOTHING. This is the second request the card is about,
     // and it is the ONLY saving a single number can make — see `mustRead` for what `parts` adds.
@@ -4011,8 +3849,7 @@ Deno.test("viewer page: the kept read is ONE KEY PER APP AND SESSION — another
   );
   // AND TWO AGENTS' APPS OF ONE NAME ARE TWO READS: loombot serves the second as `viewer@bee`, and one
   // agent's viewer painted into another agent's page would be the same fault with an uglier face — a
-  // kept read has no hash to check itself against, which is why the key keeps the suffix the draft
-  // key strips.
+  // kept read has no hash to check itself against, which is why the key keeps the suffix.
   const bees = await runPage("http://127.0.0.1:1/session/w1/app/viewer@bee/", mine.store);
   assertEquals(bees.ed.loads, 0, "another agent's app of one name is not this app's read");
   await bees.up({ ...TS, display: "bee.md" });
@@ -4112,7 +3949,7 @@ Deno.test("viewer page: a read past the ceiling keeps the PATH and the CRUMB, an
   assertEquals(again.el("path").textContent, "");
   assertStringIncludes(again.el("view").textContent, "too big to keep");
   assertStringIncludes(again.el("status").textContent, "the last read");
-  assert(again.el("edit").disabled && again.el("refresh").disabled, "what cannot act is disabled");
+  assert(again.el("edit").disabled, "what cannot act is disabled");
   // AND THE READ IT ASKS FOR ANYWAY IS WHAT FILLS THE SCREEN — the file, whole, and the record with it.
   await again.up(TS);
   assertEquals(again.ed.text, TS.text);
@@ -4241,7 +4078,7 @@ async function withChain(
   let reader: Promise<void> = Promise.resolve();
   const spawnViewer = () => {
     proc = new Deno.Command("deno", {
-      args: ["run", "-A", VIEWER_MCP, "--save-notice-ms", "300"],
+      args: ["run", "-A", VIEWER_MCP],
       cwd: ws,
       stdin: "piped",
       stdout: "piped",

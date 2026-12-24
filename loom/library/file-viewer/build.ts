@@ -77,12 +77,12 @@ async function main(): Promise<void> {
   // ── app.js: the page's behaviour, minified ────────────────────────────────────────────────────────────
   const appMin = await minifyJs(src.app, true);
   assertMinified("assets/app.js", appMin, {
-    // `whereOf` and `draftKey` are LOCALS: the minifier renames a local binding, so either name in the
+    // `whereOf` and `editTimer` are LOCALS: the minifier renames a local binding, so either name in the
     // artifact means the minifier never ran. A frame FIELD would be the wrong probe (`display` survives as
     // `d.display`, measured on this very source) - a name the output keeps proves nothing.
     probes: [
       { source: src.app, identifier: "whereOf" },
-      { source: src.app, identifier: "draftKey" },
+      { source: src.app, identifier: "editTimer" },
     ],
     // `__event` is the one POST this page makes and `code.js` is the specifier of its dynamic import:
     // both must survive minification, and the specifier surviving is how this build says it did NOT

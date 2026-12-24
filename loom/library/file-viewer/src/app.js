@@ -1,30 +1,25 @@
-// The viewer page: VIEW a file, EDIT it in place, SAVE it back — and one `fetch` to the MCP server that owns
-// the file. THE PAGE HAS NO SOCKET (card t20261024-022904-fb60): its data comes over the same carriage as its
-// own bytes, `POST __event` under its own address, and the answer is a frame, `{action, data}`.
+// The viewer page: VIEW a file, EDIT it in place — and one `fetch` to the MCP server that owns the file. THE
+// PAGE HAS NO SOCKET (card t20261024-022904-fb60): its data comes over the same carriage as its own bytes,
+// `POST __event` under its own address, and the answer is a frame, `{action, data}`.
 //
 // The page never touches the disk and never picks a path. It is handed a file (`show`: the kind, and for a
-// text file its text, the HASH it was served at, whether it is editable, and for markdown its rendering)
-// and it hands back a save (`save`: that path, the text, that base hash). Every rule — which path may be
-// saved, the conflict check, binary and size, the atomic write — is the SERVER'S (`viewer_mcp.ts`,
-// `files.ts`); this page only says what the server said. One owner per rule.
+// text file its text, its VERSION, whether it is editable, and for markdown its rendering) and it hands
+// back an edit (`edit`: that path, that version, the whole text). Every rule — which path may be written,
+// the version check, binary and size, the atomic write — is the SERVER'S (`viewer_mcp.ts`, `files.ts`);
+// this page only says what the server said. One owner per rule.
 //
-// THE MODES, in Xiaohu's words: "user clicks Edit to go to edit mode, clicks Save to go back to viewer
-// mode, and the agent is notified automatically."
+// **THE FILE ON DISK IS THE ONE COPY.** There is no Save and no dirty state: what the human types is sent,
+// debounced, and written through; the answer is the new `text` and its version.
 //
 //   view    the default. Markdown rendered (#view); source in CodeMirror READ-ONLY (#editor); a PDF in an
 //           <iframe>; an image in an <img>. Edit is offered only for an editable text file.
-//   edit    the SAME CodeMirror, editable — for markdown it replaces the rendering with the source.
-//           Save writes and returns to view; Cmd/Ctrl-S writes and STAYS (the mid-edit habit); Cancel
-//           leaves without saving, and with unsaved changes it ASKS, inline (the panel frame cannot show
-//           a dialog: its sandbox has no allow-modals). The header then shows ONLY Save and Cancel: no
-//           hint line (Cmd/Ctrl-S is in Save's title) and no Close, which is a view-mode button.
+//   edit    the SAME CodeMirror, editable — for markdown it replaces the rendering with the source. The
+//           menu's Edit row reads View here, and is the way back; leaving, like Back, sends what is
+//           still waiting to be sent first.
 //
-// What the page does own is what only a page can know: whether its buffer is DIRTY — and it is the ONLY
-// holder of that fact (2026-10-27, card 1325): nothing is reported to the server per keystroke, the tab
-// title carries no `*`, and no show is ever refused for it. What the page keeps is a DRAFT in
-// localStorage (inside the panel frame a beforeunload prompt is not allowed to appear either), and a
-// change that arrives while the human is typing here is ANNOUNCED, the read that would apply it is NOT
-// made, and the page reads and draws it when the buffer is resolved (README.md, rule 6).
+// A `text` that is this page's own echo moves only the version. Any other — another page's edit, the disk,
+// the re-sync a stale edit is answered with — REPLACES the buffer as a NEW undo history: Ctrl-Z undoes what
+// this page typed, never somebody else's write.
 //
 // CodeMirror is loaded by `loadCode()` — a dynamic import of this app's own `code.js` — the first time a
 // text file is shown, and never for a PDF or an image.
@@ -58,27 +53,14 @@ const kib = (n) => n < 1024 ? n + " B" : (n / 1024).toFixed(n < 10240 ? 1 : 0) +
 let cur = null;
 /** "view" or "edit". Edit exists only for an editable text file. */
 let mode = "view";
-/** The text as last saved or served — dirty is "the buffer is not this". */
-let savedText = null;
-let dirty = false;
-/**
- * A CHANGE THAT COULD NOT BE DRAWN YET, because the human was editing here.
- *
- * Nothing is pushed to a page: the panel says "this app changed" and the page re-reads, so a change means THE APP'S STATE MOVED and this page has
- * not looked. Two ways to get it wrong, and both are failures:
- *
- *   * A PAGE THAT RE-READ WHILE IT WAS EDITING would draw the app's copy of the file over the text being
- *     typed, which is how an edit gets eaten. So the read does not happen while `dirty`.
- *   * A PAGE THAT SKIPPED THE READ IN SILENCE would sit on a file that is no longer the one on show and
- *     say nothing about it — a stale page, which looks exactly like a working one.
- *
- * `waiting` is the fact that tells them apart, and the sentence in `loom/app-changed` is how a person is
- * told: something is waiting, and it opens when the buffer is resolved (a Save that lands with nothing
- * typed since, or a Cancel that discards).
- */
-let waiting = false;
-/** The save in flight: the text it carried, and whether it was the Save BUTTON (back to view). */
-let inflight = null;
+/** How long typing pauses before the text is sent: a burst of keys is one write. */
+const EDIT_MS = 250;
+/** The debounce of the next `edit`, or 0. */
+let editTimer = 0;
+/** The text of the `edit` in flight, or null: one at a time, so each carries the version the last answered. */
+let sending = null;
+/** That edit's round trip, settled when its answer has been handled — what a `flush` waits behind. */
+let sent = Promise.resolve();
 
 // ── the last read, kept across a reload ─────────────────────────────────────────────────────────────
 //
@@ -91,19 +73,17 @@ let inflight = null;
 // forces — the full measurement story lives there and on the card; what the page needs is this:
 //
 //   * ONE KEY PER APP AND SESSION, from this page's own ADDRESS (`app:<session>:<app>:read`, the
-//     keyspace the drafts live in). The name keeps its `@agent` suffix although the draft key strips
-//     it: a draft has the base hash to check itself against, a kept read has nothing, so two agents'
-//     apps of one name must not share.
-//   * WRITTEN ON A SUCCESSFUL READ AND NEVER OTHERWISE — a `show` that was drawn, and the save that
-//     replaced it — and replaced only by a read whose `rev` is not OLDER, so two tabs of one app
+//     per-app keyspace). The name keeps its `@agent` suffix: a kept read has nothing to check itself
+//     against, so two agents' apps of one name must not share.
+//   * WRITTEN ON A SUCCESSFUL READ AND NEVER OTHERWISE — a `show` that was drawn — and replaced only by a read whose `rev` is not OLDER, so two tabs of one app
 //     cannot make it go backwards.
 //   * A FAILED READ NEVER EMPTIES THE SCREEN: the file stays, the failure is said in `#status`
 //     beside it, and the channel sentence ("the file on screen is the last one read") is at last true.
 //   * THE VIEW IS KEPT WITH THE READ — which screen is up, and how far down the reader was.
 //
 // THE SIZE IS THE DECISION THE MEASUREMENT MADE: `localStorage` is ONE budget of about 5 MB of
-// characters for the whole origin (loombot's own page keeps a person's unsent draft in it; so do the
-// drafts below), and the read is BYTES. Measured with the real `files.ts` and `render.ts`: a source
+// characters for the whole origin (loombot's own page keeps a person's unsent draft in it), and the read
+// is BYTES. Measured with the real `files.ts` and `render.ts`: a source
 // file at the server's own ceiling keeps to a record of 2,098,213 characters, a 457 KB markdown
 // document to 1,532,672 with its rendering, one level of a directory tree to 2,772. So the ceiling is
 // `KEPT_MAX`, 2 MiB of characters — a record no bigger than the biggest file the server shows whole,
@@ -242,8 +222,7 @@ function dropRead() {
   } catch { /* nothing to drop */ }
 }
 
-/** KEEP THIS READ — when a `show` has been drawn and when the save that replaced it has landed, and
-    nowhere else. The frame kept is the frame on screen; the rev is the one the answer that produced it
+/** KEEP THIS READ — when a `show` has been drawn, and nowhere else. The frame kept is the frame on screen; the rev is the one the answer that produced it
     carried, and an OLDER read never replaces a newer one already kept. */
 function keepRead(rev) {
   if (KEEP === null || !cur || cur.kind === "empty") return;
@@ -369,7 +348,6 @@ function paintStale(kept) {
   // crumb says where this is — `header`'s rule, unchanged.
   drawCrumb(kept.crumbs, kept.path);
   el("noedit").textContent = kept.noEdit || "";
-  el("refresh").disabled = true;
   el("edit").disabled = true;
   view.className = "empty";
   view.textContent = kept.display +
@@ -400,7 +378,7 @@ async function ensureCode() {
 async function editor() {
   if (ed) return ed;
   await ensureCode();
-  ed = code.createEditor(el("editor"), { changed, save: () => save(false, false) });
+  ed = code.createEditor(el("editor"), { changed });
   return ed;
 }
 
@@ -409,7 +387,6 @@ globalThis.loomViewer = {
   state: () => ({
     kind: cur && cur.kind,
     mode,
-    dirty,
     codeLoaded: code !== null,
     text: ed ? ed.text() : null,
   }),
@@ -460,7 +437,7 @@ globalThis.loomViewer = {
 //     turns it into a `loom/app-changed` DOCUMENT EVENT, and this page reads again. No data, no id, no app
 //     name and no protocol — the frame already knows what it is — and ONE NUMBER, `detail.rev`: the app's
 //     state version. This page remembers the number of every answer it draws and skips a change whose
-//     number it already holds, which is what turns a save's own change into ONE request instead of two
+//     number it already holds, which is what turns an edit's own change into ONE request instead of two
 //     (card t20261024-061042-9b1e; `held`, below).
 //   * SO A CHANGE IS A RE-READ, NOT A FRAME: the agent's `show`, a rename, another tab's reload. This page
 //     therefore never parses a pushed frame, never checks an origin, and has no reconnect of its own — the
@@ -540,7 +517,7 @@ async function ask(event, data = {}) {
 
 /**
  * EVERY VERB THIS PAGE HAS goes through the same call, and `send` is its fire-and-forget half: a click, a
- * save, a close reports a fact and does not wait for the answer, because its caller is an event handler
+ * close reports a fact and does not wait for the answer, because its caller is an event handler
  * and a handler that awaited would have to explain itself to nobody. It always answers true: whether the
  * request LANDED is not knowable synchronously, and a failure is said when it comes
  * (`unreachable`, below) rather than guessed at now.
@@ -558,14 +535,14 @@ const send = (event, data = {}) => {
 //
 //   "connecting"  a read is in flight and has not been answered yet.
 //   "open"        the app answered. The frame then speaks for itself — its own sentence about a link, a
-//                 truncation, a save — and the channel says NOTHING: that silence is the healthy case, and
+//                 truncation, an edit — and the channel says NOTHING: that silence is the healthy case, and
 //                 it is what keeps a file on screen from ever sounding like a page that failed.
 //   "closed"      a request failed, in words, and it is RETRIED on a ladder of this page's own. A 503 or
 //                 a failed connection: nobody answered THIS time.
 //   "over"        the APP is over, and it is TERMINAL. Two ways to learn it and one state: its Close is
 //                 answered with `player_left`, and everything else (an agent's `stopWorker`, a crash, a
 //                 session ending) arrives as `404 no such app`. Never retried, and the sentence names the
-//                 one move that helps — and it keeps an unsaved buffer where it is.
+//                 one move that helps.
 //
 // THE RETRY IS THIS PAGE'S OWN, and what it retries is the READ, which is the only move a page without a
 // socket has: the delay doubles up to LAST_RETRY_MS (a page that hammered loombot would be somebody else's
@@ -673,11 +650,6 @@ const GONE = "its server is gone";
  * with a fact.
  */
 function unreachable(e) {
-  // THE SAVE THAT WAS IN FLIGHT WENT WITH THE REQUEST: a write nobody will confirm is not in flight any
-  // more, and leaving it set would refuse every later Save with "a save is already on its way". **THE
-  // BUFFER IS NOT THE REQUEST**: the text stays in the editor and stays `dirty`, which is what `ended`
-  // below promises a person, and what a 404 arriving mid-edit must not take away.
-  inflight = null;
   if (channel === "over") return;
   // **A 404 IS THE APP BEING OVER, AND NOTHING ELSE IS.** `startWorker`/`stopWorker`, a crash and the
   // session ending all leave loombot with no registration, and it answers the next request `404 no such app`
@@ -693,10 +665,9 @@ function unreachable(e) {
  * THE APP IS OVER, drawn in ONE place because there are two ways to learn it and they must not drift: the
  * `player_left` frame, which is the answer to this page's own Close, and a 404 to anything else.
  *
- * **AND A BUFFER IS STILL THE PERSON'S.** The edits cannot be saved — the app that would write them is gone
- * — but throwing a half-written file away because a REQUEST failed is a different act, and the one thing
- * this page must not do. So the text stays exactly where it is, the sentence says it was NOT saved, and the
- * only move offered is the one that can actually land: start the app again and reload.
+ * **AND THE BUFFER STAYS ON SCREEN.** What was typed after the last write cannot be written — the app that
+ * would write it is gone — but a REQUEST failing is no reason to throw text away, so it stays where it is
+ * and the only move offered is the one that can land: start the app again and reload.
  */
 function ended(why) {
   if (channel === "over") return;
@@ -705,9 +676,7 @@ function ended(why) {
   body.classList.add("dead");
   say(
     "the viewer's server stopped: " + (why || "no reason given") +
-      (dirty
-        ? " — your unsaved edits are still on screen and were NOT saved: copy them before you reload"
-        : " — reload this page once it is running again"),
+      " — reload this page once it is running again",
     "bad",
   );
 }
@@ -761,17 +730,6 @@ function wake() {
   fresh();
 }
 
-/**
- * THE PAGE SAYS WHEN TO RE-READ, and the ONE thing that stops it is a buffer of the human's that is not
- * saved. **A PAGE THAT RE-READ WHILE IT WAS EDITING WOULD DRAW OVER THE TEXT** — the frame carries the
- * file as the app has it, and applying that to a page in the middle of an edit is how an edit is eaten.
- * **AND A PAGE THAT SKIPPED THE READ IN SILENCE WOULD BE STALE AND SAY NOTHING** — the file on screen
- * would no longer be the one on show, which is the one value this app broadcasts.
- *
- * So the read WAITS, and the waiting is SAID in `#status`: `waiting` says it is still owed, and the buffer
- * being resolved (a Save landing with nothing typed since, or a Cancel that discards) is what reads again
- * and draws — `openWaiting`, which is the whole of this page's half of the page contract's rule 6.
- */
 /**
  * **THE PARTS THIS PAGE DRAWS, AND THE ONE RULE THAT MAKES NAMES SAFE** (card t20261024-061052-2740;
  * `building-a-loom-app/README.md`, THE PAGE CONTRACT, rule 7).
@@ -866,16 +824,8 @@ document.addEventListener("loom/app-changed", (e) => {
     // re-registration ladder, and an app outlives any loombot life), so the `over` this page said in the
     // restart window is often already stale when the next announcement lands. ONE read, here: the page
     // looks again instead of staying deaf to an app that returned (card t20261026-024522-fd4a — the
-    // change-blind page was the whole of the dead clicks). The buffer still gates the read as everywhere
-    // else (rule 6), and a read already in flight is answered once more (`again`) rather than doubled.
-    if (dirty) {
-      waiting = true;
-      say(
-        "a change is waiting from the viewer — your unsaved edits here are kept; it opens when you are done with them",
-        "warn",
-      );
-      return;
-    }
+    // change-blind page was the whole of the dead clicks). A read already in flight is answered once more
+    // (`again`) rather than doubled.
     if (reading > 0) {
       again = true;
       return;
@@ -884,7 +834,7 @@ document.addEventListener("loom/app-changed", (e) => {
     fresh();
     return;
   }
-  // THE SAVE THIS PAGE JUST MADE: the answer to its own POST carried this number, so the push that
+  // THE EDIT THIS PAGE JUST MADE: the answer to its own POST carried this number, so the push that
   // follows the same change is the echo of a state already drawn. This is the one line the number buys.
   //
   // **AND A NUMBER THAT WENT BACKWARDS IS NOT AN ECHO — IT IS A NEW LIFE** (card t20261027-145404-6a9e).
@@ -898,14 +848,6 @@ document.addEventListener("loom/app-changed", (e) => {
   const rev = revOf(e);
   if (rev !== null && held !== null && rev === held) return;
   if (!mustRead(partsOf(e))) return;
-  if (dirty) {
-    waiting = true;
-    say(
-      "a change is waiting from the viewer — your unsaved edits here are kept; it opens when you are done with them",
-      "warn",
-    );
-    return;
-  }
   // A READ IS ALREADY IN FLIGHT, and two reads at once would be two answers racing to draw the same page.
   // Whether that answer already includes this change cannot be known without numbers, so the page reads
   // once more when it lands — one extra request in an overlap, and never a file left stale behind it.
@@ -921,11 +863,10 @@ document.addEventListener("visibilitychange", () => {
   // **A PAGE THAT IS LOOKED AT AGAIN READS ONCE** (card t20261027-145404-6a9e). A phone that slept is the
   // case: while this page was away its app could be replaced, and NOTHING here says so — the strip is not
   // this document's, and a new life's numbers can land on a number this page has already handled (which
-  // the comparison above drops as its own echo). One read answers it, and one read is what it costs. The
-  // buffer still gates it (rule 6), as everywhere.
+  // the comparison above drops as its own echo). One read answers it, and one read is what it costs.
   if (channel === "over") return fresh();
   if (channel === "closed") return wake();
-  if (dirty || reading > 0) return;
+  if (reading > 0) return;
   read();
 });
 globalThis.addEventListener("online", wake);
@@ -952,20 +893,14 @@ let sayAfterDraw = "";
 function handle(action, data) {
   const d = data || {};
   if (action === "show") {
-    // NEVER OVER UNSAVED WORK — AND NEVER REFUSED FOR IT EITHER. Which file is on show is this app's one
-    // thing and every page is told about it; what such a frame may not do is replace text this page has not
-    // saved. That is done on the side that holds the text (README.md, the page contract, rule 6): the
-    // server does not turn the agent away, and no page turns another page away.
-    if (dirty && cur) {
-      // A CHANGE THAT ARRIVED WHILE THIS PAGE WAS EDITING. It is not drawn now (that would eat the edit)
-      // and it is not dropped either: the page SAYS it is waiting, and reads again when the buffer is
-      // resolved. `draw` clears `waiting`, because a draw IS the change — or something newer than it.
-      waiting = true;
-      say(
-        "a change from the viewer is waiting — your unsaved edits here are kept; it opens when you are done with them",
-        "warn",
-      );
-      return;
+    // **A RE-READ OF THE FILE BEING EDITED DOES NOT CLOSE THE EDITOR** (measured 2026-11-15 in
+    // test/browser-test/viewer_edit_survives_a_switch.ts: Xiaohu switched to another program and back, the
+    // page's `visibilitychange` re-read answered the same file, and a draw went back to view over an editor
+    // nobody had closed). Its text is ADOPTED into the editor instead (`adopt`); a draw is view mode.
+    if (
+      mode === "edit" && cur && d.path === cur.path && d.kind === cur.kind && d.editable === true
+    ) {
+      return adopt(d);
     }
     return void draw(d).catch((e) => deadDraw("could not draw", e));
   }
@@ -984,32 +919,12 @@ function handle(action, data) {
   }
   // (the `children` frame is gone with the tree screen — card t20261026-023551-35ae: a folder is shown,
   // not expanded, and the click that opens one is `open_path` like every other)
-  if (action === "saved") return saved(d);
-  if (action === "save_refused") {
-    const leave = inflight ? inflight.leave : false;
-    inflight = null;
-    say("not saved", "bad");
-    if (d.conflict) {
-      // THE CONFLICT IS OFFERED, NEVER DECIDED: reload loses the edits here, overwrite loses the change on
-      // disk, and which to lose is the human's call.
-      askBar(d.reason, [
-        ["Reload from disk", "discard my edits here", () => reloadFromDisk()],
-        ["Overwrite", "replace the file with my text", () => save(true, leave)],
-        ["Keep editing", "decide later", hideBar],
-      ]);
-    } else {
-      askBar(d.reason, [["OK", "dismiss", hideBar]]);
-    }
-    return;
-  }
+  if (action === "text") return adopt(d);
   if (action === "ack") {
-    // THE APP TOOK IT AND HAS NOTHING TO SAY — a save's `dirty` report is the one such event left, and it
-    // produces no frame at all: `channel.ts` answers that silence itself so no request is left hanging.
-    // Nothing to draw, and nothing wrong — it is the quiet success of every one of them.
+    // THE APP TOOK IT AND HAS NOTHING TO SAY: `channel.ts` answers that silence itself so no request is
+    // left hanging. Nothing to draw, and nothing wrong.
     return;
   }
-  // A page's Close is never refused for ANOTHER page's unsaved edits: a page's state never gates another
-  // page's action (README.md, the page contract, rule 6).
   if (action === "error") {
     // THE SERVER'S REFUSAL, said where the person is looking. An open_path refusal (`from` on the frame,
     // viewer_mcp.ts) is staleness evidence — this page named a path the server no longer remembers — so
@@ -1077,7 +992,6 @@ function resetPaint() {
   img.classList.remove("on");
   notice.textContent = "";
   notice.classList.remove("on");
-  hideBar();
 }
 
 /**
@@ -1234,8 +1148,6 @@ async function drawText(d, gen) {
     e.load(d.path, d.text);
     if (d.line) e.goto(d.line);
   }
-  savedText = d.text;
-  if (d.editable) offerDraft(d);
 }
 
 async function draw(d, kept = false) {
@@ -1247,15 +1159,13 @@ async function draw(d, kept = false) {
   // A DRAW IS A LANDING, so a Back waiting for the view to move is over — whatever moved, and even if what
   // landed is a file the person opened some other way (card t20261109-233720-26f0).
   backSettled();
-  // WHAT WAS WAITING IS NOT WAITING ANY MORE: this draw is it, or something newer.
-  waiting = false;
   // WHAT PUT THIS FRAME THERE: the app speaking, or the kept read. `drewRev` is captured before the first
   // await, so the tail's keep cannot label this frame with a rev an answer that landed mid-draw carried.
   keptOnScreen = kept;
   const drewRev = lastRev;
   // **THE PATH STACK, AND IT IS PATHS ONLY** (cards t20261028-002834-882a and t20261105-225359-8b14): a
   // frame always comes from the server, so a Back is `open_path` with a path this page was at. A move records
-  // where it came from AND the entry in the browser's history; the same path again (a save, a refresh) is not
+  // where it came from AND the entry in the browser's history; the same path again (an edit, a re-read) is not
   // a move; `kept` is memory repainting, not a navigation; and a frame the Back asked for records nothing,
   // because the browser has already walked there and a second entry would be a forward button nobody asked for.
   const was = cur ? String(cur.path || "") : "", here = String(d.path || "");
@@ -1277,7 +1187,7 @@ async function draw(d, kept = false) {
       // made the press ask the server for a path that app life had never drawn.
     } else if (was === here) {
       // NOT A MOVE, BUT STILL THE LANDING (card t20261108-081151-a766): the same view arriving again —
-      // memory's after the app confirmed it, a save, or a refresh. The entry this document ARRIVED on must
+      // memory's after the app confirmed it, or a re-read. The entry this document ARRIVED on must
       // still be named with what is on screen — otherwise the first real move counts as the document's
       // FIRST view and REPLACES it, the browser is left with no entry of its own behind that move, and the
       // Back after it moves nothing at all while this page says it is going.
@@ -1328,37 +1238,11 @@ async function draw(d, kept = false) {
   sayAfterDraw = "";
   say(after || (d.by === "link" ? "opened from a link" : ""), after ? "bad" : "");
   el("noedit").textContent = d.noEdit || "";
-  // **A RE-READ OF THE FILE ALREADY BEING EDITED DOES NOT CLOSE THE EDITOR** (measured 2026-11-15 in
-  // test/browser-test/viewer_edit_survives_a_switch.ts). Xiaohu: "我打开file viewer。点击edit，切换其他程序。
-  // 重新回到浏览器，发现edit状态没了，退回到了read状态。" NOTHING had been discarded and NOTHING had
-  // reloaded - the rig's frame document is the SAME one before and after (`performance.timeOrigin` and the
-  // rig's own per-serve stamp both unmoved, `serves` 1 -> 1, no `src` assigned, no frame made), and the
-  // panel never re-pointed or re-created it either. What reset it was THIS LINE: the page's own
-  // `visibilitychange` handler re-reads once (a page looked at again reads, below), the answer was the
-  // file the page already had on show, and a draw always returned to view - so the rendering went back
-  // over an editor nobody had closed, at 1280x800 and at 390x844.
-  //
-  // THE CONDITION IS THE READER'S STATE, NOT A CASE FOR THAT HANDLER. A draw that lands on the file that
-  // is ALREADY on show, while the person is in edit mode with nothing typed, and on a file the app still
-  // says is editable, keeps the editor; every other draw still returns to view, which is right, because a
-  // draw that moves the reader to another file must not leave an editor open over it. `dirty` needs no
-  // part in it: it is the gate every re-read already passes through (`show`'s waiting note, the
-  // visibility handler, `openWaiting`), so a buffer with text in it never reaches this line with a read
-  // behind it, and the rig measures that too (`another-tab-typed`: mode and the byte both kept).
-  const stillEditing = !kept && mode === "edit" && !dirty && was !== "" && was === here &&
-    d.editable === true;
-  savedText = null;
-  dirty = false;
-  setMode(stillEditing ? "edit" : "view");
+  // A DRAW IS VIEW MODE: the file being edited, read again, never reaches here (`handle` adopts it).
+  setMode("view");
   paint();
   await (BRANCH[d.kind] ?? drawText)(d, gen);
   if (gen !== paintGen) return;
-  // AND THE BUFFER IS COMPARED AGAIN, because `savedText` has just moved to what the app served: keeping
-  // the editor while the file changed under it would otherwise leave `dirty` saying "nothing unsaved"
-  // about a buffer that is not what is on disk - and Cancel, which asks only when `dirty`, would then
-  // discard the person's text in silence. With the comparison the ● appears and Cancel asks, which is the
-  // rule this page already has for every other unsaved buffer.
-  if (stillEditing && mode === "edit" && ed) setDirty(ed.text() !== (savedText ?? ""));
   // THE READ IS KEPT, at the place the reader is: the agent's `line` outranks memory and ends any aim this
   // page held, and THE AIM COMES BEFORE THE KEEP, so the record a reload restores is where the aim just put
   // them rather than the top the load started them at.
@@ -1371,7 +1255,7 @@ async function draw(d, kept = false) {
     two elements. The reset has already taken the OTHER kind's element off the screen, and `skin` owns
     `body.pdf`, so each arm writes its own element and nothing else. */
 function drawUrl(d) {
-  const src = d.asset + "?v=" + d.version;
+  const src = d.src;
   // **THE SAME DOCUMENT IS NOT LOADED TWICE** (owner, 2026-11-11: `我切换程序离开浏览器再回来的时候viewer里面的pdf会
   // 闪一下`). Coming back to a browser re-reads the file on show, and this branch re-assigned `src` every time -
   // so the PDF RELOADED, which is the flash he saw. It is the same shape as the editor that closed on the same
@@ -1424,6 +1308,9 @@ function drawDownload(d) {
 function setMode(m) {
   mode = m;
   skin();
+  // ONE ROW, TWO WAYS: it names the mode it goes to.
+  el("edit").textContent = m === "edit" ? "View" : "Edit";
+  el("edit").title = m === "edit" ? "Back to the view" : "Edit this file here";
   const text = !!cur && (cur.kind === "code" || cur.kind === "markdown");
   view.style.display = text && cur.kind === "markdown" && m === "view" ? "" : "none";
   if (ed) ed.setEditable(m === "edit");
@@ -1431,20 +1318,19 @@ function setMode(m) {
 
 async function enterEdit() {
   if (!cur || !cur.editable) return;
-  hideBar();
   // THE MODE FIRST, AND THE EDITOR AFTER IT: `setMode` is what puts the editor's box on screen, and
   // CodeMirror measured in a hidden box is the blank editor a phone showed (card t20261028-022447-aa96).
   // For a MARKDOWN file this call is also where its editor comes into being at all.
   setMode("edit");
   const e = await editor();
-  e.load(cur.path, cur.text ?? savedText ?? "");
+  e.load(cur.path, cur.text ?? "");
   if (mode === "edit") e.setEditable(true);
-  // NO HINT LINE: the mode is the buttons (only Save and Cancel), and Cmd/Ctrl-S is in Save's title.
   say("");
 }
 
-/** Back to view mode. The buffer is what was saved (or served), so the view shows exactly that. */
+/** Back to view mode — what is still waiting to be sent goes first, so the file is what was typed. */
 function leaveEdit() {
+  flush();
   setMode("view");
   if (cur && cur.kind === "markdown" && cur.html != null) {
     view.innerHTML = cur.html;
@@ -1452,19 +1338,70 @@ function leaveEdit() {
   }
 }
 
-// ── editing ─────────────────────────────────────────────────────────────────────────────────────────
+// ── editing: the file is the one copy ───────────────────────────────────────────────────────────────
 
+/** A KEY IN EDIT MODE: the text goes out when typing pauses (`EDIT_MS`). */
 function changed() {
-  if (!cur || savedText === null || mode !== "edit") return;
-  // Compared as TEXT, so undoing back to the saved state is clean again.
-  setDirty(ed.text() !== savedText);
-  keepDraft();
+  if (!cur || mode !== "edit") return;
+  clearTimeout(editTimer);
+  editTimer = setTimeout(flush, EDIT_MS);
 }
 
-function setDirty(v) {
-  if (v === dirty) return;
-  dirty = v;
-  paint();
+/**
+ * SEND WHAT WAS TYPED: the whole text, at the version this page holds, behind the edit already in flight —
+ * the next one must carry the version that one is answered with. Called by the debounce, and AWAITED by
+ * everything that leaves the editor (View, Back, Close), so what was typed is in the file before it acts.
+ */
+function flush() {
+  clearTimeout(editTimer);
+  editTimer = 0;
+  sent = sent.then(() => {
+    if (!cur || !cur.editable || !ed) return;
+    const text = ed.text();
+    if (text === cur.text) return;
+    sending = text;
+    return ask("edit", { path: cur.path, version: cur.version, text }).then((frame) => {
+      answered(frame);
+      sending = null;
+      // TYPED WHILE IT WAS IN FLIGHT, in edit mode: it goes when typing pauses again.
+      if (frame && frame.action === "text" && mode === "edit" && ed.text() !== cur.text) changed();
+    }, (e) => {
+      sending = null;
+      unreachable(e);
+    });
+  });
+  return sent;
+}
+
+/**
+ * A TEXT OF THE FILE ON SHOW, newer than the one this page holds — the answer to its own edit, the re-sync
+ * a stale edit is answered with, or a read of a change made elsewhere. Its OWN ECHO (the text it sent)
+ * moves only the version. Any other text REPLACES the buffer, as a NEW undo history (`code.js` `replace`),
+ * and what was waiting to be sent goes with it: the file changed under it, and the file wins.
+ */
+function adopt(d) {
+  // AN OLDER VERSION IS NEVER APPLIED: it arrived late, and the next keystroke would write its text at
+  // the version this page holds. The same version with other text is news (a stale edit's re-sync).
+  if (!cur || d.path !== cur.path || d.version < cur.version) return;
+  if (d.version === cur.version && d.text === cur.text) return;
+  const echo = d.text === sending;
+  Object.assign(cur, {
+    version: d.version,
+    text: d.text,
+    hash: d.hash,
+    bytes: d.bytes,
+    lines: d.lines,
+  });
+  if (d.html != null) cur.html = d.html;
+  if (!echo && ed && ed.text() !== d.text && (mode === "edit" || cur.kind === "code")) {
+    clearTimeout(editTimer);
+    editTimer = 0;
+    ed.replace(d.text);
+  }
+  if (mode === "view" && cur.kind === "markdown" && cur.html != null) {
+    view.innerHTML = cur.html;
+    if (code) code.highlightFences(view);
+  }
 }
 
 /**
@@ -1483,11 +1420,11 @@ function header(d) {
   const display = d ? String(d.display || at) : "";
   el("path").textContent = (d && d.crumbs && d.crumbs.length) ? "" : whereOf(display);
   el("path").title = at;
-  document.title = APP + (name ? " • " + name + (dirty ? "*" : "") : "");
+  document.title = APP + (name ? " • " + name : "");
 }
 
 /**
- * **THE BODY'S CLASSES, ALL FIVE, FROM THE STATE** (card t20261028-022447-aa96). index.html's CSS decides
+ * **THE BODY'S CLASSES, ALL FOUR, FROM THE STATE** (card t20261028-022447-aa96). index.html's CSS decides
  * which BOX is on screen from them, and one function sets them all, so one place says what the page is
  * wearing and no class outlives the file that set it.
  */
@@ -1497,12 +1434,11 @@ function skin() {
   body.classList.toggle("editing", text && mode === "edit");
   body.classList.toggle("cm", text && (kind === "code" || mode === "edit"));
   body.classList.toggle("pdf", kind === "pdf");
-  body.classList.toggle("dirty", dirty);
   body.classList.toggle("can-edit", !!cur && cur.editable === true);
 }
 
 /**
- * THE PAGE'S CHROME, FROM THE STATE: the dirty mark, the header, and the menu rows that say whether they can
+ * THE PAGE'S CHROME, FROM THE STATE: the header, and the menu rows that say whether they can
  * act. **EVERY ROW IS ALWAYS THERE AND SAYS WHETHER IT CAN ACT** (theme.ts, `.loom-menu-panel`): inside a
  * closed menu the ABSENCE of an item says nothing, so an action that cannot run is
  * drawn DISABLED — and the reason an edit cannot run is the no-edit line, which `draw` fills for every kind
@@ -1510,141 +1446,11 @@ function skin() {
  */
 function paint() {
   skin();
-  el("mark").textContent = dirty ? "●" : "";
-  el("mark").title = dirty ? "unsaved changes" : "";
   header(cur);
-  // REFRESH RE-READS WHAT IS ON SHOW — a folder as much as a file (rule 8 reaches listings because a
-  // listing IS a read). THE CRUMB IS NOT A ROW OF THIS MENU: its segments exist only while a frame that
-  // carried a chain is drawn, and each one names a folder the server will open.
-  el("refresh").disabled = !cur || (cur.kind !== "listing" && cur.editable !== true);
+  // THE CRUMB IS NOT A ROW OF THIS MENU: its segments exist only while a frame that carried a chain is
+  // drawn, and each one names a folder the server will open.
   el("edit").disabled = !cur || cur.editable !== true;
   paintMenu();
-}
-
-/** `leave` is the Save BUTTON: when the write lands, go back to view mode. Cmd/Ctrl-S stays. */
-function save(force, leave) {
-  if (!cur || !cur.editable || mode !== "edit") return;
-  if (inflight) return say("a save is already on its way");
-  inflight = { text: ed.text(), leave: leave === true };
-  say(force ? "overwriting…" : "saving…");
-  send("save", {
-    path: cur.path,
-    text: inflight.text,
-    base: cur.hash,
-    force: force === true,
-    done: leave === true,
-  });
-}
-
-/**
- * THE ANSWER TO THIS PAGE'S OWN SAVE, by construction: an answer comes back to the request that asked it, so
- * there is no id to compare and no other tab's save can arrive here. What makes it this page's QUESTION is
- * `inflight` — one save at a time, the text it carried, and whether it was the Save BUTTON.
- */
-function saved(d) {
-  if (!inflight) return;
-  const { text, leave } = inflight;
-  inflight = null;
-  cur.hash = d.hash;
-  cur.bytes = d.bytes;
-  cur.lines = d.lines;
-  cur.text = text;
-  if (d.html != null) cur.html = d.html;
-  savedText = text;
-  hideBar();
-  // SAID AGAIN EITHER WAY: text typed while the save was in flight is not on disk, so the buffer is
-  // dirty again even though this page never stopped thinking so — and its draft stays until it is not.
-  dirty = ed.text() !== savedText;
-  paint();
-  if (!dirty) dropDraft();
-  // THE SAVE IS A READ TOO: the file on screen is now the file that was written, and the record a
-  // reload restores is this one — not the one the show served, whose hash would offer a stale draft.
-  keepRead(lastRev);
-  const when = new Date().toLocaleTimeString();
-  const what = "saved " + d.bytes + " bytes, " + d.lines + " lines" +
-    (d.force ? " (overwrote the disk)" : "");
-  // Back to the view only if nothing was typed while the save was in flight: that text is not on disk.
-  const opens = leave && !dirty;
-  if (opens) leaveEdit();
-  say(
-    what + " at " + when +
-      (leave && dirty ? " — you typed since, so you are still editing" : "") +
-      // A WAITING FILE IS NOT LOST WITH THE NOTICE: this line is about to replace the sentence that said
-      // one was waiting, so while it is not opening it says so again. (Cmd/Ctrl-S lands here: it saves and
-      // STAYS in edit mode, which is not the human being done.)
-      (waiting && !opens ? "; the change that is waiting from the viewer still is" : ""),
-    "ok",
-  );
-  // AND THE BUFFER IS RESOLVED: the Save button landed, the page is back in view mode with nothing
-  // unsaved, so what the agent showed while the human was typing opens. NOT from a Cmd/Ctrl-S — that is
-  // still an edit, and taking the file out from under it is the interruption this page exists to avoid.
-  if (opens) openWaiting();
-}
-
-/** Cancel: nothing to lose, leave; unsaved changes, ASK — inline, and never discard in silence. */
-function cancel() {
-  if (mode !== "edit") return;
-  if (!dirty) {
-    hideBar();
-    leaveEdit();
-    // NOTHING TO LOSE, SO NOTHING IS ASKED — and leaving edit mode is the human being done, so a file the
-    // agent showed while they were typing is read and drawn here too (`openWaiting` asks, and the answer
-    // draws).
-    if (waiting) return openWaiting();
-    return say("");
-  }
-  askBar("You have unsaved changes to " + cur.display + ". Leave edit mode and discard them?", [
-    ["Discard changes", "throw my edits away and go back to the view", () => {
-      hideBar();
-      ed.replace(savedText);
-      setDirty(false);
-      dropDraft();
-      leaveEdit();
-      say("changes discarded");
-      // The buffer is gone, so what arrived while it was here is READ and drawn: the human chose to
-      // discard the edits, not to be kept away from the file the agent showed.
-      openWaiting();
-    }],
-    ["Keep editing", "go back to the text", hideBar],
-  ]);
-}
-
-function reloadFromDisk() {
-  if (!cur) return;
-  dropDraft();
-  dirty = false;
-  send("reload", {});
-}
-
-/**
- * READ WHAT WAS WAITING. Called only where this page's buffer is RESOLVED — the Save button landed (back in
- * view mode, nothing unsaved) or Cancel discarded the edits — because that IS "the human's pace": the file
- * the agent showed is not put on screen while they are in the middle of something, and it is not thrown
- * away either. Anything else keeps it waiting: a Ctrl-S (which stays in edit mode), or typing back to the
- * saved text.
- *
- * AND IT ASKS RATHER THAN DRAWING A HELD FRAME, because a change is a RE-READ now: what the app has is not
- * known until the page asks, and the answer to that ask is the `show` it draws. `dirty` refuses here as
- * well, so "done with them" is a fact about the buffer and not about the moment this was called.
- */
-function openWaiting() {
-  if (!waiting || dirty) return;
-  waiting = false;
-  read();
-}
-
-/**
- * The Refresh button: read this file from disk again, and it is the same `reload` a refused save offers.
- *
- * IT ASKS NOTHING, because there is nothing here to lose: the menu this button lives in is not drawn in
- * edit mode at all (`body.editing #menu` in index.html), and `changed` marks dirty in edit mode alone — so
- * a page that can press Refresh is clean by construction. A confirmation here would be a branch for a
- * buffer this button cannot see, and no test could reach it; the human's own unsaved text is protected where it exists, by `show`'s waiting note and
- * by Cancel's question.
- */
-function refreshFromDisk() {
-  if (!cur || (cur.kind !== "listing" && cur.editable !== true)) return;
-  reloadFromDisk();
 }
 
 // ── BACK AND DOWNLOAD: the two rows this card added (card t20261028-002834-882a) ────────────────────
@@ -1837,7 +1643,9 @@ function goBack() {
  * page was at. A BACK takes the entry it came from off `past`; a FORWARD (one the menu cannot press) puts
  * the view it left behind on — so `past` stays the stack of views behind where the person is.
  */
-function walked(ev) {
+async function walked(ev) {
+  // WHAT WAS TYPED GOES FIRST, AND LANDS FIRST: the walk replaces the file on show, and the edit is for this one.
+  await flush();
   // THE BROWSER WALKED, so whatever this page was saying about going is settled here — and the answer the
   // walk sends below is a press of its own, with the bound on THAT (card t20261109-233720-26f0).
   backSettled();
@@ -2198,8 +2006,10 @@ async function downloadNow() {
 // EVERY ITEM CLOSES THE MENU FIRST: the panel is over the page, and an action chosen from it must not
 // leave it hanging open behind the change it made. The `<details>` is the state, so this is the only line
 // of menu logic in the page.
-const pick = (fn) => () => {
+const pick = (fn) => async () => {
   el("menu").open = false;
+  // AND WHAT WAS TYPED IS WRITTEN FIRST: every row leaves the editor, or acts on the file it is editing.
+  await flush();
   fn();
 };
 // THE CRUMB'S SEGMENTS, ONE DELEGATED HANDLER: the chain is rebuilt on every file draw, so a listener per
@@ -2213,10 +2023,7 @@ el("crumb").addEventListener("click", (e) => {
 });
 el("back").onclick = pick(() => goBack());
 el("download").onclick = pick(() => downloadNow());
-el("refresh").onclick = pick(() => refreshFromDisk());
-el("edit").onclick = pick(() => enterEdit());
-el("save").onclick = () => save(false, true);
-el("cancel").onclick = () => cancel();
+el("edit").onclick = pick(() => (mode === "edit" ? leaveEdit() : enterEdit()));
 el("close").onclick = pick(() => closeViewer());
 
 // ── THE MENU'S OTHER TWO EXITS ─────────────────────────────────────────────────────────────────────────
@@ -2242,29 +2049,19 @@ document.addEventListener("keydown", (e) => {
 
 /**
  * Close: the VIEWER ends — its server exits, its tab leaves the strip, its agent is told. At once, with no
- * question from THIS page, because this page cannot be dirty while Close is on screen: Close is hidden in
- * edit mode (index.html), `changed` marks dirty only in edit mode, and every way back to view (Cancel's
- * discard, a Save that landed with nothing typed since, a reload) is clean. A DRAFT left in localStorage by
- * a closed panel is not a dirty buffer: it is only offered, and a Close keeps it for next time.
- *
- * AND NO PAGE IS ASKED ABOUT ANOTHER PAGE'S EDITS (2026-10-20). Asking "Close anyway?" because
- * another page holds a dirty file would be one page's state gating another page's action, which is the
- * design this page is written against (README.md, the page
- * contract, rule 6). The text in that other page is not lost by closing: its browser keeps it as a DRAFT
- * and offers it on the next show, which is why the close simply goes — and why the file that went with it
- * is named to the AGENT, which can act on it, instead of being asked of the person closing.
+ * question from THIS page or any other: what was typed is already in the file (the menu sent what was still
+ * waiting before this ran, `pick`), so there is nothing a page holds that a Close could lose.
  */
 function closeViewer() {
   requestClose();
 }
 function requestClose() {
-  hideBar();
   // **THE SENTENCE SAYS WHAT THIS PAGE CANNOT DO** (card t20261027-025619-fb7e): the panel folds this
   // frame NOW (the local half never waits for the app), so this page is detached from the viewer the
   // moment the button is pressed — and if the ask is answered (`player_left`), the app's own farewell
   // replaces this line. Said BEFORE `closeLocally`, because the panel reads `#status` at that post.
   say(
-    "this page is detached from the viewer — it cannot edit or save; the panel closes it here",
+    "this page is detached from the viewer — it cannot edit; the panel closes it here",
     "",
   );
   // **CLOSE ENDS THE APP, AND THE LOCAL HALF NEVER WAITS FOR IT** (card t20261027-025619-fb7e): the
@@ -2289,13 +2086,6 @@ function closeLocally() {
     return false;
   }
 }
-// Cmd/Ctrl-S outside the editor (the header) is still a save that STAYS, never the browser's "save page".
-addEventListener("keydown", (e) => {
-  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") {
-    e.preventDefault();
-    if (!ed || !ed.hasFocus()) save(false, false);
-  }
-});
 
 // ── a click on a markdown link ───────────────────────────────────────────────────────────────────────
 //
@@ -2319,7 +2109,7 @@ addEventListener("keydown", (e) => {
 /**
  * SCROLL THE RENDERING TO A HEADING, on the frame the server sent (`goto_anchor`). The lookup is scoped to
  * `#view`, where the rendering is — NOT to the whole document: this page's own chrome has ids of its own
- * (#view, #save, #close, …), and a heading whose text is "Close" has to scroll to itself and not to the
+ * (#view, #edit, #close, …), and a heading whose text is "Close" has to scroll to itself and not to the
  * page's Close button. The id is the SERVER's word for what it rendered; this page only finds it, which
  * is why nothing here ever works out what an anchor is called.
  */
@@ -2442,76 +2232,6 @@ addEventListener("click", (e) => {
   say("opening " + href + "…");
 });
 
-// ── leaving with unsaved changes ────────────────────────────────────────────────────────────────────
-//
-// A standalone tab asks through the browser. The panel frame CANNOT ask, so the draft below is what
-// survives there: show the file again and the page offers it.
-addEventListener("beforeunload", (e) => {
-  if (!dirty) return;
-  e.preventDefault();
-  e.returnValue = "";
-});
-// LEAVING SAYS NOTHING TO THE SERVER (2026-10-27, card 1325): there is no per-page flag to clear, so a
-// closed tab has nothing to report. THE DRAFT STAYS in localStorage and is offered on the next show —
-// that is the page's whole memory of unsaved work, and it needs no goodbye.
-
-// THE PER-APP PREFIX, app:<workspace>:<app name>: — loombot's own keys live under `loom.` in this same
-// origin, and one keyspace means an app could break the human's draft in loombot itself
-// (tracking:apps-for-non-trivial-uis, gap G).
-const draftKey = (path) => "app:" + WS + ":" + APP + ":draft:" + path;
-let draftTimer = 0;
-function keepDraft() {
-  clearTimeout(draftTimer);
-  draftTimer = setTimeout(() => {
-    if (!cur) return;
-    try {
-      if (dirty) {
-        localStorage.setItem(
-          draftKey(cur.path),
-          JSON.stringify({ base: cur.hash, text: ed.text(), at: Date.now() }),
-        );
-      } else localStorage.removeItem(draftKey(cur.path));
-    } catch {
-      // No storage, or over quota: the page still works, but SAYS it has no safety net.
-      say("your draft could not be kept in this browser — save before you close the panel", "warn");
-    }
-  }, 300);
-}
-function dropDraft() {
-  clearTimeout(draftTimer);
-  try {
-    if (cur) localStorage.removeItem(draftKey(cur.path));
-  } catch { /* nothing to drop */ }
-}
-function offerDraft(d) {
-  let draft = null;
-  try {
-    draft = JSON.parse(localStorage.getItem(draftKey(d.path)) || "null");
-  } catch { /* a corrupt draft is no draft */ }
-  if (!draft || typeof draft.text !== "string" || draft.text === d.text) return;
-  const stale = draft.base !== d.hash;
-  askBar(
-    "Unsaved edits to " + d.display + " from " + new Date(draft.at).toLocaleString() +
-      " survived a reload." +
-      (stale ? " The file has changed on disk since — saving them will ask." : ""),
-    [
-      ["Restore", "put my edits back, in edit mode", async () => {
-        hideBar();
-        // Restored as an EDIT, so it is undoable, and on the base it was made against: if the disk moved,
-        // the save is a conflict the human is shown rather than a silent overwrite. `enterEdit` is also what
-        // CREATES the editor (card t20261028-022447-aa96), so a markdown draft has one to put back.
-        await enterEdit();
-        cur.hash = draft.base;
-        ed.replace(draft.text);
-      }],
-      ["Discard", "forget them", () => {
-        hideBar();
-        dropDraft();
-      }],
-    ],
-  );
-}
-
 // ── what the page says ──────────────────────────────────────────────────────────────────────────────
 
 function say(text, kind) {
@@ -2546,27 +2266,6 @@ function deadDraw(what, e) {
   view.textContent = "";
   view.className = "empty";
 }
-function askBar(text, buttons) {
-  const bar = el("bar");
-  bar.textContent = "";
-  const p = document.createElement("span");
-  p.textContent = text;
-  bar.appendChild(p);
-  for (const [label, title, fn] of buttons) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = label;
-    b.title = title;
-    b.onclick = fn;
-    bar.appendChild(b);
-  }
-  bar.classList.add("on");
-}
-function hideBar() {
-  el("bar").classList.remove("on");
-  el("bar").textContent = "";
-}
-
 // ── and then the page starts ────────────────────────────────────────────────────────────────────────
 //
 // THE KEPT READ IS PAINTED FIRST, and the ask follows it: a reload comes back as the file somebody was

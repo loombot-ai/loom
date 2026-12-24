@@ -120,7 +120,7 @@ async function attempt(bin: string, out: string): Promise<Attempt> {
   });
 
   const child = new Deno.Command(bin, {
-    args: ["--root", ROOT, "--log", log, "--no-save-notice"],
+    args: ["--root", ROOT, "--log", log],
     cwd: ROOT,
     env: { LOOM_BRIDGE_URL: base, LOOM_BRIDGE_TOKEN: "probe-token" },
     stdout: "piped",

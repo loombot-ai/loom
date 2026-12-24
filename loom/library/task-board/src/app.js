@@ -209,8 +209,8 @@ const KEPT_VERSION = 1;
  */
 const KEPT_MAX = 512 * 1024;
 /**
- * THE ONE IDENTITY A PAGE CAN READ FOR ITSELF, and the same one the file viewer's draft key already uses
- * (`file-viewer/src/app.js` `draftKey`): nothing is spliced into these bytes, and the address is the one
+ * THE ONE IDENTITY A PAGE CAN READ FOR ITSELF, and the same one the file viewer's kept read already uses
+ * (`file-viewer/src/app.js` `KEEP`): nothing is spliced into these bytes, and the address is the one
  * fact that survives a page being served from somewhere else. The app name keeps its `@agent` suffix —
  * two agents may register one name (`loombot/registered.ts` `servedId`), and their boards are two boards.
  */

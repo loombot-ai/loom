@@ -700,7 +700,8 @@ async function walkSave(
   await w.tap("#menu > summary");
   await w.tap("#edit");
   await sleep(600);
-  await w.tap("#save");
+  await w.tap("#menu > summary");
+  await w.tap("#edit");
   await sleep(1500);
   const lenAfter = await w.inDoc<number>("return w.history.length;");
   const logAfter = await historyLog(view, w);
@@ -711,7 +712,7 @@ async function walkSave(
   await w.tap("#menu > summary");
   await w.tap("#back");
   await sleep(1200);
-  const landed = await probe(view, w, tag + " after a Save, the menu's Back");
+  const landed = await probe(view, w, tag + " after Edit and View, the menu's Back");
   await screenshot(view, EVIDENCE + "save-" + tag + ".png");
   return {
     lenBefore,
