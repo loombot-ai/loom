@@ -26,6 +26,7 @@
 //   - THE DAEMON THIS FILE CLOSES MUST BE ONE IT SPAWNED. A close that reached the runner would take the
 //     suite with it, silently — hence the pid check below and the `finally` that kills the whole tree.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { El } from "./fixtures/loombot_page.ts";
 import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { enrollDeviceAt, signIn } from "./authed.ts";
 import { existsSync } from "@std/fs";
@@ -460,110 +461,20 @@ Deno.test("close: in prod there is NO route and NO control — the release keeps
   }
 });
 
+/** A press, as the shared `El`'s `onclick` takes one. */
+const PRESS = { preventDefault() {} };
+
 /**
- * ENOUGH DOM for the panel: elements with children, text and the handful of properties `PANEL_JS`
- * touches. The same shape `tests/loombot_panel_test.ts` uses, and deliberately not a DOM implementation —
- * `document` is not global in Deno, and what is being observed is what the script BUILT.
+ * ENOUGH DOM for the panel: the suite's shared element (`tests/fixtures/loombot_page.ts` `El`), a document that
+ * makes them, and the page's one card found from <body>. `document` is not global in Deno, and what is being
+ * observed is what the script BUILT. The shared `El` has no `parentNode` and no `select()`, which this file's
+ * confirm card does not reach.
  */
 function fakeDom() {
-  type El = {
-    tag: string;
-    className: string;
-    parentNode: El | null;
-    textContent: string;
-    title: string;
-    href: string;
-    value: string;
-    disabled?: boolean;
-    /** Panel.js sets it on the card's cover and on a field group: `hidden` IS the closed state. */
-    hidden?: boolean;
-    children: El[];
-    dataset: Record<string, string>;
-    onclick?: (e?: unknown) => void;
-    onmousedown?: (e: { preventDefault: () => void }) => void;
-    onkeydown?: (e?: unknown) => void;
-    oninput?: (e?: unknown) => void;
-    onsubmit?: (e?: unknown) => void;
-    focus?: () => void;
-    select?: () => void;
-    appendChild: (c: El) => void;
-    /**
-     * THE TWO THAT REORDER AND REMOVE, which the panel's patch needs and a browser always had: a redraw that
-     * only ever appended could not show a row leaving, and one that only ever emptied and rebuilt is the cost
-     * this patch exists to remove (client/panel.js panelReconcile).
-     */
-    insertBefore: (c: El, ref: El | null) => El;
-    removeChild: (c: El) => El;
-    text: () => string;
-    setAttribute: (k: string, v: string) => void;
-    getAttribute: (k: string) => string | null;
-    getBoundingClientRect: () => {
-      left: number;
-      top: number;
-      right: number;
-      bottom: number;
-      width: number;
-      height: number;
-    };
-  };
-  const make = (tag: string): El => {
-    const attrs = new Map<string, string>();
-    let own = "";
-    let hrefValue = "";
-    const el: El = {
-      tag,
-      className: "",
-      parentNode: null,
-      get textContent() {
-        return own;
-      },
-      set textContent(t: string) {
-        own = t;
-        el.children.length = 0;
-      },
-      title: "",
-      get href() {
-        return hrefValue;
-      },
-      set href(v: string) {
-        hrefValue = v;
-        attrs.set("href", v);
-      },
-      value: "",
-      focus: () => {},
-      select: () => {},
-      children: [],
-      dataset: {},
-      appendChild(c: El) {
-        el.children.push(c);
-        c.parentNode = el;
-      },
-      insertBefore(c: El, ref: El | null) {
-        const at = ref === null ? -1 : el.children.indexOf(ref);
-        el.children.splice(at < 0 ? el.children.length : at, 0, c);
-        return c;
-      },
-      removeChild(c: El) {
-        el.children.splice(el.children.indexOf(c), 1);
-        return c;
-      },
-      text: () => own + el.children.map((c) => c.text()).join(" "),
-      setAttribute(k: string, v: string) {
-        attrs.set(k, v);
-      },
-      getAttribute: (k: string) => attrs.get(k) ?? null,
-      // NO LAYOUT: every box is zero, which is what makes the press-aimed-past-the-sheet guard a no-op
-      // (it compares against a point that no rig supplies anyway).
-      getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }),
-    };
-    return el;
-  };
+  const make = (tag: string) => new El(tag);
   const byId = new Map<string, El>();
   const document = {
     createElement: make,
-    // **A FRAGMENT IS A NODE THAT HOLDS CHILDREN AND IS NOT ONE** (2026-12-03): `Row` takes its action line as
-    // whatever the caller hands it, and a caller with several presses hands a fragment. A fake document that
-    // cannot make one is a rig that cannot run the page.
     createDocumentFragment: () => make("#fragment"),
     createTextNode: (t: string) => {
       const n = make("#text");
@@ -571,19 +482,13 @@ function fakeDom() {
       return n;
     },
     getElementById: (id: string) => byId.get(id) ?? null,
-    body: make("body"),
+    body: Object.assign(make("body"), { dataset: {} as Record<string, string> }),
     addEventListener: () => {},
   };
-  /**
-   * THE PAGE'S ONE CARD, found from <body>: its elements are created by the script (`client/panel.js`
-   * `dialogBuild`), so the id map above - which a test fills by hand - does not have them. ONE helper for every
-   * dialog, because there is one card; `tests/loombot_devices_panel_test.ts` walks the same one.
-   */
+  /** THE PAGE'S ONE CARD, found from <body>: `client/panel.js` `dialogBuild` makes its elements. */
   const card = () => {
     const walk = (n: El): El[] => [n, ...n.children.flatMap(walk)];
-    const cover = walk(document.body as unknown as El).find((n) =>
-      n.className.split(" ")[0] === "dialogcover"
-    );
+    const cover = walk(document.body).find((n) => n.className.split(" ")[0] === "dialogcover");
     const inside = cover ? walk(cover) : [];
     const byIdIn = (id: string) => inside.find((n) => n.getAttribute("id") === id);
     return {
@@ -597,11 +502,9 @@ function fakeDom() {
   return { document, byId, make, card };
 }
 
-Deno.test("close: the item is in the SETTINGS sheet on every page, and the session sheet lost it", async () => {
-  // **MOVED 2026-10-02 (Xiaohu), AND THIS TEST MOVED WITH IT.** It used to be the ⋯ menu of ONE session's
-  // row, which was a coincidence of layout rather than a design: loombot serves EVERY session, so the thing
-  // that ends loombot does not belong under one of them. It now sits in the daemon-level settings surface --
-  // which the panel markup carries on EVERY page, so it is reachable from '/' as well as from '/session/<id>'.
+Deno.test("close: the item is in the SETTINGS sheet on every page, and not in a session's sheet", async () => {
+  // loombot serves EVERY session, so the thing that ends loombot sits in the daemon-level settings surface,
+  // which the panel markup carries on every page.
   //
   // WHAT IS STILL PINNED, and why each one is here rather than left to the browser: it ASKS FIRST (a button
   // that kills the server which served it is otherwise a mystery), a REFUSED confirmation sends NOTHING, an
@@ -772,7 +675,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   // out of the served string (the words are internal, and `tests/loombot_page_assets_test.ts` reads the bytes).
   const close = item()!;
   assertEquals(asked, [], "nothing is asked before the press");
-  close.onclick!();
+  close.onclick!(PRESS);
   const ask = card();
   assert(ask.shown, "the press opens the page's card");
   assertEquals(ask.title!.textContent, "stop loom", "the card asks the question in its title");
@@ -791,7 +694,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(calls, [], "an UNANSWERED card sends nothing: " + JSON.stringify(calls));
   // AND CANCEL IS A WAY OUT THAT SENDS NOTHING: the card's own word for it, and the same promise a refusal makes.
-  ask.no!.onclick!();
+  ask.no!.onclick!(PRESS);
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(calls, [], "a CANCELLED card sends nothing: " + JSON.stringify(calls));
   assertEquals(card().shown, false, "and the card is away again");
@@ -799,8 +702,8 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
 
   // AND ACCEPTED, it is ONE POST to /apis/close -- not a per-session verb, and not a route of the panel's own.
   // The answer here is a 500, so the card keeps itself up with the refusal in it: `dialogConfirm`'s contract.
-  close.onclick!();
-  card().go!.onclick!();
+  close.onclick!(PRESS);
+  card().go!.onclick!(PRESS);
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(
     calls,
