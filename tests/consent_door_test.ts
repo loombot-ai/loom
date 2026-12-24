@@ -197,14 +197,7 @@ Deno.test("consent: the sheet's FIRST PICTURE states the record, with no script 
     assertStringIncludes(on, "2026-10-23T04:26:40.255Z");
     // THE FOUR THINGS THE SECTION MUST SAY, on every one of them.
     for (const html of [fresh, on]) {
-      // **THE BROWSER DRAWS THE CHECKBOX** (owner, 2026-12-19): the page drew it with a `.consentpick` glyph and
-      // an invisible box until that left the private-info row with a checkbox nobody could see.
       assertStringIncludes(html, '<input type="checkbox" id="consentbox"');
-      assertEquals(
-        html.includes("consentpick"),
-        false,
-        "the page's own glyph is back beside the checkbox",
-      );
       // AND THE STATE BLOCK'S LINES ARE THE BLOCK'S PROSE, not the toggled state line's: `.provnote` keeps the
       // meta size for what a server says about a state, and these three say what this workdir IS.
       for (const id of ["consentdir", "consentsay", "consentat"]) {

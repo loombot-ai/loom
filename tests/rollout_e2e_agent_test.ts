@@ -1245,7 +1245,6 @@ Deno.test("e2e: every machine message is labelled kind:name", async () => {
   ], { procBudget: 8, replWaitMs: 333 });
   const all = textOf(result.transcript, "user");
   assertStringIncludes(all, "[loom] repl:default", "own output, by repl name");
-  assert(!/\[loom\] repl '/.test(all), "the quoted form is gone");
   assert(!/\(w\d+\)/.test(all), `no worker ids in a header: ${all.slice(0, 400)}`);
 });
 

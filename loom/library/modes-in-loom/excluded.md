@@ -9,7 +9,7 @@ These came out of the sweep and are NOT modes by the standard set. Listed so the
 - **`edit(path, old, new, {all})`** (`edit`, `loom/repl/js/fileverbs.ts`) — without `all`, two matches THROW. One behaviour plus an error path, and `all` is stated in the signature.
 - **`sh(cmd, {killAfterSec})`** (`sh`, `loom/repl/js_repl.ts`; it was `timeout` when this was filed) — the kill is armed only when the parameter is given, but that is the parameter doing what its name says.
 - **`read(path, {from, to})`** (`read`, `loom/repl/js/fileverbs.ts`) — bounds clamp; the whole-file case is the default value of a range, not another algorithm.
-- **Prompt caching** (`cachePoint` in `loom/providers/bedrock.ts`, `cache: args.cache !== false` in `loom/flags.ts`) — `--no-cache` changes cost, not the answer. A behaviourally identical optimisation.
+- **Prompt caching** (`cachePoint` in `loom/providers/bedrock.ts`) — always on; it changes cost, not the answer. A behaviourally identical optimisation.
 - **Provider spec dispatch** (`loom/providers/factory.ts`) — `scripted:` / `openai:` / `bedrock:` is polymorphism over a declared prefix with one surface, and the lazy imports are a measured startup optimisation.
 - **`kind: "agent" | "shell"`** (the spawn in `loom/worker/rollout.ts`) — two different products, but the agent surface spells them as two verbs (`startWorker.agent`, `startWorker.shell`), so the choice IS visible where it is written. An unknown kind is refused rather than defaulted, deliberately.
 - **`STALL_MS` (90s per attempt) plus `TURN_STALL_MS` (whole call)** (`retry.ts`) — two bounds at different scopes, both ending the same way. Nested deadlines, not two behaviours.

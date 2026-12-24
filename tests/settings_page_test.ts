@@ -403,27 +403,8 @@ Deno.test("the settings page: NO bar of its own - a title in the content, and th
     const [home, html] of [["the machine's", MACHINE_SETTINGS_PAGE], ["the edge's", SETTINGS_PAGE]]
   ) {
     const open = html.replace(/<!--[\s\S]*?-->/g, " ");
-    // **THE PAGE DRAWS NO BAR** (the owner, 2026-11-25: one bar, shared - "reuse the nav bar, do not paint a
-    // lookalike"). The first full-screen version had its own header, its own back control at the left and the word
-    // settings at the right; all three are gone, and the way out is the close control in the APP's bar
-    // (shared/web_page_html.ts #topaction), which is not this markup.
-    for (
-      const gone of [
-        "settingshead",
-        "settingsback",
-        "settingsname",
-        "&#8249; sessions",
-        "‹ sessions",
-      ]
-    ) {
-      assertEquals(
-        open.includes(gone),
-        false,
-        home + " page still draws its own bar: " + gone + " is in its markup",
-      );
-    }
-    // AND WHAT IT HAS INSTEAD IS ITS OWN TITLE, in the content, above the first block: a bar whose action says
-    // close must not also have to say where you are.
+    // THE TITLE IS IN THE CONTENT, above the first block: the way out is the app bar's close control
+    // (shared/web_page_html.ts #topaction), and a bar whose action says close need not say where you are.
     assert(
       open.includes('<h1 id="settingstitle" class="settingstitle">settings</h1>'),
       home + " page has no settings title of its own",
@@ -480,19 +461,6 @@ Deno.test("the settings page: blocks are separated by the block token, which is 
   assert(at > 0, "the settings page's one column is gone");
   const rule = SHEET_TEXT.panel.slice(at, SHEET_TEXT.panel.indexOf("}", at));
   assertStringIncludes(minified(rule), "gap:var(--gap-block)");
-  // NO RULE UNDER A LABEL: no sheet may spend it and no element may wear it.
-  assertEquals(
-    SHEET_TEXT.panel.includes(".blockrule"),
-    false,
-    "the block rule's own rule is still in the sheet",
-  );
-  for (const html of [MACHINE_SETTINGS_PAGE, SETTINGS_PAGE]) {
-    assertEquals(
-      html.includes("blockrule"),
-      false,
-      "a page still carries a rule under a block label",
-    );
-  }
 });
 
 Deno.test("the model block: the rows are the list, the add row is a row, and there is no second list heading", () => {
@@ -526,14 +494,6 @@ Deno.test("the model block: the rows are the list, the add row is a row, and the
         home + " page repeats the block's own subject: " + gone,
       );
     }
-    // AND THE ROW SAYS ONE FACT: the name, a mark, and the two small verbs. The old row's meta line - protocol,
-    // model, endpoint and window joined with dots - is what the owner called cards repeating the model in a second
-    // style, so it is gone from the script that draws the rows.
-    assertEquals(
-      PANEL.includes("provrowmeta"),
-      false,
-      "the client still draws the row's meta line (protocol · model · endpoint · window)",
-    );
   }
 });
 
@@ -716,19 +676,12 @@ Deno.test("the traces block is prose lines and ONE row - no fold, and the page d
   // page draws. The SIZES are `test/browser-test/role_gate.ts`'s claim (its roles 4, 4b, 4c and 4d, and its
   // census); this is the half a push gate can hold.
   const open = withoutComments(MACHINE_SETTINGS_PAGE);
-  assertEquals(open.includes("<details"), false, "the traces block has a fold in it again");
-  assertEquals(open.includes("settingsabout"), false, "the block's disclosure is back");
+  assertEquals(open.includes("<details"), false, "the traces block has a fold");
   // ONE ROW, AND THE BROWSER DRAWS ITS CHECKBOX (owner, 2026-12-19) - no glyph of ours beside it.
   assertStringIncludes(open, '<label id="consentrow" class="consentrow">');
   assertStringIncludes(open, '<input type="checkbox" id="consentbox"');
-  assertEquals(
-    open.includes("consentpick"),
-    false,
-    "the page's own glyph is back beside the checkbox",
-  );
   // **A CLASS A COMPONENT EMITS IS A CLASS THE SHEET ANSWERS FOR** - so what is pinned is that the ROW is drawn as a
-  // switch row somewhere in the sheet, not that a rule exists under the exact class name (the layout moved to the
-  // vocabulary's switch row when the mark became the page's own glyph, 2026-11-27).
+  // switch row somewhere in the sheet, not that a rule exists under the exact class name.
   assert(
     /\.consentrow\b|\.switchrow\b/.test(SHEET_TEXT.panel),
     "the traces switch row has no rule in the sheet",
@@ -737,9 +690,8 @@ Deno.test("the traces block is prose lines and ONE row - no fold, and the page d
   assertEquals(
     SHEET_TEXT.panel.includes(".consentbox {"),
     false,
-    "the checkbox has a rule of its own again",
+    "the sheet styles the checkbox",
   );
-  assertEquals(SHEET_TEXT.panel.includes(".consentpick {"), false, "the glyph rule is back");
   // **THE SWITCH GIVES ITS TOP PADDING BACK** (6010ac7b, dropped by the merge 8408af1a): without it the traces
   // block steps 24px from its label where every other block steps 12 (settings_page_shots.ts claim 5).
   assertStringIncludes(

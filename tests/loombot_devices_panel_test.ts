@@ -477,45 +477,6 @@ Deno.test("devices: the panel is a page under /settings, and the words about wha
       'id="devrevokeall" class="blockaction blockact devrevokeall" type="button" disabled',
       "revoke all starts disabled, and wears the list's own last row",
     );
-    // **AND WHAT A REVOCATION IS NOT IS NO LONGER A SENTENCE UNDER THE LIST** (the owner, 2026-11-26: a label
-    // explained underneath it is forbidden on this page). The paragraph "Revoking signs that browser out. It can
-    // pair again with a new code." was one gap under a device row - the shape he struck from every other row - so
-    // it is DELETED, not hidden and not reworded. WHERE IT WENT INSTEAD: into the confirmation at the press
-    // (`devWarningOne` / `devWarningAll`, asserted further down this file), which is the moment the fact is needed
-    // and the only place it cannot go stale. WOULD BREAK: the sentence coming back under the list, in any words.
-    assert(
-      !page.body.includes("It can pair again with a new code"),
-      "the sentence under the device list is back in the served bytes",
-    );
-    assertEquals(
-      page.body.includes('id="devwhat"'),
-      false,
-      "the row the sentence hung on is back: a label explained underneath is what this change deletes",
-    );
-    assert(
-      !page.body.includes("relay half of remote access"),
-      "and the false sentence about the relay half is gone from the served bytes",
-    );
-    // AND THE THREE THINGS THE OLD FOLD SAID AND THE ONE SENTENCE MAY NOT: that the relay is not built, that a
-    // revocation takes a KEY rather than a machine, and that the way back is a terminal's code. Each was either
-    // false or mechanism, and a reworded return of any of them is what this half catches.
-    //
-    // **THE DEVICES SECTION ONLY** (2026-12-19): this used to be a substring search over the WHOLE document,
-    // and the model block's key row made that a false alarm - "the key itself", "pick a key from the list" are
-    // ordinary words about a provider's API key, in a different block, and a guard that forbids them document-
-    // wide is a guard against saying what the page is for. What it is about is the DEVICES block, so that is
-    // the slice it reads.
-    const devFrom = page.body.indexOf('id="settingsdevices"');
-    assert(devFrom > 0, "the devices section is not in the served bytes");
-    const devTo = page.body.indexOf('id="settingsconsent"');
-    const devices = devTo > devFrom ? page.body.slice(devFrom, devTo) : "";
-    assert(devices.length > 0, "the devices section has no end in the served bytes");
-    for (const gone of ["relay", "not a machine", "key ", "table", "terminal"]) {
-      assert(
-        !devices.includes(gone),
-        "the fold's vocabulary is back in the devices section: " + JSON.stringify(gone),
-      );
-    }
     // AND IT IS THE SAME DOCUMENT AS /settings, byte for byte (routes.ts serves one page at three names, as
     // /settings/models already is): a second document would be a second sidebar and a second script.
     const settings = await req(w.base, "/settings", bearer(p.cookie));

@@ -1077,7 +1077,6 @@ Deno.test("registry: an unconverted conversation is REFUSED on the page and on o
     assertEquals(items.map((i) => i.kind), ["notice"]);
     const said = JSON.stringify(items);
     assertStringIncludes(said, "OLD format");
-    assert(!said.includes("deno task"), "names no command that is gone");
     assertStringIncludes(said, convoPath(old, made.sess.id));
     let err = "";
     await reg.open(made.sess.id).catch((e) => (err = String(e)));

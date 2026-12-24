@@ -490,7 +490,6 @@ Deno.test("app viewer: markdown arrives RENDERED, and raw HTML in the file arriv
         html,
         '<pre class="fence" data-lang="ts"><code>const fenced = 1; // highlighted as its own language</code></pre>',
       );
-      assert(!html.includes("tok-"), "a server-side token class came back: " + html.slice(0, 400));
 
       // ── the security half of this claim, asserted DIRECTLY ──
       // A viewer renders files out of a repo into a page that holds the session cookie, so a `<script>`

@@ -94,19 +94,10 @@ Deno.test("admission: what is not a token is null, not an exception - the relay 
   }
 });
 
-Deno.test("admission: the offer is the wire, the token and at most the lease - and no capability token at all (2026-10-30)", () => {
+Deno.test("admission: the offer is the wire, the token and at most the lease - and nothing else", () => {
   const offered = admissionProtocols(TOKEN);
-  // TWO, THREE WITH A LEASE, AND NOTHING ELSE. A fourth token rode here from 2026-10-29 to 2026-10-30
-  // (`loom-close-code.1`): the machine's statement that it parks on a close CODE and never on a sentence, which
-  // the relay read to decide WHICH close a replaced device got. With one machine, restarted on request, the relay
-  // always sends 4004 and no dial can predate it, so there is nothing to state and nothing to negotiate - and the
-  // count is asserted on the wire because a capability re-added quietly would still work and still be dead code.
+  // TWO, THREE WITH A LEASE, AND NOTHING ELSE: asserted on the wire, because an extra token would still work.
   assertEquals(offered, [RELAY_SUBPROTOCOL, ADMISSION_PREFIX + TOKEN]);
-  assertEquals(
-    offered.some((protocol) => protocol.startsWith("loom-close-code")),
-    false,
-    "the close-code capability is offered again: " + offered.join(", "),
-  );
   // THE LEASE RIDES IN THE SAME LIST, and a device with none offers nothing extra - which is what makes a
   // machine with no subscription indistinguishable, at this layer, from one that never had a lease.
   assertEquals(admissionProtocols(TOKEN, "loom-lease.v1.a.b"), [

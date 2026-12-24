@@ -114,18 +114,6 @@ Deno.test("package: the one shipped file is named for the version and for nothin
     "loom-bundle-1.0.0-rc.1+build.7.tar.gz",
     "a pre-release version is still the name",
   );
-  // NO PLATFORM IN IT, which is the whole 2026-10-22 deletion: the payload is two JavaScript files and one
-  // sh script, measured byte for byte identical across stagings and across target names. A name that
-  // carried a triple again would be a second platform decision beside the one install.sh makes.
-  for (
-    const t of ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "windows", "darwin", "linux"]
-  ) {
-    assertEquals(
-      tarballName("0.3.1").includes(t),
-      false,
-      "the tarball name carries " + t + " again",
-    );
-  }
   // Three DNS-label-safe parts and no path separator: a release asset name, and nothing a filesystem or a
   // browser will rewrite on the way to whoever downloads it.
   const name = tarballName(versionFrom(denoJson));

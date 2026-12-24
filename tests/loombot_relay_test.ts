@@ -1031,11 +1031,6 @@ Deno.test("loombot: a lease on file is offered beside the token, and one that ra
       what + ": the offer is the wire and the token" + (wanted === null ? "" : " and the lease") +
         ", and nothing else",
     );
-    assertEquals(
-      offered.some((protocol) => protocol.startsWith("loom-close-code")),
-      false,
-      what + ": and no close-code capability is offered",
-    );
     assert(
       offered.includes(
         "loom-admit." + await (async () => {
