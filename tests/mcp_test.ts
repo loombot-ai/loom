@@ -1309,8 +1309,7 @@ Deno.test("mcp: the handshake is bounded, and a failed mount leaves no child", a
   // shell, and a child that outlives its spawner is reparented to init -- the very leak being asserted
   // about, so a tree-only scan would be blind to it.
   const left = async () => await processesMatching(`sleep ${secs}`);
-  const by = Date.now() + 5_000;
-  while (Date.now() < by && (await left()).length > 0) await new Promise((r) => setTimeout(r, 50));
+  await until(async () => (await left()).length === 0);
   const survivors = await left();
   assertEquals(
     survivors.length,
@@ -1602,7 +1601,7 @@ Deno.test("mcp: loom's OWN close is not an exit — onExit fires for a server th
     { owner: UNOWNED, onExit },
   );
   try {
-    for (let i = 0; i < 40 && !exits.length; i++) await new Promise((r) => setTimeout(r, 50));
+    await until(() => exits.length > 0);
     assertEquals(exits, ["failed 7"], "only the server that died by itself, with its own code");
     assertEquals(dying.ended?.code, 7);
     assertEquals(live.ended, undefined, "a closed connection records no exit");
@@ -1646,14 +1645,11 @@ Deno.test("mcp: closing a server kills its whole process TREE, not just the pid 
   try {
     // The wrapper writes the pid before it execs, so the handshake already implies the file — bounded
     // anyway, and the bound names the cause, because a missing file here reads as a hung close later.
-    for (let i = 0; i < 50 && !helper; i++) {
+    await until(async () => {
       helper = Number(await Deno.readTextFile(pidFile).catch(() => "0"));
-      if (!helper) await new Promise((r) => setTimeout(r, 100));
-    }
-    assert(
-      helper > 0,
-      "the wrapper never recorded a helper pid within 5s — did sh or deno not run?",
-    );
+      return helper > 0;
+    });
+    assert(helper > 0, "the wrapper never recorded a helper pid — did sh or deno not run?");
     // The positive control: without this, a dead-on-arrival helper would pass the real assertion below
     // while proving nothing was walked.
     assert(await alive(helper), `helper ${helper} must be running before the close`);
@@ -1678,14 +1674,10 @@ Deno.test("mcp: closing a server kills its whole process TREE, not just the pid 
   }
   try {
     // SIGKILL is asynchronous in the reaping, so poll — bounded, and the message says what a survivor
-    // means. Before the descendant walk this stayed alive for the rest of the session.
-    let gone = false;
-    for (let i = 0; i < 50 && !gone; i++) {
-      gone = !(await alive(helper));
-      if (!gone) await new Promise((r) => setTimeout(r, 100));
-    }
+    // means.
+    await until(async () => !(await alive(helper)));
     assert(
-      gone,
+      !(await alive(helper)),
       `helper ${helper} survived the close: McpConnection.close() killed the pid it spawned and` +
         ` nothing below it`,
     );

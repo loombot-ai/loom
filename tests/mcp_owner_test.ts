@@ -471,15 +471,16 @@ Deno.test("mcp: two concurrent mounts of ONE name — one is refused, and no ser
       ["fulfilled", "rejected"],
       JSON.stringify(tries),
     );
-    await new Promise((res) => setTimeout(res, 300));
+    // A server writes its pid file before it reads stdin, so the one that connected has written it.
     for (const f of files) {
       try {
         pids.push(Number(await Deno.readTextFile(f)));
       } catch { /* never started: refused before the spawn */ }
     }
+    assert(pids.length > 0, "the mount that connected wrote its pid");
   });
   for (const pid of pids) {
-    assertEquals(await alive(pid), false, "pid " + pid + " outlived the close");
+    await until("pid " + pid + " to go with the close", async () => !(await alive(pid)));
   }
 });
 
