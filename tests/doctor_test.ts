@@ -825,7 +825,9 @@ async function doctorOnATerminal(
   let exited = false;
   child.status.then(() => exited = true, () => exited = true);
   await happensWithin(() => out.includes("[y/N]") || exited, 120 * 1000);
-  const asked = out.includes("[y/N]");
+  // THE ORPHAN QUESTION IS ASKED FIRST, so the first question on the screen is it or there is none: a
+  // RUNS or SCRATCH question there means the doctor found no orphan, and `n` must not answer that one.
+  const asked = questionLine(out).includes("that nobody will ever reap? [y/N]");
   if (asked) await writer.write(new TextEncoder().encode(answer + "\n")).catch(() => {});
   // THE TRANSCRIPT IS THE PROOF THE ANSWER WAS HEARD, and it is what stdin waits for. Both answers print
   // one of these two lines, so "the doctor said nothing at all" is the only state `heard` is false in.
@@ -1046,14 +1048,14 @@ Deno.test("loom --doctor on a terminal: `y` kills what it named, and says what e
 });
 
 Deno.test("loom --doctor on a terminal: any other answer leaves them alone, and says so", async () => {
-  const port = await freePort();
-  const pid = await orphanListening(fakeRun() + "/cdp-arch", port);
+  const pid = await orphan(fakeRun() + "/cdp-arch");
   try {
     const r = await doctorOnATerminal("n");
     assertEquals(
       r.asked,
       true,
-      "the question is asked whatever the answer will be: " + r.out.slice(-1200) +
+      "the question is asked whatever the answer will be (" +
+        r.out.split("\n").find((l) => l.includes(SCANNED)) + "): " + r.out.slice(-1200) +
         r.err.slice(-400),
     );
     // THE SAME FACT, and here it is what stops this test passing vacuously: an answer nobody heard also
