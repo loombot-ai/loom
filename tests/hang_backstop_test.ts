@@ -824,8 +824,8 @@ Deno.test("SIGINT flushes the transcript and then actually kills loom", async ()
  * code in the same breath as `flushOnSignal`'s handler is still in `await close()`, so the top level asks
  * `signalled()` before it exits — and an answer that only became true when the flush ENDED would arrive too
  * late to stop a `Deno.exit(0)`. A child process is used because a signal is a fact about a process: it
- * registers a flush that takes 400ms, signals itself, and prints the answer at 100ms while that flush is
- * still running. Deterministic in the direction that matters — a flag set after the `await` turns it red.
+ * registers a flush, signals itself, and the flush prints the answer as it starts, so the answer is read while
+ * the flush is running by construction, with no clock to race.
  */
 Deno.test("a signal sets the signalled flag the moment it lands, not when the flush ends", async () => {
   const workdir = await scratchDir("loom-signalled-");
@@ -835,11 +835,10 @@ Deno.test("a signal sets the signalled flag the moment it lands, not when the fl
     probe,
     [
       `import { flushOnSignal, signalled } from ${flush};`,
-      `flushOnSignal(() => new Promise<void>((r) => setTimeout(r, 400)));`,
+      `flushOnSignal(async () => console.log(signalled() ? "SIGNALLED" : "NOT-SIGNALLED"));`,
       `Deno.kill(Deno.pid, "SIGINT");`,
-      `await new Promise((r) => setTimeout(r, 100));`,
-      `console.log(signalled() ? "SIGNALLED" : "NOT-SIGNALLED");`,
-      // The flush's own re-raise ends this child at ~400ms, so there is nothing left to wait for.
+      // The flush's own re-raise ends this child, so the probe only has to stay alive until the signal lands.
+      `await new Promise(() => setInterval(() => {}, 1_000));`,
     ].join("\n") + "\n",
   );
   try {
